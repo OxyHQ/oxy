@@ -716,14 +716,16 @@ router.post(
       if (!reconciled?.cancelAtPeriodEnd) throw new Error('Local cancellation is not reconciled');
       return res.json({ sourceId: source.id, cancelAtPeriodEnd: true });
     } catch (error) {
-      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Named product cancellation failed', error);
       if (error instanceof ApiError)
         return res.status(error.statusCode).json({ error: error.code });
+      // Stripe already scheduled it: a refused local write (a read-only
+      // database) is the reconciliation the 202 says is pending, not a failure.
       if (providerConfirmed)
         return res
           .status(202)
           .json({ sourceId: parsed.data.sourceId, reconciliationPending: true });
+      if (sendIfDatabaseReadOnly(res, error)) return;
       return res.status(500).json({ error: 'Named product cancellation failed' });
     }
   },
