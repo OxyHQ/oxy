@@ -6,8 +6,9 @@
  * own declaration, composed in with `withGemiesSdkCsp`: no Gemies origin is written here. What
  * stays is Accounts' own: the service worker, `blob:` images and fetches, and PostHog.
  *
- * `immutable`: everything the Expo export writes under `/_expo/static/` is named by its content
- * hash (`entry-<32 hex>.js`, `<name>-<32 hex>.css`), so a browser may keep it for a year.
+ * No `immutable`: Accounts is a Workers Static Assets app in single-page-application mode, which
+ * answers a missing hashed file with `index.html` (200), so a year-long rule would pin that HTML
+ * to the file's name. `writePagesHeaders` refuses it until misses are served as 404.
  */
 import { withGemiesSdkCsp } from '@gemies/sdk/csp';
 import type { OxyPagesHeadersOptions } from '@oxy.so/core/server';
@@ -18,5 +19,4 @@ export default {
     imgSrc: ['blob:'],
     connectSrc: ['blob:', 'https://eu.i.posthog.com'],
   }),
-  immutable: ['/_expo/static/*'],
 } satisfies OxyPagesHeadersOptions;
