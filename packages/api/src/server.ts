@@ -253,6 +253,7 @@ import { createInboxMcpHttpService, isInboxMcpResourceHost } from './capabilitie
 import { handleOxyProfileInternalMcp } from './capabilities/oxy-profile.transport';
 import foregroundProfilesRouter from './routes/foregroundProfiles';
 import { serviceTokenPublicJwks, serviceTokenSigningConfig } from './config/serviceTokenSigning';
+import { sendIfDatabaseReadOnly, tolerateReadOnlyAtBoot } from './utils/databaseReadOnly';
 
 // Validate configuration early - fail fast with clear errors
 try {
@@ -725,6 +726,7 @@ app.get('/', async (_req, res) => {
       users: usersCount,
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error in root endpoint:', error);
     res.status(500).json({
       message: 'Error fetching stats',
@@ -836,6 +838,7 @@ app.get('/metrics', authMiddleware, requireStaff, (_req: AuthRequest, res: Respo
       },
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Metrics endpoint error:', error);
     res.status(500).json({
       error: 'Failed to retrieve metrics',
@@ -1206,6 +1209,7 @@ platform.get('/ap/actor', async (_req: any, res: Response) => {
     res.setHeader('Content-Type', 'application/activity+json');
     res.json(actor);
   } catch (err) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('[ap/actor] failed to build instance actor:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1256,6 +1260,7 @@ platform.get('/ap/users/:username', async (req: any, res: Response) => {
     res.setHeader('Cache-Control', 'max-age=1800');
     return res.json(actor);
   } catch (err: any) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('Actor endpoint error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -1287,6 +1292,7 @@ platform.get('/nodeinfo/2.0', async (_req: any, res: Response) => {
       openRegistrations: false,
     });
   } catch (err) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('NodeInfo 2.0 failed', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -1403,23 +1409,30 @@ export async function bootstrap(
 
   // Repair legacy empty allowlists first, then publish one complete registry
   // snapshot. Startup fails closed if that authoritative read is unavailable.
-  await reconcileOfficialRedirectUris();
+  // The repair is a write a read-only database (a cutover's freeze) refuses;
+  // the read below still works, so a task started in the freeze serves with
+  // the rows as they are and the next boot repairs them.
+  await tolerateReadOnlyAtBoot('Official redirect URI repair', reconcileOfficialRedirectUris);
   await refreshOriginRegistry({ required: true });
 
   // Seed the baseline Oxy Conduct Policy (idempotent, and NOT an upsert of
   // the values — a published policy version is immutable, so an existing
   // document is left untouched). Without it the bridge rejects every event
   // naming that version rather than silently applying today's tuning.
-  await moderationReputationService.seedBaselinePolicy({
-    policyVersion: BASELINE_OXY_CONDUCT_POLICY_VERSION,
-    severityRules: BASELINE_SEVERITY_RULES,
-    conductFamilies: BASELINE_CONDUCT_FAMILIES,
-    repetitionMultipliers: BASELINE_REPETITION_MULTIPLIERS,
-    repetitionWindowDays: BASELINE_REPETITION_WINDOW_DAYS,
-    multiFindingSecondaryShare: BASELINE_MULTI_FINDING_SECONDARY_SHARE,
-    multiFindingCap: BASELINE_MULTI_FINDING_CAP,
-    standingThresholds: BASELINE_STANDING_THRESHOLDS,
-  });
+  // Only a new policy version inserts; in a read-only freeze that insert is
+  // refused and the next boot seeds it (tolerateReadOnlyAtBoot).
+  await tolerateReadOnlyAtBoot('Baseline conduct policy seed', () =>
+    moderationReputationService.seedBaselinePolicy({
+      policyVersion: BASELINE_OXY_CONDUCT_POLICY_VERSION,
+      severityRules: BASELINE_SEVERITY_RULES,
+      conductFamilies: BASELINE_CONDUCT_FAMILIES,
+      repetitionMultipliers: BASELINE_REPETITION_MULTIPLIERS,
+      repetitionWindowDays: BASELINE_REPETITION_WINDOW_DAYS,
+      multiFindingSecondaryShare: BASELINE_MULTI_FINDING_SECONDARY_SHARE,
+      multiFindingCap: BASELINE_MULTI_FINDING_CAP,
+      standingThresholds: BASELINE_STANDING_THRESHOLDS,
+    }),
+  );
 
   // Periodically re-tally / expire stale civic validation requests. Unref'd
   // so it never keeps the process alive; failures are logged, never thrown.

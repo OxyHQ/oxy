@@ -97,6 +97,7 @@ import { PAGINATION } from '../utils/constants';
 import { MAX_MUTUAL_IDS, MAX_FOLLOWS_OF_FOLLOWS_IDS } from '../utils/recommendationWeights';
 import { federationService, storedAvatarFileId } from '../services/federation.service';
 import { isPublicGraphTarget } from '../utils/profileQuery';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 // Initialize router and controller
 const router = Router();
@@ -149,6 +150,7 @@ const resolveUserId = async (
 
     next();
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     if (error instanceof BadRequestError) {
       res.status(400).json({
         error: 'BAD_REQUEST',

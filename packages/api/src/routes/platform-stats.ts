@@ -56,6 +56,7 @@ import { users } from '../db/schema/users';
 import { sendRateLimited } from '../middleware/errorHandler';
 import { RateLimitedError } from '../utils/error';
 import { logger } from '../utils/logger';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = Router();
 
@@ -176,6 +177,7 @@ router.get('/', async (_req: Request, res: Response) => {
     const stats = await fetchStats();
     res.json(stats);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error fetching platform stats:', error);
     res.status(500).json({ error: 'Failed to fetch platform statistics' });
   }

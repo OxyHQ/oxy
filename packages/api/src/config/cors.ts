@@ -81,6 +81,10 @@ export const EXPOSED_HEADERS = [
   'Last-Modified',
   'ETag',
   'Cache-Control',
+  // When to retry a 429 or a 503 (the database's read-only freeze,
+  // `utils/databaseReadOnly.ts`). Not CORS-safelisted, so without it here a
+  // browser client reads `null` and cannot honour it.
+  'Retry-After',
   // The inference edge (`utils/inferenceEdgeErrors.ts`, `routes/inferenceEdge.ts`).
   'X-Oxy-Request-Id',
   'X-Oxy-Inference-Contract-Version',

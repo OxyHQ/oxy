@@ -19,6 +19,7 @@ import { organizationProfiles } from '../db/schema/organizationProfiles';
  */
 import { userService, type AccountDocument } from './user.service';
 import { logger } from '../utils/logger';
+import { DatabaseReadOnlyError, isDatabaseReadOnlyError } from '../utils/databaseReadOnly';
 import { ServiceUnavailableError } from '../utils/error';
 import sessionCache, { type CachedSession } from '../utils/sessionCache';
 import userCache from '../utils/userCache';
@@ -703,6 +704,10 @@ class SessionService {
         token: identity,
       };
     } catch (error) {
+      // The database's read-only freeze is not a dead session: `null` here
+      // reaches the client as a 401 (`no_active_session` on the mint), which
+      // the SDK takes as signed out. Thrown, it is a 503 with Retry-After.
+      if (isDatabaseReadOnlyError(error)) throw new DatabaseReadOnlyError();
       logger.error(
         '[SessionService] Session validation failed',
         error instanceof Error ? error : new Error(String(error)),
@@ -1446,6 +1451,10 @@ class SessionService {
         session: rotated,
       };
     } catch (error) {
+      // The database's read-only freeze is not a dead session: `null` here
+      // reaches the client as a 401 (`no_active_session` on the mint), which
+      // the SDK takes as signed out. Thrown, it is a 503 with Retry-After.
+      if (isDatabaseReadOnlyError(error)) throw new DatabaseReadOnlyError();
       logger.error(
         '[SessionService] Failed to refresh tokens',
         error instanceof Error ? error : new Error(String(error)),
@@ -1734,6 +1743,10 @@ class SessionService {
 
       return { session };
     } catch (error) {
+      // The database's read-only freeze is not a dead session: `null` here
+      // reaches the client as a 401 (`no_active_session` on the mint), which
+      // the SDK takes as signed out. Thrown, it is a 503 with Retry-After.
+      if (isDatabaseReadOnlyError(error)) throw new DatabaseReadOnlyError();
       logger.error(
         '[SessionService] Failed to validate session by ID',
         error instanceof Error ? error : new Error(String(error)),
@@ -1885,6 +1898,10 @@ class SessionService {
         expiresAt: session.expiresAt,
       };
     } catch (error) {
+      // The database's read-only freeze is not a dead session: `null` here
+      // reaches the client as a 401 (`no_active_session` on the mint), which
+      // the SDK takes as signed out. Thrown, it is a 503 with Retry-After.
+      if (isDatabaseReadOnlyError(error)) throw new DatabaseReadOnlyError();
       logger.error(
         '[SessionService] Failed to get access token',
         error instanceof Error ? error : new Error(String(error)),

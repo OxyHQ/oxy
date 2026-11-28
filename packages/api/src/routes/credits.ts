@@ -9,6 +9,7 @@ import { userCredits } from '../db/schema/userCredits';
 import { logger } from '../utils/logger';
 import { validate } from '../middleware/validate';
 import { creditsUsageQuerySchema } from '../schemas/credits.schemas';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = Router();
 
@@ -70,6 +71,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
       lastRefresh: credits.creditsLastRefresh,
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error fetching credits:', error);
     res.status(500).json({ error: 'Failed to fetch credits' });
   }
@@ -135,6 +137,7 @@ router.get(
 
       res.json(result);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error fetching credit usage:', error);
       res.status(500).json({ error: 'Failed to fetch credit usage' });
     }

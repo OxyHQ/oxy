@@ -7,6 +7,7 @@ import locationService, {
 } from '../services/locationService';
 import locationQueryService from '../services/locationQueryService';
 import performanceMonitor from '../utils/performanceMonitor';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 export class LocationSearchController {
   /**
@@ -49,6 +50,7 @@ export class LocationSearchController {
         cached: useCacheBool,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error searching locations:', error);
 
       if (error instanceof LocationRateLimitedError) {
@@ -116,6 +118,7 @@ export class LocationSearchController {
         cached: useCacheBool,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error getting location details:', error);
 
       if (error instanceof LocationRateLimitedError) {
@@ -139,6 +142,7 @@ export class LocationSearchController {
         stats,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error getting cache stats:', error);
       res.status(500).json({
         message: 'Error getting cache statistics',
@@ -157,6 +161,7 @@ export class LocationSearchController {
         message: 'Cache cleared successfully',
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error clearing cache:', error);
       res.status(500).json({
         message: 'Error clearing cache',
@@ -195,6 +200,7 @@ export class LocationSearchController {
         ...result,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error finding locations near point:', error);
       res.status(500).json({
         message: 'Error finding nearby locations',
@@ -231,6 +237,7 @@ export class LocationSearchController {
         ...result,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error searching locations in database:', error);
       res.status(500).json({
         message: 'Error searching locations',
@@ -249,6 +256,7 @@ export class LocationSearchController {
         stats,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error getting location stats:', error);
       res.status(500).json({
         message: 'Error getting location statistics',
@@ -272,6 +280,7 @@ export class LocationSearchController {
         slowOperations,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error getting performance stats:', error);
       res.status(500).json({
         message: 'Error getting performance statistics',
