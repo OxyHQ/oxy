@@ -253,6 +253,7 @@ import { createInboxMcpHttpService, isInboxMcpResourceHost } from './capabilitie
 import { handleOxyProfileInternalMcp } from './capabilities/oxy-profile.transport';
 import foregroundProfilesRouter from './routes/foregroundProfiles';
 import { serviceTokenPublicJwks, serviceTokenSigningConfig } from './config/serviceTokenSigning';
+import { sendIfDatabaseReadOnly } from './utils/databaseReadOnly';
 
 // Validate configuration early - fail fast with clear errors
 try {
@@ -725,6 +726,7 @@ app.get('/', async (_req, res) => {
       users: usersCount,
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error in root endpoint:', error);
     res.status(500).json({
       message: 'Error fetching stats',
@@ -836,6 +838,7 @@ app.get('/metrics', authMiddleware, requireStaff, (_req: AuthRequest, res: Respo
       },
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Metrics endpoint error:', error);
     res.status(500).json({
       error: 'Failed to retrieve metrics',
@@ -1206,6 +1209,7 @@ platform.get('/ap/actor', async (_req: any, res: Response) => {
     res.setHeader('Content-Type', 'application/activity+json');
     res.json(actor);
   } catch (err) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('[ap/actor] failed to build instance actor:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1256,6 +1260,7 @@ platform.get('/ap/users/:username', async (req: any, res: Response) => {
     res.setHeader('Cache-Control', 'max-age=1800');
     return res.json(actor);
   } catch (err: any) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('Actor endpoint error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -1287,6 +1292,7 @@ platform.get('/nodeinfo/2.0', async (_req: any, res: Response) => {
       openRegistrations: false,
     });
   } catch (err) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('NodeInfo 2.0 failed', err);
     return res.status(500).json({ error: 'Internal server error' });
   }

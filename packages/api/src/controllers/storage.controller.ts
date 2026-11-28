@@ -8,6 +8,7 @@ import { resolveUserSubscriptionPlan } from '../utils/subscriptionPlan';
 import type { AuthRequest } from '../middleware/auth';
 import { logger } from '../utils/logger';
 import { storedMail } from '../services/folderCounts';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const STORAGE_CATEGORIES = ['documents', 'photosVideos', 'recordings', 'other'] as const;
 type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
@@ -134,6 +135,7 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
       updatedAt: new Date().toISOString(),
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Error computing storage usage',
       error instanceof Error ? error : new Error(String(error)),

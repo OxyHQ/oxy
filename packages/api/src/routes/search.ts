@@ -14,6 +14,7 @@ import { validate } from '../middleware/validate';
 import { searchQuerySchema } from '../schemas/search.schemas';
 import { publicUserColumns, toPublicUserView } from '../utils/publicUserProjection';
 import { formatUserResponse } from '../utils/userTransform';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = express.Router();
 router.use(optionalUserOrServiceAuth);
@@ -74,6 +75,7 @@ router.get('/', validate({ query: searchQuerySchema }), async (req: Request, res
 
     res.json(results);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Search error:', error);
     res.status(500).json({
       message: 'Error performing search',

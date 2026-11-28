@@ -37,6 +37,7 @@ import { pushTokens } from '../db/schema/pushTokens';
 import { resolveApplicationIdFromClientId } from '../utils/resolveApplicationFromClientId';
 import { logger } from '../utils/logger';
 import type { NextFunction, Response } from 'express';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = express.Router();
 
@@ -162,6 +163,7 @@ router.post(
 
       return res.status(200).json({ data: { registered: true } });
     } catch (err: unknown) {
+      if (sendIfDatabaseReadOnly(res, err)) return;
       logger.error(
         'Failed to register push token',
         err instanceof Error ? err : new Error(String(err)),
