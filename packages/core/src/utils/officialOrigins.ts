@@ -13,6 +13,7 @@ const OFFICIAL_APEXES = new Set([
   'oxy.so',
   'fairco.in',
   'mention.earth',
+  'mention.org',
   'homiio.com',
   'alia.onl',
   'gemies.ai',
