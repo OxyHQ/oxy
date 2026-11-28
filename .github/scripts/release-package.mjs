@@ -69,7 +69,7 @@ function readManifest(directory) {
   return JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
 }
 
-/** `packages/*` or a literal directory; any other glob is refused rather than guessed at. */
+/** `packages/*` or a literal directory (either one negated, `!`, in `workspaces`); any other glob is refused rather than guessed at. */
 function expandWorkspacePattern(root, pattern) {
   if (pattern.endsWith('/*') && !pattern.slice(0, -2).includes('*')) {
     const parent = pattern.slice(0, -2);
@@ -91,11 +91,26 @@ export function workspacePackages(root) {
   const patterns = Array.isArray(manifest.workspaces)
     ? manifest.workspaces
     : (manifest.workspaces?.packages ?? []);
+  // A `!pattern` takes its directories out of the ones the other patterns name, as bun's
+  // and npm's workspaces do (Bloom's `!packages/tree-sitter-bloom` under `packages/*`).
+  const normalize = (directory) => directory.replace(/^\.\//, '').replace(/\/+$/, '');
+  const excluded = new Set(
+    patterns
+      .filter((pattern) => pattern.startsWith('!'))
+      .flatMap((pattern) => expandWorkspacePattern(root, normalize(pattern.slice(1))))
+      .map(normalize),
+  );
+  const directories = patterns
+    .filter((pattern) => !pattern.startsWith('!'))
+    .flatMap((pattern) => expandWorkspacePattern(root, normalize(pattern)))
+    .map(normalize)
+    .filter((directory) => !excluded.has(directory));
   return [
     { directory: '.', manifest },
-    ...patterns
-      .flatMap((pattern) => expandWorkspacePattern(root, pattern))
-      .map((directory) => ({ directory, manifest: readManifest(join(root, directory)) })),
+    ...directories.map((directory) => ({
+      directory,
+      manifest: readManifest(join(root, directory)),
+    })),
   ];
 }
 
