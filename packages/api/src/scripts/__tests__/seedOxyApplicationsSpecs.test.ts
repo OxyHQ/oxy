@@ -121,7 +121,15 @@ describe('the canonical official-application registry', () => {
     const origins = SEED_APPS.flatMap((spec) => spec.webOrigins ?? []);
     expect(new Set(origins).size).toBe(origins.length);
     for (const origin of origins) expect(origin).toMatch(/^https:\/\/[^/?#@]+$/);
-    expect(specNamed('Mention').webOrigins).toEqual(['https://mention.earth']);
+    expect(specNamed('Mention').webOrigins).toEqual([
+      'https://mention.earth',
+      'https://mention.org',
+    ]);
+    // mention.earth stays registered forever: it also authorises Mention's federation signing.
+    expect(specNamed('Mention').redirectUris).toEqual([
+      'https://mention.earth',
+      'https://mention.org',
+    ]);
   });
 
   it('pins the Oxy profile registrar with no OAuth public client or workload authority', () => {
