@@ -23,6 +23,7 @@ import { getDb, type Database } from '../config/postgres';
 import { accountEventDeliveries, accountEvents } from '../db/schema/accountEvents';
 import { applications } from '../db/schema/applications';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { signAccountEventToken, type AccountEventForToken } from './accountEvents.service';
 
 /** 16 attempts at 1, 2, 4 … minutes capped at 6 h spans about three and a half days. */
@@ -288,10 +289,7 @@ async function tick(): Promise<void> {
   try {
     await runAccountEventWebhookBatch({ ownerId: WORKER_OWNER_ID });
   } catch (error) {
-    logger.error(
-      '[AccountEventWebhook] Batch failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[AccountEventWebhook] Batch failed', error);
   } finally {
     tickInFlight = false;
   }

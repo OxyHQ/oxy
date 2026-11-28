@@ -15,6 +15,7 @@
 
 import { emailService } from '../services/email.service';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { EMAIL_MAINTENANCE_INTERVAL_MS } from '../queue/constants';
 import { processEmailOutbox } from '../services/emailOutbox.worker';
 import { processAppInvitationEmails } from '../services/appInvitationEmail.service';
@@ -32,33 +33,27 @@ export async function runEmailMaintenance(): Promise<void> {
   try {
     await emailService.processSnoozedMessages();
   } catch (err) {
-    logger.error('Snooze cron failed', err instanceof Error ? err : new Error(String(err)));
+    logBackgroundFailure('Snooze cron failed', err);
   }
   try {
     await emailService.processDueReminders();
   } catch (err) {
-    logger.error('Reminder cron failed', err instanceof Error ? err : new Error(String(err)));
+    logBackgroundFailure('Reminder cron failed', err);
   }
   try {
     await emailService.processScheduledMessages();
   } catch (err) {
-    logger.error('Scheduled send cron failed', err instanceof Error ? err : new Error(String(err)));
+    logBackgroundFailure('Scheduled send cron failed', err);
   }
   try {
     await processEmailOutbox();
   } catch (err) {
-    logger.error(
-      'Durable outbound email worker failed',
-      err instanceof Error ? err : new Error(String(err)),
-    );
+    logBackgroundFailure('Durable outbound email worker failed', err);
   }
   try {
     await processAppInvitationEmails();
   } catch (err) {
-    logger.error(
-      'Invitation email worker failed',
-      err instanceof Error ? err : new Error(String(err)),
-    );
+    logBackgroundFailure('Invitation email worker failed', err);
   }
 }
 

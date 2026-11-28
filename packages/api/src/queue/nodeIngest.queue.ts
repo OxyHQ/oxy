@@ -28,6 +28,7 @@ import { getDb } from '../config/postgres';
 import { userNodes } from '../db/schema/userNodes';
 import { ingestFromNode } from '../services/nodeSync.service';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { getQueueConnectionOptions } from './connection';
 import { isQueueEnabled } from './queueManager';
 import { COMPLETED_JOBS_RETENTION, FAILED_JOBS_RETENTION } from './constants';
@@ -117,11 +118,10 @@ async function drainInProcess(): Promise<void> {
       try {
         await ingestFromNode(userId);
       } catch (err) {
-        logger.error(
-          'In-process node ingest failed',
-          err instanceof Error ? err : new Error(String(err)),
-          { component: 'nodeIngest', userId },
-        );
+        logBackgroundFailure('In-process node ingest failed', err, {
+          component: 'nodeIngest',
+          userId,
+        });
       } finally {
         inFlight.delete(userId);
       }
@@ -134,6 +134,11 @@ async function drainInProcess(): Promise<void> {
 /* -------------------------------------------------------------------------- */
 /*  Public API                                                                */
 /* -------------------------------------------------------------------------- */
+
+/** Attempts for one per-user ingest job: the first plus three retries. */
+const USER_JOB_ATTEMPTS = 4;
+/** First retry delay of a per-user ingest job; doubles each retry. */
+const USER_JOB_BACKOFF_MS = 10_000;
 
 /**
  * Schedule a background ingest for `userId`'s node — a deduped, fire-and-forget
@@ -152,6 +157,12 @@ export function enqueueNodeIngest(userId: string): void {
           jobId: `${NODE_INGEST_USER_JOB}:${userId}`,
           removeOnComplete: COMPLETED_JOBS_RETENTION,
           removeOnFail: FAILED_JOBS_RETENTION,
+          // A read-only database (a cutover's freeze) fails the job
+          // (`ingestFromNode` rethrows it): retried after 10, 20 and 40 s,
+          // past a freeze of a minute, instead of staying failed under its
+          // fixed jobId and blocking this user's next enqueue.
+          attempts: USER_JOB_ATTEMPTS,
+          backoff: { type: 'exponential', delay: USER_JOB_BACKOFF_MS },
         },
       )
       .catch((err: unknown) =>
@@ -213,10 +224,10 @@ export async function startNodeIngestJobs(): Promise<void> {
       { connection: getQueueConnectionOptions() },
     );
     worker.on('failed', (job, err: Error) =>
-      logger.error('Node ingest job failed', {
+      logBackgroundFailure('Node ingest job failed', err, {
         jobName: job?.name,
         jobId: job?.id,
-        error: err.message,
+        attemptsMade: job?.attemptsMade,
       }),
     );
     worker.on('error', (err: Error) =>
@@ -231,9 +242,9 @@ export async function startNodeIngestJobs(): Promise<void> {
 
     logger.info('Node ingest started via BullMQ (durable, fleet-wide scheduling)');
   } catch (err) {
-    logger.error(
+    logBackgroundFailure(
       'Node ingest BullMQ setup failed — falling back to in-process interval',
-      err instanceof Error ? err : new Error(String(err)),
+      err,
     );
     await teardownQueue();
     startFallback();
@@ -244,12 +255,7 @@ export async function startNodeIngestJobs(): Promise<void> {
 function startFallback(): void {
   if (fallbackTimer) return;
   fallbackTimer = setInterval(() => {
-    sweepPullNodes().catch((err) =>
-      logger.error(
-        'Node ingest pull sweep failed',
-        err instanceof Error ? err : new Error(String(err)),
-      ),
-    );
+    sweepPullNodes().catch((err) => logBackgroundFailure('Node ingest pull sweep failed', err));
   }, NODE_INGEST_SWEEP_INTERVAL_MS);
   fallbackTimer.unref();
 }

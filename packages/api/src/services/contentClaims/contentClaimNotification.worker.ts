@@ -37,6 +37,7 @@ import {
   users,
 } from '../../db/schema';
 import { logger } from '../../utils/logger';
+import { logBackgroundFailure } from '../../utils/databaseReadOnly';
 import { openSecret } from '../../utils/secretBox';
 import { sendSystem } from '../accountEmail.mail';
 import {
@@ -443,10 +444,7 @@ async function tick(): Promise<void> {
   try {
     await runContentClaimNotificationBatch({ ownerId: WORKER_OWNER_ID });
   } catch (error) {
-    logger.error(
-      '[ContentClaimEmail] Batch failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[ContentClaimEmail] Batch failed', error);
   } finally {
     tickInFlight = false;
   }

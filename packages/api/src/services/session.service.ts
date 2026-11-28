@@ -903,6 +903,12 @@ class SessionService {
         sessionCache.set(sessionId, cached);
       }
     } catch (error) {
+      // Best effort: a read-only database (a cutover's freeze) skips the stamp.
+      if (isDatabaseReadOnlyError(error)) {
+        logger.warn('[SessionService] Last activity not recorded: the database is read-only');
+        sessionCache.clearPendingLastActive(sessionId);
+        return;
+      }
       logger.error(
         '[SessionService] Failed to update last activity',
         error instanceof Error ? error : new Error(String(error)),
