@@ -125,8 +125,14 @@ beforeAll(async () => {
 });
 afterAll(closePostgres);
 it('does not mint a direct URL for another account’s private file, even when following its public owner', async () => {
-  expect((await request(app).get(`/assets/${privateId}/url`)).status).toBe(403);
-  expect((await request(app).get(`/assets/${ownedId}/url`)).status).toBe(200);
+  expect(
+    (await request(app).get(`/assets/${privateId}/url`).set('authorization', 'Bearer session'))
+      .status,
+  ).toBe(403);
+  expect(
+    (await request(app).get(`/assets/${ownedId}/url`).set('authorization', 'Bearer session'))
+      .status,
+  ).toBe(200);
 });
 it('omits another account’s private file from linked requester fallback while returning the requester’s own file', async () => {
   const response = await request(app)
@@ -207,7 +213,10 @@ it('keeps application-owned private bytes out of person URLs and other applicati
     })
     .returning();
   if (!file) throw new Error('Missing app-owned file');
-  expect((await request(app).get(`/assets/${file.id}/url`)).status).toBe(403);
+  expect(
+    (await request(app).get(`/assets/${file.id}/url`).set('authorization', 'Bearer session'))
+      .status,
+  ).toBe(403);
   const authorizedApp = mockApp;
   const allowed = await request(app)
     .post('/assets/service/linked-url')
@@ -231,11 +240,18 @@ it('keeps application-owned private bytes out of person URLs and other applicati
 
 it('uses the verified operator owner consistently for URL, batch, stream and download, never a raw header', async () => {
   expect(
-    (await request(app).get(`/assets/${privateId}/url`).set('x-oxy-user-id', owner)).status,
+    (
+      await request(app)
+        .get(`/assets/${privateId}/url`)
+        .set('authorization', 'Bearer session')
+        .set('x-oxy-user-id', owner)
+    ).status,
   ).toBe(403);
   mockOperator = owner;
   try {
-    const direct = await request(app).get(`/assets/${privateId}/url`);
+    const direct = await request(app)
+      .get(`/assets/${privateId}/url`)
+      .set('authorization', 'Bearer session');
     expect(direct.status).toBe(200);
     const token = new URL(direct.body.data.url).searchParams.get('mt');
     expect(verifyMediaToken(token, privateId)).toBe(owner);
@@ -258,5 +274,8 @@ it('uses the verified operator owner consistently for URL, batch, stream and dow
   } finally {
     mockOperator = undefined;
   }
-  expect((await request(app).get(`/assets/${privateId}/url`)).status).toBe(403);
+  expect(
+    (await request(app).get(`/assets/${privateId}/url`).set('authorization', 'Bearer session'))
+      .status,
+  ).toBe(403);
 });

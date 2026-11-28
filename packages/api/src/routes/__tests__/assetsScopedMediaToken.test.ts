@@ -132,11 +132,22 @@ interface RawResponse {
   body: string;
 }
 
-async function request(server: http.Server, path: string): Promise<RawResponse> {
+/** A GET with the session's bearer (the mocked `authMiddleware` reads it), or with none. */
+async function request(
+  server: http.Server,
+  path: string,
+  options: { anonymous?: boolean } = {},
+): Promise<RawResponse> {
   const address = server.address() as AddressInfo;
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { method: 'GET', host: '127.0.0.1', port: address.port, path },
+      {
+        method: 'GET',
+        host: '127.0.0.1',
+        port: address.port,
+        path,
+        headers: options.anonymous ? {} : { authorization: 'Bearer session' },
+      },
       (res) => {
         let raw = '';
         res.on('data', (chunk) => {
@@ -304,6 +315,54 @@ describe('GET /assets/:id/url — scoped media token minting', () => {
     const { url } = JSON.parse(res.body).data;
     expect(new URL(url).pathname).toBe(`/assets/${PUBLIC_FILE_ID}/stream`);
     expect(url).not.toContain('cloud.oxy.so');
+  });
+});
+
+describe('GET /assets/:id/url — with no bearer (a signed-out visitor on Mention web)', () => {
+  const PUBLIC_FILE = {
+    id: PUBLIC_FILE_ID,
+    visibility: 'public' as const,
+    status: 'active' as const,
+    storageKey: 'public/content/2026/06/aa/pub.png',
+    variants: [],
+    accessGrants: [],
+  };
+
+  it('answers a public file’s thumb URL, with no token, instead of 401', async () => {
+    mockGetFile.mockResolvedValue(PUBLIC_FILE);
+    mockCanUserAccessFile.mockImplementation((file: { visibility: string }, userId?: string) =>
+      Promise.resolve(file.visibility === 'public' || userId === VIEWER_ID),
+    );
+    mockGetFileUrl.mockResolvedValue('https://cloud.oxy.so/variants/aa/thumb.webp');
+
+    const res = await request(server, `/assets/${PUBLIC_FILE_ID}/url?variant=thumb`, {
+      anonymous: true,
+    });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body).data).toMatchObject({
+      url: 'https://cloud.oxy.so/variants/aa/thumb.webp',
+      variant: 'thumb',
+    });
+    // Asked as nobody, and with the variant the caller named.
+    expect(mockCanUserAccessFile).toHaveBeenCalledWith(PUBLIC_FILE, undefined);
+    expect(mockGetFileUrl).toHaveBeenCalledWith(PUBLIC_FILE_ID, 'thumb', 3600, PUBLIC_FILE);
+  });
+
+  it('still says 401 for a file only some may read, and mints nothing', async () => {
+    mockGetFile.mockResolvedValue(PRIVATE_FILE);
+
+    const res = await request(server, `/assets/${PRIVATE_FILE_ID}/url?variant=thumb`, {
+      anonymous: true,
+    });
+    expect(res.status).toBe(401);
+    expect(res.body).not.toContain('mt=');
+    expect(mockGetFileUrl).not.toHaveBeenCalled();
+  });
+
+  it('404s a file that does not exist', async () => {
+    mockGetFile.mockResolvedValue(null);
+    const res = await request(server, `/assets/${OTHER_FILE_ID}/url`, { anonymous: true });
+    expect(res.status).toBe(404);
   });
 });
 
