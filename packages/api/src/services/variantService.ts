@@ -1013,6 +1013,9 @@ export class VariantService {
       // sending them out of AWS again (`fullSizeRendition`).
       const intrinsic = orientedSize(meta);
       let fullSize: FullSizeRendition | undefined;
+      // An admitted rendition's own random-suffixed key whose row never
+      // committed: the one delete this loop makes, rendered or copied alike.
+      const removeUncommitted = (key: string) => this.s3Service.deleteFile(key);
       for (const config of this.imageVariants) {
         const existing = await this.getUsableReadyVariant(file, config.type);
         if (existing) {
@@ -1053,7 +1056,7 @@ export class VariantService {
               metadata: { format, quality: config.quality },
             },
             (key) => this.copyFullSizeRendition(source, key, format),
-            (key) => this.s3Service.deleteFile(key),
+            removeUncommitted,
           );
           variants.push(variant);
           copied++;
@@ -1089,7 +1092,7 @@ export class VariantService {
               contentType: imageVariantContentType(format),
               cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
             }),
-          (key) => this.s3Service.deleteFile(key),
+          removeUncommitted,
         );
         variants.push(variant);
         // Only a rendition MEASURED to be the whole image becomes the source of
