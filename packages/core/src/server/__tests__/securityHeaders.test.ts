@@ -187,6 +187,35 @@ describe('@oxy.so/core/server buildOxyPagesHeaders', () => {
     expect(block).toContain('https:');
     expect(block).toContain(CLOUDFLARE_SCRIPT_HOST);
   });
+
+  it('marks content-hashed paths immutable in their own block after /*', () => {
+    const block = buildOxyPagesHeaders({ immutable: ['/_expo/static/*'] });
+    const rules = block.split('\n\n');
+    expect(rules[0]?.startsWith('/*\n')).toBe(true);
+    expect(rules[0]).not.toContain('Cache-Control');
+    expect(rules[1]).toBe(
+      [
+        '/_expo/static/*',
+        '  ! Cache-Control',
+        '  Cache-Control: public, max-age=31536000, immutable',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('replaces, never joins, the sensitive /* Cache-Control on an immutable path', () => {
+    const block = buildOxyPagesHeaders({ sensitive: true, immutable: ['/assets/*'] });
+    const [all, assets] = block.split('\n\n');
+    expect(all).toContain('Cache-Control: public, max-age=0, must-revalidate, no-transform');
+    expect(assets).toBe(
+      [
+        '/assets/*',
+        '  ! Cache-Control',
+        '  Cache-Control: public, max-age=31536000, immutable, no-transform',
+        '',
+      ].join('\n'),
+    );
+  });
 });
 
 /**

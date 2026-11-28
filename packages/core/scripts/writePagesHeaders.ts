@@ -36,6 +36,7 @@ interface PagesHeadersConfig {
   csp?: OxyCspExtensions;
   hsts?: boolean;
   sensitive?: boolean;
+  immutable?: string[];
 }
 
 async function loadConfig(): Promise<OxyPagesHeadersOptions> {
@@ -53,7 +54,7 @@ async function loadConfig(): Promise<OxyPagesHeadersOptions> {
       ? (JSON.parse(readFileSync(jsonPath, 'utf8')) as PagesHeadersConfig)
       : undefined;
   if (raw === undefined) return {};
-  return { csp: raw.csp, hsts: raw.hsts, sensitive: raw.sensitive };
+  return { csp: raw.csp, hsts: raw.hsts, sensitive: raw.sensitive, immutable: raw.immutable };
 }
 
 /**
