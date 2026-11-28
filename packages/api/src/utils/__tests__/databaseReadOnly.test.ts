@@ -22,6 +22,7 @@ import {
   DatabaseReadOnlyError,
   isDatabaseReadOnlyError,
   sendIfDatabaseReadOnly,
+  tolerateReadOnlyAtBoot,
 } from '../databaseReadOnly';
 
 /** What postgres.js rejects with: an Error carrying the SQLSTATE in `code`. */
@@ -114,5 +115,23 @@ it('answers in the nested shape on a surface that uses it', async () => {
   expect(res.headers['retry-after']).toBe('5');
   expect(res.body).toEqual({
     error: { code: 'service_unavailable', message: BODY.message, details: BODY.details },
+  });
+});
+
+describe('tolerateReadOnlyAtBoot', () => {
+  it('lets a boot step refused by a read-only database pass, so the task does not crash-loop', async () => {
+    await expect(
+      tolerateReadOnlyAtBoot('step', async () => {
+        throw drizzleError('25006');
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('still fails the boot on any other error', async () => {
+    await expect(
+      tolerateReadOnlyAtBoot('step', async () => {
+        throw drizzleError('42P01');
+      }),
+    ).rejects.toThrow('Failed query');
   });
 });

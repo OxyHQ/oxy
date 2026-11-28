@@ -132,7 +132,10 @@ beforeAll(async () => {
   setOriginSnapshotForTests([APP_ORIGIN], []);
   known = await account();
   await storePassword(known.id, PASSWORD);
-  const signedIn = await post('/signin/password', { identifier: known.username, password: PASSWORD });
+  const signedIn = await post('/signin/password', {
+    identifier: known.username,
+    password: PASSWORD,
+  });
   expect(signedIn.status).toBe(200);
   const [row] = await getDb()
     .select({ refreshToken: sessions.refreshToken })
@@ -162,14 +165,13 @@ describe('the read-only freeze', () => {
   it('is real: the database itself refuses a write with 25006', async () => {
     // POSITIVE CONTROL: without it every assertion below could be measuring a
     // database that was never read-only.
-    await expect(getDb().insert(users).values({ username: `ro${suffix()}` })).rejects.toMatchObject(
-      { cause: { code: '25006' } },
-    );
+    await expect(
+      getDb()
+        .insert(users)
+        .values({ username: `ro${suffix()}` }),
+    ).rejects.toMatchObject({ cause: { code: '25006' } });
     // Reads still work.
-    const [row] = await getDb()
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, known.id));
+    const [row] = await getDb().select({ id: users.id }).from(users).where(eq(users.id, known.id));
     expect(row.id).toBe(known.id);
   });
 

@@ -23,6 +23,7 @@
 import { sqlStateOf } from '@oxy.so/db';
 import type { Response } from 'express';
 import { ApiError, ErrorCodes } from './error';
+import { logger } from './logger';
 
 /** Postgres `read_only_sql_transaction`. */
 export const READ_ONLY_SQL_TRANSACTION = '25006';
@@ -44,9 +45,7 @@ export const DATABASE_READ_ONLY_MESSAGE =
  * {@link DatabaseReadOnlyError} a service rethrew it as.
  */
 export function isDatabaseReadOnlyError(error: unknown): boolean {
-  return (
-    error instanceof DatabaseReadOnlyError || sqlStateOf(error) === READ_ONLY_SQL_TRANSACTION
-  );
+  return error instanceof DatabaseReadOnlyError || sqlStateOf(error) === READ_ONLY_SQL_TRANSACTION;
 }
 
 /**
@@ -97,4 +96,22 @@ export function sendIfDatabaseReadOnly(res: Response, error: unknown): boolean {
   if (!isDatabaseReadOnlyError(error) || res.headersSent) return false;
   sendDatabaseReadOnly(res);
   return true;
+}
+
+/**
+ * Run a boot step that only WRITES when there is something to repair or seed,
+ * and let a read-only database skip it instead of failing the boot: otherwise
+ * every task ECS starts during a freeze exits and is restarted in a loop until
+ * the freeze ends. Any other error still fails the boot.
+ */
+export async function tolerateReadOnlyAtBoot(
+  step: string,
+  run: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    if (!isDatabaseReadOnlyError(error)) throw error;
+    logger.warn(`${step} skipped: the database is read-only; the next boot runs it`);
+  }
 }

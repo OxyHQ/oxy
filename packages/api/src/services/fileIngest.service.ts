@@ -38,6 +38,7 @@ import type { FileOwner, FileRecord, FileVisibility } from '../types/file.types'
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from '../utils/error';
 import { LARGE_UPLOAD_MAX_BYTES, storedExtensionFor } from '../utils/fileContentPolicy';
 import { logger } from '../utils/logger';
+import { describeDriverError } from '@oxy.so/db';
 import { openSecret, sealSecret } from '../utils/secretBox';
 import type { AssetService } from './assetService';
 import { CONTENT_BLOCKED_CODE } from './contentClaims/contentBlocklist';
@@ -361,7 +362,15 @@ export class FileIngestService {
       sourceHost: row.sourceHost,
       creatorApplicationId: row.creatorApplicationId,
     });
-    void this.receiveImport(row, response, controller, input.declaredLength);
+    // `receiveImport` records its outcome on the row, and that record is itself
+    // a write: refused (a read-only database), it would reject here unhandled
+    // and take the process down. The row's lease brings the import back.
+    this.receiveImport(row, response, controller, input.declaredLength).catch((error: unknown) => {
+      logger.warn('Large import could not record its outcome; its lease will resume it', {
+        ingestId: row.id,
+        ...describeDriverError(error),
+      });
+    });
     return row;
   }
 
