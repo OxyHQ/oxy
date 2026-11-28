@@ -1,6 +1,6 @@
 import { isSupervised } from './supervisionPolicy.service';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   issueMcpAccessToken,
   validateMcpAccessTokenClaims,
@@ -45,6 +45,16 @@ import { trimTrailingSlashes } from '../utils/slashes';
 export const MCP_AUTHORIZATION_CODE_TTL_SECONDS = 5 * 60;
 export const MCP_ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const MCP_REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+/**
+ * How long after a refresh token is spent the same token may be presented once
+ * more without being treated as theft. Refresh tokens rotate, so a client whose
+ * refresh response was lost (a 502 or a dropped connection after the server had
+ * already committed) holds only the spent token and can do nothing but retry
+ * with it. Within this window, and only while nobody has used the token issued
+ * in reply, that retry is answered with a fresh pair; after it, or once the
+ * successor has been used, a spent token is a replay and revokes the grant.
+ */
+export const MCP_REFRESH_RETRY_GRACE_SECONDS = 5 * 60;
 
 const AUTHORIZATION_CODE_PREFIX = 'oxy_mac_';
 const REFRESH_TOKEN_PREFIX = 'oxy_mrt_';
@@ -390,7 +400,10 @@ export async function mcpConsentRequired(input: {
 }): Promise<boolean> {
   assertScopesAllowed(input.scopes, input.descriptor);
   const [grant] = await getDb()
-    .select({ scopes: mcpOauthGrants.scopes, authMethodId: mcpOauthGrants.authMethodId })
+    .select({
+      scopes: mcpOauthGrants.scopes,
+      authMethodId: mcpOauthGrants.authMethodId,
+    })
     .from(mcpOauthGrants)
     .where(
       and(
@@ -736,6 +749,38 @@ async function revokeGrant(
     );
 }
 
+/**
+ * A spent refresh token is a retry, not a replay, when it was spent moments ago,
+ * is otherwise still valid, and no token issued from it has been used since: the
+ * client that holds a successor would have moved on to it, so one that is still
+ * presenting this token never received the reply.
+ */
+async function isRetryOfLostRefreshResponse(
+  db: DatabaseOrTransaction,
+  token: typeof mcpOauthRefreshTokens.$inferSelect,
+): Promise<boolean> {
+  const now = Date.now();
+  if (
+    !token.usedAt ||
+    token.revokedAt ||
+    token.expiresAt.getTime() <= now ||
+    now - token.usedAt.getTime() > MCP_REFRESH_RETRY_GRACE_SECONDS * 1_000
+  ) {
+    return false;
+  }
+  const [successorInUse] = await db
+    .select({ id: mcpOauthRefreshTokens.id })
+    .from(mcpOauthRefreshTokens)
+    .where(
+      and(
+        eq(mcpOauthRefreshTokens.parentTokenId, token.id),
+        isNotNull(mcpOauthRefreshTokens.usedAt),
+      ),
+    )
+    .limit(1);
+  return !successorInUse;
+}
+
 export async function refreshMcpAccessToken(input: {
   refreshToken: string;
   clientId: string;
@@ -774,6 +819,12 @@ export async function refreshMcpAccessToken(input: {
         .from(mcpOauthRefreshTokens)
         .where(eq(mcpOauthRefreshTokens.id, refresh.id))
         .limit(1);
+      if (current && (await isRetryOfLostRefreshResponse(tx, current))) {
+        return issueTokenPair(tx, context.grant, context.client, current.scopes, {
+          familyKey: current.familyKey,
+          parentTokenId: current.id,
+        });
+      }
       if (current?.usedAt) await revokeGrant(tx, refresh.grantId);
       return null;
     }
@@ -809,7 +860,10 @@ export async function revokeMcpToken(token: string, clientId: string): Promise<v
       resolvePublicKey: (keyId) => (keyId === signing.keyId ? signing.publicKey : undefined),
     });
     const [row] = await getDb()
-      .select({ id: mcpOauthAccessTokens.id, registeredClientId: mcpOauthClients.clientId })
+      .select({
+        id: mcpOauthAccessTokens.id,
+        registeredClientId: mcpOauthClients.clientId,
+      })
       .from(mcpOauthAccessTokens)
       .innerJoin(mcpOauthGrants, eq(mcpOauthGrants.id, mcpOauthAccessTokens.grantId))
       .innerJoin(mcpOauthClients, eq(mcpOauthClients.id, mcpOauthGrants.clientRecordId))

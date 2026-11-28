@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { userAuthMethods } from '../../db/schema/userAuthMethods';
 import { accountClosureFences } from '../../db/schema/accountClosureFences';
-import { mcpOauthGrants } from '../../db/schema/mcpOAuth';
+import { mcpOauthGrants, mcpOauthRefreshTokens } from '../../db/schema/mcpOAuth';
 import { accountMembers } from '../../db/schema/accountMembers';
 import type { AgentKeyBinding } from '../agentKeyAuthority.service';
 import type { AppCapabilityCatalog } from '@oxy.so/contracts';
@@ -14,6 +14,7 @@ import { applicationCredentials } from '../../db/schema/applicationCredentials';
 import { applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
 import {
+  MCP_REFRESH_RETRY_GRACE_SECONDS,
   McpOAuthError,
   authorizeMcpConnection,
   exchangeMcpAuthorizationCode,
@@ -190,7 +191,7 @@ describe('external MCP OAuth authority', () => {
     ).resolves.toBeNull();
   });
 
-  it('rotates refresh tokens and revokes the whole grant on replay', async () => {
+  async function issuedFirstTokens() {
     const input = await fixture();
     const verifier = 'r'.repeat(64);
     const authorization = await authorizeMcpConnection({
@@ -209,25 +210,64 @@ describe('external MCP OAuth authority', () => {
       codeVerifier: verifier,
       resource: input.resource,
     });
-    const second = await refreshMcpAccessToken({
-      refreshToken: first.refresh_token,
-      clientId: input.client.clientId,
-      resource: input.resource,
-    });
-    await expect(
-      introspectMcpAccessToken(second.access_token, input.applicationId),
-    ).resolves.not.toBeNull();
-
-    await expect(
+    const refresh = (token: string) =>
       refreshMcpAccessToken({
-        refreshToken: first.refresh_token,
+        refreshToken: token,
         clientId: input.client.clientId,
         resource: input.resource,
-      }),
-    ).rejects.toMatchObject({ code: 'invalid_grant' });
-    await expect(
-      introspectMcpAccessToken(second.access_token, input.applicationId),
-    ).resolves.toBeNull();
+      });
+    const live = async (accessToken: string) =>
+      (await introspectMcpAccessToken(accessToken, input.applicationId)) !== null;
+    const markSpent = (token: string, secondsAgo: number) =>
+      getDb()
+        .update(mcpOauthRefreshTokens)
+        .set({ usedAt: new Date(Date.now() - secondsAgo * 1_000) })
+        .where(
+          eq(mcpOauthRefreshTokens.tokenHash, createHash('sha256').update(token).digest('hex')),
+        );
+    return { first, refresh, live, markSpent };
+  }
+
+  it('rotates refresh tokens', async () => {
+    const { first, refresh, live } = await issuedFirstTokens();
+    const second = await refresh(first.refresh_token);
+    expect(second.refresh_token).not.toBe(first.refresh_token);
+    await expect(live(second.access_token)).resolves.toBe(true);
+  });
+
+  it('answers a retry of a spent refresh token whose reply was lost with a fresh pair', async () => {
+    const { first, refresh, live } = await issuedFirstTokens();
+    // The reply to this call never reaches the client...
+    const lost = await refresh(first.refresh_token);
+    // ...which retries with the only token it still holds.
+    const retried = await refresh(first.refresh_token);
+    expect(retried.refresh_token).not.toBe(lost.refresh_token);
+    await expect(live(retried.access_token)).resolves.toBe(true);
+    // The grant survived, and the client carries on from the pair it did receive.
+    const next = await refresh(retried.refresh_token);
+    await expect(live(next.access_token)).resolves.toBe(true);
+  });
+
+  it('revokes the whole grant when a spent refresh token is replayed after its successor was used', async () => {
+    const { first, refresh, live } = await issuedFirstTokens();
+    const second = await refresh(first.refresh_token);
+    await refresh(second.refresh_token);
+
+    await expect(refresh(first.refresh_token)).rejects.toMatchObject({
+      code: 'invalid_grant',
+    });
+    await expect(live(second.access_token)).resolves.toBe(false);
+  });
+
+  it('revokes the whole grant when a spent refresh token is replayed after the grace window', async () => {
+    const { first, refresh, live, markSpent } = await issuedFirstTokens();
+    const second = await refresh(first.refresh_token);
+    await markSpent(first.refresh_token, MCP_REFRESH_RETRY_GRACE_SECONDS + 1);
+
+    await expect(refresh(first.refresh_token)).rejects.toMatchObject({
+      code: 'invalid_grant',
+    });
+    await expect(live(second.access_token)).resolves.toBe(false);
   });
 });
 
@@ -290,7 +330,9 @@ it('agent A revocation and B reapproval never rebind old MCP tokens or widen the
     .update(userAuthMethods)
     .set({ revokedAt: new Date() })
     .where(eq(userAuthMethods.id, f.keys[0].id));
-  await expect(f.exchange(pendingA.code)).rejects.toMatchObject({ code: 'invalid_grant' });
+  await expect(f.exchange(pendingA.code)).rejects.toMatchObject({
+    code: 'invalid_grant',
+  });
   expect(await introspectMcpAccessToken(a.access_token, f.applicationId)).toBeNull();
   await expect(
     refreshMcpAccessToken({
@@ -319,16 +361,23 @@ it('agent A revocation and B reapproval never rebind old MCP tokens or widen the
   expect(grants.find((g) => g.authMethodId === f.keys[0].id)?.revokedAt).not.toBeNull();
   await getDb().insert(accountClosureFences).values({ accountId: f.ownerId });
   expect(await resolveLiveMcpAccessToken(b.access_token, f.applicationId)).toBeNull();
-  await expect(f.approve(f.binding(1))).rejects.toMatchObject({ code: 'access_denied' });
+  await expect(f.approve(f.binding(1))).rejects.toMatchObject({
+    code: 'access_denied',
+  });
 });
 
 it('agent MCP acting as another account still requires current membership and exact principal ownership', async () => {
   const f = await autonomousFixture();
   const [org] = await insertAccountFixtures({ kind: 'organization' }, { id: users.id });
-  await expect(f.approve(f.binding(0), org.id)).rejects.toMatchObject({ code: 'access_denied' });
-  await getDb()
-    .insert(accountMembers)
-    .values({ accountId: org.id, memberUserId: f.ownerId, role: 'admin', status: 'active' });
+  await expect(f.approve(f.binding(0), org.id)).rejects.toMatchObject({
+    code: 'access_denied',
+  });
+  await getDb().insert(accountMembers).values({
+    accountId: org.id,
+    memberUserId: f.ownerId,
+    role: 'admin',
+    status: 'active',
+  });
   const tokens = await f.exchange((await f.approve(f.binding(0), org.id)).code);
   expect(
     (await resolveLiveMcpAccessToken(tokens.access_token, f.applicationId))?.claims,
