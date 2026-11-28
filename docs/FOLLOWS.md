@@ -159,7 +159,23 @@ the application is gone. Your namespace is not re-granted either: rows across
 the whole graph name kinds inside it, so letting somebody else adopt that
 identity would silently change what those rows mean.
 
-## Scopes
+## Oxy's own apps: no scopes
+
+A person in one of Oxy's own apps (the shared Oxy session, or an application
+token a platform minted for an own app) reaches their follow graph with no
+grant, scope or consent ([ADR 0066](adr/0066-first-party-services-act-for-people-without-permissions.md),
+oxy#2362). The app is only the context: whose per-application override is read
+and written. On the shared session that is the own app whose registered web
+origin the browser sent (`Origin`), else the own app the session was signed in
+through; with neither (signed in on Oxy, a client that sends no `Origin`) the
+global state is the answer and a per-application change needs `applicationId`.
+
+An Oxy service acting for a person (`actingFor`) reaches it on what its registry
+entry declares on `oxy:follows` (Mention: `read`), checked live and recorded in
+the person's "What Oxy apps did for you". A service works in its own
+application's context and never changes another application's.
+
+## Scopes (third parties)
 
 | Scope | Lets an application |
 |---|---|
@@ -170,10 +186,11 @@ identity would silently change what those rows mean.
 | `follows:events` | consume follow events |
 | `follow-targets:register` | claim a namespace, register kinds and targets |
 
-`follows:write` and `follows:context:write` **always require the user to be
-asked**, even for a first-party application. A trusted application skips the
-consent screen for the scopes that describe itself; it does not skip it for
-scopes that change what the user follows.
+These are for third-party applications only, on an isolated session bound to
+them, and are read from the person's revocable grant. `follows:write` and
+`follows:context:write` **always require the user to be asked**. A shared
+session a third party authorized (from before isolated sessions) keeps its
+grant: an own `Origin` never promotes it.
 
 `follows:manage` is separate from `follows:context:write` on purpose. Acting for
 another application is the cross-application authority this design otherwise
@@ -182,9 +199,11 @@ in.
 
 ## What the API will not let you say
 
-Neither the follower nor the acting application is ever taken from a request.
-Both are derived from the session, through the authorization record that created
-it. There is no body field, no header, and no SDK parameter for either — a
+Neither the follower nor the acting application is ever taken from a request
+body or an SDK parameter. Both are derived from the verified session (its bound
+application, or for the shared session the own app's registered origin and the
+authorization record that created it), or from a first-party workload's own
+identity. There is no body field, no header, and no SDK parameter for either — a
 client that could name them could forge a follow on another user's behalf, or
 record one as coming from an application it is not.
 
