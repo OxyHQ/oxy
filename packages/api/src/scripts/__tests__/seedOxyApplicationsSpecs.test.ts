@@ -1268,6 +1268,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
     ).toEqual({
       Mention: [
         'oxy:files write',
+        'oxy:follows read',
         'oxy:privacy read',
         'oxy:safety read',
         'oxy:tools read',

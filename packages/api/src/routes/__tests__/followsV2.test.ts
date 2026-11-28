@@ -9,7 +9,8 @@
  * middleware, because verifying a token is a different subject.
  *
  * What that buys, and what a service test cannot: proof that the routes are
- * mounted where the server says, that a session with no authorization behind it
+ * mounted where the server says, that Oxy's own apps reach a person's follows
+ * with no grant at all (ADR 0066, oxy#2362), that a third party without a grant
  * is refused, and that a grant missing one scope refuses exactly the operations
  * that scope covers and no others.
  */
@@ -20,8 +21,17 @@ import type { AddressInfo } from 'net';
 import { eq } from 'drizzle-orm';
 
 const mockAuthMiddleware = jest.fn();
+const mockServiceAuthMiddleware = jest.fn();
 jest.mock('../../middleware/auth', () => ({
   authMiddleware: (...args: unknown[]) => mockAuthMiddleware(...args),
+  serviceAuthMiddleware: (...args: unknown[]) => mockServiceAuthMiddleware(...args),
+}));
+
+// A bearer starting `svc-` reads as a verified service token; verifying one is
+// a different subject (serviceToken tests), so only the routing is stubbed.
+jest.mock('../../middleware/serviceToken', () => ({
+  ...jest.requireActual('../../middleware/serviceToken'),
+  verifyServiceToken: (token: string) => ({ ok: token.startsWith('svc-') }),
 }));
 
 jest.mock('../../utils/logger', () => ({
@@ -30,10 +40,16 @@ jest.mock('../../utils/logger', () => ({
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { appGrants } from '../../db/schema/appGrants';
+import {
+  applicationRecognition,
+  applicationWebOrigins,
+} from '../../db/schema/applicationRecognition';
 import { applications } from '../../db/schema/applications';
 import { authSessions } from '../../db/schema/authSessions';
+import { firstPartyDelegationActivity } from '../../db/schema/firstPartyDelegationActivity';
 import { followRelationships } from '../../db/schema/followRelationships';
 import { users } from '../../db/schema/users';
+import { MENTION_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 import { errorHandler } from '../../middleware/errorHandler';
 import followsRouter, { meFollowsRouter } from '../follows.v2.routes';
 import followRegistryRouter from '../followRegistry.v2.routes';
@@ -48,7 +64,12 @@ let counter = 0;
 
 const unique = (prefix: string) => `${prefix}${(counter += 1)}`;
 
-async function request(method: string, path: string, payload?: unknown): Promise<JsonResponse> {
+async function request(
+  method: string,
+  path: string,
+  payload?: unknown,
+  extraHeaders: Record<string, string> = {},
+): Promise<JsonResponse> {
   const { port } = server.address() as AddressInfo;
   const hasBody = method !== 'GET';
   const body = hasBody ? JSON.stringify(payload ?? {}) : '';
@@ -72,6 +93,7 @@ async function request(method: string, path: string, payload?: unknown): Promise
           // Keep-alive sockets otherwise hold `server.close()` open past the
           // hook timeout.
           connection: 'close',
+          ...extraHeaders,
         },
       },
       (res) => {
@@ -88,7 +110,11 @@ async function request(method: string, path: string, payload?: unknown): Promise
   });
 }
 
-/** Mint a user, an application, an authorization and a grant with these scopes. */
+/**
+ * Mint a user, a THIRD-PARTY application, an authorization and a grant with
+ * these scopes, signed in on the isolated session such an application gets
+ * (`oxyToken.applicationId` names it).
+ */
 async function signIn(
   scopes: string[],
   options: { ownedByUser?: boolean } = {},
@@ -119,15 +145,87 @@ async function signIn(
   });
   await db.insert(appGrants).values({ userId: user.id, applicationId: app.id, scopes });
 
+  signInAs(user.id, sessionId, { applicationId: app.id });
+
+  return { userId: user.id, applicationId: app.id };
+}
+
+/** Authenticate the next requests as this session; `applicationId` set is an isolated session. */
+function signInAs(
+  userId: string,
+  sessionId: string,
+  token: { applicationId?: string | null; hostApplicationId?: string } = {},
+) {
   mockAuthMiddleware.mockImplementation(
-    (req: { user?: unknown; sessionId?: string }, _res: unknown, next: () => void) => {
-      req.user = { id: user.id };
+    (
+      req: { user?: unknown; sessionId?: string; oxyToken?: unknown },
+      _res: unknown,
+      next: () => void,
+    ) => {
+      req.user = { id: userId };
       req.sessionId = sessionId;
+      req.oxyToken = {
+        sessionId,
+        applicationId: token.applicationId ?? null,
+        ...(token.hostApplicationId
+          ? { host: { applicationId: token.hostApplicationId, platform: 'oxyos' } }
+          : {}),
+      };
       next();
     },
   );
+}
 
-  return { userId: user.id, applicationId: app.id };
+async function newUser(): Promise<string> {
+  const [user] = await getDb().insert(users).values({}).returning({ id: users.id });
+  return user.id;
+}
+
+/** Mention, as the registry has it: a live first-party application with its web origins. */
+async function ensureMention(): Promise<void> {
+  const db = getDb();
+  const owner = await newUser();
+  await db
+    .insert(applications)
+    .values({
+      id: MENTION_APPLICATION_ID,
+      name: 'Mention',
+      status: 'active',
+      type: 'first_party',
+      ownerAccountId: owner,
+    })
+    .onConflictDoNothing();
+  await db
+    .insert(applicationRecognition)
+    .values({ applicationId: MENTION_APPLICATION_ID })
+    .onConflictDoNothing();
+  await db
+    .insert(applicationWebOrigins)
+    .values([
+      { origin: 'https://mention.earth', applicationId: MENTION_APPLICATION_ID },
+      { origin: 'https://mention.org', applicationId: MENTION_APPLICATION_ID },
+    ])
+    .onConflictDoNothing();
+}
+
+/** A brand-new account signed in through Mention: an authorization, and no grant of any kind. */
+async function signInToMention(): Promise<{ userId: string; sessionId: string }> {
+  await ensureMention();
+  const userId = await newUser();
+  const sessionId = unique('mention-session-');
+  await getDb()
+    .insert(authSessions)
+    .values({
+      sessionToken: unique('token-'),
+      applicationId: MENTION_APPLICATION_ID,
+      authorizedSessionId: sessionId,
+      authorizedUserId: userId,
+      status: 'authorized',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+  // The shared device session: no application is bound to it.
+  signInAs(userId, sessionId);
+  return { userId, sessionId };
 }
 
 /** A registered kind in a namespace this application owns, plus one target. */
@@ -172,22 +270,224 @@ afterAll(async () => {
   await closePostgres();
 });
 
-describe('a session with nothing behind it', () => {
-  it('is refused, and says the session was not an application authorization', async () => {
-    const [user] = await getDb().insert(users).values({}).returning({ id: users.id });
-    mockAuthMiddleware.mockImplementation(
-      (req: { user?: unknown; sessionId?: string }, _res: unknown, next: () => void) => {
-        req.user = { id: user.id };
-        req.sessionId = 'session-that-authorized-nothing';
+describe("Oxy's own apps never need a grant (ADR 0066, oxy#2362)", () => {
+  it('answers a brand-new Mention account its (empty) topic follows', async () => {
+    await signInToMention();
+
+    const res = await request('GET', '/v2/me/follows?kind=oxy.topic&limit=100', undefined, {
+      origin: 'https://mention.org',
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ follows: [] });
+  });
+
+  it('follows, disables in Mention, and lists it, all without a grant', async () => {
+    // A third party registers the target; the follow is the person's, in Mention.
+    await signIn(ALL_SCOPES);
+    const { targetId, kind } = await registerTarget();
+    await signInToMention();
+
+    const followed = await request('PUT', `/v2/follows/${targetId}`);
+    expect(followed.status).toBe(200);
+    const { relationshipId } = followed.body.data as { relationshipId: string };
+
+    const disabled = await request('PUT', `/v2/follows/${relationshipId}/context`, {
+      mode: 'disabled',
+    });
+    expect(disabled.status).toBe(200);
+
+    const list = await request('GET', '/v2/me/follows');
+    expect(list.status).toBe(200);
+    expect((list.body.data as { follows: unknown[] }).follows).toEqual([
+      expect.objectContaining({
+        relationshipId,
+        target: expect.objectContaining({ kind }),
+        globalState: 'active',
+        applicationMode: 'disabled',
+        originApplicationId: MENTION_APPLICATION_ID,
+      }),
+    ]);
+
+    const [row] = await getDb()
+      .select({ grantId: followRelationships.createdByGrantId })
+      .from(followRelationships)
+      .where(eq(followRelationships.id, relationshipId));
+    expect(row.grantId).toBeNull();
+  });
+
+  it('places a session signed in on Oxy itself in the app whose origin the browser sent', async () => {
+    await signIn(ALL_SCOPES);
+    const { targetId } = await registerTarget();
+    await ensureMention();
+    // No authorization row at all: signed in on Oxy (Commons, Accounts).
+    signInAs(await newUser(), unique('device-session-'));
+
+    const followed = await request('PUT', `/v2/follows/${targetId}`, undefined, {
+      origin: 'https://mention.earth',
+    });
+    expect(followed.status).toBe(200);
+    const { relationshipId } = followed.body.data as { relationshipId: string };
+    expect(
+      (
+        await request(
+          'PUT',
+          `/v2/follows/${relationshipId}/context`,
+          { mode: 'disabled' },
+          { origin: 'https://mention.earth' },
+        )
+      ).status,
+    ).toBe(200);
+
+    // In Mention it is off; read from no app at all, the global state stands.
+    const inMention = await request('GET', `/v2/follows/${targetId}/status`, undefined, {
+      origin: 'https://mention.earth',
+    });
+    expect(inMention.body.data).toMatchObject({ applicationMode: 'disabled' });
+    const nowhere = await request('GET', `/v2/follows/${targetId}/status`);
+    expect(nowhere.status).toBe(200);
+    expect(nowhere.body.data).toMatchObject({ globalState: 'active', applicationMode: 'inherit' });
+
+    // A per-application change with no application to make it in is a 400, not a 403.
+    const noContext = await request('PUT', `/v2/follows/${relationshipId}/context`, {
+      mode: 'enabled',
+    });
+    expect(noContext.status).toBe(400);
+  });
+
+  it('lets an own application token (ADR 0058) through without a grant', async () => {
+    await ensureMention();
+    signInAs(await newUser(), unique('app-token-session-'), {
+      hostApplicationId: MENTION_APPLICATION_ID,
+    });
+
+    const res = await request('GET', '/v2/me/follows');
+    expect(res.status).toBe(200);
+  });
+});
+
+describe('an Oxy service acting for a person (actingFor, ADR 0066)', () => {
+  function asService(authority: 'first_party' | 'external', appId = MENTION_APPLICATION_ID) {
+    mockServiceAuthMiddleware.mockImplementation(
+      (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
+        req.serviceApp = { type: 'service', appId, appName: 'Mention', authority };
         next();
       },
     );
+  }
+
+  it('reads the follows Mention declares, and records the use for the person', async () => {
+    await ensureMention();
+    const userId = await newUser();
+    asService('first_party');
+
+    const res = await request('GET', '/v2/me/follows', undefined, {
+      authorization: 'Bearer svc-mention',
+      'x-oxy-user-id': userId,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ follows: [] });
+
+    const activity = await getDb()
+      .select({
+        applicationId: firstPartyDelegationActivity.applicationId,
+        receiver: firstPartyDelegationActivity.receiver,
+        effect: firstPartyDelegationActivity.effect,
+      })
+      .from(firstPartyDelegationActivity)
+      .where(eq(firstPartyDelegationActivity.accountId, userId));
+    expect(activity).toEqual([
+      { applicationId: MENTION_APPLICATION_ID, receiver: 'oxy:follows', effect: 'read' },
+    ]);
+  });
+
+  it('refuses what Mention does not declare: a write', async () => {
+    await ensureMention();
+    const userId = await newUser();
+    asService('first_party');
+
+    const res = await request(
+      'PUT',
+      '/v2/follows/00000000-0000-4000-8000-000000000000',
+      {},
+      { authorization: 'Bearer svc-mention', 'x-oxy-user-id': userId },
+    );
+    expect(res.status).toBe(403);
+    expect(String(res.body.message)).toMatch(/first_party_capability_not_declared/);
+  });
+
+  it('refuses an external service token outright', async () => {
+    const userId = await newUser();
+    asService('external');
+
+    const res = await request('GET', '/v2/me/follows', undefined, {
+      authorization: 'Bearer svc-customer',
+      'x-oxy-user-id': userId,
+    });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('a third party keeps the grant model', () => {
+  it('is refused without a grant, and says so', async () => {
+    const userId = await newUser();
+    const [app] = await getDb()
+      .insert(applications)
+      .values({ name: unique('No grant '), status: 'active', ownerAccountId: userId })
+      .returning({ id: applications.id });
+    signInAs(userId, unique('isolated-'), { applicationId: app.id });
 
     const res = await request('GET', '/v2/me/follows');
     expect(res.status).toBe(403);
-    // The distinction matters to the client: this one needs the consent screen,
-    // a revoked grant needs the user to decide again.
-    expect(String(res.body.message ?? res.body.error)).toMatch(/application authorization/i);
+    expect(String(res.body.message)).toMatch(/not been granted access to your follows/);
+  });
+
+  it('is answered with a grant', async () => {
+    await signIn(['follows:read']);
+    const res = await request('GET', '/v2/me/follows');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ follows: [] });
+  });
+
+  it('is not promoted by an own origin: an isolated session stays on its grant', async () => {
+    await ensureMention();
+    const userId = await newUser();
+    const [app] = await getDb()
+      .insert(applications)
+      .values({ name: unique('Spoofer '), status: 'active', ownerAccountId: userId })
+      .returning({ id: applications.id });
+    signInAs(userId, unique('isolated-'), { applicationId: app.id });
+
+    const res = await request('GET', '/v2/me/follows', undefined, {
+      origin: 'https://mention.earth',
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('keeps the grant lane for a shared session a third party authorized', async () => {
+    const userId = await newUser();
+    const [app] = await getDb()
+      .insert(applications)
+      .values({ name: unique('Legacy '), status: 'active', ownerAccountId: userId })
+      .returning({ id: applications.id });
+    const sessionId = unique('legacy-shared-');
+    await getDb()
+      .insert(authSessions)
+      .values({
+        sessionToken: unique('token-'),
+        applicationId: app.id,
+        authorizedSessionId: sessionId,
+        authorizedUserId: userId,
+        status: 'authorized',
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+    signInAs(userId, sessionId);
+
+    const res = await request('GET', '/v2/me/follows', undefined, {
+      origin: 'https://mention.earth',
+    });
+    expect(res.status).toBe(403);
+    expect(String(res.body.message)).toMatch(/not been granted access to your follows/);
   });
 });
 

@@ -1,12 +1,21 @@
 /**
- * Who is asking, and what the user let them do — resolved from the server's own
- * records rather than from anything the caller says.
+ * Who is asking, and on what authority — resolved from the server's own records
+ * rather than from anything the caller says.
  *
- * ## The rule this exists to keep
+ * ## Two lanes (ADR 0049, ADR 0066)
  *
- * A follow operation is authorised by the SUBJECT USER, delegated to an
- * application. So a request has to answer two questions, and neither answer may
- * come from the request body or an unverified header:
+ * **First-party.** A person in one of Oxy's own apps holds the shared device
+ * session (no application bound to it), and a first-party app never asks them
+ * for permissions: their follow graph is theirs, and the app they use it in is
+ * only context (whose per-application override to read and write). The same
+ * holds for an application token a platform minted for an own app, and for an
+ * Oxy service acting for a person (`actingFor`) on what its registry entry
+ * declares (`oxy:follows`), which the route resolves and records before it gets
+ * here. No grant, scope or consent is read on this lane.
+ *
+ * **External.** A third-party application holds an isolated session bound to
+ * it. Its follow operations are authorised by the SUBJECT USER's revocable
+ * grant (`app_grants`), scope by scope:
  *
  *   1. which application is acting  → `applicationId`
  *   2. what did the user grant it   → `scopes`, from a revocable `app_grants` row
@@ -15,51 +24,62 @@
  * forgery #809 forbids. A header is no better. Both are inputs; authority has to
  * be derived.
  *
- * ## Why this needs no new column and no token change
+ * ## Where the application comes from
  *
- * The link already exists. An OAuth authorization writes an `auth_sessions` row
- * that knows the application, and stamps `authorized_session_id` with the
- * `sessions.session_id` it minted. The access token carries that `sessionId` and
- * the auth middleware has already verified it. So the application is one join
- * away from a session the server has authenticated, and nothing about the token
- * format changes — which matters, because `sessionUtils.ts` says plainly that
- * the token payload is a wire contract every ecosystem app parses.
- *
- * ## Sessions with no application
- *
- * A session created outside OAuth — a password sign-in on Commons, say — has no
- * `auth_sessions` row naming it, so it resolves to no application and therefore
- * to no follow capability. That is the correct answer, not a gap: nobody
- * delegated anything, so there is nothing to act on the user's behalf with. The
- * user's own first-party surfaces are a separate question and are not served by
- * pretending an application asked.
+ * An isolated session names its application on the session row
+ * (`oxyToken.applicationId`). The shared session names none, so the context is
+ * the own application whose registered web origin the browser sent (`Origin`,
+ * which a page cannot set), else the application the session was authorized
+ * through (`auth_sessions.authorized_session_id`). A shared session whose
+ * newest authorization is a THIRD-PARTY application (a session from before
+ * isolated sessions) keeps that application's grant lane: registry trust never
+ * promotes an external authorization.
  */
 
 import { and, desc, eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { appGrants } from '../db/schema/appGrants';
+import { applicationWebOrigins } from '../db/schema/applicationRecognition';
 import { applications } from '../db/schema/applications';
 import { authSessions } from '../db/schema/authSessions';
 import { isFollowScope } from '../utils/applicationScopes';
+import { isTrustedApplication } from '../utils/trustedApplication';
 
 /** What a verified request is allowed to do on the user's follow graph. */
 export interface FollowCapability {
+  /**
+   * `first_party`: the person in an Oxy app, or an Oxy service acting for them
+   * on its declaration; no scopes apply. `external`: a third-party application
+   * on the person's grant.
+   */
+  authority: 'first_party' | 'external';
   /** The user the follows belong to. Never taken from the request body. */
   userId: string;
-  /** The application acting as delegate, resolved from the authorization record. */
-  applicationId: string;
   /**
-   * The grant the scopes came from.
+   * The application whose context the operation runs in. NULL only on the
+   * first-party lane when no own application can be told from the session
+   * (signed in on Oxy itself, from a client that sends no `Origin`).
+   */
+  applicationId: string | null;
+  /**
+   * The grant the scopes came from (external lane only).
    *
    * Carried so a written relationship can record WHICH consent produced it —
    * #809's `created_by_grant_id` provenance — and so revoking that grant can be
    * traced to what it authorised.
    */
-  grantId: string;
-  /** Exactly what the user consented to. Not what the application requested. */
+  grantId: string | null;
+  /** Exactly what the user consented to (external lane). Empty on the first-party lane. */
   scopes: string[];
-  /** The session the capability was derived from. */
+  /** The session the capability was derived from; empty for a service acting for a person. */
   sessionId: string;
+}
+
+/** The external lane's capability: always an application and the grant behind it. */
+export interface GrantedFollowCapability extends FollowCapability {
+  authority: 'external';
+  applicationId: string;
+  grantId: string;
 }
 
 /**
@@ -77,12 +97,131 @@ export type FollowCapabilityDenial =
   /** The application was deleted, suspended, or is otherwise not active. */
   | 'application_inactive';
 
-export type FollowCapabilityResult =
-  | { ok: true; capability: FollowCapability }
+export type FollowCapabilityResult<C extends FollowCapability = FollowCapability> =
+  | { ok: true; capability: C }
   | { ok: false; reason: FollowCapabilityDenial };
 
+/** The verified facts of a person's session the follow routes resolve from. */
+export interface FollowSessionCaller {
+  userId: string;
+  sessionId: string;
+  /** The application an isolated session is bound to (`oxyToken.applicationId`); NULL on the shared session. */
+  sessionApplicationId: string | null;
+  /** The application a platform-minted application token names (`oxyToken.host`, ADR 0058). */
+  hostApplicationId: string | null;
+  /** The browser's `Origin`, when one was sent. */
+  origin: string | null;
+}
+
+type ApplicationTrust = Parameters<typeof isTrustedApplication>[0] & { id: string; status: string };
+
+async function loadApplication(applicationId: string): Promise<ApplicationTrust | null> {
+  const [row] = await getDb()
+    .select({
+      id: applications.id,
+      status: applications.status,
+      type: applications.type,
+      isOfficial: applications.isOfficial,
+      isInternal: applications.isInternal,
+    })
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .limit(1);
+  return row ?? null;
+}
+
+function isLiveOwnApplication(app: ApplicationTrust | null): app is ApplicationTrust {
+  return app !== null && app.status === 'active' && isTrustedApplication(app);
+}
+
+/** The live own application that registered this exact web origin, if any. */
+async function ownApplicationForOrigin(origin: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ applicationId: applicationWebOrigins.applicationId })
+    .from(applicationWebOrigins)
+    .where(eq(applicationWebOrigins.origin, origin))
+    .limit(1);
+  if (!row) return null;
+  return isLiveOwnApplication(await loadApplication(row.applicationId)) ? row.applicationId : null;
+}
+
+/** The first-party lane: the person's own graph, in this application's context. */
+export function firstPartyFollowCapability(
+  userId: string,
+  applicationId: string | null,
+  sessionId = '',
+): FollowCapability {
+  return { authority: 'first_party', userId, applicationId, grantId: null, scopes: [], sessionId };
+}
+
 /**
- * Resolve the capability behind an authenticated session.
+ * Resolve the capability behind a person's verified session: the first-party
+ * lane for Oxy's own apps, the grant lane for a third-party application.
+ */
+export async function resolveSessionFollowCapability(
+  caller: FollowSessionCaller,
+): Promise<FollowCapabilityResult> {
+  const { userId, sessionId } = caller;
+
+  // An isolated session is one application's, and only a third party gets one.
+  // Its grant decides, whatever the registry says now: trust can revoke an
+  // external authorization, never promote it.
+  if (caller.sessionApplicationId) {
+    return grantedCapability(userId, sessionId, caller.sessionApplicationId);
+  }
+
+  // An application token (ADR 0058) names its application; an own one is
+  // first-party, any other keeps its grant.
+  if (caller.hostApplicationId) {
+    const app = await loadApplication(caller.hostApplicationId);
+    if (isLiveOwnApplication(app)) {
+      return { ok: true, capability: firstPartyFollowCapability(userId, app.id, sessionId) };
+    }
+    return grantedCapability(userId, sessionId, caller.hostApplicationId);
+  }
+
+  // The shared device session: a person in an Oxy app.
+  const authorizationApplicationId = await authorizedApplicationId(userId, sessionId);
+  let authorizationContext: string | null = null;
+  if (authorizationApplicationId) {
+    const app = await loadApplication(authorizationApplicationId);
+    if (!app || !isTrustedApplication(app)) {
+      return grantedCapability(userId, sessionId, authorizationApplicationId);
+    }
+    if (isLiveOwnApplication(app)) authorizationContext = app.id;
+  }
+  const originContext = caller.origin ? await ownApplicationForOrigin(caller.origin) : null;
+  return {
+    ok: true,
+    capability: firstPartyFollowCapability(
+      userId,
+      originContext ?? authorizationContext,
+      sessionId,
+    ),
+  };
+}
+
+/** The application the newest authorization of this session names, if any. */
+async function authorizedApplicationId(userId: string, sessionId: string): Promise<string | null> {
+  const [authorization] = await getDb()
+    .select({ applicationId: authSessions.applicationId })
+    .from(authSessions)
+    .where(
+      and(
+        eq(authSessions.authorizedSessionId, sessionId),
+        eq(authSessions.authorizedUserId, userId),
+      ),
+    )
+    .orderBy(desc(authSessions.updatedAt))
+    .limit(1);
+  return authorization?.applicationId ?? null;
+}
+
+/**
+ * Resolve the GRANT lane behind an authenticated session: the application the
+ * session was authorized through, and what the user granted it. The follow
+ * registry (`/v2/follow-targets`) authorizes on this; a person's own follow
+ * operations go through {@link resolveSessionFollowCapability}.
  *
  * `sessionId` must already have been verified by the auth middleware; this
  * function trusts it to name a session and nothing more.
@@ -94,24 +233,20 @@ export type FollowCapabilityResult =
 export async function resolveFollowCapability(
   userId: string,
   sessionId: string,
-): Promise<FollowCapabilityResult> {
-  const db = getDb();
-
-  const [authorization] = await db
-    .select({ applicationId: authSessions.applicationId })
-    .from(authSessions)
-    .where(
-      and(
-        eq(authSessions.authorizedSessionId, sessionId),
-        eq(authSessions.authorizedUserId, userId),
-      ),
-    )
-    .orderBy(desc(authSessions.updatedAt))
-    .limit(1);
-
-  if (!authorization) {
+): Promise<FollowCapabilityResult<GrantedFollowCapability>> {
+  const applicationId = await authorizedApplicationId(userId, sessionId);
+  if (!applicationId) {
     return { ok: false, reason: 'no_application' };
   }
+  return grantedCapability(userId, sessionId, applicationId);
+}
+
+async function grantedCapability(
+  userId: string,
+  sessionId: string,
+  applicationId: string,
+): Promise<FollowCapabilityResult<GrantedFollowCapability>> {
+  const db = getDb();
 
   // An application that is no longer active cannot act, whatever it was granted
   // once. Checked here rather than assumed from the grant's existence: a grant
@@ -120,7 +255,7 @@ export async function resolveFollowCapability(
   const [application] = await db
     .select({ id: applications.id })
     .from(applications)
-    .where(and(eq(applications.id, authorization.applicationId), eq(applications.status, 'active')))
+    .where(and(eq(applications.id, applicationId), eq(applications.status, 'active')))
     .limit(1);
 
   if (!application) {
@@ -144,6 +279,7 @@ export async function resolveFollowCapability(
   return {
     ok: true,
     capability: {
+      authority: 'external',
       userId,
       applicationId: application.id,
       grantId: grant.id,
@@ -177,6 +313,8 @@ export function missingFollowScope(
   capability: FollowCapability,
   required: readonly string[],
 ): string | null {
+  // Scopes are for third parties: Oxy's own apps never hold or need one.
+  if (capability.authority === 'first_party') return null;
   for (const scope of required) {
     if (!capabilityHasScope(capability, scope)) return scope;
   }
