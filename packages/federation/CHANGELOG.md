@@ -1,5 +1,19 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.2.2
+
+- A keyId that is not a fragment of its actor resolves to the actor that owns
+  it. GoToSocial signs with `<actor>/main-key`, a document of its own; the
+  resolver took it for the actor, so every GoToSocial activity was refused
+  (OxyHQ/oxy#2366). The key document is now read for its owner (`publicKey.owner`,
+  or `owner` on a bare key), the owner must be on the keyId's origin, and the key
+  is used only when the owner's actor publishes it as its `publicKey.id`; the
+  PEM is always the owner's. Fragment keyIds (Mastodon, Misskey, Pleroma,
+  PeerTube, Lemmy, Threads) are read as before, with no extra fetch. Owners are
+  remembered for an hour, failures for a minute, and concurrent lookups of one
+  keyId share one fetch.
+- `FederatedActorRecordBase` gains the optional `publicKeyId`.
+
 ## 3.2.1
 
 - Admits `@oxy.so/contracts` 7.
