@@ -44,7 +44,12 @@ export const externalIdentityActors = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('external_identity_actors_canonical_acct_idx').on(t.canonicalAcct)],
+  (t) => [
+    index('external_identity_actors_canonical_acct_idx').on(t.canonicalAcct),
+    // Every lookup by the acct an actor was reached through (registry, cache
+    // inspection, federation routes); without it each was a scan of ~1M rows.
+    index('external_identity_actors_transport_acct_idx').on(t.transportAcct),
+  ],
 );
 
 /** Keep old users and their foreign keys alive; resolve public reads through this map. */

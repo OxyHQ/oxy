@@ -1849,6 +1849,20 @@
       "when": 1795843046588,
       "tag": "0264_external_identities_network_stable_id_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 265,
+      "version": "7",
+      "when": 1795966707354,
+      "tag": "0265_external_identity_actors_transport_acct_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 266,
+      "version": "7",
+      "when": 1795966724249,
+      "tag": "0266_users_autovacuum_scale",
+      "breakpoints": true
     }
   ]
 }
