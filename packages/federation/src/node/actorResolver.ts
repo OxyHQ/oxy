@@ -344,13 +344,13 @@ export interface ActorResolverConfig<TActor extends FederatedActorRecordBase, TS
   logger: ActorResolverLogger;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 }
 
-function asString(value: unknown): string | undefined {
+export function asString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -390,7 +390,10 @@ function actorPublicKeyIsSelfConsistent(actor: Record<string, unknown>, actorId:
  * describes must be `keyId`; a document about some other key names no owner of
  * this one.
  */
-function keyDocumentOwner(document: Record<string, unknown>, keyId: string): string | undefined {
+export function keyDocumentOwner(
+  document: Record<string, unknown>,
+  keyId: string,
+): string | undefined {
   const publicKey = asRecord(document.publicKey);
   if (publicKey && apIri(publicKey.id) === keyId) {
     return apIri(publicKey.owner) ?? asString(document.id);

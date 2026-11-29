@@ -28,6 +28,7 @@ import { AP_CONTEXT } from '../apContext';
 import { apIri } from '../apValue';
 import { discoveryCacheControl } from './httpCacheControl';
 import { type FetchPublicKey, verifyHttpSignature } from '../httpSignature';
+import type { SignaturePolicy } from '../signaturePolicy';
 import type { UrlBuilders } from '../urls';
 import { INSTANCE_ACTOR_USERNAME, normalizeActorUsername } from '../urls';
 import type { LocalActorBuilder } from '../actorObject';
@@ -112,6 +113,12 @@ export interface ActorRouterConfig {
     fetchPublicKey: FetchPublicKey;
     /** Whether to trust `X-Forwarded-Host` when reconstructing the signed host line. */
     trustForwardedHost: boolean;
+    /**
+     * The minimum an inbound signature must cover
+     * (`VerifyHttpSignatureOptions.signaturePolicy`). Omitted, none is applied.
+     * Read on every delivery, so an app may switch its mode while running.
+     */
+    signaturePolicy?: SignaturePolicy;
     /** Enqueue a verified inbound activity for async processing (false ⇒ process inline). */
     enqueueInboxActivity(job: {
       activity: Record<string, unknown>;
@@ -209,6 +216,7 @@ export function createActorRouter(config: ActorRouterConfig): Router {
         verified,
         actorUri,
         reason: signatureError,
+        violations,
       } = await verifyHttpSignature(
         {
           method: req.method,
@@ -219,12 +227,16 @@ export function createActorRouter(config: ActorRouterConfig): Router {
         (keyId, options) => config.inbound.fetchPublicKey(keyId, options),
         {
           trustForwardedHost: config.inbound.trustForwardedHost,
+          signaturePolicy: config.inbound.signaturePolicy,
           onDebug: (message, detail) => logger.debug(message, detail),
         },
       );
 
       if (!verified || !actorUri) {
-        logger.debug('Inbox: HTTP signature verification failed', { reason: signatureError });
+        logger.debug('Inbox: HTTP signature verification failed', {
+          reason: signatureError,
+          ...(violations?.length && { violations }),
+        });
         return res.status(401).json({ error: 'Invalid signature' });
       }
 

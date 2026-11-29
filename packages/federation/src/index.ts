@@ -41,6 +41,19 @@ export {
 } from './httpSignature';
 
 /**
+ * The minimum an inbound signature must cover (`report` | `enforce`), and what
+ * a receiver records about the senders that fall short of it.
+ */
+export {
+  SIGNATURE_MAX_CLOCK_SKEW_MS,
+  type SignatureEvaluation,
+  type SignaturePolicy,
+  type SignaturePolicyMode,
+  type SignatureSenderSoftware,
+  type SignatureViolation,
+} from './signaturePolicy';
+
+/**
  * Domain-parameterized ActivityPub URL builders — each app instantiates them once
  * with its own `FEDERATION_DOMAIN` so every actor stays `@user@its-own-domain`.
  */

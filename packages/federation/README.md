@@ -30,6 +30,53 @@ not change the injected JRD cache: applications must also authorize its reads
 and their user resolver against current policy. It cannot retract documents
 already cached by remote consumers before this setting changes.
 
+## Inbound signatures
+
+`createActorRouter({ inbound: { signaturePolicy } })` (or
+`verifyHttpSignature`'s `signaturePolicy`) sets the minimum an inbound HTTP
+Signature must cover; `signaturePolicy.ts` lists it and what each fediverse
+server signs. Without it no minimum is applied.
+
+Adopt it in two steps:
+
+1. `{ mode: 'report', expectedHosts, onEvaluation }`. Verdicts do not change.
+   Count `onEvaluation` calls with `outcome: 'accepted'` by `software` and
+   `senderHost`, and look at those whose `violations` is not empty: they are
+   what `enforce` would refuse. A rejected evaluation is unauthenticated input.
+2. `mode: 'enforce'`, once what is left to refuse is understood.
+
+`expectedHosts` names the hosts senders sign. Behind an edge that rewrites
+`Host`, pair it with `trustForwardedHost`.
+
+## Verifying a signer you have not stored
+
+`ActorResolver.fetchPublicKey` stores an unknown signer and resolves its Oxy
+identity. To verify first and admit the sender only after the app's own checks,
+give unknown keys to the reader and leave stored actors with the resolver:
+
+```ts
+const keys = createPublicKeyReader({
+  signedFetch,                 // the same one, over the SSRF-safe transport
+  isBlockedDomain,
+  cache,                       // optional PublicKeyCache shared across tasks
+});
+createActorRouter({
+  ...config,
+  inbound: {
+    ...inbound,
+    fetchPublicKey: async (keyId, options) =>
+      (await actorStore.findActorByPublicKeyId(keyId))
+        ? actorResolver.fetchPublicKey(keyId, options)
+        : keys.fetchPublicKey(keyId, options),
+  },
+});
+```
+
+The reader writes only its cache and reads no actor row: every key comes from the
+keyId's origin, so a rotated-out copy cannot return through it. The resolver is
+what persists a stored actor's rotation. Rate limiting deliveries stays the
+app's job.
+
 ## Deleted actors
 
 When a local account is deleted, tell the fediverse once and then answer as

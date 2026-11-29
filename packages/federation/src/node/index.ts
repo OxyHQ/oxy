@@ -94,6 +94,20 @@ export {
 } from './actorResolver';
 
 /**
+ * A signer's public key read for verification only: ownership checked, nothing
+ * stored, no identity resolved.
+ */
+export {
+  createPublicKeyReader,
+  createMemoryPublicKeyCache,
+  type PublicKeyReader,
+  type PublicKeyReaderConfig,
+  type PublicKeyCache,
+  type PublicKeyCacheEntry,
+  type VerificationKey,
+} from './publicKeyReader';
+
+/**
  * Outbound activity delivery + the follow lifecycle (Follow / Undo(Follow) /
  * Accept(Follow)) + the `Update(Person)` actor rebroadcast, over injected key
  * custody, an SSRF-safe delivery transport, and bring-your-own-store adapters.
