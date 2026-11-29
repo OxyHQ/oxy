@@ -37,6 +37,7 @@ import { deviceSessions } from '../db/schema/deviceSessions';
 import { isCredentialUsable } from '../utils/credentialUsability';
 import { logger } from '../utils/logger';
 import { isAllowedRedirectUri } from '../utils/oauthRedirect';
+import { normaliseOrigin } from '../utils/origin';
 import { isTrustedApplication } from '../utils/trustedApplication';
 import deviceSessionService from './deviceSession.service';
 import {
@@ -53,6 +54,10 @@ const DEVICE_JOIN_CODE_BYTES = 32;
 export type IssueJoinCodeOutcome =
   | { ok: true; code: string; expiresIn: number }
   | { ok: false; reason: 'invalid_device_secret' | 'invalid_client' | 'invalid_redirect_uri' };
+
+export type IssueTransferCodeOutcome =
+  | { ok: true; code: string; expiresIn: number }
+  | { ok: false; reason: 'invalid_device_secret' | 'origin_not_allowed' | 'invalid_redirect_uri' };
 
 export type RedeemJoinCodeOutcome =
   | { ok: true; deviceId: string; deviceSecret: string }
@@ -79,6 +84,22 @@ async function resolveOfficialApplication(
     .limit(1);
   if (!row || !isCredentialUsable(row) || !isTrustedApplication(row)) return null;
   return { id: row.id, redirectUris: row.redirectUris ?? [] };
+}
+
+/** The web origins an application's redirect URIs name (http and https only). */
+function registeredOrigins(redirectUris: string[]): Set<string> {
+  const origins = new Set<string>();
+  for (const uri of redirectUris) {
+    try {
+      const url = new URL(uri);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
+      const origin = normaliseOrigin(url.origin);
+      if (origin) origins.add(origin);
+    } catch {
+      // Not a URL: it names no origin.
+    }
+  }
+  return origins;
 }
 
 function pkceS256(verifier: string): string {
@@ -110,6 +131,64 @@ export class DeviceJoinService {
     if (!isAllowedRedirectUri(app, input.redirectUri))
       return { ok: false, reason: 'invalid_redirect_uri' };
 
+    const code = await this.mintCode(input, app.id);
+    if (!code) return { ok: false, reason: 'invalid_device_secret' };
+    return { ok: true, code, expiresIn: Math.round(DEVICE_JOIN_CODE_TTL_MS / 1000) };
+  }
+
+  /**
+   * The same-application ORIGIN TRANSFER: an official app's page on one of its
+   * registered origins (mention.earth) hands its device to another registered
+   * origin of the SAME application (mention.org), whose storage it cannot reach.
+   *
+   * The code is a bridge code in every way — one use, ~60 s, PKCE S256, bound to
+   * the target's exact registered redirect URI and redeemed by `POST /join` from
+   * that URI's origin only, for a credential on the SAME device — and adds one
+   * rule: the requesting page's `Origin` (browser-set) must itself be one of
+   * that application's registered redirect origins, and differ from the
+   * target's. No other application, and no non-browser caller, can ask.
+   *
+   * It grants nothing the proven secret does not already: whoever holds the
+   * secret can mint for the device. What it adds is a way to give the browser's
+   * other origin of the same app ITS OWN credential without the secret ever
+   * travelling, in a URL or otherwise.
+   */
+  async issueTransferCode(input: {
+    deviceId: string;
+    deviceSecret: string;
+    clientId: string;
+    redirectUri: string;
+    codeChallenge: string;
+    requesterOrigin: string;
+  }): Promise<IssueTransferCodeOutcome> {
+    // Application and origins first, before the secret is looked at, and one
+    // answer for every way they fail: an unofficial, unknown or retired
+    // application, or a page that is not one of its origins.
+    const app = await resolveOfficialApplication(input.clientId);
+    const requester = normaliseOrigin(input.requesterOrigin);
+    if (!app || !requester || !registeredOrigins(app.redirectUris).has(requester))
+      return { ok: false, reason: 'origin_not_allowed' };
+    if (!isAllowedRedirectUri(app, input.redirectUri))
+      return { ok: false, reason: 'invalid_redirect_uri' };
+    const target = normaliseOrigin(input.redirectUri);
+    if (!target || target === requester) return { ok: false, reason: 'invalid_redirect_uri' };
+
+    const state = await deviceSessionService.getStateBySecret(input.deviceId, input.deviceSecret);
+    if (!state) return { ok: false, reason: 'invalid_device_secret' };
+    const code = await this.mintCode(input, app.id);
+    if (!code) return { ok: false, reason: 'invalid_device_secret' };
+    return { ok: true, code, expiresIn: Math.round(DEVICE_JOIN_CODE_TTL_MS / 1000) };
+  }
+
+  /**
+   * Store one code for the proven holder, under the device lock signout takes.
+   * Returns the raw code (only its hash is stored), or null when the holder is
+   * not a live credential of the device.
+   */
+  private async mintCode(
+    input: { deviceId: string; deviceSecret: string; redirectUri: string; codeChallenge: string },
+    applicationId: string,
+  ): Promise<string | null> {
     const code = base64UrlEncode(crypto.randomBytes(DEVICE_JOIN_CODE_BYTES));
     const issued = await getDb().transaction(async (tx) => {
       // Signout holds the same device lock before revoking holders and codes.
@@ -136,15 +215,14 @@ export class DeviceJoinService {
         codeHash: sha256Hex(code),
         deviceSessionId: device.id,
         issuerCredentialId: credential.id,
-        applicationId: app.id,
+        applicationId,
         redirectUri: canonicalizeOAuthRedirectUri(input.redirectUri),
         codeChallenge: input.codeChallenge,
         expiresAt: new Date(Date.now() + DEVICE_JOIN_CODE_TTL_MS),
       });
       return true;
     });
-    if (!issued) return { ok: false, reason: 'invalid_device_secret' };
-    return { ok: true, code, expiresIn: Math.round(DEVICE_JOIN_CODE_TTL_MS / 1000) };
+    return issued ? code : null;
   }
 
   /**

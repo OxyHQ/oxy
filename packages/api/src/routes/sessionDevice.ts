@@ -465,6 +465,91 @@ router.post(
   }),
 );
 
+// A browser asks once, when a person reaches the app's other origin; ten a
+// minute per IP is far above that and far below anything worth automating.
+const deviceTransferCodeLimiter = rateLimit({
+  prefix: 'rl:session:device-transfer-code:',
+  windowMs: 60_000,
+  max: 10,
+  keyGenerator: (req) => `device-transfer-code:ip:${hashedIpKey(req)}`,
+});
+
+/**
+ * Mint a one-use code that moves an official app's device to ANOTHER registered
+ * origin of the same application (mention.earth → mention.org).
+ *
+ * Called by the app's own page on one of its registered origins (the browser's
+ * `Origin`, required), holding a device credential. The code is a bridge code:
+ * one use, ~60 s, PKCE S256 to a challenge the TARGET page generated, bound to
+ * the target's exact registered redirect URI, redeemed at `POST /join` from that
+ * origin only, for the target's own credential on the SAME device. Any other
+ * application, or a page that is not one of this application's origins, gets one
+ * generic 403 before the secret is looked at. A wrong secret counts toward the
+ * same per-device lockout as the mint. The secret never leaves this request.
+ *
+ * @requestBody deviceJoinCodeRequestSchema
+ */
+router.post(
+  '/transfer-code',
+  deviceTransferCodeLimiter,
+  asyncHandler(async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = req.headers.origin;
+    if (typeof origin !== 'string' || !isBrowserOrigin(origin)) {
+      res.status(403).json({ error: 'origin_not_allowed' });
+      return;
+    }
+    const parsed = deviceJoinCodeRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'invalid_request' });
+      return;
+    }
+    const { deviceId } = parsed.data;
+
+    const lockout = await reserveMintAttempt(DEVICE_TOKEN_LOCKOUT_SCOPE, deviceId, req);
+    if (lockout.locked) {
+      refuseLockedOut(res, lockout);
+      return;
+    }
+
+    const outcome = await deviceJoinService.issueTransferCode({
+      ...parsed.data,
+      requesterOrigin: origin,
+    });
+    if (!outcome.ok) {
+      if (outcome.reason === 'invalid_device_secret') {
+        res.status(401).json({ error: 'invalid_device_secret' });
+        return;
+      }
+      // Refused before the secret was looked at: not a guess, so not counted.
+      await releaseAttempt({
+        scope: DEVICE_TOKEN_LOCKOUT_SCOPE,
+        identifier: mintRequesterKey(deviceId, req),
+      });
+      if (outcome.reason === 'origin_not_allowed') {
+        res.status(403).json({ error: 'origin_not_allowed' });
+        return;
+      }
+      res.status(400).json({ error: outcome.reason });
+      return;
+    }
+    await clearMintAttempts(DEVICE_TOKEN_LOCKOUT_SCOPE, deviceId, req);
+    logger.info('device.transfer.issue', { deviceId });
+    res.json({
+      data: deviceJoinCodeResponseSchema.parse({
+        code: outcome.code,
+        expiresIn: outcome.expiresIn,
+      }),
+    });
+  }),
+);
+
+/** A real web origin a browser would send (not `null`, not an opaque value). */
+function isBrowserOrigin(origin: string): boolean {
+  const normalised = normaliseOrigin(origin);
+  return normalised !== null && /^https?:\/\//.test(normalised);
+}
+
 /**
  * Join the browser's device with a bridge code.
  *
