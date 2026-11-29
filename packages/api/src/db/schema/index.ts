@@ -147,6 +147,7 @@ export * from './inferenceUsageEvents';
 export * from './internalCostCenters';
 export * from './labels';
 export * from './mailboxes';
+export * from './peopleSearch';
 export * from './messageAttachments';
 export * from './messageRecipients';
 export * from './messages';

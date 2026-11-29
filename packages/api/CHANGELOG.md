@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### People-search documents (stage 1 of accent-insensitive search; nothing reads them yet)
+
+- Migration 0267 (`pre`) adds `people_search_documents`, `people_search_places` and `people_search_backfills`, their indexes built while the tables are empty. 0268 (`pre`) adds the fold function and the triggers that keep the documents equal to `users` and `user_locations` (`db/schema/peopleSearchTriggers.ts`). No row of an existing table changes.
+- From then on, an insert and a change of a searched value also write a document, in the same transaction. Existing rows are filled by the backfill of the next stage.
+
 ### The file retention pass (draft; deleting production rows is the owner's decision)
 
 - `scripts/file-retention.ts` (dry run unless `--apply --confirm=delete-file-retention-rows`; in production the `file-retention.yml` ECS one-shot) walks `files` by primary key in bounded windows, inside 01:00-07:00 UTC, backing off and stopping when batches get slow, resumable from the `lastFileId` it prints. Steps: `tombstoneRenditions` (a tombstone's `file_variants` and `file_sources` rows, after making sure its variant directories are owed a delete), `unusedRenditions` (all but one ladder rendition ROW per directory of an image of an account or application unused for 30 days; the objects stay and the rest render again on first read), and the opt-in `federationCacheExpiry` (a media-cache entry cached more than 90 days ago that nothing holds, tombstoned and purged). Nothing referenced, nothing an open claim holds, no original, no video/audio rendition and no other platform namespace is ever touched (`services/fileRetention.service.ts`).
