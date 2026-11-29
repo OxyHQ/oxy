@@ -10,6 +10,12 @@
 const pg = require('postgres');
 const postgres = pg.default ?? pg;
 const MODE = process.env.MODE === 'inverse' ? 'inverse' : 'forward';
+// Only requests made BEFORE the lane rule went live (oxy #2369, deployed 2026-11-29
+// 16:31:09 UTC) are this script's to move. Everything requested after it was given
+// its lane by renditionLaneFor, so the forward run never touches it and the inverse
+// never moves it back: the bulk lane was empty before #2369 (read-only count,
+// 2026-11-29), so a pre-cutoff request in bulk can only be one this relabel moved.
+const CUTOFF = '2026-11-29T16:31:09Z';
 const BATCH = 10_000,
   SLEEP_MS = 2_000,
   SYNCREP_MAX = 5;
@@ -39,10 +45,12 @@ for (let batch = 1; ; batch++) {
      where file_id in (
        select r.file_id from file_rendition_requests r join files f on f.id = r.file_id
         where r.lane = ${from}
+          and r.requested_at < ${CUTOFF}::timestamptz
           and (f.purpose = 'federation-media-cache' or f.metadata->>'source' in ('federation', 'import'))
         order by r.requested_at, r.file_id
         limit ${BATCH})
        and lane = ${from}
+       and requested_at < ${CUTOFF}::timestamptz
     returning file_id`;
   total += rows.length;
   log({ batch, moved: rows.length, total });
