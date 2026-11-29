@@ -75,14 +75,20 @@ export type RenditionLane = 'fresh' | 'repair' | 'bulk';
 /**
  * The lane a file's rendition request belongs in. Media fetched from other
  * servers (the federation media cache, durable federated post media and avatars)
- * goes to `bulk`: it arrives in floods (100-180k images a day on 2026-11-25 to
- * 11-27) and is served by on-demand rendering meanwhile. Everything a person
- * uploads stays `fresh`, so it is never queued behind that flood. On 2026-11-29
- * one shared `fresh` lane held 618k requests and its head was 4.3 days old.
+ * and an application's imports by URL go to `bulk`: they arrive in floods
+ * (100-180k images a day on 2026-11-25 to 11-27) and are served by on-demand
+ * rendering meanwhile. Everything a person uploads stays `fresh`, so it is never
+ * queued behind that flood. On 2026-11-29 one shared `fresh` lane held 618k
+ * requests (281k federated, 333k app imports, 8 people's own files) and its head
+ * was 4.3 days old.
  */
 export function renditionLaneFor(file: Pick<FileRecord, 'purpose' | 'metadata'>): RenditionLane {
   if (file.purpose === FEDERATION_MEDIA_CACHE_PURPOSE) return 'bulk';
-  if (file.metadata?.source === 'federation') return 'bulk';
+  const source = file.metadata?.source;
+  // An application's import by URL (`fileIngest.service.ts`: `source: 'import'`)
+  // is batch work by nature: Homiio's listing photos (193k of the backlog) and
+  // Clarity's crawl (139k). A person's own upload carries no such source.
+  if (source === 'federation' || source === 'import') return 'bulk';
   return 'fresh';
 }
 

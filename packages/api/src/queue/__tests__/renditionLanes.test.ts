@@ -99,7 +99,19 @@ describe('renditionLaneFor', () => {
     expect(
       renditionLaneFor({ purpose: 'user', metadata: { source: 'federation', role: 'avatar' } }),
     ).toBe('bulk');
+    // An application's import by URL (Homiio listings, Clarity's crawl).
+    expect(
+      renditionLaneFor({
+        purpose: 'user',
+        metadata: { source: 'import', sourceHost: 'photos.example', serviceAppId: 'app' },
+      }),
+    ).toBe('bulk');
+    // A person's own upload, including one made through an application.
     expect(renditionLaneFor({ purpose: 'user', metadata: undefined })).toBe('fresh');
+    expect(renditionLaneFor({ purpose: 'user', metadata: { serviceAppId: 'app' } })).toBe('fresh');
+    expect(
+      renditionLaneFor({ purpose: 'user', metadata: { image: { width: 1, height: 1 } } }),
+    ).toBe('fresh');
     expect(renditionLaneFor({ purpose: 'user', metadata: {} })).toBe('fresh');
     expect(renditionLaneFor({ purpose: 'user', metadata: { source: 'upload' } })).toBe('fresh');
   });
