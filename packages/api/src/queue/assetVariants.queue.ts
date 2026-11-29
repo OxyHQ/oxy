@@ -81,7 +81,9 @@ import {
   recordRenditionRequest,
   RENDITION_DISPATCH_ROUND,
   releaseRenditionRequest,
+  type RenditionLane,
   type RenditionRequest,
+  satisfiedImageRequests,
   settleRenditionRequest,
 } from '../services/renditionRequests';
 
@@ -450,6 +452,8 @@ export interface SchedulerPass {
   adopted: number;
   /** Due requests added to the queue. */
   enqueued: number;
+  /** Claimed image requests settled because their ladder was already ready. */
+  satisfied?: number;
 }
 
 /**
@@ -577,7 +581,13 @@ export async function runAssetVariantSchedulerPass(
     // a turn. Empty/capped lanes donate only to lanes with admission headroom.
     const capacity =
       Math.floor(room / RENDITION_DISPATCH_ROUND.length) * RENDITION_DISPATCH_ROUND.length;
-    const claimed = await claimDueRenditionRequests(capacity, ASSET_VARIANT_REQUEST_LEASE_MS, tx);
+    const leased = await claimDueRenditionRequests(capacity, ASSET_VARIANT_REQUEST_LEASE_MS, tx);
+    // A claimed image whose whole ladder on-demand rendering already made after
+    // the request is settled here, not given a worker slot only to reuse it all.
+    const satisfied = await satisfiedImageRequests(leased, tx);
+    for (const request of leased)
+      if (satisfied.has(request.fileId)) await settleRenditionRequest(request, tx);
+    const claimed = leased.filter((request) => !satisfied.has(request.fileId));
     const existing = await Promise.all(
       claimed.map((request) => q.getJob(assetVariantsJobId(request.fileId))),
     );
@@ -614,7 +624,7 @@ export async function runAssetVariantSchedulerPass(
         }
       }
     }
-    return { skipped: false, adopted, enqueued };
+    return { skipped: false, adopted, enqueued, satisfied: satisfied.size };
   });
 }
 
@@ -727,9 +737,10 @@ async function requestRenditions(
   q: Queue<AssetVariantsJobData>,
   fileId: string,
   region: string | undefined,
+  lane: RenditionLane,
 ): Promise<void> {
   try {
-    await recordRenditionRequest(fileId, null);
+    await recordRenditionRequest(fileId, null, undefined, lane);
   } catch (err) {
     producerErrors.note(err, { step: 'record' });
     // Preserve the existing best-effort outage path, still inside the small
@@ -767,9 +778,9 @@ async function requestRenditions(
  * NEVER throws into the caller, and never awaits generation: an upload's
  * response must not depend on a transcode.
  */
-export function enqueueAssetVariantGeneration(fileId: string): void {
+export function enqueueAssetVariantGeneration(fileId: string, lane: RenditionLane = 'fresh'): void {
   if (queue) {
-    void requestRenditions(queue, fileId, producerRegion());
+    void requestRenditions(queue, fileId, producerRegion(), lane);
     return;
   }
 

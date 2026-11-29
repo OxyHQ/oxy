@@ -52,6 +52,7 @@ import {
   refuseBlockedFile,
 } from './contentClaims/contentBlocklist';
 import { enqueueAssetVariantGeneration } from '../queue/assetVariants.queue';
+import { renditionLaneFor } from './renditionRequests';
 import {
   buildCdnUrl,
   cdnUrlForStorageKey,
@@ -3350,10 +3351,12 @@ export class AssetService {
    * Synchronous by design so a caller cannot accidentally await a transcode.
    */
   private queueVariantGeneration(file: FileRecord): void {
+    const lane = renditionLaneFor(file);
     logger.info('Queueing variant generation', {
       fileId: file.id,
       mime: file.mime,
+      lane,
     });
-    enqueueAssetVariantGeneration(file.id);
+    enqueueAssetVariantGeneration(file.id, lane);
   }
 }

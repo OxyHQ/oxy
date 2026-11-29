@@ -693,6 +693,12 @@ export class VariantService {
 
       const isVideo = file.mime.startsWith('video/');
       if (isVideo && file.status !== 'active') return;
+      // A deleted or lost file has no original left to read: its request
+      // completes (and settles) here instead of failing three times on
+      // NoSuchKey. Measured 2026-11-29: all 30 files with that failure in a day
+      // were `deleted` federated media, with no references and no other row
+      // sharing their bytes.
+      if (file.status === 'deleted' || file.status === 'lost') return;
       if (isVideo && !reencode && hasCurrentVideoRenditions(file)) {
         await this.shareVariantsWithTwins(file, { variantless: false, outdatedVideosOnly: true });
         return;
