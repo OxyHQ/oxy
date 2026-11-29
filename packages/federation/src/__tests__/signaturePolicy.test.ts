@@ -260,6 +260,17 @@ describe('report mode', () => {
     });
   });
 
+  it.each([undefined, {}])(
+    'verifies a signature header handed over as a list (policy %p)',
+    async (signaturePolicy) => {
+      const request = signedRequest();
+      request.headers.signature = [String(request.headers.signature)];
+      await expect(
+        verifyHttpSignature(request, fetchPublicKey, { signaturePolicy }),
+      ).resolves.toMatchObject({ verified: true });
+    },
+  );
+
   it('records a compliant request too, with nothing lacking', async () => {
     const { evaluations } = await evaluate(signedRequest(), {});
     expect(evaluations.map((e) => e.violations)).toEqual([[]]);

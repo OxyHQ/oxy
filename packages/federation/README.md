@@ -65,8 +65,10 @@ createActorRouter({ ...config, inbound: { ...inbound, fetchPublicKey: keys.fetch
 ```
 
 It writes only its cache, so a rotated key of a stored actor is not persisted:
-refresh the actor through the resolver once the delivery is admitted. Rate
-limiting deliveries stays the app's job.
+once the cached read expires the stored copy counts again, so refresh the actor
+through the resolver once the delivery is admitted (or keep
+`ActorResolver.fetchPublicKey` for keys of actors already stored). Rate limiting
+deliveries stays the app's job.
 
 ## Deleted actors
 

@@ -26,7 +26,7 @@
 import crypto from 'node:crypto';
 import { apIri, apList, isActivityPubMediaType } from '../apValue';
 import type { FetchPublicKey, FetchPublicKeyOptions } from '../httpSignature';
-import { asRecord, asString, keyDocumentOwner, sameOriginUrl } from './actorResolver';
+import { asRecord, asString, keyDocumentOwner } from './actorResolver';
 import { readBoundedResponseJson } from './boundedBody';
 import type { SignedFetch } from './signedFetch';
 
@@ -64,8 +64,9 @@ export interface PublicKeyReaderConfig {
   /** Per-instance blocked-domain check; a blocked host is never asked. */
   isBlockedDomain: (domain: string) => boolean;
   /**
-   * Keys the app already holds, read and never written. Consulted first, except
-   * on a `refresh`.
+   * Keys the app already holds, read and never written. Consulted when the cache
+   * holds no key, except on a `refresh`. A rotated key read here is not written
+   * back, so the app refreshes that actor once it admits the delivery.
    */
   store?: {
     findActorByPublicKeyId(keyId: string): Promise<{ uri: string; publicKeyPem?: string } | null>;
@@ -141,6 +142,12 @@ function webUrl(value: string): URL | null {
   }
 }
 
+/** Whether two URLs share scheme, host and port exactly (no `www.` equivalence). */
+function isSameOrigin(a: string, b: string): boolean {
+  const origin = webUrl(a)?.origin;
+  return origin !== undefined && origin === webUrl(b)?.origin;
+}
+
 /** A URL as the document it names: normalized, without the fragment. */
 function documentUrl(value: string): string | null {
   const url = webUrl(value);
@@ -181,7 +188,7 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
   ): Promise<ReadDocument | null> {
     let current = documentUrl(target);
     for (let hop = 0; current && hop <= MAX_REDIRECTS; hop++) {
-      if (!sameOriginUrl(current, keyId)) return null;
+      if (!isSameOrigin(current, keyId)) return null;
       deadline.signal.throwIfAborted();
       const request = config.signedFetch(current, AP_CONTENT_TYPE, {
         redirect: 'manual',
@@ -203,7 +210,7 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
         continue;
       }
       // `res.url` is empty for a synthesized response; when set it must agree.
-      if (!res.ok || (res.url && !sameOriginUrl(res.url, keyId))) {
+      if (!res.ok || (res.url && !isSameOrigin(res.url, keyId))) {
         await res.body?.cancel().catch(() => {});
         config.logger?.info(`[FedSync] key lookup ${keyId}: ${current} answered ${res.status}`);
         return null;
@@ -220,6 +227,17 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
       return { document, url: current };
     }
     return null;
+  }
+
+  /**
+   * The owner a document read for a non-fragment `keyId` names. `publicKey` may
+   * be a list: the entry for `keyId` is the one read, any entry when the document
+   * is the actor signing with its own URI.
+   */
+  function namedOwner(document: Record<string, unknown>, keyId: string): string | undefined {
+    const keys = apList(document.publicKey);
+    const publicKey = keys.find((entry) => apIri(entry) === keyId) ?? keys[0];
+    return keyDocumentOwner({ ...document, publicKey }, keyId);
   }
 
   /** The key `actor` publishes under `keyId`, when it does. */
@@ -263,9 +281,9 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
       // document that says who owns it.
       const owner = keyId.includes('#')
         ? asString(first.document.id)
-        : keyDocumentOwner(first.document, keyId);
+        : namedOwner(first.document, keyId);
       const ownerUrl = owner ? documentUrl(owner) : null;
-      if (!owner || !ownerUrl || !sameOriginUrl(owner, keyId)) return null;
+      if (!owner || !ownerUrl || !isSameOrigin(owner, keyId)) return null;
 
       // Only the document served AT the owner's id speaks for the owner.
       const isOwnDocument = (read: ReadDocument): boolean =>
@@ -329,17 +347,18 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
     const url = webUrl(keyId);
     if (!url) return null;
 
-    if (!options.refresh) {
+    const entry = await cached(keyId);
+    if (options.refresh) {
+      if (entry && Date.now() - entry.checkedAt < MIN_REFETCH_INTERVAL_MS) return entry.key;
+    } else {
+      // A key read from the origin is newer than the copy the app holds, which
+      // this reader never updates: after a rotation the old one must not return.
+      if (entry?.key) return entry.key;
       const stored = await config.store?.findActorByPublicKeyId(keyId);
       if (stored?.publicKeyPem) {
         return { publicKeyPem: stored.publicKeyPem, actorUri: stored.uri };
       }
-    }
-
-    const entry = await cached(keyId);
-    if (entry) {
-      if (!options.refresh) return entry.key;
-      if (Date.now() - entry.checkedAt < MIN_REFETCH_INTERVAL_MS) return entry.key;
+      if (entry) return null;
     }
 
     if (config.isBlockedDomain(url.hostname.toLowerCase())) return null;

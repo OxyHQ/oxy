@@ -147,7 +147,8 @@ function parseSignatureHeader(signatureHeader: string): ParsedSignature | null {
 
   // `created` and `expires` are integers, which draft-12 sends unquoted. The
   // quoted values are blanked first so nothing inside one is read as a parameter.
-  const unquoted = signatureHeader.replace(/"[^"]*"/g, '""');
+  // `String`: the parameter regex above also reads a header handed over as a list.
+  const unquoted = String(signatureHeader).replace(/"[^"]*"/g, '""');
   const integerParam = (name: 'created' | 'expires'): string | undefined =>
     params[name] ?? new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*(\\d+)`).exec(unquoted)?.[1];
 

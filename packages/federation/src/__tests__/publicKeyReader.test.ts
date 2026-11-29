@@ -114,6 +114,28 @@ describe('createPublicKeyReader — ownership', () => {
     });
   });
 
+  it('picks the named key out of a list when the actor URI is the keyId', async () => {
+    const document = {
+      ...actorDocument(),
+      publicKey: [
+        { id: `${ACTOR}#main-key`, owner: ACTOR, publicKeyPem: CURRENT.pem },
+        { id: `${ACTOR}#other`, owner: ACTOR, publicKeyPem: ROTATED.pem },
+      ],
+    };
+    const { reader } = makeReader({ [ACTOR]: document });
+    await expect(reader.fetchPublicKey(ACTOR)).resolves.toEqual({
+      publicKeyPem: CURRENT.pem,
+      actorUri: ACTOR,
+    });
+  });
+
+  it('reads a key document that lists its keys', async () => {
+    const keyId = `${ACTOR}/main-key`;
+    const listed = { ...actorDocument(), publicKey: [actorDocument(ACTOR, keyId).publicKey] };
+    const { reader } = makeReader({ [keyId]: listed, [ACTOR]: listed });
+    await expect(reader.fetchPublicKey(keyId)).resolves.toMatchObject({ actorUri: ACTOR });
+  });
+
   it('follows a redirect within the origin to the actor that identifies itself there', async () => {
     const old = 'https://remote.example/@alice';
     const { reader } = makeReader({
@@ -128,6 +150,7 @@ describe('createPublicKeyReader — ownership', () => {
   const OTHER = 'https://remote.example/users/bob';
   const COPY = 'https://remote.example/media/copy.json';
   const AWAY = 'https://other.example/users/alice';
+  const WWW = 'https://www.remote.example/users/alice';
 
   it.each<[string, Record<string, Served>]>([
     ['the actor publishes another keyId', { [ACTOR]: actorDocument(ACTOR, `${ACTOR}#other`) }],
@@ -146,6 +169,10 @@ describe('createPublicKeyReader — ownership', () => {
     [
       'a redirect leaves the origin',
       { [ACTOR]: redirect(AWAY), [AWAY]: actorDocument(ACTOR, KEY_ID) },
+    ],
+    [
+      'a redirect moves to the www host',
+      { [ACTOR]: redirect(WWW), [WWW]: actorDocument(WWW, KEY_ID) },
     ],
     [
       'the served document claims an id that does not serve it back',
@@ -236,6 +263,34 @@ describe('createPublicKeyReader — stored keys and cache', () => {
       publicKeyPem: CURRENT.pem,
     });
     expect(fetched).toEqual([ACTOR]);
+  });
+
+  it('prefers the key it read again over the stored one', async () => {
+    const { reader } = makeReader(
+      { [ACTOR]: actorDocument() },
+      {
+        store: {
+          findActorByPublicKeyId: async () => ({ uri: ACTOR, publicKeyPem: ROTATED.pem }),
+        },
+      },
+    );
+    await reader.fetchPublicKey(KEY_ID, { refresh: true });
+    await expect(reader.fetchPublicKey(KEY_ID)).resolves.toMatchObject({
+      publicKeyPem: CURRENT.pem,
+    });
+  });
+
+  it('keeps serving the stored key when reading it again fails', async () => {
+    const { reader } = makeReader(
+      {},
+      {
+        store: {
+          findActorByPublicKeyId: async () => ({ uri: ACTOR, publicKeyPem: CURRENT.pem }),
+        },
+      },
+    );
+    await expect(reader.fetchPublicKey(KEY_ID, { refresh: true })).resolves.toBeNull();
+    await expect(reader.fetchPublicKey(KEY_ID)).resolves.toMatchObject({ actorUri: ACTOR });
   });
 
   it('shares one lookup between concurrent signatures and remembers it', async () => {

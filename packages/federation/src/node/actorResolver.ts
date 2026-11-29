@@ -354,7 +354,7 @@ export function asString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-export function sameOriginUrl(a: string, b: string): boolean {
+function sameOriginUrl(a: string, b: string): boolean {
   try {
     const urlA = new URL(a);
     const urlB = new URL(b);
