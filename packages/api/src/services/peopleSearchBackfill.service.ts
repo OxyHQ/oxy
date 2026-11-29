@@ -54,7 +54,7 @@ import { getDb, type Transaction } from '../config/postgres';
 import { peopleSearchBackfills, type PeopleSearchBackfillStage } from '../db/schema/peopleSearch';
 import {
   PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
-  PEOPLE_SEARCH_FOLD_VERSION,
+  PEOPLE_SEARCH_DOCUMENTS_VERSION,
   PEOPLE_SEARCH_PLACES_FILL_FUNCTION,
   PEOPLE_SEARCH_TRIGGERS,
 } from '../db/schema/peopleSearchTriggers';
@@ -241,7 +241,7 @@ async function postpone(pauseMs: number, options: PeopleSearchBackfillOptions): 
       .set({
         nextBatchAt: sql`greatest(${peopleSearchBackfills.nextBatchAt}, clock_timestamp() + make_interval(secs => ${pauseMs / 1000}))`,
       })
-      .where(eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_FOLD_VERSION));
+      .where(eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_DOCUMENTS_VERSION));
   });
 }
 
@@ -294,7 +294,7 @@ async function fillDocuments(
   return row.written;
 }
 
-const thisVersion = eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_FOLD_VERSION);
+const thisVersion = eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_DOCUMENTS_VERSION);
 
 /**
  * The state row, locked. With `skipLocked`, nothing when another task holds it
@@ -334,7 +334,7 @@ async function claim(
       // start at once.
       const created = await tx
         .insert(peopleSearchBackfills)
-        .values({ foldVersion: PEOPLE_SEARCH_FOLD_VERSION })
+        .values({ foldVersion: PEOPLE_SEARCH_DOCUMENTS_VERSION })
         .onConflictDoNothing()
         .returning({ foldVersion: peopleSearchBackfills.foldVersion });
       return { status: 'waiting', waitMs: created.length > 0 ? 0 : null };

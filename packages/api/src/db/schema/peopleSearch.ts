@@ -21,12 +21,28 @@
  * writes them, they carry no timestamps of their own, and deleting the source
  * row deletes them.
  *
- * `fold_version` is the fold that produced a row. A new fold is a new set of
- * functions and a new version; the backfill rewrites rows of an older one.
+ * An account's document also carries what a search tests and orders by, so a
+ * search reads this one table and fetches only the accounts of the page it
+ * returns. Reading each matched account from `users` instead cost several times
+ * more for a broad term, and let the planner scan the whole table.
+ *
+ * `fold_version` is the version of the document that produced a row: of the fold
+ * and of the row's shape. A new one is a new set of functions and a new number;
+ * the backfill rewrites rows of an older one.
  */
 
 import { sql } from 'drizzle-orm';
-import { bigint, check, index, integer, pgTable, smallint, text } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  check,
+  doublePrecision,
+  index,
+  integer,
+  pgTable,
+  smallint,
+  text,
+} from 'drizzle-orm/pg-core';
 import { createdAt, timestamptz, updatedAt } from '@oxy.so/db';
 import { userLocations } from './userLocations';
 import { users } from './users';
@@ -53,6 +69,16 @@ export const peopleSearchDocuments = pgTable(
      * the whole substring question with nothing to re-check.
      */
     searchText: text().notNull(),
+    // What a search tests and orders by, copied from the account. The defaults
+    // are those of a row no search returns; every writer names them all.
+    /** Not archived, not restricted, not private. */
+    listable: boolean().notNull().default(false),
+    /** An organization is listed only while its directory profile says so. */
+    organization: boolean().notNull().default(false),
+    federated: boolean().notNull().default(false),
+    rankWeight: doublePrecision().notNull().default(0),
+    /** Characters of the username as stored, not folded; NULL without one. */
+    usernameLength: integer(),
   },
   (t) => [
     index('people_search_documents_search_text_trgm_idx').using(

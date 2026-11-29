@@ -1,6 +1,6 @@
 /**
  * The people-search documents (`peopleSearch.ts`, `peopleSearchTriggers.ts`,
- * migrations 0267 and 0268), against a REAL Postgres.
+ * migrations 0267, 0268 and 0269), against a REAL Postgres.
  *
  * The claim under test is that NO write path can leave an account or a saved
  * place with a document that disagrees with it. So the writes here are plain SQL
@@ -13,29 +13,26 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
+import { organizationProfiles } from '../organizationProfiles';
 import { peopleSearchDocuments, peopleSearchPlaces } from '../peopleSearch';
 import {
   PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
+  PEOPLE_SEARCH_DOCUMENTS_VERSION,
   PEOPLE_SEARCH_FIELD_CHARS,
   PEOPLE_SEARCH_FOLD_MAX_CHARS,
   PEOPLE_SEARCH_FOLD_VERSION,
   PEOPLE_SEARCH_FUNCTION_DDL,
   PEOPLE_SEARCH_PLACES_FILL_FUNCTION,
+  PEOPLE_SEARCH_RANKS_DDL,
+  PEOPLE_SEARCH_RANKS_LOCK_DDL,
   PEOPLE_SEARCH_TRIGGER_DDL,
   PEOPLE_SEARCH_TRIGGERS,
 } from '../peopleSearchTriggers';
 import { userLocations } from '../userLocations';
 import { users } from '../users';
 
-const MIGRATION_PATH = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  '..',
-  'drizzle',
-  '0268_people_search_triggers.sql',
-);
+const migration = (name: string) =>
+  readFileSync(join(__dirname, '..', '..', '..', '..', 'drizzle', name), 'utf8');
 
 const unique = () => randomUUID().replace(/-/g, '');
 
@@ -105,11 +102,30 @@ afterAll(async () => {
 });
 
 describe('the installed functions and triggers', () => {
-  it('are the ones migration 0268 carries, verbatim', () => {
-    const migration = readFileSync(MIGRATION_PATH, 'utf8');
+  it('are the ones migrations 0268 and 0269 carry, verbatim', () => {
+    const released = migration('0268_people_search_triggers.sql');
     for (const ddl of [...PEOPLE_SEARCH_FUNCTION_DDL, ...PEOPLE_SEARCH_TRIGGER_DDL]) {
-      expect(migration).toContain(`${ddl};`);
+      expect(released).toContain(`${ddl};`);
     }
+    const ranks = migration('0269_people_search_document_ranks.sql');
+    for (const ddl of PEOPLE_SEARCH_RANKS_DDL) expect(ranks).toContain(`${ddl};`);
+    // The lock comes before anything that would take one on the documents.
+    expect(ranks.indexOf(`${PEOPLE_SEARCH_RANKS_LOCK_DDL};`)).toBeGreaterThan(0);
+    expect(ranks.indexOf(`${PEOPLE_SEARCH_RANKS_LOCK_DDL};`)).toBeLessThan(
+      ranks.indexOf('ALTER TABLE'),
+    );
+  });
+
+  it('write account documents of the current version only', async () => {
+    const rows = await getDb().execute<{ name: string }>(sql`
+      select proname as name from pg_proc where proname like 'people\_search\_account%'
+      order by proname`);
+    expect(rows.map((row) => row.name)).toEqual([
+      'people_search_account_documents_v2',
+      'people_search_accounts_fill_v2',
+      'people_search_accounts_put_v2',
+      'people_search_accounts_sync_v2',
+    ]);
   });
 
   it('are all present and enabled', async () => {
@@ -162,13 +178,67 @@ describe('an account and its document', () => {
 
     expect(await document(id)).toEqual({
       userId: id,
-      foldVersion: PEOPLE_SEARCH_FOLD_VERSION,
+      foldVersion: PEOPLE_SEARCH_DOCUMENTS_VERSION,
       username: `facudiaz${tag}`,
       nameFirst: 'facu',
       nameLast: 'diaz',
       nameDisplay: 'facu diaz',
       searchText: `facudiaz${tag}\nfacu\ndiaz\nfacu diaz\nlinea uno linea dos`,
+      listable: true,
+      organization: false,
+      federated: false,
+      rankWeight: expect.any(Number),
+      usernameLength: 8 + tag.length,
     });
+  });
+
+  it.each([
+    ['an archived account', { accountStatus: 'archived' as const }, { listable: false }],
+    ['a restricted account', { reputationTier: 'restricted' as const }, { listable: false }],
+    ['a private account', { privacyIsPrivateAccount: true }, { listable: false }],
+    ['a federated account', { type: 'federated' as const }, { federated: true }],
+    ['a reputation weight', { reputationRankWeight: 7.5 }, { rankWeight: 7.5 }],
+  ])(
+    'carries what a search needs of %s, from an insert and an update',
+    async (_case, source, carried) => {
+      expect(await document(await account(source))).toMatchObject(carried);
+
+      const id = await account();
+      const before = await document(id);
+      await getDb().update(users).set(source).where(eq(users.id, id));
+
+      expect(await document(id)).toEqual({ ...before, ...carried });
+    },
+  );
+
+  it('marks an organization, which search lists only by its directory profile', async () => {
+    const id = await getDb().transaction(async (tx) => {
+      const [row] = await tx
+        .insert(users)
+        .values({ color: 'teal', kind: 'organization' })
+        .returning({ id: users.id });
+      await tx.insert(organizationProfiles).values({ accountId: row.id });
+      return row.id;
+    });
+
+    expect(await document(id)).toMatchObject({ organization: true, listable: true });
+
+    const later = await account();
+    await getDb().transaction(async (tx) => {
+      await tx.update(users).set({ kind: 'organization' }).where(eq(users.id, later));
+      await tx.insert(organizationProfiles).values({ accountId: later });
+    });
+
+    expect(await document(later)).toMatchObject({ organization: true });
+  });
+
+  it('measures the username as it is stored, not as it folds', async () => {
+    // One ligature, two letters once folded.
+    const id = await account({ username: ` \ufb01${unique()} ` });
+
+    const row = await document(id);
+    expect(row.usernameLength).toBe(33);
+    expect(row.username).toHaveLength(34);
   });
 
   it('is written for an account with nothing to search', async () => {
@@ -207,7 +277,8 @@ describe('an account and its document', () => {
     const before = await version(id);
 
     await getDb().execute(
-      sql`update users set bio = 'x', verified = true, name_first = name_first where id = ${id}`,
+      sql`update users set bio = 'x', verified = true, name_first = name_first,
+            reputation_rank_weight = reputation_rank_weight where id = ${id}`,
     );
 
     expect(await version(id)).toBe(before);
@@ -291,8 +362,10 @@ describe('the fill the backfill calls', () => {
     await getDb().execute(
       sql`update people_search_documents set search_text = 'drift' where user_id = ${wrong}`,
     );
+    // As version 1 left it: the text alone, listed by nobody.
     await getDb().execute(
-      sql`update people_search_documents set fold_version = 0 where user_id = ${older}`,
+      sql`update people_search_documents set fold_version = 1, listable = false, rank_weight = 0
+          where user_id = ${older}`,
     );
 
     expect(
@@ -301,7 +374,10 @@ describe('the fill the backfill calls', () => {
 
     expect((await document(missing)).nameFirst).toBe('ada');
     expect((await document(wrong)).searchText).toBe('grace');
-    expect((await document(older)).foldVersion).toBe(PEOPLE_SEARCH_FOLD_VERSION);
+    expect(await document(older)).toMatchObject({
+      foldVersion: PEOPLE_SEARCH_DOCUMENTS_VERSION,
+      listable: true,
+    });
   });
 
   /** Resolves once some backend is waiting on a lock held by `holder`. */
@@ -347,7 +423,7 @@ describe('the fill the backfill calls', () => {
         sql`select pg_backend_pid() as pid`,
       );
       await backfill.execute(
-        sql`select people_search_accounts_fill_v1(${sql.param([id])}::text[])`,
+        sql`select ${sql.raw(PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION)}(${sql.param([id])}::text[])`,
       );
       // `then` starts it: a drizzle query does nothing until it is awaited.
       update = getDb()

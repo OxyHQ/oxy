@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### People-search documents carry what a search tests and orders by (version 2)
+
+- Migration 0269 (`pre`) adds `listable`, `organization`, `federated`, `rank_weight` and `username_length` to `people_search_documents`, points the `users` triggers at version 2 of the account document and drops the version 1 account functions. A change of an account's status, privacy, kind, type or reputation now writes its document too.
+- The backfill fills version 2 under its own state row, so it must reach production before the first backfill run (2026-12-01 02:00 UTC) or the table is filled twice. Search does not read the documents yet.
+
 ### People-search backfill (stage 2 of accent-insensitive search)
 
 - The API fills and verifies the people-search documents itself, one throttled batch at a time across the fleet (`services/peopleSearchBackfill.service.ts`), and marks them ready after a pass that finds nothing to write. Search does not read them yet.
