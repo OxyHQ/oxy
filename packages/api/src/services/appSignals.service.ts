@@ -27,6 +27,8 @@
  * batch.
  */
 
+import { createHash } from 'node:crypto';
+
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { getDb } from '../config/postgres';
@@ -95,6 +97,27 @@ function isForeignKeyViolation(error: unknown): boolean {
     }
   }
   return false;
+}
+
+/**
+ * The ledger key of one endorsement. It names WHAT was endorsed, never the edge
+ * row that records it: the edge is deleted on `remove` and re-inserted with a new
+ * id on the next `add`, so an edge-id key let add → remove → add pay the member
+ * again on every cycle. Keyed on the (owner, member, source) tuple, the same
+ * endorsement is awarded once however many times it is withdrawn and restored.
+ *
+ * Hashed so the key stays a bounded, delimiter-safe string whatever `sourceId`
+ * the consuming app chose.
+ */
+export function endorsementSourceActionId(
+  ownerId: string,
+  memberId: string,
+  sourceId: string | null,
+): string {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([ownerId, memberId, sourceId]))
+    .digest('hex');
+  return `endorsement:${digest}`;
 }
 
 class AppSignalsService {
@@ -223,13 +246,15 @@ class AppSignalsService {
       });
 
     // Award the MEMBER (not the giver). Idempotent on (applicationId,
-    // sourceActionId = edge id), so a retried ingest never double-awards.
+    // sourceActionId), keyed on the endorsement itself rather than the edge row:
+    // a retried ingest never double-awards, and neither does a remove followed by
+    // a re-add of the same endorsement.
     try {
       await reputationService.award({
         userId: memberId,
         actionType: ENDORSEMENT_RECEIVED_ACTION,
         applicationId,
-        sourceActionId: edgeId,
+        sourceActionId: endorsementSourceActionId(ownerId, memberId, sourceId),
         sourceActionType: ENDORSEMENT_RECEIVED_ACTION,
         targetEntityId: edgeId,
         targetEntityType: 'user',
