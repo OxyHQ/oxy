@@ -1,5 +1,25 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.3.0
+
+Hardening of inbound federation. Nothing changes until an app opts in.
+
+- `verifyHttpSignature({ signaturePolicy })`, and the actor router's
+  `inbound.signaturePolicy`: a minimum an inbound signature must cover:
+  `(request-target)`, `host`, a time anchor (`date`, or `(created)` with
+  `hs2019`) and, on a request with a body, `digest`, within a clock skew of at
+  most 10 minutes; optionally only the `expectedHosts` the app answers for.
+  `mode: 'report'` (the default) gives the same verdicts as no policy and
+  reports each evaluated request, with the sender's software and host, through
+  `onEvaluation`; `mode: 'enforce'` refuses a request short of the minimum
+  before its key is fetched. `VerifyHttpResult.violations` is present when a
+  policy was given.
+- `createPublicKeyReader` (`./node`): a signer's public key for verification
+  only. It establishes that the actor owns the keyId from documents the
+  keyId's own origin serves, stores nothing and resolves no identity, reads
+  through the app's signed fetch within a size cap and a deadline, and
+  remembers results in the app's `PublicKeyCache` (default in-process).
+
 ## 3.2.2
 
 - A keyId that is not a fragment of its actor resolves to the actor that owns
