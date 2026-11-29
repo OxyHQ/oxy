@@ -144,7 +144,8 @@ describe('repairMissingFederationFileContent verifies the original digest', () =
     const [key, uploaded] = s3.uploadBuffer.mock.calls[0];
     expect(key).toBe(file.storageKey);
     expect(sha256(uploaded)).toBe(file.sha256);
-    expect(mockEnqueueVariants).toHaveBeenCalledWith(file.id);
+    // Federated media renders in the bulk lane (renditionRequests.renditionLaneFor).
+    expect(mockEnqueueVariants).toHaveBeenCalledWith(file.id, 'bulk');
   });
 
   it('refuses different bytes before any write, and leaves the record untouched', async () => {
