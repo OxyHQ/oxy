@@ -476,6 +476,43 @@ async function renderableImageSource(
   }
 }
 
+/** The rendition uploaded this run that later full-size rungs copy. */
+interface FullSizeRendition {
+  key: string;
+  bytes: Buffer;
+  /** Input options, format and quality: copies need the same pipeline. */
+  pipelineKey: string;
+}
+
+/**
+ * The image's size as rendered: `.rotate()` applies EXIF orientation first, so
+ * orientations 5-8 swap width and height. `undefined` when the header has none.
+ */
+export function orientedSize(
+  meta: Pick<sharp.Metadata, 'width' | 'height' | 'orientation'>,
+): { width: number; height: number } | undefined {
+  if (!meta.width || !meta.height) return undefined;
+  return (meta.orientation ?? 1) >= 5
+    ? { width: meta.height, height: meta.width }
+    : { width: meta.width, height: meta.height };
+}
+
+/**
+ * Whether a rung's box (fit `inside`, `withoutEnlargement`) holds the whole
+ * image, so its resize is a no-op and it renders the image at its own size.
+ */
+export function rungHoldsImage(
+  box: { width: number; height?: number },
+  image: { width: number; height: number } | undefined,
+): boolean {
+  if (!image) return false;
+  return box.width >= image.width && (box.height === undefined || box.height >= image.height);
+}
+
+function imageVariantContentType(format: string): string {
+  return format === 'jpeg' ? 'image/jpeg' : `image/${format}`;
+}
+
 /**
  * The ladder rungs an image upload renders EAGERLY, from
  * `FILE_IMAGE_EAGER_VARIANTS` (a comma-separated list of ladder names).
@@ -960,6 +997,32 @@ export class VariantService {
   }
 
   /**
+   * Write a full-size rendition under another rung's key as a server-side copy
+   * of the one already uploaded this run (`generateImageVariants`). A copy
+   * keeps the source's Content-Type and Cache-Control. If the copy fails, the
+   * same bytes are uploaded instead, exactly as rendering the rung would.
+   */
+  private async copyFullSizeRendition(
+    source: FullSizeRendition,
+    key: string,
+    format: string,
+  ): Promise<void> {
+    try {
+      await this.s3Service.copyFile(source.key, key, { sizeHint: source.bytes.length });
+    } catch (error) {
+      logger.warn('Full-size variant copy failed; uploading the bytes instead', {
+        from: source.key,
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await this.s3Service.uploadBuffer(key, source.bytes, {
+        contentType: imageVariantContentType(format),
+        cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+      });
+    }
+  }
+
+  /**
    * Generate all standard image variants using Sharp.
    */
   private async generateImageVariants(file: FileRecord): Promise<void> {
@@ -975,6 +1038,18 @@ export class VariantService {
       // keeps its id instead of being deleted and reinserted.
       const variants: NewFileVariant[] = [];
       let reused = 0;
+      let copied = 0;
+      // Every rung whose box holds the whole (oriented) image renders the same
+      // bytes: `withoutEnlargement` makes its resize a no-op, so its pipeline
+      // is the rung before's. The first such rung is rendered and uploaded; the
+      // next ones are server-side copies of it inside the bucket — the same key
+      // names, rows and bytes as rendering each, without re-encoding them or
+      // sending them out of AWS again (`fullSizeRendition`).
+      const intrinsic = orientedSize(meta);
+      let fullSize: FullSizeRendition | undefined;
+      // An admitted rendition's own random-suffixed key whose row never
+      // committed: the one delete this loop makes, rendered or copied alike.
+      const removeUncommitted = (key: string) => this.s3Service.deleteFile(key);
       const eager = eagerImageVariantTypes(process.env.FILE_IMAGE_EAGER_VARIANTS);
       for (const config of this.imageVariants) {
         // A rung left out renders on its first request (`ensureImageVariant`).
@@ -993,14 +1068,46 @@ export class VariantService {
 
         const width = config.width || meta.width || 1280;
         const height = config.height; // let sharp maintain aspect by only setting width unless both provided
-        let pipeline = sharp(
-          originalBuffer,
-          imageInputOptions(file.mime, { intrinsicWidth: meta.width, targetWidth: width }),
-        ).rotate();
-        pipeline = pipeline.resize({ width, height, fit: 'inside', withoutEnlargement: true });
-
+        const inputOptions = imageInputOptions(file.mime, {
+          intrinsicWidth: meta.width,
+          targetWidth: width,
+        });
         // Set format and quality
         const format = config.format || 'webp';
+        const holdsWholeImage = rungHoldsImage({ width, height }, intrinsic);
+        const pipelineKey = JSON.stringify({ inputOptions, format, quality: config.quality });
+        const rowHeight =
+          height || Math.round((meta.height || width) * (width / (meta.width || width)));
+
+        if (holdsWholeImage && fullSize && fullSize.pipelineKey === pipelineKey) {
+          const source = fullSize;
+          const variant = await uploadAdmittedVariant(
+            file,
+            {
+              type: config.type,
+              key: variantKey,
+              width,
+              height: rowHeight,
+              readyAt: new Date(),
+              size: source.bytes.length,
+              metadata: { format, quality: config.quality },
+            },
+            (key) => this.copyFullSizeRendition(source, key, format),
+            removeUncommitted,
+          );
+          variants.push(variant);
+          copied++;
+          logger.debug('Copied full-size image variant', {
+            fileId: file.id,
+            type: config.type,
+            key: variant.key,
+            from: source.key,
+          });
+          continue;
+        }
+
+        let pipeline = sharp(originalBuffer, inputOptions).rotate();
+        pipeline = pipeline.resize({ width, height, fit: 'inside', withoutEnlargement: true });
         if (format === 'webp') pipeline = pipeline.webp({ quality: config.quality ?? 82 });
         if (format === 'jpeg') pipeline = pipeline.jpeg({ quality: config.quality ?? 82 });
         if (format === 'png') pipeline = pipeline.png();
@@ -1012,19 +1119,28 @@ export class VariantService {
             type: config.type,
             key: variantKey,
             width,
-            height: height || Math.round((meta.height || width) * (width / (meta.width || width))),
+            height: rowHeight,
             readyAt: new Date(),
             size: out.length,
             metadata: { format, quality: config.quality },
           },
           (key) =>
             this.s3Service.uploadBuffer(key, out, {
-              contentType: format === 'jpeg' ? 'image/jpeg' : `image/${format}`,
+              contentType: imageVariantContentType(format),
               cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
             }),
-          (key) => this.s3Service.deleteFile(key),
+          removeUncommitted,
         );
         variants.push(variant);
+        // Only a rendition MEASURED to be the whole image becomes the source of
+        // copies: if the header's size was wrong (a multi-page or odd file),
+        // nothing is copied and every rung renders as before.
+        if (holdsWholeImage && intrinsic && !fullSize) {
+          const rendered = await sharp(out).metadata();
+          if (rendered.width === intrinsic.width && rendered.height === intrinsic.height) {
+            fullSize = { key: variant.key, bytes: out, pipelineKey };
+          }
+        }
 
         logger.debug('Generated image variant', {
           fileId: file.id,
@@ -1047,6 +1163,7 @@ export class VariantService {
         fileId: file.id,
         variantCount: variants.length,
         reused,
+        copied,
       });
     } catch (error) {
       if (!(error instanceof ImageNotRenderableError)) {
