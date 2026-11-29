@@ -1,10 +1,9 @@
 -- oxy:deploy-phase=pre
 --
--- Account documents (0267) also carry what a people search tests and orders by:
--- whether the account is listed, whether it is an organization or federated, its
--- reputation rank weight and the length of its username. A search then reads one
--- table. Version 2 of the account document: the fold and the saved places do not
--- change.
+-- Account documents (0267) also carry what a people search tests, filters and
+-- orders by: whether the account is listed, its type and kind, its reputation
+-- rank weight and the length of its username. A search then reads one table.
+-- Version 2 of the account document: the fold and the saved places do not change.
 --
 -- The column additions are generated; the rest is HAND-WRITTEN and is
 -- PEOPLE_SEARCH_RANKS_LOCK_DDL and PEOPLE_SEARCH_RANKS_DDL in
@@ -30,8 +29,8 @@
 LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
 ALTER TABLE people_search_documents SET (fillfactor = 90);--> statement-breakpoint
 ALTER TABLE "people_search_documents" ADD COLUMN "listable" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "people_search_documents" ADD COLUMN "organization" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "people_search_documents" ADD COLUMN "federated" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "people_search_documents" ADD COLUMN "type" text DEFAULT 'local' NOT NULL;--> statement-breakpoint
+ALTER TABLE "people_search_documents" ADD COLUMN "kind" text DEFAULT 'personal' NOT NULL;--> statement-breakpoint
 ALTER TABLE "people_search_documents" ADD COLUMN "rank_weight" double precision DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "people_search_documents" ADD COLUMN "username_length" integer;--> statement-breakpoint
 CREATE FUNCTION people_search_account_documents_v2(account_ids text[])
@@ -44,8 +43,8 @@ LANGUAGE sql STABLE AS $$
          account.account_status <> 'archived'
            AND account.reputation_tier <> 'restricted'
            AND NOT account.privacy_is_private_account,
-         account.kind = 'organization',
-         account.type = 'federated',
+         account.type,
+         account.kind,
          account.reputation_rank_weight,
          char_length(btrim(account.username))
   FROM users AS account
@@ -75,8 +74,8 @@ BEGIN
     name_display = excluded.name_display,
     search_text = excluded.search_text,
     listable = excluded.listable,
-    organization = excluded.organization,
-    federated = excluded.federated,
+    type = excluded.type,
+    kind = excluded.kind,
     rank_weight = excluded.rank_weight,
     username_length = excluded.username_length
   WHERE document IS DISTINCT FROM excluded;

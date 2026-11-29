@@ -185,8 +185,8 @@ describe('an account and its document', () => {
       nameDisplay: 'facu diaz',
       searchText: `facudiaz${tag}\nfacu\ndiaz\nfacu diaz\nlinea uno linea dos`,
       listable: true,
-      organization: false,
-      federated: false,
+      type: 'local',
+      kind: 'personal',
       rankWeight: expect.any(Number),
       usernameLength: 8 + tag.length,
     });
@@ -196,7 +196,8 @@ describe('an account and its document', () => {
     ['an archived account', { accountStatus: 'archived' as const }, { listable: false }],
     ['a restricted account', { reputationTier: 'restricted' as const }, { listable: false }],
     ['a private account', { privacyIsPrivateAccount: true }, { listable: false }],
-    ['a federated account', { type: 'federated' as const }, { federated: true }],
+    ['a federated account', { type: 'federated' as const }, { type: 'federated' }],
+    ['a bot', { kind: 'bot' as const }, { kind: 'bot' }],
     ['a reputation weight', { reputationRankWeight: 7.5 }, { rankWeight: 7.5 }],
   ])(
     'carries what a search needs of %s, from an insert and an update',
@@ -211,7 +212,7 @@ describe('an account and its document', () => {
     },
   );
 
-  it('marks an organization, which search lists only by its directory profile', async () => {
+  it('carries that an account is an organization', async () => {
     const id = await getDb().transaction(async (tx) => {
       const [row] = await tx
         .insert(users)
@@ -221,7 +222,7 @@ describe('an account and its document', () => {
       return row.id;
     });
 
-    expect(await document(id)).toMatchObject({ organization: true, listable: true });
+    expect(await document(id)).toMatchObject({ kind: 'organization', listable: true });
 
     const later = await account();
     await getDb().transaction(async (tx) => {
@@ -229,7 +230,7 @@ describe('an account and its document', () => {
       await tx.insert(organizationProfiles).values({ accountId: later });
     });
 
-    expect(await document(later)).toMatchObject({ organization: true });
+    expect(await document(later)).toMatchObject({ kind: 'organization' });
   });
 
   it('measures the username as it is stored, not as it folds', async () => {

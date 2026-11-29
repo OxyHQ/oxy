@@ -73,9 +73,10 @@ export const peopleSearchDocuments = pgTable(
     // are those of a row no search returns; every writer names them all.
     /** Not archived, not restricted, not private. */
     listable: boolean().notNull().default(false),
-    /** An organization is listed only while its directory profile says so. */
-    organization: boolean().notNull().default(false),
-    federated: boolean().notNull().default(false),
+    /** `users.type`: a federated account ranks after a native one, and search filters by it. */
+    type: text().notNull().default('local'),
+    /** `users.kind`: search filters by it; an organization is also gated on its directory profile. */
+    kind: text().notNull().default('personal'),
     rankWeight: doublePrecision().notNull().default(0),
     /** Characters of the username as stored, not folded; NULL without one. */
     usernameLength: integer(),

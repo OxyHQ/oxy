@@ -344,8 +344,8 @@ LANGUAGE sql STABLE AS $$
          account.account_status <> 'archived'
            AND account.reputation_tier <> 'restricted'
            AND NOT account.privacy_is_private_account,
-         account.kind = 'organization',
-         account.type = 'federated',
+         account.type,
+         account.kind,
          account.reputation_rank_weight,
          char_length(btrim(account.username))
   FROM users AS account
@@ -376,8 +376,8 @@ BEGIN
     name_display = excluded.name_display,
     search_text = excluded.search_text,
     listable = excluded.listable,
-    organization = excluded.organization,
-    federated = excluded.federated,
+    type = excluded.type,
+    kind = excluded.kind,
     rank_weight = excluded.rank_weight,
     username_length = excluded.username_length
   WHERE document IS DISTINCT FROM excluded;

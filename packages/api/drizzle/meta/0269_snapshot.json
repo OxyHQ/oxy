@@ -1,5 +1,5 @@
 {
-  "id": "f36eb9db-7cb7-4aa9-bcdc-99cf75748cf4",
+  "id": "1f6edbb7-fe9a-4e5e-bb00-c4d3aca2544b",
   "prevId": "20291c83-4e82-4041-9d55-3c945e97ad19",
   "version": "7",
   "dialect": "postgresql",
@@ -27855,19 +27855,19 @@
           "notNull": true,
           "default": false
         },
-        "organization": {
-          "name": "organization",
-          "type": "boolean",
+        "type": {
+          "name": "type",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": "'local'"
         },
-        "federated": {
-          "name": "federated",
-          "type": "boolean",
+        "kind": {
+          "name": "kind",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": "'personal'"
         },
         "rank_weight": {
           "name": "rank_weight",
