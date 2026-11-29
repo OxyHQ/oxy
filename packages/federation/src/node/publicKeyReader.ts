@@ -6,7 +6,8 @@
  * actor: the row is stored and an Oxy identity is resolved for it. A receiver
  * that wants to verify FIRST and admit the sender only after its own checks uses
  * this instead. It writes nothing but its key cache: no actor row, no identity,
- * no tombstone.
+ * no tombstone. It reads no actor row either: a copy it could not update would
+ * outlive a rotation, so every key comes from its origin, through the cache.
  *
  * A key is returned only when its ownership is established from documents the
  * keyId's own origin serves:
@@ -63,14 +64,6 @@ export interface PublicKeyReaderConfig {
   signedFetch: SignedFetch;
   /** Per-instance blocked-domain check; a blocked host is never asked. */
   isBlockedDomain: (domain: string) => boolean;
-  /**
-   * Keys the app already holds, read and never written. Consulted when the cache
-   * holds no key, except on a `refresh`. A rotated key read here is not written
-   * back, so the app refreshes that actor once it admits the delivery.
-   */
-  store?: {
-    findActorByPublicKeyId(keyId: string): Promise<{ uri: string; publicKeyPem?: string } | null>;
-  };
   /** Default: an in-process cache of {@link DEFAULT_CACHE_MAX_ENTRIES} keyIds. */
   cache?: PublicKeyCache;
   /** How long an established key is remembered. Default one hour. */
@@ -322,21 +315,24 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
     }
   }
 
-  async function lookUp(
-    keyId: string,
-    previous: PublicKeyCacheEntry | undefined,
-  ): Promise<VerificationKey | null> {
+  async function lookUp(keyId: string): Promise<VerificationKey | null> {
     const key = await readFromOrigin(keyId);
     const now = Date.now();
     if (key) {
       await remember(keyId, { key, checkedAt: now, expiresAt: now + keyTtlMs });
-    } else if (previous?.key) {
-      // A failed re-read says nothing against the key already established.
-      await remember(keyId, { ...previous, checkedAt: now });
-    } else {
-      await remember(keyId, { key: null, checkedAt: now, expiresAt: now + failureTtlMs });
+      return key;
     }
-    return key;
+    // A failed re-read says nothing against a key already established. The entry
+    // is read again here: writing back the one seen before the request could
+    // restore a key that a newer read has replaced in the meantime.
+    const current = await cached(keyId);
+    await remember(
+      keyId,
+      current?.key
+        ? { ...current, checkedAt: now }
+        : { key: null, checkedAt: now, expiresAt: now + failureTtlMs },
+    );
+    return null;
   }
 
   async function fetchPublicKey(
@@ -348,24 +344,15 @@ export function createPublicKeyReader(config: PublicKeyReaderConfig): PublicKeyR
     if (!url) return null;
 
     const entry = await cached(keyId);
-    if (options.refresh) {
-      if (entry && Date.now() - entry.checkedAt < MIN_REFETCH_INTERVAL_MS) return entry.key;
-    } else {
-      // A key read from the origin is newer than the copy the app holds, which
-      // this reader never updates: after a rotation the old one must not return.
-      if (entry?.key) return entry.key;
-      const stored = await config.store?.findActorByPublicKeyId(keyId);
-      if (stored?.publicKeyPem) {
-        return { publicKeyPem: stored.publicKeyPem, actorUri: stored.uri };
-      }
-      if (entry) return null;
+    if (entry && (!options.refresh || Date.now() - entry.checkedAt < MIN_REFETCH_INTERVAL_MS)) {
+      return entry.key;
     }
 
     if (config.isBlockedDomain(url.hostname.toLowerCase())) return null;
 
     let pending = inFlight.get(keyId);
     if (!pending) {
-      pending = lookUp(keyId, entry).finally(() => {
+      pending = lookUp(keyId).finally(() => {
         inFlight.delete(keyId);
       });
       inFlight.set(keyId, pending);

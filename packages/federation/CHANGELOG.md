@@ -16,9 +16,10 @@ Hardening of inbound federation. Nothing changes until an app opts in.
   policy was given.
 - `createPublicKeyReader` (`./node`): a signer's public key for verification
   only. It establishes that the actor owns the keyId from documents the
-  keyId's own origin serves, stores nothing and resolves no identity, reads
-  through the app's signed fetch within a size cap and a deadline, and
-  remembers results in the app's `PublicKeyCache` (default in-process).
+  keyId's own origin serves, reads no stored actor, stores nothing and
+  resolves no identity, reads through the app's signed fetch within a size cap
+  and a deadline, and remembers results in the app's `PublicKeyCache` (default
+  in-process).
 
 ## 3.2.2
 

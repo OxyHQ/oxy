@@ -245,52 +245,51 @@ describe('createPublicKeyReader — ownership', () => {
   });
 });
 
-describe('createPublicKeyReader — stored keys and cache', () => {
-  it('serves a stored key without a request, and reads it again on refresh', async () => {
-    const { reader, fetched } = makeReader(
-      { [ACTOR]: actorDocument() },
-      {
-        store: {
-          findActorByPublicKeyId: async () => ({ uri: ACTOR, publicKeyPem: ROTATED.pem }),
-        },
-      },
-    );
+describe('createPublicKeyReader — cache', () => {
+  it('never returns a replaced key again, even once the newer read has expired', async () => {
+    jest.useFakeTimers({ now: Date.now(), doNotFake: ['nextTick', 'setImmediate'] });
+    const documents: Record<string, Served> = {
+      [ACTOR]: actorDocument(ACTOR, KEY_ID, ROTATED.pem),
+    };
+    const { reader } = makeReader(documents);
+    await reader.fetchPublicKey(KEY_ID);
+
+    documents[ACTOR] = actorDocument();
+    jest.setSystemTime(Date.now() + 61_000);
+    await reader.fetchPublicKey(KEY_ID, { refresh: true });
+
+    jest.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
     await expect(reader.fetchPublicKey(KEY_ID)).resolves.toMatchObject({
-      publicKeyPem: ROTATED.pem,
-    });
-    expect(fetched).toEqual([]);
-    await expect(reader.fetchPublicKey(KEY_ID, { refresh: true })).resolves.toMatchObject({
       publicKeyPem: CURRENT.pem,
     });
-    expect(fetched).toEqual([ACTOR]);
+
+    delete documents[ACTOR];
+    jest.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    await expect(reader.fetchPublicKey(KEY_ID)).resolves.toBeNull();
   });
 
-  it('prefers the key it read again over the stored one', async () => {
+  it('does not restore a key replaced while a failing re-read was under way', async () => {
+    const cache = createMemoryPublicKeyCache();
+    const entry = (publicKeyPem: string, checkedAt: number) => ({
+      key: { publicKeyPem, actorUri: ACTOR },
+      checkedAt,
+      expiresAt: Date.now() + 3_600_000,
+    });
+    await cache.set(KEY_ID, entry(ROTATED.pem, Date.now() - 120_000));
     const { reader } = makeReader(
-      { [ACTOR]: actorDocument() },
       {
-        store: {
-          findActorByPublicKeyId: async () => ({ uri: ACTOR, publicKeyPem: ROTATED.pem }),
+        [ACTOR]: async () => {
+          // Another task sharing the cache reads the new key first.
+          await cache.set(KEY_ID, entry(CURRENT.pem, Date.now()));
+          return new Response(null, { status: 503 });
         },
       },
+      { cache },
     );
     await reader.fetchPublicKey(KEY_ID, { refresh: true });
     await expect(reader.fetchPublicKey(KEY_ID)).resolves.toMatchObject({
       publicKeyPem: CURRENT.pem,
     });
-  });
-
-  it('keeps serving the stored key when reading it again fails', async () => {
-    const { reader } = makeReader(
-      {},
-      {
-        store: {
-          findActorByPublicKeyId: async () => ({ uri: ACTOR, publicKeyPem: CURRENT.pem }),
-        },
-      },
-    );
-    await expect(reader.fetchPublicKey(KEY_ID, { refresh: true })).resolves.toBeNull();
-    await expect(reader.fetchPublicKey(KEY_ID)).resolves.toMatchObject({ actorUri: ACTOR });
   });
 
   it('shares one lookup between concurrent signatures and remembers it', async () => {

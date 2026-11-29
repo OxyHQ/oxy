@@ -52,23 +52,30 @@ Adopt it in two steps:
 
 `ActorResolver.fetchPublicKey` stores an unknown signer and resolves its Oxy
 identity. To verify first and admit the sender only after the app's own checks,
-give the router the reader instead:
+give unknown keys to the reader and leave stored actors with the resolver:
 
 ```ts
 const keys = createPublicKeyReader({
   signedFetch,                 // the same one, over the SSRF-safe transport
   isBlockedDomain,
-  store: actorStore,           // read only: keys already held
   cache,                       // optional PublicKeyCache shared across tasks
 });
-createActorRouter({ ...config, inbound: { ...inbound, fetchPublicKey: keys.fetchPublicKey } });
+createActorRouter({
+  ...config,
+  inbound: {
+    ...inbound,
+    fetchPublicKey: async (keyId, options) =>
+      (await actorStore.findActorByPublicKeyId(keyId))
+        ? actorResolver.fetchPublicKey(keyId, options)
+        : keys.fetchPublicKey(keyId, options),
+  },
+});
 ```
 
-It writes only its cache, so a rotated key of a stored actor is not persisted:
-once the cached read expires the stored copy counts again, so refresh the actor
-through the resolver once the delivery is admitted (or keep
-`ActorResolver.fetchPublicKey` for keys of actors already stored). Rate limiting
-deliveries stays the app's job.
+The reader writes only its cache and reads no actor row: every key comes from the
+keyId's origin, so a rotated-out copy cannot return through it. The resolver is
+what persists a stored actor's rotation. Rate limiting deliveries stays the
+app's job.
 
 ## Deleted actors
 
