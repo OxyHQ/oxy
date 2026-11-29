@@ -868,10 +868,15 @@ export async function refreshMcpAccessToken(input: {
         .for('update');
       if (current && (await isRetryOfLostRefreshResponse(tx, current))) {
         await retireUnusedSuccessors(tx, current);
-        return issueTokenPair(tx, context.grant, context.client, current.scopes, {
-          familyKey: current.familyKey,
-          parentTokenId: current.id,
-        });
+        // Asked again, now that retiring has waited out any successor's refresh
+        // still in flight (its row was locked): a successor that was spent
+        // meanwhile makes this a replay, not a retry.
+        if (await isRetryOfLostRefreshResponse(tx, current)) {
+          return issueTokenPair(tx, context.grant, context.client, current.scopes, {
+            familyKey: current.familyKey,
+            parentTokenId: current.id,
+          });
+        }
       }
       // A spent token is a replay. So is a revoked one on a live grant: only a
       // retry retires a single token, and the client that retried never held

@@ -301,6 +301,30 @@ describe('external MCP OAuth authority', () => {
     expect(liveAccess.filter(Boolean)).toHaveLength(1);
   });
 
+  it('refuses a replay of the spent token while its successor is being refreshed', async () => {
+    // The successor's refresh holds its row and has not committed when the
+    // replay of the spent parent arrives: the replay must not get a pair.
+    const { first, refresh } = await issuedFirstTokens();
+    const successor = await refresh(first.refresh_token);
+    const successorHash = createHash('sha256').update(successor.refresh_token).digest('hex');
+
+    let replay: Promise<unknown> | undefined;
+    await getDb().transaction(async (tx) => {
+      await tx
+        .update(mcpOauthRefreshTokens)
+        .set({ usedAt: new Date() })
+        .where(eq(mcpOauthRefreshTokens.tokenHash, successorHash));
+      replay = refresh(first.refresh_token).then(
+        (pair) => ({ pair }),
+        (error: unknown) => ({ error }),
+      );
+      // Long enough for the replay to reach the successor's locked row.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+
+    await expect(replay).resolves.toMatchObject({ error: { code: 'invalid_grant' } });
+  });
+
   it('revokes the whole grant when a spent refresh token is replayed after its successor was used', async () => {
     const { first, refresh, live } = await issuedFirstTokens();
     const second = await refresh(first.refresh_token);
