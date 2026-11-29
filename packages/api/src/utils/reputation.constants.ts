@@ -198,6 +198,14 @@ export const VALIDATION_CORRECT_POINTS = 3;
 export const VALIDATION_INCORRECT_ACTION = 'validation_incorrect';
 export const VALIDATION_INCORRECT_POINTS = -10;
 
+/**
+ * The account became a verified real person (personhood derived from signed
+ * vouches, real-life attestations and device binding). Earned once, never
+ * assigned or bought: `users.verified` has no other writer.
+ */
+export const PERSONHOOD_VERIFIED_ACTION = 'personhood_verified';
+export const PERSONHOOD_VERIFIED_POINTS = 10;
+
 /** A signed personhood vouch from a staking voucher (web-of-trust). */
 export const PERSONHOOD_VOUCHED_ACTION = 'personhood_vouched';
 export const PERSONHOOD_VOUCHED_POINTS = 5;
@@ -222,6 +230,7 @@ export type WeightClass = (typeof WEIGHT_CLASSES)[number];
 export const ACTION_WEIGHT_CLASS: Readonly<Record<string, WeightClass>> = {
   [REAL_LIFE_ATTESTED_ACTION]: 'HIGH',
   [PEER_VALIDATED_ACTION]: 'MEDIUM',
+  [PERSONHOOD_VERIFIED_ACTION]: 'MEDIUM',
 } as const;
 
 /** The provenance weight class for an action type (`LOW` when unmapped). */
