@@ -31,7 +31,7 @@ import { followNamespaces } from '../db/schema/followNamespaces';
 import { followTargetKinds, type FollowKindCapabilities } from '../db/schema/followTargetKinds';
 import { followTargets } from '../db/schema/followTargets';
 import { users } from '../db/schema/users';
-import type { FollowCapability } from './followCapability.service';
+import type { GrantedFollowCapability } from './followCapability.service';
 
 /**
  * A namespace is one lowercase segment. Mirrors the CHECK, so the API can say
@@ -113,7 +113,7 @@ async function resolveLocalUserIdForTarget(input: {
  * to prevent.
  */
 export async function claimNamespace(input: {
-  capability: FollowCapability;
+  capability: GrantedFollowCapability;
   namespace: string;
 }): Promise<RegistryResult<{ namespace: string; created: boolean }>> {
   const namespace = input.namespace.trim().toLowerCase();
@@ -186,7 +186,7 @@ export async function claimNamespace(input: {
  * never be released by anyone: no capability matches a NULL holder.
  */
 export async function releaseNamespace(input: {
-  capability: FollowCapability;
+  capability: GrantedFollowCapability;
   namespace: string;
 }): Promise<RegistryResult<{ namespace: string; released: boolean }>> {
   const namespace = input.namespace.trim().toLowerCase();
@@ -238,7 +238,7 @@ export async function releaseNamespace(input: {
  * change another application's privacy posture.
  */
 export async function registerKind(input: {
-  capability: FollowCapability;
+  capability: GrantedFollowCapability;
   kind: string;
   label?: string;
   capabilities?: FollowKindCapabilities;
@@ -314,7 +314,7 @@ export async function registerKind(input: {
  * display flip depending on which app last looked at it.
  */
 export async function ensureTarget(input: {
-  capability: FollowCapability;
+  capability: GrantedFollowCapability;
   uri: string;
   kind: string;
   metadata?: Record<string, unknown>;

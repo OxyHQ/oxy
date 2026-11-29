@@ -110,6 +110,7 @@ import { logger } from '../utils/logger';
 import { isAllowedRedirect } from '../utils/redirectAllowlist';
 import { getBillingStripe } from '../utils/billingStripe';
 import { getOrCreateUserCredits } from './credits';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /** Financial lifecycle belongs to the verified source, including an empty bundle. */
 async function assertProductSourceEvidence(
@@ -334,6 +335,7 @@ router.post(
 
       res.json({ sessionId: session.id, url: session.url });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (isStripeIdempotencyError(error)) {
         return res.status(409).json(IDEMPOTENCY_KEY_REUSED_RESPONSE);
       }
@@ -556,6 +558,7 @@ router.get('/product-subscriptions', authMiddleware, async (req: AuthRequest, re
     res.set('Cache-Control', 'no-store');
     return res.json(productSubscriptionsResponseSchema.parse({ subscriptions }));
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Product source read failed', error);
     return res.status(500).json({ error: 'Product source read failed' });
   }
@@ -594,6 +597,7 @@ router.get('/credit-grants', authMiddleware, async (req: AuthRequest, res: Respo
       }),
     );
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Credit grant read failed', error);
     return res.status(500).json({ error: 'Credit grant read failed' });
   }
@@ -715,10 +719,13 @@ router.post(
       logger.error('Named product cancellation failed', error);
       if (error instanceof ApiError)
         return res.status(error.statusCode).json({ error: error.code });
+      // Stripe already scheduled it: a refused local write (a read-only
+      // database) is the reconciliation the 202 says is pending, not a failure.
       if (providerConfirmed)
         return res
           .status(202)
           .json({ sourceId: parsed.data.sourceId, reconciliationPending: true });
+      if (sendIfDatabaseReadOnly(res, error)) return;
       return res.status(500).json({ error: 'Named product cancellation failed' });
     }
   },
@@ -771,6 +778,7 @@ router.post(
 
       res.json({ sessionId: session.id, url: session.url });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (isStripeIdempotencyError(error)) {
         return res.status(409).json(IDEMPOTENCY_KEY_REUSED_RESPONSE);
       }
@@ -797,6 +805,7 @@ router.get('/subscriptions', authMiddleware, async (req: AuthRequest, res: Respo
       subscriptions: rows.map(toBillingSubscriptionResponse),
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Plural credit subscription read failed', error);
     return res.status(500).json({ error: 'Subscription read failed' });
   }
@@ -857,6 +866,7 @@ router.post(
         .returning();
       return res.json({ subscription: toBillingSubscriptionResponse(mirror) });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Named credit cancellation failed', error);
       return res.status(500).json({ error: 'Named cancellation failed' });
     }
@@ -896,6 +906,7 @@ router.get('/subscription', authMiddleware, async (req: AuthRequest, res: Respon
 
     res.json({ subscription });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error fetching subscription:', error);
     res.status(500).json({ error: 'Failed to fetch subscription' });
   }
@@ -948,6 +959,7 @@ router.post('/subscription/cancel', authMiddleware, async (req: AuthRequest, res
       subscription: toBillingSubscriptionResponse(updated),
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error canceling subscription:', error);
     res.status(500).json({ error: 'Failed to cancel subscription' });
   }
@@ -988,6 +1000,7 @@ router.get(
 
       res.json({ transactions, total: totals.value });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error fetching transactions:', error);
       res.status(500).json({ error: 'Failed to fetch transactions' });
     }
@@ -1028,6 +1041,7 @@ router.post(
 
       res.json({ url: session.url });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Error creating portal session:', error);
       res.status(500).json({ error: 'Failed to create portal session' });
     }
@@ -1082,6 +1096,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
     await recordStripeEventOutcome(event.id, result.outcome, result.detail);
     res.json({ received: true });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error handling webhook:', error);
     try {
       await recordStripeEventOutcome(

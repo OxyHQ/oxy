@@ -42,6 +42,7 @@ import { userFollows } from '../db/schema/userFollows';
 import { users } from '../db/schema/users';
 import { getDateRange } from './utils/dateUtils';
 import { logger } from '../utils/logger';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const getAuthenticatedAnalyticsUserId = (req: Request) => (req as AuthRequest).user?._id;
 
@@ -217,6 +218,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
       growth: await readGrowth(userId),
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error fetching analytics:', error);
     res.status(500).json({
       message: 'Error fetching analytics',
@@ -327,6 +329,7 @@ export const updateAnalytics = async (req: Request, res: Response) => {
 
     res.json({ message: 'Analytics updated successfully' });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error updating analytics:', error);
     res.status(500).json({
       message: 'Error updating analytics',
@@ -412,6 +415,7 @@ export const getFollowerDetails = async (req: Request, res: Response) => {
       activeFollowers: row?.activeFollowers ?? 0,
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error fetching follower details:', error);
     res.status(500).json({
       message: 'Error fetching follower details',

@@ -11,6 +11,14 @@ describe('officialOrigins', () => {
     expect(isOfficialWebOrigin('https://evil.example')).toBe(false);
   });
 
+  it('allows mention.org beside mention.earth, which stays official', () => {
+    expect(isOfficialWebOrigin('https://mention.org')).toBe(true);
+    expect(isOfficialWebOrigin('https://www.mention.org')).toBe(true);
+    expect(isOfficialWebOrigin('https://mention.earth')).toBe(true);
+    expect(isOfficialWebOrigin('https://mention.org.evil.example')).toBe(false);
+    expect(isOfficialWebOrigin('https://notmention.org')).toBe(false);
+  });
+
   it('allows Gemies (gemies.ai and its API) beside Alia', () => {
     expect(isOfficialWebOrigin('https://gemies.ai')).toBe(true);
     expect(isOfficialWebOrigin('https://api.gemies.ai')).toBe(true);

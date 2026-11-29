@@ -624,6 +624,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         purpose: 'Keeps the media you post, and what you import, in your files.',
       },
       {
+        on: platformReceiver('follows'),
+        effect: 'read',
+        purpose: 'Reads the topics you follow to shape what Mention shows you.',
+      },
+      {
         on: platformReceiver('privacy'),
         effect: 'read',
         purpose: 'Hides the people you blocked or restricted from what Mention shows you.',
@@ -648,12 +653,15 @@ export const SEED_APPS: SeedAppSpec[] = [
     trustedPublishers: [otaPublisher('OxyHQ/Mention', '899773466')],
     description: 'Official Oxy social media app with fediverse support.',
     websiteUrl: 'https://mention.earth',
-    webOrigins: ['https://mention.earth'],
+    // mention.org becomes Mention's primary domain; mention.earth stays registered
+    // forever (it also authorises Mention's federation signing, see
+    // credentialDomainCache), so it is never removed or retired.
+    webOrigins: ['https://mention.earth', 'https://mention.org'],
     // Mention erases a deleted Oxy account's data on this push (OxyHQ/Mention#1169),
     // and reconciles from GET /account-events when it misses one.
     webhookUrl: 'https://api.mention.earth/webhooks/oxy/account-events',
     type: 'first_party',
-    redirectUris: ['https://mention.earth'],
+    redirectUris: ['https://mention.earth', 'https://mention.org'],
     // Mention federates: its service credential signs HTTP-Signatures and
     // resolves federated users. The mint intersects credential scopes with these
     // app scopes, so the app MUST carry federation:write for the credential's

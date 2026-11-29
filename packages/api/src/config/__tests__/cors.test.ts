@@ -57,8 +57,12 @@ describe('EXPOSED_HEADERS', () => {
   it('has exactly the entries reviewed here, so neither a deletion nor an addition passes', () => {
     // VACUITY FLOOR. A membership test alone is satisfied by an EMPTY list, and
     // an empty `Access-Control-Expose-Headers` is precisely the silent breakage
-    // this file exists to catch. Eight pre-existing entries + the edge's fourteen.
-    expect(EXPOSED_HEADERS).toHaveLength(8 + EDGE_RESPONSE_HEADERS.length);
+    // this file exists to catch. Nine reviewed entries + the edge's fourteen.
+    expect(EXPOSED_HEADERS).toHaveLength(9 + EDGE_RESPONSE_HEADERS.length);
+  });
+
+  it('exposes Retry-After, so a browser client can honour a 429 or 503', () => {
+    expect(new Set<string>(EXPOSED_HEADERS).has('Retry-After')).toBe(true);
   });
 
   it('never exposes a header carrying credentials to a third-party origin', () => {

@@ -7,7 +7,7 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import type { NamedRouteParams } from '../types/routeParams';
-import { sendApiError } from '../middleware/errorHandler';
+import { sendApiError, sendIfReadOnlyFreeze } from '../middleware/errorHandler';
 import { logger } from './logger';
 import { ApiError } from './error';
 
@@ -28,6 +28,9 @@ export const asyncHandler = (fn: AsyncRequestHandler) => {
       if (error instanceof ApiError) {
         return sendApiError(res, error);
       }
+
+      // The database's read-only freeze: 503 with Retry-After, not a 500.
+      if (sendIfReadOnlyFreeze(error, req, res)) return;
 
       // Log unexpected errors
       logger.error(

@@ -17,6 +17,7 @@ import type { AccountDocument } from '../services/user.service';
 import type { AccessTokenIdentity } from '../utils/sessionUtils';
 import { verifyServiceToken, type ServiceTokenPayload } from './serviceToken';
 import { decodeToken, type TokenDecoded } from './authUtils';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /**
  * Interface for requests with full user object.
@@ -246,6 +247,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
 
         next();
       } catch (dbError) {
+        if (sendIfDatabaseReadOnly(res, dbError)) return;
         logger.error(
           'Database error during session lookup',
           dbError instanceof Error ? dbError : new Error(String(dbError)),
@@ -260,6 +262,9 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
         });
       }
     } catch (error) {
+      // A read-only database is not a bad token: answering 401 here would
+      // tell the client its session is gone.
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error(
         'Token verification error',
         error instanceof Error ? error : new Error(String(error)),
@@ -289,6 +294,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
       });
     }
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Auth middleware error',
       error instanceof Error ? error : new Error(String(error)),
@@ -461,6 +467,9 @@ export const simpleAuthMiddleware = async (
       req.user = { id: userId };
       next();
     } catch (error) {
+      // A read-only database is not a bad token: answering 401 here would
+      // tell the client its session is gone.
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error(
         'Token verification error',
         error instanceof Error ? error : new Error(String(error)),
@@ -490,6 +499,7 @@ export const simpleAuthMiddleware = async (
       });
     }
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Unexpected auth error',
       error instanceof Error ? error : new Error(String(error)),

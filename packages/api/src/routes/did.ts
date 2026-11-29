@@ -55,6 +55,7 @@ import { userVerifiedDomains } from '../db/schema/userVerifiedDomains';
 import { buildDidDocument, buildOxyDidDocument } from '../services/did.service';
 import { getUserNode } from '../services/nodeRegistry.service';
 import { logger } from '../utils/logger';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = Router();
 
@@ -147,6 +148,7 @@ router.get('/u/:userId/did.json', async (req, res) => {
     setDidHeaders(res, USER_DID_CACHE_CONTROL);
     return res.json(document);
   } catch (err) {
+    if (sendIfDatabaseReadOnly(res, err)) return;
     logger.error('DID document build failed', err instanceof Error ? err : new Error(String(err)), {
       component: 'did',
       method: 'GET /u/:userId/did.json',

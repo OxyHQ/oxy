@@ -3,6 +3,7 @@ import { authMiddleware } from '../middleware/auth';
 import { requireStaff } from '../middleware/requireStaff';
 import { topicService, type TopicType } from '../services/TopicService.js';
 import { TOPIC_TYPES } from '../db/schema/topics';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = express.Router();
 
@@ -35,6 +36,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     res.json({ topics: localized, total, limit, offset });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     res.status(500).json({
       error: 'INTERNAL_ERROR',
       message: error instanceof Error ? error.message : String(error),
@@ -55,6 +57,7 @@ router.get('/categories', async (req: Request, res: Response) => {
 
     res.json({ categories: localized });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     res.status(500).json({
       error: 'INTERNAL_ERROR',
       message: error instanceof Error ? error.message : String(error),
@@ -79,6 +82,7 @@ router.get('/search', async (req: Request, res: Response) => {
 
     res.json({ topics });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     res.status(500).json({
       error: 'INTERNAL_ERROR',
       message: error instanceof Error ? error.message : String(error),
@@ -102,6 +106,7 @@ router.get('/:slug', async (req, res) => {
 
     res.json(localized);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     res.status(500).json({
       error: 'INTERNAL_ERROR',
       message: error instanceof Error ? error.message : String(error),
@@ -132,6 +137,7 @@ router.post('/resolve', requireStaff, async (req: Request, res: Response) => {
 
     res.json({ topics });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     res.status(500).json({
       error: 'INTERNAL_ERROR',
       message: error instanceof Error ? error.message : String(error),
@@ -173,6 +179,7 @@ router.patch('/:slug', requireStaff, async (req, res) => {
 
     res.json(topic);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     res.status(500).json({
       error: 'INTERNAL_ERROR',
       message: error instanceof Error ? error.message : String(error),

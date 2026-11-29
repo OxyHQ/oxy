@@ -139,7 +139,7 @@ async function equivalentTargetIds(db: Tx | Db, targetId: string): Promise<strin
 async function readStatus(
   tx: Tx | Db,
   userId: string,
-  applicationId: string,
+  applicationId: string | null,
   targetId: string,
 ): Promise<FollowStatus> {
   const relationships = await tx
@@ -157,18 +157,22 @@ async function readStatus(
     relationships[0];
   if (!relationship)
     return { globalState: 'none', applicationMode: 'inherit', effectiveState: 'not_following' };
-  const overrides = await tx
-    .select()
-    .from(followApplicationOverrides)
-    .where(
-      and(
-        inArray(
-          followApplicationOverrides.relationshipId,
-          relationships.map((row) => row.id),
-        ),
-        eq(followApplicationOverrides.applicationId, applicationId),
-      ),
-    );
+  // No application context (a first-party session Oxy cannot place in one
+  // app): no override applies, the global state is the answer.
+  const overrides = applicationId
+    ? await tx
+        .select()
+        .from(followApplicationOverrides)
+        .where(
+          and(
+            inArray(
+              followApplicationOverrides.relationshipId,
+              relationships.map((row) => row.id),
+            ),
+            eq(followApplicationOverrides.applicationId, applicationId),
+          ),
+        )
+    : [];
   const mode = overrides.some((row) => row.mode === 'disabled')
     ? 'disabled'
     : overrides.some((row) => row.mode === 'enabled')
@@ -428,6 +432,10 @@ export async function unfollowEverywhere(input: {
   return { removed: result.removed };
 }
 
+/** A per-application change with no application to make it in. */
+const NO_APPLICATION_CONTEXT =
+  'This session is not in one application; name the application (applicationId) to change';
+
 /**
  * Turn a relationship off, or back on, in ONE application.
  *
@@ -445,6 +453,7 @@ export async function setApplicationMode(input: {
 }): Promise<{ ok: boolean }> {
   const { capability, relationshipId, mode } = input;
   const applicationId = input.applicationId ?? capability.applicationId;
+  if (!applicationId) throw new BadRequestError(NO_APPLICATION_CONTEXT);
   const at = new Date();
 
   return getDb().transaction(async (tx) => {
@@ -522,6 +531,7 @@ export async function restoreInheritance(input: {
 }): Promise<{ ok: boolean }> {
   const { capability, relationshipId } = input;
   const applicationId = input.applicationId ?? capability.applicationId;
+  if (!applicationId) throw new BadRequestError(NO_APPLICATION_CONTEXT);
 
   const at = new Date();
 

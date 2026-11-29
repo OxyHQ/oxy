@@ -52,9 +52,9 @@ Oxy already knows, because Oxy wrote them.
    runtime; nothing is seeded, granted or clicked, and a change is reviewed in
    the diff that makes it. The areas are a closed vocabulary
    (`utils/firstPartyDelegation.ts`): `files`, `linked-accounts`,
-   `account-switch`, `chains`, `privacy`, `safety`, `product-access`,
-   `app-invitations` and `tools` (any internal tool of a live first-party
-   capability catalogue).
+   `account-switch`, `chains`, `follows` (added for oxy#2362), `privacy`,
+   `safety`, `product-access`, `app-invitations` and `tools` (any internal tool
+   of a live first-party capability catalogue).
 
 3. **A declared service names the account and nothing else.** It sends the
    account it acts on (`X-Oxy-User-Id`) and, when the person operates that

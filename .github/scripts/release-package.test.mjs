@@ -112,6 +112,49 @@ test('a repository whose root is the package, with `packages/*` workspaces, list
   );
 });
 
+test('a negated workspace pattern takes its directories out, as bun does', () => {
+  // Bloom: `packages/*` and the compiler's platform packages, without `packages/tree-sitter-bloom`.
+  const root = mkdtempSync(join(tmpdir(), 'release-package-'));
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: '@oxy.so/bloom',
+      workspaces: ['packages/*', 'packages/compiler/npm/*', '!packages/tree-sitter-bloom'],
+    }),
+  );
+  for (const directory of [
+    'packages/compiler',
+    'packages/compiler/npm/linux',
+    'packages/tree-sitter-bloom',
+  ]) {
+    mkdirSync(join(root, directory), { recursive: true });
+    writeFileSync(
+      join(root, directory, 'package.json'),
+      JSON.stringify({ name: directory.split('/').at(-1) }),
+    );
+  }
+  assert.deepEqual(
+    workspacePackages(root).map(({ directory }) => directory),
+    ['.', 'packages/compiler', 'packages/compiler/npm/linux'],
+  );
+  // A negated `dir/*` takes out the whole directory; a negated glob it cannot read is refused.
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({
+      workspaces: ['packages/*', 'packages/compiler/npm/*', '!packages/compiler/npm/*'],
+    }),
+  );
+  assert.deepEqual(
+    workspacePackages(root).map(({ directory }) => directory),
+    ['.', 'packages/compiler', 'packages/tree-sitter-bloom'],
+  );
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({ workspaces: ['packages/*', '!packages/**'] }),
+  );
+  assert.throws(() => workspacePackages(root), /unsupported workspace pattern "packages\/\*\*"/);
+});
+
 test('a workspace pattern other than `dir/*` or a literal directory is refused', () => {
   const root = mkdtempSync(join(tmpdir(), 'release-package-'));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ workspaces: ['packages/**'] }));
