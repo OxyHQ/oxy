@@ -3,7 +3,7 @@
  * over the folded documents.
  *
  * The folded query is served only where `PEOPLE_SEARCH_FOLDED=enforce` AND the
- * backfill has marked the documents of this fold version ready. Anything else,
+ * backfill has marked the documents of this documents version ready. Anything else,
  * including not being able to tell, serves the previous query. `shadow` serves
  * the previous query and, for a sample of requests, also runs the folded one and
  * logs how the two compare, so the switch is measured on real traffic first.
@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm';
 import { peopleSearchFoldedRollout } from '../config/peopleSearchFlags';
 import { getDb } from '../config/postgres';
 import { peopleSearchBackfills } from '../db/schema/peopleSearch';
-import { PEOPLE_SEARCH_FOLD_VERSION } from '../db/schema/peopleSearchTriggers';
+import { PEOPLE_SEARCH_DOCUMENTS_VERSION } from '../db/schema/peopleSearchTriggers';
 import { logger } from '../utils/logger';
 
 /** How long one task trusts what it last read about readiness. */
@@ -33,7 +33,7 @@ async function documentsAreReady(): Promise<boolean> {
     const [row] = await getDb()
       .select({ readyAt: peopleSearchBackfills.readyAt })
       .from(peopleSearchBackfills)
-      .where(eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_FOLD_VERSION));
+      .where(eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_DOCUMENTS_VERSION));
     ready = Boolean(row?.readyAt);
   } catch (error) {
     logger.warn('Could not read people-search readiness; serving the previous query', {

@@ -24,7 +24,6 @@ import { and, eq, gte, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { federatedUsernameFromUpstreamUrl } from '@oxy.so/federation';
 import { blueskyAcctFromHandle } from '../services/federation/handles';
 import { qualified } from '@oxy.so/db';
-import type { PgSelect } from 'drizzle-orm/pg-core';
 import {
   type AccountKind,
   PEOPLE_SEARCH_TRGM_EXPRESSION,
@@ -32,9 +31,6 @@ import {
   users,
 } from '../db/schema/users';
 import { userLocations } from '../db/schema/userLocations';
-import { peopleSearchDocuments, peopleSearchPlaces } from '../db/schema/peopleSearch';
-import { canonicalUserRedirects } from '../db/schema/externalIdentities';
-import { PEOPLE_SEARCH_FOLD_FUNCTION } from '../db/schema/peopleSearchTriggers';
 
 export const FEDERATED_RECOMMENDATION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -126,175 +122,6 @@ export interface PeopleSearchMatchOptions {
   includeDescription?: boolean;
   /** Include the user's location name/city/country (`GET /search` only). */
   includeLocations?: boolean;
-  /**
-   * Match the folded documents, which ignores accents and letter forms.
-   * `services/peopleSearchMode.service.ts` says when.
-   */
-  folded?: boolean;
-  /**
-   * The folded query only: the caller has joined the documents
-   * ({@link joinPeopleSearchDocuments}). A term that only the accounts'
-   * documents answer is then tested on the joined row, so each match is read
-   * once for the match and the ranking alike.
-   */
-  documentsJoined?: boolean;
-}
-
-/** A pasted upstream profile URL names one account: match it exactly. */
-function upstreamProfileMatch(term: string): SQL | undefined {
-  const upstreamUsername = federatedUsernameFromUpstreamUrl(term);
-  if (upstreamUsername === undefined) return undefined;
-  // Written against the expression the username unique index is built on
-  // (`lower(btrim(username))`), so this is an index seek rather than a scan.
-  return sql`lower(btrim(${users.username})) = ${upstreamUsername}`;
-}
-
-/** Combining blocks the database fold removes (`db/schema/peopleSearchTriggers.ts`). */
-const FOLDED_AWAY_MARKS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g;
-
-/**
- * A term as the database fold will leave it, as far as choosing a query shape
- * needs: how long it is. Never for comparing — the database folds what it
- * compares. A newline folds to a space; the stroked letters fold one for one.
- */
-export function foldedTermLength(term: string): number {
-  const shape = term
-    .normalize('NFKD')
-    .replace(FOLDED_AWAY_MARKS, '')
-    .normalize('NFC')
-    .replace(/\n/g, ' ')
-    .replace(/^ +| +$/g, '');
-  return Array.from(shape).length;
-}
-
-/** A term, folded in the database exactly as the stored documents were. */
-function foldedTerm(term: string): SQL {
-  return sql`btrim(${sql.raw(PEOPLE_SEARCH_FOLD_FUNCTION)}(${term}::text))`;
-}
-
-/**
- * {@link foldedTerm} as a LITERAL inside a LIKE pattern. Escaped AFTER folding,
- * in the database: folding turns the fullwidth and small forms of `%`, `_` and
- * the backslash into those characters, so a term escaped first would carry live
- * wildcards.
- */
-function foldedLikeLiteral(term: string): SQL {
-  return sql`replace(replace(replace(${foldedTerm(term)}, ${sql.raw(String.raw`'\', '\\'`)}), ${sql.raw(String.raw`'%', '\%'`)}), ${sql.raw(String.raw`'_', '\_'`)})`;
-}
-
-/** What the folded query admits for a term, by where it is found. */
-interface FoldedSources {
-  /** A test of an account's document, or nothing: the term folds to nothing. */
-  document: SQL | undefined;
-  /** Further queries of account ids: a Bluesky handle's account, saved places. */
-  others: SQL[];
-}
-
-/**
- * The same shapes as {@link substringPeopleSearchMatch} — a prefix below the
- * trigram floor, a substring above it, a Bluesky handle's exact account beside
- * either — with both sides folded. The text is already folded in storage, so it
- * is compared as it is.
- *
- * `search_text` holds one field per line and no folded term holds a newline, so
- * one `LIKE` over it is exactly "some field contains the term", with nothing to
- * re-check.
- */
-function foldedSources(term: string, options: PeopleSearchMatchOptions): FoldedSources {
-  const { includeDescription = true, includeLocations = false } = options;
-  const others: SQL[] = [];
-
-  const blueskyAcct = blueskyAcctFromHandle(term);
-  if (blueskyAcct) {
-    others.push(
-      sql`select ${qualified(users.id)} from ${users} where lower(btrim(${qualified(users.username)})) = ${blueskyAcct}`,
-    );
-  }
-
-  const length = foldedTermLength(term);
-  // A term that folds to nothing would make the pattern `%%`, which is everybody.
-  if (length === 0 && term !== '') return { document: undefined, others };
-
-  const literal = foldedLikeLiteral(term);
-  const documents = peopleSearchDocuments;
-  const nameLike = (pattern: SQL): SQL =>
-    or(
-      sql`${qualified(documents.username)} like ${pattern}`,
-      sql`${qualified(documents.nameFirst)} like ${pattern}`,
-      sql`${qualified(documents.nameLast)} like ${pattern}`,
-      sql`${qualified(documents.nameDisplay)} like ${pattern}`,
-    ) ?? sql`false`;
-
-  if (length < MIN_FUZZY_TERM_LENGTH) {
-    return { document: nameLike(sql`(${literal} || '%')`), others };
-  }
-
-  const pattern = sql`('%' || ${literal} || '%')`;
-  const text = sql`${qualified(documents.searchText)} like ${pattern}`;
-  if (includeLocations) {
-    others.push(
-      sql`select ${qualified(peopleSearchPlaces.userId)} from ${peopleSearchPlaces}
-        where ${qualified(peopleSearchPlaces.searchText)} like ${pattern}`,
-    );
-  }
-  // Without the description, the trigram match narrows and the names decide.
-  return {
-    document: includeDescription ? text : and(text, nameLike(pattern)),
-    others,
-  };
-}
-
-/**
- * One `union` of queries, each on its own index: OR-ing a second table into the
- * predicate would force a scan of `users`.
- */
-function foldedIds({ document, others }: FoldedSources): SQL {
-  const accounts = document
-    ? [
-        sql`select ${qualified(peopleSearchDocuments.userId)} from ${peopleSearchDocuments} where ${document}`,
-      ]
-    : [];
-  const sources = [...accounts, ...others];
-  if (sources.length === 0) return sql`select null::text where false`;
-  return sql.join(sources, sql` union `);
-}
-
-function foldedPeopleSearchMatch(term: string, options: PeopleSearchMatchOptions): SQL {
-  const sources = foldedSources(term, options);
-  if (options.documentsJoined && sources.document && sources.others.length === 0) {
-    return sources.document;
-  }
-  return sql`${users.id} in (${foldedIds(sources)})`;
-}
-
-/**
- * The query whose ids `GET /profiles/search` canonicalizes before it ranks and
- * pages: the accounts the term matches that people search may start from.
- *
- * The folded form reads the matched ids from the documents and subtracts the few
- * accounts {@link peopleSearchPredicate} would refuse that the canonicalization
- * does not already refuse, instead of fetching every matched `users` row to test
- * it. The canonicalization drops a group with an archived, restricted or private
- * MEMBER, which covers a matched account — except one redirected to another,
- * which is not a member of its own group. And it does not know of a suppressed
- * organization. Both sets are small and indexed.
- */
-export function peopleSearchSeed(term: string, options: { folded?: boolean } = {}): SQL {
-  if (!options.folded || upstreamProfileMatch(term)) {
-    return sql`select ${users.id} from ${users} where ${and(peopleSearchPredicate(), peopleSearchMatch(term, options))}`;
-  }
-  return sql`select seed.user_id from (${foldedIds(foldedSources(term, {}))}) as seed(user_id)
-    where not exists (
-      select 1 from ${canonicalUserRedirects}
-      join ${users} on ${qualified(users.id)} = ${qualified(canonicalUserRedirects.userId)}
-      where ${qualified(canonicalUserRedirects.userId)} = seed.user_id
-        and not (${peopleSearchPredicate()})
-    ) and not exists (
-      select 1 from ${users}
-      where ${qualified(users.id)} = seed.user_id
-        and ${qualified(users.kind)} = 'organization'
-        and not (${visibleOrganizationIdentityPredicate()})
-    )`;
 }
 
 /**
@@ -318,9 +145,6 @@ export function peopleSearchMatch(term: string, options: PeopleSearchMatchOption
   // is therefore no substring of what we store, so the exact username is matched
   // beside the substring match rather than instead of it: a bare DNS name can
   // still be a phrase someone's name or bio contains.
-  if (options.folded) {
-    return upstreamProfileMatch(term) ?? foldedPeopleSearchMatch(term, options);
-  }
   const blueskyAcct = blueskyAcctFromHandle(term);
   const match = substringPeopleSearchMatch(term, options);
   if (!blueskyAcct) return match;
@@ -348,8 +172,12 @@ function substringPeopleSearchMatch(term: string, options: PeopleSearchMatchOpti
   // work for X (plain lowercasing) and fail silently for Bluesky (a default
   // handle drops its `.bsky.social` suffix), returning nothing for accounts we
   // do hold. The URL is never fetched.
-  const upstream = upstreamProfileMatch(term);
-  if (upstream) return upstream;
+  const upstreamUsername = federatedUsernameFromUpstreamUrl(term);
+  if (upstreamUsername !== undefined) {
+    // Written against the expression the username unique index is built on
+    // (`lower(btrim(username))`), so this is an index seek rather than a scan.
+    return sql`lower(btrim(${users.username})) = ${upstreamUsername}`;
+  }
 
   const escaped = escapeLikeTerm(term);
 
@@ -475,35 +303,13 @@ export const PEOPLE_SEARCH_TIERS = {
  * A pasted upstream profile URL is ranked by the username it resolves to, the
  * same substitution `peopleSearchMatch` makes, so its single answer is tier 0.
  */
-export function peopleSearchRelevance(term: string, folded = false): SQL {
+export function peopleSearchRelevance(term: string): SQL {
   const rankTerm = federatedUsernameFromUpstreamUrl(term) ?? term;
   // The account an atproto handle names is the exact answer too (`peopleSearchMatch`).
   const blueskyAcct = blueskyAcctFromHandle(term) ?? rankTerm;
-  return tierCase(
-    folded ? foldedComparisons(rankTerm, blueskyAcct) : comparisons(rankTerm, blueskyAcct),
-  );
-}
-
-/** The two sides of every comparison the tiers make. */
-interface TierComparisons {
-  username: SQL;
-  display: SQL;
-  fullName: SQL;
-  first: SQL;
-  last: SQL;
-  exact: SQL;
-  blueskyAcct: SQL;
-  prefix: SQL;
-  wordPrefix: SQL;
-  /** The term appears anywhere in the username or a name. */
-  substring: SQL;
-}
-
-/** Over `users`, case-insensitively. */
-function comparisons(rankTerm: string, blueskyAcct: string): TierComparisons {
   const escaped = escapeLikeTerm(rankTerm);
   const contains = `%${escaped}%`;
-  return {
+  return peopleSearchTierCase({
     username: sql`lower(btrim(${users.username}))`,
     display: sql`lower(btrim(${users.nameDisplay}))`,
     fullName: sql`lower(btrim(concat_ws(' ', ${users.nameFirst}, ${users.nameLast})))`,
@@ -513,45 +319,42 @@ function comparisons(rankTerm: string, blueskyAcct: string): TierComparisons {
     blueskyAcct: sql`lower(${blueskyAcct}::text)`,
     prefix: sql`lower(${`${escaped}%`}::text)`,
     wordPrefix: sql`lower(${`% ${escaped}%`}::text)`,
+    federated: sql`${users.type} = 'federated'`,
     substring: sql`${users.username} ilike ${contains} or ${users.nameFirst} ilike ${contains}
       or ${users.nameLast} ilike ${contains} or ${users.nameDisplay} ilike ${contains}`,
-  };
+  });
+}
+
+/** The two sides of every comparison the tiers make. */
+export interface PeopleSearchComparisons {
+  username: SQL;
+  display: SQL;
+  fullName: SQL;
+  first: SQL;
+  last: SQL;
+  exact: SQL;
+  blueskyAcct: SQL;
+  prefix: SQL;
+  wordPrefix: SQL;
+  /** The row is a federated account. */
+  federated: SQL;
+  /** The term appears anywhere in the username or a name. */
+  substring: SQL;
 }
 
 /**
- * Over the folded documents, so a name typed without its accent still ranks as
- * exact. The query must left-join `people_search_documents` on the user.
+ * The tiers over one pair of sides: `users` as typed, or the folded documents
+ * (`foldedPeopleSearch.ts`). One rendering, so the two cannot rank by different
+ * rules.
  */
-function foldedComparisons(rankTerm: string, blueskyAcct: string): TierComparisons {
-  const literal = foldedLikeLiteral(rankTerm);
-  const contains = sql`('%' || ${literal} || '%')`;
-  const username = sql`${peopleSearchDocuments.username}`;
-  const display = sql`${peopleSearchDocuments.nameDisplay}`;
-  const first = sql`${peopleSearchDocuments.nameFirst}`;
-  const last = sql`${peopleSearchDocuments.nameLast}`;
-  return {
-    username,
-    display,
-    fullName: sql`concat_ws(' ', ${first}, ${last})`,
-    first,
-    last,
-    exact: foldedTerm(rankTerm),
-    blueskyAcct: foldedTerm(blueskyAcct),
-    prefix: sql`(${literal} || '%')`,
-    wordPrefix: sql`('% ' || ${literal} || '%')`,
-    substring: sql`${username} like ${contains} or ${first} like ${contains}
-      or ${last} like ${contains} or ${display} like ${contains}`,
-  };
-}
-
-function tierCase(compare: TierComparisons): SQL {
+export function peopleSearchTierCase(compare: PeopleSearchComparisons): SQL {
   const { username, display, fullName, first, last, exact, prefix, wordPrefix } = compare;
   const tier = PEOPLE_SEARCH_TIERS;
 
   return sql`(case
     when ${username} = ${exact}
       or ${username} = ${compare.blueskyAcct}
-      or (${users.type} = 'federated' and split_part(${username}, '@', 1) = ${exact})
+      or (${compare.federated} and split_part(${username}, '@', 1) = ${exact})
       then ${sql.raw(String(tier.exactHandle))}
     when ${username} like ${prefix} then ${sql.raw(String(tier.usernamePrefix))}
     when ${display} = ${exact} or ${fullName} = ${exact} or ${first} = ${exact} or ${last} = ${exact}
@@ -588,24 +391,14 @@ function tierCase(compare: TierComparisons): SQL {
  * an `offset`/`limit` page therefore cannot show a row twice or skip one. Drop
  * it and infinite scroll corrupts with no error and no failing request.
  */
-export function peopleSearchOrder(term: string, folded = false): SQL[] {
+export function peopleSearchOrder(term: string): SQL[] {
   return [
-    sql`${peopleSearchRelevance(term, folded)} asc`,
+    sql`${peopleSearchRelevance(term)} asc`,
     sql`(case when ${users.type} = 'federated' then 1 else 0 end) asc`,
     sql`${users.reputationRankWeight} desc`,
     sql`char_length(btrim(${users.username})) asc nulls last`,
     sql`${users.id} asc`,
   ];
-}
-
-/**
- * Join the documents the folded ranking reads — only for the folded query, which
- * leaves the previous one exactly as it was: its trigram prefilter names columns
- * bare, and a second table with a `username` would make them ambiguous.
- */
-export function joinPeopleSearchDocuments<Query extends PgSelect>(query: Query, folded: boolean) {
-  if (!folded) return query;
-  return query.leftJoin(peopleSearchDocuments, eq(peopleSearchDocuments.userId, users.id));
 }
 
 /** Optional narrowing of a people search by the row's own `type` / `kind`. */

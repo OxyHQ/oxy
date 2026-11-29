@@ -121,6 +121,34 @@ function externalIdentityGroupMembers(seedIds: SQL): SQL {
   return sql`external_identity_group_members(${seedIds})`;
 }
 
+/**
+ * Every account whose identity group may be more than itself, or that a group
+ * may answer with: both ends of a redirect, and every identity a link claim or a
+ * proof names. A superset of what `external_identity_group_members` connects, so
+ * an account outside it is its own whole group and canonicalizing it returns it
+ * — which is what lets a broad search skip that work for it. Keep it so when the
+ * function learns another kind of link; a test holds the two together.
+ */
+export function identityGroupCandidatesQuery(): SQL {
+  const identityOf = (acct: SQL) =>
+    sql`join external_identities identity on identity.canonical_acct = ${acct}`;
+  return sql`select user_id from canonical_user_redirects
+    union select canonical_user_id from canonical_user_redirects
+    union select identity.user_id from external_identity_claims claim
+      join external_identity_actors actor on actor.actor_uri = claim.actor_uri
+      ${identityOf(sql`actor.canonical_acct`)}
+      where claim.state = 'linked'
+    union select identity.user_id from external_identity_claims claim
+      ${identityOf(sql`claim.target_acct`)}
+      where claim.state = 'linked'
+    union select identity.user_id from external_identity_meta_proofs proof
+      ${identityOf(sql`proof.instagram_acct`)}
+      where proof.state = 'verified'
+    union select identity.user_id from external_identity_meta_proofs proof
+      ${identityOf(sql`proof.threads_acct`)}
+      where proof.state = 'verified'`;
+}
+
 /** Canonicalize an entire candidate set before ranking, OFFSET and LIMIT. */
 export function canonicalExternalUserIdsQuery(seedQuery: SQL): SQL {
   return sql`(select distinct user_id from (${canonicalExternalUserMapQuery(seedQuery)}) canonical_users)`;

@@ -51,14 +51,14 @@ import {
   FEDERATED_RECOMMENDATION_MAX_AGE_MS,
   isPublicGraphTarget,
   normalizePeopleSearchTerm,
+  peopleSearchMatch,
   peopleSearchFilterPredicate,
   type PeopleSearchFilters,
-  joinPeopleSearchDocuments,
   peopleSearchOrder,
-  peopleSearchSeed,
   peopleSearchPredicate,
 } from '../utils/profileQuery';
 import { peopleSearchPlan, servePeopleSearch } from '../services/peopleSearchMode.service';
+import { foldedPeopleSearchPage } from '../utils/foldedPeopleSearch';
 import { accountService } from '../services/account.service';
 import { getRedisClient } from '../config/redis';
 import {
@@ -577,31 +577,43 @@ router.get(
     // The selection is INCLUSION-ONLY (`publicUserColumns`): this row is
     // world-readable, and an exclusion denylist is one forgotten field away
     // from leaking.
-    const page = (folded: boolean) =>
-      joinPeopleSearchDocuments(
-        getDb()
-          .select({
-            ...publicUserColumns,
-            ...publicUserFollowCounts,
-            total: sql<number>`count(*) over ()::int`,
-          })
-          .from(users)
-          .$dynamic(),
-        folded,
-      )
+    const previous = () =>
+      getDb()
+        .select({
+          ...publicUserColumns,
+          ...publicUserFollowCounts,
+          total: sql<number>`count(*) over ()::int`,
+        })
+        .from(users)
         .where(
           and(
             peopleSearchPredicate(),
             filters,
             inArray(
               users.id,
-              canonicalExternalUserIdsQuery(peopleSearchSeed(sanitizedQuery, { folded })),
+              canonicalExternalUserIdsQuery(
+                sql`select ${users.id} from ${users} where ${and(peopleSearchPredicate(), peopleSearchMatch(sanitizedQuery))}`,
+              ),
             ),
           ),
         )
-        .orderBy(...peopleSearchOrder(sanitizedQuery, folded))
+        .orderBy(...peopleSearchOrder(sanitizedQuery))
         .offset(parsedOffset)
         .limit(parsedLimit);
+    const folded = () => {
+      const found = foldedPeopleSearchPage({
+        term: sanitizedQuery,
+        canonical: true,
+        filters: { type, kind },
+        offset: parsedOffset,
+        limit: parsedLimit,
+      });
+      return getDb()
+        .select({ ...publicUserColumns, ...publicUserFollowCounts, total: found.total })
+        .from(found.page)
+        .innerJoin(users, found.account)
+        .orderBy(...found.order);
+    };
 
     // Run local DB search and (if query is a fediverse handle) remote resolution in parallel.
     // A `type` filter that excludes federated rows skips discovery outright: the
@@ -609,7 +621,12 @@ router.get(
     const isFediverse =
       isFediverseHandle(sanitizedQuery) && (type === undefined || type === 'federated');
     const [pageRows, federatedUser] = await Promise.all([
-      servePeopleSearch({ surface: 'profiles', term: sanitizedQuery, plan: search, page }),
+      servePeopleSearch({
+        surface: 'profiles',
+        term: sanitizedQuery,
+        plan: search,
+        page: (isFolded) => (isFolded ? folded() : previous()),
+      }),
       isFediverse ? tryResolveFederatedHandle(sanitizedQuery) : Promise.resolve(null),
     ]);
 

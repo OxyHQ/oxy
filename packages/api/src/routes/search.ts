@@ -5,13 +5,13 @@ import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
 import { logger } from '../utils/logger';
 import {
-  joinPeopleSearchDocuments,
   normalizePeopleSearchTerm,
   peopleSearchMatch,
   peopleSearchOrder,
   peopleSearchPredicate,
 } from '../utils/profileQuery';
 import { peopleSearchPlan, servePeopleSearch } from '../services/peopleSearchMode.service';
+import { foldedPeopleSearchPage } from '../utils/foldedPeopleSearch';
 import { validate } from '../middleware/validate';
 import { searchQuerySchema } from '../schemas/search.schemas';
 import { publicUserColumns, toPublicUserView } from '../utils/publicUserProjection';
@@ -49,28 +49,27 @@ router.get('/', validate({ query: searchQuerySchema }), async (req: Request, res
       // Ordered BEFORE paging (`peopleSearchOrder` ends on the unique `id`) so
       // offset pagination is a strict total order and a row can never appear on
       // two pages or be skipped between them.
+      const previous = () =>
+        getDb()
+          .select(publicUserColumns)
+          .from(users)
+          .where(and(peopleSearchPredicate(), peopleSearchMatch(term, { includeLocations: true })))
+          .orderBy(...peopleSearchOrder(term))
+          .offset(skip)
+          .limit(limit);
+      const folded = () => {
+        const found = foldedPeopleSearchPage({ term, includeLocations: true, offset: skip, limit });
+        return getDb()
+          .select(publicUserColumns)
+          .from(found.page)
+          .innerJoin(users, found.account)
+          .orderBy(...found.order);
+      };
       const rows = await servePeopleSearch({
         surface: 'search',
         term,
         plan: await peopleSearchPlan(),
-        page: (folded) =>
-          joinPeopleSearchDocuments(
-            getDb().select(publicUserColumns).from(users).$dynamic(),
-            folded,
-          )
-            .where(
-              and(
-                peopleSearchPredicate(),
-                peopleSearchMatch(term, {
-                  includeLocations: true,
-                  folded,
-                  documentsJoined: folded,
-                }),
-              ),
-            )
-            .orderBy(...peopleSearchOrder(term, folded))
-            .offset(skip)
-            .limit(limit),
+        page: (isFolded) => (isFolded ? folded() : previous()),
       });
 
       results.users = (

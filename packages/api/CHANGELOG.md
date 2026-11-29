@@ -4,7 +4,7 @@
 
 ### People search can ignore accents and letter forms (stage 3, off by default)
 
-- With `PEOPLE_SEARCH_FOLDED=enforce`, once the documents are ready, `GET /profiles/search`, `GET /search` and `POST /users/search` match and rank over the folded documents: `facu diaz` finds `Facu Díaz`. `shadow` serves the previous query and logs a sampled comparison. Unset or `off` serves the previous query. Set it as a repository variable and run Deploy to AWS.
+- With `PEOPLE_SEARCH_FOLDED=enforce`, once the documents are ready, `GET /profiles/search`, `GET /search` and `POST /users/search` match and rank over the folded documents: `facu diaz` finds `Facu Díaz`. The folded query reads one table, `people_search_documents`, and `users` only for the accounts of the page. `shadow` serves the previous query and logs a sampled comparison. Unset or `off` serves the previous query. Set it as a repository variable and run Deploy to AWS.
 
 ### People-search documents carry what a search tests and orders by (version 2)
 

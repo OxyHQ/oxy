@@ -7,14 +7,14 @@
 import { PEOPLE_SEARCH_FOLDED_VARIABLE } from '../src/config/peopleSearchFlags';
 import { getDb } from '../src/config/postgres';
 import { peopleSearchBackfills } from '../src/db/schema/peopleSearch';
-import { PEOPLE_SEARCH_FOLD_VERSION } from '../src/db/schema/peopleSearchTriggers';
+import { PEOPLE_SEARCH_DOCUMENTS_VERSION } from '../src/db/schema/peopleSearchTriggers';
 import { resetPeopleSearchModeForTests } from '../src/services/peopleSearchMode.service';
 
-/** Mark this fold version's documents complete. Needs a connected database. */
+/** Mark this documents version's documents complete. Needs a connected database. */
 export async function markPeopleSearchReady(): Promise<void> {
   await getDb()
     .insert(peopleSearchBackfills)
-    .values({ foldVersion: PEOPLE_SEARCH_FOLD_VERSION, readyAt: new Date() })
+    .values({ foldVersion: PEOPLE_SEARCH_DOCUMENTS_VERSION, readyAt: new Date() })
     .onConflictDoUpdate({
       target: peopleSearchBackfills.foldVersion,
       set: { readyAt: new Date() },

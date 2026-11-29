@@ -10,25 +10,31 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
-import { canonicalUserRedirects } from '../../db/schema/externalIdentities';
+import { canonicalUserRedirects, externalIdentityClaims } from '../../db/schema/externalIdentities';
 import { organizationProfiles } from '../../db/schema/organizationProfiles';
+import { peopleSearchDocuments } from '../../db/schema/peopleSearch';
 import { userLocations } from '../../db/schema/userLocations';
 import { users } from '../../db/schema/users';
 import {
   canonicalExternalUserIdsQuery,
+  identityGroupCandidatesQuery,
   registerExternalIdentity,
 } from '../../services/externalIdentityRegistry.service';
 import { recordMetaIdentityProof } from '../../services/federation/metaIdentityProofRegistry.service';
 import {
+  type FoldedPeopleSearch,
+  foldedPeopleSearchMatch,
+  foldedPeopleSearchPage,
+  foldedPeopleSearchRanking,
   foldedTermLength,
-  joinPeopleSearchDocuments,
+} from '../foldedPeopleSearch';
+import {
   PEOPLE_SEARCH_TIERS,
+  type PeopleSearchFilters,
+  peopleSearchFilterPredicate,
   peopleSearchMatch,
   peopleSearchOrder,
-  type PeopleSearchMatchOptions,
   peopleSearchPredicate,
-  peopleSearchRelevance,
-  peopleSearchSeed,
 } from '../profileQuery';
 
 const uniqueId = () => randomUUID().replace(/-/g, '');
@@ -39,32 +45,52 @@ async function makeUser(fields: Partial<typeof users.$inferInsert> = {}): Promis
   return id;
 }
 
-const folded = (term: string, options: PeopleSearchMatchOptions = {}): SQL =>
-  peopleSearchMatch(term, { ...options, folded: true });
+type MatchOptions = Parameters<typeof foldedPeopleSearchMatch>[1];
 
-/** Ids the folded query admits, among those the test wrote. */
-async function found(
-  term: string,
-  scope: string[],
-  options: PeopleSearchMatchOptions = {},
-): Promise<string[]> {
+const folded = (term: string, options: MatchOptions = {}): SQL =>
+  foldedPeopleSearchMatch(term, options);
+
+/** Ids whose document the term matches, among those the test wrote. */
+async function found(term: string, scope: string[], options: MatchOptions = {}): Promise<string[]> {
   const rows = await getDb()
-    .select({ id: users.id })
-    .from(users)
-    .where(and(inArray(users.id, scope), folded(term, options)));
+    .select({ id: peopleSearchDocuments.userId })
+    .from(peopleSearchDocuments)
+    .where(and(inArray(peopleSearchDocuments.userId, scope), folded(term, options)));
   return rows.map((row) => row.id).sort();
 }
 
-async function ranked(term: string, scope: string[]) {
-  return joinPeopleSearchDocuments(
-    getDb()
-      .select({ id: users.id, tier: peopleSearchRelevance(term, true).mapWith(Number) })
-      .from(users)
-      .$dynamic(),
-    true,
-  )
-    .where(inArray(users.id, scope))
-    .orderBy(...peopleSearchOrder(term, true));
+/** A folded search as a route reads it: the page's accounts, in the page's order. */
+async function searched(search: Omit<FoldedPeopleSearch, 'limit'> & { limit?: number }) {
+  const found = foldedPeopleSearchPage({ limit: 100, ...search });
+  return getDb()
+    .select({
+      id: users.id,
+      tier: sql<number>`people_search_page.tier`.mapWith(Number),
+      ...(search.canonical ? { total: found.total } : {}),
+    })
+    .from(found.page)
+    .innerJoin(users, found.account)
+    .orderBy(...found.order);
+}
+
+/** `GET /profiles/search`'s previous query, as the route writes it. */
+async function previousCanonical(term: string, filters: PeopleSearchFilters = {}) {
+  return getDb()
+    .select({ id: users.id, total: sql<number>`count(*) over ()::int` })
+    .from(users)
+    .where(
+      and(
+        peopleSearchPredicate(),
+        peopleSearchFilterPredicate(filters),
+        inArray(
+          users.id,
+          canonicalExternalUserIdsQuery(
+            sql`select ${users.id} from ${users} where ${and(peopleSearchPredicate(), peopleSearchMatch(term))}`,
+          ),
+        ),
+      ),
+    )
+    .orderBy(...peopleSearchOrder(term));
 }
 
 beforeAll(async () => {
@@ -245,7 +271,7 @@ describe('ranking folds as the match does', () => {
     const expected: Record<string, number> = {};
     for (const [fields, tier] of cases) expected[await makeUser(fields)] = tier;
 
-    const rows = await ranked(`diaz${m}`, Object.keys(expected));
+    const rows = await searched({ term: `diaz${m}` });
 
     expect(Object.fromEntries(rows.map((row) => [row.id, row.tier]))).toEqual(expected);
     expect(rows.map((row) => row.tier)).toEqual([...rows.map((row) => row.tier)].sort());
@@ -253,38 +279,192 @@ describe('ranking folds as the match does', () => {
 
   it('matches a composed first and last name exactly', async () => {
     const m = `r${uniqueId().slice(0, 12)}`;
-    const id = await makeUser({ nameFirst: 'Facu', nameLast: `D\u00edaz${m}` });
+    // A name split over two fields is not matched as one: the bio does that.
+    const id = await makeUser({
+      nameFirst: 'Facu',
+      nameLast: `D\u00edaz${m}`,
+      description: `facu diaz${m}`,
+    });
 
-    expect((await ranked(`facu diaz${m}`, [id]))[0].tier).toBe(PEOPLE_SEARCH_TIERS.nameExact);
+    expect(await searched({ term: `facu diaz${m}` })).toEqual([
+      { id, tier: PEOPLE_SEARCH_TIERS.nameExact },
+    ]);
   });
 
   it('treats folded wildcards as literal characters', async () => {
     const m = `r${uniqueId().slice(0, 12)}`;
-    const id = await makeUser({ username: `${m}abc` });
+    const id = await makeUser({ username: `${m}abc`, description: `${m}% ${m}_bc` });
 
-    expect((await ranked(`${m}\uff05`, [id]))[0].tier).toBe(PEOPLE_SEARCH_TIERS.other);
-    expect((await ranked(`${m}\uff3fbc`, [id]))[0].tier).toBe(PEOPLE_SEARCH_TIERS.other);
+    for (const term of [`${m}\uff05`, `${m}\uff3fbc`]) {
+      expect(await searched({ term })).toEqual([{ id, tier: PEOPLE_SEARCH_TIERS.other }]);
+    }
   });
 });
 
-describe('the canonical search starts from the same accounts', () => {
+describe("one table answers, with the previous query's results", () => {
+  it('names no column of `users` in the page it ranks', () => {
+    for (const canonical of [false, true]) {
+      const ranking = foldedPeopleSearchRanking({
+        term: 'facu diaz',
+        includeLocations: true,
+        canonical,
+        filters: { type: 'local', kind: 'personal' },
+        limit: 10,
+      });
+      const text = getDb().dialect.sqlToQuery(ranking).sql;
+
+      expect(text).toContain('"people_search_documents"');
+      // The canonicalization joins `users` itself, for the linked accounts alone.
+      expect(text.replace(/join users visible_member[\s\S]*?group by/, '')).not.toMatch(
+        /"users"\./,
+      );
+    }
+  });
+
+  it('orders and pages exactly as the previous query does', async () => {
+    const m = `r${uniqueId().slice(0, 12)}`;
+    const rows: Array<Partial<typeof users.$inferInsert>> = [
+      { username: m },
+      { username: `${m}@host.example`, type: 'federated' },
+      { username: `${m}zz`, reputationRankWeight: 1 },
+      { username: `${m}yyyy`, reputationRankWeight: 5 },
+      { username: `${m}x`, reputationRankWeight: 5 },
+      { username: `${m}w@host.example`, type: 'federated', reputationRankWeight: 9 },
+      { username: null, nameFirst: m },
+      { nameFirst: m },
+      { nameDisplay: `Notes of ${m}` },
+      { nameDisplay: `x${m}x`, type: 'federated' },
+      { description: `about ${m}` },
+      { description: `also about ${m}` },
+    ];
+    for (const fields of rows) await makeUser(fields);
+
+    const previous = (await previousCanonical(m)).map((row) => row.id);
+    expect(previous).toHaveLength(rows.length);
+
+    for (const canonical of [false, true]) {
+      expect((await searched({ term: m, canonical })).map((row) => row.id)).toEqual(previous);
+      const paged: string[] = [];
+      for (let offset = 0; offset < rows.length; offset += 5) {
+        const page = await searched({ term: m, canonical, offset, limit: 5 });
+        if (canonical) expect(page[0].total).toBe(rows.length);
+        paged.push(...page.map((row) => row.id));
+      }
+      expect(paged).toEqual(previous);
+    }
+  });
+
+  it.each<PeopleSearchFilters>([
+    { type: 'local' },
+    { type: 'federated' },
+    { kind: 'bot' },
+    { type: 'local', kind: 'personal' },
+  ])('filters %j as the previous query does', async (filters) => {
+    const m = `r${uniqueId().slice(0, 12)}`;
+    await makeUser({ nameFirst: m });
+    await makeUser({ nameFirst: m, type: 'federated' });
+    await makeUser({ nameFirst: m, kind: 'bot' });
+
+    const previous = await previousCanonical(m, filters);
+    const rows = await searched({ term: m, canonical: true, filters });
+
+    expect(previous.length).toBeGreaterThan(0);
+    expect(rows.map(({ id, total }) => ({ id, total }))).toEqual(previous);
+  });
+
+  it('never lists an account its document wrongly calls listed', async () => {
+    const m = `r${uniqueId().slice(0, 12)}`;
+    const hidden = await makeUser({ nameFirst: m, privacyIsPrivateAccount: true });
+    await getDb()
+      .update(peopleSearchDocuments)
+      .set({ listable: true })
+      .where(eq(peopleSearchDocuments.userId, hidden));
+
+    for (const canonical of [false, true]) {
+      expect(await searched({ term: m, canonical })).toEqual([]);
+    }
+  });
+});
+
+describe('the canonical search answers the same accounts', () => {
   /** What `GET /profiles/search` pages over, among the accounts the test wrote. */
   async function canonical(term: string, scope: string[], isFolded: boolean): Promise<string[]> {
-    const rows = await getDb()
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          inArray(users.id, scope),
-          peopleSearchPredicate(),
-          inArray(
-            users.id,
-            canonicalExternalUserIdsQuery(peopleSearchSeed(term, { folded: isFolded })),
-          ),
-        ),
-      );
-    return rows.map((row) => row.id).sort();
+    const rows = isFolded
+      ? await searched({ term, canonical: true })
+      : await previousCanonical(term);
+    return rows
+      .map((row) => row.id)
+      .filter((id) => scope.includes(id))
+      .sort();
   }
+
+  it('lists and counts them once, whatever their identities link', async () => {
+    const m = `r${uniqueId().slice(0, 12)}`;
+    const target = await makeUser({ nameFirst: m });
+    const redirected = await makeUser({ nameFirst: m });
+    const alone = await makeUser({ nameFirst: m });
+    await getDb()
+      .insert(canonicalUserRedirects)
+      .values({ userId: redirected, canonicalUserId: target });
+
+    const previous = await previousCanonical(m);
+    const rows = await searched({ term: m, canonical: true });
+
+    expect(previous.map((row) => row.id).sort()).toEqual([target, alone].sort());
+    expect(rows.map(({ id, total }) => ({ id, total }))).toEqual(previous);
+  });
+
+  it('reaches a linked account through the other name, and knows every linked account', async () => {
+    const handle = uniqueId();
+    // Letters only: a person's name is stripped of digits.
+    const letters = uniqueId().replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]);
+    const hidden = `Hidden r${letters.slice(0, 20)}`;
+    const side = (host: string, name: string) => ({
+      canonicalAcct: `${name}${handle}@${host}`,
+      actorUri: `https://${host}/users/${name}${handle}`,
+      transportAcct: `${name}${handle}@${host}`,
+      stableId: `https://${host}/users/${name}${handle}`,
+      protocol: 'activitypub',
+    });
+    const first = side('one.example', 'a');
+    const second = side('two.example', 'b');
+    const firstId = (await registerExternalIdentity({ ...first, profile: { displayName: 'One' } }))
+      .identity.userId;
+    const secondId = (
+      await registerExternalIdentity({ ...second, profile: { displayName: hidden } })
+    ).identity.userId;
+    await getDb()
+      .insert(externalIdentityClaims)
+      .values(
+        [
+          [first, second],
+          [second, first],
+        ].map(([from, to]) => ({
+          actorUri: from.actorUri,
+          targetAcct: to.canonicalAcct,
+          sourceStableId: from.stableId,
+          targetStableId: to.stableId,
+          state: 'linked' as const,
+        })),
+      );
+    const scope = [firstId, secondId];
+
+    const previous = await canonical(hidden, scope, false);
+
+    expect(previous).toHaveLength(1);
+    expect(await canonical(hidden, scope, true)).toEqual(previous);
+    // Everyone the identity graph connects to somebody is a candidate: the
+    // search skips the graph for every other account.
+    const [outside] = await getDb().execute<{ linked: number }>(sql`
+      select count(*)::int as linked
+      from external_identity_group_members(array(
+        select id from users where id not in (${identityGroupCandidatesQuery()})
+      )) members
+      where members.root_id <> members.user_id`);
+    expect(outside.linked).toBe(0);
+    const candidates = await getDb().execute<{ user_id: string }>(identityGroupCandidatesQuery());
+    expect(candidates.map((row) => row.user_id)).toEqual(expect.arrayContaining(scope));
+  });
 
   it('refuses what the previous query refused to start from', async () => {
     const m = `r${uniqueId().slice(0, 12)}`;
@@ -404,7 +584,7 @@ describe('every shape reaches an index', () => {
       await tx.execute(sql`set local enable_seqscan = off`);
       await tx.execute(sql`set local enable_indexscan = off`);
       const rows = await tx.execute<{ 'QUERY PLAN': string }>(
-        sql`explain (costs off) select ${sql.raw('id')} from users where ${predicate}`,
+        sql`explain (costs off) select user_id from people_search_documents where ${predicate}`,
       );
       return rows.map((row) => row['QUERY PLAN']).join('\n');
     });
@@ -413,7 +593,7 @@ describe('every shape reaches an index', () => {
   it.each(['alice', 'd\u00edaz', 'facu d\u00edaz', 'a%_b'])(
     'uses the trigram index for %s',
     async (term) => {
-      const text = await plan(and(peopleSearchPredicate(), folded(term)) as SQL);
+      const text = await plan(folded(term));
 
       expect(text).toContain('people_search_documents_search_text_trgm_idx');
       expect(text).not.toContain('Seq Scan on people_search_documents');
@@ -433,16 +613,5 @@ describe('every shape reaches an index', () => {
 
     expect(text).toContain('people_search_documents_search_text_trgm_idx');
     expect(text).toContain('people_search_places_search_text_trgm_idx');
-  });
-
-  it('leaves the previous query as it was', () => {
-    const previous = getDb().dialect.sqlToQuery(peopleSearchMatch('alice')).sql;
-    const joined = joinPeopleSearchDocuments(
-      getDb().select({ id: users.id }).from(users).$dynamic(),
-      false,
-    ).toSQL().sql;
-
-    expect(previous).not.toContain('people_search');
-    expect(joined).not.toContain('people_search');
   });
 });
