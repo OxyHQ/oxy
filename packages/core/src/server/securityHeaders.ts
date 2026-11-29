@@ -492,7 +492,7 @@ export function buildOxyPagesHeaders(options: OxyPagesHeadersOptions = {}): stri
  * moment the popup reaches auth.oxy.so. The bridge then gets its code, has
  * nobody to post it to and closes; the app signs in on a device of its own and
  * the browser's one session never sees the account (oxy#2368, measured on
- * mention.org and homiio.com). `same-origin-allow-popups` keeps the protection
+ * mention.org). `same-origin-allow-popups` keeps the protection
  * against a cross-origin page that opens this one, and lets this page's own
  * popups answer it.
  */

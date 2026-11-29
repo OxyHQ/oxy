@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **`createOxySecurityHeaders` sends `Cross-Origin-Opener-Policy: same-origin-allow-popups` (oxy#2368).** It passed helmet's default, `same-origin`, which severs `window.opener` once a popup reaches auth.oxy.so: the browser bridge (ADR 0029 D2) got its join code, had nobody to post it to and closed, so an app served by an Oxy Express backend (Mention, Homiio) signed in on a device of its own and the browser's one session never saw the account. Measured in production on mention.org.
+- **`createOxySecurityHeaders` sends `Cross-Origin-Opener-Policy: same-origin-allow-popups` (oxy#2368).** It passed helmet's default, `same-origin`, which severs `window.opener` once a popup reaches auth.oxy.so: the browser bridge (ADR 0029 D2) got its join code, had nobody to post it to and closed, so an app whose pages an Oxy Express backend serves (Mention) signed in on a device of its own and the browser's one session never saw the account. Measured in production on mention.org.
 
 ### Changed
 
