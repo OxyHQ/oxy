@@ -12,7 +12,8 @@
  *  - remove subtracts exactly the STORED weight (not the owner's current weight),
  *  - a floor-reputation owner contributes the influence FLOOR, not a large boost
  *    and not zero,
- *  - the MEMBER (not the giver) is awarded, exactly once per edge,
+ *  - the MEMBER (not the giver) is awarded, exactly once per endorsement — a
+ *    remove followed by a re-add names the same ledger key,
  *  - self-endorsement and ids that name no user are rejected,
  *  - an unset `sourceId` is NULL and still collides with itself,
  *  - interest ingest is last-write-wins.
@@ -35,7 +36,7 @@ jest.mock('../../utils/logger', () => ({
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { appEndorsementEdges, appUserSignals, applications, users } from '../../db/schema';
-import { appSignalsService } from '../appSignals.service';
+import { appSignalsService, endorsementSourceActionId } from '../appSignals.service';
 
 let APP_ID = '';
 let OWNER_ID = '';
@@ -156,6 +157,31 @@ describe('appSignalsService.ingestEndorsements', () => {
 
     expect(await readEdges(APP_ID)).toHaveLength(2);
     expect((await readSignal(APP_ID, MEMBER_ID))?.endorsementScore).toBe(2.0);
+  });
+
+  it('awards an endorsement once however often it is removed and re-added', async () => {
+    const giver = await account(2.0);
+    const add = { ownerId: giver, memberId: MEMBER_ID, op: 'add' as const, sourceId: 'list-1' };
+    const remove = { ...add, op: 'remove' as const };
+
+    await appSignalsService.ingestEndorsements(APP_ID, [add, remove, add, remove, add]);
+
+    // The ranking signal follows the edge (one live edge), but every award names
+    // the SAME ledger key, so the ledger's unique (application, source action)
+    // index pays it once.
+    expect(mockAward).toHaveBeenCalledTimes(3);
+    const keys = new Set(mockAward.mock.calls.map(([input]) => input.sourceActionId));
+    expect(keys.size).toBe(1);
+    expect([...keys][0]).toBe(endorsementSourceActionId(giver, MEMBER_ID, 'list-1'));
+  });
+
+  it('keys distinct endorsements differently (owner, member and source all matter)', () => {
+    const base = endorsementSourceActionId('o1', 'm1', 's1');
+    expect(endorsementSourceActionId('o2', 'm1', 's1')).not.toBe(base);
+    expect(endorsementSourceActionId('o1', 'm2', 's1')).not.toBe(base);
+    expect(endorsementSourceActionId('o1', 'm1', 's2')).not.toBe(base);
+    expect(endorsementSourceActionId('o1', 'm1', null)).not.toBe(base);
+    expect(endorsementSourceActionId('o1', 'm1', 's1')).toBe(base);
   });
 
   it('remove subtracts exactly the STORED weight even if the owner reputation changed', async () => {
