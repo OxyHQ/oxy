@@ -20,7 +20,14 @@ if (( 10#$hour < 2 || 10#$hour >= 6 )) && [[ "${ALLOW_PEAK:-}" != 1 ]]; then
   echo "refusing: $(date -u +%H:%M) UTC is outside 02:00-06:00 (set ALLOW_PEAK=1 to override)" >&2
   exit 1
 fi
-python3 "$here/guard.py" --once | tee /dev/stderr | grep -q ' ok$' || { echo "guard trips before start; not starting" >&2; exit 1; }
+# Wait for a clear guard inside the window (every 5 min), never start on a trip.
+until python3 "$here/guard.py" --once | tee /dev/stderr | grep -q ' ok$'; do
+  if (( 10#$(date -u +%H) >= 5 && 10#$(date -u +%M) >= 30 )) && [[ "${ALLOW_PEAK:-}" != 1 ]]; then
+    echo "guard still trips at $(date -u +%H:%M) UTC; not starting tonight" >&2
+    exit 1
+  fi
+  sleep 300
+done
 
 svc=$(aws_ ecs describe-services --cluster oxy-cluster --services oxy-asset-variant-worker --output json)
 td=$(jq -r '.services[0].taskDefinition' <<<"$svc")
