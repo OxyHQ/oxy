@@ -109,6 +109,8 @@ export interface PublicUserView {
   privacySettings?: { fediverseSharing?: boolean; isPrivateAccount?: boolean };
   accountStatus?: string;
   reputationTier?: string;
+  /** 0–4, from reputation alone; see `deriveTrustLevel`. */
+  trustLevel?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -187,6 +189,7 @@ export const publicUserColumns = {
   privacyIsPrivateAccount: users.privacyIsPrivateAccount,
   accountStatus: users.accountStatus,
   reputationTier: users.reputationTier,
+  trustLevel: users.trustLevel,
   createdAt: users.createdAt,
   updatedAt: users.updatedAt,
 } as const;
@@ -216,6 +219,7 @@ export interface PublicUserRow {
   privacyIsPrivateAccount: boolean;
   accountStatus: string;
   reputationTier: string;
+  trustLevel: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -314,6 +318,7 @@ export async function toPublicUserView(
     },
     accountStatus: row.accountStatus,
     reputationTier: row.reputationTier,
+    trustLevel: row.trustLevel,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
