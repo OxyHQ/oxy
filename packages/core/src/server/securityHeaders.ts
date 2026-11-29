@@ -483,6 +483,40 @@ export function buildOxyPagesHeaders(options: OxyPagesHeadersOptions = {}): stri
   return lines.join('\n');
 }
 
+/**
+ * The `Cross-Origin-Opener-Policy` every Oxy HTML backend sends.
+ *
+ * Helmet's default is `same-origin`, and that breaks signing in: the browser
+ * bridge (`auth.oxy.so/bridge`, ADR 0029 D2) and the OAuth popup answer the app
+ * that opened them through `window.opener`, and `same-origin` severs it the
+ * moment the popup reaches auth.oxy.so. The bridge then gets its code, has
+ * nobody to post it to and closes; the app signs in on a device of its own and
+ * the browser's one session never sees the account (oxy#2368, measured on
+ * mention.org and homiio.com). `same-origin-allow-popups` keeps the protection
+ * against a cross-origin page that opens this one, and lets this page's own
+ * popups answer it.
+ */
+export const OXY_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups' as const;
+
+/**
+ * The opener policy for {@link createOxySecurityHeaders}: the Oxy one unless the
+ * app turns the header off (`false`) or names `unsafe-none`. `same-origin` is
+ * refused at construction, loudly, because it fails silently in the browser.
+ */
+function resolveOxyOpenerPolicy(
+  requested: HelmetOptions['crossOriginOpenerPolicy'],
+): HelmetOptions['crossOriginOpenerPolicy'] {
+  if (requested === undefined || requested === true) {
+    return { policy: OXY_CROSS_ORIGIN_OPENER_POLICY };
+  }
+  if (typeof requested === 'object' && requested.policy === 'same-origin') {
+    throw new TypeError(
+      "Oxy security headers: Cross-Origin-Opener-Policy 'same-origin' severs window.opener, so the browser bridge and the OAuth popup cannot answer and sign-in silently loses the shared session (ADR 0029 D2). Use 'same-origin-allow-popups' (the default).",
+    );
+  }
+  return requested;
+}
+
 export interface OxySecurityHeadersOptions {
   /**
    * Per-app additions to the Oxy CSP baseline. Merged, deduped, never
@@ -519,9 +553,11 @@ export interface OxySecurityHeadersOptions {
 export function createOxySecurityHeaders(options: OxySecurityHeadersOptions = {}): RequestHandler {
   const { csp, helmet: helmetOptions } = options;
   const directives = buildOxyCspDirectives(csp);
+  const crossOriginOpenerPolicy = resolveOxyOpenerPolicy(helmetOptions?.crossOriginOpenerPolicy);
 
   return helmet({
     ...helmetOptions,
+    crossOriginOpenerPolicy,
     // `useDefaults: false`: the baseline above is the whole policy, so what the
     // browser receives is exactly what `buildOxyCspDirectives` returns — no
     // silent union with Helmet's defaults that tests would never see.

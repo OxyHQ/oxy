@@ -96,6 +96,12 @@ The bridge's code is:
   (never `*`), and accepted by the app only from the auth origin, from the exact
   window it opened, with its own `state`.
 
+An app's page must keep `window.opener` for its own popups: it sends
+`Cross-Origin-Opener-Policy: same-origin-allow-popups` (the
+`createOxySecurityHeaders` default) or none, never `same-origin`, which severs
+the opener once the bridge reaches auth.oxy.so and makes the bridge fail
+silently (oxy#2368, amended 2026-11-29).
+
 Only auth.oxy.so (and loopback) may register a device or ask for a code. The
 device id is always the server's. Nothing opens on page load, and a blocked or
 failed bridge only means the app signs in on a device of its own. No cookie,

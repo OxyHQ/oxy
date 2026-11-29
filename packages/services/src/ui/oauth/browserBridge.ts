@@ -39,6 +39,12 @@ export const OXY_BRIDGE_WINDOW_NAME = 'oxy-bridge';
  */
 export const DEFAULT_BRIDGE_TIMEOUT_MS = 15_000;
 
+/**
+ * What a bridge window that closed without answering logs. Exported for tests.
+ */
+export const BRIDGE_UNREACHABLE_WARNING =
+  "The browser bridge window closed without answering, so this app signs in on a device of its own and the browser's shared session never sees the account. If this page sends `Cross-Origin-Opener-Policy: same-origin`, the bridge cannot reach window.opener: send `same-origin-allow-popups` (the `@oxy.so/core/server` default, ADR 0029 D2).";
+
 const CLOSE_POLL_INTERVAL_MS = 250;
 const CLOSE_GRACE_MS = 300;
 
@@ -190,6 +196,13 @@ export async function runBrowserBridge(
       expectedState: state,
       timeoutMs: options.timeoutMs ?? DEFAULT_BRIDGE_TIMEOUT_MS,
     });
+    if (verdict.kind === 'closed') {
+      // Nobody closes a 1x1 window that answers in a few hundred ms. A window
+      // that is gone before it answered is almost always an opener the page's
+      // own `Cross-Origin-Opener-Policy: same-origin` severed (oxy#2368): the
+      // bridge got its code and had nobody to post it to.
+      logger.warn(BRIDGE_UNREACHABLE_WARNING, { component: 'browserBridge' });
+    }
     if (verdict.kind !== 'code') return { ok: false, reason: verdict.kind };
 
     try {
