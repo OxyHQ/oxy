@@ -723,6 +723,7 @@ describe('GET /profiles/search — wire shape', () => {
         // Standing is public; the other two gate columns are not. See
         // `publicUserProjection` on why publishing this one is safe.
         reputationTier: 'new',
+        trustLevel: 0,
         type: 'local',
         kind: 'personal',
         isFederated: false,
