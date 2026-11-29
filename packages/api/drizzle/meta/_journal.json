@@ -1863,6 +1863,20 @@
       "when": 1795966724249,
       "tag": "0266_users_autovacuum_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1795968749230,
+      "tag": "0267_people_search_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 268,
+      "version": "7",
+      "when": 1795968797737,
+      "tag": "0268_people_search_triggers",
+      "breakpoints": true
     }
   ]
 }
