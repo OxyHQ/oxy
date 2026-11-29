@@ -111,6 +111,7 @@ import {
   PROFILE_LINKS_MAX,
   PRONOUNS,
 } from '@oxy.so/contracts';
+import { trustLevelSchema } from '@oxy.so/contracts';
 import type { NameParts } from '../utils/displayName';
 
 // Constants
@@ -2318,7 +2319,7 @@ export class UserService {
       // `GET /users/:userId` 404s on them. The observable range is therefore
       // `new | trusted | high_trust | verified`.
       reputationTier: stringOrUndefined(user.reputationTier),
-      trustLevel: typeof user.trustLevel === 'number' ? user.trustLevel : undefined,
+      trustLevel: trustLevelSchema.safeParse(user.trustLevel).data,
     };
 
     if (options.includePrivateFields) {
