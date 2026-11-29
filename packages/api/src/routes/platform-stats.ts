@@ -99,7 +99,10 @@ const STATS_STREAM_RETRY_AFTER_SECONDS = 15;
 async function fetchStats(): Promise<PlatformStats> {
   const now = Date.now();
   if (cachedStats && now - cacheTime < CACHE_TTL) {
-    return cachedStats;
+    // The user total keeps ITS OWN age (`cachedTotalUsers`): the other counters'
+    // cache must not extend a count the root has already replaced (Devin Review
+    // on #2384).
+    return { ...cachedStats, totalUsers: await cachedTotalUsers() };
   }
 
   if (inFlightStatsRefresh) {

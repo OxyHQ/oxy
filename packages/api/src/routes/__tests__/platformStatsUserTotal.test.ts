@@ -73,4 +73,21 @@ describe('cachedTotalUsers', () => {
     expect(res.body.totalUsers).toBe(50);
     expect(userCounts).toHaveLength(1);
   });
+
+  it("never serves a user count older than its own 2 s, even from the dashboard's cache", async () => {
+    userCounts.length = 0;
+    total = 60;
+    jest.setSystemTime(new Date('2026-11-29T18:00:00Z'));
+    await expect(cachedTotalUsers()).resolves.toBe(60);
+
+    const app = express();
+    app.use('/platform-stats', platformStatsRoutes);
+    jest.setSystemTime(new Date('2026-11-29T18:00:01Z'));
+    expect((await request(app).get('/platform-stats')).body.totalUsers).toBe(60);
+
+    // The user count expires at 2 s; the dashboard's other counters at 3 s.
+    total = 61;
+    jest.setSystemTime(new Date('2026-11-29T18:00:02.500Z'));
+    expect((await request(app).get('/platform-stats')).body.totalUsers).toBe(61);
+  });
 });
