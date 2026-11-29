@@ -101,6 +101,7 @@ import { startKaanaCatalogueSyncSchedule } from './services/kaanaCatalogueSync.s
 import { startProviderCostFeedSchedule } from './services/kaanaProviderCostFeed.service';
 import { startKaanaSettlementSchedule } from './services/kaanaSettlement.service';
 import { startCloudflareWebActivityPoller } from './services/cloudflareWebActivity.service';
+import { startPeopleSearchBackfillSchedule } from './services/peopleSearchBackfill.service';
 import { startMeteredReceiptReconciliationSchedule } from './services/inferenceMeteredUsage.service';
 import inferenceAdminRoutes from './routes/inferenceAdmin';
 import inferenceRoutingPolicyRoutes from './routes/inferenceRoutingPolicies';
@@ -1651,6 +1652,10 @@ export async function bootstrap(
   // CLOUDFLARE_ANALYTICS_API_TOKEN (or REDIS_URL) it logs once and registers
   // nothing.
   startCloudflareWebActivityPoller();
+  // Fills and verifies the folded people-search documents, one throttled batch
+  // at a time across the fleet, until they are ready. `PEOPLE_SEARCH_BACKFILL=off`
+  // pauses it.
+  startPeopleSearchBackfillSchedule();
 
   warnIfOutboundRelayUnconfigured();
 
