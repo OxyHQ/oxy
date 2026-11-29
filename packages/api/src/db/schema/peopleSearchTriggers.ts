@@ -56,15 +56,24 @@
  *
  * It is pure core Postgres (13+, in a UTF8 database): no extension.
  *
- * ## Changing the fold
+ * ## Changing the fold or a document
  *
- * Never edit a `_v1` function once released: rows already written would disagree
- * with new terms. Add `_v2` functions and triggers in a new migration, bump
- * `PEOPLE_SEARCH_FOLD_VERSION`, and let the backfill rewrite the old rows.
+ * Never edit a released function: rows already written would disagree with new
+ * ones. Add functions with the next number, point the triggers at them in a new
+ * migration, bump the version they stamp, and let the backfill rewrite the old
+ * rows. Account documents are at 2 (migration 0269 added what a search tests and
+ * orders by); the fold and the saved places are still at 1.
  */
 
-/** The fold version these functions produce, stored on every row they write. */
+/** The version of the fold and of a saved place's document. */
 export const PEOPLE_SEARCH_FOLD_VERSION = 1;
+
+/**
+ * The version of an account's document, stored on every row written, and of the
+ * backfill that makes the documents complete. Search reads them once the
+ * backfill of THIS version says they are ready.
+ */
+export const PEOPLE_SEARCH_DOCUMENTS_VERSION = 2;
 
 /** Characters of one value the fold reads; the rest is not searchable. */
 export const PEOPLE_SEARCH_FOLD_MAX_CHARS = 10_000;
@@ -84,19 +93,27 @@ export const PEOPLE_SEARCH_FIELD_CHARS = 320;
 /** The fold of one value. */
 export const PEOPLE_SEARCH_FOLD_FUNCTION = 'people_search_fold_v1';
 /** What the documents of the given accounts are. */
-export const PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION = 'people_search_account_documents_v1';
+export const PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION = 'people_search_account_documents_v2';
 /** What the documents of the given saved places are. */
 export const PEOPLE_SEARCH_PLACE_DOCUMENTS_FUNCTION = 'people_search_place_documents_v1';
 /** Stores the documents of accounts the caller holds locked. */
-export const PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION = 'people_search_accounts_put_v1';
+export const PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION = 'people_search_accounts_put_v2';
 /** Stores the documents of saved places the caller holds locked. */
 export const PEOPLE_SEARCH_PLACES_PUT_FUNCTION = 'people_search_places_put_v1';
 /** Finds, locks and stores the missing or wrong documents of accounts. */
-export const PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION = 'people_search_accounts_fill_v1';
+export const PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION = 'people_search_accounts_fill_v2';
 /** Finds, locks and stores the missing or wrong documents of saved places. */
 export const PEOPLE_SEARCH_PLACES_FILL_FUNCTION = 'people_search_places_fill_v1';
-const ACCOUNTS_SYNC_FUNCTION = 'people_search_accounts_sync_v1';
+const ACCOUNTS_SYNC_FUNCTION = 'people_search_accounts_sync_v2';
 const PLACES_SYNC_FUNCTION = 'people_search_places_sync_v1';
+
+/** The account functions migration 0268 released and 0269 replaced. */
+const ACCOUNTS_V1 = {
+  documents: 'people_search_account_documents_v1',
+  put: 'people_search_accounts_put_v1',
+  fill: 'people_search_accounts_fill_v1',
+  sync: 'people_search_accounts_sync_v1',
+} as const;
 
 /** The trigger names, so the test asserting their existence names one thing. */
 export const PEOPLE_SEARCH_TRIGGERS = {
@@ -132,7 +149,7 @@ RETURN (
 const foldField = (column: string): string =>
   `nullif(left(btrim(${PEOPLE_SEARCH_FOLD_FUNCTION}(left(${column}, ${FIELD_INPUT_CHARS}))), ${PEOPLE_SEARCH_FIELD_CHARS}), '')`;
 
-const ACCOUNT_DOCUMENTS_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids text[])
+const ACCOUNT_DOCUMENTS_V1_DDL = `CREATE FUNCTION ${ACCOUNTS_V1.documents}(account_ids text[])
 RETURNS SETOF people_search_documents
 LANGUAGE sql STABLE AS $$
   SELECT account.id, ${PEOPLE_SEARCH_FOLD_VERSION}::smallint,
@@ -162,13 +179,13 @@ LANGUAGE sql STABLE AS $$
   WHERE place.id = ANY (location_ids)
 $$`;
 
-const ACCOUNTS_PUT_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION}(account_ids text[]) RETURNS integer
+const ACCOUNTS_PUT_V1_DDL = `CREATE FUNCTION ${ACCOUNTS_V1.put}(account_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
   written integer;
 BEGIN
   INSERT INTO people_search_documents AS document
-  SELECT * FROM ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids)
+  SELECT * FROM ${ACCOUNTS_V1.documents}(account_ids)
   ON CONFLICT (user_id) DO UPDATE SET
     fold_version = excluded.fold_version,
     username = excluded.username,
@@ -242,20 +259,23 @@ BEGIN
   RETURN NULL;
 END $$`;
 
-/** The functions, in the order the migration creates them. */
+/**
+ * The functions migration 0268 installed, in its order. The account ones are
+ * gone since 0269; the text is kept to hold the migration to it.
+ */
 export const PEOPLE_SEARCH_FUNCTION_DDL: readonly string[] = [
   FOLD_DDL,
-  ACCOUNT_DOCUMENTS_DDL,
+  ACCOUNT_DOCUMENTS_V1_DDL,
   PLACE_DOCUMENTS_DDL,
-  ACCOUNTS_PUT_DDL,
+  ACCOUNTS_PUT_V1_DDL,
   PLACES_PUT_DDL,
   fillDdl(
-    PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
+    ACCOUNTS_V1.fill,
     'users',
     'people_search_documents',
     'user_id',
-    PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION,
-    PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION,
+    ACCOUNTS_V1.documents,
+    ACCOUNTS_V1.put,
   ),
   fillDdl(
     PEOPLE_SEARCH_PLACES_FILL_FUNCTION,
@@ -265,15 +285,15 @@ export const PEOPLE_SEARCH_FUNCTION_DDL: readonly string[] = [
     PEOPLE_SEARCH_PLACE_DOCUMENTS_FUNCTION,
     PEOPLE_SEARCH_PLACES_PUT_FUNCTION,
   ),
-  syncDdl(ACCOUNTS_SYNC_FUNCTION, PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION),
+  syncDdl(ACCOUNTS_V1.sync, ACCOUNTS_V1.put),
   syncDdl(PLACES_SYNC_FUNCTION, PEOPLE_SEARCH_PLACES_PUT_FUNCTION),
 ];
 
 const changed = (columns: readonly string[]): string =>
   columns.map((column) => `OLD.${column} IS DISTINCT FROM NEW.${column}`).join('\n  OR ');
 
-const insertTrigger = (name: string, table: string, run: string): string =>
-  `CREATE TRIGGER ${name} AFTER INSERT ON ${table}
+const insertTrigger = (name: string, table: string, run: string, create = 'CREATE'): string =>
+  `${create} TRIGGER ${name} AFTER INSERT ON ${table}
 FOR EACH ROW EXECUTE FUNCTION ${run}()`;
 
 // A `WHEN` and not `UPDATE OF`: it also sees a value an earlier trigger changed.
@@ -282,25 +302,124 @@ const updateTrigger = (
   table: string,
   columns: readonly string[],
   run: string,
+  create = 'CREATE',
 ): string =>
-  `CREATE TRIGGER ${name} AFTER UPDATE ON ${table}
+  `${create} TRIGGER ${name} AFTER UPDATE ON ${table}
 FOR EACH ROW WHEN (${changed(columns)})
 EXECUTE FUNCTION ${run}()`;
 
-/** The triggers, one statement each. */
+/** The columns of `users` a document's text comes from. */
+const SEARCHED_COLUMNS = ['username', 'name_first', 'name_last', 'name_display', 'description'];
+
+/** The columns of `users` a search tests and orders by, copied into the document. */
+const RANKED_COLUMNS = [
+  'type',
+  'kind',
+  'account_status',
+  'reputation_tier',
+  'privacy_is_private_account',
+  'reputation_rank_weight',
+];
+
+/** The triggers migration 0268 installed, one statement each. */
 export const PEOPLE_SEARCH_TRIGGER_DDL: readonly string[] = [
-  insertTrigger(PEOPLE_SEARCH_TRIGGERS.accountInsert, 'users', ACCOUNTS_SYNC_FUNCTION),
-  updateTrigger(
-    PEOPLE_SEARCH_TRIGGERS.accountUpdate,
-    'users',
-    ['username', 'name_first', 'name_last', 'name_display', 'description'],
-    ACCOUNTS_SYNC_FUNCTION,
-  ),
+  insertTrigger(PEOPLE_SEARCH_TRIGGERS.accountInsert, 'users', ACCOUNTS_V1.sync),
+  updateTrigger(PEOPLE_SEARCH_TRIGGERS.accountUpdate, 'users', SEARCHED_COLUMNS, ACCOUNTS_V1.sync),
   insertTrigger(PEOPLE_SEARCH_TRIGGERS.placeInsert, 'user_locations', PLACES_SYNC_FUNCTION),
   updateTrigger(
     PEOPLE_SEARCH_TRIGGERS.placeUpdate,
     'user_locations',
     ['user_id', 'name', 'city', 'country'],
     PLACES_SYNC_FUNCTION,
+  ),
+];
+
+const ACCOUNT_DOCUMENTS_V2_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids text[])
+RETURNS SETOF people_search_documents
+LANGUAGE sql STABLE AS $$
+  SELECT account.id, ${PEOPLE_SEARCH_DOCUMENTS_VERSION}::smallint,
+         folded.username, folded.name_first, folded.name_last, folded.name_display,
+         concat_ws(E'\\n', folded.username, folded.name_first, folded.name_last,
+                   folded.name_display, folded.description),
+         account.account_status <> 'archived'
+           AND account.reputation_tier <> 'restricted'
+           AND NOT account.privacy_is_private_account,
+         account.type,
+         account.kind,
+         account.reputation_rank_weight,
+         char_length(btrim(account.username))
+  FROM users AS account
+  CROSS JOIN LATERAL (
+    SELECT ${foldField('account.username')} AS username,
+           ${foldField('account.name_first')} AS name_first,
+           ${foldField('account.name_last')} AS name_last,
+           ${foldField('account.name_display')} AS name_display,
+           nullif(left(${PEOPLE_SEARCH_FOLD_FUNCTION}(account.description), ${PEOPLE_SEARCH_FOLD_MAX_CHARS}), '') AS description
+    -- Keeps the fold from being inlined, and so repeated, at each reference.
+    OFFSET 0
+  ) AS folded
+  WHERE account.id = ANY (account_ids)
+$$`;
+
+const ACCOUNTS_PUT_V2_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION}(account_ids text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+  written integer;
+BEGIN
+  INSERT INTO people_search_documents AS document
+  SELECT * FROM ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids)
+  ON CONFLICT (user_id) DO UPDATE SET
+    fold_version = excluded.fold_version,
+    username = excluded.username,
+    name_first = excluded.name_first,
+    name_last = excluded.name_last,
+    name_display = excluded.name_display,
+    search_text = excluded.search_text,
+    listable = excluded.listable,
+    type = excluded.type,
+    kind = excluded.kind,
+    rank_weight = excluded.rank_weight,
+    username_length = excluded.username_length
+  WHERE document IS DISTINCT FROM excluded;
+  GET DIAGNOSTICS written = ROW_COUNT;
+  RETURN written;
+END $$`;
+
+/**
+ * What migration 0269 runs around the columns it adds, in its order: the lock
+ * that keeps writers of `users` out while the documents change shape (so none
+ * can hold one lock and wait for the other), then the version 2 functions, the
+ * triggers pointed at them, and the end of version 1.
+ */
+export const PEOPLE_SEARCH_RANKS_LOCK_DDL = 'LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE';
+export const PEOPLE_SEARCH_RANKS_DDL: readonly string[] = [
+  // A changed rank touches no indexed column: leave room to update in place.
+  'ALTER TABLE people_search_documents SET (fillfactor = 90)',
+  ACCOUNT_DOCUMENTS_V2_DDL,
+  ACCOUNTS_PUT_V2_DDL,
+  fillDdl(
+    PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
+    'users',
+    'people_search_documents',
+    'user_id',
+    PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION,
+    PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION,
+  ),
+  syncDdl(ACCOUNTS_SYNC_FUNCTION, PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION),
+  insertTrigger(
+    PEOPLE_SEARCH_TRIGGERS.accountInsert,
+    'users',
+    ACCOUNTS_SYNC_FUNCTION,
+    'CREATE OR REPLACE',
+  ),
+  updateTrigger(
+    PEOPLE_SEARCH_TRIGGERS.accountUpdate,
+    'users',
+    [...SEARCHED_COLUMNS, ...RANKED_COLUMNS],
+    ACCOUNTS_SYNC_FUNCTION,
+    'CREATE OR REPLACE',
+  ),
+  ...[ACCOUNTS_V1.sync, ACCOUNTS_V1.fill, ACCOUNTS_V1.put, ACCOUNTS_V1.documents].map(
+    (name) => `DROP FUNCTION ${name}${name === ACCOUNTS_V1.sync ? '()' : '(text[])'}`,
   ),
 ];
