@@ -644,6 +644,29 @@ describe('recomputePersonhood — the evidence formula over stored rows', () => 
     expect(await isUserVerified(subjectUserId)).toBe(true);
   });
 
+  it('earns personhood_verified once when the account becomes verified, never again', async () => {
+    const subjectUserId = await makeAccount();
+    await seedActiveVouch(subjectUserId, 'verified');
+    await seedActiveVouch(subjectUserId, 'verified');
+    await seedActiveVouch(subjectUserId, 'verified');
+    await reputationService.award({
+      userId: subjectUserId,
+      actionType: REAL_LIFE_ATTESTED_ACTION,
+      sourceActionId: `rl-${uniqueId()}`,
+      metadata: { biometricOk: true },
+    });
+    const earned = async () =>
+      (await ledgerRows(subjectUserId)).filter((row) => row.actionType === 'personhood_verified');
+
+    await recomputePersonhood(subjectUserId);
+    expect(await earned()).toEqual([{ actionType: 'personhood_verified', points: 10 }]);
+
+    // The flag flips off (evidence gone) and on again: it was earned, not re-earned.
+    await getDb().update(users).set({ verified: false }).where(eq(users.id, subjectUserId));
+    await recomputePersonhood(subjectUserId);
+    expect(await earned()).toHaveLength(1);
+  });
+
   it('never mirrors personhood onto a non-personal account', async () => {
     const projectId = await makeAccount({ kind: 'project', isSeedVerifier: true });
 

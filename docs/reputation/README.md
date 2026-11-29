@@ -159,6 +159,7 @@ there are no disputes to resolve. Argument and return types come from
 | `peer_validated` | +8 | trust | MEDIUM | a random jury validated you |
 | `validation_correct` | +3 | trust | MEDIUM | a juror voted with the resolved majority |
 | `validation_incorrect` | -10 | penalty | MEDIUM | a juror was on the losing side when reversed |
+| `personhood_verified` | +10 | trust | MEDIUM | became a verified real person (once per person; `users.verified` has no other writer, so the badge cannot be assigned or bought) |
 | `personhood_vouched` | +5 | trust | LOW | a staked web-of-trust vouch |
 | `vouch_slashed` | -20 | penalty | LOW | a voucher was proven to have vouched for a fake |
 | `endorsement_received` | +2 | social | LOW | cross-app endorsement signal (bounded, below) |

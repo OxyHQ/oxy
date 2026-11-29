@@ -75,6 +75,7 @@ function seedRule(
   points: number,
   category: ReputationCategory,
   cooldownInMinutes = 0,
+  oncePerUser = false,
 ): string {
   mockTestRules.set(actionType, {
     actionType,
@@ -82,6 +83,7 @@ function seedRule(
     category,
     description: `${actionType} rule`,
     cooldownInMinutes,
+    ...(oncePerUser ? { oncePerUser } : {}),
   });
   return actionType;
 }
@@ -233,6 +235,43 @@ describe('award moves the balance by the rule’s points', () => {
 
     expect(txn.applicationId).toBe(applicationId);
     expect(txn.credentialId).toBe(credentialId);
+  });
+});
+
+describe('an action earned once per person', () => {
+  it('pays the first award and hands back that transaction for every later one', async () => {
+    const userId = await makeUser();
+    const action = seedRule(actionKey('earned_once'), 10, 'trust', 0, true);
+
+    const first = await reputationService.award({ userId, actionType: action });
+    const second = await reputationService.award({ userId, actionType: action });
+
+    expect(second.id).toBe(first.id);
+    expect((await reputationService.getBalance(userId)).total).toBe(10);
+  });
+
+  it('pays once when the same award races itself', async () => {
+    const userId = await makeUser();
+    const action = seedRule(actionKey('earned_once_race'), 10, 'trust', 0, true);
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => reputationService.award({ userId, actionType: action })),
+    );
+
+    expect(new Set(results.map((row) => row.id)).size).toBe(1);
+    expect((await reputationService.getBalance(userId)).total).toBe(10);
+  });
+
+  it('is once per person: another person earns it too', async () => {
+    const a = await makeUser();
+    const b = await makeUser();
+    const action = seedRule(actionKey('earned_once_each'), 10, 'trust', 0, true);
+
+    await reputationService.award({ userId: a, actionType: action });
+    await reputationService.award({ userId: b, actionType: action });
+
+    expect((await reputationService.getBalance(a)).total).toBe(10);
+    expect((await reputationService.getBalance(b)).total).toBe(10);
   });
 });
 
