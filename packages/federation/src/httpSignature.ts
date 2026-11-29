@@ -132,11 +132,15 @@ interface ParsedSignature extends SignatureParameters {
 }
 
 /**
- * Parse the Signature header from an incoming request.
+ * Parse the Signature header from an incoming request. Exported for its tests;
+ * not part of the package's entry points.
  */
-function parseSignatureHeader(signatureHeader: string): ParsedSignature | null {
+export function parseSignatureHeader(signatureHeader: string): ParsedSignature | null {
   const params: Record<string, string> = {};
-  const regex = /(\w+)="([^"]*)"/g;
+  // A name is tried only where a word starts, which keeps the scan linear in the
+  // header's length. The matches are those of an unanchored scan: one from inside
+  // a word would also match from its start.
+  const regex = /(?<!\w)(\w+)="([^"]*)"/g;
   let match = regex.exec(signatureHeader);
   while (match !== null) {
     params[match[1]] = match[2];
@@ -254,7 +258,9 @@ export async function verifyHttpSignature(
   );
 
   const policy = options.signaturePolicy;
-  if (!policy) return verifyParsedSignature(req, parsed, lowerHeaders, fetchPublicKey, options);
+  if (!policy) {
+    return verifyParsedSignature(req, parsed, lowerHeaders, fetchPublicKey, options, false);
+  }
 
   const mode = policy.mode ?? 'report';
   const policyRequest: SignaturePolicyRequest = {
@@ -274,13 +280,16 @@ export async function verifyHttpSignature(
 
   // Refused before the key is fetched: a request that cannot be accepted costs
   // no lookup toward its sender.
+  const enforced = mode === 'enforce';
   const result: VerifyHttpResult =
-    mode === 'enforce' && violations.length > 0
+    enforced && violations.length > 0
       ? { verified: false, reason: 'signature-policy' }
-      : await verifyParsedSignature(req, parsed, lowerHeaders, fetchPublicKey, options);
+      : await verifyParsedSignature(req, parsed, lowerHeaders, fetchPublicKey, options, enforced);
 
+  const sinkFailed = (err: unknown): void =>
+    options.onDebug?.('HTTP signature evaluation sink failed:', err);
   try {
-    policy.onEvaluation?.(
+    const recorded: unknown = policy.onEvaluation?.(
       describeSignatureEvaluation({
         mode,
         violations,
@@ -290,8 +299,10 @@ export async function verifyHttpSignature(
         signature: parsed,
       }),
     );
+    // An async sink is not awaited, and its rejection must not go unhandled.
+    Promise.resolve(recorded).catch(sinkFailed);
   } catch (err) {
-    options.onDebug?.('HTTP signature evaluation sink failed:', err);
+    sinkFailed(err);
   }
 
   return { ...result, violations };
@@ -323,6 +334,10 @@ async function verifyParsedSignature(
   lowerHeaders: Record<string, string | string[] | undefined>,
   fetchPublicKey: FetchPublicKey,
   options: VerifyHttpSignatureOptions,
+  // `(created)` / `(expires)` are rebuilt from their parameters only under
+  // `enforce`, which bounds them in time; otherwise they verify as before. Taken
+  // from the caller, so one request is judged under one mode.
+  pseudoHeaders: boolean,
 ): Promise<VerifyHttpResult> {
   const keyData = await fetchPublicKey(parsed.keyId);
   if (!keyData) {
@@ -358,9 +373,6 @@ async function verifyParsedSignature(
     }
   }
 
-  // `(created)` / `(expires)` are rebuilt from their parameters only under
-  // `enforce`, which bounds them in time; otherwise they verify as before.
-  const pseudoHeaders = options.signaturePolicy?.mode === 'enforce';
   const signingParts = parsed.headers.map((header) => {
     const name = header.toLowerCase();
     if (name === '(request-target)') {

@@ -4,6 +4,7 @@ import {
   type FetchPublicKey,
   type SignatureEvaluation,
   type SignaturePolicy,
+  type SignaturePolicyMode,
   type SignatureViolation,
   type VerifyHttpRequest,
 } from '../index';
@@ -320,6 +321,31 @@ describe('report mode', () => {
     expect(result).toEqual({ verified: true, actorUri: ACTOR, violations: [] });
   });
 
+  it('keeps its verdict and handles the rejection when an async sink rejects', async () => {
+    const failure = new Error('metrics are down');
+    const debug: unknown[] = [];
+    const result = await verifyHttpSignature(signedRequest(), fetchPublicKey, {
+      signaturePolicy: {
+        onEvaluation: async () => {
+          throw failure;
+        },
+      },
+      onDebug: (_message, detail) => debug.push(detail),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(result).toEqual({ verified: true, actorUri: ACTOR, violations: [] });
+    expect(debug).toEqual([failure]);
+  });
+
+  it('bounds the sender host, and names its software from the whole of it', async () => {
+    const keyId = `https://${'a'.repeat(5000)}.brid.gy/key`;
+    const request = signedRequest();
+    request.headers.signature = String(request.headers.signature).replace(KEY_ID, keyId);
+    const { evaluations } = await evaluate(request, {});
+    expect(evaluations[0].senderHost).toHaveLength(259);
+    expect(evaluations[0].software).toBe('bridgy-fed');
+  });
+
   it('bounds everything it copies from the request', async () => {
     const long = 'x'.repeat(5000);
     const request = signedRequest({
@@ -343,6 +369,37 @@ describe('report mode', () => {
     const { evaluations } = await evaluate(request, {});
     expect(evaluations[0].software).toBe(software);
   });
+});
+
+describe('one mode per request', () => {
+  const createdDelivery = (): VerifyHttpRequest =>
+    signedRequest({
+      algorithm: 'hs2019',
+      covers: ['(request-target)', '(created)', 'host', 'digest'],
+      created: NOW_SECONDS(),
+    });
+
+  it.each<[SignaturePolicyMode, SignaturePolicyMode, boolean]>([
+    ['report', 'enforce', false],
+    ['enforce', 'report', true],
+  ])(
+    'judges under %s when the mode turns to %s during the key fetch',
+    async (from, to, verified) => {
+      const policy: SignaturePolicy = { mode: from };
+      const evaluations: SignatureEvaluation[] = [];
+      policy.onEvaluation = (evaluation) => evaluations.push(evaluation);
+      const result = await verifyHttpSignature(
+        createdDelivery(),
+        async (keyId) => {
+          policy.mode = to;
+          return fetchPublicKey(keyId);
+        },
+        { signaturePolicy: policy },
+      );
+      expect(result.verified).toBe(verified);
+      expect(evaluations[0].mode).toBe(from);
+    },
+  );
 });
 
 describe('enforce mode', () => {

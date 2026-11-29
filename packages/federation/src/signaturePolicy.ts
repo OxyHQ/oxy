@@ -149,7 +149,8 @@ export interface SignaturePolicy {
   expectedHosts?: readonly string[];
   /**
    * Called once for every evaluated request, compliant or not, after the
-   * verdict is known. Keep it cheap; a throw is swallowed.
+   * verdict is known, and never awaited. Keep it cheap; a throw or a rejection
+   * is swallowed.
    */
   onEvaluation?: (evaluation: SignatureEvaluation) => void;
 }
@@ -175,6 +176,8 @@ export interface SignaturePolicyRequest {
 
 const BODY_METHODS: ReadonlySet<string> = new Set(['post', 'put', 'patch']);
 const MAX_KEY_ID_LENGTH = 512;
+/** A full DNS name and a port. */
+const MAX_SENDER_HOST_LENGTH = 259;
 const MAX_USER_AGENT_LENGTH = 200;
 const MAX_REPORTED_HEADERS = 20;
 const MAX_REPORTED_NAME_LENGTH = 64;
@@ -363,7 +366,7 @@ export function describeSignatureEvaluation(input: {
     ...(reason !== undefined && { reason }),
     method: request.method.toUpperCase(),
     keyId: signature.keyId.slice(0, MAX_KEY_ID_LENGTH),
-    senderHost,
+    senderHost: senderHost?.slice(0, MAX_SENDER_HOST_LENGTH) ?? null,
     software: classifySender(userAgent, senderHost),
     ...(userAgent !== undefined && { userAgent }),
     ...(signature.declaredAlgorithm !== undefined && {
