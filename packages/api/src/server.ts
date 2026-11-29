@@ -106,7 +106,7 @@ import inferenceAdminRoutes from './routes/inferenceAdmin';
 import inferenceRoutingPolicyRoutes from './routes/inferenceRoutingPolicies';
 import inferenceProviderConnectionRoutes from './routes/inferenceProviderConnections';
 import inferenceReportingRoutes from './routes/inferenceReporting';
-import platformStatsRoutes from './routes/platform-stats';
+import platformStatsRoutes, { cachedTotalUsers } from './routes/platform-stats';
 import {
   initializePlatformActivity,
   observePlatformSocket,
@@ -720,7 +720,9 @@ process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 // API Routes
 app.get('/', async (_req, res) => {
   try {
-    const [{ value: usersCount }] = await getDb().select({ value: count() }).from(users);
+    // At most a couple of seconds old (platform stats' freshness): an exact
+    // count of every user on every anonymous hit was a full-table scan.
+    const usersCount = await cachedTotalUsers();
     res.json({
       message: 'Welcome to the API',
       users: usersCount,
