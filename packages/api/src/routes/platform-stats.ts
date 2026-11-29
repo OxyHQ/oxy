@@ -138,7 +138,7 @@ async function refreshStats(now: number): Promise<PlatformStats> {
     totalApplications,
     totalFollows,
   ] = await Promise.all([
-    total(db.select({ n: count() }).from(users)),
+    cachedTotalUsers(),
     total(
       db
         .select({ n: count() })
@@ -171,23 +171,22 @@ async function refreshStats(now: number): Promise<PlatformStats> {
   return stats;
 }
 
-/** The last exact user count {@link cachedTotalUsers} read, and when. */
+/** The last exact user count {@link cachedTotalUsers} read, and when it was asked. */
 let cachedUserTotal: { value: number; at: number } | null = null;
 let inFlightUserTotal: Promise<number> | null = null;
 
 /**
- * `count(*) from users`, at most {@link CACHE_TTL} old: the platform stats'
- * own total when it is that fresh, otherwise one exact count shared by every
- * caller in this process until it is that old.
+ * `count(*) from users`, at most {@link CACHE_TTL} old: ONE exact count per
+ * process, shared by oxy-api's public `GET /` and the dashboard's own refresh
+ * (`refreshStats`), with one in-flight promise for concurrent callers.
  *
- * For oxy-api's public `GET /`, which counted every user on every hit. That
- * scan is the whole table (~1M rows), and an anonymous caller could repeat it
- * at will. Now each process counts at most once per {@link CACHE_TTL}, the
- * same freshness the dashboard has.
+ * `GET /` counted every user on every hit. That scan is the whole table (~1M
+ * rows), and an anonymous caller could repeat it at will. Both readers now
+ * share the count and its age, so neither repeats the other's scan within the
+ * window (Devin Review on #2375).
  */
 export async function cachedTotalUsers(): Promise<number> {
   const now = Date.now();
-  if (cachedStats && now - cacheTime < CACHE_TTL) return cachedStats.totalUsers;
   if (cachedUserTotal && now - cachedUserTotal.at < CACHE_TTL) return cachedUserTotal.value;
   if (!inFlightUserTotal) {
     inFlightUserTotal = total(getDb().select({ n: count() }).from(users))
