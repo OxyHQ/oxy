@@ -15,12 +15,12 @@ import { eq, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
 import { peopleSearchDocuments, peopleSearchPlaces } from '../peopleSearch';
 import {
-  PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION,
+  PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
   PEOPLE_SEARCH_FIELD_CHARS,
   PEOPLE_SEARCH_FOLD_MAX_CHARS,
   PEOPLE_SEARCH_FOLD_VERSION,
   PEOPLE_SEARCH_FUNCTION_DDL,
-  PEOPLE_SEARCH_PLACES_WRITE_FUNCTION,
+  PEOPLE_SEARCH_PLACES_FILL_FUNCTION,
   PEOPLE_SEARCH_TRIGGER_DDL,
   PEOPLE_SEARCH_TRIGGERS,
 } from '../peopleSearchTriggers';
@@ -274,13 +274,13 @@ describe('a saved place and its document', () => {
   });
 });
 
-describe('the writers the backfill calls', () => {
+describe('the fill the backfill calls', () => {
   it('write nothing over documents that already agree', async () => {
     const id = await account({ nameFirst: 'Ada' });
     const locationId = await place(id);
 
-    expect(await write(PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION, [id])).toBe(0);
-    expect(await write(PEOPLE_SEARCH_PLACES_WRITE_FUNCTION, [locationId])).toBe(0);
+    expect(await write(PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION, [id])).toBe(0);
+    expect(await write(PEOPLE_SEARCH_PLACES_FILL_FUNCTION, [locationId])).toBe(0);
   });
 
   it('create a missing document and repair a wrong or older one', async () => {
@@ -296,7 +296,7 @@ describe('the writers the backfill calls', () => {
     );
 
     expect(
-      await write(PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION, [missing, wrong, older, 'nobody']),
+      await write(PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION, [missing, wrong, older, 'nobody']),
     ).toBe(3);
 
     expect((await document(missing)).nameFirst).toBe('ada');
@@ -328,7 +328,7 @@ describe('the writers the backfill calls', () => {
     await getDb().transaction(async (writer) => {
       const [backend] = await writer.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
       await writer.execute(sql`update users set name_first = 'After' where id = ${id}`);
-      written = write(PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION, [id]);
+      written = write(PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION, [id]);
       await blockedOn(backend.pid);
     });
 
@@ -347,7 +347,7 @@ describe('the writers the backfill calls', () => {
         sql`select pg_backend_pid() as pid`,
       );
       await backfill.execute(
-        sql`select people_search_accounts_write_v1(${sql.param([id])}::text[])`,
+        sql`select people_search_accounts_fill_v1(${sql.param([id])}::text[])`,
       );
       // `then` starts it: a drizzle query does nothing until it is awaited.
       update = getDb()

@@ -47,16 +47,10 @@ RETURN (
   FROM (SELECT left(value, 10000) AS value) AS body
 );
 --> statement-breakpoint
-CREATE FUNCTION people_search_accounts_write_v1(account_ids text[]) RETURNS integer
-LANGUAGE plpgsql AS $$
-DECLARE
-  written integer;
-BEGIN
-  PERFORM 1 FROM users WHERE id = ANY (account_ids) ORDER BY id FOR NO KEY UPDATE;
-  -- A NEW statement: its snapshot is taken now, after the locks were granted.
-  INSERT INTO people_search_documents AS document
-    (user_id, fold_version, username, name_first, name_last, name_display, search_text)
-  SELECT account.id, 1,
+CREATE FUNCTION people_search_account_documents_v1(account_ids text[])
+RETURNS SETOF people_search_documents
+LANGUAGE sql STABLE AS $$
+  SELECT account.id, 1::smallint,
          folded.username, folded.name_first, folded.name_last, folded.name_display,
          concat_ws(E'\n', folded.username, folded.name_first, folded.name_last,
                    folded.name_display, folded.description)
@@ -71,6 +65,25 @@ BEGIN
     OFFSET 0
   ) AS folded
   WHERE account.id = ANY (account_ids)
+$$;
+--> statement-breakpoint
+CREATE FUNCTION people_search_place_documents_v1(location_ids text[])
+RETURNS SETOF people_search_places
+LANGUAGE sql STABLE AS $$
+  SELECT place.id, place.user_id, 1::smallint,
+         concat_ws(E'\n', nullif(left(btrim(people_search_fold_v1(left(place.name, 640))), 320), ''), nullif(left(btrim(people_search_fold_v1(left(place.city, 640))), 320), ''),
+                   nullif(left(btrim(people_search_fold_v1(left(place.country, 640))), 320), ''))
+  FROM user_locations AS place
+  WHERE place.id = ANY (location_ids)
+$$;
+--> statement-breakpoint
+CREATE FUNCTION people_search_accounts_put_v1(account_ids text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+  written integer;
+BEGIN
+  INSERT INTO people_search_documents AS document
+  SELECT * FROM people_search_account_documents_v1(account_ids)
   ON CONFLICT (user_id) DO UPDATE SET
     fold_version = excluded.fold_version,
     username = excluded.username,
@@ -78,49 +91,84 @@ BEGIN
     name_last = excluded.name_last,
     name_display = excluded.name_display,
     search_text = excluded.search_text
-  WHERE (document.fold_version, document.username, document.name_first,
-         document.name_last, document.name_display, document.search_text)
-    IS DISTINCT FROM
-        (excluded.fold_version, excluded.username, excluded.name_first,
-         excluded.name_last, excluded.name_display, excluded.search_text);
+  WHERE document IS DISTINCT FROM excluded;
   GET DIAGNOSTICS written = ROW_COUNT;
   RETURN written;
 END $$;
 --> statement-breakpoint
-CREATE FUNCTION people_search_places_write_v1(location_ids text[]) RETURNS integer
+CREATE FUNCTION people_search_places_put_v1(location_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
   written integer;
 BEGIN
-  PERFORM 1 FROM user_locations WHERE id = ANY (location_ids) ORDER BY id FOR NO KEY UPDATE;
-  -- A NEW statement: its snapshot is taken now, after the locks were granted.
-  INSERT INTO people_search_places AS document (location_id, user_id, fold_version, search_text)
-  SELECT place.id, place.user_id, 1,
-         concat_ws(E'\n', nullif(left(btrim(people_search_fold_v1(left(place.name, 640))), 320), ''), nullif(left(btrim(people_search_fold_v1(left(place.city, 640))), 320), ''),
-                   nullif(left(btrim(people_search_fold_v1(left(place.country, 640))), 320), ''))
-  FROM user_locations AS place
-  WHERE place.id = ANY (location_ids)
+  INSERT INTO people_search_places AS document
+  SELECT * FROM people_search_place_documents_v1(location_ids)
   ON CONFLICT (location_id) DO UPDATE SET
     user_id = excluded.user_id,
     fold_version = excluded.fold_version,
     search_text = excluded.search_text
-  WHERE (document.user_id, document.fold_version, document.search_text)
-    IS DISTINCT FROM (excluded.user_id, excluded.fold_version, excluded.search_text);
+  WHERE document IS DISTINCT FROM excluded;
   GET DIAGNOSTICS written = ROW_COUNT;
   RETURN written;
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION people_search_accounts_fill_v1(source_ids text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+  behind text[];
+BEGIN
+  SELECT array_agg(source.id) INTO behind
+  FROM users AS source
+  WHERE source.id = ANY (source_ids)
+    AND NOT EXISTS (SELECT 1 FROM people_search_documents AS document WHERE document.user_id = source.id);
+  -- One statement, one snapshot: a document and its source are read as they were
+  -- committed together, so a difference here is real.
+  SELECT behind || array_agg(document.user_id) INTO behind
+  FROM people_search_account_documents_v1(source_ids) AS computed
+  JOIN people_search_documents AS document ON document.user_id = computed.user_id
+  WHERE document IS DISTINCT FROM computed;
+  IF behind IS NULL THEN
+    RETURN 0;
+  END IF;
+  PERFORM 1 FROM users WHERE id = ANY (behind) ORDER BY id FOR NO KEY UPDATE;
+  -- A NEW statement: its snapshot is taken now, after the locks were granted.
+  RETURN people_search_accounts_put_v1(behind);
+END $$;
+--> statement-breakpoint
+CREATE FUNCTION people_search_places_fill_v1(source_ids text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+  behind text[];
+BEGIN
+  SELECT array_agg(source.id) INTO behind
+  FROM user_locations AS source
+  WHERE source.id = ANY (source_ids)
+    AND NOT EXISTS (SELECT 1 FROM people_search_places AS document WHERE document.location_id = source.id);
+  -- One statement, one snapshot: a document and its source are read as they were
+  -- committed together, so a difference here is real.
+  SELECT behind || array_agg(document.location_id) INTO behind
+  FROM people_search_place_documents_v1(source_ids) AS computed
+  JOIN people_search_places AS document ON document.location_id = computed.location_id
+  WHERE document IS DISTINCT FROM computed;
+  IF behind IS NULL THEN
+    RETURN 0;
+  END IF;
+  PERFORM 1 FROM user_locations WHERE id = ANY (behind) ORDER BY id FOR NO KEY UPDATE;
+  -- A NEW statement: its snapshot is taken now, after the locks were granted.
+  RETURN people_search_places_put_v1(behind);
 END $$;
 --> statement-breakpoint
 CREATE FUNCTION people_search_accounts_sync_v1() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM people_search_accounts_write_v1(ARRAY[NEW.id]);
+  PERFORM people_search_accounts_put_v1(ARRAY[NEW.id]);
   RETURN NULL;
 END $$;
 --> statement-breakpoint
 CREATE FUNCTION people_search_places_sync_v1() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM people_search_places_write_v1(ARRAY[NEW.id]);
+  PERFORM people_search_places_put_v1(ARRAY[NEW.id]);
   RETURN NULL;
 END $$;
 --> statement-breakpoint

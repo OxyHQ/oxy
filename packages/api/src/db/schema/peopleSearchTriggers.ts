@@ -17,15 +17,19 @@
  * only when a searched value changes, so an update of anything else costs one
  * comparison. A deleted row takes its document with it (`ON DELETE CASCADE`).
  *
- * ## One writer, used by the trigger and the backfill
+ * ## One definition of a document, one writer
  *
- * `people_search_accounts_write_v1(ids)` and `people_search_places_write_v1(ids)`
- * recompute the documents of those source rows and report how many rows they had
- * to change. Each first locks the source rows, in id order,
- * `FOR NO KEY UPDATE`, and only then reads them in a new statement. So the
- * backfill cannot overwrite a newer document with an older name: a concurrent
- * writer either committed before the lock (its values are the ones read) or
- * waits for this transaction and then rewrites the document itself.
+ * `people_search_account_documents_v1(ids)` says what the documents of those
+ * accounts are; `people_search_accounts_put_v1(ids)` stores that and reports how
+ * many rows it had to change. Its caller must hold the source rows: a trigger
+ * does, by having written them. The backfill calls
+ * `people_search_accounts_fill_v1(ids)`, which finds the rows whose document is
+ * missing or wrong, locks exactly those, in id order, `FOR NO KEY UPDATE`, and
+ * only then puts them. So it cannot store an older name over a newer one: a
+ * concurrent writer either committed before the lock (its values are the ones
+ * read) or waits for this transaction and then rewrites the document itself. A
+ * pass over complete documents locks and writes nothing. Saved places have the
+ * same three functions.
  *
  * ## The fold
  *
@@ -79,10 +83,18 @@ export const PEOPLE_SEARCH_FIELD_CHARS = 320;
 
 /** The fold of one value. */
 export const PEOPLE_SEARCH_FOLD_FUNCTION = 'people_search_fold_v1';
-/** Recomputes the documents of the given accounts. */
-export const PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION = 'people_search_accounts_write_v1';
-/** Recomputes the documents of the given saved places. */
-export const PEOPLE_SEARCH_PLACES_WRITE_FUNCTION = 'people_search_places_write_v1';
+/** What the documents of the given accounts are. */
+export const PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION = 'people_search_account_documents_v1';
+/** What the documents of the given saved places are. */
+export const PEOPLE_SEARCH_PLACE_DOCUMENTS_FUNCTION = 'people_search_place_documents_v1';
+/** Stores the documents of accounts the caller holds locked. */
+export const PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION = 'people_search_accounts_put_v1';
+/** Stores the documents of saved places the caller holds locked. */
+export const PEOPLE_SEARCH_PLACES_PUT_FUNCTION = 'people_search_places_put_v1';
+/** Finds, locks and stores the missing or wrong documents of accounts. */
+export const PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION = 'people_search_accounts_fill_v1';
+/** Finds, locks and stores the missing or wrong documents of saved places. */
+export const PEOPLE_SEARCH_PLACES_FILL_FUNCTION = 'people_search_places_fill_v1';
 const ACCOUNTS_SYNC_FUNCTION = 'people_search_accounts_sync_v1';
 const PLACES_SYNC_FUNCTION = 'people_search_places_sync_v1';
 
@@ -120,16 +132,10 @@ RETURN (
 const foldField = (column: string): string =>
   `nullif(left(btrim(${PEOPLE_SEARCH_FOLD_FUNCTION}(left(${column}, ${FIELD_INPUT_CHARS}))), ${PEOPLE_SEARCH_FIELD_CHARS}), '')`;
 
-const ACCOUNTS_WRITE_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION}(account_ids text[]) RETURNS integer
-LANGUAGE plpgsql AS $$
-DECLARE
-  written integer;
-BEGIN
-  PERFORM 1 FROM users WHERE id = ANY (account_ids) ORDER BY id FOR NO KEY UPDATE;
-  -- A NEW statement: its snapshot is taken now, after the locks were granted.
-  INSERT INTO people_search_documents AS document
-    (user_id, fold_version, username, name_first, name_last, name_display, search_text)
-  SELECT account.id, ${PEOPLE_SEARCH_FOLD_VERSION},
+const ACCOUNT_DOCUMENTS_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids text[])
+RETURNS SETOF people_search_documents
+LANGUAGE sql STABLE AS $$
+  SELECT account.id, ${PEOPLE_SEARCH_FOLD_VERSION}::smallint,
          folded.username, folded.name_first, folded.name_last, folded.name_display,
          concat_ws(E'\\n', folded.username, folded.name_first, folded.name_last,
                    folded.name_display, folded.description)
@@ -144,6 +150,25 @@ BEGIN
     OFFSET 0
   ) AS folded
   WHERE account.id = ANY (account_ids)
+$$`;
+
+const PLACE_DOCUMENTS_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_PLACE_DOCUMENTS_FUNCTION}(location_ids text[])
+RETURNS SETOF people_search_places
+LANGUAGE sql STABLE AS $$
+  SELECT place.id, place.user_id, ${PEOPLE_SEARCH_FOLD_VERSION}::smallint,
+         concat_ws(E'\\n', ${foldField('place.name')}, ${foldField('place.city')},
+                   ${foldField('place.country')})
+  FROM user_locations AS place
+  WHERE place.id = ANY (location_ids)
+$$`;
+
+const ACCOUNTS_PUT_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION}(account_ids text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+  written integer;
+BEGIN
+  INSERT INTO people_search_documents AS document
+  SELECT * FROM ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids)
   ON CONFLICT (user_id) DO UPDATE SET
     fold_version = excluded.fold_version,
     username = excluded.username,
@@ -151,36 +176,60 @@ BEGIN
     name_last = excluded.name_last,
     name_display = excluded.name_display,
     search_text = excluded.search_text
-  WHERE (document.fold_version, document.username, document.name_first,
-         document.name_last, document.name_display, document.search_text)
-    IS DISTINCT FROM
-        (excluded.fold_version, excluded.username, excluded.name_first,
-         excluded.name_last, excluded.name_display, excluded.search_text);
+  WHERE document IS DISTINCT FROM excluded;
   GET DIAGNOSTICS written = ROW_COUNT;
   RETURN written;
 END $$`;
 
-const PLACES_WRITE_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_PLACES_WRITE_FUNCTION}(location_ids text[]) RETURNS integer
+const PLACES_PUT_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_PLACES_PUT_FUNCTION}(location_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
   written integer;
 BEGIN
-  PERFORM 1 FROM user_locations WHERE id = ANY (location_ids) ORDER BY id FOR NO KEY UPDATE;
-  -- A NEW statement: its snapshot is taken now, after the locks were granted.
-  INSERT INTO people_search_places AS document (location_id, user_id, fold_version, search_text)
-  SELECT place.id, place.user_id, ${PEOPLE_SEARCH_FOLD_VERSION},
-         concat_ws(E'\\n', ${foldField('place.name')}, ${foldField('place.city')},
-                   ${foldField('place.country')})
-  FROM user_locations AS place
-  WHERE place.id = ANY (location_ids)
+  INSERT INTO people_search_places AS document
+  SELECT * FROM ${PEOPLE_SEARCH_PLACE_DOCUMENTS_FUNCTION}(location_ids)
   ON CONFLICT (location_id) DO UPDATE SET
     user_id = excluded.user_id,
     fold_version = excluded.fold_version,
     search_text = excluded.search_text
-  WHERE (document.user_id, document.fold_version, document.search_text)
-    IS DISTINCT FROM (excluded.user_id, excluded.fold_version, excluded.search_text);
+  WHERE document IS DISTINCT FROM excluded;
   GET DIAGNOSTICS written = ROW_COUNT;
   RETURN written;
+END $$`;
+
+/**
+ * The backfill's writer: it locks, and so writes to, only the source rows whose
+ * document is missing or wrong. A pass over complete documents reads and writes
+ * nothing.
+ */
+const fillDdl = (
+  name: string,
+  source: string,
+  documents: string,
+  key: string,
+  compute: string,
+  put: string,
+): string => `CREATE FUNCTION ${name}(source_ids text[]) RETURNS integer
+LANGUAGE plpgsql AS $$
+DECLARE
+  behind text[];
+BEGIN
+  SELECT array_agg(source.id) INTO behind
+  FROM ${source} AS source
+  WHERE source.id = ANY (source_ids)
+    AND NOT EXISTS (SELECT 1 FROM ${documents} AS document WHERE document.${key} = source.id);
+  -- One statement, one snapshot: a document and its source are read as they were
+  -- committed together, so a difference here is real.
+  SELECT behind || array_agg(document.${key}) INTO behind
+  FROM ${compute}(source_ids) AS computed
+  JOIN ${documents} AS document ON document.${key} = computed.${key}
+  WHERE document IS DISTINCT FROM computed;
+  IF behind IS NULL THEN
+    RETURN 0;
+  END IF;
+  PERFORM 1 FROM ${source} WHERE id = ANY (behind) ORDER BY id FOR NO KEY UPDATE;
+  -- A NEW statement: its snapshot is taken now, after the locks were granted.
+  RETURN ${put}(behind);
 END $$`;
 
 const syncDdl = (name: string, write: string): string => `CREATE FUNCTION ${name}() RETURNS trigger
@@ -193,10 +242,28 @@ END $$`;
 /** The functions, in the order the migration creates them. */
 export const PEOPLE_SEARCH_FUNCTION_DDL: readonly string[] = [
   FOLD_DDL,
-  ACCOUNTS_WRITE_DDL,
-  PLACES_WRITE_DDL,
-  syncDdl(ACCOUNTS_SYNC_FUNCTION, PEOPLE_SEARCH_ACCOUNTS_WRITE_FUNCTION),
-  syncDdl(PLACES_SYNC_FUNCTION, PEOPLE_SEARCH_PLACES_WRITE_FUNCTION),
+  ACCOUNT_DOCUMENTS_DDL,
+  PLACE_DOCUMENTS_DDL,
+  ACCOUNTS_PUT_DDL,
+  PLACES_PUT_DDL,
+  fillDdl(
+    PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
+    'users',
+    'people_search_documents',
+    'user_id',
+    PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION,
+    PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION,
+  ),
+  fillDdl(
+    PEOPLE_SEARCH_PLACES_FILL_FUNCTION,
+    'user_locations',
+    'people_search_places',
+    'location_id',
+    PEOPLE_SEARCH_PLACE_DOCUMENTS_FUNCTION,
+    PEOPLE_SEARCH_PLACES_PUT_FUNCTION,
+  ),
+  syncDdl(ACCOUNTS_SYNC_FUNCTION, PEOPLE_SEARCH_ACCOUNTS_PUT_FUNCTION),
+  syncDdl(PLACES_SYNC_FUNCTION, PEOPLE_SEARCH_PLACES_PUT_FUNCTION),
 ];
 
 const changed = (columns: readonly string[]): string =>
