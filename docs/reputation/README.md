@@ -161,7 +161,17 @@ there are no disputes to resolve. Argument and return types come from
 | `validation_incorrect` | -10 | penalty | MEDIUM | a juror was on the losing side when reversed |
 | `personhood_vouched` | +5 | trust | LOW | a staked web-of-trust vouch |
 | `vouch_slashed` | -20 | penalty | LOW | a voucher was proven to have vouched for a fake |
-| `endorsement_received` | +2 | social | LOW | cross-app endorsement signal |
+| `endorsement_received` | +2 | social | LOW | cross-app endorsement signal (bounded, below) |
+
+**`endorsement_received` is bounded** (rules version 2), because an endorsement
+is a list entry and costs nothing. It pays once per (endorser, member) pair —
+the same endorser listing a member again, or removing and re-adding them, never
+pays twice; a member is paid for at most 10 distinct endorsers; an endorser can
+pay out at most 300 members a day; and a `restricted` endorser pays nothing. Past
+a bound the endorsement still counts for ranking, only the points stop. The
+bounds are counted, not reserved atomically, so concurrent ingests can overshoot
+by the number of requests in flight. The constants live in
+`utils/reputation.constants.ts` and a change bumps `REPUTATION_RULES_VERSION`.
 
 `weightClassForAction(actionType)` maps an action to HIGH/MEDIUM/LOW (unknown →
 LOW). The high-friction actions (real-life attestation) carry the most weight;

@@ -15,6 +15,8 @@ import type { ReputationCategory } from '@oxy.so/contracts';
 import {
   CLEAN_MOVEOUT_ACTION,
   CLEAN_MOVEOUT_POINTS,
+  ENDORSEMENT_MEMBER_MAX_AWARDS,
+  ENDORSEMENT_OWNER_DAILY_AWARDS,
   ENDORSEMENT_RECEIVED_ACTION,
   ENDORSEMENT_RECEIVED_POINTS,
   LEASE_COMPLETED_ACTION,
@@ -38,7 +40,15 @@ import {
 } from '../utils/reputation.constants';
 
 /** Bump on every change to {@link REPUTATION_RULES}. */
-export const REPUTATION_RULES_VERSION = 1;
+/**
+ * Version history:
+ *  1 — the initial rule set.
+ *  2 — `endorsement_received` pays once per (endorser, member) pair, for at most
+ *      {@link ENDORSEMENT_MEMBER_MAX_AWARDS} endorsers, never from a restricted
+ *      endorser, and an endorser can pay out at most
+ *      {@link ENDORSEMENT_OWNER_DAILY_AWARDS} members a day.
+ */
+export const REPUTATION_RULES_VERSION = 2;
 
 export interface ReputationRuleDefinition {
   /** Unique action key, e.g. `endorsement_received`. */
@@ -56,7 +66,7 @@ export const REPUTATION_RULES: readonly ReputationRuleDefinition[] = Object.free
     actionType: ENDORSEMENT_RECEIVED_ACTION,
     points: ENDORSEMENT_RECEIVED_POINTS,
     category: 'social',
-    description: 'Endorsed by another user in a connected app',
+    description: `Endorsed by another user in a connected app (once per endorser, for up to ${ENDORSEMENT_MEMBER_MAX_AWARDS} endorsers)`,
     cooldownInMinutes: 0,
   },
   // Civic / Commons — crypto-owned reputation.
