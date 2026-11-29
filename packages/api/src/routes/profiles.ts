@@ -482,9 +482,6 @@ router.get(
     // "unknown" from "known, not following".
     const viewerId = resolveViewerId(req);
     const targetId = user._id;
-    if (viewerId && viewerId !== targetId) {
-      response.relationship = await userService.getViewerRelationship(viewerId, targetId);
-    }
 
     logger.debug('GET /profiles/username/:username', { username });
     // `alsoKnownAs`: the actor URIs of the user's live, OAuth-proven ActivityPub
@@ -492,8 +489,19 @@ router.get(
     // field relying apps (Mention) feed into the shared actor builder, so their
     // actors publish the same aliases Oxy's own does. Always present, possibly
     // empty; it is already public on the actor document.
-    const withIdentities = await userService.withExternalIdentities(response);
-    sendSuccess(res, { ...withIdentities, alsoKnownAs: await aliasesForUser(targetId) });
+    //
+    // The relationship, the external identities and the aliases are independent
+    // reads of the profile already found, so they are issued together: the
+    // request pays the round trips of the longest, not of all three in a row.
+    const [relationship, identities, alsoKnownAs] = await Promise.all([
+      viewerId && viewerId !== targetId
+        ? userService.getViewerRelationship(viewerId, targetId)
+        : undefined,
+      userService.externalIdentitiesOf(response.id ?? ''),
+      aliasesForUser(targetId),
+    ]);
+    if (relationship) response.relationship = relationship;
+    sendSuccess(res, { ...response, ...identities, alsoKnownAs });
   }),
 );
 
