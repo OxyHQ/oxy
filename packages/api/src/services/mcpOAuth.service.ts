@@ -1,6 +1,6 @@
 import { isSupervised } from './supervisionPolicy.service';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   issueMcpAccessToken,
   validateMcpAccessTokenClaims,
@@ -45,6 +45,16 @@ import { trimTrailingSlashes } from '../utils/slashes';
 export const MCP_AUTHORIZATION_CODE_TTL_SECONDS = 5 * 60;
 export const MCP_ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const MCP_REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+/**
+ * How long after a refresh token is spent the same token may be presented once
+ * more without being treated as theft. Refresh tokens rotate, so a client whose
+ * refresh response was lost (a 502 or a dropped connection after the server had
+ * already committed) holds only the spent token and can do nothing but retry
+ * with it. Within this window, and only while nobody has used the token issued
+ * in reply, that retry is answered with a fresh pair; after it, or once the
+ * successor has been used, a spent token is a replay and revokes the grant.
+ */
+export const MCP_REFRESH_RETRY_GRACE_SECONDS = 5 * 60;
 
 const AUTHORIZATION_CODE_PREFIX = 'oxy_mac_';
 const REFRESH_TOKEN_PREFIX = 'oxy_mrt_';
@@ -390,7 +400,10 @@ export async function mcpConsentRequired(input: {
 }): Promise<boolean> {
   assertScopesAllowed(input.scopes, input.descriptor);
   const [grant] = await getDb()
-    .select({ scopes: mcpOauthGrants.scopes, authMethodId: mcpOauthGrants.authMethodId })
+    .select({
+      scopes: mcpOauthGrants.scopes,
+      authMethodId: mcpOauthGrants.authMethodId,
+    })
     .from(mcpOauthGrants)
     .where(
       and(
@@ -736,6 +749,82 @@ async function revokeGrant(
     );
 }
 
+/**
+ * A spent refresh token is a retry, not a replay, when it was spent moments ago,
+ * is otherwise still valid, and no token issued from it has been used since: the
+ * client that holds a successor would have moved on to it, so one that is still
+ * presenting this token never received the reply.
+ */
+async function isRetryOfLostRefreshResponse(
+  db: DatabaseOrTransaction,
+  token: typeof mcpOauthRefreshTokens.$inferSelect,
+): Promise<boolean> {
+  const now = Date.now();
+  if (
+    !token.usedAt ||
+    token.revokedAt ||
+    token.expiresAt.getTime() <= now ||
+    now - token.usedAt.getTime() > MCP_REFRESH_RETRY_GRACE_SECONDS * 1_000
+  ) {
+    return false;
+  }
+  const [successorInUse] = await db
+    .select({ id: mcpOauthRefreshTokens.id })
+    .from(mcpOauthRefreshTokens)
+    .where(
+      and(
+        eq(mcpOauthRefreshTokens.parentTokenId, token.id),
+        isNotNull(mcpOauthRefreshTokens.usedAt),
+      ),
+    )
+    .limit(1);
+  return !successorInUse;
+}
+
+/**
+ * Retire the pair a lost reply carried before a retry is answered, so a spent
+ * token never has two live successors. Without this, a stolen spent token
+ * replayed inside the grace window gets a pair of its own beside the one the
+ * real client holds, and the two chains then refresh independently: neither
+ * ever presents a spent token, so reuse detection never fires.
+ *
+ * An access token has no link to its refresh token, but `issueTokenPair` writes
+ * both in one transaction, so they share `created_at` (the transaction's
+ * `now()`): that, within the grant, names the access token issued with each
+ * retired refresh token.
+ */
+async function retireUnusedSuccessors(
+  db: DatabaseOrTransaction,
+  parent: typeof mcpOauthRefreshTokens.$inferSelect,
+  when = new Date(),
+): Promise<void> {
+  const retired = await db
+    .update(mcpOauthRefreshTokens)
+    .set({ revokedAt: when })
+    .where(
+      and(
+        eq(mcpOauthRefreshTokens.parentTokenId, parent.id),
+        isNull(mcpOauthRefreshTokens.usedAt),
+        isNull(mcpOauthRefreshTokens.revokedAt),
+      ),
+    )
+    .returning({ createdAt: mcpOauthRefreshTokens.createdAt });
+  if (retired.length === 0) return;
+  await db
+    .update(mcpOauthAccessTokens)
+    .set({ revokedAt: when })
+    .where(
+      and(
+        eq(mcpOauthAccessTokens.grantId, parent.grantId),
+        isNull(mcpOauthAccessTokens.revokedAt),
+        inArray(
+          mcpOauthAccessTokens.createdAt,
+          retired.map((row) => row.createdAt),
+        ),
+      ),
+    );
+}
+
 export async function refreshMcpAccessToken(input: {
   refreshToken: string;
   clientId: string;
@@ -769,12 +858,30 @@ export async function refreshMcpAccessToken(input: {
       )
       .returning();
     if (!claimed) {
+      // Locked, so two retries of one spent token answer one after the other:
+      // the second retires the pair the first issued instead of racing it.
       const [current] = await tx
         .select()
         .from(mcpOauthRefreshTokens)
         .where(eq(mcpOauthRefreshTokens.id, refresh.id))
-        .limit(1);
-      if (current?.usedAt) await revokeGrant(tx, refresh.grantId);
+        .limit(1)
+        .for('update');
+      if (current && (await isRetryOfLostRefreshResponse(tx, current))) {
+        await retireUnusedSuccessors(tx, current);
+        // Asked again, now that retiring has waited out any successor's refresh
+        // still in flight (its row was locked): a successor that was spent
+        // meanwhile makes this a replay, not a retry.
+        if (await isRetryOfLostRefreshResponse(tx, current)) {
+          return issueTokenPair(tx, context.grant, context.client, current.scopes, {
+            familyKey: current.familyKey,
+            parentTokenId: current.id,
+          });
+        }
+      }
+      // A spent token is a replay. So is a revoked one on a live grant: only a
+      // retry retires a single token, and the client that retried never held
+      // the pair it retired, so whoever presents that pair is not that client.
+      if (current?.usedAt || current?.revokedAt) await revokeGrant(tx, refresh.grantId);
       return null;
     }
     return issueTokenPair(tx, context.grant, context.client, claimed.scopes, {
@@ -809,7 +916,10 @@ export async function revokeMcpToken(token: string, clientId: string): Promise<v
       resolvePublicKey: (keyId) => (keyId === signing.keyId ? signing.publicKey : undefined),
     });
     const [row] = await getDb()
-      .select({ id: mcpOauthAccessTokens.id, registeredClientId: mcpOauthClients.clientId })
+      .select({
+        id: mcpOauthAccessTokens.id,
+        registeredClientId: mcpOauthClients.clientId,
+      })
       .from(mcpOauthAccessTokens)
       .innerJoin(mcpOauthGrants, eq(mcpOauthGrants.id, mcpOauthAccessTokens.grantId))
       .innerJoin(mcpOauthClients, eq(mcpOauthClients.id, mcpOauthGrants.clientRecordId))
