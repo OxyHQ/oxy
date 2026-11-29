@@ -7,7 +7,9 @@
  *    to a list / starter pack). The endorsement is weighted by the OWNER's
  *    reputation-derived ranking weight, summed into the member's per-app
  *    `app_user_signals.endorsement_score`, and awards the MEMBER reputation
- *    (`endorsement_received`). The edge ledger (`app_endorsement_edges`) is the
+ *    (`endorsement_received`) within bounds: once per endorser, for a capped
+ *    number of endorsers, never from a restricted endorser, and an endorser can
+ *    pay out only so many members a day. The edge ledger (`app_endorsement_edges`) is the
  *    source of truth so a `remove` subtracts exactly the weight that was added.
  *  - INTERESTS: an app reports how interested a user is in its content, stored as
  *    the latest [0, 1] value on `app_user_signals.interest_score`.
@@ -29,7 +31,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, sql } from 'drizzle-orm';
 
 import { getDb } from '../config/postgres';
 import {
@@ -37,10 +39,16 @@ import {
   appAffinitySeenEvents,
   appEndorsementEdges,
   appUserSignals,
+  reputationTransactions,
   users,
 } from '../db/schema';
 import reputationService from './reputation.service';
-import { ENDORSEMENT_RECEIVED_ACTION, INFLUENCE_MIN } from '../utils/reputation.constants';
+import {
+  ENDORSEMENT_MEMBER_MAX_AWARDS,
+  ENDORSEMENT_OWNER_DAILY_AWARDS,
+  ENDORSEMENT_RECEIVED_ACTION,
+  INFLUENCE_MIN,
+} from '../utils/reputation.constants';
 import { decayAffinity, affinityEventWeight } from '../utils/recommendationWeights';
 import { logger } from '../utils/logger';
 import type { AppEndorsementInput, AppInterestInput, AppAffinityEvent } from '@oxy.so/contracts';
@@ -100,43 +108,96 @@ function isForeignKeyViolation(error: unknown): boolean {
 }
 
 /**
- * The ledger key of one endorsement. It names WHAT was endorsed, never the edge
- * row that records it: the edge is deleted on `remove` and re-inserted with a new
- * id on the next `add`, so an edge-id key let add → remove → add pay the member
- * again on every cycle. Keyed on the (owner, member, source) tuple, the same
- * endorsement is awarded once however many times it is withdrawn and restored.
+ * The ledger key of one endorsement: the (endorser, member) PAIR, never the edge
+ * row and never the list it came from.
  *
- * Hashed so the key stays a bounded, delimiter-safe string whatever `sourceId`
- * the consuming app chose.
+ * Not the edge row: a remove deletes the edge and the next add inserts a new one
+ * with a new id, so an edge-id key let add → remove → add pay the member again on
+ * every cycle. Not the source: one endorser listing the same member in a hundred
+ * lists is one endorsement, and a per-source key paid it a hundred times.
+ *
+ * Hashed so the key stays a bounded, delimiter-safe string.
  */
-export function endorsementSourceActionId(
-  ownerId: string,
-  memberId: string,
-  sourceId: string | null,
-): string {
+export function endorsementSourceActionId(ownerId: string, memberId: string): string {
   const digest = createHash('sha256')
-    .update(JSON.stringify([ownerId, memberId, sourceId]))
+    .update(JSON.stringify([ownerId, memberId]))
     .digest('hex');
   return `endorsement:${digest}`;
 }
 
+/** Why an endorsement that was recorded for ranking paid no reputation. */
+type EndorsementAwardRefusal = 'owner_restricted' | 'member_at_cap' | 'owner_over_daily_budget';
+
 class AppSignalsService {
   /**
-   * Resolve the ranking weight of an endorsement giver from the denormalized
-   * `users.reputation_rank_weight` (kept in sync by `recalculateBalance`).
+   * Resolve the standing of an endorsement giver: the ranking weight from the
+   * denormalized `users.reputation_rank_weight` (kept in sync by
+   * `recalculateBalance`) and whether the giver is `restricted`.
    *
    * The column is `NOT NULL` with a floor default, so there is no "denorm field
    * absent → recompute via the reputation service" branch. A row that is missing entirely
    * resolves to the influence floor, and the edge insert that follows will be
    * refused by the foreign key anyway.
    */
-  private async resolveOwnerWeight(ownerId: string): Promise<number> {
+  private async resolveOwnerStanding(
+    ownerId: string,
+  ): Promise<{ weight: number; restricted: boolean }> {
     const [owner] = await getDb()
-      .select({ reputationRankWeight: users.reputationRankWeight })
+      .select({
+        reputationRankWeight: users.reputationRankWeight,
+        reputationTier: users.reputationTier,
+      })
       .from(users)
       .where(eq(users.id, ownerId))
       .limit(1);
-    return owner?.reputationRankWeight ?? INFLUENCE_MIN;
+    return {
+      weight: owner?.reputationRankWeight ?? INFLUENCE_MIN,
+      restricted: owner?.reputationTier === 'restricted',
+    };
+  }
+
+  /**
+   * Whether this endorsement may pay the member reputation. The edge and its
+   * ranking weight are recorded either way; this only gates the points.
+   *
+   * Cheapest check first. A repeat of an endorsement already paid is not decided
+   * here: the ledger's unique key returns the original transaction.
+   */
+  private async refuseEndorsementAward(
+    applicationId: string,
+    ownerId: string,
+    memberId: string,
+    ownerRestricted: boolean,
+  ): Promise<EndorsementAwardRefusal | null> {
+    if (ownerRestricted) return 'owner_restricted';
+
+    const db = getDb();
+    const [received] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(reputationTransactions)
+      .where(
+        and(
+          eq(reputationTransactions.userId, memberId),
+          eq(reputationTransactions.actionType, ENDORSEMENT_RECEIVED_ACTION),
+          eq(reputationTransactions.status, 'active'),
+        ),
+      );
+    if ((received?.n ?? 0) >= ENDORSEMENT_MEMBER_MAX_AWARDS) return 'member_at_cap';
+
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [given] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(appEndorsementEdges)
+      .where(
+        and(
+          eq(appEndorsementEdges.applicationId, applicationId),
+          eq(appEndorsementEdges.ownerId, ownerId),
+          gte(appEndorsementEdges.createdAt, since),
+        ),
+      );
+    if ((given?.n ?? 0) > ENDORSEMENT_OWNER_DAILY_AWARDS) return 'owner_over_daily_budget';
+
+    return null;
   }
 
   /**
@@ -186,7 +247,7 @@ class AppSignalsService {
     result: EndorsementIngestResult,
   ): Promise<void> {
     const db = getDb();
-    const weight = await this.resolveOwnerWeight(ownerId);
+    const { weight, restricted: ownerRestricted } = await this.resolveOwnerStanding(ownerId);
 
     // ONE statement decides whether this is a new endorsement: the idempotency
     // index absorbs a repeat, and an empty `returning` IS the "already applied"
@@ -245,20 +306,35 @@ class AppSignalsService {
         },
       });
 
-    // Award the MEMBER (not the giver). Idempotent on (applicationId,
-    // sourceActionId), keyed on the endorsement itself rather than the edge row:
-    // a retried ingest never double-awards, and neither does a remove followed by
-    // a re-add of the same endorsement.
+    // Award the MEMBER (not the giver), unless the endorsement is out of bounds:
+    // the ranking signal above is already recorded, only the points are gated.
+    // Idempotent on (applicationId, sourceActionId), keyed on the endorser–member
+    // pair, so a retry, a remove followed by a re-add, or the same endorser
+    // listing the member again never pays twice.
     try {
-      await reputationService.award({
-        userId: memberId,
-        actionType: ENDORSEMENT_RECEIVED_ACTION,
+      const refusal = await this.refuseEndorsementAward(
         applicationId,
-        sourceActionId: endorsementSourceActionId(ownerId, memberId, sourceId),
-        sourceActionType: ENDORSEMENT_RECEIVED_ACTION,
-        targetEntityId: edgeId,
-        targetEntityType: 'user',
-      });
+        ownerId,
+        memberId,
+        ownerRestricted,
+      );
+      if (refusal === null) {
+        await reputationService.award({
+          userId: memberId,
+          actionType: ENDORSEMENT_RECEIVED_ACTION,
+          applicationId,
+          sourceActionId: endorsementSourceActionId(ownerId, memberId),
+          sourceActionType: ENDORSEMENT_RECEIVED_ACTION,
+          targetEntityId: edgeId,
+          targetEntityType: 'user',
+        });
+      } else {
+        logger.debug('appSignals: endorsement recorded for ranking, no reputation awarded', {
+          component: 'appSignals.service',
+          applicationId,
+          refusal,
+        });
+      }
     } catch (error) {
       // A missing/disabled rule must not fail the whole ingest — the edge and
       // roll-up are already applied; surface the award failure for diagnosis.

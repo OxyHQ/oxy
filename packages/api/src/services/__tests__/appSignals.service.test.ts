@@ -20,7 +20,11 @@
  */
 
 import { and, eq } from 'drizzle-orm';
-import { INFLUENCE_MIN } from '../../utils/reputation.constants';
+import {
+  ENDORSEMENT_MEMBER_MAX_AWARDS,
+  ENDORSEMENT_OWNER_DAILY_AWARDS,
+  INFLUENCE_MIN,
+} from '../../utils/reputation.constants';
 
 const mockAward = jest.fn();
 jest.mock('../reputation.service', () => ({
@@ -35,7 +39,13 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { appEndorsementEdges, appUserSignals, applications, users } from '../../db/schema';
+import {
+  appEndorsementEdges,
+  appUserSignals,
+  applications,
+  reputationTransactions,
+  users,
+} from '../../db/schema';
 import { appSignalsService, endorsementSourceActionId } from '../appSignals.service';
 
 let APP_ID = '';
@@ -166,22 +176,92 @@ describe('appSignalsService.ingestEndorsements', () => {
 
     await appSignalsService.ingestEndorsements(APP_ID, [add, remove, add, remove, add]);
 
-    // The ranking signal follows the edge (one live edge), but every award names
-    // the SAME ledger key, so the ledger's unique (application, source action)
-    // index pays it once.
-    expect(mockAward).toHaveBeenCalledTimes(3);
+    // The ranking signal follows the live edge, but every award names the SAME
+    // ledger key, so the ledger's unique (application, source action) index pays
+    // it once.
     const keys = new Set(mockAward.mock.calls.map(([input]) => input.sourceActionId));
     expect(keys.size).toBe(1);
-    expect([...keys][0]).toBe(endorsementSourceActionId(giver, MEMBER_ID, 'list-1'));
+    expect([...keys][0]).toBe(endorsementSourceActionId(giver, MEMBER_ID));
   });
 
-  it('keys distinct endorsements differently (owner, member and source all matter)', () => {
-    const base = endorsementSourceActionId('o1', 'm1', 's1');
-    expect(endorsementSourceActionId('o2', 'm1', 's1')).not.toBe(base);
-    expect(endorsementSourceActionId('o1', 'm2', 's1')).not.toBe(base);
-    expect(endorsementSourceActionId('o1', 'm1', 's2')).not.toBe(base);
-    expect(endorsementSourceActionId('o1', 'm1', null)).not.toBe(base);
-    expect(endorsementSourceActionId('o1', 'm1', 's1')).toBe(base);
+  it('pays one endorser once however many lists they put the member in', async () => {
+    const giver = await account(2.0);
+
+    await appSignalsService.ingestEndorsements(APP_ID, [
+      { ownerId: giver, memberId: MEMBER_ID, op: 'add', sourceId: 'list-1' },
+      { ownerId: giver, memberId: MEMBER_ID, op: 'add', sourceId: 'list-2' },
+      { ownerId: giver, memberId: MEMBER_ID, op: 'add', sourceId: 'list-3' },
+    ]);
+
+    // Three edges for ranking, one ledger key for points.
+    expect(await readEdges(APP_ID)).toHaveLength(3);
+    const keys = new Set(mockAward.mock.calls.map(([input]) => input.sourceActionId));
+    expect(keys.size).toBe(1);
+  });
+
+  it('keys distinct endorser–member pairs differently', () => {
+    const base = endorsementSourceActionId('o1', 'm1');
+    expect(endorsementSourceActionId('o2', 'm1')).not.toBe(base);
+    expect(endorsementSourceActionId('o1', 'm2')).not.toBe(base);
+    expect(endorsementSourceActionId('o1', 'm1')).toBe(base);
+  });
+
+  it('records the edge for ranking but pays nothing when the endorser is restricted', async () => {
+    const giver = await account(2.0);
+    await getDb().update(users).set({ reputationTier: 'restricted' }).where(eq(users.id, giver));
+
+    const result = await appSignalsService.ingestEndorsements(APP_ID, [
+      { ownerId: giver, memberId: MEMBER_ID, op: 'add' },
+    ]);
+
+    expect(result.added).toBe(1);
+    expect(await readEdges(APP_ID)).toHaveLength(1);
+    expect(mockAward).not.toHaveBeenCalled();
+  });
+
+  it('stops paying a member once they have been paid for the maximum number of endorsers', async () => {
+    const paid = Array.from({ length: ENDORSEMENT_MEMBER_MAX_AWARDS }, () => ({
+      userId: MEMBER_ID,
+      points: 2,
+      actionType: 'endorsement_received',
+      category: 'social' as const,
+      status: 'active' as const,
+    }));
+    await getDb().insert(reputationTransactions).values(paid);
+    const giver = await account(2.0);
+
+    await appSignalsService.ingestEndorsements(APP_ID, [
+      { ownerId: giver, memberId: MEMBER_ID, op: 'add' },
+    ]);
+
+    // Still an endorsement for ranking; no more points.
+    expect((await readSignal(APP_ID, MEMBER_ID))?.endorsementScore).toBe(2.0);
+    expect(mockAward).not.toHaveBeenCalled();
+  });
+
+  it('stops paying for an endorser who has already endorsed more than the daily budget', async () => {
+    const giver = await account(2.0);
+    const others = await Promise.all(
+      Array.from({ length: ENDORSEMENT_OWNER_DAILY_AWARDS }, () => account()),
+    );
+    await getDb()
+      .insert(appEndorsementEdges)
+      .values(
+        others.map((memberId) => ({
+          applicationId: APP_ID,
+          ownerId: giver,
+          memberId,
+          sourceId: 'bulk',
+          weight: 0.1,
+        })),
+      );
+
+    await appSignalsService.ingestEndorsements(APP_ID, [
+      { ownerId: giver, memberId: MEMBER_ID, op: 'add' },
+    ]);
+
+    expect(mockAward).not.toHaveBeenCalled();
+    expect(await readEdges(APP_ID)).toHaveLength(ENDORSEMENT_OWNER_DAILY_AWARDS + 1);
   });
 
   it('remove subtracts exactly the STORED weight even if the owner reputation changed', async () => {
