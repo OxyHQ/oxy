@@ -59,6 +59,25 @@ describe('schedulePeriodicJob', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('stop() aborts the signal the run in flight was given', async () => {
+    let signal: AbortSignal | undefined;
+    const job = schedulePeriodicJob({
+      failureMessage: 'job failed',
+      intervalMs: 1_000,
+      run: (given) =>
+        new Promise<void>((resolve) => {
+          signal = given;
+          given.addEventListener('abort', () => resolve());
+        }),
+    });
+    jest.advanceTimersByTime(1_000);
+    expect(signal?.aborted).toBe(false);
+
+    await job.stop();
+
+    expect(signal?.aborted).toBe(true);
+  });
+
   it('logs a failed run under its own message and keeps the schedule', async () => {
     const run = jest.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined);
     schedulePeriodicJob({ failureMessage: 'Retention sweep failed', intervalMs: 1_000, run });

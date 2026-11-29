@@ -6,6 +6,8 @@
 
 - The API fills and verifies the people-search documents itself, one throttled batch at a time across the fleet (`services/peopleSearchBackfill.service.ts`), and marks them ready after a pass that finds nothing to write. Search does not read them yet.
 - It is on by default. Set the repository variable `PEOPLE_SEARCH_BACKFILL=off` and run Deploy to AWS to pause it; clear it and deploy to resume.
+- It starts no batch from 2026-11-30 01:59 to 07:00 UTC, nor in the windows of `PEOPLE_SEARCH_BACKFILL_BLOCKED_UTC` (for example `13:00-21:00`).
+- Pace: 100 source rows a batch, at most 300 written documents and about 2 MiB of server WAL a second; every failed batch rests 30 s, doubling to 10 minutes. It also waits while commits queue for the standbys or a standby lags (as far as its role can see).
 
 ### People-search documents (stage 1 of accent-insensitive search; nothing reads them yet)
 
