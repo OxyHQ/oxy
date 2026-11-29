@@ -275,7 +275,22 @@ jobs:
           NUMBER: ${{ steps.pr.outputs.number }}
           MERGE_QUEUE: ${{ inputs.merge_queue }}
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          VIA_APP: ${{ steps.app.outputs.token != '' }}
         run: |
+          # GitHub keeps the identity that turned auto-merge on and enqueues as
+          # it once the checks pass. A bump opened before the caller had the
+          # App still carries the Actions bot's request, which would enqueue a
+          # group that never runs (Devin Review on #2382): drop it, so the App
+          # turns auto-merge on below.
+          if [ "$VIA_APP" = "true" ]; then
+            enabled_by="$(gh pr view "$NUMBER" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')"
+            case "$enabled_by" in
+              github-actions*)
+                echo "::notice::#$NUMBER's auto-merge was turned on by $enabled_by; turning it off to turn it on again as the App."
+                gh pr merge "$NUMBER" --disable-auto
+                ;;
+            esac
+          fi
           if [ "$MERGE_QUEUE" = "true" ]; then
             gh pr merge "$NUMBER" --auto
           else
