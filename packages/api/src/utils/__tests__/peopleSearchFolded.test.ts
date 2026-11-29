@@ -345,8 +345,11 @@ describe("one table answers, with the previous query's results", () => {
     for (const canonical of [false, true]) {
       expect((await searched({ term: m, canonical })).map((row) => row.id)).toEqual(previous);
       const paged: string[] = [];
-      for (let offset = 0; offset < rows.length; offset += 5) {
-        const page = await searched({ term: m, canonical, offset, limit: 5 });
+      // Three a page, so a page boundary falls inside a tier, where the rows of
+      // one differ by reputation: the documents must choose each page as
+      // `users` would, not only order it.
+      for (let offset = 0; offset < rows.length; offset += 3) {
+        const page = await searched({ term: m, canonical, offset, limit: 3 });
         if (canonical) expect(page[0].total).toBe(rows.length);
         paged.push(...page.map((row) => row.id));
       }
