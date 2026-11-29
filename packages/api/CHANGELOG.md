@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### People search ignores accents and compatibility letter forms
+
+- `GET /profiles/search`, `GET /search` and `POST /users/search` compare folded text (`db/peopleSearchFold.ts`): `facu diaz` finds `Facu Díaz`, `judit` finds `Ｊｕｄｉｔ`. Stored data is unchanged.
+- Migrations 0265 and 0266 (`pre`) add the folded indexes on `users` and analyse it; 0267 (`post`) drops the unfolded ones. **Build 0265's five indexes `CONCURRENTLY` on production before merging** (statements in its header).
+- A very broad term costs more per matched row than before.
+
 ### The file retention pass (draft; deleting production rows is the owner's decision)
 
 - `scripts/file-retention.ts` (dry run unless `--apply --confirm=delete-file-retention-rows`; in production the `file-retention.yml` ECS one-shot) walks `files` by primary key in bounded windows, inside 01:00-07:00 UTC, backing off and stopping when batches get slow, resumable from the `lastFileId` it prints. Steps: `tombstoneRenditions` (a tombstone's `file_variants` and `file_sources` rows, after making sure its variant directories are owed a delete), `unusedRenditions` (all but one ladder rendition ROW per directory of an image of an account or application unused for 30 days; the objects stay and the rest render again on first read), and the opt-in `federationCacheExpiry` (a media-cache entry cached more than 90 days ago that nothing holds, tombstoned and purged). Nothing referenced, nothing an open claim holds, no original, no video/audio rendition and no other platform namespace is ever touched (`services/fileRetention.service.ts`).

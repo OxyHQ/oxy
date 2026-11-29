@@ -323,6 +323,22 @@ describe('GET /profiles/search — leading @ handling', () => {
   });
 });
 
+describe('GET /profiles/search — accents and letter forms', () => {
+  it.each(['facu diaz', 'facu d\u00edaz', 'FACU D\u00cdAZ', '@\uff26\uff41\uff43\uff55 Diaz'])(
+    'finds an accented display name typed as %s',
+    async (term) => {
+      const marker = token();
+      const id = await account({ nameDisplay: `Facu D\u00edaz${marker}` });
+
+      const res = await search(`${term}${marker}`);
+
+      expect(res.status).toBe(200);
+      expect(ids(res)).toEqual([id]);
+      expect(res.body.pagination?.total).toBe(1);
+    },
+  );
+});
+
 describe('GET /profiles/search — ordering and pagination stability', () => {
   it('orders NATIVE accounts before FEDERATED ones in the same tier, regardless of rank', async () => {
     const term = token();

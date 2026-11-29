@@ -20,7 +20,7 @@ import { organizationProfiles } from '../db/schema/organizationProfiles';
  * `is not null and <> ''` rather than just `is not null`.
  */
 
-import { and, eq, gte, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, isNull, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { federatedUsernameFromUpstreamUrl } from '@oxy.so/federation';
 import { blueskyAcctFromHandle } from '../services/federation/handles';
 import { qualified } from '@oxy.so/db';
@@ -31,6 +31,13 @@ import {
   users,
 } from '../db/schema/users';
 import { userLocations } from '../db/schema/userLocations';
+import {
+  foldedLikeLiteral,
+  foldedSearchTerm,
+  foldSearchColumn,
+  peopleSearchPrefixKey,
+  searchTermShape,
+} from '../db/peopleSearchFold';
 
 export const FEDERATED_RECOMMENDATION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -82,7 +89,7 @@ export const MAX_PEOPLE_SEARCH_TERM_LENGTH = 100;
  *
  * Three, because that is `pg_trgm`'s trigram width: a pattern with no
  * wildcard-free run of at least three characters yields no trigrams, so
- * `users_people_search_trgm_idx` cannot be used and the query becomes a
+ * `users_people_search_fold_trgm_idx` cannot be used and the query becomes a
  * sequential scan with a concatenation on top. Shorter terms get an anchored
  * prefix match instead — see {@link peopleSearchMatch}.
  */
@@ -100,21 +107,17 @@ const MAX_PASTED_PROFILE_URL_LENGTH = 2048;
  * Normalise raw people-search input from every surface (`GET /search`,
  * `GET /profiles/search`, `POST /users/search`).
  *
- * Strips one leading `@` (handle-style queries) and applies a length cap.
+ * Strips one leading `@` (handle-style queries; also the fullwidth and small
+ * `＠` / `﹫`, which fold to it) and applies a length cap.
  * URL-shaped terms keep a much higher cap so a pasted profile link with
  * tracking parameters still parses.
  */
 export function normalizePeopleSearchTerm(raw: string): string {
-  const trimmed = raw.trim().replace(/^@/, '');
+  const trimmed = raw.trim().replace(/^[@\uff20\ufe6b]/, '');
   if (/^https?:\/\//i.test(trimmed)) {
     return trimmed.slice(0, MAX_PASTED_PROFILE_URL_LENGTH);
   }
   return trimmed.slice(0, MAX_PEOPLE_SEARCH_TERM_LENGTH);
-}
-
-/** Escape `\\`, `%` and `_` so a user's term is a LITERAL inside a LIKE pattern. */
-function escapeLikeTerm(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
 export interface PeopleSearchMatchOptions {
@@ -125,19 +128,20 @@ export interface PeopleSearchMatchOptions {
 }
 
 /**
- * Case-insensitive SUBSTRING match of `term` across the searchable profile
- * fields.
+ * SUBSTRING match of `term` across the searchable profile fields, ignoring
+ * case, accents and compatibility letter forms on both sides
+ * (`db/peopleSearchFold.ts`).
  *
- * `ILIKE '%term%'` and not a `tsvector`: this is an unanchored,
- * case-insensitive substring match over `username` / `name.first` /
- * `name.last` / `name.displayName` (a non-personal account's title lives there
- * alone) / `description`, which no b-tree could serve either — a
- * partial-word query (`ali` → `alice`) is the documented behaviour, and a
- * lexeme index would silently stop answering it.
+ * `LIKE '%term%'` and not a `tsvector`: this is an unanchored substring match
+ * over `username` / `name.first` / `name.last` / `name.displayName` (a
+ * non-personal account's title lives there alone) / `description`, which no
+ * b-tree could serve either — a partial-word query (`ali` → `alice`) is the
+ * documented behaviour, and a lexeme index would silently stop answering it.
  *
- * `term` is the caller's raw search text. It is escaped for LIKE here (`\`, `%`,
- * `_`) and bound as a parameter, so no input can widen the pattern or reach the
- * SQL — the same job the caller's regex-metacharacter escaping used to do.
+ * `term` is the caller's raw search text. It is bound as a parameter, then
+ * folded and escaped for LIKE in the database (`\`, `%`, `_`, including the
+ * ones folding produces), so no input can widen the pattern or reach the SQL.
+ * A term that folds to nothing (combining marks alone) matches nothing.
  */
 export function peopleSearchMatch(term: string, options: PeopleSearchMatchOptions = {}): SQL {
   // An atproto handle names one Bluesky account, stored under the username its
@@ -179,7 +183,13 @@ function substringPeopleSearchMatch(term: string, options: PeopleSearchMatchOpti
     return sql`lower(btrim(${users.username})) = ${upstreamUsername}`;
   }
 
-  const escaped = escapeLikeTerm(term);
+  const shape = searchTermShape(term);
+  // Characters, not UTF-16 units: a trigram is three characters.
+  const length = Array.from(shape).length;
+  // Otherwise the pattern would be `%%`, which is everybody.
+  if (length === 0 && term !== '') return sql`false`;
+
+  const literal = foldedLikeLiteral(term);
 
   // Below three characters, switch from substring to anchored PREFIX.
   //
@@ -196,69 +206,79 @@ function substringPeopleSearchMatch(term: string, options: PeopleSearchMatchOpti
   // scan behind the easiest query to fire. `description` is deliberately left
   // out of the prefix branch: a prefix match against the first word of a bio
   // answers nothing anyone asked.
-  if (escaped.length < MIN_FUZZY_TERM_LENGTH) {
-    const prefix = `${escaped}%`;
+  //
+  // The length is the FOLDED term's, the one the pattern is made of.
+  if (length < MIN_FUZZY_TERM_LENGTH) {
+    const prefix = sql`(${literal} || '%')`;
     return (
       or(
-        sql`lower(btrim(${users.username})) like ${prefix}`,
-        sql`lower(${users.nameFirst}) like ${prefix}`,
-        sql`lower(${users.nameLast}) like ${prefix}`,
-        sql`lower(${users.nameDisplay}) like ${prefix}`,
+        sql`${peopleSearchPrefixKey(users.username)} like ${prefix}`,
+        sql`${peopleSearchPrefixKey(users.nameFirst)} like ${prefix}`,
+        sql`${peopleSearchPrefixKey(users.nameLast)} like ${prefix}`,
+        sql`${peopleSearchPrefixKey(users.nameDisplay)} like ${prefix}`,
       ) ?? sql`false`
     );
   }
 
-  const pattern = `%${escaped}%`;
+  const pattern = sql`('%' || ${literal} || '%')`;
+  const contains = (column: SQLWrapper): SQL => sql`${foldSearchColumn(column)} like ${pattern}`;
 
-  const clauses: SQL[] = [
-    sql`${users.username} ilike ${pattern}`,
-    sql`${users.nameFirst} ilike ${pattern}`,
-    sql`${users.nameLast} ilike ${pattern}`,
-    sql`${users.nameDisplay} ilike ${pattern}`,
-  ];
-
-  if (includeDescription) {
-    clauses.push(sql`${users.description} ilike ${pattern}`);
-  }
-
-  if (includeLocations) {
-    // `locations` is a child table, so the "any location matches" test is an
-    // EXISTS.
-    clauses.push(sql`exists (
-      select 1 from ${userLocations}
-      where ${qualified(userLocations.userId)} = ${qualified(users.id)}
-        and (
-          ${qualified(userLocations.name)} ilike ${pattern}
-          or ${qualified(userLocations.city)} ilike ${pattern}
-          or ${qualified(userLocations.country)} ilike ${pattern}
-        )
-    )`);
-  }
-
-  const exactMatch = or(...clauses) ?? sql`false`;
-
-  // A coarse, INDEX-SERVABLE prefilter AND the exact match above.
+  // A coarse, INDEX-SERVABLE prefilter, then the exact match where it differs.
   //
-  // The prefilter is `<concatenated text> ILIKE '%term%'`, written against the
-  // very expression `users_people_search_trgm_idx` is built on, so Postgres can
-  // answer it from the GIN index instead of reading the table. Because a
-  // substring of any part is a substring of the concatenation, the prefilter
-  // can only ever admit MORE rows than the real answer — never fewer — so the
-  // exact clauses remain the predicate the result actually depends on. Same
-  // escaped, bound pattern goes to both, so no input can widen one and not the
+  // The prefilter is `<folded concatenated text> LIKE '%term%'`, written against
+  // the very expression `users_people_search_fold_trgm_idx` is built on, so
+  // Postgres can answer it from the GIN index instead of reading the table.
+  // Because a substring of any part is a substring of the concatenation, the
+  // prefilter can only ever admit MORE rows than the real answer — never fewer.
+  // The same pattern goes to both halves, so no input can widen one and not the
   // other.
   //
-  // The location branch is NOT covered by this index (it lives on a different
-  // table), so `GET /search`'s `includeLocations: true` variant still needs its
-  // own index before that half stops scanning `user_locations`. Adding the
-  // prefilter as an AND would be WRONG there: a user whose only match is a city
-  // name has nothing matching in the `users` concatenation, so the prefilter
-  // would exclude a row the predicate should return.
-  if (includeLocations) {
-    return exactMatch;
+  // It admits more only where a match crosses one of the separating spaces, or
+  // lies in a `description` the caller excluded. A term with no space, searched
+  // across all five parts, can do neither: the prefilter IS the answer, and
+  // repeating it column by column would fold every matched row a second time,
+  // the bio included, which costs far more than the `ILIKE` it once was.
+  const prefilter = sql`${PEOPLE_SEARCH_TRGM_EXPRESSION} like ${pattern}`;
+  let profileMatch: SQL = prefilter;
+  if (shape.includes(' ') || !includeDescription) {
+    const clauses: SQL[] = [
+      contains(users.username),
+      contains(users.nameFirst),
+      contains(users.nameLast),
+      contains(users.nameDisplay),
+    ];
+    if (includeDescription) {
+      clauses.push(contains(users.description));
+    }
+    profileMatch = and(prefilter, or(...clauses)) ?? sql`false`;
   }
 
-  return and(sql`${PEOPLE_SEARCH_TRGM_EXPRESSION} ilike ${pattern}`, exactMatch) ?? sql`false`;
+  if (!includeLocations) {
+    return profileMatch;
+  }
+
+  // `locations` is a child table, so "any location matches" is a second source of
+  // ids, UNION-ed OUTSIDE the prefilter: a user whose only match is a city name
+  // has nothing matching in the `users` concatenation.
+  //
+  // A union of two id queries and not an `or` of two conditions: each side then
+  // runs once on its own access path. A correlated `exists` in an OR forces a
+  // sequential scan of `users`, folding every row; `= any(array(...))` reaches
+  // the primary key but searches the array again for every candidate row, which
+  // is quadratic when many accounts share a place. `user_locations` itself is
+  // still scanned: it has no text index.
+  const locationMatches =
+    or(
+      contains(qualified(userLocations.name)),
+      contains(qualified(userLocations.city)),
+      contains(qualified(userLocations.country)),
+    ) ?? sql`false`;
+
+  return sql`${users.id} in (
+    select ${users.id} from ${users} where ${profileMatch}
+    union
+    select ${qualified(userLocations.userId)} from ${userLocations} where ${locationMatches}
+  )`;
 }
 
 /**
@@ -297,8 +317,9 @@ export const PEOPLE_SEARCH_TIERS = {
  * It ORDERS; it never filters. `peopleSearchMatch` decides which rows are in the
  * result and this only ranks them, so it is evaluated over the matched set alone
  * (after the trigram/prefix indexes have narrowed it) and needs no index of its
- * own. Every comparison is case-insensitive and the term is LIKE-escaped and
- * bound, exactly as in the match.
+ * own. Both sides of every comparison are folded and the term is bound and
+ * LIKE-escaped, exactly as in the match, so an accent-less exact name ranks as
+ * exact.
  *
  * A pasted upstream profile URL is ranked by the username it resolves to, the
  * same substitution `peopleSearchMatch` makes, so its single answer is tier 0.
@@ -307,21 +328,22 @@ export function peopleSearchRelevance(term: string): SQL {
   const rankTerm = federatedUsernameFromUpstreamUrl(term) ?? term;
   // The account an atproto handle names is the exact answer too (`peopleSearchMatch`).
   const blueskyAcct = blueskyAcctFromHandle(term) ?? rankTerm;
-  const escaped = escapeLikeTerm(rankTerm);
-  const exact = sql`lower(${rankTerm}::text)`;
-  const prefix = sql`lower(${`${escaped}%`}::text)`;
-  const wordPrefix = sql`lower(${`% ${escaped}%`}::text)`;
-  const contains = `%${escaped}%`;
-  const username = sql`lower(btrim(${users.username}))`;
-  const fullName = sql`lower(btrim(concat_ws(' ', ${users.nameFirst}, ${users.nameLast})))`;
-  const display = sql`lower(btrim(${users.nameDisplay}))`;
-  const first = sql`lower(btrim(${users.nameFirst}))`;
-  const last = sql`lower(btrim(${users.nameLast}))`;
+  const exact = foldedSearchTerm(rankTerm);
+  const literal = foldedLikeLiteral(rankTerm);
+  const prefix = sql`(${literal} || '%')`;
+  const wordPrefix = sql`('% ' || ${literal} || '%')`;
+  const contains = sql`('%' || ${literal} || '%')`;
+  const folded = (column: SQLWrapper): SQL => sql`btrim(${foldSearchColumn(column)})`;
+  const username = folded(users.username);
+  const fullName = folded(sql`concat_ws(' ', ${users.nameFirst}, ${users.nameLast})`);
+  const display = folded(users.nameDisplay);
+  const first = folded(users.nameFirst);
+  const last = folded(users.nameLast);
   const tier = PEOPLE_SEARCH_TIERS;
 
   return sql`(case
     when ${username} = ${exact}
-      or ${username} = lower(${blueskyAcct}::text)
+      or ${username} = ${foldedSearchTerm(blueskyAcct)}
       or (${users.type} = 'federated' and split_part(${username}, '@', 1) = ${exact})
       then ${sql.raw(String(tier.exactHandle))}
     when ${username} like ${prefix} then ${sql.raw(String(tier.usernamePrefix))}
@@ -331,8 +353,8 @@ export function peopleSearchRelevance(term: string): SQL {
       or ${fullName} like ${wordPrefix}
       or ${first} like ${prefix} or ${last} like ${prefix}
       then ${sql.raw(String(tier.namePrefix))}
-    when ${users.username} ilike ${contains} or ${users.nameFirst} ilike ${contains}
-      or ${users.nameLast} ilike ${contains} or ${users.nameDisplay} ilike ${contains}
+    when ${username} like ${contains} or ${first} like ${contains}
+      or ${last} like ${contains} or ${display} like ${contains}
       then ${sql.raw(String(tier.substring))}
     else ${sql.raw(String(tier.other))}
   end)`;

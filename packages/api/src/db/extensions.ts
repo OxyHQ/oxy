@@ -29,11 +29,11 @@ export const REQUIRED_EXTENSIONS: readonly RequiredExtension[] = [
   {
     name: 'pg_trgm',
     reason:
-      '`users_people_search_trgm_idx` is a GIN index over the concatenated ' +
+      '`users_people_search_fold_trgm_idx` is a GIN index over the concatenated ' +
       'people-search text using `gin_trgm_ops`, and it is the only thing that ' +
-      'can serve the people-search predicate. That predicate is four OR-ed ' +
-      "leading-wildcard `ILIKE '%term%'` tests (username, first name, last " +
-      'name, bio) — a substring match, not a lexeme match, so no b-tree and no ' +
+      'can serve the people-search predicate. That predicate is a ' +
+      "leading-wildcard `LIKE '%term%'` over the folded username, names and " +
+      'bio — a substring match, not a lexeme match, so no b-tree and no ' +
       '`tsvector` can answer it and every people search was a sequential scan ' +
       'of `users`. Unlike PostGIS this is a TRUSTED extension (PG13+), so a ' +
       'database owner can create it without `rds_superuser`, and it ships with ' +

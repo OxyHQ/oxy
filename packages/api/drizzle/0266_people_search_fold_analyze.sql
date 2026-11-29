@@ -1,0 +1,13 @@
+-- oxy:deploy-phase=pre
+--
+-- Postgres keeps statistics for an indexed EXPRESSION only from an ANALYZE run
+-- after the index exists. Without them the planner guesses how many rows a
+-- folded name matches until autovacuum next reaches `users`, so collect them
+-- before the image that filters on 0265's expressions rolls out.
+--
+-- ## LOCKS
+--
+-- SHARE UPDATE EXCLUSIVE on `users`: reads and writes continue. It samples the
+-- table rather than reading it all. Its own migration, so that it never runs
+-- while 0265's CREATE INDEX statements still hold their write-blocking SHARE.
+ANALYZE "users";

@@ -1,10 +1,11 @@
 /**
  * People search must be index-servable, and must stay that way.
  *
- * `peopleSearchMatch` is five OR-ed leading-wildcard `ILIKE '%term%'` tests. No
- * b-tree and no `tsvector` can answer a substring question, so until
- * `users_people_search_trgm_idx` existed every people search — the query behind
- * a search box, fired as the user types — read the whole `users` table.
+ * `peopleSearchMatch` is a leading-wildcard `LIKE '%term%'` over five columns of
+ * folded text (`db/peopleSearchFold.ts`). No b-tree and no `tsvector` can answer
+ * a substring question, so without a trigram index on that very expression every
+ * people search — the query behind a search box, fired as the user types — reads
+ * the whole `users` table.
  *
  * Three independent things are held here, and they fail for different reasons
  * on purpose:
@@ -23,7 +24,9 @@
  *    schema and asserted against the catalogue's own `indexdef`, so adding a
  *    sixth searched column to `peopleSearchMatch` without extending the index
  *    fails here — instead of silently restoring the sequential scan, which no
- *    functional test can see because the answers stay correct.
+ *    functional test can see because the answers stay correct. The same goes
+ *    for the folding: a predicate that folds differently from its index still
+ *    answers correctly, from a scan.
  */
 
 import { eq, sql } from 'drizzle-orm';
@@ -31,6 +34,7 @@ import { getTableConfig } from 'drizzle-orm/pg-core';
 import { sqlColumnName } from '@oxy.so/db';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { REQUIRED_EXTENSIONS } from '../extensions';
+import { peopleSearchPrefixKey } from '../peopleSearchFold';
 import { PEOPLE_SEARCH_TRGM_EXPRESSION, users } from '../schema/users';
 import {
   MIN_FUZZY_TERM_LENGTH,
@@ -38,8 +42,18 @@ import {
   peopleSearchPredicate,
 } from '../../utils/profileQuery';
 
-const TRGM_INDEX = 'users_people_search_trgm_idx';
-const PREFIX_INDEXES = [
+const TRGM_INDEX = 'users_people_search_fold_trgm_idx';
+/** Each short-term prefix index, with the column its key is made of. */
+const PREFIX_INDEX_COLUMNS = {
+  users_fold_username_prefix_idx: 'username',
+  users_fold_name_first_prefix_idx: 'name_first',
+  users_fold_name_last_prefix_idx: 'name_last',
+  users_fold_name_display_prefix_idx: 'name_display',
+} as const;
+const PREFIX_INDEXES = Object.keys(PREFIX_INDEX_COLUMNS);
+/** The unfolded indexes the folded ones replaced; each would cost every write for nothing. */
+const REPLACED_INDEXES = [
+  'users_people_search_trgm_idx',
   'users_lower_username_prefix_idx',
   'users_lower_name_first_prefix_idx',
   'users_lower_name_last_prefix_idx',
@@ -49,6 +63,21 @@ const PREFIX_INDEXES = [
 /** Collapse whitespace so a formatting difference is not a failure. */
 function normalizeSql(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/**
+ * An expression as comparable text: without what Postgres adds when it stores
+ * one — explicit `::text` casts, the parentheses it inserts around every binary
+ * operator, the quotes around a function named like a keyword (`"left"`).
+ */
+function shape(value: string): string {
+  return normalizeSql(value)
+    .replace(/::text/g, '')
+    .replace(/"/g, '')
+    .replace(/[()]/g, ' ')
+    .replace(/\s*,\s*/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -74,11 +103,15 @@ function peopleSearchColumnsIn(sqlText: string): Set<string> {
   return new Set(USERS_COLUMNS.filter((column) => new RegExp(`\\b${column}\\b`).test(text)));
 }
 
-async function explain(predicate: ReturnType<typeof peopleSearchMatch>): Promise<string> {
+async function explain(
+  predicate: ReturnType<typeof peopleSearchMatch>,
+  { bitmapOnly = false }: { bitmapOnly?: boolean } = {},
+): Promise<string> {
   // `enable_seqscan = off` is LOCAL to this transaction, so it cannot leak into
   // another test's plans.
   const rows = await getDb().transaction(async (tx) => {
     await tx.execute(sql`set local enable_seqscan = off`);
+    if (bitmapOnly) await tx.execute(sql`set local enable_indexscan = off`);
     return tx.execute<{ 'QUERY PLAN': string }>(
       sql`explain (costs off) select ${sql.raw('id')} from users where ${predicate}`,
     );
@@ -133,9 +166,13 @@ describe('the people-search indexes exist as declared', () => {
     // actually matters is narrower and stable: every column the predicate
     // filters on is a column the index covers.
     const indexed = peopleSearchColumnsIn(rows[0].indexdef);
-    const filtered = peopleSearchColumnsIn(
-      getDb().dialect.sqlToQuery(peopleSearchMatch('needle')).sql,
-    );
+    // Two words: the shape that carries the per-column recheck beside the
+    // prefilter. The prefilter is cut out, so the columns found are the ones the
+    // exact clauses name and not the index expression compared with itself.
+    const exactClauses = getDb()
+      .dialect.sqlToQuery(peopleSearchMatch('needle point'))
+      .sql.replaceAll(getDb().dialect.sqlToQuery(PEOPLE_SEARCH_TRGM_EXPRESSION).sql, '');
+    const filtered = peopleSearchColumnsIn(exactClauses);
 
     expect(filtered.size).toBeGreaterThan(0);
     // A fifth searched column added to `peopleSearchMatch` and not to the index
@@ -151,23 +188,13 @@ describe('the people-search indexes exist as declared', () => {
   it('is built on the expression the schema declares, not a hand-copied one', async () => {
     // The columns above prove coverage; this proves the shape. Both halves of
     // the expression matter: the single-space separators are what make the
-    // coarse filter a strict superset of the four ILIKEs.
+    // coarse filter a strict superset of the five LIKEs.
     const rows = await getDb().execute<{ indexdef: string }>(
       sql`select indexdef from pg_indexes where tablename = 'users' and indexname = ${TRGM_INDEX}`,
     );
-    const declared = normalizeSql(getDb().dialect.sqlToQuery(PEOPLE_SEARCH_TRGM_EXPRESSION).sql);
-    const stored = normalizeSql(rows[0].indexdef);
+    const declared = getDb().dialect.sqlToQuery(PEOPLE_SEARCH_TRGM_EXPRESSION).sql;
 
-    // Strip what Postgres adds when it stores an expression: explicit `::text`
-    // casts, and the parentheses it inserts around every binary operator.
-    const shape = (value: string): string =>
-      value
-        .replace(/::text/g, '')
-        .replace(/[()]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-    expect(shape(stored)).toContain(shape(declared));
+    expect(shape(rows[0].indexdef)).toContain(shape(declared));
   });
 
   it('builds the short-term prefix indexes with text_pattern_ops', async () => {
@@ -175,28 +202,61 @@ describe('the people-search indexes exist as declared', () => {
       sql`select indexname, indexdef from pg_indexes where tablename = 'users'`,
     );
     const byName = new Map(rows.map((row) => [row.indexname, row.indexdef]));
-    for (const name of PREFIX_INDEXES) {
+    for (const [name, column] of Object.entries(PREFIX_INDEX_COLUMNS)) {
       expect(byName.has(name)).toBe(true);
       // `text_pattern_ops` is not decoration: under a non-C collation a plain
       // b-tree cannot answer `LIKE 'ab%'` at all.
       expect(normalizeSql(byName.get(name) ?? '')).toContain('text_pattern_ops');
+      // ...and the key is the one the predicate compares, folding included.
+      const key = getDb().dialect.sqlToQuery(peopleSearchPrefixKey(sql.raw(column))).sql;
+      expect(shape(byName.get(name) ?? '')).toContain(shape(key));
     }
+  });
+
+  it('dropped the unfolded indexes the folded ones replaced', async () => {
+    const rows = await getDb().execute<{ indexname: string }>(
+      sql`select indexname from pg_indexes where tablename = 'users'`,
+    );
+    const names = rows.map((row) => row.indexname);
+    expect(names).toContain(TRGM_INDEX);
+    expect(names.filter((name) => REPLACED_INDEXES.includes(name))).toEqual([]);
   });
 });
 
 describe('the people-search predicate is index-servable', () => {
-  it('reaches the trigram index for an ordinary term, with no sequential scan', async () => {
-    const plan = await explain(peopleSearchMatch('alice'));
-    expect(plan).toContain(TRGM_INDEX);
-    expect(plan).not.toContain('Seq Scan on users');
-  });
+  // Plain, accented and fullwidth: folding the term must leave it something the
+  // planner can still hand to the index.
+  it.each(['alice', 'díaz', 'ｊｕｄｉｔ', 'a%_b'])(
+    'reaches the trigram index for %s, with no sequential scan',
+    async (term) => {
+      const plan = await explain(peopleSearchMatch(term));
+      expect(plan).toContain(TRGM_INDEX);
+      expect(plan).not.toContain('Seq Scan on users');
+    },
+  );
 
-  it('reaches a prefix index for a term below the trigram floor', async () => {
-    // `pg_trgm` extracts no trigrams from `%ab%`, so without the prefix branch
-    // the cheapest query to issue would be the most expensive to serve.
-    expect(MIN_FUZZY_TERM_LENGTH).toBe(3);
-    const plan = await explain(peopleSearchMatch('ab'));
-    expect(PREFIX_INDEXES.some((name) => plan.includes(name))).toBe(true);
+  it.each(['ab', 'é', 'ñu'])(
+    'reaches every prefix index for %s, below the trigram floor',
+    async (term) => {
+      // `pg_trgm` extracts no trigrams from `%ab%`, so without the prefix branch
+      // the cheapest query to issue would be the most expensive to serve.
+      expect(MIN_FUZZY_TERM_LENGTH).toBe(3);
+      const plan = await explain(peopleSearchMatch(term));
+      for (const name of PREFIX_INDEXES) expect(plan).toContain(name);
+      expect(plan).not.toContain('Seq Scan on users');
+    },
+  );
+
+  it('does not scan users when locations are searched too', async () => {
+    // `GET /search`. Profile and location ids are two queries unioned, each on
+    // its own access path; a correlated subquery OR-ed in instead would fold
+    // every row of the table. On a table this small the planner would rather
+    // walk the primary key and filter, which proves nothing about the index, so
+    // plain index scans are off as well.
+    const plan = await explain(peopleSearchMatch('m\u00e1laga', { includeLocations: true }), {
+      bitmapOnly: true,
+    });
+    expect(plan).toContain(TRGM_INDEX);
     expect(plan).not.toContain('Seq Scan on users');
   });
 
@@ -211,7 +271,7 @@ describe('the people-search predicate is index-servable', () => {
 });
 
 describe('the coarse prefilter does not become the predicate', () => {
-  it('keeps the exact ILIKE recheck, so a cross-field match is refused', async () => {
+  it('keeps the exact LIKE recheck, so a cross-field match is refused', async () => {
     // The indexed expression joins the columns with single spaces, so
     // `"alice bob"` matches the CONCATENATION of first name `alice` and last
     // name `bob` while matching no single column. The prefilter admits that row
@@ -241,6 +301,22 @@ describe('the coarse prefilter does not become the predicate', () => {
     } finally {
       await getDb().delete(users).where(eq(users.id, seeded.id));
     }
+  });
+
+  it('rechecks only a term that could cross a separator', () => {
+    const text = (term: string) => getDb().dialect.sqlToQuery(peopleSearchMatch(term)).sql;
+    const likes = (term: string) => text(term).match(/ like /g)?.length;
+
+    expect(likes('alice')).toBe(1);
+    // A compatibility space folds to the separator itself.
+    for (const term of ['alice bob', 'alice\u00a0bob', 'alice\u3000bob']) {
+      expect(likes(term)).toBe(6);
+    }
+    expect(
+      getDb()
+        .dialect.sqlToQuery(peopleSearchMatch('alice', { includeDescription: false }))
+        .sql.match(/ like /g),
+    ).toHaveLength(5);
   });
 
   it('finds an account named only by a title, by substring and by prefix', async () => {

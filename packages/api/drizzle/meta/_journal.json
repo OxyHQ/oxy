@@ -1849,6 +1849,27 @@
       "when": 1795843046588,
       "tag": "0264_external_identities_network_stable_id_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 265,
+      "version": "7",
+      "when": 1795918855498,
+      "tag": "0265_people_search_fold",
+      "breakpoints": true
+    },
+    {
+      "idx": 266,
+      "version": "7",
+      "when": 1795918895375,
+      "tag": "0266_people_search_fold_analyze",
+      "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1795918898252,
+      "tag": "0267_people_search_fold_drop_unfolded",
+      "breakpoints": true
     }
   ]
 }
