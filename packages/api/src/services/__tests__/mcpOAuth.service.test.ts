@@ -248,6 +248,83 @@ describe('external MCP OAuth authority', () => {
     await expect(live(next.access_token)).resolves.toBe(true);
   });
 
+  it('retires the pair a lost reply carried when the spent token is retried', async () => {
+    const { first, refresh, live } = await issuedFirstTokens();
+    const lost = await refresh(first.refresh_token);
+    const retried = await refresh(first.refresh_token);
+
+    // Only one chain survives a retry: the lost pair is dead, the retried one lives.
+    await expect(live(lost.access_token)).resolves.toBe(false);
+    await expect(live(retried.access_token)).resolves.toBe(true);
+    const next = await refresh(retried.refresh_token);
+    await expect(live(next.access_token)).resolves.toBe(true);
+  });
+
+  it('revokes the whole grant when the pair a retry retired is presented', async () => {
+    // Whoever holds the "lost" pair is not the client that retried: a stolen
+    // spent token replayed in the grace window must not leave two live chains.
+    const { first, refresh, live } = await issuedFirstTokens();
+    const lost = await refresh(first.refresh_token);
+    const retried = await refresh(first.refresh_token);
+
+    await expect(refresh(lost.refresh_token)).rejects.toMatchObject({ code: 'invalid_grant' });
+    await expect(live(retried.access_token)).resolves.toBe(false);
+    await expect(refresh(retried.refresh_token)).rejects.toMatchObject({
+      code: 'invalid_grant',
+    });
+  });
+
+  it('answers concurrent retries of one spent token with a single live chain', async () => {
+    const { first, refresh, live } = await issuedFirstTokens();
+    await refresh(first.refresh_token);
+    const [parent] = await getDb()
+      .select({ id: mcpOauthRefreshTokens.id })
+      .from(mcpOauthRefreshTokens)
+      .where(
+        eq(
+          mcpOauthRefreshTokens.tokenHash,
+          createHash('sha256').update(first.refresh_token).digest('hex'),
+        ),
+      );
+
+    const retries = await Promise.all(
+      Array.from({ length: 4 }, () => refresh(first.refresh_token)),
+    );
+
+    const successors = await getDb()
+      .select({ revokedAt: mcpOauthRefreshTokens.revokedAt })
+      .from(mcpOauthRefreshTokens)
+      .where(eq(mcpOauthRefreshTokens.parentTokenId, parent.id));
+    expect(successors).toHaveLength(5);
+    expect(successors.filter((row) => row.revokedAt === null)).toHaveLength(1);
+    const liveAccess = await Promise.all(retries.map((pair) => live(pair.access_token)));
+    expect(liveAccess.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('refuses a replay of the spent token while its successor is being refreshed', async () => {
+    // The successor's refresh holds its row and has not committed when the
+    // replay of the spent parent arrives: the replay must not get a pair.
+    const { first, refresh } = await issuedFirstTokens();
+    const successor = await refresh(first.refresh_token);
+    const successorHash = createHash('sha256').update(successor.refresh_token).digest('hex');
+
+    let replay: Promise<unknown> | undefined;
+    await getDb().transaction(async (tx) => {
+      await tx
+        .update(mcpOauthRefreshTokens)
+        .set({ usedAt: new Date() })
+        .where(eq(mcpOauthRefreshTokens.tokenHash, successorHash));
+      replay = refresh(first.refresh_token).then(
+        (pair) => ({ pair }),
+        (error: unknown) => ({ error }),
+      );
+      // Long enough for the replay to reach the successor's locked row.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+
+    await expect(replay).resolves.toMatchObject({ error: { code: 'invalid_grant' } });
+  });
+
   it('revokes the whole grant when a spent refresh token is replayed after its successor was used', async () => {
     const { first, refresh, live } = await issuedFirstTokens();
     const second = await refresh(first.refresh_token);
