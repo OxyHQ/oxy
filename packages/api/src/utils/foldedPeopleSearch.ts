@@ -117,6 +117,10 @@ function accountNamed(username: string): SQL {
  * account beside either — with both sides folded. The text is stored folded, so
  * it is compared as it is.
  *
+ * `peopleSearchMatch` measures the floor on the term escaped for LIKE, where a
+ * typed `\`, `%` or `_` counts twice, so `a_` is a substring search there. It
+ * is one here too.
+ *
  * `search_text` holds one field per line and no folded term holds a newline, so
  * one `LIKE` over it is exactly "some field contains the term", with nothing to
  * re-check.
@@ -139,7 +143,8 @@ export function foldedPeopleSearchMatch(
   // A term that folds to nothing would make the pattern `%%`, which is everybody.
   if (length > 0 || term === '') {
     const literal = foldedLikeLiteral(term);
-    if (length < MIN_FUZZY_TERM_LENGTH) {
+    const typedEscapes = term.match(/[\\%_]/g)?.length ?? 0;
+    if (length + typedEscapes < MIN_FUZZY_TERM_LENGTH) {
       own = nameLike(sql`(${literal} || '%')`);
     } else {
       const pattern = sql`('%' || ${literal} || '%')`;

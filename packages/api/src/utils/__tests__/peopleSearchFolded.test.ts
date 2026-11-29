@@ -17,6 +17,7 @@ import { userLocations } from '../../db/schema/userLocations';
 import { users } from '../../db/schema/users';
 import {
   canonicalExternalUserIdsQuery,
+  IDENTITY_GROUP_FUNCTION_SHA256,
   identityGroupCandidatesQuery,
   registerExternalIdentity,
 } from '../../services/externalIdentityRegistry.service';
@@ -222,6 +223,36 @@ describe('short terms', () => {
   });
 });
 
+describe('short terms with a character LIKE must escape', () => {
+  it.each(['a_', '%a', 'a\\', '__', '%%', 'e\u0301_'])(
+    'searches %j inside names and bios, as the previous query does',
+    async (term) => {
+      const typed = term.normalize('NFC').replace('\u00e9', 'e');
+      const m = uniqueId().slice(0, 12);
+      // Mid-word, so only a substring search reaches them.
+      const named = await makeUser({ nameDisplay: `${m}x${typed}y` });
+      const described = await makeUser({ description: `${m} x${typed}y` });
+      const other = await makeUser({ nameDisplay: `${m}xaby` });
+      const scope = [named, described, other];
+
+      const previous = await getDb()
+        .select({ id: users.id })
+        .from(users)
+        .where(and(inArray(users.id, scope), peopleSearchMatch(typed)));
+
+      expect(previous.map((row) => row.id).sort()).toEqual([named, described].sort());
+      expect(await found(term, scope)).toEqual([named, described].sort());
+    },
+  );
+
+  it.each(['_', '%', '\\', 'ab', '\uff05a'])('keeps %j to a prefix', async (term) => {
+    const text = getDb().dialect.sqlToQuery(folded(term)).sql;
+
+    expect(text).toContain('"people_search_documents"."username" like');
+    expect(text).not.toContain('"search_text"');
+  });
+});
+
 describe('a term cannot widen the pattern', () => {
   it('matches fullwidth wildcards literally', async () => {
     const marker = uniqueId().slice(0, 8);
@@ -415,6 +446,16 @@ describe('the canonical search answers the same accounts', () => {
 
     expect(previous.map((row) => row.id).sort()).toEqual([target, alone].sort());
     expect(rows.map(({ id, total }) => ({ id, total }))).toEqual(previous);
+  });
+
+  it('knows the links the identity graph follows today', async () => {
+    const [row] = await getDb().execute<{ digest: string }>(sql`
+      select encode(sha256(convert_to(prosrc, 'UTF8')), 'hex') as digest
+      from pg_proc where proname = 'external_identity_group_members'`);
+
+    // A different digest: `external_identity_group_members` changed. See
+    // IDENTITY_GROUP_FUNCTION_SHA256 before updating it.
+    expect(row.digest).toBe(IDENTITY_GROUP_FUNCTION_SHA256);
   });
 
   it('reaches a linked account through the other name, and knows every linked account', async () => {

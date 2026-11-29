@@ -9,6 +9,7 @@
  * logs how the two compare, so the switch is measured on real traffic first.
  */
 
+import { sqlStateOf } from '@oxy.so/db';
 import { eq } from 'drizzle-orm';
 import { peopleSearchFoldedRollout } from '../config/peopleSearchFlags';
 import { getDb } from '../config/postgres';
@@ -25,6 +26,19 @@ let readiness: { ready: boolean; readAt: number } | undefined;
 let shadowStartedAt = Number.NEGATIVE_INFINITY;
 let shadowRunning = false;
 
+/**
+ * What a failed query may log. The wrapper's own message repeats the statement
+ * and its parameters, the searched term among them, so only the database's or
+ * the driver's message underneath it is taken; without one, the kind of error.
+ */
+function failureOf(error: unknown): { error: string; sqlState: string | undefined } {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return {
+    error: cause instanceof Error ? cause.message : error instanceof Error ? error.name : 'unknown',
+    sqlState: sqlStateOf(error),
+  };
+}
+
 async function documentsAreReady(): Promise<boolean> {
   const now = Date.now();
   if (readiness && now - readiness.readAt < READINESS_TTL_MS) return readiness.ready;
@@ -36,9 +50,10 @@ async function documentsAreReady(): Promise<boolean> {
       .where(eq(peopleSearchBackfills.foldVersion, PEOPLE_SEARCH_DOCUMENTS_VERSION));
     ready = Boolean(row?.readyAt);
   } catch (error) {
-    logger.warn('Could not read people-search readiness; serving the previous query', {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.warn(
+      'Could not read people-search readiness; serving the previous query',
+      failureOf(error),
+    );
   }
   readiness = { ready, readAt: now };
   return ready;
@@ -96,10 +111,7 @@ export async function compareFoldedPeopleSearch(comparison: ShadowComparison): P
       sameOrder: ids.join() === served.ids.join(),
     });
   } catch (error) {
-    logger.warn('peopleSearch.shadow.failed', {
-      surface,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.warn('peopleSearch.shadow.failed', { surface, ...failureOf(error) });
   } finally {
     shadowRunning = false;
   }

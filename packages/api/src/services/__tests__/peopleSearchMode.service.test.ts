@@ -7,6 +7,7 @@ import { markPeopleSearchReady } from '../../../test-support/foldedPeopleSearch'
 import { PEOPLE_SEARCH_FOLDED_VARIABLE } from '../../config/peopleSearchFlags';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { peopleSearchBackfills } from '../../db/schema/peopleSearch';
+import { PEOPLE_SEARCH_DOCUMENTS_VERSION } from '../../db/schema/peopleSearchTriggers';
 import { logger } from '../../utils/logger';
 import {
   compareFoldedPeopleSearch,
@@ -60,7 +61,9 @@ describe('peopleSearchPlan', () => {
       expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: false });
 
       // A backfill that has started is not ready.
-      await getDb().execute(sql`insert into people_search_backfills (fold_version) values (1)`);
+      await getDb()
+        .insert(peopleSearchBackfills)
+        .values({ foldVersion: PEOPLE_SEARCH_DOCUMENTS_VERSION });
       resetPeopleSearchModeForTests();
       expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: false });
     },
@@ -80,13 +83,31 @@ describe('peopleSearchPlan', () => {
     expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: true });
   });
 
-  it('does not take a different fold version for its own', async () => {
-    await getDb().execute(
-      sql`insert into people_search_backfills (fold_version, ready_at) values (0, now())`,
-    );
+  it.each([0, 1])('does not take version %i documents for its own', async (version) => {
+    await getDb()
+      .insert(peopleSearchBackfills)
+      .values({ foldVersion: version, readyAt: new Date() });
     set('enforce');
 
     expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: false });
+  });
+
+  it('serves the previous query, and logs no statement, when readiness cannot be read', async () => {
+    await markPeopleSearchReady();
+    set('enforce');
+    const select = jest.spyOn(getDb(), 'select').mockImplementationOnce(() => {
+      throw new Error('Failed query: select params: x', {
+        cause: new Error('connection refused'),
+      });
+    });
+
+    expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: false });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not read people-search readiness; serving the previous query',
+      { error: 'connection refused', sqlState: undefined },
+    );
+    select.mockRestore();
   });
 });
 
@@ -113,6 +134,37 @@ describe('shadow comparisons', () => {
         sameOrder: false,
       }),
     );
+  });
+
+  /** A real failed query that was given the searched term. */
+  const failedSearch = async (term: string) => {
+    await getDb().execute(sql`select 1 from no_such_table where name = ${term}`);
+    return [];
+  };
+
+  it('logs why a folded query failed, never what was searched', async () => {
+    await expect(failedSearch('Facu D\u00edaz')).rejects.toThrow('Facu D\u00edaz');
+
+    await compareFoldedPeopleSearch(comparison(() => failedSearch('Facu D\u00edaz')));
+
+    expect(logger.warn).toHaveBeenCalledWith('peopleSearch.shadow.failed', {
+      surface: 'profiles',
+      error: 'relation "no_such_table" does not exist',
+      sqlState: '42P01',
+    });
+    expect(JSON.stringify(jest.mocked(logger.warn).mock.calls)).not.toContain('Facu');
+  });
+
+  it('names only the kind of an error with nothing underneath', async () => {
+    await compareFoldedPeopleSearch(
+      comparison(async () => Promise.reject(new TypeError('params: Facu'))),
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith('peopleSearch.shadow.failed', {
+      surface: 'profiles',
+      error: 'TypeError',
+      sqlState: undefined,
+    });
   });
 
   it('never fails the caller', async () => {
