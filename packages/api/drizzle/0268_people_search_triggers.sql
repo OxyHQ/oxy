@@ -115,16 +115,19 @@ END $$;
 CREATE FUNCTION people_search_accounts_fill_v1(source_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
+  present text[];
   behind text[];
 BEGIN
+  SELECT coalesce(array_agg(document.user_id), '{}') INTO present
+  FROM people_search_documents AS document WHERE document.user_id = ANY (source_ids);
   SELECT array_agg(source.id) INTO behind
   FROM users AS source
-  WHERE source.id = ANY (source_ids)
-    AND NOT EXISTS (SELECT 1 FROM people_search_documents AS document WHERE document.user_id = source.id);
-  -- One statement, one snapshot: a document and its source are read as they were
-  -- committed together, so a difference here is real.
+  WHERE source.id = ANY (source_ids) AND source.id <> ALL (present);
+  -- Only the documents that exist are computed here; a missing one is computed
+  -- once, by the put. One statement, one snapshot: a document and its source are
+  -- read as they were committed together, so a difference is real.
   SELECT behind || array_agg(document.user_id) INTO behind
-  FROM people_search_account_documents_v1(source_ids) AS computed
+  FROM people_search_account_documents_v1(present) AS computed
   JOIN people_search_documents AS document ON document.user_id = computed.user_id
   WHERE document IS DISTINCT FROM computed;
   IF behind IS NULL THEN
@@ -138,16 +141,19 @@ END $$;
 CREATE FUNCTION people_search_places_fill_v1(source_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
+  present text[];
   behind text[];
 BEGIN
+  SELECT coalesce(array_agg(document.location_id), '{}') INTO present
+  FROM people_search_places AS document WHERE document.location_id = ANY (source_ids);
   SELECT array_agg(source.id) INTO behind
   FROM user_locations AS source
-  WHERE source.id = ANY (source_ids)
-    AND NOT EXISTS (SELECT 1 FROM people_search_places AS document WHERE document.location_id = source.id);
-  -- One statement, one snapshot: a document and its source are read as they were
-  -- committed together, so a difference here is real.
+  WHERE source.id = ANY (source_ids) AND source.id <> ALL (present);
+  -- Only the documents that exist are computed here; a missing one is computed
+  -- once, by the put. One statement, one snapshot: a document and its source are
+  -- read as they were committed together, so a difference is real.
   SELECT behind || array_agg(document.location_id) INTO behind
-  FROM people_search_place_documents_v1(source_ids) AS computed
+  FROM people_search_place_documents_v1(present) AS computed
   JOIN people_search_places AS document ON document.location_id = computed.location_id
   WHERE document IS DISTINCT FROM computed;
   IF behind IS NULL THEN

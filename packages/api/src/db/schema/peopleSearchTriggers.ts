@@ -212,16 +212,19 @@ const fillDdl = (
 ): string => `CREATE FUNCTION ${name}(source_ids text[]) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
+  present text[];
   behind text[];
 BEGIN
+  SELECT coalesce(array_agg(document.${key}), '{}') INTO present
+  FROM ${documents} AS document WHERE document.${key} = ANY (source_ids);
   SELECT array_agg(source.id) INTO behind
   FROM ${source} AS source
-  WHERE source.id = ANY (source_ids)
-    AND NOT EXISTS (SELECT 1 FROM ${documents} AS document WHERE document.${key} = source.id);
-  -- One statement, one snapshot: a document and its source are read as they were
-  -- committed together, so a difference here is real.
+  WHERE source.id = ANY (source_ids) AND source.id <> ALL (present);
+  -- Only the documents that exist are computed here; a missing one is computed
+  -- once, by the put. One statement, one snapshot: a document and its source are
+  -- read as they were committed together, so a difference is real.
   SELECT behind || array_agg(document.${key}) INTO behind
-  FROM ${compute}(source_ids) AS computed
+  FROM ${compute}(present) AS computed
   JOIN ${documents} AS document ON document.${key} = computed.${key}
   WHERE document IS DISTINCT FROM computed;
   IF behind IS NULL THEN
