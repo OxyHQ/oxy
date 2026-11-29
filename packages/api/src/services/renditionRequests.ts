@@ -7,9 +7,12 @@
  * table's header for the incident that made it so.
  */
 
-import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { IMAGE_VARIANTS } from '@oxy.so/utils/image';
+import { and, asc, eq, gte, inArray, isNull, like, lt, or, sql } from 'drizzle-orm';
 import { type DatabaseOrTransaction, getDb } from '../config/postgres';
-import { fileRenditionRequests } from '../db/schema';
+import { FEDERATION_MEDIA_CACHE_PURPOSE } from '../constants/federationCache';
+import { fileRenditionRequests, fileVariants, files } from '../db/schema';
+import type { FileRecord } from '../types/file.types';
 
 export interface RenditionRequest {
   fileId: string;
@@ -34,14 +37,15 @@ export async function recordRenditionRequest(
   fileId: string,
   leaseMs: number | null,
   db: DatabaseOrTransaction = getDb(),
+  lane: RenditionLane = 'fresh',
 ): Promise<RenditionRequest> {
   const enqueuedUntil = leaseMs === null ? null : leaseUntil(leaseMs);
   const [row] = await db
     .insert(fileRenditionRequests)
-    .values({ fileId, requestedAt: NOW_MS, enqueuedUntil, lane: 'fresh' })
+    .values({ fileId, requestedAt: NOW_MS, enqueuedUntil, lane })
     .onConflictDoUpdate({
       target: fileRenditionRequests.fileId,
-      set: { requestedAt: NOW_MS, enqueuedUntil, lane: 'fresh' },
+      set: { requestedAt: NOW_MS, enqueuedUntil, lane },
     })
     .returning({
       fileId: fileRenditionRequests.fileId,
@@ -67,6 +71,56 @@ export async function releaseRenditionRequest(
 }
 
 export type RenditionLane = 'fresh' | 'repair' | 'bulk';
+
+/**
+ * The lane a file's rendition request belongs in. Media fetched from other
+ * servers (the federation media cache, durable federated post media and avatars)
+ * goes to `bulk`: it arrives in floods (100-180k images a day on 2026-11-25 to
+ * 11-27) and is served by on-demand rendering meanwhile. Everything a person
+ * uploads stays `fresh`, so it is never queued behind that flood. On 2026-11-29
+ * one shared `fresh` lane held 618k requests and its head was 4.3 days old.
+ */
+export function renditionLaneFor(file: Pick<FileRecord, 'purpose' | 'metadata'>): RenditionLane {
+  if (file.purpose === FEDERATION_MEDIA_CACHE_PURPOSE) return 'bulk';
+  if (file.metadata?.source === 'federation') return 'bulk';
+  return 'fresh';
+}
+
+/** The image ladder a complete image rendition set holds (`variantService.ts`). */
+const IMAGE_LADDER = Object.keys(IMAGE_VARIANTS);
+
+/**
+ * Of `requests`, the image files whose whole ladder is already ready, rendered
+ * AFTER the request was made (by on-demand rendering while the request waited).
+ * Their job would only reuse every rendition, so the scheduler settles them
+ * instead of spending a worker slot. A rendition from before the request (a
+ * replaced or relocated file) does not count, so such a request is still built.
+ */
+export async function satisfiedImageRequests(
+  requests: readonly RenditionRequest[],
+  db: DatabaseOrTransaction = getDb(),
+): Promise<Set<string>> {
+  if (requests.length === 0) return new Set();
+  const rows = await db
+    .select({ fileId: fileVariants.fileId })
+    .from(fileVariants)
+    .innerJoin(fileRenditionRequests, eq(fileRenditionRequests.fileId, fileVariants.fileId))
+    .innerJoin(files, eq(files.id, fileVariants.fileId))
+    .where(
+      and(
+        inArray(
+          fileVariants.fileId,
+          requests.map((request) => request.fileId),
+        ),
+        inArray(fileVariants.type, IMAGE_LADDER),
+        gte(fileVariants.readyAt, fileRenditionRequests.requestedAt),
+        like(files.mime, 'image/%'),
+      ),
+    )
+    .groupBy(fileVariants.fileId)
+    .having(sql`count(distinct ${fileVariants.type}) = ${IMAGE_LADDER.length}`);
+  return new Set(rows.map((row) => row.fileId));
+}
 
 /** A complete round grants each due background lane a turn when its lease is free. */
 export const RENDITION_DISPATCH_ROUND: readonly RenditionLane[] = [

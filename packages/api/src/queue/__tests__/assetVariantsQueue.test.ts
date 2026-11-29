@@ -121,6 +121,8 @@ jest.mock('../../services/renditionRequests', () => ({
     Promise.resolve(mockDue.splice(0, Math.max(0, limit))),
   RENDITION_DISPATCH_ROUND: Array(32).fill('fresh'),
   adoptRenditionRequests: () => Promise.resolve(0),
+  // No claimed image here has a ladder already made (renditionLanes.test.ts covers that).
+  satisfiedImageRequests: () => Promise.resolve(new Set<string>()),
 }));
 
 jest.mock('../../config/postgres', () => ({
@@ -511,7 +513,7 @@ describe('the bounded window', () => {
     enqueueAssetVariantGeneration('file-abc');
     await settle();
 
-    expect(mockRecord).toHaveBeenCalledWith('file-abc', null);
+    expect(mockRecord).toHaveBeenCalledWith('file-abc', null, undefined, 'fresh');
     expect(MockQueue.addCalls).toHaveLength(1);
     expect(MockQueue.addCalls[0]).toMatchObject({
       jobId: assetVariantsJobId('file-abc'),
@@ -530,7 +532,7 @@ describe('the bounded window', () => {
     enqueueAssetVariantGeneration('file-abc');
     await settle();
 
-    expect(mockRecord).toHaveBeenCalledWith('file-abc', null);
+    expect(mockRecord).toHaveBeenCalledWith('file-abc', null, undefined, 'fresh');
     expect(MockQueue.addCalls).toHaveLength(0);
   });
 
@@ -542,7 +544,7 @@ describe('the bounded window', () => {
     enqueueAssetVariantGeneration('file-abc');
     await settle();
 
-    expect(mockRecord).toHaveBeenCalledWith('file-abc', null);
+    expect(mockRecord).toHaveBeenCalledWith('file-abc', null, undefined, 'fresh');
     expect(mockRelease).not.toHaveBeenCalled();
     expect(MockQueue.addCalls).toHaveLength(0); // DB rollback is covered with real Postgres.
   });
