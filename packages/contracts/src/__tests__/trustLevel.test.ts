@@ -1,4 +1,4 @@
-import { deriveTrustLevel, trustLevelSchema } from '../reputation';
+import { deriveTrustLevel, trustLevelSchema } from '../trustLevel';
 
 describe('deriveTrustLevel', () => {
   it.each([

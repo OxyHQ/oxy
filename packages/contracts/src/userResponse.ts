@@ -42,7 +42,7 @@ import {
 } from './client/age';
 import { PRONOUNS, PROFILE_LINKS_MAX } from './client/userResponse';
 import { verifiedDomainSchema } from './identity';
-import { trustLevelSchema } from './reputation';
+import { trustLevelSchema } from './trustLevel';
 import { accountCategoriesSchema, accountKindSchema } from './accountGraph';
 import { avatarCharacterSchema } from './avatarCharacter';
 
