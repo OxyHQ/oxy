@@ -15838,7 +15838,7 @@
           "Files"
         ],
         "summary": "Get a download URL for a file",
-        "description": "Return a CDN URL (for public files) or a pre-signed S3 URL (for private files) suitable for `<img src>` or direct download. The URL is valid for `expiresIn` seconds (default 3600).\n",
+        "description": "Return a CDN URL (for public files) or a pre-signed S3 URL (for private files) suitable for `<img src>` or direct download. The URL is valid for `expiresIn` seconds (default 3600). The bearer is optional: without one, a file anyone may read is answered and any other is 401.\n",
         "parameters": [
           {
             "name": "id",
@@ -15895,7 +15895,7 @@
             }
           },
           "401": {
-            "description": "Missing or invalid bearer token."
+            "description": "Invalid bearer token, or no bearer for a file only some may read."
           },
           "404": {
             "description": "File not found."
