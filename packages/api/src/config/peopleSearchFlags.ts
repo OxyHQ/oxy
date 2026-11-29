@@ -103,3 +103,25 @@ export function peopleSearchBackfillBlocked(now: Date = new Date()): boolean {
   }
   return blocked;
 }
+
+/**
+ * `PEOPLE_SEARCH_FOLDED` — which query people search serves.
+ *
+ * ```text
+ * (unset) | off   the previous query over `users`.
+ * shadow          the previous query; a sample also runs the folded one and logs the difference.
+ * enforce         the folded query, once the backfill has marked the documents ready.
+ * ```
+ */
+export const PEOPLE_SEARCH_FOLDED_VARIABLE = 'PEOPLE_SEARCH_FOLDED';
+
+export type PeopleSearchFoldedRollout = 'off' | 'shadow' | 'enforce';
+
+export function peopleSearchFoldedRollout(): PeopleSearchFoldedRollout {
+  const value = read(PEOPLE_SEARCH_FOLDED_VARIABLE);
+  if (value === 'shadow' || value === 'enforce') return value;
+  if (value !== '' && value !== 'off') {
+    reportUnreadable(PEOPLE_SEARCH_FOLDED_VARIABLE, value, 'off | shadow | enforce');
+  }
+  return 'off';
+}

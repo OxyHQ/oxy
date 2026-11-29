@@ -121,6 +121,43 @@ function externalIdentityGroupMembers(seedIds: SQL): SQL {
   return sql`external_identity_group_members(${seedIds})`;
 }
 
+/**
+ * SHA-256 of the body of `external_identity_group_members` that
+ * {@link identityGroupCandidatesQuery} was written against. A migration that
+ * changes the function fails the test that compares them: read the new body,
+ * add to the candidates every account it can now link, then put its digest here.
+ */
+export const IDENTITY_GROUP_FUNCTION_SHA256 =
+  '21354a97e7467c26f7fe9cf8ace49825b428d47cdd5d38c8bec8f83ce4133f0f';
+
+/**
+ * Every account whose identity group may be more than itself, or that a group
+ * may answer with: both ends of a redirect, and every identity a link claim or a
+ * proof names. A superset of what `external_identity_group_members` connects, so
+ * an account outside it is its own whole group and canonicalizing it returns it
+ * — which is what lets a broad search skip that work for it. Keep it so when the
+ * function learns another kind of link ({@link IDENTITY_GROUP_FUNCTION_SHA256}).
+ */
+export function identityGroupCandidatesQuery(): SQL {
+  const identityOf = (acct: SQL) =>
+    sql`join external_identities identity on identity.canonical_acct = ${acct}`;
+  return sql`select user_id from canonical_user_redirects
+    union select canonical_user_id from canonical_user_redirects
+    union select identity.user_id from external_identity_claims claim
+      join external_identity_actors actor on actor.actor_uri = claim.actor_uri
+      ${identityOf(sql`actor.canonical_acct`)}
+      where claim.state = 'linked'
+    union select identity.user_id from external_identity_claims claim
+      ${identityOf(sql`claim.target_acct`)}
+      where claim.state = 'linked'
+    union select identity.user_id from external_identity_meta_proofs proof
+      ${identityOf(sql`proof.instagram_acct`)}
+      where proof.state = 'verified'
+    union select identity.user_id from external_identity_meta_proofs proof
+      ${identityOf(sql`proof.threads_acct`)}
+      where proof.state = 'verified'`;
+}
+
 /** Canonicalize an entire candidate set before ranking, OFFSET and LIMIT. */
 export function canonicalExternalUserIdsQuery(seedQuery: SQL): SQL {
   return sql`(select distinct user_id from (${canonicalExternalUserMapQuery(seedQuery)}) canonical_users)`;

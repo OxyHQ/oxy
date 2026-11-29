@@ -57,6 +57,8 @@ import {
   peopleSearchOrder,
   peopleSearchPredicate,
 } from '../utils/profileQuery';
+import { peopleSearchPlan, servePeopleSearch } from '../services/peopleSearchMode.service';
+import { foldedPeopleSearchPage } from '../utils/foldedPeopleSearch';
 import { accountService } from '../services/account.service';
 import { getRedisClient } from '../config/redis';
 import {
@@ -561,25 +563,21 @@ router.get(
     // passed RAW: `peopleSearchMatch` escapes it for LIKE and binds it.
     const sanitizedQuery = normalizePeopleSearchTerm(query);
 
-    // Run local DB search and (if query is a fediverse handle) remote resolution in parallel.
-    // A `type` filter that excludes federated rows skips discovery outright: the
-    // actor it would resolve could never be returned.
-    const isFediverse =
-      isFediverseHandle(sanitizedQuery) && (type === undefined || type === 'federated');
-    const [pageRows, federatedUser] = await Promise.all([
-      // Order the WHOLE match set BEFORE paging so offset pagination is
-      // deterministic (the client's infinite scroll must never see a row
-      // duplicated or skipped across pages): relevance tier first (exact
-      // handle, username prefix, name, substring, description), then native
-      // before federated, reputation, username length and `id` as the FINAL
-      // tiebreaker — see `peopleSearchOrder`. The relevance is computed on the
-      // canonical row this query returns, so a row that matched only through a
-      // linked alias ranks in the last tier. The order precedes OFFSET/LIMIT,
-      // so it orders the full match set, not just the page. `count(*) over ()` is evaluated before LIMIT, which is
-      // what makes the total and the page ONE round trip — the job `$facet` did.
-      // The selection is INCLUSION-ONLY (`publicUserColumns`): this row is
-      // world-readable, and an exclusion denylist is one forgotten field away
-      // from leaking.
+    const search = await peopleSearchPlan();
+    // Order the WHOLE match set BEFORE paging so offset pagination is
+    // deterministic (the client's infinite scroll must never see a row
+    // duplicated or skipped across pages): relevance tier first (exact
+    // handle, username prefix, name, substring, description), then native
+    // before federated, reputation, username length and `id` as the FINAL
+    // tiebreaker — see `peopleSearchOrder`. The relevance is computed on the
+    // canonical row this query returns, so a row that matched only through a
+    // linked alias ranks in the last tier. The order precedes OFFSET/LIMIT,
+    // so it orders the full match set, not just the page. `count(*) over ()` is evaluated before LIMIT, which is
+    // what makes the total and the page ONE round trip — the job `$facet` did.
+    // The selection is INCLUSION-ONLY (`publicUserColumns`): this row is
+    // world-readable, and an exclusion denylist is one forgotten field away
+    // from leaking.
+    const previous = () =>
       getDb()
         .select({
           ...publicUserColumns,
@@ -601,7 +599,34 @@ router.get(
         )
         .orderBy(...peopleSearchOrder(sanitizedQuery))
         .offset(parsedOffset)
-        .limit(parsedLimit),
+        .limit(parsedLimit);
+    const folded = () => {
+      const found = foldedPeopleSearchPage({
+        term: sanitizedQuery,
+        canonical: true,
+        filters: { type, kind },
+        offset: parsedOffset,
+        limit: parsedLimit,
+      });
+      return getDb()
+        .select({ ...publicUserColumns, ...publicUserFollowCounts, total: found.total })
+        .from(found.page)
+        .innerJoin(users, found.account)
+        .orderBy(...found.order);
+    };
+
+    // Run local DB search and (if query is a fediverse handle) remote resolution in parallel.
+    // A `type` filter that excludes federated rows skips discovery outright: the
+    // actor it would resolve could never be returned.
+    const isFediverse =
+      isFediverseHandle(sanitizedQuery) && (type === undefined || type === 'federated');
+    const [pageRows, federatedUser] = await Promise.all([
+      servePeopleSearch({
+        surface: 'profiles',
+        term: sanitizedQuery,
+        plan: search,
+        page: (isFolded) => (isFolded ? folded() : previous()),
+      }),
       isFediverse ? tryResolveFederatedHandle(sanitizedQuery) : Promise.resolve(null),
     ]);
 

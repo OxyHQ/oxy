@@ -308,21 +308,53 @@ export function peopleSearchRelevance(term: string): SQL {
   // The account an atproto handle names is the exact answer too (`peopleSearchMatch`).
   const blueskyAcct = blueskyAcctFromHandle(term) ?? rankTerm;
   const escaped = escapeLikeTerm(rankTerm);
-  const exact = sql`lower(${rankTerm}::text)`;
-  const prefix = sql`lower(${`${escaped}%`}::text)`;
-  const wordPrefix = sql`lower(${`% ${escaped}%`}::text)`;
   const contains = `%${escaped}%`;
-  const username = sql`lower(btrim(${users.username}))`;
-  const fullName = sql`lower(btrim(concat_ws(' ', ${users.nameFirst}, ${users.nameLast})))`;
-  const display = sql`lower(btrim(${users.nameDisplay}))`;
-  const first = sql`lower(btrim(${users.nameFirst}))`;
-  const last = sql`lower(btrim(${users.nameLast}))`;
+  return peopleSearchTierCase({
+    username: sql`lower(btrim(${users.username}))`,
+    display: sql`lower(btrim(${users.nameDisplay}))`,
+    fullName: sql`lower(btrim(concat_ws(' ', ${users.nameFirst}, ${users.nameLast})))`,
+    first: sql`lower(btrim(${users.nameFirst}))`,
+    last: sql`lower(btrim(${users.nameLast}))`,
+    exact: sql`lower(${rankTerm}::text)`,
+    blueskyAcct: sql`lower(${blueskyAcct}::text)`,
+    prefix: sql`lower(${`${escaped}%`}::text)`,
+    wordPrefix: sql`lower(${`% ${escaped}%`}::text)`,
+    federated: sql`${users.type} = 'federated'`,
+    substring: sql`${users.username} ilike ${contains} or ${users.nameFirst} ilike ${contains}
+      or ${users.nameLast} ilike ${contains} or ${users.nameDisplay} ilike ${contains}`,
+  });
+}
+
+/** The two sides of every comparison the tiers make. */
+export interface PeopleSearchComparisons {
+  username: SQL;
+  display: SQL;
+  fullName: SQL;
+  first: SQL;
+  last: SQL;
+  exact: SQL;
+  blueskyAcct: SQL;
+  prefix: SQL;
+  wordPrefix: SQL;
+  /** The row is a federated account. */
+  federated: SQL;
+  /** The term appears anywhere in the username or a name. */
+  substring: SQL;
+}
+
+/**
+ * The tiers over one pair of sides: `users` as typed, or the folded documents
+ * (`foldedPeopleSearch.ts`). One rendering, so the two cannot rank by different
+ * rules.
+ */
+export function peopleSearchTierCase(compare: PeopleSearchComparisons): SQL {
+  const { username, display, fullName, first, last, exact, prefix, wordPrefix } = compare;
   const tier = PEOPLE_SEARCH_TIERS;
 
   return sql`(case
     when ${username} = ${exact}
-      or ${username} = lower(${blueskyAcct}::text)
-      or (${users.type} = 'federated' and split_part(${username}, '@', 1) = ${exact})
+      or ${username} = ${compare.blueskyAcct}
+      or (${compare.federated} and split_part(${username}, '@', 1) = ${exact})
       then ${sql.raw(String(tier.exactHandle))}
     when ${username} like ${prefix} then ${sql.raw(String(tier.usernamePrefix))}
     when ${display} = ${exact} or ${fullName} = ${exact} or ${first} = ${exact} or ${last} = ${exact}
@@ -331,8 +363,7 @@ export function peopleSearchRelevance(term: string): SQL {
       or ${fullName} like ${wordPrefix}
       or ${first} like ${prefix} or ${last} like ${prefix}
       then ${sql.raw(String(tier.namePrefix))}
-    when ${users.username} ilike ${contains} or ${users.nameFirst} ilike ${contains}
-      or ${users.nameLast} ilike ${contains} or ${users.nameDisplay} ilike ${contains}
+    when ${compare.substring}
       then ${sql.raw(String(tier.substring))}
     else ${sql.raw(String(tier.other))}
   end)`;

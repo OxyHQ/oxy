@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### People search can ignore accents and letter forms (stage 3, off by default)
+
+- With `PEOPLE_SEARCH_FOLDED=enforce`, once the documents are ready, `GET /profiles/search`, `GET /search` and `POST /users/search` match and rank over the folded documents: `facu diaz` finds `Facu Díaz`. The folded query reads one table, `people_search_documents`, and `users` only for the accounts of the page. `shadow` serves the previous query and logs a sampled comparison. Unset or `off` serves the previous query. Set it as a repository variable and run Deploy to AWS.
+
 ### People-search documents carry what a search tests and orders by (version 2)
 
 - Migration 0269 (`pre`) adds `listable`, `type`, `kind`, `rank_weight` and `username_length` to `people_search_documents`, points the `users` triggers at version 2 of the account document and drops the version 1 account functions. A change of an account's status, privacy, kind, type or reputation now writes its document too.
