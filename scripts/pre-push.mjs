@@ -85,7 +85,9 @@ function pushedRefs(stdin) {
   const out = [];
   for (const line of stdin.split('\n')) {
     const [localRef, localSha, , remoteSha] = line.trim().split(/\s+/);
-    if (!localRef?.startsWith('refs/heads/') || !localSha || ZERO.test(localSha)) continue;
+    // `git push origin HEAD` hands the hook `HEAD`, not `refs/heads/<name>`.
+    const isBranch = localRef === 'HEAD' || localRef?.startsWith('refs/heads/');
+    if (!isBranch || !localSha || ZERO.test(localSha)) continue;
     out.push({ localSha, remoteSha: remoteSha ?? '0' });
   }
   return out;

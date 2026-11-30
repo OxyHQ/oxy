@@ -22,6 +22,10 @@ assert.deepEqual(pushedRefs(`(delete) ${ZERO} refs/heads/gone ${OTHER}\n`), []);
 assert.deepEqual(pushedRefs(`refs/heads/x ${ZERO} refs/heads/x ${OTHER}\n`), []);
 assert.deepEqual(pushedRefs(`refs/tags/v1 ${SHA} refs/tags/v1 ${ZERO}\n`), []);
 assert.deepEqual(pushedRefs(''), []);
+// `git push origin HEAD` and `HEAD:refs/heads/x` pass the local ref as `HEAD`.
+assert.deepEqual(pushedRefs(`HEAD ${SHA} refs/heads/x ${OTHER}\n`), [
+  { localSha: SHA, remoteSha: OTHER },
+]);
 
 const woken = (files) => CHECKS.filter((c) => c.when(files)).map((c) => c.name);
 const has = (files, fragment) => woken(files).some((n) => n.includes(fragment));
