@@ -183,7 +183,7 @@ The org is on GitHub's free plan: 20 hosted jobs at once across every repository
 
 **The pool.**
 - **What it is.** Runner group `seldon-ci` (id 6), label `seldon-ci`. Just-in-time runners, each in its own Incus KVM VM, run exactly one job and are deleted.
-- **Size.** 4 VMs of 4 vCPU and 10 GiB since 2026-11-26, the same core count as hosted (jobs size their parallelism from it). At 6 vCPU / 7 GiB, Bloom's `bun run typescript` ran out of heap and Jest shards starved; at 8 vCPU / 12 GiB, Bloom's language parity started 7 Jest workers and was OOM-killed at 11.9 GB. Plus 6 light VMs (2 vCPU / 3 GiB, label `seldon-ci-light`) for lint, small builds and checks that peak around 1.5 GB; a job that runs a full `tsc` stays on `seldon-ci` (the image sets `--max-old-space-size=4096`). The race treats every label that starts with `seldon-ci` as a Seldon lane.
+- **Size.** (From 2026-11-30 the classes are heavy, medium and light; see "Where each job goes" and oxy-infra runbook 69.) 4 VMs of 4 vCPU and 10 GiB since 2026-11-26, the same core count as hosted (jobs size their parallelism from it). At 6 vCPU / 7 GiB, Bloom's `bun run typescript` ran out of heap and Jest shards starved; at 8 vCPU / 12 GiB, Bloom's language parity started 7 Jest workers and was OOM-killed at 11.9 GB. Plus 6 light VMs (2 vCPU / 3 GiB, label `seldon-ci-light`) for lint, small builds and checks that peak around 1.5 GB; a job that runs a full `tsc` stays on `seldon-ci` (the image sets `--max-old-space-size=4096`). The race treats every label that starts with `seldon-ci` as a Seldon lane.
 - **Image.** `ci-base` has the toolchain hosted runners have or Oxy's workflows pin: Node 24.21.0 and 24.20.0 in the tool cache, gh, rustup (stable, nightly, 1.99.0), OpenJDK 17 and 21, bun and docker. A job installs nothing, so do not add install steps to workflows; add the tool to the image.
 - **Cache.** npm, bun and cargo go through a caching proxy on the host, and lockfile integrity still verifies every byte.
 - **Workspace.** `/home/runner/work/<repo>/<repo>`, the same path as hosted. So an Actions cache entry of a path outside the workspace (`~/.bun`, `~/.cargo`, `~/.gradle`) restores to the same place on both. While the workspace sat one level deeper, setup-bun's cache restored to the wrong place ("Unable to locate executable file: /home/runner/.bun/bin/bun").
@@ -330,8 +330,9 @@ Every repository that races calls the same action and reusable workflows from th
 **Worth wiring.** A repository races when at least one Linux x64 pull-request job usually runs a minute or more. Below that, the hosted start job and the gate cost more hosted slots than the lane saves; for a private repository, every job is also billed as at least a minute.
 
 **Where each job goes.**
-- `seldon-ci` (4 vCPU / 10 GiB): any job that runs a full `tsc` or typecheck, a large test suite, a large image build, a Rust build, or needs more than about 1.5 GB.
-- `seldon-ci-light` (2 vCPU / 3 GiB): a job under about 1.5 GB with no full `tsc`, such as a bundle or a small build.
+- `[seldon-ci, seldon-ci-heavy]`, as `fromJSON('["seldon-ci","seldon-ci-heavy"]')` in the lane expression (a heavy VM, 4 vCPU / 10 GiB): a job that peaks over 4.6 GB on Seldon. Read the peak from the pool's `finished … peak_mem_mb=` lines (oxy-infra runbook 69).
+- `seldon-ci` (a medium VM, 4 vCPU / 6 GiB, or a heavy one; since 2026-11-30): a job that runs a full `tsc` or typecheck, a test suite, a Rust build or needs more than about 1.5 GB, and peaks under 4.6 GB. A job over that on plain `seldon-ci` may be OOM-killed on a medium VM; its rescue then reruns it hosted.
+- `seldon-ci-light` (2 vCPU / 2 GiB): a job under about 1.2 GB with no full `tsc`, such as a bundle, a small build or a gate.
 - Hosted: lint, change detection, provenance, the race's start job and `CI complete`, where a hosted slot is short. arm, macOS and Windows jobs. Jobs that need a tool the image lacks (no Android SDK, no Xcode), and anything that publishes.
 
 **Steps.**
