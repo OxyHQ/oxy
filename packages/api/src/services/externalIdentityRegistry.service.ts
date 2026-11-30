@@ -1,4 +1,5 @@
 import { avatarKeepingMirror } from '../utils/federatedAvatar';
+import { sameObservedRow, updateUserObserved } from '../utils/observedUserWrite';
 import { ConflictError } from '../utils/error';
 import { and, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
@@ -317,8 +318,9 @@ export function linkedSourceAcct(link: string): string | null {
   }
 }
 
-async function mergeUsers(tx: Transaction, from: string, to: string) {
-  if (from === to) return;
+/** Converge `from` into `to`. Returns false when they are already one account (nothing written). */
+async function mergeUsers(tx: Transaction, from: string, to: string): Promise<boolean> {
+  if (from === to) return false;
   const candidates = await tx
     .select({ type: users.type })
     .from(users)
@@ -456,6 +458,7 @@ async function mergeUsers(tx: Transaction, from: string, to: string) {
     .insert(canonicalUserRedirects)
     .values({ userId: from, canonicalUserId: to })
     .onConflictDoNothing();
+  return true;
 }
 
 /**
@@ -694,6 +697,10 @@ async function runRegistration(
           throw new NotASettledRefresh();
       }
       let createdUser = false;
+      // Whether a row another app can read changed, compared on what each write
+      // returned (see the end of this function and `utils/observedUserWrite`).
+      // Every branch this function cannot compare cheaply sets it outright.
+      let changed = false;
       let [identity] = await tx
         .select()
         .from(externalIdentities)
@@ -734,6 +741,7 @@ async function runRegistration(
             identity,
             createdUser: false,
             deferredInstagramOwnerRefresh: true,
+            changed: false,
           };
       } else if (network === 'instagram.com' && identity?.stableId?.startsWith('instagram:pk:')) {
         const [pin] = await tx
@@ -758,6 +766,7 @@ async function runRegistration(
             identity,
             createdUser: false,
             deferredInstagramOwnerRefresh: true,
+            changed: false,
           };
       }
       if (identity?.stableId && input.stableId && identity.stableId !== input.stableId)
@@ -839,6 +848,8 @@ async function runRegistration(
               .limit(1)
           : [];
         let userId = sameSubject?.userId ?? renamedFrom?.userId ?? named?.id ?? legacy?.id;
+        // A new identity row (and, below, possibly a new account).
+        changed = true;
         if (!userId) {
           // Born with the whole source profile: the refresh below is skipped for
           // it, so nothing is written to this row twice.
@@ -867,7 +878,19 @@ async function runRegistration(
           .returning();
       } else {
         const canonicalId = await resolvePhysicalUserId(identity.userId, tx);
-        if (legacy) await mergeUsers(tx, await resolvePhysicalUserId(legacy.id, tx), canonicalId);
+        if (
+          legacy &&
+          (await mergeUsers(tx, await resolvePhysicalUserId(legacy.id, tx), canonicalId))
+        )
+          changed = true;
+        const [identityBefore] = await tx
+          .select({
+            evidenceLinks: externalIdentities.evidenceLinks,
+            stableId: externalIdentities.stableId,
+          })
+          .from(externalIdentities)
+          .where(eq(externalIdentities.canonicalAcct, canonicalAcct))
+          .for('update');
         // A Graph source carries no claims of its own; it never clears the bridge's.
         [identity] = await tx
           .update(externalIdentities)
@@ -879,8 +902,19 @@ async function runRegistration(
           })
           .where(eq(externalIdentities.canonicalAcct, canonicalAcct))
           .returning();
+        if (
+          !sameObservedRow(identityBefore, {
+            evidenceLinks: identity?.evidenceLinks,
+            stableId: identity?.stableId,
+          })
+        )
+          changed = true;
       }
-      if (legacy) await mergeUsers(tx, await resolvePhysicalUserId(legacy.id, tx), identity.userId);
+      if (
+        legacy &&
+        (await mergeUsers(tx, await resolvePhysicalUserId(legacy.id, tx), identity.userId))
+      )
+        changed = true;
       // `avatar` is never set FROM the source here — only `persistFederatedAvatar`
       // writes it, and only with an Oxy Cloud file id. A remote URL standing in for
       // the mirror is what a failed download used to leave behind forever (a signed
@@ -897,13 +931,13 @@ async function runRegistration(
             await tx.select({ kind: users.kind }).from(users).where(eq(users.id, identity.userId))
           )[0]?.kind ??
           'personal';
-        await tx
-          .update(users)
-          .set({
-            ...federatedProfileColumns(canonicalAcct, network, input.profile, kind),
-            avatar: avatarKeepingMirror(),
-          })
-          .where(eq(users.id, identity.userId));
+        // Compared on the row this UPDATE returns: an identical source profile
+        // moves only the resolve clock and `updated_at`, which no app reads.
+        const profileWrite = await updateUserObserved(tx, eq(users.id, identity.userId), {
+          ...federatedProfileColumns(canonicalAcct, network, input.profile, kind),
+          avatar: avatarKeepingMirror(),
+        });
+        if (profileWrite.changed) changed = true;
       }
       const actorValues = {
         canonicalAcct,
@@ -911,11 +945,26 @@ async function runRegistration(
         protocol: input.protocol,
         evidenceLinks: input.evidenceLinks ?? [],
       };
-      await tx
+      const actorColumns = {
+        canonicalAcct: externalIdentityActors.canonicalAcct,
+        transportAcct: externalIdentityActors.transportAcct,
+        protocol: externalIdentityActors.protocol,
+        evidenceLinks: externalIdentityActors.evidenceLinks,
+      };
+      const [actorBefore] = await tx
+        .select(actorColumns)
+        .from(externalIdentityActors)
+        .where(eq(externalIdentityActors.actorUri, input.actorUri))
+        .for('update');
+      const [actorAfter] = await tx
         .insert(externalIdentityActors)
         .values({ actorUri: input.actorUri, ...actorValues })
-        .onConflictDoUpdate({ target: externalIdentityActors.actorUri, set: actorValues });
+        .onConflictDoUpdate({ target: externalIdentityActors.actorUri, set: actorValues })
+        .returning(actorColumns);
+      if (!sameObservedRow(actorBefore, actorAfter)) changed = true;
       if (actor && actor.canonicalAcct !== canonicalAcct) {
+        // The actor moved to this identity (a rename): the old one may go.
+        changed = true;
         const remaining = await tx
           .select()
           .from(externalIdentityActors)
@@ -937,6 +986,7 @@ async function runRegistration(
         .where(eq(externalIdentityClaims.actorUri, input.actorUri));
       for (const claim of oldClaims) {
         if (!claimed.includes(claim.targetAcct)) {
+          changed = true;
           await tx
             .update(externalIdentityClaims)
             .set({ state: 'revoked' })
@@ -954,6 +1004,8 @@ async function runRegistration(
       }
       if (['instagram.com', 'threads.net'].includes(network)) {
         for (const linked of claimed) {
+          // Claim state decides which accounts are one person; not compared.
+          changed = true;
           const [targetIdentity] = await tx
             .select()
             .from(externalIdentities)
@@ -1013,6 +1065,7 @@ async function runRegistration(
         identity,
         createdUser,
         deferredInstagramOwnerRefresh: false,
+        changed: changed || createdUser,
       };
     })
     .catch(async (error: unknown) => {

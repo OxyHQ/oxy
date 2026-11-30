@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### `oxy:user:invalidate` is published only when a federated write changed something (`utils/observedUserWrite`)
+
+- The federated refresh published three events per refresh (canonical, source and identity ids, usually one account) even for an identical source profile; the avatar worker published on a 304, on a kept mirror and on a re-download deduplicated to the stored file. Each write now compares the row it produced (`UPDATE … RETURNING`) with the row it locked before (`SELECT … FOR UPDATE`) and publishes once per distinct account only when a column another app can read moved. Only the fetch clocks, validators, retry state and `updated_at` are excluded; merges, renames, new identities, claims, the Meta proof and a failed links write always publish. Event format unchanged. A retry-sweep failure that clears a legacy remote-URL avatar now publishes (it published nothing).
+- New EMF metric `Oxy/Identity` `IdentityWriteInvalidation{Source, Outcome}` counts published versus unchanged decisions.
+
 ### `POST /safety/service/trend-eligibility` (first-party workloads only)
 
 - Which of up to 500 accounts may be shown as a trending person because others mention them. Eligible means a local, personal, discoverable account that is not a minor (a missing date of birth is not a minor, ADR 0068 section 4), not private, shows its profile and accepts mentions. The answer is the eligible subset only: no age, no flag, and no reason an account is missing. Mirrors `/safety/service/quiet-hours`; no migration.

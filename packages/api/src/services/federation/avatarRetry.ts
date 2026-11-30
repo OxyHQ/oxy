@@ -18,7 +18,11 @@ import { getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
 import { logger } from '../../utils/logger';
 import userCache from '../../utils/userCache';
-import { persistFederatedAvatar } from '../../utils/federatedAvatar';
+import { persistFederatedAvatarObserved } from '../../utils/federatedAvatar';
+import {
+  countIdentityWriteInvalidation,
+  type ObservedUserWrite,
+} from '../../utils/observedUserWrite';
 import {
   federationService,
   storedAvatarFileId,
@@ -97,6 +101,16 @@ async function currentSourcePicture(
 }
 
 /**
+ * Broadcast the user's invalidation when, and only when, the avatar write moved
+ * something another app can see (`avatar`, `color`). Every outcome goes
+ * through here, so a failure that clears a legacy URL publishes too.
+ */
+function publishIfChanged(userId: string, write: ObservedUserWrite): void {
+  if (write.changed) userCache.invalidate(userId);
+  countIdentityWriteInvalidation('avatar_retry', write.changed);
+}
+
+/**
  * Re-derive one federated user's source picture and mirror it, persisting the
  * outcome (success clears the debt; failure reschedules it with backoff).
  */
@@ -130,7 +144,13 @@ export async function retryFederatedAvatar(userId: string): Promise<AvatarRetryO
   const source = await currentSourcePicture(user.actorUri, user.username);
   const now = new Date();
   if (!source.ok) {
-    await persistFederatedAvatar(userId, { failed: 'source_unavailable', permanent: false });
+    publishIfChanged(
+      userId,
+      await persistFederatedAvatarObserved(userId, {
+        failed: 'source_unavailable',
+        permanent: false,
+      }),
+    );
     return {
       state: 'failed',
       permanent: false,
@@ -139,8 +159,7 @@ export async function retryFederatedAvatar(userId: string): Promise<AvatarRetryO
     };
   }
   if (!source.url) {
-    await persistFederatedAvatar(userId, 'no_source_picture');
-    userCache.invalidate(userId);
+    publishIfChanged(userId, await persistFederatedAvatarObserved(userId, 'no_source_picture'));
     return { state: 'no_source_picture' };
   }
 
@@ -156,32 +175,40 @@ export async function retryFederatedAvatar(userId: string): Promise<AvatarRetryO
   const host = hostOf(source.url);
   if (stored.notModified && existing) {
     // Our stored file is current: the debt is settled.
-    await persistFederatedAvatar(
+    publishIfChanged(
       userId,
-      { fileId: existing },
-      { federationLastAvatarFetchedAt: now },
+      await persistFederatedAvatarObserved(
+        userId,
+        { fileId: existing },
+        { federationLastAvatarFetchedAt: now },
+      ),
     );
     return { state: 'skipped', reason: 'already_mirrored' };
   }
   if (stored.fileId) {
-    await persistFederatedAvatar(
+    publishIfChanged(
       userId,
-      { fileId: stored.fileId, color: stored.color },
-      {
-        federationLastAvatarFetchedAt: now,
-        federationAvatarETag: stored.etag ?? null,
-        federationAvatarLastModified: stored.lastModified ?? null,
-      },
+      await persistFederatedAvatarObserved(
+        userId,
+        { fileId: stored.fileId, color: stored.color },
+        {
+          federationLastAvatarFetchedAt: now,
+          federationAvatarETag: stored.etag ?? null,
+          federationAvatarLastModified: stored.lastModified ?? null,
+        },
+      ),
     );
-    userCache.invalidate(userId);
     return { state: 'mirrored', source: stored.source, host: host ?? '' };
   }
   const reason = stored.reason ?? 'unexpected';
   const permanent = stored.failure === 'permanent';
-  await persistFederatedAvatar(
+  publishIfChanged(
     userId,
-    { failed: reason, permanent },
-    { federationLastAvatarFetchedAt: now },
+    await persistFederatedAvatarObserved(
+      userId,
+      { failed: reason, permanent },
+      { federationLastAvatarFetchedAt: now },
+    ),
   );
   return { state: 'failed', permanent, reason, host, httpStatus: stored.httpStatus };
 }

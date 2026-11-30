@@ -107,3 +107,54 @@ describe('replaceSourceProfileLinks', () => {
     ]);
   });
 });
+
+describe('replaceSourceProfileLinks reports whether the links changed', () => {
+  const links = [
+    { title: 'YouTube', url: 'https://youtube.test/a' },
+    { title: 'Blog', url: 'https://blog.test/' },
+  ];
+
+  it('the same links again are unchanged (and still stored)', async () => {
+    const userId = await makeUser();
+    expect(await replaceSourceProfileLinks(userId, links)).toBe('replaced');
+
+    expect(await replaceSourceProfileLinks(userId, links)).toBe('unchanged');
+    expect(await storedLinks(userId)).toEqual([
+      { clarityDocumentId: 'doc:https://youtube.test/a', title: 'YouTube' },
+      { clarityDocumentId: 'doc:https://blog.test', title: 'Blog' },
+    ]);
+  });
+
+  it('no links, twice, is unchanged', async () => {
+    const userId = await makeUser();
+    expect(await replaceSourceProfileLinks(userId, [])).toBe('unchanged');
+  });
+
+  it.each([
+    ['a title', [{ title: 'Tube', url: 'https://youtube.test/a' }, links[1]]],
+    ['an address', [links[0], { title: 'Blog', url: 'https://blog.test/new' }]],
+    ['the order', [links[1], links[0]]],
+    ['a link added', [...links, { title: 'More', url: 'https://more.test/' }]],
+    ['a link removed', [links[0]]],
+    ['every link removed', []],
+  ])('a change of %s is replaced', async (_label, next) => {
+    const userId = await makeUser();
+    await replaceSourceProfileLinks(userId, links);
+
+    expect(await replaceSourceProfileLinks(userId, next)).toBe('replaced');
+  });
+
+  it('a legacy URL row is replaced even by the same document', async () => {
+    const userId = await makeUser();
+    await getDb().insert(userLinkMetadata).values({
+      userId,
+      position: 0,
+      clarityDocumentId: 'doc:https://youtube.test/a',
+      title: 'YouTube',
+      url: 'https://youtube.test/a',
+    });
+
+    expect(await replaceSourceProfileLinks(userId, [links[0]])).toBe('replaced');
+    expect(await replaceSourceProfileLinks(userId, [links[0]])).toBe('unchanged');
+  });
+});

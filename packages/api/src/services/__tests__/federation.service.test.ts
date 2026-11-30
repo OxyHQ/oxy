@@ -1067,7 +1067,7 @@ describe('FederationService.scheduleAvatarRefresh (off request path)', () => {
     avatarSpy.mockRestore();
   });
 
-  it('on 304 Not Modified: skips re-upload but advances lastAvatarFetchedAt and invalidates cache', async () => {
+  it('on 304 Not Modified: skips re-upload, advances lastAvatarFetchedAt and publishes nothing', async () => {
     const fx = nextFixture();
     const avatarUrl = 'https://cdn.example/avatar-304.png';
 
@@ -1099,7 +1099,9 @@ describe('FederationService.scheduleAvatarRefresh (off request path)', () => {
     const row = await storedUser(userId);
     expect(row?.avatar).toBe('stored-file-id');
     expect(row?.lastAvatarFetchedAt?.getTime()).toBeGreaterThan(fetchedAt.getTime());
-    expect(mockCacheInvalidate).toHaveBeenCalledWith(userId);
+    // Only the fetch clock moved: no app can see that, so no invalidation is
+    // published (it used to be one `oxy:user:invalidate` per unchanged avatar).
+    expect(mockCacheInvalidate).not.toHaveBeenCalled();
   });
 
   it('on 304 Not Modified with a missing local object: retries without validators and repairs the avatar file', async () => {
@@ -1189,9 +1191,81 @@ describe('FederationService.scheduleAvatarRefresh (off request path)', () => {
     const row = await storedUser(userId);
     expect(row?.avatar).toBe('stored-file-id');
     expect(row?.lastAvatarFetchedAt?.getTime()).toBeGreaterThan(fetchedAt.getTime());
-    expect(mockCacheInvalidate).toHaveBeenCalledWith(userId);
+    // The avatar was kept as it was: nothing to publish.
+    expect(mockCacheInvalidate).not.toHaveBeenCalled();
 
     avatarSpy.mockRestore();
+  });
+
+  /** Run one forced avatar refresh of a stale-clock user whose download answers `downloaded`. */
+  async function refreshAvatarWith(
+    downloaded: Awaited<ReturnType<typeof federationService.downloadAndStoreAvatar>>,
+    over: Partial<typeof users.$inferInsert> = {},
+  ) {
+    const fx = nextFixture();
+    const avatarSpy = jest
+      .spyOn(federationService, 'downloadAndStoreAvatar')
+      .mockResolvedValue(downloaded);
+    const userId = await seedFederatedUser(fx, STALE_AGE_MS, {
+      federationLastAvatarFetchedAt: new Date(Date.now() - 10 * 60 * 1000),
+      ...over,
+    });
+    federationService.scheduleAvatarRefresh(
+      userId,
+      'https://cdn.example/a.png',
+      storedAvatarFileIdOf(over.avatar),
+      { force: true },
+    );
+    await settleBackgroundWork();
+    avatarSpy.mockRestore();
+    return userId;
+  }
+  function storedAvatarFileIdOf(avatar: string | null | undefined) {
+    return avatar === undefined ? 'stored-file-id' : (avatar ?? undefined);
+  }
+
+  it('a new mirror publishes exactly one invalidation', async () => {
+    const userId = await refreshAvatarWith({ fileId: 'a-new-file-id', notModified: false });
+
+    expect((await storedUser(userId))?.avatar).toBe('a-new-file-id');
+    expect(mockCacheInvalidate.mock.calls).toEqual([[userId]]);
+  });
+
+  it('a re-download the asset store deduplicated to the stored file publishes nothing', async () => {
+    const userId = await refreshAvatarWith({ fileId: 'stored-file-id', notModified: false });
+
+    expect((await storedUser(userId))?.avatar).toBe('stored-file-id');
+    expect(mockCacheInvalidate).not.toHaveBeenCalled();
+  });
+
+  it('the same file with a new seed colour publishes once (the colour is visible)', async () => {
+    const userId = await refreshAvatarWith(
+      { fileId: 'stored-file-id', notModified: false, color: '#123456' },
+      { avatar: 'stored-file-id', color: '#abcdef' },
+    );
+
+    expect((await storedUser(userId))?.color).toBe('#123456');
+    expect(mockCacheInvalidate.mock.calls).toEqual([[userId]]);
+  });
+
+  it('a new file and a new colour in one refresh publish once', async () => {
+    const userId = await refreshAvatarWith(
+      { fileId: 'another-file-id', notModified: false, color: '#123456' },
+      { avatar: 'stored-file-id', color: '#abcdef' },
+    );
+
+    expect(await storedUser(userId)).toMatchObject({ avatar: 'another-file-id', color: '#123456' });
+    expect(mockCacheInvalidate.mock.calls).toEqual([[userId]]);
+  });
+
+  it('a failed download that clears a legacy remote-URL avatar publishes', async () => {
+    const userId = await refreshAvatarWith(
+      { fileId: null, notModified: false },
+      { avatar: 'https://cdn.example/legacy.png' },
+    );
+
+    expect((await storedUser(userId))?.avatar).toBeNull();
+    expect(mockCacheInvalidate.mock.calls).toEqual([[userId]]);
   });
 });
 
