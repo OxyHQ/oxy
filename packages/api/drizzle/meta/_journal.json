@@ -1891,6 +1891,13 @@
       "when": 1795994753096,
       "tag": "0270_trust_level",
       "breakpoints": true
+    },
+    {
+      "idx": 271,
+      "version": "7",
+      "when": 1795995753096,
+      "tag": "0271_seed_topic_categories",
+      "breakpoints": true
     }
   ]
 }

@@ -356,3 +356,24 @@ describe('TopicService.findOrCreate', () => {
     expect(second.source).toBe('manual');
   });
 });
+
+describe('GET /topics/categories on a migrated database', () => {
+  // The taxonomy ships as migration 0271, not as test data: a database that has
+  // only run its migrations must already serve it, or every product's topic
+  // picker renders an empty grid (ADR 0060, decision 1).
+  it('serves the editorial categories, sorted, and translates them on request', async () => {
+    const res = await requestJson(server, 'GET', '/topics/categories');
+    expect(res.status).toBe(200);
+
+    const list = res.body.categories as Array<{ slug: string; displayName: string }>;
+    expect(list.length).toBeGreaterThanOrEqual(24);
+    expect(list.map((c) => c.displayName)).toEqual(
+      [...list.map((c) => c.displayName)].sort((a, b) => a.localeCompare(b)),
+    );
+    expect(list.map((c) => c.slug)).toEqual(expect.arrayContaining(['music', 'tech', 'sports']));
+
+    const es = await requestJson(server, 'GET', '/topics/categories?locale=es');
+    const spanish = es.body.categories as Array<{ slug: string; displayName: string }>;
+    expect(spanish.find((c) => c.slug === 'music')?.displayName).toBe('Música');
+  });
+});

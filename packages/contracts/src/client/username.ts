@@ -32,17 +32,16 @@ export const USERNAME_INVALID_MESSAGE =
  * row, so the unique index already refuses a second one, and `oxy` is the
  * name `USERNAME_MIN_LENGTH` is pinned against in
  * `__tests__/username.test.ts` — listing it would make
- * `usernameSchema.safeParse('oxy')` fail and falsify that comment. A brand
- * with no account of its own yet (measured 2026-09-18: Alia, Allo, TNP,
- * Kaana, Bloom) has no row to protect it, so it is listed until one exists.
+ * `usernameSchema.safeParse('oxy')` fail and falsify that comment. `allo`,
+ * `tnp`, `kaana` and `bloom` were released from this list on request before
+ * their accounts exist, so until each is created it can be registered by
+ * anyone: create them promptly. A brand with no account of its own that is
+ * still wanted off the market is listed until one exists.
  */
 export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   // Oxy product lines with no account row of their own yet.
   'alia',
-  'allo',
-  'tnp',
-  'kaana',
-  'bloom',
+  'alohaloe',
   // System / role words a signup impersonating staff or Oxy itself would reach for.
   'admin',
   'administrator',

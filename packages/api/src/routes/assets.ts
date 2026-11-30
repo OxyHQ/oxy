@@ -235,6 +235,16 @@ const ownAssetAuth: express.RequestHandler<NamedRouteParams> = (req, res, next) 
   return authMiddleware(req, res, next);
 };
 
+/**
+ * `ownAssetAuth` when the request carries a bearer; otherwise an anonymous
+ * caller. For a route that answers anyone about what anyone may read (a public
+ * file's URL): a signed-out visitor on an Oxy app (Mention web) is a normal
+ * caller, not an authentication failure. A bearer that is present is still
+ * verified exactly as before, so an expired one is a 401 the client refreshes on.
+ */
+const ownAssetAuthOrAnonymous: express.RequestHandler<NamedRouteParams> = (req, res, next) =>
+  req.headers.authorization ? ownAssetAuth(req, res, next) : next();
+
 // A recording target's S3-compatible ingest (ADR 0043 stage 4c): mounted first,
 // on its own raw body (`server.ts` skips the body parsers for it).
 router.use('/recording-ingest', recordingIngestRouter);
@@ -4762,7 +4772,9 @@ router.get(
  *     description: >
  *       Return a CDN URL (for public files) or a pre-signed S3 URL (for
  *       private files) suitable for `<img src>` or direct download. The URL
- *       is valid for `expiresIn` seconds (default 3600).
+ *       is valid for `expiresIn` seconds (default 3600). The bearer is
+ *       optional: without one, a file anyone may read is answered and any
+ *       other is 401.
  *     parameters:
  *       - name: id
  *         in: path
@@ -4798,19 +4810,18 @@ router.get(
  *                 expiresIn:
  *                   type: integer
  *       401:
- *         description: Missing or invalid bearer token.
+ *         description: Invalid bearer token, or no bearer for a file only some may read.
  *       404:
  *         description: File not found.
  */
 router.get(
   '/:id/url',
-  ownAssetAuth,
+  ownAssetAuthOrAnonymous,
   validate({ params: assetIdParams, query: assetUrlQuerySchema }),
   asyncHandler(async (req: AuthenticatedRequest, res: express.Response) => {
-    const user = req.user;
-    if (!user?._id) {
-      throw new UnauthorizedError('Authentication required');
-    }
+    // Anonymous (no bearer) is allowed: a public file's URL is anyone's, as its
+    // bytes are (`/stream`, the CDN). Anything else still needs the viewer.
+    const userId = req.user?._id;
 
     const { id: fileId } = req.params;
     const { variant, expiresIn } = req.query;
@@ -4828,11 +4839,13 @@ router.get(
     // renderable URL. `authMiddleware` proves identity; this proves authorization
     // for THIS asset (ownership, follow/block, entity context) — so we never mint
     // a media token for an asset the caller can't access.
-    const viewerId = await mediaViewerForFile(req, file, user._id);
+    const viewerId = userId ? await mediaViewerForFile(req, file, userId) : undefined;
     if (!(await assetService.canUserAccessFile(file, viewerId))) {
+      // Nobody signed in: say what would help (a session), as before.
+      if (!userId) throw new UnauthorizedError('Authentication required');
       logger.warn('Access denied to asset URL', {
         fileId,
-        userId: user._id,
+        userId,
         visibility: file.visibility,
       });
       throw new ForbiddenError('Access denied');
@@ -4861,7 +4874,7 @@ router.get(
     const url = cdnUrl ?? buildOriginStreamUrl(req, fileId, variantType, mediaToken);
 
     logger.debug('File URL generated', {
-      userId: user._id,
+      userId: userId ?? null,
       fileId,
       variant: variantType,
       via: cdnUrl ? 'cdn' : 'origin',

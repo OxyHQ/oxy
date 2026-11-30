@@ -402,6 +402,20 @@ export interface OxyPagesHeadersOptions {
    */
   hsts?: boolean;
   /**
+   * `_headers` path patterns whose files are named by a hash of their content
+   * (`/_expo/static/*` for an Expo export, `/assets/*` for Vite), so a name is
+   * never reused for other bytes. Each gets `Cache-Control: public,
+   * max-age=31536000, immutable`: a returning visitor keeps them and never asks
+   * again, where the asset server's default (`max-age=0, must-revalidate`)
+   * revalidated every one on every visit. Never an entry file (`index.html`,
+   * `public/`), whose name stays while its bytes change.
+   *
+   * Each block detaches `Cache-Control` first (`! Cache-Control`) because
+   * Cloudflare JOINS a header that two matching rules set; on a sensitive
+   * origin the `/*` block already sets one.
+   */
+  immutable?: readonly string[];
+  /**
    * The BUILT HTML documents this `_headers` will be served alongside. Every
    * inline script found in them is allowed by hash, added to `script-src`.
    *
@@ -478,6 +492,16 @@ export function buildOxyPagesHeaders(options: OxyPagesHeadersOptions = {}): stri
     lines.push('  Cache-Control: public, max-age=0, must-revalidate, no-transform');
     lines.push(`  Permissions-Policy: ${SENSITIVE_PERMISSIONS_POLICY}`);
     lines.push('  Cross-Origin-Resource-Policy: same-origin');
+  }
+  // After `/*`: Cloudflare applies matching rules in file order, so the detach
+  // removes the value `/*` set before this one is set.
+  for (const path of options.immutable ?? []) {
+    lines.push(
+      '',
+      path,
+      '  ! Cache-Control',
+      `  Cache-Control: public, max-age=31536000, immutable${options.sensitive ? ', no-transform' : ''}`,
+    );
   }
   lines.push('');
   return lines.join('\n');
