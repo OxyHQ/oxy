@@ -44,7 +44,7 @@ describe.each([
       await fs.access(path.join(dir, file));
     }
     const pkg = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
-    expect(pkg.scripts.prepare).toBe('node scripts/install-git-hooks.mjs');
+    expect(pkg.scripts.prepare).toBe('node scripts/install-git-hooks.mjs || true');
     expect(pkg.scripts.verify).toBe('bun scripts/pre-push.mjs --all');
     expect(pkg.scripts['verify:fast']).toBe('bun run --cwd packages/frontend lint');
   });
