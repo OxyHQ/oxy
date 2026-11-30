@@ -55,6 +55,12 @@ import {
 /** Advisory lock key: one learning run fleet-wide. */
 const LEARNING_LOCK_NAMESPACE = 'oxy:topic-learning';
 
+/** The longest one statement of a run may take. */
+const LEARNING_STATEMENT_TIMEOUT = '120s';
+
+/** After a failed run (a timeout on a starved database, most likely) the schedule rests this long. */
+export const TOPIC_LEARNING_REST_AFTER_FAILURE_MS = 12 * 60 * 60 * 1000;
+
 /** Rows per insert statement. */
 const ROWS_PER_STATEMENT = 2_000;
 
@@ -86,6 +92,11 @@ class TopicLearningService {
         sql`select pg_try_advisory_xact_lock(hashtextextended(${LEARNING_LOCK_NAMESPACE}, 0)) as locked`,
       );
       if (lock?.locked !== true) return { status: 'locked', relations: 0, merged: 0, reverted: 0 };
+      // Bounded, because this shares one database with every product: a statement
+      // that runs long under load is abandoned, and the schedule rests (below).
+      await tx.execute(
+        sql`select set_config('statement_timeout', ${LEARNING_STATEMENT_TIMEOUT}, true)`,
+      );
 
       let relations = await this.rebuildRelations(tx, now, options.minCooccurrence);
       const { merged, reverted } = await this.evaluateMerges(
@@ -416,12 +427,21 @@ export function startTopicLearningSchedule(): PeriodicJob | undefined {
     logger.info('topics.learning.disabled');
     return undefined;
   }
+  // A background job backs off when the database is already struggling: a failed
+  // run is not retried at the next tick but after a long rest.
+  let restUntil = 0;
   return schedulePeriodicJob({
     failureMessage: 'topics.learning.failed',
     intervalMs: TOPIC_LEARNING_INTERVAL_MS,
     firstRunDelayMs: TOPIC_LEARNING_FIRST_RUN_DELAY_MS,
     run: async () => {
-      await topicLearningService.run();
+      if (Date.now() < restUntil) return;
+      try {
+        await topicLearningService.run();
+      } catch (error) {
+        restUntil = Date.now() + TOPIC_LEARNING_REST_AFTER_FAILURE_MS;
+        throw error;
+      }
     },
   });
 }
