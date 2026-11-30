@@ -26,7 +26,6 @@ import {
 } from './utils/errorUtils';
 import { laneClaimsOf } from './utils/tokenClaims';
 import {
-  isRequesterProofHeader,
   mayRefreshAfter401,
   mayRetryWithNextAnonymousBearer,
   plan,
@@ -60,8 +59,25 @@ import { getBrowserActivityIdHeader, peekBrowserEdgeRegionHeader } from '@oxy.so
 import { requiresCorsPreflight } from './utils/corsPreflight';
 import { trimLeadingSlashes, trimTrailingSlashes } from './utils/slashes';
 
-// The requester-proof headers, the safe and idempotent methods and each request's plan are the
-// request policy's, `bloom/Sources/OxyCore/RequestPolicy.bloom`.
+/**
+ * Secret proofs that must remain within the configured API origin. Retiring
+ * (ADR 0066), so they stay TypeScript's: the request policy
+ * (`bloom/Sources/OxyCore/RequestPolicy.bloom`) is told only that a request
+ * carries one.
+ */
+const REQUESTER_PROOF_HEADERS = new Set([
+  'x-oxy-requester-token',
+  'x-oxy-task-id',
+  'x-oxy-capability-ticket',
+  'x-oxy-mcp-media-token',
+  'x-oxy-requester-context',
+  'x-oxy-presented-requester-context',
+  'x-oxy-presented-service-token',
+]);
+
+function isRequesterProofHeader(name: string): boolean {
+  return REQUESTER_PROOF_HEADERS.has(name.toLowerCase());
+}
 
 export type AuthRefreshReason = 'preflight' | 'response-401';
 export type AuthRefreshHandler = (reason: AuthRefreshReason) => Promise<string | null>;
@@ -613,6 +629,7 @@ export class HttpService {
         deduplicate: config.deduplicate,
         retry: config.retry,
         pinsGeneration: !!config.expectedCredentialGeneration,
+        carriesProof: Object.keys(config.headers ?? {}).some(isRequesterProofHeader),
       },
       this.cacheDisabled,
       this.config.enableRetry !== false,
@@ -636,7 +653,7 @@ export class HttpService {
     // The provider can change independently of the last request. Synchronize
     // before deriving the cache and deduplication identity, including hits.
     if (requestPlan.sessionAuth) this.syncAccessTokenFromProvider();
-    if (requestPlan.carriesRequesterProof) {
+    if (requestPlan.carriesProof) {
       const target = new URL(this.buildURL(config.url));
       if (target.origin !== new URL(this.baseURL).origin || target.username || target.password) {
         throw new Error('Requester proofs must target the configured API origin');

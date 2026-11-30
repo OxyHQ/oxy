@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **HttpService's request policy and `createLinkedClient`'s token mirroring are written in Bloom** (`bloom/Sources/OxyCore/RequestPolicy.bloom`, `LinkedClient.bloom`). The policy decides, per request, whether to use the session's bearer, whether the response is cached or shared with an identical request in flight, and whether it is re-sent after a transient failure. It also covers the per-call-authority and pinned-generation rules, the requester-proof headers, when a 401 is answered by the anonymous provider's next bearer or by a refresh, and the CORS preflight rule. Behaviour and public API are unchanged. The conformance program prints the same lines on TypeScript and the JVM (52 lines).
+- **HttpService's request policy and `createLinkedClient`'s token mirroring are written in Bloom** (`bloom/Sources/OxyCore/RequestPolicy.bloom`, `LinkedClient.bloom`). The policy decides, per request, whether to use the session's bearer, whether the response is cached or shared with an identical request in flight, and whether it is re-sent after a transient failure. It also covers the per-call-authority and pinned-generation rules, when a 401 is answered by the anonymous provider's next bearer or by a refresh, and the CORS preflight rule. Behaviour and public API are unchanged. The conformance program prints the same lines on TypeScript and the JVM (52 lines).
 
 ## 7.63.1
 

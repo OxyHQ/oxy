@@ -6,12 +6,6 @@ export const SAFE_METHODS: ReadonlySet<string> = new Set<string>(["GET"]);
 
 export const GENERATION_METHODS: ReadonlySet<string> = new Set<string>(["POST", "PUT", "PATCH", "DELETE"]);
 
-export const REQUESTER_PROOF_HEADERS: ReadonlySet<string> = new Set<string>(["x-oxy-requester-token", "x-oxy-task-id", "x-oxy-capability-ticket", "x-oxy-mcp-media-token", "x-oxy-requester-context", "x-oxy-presented-requester-context", "x-oxy-presented-service-token"]);
-
-export function isRequesterProofHeader(name: string): boolean {
-return REQUESTER_PROOF_HEADERS.has(name.toLowerCase());
-}
-
 export interface RequestAsk {
   readonly method: string;
   readonly headerNames: readonly string[];
@@ -20,11 +14,12 @@ export interface RequestAsk {
   readonly deduplicate: boolean | undefined;
   readonly retry: boolean | undefined;
   readonly pinsGeneration: boolean;
+  readonly carriesProof: boolean;
 }
 
 export interface RequestPlan {
   readonly sessionAuth: boolean;
-  readonly carriesRequesterProof: boolean;
+  readonly carriesProof: boolean;
   readonly cache: boolean;
   readonly deduplicate: boolean;
   readonly retry: boolean;
@@ -41,8 +36,7 @@ if (((!GENERATION_METHODS.has(ask.method)) || ask.skipAuth) || explicitAuthoriza
 return { kind: "refuse" as const, _0: "generationNeedsImplicitWrite" };
 }
 }
-const carriesRequesterProof = ask.headerNames.some(($0: string) => isRequesterProofHeader($0));
-const perCallAuthority = carriesRequesterProof || ask.headerNames.some((name: string) => {
+const perCallAuthority = ask.carriesProof || ask.headerNames.some((name: string) => {
 const lower = name.toLowerCase();
 return (lower === "authorization") || (lower === "x-oxy-user-id");
 });
@@ -52,7 +46,7 @@ const retryByDefault = retryEnabled && IDEMPOTENT_METHODS.has(ask.method);
 const cacheAsked = (pinned || perCallAuthority) ? false : (ask.cache ?? cacheByDefault);
 const deduplicateAsked = (pinned || perCallAuthority) ? false : (ask.deduplicate ?? SAFE_METHODS.has(ask.method));
 const retry = pinned ? false : (ask.retry ?? retryByDefault);
-return { kind: "send" as const, _0: { sessionAuth: (!ask.skipAuth) && (!explicitAuthorization), carriesRequesterProof: carriesRequesterProof, cache: cacheAsked && (!cacheDisabled), deduplicate: deduplicateAsked, retry: retry } };
+return { kind: "send" as const, _0: { sessionAuth: (!ask.skipAuth) && (!explicitAuthorization), carriesProof: ask.carriesProof, cache: cacheAsked && (!cacheDisabled), deduplicate: deduplicateAsked, retry: retry } };
 }
 
 export interface Unauthorized {
