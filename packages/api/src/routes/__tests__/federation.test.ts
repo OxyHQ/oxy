@@ -74,7 +74,7 @@ jest.mock('../../utils/logger', () => ({
 
 import { eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { APPLICATION_STATUSES, applications } from '../../db/schema/applications';
+import { type APPLICATION_STATUSES, applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';
 import credentialDomainCache from '../../utils/credentialDomainCache';

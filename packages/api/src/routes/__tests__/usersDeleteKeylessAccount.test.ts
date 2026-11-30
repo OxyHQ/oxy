@@ -15,7 +15,7 @@
 process.env.DEVICE_ID_SALT = 'users-delete-test-device-id-salt-0123456789ab';
 
 import express from 'express';
-import http from 'http';
+import type http from 'http';
 import type { AddressInfo } from 'net';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';

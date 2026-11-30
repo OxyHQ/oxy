@@ -23,7 +23,7 @@
  */
 
 import express from 'express';
-import http from 'http';
+import type http from 'http';
 import type { AddressInfo } from 'net';
 
 /** The account each request authenticates as. Set per test. */

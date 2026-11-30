@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Topic follow targets are registered by Oxy, not by the person (`POST /topics/:slug/follow-target`)
+
+- Following a topic needs a follow target. The only route that registered one, `POST /v2/follow-targets`, is the application registry (`requireRegistrar`: an external application session, `follow-targets:register`, and the application owner's admin role), so every ordinary person got "Following topics isn't available for this account" in Mention's interests picker. Oxy now registers the `oxy.topic` target from the topic itself: any signed-in caller, slug only, 404 for a topic that does not exist, platform-owned (`provider_application_id` NULL), a merged topic answers with the target of the topic it was folded into. Idempotent on the URI `https://oxy.so/topics/<slug>`.
+
 ### The file retention pass collects only cache files no holder points at (`federationCacheOrphans`)
 
 - `federationCacheExpiry` (by `created_at`) is replaced by the opt-in `federationCacheOrphans`. Mention owns its cache's idleness (`federated_media_cache.last_accessed_at` and its eviction job); Oxy now removes only an active `__federation_media_cache__` file that nothing on the platform holds and that every declared holder application answers it no longer points at (`files.holders_query`, signed like a file event, to its verified file-events endpoint, `services/federationCacheHolders.service.ts`). A holder that does not answer keeps every file (fail closed). `--cache-ttl-days` and the workflow's `cache_ttl_days` are gone.

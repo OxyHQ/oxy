@@ -68,7 +68,7 @@ jest.mock('../../utils/logger', () => ({
 import { and, eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { userFollows } from '../../db/schema/userFollows';
-import { USER_TYPES, users } from '../../db/schema/users';
+import { type USER_TYPES, users } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';
 import { userService } from '../../services/user.service';
 import federationRouter from '../federation';
