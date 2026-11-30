@@ -160,7 +160,7 @@ describe('reserved usernames', () => {
     expect(usernameSchema.safeParse(reserved).success).toBe(false);
   });
 
-  it.each(['Admin', 'ADMIN', ' admin ', 'Alia', 'KAANA'])(
+  it.each(['Admin', 'ADMIN', ' admin ', 'Alia', 'ALOHALOE'])(
     'rejects %s: comparison folds case and trims, like the unique index',
     (candidate) => {
       expect(usernameSchema.safeParse(candidate).success).toBe(false);
@@ -190,7 +190,7 @@ describe('reserved usernames', () => {
    * official, without banning every word that happens to contain one.
    */
   describe('as a separated segment, not just the whole handle', () => {
-    it.each(['official-oxy', 'super-admin', 'team-kaana', 'oxy-support', 'alia_admin'])(
+    it.each(['official-oxy', 'super-admin', 'team-alohaloe', 'oxy-support', 'alia_admin'])(
       'rejects %s',
       (candidate) => {
         expect(usernameSchema.safeParse(candidate).success).toBe(false);
