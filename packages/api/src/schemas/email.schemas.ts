@@ -71,6 +71,17 @@ export const bulkMoveMessagesSchema = z.object({
   mailboxId: z.string().trim().check(utf16MinLength(1)),
 });
 
+export const bulkDeleteMessagesSchema = z.object({
+  messageIds: z
+    .array(z.string().check(utf16MinLength(1)))
+    .min(1)
+    .max(100),
+});
+
+export const moveMailboxMessagesSchema = z.object({
+  mailboxId: z.string().trim().check(utf16MinLength(1)),
+});
+
 // POST /email/labels
 export const createLabelSchema = z.object({
   name: z.string().trim().check(utf16MinLength(1)),
