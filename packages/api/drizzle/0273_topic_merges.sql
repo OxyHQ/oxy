@@ -1,4 +1,5 @@
 -- oxy:deploy-phase=pre
+-- oxy:lock-review=topics holds a few thousand rows, so validating the new self-referencing foreign key and CHECK in place is milliseconds under a brief lock; a NOT VALID plus VALIDATE pair would be two migrations for no measurable gain
 --
 -- PRE: one new table and one NULLABLE column with its constraints; the previous
 -- image never names the column, so it is unaffected. `topics` holds thousands of
