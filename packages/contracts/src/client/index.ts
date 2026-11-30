@@ -279,9 +279,12 @@ export {
   USERNAME_PATTERN_SOURCE,
   applyBotUsernameSuffix,
   botUsernameCheck,
+  botUsernameFormatCheck,
   stripDisallowedUsernameCharacters,
   usernameCheck,
   usernameCheckForAccountKind,
+  usernameFormatCheck,
+  usernameFormatCheckForAccountKind,
 } from './username';
 
 export { userNameCheck, PROFILE_LINKS_MAX, PROFILE_LINK_TITLE_MAX } from './userResponse';

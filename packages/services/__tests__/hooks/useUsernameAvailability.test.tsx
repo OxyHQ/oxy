@@ -110,3 +110,16 @@ test('preview lookups leave the production quota one request for continue', asyn
   });
   expect(checkUsername).toHaveBeenCalledTimes(USERNAME_LOOKUP_LIMIT);
 });
+
+test("shows the server's own refusal of a reserved name instead of a failed check", async () => {
+  checkUsername.mockRejectedValueOnce({
+    code: 'BAD_REQUEST',
+    message: 'This username is reserved and cannot be registered',
+    details: { field: 'username' },
+  });
+  const { result } = renderHook(() => useUsernameAvailability('alohaloe', true));
+  await advance();
+  expect(result.current.status).toBe('invalid');
+  expect(result.current.invalid).toBe('That username is reserved. Choose another one.');
+  expect(result.current.canSave).toBe(false);
+});

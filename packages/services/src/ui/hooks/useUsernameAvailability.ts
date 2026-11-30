@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useOxy } from '../context/oxyRuntimeContext';
 import { shareUsernameLookup } from '../utils/usernameLookupBudget';
-import { checkUsernameDraft } from '../utils/usernamePolicy';
+import { checkUsernameDraft, describeUsernameRefusal } from '../utils/usernamePolicy';
 import { useI18n } from './useI18n';
 
-type CheckResult = {
-  candidate: string;
-  status: 'available' | 'taken' | 'error' | 'deferred';
-};
+type CheckResult =
+  | { candidate: string; status: 'available' | 'taken' | 'error' | 'deferred' }
+  // The server refused the name itself (reserved, say): `reason` is the copy.
+  | { candidate: string; status: 'refused'; reason: string };
 
 export interface UsernameAvailabilityOptions {
   /**
@@ -62,8 +62,14 @@ export function useUsernameAvailability(
           }
           setResult({ candidate, status: outcome.available ? 'available' : 'taken' });
         },
-        () => {
-          if (active) setResult({ candidate, status: 'error' });
+        (error: unknown) => {
+          if (!active) return;
+          const reason = describeUsernameRefusal(error, candidate, t);
+          setResult(
+            reason === null
+              ? { candidate, status: 'error' }
+              : { candidate, status: 'refused', reason },
+          );
         },
       );
     }, 350);
@@ -71,13 +77,14 @@ export function useUsernameAvailability(
       active = false;
       clearTimeout(timer);
     };
-  }, [candidate, enabled, invalid, unchanged, oxyServices, attempt, reserveSubmit]);
+  }, [candidate, enabled, invalid, unchanged, oxyServices, attempt, reserveSubmit, t]);
 
+  const refused = result?.candidate === candidate && result.status === 'refused' ? result : null;
   const status = !enabled
     ? 'idle'
     : unchanged
       ? 'unchanged'
-      : invalid
+      : invalid || refused
         ? 'invalid'
         : result?.candidate === candidate
           ? result.status
@@ -85,7 +92,7 @@ export function useUsernameAvailability(
   return {
     candidate,
     status,
-    invalid,
+    invalid: invalid ?? refused?.reason,
     canSave: status === 'available' || status === 'unchanged',
     retry: () => {
       setResult(undefined);

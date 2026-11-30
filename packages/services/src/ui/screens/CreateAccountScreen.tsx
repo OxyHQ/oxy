@@ -200,10 +200,13 @@ const CreateAccountScreen: React.FC<BaseScreenProps> = ({
               ? t('accounts.create.username.available')
               : t('accounts.create.username.taken'),
           );
-        } catch {
+        } catch (error) {
           if (seq !== usernameCheckSeqRef.current) return;
-          setUsernameStatus('idle');
-          setUsernameMessage(t('accounts.create.username.checkFailed'));
+          // A name the server itself refuses (reserved) is a rule to follow,
+          // not a failed check: say which rule, as the format check does.
+          const reason = describeUsernameRefusal(error, value, t);
+          setUsernameStatus(reason === null ? 'idle' : 'invalid');
+          setUsernameMessage(reason ?? t('accounts.create.username.checkFailed'));
         }
       }, DEBOUNCE_MS);
     },
