@@ -75917,6 +75917,57 @@
         "operationId": "getTopicsCategories"
       }
     },
+    "/topics/observations": {
+      "post": {
+        "tags": [
+          "Misc"
+        ],
+        "summary": "A product reports items with the topics each carries; Oxy counts them (ADR",
+        "description": "0060, decision 5). Staff or service only, like `/resolve`.\nBody: { source, items: Array<{ topics: Array<{ topicId, weight? }> }> }",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/topics.routes.ts`, naming a Zod schema the file imports."
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "postTopicsObservations"
+      }
+    },
     "/topics/resolve": {
       "post": {
         "tags": [
@@ -76131,6 +76182,64 @@
           }
         ],
         "operationId": "patchTopicsSlug"
+      }
+    },
+    "/topics/{slug}/related": {
+      "get": {
+        "tags": [
+          "Misc"
+        ],
+        "summary": "The topics most related to one topic, learned from what products report",
+        "description": "(ADR 0060). Query: limit (max 50, default 20), locale.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/topics.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "operationId": "getTopicsSlugRelated"
       }
     },
     "/u/{userId}/did.json": {

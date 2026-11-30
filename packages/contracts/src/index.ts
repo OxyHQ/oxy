@@ -118,6 +118,25 @@ export {
 export type { AgeBand, AgeProtections, DateOfBirthRefusal } from './client/age';
 
 export {
+  TOPIC_OBSERVATION_MAX_ITEMS,
+  TOPIC_OBSERVATION_MAX_TOPICS_PER_ITEM,
+  TOPIC_OBSERVATION_SOURCE_MAX_LENGTH,
+  topicObservationItemSchema,
+  topicObservationRequestSchema,
+  topicObservationResponseSchema,
+  relatedTopicSchema,
+  relatedTopicsResponseSchema,
+} from './topicObservations';
+
+export type {
+  TopicObservationItem,
+  TopicObservationRequest,
+  TopicObservationResponse,
+  RelatedTopic,
+  RelatedTopicsResponse,
+} from './topicObservations';
+
+export {
   // Schemas
   userNameSchema,
   userRelationshipSchema,

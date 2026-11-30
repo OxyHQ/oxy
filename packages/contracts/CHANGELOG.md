@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.7.0
+
+Additive only: no export removed.
+
+- `topicObservationRequestSchema`, `topicObservationResponseSchema`, `relatedTopicsResponseSchema` and their types: the wire shape of `POST /topics/observations` and `GET /topics/:slug/related` (oxy ADR 0060).
+
 ## 7.5.0
 
 Additive only: no export removed.
