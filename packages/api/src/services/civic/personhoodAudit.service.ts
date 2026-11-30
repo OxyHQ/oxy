@@ -156,7 +156,7 @@ export async function resolvePersonhoodAuditOutcome(
 
   if (outcome === 'rejected') {
     try {
-      await slashVouchersForFakeSubject(subjectUserId, 'Failed a random personhood audit');
+      slashVouchersForFakeSubject(subjectUserId, request.id);
     } catch (error) {
       logger.warn('Personhood audit slash cascade failed (non-fatal)', {
         component: 'civic.personhoodAudit',

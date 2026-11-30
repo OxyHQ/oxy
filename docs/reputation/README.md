@@ -161,7 +161,8 @@ there are no disputes to resolve. Argument and return types come from
 | `validation_incorrect` | -10 | penalty | MEDIUM | a juror was on the losing side when reversed |
 | `personhood_verified` | +10 | trust | MEDIUM | became a verified real person (once per person; `users.verified` has no other writer, so the badge cannot be assigned or bought) |
 | `personhood_vouched` | +5 | trust | LOW | a staked web-of-trust vouch |
-| `vouch_slashed` | -20 | penalty | LOW | a voucher was proven to have vouched for a fake |
+| `vouch_slashed` | -20 | penalty | LOW | legacy: written before rules version 4, no longer awarded |
+| `vouch_cascade_slashed` | -stake x 0.5^(depth-1) | penalty | LOW | a person you vouched for, directly or through others, was proven fake (listed -10 = default stake at depth 1) |
 | `endorsement_received` | +2 | social | LOW | cross-app endorsement signal (bounded, below) |
 
 **`endorsement_received` is bounded** (rules version 2), because an endorsement
@@ -286,9 +287,36 @@ recomputes personhood.
 - **Withdraw** (`DELETE /civic/personhood/vouch/:subjectUserId`) flips the vouch
   to `withdrawn` (it does *not* claw back already-awarded points, but blocks
   re-vouching — closing the re-vouch farming hole fixed in #418) and recomputes.
-- **Slash** (`slashVouchersForFakeSubject`): when an audit finds a subject fake,
-  every active voucher is awarded `vouch_slashed` (-20), their vouch flips to
-  `slashed`, and each voucher is recomputed.
+- **Slash** (`slashVouchersForFakeSubject`): when a FIRM fact proves a subject
+  fake (a failed audit, or a reversed personhood award; never an unresolved
+  report) the vouch-responsibility cascade starts. See below.
+
+### Vouch-responsibility cascade (rules version 4)
+
+`civic/vouchCascade.service.ts`. Only signed, staked `personhood_vouches` form
+the graph; list endorsements never do. A breadth-first walk from the proven-fake
+subject charges each voucher `stake x 0.5^(depth - 1)`: the whole stake at depth
+1, half at 2, a quarter at 3, depth 3 being the limit, and never more than the
+stake (the old flat -20 could exceed it). Rules:
+
+- **Once per (decision, person).** Each row has `caused_by` (the reversed
+  personhood transaction, or the audit's validation request) and `depth`;
+  `sourceActionId` is `cascade:{eventId}:{userId}`, and a partial unique index on
+  `(caused_by, user_id)` enforces it. A person reached by two paths, or in a
+  cycle, is charged once, at the strongest edge.
+- **No escape.** Only vouches live at the offence count: created before it and
+  still active or ended after it. Withdrawing afterwards exempts nobody.
+- **Bounded.** One indexed query per level, 50 vouchers followed per person
+  (highest stake first), 1000 people per decision, and at most 50 points lost to
+  cascades per person per 30 days. It runs off the request path
+  (`scheduleVouchCascade`, fire and forget, retry-safe).
+- **Reversible.** `reputationService.afterReversal` on any cascade row runs
+  `reverseVouchCascade`: a compensating row per penalty, which copies
+  `caused_by` and `depth`; the ledger stays append-only. The vouch edges the
+  cascade marked `slashed` stay so.
+- **Private.** A penalty is readable by its owner only; its reason and
+  `metadata.appeal` explain what happened and how to appeal, and name neither
+  the proven-fake person nor the chain.
 
 ### The personhood score
 
@@ -333,8 +361,7 @@ multiplicatively attenuates the evidence.
 `personhoodAudit.service.ts:62` `sweepPersonhoodAudits()` samples ~5%
 (`PERSONHOOD_AUDIT_SAMPLE_RATE`, batch ≤ 25, every 6h) of `isRealPerson` users and
 opens a `personhood_audit` validation request — reusing the **F2 jury machinery**.
-If the jury rules the subject fake, the slash cascade runs on all of that
-subject's active vouchers.
+If the jury rules the subject fake, the vouch cascade runs from that subject.
 
 Route: `GET /civic/personhood/:userId` (public, `rl:civic:personhood:read:`
 120/min). There is no manual recompute: every vouch, attestation and audit
