@@ -13,7 +13,7 @@
     "build:frontend": "bun run --cwd packages/frontend export:web",
     "lint": "bun run --cwd packages/frontend lint",{{#language}}
     "test": "bun run --cwd packages/frontend test",{{/language}}
-    "prepare": "node scripts/install-git-hooks.mjs",
+    "prepare": "node scripts/install-git-hooks.mjs || true",
     "verify": "bun scripts/pre-push.mjs --all",
     "verify:fast": "bun run --cwd packages/frontend lint",
     "validate:agents-md": "bun ./scripts/check-agents-md-size.mjs && bun ./scripts/test-check-agents-md-size.mjs",
