@@ -21,9 +21,11 @@ import { asyncHandler } from '../asyncHandler';
 import {
   DatabaseReadOnlyError,
   isDatabaseReadOnlyError,
+  logBackgroundFailure,
   sendIfDatabaseReadOnly,
   tolerateReadOnlyAtBoot,
 } from '../databaseReadOnly';
+import { logger } from '../logger';
 
 /** What postgres.js rejects with: an Error carrying the SQLSTATE in `code`. */
 function driverError(code: string): Error {
@@ -133,5 +135,25 @@ describe('tolerateReadOnlyAtBoot', () => {
         throw drizzleError('42P01');
       }),
     ).rejects.toThrow('Failed query');
+  });
+});
+
+describe('logBackgroundFailure', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('is a warning, without the error object, when the database is read-only', () => {
+    logBackgroundFailure('[Outbox] Batch failed', drizzleError('25006'), { component: 'outbox' });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[Outbox] Batch failed: the database is read-only; the next run retries',
+      { component: 'outbox' },
+    );
+  });
+
+  it('is still an error for anything else', () => {
+    const error = drizzleError('57014');
+    logBackgroundFailure('[Outbox] Batch failed', error);
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith('[Outbox] Batch failed', error);
   });
 });

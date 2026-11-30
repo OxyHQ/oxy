@@ -10,6 +10,7 @@ import {
   requiredInboxServiceClient,
 } from '../capabilities/inbox-service-client';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { tracedFetch } from '../utils/tracedFetch';
 import { ALIA_APPLICATION_ID } from '../config/firstPartyApplications';
 
@@ -204,10 +205,7 @@ async function tick(): Promise<void> {
   try {
     await runNormalizedEventOutboxBatch({ ownerId: WORKER_OWNER_ID });
   } catch (error) {
-    logger.error(
-      '[NormalizedEventOutbox] Inbox batch failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[NormalizedEventOutbox] Inbox batch failed', error);
   } finally {
     tickInFlight = false;
   }

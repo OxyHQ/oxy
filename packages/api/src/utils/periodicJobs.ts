@@ -11,7 +11,7 @@
  * `stopPeriodicJobs()` clears every timer and waits for the runs in flight.
  */
 
-import { logger } from './logger';
+import { logBackgroundFailure } from './databaseReadOnly';
 
 export interface PeriodicJob {
   /**
@@ -44,12 +44,7 @@ export function schedulePeriodicJob(options: PeriodicJobOptions): PeriodicJob {
     if (inFlight !== null) return;
     inFlight = options
       .run(stopping.signal)
-      .catch((error: unknown) =>
-        logger.error(
-          options.failureMessage,
-          error instanceof Error ? error : new Error(String(error)),
-        ),
-      )
+      .catch((error: unknown) => logBackgroundFailure(options.failureMessage, error))
       .finally(() => {
         inFlight = null;
       });

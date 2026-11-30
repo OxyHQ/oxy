@@ -115,3 +115,25 @@ export async function tolerateReadOnlyAtBoot(
     logger.warn(`${step} skipped: the database is read-only; the next boot runs it`);
   }
 }
+
+/**
+ * Log a background run (a worker tick, a sweep, a periodic job) that failed.
+ * A read-only database (a cutover's write freeze) is expected and the next run
+ * retries, so it is a warning without the error object, which carries the
+ * statement's parameters; anything else is the error it always was.
+ */
+export function logBackgroundFailure(
+  message: string,
+  error: unknown,
+  context?: Record<string, unknown>,
+): void {
+  const line = isDatabaseReadOnlyError(error)
+    ? `${message}: the database is read-only; the next run retries`
+    : undefined;
+  const err = error instanceof Error ? error : new Error(String(error));
+  if (line) {
+    if (context) logger.warn(line, context);
+    else logger.warn(line);
+  } else if (context) logger.error(message, err, context);
+  else logger.error(message, err);
+}
