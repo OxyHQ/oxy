@@ -120,6 +120,10 @@ export async function renderTree(
       const raw = await fs.readFile(srcPath, 'utf8');
       const rendered = renderString(raw, ctx, path.relative(srcDir, srcPath) || entry.name);
       await fs.writeFile(destPath, rendered, 'utf8');
+      // A template that is executable (a git hook) stays executable: `writeFile`
+      // makes a plain 0644 file, and git skips a hook without the bit, silently.
+      const { mode } = await fs.stat(srcPath);
+      if (mode & 0o111) await fs.chmod(destPath, mode & 0o777);
     }
     written.push(destPath);
   }

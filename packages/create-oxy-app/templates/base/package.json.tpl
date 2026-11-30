@@ -13,6 +13,9 @@
     "build:frontend": "bun run --cwd packages/frontend export:web",
     "lint": "bun run --cwd packages/frontend lint",{{#language}}
     "test": "bun run --cwd packages/frontend test",{{/language}}
+    "prepare": "node scripts/install-git-hooks.mjs",
+    "verify": "bun scripts/pre-push.mjs --all",
+    "verify:fast": "bun run --cwd packages/frontend lint",
     "validate:agents-md": "bun ./scripts/check-agents-md-size.mjs && bun ./scripts/test-check-agents-md-size.mjs",
     "postinstall": "bun run build:shared-types"{{#backend}},
     "dev:backend": "bun run --cwd packages/backend dev",
