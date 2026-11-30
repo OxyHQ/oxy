@@ -21,7 +21,7 @@ import {
   assertFollowScopes,
   missingFollowScope,
   resolveFollowCapability,
-  type FollowCapability,
+  type GrantedFollowCapability,
 } from '../services/followCapability.service';
 import {
   claimNamespace,
@@ -50,7 +50,7 @@ const REGISTER = ['follow-targets:register'] as const;
 // Fails at boot if this stops being a follow scope.
 assertFollowScopes(REGISTER);
 
-async function requireRegistrar(req: AuthRequest): Promise<FollowCapability> {
+async function requireRegistrar(req: AuthRequest): Promise<GrantedFollowCapability> {
   const operatorId = req.user?.id;
   const sessionId = req.sessionId;
   if (!operatorId || !sessionId) throw new UnauthorizedError('Authentication required');

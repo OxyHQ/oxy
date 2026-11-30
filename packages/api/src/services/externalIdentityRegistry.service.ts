@@ -65,14 +65,23 @@ export function normalizeExternalAcct(value: string): string {
 async function resolvePhysicalUserId(
   id: string,
   db: DatabaseOrTransaction = getDb(),
+  /** The first step, when the caller already read `id`'s redirect (`null`: it has none). */
+  firstStep?: { canonicalUserId: string } | null,
 ): Promise<string> {
   const seen = new Set<string>();
+  let known = firstStep;
   while (!seen.has(id)) {
     seen.add(id);
-    const [redirect] = await db
-      .select()
-      .from(canonicalUserRedirects)
-      .where(eq(canonicalUserRedirects.userId, id));
+    const redirect =
+      known !== undefined
+        ? known
+        : (
+            await db
+              .select()
+              .from(canonicalUserRedirects)
+              .where(eq(canonicalUserRedirects.userId, id))
+          )[0];
+    known = undefined;
     if (!redirect) return id;
     id = redirect.canonicalUserId;
   }
@@ -110,6 +119,43 @@ export async function lookupExternalIdentity(value: string): Promise<string | nu
  */
 function externalIdentityGroupMembers(seedIds: SQL): SQL {
   return sql`external_identity_group_members(${seedIds})`;
+}
+
+/**
+ * SHA-256 of the body of `external_identity_group_members` that
+ * {@link identityGroupCandidatesQuery} was written against. A migration that
+ * changes the function fails the test that compares them: read the new body,
+ * add to the candidates every account it can now link, then put its digest here.
+ */
+export const IDENTITY_GROUP_FUNCTION_SHA256 =
+  '21354a97e7467c26f7fe9cf8ace49825b428d47cdd5d38c8bec8f83ce4133f0f';
+
+/**
+ * Every account whose identity group may be more than itself, or that a group
+ * may answer with: both ends of a redirect, and every identity a link claim or a
+ * proof names. A superset of what `external_identity_group_members` connects, so
+ * an account outside it is its own whole group and canonicalizing it returns it
+ * — which is what lets a broad search skip that work for it. Keep it so when the
+ * function learns another kind of link ({@link IDENTITY_GROUP_FUNCTION_SHA256}).
+ */
+export function identityGroupCandidatesQuery(): SQL {
+  const identityOf = (acct: SQL) =>
+    sql`join external_identities identity on identity.canonical_acct = ${acct}`;
+  return sql`select user_id from canonical_user_redirects
+    union select canonical_user_id from canonical_user_redirects
+    union select identity.user_id from external_identity_claims claim
+      join external_identity_actors actor on actor.actor_uri = claim.actor_uri
+      ${identityOf(sql`actor.canonical_acct`)}
+      where claim.state = 'linked'
+    union select identity.user_id from external_identity_claims claim
+      ${identityOf(sql`claim.target_acct`)}
+      where claim.state = 'linked'
+    union select identity.user_id from external_identity_meta_proofs proof
+      ${identityOf(sql`proof.instagram_acct`)}
+      where proof.state = 'verified'
+    union select identity.user_id from external_identity_meta_proofs proof
+      ${identityOf(sql`proof.threads_acct`)}
+      where proof.state = 'verified'`;
 }
 
 /** Canonicalize an entire candidate set before ranking, OFFSET and LIMIT. */
@@ -175,11 +221,55 @@ async function resolveCanonicalGroup(
   return { canonical: identity?.userId ?? (await resolvePhysicalUserId(id, db)), group };
 }
 
+/**
+ * The canonical user of `id`: the lowest-id member of its identity group that
+ * has an external identity, or else where its redirects lead.
+ *
+ * {@link resolveCanonicalGroup}'s answer in ONE statement instead of two: it is
+ * read on nearly every user read (profile by handle, by id, the `:userId`
+ * routes), and each serial round trip to the database is paid in network
+ * latency. The group is the exact union {@link getEquivalentUserGroups} reads
+ * and the identity is the same `order by user_id limit 1` over it; when a group
+ * came back empty that read fell back to `[id]`, and so does this (the function
+ * always returns the seed, so it does not happen). The group is handed to the
+ * identity probe as ONE array (`= any(array(...))`), the shape the separate
+ * read had: Postgres probes `external_identities_user_id_idx` per member. An
+ * `in (select ...)` there plans as a walk of the whole index in `user_id` order
+ * filtered by the group, which for an account with no identity is every row. The redirect walk a group
+ * with no external identity takes starts in the same statement too: its first
+ * step (`canonical_user_redirects` is keyed by `user_id`) is read alongside, so
+ * a plain account is one round trip and only a chain walks on.
+ */
 export async function resolveCanonicalUserId(
   id: string,
   db: DatabaseOrTransaction = getDb(),
 ): Promise<string> {
-  return (await resolveCanonicalGroup(id, db)).canonical;
+  const seeds = sql`${sql.param([id])}::text[]`;
+  const [row] = await db.execute<{ user_id: string | null; redirect_to: string | null }>(sql`
+    with members as (select root_id, user_id from ${externalIdentityGroupMembers(seeds)}),
+    grp as (
+      select user_id from members
+      union select redirect.user_id from canonical_user_redirects redirect
+      join members on members.user_id = redirect.canonical_user_id
+    )
+    select (
+      select identity.user_id from external_identities identity
+      where identity.user_id = any(
+        coalesce(nullif(array(select user_id from grp), '{}'::text[]), array[${id}::text])
+      )
+      order by identity.user_id
+      limit 1
+    ) as user_id, (
+      select redirect.canonical_user_id from canonical_user_redirects redirect
+      where redirect.user_id = ${id}::text
+    ) as redirect_to
+  `);
+  if (row && row.user_id !== null) return row.user_id;
+  return resolvePhysicalUserId(
+    id,
+    db,
+    row ? (row.redirect_to === null ? null : { canonicalUserId: row.redirect_to }) : undefined,
+  );
 }
 
 export async function getCanonicalUserRedirects(userId: string): Promise<string[]> {
@@ -934,8 +1024,28 @@ async function runRegistration(
 
 /** One group query and one actor query regardless of a profile page's size. */
 export async function resolveExternalIdentityUsers(userIds: string[]) {
-  const groups = await getEquivalentUserGroups(userIds);
-  const members = [...new Set(Object.values(groups).flat())];
+  return resolveExternalIdentityUsersInGroups(userIds, await getEquivalentUserGroups(userIds));
+}
+
+/**
+ * Every account of these groups: what {@link resolveExternalIdentityUsersInGroups}
+ * reads identities for, and the superset of the canonical ids it resolves to
+ * (each seed's group contains the seed, and the canonical is a member).
+ */
+export function equivalentGroupMembers(groups: Record<string, string[]>): string[] {
+  return [...new Set(Object.values(groups).flat())];
+}
+
+/**
+ * {@link resolveExternalIdentityUsers} for groups the caller already read with
+ * {@link getEquivalentUserGroups}, so it can issue its own read of the same
+ * members alongside this one rather than after it.
+ */
+export async function resolveExternalIdentityUsersInGroups(
+  userIds: string[],
+  groups: Record<string, string[]>,
+) {
+  const members = equivalentGroupMembers(groups);
   const result = new Map<
     string,
     {

@@ -1,5 +1,40 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.3.0
+
+Hardening of inbound federation. Nothing changes until an app opts in.
+
+- `verifyHttpSignature({ signaturePolicy })`, and the actor router's
+  `inbound.signaturePolicy`: a minimum an inbound signature must cover:
+  `(request-target)`, `host`, a time anchor (`date`, or `(created)` with
+  `hs2019`) and, on a request with a body, `digest`, within a clock skew of at
+  most 10 minutes; optionally only the `expectedHosts` the app answers for.
+  `mode: 'report'` (the default) gives the same verdicts as no policy and
+  reports each evaluated request, with the sender's software and host, through
+  `onEvaluation`; `mode: 'enforce'` refuses a request short of the minimum
+  before its key is fetched. `VerifyHttpResult.violations` is present when a
+  policy was given.
+- `createPublicKeyReader` (`./node`): a signer's public key for verification
+  only. It establishes that the actor owns the keyId from documents the
+  keyId's own origin serves, reads no stored actor, stores nothing and
+  resolves no identity, reads through the app's signed fetch within a size cap
+  and a deadline, and remembers results in the app's `PublicKeyCache` (default
+  in-process).
+
+## 3.2.2
+
+- A keyId that is not a fragment of its actor resolves to the actor that owns
+  it. GoToSocial signs with `<actor>/main-key`, a document of its own; the
+  resolver took it for the actor, so every GoToSocial activity was refused
+  (OxyHQ/oxy#2366). The key document is now read for its owner (`publicKey.owner`,
+  or `owner` on a bare key), the owner must be on the keyId's origin, and the key
+  is used only when the owner's actor publishes it as its `publicKey.id`; the
+  PEM is always the owner's. Fragment keyIds (Mastodon, Misskey, Pleroma,
+  PeerTube, Lemmy, Threads) are read as before, with no extra fetch. Owners are
+  remembered for an hour, failures for a minute, and concurrent lookups of one
+  keyId share one fetch.
+- `FederatedActorRecordBase` gains the optional `publicKeyId`.
+
 ## 3.2.1
 
 - Admits `@oxy.so/contracts` 7.

@@ -11,27 +11,34 @@
  * ## Authority
  *
  * Nothing on this router takes a follower id or an application id from the
- * request. Both come from `resolveFollowCapability`, which derives them from
- * the verified session — a body field naming an application is exactly the
- * forgery #809 forbids, and a header is no better.
+ * request. Both come from `resolveSessionFollowCapability`, which derives them
+ * from the verified session — a body field naming an application is exactly
+ * the forgery #809 forbids, and a header is no better.
  *
- * Every route also names the scope it requires, and those scopes are asserted
- * against the follow family at module load: a typo, or a scope from another
- * domain reaching this authorization path, fails at boot rather than becoming a
- * permanently-denied request nobody can explain.
+ * Two lanes (ADR 0066): a person in one of Oxy's own apps, or an Oxy service
+ * acting for them on its registry declaration (`oxy:follows`, resolved and
+ * recorded by `requesterAuthMiddleware`), is first-party and never needs a
+ * grant or a scope. A third-party application acts on the person's grant.
+ *
+ * Every route names the scope a THIRD PARTY needs, and those scopes are
+ * asserted against the follow family at module load: a typo, or a scope from
+ * another domain reaching this authorization path, fails at boot rather than
+ * becoming a permanently-denied request nobody can explain.
  */
 
 import express, { type Response } from 'express';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { followApplicationOverrides } from '../db/schema/followApplicationOverrides';
 import { followRelationships } from '../db/schema/followRelationships';
 import { followTargets } from '../db/schema/followTargets';
-import { authMiddleware, type AuthRequest } from '../middleware/auth';
+import type { AuthRequest, ServiceAuthRequest } from '../middleware/auth';
+import { requesterAuthMiddleware } from '../middleware/requesterAuth';
 import {
   assertFollowScopes,
+  firstPartyFollowCapability,
   missingFollowScope,
-  resolveFollowCapability,
+  resolveSessionFollowCapability,
   type FollowCapability,
 } from '../services/followCapability.service';
 import {
@@ -47,7 +54,8 @@ import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } fro
 
 const router = express.Router();
 
-router.use(authMiddleware);
+// A person's session, or an Oxy service acting for one on `oxy:follows` (ADR 0066).
+router.use(requesterAuthMiddleware('follows'));
 
 const READ = ['follows:read'] as const;
 const WRITE = ['follows:write'] as const;
@@ -63,23 +71,45 @@ const MAX_PAGE = 100;
 /**
  * Resolve the caller's capability, or end the request explaining why not.
  *
- * The denial reasons are kept distinct in the response because they need
- * different things from the user: an app that was never authorized needs the
- * consent screen, and an app whose grant was revoked needs the user to decide
- * again. One opaque 403 for both would leave a client unable to say either.
+ * First-party callers are never refused for want of a grant or a scope: they
+ * have none and need none. A third party's denial reasons are kept distinct in
+ * the response because they need different things from the user: an app that
+ * was never authorized needs the consent screen, and an app whose grant was
+ * revoked needs the user to decide again. One opaque 403 for both would leave
+ * a client unable to say either.
  */
 async function requireCapability(
   req: AuthRequest,
-  res: Response,
+  _res: Response,
   scopes: readonly string[],
 ): Promise<FollowCapability | null> {
+  const service = req as unknown as ServiceAuthRequest;
+  if (service.serviceApp) {
+    // `requesterAuthMiddleware` already checked the declaration and the
+    // accounts live, recorded the use for the person, and refused otherwise.
+    const acting = service.serviceActingFor;
+    if (!acting) throw new ForbiddenError('An Oxy service must name the account it acts for');
+    // A service works in its own application's context, never another's.
+    if (scopes === MANAGE) {
+      throw new ForbiddenError('An Oxy service changes follows only in its own application');
+    }
+    return firstPartyFollowCapability(acting.subjectAccountId, service.serviceApp.appId);
+  }
+
   const userId = req.user?.id;
   const sessionId = req.sessionId;
   if (!userId || !sessionId) {
     throw new UnauthorizedError('Authentication required');
   }
 
-  const result = await resolveFollowCapability(userId, sessionId);
+  const origin = req.headers.origin;
+  const result = await resolveSessionFollowCapability({
+    userId,
+    sessionId,
+    sessionApplicationId: req.oxyToken?.applicationId ?? null,
+    hostApplicationId: req.oxyToken?.host?.applicationId ?? null,
+    origin: typeof origin === 'string' && origin ? origin : null,
+  });
   if (!result.ok) {
     throw new ForbiddenError(
       result.reason === 'no_application'
@@ -261,7 +291,7 @@ export default router;
  */
 export const meFollowsRouter = express.Router();
 
-meFollowsRouter.use(authMiddleware);
+meFollowsRouter.use(requesterAuthMiddleware('follows'));
 
 meFollowsRouter.get(
   '/follows',
@@ -289,12 +319,15 @@ meFollowsRouter.get(
       .from(followRelationships)
       .innerJoin(followTargets, eq(followTargets.id, followRelationships.followTargetId))
       // The caller's OWN override for each row, so a client can render "disabled
-      // here" without a second round trip per item.
+      // here" without a second round trip per item. No application context: no
+      // override matches, every row inherits.
       .leftJoin(
         followApplicationOverrides,
         and(
           eq(followApplicationOverrides.relationshipId, followRelationships.id),
-          eq(followApplicationOverrides.applicationId, capability.applicationId),
+          capability.applicationId
+            ? eq(followApplicationOverrides.applicationId, capability.applicationId)
+            : sql`false`,
         ),
       )
       .where(

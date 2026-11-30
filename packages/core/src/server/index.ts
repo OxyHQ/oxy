@@ -239,6 +239,7 @@ export {
   extractInlineScripts,
   formatOxyCspPolicy,
   inlineScriptCspHash,
+  OXY_CROSS_ORIGIN_OPENER_POLICY,
   OXY_CSP_BASELINE,
   OXY_FILES_UPLOAD_ORIGIN,
 } from './securityHeaders';

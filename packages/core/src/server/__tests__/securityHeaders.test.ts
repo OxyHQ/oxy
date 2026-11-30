@@ -7,6 +7,7 @@ import {
   extractInlineScripts,
   formatOxyCspPolicy,
   inlineScriptCspHash,
+  OXY_CROSS_ORIGIN_OPENER_POLICY,
   OXY_CSP_BASELINE,
   type OxyCspExtensions,
 } from '../securityHeaders';
@@ -400,5 +401,52 @@ describe('@oxy.so/core/server createOxySecurityHeaders', () => {
     expect(headers['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
     expect(headers['Content-Security-Policy']).toContain("script-src 'self'");
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  function renderHeaders(options: Parameters<typeof createOxySecurityHeaders>[0]) {
+    const headers: Record<string, string> = {};
+    const res = {
+      setHeader: (name: string, value: string | number | readonly string[]): void => {
+        headers[name] = String(value);
+      },
+      removeHeader: (name: string): void => {
+        delete headers[name];
+      },
+    } as unknown as Response;
+    createOxySecurityHeaders(options)(
+      { method: 'GET', headers: {} } as unknown as Request,
+      res,
+      jest.fn() as unknown as NextFunction,
+    );
+    return headers;
+  }
+
+  // oxy#2368: helmet's `same-origin` severed the bridge popup's opener on every
+  // Express-served Oxy app, so the account never reached the browser's device.
+  it('sends same-origin-allow-popups so the bridge and OAuth popups can answer', () => {
+    expect(OXY_CROSS_ORIGIN_OPENER_POLICY).toBe('same-origin-allow-popups');
+    expect(renderHeaders({})['Cross-Origin-Opener-Policy']).toBe('same-origin-allow-popups');
+    expect(
+      renderHeaders({ helmet: { crossOriginResourcePolicy: { policy: 'cross-origin' } } })[
+        'Cross-Origin-Opener-Policy'
+      ],
+    ).toBe('same-origin-allow-popups');
+  });
+
+  it("refuses 'same-origin' at construction instead of breaking sign-in silently", () => {
+    expect(() =>
+      createOxySecurityHeaders({ helmet: { crossOriginOpenerPolicy: { policy: 'same-origin' } } }),
+    ).toThrow(/same-origin-allow-popups/);
+  });
+
+  it('lets an app turn the header off or name unsafe-none', () => {
+    expect(
+      renderHeaders({ helmet: { crossOriginOpenerPolicy: false } })['Cross-Origin-Opener-Policy'],
+    ).toBeUndefined();
+    expect(
+      renderHeaders({ helmet: { crossOriginOpenerPolicy: { policy: 'unsafe-none' } } })[
+        'Cross-Origin-Opener-Policy'
+      ],
+    ).toBe('unsafe-none');
   });
 });

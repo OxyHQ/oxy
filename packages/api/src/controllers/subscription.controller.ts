@@ -8,6 +8,7 @@ import { ForbiddenError, UnauthorizedError } from '../utils/error';
 import { logger } from '../utils/logger';
 import { getBillingStripe } from '../utils/billingStripe';
 import { formatSubscriptionResponse } from '../utils/subscriptionResponse';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /** The billing statuses that count as a live subscription. */
 const LIVE_BILLING_STATUSES = ['active', 'trialing'] as const;
@@ -48,6 +49,7 @@ export const getSubscription = async (req: AuthRequest, res: Response) => {
     const [billingSubscription] = billingRows;
     res.json(formatSubscriptionResponse(billingSubscription ?? null, legacySubscription ?? null));
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     if (error instanceof ForbiddenError || error instanceof UnauthorizedError) {
       throw error;
     }
@@ -116,6 +118,7 @@ export const cancelSubscription = async (req: AuthRequest, res: Response) => {
 
     res.json(formatSubscriptionResponse(cancelledBilling, legacySubscription ?? null));
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     if (error instanceof ForbiddenError || error instanceof UnauthorizedError) {
       throw error;
     }

@@ -271,20 +271,46 @@ export async function resolveLiveAgencyWorkload(
   now: Date = new Date(),
   db?: DatabaseOrTransaction,
 ): Promise<LiveAgencyWorkloadPrincipal | null> {
-  const [row] = await (db ?? getDb())
-    .select({
-      bindingId: applicationWorkloadIdentities.id,
-      applicationId: applications.id,
-      ownerAccountId: applications.ownerAccountId,
-      applicationStatus: applications.status,
-      applicationType: applications.type,
-      applicationIsOfficial: applications.isOfficial,
-      applicationIsInternal: applications.isInternal,
-      capabilities: applications.capabilities,
-      environment: applicationWorkloadIdentities.environment,
-      ownerAccountStatus: users.accountStatus,
-      ownerClosureFence: accountClosureFences.accountId,
-    })
+  const [row] = await readLiveWorkloadByArn(applicationId, provider, subject, now, db);
+  return liveWorkloadPrincipal(row, provider, subject, db);
+}
+
+/**
+ * What a live binding reads: the binding, its application and the owner's
+ * status and closure fence. One column set for both addressings, so the ARN
+ * and the handle lookups cannot drift in what they decide on.
+ */
+const liveWorkloadColumns = {
+  bindingId: applicationWorkloadIdentities.id,
+  applicationId: applications.id,
+  ownerAccountId: applications.ownerAccountId,
+  applicationStatus: applications.status,
+  applicationType: applications.type,
+  applicationIsOfficial: applications.isOfficial,
+  applicationIsInternal: applications.isInternal,
+  capabilities: applications.capabilities,
+  environment: applicationWorkloadIdentities.environment,
+  ownerAccountStatus: users.accountStatus,
+  ownerClosureFence: accountClosureFences.accountId,
+};
+
+/** A binding with no expiry, or one that has not reached it at `now`. */
+function unexpiredBinding(now: Date) {
+  return or(
+    isNull(applicationWorkloadIdentities.expiresAt),
+    gt(applicationWorkloadIdentities.expiresAt, now),
+  );
+}
+
+function readLiveWorkloadByArn(
+  applicationId: string,
+  provider: string,
+  subject: string,
+  now: Date,
+  db?: DatabaseOrTransaction,
+) {
+  return (db ?? getDb())
+    .select(liveWorkloadColumns)
     .from(applicationWorkloadIdentities)
     .innerJoin(applications, eq(applications.id, applicationWorkloadIdentities.applicationId))
     .innerJoin(users, eq(users.id, applications.ownerAccountId))
@@ -294,14 +320,24 @@ export async function resolveLiveAgencyWorkload(
         eq(applicationWorkloadIdentities.applicationId, applicationId),
         eq(applicationWorkloadIdentities.provider, provider),
         eq(applicationWorkloadIdentities.subject, subject),
-        or(
-          isNull(applicationWorkloadIdentities.expiresAt),
-          gt(applicationWorkloadIdentities.expiresAt, now),
-        ),
+        unexpiredBinding(now),
       ),
     )
     .limit(1);
+}
 
+type LiveWorkloadRow = Awaited<ReturnType<typeof readLiveWorkloadByArn>>[number];
+
+/**
+ * The one definition of "a live binding", applied to the row either addressing
+ * read. Every refusal is documented on {@link resolveLiveAgencyWorkload}.
+ */
+async function liveWorkloadPrincipal(
+  row: LiveWorkloadRow | undefined,
+  provider: string,
+  subject: string,
+  db?: DatabaseOrTransaction,
+): Promise<LiveAgencyWorkloadPrincipal | null> {
   if (
     row?.applicationStatus !== 'active' ||
     row.environment === null ||
@@ -338,9 +374,11 @@ export async function resolveLiveAgencyWorkload(
  * says: `credentialId` is
  * `workloadAttestationHandle(subject)`, and the handle is SHA-256, so the
  * subject cannot be read back out of it. This resolves the other way round —
- * find the binding whose subject DERIVES to this handle — and then asks
- * {@link resolveLiveAgencyWorkload} the liveness question, so there is exactly
- * one definition of "a live binding" and this cannot drift from it.
+ * find the binding whose subject DERIVES to this handle — and then asks the
+ * liveness question {@link resolveLiveAgencyWorkload} asks, of the same columns
+ * through the same evaluator (`liveWorkloadPrincipal`), so there is exactly one
+ * definition of "a live binding" and this cannot drift from it. The candidate
+ * read already carries those columns, so it is one statement, not two.
  *
  * ## Why `applicationId` scopes the search
  *
@@ -378,7 +416,7 @@ export async function resolveLiveAgencyWorkload(
  * nothing — one more join on a unique index in a query already being run — and it
  * turns the missing-row case into the same clean refusal every other liveness
  * failure gets, while checking the binding→row LINK rather than only re-deriving
- * a hash. `resolveLiveAgencyWorkload` is deliberately left alone: its caller
+ * a hash. `resolveLiveAgencyWorkload` deliberately does not join it: its caller
  * declares an ARN and does not spend.
  */
 export async function resolveLiveAgencyWorkloadByHandle(
@@ -392,19 +430,37 @@ export async function resolveLiveAgencyWorkloadByHandle(
   // query rather than looking for a binding that could never exist.
   if (!isWorkloadAttestationHandle(handle)) return null;
 
+  // ONE statement, not a candidate read followed by the ARN read: this runs on
+  // every service request, and each serial round trip to the database is paid
+  // in network latency. It reads exactly what the two did — every binding of
+  // this application with its attribution row, joined to the same application,
+  // owner and closure fence the ARN read joins — and the unexpired filter moves
+  // up from the second read to this one. That is the same answer because at
+  // most ONE candidate can match: the handle has to equal the attribution row's
+  // id (the primary key), and that row names one binding
+  // (`application_credentials_workload_identity_id_key`), whose
+  // `(provider, subject)` is unique too
+  // (`application_workload_identities_provider_subject_key`). So the row found
+  // here is the row the ARN read would have found, or there was none.
   const candidates = await (db ?? getDb())
     .select({
+      ...liveWorkloadColumns,
       provider: applicationWorkloadIdentities.provider,
       subject: applicationWorkloadIdentities.subject,
       /** The materialised row's id, or null when the binding has none. */
       attributionId: applicationCredentials.id,
     })
     .from(applicationWorkloadIdentities)
+    .innerJoin(applications, eq(applications.id, applicationWorkloadIdentities.applicationId))
+    .innerJoin(users, eq(users.id, applications.ownerAccountId))
+    .leftJoin(accountClosureFences, eq(accountClosureFences.accountId, users.id))
     .leftJoin(
       applicationCredentials,
       eq(applicationCredentials.workloadIdentityId, applicationWorkloadIdentities.id),
     )
-    .where(eq(applicationWorkloadIdentities.applicationId, applicationId));
+    .where(
+      and(eq(applicationWorkloadIdentities.applicationId, applicationId), unexpiredBinding(now)),
+    );
 
   const match = candidates.find(
     (candidate) =>
@@ -412,7 +468,7 @@ export async function resolveLiveAgencyWorkloadByHandle(
   );
   if (match === undefined) return null;
 
-  return resolveLiveAgencyWorkload(applicationId, match.provider, match.subject, now, db);
+  return liveWorkloadPrincipal(match, match.provider, match.subject, db);
 }
 
 export function principalHasCatalogCapability(

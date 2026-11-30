@@ -52,6 +52,7 @@ import {
   refuseBlockedFile,
 } from './contentClaims/contentBlocklist';
 import { enqueueAssetVariantGeneration } from '../queue/assetVariants.queue';
+import { renditionLaneFor } from './renditionRequests';
 import {
   buildCdnUrl,
   cdnUrlForStorageKey,
@@ -118,6 +119,7 @@ import {
   tombstoneApplicationFile,
   tombstoneFederatedFileForApp,
   tombstoneFile,
+  tombstoneExpiredFederationCacheFile,
   tombstoneFileIfDue,
   trashAccountFile,
   trashUnreferencedApplicationFile,
@@ -2049,6 +2051,24 @@ export class AssetService {
   }
 
   /**
+   * Expire ONE federation media-cache entry cached before `cutoff` that
+   * nothing holds (the retention pass, `fileRetention.service.ts`): tombstoned
+   * and purged through the same ledger as {@link deleteCachedMedia}, and taken
+   * off the CDN. `false`: it no longer qualifies (re-referenced, evicted, or
+   * not a cache entry at all), and nothing changed.
+   */
+  async expireFederationCacheEntry(fileId: string, cutoff: Date): Promise<boolean> {
+    const tombstoned = await this.tombstoneAndOwePurge(
+      (tx) => tombstoneExpiredFederationCacheFile(tx, fileId, cutoff),
+      { awaitPurge: true },
+    );
+    if (!tombstoned) return false;
+    this.invalidateServedPaths(tombstoned);
+    logger.info('Federation media cache entry expired', { fileId });
+    return true;
+  }
+
+  /**
    * Complete file upload - commit metadata and trigger variant generation
    */
   async completeUpload(
@@ -3331,10 +3351,12 @@ export class AssetService {
    * Synchronous by design so a caller cannot accidentally await a transcode.
    */
   private queueVariantGeneration(file: FileRecord): void {
+    const lane = renditionLaneFor(file);
     logger.info('Queueing variant generation', {
       fileId: file.id,
       mime: file.mime,
+      lane,
     });
-    enqueueAssetVariantGeneration(file.id);
+    enqueueAssetVariantGeneration(file.id, lane);
   }
 }

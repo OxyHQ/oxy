@@ -1849,6 +1849,48 @@
       "when": 1795843046588,
       "tag": "0264_external_identities_network_stable_id_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 265,
+      "version": "7",
+      "when": 1795966707354,
+      "tag": "0265_external_identity_actors_transport_acct_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 266,
+      "version": "7",
+      "when": 1795966724249,
+      "tag": "0266_users_autovacuum_scale",
+      "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1795968749230,
+      "tag": "0267_people_search_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 268,
+      "version": "7",
+      "when": 1795968797737,
+      "tag": "0268_people_search_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 269,
+      "version": "7",
+      "when": 1795980616779,
+      "tag": "0269_people_search_document_ranks",
+      "breakpoints": true
+    },
+    {
+      "idx": 270,
+      "version": "7",
+      "when": 1795994753096,
+      "tag": "0270_trust_level",
+      "breakpoints": true
     }
   ]
 }

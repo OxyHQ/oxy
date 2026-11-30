@@ -28,6 +28,7 @@ import { logger } from '../utils/logger';
 import sessionService, { ActingSessionChangedError } from '../services/session.service';
 import { sessionActorScope } from '../services/sessionActorScope';
 import type { AuthRequest } from '../middleware/auth';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /**
  * Resolve the bearer session without a cached session snapshot.
@@ -134,6 +135,7 @@ export class DevicesController {
 
       res.json(Array.from(deviceMap.values()));
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError)
         return res
           .status(403)
@@ -186,6 +188,7 @@ export class DevicesController {
         message: 'Device removed successfully',
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError)
         return res
           .status(403)
@@ -210,6 +213,7 @@ export class DevicesController {
         recoveryEmail: user.email || null,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Get security info error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }

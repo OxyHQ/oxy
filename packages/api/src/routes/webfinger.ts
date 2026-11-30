@@ -4,6 +4,7 @@ import {
   normalizeActorUsername,
 } from '@oxy.so/federation';
 import type { Request, Response } from 'express';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 export interface WebfingerDependencies<User> {
   /** The canonical federation domain every subject and link is written on. */
@@ -70,6 +71,7 @@ export function createWebfingerHandler<User>(deps: WebfingerDependencies<User>) 
       res.setHeader('Cache-Control', 'max-age=3600');
       return res.json(jrdFor(canonicalUsername, deps.domain));
     } catch (err: unknown) {
+      if (sendIfDatabaseReadOnly(res, err)) return;
       deps.logger.error('WebFinger error:', err);
       return res.status(500).json({ error: 'Internal server error' });
     }

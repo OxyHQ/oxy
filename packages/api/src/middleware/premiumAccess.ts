@@ -2,6 +2,7 @@ import type { Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 import { isPremiumSubscriptionPlan, resolveUserSubscriptionPlan } from '../utils/subscriptionPlan';
 import type { AuthRequest } from './auth';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 export const checkPremiumAccess = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -29,6 +30,7 @@ export const checkPremiumAccess = async (req: AuthRequest, res: Response, next: 
 
     next();
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error checking premium access:', error);
     res.status(500).json({
       message: 'Error checking premium access',

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### People search can ignore accents and letter forms (stage 3, off by default)
+
+- With `PEOPLE_SEARCH_FOLDED=enforce`, once the documents are ready, `GET /profiles/search`, `GET /search` and `POST /users/search` match and rank over the folded documents: `facu diaz` finds `Facu Díaz`. The folded query reads one table, `people_search_documents`, and `users` only for the accounts of the page. `shadow` serves the previous query and logs a sampled comparison. Unset or `off` serves the previous query. Set it as a repository variable and run Deploy to AWS.
+
+### People-search documents carry what a search tests and orders by (version 2)
+
+- Migration 0269 (`pre`) adds `listable`, `type`, `kind`, `rank_weight` and `username_length` to `people_search_documents`, points the `users` triggers at version 2 of the account document and drops the version 1 account functions. A change of an account's status, privacy, kind, type or reputation now writes its document too.
+- The backfill fills version 2 under its own state row, so it must reach production before the first backfill run (2026-12-01 02:00 UTC) or the table is filled twice. Search does not read the documents yet.
+
+### People-search backfill (stage 2 of accent-insensitive search)
+
+- The API fills and verifies the people-search documents itself, one throttled batch at a time across the fleet (`services/peopleSearchBackfill.service.ts`), and marks them ready after a pass that finds nothing to write. Search does not read them yet.
+- It is on by default. Set the repository variable `PEOPLE_SEARCH_BACKFILL=off` and run Deploy to AWS to pause it; clear it and deploy to resume.
+- It starts no batch from 2026-11-30 01:59 to 07:00 UTC, nor in the windows of `PEOPLE_SEARCH_BACKFILL_BLOCKED_UTC` (for example `13:00-21:00`).
+- Pace: 100 source rows a batch, at most 300 written documents and about 2 MiB of server WAL a second; every failed batch rests 30 s, doubling to 10 minutes. It also waits while commits queue for the standbys or a standby lags (as far as its role can see).
+
+### People-search documents (stage 1 of accent-insensitive search; nothing reads them yet)
+
+- Migration 0267 (`pre`) adds `people_search_documents`, `people_search_places` and `people_search_backfills`, their indexes built while the tables are empty. 0268 (`pre`) adds the fold function and the triggers that keep the documents equal to `users` and `user_locations` (`db/schema/peopleSearchTriggers.ts`). No row of an existing table changes.
+- From then on, an insert and a change of a searched value also write a document, in the same transaction. Existing rows are filled by the backfill of the next stage.
+
+### The file retention pass (draft; deleting production rows is the owner's decision)
+
+- `scripts/file-retention.ts` (dry run unless `--apply --confirm=delete-file-retention-rows`; in production the `file-retention.yml` ECS one-shot) walks `files` by primary key in bounded windows, inside 01:00-07:00 UTC, backing off and stopping when batches get slow, resumable from the `lastFileId` it prints. Steps: `tombstoneRenditions` (a tombstone's `file_variants` and `file_sources` rows, after making sure its variant directories are owed a delete), `unusedRenditions` (all but one ladder rendition ROW per directory of an image of an account or application unused for 30 days; the objects stay and the rest render again on first read), and the opt-in `federationCacheExpiry` (a media-cache entry cached more than 90 days ago that nothing holds, tombstoned and purged). Nothing referenced, nothing an open claim holds, no original, no video/audio rendition and no other platform namespace is ever touched (`services/fileRetention.service.ts`).
+- `FILE_IMAGE_EAGER_VARIANTS` (comma-separated ladder rungs; unset = the whole ladder, unchanged) lets an image upload render only some rungs eagerly; the others render on their first request.
+
 ### The Oxy Keychain, step 1: the server (ADR 0063)
 
 - Six tables (`keychain_vaults`, `keychain_roster_entries`, `keychain_members`, `keychain_wraps`, `keychain_items`, `keychain_enrollments`; migration 0242), all under the vault and the vault under the account (`ON DELETE CASCADE`); a member's device session is `ON DELETE SET NULL` (orphaned, served nothing). Enrollments are swept a day after they expire.

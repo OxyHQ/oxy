@@ -81,7 +81,9 @@ import {
   recordRenditionRequest,
   RENDITION_DISPATCH_ROUND,
   releaseRenditionRequest,
+  type RenditionLane,
   type RenditionRequest,
+  satisfiedImageRequests,
   settleRenditionRequest,
 } from '../services/renditionRequests';
 
@@ -294,6 +296,66 @@ async function queueDepth(q: Queue<AssetVariantsJobData>): Promise<number> {
   return (counts.waiting ?? 0) + (counts.prioritized ?? 0) + (counts.delayed ?? 0);
 }
 
+/** Redis key under which the workers share one backlog count. */
+const SHARED_BACKLOG_KEY = 'oxy:asset-variants:pending-rendition-requests';
+/** A shared count younger than this is used as is: under one metric interval. */
+const SHARED_BACKLOG_MAX_AGE_MS = 50_000;
+/** How long Redis keeps a shared count; past its use, so a stale one is never read. */
+const SHARED_BACKLOG_TTL_MS = 120_000;
+
+/** The slice of a Redis client {@link sharedRenditionBacklog} uses. */
+interface BacklogCountStore {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, options: { PX: number }): Promise<unknown>;
+}
+
+/**
+ * `PendingRenditionRequests`, counted once a minute for the whole worker fleet.
+ *
+ * Every worker publishes it every minute, and each used to count the table
+ * itself: eight workers, eight exact counts of ~500k rows a minute (90 ms
+ * each), the same number eight times. Now the first worker past the shared
+ * count's age counts and writes it to Redis, and the others publish that for
+ * up to {@link SHARED_BACKLOG_MAX_AGE_MS}.
+ *
+ * The series stays continuous. Each worker still publishes every interval, and
+ * any Redis failure (read or write) falls back to counting, exactly as before.
+ * QueueDepth treats a missing datapoint as breaching, so it never sees a gap
+ * from this.
+ */
+export async function sharedRenditionBacklog(
+  store: () => Promise<BacklogCountStore>,
+  count: () => Promise<number> = () => countRenditionRequests(),
+  now: () => number = Date.now,
+): Promise<number> {
+  try {
+    const held = await (await store()).get(SHARED_BACKLOG_KEY);
+    if (held) {
+      const parsed = JSON.parse(held) as { n?: unknown; at?: unknown };
+      if (
+        typeof parsed.n === 'number' &&
+        Number.isFinite(parsed.n) &&
+        typeof parsed.at === 'number' &&
+        now() - parsed.at >= 0 &&
+        now() - parsed.at < SHARED_BACKLOG_MAX_AGE_MS
+      ) {
+        return parsed.n;
+      }
+    }
+  } catch {
+    // Redis unavailable or a corrupt value: count, as before.
+  }
+  const n = await count();
+  try {
+    await (await store()).set(SHARED_BACKLOG_KEY, JSON.stringify({ n, at: now() }), {
+      PX: SHARED_BACKLOG_TTL_MS,
+    });
+  } catch {
+    // Not shared this minute; every worker still publishes its own count.
+  }
+  return n;
+}
+
 /**
  * `QueueDepth` is the queue's (bounded) depth and `PendingRenditionRequests`
  * the real backlog; `OldestWaitingJobAgeSeconds` is how long the backlog's
@@ -304,9 +366,10 @@ async function publishAssetVariantQueueMetrics(): Promise<void> {
   if (!queue) return;
 
   try {
+    const q = queue;
     const [depth, pending, oldest] = await Promise.all([
-      queueDepth(queue),
-      countRenditionRequests(),
+      queueDepth(q),
+      sharedRenditionBacklog(() => q.backend.client as Promise<BacklogCountStore>),
       oldestRenditionRequestAt(),
     ]);
     const oldestWaitingJobAgeSeconds = oldest
@@ -389,6 +452,8 @@ export interface SchedulerPass {
   adopted: number;
   /** Due requests added to the queue. */
   enqueued: number;
+  /** Claimed image requests settled because their ladder was already ready. */
+  satisfied?: number;
 }
 
 /**
@@ -516,7 +581,13 @@ export async function runAssetVariantSchedulerPass(
     // a turn. Empty/capped lanes donate only to lanes with admission headroom.
     const capacity =
       Math.floor(room / RENDITION_DISPATCH_ROUND.length) * RENDITION_DISPATCH_ROUND.length;
-    const claimed = await claimDueRenditionRequests(capacity, ASSET_VARIANT_REQUEST_LEASE_MS, tx);
+    const leased = await claimDueRenditionRequests(capacity, ASSET_VARIANT_REQUEST_LEASE_MS, tx);
+    // A claimed image whose whole ladder on-demand rendering already made after
+    // the request is settled here, not given a worker slot only to reuse it all.
+    const satisfied = await satisfiedImageRequests(leased, tx);
+    for (const request of leased)
+      if (satisfied.has(request.fileId)) await settleRenditionRequest(request, tx);
+    const claimed = leased.filter((request) => !satisfied.has(request.fileId));
     const existing = await Promise.all(
       claimed.map((request) => q.getJob(assetVariantsJobId(request.fileId))),
     );
@@ -553,7 +624,7 @@ export async function runAssetVariantSchedulerPass(
         }
       }
     }
-    return { skipped: false, adopted, enqueued };
+    return { skipped: false, adopted, enqueued, satisfied: satisfied.size };
   });
 }
 
@@ -666,9 +737,10 @@ async function requestRenditions(
   q: Queue<AssetVariantsJobData>,
   fileId: string,
   region: string | undefined,
+  lane: RenditionLane,
 ): Promise<void> {
   try {
-    await recordRenditionRequest(fileId, null);
+    await recordRenditionRequest(fileId, null, undefined, lane);
   } catch (err) {
     producerErrors.note(err, { step: 'record' });
     // Preserve the existing best-effort outage path, still inside the small
@@ -706,9 +778,9 @@ async function requestRenditions(
  * NEVER throws into the caller, and never awaits generation: an upload's
  * response must not depend on a transcode.
  */
-export function enqueueAssetVariantGeneration(fileId: string): void {
+export function enqueueAssetVariantGeneration(fileId: string, lane: RenditionLane = 'fresh'): void {
   if (queue) {
-    void requestRenditions(queue, fileId, producerRegion());
+    void requestRenditions(queue, fileId, producerRegion(), lane);
     return;
   }
 

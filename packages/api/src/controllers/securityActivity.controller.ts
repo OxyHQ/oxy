@@ -6,6 +6,7 @@ import { SECURITY_EVENT_TYPES } from '../db/schema/securityActivities';
 import { validatePagination } from '../utils/validation';
 import { sendPaginated } from '../utils/asyncHandler';
 import { logger } from '../utils/logger';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -28,6 +29,7 @@ export const logPrivateKeyExported = async (req: AuthRequest, res: Response): Pr
 
     res.status(200).json({ success: true });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Failed to log private key exported event',
       error instanceof Error ? error : new Error(String(error)),
@@ -59,6 +61,7 @@ export const logBackupCreated = async (req: AuthRequest, res: Response): Promise
 
     res.status(200).json({ success: true });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Failed to log backup created event',
       error instanceof Error ? error : new Error(String(error)),
@@ -141,6 +144,7 @@ export const getSecurityActivity = async (req: AuthRequest, res: Response): Prom
 
     sendPaginated(res, activities, result.total, parsedLimit, parsedOffset);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Error fetching security activity',
       error instanceof Error ? error : new Error(String(error)),

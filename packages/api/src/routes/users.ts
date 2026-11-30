@@ -97,6 +97,7 @@ import { PAGINATION } from '../utils/constants';
 import { MAX_MUTUAL_IDS, MAX_FOLLOWS_OF_FOLLOWS_IDS } from '../utils/recommendationWeights';
 import { federationService, storedAvatarFileId } from '../services/federation.service';
 import { isPublicGraphTarget } from '../utils/profileQuery';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 // Initialize router and controller
 const router = Router();
@@ -149,6 +150,7 @@ const resolveUserId = async (
 
     next();
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     if (error instanceof BadRequestError) {
       res.status(400).json({
         error: 'BAD_REQUEST',
@@ -845,23 +847,30 @@ router.get(
       throw new NotFoundError('User not found');
     }
 
-    // Get user statistics
-    const stats = await userService.getUserStats(userId);
-
-    // Format response with stats
-    const response = userService.formatUserResponse(user, stats);
-
     // Viewer-relative relationship: computed in the SAME handler (no second
     // round-trip) from the Follow model when the request is authenticated.
     // `userId` is already resolved to the canonical ObjectId by `resolveUserId`.
     // OMITTED for anonymous requests and for a self-view.
     const viewerId = resolveViewerId(req);
-    if (viewerId && viewerId !== userId) {
-      response.relationship = await userService.getViewerRelationship(viewerId, userId);
-    }
+    // The statistics, the relationship and the external identities are three
+    // independent reads of a profile already found: issued together, they cost
+    // the database round trips of the longest one, not of all three in a row.
+    // The identities key on the DTO id, which is the found row's id, exactly as
+    // `withExternalIdentities` reads it off the formatted response.
+    const [stats, relationship, identities] = await Promise.all([
+      userService.getUserStats(userId),
+      viewerId && viewerId !== userId
+        ? userService.getViewerRelationship(viewerId, userId)
+        : undefined,
+      userService.externalIdentitiesOf(userService.formatUserResponse(user).id ?? ''),
+    ]);
+
+    // Format response with stats
+    const response = userService.formatUserResponse(user, stats);
+    if (relationship) response.relationship = relationship;
 
     logger.debug('GET /users/:userId', { userId });
-    sendSuccess(res, await userService.withExternalIdentities(response));
+    sendSuccess(res, { ...response, ...identities });
   }),
 );
 

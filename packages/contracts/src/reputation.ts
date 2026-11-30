@@ -119,6 +119,14 @@ export type TrustTier = (typeof TRUST_TIERS)[number];
 
 export const trustTierSchema = z.enum(TRUST_TIERS);
 
+export {
+  deriveTrustLevel,
+  TRUST_LEVEL_MIN_TOTALS,
+  TRUST_LEVELS,
+  type TrustLevel,
+  trustLevelSchema,
+} from './trustLevel';
+
 /** Kind of entity a transaction may target. */
 export const REPUTATION_TARGET_ENTITY_TYPES = [
   'post',

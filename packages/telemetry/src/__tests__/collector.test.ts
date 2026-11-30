@@ -214,4 +214,14 @@ describe('ecosystem activity collector', () => {
     ).toBeUndefined();
     expect(resolveOxyServiceEndpoint(new URL('http://api.gemies.ai/'))).toBeUndefined();
   });
+
+  it('attributes mention.org beside mention.earth to mention, with no MCP host on mention.org', () => {
+    for (const host of ['api.mention.org', 'mention.org', 'api.mention.earth', 'mention.earth']) {
+      expect(resolveOxyServiceEndpoint(new URL(`https://${host}/`))?.service).toBe('mention');
+    }
+    expect(resolveOxyServiceEndpoint(new URL('https://mcp.mention.org/'))).toBeUndefined();
+    expect(
+      resolveOxyServiceEndpoint(new URL('https://api.mention.org.evil.example/')),
+    ).toBeUndefined();
+  });
 });

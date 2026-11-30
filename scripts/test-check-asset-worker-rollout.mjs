@@ -33,12 +33,18 @@ function run({ mutateScript = (value) => value, mutateWorkflow = (value) => valu
 
 assert.equal(run().status, 0);
 assert.notEqual(
-  run({ mutateScript: (value) => value.replace('| .cpu = 1024', '| .cpu = 256') }).status,
+  run({ mutateScript: (value) => value.replace('| .cpu = 512', '| .cpu = 256') }).status,
+  0,
+);
+assert.notEqual(
+  run({
+    mutateScript: (value) => value.replace('          | .memoryReservation = 1536\n', ''),
+  }).status,
   0,
 );
 
-// Execute the actual render, starting from an old definition: the new CPU
-// reservation must reach registration without changing memory or sidecars.
+// Execute the actual render, starting from an old definition: the reservation
+// must reach registration without changing the hard limit or sidecars.
 const render = script.slice(
   script.indexOf('  rendered_task_definition="$(jq'),
   script.indexOf('  new_task_definition="$(aws'),
@@ -67,9 +73,9 @@ for (const cpu of [undefined, 256, 1024]) {
   );
   assert.equal(result.status, 0, result.stderr);
   const rendered = JSON.parse(result.stdout);
-  assert.equal(rendered.containerDefinitions[0].cpu, 1024);
+  assert.equal(rendered.containerDefinitions[0].cpu, 512);
   assert.equal(rendered.containerDefinitions[0].memory, 6144);
-  assert.equal(rendered.containerDefinitions[0].memoryReservation, 2304);
+  assert.equal(rendered.containerDefinitions[0].memoryReservation, 1536);
   assert.deepEqual(rendered.containerDefinitions[1], original.containerDefinitions[1]);
   assert.equal(rendered.cpu, undefined, 'do not introduce a task CPU quota');
 }

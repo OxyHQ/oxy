@@ -38,6 +38,7 @@ import { computeSybilPenalty } from './sybil.service';
 import { reputationService } from '../reputation.service';
 import { personhoodScore, type PersonhoodInputs } from '../../utils/personhoodDerive';
 import {
+  PERSONHOOD_VERIFIED_ACTION,
   PERSONHOOD_VOUCHED_ACTION,
   REAL_LIFE_ATTESTED_ACTION,
   VOUCH_SLASHED_ACTION,
@@ -274,6 +275,15 @@ export async function recomputePersonhood(userId: string): Promise<PersonhoodSta
   const verified = derived.isRealPerson && user?.kind === 'personal';
   if ((user?.verified === true) !== verified) {
     await getDb().update(users).set({ verified }).where(eq(users.id, userId));
+    if (verified) {
+      // Earned, once: the ledger refuses a second `personhood_verified` for the
+      // same person however often the flag flips back and forth.
+      await reputationService.award({
+        userId,
+        actionType: PERSONHOOD_VERIFIED_ACTION,
+        sourceActionType: PERSONHOOD_VERIFIED_ACTION,
+      });
+    }
     await reputationService.recalculateBalance(userId);
     userCache.invalidate(userId);
   }

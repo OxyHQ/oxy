@@ -35,6 +35,7 @@ import {
   listCheckpoints,
 } from '../services/transparency.service';
 import { logger } from '../utils/logger';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const router = Router();
 
@@ -115,6 +116,7 @@ router.get('/checkpoints', async (req: Request, res: Response) => {
       checkpoints: await listCheckpoints(since, limit),
     });
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Failed to list transparency checkpoints',
       error instanceof Error ? error : new Error(String(error)),
@@ -133,6 +135,7 @@ router.get('/checkpoints/latest', async (_req: Request, res: Response) => {
     }
     return respondWithContract(res, transparencyCheckpointSchema, checkpoint);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Failed to read the latest transparency checkpoint',
       error instanceof Error ? error : new Error(String(error)),
@@ -155,6 +158,7 @@ router.get('/checkpoints/:index', async (req: Request, res: Response) => {
     }
     return respondWithContract(res, transparencyCheckpointSchema, checkpoint);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Failed to read a transparency checkpoint',
       error instanceof Error ? error : new Error(String(error)),
@@ -187,6 +191,7 @@ router.get('/proof', async (req: Request, res: Response) => {
     }
     return respondWithContract(res, transparencyInclusionProofSchema, proof);
   } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(
       'Failed to build a transparency inclusion proof',
       error instanceof Error ? error : new Error(String(error)),

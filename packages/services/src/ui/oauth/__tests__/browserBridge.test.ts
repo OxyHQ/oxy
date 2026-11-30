@@ -5,7 +5,9 @@
  */
 import { createHash } from 'node:crypto';
 import { OxyServices } from '@oxy.so/core';
+import { logger } from '@oxy.so/core';
 import {
+  BRIDGE_UNREACHABLE_WARNING,
   OXY_BRIDGE_CODE_MESSAGE_TYPE,
   OXY_BRIDGE_ERROR_MESSAGE_TYPE,
   OXY_BRIDGE_WINDOW_NAME,
@@ -196,9 +198,13 @@ describe('runBrowserBridge', () => {
       clientId: 'c',
       redirectUri: APP,
     });
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
     await navigated(popup);
     popup.close();
     expect(await result).toEqual({ ok: false, reason: 'closed' });
+    // oxy#2368: a severed opener looks exactly like this, so it says so.
+    expect(warn).toHaveBeenCalledWith(BRIDGE_UNREACHABLE_WARNING, { component: 'browserBridge' });
+    expect(BRIDGE_UNREACHABLE_WARNING).toContain('same-origin-allow-popups');
 
     popup = fakePopup();
     result = runBrowserBridge({

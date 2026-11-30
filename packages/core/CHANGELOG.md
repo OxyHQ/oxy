@@ -1,10 +1,19 @@
 # Changelog — `@oxy.so/core`
 
-## 7.55.1
+## 7.57.1
 
 ### Fixed
 
 - **A retry waits as long as the server's `Retry-After` says.** `retryAsync` (and so every retried `HttpService` request: `GET`, `PUT`, `DELETE`; a `POST` is still never re-sent) waits at least the server's `details.retryAfterSeconds` before the next attempt instead of its own shorter backoff, and does not wait out one longer than 30 s. `HttpService` copies a `Retry-After` header (delta-seconds or HTTP-date) onto the error's `details.retryAfterSeconds` when the body does not carry it, so `retryAfterSecondsOf` and the services read path see it too. For oxy-api's 503 during a database write freeze (`Retry-After: 5`).
+## 7.56.0
+
+### Fixed
+
+- **`createOxySecurityHeaders` sends `Cross-Origin-Opener-Policy: same-origin-allow-popups` (oxy#2368).** It passed helmet's default, `same-origin`, which severs `window.opener` once a popup reaches auth.oxy.so: the browser bridge (ADR 0029 D2) got its join code, had nobody to post it to and closed, so an app whose pages an Oxy Express backend serves (Mention) signed in on a device of its own and the browser's one session never saw the account. Measured in production on mention.org.
+
+### Changed
+
+- **`helmet.crossOriginOpenerPolicy: { policy: 'same-origin' }` is refused** at construction with a `TypeError` that names the fix, because the browser fails it silently. `false` (no header) and `unsafe-none` stay allowed. New export `OXY_CROSS_ORIGIN_OPENER_POLICY`.
 
 ## 7.55.0
 

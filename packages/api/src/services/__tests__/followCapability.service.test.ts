@@ -16,6 +16,7 @@ import { authSessions } from '../../db/schema/authSessions';
 import { users } from '../../db/schema/users';
 import {
   assertFollowScopes,
+  firstPartyFollowCapability,
   missingFollowScope,
   resolveFollowCapability,
   type FollowCapability,
@@ -185,6 +186,7 @@ describe('resolveFollowCapability', () => {
 
 describe('missingFollowScope', () => {
   const capability: FollowCapability = {
+    authority: 'external',
     userId: 'u',
     applicationId: 'a',
     grantId: 'g',
@@ -201,6 +203,12 @@ describe('missingFollowScope', () => {
   it('answers null when every required scope is held', () => {
     expect(missingFollowScope(capability, ['follows:read'])).toBeNull();
     expect(missingFollowScope(capability, [])).toBeNull();
+  });
+
+  it("never asks Oxy's own apps for a scope (ADR 0066)", () => {
+    expect(
+      missingFollowScope(firstPartyFollowCapability('u', 'a'), ['follows:write', 'follows:manage']),
+    ).toBeNull();
   });
 });
 

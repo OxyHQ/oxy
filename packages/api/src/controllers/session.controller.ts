@@ -41,6 +41,7 @@ import {
 } from '@oxy.so/protocol';
 import type { SessionCreateOptions } from '../types/session.types';
 import { accountNameColumns } from '../utils/publicUserProjection';
+import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /**
  * Session options an UNAUTHENTICATED sign-in body may set.
@@ -295,6 +296,7 @@ export class SessionController {
         user: userData,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof UsernameTakenError) {
         return res.status(409).json({ message: 'Username already taken' });
       }
@@ -365,6 +367,7 @@ export class SessionController {
         expiresAt: expiresAt.toISOString(),
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Request challenge error:', error);
       return res.status(500).json({ message: 'Internal server error' });
     }
@@ -533,6 +536,7 @@ export class SessionController {
 
       res.json(response);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Verify challenge error:', error);
       res.status(500).json({ message: 'Internal server error' });
     }
@@ -574,6 +578,7 @@ export class SessionController {
 
       res.json(userData);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Get user by session error:', error);
       res.status(500).json({ message: 'Internal server error' });
     }
@@ -604,6 +609,7 @@ export class SessionController {
 
       res.json(clientSessions);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError) return changedActingSession(res);
       logger.error('Get user sessions error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -666,6 +672,7 @@ export class SessionController {
       logger.info(`Logged out session: ${targetSessionId.substring(0, 8)}...`);
       res.json({ success: true, message: 'Session logged out successfully' });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError) return changedActingSession(res);
       logger.error('Logout session error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -695,6 +702,7 @@ export class SessionController {
         sessionsLoggedOut: count,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError) return changedActingSession(res);
       logger.error('Logout all sessions error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -748,6 +756,7 @@ export class SessionController {
         actor: sessionActorChain(result.session),
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Validate session error:', error);
       res.status(500).json({ message: 'Internal server error' });
     }
@@ -864,6 +873,7 @@ export class SessionController {
         ...(liveSession ? { liveSessionAuthority: 'session-row-v1' } : {}),
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Validate session from header error:', error);
       res.status(liveSession ? 503 : 500).json({
         message: liveSession ? 'Session authority unavailable' : 'Internal server error',
@@ -888,6 +898,7 @@ export class SessionController {
       );
       res.json(deviceSessions);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError) return changedActingSession(res);
       logger.error('Get device sessions error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -957,6 +968,7 @@ export class SessionController {
 
       res.json(result);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Get users by sessions batch error:', error);
       res.status(500).json({ message: 'Internal server error' });
     }
@@ -979,6 +991,7 @@ export class SessionController {
 
       res.json(result);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError) return changedActingSession(res);
       logger.error('Logout all device sessions error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -1018,6 +1031,7 @@ export class SessionController {
         deviceName: deviceName,
       });
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       if (error instanceof ActingSessionChangedError) return changedActingSession(res);
       logger.error('Update device name error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -1111,6 +1125,7 @@ export class SessionController {
       });
       res.json(userData);
     } catch (error) {
+      if (sendIfDatabaseReadOnly(res, error)) return;
       logger.error('Get user by public key error:', error);
       res.status(500).json({ message: 'Internal server error' });
     }

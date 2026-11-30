@@ -7,6 +7,11 @@
 
 import { STATUS_CODES } from 'node:http';
 import type { Request, Response, NextFunction } from 'express';
+import {
+  DatabaseReadOnlyError,
+  isDatabaseReadOnlyError,
+  sendDatabaseReadOnly,
+} from '../utils/databaseReadOnly';
 import { ApiError, InternalServerError, RateLimitedError } from '../utils/error';
 import { logger } from '../utils/logger';
 
@@ -36,7 +41,8 @@ export function sendRateLimited(res: Response, refusal: RateLimitedError, format
 }
 
 /**
- * Answer an ApiError: a RateLimitedError through `sendRateLimited`, with its
+ * Answer an ApiError: a RateLimitedError through `sendRateLimited` and a
+ * DatabaseReadOnlyError through `sendDatabaseReadOnly`, each with its
  * `Retry-After`; any other serialised via `toJSON()`. The one way, here and in
  * `asyncHandler`, which answers the errors of the handlers it wraps itself.
  */
@@ -45,7 +51,30 @@ export function sendApiError(res: Response, err: ApiError): void {
     sendRateLimited(res, err);
     return;
   }
+  if (err instanceof DatabaseReadOnlyError) {
+    sendDatabaseReadOnly(res);
+    return;
+  }
   res.status(err.statusCode).json(err.toJSON());
+}
+
+/**
+ * Answer a driver error that is the database's read-only freeze (SQLSTATE
+ * 25006) as the 503 it is, with `Retry-After` (`utils/databaseReadOnly.ts`).
+ * Returns false for any other error. Shared by `errorHandler` and
+ * `asyncHandler` so both answer it identically.
+ */
+export function sendIfReadOnlyFreeze(err: unknown, req: Request, res: Response): boolean {
+  if (!isDatabaseReadOnlyError(err)) return false;
+  // Expected for the seconds a cutover lasts: a warning, not an error, and
+  // never the error object, which carries the statement's parameters.
+  logger.warn('Database is read-only; answered 503 with Retry-After', {
+    method: req.method,
+    path: req.path,
+  });
+  if (res.headersSent) return false;
+  sendDatabaseReadOnly(res);
+  return true;
 }
 
 /**
@@ -75,6 +104,8 @@ function clientErrorStatus(err: unknown): number | undefined {
 /**
  * Express error-handling middleware (must have 4 parameters).
  *
+ * - The database's read-only freeze (SQLSTATE 25006) is a 503 with
+ *   `Retry-After` ({@link sendIfReadOnlyFreeze}), never a 500.
  * - ApiError instances are answered by {@link sendApiError}; a 4xx is logged
  *   at warn, since it is the client's error rather than this server's.
  * - A non-ApiError carrying a 4xx status ({@link clientErrorStatus}) is
@@ -84,6 +115,11 @@ function clientErrorStatus(err: unknown): number | undefined {
  *   is only exposed outside production.
  */
 export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction): void {
+  if (isDatabaseReadOnlyError(err)) {
+    if (!sendIfReadOnlyFreeze(err, req, res)) next(err);
+    return;
+  }
+
   if (err instanceof ApiError) {
     const line = `ApiError [${err.statusCode}] ${err.code}: ${err.message}`;
     if (err.statusCode < 500) logger.warn(line);

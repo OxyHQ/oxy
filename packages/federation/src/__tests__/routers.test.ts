@@ -9,6 +9,7 @@ import { createUrlBuilders } from '../urls';
 import { AP_CONTEXT } from '../apContext';
 import { groupOutboxCollection } from '../groupCollections';
 import { signRequest, type HttpSignatureSigner } from '../httpSignature';
+import type { SignatureEvaluation } from '../signaturePolicy';
 
 /**
  * Phase 4b router proof (mount-order tripwire + consent gate + inbox verify).
@@ -557,6 +558,48 @@ describe('actor router — inbox POST', () => {
 
     expect(res.status).toBe(202);
     expect(contentActivities).toHaveLength(0);
+  });
+
+  it.each([
+    ['report', 202],
+    ['enforce', 401],
+  ] as const)('applies the signature policy in %s mode (%i)', async (mode, status) => {
+    const evaluations: SignatureEvaluation[] = [];
+    const app = makeActorApp({
+      actorConfig: {
+        inbound: {
+          fetchPublicKey: async () => ({
+            publicKeyPem: REMOTE_PUBLIC_PEM,
+            actorUri: REMOTE_ACTOR,
+          }),
+          trustForwardedHost: true,
+          signaturePolicy: {
+            mode,
+            expectedHosts: ['elsewhere.example'],
+            onEvaluation: (evaluation) => evaluations.push(evaluation),
+          },
+          enqueueInboxActivity: async () => true,
+          processInboxActivity: async () => {},
+        },
+      },
+    });
+    const { body, headers } = await signedInbox('/ap/inbox', {
+      id: 'https://remote.example/f/policy',
+      type: 'Follow',
+      actor: REMOTE_ACTOR,
+      object: urls.actor('alice'),
+    });
+
+    const res = await request(app)
+      .post('/ap/inbox')
+      .set('Content-Type', 'application/activity+json')
+      .set('X-Forwarded-Host', DOMAIN)
+      .set(headers)
+      .send(body);
+
+    expect(res.status).toBe(status);
+    expect(evaluations).toHaveLength(1);
+    expect(evaluations[0].violations).toEqual(['host-unexpected']);
   });
 
   it('rejects an unsigned inbox POST with 401', async () => {

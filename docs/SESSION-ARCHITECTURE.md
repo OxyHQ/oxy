@@ -171,6 +171,11 @@ its own account dialog (ADR 0029 D1), and all of them share the browser's ONE
   and its sign-in carries the device proof. A blocked window, a timeout or any failure
   only means the app signs in on a device of its own, as before. The bridge never opens
   on page load, and once the app holds a credential it never opens again.
+  The app's page must not send `Cross-Origin-Opener-Policy: same-origin`: it severs the
+  popup's `window.opener` at auth.oxy.so, so the bridge has nobody to answer and the app
+  silently signs in on a device of its own (oxy#2368). `createOxySecurityHeaders` sends
+  `same-origin-allow-popups` and refuses `same-origin`; the SDK logs a warning when the
+  bridge window closes without answering.
 - **Sign-in with a device proof.** `POST /auth/session/claim` (Commons QR), the email,
   password and second-factor sign-ins (`/auth/signin/*`) and `POST /auth/signup` accept an optional `device: { deviceId, deviceSecret }`. When it proves a
   device (`getStateBySecret`) the new session is created ON that device — the claim

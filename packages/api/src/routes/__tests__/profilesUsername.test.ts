@@ -234,6 +234,7 @@ describe('GET /profiles/username/:username — wire shape', () => {
       // Public since consuming apps began ranking accounts by standing. It is
       // the ONE gate column the serializer emits; see `publicUserProjection`.
       reputationTier: 'trusted',
+      trustLevel: 0,
       type: 'local',
       kind: 'personal',
       isFederated: false,
