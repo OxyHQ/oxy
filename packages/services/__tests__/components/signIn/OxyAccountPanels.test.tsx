@@ -114,9 +114,9 @@ jest.mock('../../../src/ui/utils/clipboard', () => ({
   copyText: (text: string) => copyText(text),
 }));
 
-jest.mock('react-native-qrcode-svg', () => ({
+jest.mock('../../../src/ui/components/QRCode', () => ({
   __esModule: true,
-  default: ({ value }: { value: string }) =>
+  QRCode: ({ value }: { value: string }) =>
     require('react').createElement('span', { 'data-testid': 'qrcode' }, value),
 }));
 
@@ -265,7 +265,6 @@ describe('creating an account', () => {
     ['ab', 'Use at least 3 characters.'],
     ['a--b', /^Use only letters, numbers, - and _/],
     ['12345', "A username can't be only numbers. Add a letter."],
-    ['admin', 'That username is reserved. Choose another one.'],
   ])('says why %p is refused, without asking the server', async (name, message) => {
     render(<OxySignUpPanel onSignedIn={jest.fn()} onSignIn={jest.fn()} />);
 
@@ -273,6 +272,25 @@ describe('creating an account', () => {
     press('signup-username-continue');
     await waitFor(() => expect(alertText()).toMatch(message));
     expect(oxyServices.auth.checkUsername).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('signup-email')).toBeNull();
+  });
+
+  it('says why a reserved name is refused, because the server owns that list', async () => {
+    oxyServices.auth.checkUsername.mockRejectedValueOnce(
+      Object.assign(new Error('This username is reserved and cannot be registered'), {
+        code: 'BAD_REQUEST',
+        status: 400,
+        details: { field: 'username' },
+      }),
+    );
+    render(<OxySignUpPanel onSignedIn={jest.fn()} onSignIn={jest.fn()} />);
+
+    type('signup-username', 'admin');
+    press('signup-username-continue');
+    await waitFor(() =>
+      expect(alertText()).toMatch('That username is reserved. Choose another one.'),
+    );
+    expect(oxyServices.auth.checkUsername).toHaveBeenCalledWith('admin');
     expect(screen.queryByTestId('signup-email')).toBeNull();
   });
 

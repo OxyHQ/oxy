@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/contracts",
-  "version": "7.7.0",
+  "version": "7.9.0",
   "description": "OxyHQ API contracts \u2014 single source of truth for request/response Zod schemas and inferred types, shared by the backend and the client SDKs",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -71,10 +71,11 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "build": "bun run check:profile-colors && bun run build:cjs && bun run build:esm && bun run build:types && node -e \"const p='../app-preset/metro/source-stamp.js';require('node:fs').existsSync(p)&&require(p).writeStamp(process.cwd())\"",
+    "build": "bun run check:profile-colors && bun run build:cjs && bun run build:esm && bun run build:types && bun run build:client-entry && node -e \"const p='../app-preset/metro/source-stamp.js';require('node:fs').existsSync(p)&&require(p).writeStamp(process.cwd())\"",
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "build:esm": "tsc -p tsconfig.esm.json && node scripts/fix-esm-imports.mjs",
     "build:types": "tsc -p tsconfig.types.json",
+    "build:client-entry": "bun scripts/bundle-client-entry.mjs",
     "clean": "rm -rf dist",
     "typescript": "tsc --noEmit",
     "test": "jest --passWithNoTests",
@@ -89,6 +90,7 @@
     "@types/node": "catalog:",
     "jest": "^30.5.2",
     "typescript": "catalog:",
-    "@oxy.so/bloom": "catalog:"
+    "@oxy.so/bloom": "catalog:",
+    "esbuild": "0.25.12"
   }
 }

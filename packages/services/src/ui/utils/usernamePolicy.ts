@@ -18,7 +18,7 @@ import {
   USERNAME_INVALID_MESSAGE,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
-  usernameCheckForAccountKind,
+  usernameFormatCheckForAccountKind,
 } from '@oxy.so/contracts/client';
 import type { Translate } from '../hooks/useI18n';
 import { errorCode } from './apiErrorMessage';
@@ -26,7 +26,12 @@ import { errorCode } from './apiErrorMessage';
 export type UsernameDraftResult = { ok: true; username: string } | { ok: false; error: string };
 
 /**
- * Hold a typed username to the policy for `kind` (`bot` handles end in `bot`).
+ * Hold a typed username to the SHAPE the policy requires for `kind` (`bot`
+ * handles end in `bot`).
+ *
+ * Reserved names are not judged here: the list belongs to the server, which
+ * answers for them (see {@link describeUsernameRefusal}), so a name it has
+ * released is never refused by a bundle that predates the release.
  * On success `username` is the trimmed handle to send; on failure `error` is
  * the localized reason, specific to the rule that failed.
  */
@@ -37,7 +42,7 @@ export function checkUsernameDraft(
 ): UsernameDraftResult {
   const username = value.trim();
   if (!username) return { ok: false, error: t('usernamePolicy.required') };
-  const checked = usernameCheckForAccountKind(kind)(username, []);
+  const checked = usernameFormatCheckForAccountKind(kind)(username, []);
   if (checked.ok) return { ok: true, username: checked.value };
   return { ok: false, error: describeUsernameIssue(username, checked.issue.message, t) };
 }

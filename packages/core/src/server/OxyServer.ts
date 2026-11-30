@@ -12,6 +12,8 @@ import {
   contentReferralSchema,
   quietHoursInputSchema,
   quietHoursResponseSchema,
+  trendEligibilityInputSchema,
+  trendEligibilityResponseSchema,
   type ContentReferralReason,
   type ContentReferralResponse,
   applicationAccountTotalSchema,
@@ -904,6 +906,26 @@ export class OxyServer extends OxyServices {
       cache: false,
     });
     return new Set(quietHoursResponseSchema.parse(answer).quietAccountIds);
+  }
+
+  /**
+   * Which of these accounts may be shown as a trending person (ADR 0068;
+   * `POST /safety/service/trend-eligibility`). Ask before surfacing someone
+   * because others mention them, and show only the accounts returned. The answer
+   * is the eligible subset and never a reason: an account that is not in it may
+   * be a minor, private, hidden or not a person, and the caller cannot tell
+   * which. At most 500 ids per call.
+   */
+  async accountsEligibleForTrends(accountIds: readonly string[]): Promise<Set<string>> {
+    if (accountIds.length === 0) return new Set();
+    const body = trendEligibilityInputSchema.parse({ accountIds: [...new Set(accountIds)] });
+    const answer = await this.serviceRequest<unknown>(
+      'POST',
+      '/safety/service/trend-eligibility',
+      body,
+      { cache: false },
+    );
+    return new Set(trendEligibilityResponseSchema.parse(answer).eligibleAccountIds);
   }
 
   /**

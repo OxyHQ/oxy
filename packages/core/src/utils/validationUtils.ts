@@ -14,7 +14,7 @@ import {
   accountNamePolicyForKind,
   accountTitleCheck,
   checkContract,
-  usernameCheck,
+  usernameFormatCheck,
 } from '@oxy.so/contracts/client';
 import type { AccountKind } from '@oxy.so/contracts';
 
@@ -433,10 +433,11 @@ export function validateAndSanitizeUserInput(
     case 'email':
       return isValidEmail(sanitized) ? sanitized : null;
     case 'username':
-      // The ONE policy, from `@oxy.so/contracts`. This module used to declare a
-      // second one (`^[a-zA-Z0-9_-]{3,30}$`) that the server did not enforce, so
-      // the SDK could call a name valid and the API 400 it.
-      return checkContract(usernameCheck, sanitized) === null ? null : sanitized;
+      // The ONE policy's shape, from `@oxy.so/contracts`. This module used to
+      // declare a second one (`^[a-zA-Z0-9_-]{3,30}$`) that the server did not
+      // enforce, so the SDK could call a name valid and the API 400 it. Reserved
+      // names are left to the server: the list changes without an SDK release.
+      return checkContract(usernameFormatCheck, sanitized) === null ? null : sanitized;
     case 'string':
       return isRequiredString(sanitized) ? sanitized : null;
     default:
