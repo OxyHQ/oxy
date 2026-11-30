@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### The federation connector's follow feed (ADR 0069; contracts 7.10.0; no migration)
+
+- `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`: which local accounts' follows of remote accounts changed, what is true of a pair now (follow, block, account status, the target's actors) and every such edge. Answered only to Mention's own attested workload, naming no account. Read only: no follow event is marked and the follow outbox worker is not involved. Inbound federation follows are never returned.
+- Removing a `user_follows` edge that has no relationship (account unfollow, bulk unfollow, v2 unfollow, a verified Move) now writes its `follow.removed` event; it used to disappear unannounced.
+
 ### `POST /safety/service/trend-eligibility` (first-party workloads only)
 
 - Which of up to 500 accounts may be shown as a trending person because others mention them. Eligible means a local, personal, discoverable account that is not a minor (a missing date of birth is not a minor, ADR 0068 section 4), not private, shows its profile and accepts mentions. The answer is the eligible subset only: no age, no flag, and no reason an account is missing. Mirrors `/safety/service/quiet-hours`; no migration.

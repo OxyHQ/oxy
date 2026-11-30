@@ -234,6 +234,46 @@ async function emit(
     .onConflictDoNothing({ target: followEvents.eventId });
 }
 
+/** What a `user_follows` delete returns for {@link emitEdgeOnlyRemovals}. */
+const EDGE_COLUMNS = {
+  id: userFollows.id,
+  followerId: userFollows.followerId,
+  followedId: userFollows.followedId,
+} as const;
+
+/**
+ * `follow.removed` for deleted `user_follows` edges that no relationship
+ * described — edges older than the relationship graph, or held by an equivalent
+ * identity without one. The command's own events are per relationship, so such
+ * an edge would otherwise disappear unannounced, and whatever follows the graph
+ * through events (the federation follow feed, ADR 0069) would never hear of it.
+ * The edge's id stands in for the relationship's.
+ */
+async function emitEdgeOnlyRemovals(
+  tx: Tx,
+  input: {
+    edges: ReadonlyArray<{ id: string; followerId: string; followedId: string }>;
+    cause: FollowEventCause;
+    /** Where the removal came from, as on the command's own events; absent for the platform. */
+    applicationId?: string | null;
+    grantId?: string | null;
+    at: Date;
+  },
+): Promise<void> {
+  const { applicationId, grantId } = input;
+  for (const edge of input.edges) {
+    await emit(tx, {
+      type: 'follow.removed',
+      cause: input.cause,
+      capability: { userId: edge.followerId, applicationId, grantId },
+      relationshipId: edge.id,
+      targetUri: accountTargetUri(edge.followedId),
+      targetKind: 'oxy.user',
+      at: input.at,
+    });
+  }
+}
+
 /**
  * Follow a target the caller has already resolved.
  *
@@ -382,6 +422,7 @@ export async function unfollowEverywhere(input: {
         id: followRelationships.id,
         canonicalUri: followTargets.canonicalUri,
         kind: followTargets.kind,
+        localUserId: followTargets.localUserId,
       })
       .from(followRelationships)
       .innerJoin(followTargets, eq(followTargets.id, followRelationships.followTargetId))
@@ -410,7 +451,7 @@ export async function unfollowEverywhere(input: {
     }
 
     if (target?.localUserId) {
-      await tx
+      const edges = await tx
         .delete(userFollows)
         .where(
           and(
@@ -419,7 +460,16 @@ export async function unfollowEverywhere(input: {
               ? eq(userFollows.followedId, target.localUserId)
               : inArray(userFollows.followedId, await getEquivalentUserIds(target.localUserId, tx)),
           ),
-        );
+        )
+        .returning(EDGE_COLUMNS);
+      const described = new Set(related.map((edge) => edge.localUserId));
+      await emitEdgeOnlyRemovals(tx, {
+        edges: edges.filter((edge) => !described.has(edge.followedId)),
+        cause: input.cause ?? 'user_action',
+        applicationId: capability.applicationId,
+        grantId: capability.grantId,
+        at,
+      });
     }
 
     return { removed: true, followedId: target?.localUserId ?? null };
@@ -859,9 +909,16 @@ export async function moveAccountFollowers(
         ),
       );
     }
-    await tx
+    const dropped = await tx
       .delete(userFollows)
-      .where(and(eq(userFollows.followedId, fromUserId), inArray(userFollows.followerId, chunk)));
+      .where(and(eq(userFollows.followedId, fromUserId), inArray(userFollows.followerId, chunk)))
+      .returning(EDGE_COLUMNS);
+    const described = new Set(oldEdges.map((edge) => edge.followerUserId));
+    await emitEdgeOnlyRemovals(tx, {
+      edges: dropped.filter((edge) => !described.has(edge.followerId)),
+      cause: 'migration',
+      at,
+    });
   }
 
   return result;
@@ -889,9 +946,17 @@ export async function invalidateMovedFollowerCaches(
 
 type FollowSource = (typeof FOLLOW_SOURCES)[number];
 
+const ACCOUNT_TARGET_PREFIX = 'https://oxy.so/users/';
+
 /** The canonical follow target URI of an Oxy account. */
 export function accountTargetUri(userId: string): string {
-  return `https://oxy.so/users/${userId}`;
+  return `${ACCOUNT_TARGET_PREFIX}${userId}`;
+}
+
+/** The account a canonical account target URI names, or `null` for any other URI. */
+export function accountIdFromTargetUri(uri: string): string | null {
+  if (!uri.startsWith(ACCOUNT_TARGET_PREFIX)) return null;
+  return uri.slice(ACCOUNT_TARGET_PREFIX.length) || null;
 }
 
 /**
@@ -1065,6 +1130,8 @@ export async function unfollowAccounts(input: {
         id: followRelationships.id,
         canonicalUri: followTargets.canonicalUri,
         kind: followTargets.kind,
+        followerUserId: followRelationships.followerUserId,
+        localUserId: followTargets.localUserId,
       })
       .from(followRelationships)
       .innerJoin(followTargets, eq(followTargets.id, followRelationships.followTargetId))
@@ -1102,7 +1169,15 @@ export async function unfollowAccounts(input: {
           inArray(userFollows.followedId, accountIds),
         ),
       )
-      .returning({ followedId: userFollows.followedId });
+      .returning(EDGE_COLUMNS);
+    const described = new Set(
+      relationships.map((row) => `${row.followerUserId} ${row.localUserId}`),
+    );
+    await emitEdgeOnlyRemovals(tx, {
+      edges: edges.filter((edge) => !described.has(`${edge.followerId} ${edge.followedId}`)),
+      cause: input.cause ?? 'user_action',
+      at,
+    });
     return edges.map((edge) => edge.followedId);
   });
 
