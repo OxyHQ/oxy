@@ -1,10 +1,16 @@
 # Changelog — `@oxy.so/core`
 
-## 7.59.1
+## 7.60.1
 
 ### Fixed
 
 - **A retry waits as long as the server's `Retry-After` says.** `retryAsync` (and so every retried `HttpService` request: `GET`, `PUT`, `DELETE`; a `POST` is still never re-sent) waits at least the server's `details.retryAfterSeconds` before the next attempt instead of its own shorter backoff, and does not wait out one longer than 30 s. `HttpService` copies a `Retry-After` header (delta-seconds or HTTP-date) onto the error's `details.retryAfterSeconds` when the body does not carry it, so `retryAfterSecondsOf` and the services read path see it too. For oxy-api's 503 during a database write freeze (`Retry-After: 5`).
+## 7.59.0
+
+### Added
+
+- **`oxy.topics.related(slug)` and `oxy.topics.observe(source, items)` (ADR 0060).** `observe` reports items with the topics each carries (staff or service only; counters add, so report an item once); `related` returns the topics most related to one, learned from those reports.
+
 ## 7.58.0
 
 ### Added

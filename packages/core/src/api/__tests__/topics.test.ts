@@ -74,4 +74,29 @@ describe('oxy.topics', () => {
     );
     expect(bust).toHaveBeenCalledWith('GET:/topics/s');
   });
+
+  it('reads related topics and reports observations without caching the write', async () => {
+    const { oxy, request } = stubbedClient();
+    request.mockResolvedValue({ related: [{ score: 0.5 }] });
+    await expect(oxy.topics.related('tech lead', { limit: 5, locale: 'es' })).resolves.toEqual([
+      { score: 0.5 },
+    ]);
+    expect(request).toHaveBeenLastCalledWith(
+      'GET',
+      '/topics/tech%20lead/related',
+      { limit: 5, locale: 'es' },
+      { cache: true, cacheTTL: 60000 },
+    );
+    request.mockResolvedValue({});
+    await expect(oxy.topics.related('x')).resolves.toEqual([]);
+
+    request.mockResolvedValue({ items: 1, unknownTopics: 0 });
+    await oxy.topics.observe('mention', [{ topics: [{ topicId: 'a' }] }]);
+    expect(request).toHaveBeenLastCalledWith(
+      'POST',
+      '/topics/observations',
+      { source: 'mention', items: [{ topics: [{ topicId: 'a' }] }] },
+      { cache: false },
+    );
+  });
 });

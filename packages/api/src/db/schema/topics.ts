@@ -56,10 +56,11 @@
  *   key, and there is no locale table to reference — so a child table would add
  *   a join to every read and enforce nothing. The CHECK below keeps it an object
  *   rather than a dumping ground.
- * - No standalone `(type)` or `(aliases)` index. `type` is fully served by
+ * - No standalone `(type)` index. `type` is fully served by
  * `(is_active, type)` — both live readers (`getCategories`,
- *   `list`) filter `isActive` too — and nothing queries `aliases` by element;
- *   they exist only to be searched, which the GIN index above covers.
+ *   `list`) filter `isActive` too.
+ * - `aliases` is searched through the tsvector AND resolved by element overlap
+ *   (`resolveNames`: `aliases && names`), which `topics_aliases_idx` serves.
  */
 
 import { sql } from 'drizzle-orm';
@@ -183,6 +184,9 @@ export const topics = pgTable(
       .on(t.parentTopicId)
       .where(sql`${t.parentTopicId} is not null`),
     index('topics_search_vector_idx').using('gin', t.searchVector),
+    // `resolveNames` finds the topic a name is an alias of with `aliases && $names`;
+    // without this it is a scan of the whole table on every batch.
+    index('topics_aliases_idx').using('gin', t.aliases),
 
     check('topics_type_check', sql`${t.type} in (${sql.raw(inList(TOPIC_TYPES))})`),
     check('topics_source_check', sql`${t.source} in (${sql.raw(inList(TOPIC_SOURCES))})`),

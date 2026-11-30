@@ -23,6 +23,7 @@ jest.mock('../../middleware/auth', () => ({
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { topicPairCounts, topicRelations, topicVolumes } from '../../db/schema/topicRelations';
 import { topics } from '../../db/schema/topics';
 import topicsRouter from '../topics.routes';
 import { topicService } from '../../services/TopicService';
@@ -375,5 +376,171 @@ describe('GET /topics/categories on a migrated database', () => {
     const es = await requestJson(server, 'GET', '/topics/categories?locale=es');
     const spanish = es.body.categories as Array<{ slug: string; displayName: string }>;
     expect(spanish.find((c) => c.slug === 'music')?.displayName).toBe('Música');
+  });
+});
+
+describe('topic observations', () => {
+  const observe = (items: unknown, source = 'test') =>
+    requestJson(server, 'POST', '/topics/observations', { source, items });
+
+  async function seedMany(...names: string[]): Promise<string[]> {
+    return Promise.all(names.map((n) => seedTopic({ name: n, slug: n })));
+  }
+
+  it('is staff or service only, and rejects a malformed body without writing', async () => {
+    const [a] = await seedMany('obs-a');
+    const refused = await observe([{ topics: [{ topicId: a }] }]);
+    expect(refused.status).toBe(403);
+
+    currentIsStaff = true;
+    expect((await observe([])).status).toBe(400);
+    expect((await observe([{ topics: [] }])).status).toBe(400);
+    expect((await requestJson(server, 'POST', '/topics/observations', { items: [] })).status).toBe(
+      400,
+    );
+    const rows = await getDb().select().from(topicVolumes).where(eq(topicVolumes.topicId, a));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('counts volumes and ordered pairs per item and accumulates across calls', async () => {
+    const [a, b, c] = await seedMany('obs-x', 'obs-y', 'obs-z');
+    currentIsStaff = true;
+
+    const first = await observe([
+      { topics: [{ topicId: a }, { topicId: b }, { topicId: b }] },
+      { topics: [{ topicId: b }, { topicId: a }, { topicId: c }] },
+    ]);
+    expect(first.body).toEqual({ items: 2, unknownTopics: 0 });
+    await observe([{ topics: [{ topicId: a }, { topicId: b }] }]);
+
+    const volumes = await getDb()
+      .select({ topicId: topicVolumes.topicId, items: topicVolumes.items })
+      .from(topicVolumes)
+      .where(inArray(topicVolumes.topicId, [a, b, c]));
+    // A topic named twice in one item still counts once for that item.
+    expect(Object.fromEntries(volumes.map((v) => [v.topicId, v.items]))).toEqual({
+      [a]: 3,
+      [b]: 3,
+      [c]: 1,
+    });
+
+    const pairs = await getDb()
+      .select()
+      .from(topicPairCounts)
+      .where(inArray(topicPairCounts.topicA, [a, b, c]));
+    const [low, high] = a < b ? [a, b] : [b, a];
+    expect(pairs.find((p) => p.topicA === low && p.topicB === high)?.items).toBe(3);
+    expect(pairs.every((p) => p.topicA < p.topicB)).toBe(true);
+    expect(pairs).toHaveLength(3);
+  });
+
+  it('keeps only the 8 heaviest topics of an item and ignores unknown ids', async () => {
+    const ids = await seedMany(...Array.from({ length: 10 }, (_, i) => `obs-cap-${i}`));
+    currentIsStaff = true;
+
+    const res = await observe([
+      {
+        topics: [
+          ...ids.map((topicId, i) => ({ topicId, weight: i + 1 })),
+          { topicId: 'no-such-topic' },
+        ],
+      },
+    ]);
+    expect(res.body).toEqual({ items: 1, unknownTopics: 1 });
+
+    const counted = await getDb()
+      .select({ topicId: topicVolumes.topicId })
+      .from(topicVolumes)
+      .where(inArray(topicVolumes.topicId, ids));
+    expect(counted.map((r) => r.topicId).sort()).toEqual(ids.slice(2).sort());
+    const pairs = await getDb()
+      .select()
+      .from(topicPairCounts)
+      .where(inArray(topicPairCounts.topicA, ids));
+    expect(pairs).toHaveLength(28);
+  });
+});
+
+describe('GET /topics/:slug/related', () => {
+  it('returns the strongest related topics first, skips inactive ones, 404s an unknown slug', async () => {
+    const [center, strong, weak, hidden] = await Promise.all(
+      ['rel-center', 'rel-strong', 'rel-weak', 'rel-hidden'].map((n) =>
+        seedTopic({ name: n, slug: n, isActive: n !== 'rel-hidden' }),
+      ),
+    );
+    await getDb()
+      .insert(topicRelations)
+      .values([
+        {
+          topicId: center,
+          relatedTopicId: weak,
+          score: 0.1,
+          cooccurrence: 3,
+          computedAt: new Date(),
+        },
+        {
+          topicId: center,
+          relatedTopicId: strong,
+          score: 0.6,
+          cooccurrence: 9,
+          computedAt: new Date(),
+        },
+        {
+          topicId: center,
+          relatedTopicId: hidden,
+          score: 0.9,
+          cooccurrence: 9,
+          computedAt: new Date(),
+        },
+      ]);
+
+    const res = await requestJson(server, 'GET', '/topics/rel-center/related');
+    expect(res.status).toBe(200);
+    const related = res.body.related as Array<{ topic: { slug: string }; score: number }>;
+    expect(related.map((r) => r.topic.slug)).toEqual(['rel-strong', 'rel-weak']);
+    expect(related[0]).toMatchObject({ score: 0.6, cooccurrence: 9 });
+
+    expect((await requestJson(server, 'GET', '/topics/rel-strong/related')).body).toEqual({
+      related: [],
+    });
+    expect((await requestJson(server, 'GET', '/topics/nope-nope/related')).status).toBe(404);
+  });
+});
+
+describe('TopicService.resolveNames', () => {
+  it('resolves by name, by accent-folded handle and by alias, creating only what is new', async () => {
+    const id = await seedTopic({
+      name: 'pedro sánchez',
+      slug: 'pedro-sanchez',
+      displayName: 'Pedro Sánchez',
+      type: 'entity',
+      aliases: ['sánchez presidente'],
+    });
+    insertedNames.push('brand new topic', 'ñandú', '東京');
+
+    const out = await topicService.resolveNames([
+      { name: 'Pedro Sánchez', type: 'topic' },
+      { name: 'pedro sanchez', type: 'topic' },
+      { name: 'Sánchez Presidente', type: 'topic' },
+      { name: 'Brand New Topic', type: 'topic' },
+      { name: 'Ñandú', type: 'topic' },
+      { name: '東京', type: 'topic' },
+    ]);
+
+    expect(out.get('pedro sánchez')?._id).toBe(id);
+    expect(out.get('pedro sanchez')?._id).toBe(id);
+    expect(out.get('sánchez presidente')?._id).toBe(id);
+    expect(out.get('brand new topic')).toMatchObject({ slug: 'brand-new-topic', type: 'topic' });
+    // Accents fold into the handle instead of being dropped from it.
+    expect(out.get('ñandú')?.slug).toBe('nandu');
+    // A name with no latin letter still gets its own stable, unique handle.
+    expect(out.get('東京')?.slug).toMatch(/^t-[0-9a-f]{12}$/);
+
+    // Nothing was created for the three names that already meant a topic.
+    const created = await getDb()
+      .select({ name: topics.name })
+      .from(topics)
+      .where(inArray(topics.name, ['pedro sanchez', 'sánchez presidente']));
+    expect(created).toHaveLength(0);
   });
 });

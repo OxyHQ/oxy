@@ -177,6 +177,7 @@ export * from './sessions';
 export * from './signedRecords';
 export * from './spendingLimits';
 export * from './subscriptions';
+export * from './topicRelations';
 export * from './topics';
 export * from './transactions';
 export * from './transparencyCheckpoints';

@@ -35,9 +35,11 @@
  * of either, so it is the one place that must keep normalizing.
  */
 
-import { and, asc, countDistinct, eq, sql, type SQL } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, asc, countDistinct, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import type { SelectedRow } from '@oxy.so/db';
+import { topicRelations } from '../db/schema/topicRelations';
 import { topics, type TOPIC_SOURCES, type TOPIC_TYPES } from '../db/schema/topics';
 
 /** The `topics.type` closed value set, derived from the column itself. */
@@ -112,14 +114,29 @@ const TOPIC_COLUMNS = {
 
 type TopicRow = SelectedRow<typeof TOPIC_COLUMNS>;
 
-function slugify(name: string): string {
-  return name
+/**
+ * The URL handle of a normalized name: accents folded away (`sánchez` → `sanchez`,
+ * not `snchez`), everything that is not a letter or digit collapsed to one `-`.
+ *
+ * A name with no ASCII letter or digit at all (`東京`, an emoji) would slug to the
+ * empty string, and the empty string is a single value for the `slug` unique, so
+ * every such topic after the first would collide. It gets a stable `t-<hash>` of
+ * the name instead: the same name always yields the same handle.
+ */
+export function slugify(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
     .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/[\s]+/g, '-')
-    .replace(/-+/g, '-')
+    .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+  if (slug) return slug;
+  return `t-${createHash('sha1').update(name.normalize('NFC')).digest('hex').slice(0, 12)}`;
+}
+
+/** The stored form of a name: trimmed, lower-cased, one space between words. */
+export function normalizeName(name: string): string {
+  return name.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
 /**
@@ -186,13 +203,8 @@ interface ListOptions {
 
 class TopicService {
   /**
-   * Atomic upsert — find by lowercase name or create a new topic.
-   *
-   * `on conflict do nothing`: an existing row is left untouched, including its
-   * `updated_at`. The follow-up read is not a race — under READ COMMITTED,
-   * `do nothing` waits for a concurrent inserter to commit before deciding, so
-   * by the time it returns empty the winning row is visible to the next
-   * statement.
+   * Find or create one topic. See {@link TopicService.resolveMany}: this is the
+   * single-name case of it, so the two cannot resolve a name differently.
    */
   async findOrCreate(
     name: string,
@@ -200,71 +212,171 @@ class TopicService {
     source: TopicSource,
     displayName?: string,
   ): Promise<TopicRecord> {
-    const normalizedName = name.toLowerCase().trim();
-    const display = displayName ?? name.charAt(0).toUpperCase() + name.slice(1);
-    const slug = slugify(normalizedName);
-    const db = getDb();
-
-    const [inserted] = await db
-      .insert(topics)
-      .values({
-        name: normalizedName,
-        slug,
-        displayName: display,
-        type,
-        source,
-        // NULL is the column's "absent", and `toTopicRecord` coalesces it to
-        // `''` on the way out, so the wire carries a string while the two
-        // states cannot both exist in storage.
-        description: null,
-        aliases: [],
-        isActive: true,
-      })
-      .onConflictDoNothing({ target: topics.name })
-      .returning(TOPIC_COLUMNS);
-
-    if (inserted) {
-      return toTopicRecord(inserted);
-    }
-
-    const [existing] = await db
-      .select(TOPIC_COLUMNS)
-      .from(topics)
-      .where(eq(topics.name, normalizedName))
-      .limit(1);
-    if (!existing) {
-      throw new Error(`Topic "${normalizedName}" could not be created or resolved`);
-    }
-    return toTopicRecord(existing);
+    const resolved = await this.resolveMany([{ name, type, displayName }], source);
+    const topic = resolved.get(normalizeName(name));
+    if (!topic) throw new Error(`Topic "${normalizeName(name)}" could not be created or resolved`);
+    return topic;
   }
 
   /**
    * Batch resolve/create topics. Deduplicates input names and returns a
-   * Map keyed by the original (lowercased) name.
+   * Map keyed by the lower-cased, trimmed input name.
    */
   async resolveNames(
     names: Array<{ name: string; type: TopicType }>,
     source: TopicSource = 'ai',
   ): Promise<Map<string, TopicRecord>> {
-    // Deduplicate by lowercase name
-    const unique = new Map<string, TopicType>();
-    for (const entry of names) {
-      const key = entry.name.toLowerCase().trim();
-      if (key && !unique.has(key)) {
-        unique.set(key, entry.type);
+    return this.resolveMany(names, source);
+  }
+
+  /**
+   * The one resolution path: ONE read for every name, ONE insert for the ones
+   * nobody has, and one re-read only for the rows a concurrent writer won.
+   *
+   * A name resolves to an existing topic when ANY of these hold, in this order:
+   *
+   * 1. the stored `name` equals it (the identity);
+   * 2. its URL handle equals the stored `slug` — `Pedro Sánchez` and
+   *    `pedro sanchez` are one topic, and so are `Node.js` and `node js`;
+   * 3. it is one of a topic's `aliases` — how a name the catalogue has learned
+   *    (or an editor has said) means another topic reaches that topic.
+   *
+   * An existing topic is returned untouched, whatever `type` the caller asked
+   * for: the type is decided once, when the topic is created.
+   *
+   * `on conflict do nothing` with no target swallows a name OR slug race, and the
+   * follow-up read finds the winner; under READ COMMITTED the insert has already
+   * waited for a concurrent inserter to commit, so the winner is visible.
+   */
+  private async resolveMany(
+    entries: Array<{ name: string; type: TopicType; displayName?: string }>,
+    source: TopicSource,
+  ): Promise<Map<string, TopicRecord>> {
+    const wanted = new Map<string, { type: TopicType; displayName?: string; slug: string }>();
+    for (const entry of entries) {
+      const name = normalizeName(entry.name);
+      if (name && !wanted.has(name)) {
+        wanted.set(name, { type: entry.type, displayName: entry.displayName, slug: slugify(name) });
       }
     }
-
     const result = new Map<string, TopicRecord>();
+    if (wanted.size === 0) return result;
 
-    // Run upserts in parallel
-    const promises = Array.from(unique.entries()).map(async ([name, type]) => {
-      const topic = await this.findOrCreate(name, type, source);
-      result.set(name, topic);
-    });
+    const db = getDb();
+    const names = [...wanted.keys()];
+    const slugs = [...new Set([...wanted.values()].map((w) => w.slug))];
 
-    await Promise.all(promises);
+    const findExisting = async (lookup: string[], lookupSlugs: string[]) => {
+      const rows = await db
+        .select(TOPIC_COLUMNS)
+        .from(topics)
+        .where(
+          or(
+            inArray(topics.name, lookup),
+            inArray(topics.slug, lookupSlugs),
+            sql`${topics.aliases} && ${sql.param(lookup)}::text[]`,
+          ),
+        )
+        // Oldest first, then id: when an alias is claimed twice, the answer is the
+        // same on every call instead of whichever row the planner reached first.
+        .orderBy(asc(topics.createdAt), asc(topics.id));
+      const byName = new Map(rows.map((r) => [r.name, r]));
+      const bySlug = new Map<string, TopicRow>();
+      const byAlias = new Map<string, TopicRow>();
+      for (const row of rows) {
+        if (!bySlug.has(row.slug)) bySlug.set(row.slug, row);
+        for (const alias of row.aliases) if (!byAlias.has(alias)) byAlias.set(alias, row);
+      }
+      return { byName, bySlug, byAlias };
+    };
+
+    const resolveFrom = (found: Awaited<ReturnType<typeof findExisting>>, pending: string[]) => {
+      const missing: string[] = [];
+      for (const name of pending) {
+        const hit =
+          found.byName.get(name) ??
+          found.bySlug.get((wanted.get(name) as { slug: string }).slug) ??
+          found.byAlias.get(name);
+        if (hit) result.set(name, toTopicRecord(hit));
+        else missing.push(name);
+      }
+      return missing;
+    };
+
+    const missing = resolveFrom(await findExisting(names, slugs), names);
+    if (missing.length === 0) return result;
+
+    // Two new names may share a handle (`Pedro Sánchez`, `pedro sanchez`): the
+    // first creates it, the rest resolve to it on the re-read below.
+    const firstBySlug = new Map<string, string>();
+    for (const name of missing) {
+      const slug = (wanted.get(name) as { slug: string }).slug;
+      if (!firstBySlug.has(slug)) firstBySlug.set(slug, name);
+    }
+    const creating = [...firstBySlug.values()];
+
+    await db
+      .insert(topics)
+      .values(
+        creating.map((name) => {
+          const w = wanted.get(name) as { type: TopicType; displayName?: string; slug: string };
+          return {
+            name,
+            slug: w.slug,
+            displayName: w.displayName ?? name.charAt(0).toUpperCase() + name.slice(1),
+            type: w.type,
+            source,
+            // NULL is the column's "absent", and `toTopicRecord` coalesces it to
+            // `''` on the way out.
+            description: null,
+            aliases: [],
+            isActive: true,
+          };
+        }),
+      )
+      .onConflictDoNothing();
+
+    const stillMissing = resolveFrom(await findExisting(missing, [...firstBySlug.keys()]), missing);
+    if (stillMissing.length > 0) {
+      throw new Error(`Topic "${stillMissing[0]}" could not be created or resolved`);
+    }
     return result;
+  }
+
+  /**
+   * The topics most related to `slug`, strongest first: one indexed read of the
+   * derived `topic_relations` rows. Empty (not an error) for a topic nothing has
+   * been learned about yet, and `null` only when the topic does not exist.
+   * Inactive topics are never offered.
+   */
+  async getRelated(
+    slug: string,
+    limit = 20,
+  ): Promise<Array<{ topic: TopicRecord; score: number; cooccurrence: number }> | null> {
+    const db = getDb();
+    const [source] = await db
+      .select({ id: topics.id })
+      .from(topics)
+      .where(and(eq(topics.slug, slug), eq(topics.isActive, true)))
+      .limit(1);
+    if (!source) return null;
+
+    const rows = await db
+      .select({
+        ...TOPIC_COLUMNS,
+        score: topicRelations.score,
+        cooccurrence: topicRelations.cooccurrence,
+      })
+      .from(topicRelations)
+      .innerJoin(topics, eq(topics.id, topicRelations.relatedTopicId))
+      .where(and(eq(topicRelations.topicId, source.id), eq(topics.isActive, true)))
+      .orderBy(sql`${topicRelations.score} desc`, asc(topics.id))
+      .limit(limit);
+    return rows.map(({ score, cooccurrence, ...row }) => ({
+      topic: toTopicRecord(row),
+      score,
+      cooccurrence,
+    }));
   }
 
   /**
