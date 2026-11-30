@@ -488,13 +488,14 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.7.0",
+      "version": "7.7.1",
       "dependencies": {
         "zod": "catalog:",
       },
       "devDependencies": {
         "@oxy.so/bloom": "catalog:",
         "@types/node": "catalog:",
+        "esbuild": "0.25.12",
         "jest": "^30.5.2",
         "typescript": "catalog:",
       },
