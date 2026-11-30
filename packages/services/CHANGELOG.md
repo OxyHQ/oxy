@@ -1,6 +1,6 @@
 # Changelog
 
-## 15.0.2
+## 15.0.3
 
 ### Changed
 
@@ -13,6 +13,12 @@
   package's own code). Measured in Mention's Android bundle: about 495 KB of JavaScript less
   (`react-native-svg/css` and everything only it reaches, 490 KB; `react-native-qrcode-svg` itself).
   The `react-native-qrcode-svg` peer stays declared for now; nothing imports it.
+
+## 15.0.2
+
+### Fixed
+
+- **Republished without `schedio` in the Oxy One screen (oxy#2350).** `@oxy.so/contracts` 7.6.0 dropped the retired Schedio app subscription and `OxyOneScreen` was updated to match, but services was not republished, so the 15.0.1 on npm indexed `OXY_ONE_APP_SUBSCRIPTIONS` with a key it no longer has and an app on contracts 7.6 or later failed to type-check with TS7053.
 
 ## 15.0.1
 
