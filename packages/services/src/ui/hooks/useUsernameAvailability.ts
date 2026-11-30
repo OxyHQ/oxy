@@ -6,8 +6,9 @@ import { useI18n } from './useI18n';
 
 type CheckResult =
   | { candidate: string; status: 'available' | 'taken' | 'error' | 'deferred' }
-  // The server refused the name itself (reserved, say): `reason` is the copy.
-  | { candidate: string; status: 'refused'; reason: string };
+  // The request failed; whether the server refused the NAME (reserved, say) is
+  // decided at render, where the localized copy is available.
+  | { candidate: string; status: 'rejected'; error: unknown };
 
 export interface UsernameAvailabilityOptions {
   /**
@@ -63,13 +64,7 @@ export function useUsernameAvailability(
           setResult({ candidate, status: outcome.available ? 'available' : 'taken' });
         },
         (error: unknown) => {
-          if (!active) return;
-          const reason = describeUsernameRefusal(error, candidate, t);
-          setResult(
-            reason === null
-              ? { candidate, status: 'error' }
-              : { candidate, status: 'refused', reason },
-          );
+          if (active) setResult({ candidate, status: 'rejected', error });
         },
       );
     }, 350);
@@ -77,22 +72,28 @@ export function useUsernameAvailability(
       active = false;
       clearTimeout(timer);
     };
-  }, [candidate, enabled, invalid, unchanged, oxyServices, attempt, reserveSubmit, t]);
+  }, [candidate, enabled, invalid, unchanged, oxyServices, attempt, reserveSubmit]);
 
-  const refused = result?.candidate === candidate && result.status === 'refused' ? result : null;
+  // A failed request is either the server refusing the name itself (a rule the
+  // person can follow) or a failure of the check (which they can retry).
+  const current = result?.candidate === candidate ? result : undefined;
+  const refusal =
+    current?.status === 'rejected' ? describeUsernameRefusal(current.error, candidate, t) : null;
   const status = !enabled
     ? 'idle'
     : unchanged
       ? 'unchanged'
-      : invalid || refused
+      : invalid || refusal
         ? 'invalid'
-        : result?.candidate === candidate
-          ? result.status
+        : current
+          ? current.status === 'rejected'
+            ? 'error'
+            : current.status
           : 'checking';
   return {
     candidate,
     status,
-    invalid: invalid ?? refused?.reason,
+    invalid: invalid ?? refusal ?? undefined,
     canSave: status === 'available' || status === 'unchanged',
     retry: () => {
       setResult(undefined);
