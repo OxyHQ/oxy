@@ -240,6 +240,103 @@ describe('sendFollow', () => {
     ).rejects.toThrow();
   });
 
+  describe('durable: the follow row and the queue stay in step', () => {
+    const remote = 'https://remote.example/users/bob';
+    const actorsByUri = {
+      [remote]: { _id: 'B', uri: remote, inboxUrl: 'https://remote.example/inbox' },
+    };
+    const send = (rig: ReturnType<typeof makeRig>) =>
+      rig.service.sendFollow('u-alice', 'alice', remote, { durable: true });
+
+    /** A follow store that holds one row, as an app's table would. */
+    function withStore(rig: ReturnType<typeof makeRig>, initial?: { activityId: string }) {
+      const store: { row: { _id: string; activityId: string } | null; log: string[] } = {
+        row: initial ? { _id: 'ROW', ...initial } : null,
+        log: [],
+      };
+      rig.config.follows.findOutbound = async () => store.row;
+      rig.config.follows.upsertOutboundPending = async (_user, _uri, activityId) => {
+        store.log.push('written');
+        store.row = { _id: 'ROW', activityId };
+      };
+      rig.config.follows.deleteById = async () => {
+        store.log.push('removed');
+        store.row = null;
+      };
+      const enqueue = rig.config.transport.enqueueDelivery;
+      rig.config.transport.enqueueDelivery = async (job) => {
+        store.log.push('queued');
+        return enqueue(job);
+      };
+      return store;
+    }
+
+    const failBothQueues = (rig: ReturnType<typeof makeRig>) => {
+      rig.config.transport.fallbackQueue.create = async () => {
+        throw new Error('database unavailable');
+      };
+    };
+    const unsafeInbox = async () => ({ ok: false, reason: 'unresolvable' });
+
+    it('writes a new follow before queueing it, so no Accept can arrive first', async () => {
+      const rig = makeRig({ actorsByUri });
+      const store = withStore(rig);
+
+      await expect(send(rig)).resolves.toEqual({ success: true, pending: false });
+
+      expect(store.log).toEqual(['written', 'queued']);
+      expect(store.row?.activityId).toBe(`${urls.actor('alice')}/follows/B`);
+    });
+
+    it('queues over an existing row before rewriting it', async () => {
+      const rig = makeRig({ actorsByUri });
+      const store = withStore(rig, { activityId: 'earlier' });
+
+      await send(rig);
+
+      expect(store.log).toEqual(['queued', 'written']);
+    });
+
+    it.each([
+      ['neither queue takes it', { enqueueReturns: false }, 'database unavailable'],
+      ['the inbox fails the safety check', { assertSafeInboxUrl: unsafeInbox }, 'inbox refused'],
+    ])('leaves no row for a new follow when %s', async (_, overrides, message) => {
+      const rig = makeRig({ actorsByUri, ...overrides });
+      const store = withStore(rig);
+      failBothQueues(rig);
+
+      await expect(send(rig)).rejects.toThrow(message);
+
+      expect(store.row).toBeNull();
+    });
+
+    it.each([
+      ['neither queue takes it', { enqueueReturns: false }, 'database unavailable'],
+      ['the inbox fails the safety check', { assertSafeInboxUrl: unsafeInbox }, 'inbox refused'],
+    ])('leaves an existing row untouched when %s', async (_, overrides, message) => {
+      const rig = makeRig({ actorsByUri, ...overrides });
+      const store = withStore(rig, { activityId: 'earlier' });
+      failBothQueues(rig);
+
+      await expect(send(rig)).rejects.toThrow(message);
+
+      expect(store.row).toEqual({ _id: 'ROW', activityId: 'earlier' });
+      expect(store.log).not.toContain('written');
+      expect(store.log).not.toContain('removed');
+    });
+
+    it('reports why nothing was queued even when the new row cannot be removed', async () => {
+      const rig = makeRig({ actorsByUri, enqueueReturns: false });
+      withStore(rig);
+      failBothQueues(rig);
+      rig.config.follows.deleteById = async () => {
+        throw new Error('delete failed');
+      };
+
+      await expect(send(rig)).rejects.toThrow('database unavailable');
+    });
+  });
+
   it('short-circuits when federation is disabled', async () => {
     const rig = makeRig({ federationEnabled: false });
     const result = await rig.service.sendFollow(
@@ -386,6 +483,184 @@ describe('sendUndoFollow', () => {
     expect(rig.deletedFollowIds).toEqual(['A']);
     expect(rig.deliveredBodies).toHaveLength(0);
     expect(rig.enqueued).toHaveLength(0);
+  });
+});
+
+describe('sendUndoFollow, durable', () => {
+  const remote = 'https://remote.example/users/bob';
+  const inbox = 'https://remote.example/inbox';
+  const actorsByUri = { [remote]: { _id: 'A', uri: remote, inboxUrl: inbox } };
+  const durable = { durable: true } as const;
+
+  /** The follow row exists whether or not the actor is cached. */
+  function withFollowRow(rig: ReturnType<typeof makeRig>) {
+    rig.config.follows.findOutbound = async () => ({
+      _id: 'ROW',
+      activityId: `${urls.actor('alice')}/follows/A`,
+    });
+  }
+
+  it('queues the Undo before removing the follow, and posts nothing itself', async () => {
+    const rig = makeRig({ actorsByUri });
+    const order: string[] = [];
+    const enqueue = rig.config.transport.enqueueDelivery;
+    rig.config.transport.enqueueDelivery = async (job) => {
+      order.push('queued');
+      return enqueue(job);
+    };
+    rig.config.follows.deleteById = async () => {
+      order.push('deleted');
+    };
+
+    const ok = await rig.service.sendUndoFollow('u-alice', 'alice', remote, durable);
+    await flush();
+
+    expect(ok).toBe(true);
+    expect(order).toEqual(['queued', 'deleted']);
+    expect(rig.deliveredBodies).toHaveLength(0);
+    expect(rig.enqueued).toEqual([
+      {
+        targetInbox: inbox,
+        senderOxyUserId: 'u-alice',
+        activityJson: {
+          '@context': AP_CONTEXT,
+          id: expect.stringMatching(/\/follows\/A\/undo\/[0-9a-f-]{36}$/),
+          type: 'Undo',
+          actor: urls.actor('alice'),
+          object: {
+            id: `${urls.actor('alice')}/follows/A`,
+            type: 'Follow',
+            actor: urls.actor('alice'),
+            object: remote,
+          },
+        },
+      },
+    ]);
+  });
+
+  it('gives every Undo its own id, so a queue keyed by activity id drops none', async () => {
+    const rig = makeRig({ actorsByUri });
+
+    await rig.service.sendUndoFollow('u-alice', 'alice', remote, durable);
+    await rig.service.sendUndoFollow('u-alice', 'alice', remote, durable);
+
+    const [first, second] = rig.enqueued.map((job) => job.activityJson);
+    expect(second).toBeDefined();
+    expect(first.id).not.toBe(second.id);
+    expect(first.object).toEqual(second.object);
+  });
+
+  it('uses the durable fallback queue when the transport has none', async () => {
+    const rig = makeRig({ actorsByUri, enqueueReturns: false });
+
+    await expect(rig.service.sendUndoFollow('u-alice', 'alice', remote, durable)).resolves.toBe(
+      true,
+    );
+
+    expect(rig.fallbackCreates).toHaveLength(1);
+    expect(rig.deletedFollowIds).toEqual(['A']);
+  });
+
+  it('keeps the follow when neither queue takes the Undo', async () => {
+    const rig = makeRig({ actorsByUri, enqueueReturns: false });
+    rig.config.transport.fallbackQueue.create = async () => {
+      throw new Error('database unavailable');
+    };
+
+    await expect(rig.service.sendUndoFollow('u-alice', 'alice', remote, durable)).rejects.toThrow(
+      'database unavailable',
+    );
+
+    expect(rig.deletedFollowIds).toEqual([]);
+  });
+
+  it('resolves the inbox of an actor that is not cached before queueing', async () => {
+    const rig = makeRig();
+    withFollowRow(rig);
+    rig.config.actorRefresh.fetchRemoteActor = async () => ({ uri: remote, inboxUrl: inbox });
+
+    await expect(rig.service.sendUndoFollow('u-alice', 'alice', remote, durable)).resolves.toBe(
+      true,
+    );
+
+    expect(rig.enqueued.map((job) => job.targetInbox)).toEqual([inbox]);
+    expect(rig.deletedFollowIds).toEqual(['ROW']);
+  });
+
+  it('keeps the follow and throws when no inbox can be found', async () => {
+    const rig = makeRig();
+    withFollowRow(rig);
+
+    await expect(rig.service.sendUndoFollow('u-alice', 'alice', remote, durable)).rejects.toThrow(
+      `No inbox to deliver the Undo(Follow) to ${remote}`,
+    );
+
+    expect(rig.enqueued).toHaveLength(0);
+    expect(rig.deletedFollowIds).toEqual([]);
+  });
+
+  it('keeps the follow and throws when the inbox fails the safety check', async () => {
+    const rig = makeRig({
+      actorsByUri,
+      assertSafeInboxUrl: async () => ({ ok: false, reason: 'unresolvable' }),
+    });
+
+    await expect(rig.service.sendUndoFollow('u-alice', 'alice', remote, durable)).rejects.toThrow(
+      'could not be queued',
+    );
+
+    expect(rig.enqueued).toHaveLength(0);
+    expect(rig.fallbackCreates).toHaveLength(0);
+    expect(rig.deletedFollowIds).toEqual([]);
+  });
+
+  it('refuses before any actor discovery, queueing or removal when not authorized', async () => {
+    const rig = makeRig({ authorizeDelivery: async () => false });
+    withFollowRow(rig);
+    const fetched: string[] = [];
+    rig.config.actorRefresh.fetchRemoteActor = async (uri) => {
+      fetched.push(uri);
+      return { uri, inboxUrl: inbox };
+    };
+
+    await expect(
+      rig.service.sendUndoFollow('u-alice', 'alice', remote, durable),
+    ).rejects.toBeInstanceOf(DeliveryAuthorizationDeniedError);
+
+    expect(fetched).toEqual([]);
+    expect(rig.enqueued).toHaveLength(0);
+    expect(rig.deletedFollowIds).toEqual([]);
+  });
+
+  it.each([
+    ['origin', 'https://blocked.example/users/bob', inbox],
+    ['inbox', remote, 'https://blocked.example/inbox'],
+  ])('removes the follow and queues nothing for a blocked %s', async (_, actorUri, inboxUrl) => {
+    const rig = makeRig({
+      blockedHosts: ['blocked.example'],
+      actorsByUri: { [actorUri]: { _id: 'A', uri: actorUri, inboxUrl } },
+    });
+
+    await expect(rig.service.sendUndoFollow('u-alice', 'alice', actorUri, durable)).resolves.toBe(
+      true,
+    );
+
+    expect(rig.deletedFollowIds).toEqual(['A']);
+    expect(rig.enqueued).toHaveLength(0);
+    expect(rig.fallbackCreates).toHaveLength(0);
+  });
+
+  it('does nothing without a follow row, or with federation off', async () => {
+    const noRow = makeRig();
+    await expect(noRow.service.sendUndoFollow('u-alice', 'alice', remote, durable)).resolves.toBe(
+      false,
+    );
+
+    const off = makeRig({ actorsByUri, federationEnabled: false });
+    await expect(off.service.sendUndoFollow('u-alice', 'alice', remote, durable)).resolves.toBe(
+      false,
+    );
+    expect(off.deletedFollowIds).toEqual([]);
   });
 });
 

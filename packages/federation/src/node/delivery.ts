@@ -24,6 +24,7 @@
  * call `deliverToFollowers` / `deliverActivity` / `queueDelivery` here.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { AccountKind } from '@oxy.so/contracts';
 import { AP_CONTEXT } from '../apContext';
 import { readBodyChunks } from './boundedBody';
@@ -171,12 +172,15 @@ export interface DeliveryFollowStore {
     remoteActorUri: string,
     activityId: string,
   ): Promise<void>;
-  /** The outbound follow row for `(localOxyUserId, remoteActorUri)` (`sendUndoFollow`). */
+  /**
+   * The outbound follow row for `(localOxyUserId, remoteActorUri)`, whatever its
+   * status (`sendUndoFollow`, and a durable `sendFollow`).
+   */
   findOutbound(
     localOxyUserId: string,
     remoteActorUri: string,
   ): Promise<{ _id: unknown; activityId?: string } | null>;
-  /** Delete a follow row by id (`sendUndoFollow`). */
+  /** Delete a follow row by id (`sendUndoFollow`, and a durable `sendFollow` that queued nothing). */
   deleteById(id: unknown): Promise<void>;
 }
 
@@ -334,8 +338,13 @@ export interface DeliveryService {
    * Send a Follow activity to a remote actor (records the outbound follow, delivers/queues).
    * By default the delivery runs in the background, so a request never waits on
    * the remote. `durable` hands it to the delivery queue BEFORE resolving
-   * (resolving the actor's inbox first, and throwing when it has none), for a
-   * caller that may exit right after — a one-shot script.
+   * (resolving the actor's inbox first), for a caller that may exit right after or
+   * that retries: it resolves only when a queue holds the Follow, and rejects when
+   * it cannot be queued (no inbox, an inbox the safety check refuses, not
+   * authorized, or neither queue taking it), leaving the follow row as it was. A
+   * new follow's row is written before queueing, so its Accept always finds it,
+   * and removed again if nothing is queued. An existing row is rewritten only
+   * after queueing; an answer arriving between those two writes is overwritten.
    */
   sendFollow(
     localOxyUserId: string,
@@ -345,12 +354,23 @@ export interface DeliveryService {
   ): Promise<{ success: boolean; pending: boolean }>;
   /**
    * Remove the local follow and attempt Undo delivery. True means the local
-   * relationship was removed, never that remote delivery succeeded.
+   * relationship was removed, never that remote delivery succeeded; false means
+   * there was nothing to remove (or the actor is unknown, and the row stays).
+   *
+   * By default the row is removed first and the Undo is delivered in the
+   * background, so an interrupted process can lose it. `durable` hands the Undo to
+   * the delivery queue BEFORE removing the row (resolving the actor's inbox first),
+   * and rejects with the row untouched when it cannot be queued: not authorized,
+   * no inbox, an inbox the safety check refuses, or neither queue taking it. The
+   * caller retries, or removes the row itself. A blocked domain is policy, not a
+   * failure: the row is removed and nothing is sent. Each durable Undo has its own
+   * activity id, so a queue that dedupes by activity id never drops a later one.
    */
   sendUndoFollow(
     localOxyUserId: string,
     localUsername: string,
     remoteActorUri: string,
+    options?: { durable?: boolean },
   ): Promise<boolean>;
   /** Send an Accept(Follow) back to a remote actor. */
   sendAccept(
@@ -477,10 +497,19 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
     targetInbox: string,
     senderOxyUserId: string,
   ): Promise<void> {
+    await queueUnlessRefused(activity, targetInbox, senderOxyUserId);
+  }
+
+  /** {@link queueDelivery}, answering `false` when the inbox was refused and nothing queued. */
+  async function queueUnlessRefused(
+    activity: Record<string, unknown>,
+    targetInbox: string,
+    senderOxyUserId: string,
+  ): Promise<boolean> {
     await authorizeDelivery(activity, senderOxyUserId);
     if (isBlockedUrl(targetInbox)) {
       logger.warn(`[FedDeliver] not queueing delivery to blocked inbox ${targetInbox}`);
-      return;
+      return false;
     }
     // Defense-in-depth: never enqueue a durable delivery to an unsafe inbox URL.
     // The per-send POST is already SSRF-pinned, but a blocked URL would otherwise
@@ -488,7 +517,7 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
     const guard = await config.assertSafeInboxUrl(targetInbox);
     if (!guard.ok) {
       logger.warn(`[FedDeliver] not queueing unsafe inbox URL ${targetInbox}: ${guard.reason}`);
-      return;
+      return false;
     }
 
     const enqueued = await config.transport
@@ -501,7 +530,7 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
         return false;
       });
 
-    if (enqueued) return;
+    if (enqueued) return true;
 
     await config.transport.fallbackQueue.create({
       activityJson: activity,
@@ -509,6 +538,7 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
       senderOxyUserId,
       nextAttemptAt: new Date(),
     });
+    return true;
   }
 
   async function resolveActorInbox(actorUri: string | undefined): Promise<string | undefined> {
@@ -622,6 +652,53 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
     })();
   }
 
+  /**
+   * The `durable` half of `sendFollow`: the row says pending only when a queue holds
+   * the Follow.
+   *
+   * With no row yet, it is written FIRST: the queue may deliver at once, and an
+   * Accept that found no row would be lost. If nothing is queued the row just
+   * written is removed. An existing row cannot be put back through the adapter, so
+   * it is rewritten only AFTER queueing, and stays as it was when nothing is.
+   */
+  async function queueAndRecordFollow(
+    activity: Record<string, unknown>,
+    activityId: string,
+    inbox: string,
+    localOxyUserId: string,
+    remoteActorUri: string,
+  ): Promise<void> {
+    const record = () =>
+      config.follows.upsertOutboundPending(localOxyUserId, remoteActorUri, activityId);
+    const queue = async () => {
+      if (!(await queueUnlessRefused(activity, inbox, localOxyUserId))) {
+        throw new Error(`The Follow to ${remoteActorUri} could not be queued: inbox refused`);
+      }
+    };
+
+    if (await config.follows.findOutbound(localOxyUserId, remoteActorUri)) {
+      await queue();
+      await record();
+      return;
+    }
+
+    await record();
+    try {
+      await queue();
+    } catch (error) {
+      try {
+        const written = await config.follows.findOutbound(localOxyUserId, remoteActorUri);
+        if (written) await config.follows.deleteById(written._id);
+      } catch (cleanupError) {
+        logger.error(
+          `[FedDeliver] could not remove the follow row for an unqueued Follow to ${remoteActorUri}`,
+          cleanupError,
+        );
+      }
+      throw error;
+    }
+  }
+
   async function sendFollow(
     localOxyUserId: string,
     localUsername: string,
@@ -669,8 +746,7 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
       if (!inbox || isBlockedUrl(inbox)) {
         throw new Error(`No inbox to deliver the Follow to ${remoteActorUri}`);
       }
-      await config.follows.upsertOutboundPending(localOxyUserId, canonicalUri, activityId);
-      await queueDelivery(activity, inbox, localOxyUserId);
+      await queueAndRecordFollow(activity, activityId, inbox, localOxyUserId, canonicalUri);
       return { success: true, pending: actor?.manuallyApprovesFollowers ?? false };
     }
 
@@ -702,33 +778,96 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
     return { success: true, pending: cached?.manuallyApprovesFollowers ?? false };
   }
 
+  function buildUndoFollow(
+    activityId: string,
+    localActorUri: string,
+    followActivityId: string | undefined,
+    remoteActorUri: string,
+  ): Record<string, unknown> {
+    return {
+      '@context': AP_CONTEXT,
+      id: activityId,
+      type: 'Undo',
+      actor: localActorUri,
+      object: {
+        id: followActivityId,
+        type: 'Follow',
+        actor: localActorUri,
+        object: remoteActorUri,
+      },
+    };
+  }
+
+  /** The `durable` half of `sendUndoFollow`: the row goes only once the Undo is queued. */
+  async function queueUndoFollow(
+    follow: { _id: unknown; activityId?: string },
+    localOxyUserId: string,
+    localUsername: string,
+    remoteActorUri: string,
+  ): Promise<boolean> {
+    const removeWithoutSending = async (): Promise<boolean> => {
+      logger.warn(
+        `[FedDeliver] skipping Undo(Follow) delivery to blocked origin ${remoteActorUri}`,
+      );
+      await config.follows.deleteById(follow._id);
+      return true;
+    };
+    if (isBlockedUrl(remoteActorUri)) return removeWithoutSending();
+
+    const cached = await config.store.findActorByUri(remoteActorUri);
+    const localActorUri = urls.actor(localUsername);
+    const suffix = cached?._id ? String(cached._id) : encodeURIComponent(remoteActorUri);
+    const activity = buildUndoFollow(
+      `${localActorUri}/follows/${suffix}/undo/${randomUUID()}`,
+      localActorUri,
+      follow.activityId,
+      remoteActorUri,
+    );
+
+    // A refused Undo must not start remote actor discovery either.
+    await authorizeDelivery(activity, localOxyUserId);
+
+    const actor =
+      cached?.sharedInboxUrl || cached?.inboxUrl
+        ? cached
+        : await config.actorRefresh.fetchRemoteActor(remoteActorUri);
+    const inbox = actor?.sharedInboxUrl ?? actor?.inboxUrl;
+    if (!inbox) throw new Error(`No inbox to deliver the Undo(Follow) to ${remoteActorUri}`);
+    if (isBlockedUrl(inbox)) return removeWithoutSending();
+
+    if (!(await queueUnlessRefused(activity, inbox, localOxyUserId))) {
+      throw new Error(`The Undo(Follow) to ${remoteActorUri} could not be queued: inbox refused`);
+    }
+    await config.follows.deleteById(follow._id);
+    return true;
+  }
+
   async function sendUndoFollow(
     localOxyUserId: string,
     localUsername: string,
     remoteActorUri: string,
+    options: { durable?: boolean } = {},
   ): Promise<boolean> {
     if (!config.federationEnabled) return false;
 
     const follow = await config.follows.findOutbound(localOxyUserId, remoteActorUri);
     if (!follow) return false;
 
+    if (options.durable) {
+      return queueUndoFollow(follow, localOxyUserId, localUsername, remoteActorUri);
+    }
+
     const actor = await config.store.findActorByUri(remoteActorUri);
     if (!actor) return false;
 
     const localActorUri = urls.actor(localUsername);
 
-    const activity: Record<string, unknown> = {
-      '@context': AP_CONTEXT,
-      id: `${localActorUri}/follows/${actor._id}/undo`,
-      type: 'Undo',
-      actor: localActorUri,
-      object: {
-        id: follow.activityId,
-        type: 'Follow',
-        actor: localActorUri,
-        object: remoteActorUri,
-      },
-    };
+    const activity = buildUndoFollow(
+      `${localActorUri}/follows/${actor._id}/undo`,
+      localActorUri,
+      follow.activityId,
+      remoteActorUri,
+    );
 
     // Remove the local follow immediately so the unfollow reflects in the UI,
     // then deliver the Undo in the background — never block the request on the
