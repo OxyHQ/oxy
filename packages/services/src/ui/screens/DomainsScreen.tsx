@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { skip, useAction, useEntity, useList } from '@oxy.so/bloom-data';
@@ -182,7 +183,7 @@ const DomainsScreen: React.FC<BaseScreenProps> = () => {
 
       <GroupedSection title={t('domains.list.title')}>
         {domains.ids.length === 0 ? (
-          <Text style={themed.mutedText2}>{t('domains.list.empty')}</Text>
+          <OxyEmptyState art="security" variant="compact" title={t('domains.list.empty')} />
         ) : (
           domains.ids.map((id) => (
             <DomainRow

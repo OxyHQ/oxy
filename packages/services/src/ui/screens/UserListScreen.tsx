@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import { Search } from '@oxy.so/bloom/search';
 import { RiSearchLine } from '@oxy.so/bloom/icons/RiSearchLine';
 import type React from 'react';
@@ -206,34 +207,27 @@ const UserListScreen: React.FC<UserListScreenProps> = ({ userId, mode, sort, nav
 
   const renderEmpty = useCallback(() => {
     if (isLoading || (normalizedSearch && (hasMore || isLoadingMore) && !error)) return null;
-    if (normalizedSearch)
-      return (
-        <View style={styles.section}>
-          <Text>{t('userList.noSearchResults')}</Text>
-        </View>
-      );
+    if (normalizedSearch) {
+      return <OxyEmptyState art="people" variant="compact" title={t('userList.noSearchResults')} />;
+    }
     return (
-      <View style={[styles.stack, styles.emptyContainer]}>
-        <Ionicons
-          name={mode === 'followers' ? 'people-outline' : 'heart-outline'}
-          size={EMPTY_ICON_SIZE}
-          color={bloomTheme.colors.textSecondary}
-        />
-        <Text role="heading" aria-level={6} style={themed.text}>
-          {mode === 'followers'
+      <OxyEmptyState
+        art="people"
+        title={
+          mode === 'followers'
             ? t('userList.noFollowers') || 'No followers yet'
-            : t('userList.noFollowing') || 'Not following anyone'}
-        </Text>
-        <Text style={themed.mutedText}>
-          {mode === 'followers'
+            : t('userList.noFollowing') || 'Not following anyone'
+        }
+        description={
+          mode === 'followers'
             ? t('userList.noFollowersDesc') ||
               'When people follow this user, they will appear here.'
             : t('userList.noFollowingDesc') ||
-              'When this user follows people, they will appear here.'}
-        </Text>
-      </View>
+              'When this user follows people, they will appear here.'
+        }
+      />
     );
-  }, [isLoading, mode, bloomTheme, t, normalizedSearch, hasMore, isLoadingMore, error, themed]);
+  }, [error, hasMore, isLoading, isLoadingMore, mode, normalizedSearch, t]);
 
   const title =
     mode === 'followers'

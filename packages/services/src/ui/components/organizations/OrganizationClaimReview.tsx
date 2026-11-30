@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import { useState } from 'react';
 import { ActivityIndicator, View, StyleSheet } from 'react-native';
 import { skip, useAction, useEntity, useList, useStore, withStore } from '@oxy.so/bloom-data';
@@ -71,7 +72,13 @@ function ReviewQueue() {
     return <ReviewDetail claimId={selected} key={selected} onClose={() => setSelected(null)} />;
   return (
     <View style={styles.stack}>
-      {requests.ids.length === 0 ? <Text>{t('organizationDirectory.review.empty')}</Text> : null}
+      {requests.ids.length === 0 ? (
+        <OxyEmptyState
+          art="people"
+          variant="compact"
+          title={t('organizationDirectory.review.empty')}
+        />
+      ) : null}
       {requests.ids.map((id) => (
         <ReviewRow
           key={id}

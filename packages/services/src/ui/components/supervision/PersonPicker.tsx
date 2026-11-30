@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { skip } from '@oxy.so/bloom-data';
@@ -59,7 +60,9 @@ export function PersonPicker({
             </Button>
           ))
       )}
-      {results.value?.items.length === 0 ? <Text>{t('supervision.noPeople')}</Text> : null}
+      {results.value?.items.length === 0 ? (
+        <OxyEmptyState art="family" variant="compact" title={t('supervision.noPeople')} />
+      ) : null}
     </View>
   );
 }

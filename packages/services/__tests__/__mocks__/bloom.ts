@@ -66,6 +66,26 @@ const ButtonBase = ({
 
 export const Button = ButtonBase;
 
+export const EmptyState = ({
+  title,
+  description,
+  action,
+  footer,
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: { label: string; onPress: () => void };
+  footer?: ReactNode;
+}) =>
+  createElement(
+    'div',
+    null,
+    title,
+    description,
+    action ? createElement(Button, { onPress: action.onPress }, action.label) : null,
+    footer,
+  );
+
 export const HeaderActions = ({
   actions,
 }: {

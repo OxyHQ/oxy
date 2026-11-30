@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import type React from 'react';
 import { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
 import { View, type ScrollView, StyleSheet } from 'react-native';
@@ -179,15 +180,10 @@ const FileTrashScreen: React.FC<BaseScreenProps & { userId?: string }> = ({ user
         descriptionColor={colors.textSecondary}
       />
     ) : trashQuery.isLoading || !ownerId ? null : (
-      <View style={styles.container}>
-        <Ionicons name="trash-outline" size={64} color={colors.textTertiary} />
-        <Text style={[styles.title, { color: colors.text }]}>
-          {t('fileManagement.trashView.emptyTitle')}
-        </Text>
-        <Text style={[styles.text, { color: colors.textSecondary }]}>
-          {t('fileManagement.trashView.emptyDescription')}
-        </Text>
-      </View>
+      <OxyEmptyState
+        title={t('fileManagement.trashView.emptyTitle')}
+        description={t('fileManagement.trashView.emptyDescription')}
+      />
     );
 
   return (

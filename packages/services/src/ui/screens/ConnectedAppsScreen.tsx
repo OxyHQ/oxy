@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
@@ -9,7 +10,6 @@ import type { ConnectedApp } from '@oxy.so/core';
 import { logger as loggerUtil } from '@oxy.so/core';
 import type { BaseScreenProps } from '../types/navigation';
 import { Avatar } from '@oxy.so/bloom/avatar';
-import { Text } from '@oxy.so/bloom/typography';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import { useOxy } from '../context/oxyRuntimeContext';
@@ -94,13 +94,16 @@ const ConnectedAppsScreen: React.FC<BaseScreenProps> = ({ onClose, goBack }) => 
   const renderEmpty = useCallback(
     () => (
       <View style={styles.centered}>
-        <Text style={themed.mutedText}>
-          {t('connectedApps.empty.subtitle') ||
-            'Apps you authorize to sign in with your Oxy account will appear here'}
-        </Text>
+        <OxyEmptyState
+          art="connected"
+          description={
+            t('connectedApps.empty.subtitle') ||
+            'Apps you authorize to sign in with your Oxy account will appear here'
+          }
+        />
       </View>
     ),
-    [t, themed],
+    [t],
   );
 
   const renderItem = useCallback(
@@ -175,6 +178,5 @@ const styles = StyleSheet.create({
 export default React.memo(ConnectedAppsScreen);
 
 const useThemedStyles = createTokenStyles((t) => ({
-  mutedText: { padding: 40, textAlign: 'center', color: t.mutedForeground },
   surface: { flexGrow: 1, flexShrink: 1, flexBasis: '0%', backgroundColor: t.background },
 }));

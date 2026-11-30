@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 /**
  * "Where you're signed in": the signed-in account's sessions on every device,
  * from the server (`oxy.devices.sessions`). Removing one ends that session;
@@ -159,11 +160,10 @@ export const SessionsSection: React.FC = () => {
           disabled
         />
       ) : deviceIds.length === 0 ? (
-        <GroupedSectionItem
-          icon={<SettingsIcon name="cellphone" color={bloomTheme.colors.textTertiary} />}
+        <OxyEmptyState
+          art="sessions"
+          variant="compact"
           title={t('manageAccount.sessions.empty') || 'No active sessions'}
-          showChevron={false}
-          disabled
         />
       ) : (
         deviceIds.map((id) => (

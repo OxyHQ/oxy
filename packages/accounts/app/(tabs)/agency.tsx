@@ -475,7 +475,6 @@ export default function AgencySettingsScreen() {
       const error = accountsQuery.error ?? settings.error;
       return (
         <EmptyStateCard
-          icon="alert-circle-outline"
           title={t('agency.loadFailed')}
           subtitle={error instanceof Error ? error.message : t('common.error')}
         />
@@ -615,11 +614,7 @@ export default function AgencySettingsScreen() {
             />
           )}
           {liveGrants.length === 0 ? (
-            <EmptyStateCard
-              icon="robot-outline"
-              title={t('agency.noGrants')}
-              subtitle={t('agency.noGrantsHint')}
-            />
+            <EmptyStateCard title={t('agency.noGrants')} subtitle={t('agency.noGrantsHint')} />
           ) : (
             liveGrants.map((grant) => (
               <AccountCard key={grant.id}>
@@ -673,7 +668,6 @@ export default function AgencySettingsScreen() {
         <Section title={t('agency.activeRuns')}>
           {liveAuthorizations.length === 0 ? (
             <EmptyStateCard
-              icon="progress-check"
               title={t('agency.noActiveRuns')}
               subtitle={t('agency.noActiveRunsHint')}
             />
@@ -698,11 +692,7 @@ export default function AgencySettingsScreen() {
 
         <Section title={t('agency.history')}>
           {data.auditEvents.length === 0 ? (
-            <EmptyStateCard
-              icon="history"
-              title={t('agency.noHistory')}
-              subtitle={t('agency.noHistoryHint')}
-            />
+            <EmptyStateCard title={t('agency.noHistory')} subtitle={t('agency.noHistoryHint')} />
           ) : (
             data.auditEvents.slice(0, 50).map((event) => (
               <AccountCard key={event.eventId}>

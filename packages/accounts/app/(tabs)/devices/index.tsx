@@ -211,7 +211,7 @@ export default function DevicesScreen() {
 
   const emptyDevices = (
     <EmptyStateCard
-      icon="devices"
+      art="sessions"
       title={t('devices.empty.title')}
       subtitle={t('devices.empty.subtitle')}
     />
