@@ -8,7 +8,7 @@ import { H4, Text } from '@oxy.so/bloom/typography';
 import Ionicons from '../icons/Ionicons';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
-import QRCode from 'react-native-qrcode-svg';
+import { QRCode } from '../components/QRCode';
 
 import PaymentSummaryStep from '../components/payment/PaymentSummaryStep';
 import PaymentMethodStep from '../components/payment/PaymentMethodStep';
