@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 # The small suites run as three grouped jobs (`guards`, `packages-platform`,
-# `packages-apps`) instead of one job each. The org's plan (Free, until 2026-11-30) ran at most 20
+# `packages-apps`) instead of one job each. The org's plan (the Free plan, before Team) ran at most 20
 # jobs at once across every repository, and ~20 one-minute jobs per run, each
 # paying its own checkout, Bun and `bun install`, kept merge-queue entries
 # waiting for runners longer than they spent testing. Every suite keeps its own
@@ -55,7 +55,7 @@ concurrency:
 #                  the exact merged tree — the same guarantee as before, now
 #                  paid once instead of twice.
 #
-# Jobs per run (each holds one of the org's concurrent runners; 20 on the Free plan the org was on until 2026-11-30): 12 on
+# Jobs per run (each holds one of the org's concurrent runners; 20 on the Free plan the org was on before Team, 60 on Team): 12 on
 # merge_group/push (4 shards + 8), 11 on a pull request that reaches everything;
 # a pull request that touches one package runs `scope`, `guards`, the one suite
 # that reaches it and `CI complete` — 4 — and a docs-only one runs 3 (a skipped
@@ -211,7 +211,7 @@ jobs:
         #     (~4m) finishes alongside `Package Tests (apps)` (~3.7m), which is
         #     now the other half of the critical path. More shards would buy
         #     seconds and cost runners.
-        #   * The org's plan (Free until 2026-11-30) ran at most 20 jobs at once across EVERY
+        #   * The org's plan (the Free plan, before Team) ran at most 20 jobs at once across EVERY
         #     repository, and oxy runs have waited up to 9.7m for a runner;
         #     twelve shards, tried first here, made a full run 19 jobs.
         #   * Six shards then spent ~120s each on that fixed setup for 107-232s
