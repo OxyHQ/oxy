@@ -1,5 +1,5 @@
 import { createAuthenticatedFetch } from './authenticatedFetch';
-import { linkedSync } from './bloom/LinkedClient.generated';
+import { linkedSync } from './bloom/Sources/OxyCore/LinkedClient';
 import { SafetyApi } from './api/safety';
 import { ContentClaimsApi } from './api/contentClaims';
 /**

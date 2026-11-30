@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Compiles core's Bloom source (`bloom/Sources/OxyCore`, Bloom ADR 0004 D5) to TypeScript in
- * `src/bloom/<Name>.generated.ts`, which the package's own tsc builds as any other source.
+ * Compiles core's Bloom source (`bloom/Sources/OxyCore`, Bloom ADR 0004 D5) into `src/bloom/`
+ * with `bloomc build --lib --emit ts`: TypeScript sources with `.js` specifiers, plus the parts of
+ * the Bloom standard library they reach (`src/bloom/std/Bloom`, free of React and Expo). The
+ * package's own tsc builds them into its ESM, CJS and types like any other source.
  *
  *   node scripts/bloom.mjs           write the generated files
  *   node scripts/bloom.mjs --check   fail when a generated file is not what the source compiles to
  *
- * Until bloomc has a library output (`bloomc build --lib`), this does that part: a module's
- * `./X.bloom` imports become `./X.generated`, and a module that reaches the Bloom standard
- * library is refused, since the std's TypeScript runtime is not yet free of React and Expo,
- * which core never imports.
+ * Only `OxyCore` and what it imports are taken; the `Conformance` module is the cross-backend
+ * program (`bloom/conformance/run.sh`) and never ships.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -19,22 +19,20 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'bloom');
 const target = join(root, 'src', 'bloom');
 const check = process.argv.includes('--check');
-/**
- * The modules core's TypeScript takes. `Credentials.bloom` (the actor that owns the lane
- * natively) joins once bloomc emits a TS class API (`@jsClass`) and a React-free std runtime.
- */
-const SHIPPED = ['TokenClaims', 'TokenLane', 'RequestPolicy', 'LinkedClient'];
+const HEADER =
+  '// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.\n';
 
 const bloomc =
   process.env.BLOOMC ??
@@ -42,47 +40,58 @@ const bloomc =
     .resolve('@oxy.so/bloom-language-compiler/package.json')
     .replace(/package\.json$/, 'js/bloomc.js');
 
+/** Every file under `dir`, relative to it. */
+function walk(dir, base = dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path, base) : [relative(base, path)];
+  });
+}
+
 const out = mkdtempSync(join(tmpdir(), 'oxy-core-bloom-'));
 try {
   const command = bloomc.endsWith('.js') ? [process.execPath, bloomc] : [bloomc];
   const built = spawnSync(
     command[0],
-    [...command.slice(1), 'build', pkg, '--out', out, '--no-cache'],
-    {
-      stdio: ['ignore', 'inherit', 'inherit'],
-    },
+    [...command.slice(1), 'build', pkg, '--out', out, '--lib', '--emit', 'ts', '--no-cache'],
+    { stdio: ['ignore', 'inherit', 'inherit'] },
   );
   if (built.status !== 0) process.exit(built.status ?? 1);
 
-  const names = SHIPPED;
-  const stale = [];
-  mkdirSync(target, { recursive: true });
-  for (const name of names) {
-    const code = readFileSync(join(out, 'Sources', 'OxyCore', `${name}.ts`), 'utf8');
-    if (/from "[^"]*\.bloom\/std\//.test(code)) {
-      console.error(
-        `bloom/Sources/OxyCore/${name}.bloom reaches the Bloom standard library, whose TypeScript ` +
-          'runtime still imports React and Expo; core cannot ship it yet.',
-      );
-      process.exit(1);
-    }
-    const text =
-      `// Generated from bloom/Sources/OxyCore/${name}.bloom by scripts/bloom.mjs; do not edit.\n` +
-      code
-        .replace(/from "\.\/([A-Za-z0-9_]+)\.bloom"/g, 'from "./$1.generated"')
-        .replace(/\n*\/\/# sourceMappingURL=.*\n?$/, '\n');
-    const file = join(target, `${name}.generated.ts`);
-    if (check) {
-      if (!existsSync(file) || readFileSync(file, 'utf8') !== text) stale.push(file);
-    } else {
-      writeFileSync(file, text);
+  // OxyCore's modules and, transitively, the files they import.
+  const entries = walk(join(out, 'Sources', 'OxyCore'))
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => join('Sources', 'OxyCore', file));
+  const taken = new Set();
+  const pending = [...entries];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (taken.has(file)) continue;
+    taken.add(file);
+    const code = readFileSync(join(out, file), 'utf8');
+    for (const [, spec] of code.matchAll(/(?:from|import)\s+"(\.{1,2}\/[^"]+)"/g)) {
+      const next = relative(out, resolve(dirname(join(out, file)), spec.replace(/\.js$/, '.ts')));
+      if (next.startsWith('..')) throw new Error(`${file} imports ${spec}, outside the build`);
+      pending.push(next);
     }
   }
-  const extra = readdirSync(target).filter(
-    (file) =>
-      file.endsWith('.generated.ts') && !names.includes(file.slice(0, -'.generated.ts'.length)),
+
+  const wanted = new Map(
+    [...taken].sort().map((file) => [file, HEADER + readFileSync(join(out, file), 'utf8')]),
   );
-  for (const file of extra) {
+  const stale = [];
+  for (const [file, text] of wanted) {
+    const path = join(target, file);
+    if (check) {
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== text) stale.push(path);
+    } else {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
+  }
+  for (const file of walk(target)) {
+    if (wanted.has(file)) continue;
     if (check) stale.push(join(target, file));
     else rmSync(join(target, file));
   }

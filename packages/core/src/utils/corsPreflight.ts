@@ -19,7 +19,7 @@
  * The rule is the request policy's (`bloom/Sources/OxyCore/RequestPolicy.bloom`), the same
  * on every platform.
  */
-import { requiresCorsPreflight as policyRequiresCorsPreflight } from '../bloom/RequestPolicy.generated';
+import { requiresCorsPreflight as policyRequiresCorsPreflight } from '../bloom/Sources/OxyCore/RequestPolicy';
 
 export function requiresCorsPreflight(
   method: string,

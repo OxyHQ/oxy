@@ -1,4 +1,4 @@
-import { sameTokenSession } from '../../bloom/TokenClaims.generated';
+import { sameTokenSession } from '../../bloom/Sources/OxyCore/TokenClaims';
 import { laneClaimsOf } from '../tokenClaims';
 
 /** An unsigned JWT carrying `payload`: the lane decodes, it never verifies. */

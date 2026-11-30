@@ -29,11 +29,11 @@ import {
   mayRefreshAfter401,
   mayRetryWithNextAnonymousBearer,
   plan,
-} from './bloom/RequestPolicy.generated';
+} from './bloom/Sources/OxyCore/RequestPolicy';
 import {
   sameTokenSession as laneSameTokenSession,
   unknownBinding,
-} from './bloom/TokenClaims.generated';
+} from './bloom/Sources/OxyCore/TokenClaims';
 import {
   emptyTokenLane,
   preflight,
@@ -48,7 +48,7 @@ import {
   TokenLane$isAwaitingCurrentTokenExpiry,
   TokenLane$mayRefresh,
   TokenLane$noteRateLimited,
-} from './bloom/TokenLane.generated';
+} from './bloom/Sources/OxyCore/TokenLane';
 import { isReactNative } from '@oxy.so/protocol/random';
 import { computeIdentityTag, fnv1a32 } from './utils/cacheKey';
 import { redactUrlQuery } from './utils/redactUrl';
