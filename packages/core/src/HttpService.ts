@@ -24,7 +24,26 @@ import {
   isCancelledError,
   parseHttpErrorBody,
 } from './utils/errorUtils';
-import { decodeTokenClaims } from './utils/tokenClaims';
+import { laneClaimsOf } from './utils/tokenClaims';
+import {
+  sameTokenSession as laneSameTokenSession,
+  unknownBinding,
+} from './bloom/TokenClaims.generated';
+import {
+  emptyTokenLane,
+  preflight,
+  type TokenLane,
+  TokenLane$beginRefresh,
+  TokenLane$clear,
+  TokenLane$completeRefresh,
+  TokenLane$endSession,
+  TokenLane$failRefresh,
+  TokenLane$hasToken,
+  TokenLane$install,
+  TokenLane$isAwaitingCurrentTokenExpiry,
+  TokenLane$mayRefresh,
+  TokenLane$noteRateLimited,
+} from './bloom/TokenLane.generated';
 import { isReactNative } from '@oxy.so/protocol/random';
 import { computeIdentityTag, fnv1a32 } from './utils/cacheKey';
 import { redactUrlQuery } from './utils/redactUrl';
@@ -65,7 +84,7 @@ declare const credentialGenerationBrand: unique symbol;
 /**
  * An opaque, immutable token for ONE installation of a bearer in a client.
  *
- * `TokenStore` swaps it on every write path (setter, refresh, account or actor
+ * `CredentialGenerations` swaps it on every write path (setter, refresh, account or actor
  * switch, cross-tab or restored token, clear), so two installations of the same
  * bytes (A, B, A) are different generations. It names a local sequence only: it
  * is not evidence of an account, a scope or authorization.
@@ -76,83 +95,13 @@ function newCredentialGeneration(): CredentialGeneration {
   return Object.freeze({}) as CredentialGeneration;
 }
 
-/** Comparison only fences local async work; it never validates token authority. */
+/**
+ * Whether two bearers are one session of one account (the credential lane's
+ * `sameTokenSession`, `bloom/Sources/OxyCore/TokenClaims.bloom`). Comparison only
+ * fences local async work; it never validates token authority.
+ */
 function sameTokenSession(left: string | null, right: string | null): boolean {
-  if (left === right) return true;
-  if (!left || !right) return false;
-  const a = decodeTokenClaims(left);
-  const b = decodeTokenClaims(right);
-  if (!a || !b) return false;
-  if (a.type === 'service' || b.type === 'service') {
-    if (a.type !== 'service' || b.type !== 'service') return false;
-    return (
-      ['appId', 'credentialId', 'ownerAccountId', 'environment', 'aud', 'iss'].every(
-        (key) => typeof a[key] === 'string' && a[key] !== '' && a[key] === b[key],
-      ) &&
-      a.authority === b.authority &&
-      JSON.stringify(a.scopes) === JSON.stringify(b.scopes)
-    );
-  }
-  if (!(a.userId || a.id || a.sub) || !(b.userId || b.id || b.sub)) return false;
-  const leftBinding = knownTokenContext(left);
-  const rightBinding = knownTokenContext(right);
-  if (
-    (leftBinding.actor && rightBinding.actor && leftBinding.actor !== rightBinding.actor) ||
-    (leftBinding.context && rightBinding.context && leftBinding.context !== rightBinding.context) ||
-    (leftBinding.deviceSession &&
-      rightBinding.deviceSession &&
-      leftBinding.deviceSession !== rightBinding.deviceSession)
-  )
-    return false;
-  // A legacy bearer may omit deviceId; empty or non-string values also carry no
-  // usable device. Two known, different devices are distinct local contexts.
-  if (
-    typeof a.deviceId === 'string' &&
-    a.deviceId.length > 0 &&
-    typeof b.deviceId === 'string' &&
-    b.deviceId.length > 0 &&
-    a.deviceId !== b.deviceId
-  )
-    return false;
-  // A refresh may rotate exp/iat/jti while preserving its account and session.
-  // Opaque/malformed context fields cannot establish that equivalence.
-  return [
-    'userId',
-    'id',
-    'sub',
-    'sessionId',
-    'operatorId',
-    'clientId',
-    'appId',
-    'authMethodId',
-  ].every((key) => (a[key] === undefined || typeof a[key] === 'string') && a[key] === b[key]);
-}
-
-/** Decoded claims only fence local cache/transport; they do not authorize a token. */
-function knownTokenContext(token: string): {
-  actor: string | null;
-  context: string | null;
-  deviceSession: string | null;
-} {
-  const claims = decodeTokenClaims(token);
-  if (!claims || claims.type === 'service')
-    return { actor: null, context: null, deviceSession: null };
-  const actor = claims.act;
-  const actorId = actor && typeof actor === 'object' ? (actor as { sub?: unknown }).sub : undefined;
-  const known = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : null);
-  return {
-    actor: known(actorId),
-    context: known(claims.device_context_id),
-    deviceSession: known(claims.device_session_id),
-  };
-}
-
-/** Extract a known device for local ownership checks, never authorization. */
-function knownTokenDeviceId(token: string): string | null {
-  const claims = decodeTokenClaims(token);
-  return claims?.type !== 'service' && typeof claims?.deviceId === 'string' && claims.deviceId
-    ? claims.deviceId
-    : null;
+  return laneSameTokenSession(left ?? undefined, right ?? undefined, laneClaimsOf);
 }
 
 /** Discard an unused body even when a platform's stream shim lacks cancel. */
@@ -358,82 +307,11 @@ const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set(['GET', 'PUT', 'DELETE']
  */
 const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 
-/**
- * Cooldown (ms) applied after a failed access-token refresh before another
- * refresh is attempted while the CURRENT token is still valid (a proactive,
- * near-expiry refresh). Prevents a refresh storm (and server hammering) when
- * the auth refresh handler is failing — every in-flight request that
- * hits a 401 would otherwise trigger its own refresh. A still-valid token can
- * afford to wait this out; the request keeps carrying it in the meantime.
- */
-const TOKEN_REFRESH_COOLDOWN_MS = 15000;
-
-/**
- * Cooldown (ms) applied after a failed refresh when the CURRENT access token is
- * already past its `exp`. Much shorter than {@link TOKEN_REFRESH_COOLDOWN_MS}:
- * an expired token is UNUSABLE, so the client must re-mint as soon as the mint
- * endpoint is reachable again (e.g. a few seconds after an ECS rolling-deploy
- * blip drains/restarts a task) instead of waiting out the full proactive
- * cooldown while every request forwards or omits a stale bearer → server 401.
- *
- * Still NON-ZERO on purpose: it bounds the request-driven retry rate to at most
- * one attempt per this interval so a PROLONGED outage cannot become a tight
- * network storm. Combined with the process-wide single-flight below (concurrent
- * requests coalesce to one in-flight mint) and the refresh handler's own
- * terminal-state handling (a genuinely revoked session clears its device
- * credential and stops issuing network mints), this recovers a transient blip
- * ~15× faster without weakening the storm guard.
- */
-const EXPIRED_TOKEN_REFRESH_COOLDOWN_MS = 1000;
-
-/**
- * Cooldown (ms) applied after the refresh endpoint answered 429 Too Many
- * Requests. Overrides BOTH cooldowns above, because neither of them is about
- * this failure.
- *
- * The other two ask "is the current token still usable?" and answer a server
- * that is unreachable or erroring. A 429 is the opposite situation: the server
- * is perfectly reachable and is telling this client, specifically, that it is
- * asking too often. `EXPIRED_TOKEN_REFRESH_COOLDOWN_MS` then becomes actively
- * harmful — an expired token drives the request-time preflight and the 401
- * retry lanes at one mint per second (60/min) against a mint budget of 30/min,
- * so the client's own retries hold the limiter tripped and it can never fall
- * back under the ceiling. The limit stops being self-clearing and becomes
- * self-sustaining for as long as the app keeps issuing requests.
- *
- * Sized to the mint limiter's own window (60s, `packages/api/src/routes/sessionDevice.ts`)
- * so ONE attempt lands per window: enough to discover the moment the budget has
- * drained, never enough to consume it. The per-device lockout answers 429 for
- * far longer (15 min), and that is fine — one probe a minute against it is
- * negligible traffic and the session recovers the instant the lockout lifts.
- *
- * NOT routed through the scheduler's exponential backoff: that backoff is
- * effect-local to `startTokenRefreshScheduler` and governs only the scheduled
- * lane, while the lanes that actually produce the storm here (preflight, 401
- * retry) are request-driven and are throttled solely by this cooldown.
- */
-const RATE_LIMITED_REFRESH_COOLDOWN_MS = 60_000;
-
-/**
- * Lead time (seconds) before access-token expiry at which a preflight refresh
- * is triggered. A token within this window of `exp` is treated as effectively
- * expired so the request carries a fresh bearer rather than racing the clock.
- */
-const TOKEN_REFRESH_LEAD_SECONDS = 60;
-
-/**
- * Whether `token` is a JWT that is still valid but already inside the refresh
- * lead window. `false` for an expired, opaque or no-`exp` token.
- */
-function isInsideRefreshLeadWindow(token: string): boolean {
-  const decoded = decodeTokenClaims(token);
-  if (typeof decoded?.exp !== 'number') {
-    return false;
-  }
-  const now = Math.floor(Date.now() / 1000);
-  // `<=`: the proactive scheduler fires at exactly `exp - lead`.
-  return decoded.exp > now && decoded.exp - now <= TOKEN_REFRESH_LEAD_SECONDS;
-}
+// The refresh's cooldowns (`TOKEN_REFRESH_COOLDOWN_MS` 15s for a still-valid token,
+// `EXPIRED_TOKEN_REFRESH_COOLDOWN_MS` 1s for an expired one, `RATE_LIMITED_REFRESH_COOLDOWN_MS`
+// 60s after a 429) and the refresh lead window (`TOKEN_REFRESH_LEAD_SECONDS`, 60s) are the
+// credential lane's, in `bloom/Sources/OxyCore/TokenLane.bloom` and `TokenClaims.bloom`, with
+// the reasons for each.
 
 /**
  * Soft ceiling on the number of live entries in the identity-scoped GET
@@ -455,40 +333,21 @@ const CACHE_SOFT_MAX_ENTRIES = 500;
 const CACHE_SIZE_WARNING_THROTTLE_MS = 60000;
 
 /**
- * Token store for authentication (instance-based)
- * Each HttpService gets its own TokenStore to prevent conflicts
- * when multiple OxyServices instances coexist server-side.
+ * The bearer's installation identity. The bearer itself, the session epoch and the
+ * refresh's state are the credential lane's (`bloom/Sources/OxyCore/TokenLane.bloom`);
+ * a generation is TypeScript's own (an object compared by identity).
  */
-class TokenStore {
-  private accessToken: string | null = null;
+class CredentialGenerations {
   private generation: CredentialGeneration = newCredentialGeneration();
 
-  setTokens(accessToken: string): void {
+  /** A new installation (setter, refresh, switch, restore, clear). */
+  rotate(): void {
     this.generation = newCredentialGeneration();
-    this.accessToken = accessToken;
   }
 
   /** The identity of the bearer's current installation, never of its bytes. */
   getGeneration(): CredentialGeneration {
     return this.generation;
-  }
-
-  /** Retire the current generation without touching the bearer (provider swaps). */
-  invalidateGeneration(): void {
-    this.generation = newCredentialGeneration();
-  }
-
-  getAccessToken(): string | null {
-    return this.accessToken;
-  }
-
-  clearTokens(): void {
-    this.generation = newCredentialGeneration();
-    this.accessToken = null;
-  }
-
-  hasAccessToken(): boolean {
-    return !!this.accessToken;
   }
 }
 
@@ -542,7 +401,7 @@ export function linkAbort(parent: AbortSignal, child: AbortController): () => vo
  */
 export class HttpService {
   private baseURL: string;
-  private tokenStore: TokenStore;
+  private generations: CredentialGenerations;
   // Only active calls retain a lease. Invalidation detaches matching leases,
   // so late results cannot warm the cache or attract new deduplicated callers.
   private readonly readLeases = new Map<
@@ -566,73 +425,18 @@ export class HttpService {
   private config: OxyConfig;
   private tokenRefreshPromise: Promise<string | null> | null = null;
   /**
-   * Epoch ms of the last FAILED refresh (0 = none since the last success). The
-   * post-failure cooldown is measured from here; its length depends on whether
-   * the current token is still valid ({@link TOKEN_REFRESH_COOLDOWN_MS}) or
-   * already expired ({@link EXPIRED_TOKEN_REFRESH_COOLDOWN_MS}), so an expired
-   * token recovers promptly the instant it crosses `exp` — without storing a
-   * fixed deadline that could not shrink once the token expired mid-cooldown.
+   * The bearer, the session epoch, the session's known context and the refresh's
+   * cooldown state: the credential lane, `bloom/Sources/OxyCore/TokenLane.bloom`
+   * (each field's reasons are there). A value this class owns; each transition
+   * returns the next one.
    */
-  private lastRefreshFailureAt = 0;
-  /**
-   * Whether the last refresh failure was the server answering 429. Selects
-   * {@link RATE_LIMITED_REFRESH_COOLDOWN_MS} over the two token-state cooldowns
-   * for the NEXT attempt, and is cleared by any success or any other failure.
-   *
-   * A boolean beside {@link lastRefreshFailureAt} rather than a stored deadline,
-   * for the same reason that field gives: the cooldown stays a function of the
-   * current state, so it can still shorten if the situation changes underneath
-   * it, and there is exactly one timestamp to reason about.
-   */
-  private lastRefreshWasRateLimited = false;
-  /**
-   * The access token the last SUCCESSFUL refresh handed back while it was still
-   * inside the refresh lead window, or `null`.
-   *
-   * The device mint (`POST /session/device/token`) answers with the session's
-   * STORED access token for as long as that token has not expired — it only
-   * mints a new one once the old one is past `exp`. A client that re-mints
-   * {@link TOKEN_REFRESH_LEAD_SECONDS} before `exp` therefore gets the SAME
-   * token back, and because that counts as a success (no cooldown), every
-   * following request re-ran the preflight and minted again: one mint per
-   * request for the last minute of every token, which exhausted the server's
-   * 30/min mint budget. The 429 that followed imposed a 60s cooldown that
-   * straddled the token's real expiry, so the next request went out with no
-   * bearer, drew a 401, found the refresh cooling down, and signed the user out.
-   *
-   * Remembering the answer ends that: while the current token IS this value and
-   * has not yet expired, the server has already said it has nothing fresher, so
-   * the preflight sends the still-valid token instead of asking again. Once the
-   * token crosses `exp` the preflight asks once more and the server rotates.
-   */
-  private noFresherTokenThan: string | null = null;
+  private lane: TokenLane = emptyTokenLane();
   private authRefreshHandler: AuthRefreshHandler | null = null;
   private accessTokenProvider: AccessTokenProvider | null = null;
   private anonymousAuthProvider: AnonymousAuthProvider | null = null;
   private anonymousAuthRejected: AnonymousAuthRejectedHandler | null = null;
   private deviceSecretMintInFlight: Promise<DeviceSecretMintOutcome> | null = null;
-  /**
-   * Bumped by every {@link endSession}. A re-mint captures it before its first
-   * await and plants nothing if it moved: a refresh that was already in flight
-   * when the user signed out would otherwise complete a moment later and put a
-   * bearer — and through the token listeners, the account — back.
-   */
-  private sessionEpoch = 0;
   private readonly credentialSource: HttpService | null;
-  /** Preserve a known device across legacy rotations which omit the claim. */
-  private sessionDeviceId: string | null = null;
-  /** Preserve known actor and context hints across rotations without those claims. */
-  private sessionActorId: string | null = null;
-  private sessionContextId: string | null = null;
-  private sessionDeviceSessionId: string | null = null;
-  /**
-   * Set by {@link endSession}, cleared by the next {@link setTokens}. Read by the
-   * native Commons-identity re-mint arm: after a sign-out a 401 is the expected
-   * answer, not a cue to sign back in with the identity key. The device-secret
-   * arm is NOT gated on it — minting from a credential the store still holds is
-   * how a signed-out tab joins a sign-in made in another tab.
-   */
-  private sessionEnded = false;
 
   /**
    * Epoch (ms) before which a cache-size telemetry warning must not be
@@ -665,7 +469,7 @@ export class HttpService {
     this.config = config;
     this.credentialSource = credentialSource;
     this.baseURL = config.baseURL;
-    this.tokenStore = new TokenStore();
+    this.generations = new CredentialGenerations();
 
     this.logger = new SimpleLogger(
       config.enableLogging || false,
@@ -696,11 +500,11 @@ export class HttpService {
 
   private syncAccessTokenFromProvider(): string | null {
     if (!this.accessTokenProvider) {
-      return this.tokenStore.getAccessToken();
+      return this.heldToken();
     }
 
     const providedToken = this.accessTokenProvider();
-    const currentToken = this.tokenStore.getAccessToken();
+    const currentToken = this.heldToken();
 
     if (providedToken) {
       if (providedToken !== currentToken) {
@@ -900,7 +704,7 @@ export class HttpService {
     // overrides any per-request `cache:true`: nothing is read from nor written
     // to the response cache. Request deduplication below is unaffected.
     const cache = cacheRequested && !this.cacheDisabled;
-    const cacheSessionEpoch = this.sessionEpoch;
+    const cacheSessionEpoch = this.lane.epoch;
 
     // Generate cache key (optimized for large objects)
     const cacheKey = cache ? lease.key : null;
@@ -933,7 +737,7 @@ export class HttpService {
     );
     const usesSessionAuth = !config.skipAuth && !explicitAuth;
     const contextToken = usesSessionAuth ? this.syncAccessTokenFromProvider() : null;
-    const contextEpoch = this.sessionEpoch;
+    const contextEpoch = this.lane.epoch;
     const authHeader = usesSessionAuth
       ? await awaitRequestSignal(this.getAuthHeader(), signal)
       : null;
@@ -947,9 +751,9 @@ export class HttpService {
     };
     assertExpectedCredential();
     const isOriginalSession = () => {
-      if (this.sessionEpoch !== contextEpoch) return false;
+      if (this.lane.epoch !== contextEpoch) return false;
       const currentToken = this.syncAccessTokenFromProvider();
-      return this.sessionEpoch === contextEpoch && sameTokenSession(contextToken, currentToken);
+      return this.lane.epoch === contextEpoch && sameTokenSession(contextToken, currentToken);
     };
     const newerRequestToken = () => {
       if (!contextToken || !authHeader?.startsWith('Bearer ')) return null;
@@ -965,7 +769,7 @@ export class HttpService {
       usesSessionAuth &&
       (!isOriginalSession() ||
         (lease.key &&
-          (cacheSessionEpoch !== this.sessionEpoch ||
+          (cacheSessionEpoch !== this.lane.epoch ||
             lease.key !== this.generateCacheKey(method, url, data || params))))
     ) {
       throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
@@ -1220,13 +1024,9 @@ export class HttpService {
             }
             // Refresh failed or no token — clear tokens
             if (isOriginalSession()) {
-              if (this.tokenStore.getAccessToken()) this.sessionEpoch += 1;
-              this.tokenStore.clearTokens();
-              this.sessionDeviceId = null;
-              this.sessionActorId = null;
-              this.sessionContextId = null;
-              this.sessionDeviceSessionId = null;
-              selfClearedEpoch = this.sessionEpoch;
+              this.lane = TokenLane$clear(this.lane);
+              this.generations.rotate();
+              selfClearedEpoch = this.lane.epoch;
               this.notifyTokenChange();
             }
           }
@@ -1348,8 +1148,8 @@ export class HttpService {
         const providerToken = selfClearedEpoch !== null ? this.accessTokenProvider?.() : null;
         const originalClearStillCurrent =
           selfClearedEpoch !== null &&
-          selfClearedEpoch === this.sessionEpoch &&
-          this.tokenStore.getAccessToken() === null &&
+          selfClearedEpoch === this.lane.epoch &&
+          this.heldToken() === null &&
           (!providerToken || sameTokenSession(contextToken, providerToken));
         if (
           usesSessionAuth &&
@@ -1641,7 +1441,7 @@ export class HttpService {
    * token-hash fallback for undecodable tokens).
    */
   private computeIdentityTag(): string {
-    return computeIdentityTag(this.tokenStore.getAccessToken());
+    return computeIdentityTag(this.heldToken());
   }
 
   /**
@@ -1660,7 +1460,7 @@ export class HttpService {
    * in `clearCacheEntry`.
    */
   private generateCacheKey(method: string, url: string, data?: unknown): string {
-    return `${this.generateBaseCacheKey(method, url, data)}${HttpService.CACHE_IDENTITY_DELIM}${this.computeIdentityTag()} epoch=${this.sessionEpoch}`;
+    return `${this.generateBaseCacheKey(method, url, data)}${HttpService.CACHE_IDENTITY_DELIM}${this.computeIdentityTag()} epoch=${this.lane.epoch}`;
   }
 
   /**
@@ -1715,36 +1515,30 @@ export class HttpService {
    */
   private async getAuthHeader(): Promise<string | null> {
     const accessToken = this.syncAccessTokenFromProvider();
-    if (!accessToken) {
-      return this.getAnonymousAuthHeader();
-    }
-
-    try {
-      const decoded = decodeTokenClaims(accessToken);
-      if (!decoded) throw new Error('opaque token');
-      const currentTime = Math.floor(Date.now() / 1000);
-
-      // If the token expires within the refresh lead window, refresh it.
-      if (decoded.exp && decoded.exp - currentTime < TOKEN_REFRESH_LEAD_SECONDS) {
-        // The server already answered this token's refresh with this very token:
-        // it has nothing fresher until `exp`. Use it rather than asking again
-        // (see `noFresherTokenThan`).
-        if (decoded.exp > currentTime && accessToken === this.noFresherTokenThan) {
-          return `Bearer ${accessToken}`;
-        }
+    // The credential lane's `preflight`: a token inside the refresh lead window is
+    // refreshed first, unless the server already answered its refresh with this very
+    // token (`noFresherThan`): it has nothing fresher until `exp`. A refresh that
+    // fails leaves a still-valid token in use and never sends an expired one (which
+    // would cause a 401 loop).
+    const decision = preflight(
+      accessToken ?? undefined,
+      this.lane.noFresherThan,
+      Date.now(),
+      laneClaimsOf,
+    );
+    switch (decision.kind) {
+      case 'anonymous':
+        return this.getAnonymousAuthHeader();
+      case 'unusable':
+        this.logger.error('Error processing token:', new Error('opaque token'));
+        return null;
+      case 'send':
+        return `Bearer ${decision._0}`;
+      case 'refresh': {
         const refreshed = await this.refreshAccessToken('preflight');
         if (refreshed) return `Bearer ${refreshed}`;
-        if (decoded.exp > currentTime) {
-          return `Bearer ${accessToken}`;
-        }
-        // Refresh failed — don't use an expired token (would cause 401 loop)
-        return null;
+        return decision._0 ? `Bearer ${decision._0}` : null;
       }
-
-      return `Bearer ${accessToken}`;
-    } catch (error) {
-      this.logger.error('Error processing token:', error);
-      return null;
     }
   }
 
@@ -1770,69 +1564,51 @@ export class HttpService {
       return null;
     }
 
-    // Post-failure cooldown. A 429 names its own window regardless of token
-    // state — the server is reachable and is rationing this client, so retrying
-    // at the expired-token rate would spend the very budget being waited on.
-    // Otherwise a genuinely EXPIRED current token uses a much shorter cooldown
-    // than a still-valid (proactive, near-expiry) one: an expired token is
-    // unusable, so re-mint as soon as the endpoint is reachable again rather
-    // than waiting out the full window while requests carry a stale bearer. All
-    // three are measured from the last failure, so the moment a still-valid
-    // token crosses `exp` mid-cooldown the shorter window applies.
-    const cooldownMs = this.lastRefreshWasRateLimited
-      ? RATE_LIMITED_REFRESH_COOLDOWN_MS
-      : this.isAccessTokenExpired()
-        ? EXPIRED_TOKEN_REFRESH_COOLDOWN_MS
-        : TOKEN_REFRESH_COOLDOWN_MS;
-    if (Date.now() - this.lastRefreshFailureAt < cooldownMs) {
+    // Post-failure cooldown (`TokenLane.refreshCooldownMs`): a 429 names its own
+    // window; otherwise an expired token re-mints sooner than a still-valid one.
+    if (!TokenLane$mayRefresh(this.lane, Date.now(), laneClaimsOf)) {
       return null;
     }
 
     if (!this.tokenRefreshPromise) {
       // Cleared before the attempt, never after it: the handler reports a 429
-      // by calling `noteRefreshRateLimited()` from INSIDE this call, so clearing
-      // on the way out would discard the flag it just set.
-      this.lastRefreshWasRateLimited = false;
-      const epoch = this.sessionEpoch;
-      const tokenAtStart = this.tokenStore.getAccessToken();
+      // by calling `noteRefreshRateLimited()` from INSIDE this call.
+      this.lane = TokenLane$beginRefresh(this.lane);
+      const epoch = this.lane.epoch;
+      const tokenAtStart = this.lane.accessToken;
       this.tokenRefreshPromise = this.authRefreshHandler(reason)
         .then((newToken) => {
-          if (epoch !== this.sessionEpoch) {
-            // A guarded refresh handler can itself adopt a new active context.
-            // Acknowledge only an already-installed, exact result; never plant
-            // a stale return value over a concurrent switch/logout.
-            if (newToken && !this.sessionEnded && this.tokenStore.getAccessToken() === newToken) {
-              return newToken;
-            }
-            this.logger.debug('Discarded a token refresh that outlived its session');
-            return null;
+          const [outcome, lane] = TokenLane$completeRefresh(
+            this.lane,
+            newToken ?? undefined,
+            epoch,
+            tokenAtStart,
+            Date.now(),
+            laneClaimsOf,
+          );
+          this.lane = lane;
+          switch (outcome.kind) {
+            case 'acknowledged':
+              return outcome._0;
+            case 'discarded':
+              this.logger.debug('Discarded a token refresh that outlived its session');
+              return null;
+            case 'superseded':
+              return outcome._0 ?? null;
+            case 'failed':
+              return null;
+            case 'refreshed':
+              if (outcome._1) {
+                this.generations.rotate();
+                this.notifyTokenChange();
+              }
+              this.logger.debug('Token refreshed via the auth refresh handler');
+              return outcome._0;
           }
-          const installed = this.tokenStore.getAccessToken();
-          if (installed !== tokenAtStart && installed !== newToken) {
-            // Another operation installed a token while this refresh was in
-            // flight. Never overwrite it with this older completion.
-            return installed && sameTokenSession(tokenAtStart, installed) ? installed : null;
-          }
-          if (!newToken) {
-            this.lastRefreshFailureAt = Date.now();
-            return null;
-          }
-          // A token is planted again, so there is a session again.
-          this.sessionEnded = false;
-          if (this.tokenStore.getAccessToken() !== newToken) {
-            this.setTokens(newToken);
-          }
-          this.noFresherTokenThan = isInsideRefreshLeadWindow(newToken) ? newToken : null;
-          // A success clears the failure timestamp so the next refresh is never
-          // throttled by a stale cooldown.
-          this.lastRefreshFailureAt = 0;
-          this.lastRefreshWasRateLimited = false;
-          this.logger.debug('Token refreshed via the auth refresh handler');
-          return newToken;
         })
         .catch((error) => {
           this.logger.warn('Token refresh failed:', error);
-          this.lastRefreshFailureAt = Date.now();
+          this.lane = TokenLane$failRefresh(this.lane, Date.now());
           return null;
         })
         .finally(() => {
@@ -1856,7 +1632,7 @@ export class HttpService {
    * Public because the handler lives in `session/refresh.ts`, not on this class.
    */
   noteRefreshRateLimited(): void {
-    this.lastRefreshWasRateLimited = true;
+    this.lane = TokenLane$noteRateLimited(this.lane);
   }
 
   /**
@@ -1866,25 +1642,7 @@ export class HttpService {
    * for expiry instead of re-asking at its 1s floor.
    */
   isAwaitingCurrentTokenExpiry(): boolean {
-    const token = this.tokenStore.getAccessToken();
-    return token !== null && token === this.noFresherTokenThan && isInsideRefreshLeadWindow(token);
-  }
-
-  /**
-   * Whether the CURRENT stored access token is already past its `exp`. Drives
-   * the shorter post-failure refresh cooldown ({@link EXPIRED_TOKEN_REFRESH_COOLDOWN_MS}):
-   * a still-valid (near-expiry) token can wait out the full cooldown, but an
-   * expired one must re-mint promptly. Returns `false` for an absent or
-   * opaque/no-`exp` token — no proof it is expired, so keep the conservative
-   * (longer) cooldown and avoid an unnecessary retry loop.
-   */
-  private isAccessTokenExpired(): boolean {
-    const token = this.tokenStore.getAccessToken();
-    if (!token) {
-      return false;
-    }
-    const exp = decodeTokenClaims(token)?.exp;
-    return typeof exp === 'number' && exp <= Math.floor(Date.now() / 1000);
+    return TokenLane$isAwaitingCurrentTokenExpiry(this.lane, Date.now(), laneClaimsOf);
   }
 
   /**
@@ -2023,10 +1781,10 @@ export class HttpService {
     const contextToken = this.syncAccessTokenFromProvider();
     if (!contextToken)
       throw new OxyAuthenticationError('An active Oxy session is required', 'AUTH_REQUIRED');
-    const beforeAuthEpoch = this.sessionEpoch;
+    const beforeAuthEpoch = this.lane.epoch;
     const authHeader = await awaitRequestSignal(this.getAuthHeader(), options.signal);
     const currentToken = this.syncAccessTokenFromProvider();
-    if (beforeAuthEpoch !== this.sessionEpoch || !sameTokenSession(contextToken, currentToken))
+    if (beforeAuthEpoch !== this.lane.epoch || !sameTokenSession(contextToken, currentToken))
       throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
     if (options.signal?.aborted) throw createCancelledError();
     if (!authHeader?.startsWith('Bearer '))
@@ -2061,12 +1819,9 @@ export class HttpService {
     // Snapshot caller-owned options once, including headers, before any await.
     const request = { ...config, headers: new Headers(config.headers) };
     const contextToken = this.syncAccessTokenFromProvider();
-    const beforeAuthEpoch = this.sessionEpoch;
+    const beforeAuthEpoch = this.lane.epoch;
     const authHeader = await awaitRequestSignal(this.getAuthHeader(), config.signal);
-    if (
-      beforeAuthEpoch !== this.sessionEpoch ||
-      !sameTokenSession(contextToken, this.tokenStore.getAccessToken())
-    ) {
+    if (beforeAuthEpoch !== this.lane.epoch || !sameTokenSession(contextToken, this.heldToken())) {
       throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
     }
     if (config.signal?.aborted) throw createCancelledError();
@@ -2081,7 +1836,7 @@ export class HttpService {
       target.href,
       authHeader,
       false,
-      this.sessionEpoch,
+      this.lane.epoch,
       contextToken,
     );
   }
@@ -2096,10 +1851,7 @@ export class HttpService {
   ): Promise<Response> {
     const assertCurrent = (): void => {
       this.syncAccessTokenFromProvider();
-      if (
-        epoch !== this.sessionEpoch ||
-        !sameTokenSession(contextToken, this.tokenStore.getAccessToken())
-      ) {
+      if (epoch !== this.lane.epoch || !sameTokenSession(contextToken, this.heldToken())) {
         throw new OxyAuthenticationError('The request session changed', 'AUTH_SESSION_CHANGED');
       }
     };
@@ -2258,34 +2010,10 @@ export class HttpService {
 
   // Token management
   setTokens(accessToken: string): void {
-    const current = this.tokenStore.getAccessToken();
-    const deviceId = knownTokenDeviceId(accessToken);
-    const binding = knownTokenContext(accessToken);
-    const changed =
-      current !== null &&
-      (!sameTokenSession(current, accessToken) ||
-        (this.sessionDeviceId !== null && deviceId !== null && this.sessionDeviceId !== deviceId) ||
-        (this.sessionActorId !== null &&
-          binding.actor !== null &&
-          this.sessionActorId !== binding.actor) ||
-        (this.sessionContextId !== null &&
-          binding.context !== null &&
-          this.sessionContextId !== binding.context) ||
-        (this.sessionDeviceSessionId !== null &&
-          binding.deviceSession !== null &&
-          this.sessionDeviceSessionId !== binding.deviceSession));
-    if (changed) this.sessionEpoch += 1;
-    this.sessionDeviceId = !current || changed ? deviceId : (deviceId ?? this.sessionDeviceId);
-    this.sessionActorId =
-      !current || changed ? binding.actor : (binding.actor ?? this.sessionActorId);
-    this.sessionContextId =
-      !current || changed ? binding.context : (binding.context ?? this.sessionContextId);
-    this.sessionDeviceSessionId =
-      !current || changed
-        ? binding.deviceSession
-        : (binding.deviceSession ?? this.sessionDeviceSessionId);
-    this.sessionEnded = false;
-    this.tokenStore.setTokens(accessToken);
+    // A different session, account or known context bumps the epoch
+    // (`TokenLane.install`); a same-context rotation keeps it.
+    this.lane = TokenLane$install(this.lane, accessToken, laneClaimsOf);
+    this.generations.rotate();
     this.notifyTokenChange();
   }
 
@@ -2297,9 +2025,10 @@ export class HttpService {
    * invalidates pending re-mints even when no bearer is currently present.
    */
   endSession(): void {
-    if (!this.tokenStore.getAccessToken()) this.sessionEpoch += 1;
-    this.sessionEnded = true;
-    this.clearTokens();
+    this.lane = TokenLane$endSession(this.lane);
+    this.generations.rotate();
+    this.clearCache();
+    this.notifyTokenChange();
   }
 
   /**
@@ -2309,21 +2038,21 @@ export class HttpService {
    * plants tokens itself (the device-secret arm) compares it across its awaits.
    */
   getSessionEpoch(): number {
-    return this.sessionEpoch;
+    return this.lane.epoch;
   }
 
   /** Capture only the local generation; the caller must separately bind authority. */
   captureCredentialGeneration(): CredentialGeneration | null {
     // A pull-only provider can change A→B→A between reads without notifying us.
     if (this.accessTokenProvider) return null;
-    return this.tokenStore.getAccessToken() ? this.tokenStore.getGeneration() : null;
+    return TokenLane$hasToken(this.lane) ? this.generations.getGeneration() : null;
   }
 
   isCredentialGenerationCurrent(generation: CredentialGeneration): boolean {
     return (
       !this.accessTokenProvider &&
-      this.tokenStore.getAccessToken() !== null &&
-      generation === this.tokenStore.getGeneration()
+      this.heldToken() !== null &&
+      generation === this.generations.getGeneration()
     );
   }
 
@@ -2331,11 +2060,11 @@ export class HttpService {
     generation: CredentialGeneration,
     selectedHeader?: string | null,
   ): void {
-    const token = this.tokenStore.getAccessToken();
+    const token = this.heldToken();
     if (
       this.accessTokenProvider ||
       !token ||
-      generation !== this.tokenStore.getGeneration() ||
+      generation !== this.generations.getGeneration() ||
       (selectedHeader !== undefined && selectedHeader !== `Bearer ${token}`)
     ) {
       throw new OxyAuthenticationError('The request credential changed', 'AUTH_SESSION_CHANGED');
@@ -2344,7 +2073,7 @@ export class HttpService {
 
   /** Whether {@link endSession} ran and no token has been planted since. */
   hasSessionEnded(): boolean {
-    return this.sessionEnded;
+    return this.lane.sessionEnded;
   }
 
   setAuthRefreshHandler(handler: AuthRefreshHandler | null): void {
@@ -2352,7 +2081,7 @@ export class HttpService {
   }
 
   setAccessTokenProvider(provider: AccessTokenProvider | null): void {
-    this.tokenStore.invalidateGeneration();
+    this.generations.rotate();
     this.accessTokenProvider = provider;
   }
 
@@ -2376,12 +2105,8 @@ export class HttpService {
   }
 
   clearTokens(): void {
-    if (this.tokenStore.getAccessToken()) this.sessionEpoch += 1;
-    this.tokenStore.clearTokens();
-    this.sessionDeviceId = null;
-    this.sessionActorId = null;
-    this.sessionContextId = null;
-    this.sessionDeviceSessionId = null;
+    this.lane = TokenLane$clear(this.lane);
+    this.generations.rotate();
     // Drop the response cache on logout. The cache is identity-scoped, so a
     // different user could never read these entries, but a logged-out client
     // must not keep the previous session's personalized data resident in
@@ -2422,7 +2147,7 @@ export class HttpService {
    */
   private notifyTokenChange(): void {
     if (this._tokenChangeListeners.size === 0) return;
-    const accessToken = this.tokenStore.getAccessToken();
+    const accessToken = this.heldToken();
     for (const listener of this._tokenChangeListeners) {
       try {
         listener(accessToken);
@@ -2433,11 +2158,16 @@ export class HttpService {
   }
 
   getAccessToken(): string | null {
-    return this.tokenStore.getAccessToken();
+    return this.heldToken();
   }
 
   hasAccessToken(): boolean {
-    return this.tokenStore.hasAccessToken();
+    return TokenLane$hasToken(this.lane);
+  }
+
+  /** The bearer the lane holds, or `null`. */
+  private heldToken(): string | null {
+    return this.lane.accessToken ?? null;
   }
 
   getBaseURL(): string {
@@ -2553,11 +2283,12 @@ export class HttpService {
 
   // Test-only utility — clears tokens on this instance
   __resetTokensForTests(): void {
-    this.sessionEnded = false;
-    this.tokenStore.clearTokens();
-    this.sessionDeviceId = null;
-    this.sessionActorId = null;
-    this.sessionContextId = null;
-    this.sessionDeviceSessionId = null;
+    this.lane = {
+      ...this.lane,
+      accessToken: undefined,
+      sessionEnded: false,
+      binding: unknownBinding(),
+    };
+    this.generations.rotate();
   }
 }
