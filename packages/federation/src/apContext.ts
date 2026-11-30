@@ -36,6 +36,9 @@ export const AP_CONTEXT = [
   // declaration a strict consumer drops the aliases and the move is refused.
   {
     alsoKnownAs: { '@id': 'as:alsoKnownAs', '@type': '@id' },
+    // `movedTo` is the other half of a Mastodon `Move`: the old actor names the
+    // new one. Same `@id` typing as Mastodon declares it.
+    movedTo: { '@id': 'as:movedTo', '@type': '@id' },
     sensitive: 'as:sensitive',
     toot: 'http://joinmastodon.org/ns#',
     votersCount: 'toot:votersCount',

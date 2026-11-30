@@ -116,6 +116,7 @@ describe('createLocalActorBuilder (golden actor vector)', () => {
       votersCount: 'toot:votersCount',
       quote: { '@id': 'https://w3id.org/fep/044f#quote', '@type': '@id' },
       alsoKnownAs: { '@id': 'as:alsoKnownAs', '@type': '@id' },
+      movedTo: { '@id': 'as:movedTo', '@type': '@id' },
     });
   });
 
@@ -335,5 +336,33 @@ describe('createUrlBuilders', () => {
     expect(urls.actor('nate')).toBe('https://actors.mention.earth/ap/users/nate');
     expect(urls.inbox('nate')).toBe('https://mention.earth/ap/users/nate/inbox');
     expect(urls.sharedInbox()).toBe('https://mention.earth/ap/inbox');
+  });
+});
+
+describe('createLocalActorBuilder — movedTo', () => {
+  const target = 'https://mention.org/ap/users/nate';
+
+  it('emits nothing without a move, so ordinary actors stay byte-identical', () => {
+    for (const movedTo of [undefined, null, '']) {
+      const actor = buildActor({ ...PARAMS, movedTo });
+      expect(actor).not.toHaveProperty('movedTo');
+      expect(JSON.stringify(actor)).toBe(JSON.stringify(EXPECTED_ACTOR));
+    }
+  });
+
+  it('publishes the target of a completed move', () => {
+    expect(buildActor({ ...PARAMS, movedTo: target }).movedTo).toBe(target);
+  });
+
+  it('refuses a target a receiver could not dereference', () => {
+    for (const movedTo of ['http://mention.org/ap/users/nate', 'not a url']) {
+      expect(buildActor({ ...PARAMS, movedTo })).not.toHaveProperty('movedTo');
+    }
+  });
+
+  it('keeps alsoKnownAs and movedTo independent', () => {
+    const actor = buildActor({ ...PARAMS, alsoKnownAs: [target], movedTo: target });
+    expect(actor.alsoKnownAs).toEqual([target]);
+    expect(actor.movedTo).toBe(target);
   });
 });

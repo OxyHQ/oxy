@@ -81,3 +81,18 @@ export function isAllowedCacheMime(mime: string): boolean {
   }
   return FEDERATION_CACHE_ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix));
 }
+
+/**
+ * The applications that may cache media in the `__federation_media_cache__`
+ * namespace, and so the ones the retention pass asks before it removes a cache
+ * file (`services/federationCacheHolders.service.ts`): a file is collected only
+ * when EVERY one of them answers that it no longer points at it. A cache file
+ * records no uploader, so this list is what makes "nobody holds it" knowable;
+ * `POST /assets/service/cache` refuses any other application for that reason.
+ *
+ * Mention (`MENTION_APPLICATION_ID` in `scripts/seedOxyApplicationsSpecs.ts`;
+ * `federationCache.test.ts` pins the two together).
+ */
+export const FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS: readonly string[] = [
+  '6a2f851751b784a86fd0e916',
+];
