@@ -23,8 +23,22 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const ZERO = /^0+$/;
+// Git exports GIT_DIR, GIT_INDEX_FILE and friends to a hook. A check that runs its own
+// `git init` / `git add` (the secret-scan test does) would inherit them and write into THIS
+// worktree's index, leaving it with one file and failing every later check. Children find the
+// repository from their own cwd instead.
+const cleanEnv = () => {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_EDITOR') delete env[k];
+  return env;
+};
 const run = (cmd, args, opts = {}) =>
-  spawnSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+  spawnSync(cmd, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: cleanEnv(),
+    ...opts,
+  });
 const git = (...args) => run('git', args);
 
 /** The checks, each with the changed files that make it relevant. */
