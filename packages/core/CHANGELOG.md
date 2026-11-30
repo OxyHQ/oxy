@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.59.0
+
+### Added
+
+- **`oxy.topics.related(slug)` and `oxy.topics.observe(source, items)` (ADR 0060).** `observe` reports items with the topics each carries (staff or service only; counters add, so report an item once); `related` returns the topics most related to one, learned from those reports.
+
 ## 7.58.0
 
 ### Added

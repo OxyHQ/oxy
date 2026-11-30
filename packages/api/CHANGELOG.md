@@ -9,6 +9,12 @@
 - `POST /assets/service/cache` accepts only the declared holders (`FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS`: Mention), since a cache file records no uploader.
 - The summary adds `holders` (asked, held, unanswered) and `coverage` (`scanned` against the planner's `files` estimate). The workflow takes a `window` (UTC hours, default `1-7`); with `max_batches` empty a report walks the whole table, so its totals are real rather than a slice of the lowest ids.
 
+### Topic observations and related topics (ADR 0060, migration 0272, phase `pre`)
+- `POST /topics/observations` (staff or service): counts which topics co-occur in items a product reports, into `topic_volumes` and `topic_pair_counts`, in bulk.
+- `GET /topics/:slug/related`: one indexed read of `topic_relations`. Nothing fills it until the rebuild batch ships, so it answers `[]` for now.
+- `resolveNames` is one read and one insert per call, and resolves a name by stored name, by accent-folded handle (`Pedro Sánchez` = `pedro sanchez`) or by `aliases`. Handles keep accents folded instead of dropping the letter, and a name with no Latin letter gets a stable `t-<hash>` handle instead of colliding on `''`.
+- `topics_aliases_idx` (GIN) serves the alias lookup.
+
 ### People search can ignore accents and letter forms (stage 3, off by default)
 
 - With `PEOPLE_SEARCH_FOLDED=enforce`, once the documents are ready, `GET /profiles/search`, `GET /search` and `POST /users/search` match and rank over the folded documents: `facu diaz` finds `Facu Díaz`. The folded query reads one table, `people_search_documents`, and `users` only for the accounts of the page. `shadow` serves the previous query and logs a sampled comparison. Unset or `off` serves the previous query. Set it as a repository variable and run Deploy to AWS.

@@ -1,6 +1,11 @@
 /**
  * `oxy.topics` — the shared topic catalogue.
  */
+import type {
+  RelatedTopicsResponse,
+  TopicObservationItem,
+  TopicObservationResponse,
+} from '@oxy.so/contracts';
 import type { OxyContext } from '../client/context';
 import type { TopicData, TopicListResult, TopicTranslation } from '../models/Topic';
 
@@ -68,6 +73,45 @@ export class TopicsApi {
       { cache: true, cacheTTL: EXTRA_LONG },
     );
     return res.categories ?? [];
+  }
+
+  /**
+   * The topics most related to `slug`, strongest first, learned from what
+   * products report with {@link TopicsApi.observe}. Empty for a topic nothing has
+   * been learned about yet; rejects with a 404 for a topic that does not exist.
+   */
+  async related(
+    slug: string,
+    options: { limit?: number; locale?: string } = {},
+  ): Promise<RelatedTopicsResponse['related']> {
+    const params: Record<string, string | number> = {};
+    if (options.limit) params.limit = options.limit;
+    if (options.locale) params.locale = options.locale;
+    const res = await this.ctx.request<Partial<RelatedTopicsResponse>>(
+      'GET',
+      `/topics/${enc(slug)}/related`,
+      params,
+      { cache: true, cacheTTL: SHORT },
+    );
+    return res.related ?? [];
+  }
+
+  /**
+   * Report items and the topics each carries, so Oxy can learn which topics are
+   * related (ADR 0060). Staff or service only. Counters ADD, so report an item
+   * once and do not retry a call that returned. One call carries at most 500
+   * items; the server keeps the 8 heaviest topics of each.
+   */
+  async observe(
+    source: string,
+    items: readonly TopicObservationItem[],
+  ): Promise<TopicObservationResponse> {
+    return this.ctx.request<TopicObservationResponse>(
+      'POST',
+      '/topics/observations',
+      { source, items },
+      { cache: false },
+    );
   }
 
   /** Resolve names to topics, creating the missing ones. Staff or service only. */
