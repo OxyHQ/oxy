@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.63.0
+
+### Added
+
+- **`OxyServer.accountsEligibleForTrends(accountIds)` (ADR 0068).** Which of these accounts may be shown as a trending person: a local personal account that is not a minor, not private, shows its profile and accepts mentions. The answer is the eligible subset and never a reason. At most 500 ids per call; first-party workloads only.
+
 ## 7.62.0
 
 ### Added
