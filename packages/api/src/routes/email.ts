@@ -23,6 +23,8 @@ import {
   snoozeMessageSchema,
   bulkUpdateFlagsSchema,
   bulkMoveMessagesSchema,
+  bulkDeleteMessagesSchema,
+  moveMailboxMessagesSchema,
   createLabelSchema,
   labelIdParams,
   updateLabelSchema,
@@ -59,6 +61,8 @@ import {
   createMailbox,
   deleteMailbox,
   emptyMailbox,
+  bulkDeleteMessages,
+  moveMailboxMessages,
   markMailboxRead,
   listMessages,
   getMessage,
@@ -186,6 +190,11 @@ router.post(
   asyncHandler(emptyMailbox),
 );
 router.post(
+  '/mailboxes/:mailboxId/move',
+  validate({ params: mailboxIdParams, body: moveMailboxMessagesSchema }),
+  asyncHandler(moveMailboxMessages),
+);
+router.post(
   '/mailboxes/:mailboxId/read',
   validate({ params: mailboxIdParams }),
   asyncHandler(markMailboxRead),
@@ -203,6 +212,11 @@ router.post(
   '/messages/bulk/flags',
   validate({ body: bulkUpdateFlagsSchema }),
   asyncHandler(bulkUpdateFlags),
+);
+router.post(
+  '/messages/bulk/delete',
+  validate({ body: bulkDeleteMessagesSchema }),
+  asyncHandler(bulkDeleteMessages),
 );
 router.post(
   '/messages/bulk/move',

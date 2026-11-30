@@ -473,6 +473,22 @@ export async function bulkMoveMessages(req: AuthRequest, res: Response): Promise
   res.json({ data: { matched: result.matchedCount, modified: result.modifiedCount } });
 }
 
+/** `POST /messages/bulk/delete` — permanent, up to 100 ids (schema-validated). */
+export async function bulkDeleteMessages(req: AuthRequest, res: Response): Promise<void> {
+  const result = await emailService.bulkDeleteForever(req.user!.id, req.body.messageIds);
+  res.json({ data: { matched: result.matchedCount, modified: result.modifiedCount } });
+}
+
+/** `POST /mailboxes/:mailboxId/move` — every message of the folder into `mailboxId`. */
+export async function moveMailboxMessages(req: AuthRequest, res: Response): Promise<void> {
+  const result = await emailService.moveMailboxMessages(
+    req.user!.id,
+    req.params.mailboxId,
+    req.body.mailboxId,
+  );
+  res.json({ data: result });
+}
+
 // ─── Snooze ──────────────────────────────────────────────────────
 
 export async function snoozeMessage(req: AuthRequest, res: Response): Promise<void> {

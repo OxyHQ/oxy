@@ -160,3 +160,71 @@ describe('marking a folder read', () => {
     expect(await emailService.markMailboxRead(userId, folder.id)).toEqual({ modified: 0 });
   });
 });
+
+describe('deleting chosen messages for good', () => {
+  it('deletes the ids it is given, announces each, and never touches the rest or other accounts', async () => {
+    const userId = await owner();
+    const other = await owner();
+    await emailService.ensureMailboxes(userId);
+    await emailService.ensureMailboxes(other);
+    const inbox = await mailboxIdFor(userId, '\\Inbox');
+    const theirs = await store(other, await mailboxIdFor(other, '\\Inbox'));
+    const gone = [await store(userId, inbox), await store(userId, inbox)];
+    const kept = await store(userId, inbox);
+
+    const emitted = captureEmits();
+    const result = await emailService.bulkDeleteForever(userId, [...gone, theirs]);
+
+    expect(result).toEqual({ matchedCount: 2, modifiedCount: 2 });
+    const left = await getDb()
+      .select({ id: messages.id })
+      .from(messages)
+      .where(eq(messages.userId, userId));
+    expect(left.map((r) => r.id)).toContain(kept);
+    expect(left.map((r) => r.id)).not.toContain(gone[0]);
+    expect(
+      await getDb().select({ id: messages.id }).from(messages).where(eq(messages.id, theirs)),
+    ).toHaveLength(1);
+    expect(emitted.filter((e) => e.event === 'email:changed')).toHaveLength(2);
+  });
+});
+
+describe('moving a whole folder', () => {
+  it('moves every message across batches in one call and names both folders once', async () => {
+    const userId = await owner();
+    await emailService.ensureMailboxes(userId);
+    const trash = await mailboxIdFor(userId, '\\Trash');
+    const inbox = await mailboxIdFor(userId, '\\Inbox');
+    for (let i = 0; i < 1100; i++) await store(userId, trash);
+
+    const emitted = captureEmits();
+    expect(await emailService.moveMailboxMessages(userId, trash, inbox)).toEqual({ moved: 1100 });
+    expect(
+      await getDb().select({ id: messages.id }).from(messages).where(eq(messages.mailboxId, trash)),
+    ).toHaveLength(0);
+    expect(emitted.filter((e) => e.event === 'email:changed')).toEqual([
+      {
+        event: 'email:changed',
+        payload: { id: trash, mailboxIds: [trash, inbox], reason: 'moved' },
+      },
+    ]);
+  });
+
+  it('refuses the same folder and folders of another account', async () => {
+    const mine = await owner();
+    const theirs = await owner();
+    await emailService.ensureMailboxes(mine);
+    await emailService.ensureMailboxes(theirs);
+    const inbox = await mailboxIdFor(mine, '\\Inbox');
+    const trash = await mailboxIdFor(mine, '\\Trash');
+    await expect(emailService.moveMailboxMessages(mine, inbox, inbox)).rejects.toThrow(
+      'Source and target are the same',
+    );
+    await expect(
+      emailService.moveMailboxMessages(mine, inbox, await mailboxIdFor(theirs, '\\Trash')),
+    ).rejects.toThrow('Target mailbox not found');
+    await expect(
+      emailService.moveMailboxMessages(mine, await mailboxIdFor(theirs, '\\Inbox'), trash),
+    ).rejects.toThrow('Mailbox not found');
+  });
+});

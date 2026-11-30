@@ -2416,6 +2416,111 @@ class EmailService {
   }
 
   /**
+   * Delete these messages for good, in one transaction under the thread lock:
+   * scheduled sends are cancelled, the rows go, and the threads they held
+   * together are re-knit. Attachments are unlinked by the caller first (the
+   * file manager owns blob lifecycle). Returns the rows removed, with the
+   * folder each was in.
+   */
+  private async deleteRowsForever(
+    userId: string,
+    ids: string[],
+  ): Promise<{ id: string; mailboxId: string }[]> {
+    if (ids.length === 0) return [];
+    return getDb().transaction(async (tx) => {
+      await withThreadLock(tx, userId);
+      await unscheduleMessages(
+        tx,
+        userId,
+        await scheduledAmong(tx, userId, inArray(messages.id, ids)),
+        'deleted',
+      );
+      const removed = await tx
+        .delete(messages)
+        .where(and(eq(messages.userId, userId), inArray(messages.id, ids)))
+        .returning({ ...THREAD_MEMBER_COLUMNS, id: messages.id, mailboxId: messages.mailboxId });
+      await rethreadAfterDelete(tx, userId, removed);
+      return removed.map((row) => ({ id: row.id, mailboxId: row.mailboxId }));
+    });
+  }
+
+  /**
+   * Delete up to 100 chosen messages for good, in one request. The same
+   * sweep as {@link emptyMailbox} for a hand-picked set: the client used to
+   * send one DELETE per message.
+   */
+  async bulkDeleteForever(
+    userId: string,
+    messageIds: string[],
+  ): Promise<{ matchedCount: number; modifiedCount: number }> {
+    if (messageIds.length === 0) return { matchedCount: 0, modifiedCount: 0 };
+    await this.unlinkAttachmentsMatching(
+      and(eq(messages.userId, userId), inArray(messages.id, messageIds)),
+    );
+    const removed = await this.deleteRowsForever(userId, messageIds);
+    await emitEmailChangedMany({
+      userId,
+      changes: removed.map((row) => ({ id: row.id, mailboxIds: [row.mailboxId] })),
+      reason: 'deleted',
+    });
+    return { matchedCount: removed.length, modifiedCount: removed.length };
+  }
+
+  /**
+   * Move every message of one folder into another, in one request. This is
+   * "select all" for archive, restore and move: the client no longer has to
+   * hold the whole folder to act on it. Bounded transactions, like
+   * {@link emptyMailbox}; one event naming both folders.
+   */
+  async moveMailboxMessages(
+    userId: string,
+    fromMailboxId: string,
+    toMailboxId: string,
+  ): Promise<{ moved: number }> {
+    if (fromMailboxId === toMailboxId) throw new BadRequestError('Source and target are the same');
+    const from = await this.getMailboxById(userId, fromMailboxId);
+    if (!from) throw new NotFoundError('Mailbox not found');
+    const target = await this.getMailboxById(userId, toMailboxId);
+    if (!target) throw new NotFoundError('Target mailbox not found');
+
+    const db = getDb();
+    const inFolder = and(eq(messages.userId, userId), eq(messages.mailboxId, fromMailboxId));
+    let moved = 0;
+    for (;;) {
+      const ids = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(inFolder)
+        .orderBy(asc(messages.id))
+        .limit(EMPTY_MAILBOX_BATCH_SIZE);
+      if (ids.length === 0) break;
+      const result = await db.transaction((tx) =>
+        moveRows(
+          tx,
+          userId,
+          inArray(
+            messages.id,
+            ids.map((row) => row.id),
+          ),
+          target,
+        ),
+      );
+      moved += result.moved.length;
+      if (ids.length < EMPTY_MAILBOX_BATCH_SIZE) break;
+    }
+
+    if (moved > 0) {
+      await emitEmailChanged({
+        userId,
+        id: fromMailboxId,
+        mailboxIds: [fromMailboxId, toMailboxId],
+        reason: 'moved',
+      });
+    }
+    return { moved };
+  }
+
+  /**
    * Empty Trash or Spam: delete for good every message the folder holds, in
    * one request. Any other folder is refused: this is the one sweep a person
    * asks for by name, and it must never reach mail they did not mean to lose.
@@ -2438,30 +2543,19 @@ class EmailService {
 
     let deleted = 0;
     for (;;) {
-      const batch = await db.transaction(async (tx) => {
-        await withThreadLock(tx, userId);
-        const ids = await tx
-          .select({ id: messages.id })
-          .from(messages)
-          .where(inFolder)
-          .limit(EMPTY_MAILBOX_BATCH_SIZE);
-        if (ids.length === 0) return 0;
-        const idList = ids.map((row) => row.id);
-        await unscheduleMessages(
-          tx,
+      const ids = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(inFolder)
+        .limit(EMPTY_MAILBOX_BATCH_SIZE);
+      if (ids.length === 0) break;
+      deleted += (
+        await this.deleteRowsForever(
           userId,
-          await scheduledAmong(tx, userId, inArray(messages.id, idList)),
-          'deleted',
-        );
-        const removed = await tx
-          .delete(messages)
-          .where(and(eq(messages.userId, userId), inArray(messages.id, idList)))
-          .returning(THREAD_MEMBER_COLUMNS);
-        await rethreadAfterDelete(tx, userId, removed);
-        return removed.length;
-      });
-      deleted += batch;
-      if (batch < EMPTY_MAILBOX_BATCH_SIZE) break;
+          ids.map((row) => row.id),
+        )
+      ).length;
+      if (ids.length < EMPTY_MAILBOX_BATCH_SIZE) break;
     }
 
     // One event for the folder, not one per message: a client refetches the
