@@ -58,6 +58,8 @@ import {
   listMailboxes,
   createMailbox,
   deleteMailbox,
+  emptyMailbox,
+  markMailboxRead,
   listMessages,
   getMessage,
   getThread,
@@ -176,6 +178,17 @@ router.delete(
   '/mailboxes/:mailboxId',
   validate({ params: mailboxIdParams }),
   asyncHandler(deleteMailbox),
+);
+
+router.post(
+  '/mailboxes/:mailboxId/empty',
+  validate({ params: mailboxIdParams }),
+  asyncHandler(emptyMailbox),
+);
+router.post(
+  '/mailboxes/:mailboxId/read',
+  validate({ params: mailboxIdParams }),
+  asyncHandler(markMailboxRead),
 );
 
 // ─── Messages ─────────────────────────────────────────────────────

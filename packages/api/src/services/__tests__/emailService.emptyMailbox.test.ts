@@ -1,0 +1,162 @@
+/**
+ * Moving mail, and what a move tells the other devices, against a REAL
+ * Postgres.
+ *
+ * Every move ends in `email:changed` naming the folders it touched and an
+ * `email:unread_count` for each, and the counts are what a badge shows. So
+ * what is asserted is the exact sequence of emits, with exact non-zero
+ * numbers, rather than that "an event was sent". The folder a row LEFT is the
+ * one that goes wrong quietly: it is read, not written, and a stale read still
+ * produces a plausible event.
+ */
+
+const mockGetIO = jest.fn();
+
+jest.mock('../../utils/socket', () => ({
+  getIO: (...args: unknown[]) => mockGetIO(...args),
+}));
+jest.mock('../senderAvatar.service', () => ({
+  getAvatarPathsBatch: jest.fn().mockResolvedValue(new Map()),
+}));
+jest.mock('../assetServiceSingleton', () => ({ assetService: { unlinkFile: jest.fn() } }));
+
+import { randomUUID } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
+import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { messages } from '../../db/schema/messages';
+import { users } from '../../db/schema/users';
+import { emailService } from '../email.service';
+import { insertMessageRows } from '../../../test-support/messageRows';
+
+const unique = () => randomUUID().replace(/-/g, '');
+
+async function owner(): Promise<string> {
+  const [row] = await getDb()
+    .insert(users)
+    .values({ username: `move${unique().slice(0, 10)}`, nameFirst: 'Test', color: 'teal' })
+    .returning({ id: users.id });
+  return row.id;
+}
+
+async function store(
+  userId: string,
+  mailboxId: string,
+  values: Partial<typeof messages.$inferInsert> = {},
+): Promise<string> {
+  const [row] = await insertMessageRows([
+    {
+      userId,
+      mailboxId,
+      messageId: `<${unique()}@example.com>`,
+      fromAddress: 'sender@example.com',
+      subject: '',
+      size: 10,
+      date: new Date(),
+      ...values,
+    },
+  ]);
+  return row.id;
+}
+
+async function mailboxIdFor(userId: string, specialUse: string): Promise<string> {
+  const mailbox = await emailService.getMailboxBySpecialUse(userId, specialUse);
+  if (!mailbox) throw new Error(`no ${specialUse} mailbox`);
+  return mailbox.id;
+}
+
+/** Route every socket emit into one list, as `{ event, payload }` pairs in order. */
+function captureEmits(): Array<{ event: string; payload: unknown }> {
+  const emitted: Array<{ event: string; payload: unknown }> = [];
+  mockGetIO.mockReturnValue({
+    to: () => ({ emit: (event: string, payload: unknown) => emitted.push({ event, payload }) }),
+  });
+  return emitted;
+}
+
+beforeAll(async () => {
+  await connectPostgres();
+});
+
+afterAll(async () => {
+  await closePostgres();
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGetIO.mockReturnValue(null);
+});
+
+describe('emptying a folder', () => {
+  it('deletes every message of Trash in one call, and nothing outside it', async () => {
+    const userId = await owner();
+    await emailService.ensureMailboxes(userId);
+    const inbox = await mailboxIdFor(userId, '\\Inbox');
+    const trash = await mailboxIdFor(userId, '\\Trash');
+    // More than one batch, so the loop is what is under test.
+    for (let i = 0; i < 1100; i++) await store(userId, trash);
+    const kept = await store(userId, inbox);
+
+    const emitted = captureEmits();
+    const result = await emailService.emptyMailbox(userId, trash);
+
+    expect(result).toEqual({ deleted: 1100 });
+    const left = await getDb()
+      .select({ id: messages.id })
+      .from(messages)
+      .where(eq(messages.userId, userId));
+    expect(left.map((r) => r.id)).toContain(kept);
+    expect(
+      await getDb().select({ id: messages.id }).from(messages).where(eq(messages.mailboxId, trash)),
+    ).toHaveLength(0);
+    // One event for the folder, not one per message.
+    expect(emitted.filter((e) => e.event === 'email:changed')).toEqual([
+      {
+        event: 'email:changed',
+        payload: { id: trash, mailboxIds: [trash], reason: 'deleted' },
+      },
+    ]);
+  });
+
+  it('refuses a folder that is not Trash or Spam', async () => {
+    const userId = await owner();
+    await emailService.ensureMailboxes(userId);
+    const inbox = await mailboxIdFor(userId, '\\Inbox');
+    await store(userId, inbox);
+    await expect(emailService.emptyMailbox(userId, inbox)).rejects.toThrow(
+      'Only Trash and Spam can be emptied',
+    );
+    const custom = await emailService.createMailbox(userId, `Mine-${unique()}`);
+    await expect(emailService.emptyMailbox(userId, custom.id)).rejects.toThrow(
+      'Only Trash and Spam can be emptied',
+    );
+  });
+
+  it("never reaches another account's folder", async () => {
+    const mine = await owner();
+    const theirs = await owner();
+    await emailService.ensureMailboxes(theirs);
+    const theirTrash = await mailboxIdFor(theirs, '\\Trash');
+    const id = await store(theirs, theirTrash);
+    await expect(emailService.emptyMailbox(mine, theirTrash)).rejects.toThrow('Mailbox not found');
+    expect(
+      await getDb().select({ id: messages.id }).from(messages).where(eq(messages.id, id)),
+    ).toHaveLength(1);
+  });
+});
+
+describe('marking a folder read', () => {
+  it('marks every unread message read in one statement and recounts once', async () => {
+    const userId = await owner();
+    const folder = await emailService.createMailbox(userId, `Read-${unique()}`);
+    for (let i = 0; i < 250; i++) await store(userId, folder.id, { seen: false });
+
+    const emitted = captureEmits();
+    expect(await emailService.markMailboxRead(userId, folder.id)).toEqual({ modified: 250 });
+    expect(emitted.filter((e) => e.event === 'email:changed')).toHaveLength(1);
+    expect(emitted).toContainEqual({
+      event: 'email:unread_count',
+      payload: { mailboxId: folder.id, unread: 0 },
+    });
+    expect(await emailService.markMailboxRead(userId, folder.id)).toEqual({ modified: 0 });
+  });
+});
