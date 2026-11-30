@@ -304,7 +304,8 @@ const fullSuiteRequired = eventName !== LIGHT_EVENT;
 if (eventName === LIGHT_EVENT && process.env.IS_DRAFT === 'true') {
   console.error(
     'Draft pull request: the API, platform, apps and Android Kotlin suites are skipped. Mark it ' +
-      'ready for review to run them.',
+      'ready for review to run them. If it is ready already, this run was created while it was a ' +
+      'draft, and a re-run keeps that: look for the run started by ready_for_review, or push a commit.',
   );
   process.exit(1);
 }
