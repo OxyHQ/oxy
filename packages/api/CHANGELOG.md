@@ -9,6 +9,11 @@
 - `POST /assets/service/cache` accepts only the declared holders (`FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS`: Mention), since a cache file records no uploader.
 - The summary adds `holders` (asked, held, unanswered) and `coverage` (`scanned` against the planner's `files` estimate). The workflow takes a `window` (UTC hours, default `1-7`); with `max_batches` empty a report walks the whole table, so its totals are real rather than a slice of the lowest ids.
 
+### The catalogue learns: relations and automatic merges (ADR 0060, migration 0273, phase `pre`)
+- A fleet-wide batch (every 6 hours, one task at a time through an advisory lock; off with `TOPIC_LEARNING_ENABLED=false`) rebuilds `topic_relations` from the counters and then merges topics that are one.
+- Merges are automatic and reversible: the shorter name is folded into the longer one when its words are contained and their neighbourhoods match (cosine of co-occurrence vectors, with a margin over the runner-up so `Sánchez` is not guessed between two people). Every run re-scores every live merge and undoes it below a lower threshold. The decision, its evidence and its history are in `topic_merges`; `topics.merged_into_id` is the only pointer, counters are never rewritten.
+- A merged topic is served as the canonical one (`GET /topics/:slug`, `resolveNames`, `related`) and hidden from lists and search.
+
 ### Topic observations and related topics (ADR 0060, migration 0272, phase `pre`)
 - `POST /topics/observations` (staff or service): counts which topics co-occur in items a product reports, into `topic_volumes` and `topic_pair_counts`, in bulk.
 - `GET /topics/:slug/related`: one indexed read of `topic_relations`. Nothing fills it until the rebuild batch ships, so it answers `[]` for now.
