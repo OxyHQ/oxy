@@ -30604,11 +30604,15 @@
                             "type": "object",
                             "properties": {
                               "status": {
-                                "type": "string",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "enum": [
                                   "active",
                                   "archived",
-                                  "missing"
+                                  "missing",
+                                  null
                                 ]
                               },
                               "federated": {
@@ -30623,16 +30627,26 @@
                           "target": {
                             "type": "object",
                             "properties": {
-                              "status": {
+                              "kind": {
                                 "type": "string",
+                                "enum": [
+                                  "remote",
+                                  "moved",
+                                  "local",
+                                  "deleted"
+                                ]
+                              },
+                              "status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "enum": [
                                   "active",
                                   "archived",
-                                  "missing"
+                                  "missing",
+                                  null
                                 ]
-                              },
-                              "federated": {
-                                "type": "boolean"
                               },
                               "userIds": {
                                 "type": "array",
@@ -30679,8 +30693,8 @@
                               }
                             },
                             "required": [
+                              "kind",
                               "status",
-                              "federated",
                               "userIds",
                               "primaryActorUri",
                               "actors"
