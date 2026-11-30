@@ -413,6 +413,18 @@ export async function deleteMessage(req: AuthRequest, res: Response): Promise<vo
   res.json({ data: { message: 'Message deleted' } });
 }
 
+/** `POST /mailboxes/:mailboxId/empty` — Trash or Spam only. */
+export async function emptyMailbox(req: AuthRequest, res: Response): Promise<void> {
+  const result = await emailService.emptyMailbox(req.user!.id, req.params.mailboxId);
+  res.json({ data: result });
+}
+
+/** `POST /mailboxes/:mailboxId/read` — every unread message of the folder. */
+export async function markMailboxRead(req: AuthRequest, res: Response): Promise<void> {
+  const result = await emailService.markMailboxRead(req.user!.id, req.params.mailboxId);
+  res.json({ data: result });
+}
+
 // ─── Bulk Operations ─────────────────────────────────────────────
 
 export async function bulkUpdateFlags(req: AuthRequest, res: Response): Promise<void> {

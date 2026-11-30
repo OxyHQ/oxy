@@ -710,6 +710,9 @@ const THREAD_KEY_COLUMNS = {
 };
 
 /** What a delete hands `rethreadAfterDelete`: the keys, and the thread they were in. */
+/** Rows `emptyMailbox` deletes per transaction. */
+const EMPTY_MAILBOX_BATCH_SIZE = 500;
+
 const THREAD_MEMBER_COLUMNS = { ...THREAD_KEY_COLUMNS, threadId: messages.threadId };
 
 /**
@@ -2385,6 +2388,91 @@ class EmailService {
       mailboxIds: [message.mailboxId],
       reason: 'deleted',
     });
+  }
+
+  /**
+   * Mark every unread message of a folder read, in one statement. One event for
+   * the folder (see {@link emptyMailbox}); the unread count follows from it.
+   */
+  async markMailboxRead(userId: string, mailboxId: string): Promise<{ modified: number }> {
+    const mailbox = await this.getMailboxById(userId, mailboxId);
+    if (!mailbox) throw new NotFoundError('Mailbox not found');
+
+    const updated = await getDb()
+      .update(messages)
+      .set({ seen: true })
+      .where(
+        and(
+          eq(messages.userId, userId),
+          eq(messages.mailboxId, mailboxId),
+          eq(messages.seen, false),
+        ),
+      )
+      .returning({ id: messages.id });
+    if (updated.length > 0) {
+      await emitEmailChanged({ userId, id: mailboxId, mailboxIds: [mailboxId], reason: 'flags' });
+    }
+    return { modified: updated.length };
+  }
+
+  /**
+   * Empty Trash or Spam: delete for good every message the folder holds, in
+   * one request. Any other folder is refused: this is the one sweep a person
+   * asks for by name, and it must never reach mail they did not mean to lose.
+   *
+   * Attachments are unlinked first (the file manager owns blob lifecycle),
+   * then rows go in bounded transactions so a large folder never holds the
+   * thread lock, or one huge statement, for the whole sweep. Messages that
+   * arrive meanwhile are swept too; the loop ends when the folder is empty.
+   */
+  async emptyMailbox(userId: string, mailboxId: string): Promise<{ deleted: number }> {
+    const mailbox = await this.getMailboxById(userId, mailboxId);
+    if (!mailbox) throw new NotFoundError('Mailbox not found');
+    if (mailbox.specialUse !== '\\Trash' && mailbox.specialUse !== '\\Junk') {
+      throw new BadRequestError('Only Trash and Spam can be emptied');
+    }
+
+    const db = getDb();
+    const inFolder = and(eq(messages.userId, userId), eq(messages.mailboxId, mailboxId));
+    await this.unlinkAttachmentsMatching(inFolder);
+
+    let deleted = 0;
+    for (;;) {
+      const batch = await db.transaction(async (tx) => {
+        await withThreadLock(tx, userId);
+        const ids = await tx
+          .select({ id: messages.id })
+          .from(messages)
+          .where(inFolder)
+          .limit(EMPTY_MAILBOX_BATCH_SIZE);
+        if (ids.length === 0) return 0;
+        const idList = ids.map((row) => row.id);
+        await unscheduleMessages(
+          tx,
+          userId,
+          await scheduledAmong(tx, userId, inArray(messages.id, idList)),
+          'deleted',
+        );
+        const removed = await tx
+          .delete(messages)
+          .where(and(eq(messages.userId, userId), inArray(messages.id, idList)))
+          .returning(THREAD_MEMBER_COLUMNS);
+        await rethreadAfterDelete(tx, userId, removed);
+        return removed.length;
+      });
+      deleted += batch;
+      if (batch < EMPTY_MAILBOX_BATCH_SIZE) break;
+    }
+
+    // One event for the folder, not one per message: a client refetches the
+    // folder it names, and a 10 000-row sweep must not send 10 000 frames.
+    await emitEmailChanged({
+      userId,
+      id: mailboxId,
+      mailboxIds: [mailboxId],
+      reason: 'deleted',
+    });
+    return { deleted };
   }
 
   /**
