@@ -27,8 +27,11 @@ describe('checkUsernameDraft', () => {
     expect(reason('-ada')).toMatch(/^Use only letters, numbers, - and _/);
     expect(reason('ada.l')).toMatch(/^Use only letters, numbers, - and _/);
     expect(reason('12345')).toBe("A username can't be only numbers. Add a letter.");
-    expect(reason('Admin')).toBe('That username is reserved. Choose another one.');
-    expect(reason('super-admin')).toBe('That username is reserved. Choose another one.');
+  });
+
+  it('leaves reserved names to the server, which owns the list', () => {
+    for (const name of ['Admin', 'super-admin', 'allo', 'alia'])
+      expect(checkUsernameDraft(name, en)).toEqual({ ok: true, username: name });
   });
 
   it('holds a bot handle to the bot policy', () => {

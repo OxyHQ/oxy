@@ -1,5 +1,11 @@
 # Changelog
 
+## 15.1.0
+
+### Changed
+
+- **The username draft check is the shape only; the server alone decides which names are reserved.** `checkUsernameDraft` uses `usernameFormatCheck` from `@oxy.so/contracts/client`, so a name the server released (#2392) is not refused by an app built before the release. `useUsernameAvailability` and `CreateAccountScreen` show the server's 400 refusal as a localized rule (`describeUsernameRefusal`) instead of a failed check.
+
 ## 15.0.2
 
 ### Fixed

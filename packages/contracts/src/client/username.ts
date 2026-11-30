@@ -174,19 +174,32 @@ export function applyBotUsernameSuffix(candidate: string): string {
 /*  Checks                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * The SHAPE of a username — length, characters, not all digits — as a check.
+ *
+ * It stops short of {@link RESERVED_USERNAMES} on purpose. Which names are
+ * withheld is the server's decision and changes without anybody shipping an
+ * app, so a client that carried its own copy would keep refusing a name the
+ * server had since released, until its bundle was rebuilt and re-released.
+ * Input surfaces check this locally, as somebody types, and ask the server
+ * (`GET /auth/check-username/:username`) about everything else; the server
+ * answers a reserved name with the 400 {@link RESERVED_USERNAME_MESSAGE}.
+ */
+export const usernameFormatCheck: Check<string> = refine(
+  string(
+    trim,
+    minLength(USERNAME_MIN_LENGTH, USERNAME_INVALID_MESSAGE),
+    maxLength(USERNAME_MAX_LENGTH, USERNAME_INVALID_MESSAGE),
+    pattern(USERNAME_PATTERN, USERNAME_INVALID_MESSAGE),
+  ),
+  (username) => !/^[0-9]+$/.test(username),
+  NUMERIC_USERNAME_MESSAGE,
+);
+
 /** The username policy as a check — the twin of `usernameSchema`, same messages. */
 export const usernameCheck: Check<string> = refine(
   refine(
-    refine(
-      string(
-        trim,
-        minLength(USERNAME_MIN_LENGTH, USERNAME_INVALID_MESSAGE),
-        maxLength(USERNAME_MAX_LENGTH, USERNAME_INVALID_MESSAGE),
-        pattern(USERNAME_PATTERN, USERNAME_INVALID_MESSAGE),
-      ),
-      (username) => !/^[0-9]+$/.test(username),
-      NUMERIC_USERNAME_MESSAGE,
-    ),
+    usernameFormatCheck,
     (username) => !RESERVED_USERNAMES.has(username.toLowerCase()),
     RESERVED_USERNAME_MESSAGE,
   ),
@@ -196,6 +209,20 @@ export const usernameCheck: Check<string> = refine(
       .some((segment) => RESERVED_USERNAME_SEGMENTS.has(segment.toLowerCase())),
   RESERVED_USERNAME_MESSAGE,
 );
+
+/** {@link usernameFormatCheck} plus the `bot` suffix a bot's handle ends in. */
+export const botUsernameFormatCheck: Check<string> = refine(
+  usernameFormatCheck,
+  (username) => username.toLowerCase().endsWith(BOT_USERNAME_SUFFIX),
+  BOT_USERNAME_INVALID_MESSAGE,
+);
+
+/** The format-only check for an account of `kind`; reserved names are the server's call. */
+export function usernameFormatCheckForAccountKind(
+  kind: AccountKind | null | undefined,
+): Check<string> {
+  return kind === 'bot' ? botUsernameFormatCheck : usernameFormatCheck;
+}
 
 /** A bot's username: the policy plus the `bot` suffix — the twin of `botUsernameSchema`. */
 export const botUsernameCheck: Check<string> = refine(
