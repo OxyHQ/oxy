@@ -26,7 +26,7 @@ export function emptyTokenLane(): TokenLane {
 return { accessToken: undefined, epoch: 0, sessionEnded: false, binding: unknownBinding(), lastFailureAt: 0.0, rateLimited: false, noFresherThan: undefined };
 }
 
-export function keep(next: string | undefined, held: string | undefined): string | undefined {
+export function newerOr(next: string | undefined, held: string | undefined): string | undefined {
 if (next != null) {
 return next;
 }
@@ -57,7 +57,7 @@ self = { ...self, epoch: self.epoch + (1) };
 if ((!TokenLane$hasToken(self)) || changed) {
 self = { ...self, binding: next };
 } else {
-self = { ...self, binding: { device: keep(next.device, self.binding.device), actor: keep(next.actor, self.binding.actor), context: keep(next.context, self.binding.context), deviceSession: keep(next.deviceSession, self.binding.deviceSession) } };
+self = { ...self, binding: { device: newerOr(next.device, self.binding.device), actor: newerOr(next.actor, self.binding.actor), context: newerOr(next.context, self.binding.context), deviceSession: newerOr(next.deviceSession, self.binding.deviceSession) } };
 }
 self = { ...self, sessionEnded: false };
 self = { ...self, accessToken: token };
