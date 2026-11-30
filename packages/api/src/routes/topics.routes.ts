@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from 'express';
 import { authMiddleware } from '../middleware/auth';
 import { requireStaff } from '../middleware/requireStaff';
+import { ensureTopicTarget } from '../services/followRegistry.service';
 import { topicService, type TopicType } from '../services/TopicService.js';
 import { TOPIC_TYPES } from '../db/schema/topics';
 import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
@@ -154,6 +155,35 @@ router.get('/:slug', async (req, res) => {
 // ─── Auth-required routes ────────────────────────────────────────────────────
 
 router.use(authMiddleware);
+
+/**
+ * POST /:slug/follow-target
+ * The follow target of an existing topic, registered the first time anyone asks:
+ * what a person's follow of the topic points at. Any signed-in caller; the body is
+ * ignored, so the only thing a caller can register is a topic that exists.
+ * A merged topic answers with the target of the topic it was folded into.
+ */
+router.post('/:slug/follow-target', async (req: Request, res: Response) => {
+  try {
+    const topic = await topicService.getBySlug(String(req.params.slug));
+    if (!topic) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Topic not found' });
+    }
+    res.json(
+      await ensureTopicTarget({
+        slug: topic.slug,
+        displayName: topic.displayName,
+        ...(topic.icon ? { icon: topic.icon } : {}),
+      }),
+    );
+  } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
+    res.status(500).json({
+      error: 'INTERNAL_ERROR',
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
 
 /**
  * POST /observations

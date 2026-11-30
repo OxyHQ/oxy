@@ -8,6 +8,7 @@
  */
 
 import { ACCOUNT_KINDS } from '../accountGraph';
+import { usernameCheck, usernameFormatCheckForAccountKind } from '../client';
 import {
   applyBotUsernameSuffix,
   botUsernameSchema,
@@ -523,5 +524,39 @@ describe('applyBotUsernameSuffix', () => {
     // policy replaced would have deleted it and handed back another name.
     expect(applyBotUsernameSuffix('a.b')).toBe('a.bbot');
     expect(botUsernameSchema.safeParse('a.bbot').success).toBe(false);
+  });
+});
+
+/**
+ * The format-only check is what input surfaces run locally. Withheld names are
+ * the server's decision, so a client must never refuse one itself: a copy of the
+ * list in a shipped bundle goes stale the day the list changes.
+ */
+describe('the client-side format check', () => {
+  const run = (candidate: string, kind?: 'bot') =>
+    usernameFormatCheckForAccountKind(kind)(candidate, []);
+
+  it.each([...RESERVED_USERNAMES, 'team-alohaloe', 'Admin'])(
+    'does not refuse the reserved name %s, which the server decides',
+    (candidate) => {
+      expect(run(candidate).ok).toBe(true);
+    },
+  );
+
+  it.each(['ab', 'a'.repeat(USERNAME_MAX_LENGTH + 1), 'has space', 'a--b', '-ab', '12345'])(
+    'still refuses the malformed name %s',
+    (candidate) => {
+      expect(run(candidate).ok).toBe(false);
+    },
+  );
+
+  it('keeps the bot suffix rule for a bot', () => {
+    expect(run('garden', 'bot').ok).toBe(false);
+    expect(run('gardenbot', 'bot').ok).toBe(true);
+  });
+
+  it('leaves the full policy refusing reserved names', () => {
+    expect(usernameCheck('admin', []).ok).toBe(false);
+    expect(usernameCheck('team-alohaloe', []).ok).toBe(false);
   });
 });

@@ -35,11 +35,11 @@
  * of either, so it is the one place that must keep normalizing.
  */
 
-import { createHash } from 'node:crypto';
-import { and, asc, countDistinct, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import type { SelectedRow } from '@oxy.so/db';
 import { topicRelations } from '../db/schema/topicRelations';
+import { normalizeName, slugify } from './topics/topicNames';
 import { topics, type TOPIC_SOURCES, type TOPIC_TYPES } from '../db/schema/topics';
 
 /** The `topics.type` closed value set, derived from the column itself. */
@@ -104,6 +104,7 @@ const TOPIC_COLUMNS = {
   source: topics.source,
   aliases: topics.aliases,
   parentTopicId: topics.parentTopicId,
+  mergedIntoId: topics.mergedIntoId,
   icon: topics.icon,
   image: topics.image,
   isActive: topics.isActive,
@@ -113,31 +114,6 @@ const TOPIC_COLUMNS = {
 } as const;
 
 type TopicRow = SelectedRow<typeof TOPIC_COLUMNS>;
-
-/**
- * The URL handle of a normalized name: accents folded away (`sánchez` → `sanchez`,
- * not `snchez`), everything that is not a letter or digit collapsed to one `-`.
- *
- * A name with no ASCII letter or digit at all (`東京`, an emoji) would slug to the
- * empty string, and the empty string is a single value for the `slug` unique, so
- * every such topic after the first would collide. It gets a stable `t-<hash>` of
- * the name instead: the same name always yields the same handle.
- */
-export function slugify(name: string): string {
-  const slug = name
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  if (slug) return slug;
-  return `t-${createHash('sha1').update(name.normalize('NFC')).digest('hex').slice(0, 12)}`;
-}
-
-/** The stored form of a name: trimmed, lower-cased, one space between words. */
-export function normalizeName(name: string): string {
-  return name.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
-}
 
 /**
  * `translations` is `jsonb`, so it arrives as a plain object or NULL. A value that is not an
@@ -292,18 +268,37 @@ class TopicService {
 
     const resolveFrom = (found: Awaited<ReturnType<typeof findExisting>>, pending: string[]) => {
       const missing: string[] = [];
+      const hits = new Map<string, TopicRow>();
       for (const name of pending) {
         const hit =
           found.byName.get(name) ??
           found.bySlug.get((wanted.get(name) as { slug: string }).slug) ??
           found.byAlias.get(name);
-        if (hit) result.set(name, toTopicRecord(hit));
+        if (hit) hits.set(name, hit);
         else missing.push(name);
       }
-      return missing;
+      return { missing, hits };
     };
 
-    const missing = resolveFrom(await findExisting(names, slugs), names);
+    /** A merged topic answers with the canonical one it was folded into. */
+    const settle = async (hits: Map<string, TopicRow>): Promise<void> => {
+      const targets = [
+        ...new Set([...hits.values()].flatMap((r) => (r.mergedIntoId ? [r.mergedIntoId] : []))),
+      ];
+      const canonical = new Map<string, TopicRow>();
+      if (targets.length > 0) {
+        const rows = await db.select(TOPIC_COLUMNS).from(topics).where(inArray(topics.id, targets));
+        for (const row of rows) canonical.set(row.id, row);
+      }
+      for (const [name, row] of hits) {
+        const target = row.mergedIntoId ? canonical.get(row.mergedIntoId) : undefined;
+        result.set(name, toTopicRecord(target ?? row));
+      }
+    };
+
+    const first = resolveFrom(await findExisting(names, slugs), names);
+    await settle(first.hits);
+    const missing = first.missing;
     if (missing.length === 0) return result;
 
     // Two new names may share a handle (`Pedro Sánchez`, `pedro sanchez`): the
@@ -336,7 +331,9 @@ class TopicService {
       )
       .onConflictDoNothing();
 
-    const stillMissing = resolveFrom(await findExisting(missing, [...firstBySlug.keys()]), missing);
+    const second = resolveFrom(await findExisting(missing, [...firstBySlug.keys()]), missing);
+    await settle(second.hits);
+    const stillMissing = second.missing;
     if (stillMissing.length > 0) {
       throw new Error(`Topic "${stillMissing[0]}" could not be created or resolved`);
     }
@@ -354,12 +351,14 @@ class TopicService {
     limit = 20,
   ): Promise<Array<{ topic: TopicRecord; score: number; cooccurrence: number }> | null> {
     const db = getDb();
-    const [source] = await db
-      .select({ id: topics.id })
+    const [row] = await db
+      .select({ id: topics.id, mergedIntoId: topics.mergedIntoId })
       .from(topics)
       .where(and(eq(topics.slug, slug), eq(topics.isActive, true)))
       .limit(1);
-    if (!source) return null;
+    if (!row) return null;
+    // A merged topic answers with the relations of the topic it was folded into.
+    const source = { id: row.mergedIntoId ?? row.id };
 
     const rows = await db
       .select({
@@ -369,7 +368,13 @@ class TopicService {
       })
       .from(topicRelations)
       .innerJoin(topics, eq(topics.id, topicRelations.relatedTopicId))
-      .where(and(eq(topicRelations.topicId, source.id), eq(topics.isActive, true)))
+      .where(
+        and(
+          eq(topicRelations.topicId, source.id),
+          eq(topics.isActive, true),
+          isNull(topics.mergedIntoId),
+        ),
+      )
       .orderBy(sql`${topicRelations.score} desc`, asc(topics.id))
       .limit(limit);
     return rows.map(({ score, cooccurrence, ...row }) => ({
@@ -388,7 +393,13 @@ class TopicService {
     const rows = await getDb()
       .select(TOPIC_COLUMNS)
       .from(topics)
-      .where(and(eq(topics.isActive, true), sql`${topics.searchVector} @@ ${searchTsQuery(query)}`))
+      .where(
+        and(
+          eq(topics.isActive, true),
+          isNull(topics.mergedIntoId),
+          sql`${topics.searchVector} @@ ${searchTsQuery(query)}`,
+        ),
+      )
       .orderBy(sql`${searchRank(query)} desc`)
       .limit(limit);
 
@@ -402,7 +413,9 @@ class TopicService {
     const rows = await getDb()
       .select(TOPIC_COLUMNS)
       .from(topics)
-      .where(and(eq(topics.type, 'category'), eq(topics.isActive, true)))
+      .where(
+        and(eq(topics.type, 'category'), eq(topics.isActive, true), isNull(topics.mergedIntoId)),
+      )
       .orderBy(asc(topics.displayName));
 
     return rows.map(toTopicRecord);
@@ -415,7 +428,7 @@ class TopicService {
     const { type, query, limit = 50, offset = 0 } = options;
     const hasQuery = Boolean(query && query.trim());
 
-    const filters: SQL[] = [eq(topics.isActive, true)];
+    const filters: SQL[] = [eq(topics.isActive, true), isNull(topics.mergedIntoId)];
     if (type) filters.push(eq(topics.type, type));
     if (hasQuery && query) {
       filters.push(sql`${topics.searchVector} @@ ${searchTsQuery(query)}`);
@@ -458,7 +471,18 @@ class TopicService {
       .from(topics)
       .where(and(eq(topics.slug, slug), eq(topics.isActive, true)))
       .limit(1);
-    return row ? toTopicRecord(row) : null;
+    if (!row) return null;
+    // A merged topic is served as the topic it was folded into, so a link or a
+    // follow made on the old slug keeps working.
+    if (row.mergedIntoId) {
+      const [canonical] = await getDb()
+        .select(TOPIC_COLUMNS)
+        .from(topics)
+        .where(and(eq(topics.id, row.mergedIntoId), eq(topics.isActive, true)))
+        .limit(1);
+      if (canonical) return toTopicRecord(canonical);
+    }
+    return toTopicRecord(row);
   }
 
   /**

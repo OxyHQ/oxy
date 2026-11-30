@@ -1,17 +1,36 @@
 # Changelog — `@oxy.so/core`
 
-## 7.60.2
+## 7.63.1
 
 ### Changed
 
 - **HttpService's credential lane is written in Bloom** (`bloom/Sources/OxyCore`, Bloom ADR 0004 D2/D5): the bearer, the session epoch that fences async work against account switches and sign-outs, the session's known context, the refresh cooldowns (15 s, 1 s expired, 60 s after a 429), the refresh's completion rules, the "nothing fresher" answer and the auth preflight. `scripts/bloom.mjs` compiles it to `src/bloom/*.generated.ts`, which the package builds as before; `bun run test` fails when the generated files are not what the source compiles to. The public API and behaviour are unchanged: the whole suite passes unmodified. The same source compiles to Kotlin, where `OxyCredentials` (an actor holding the one refresh in flight as a `Task`) owns the lane; `bloom/conformance/run.sh` runs one program on both backends and requires the same lines.
 - A non-numeric `exp` claim (which no Oxy server mints) now counts as no `exp` in the auth preflight too, as it already did for the lead window and the expiry checks.
 
+## 7.63.0
+
+### Added
+
+- **`OxyServer.accountsEligibleForTrends(accountIds)` (ADR 0068).** Which of these accounts may be shown as a trending person: a local personal account that is not a minor, not private, shows its profile and accepts mentions. The answer is the eligible subset and never a reason. At most 500 ids per call; first-party workloads only.
+
+## 7.62.0
+
+### Added
+
+- **`oxy.topics.followTarget(slug)`.** The follow target of a topic, registered by Oxy the first time anyone asks, for any signed-in caller. Apps used `follows.ensureTarget`, the registry an APPLICATION speaks to (it needs an application session with `follow-targets:register` and the owner's admin role), so an ordinary person in Mention was refused with "Following topics isn't available for this account". The topic's target is a fact about Oxy's own catalogue, so Oxy registers it from the slug.
+
+## 7.61.0
+
+### Changed
+
+- **`validateAndSanitizeUserInput('username')` checks the username's shape only** (`usernameFormatCheck` from `@oxy.so/contracts/client`). Reserved names are left to the server, whose list changes without an SDK release.
+
 ## 7.60.1
 
 ### Fixed
 
 - **A retry waits as long as the server's `Retry-After` says.** `retryAsync` (and so every retried `HttpService` request: `GET`, `PUT`, `DELETE`; a `POST` is still never re-sent) waits at least the server's `details.retryAfterSeconds` before the next attempt instead of its own shorter backoff, and does not wait out one longer than 30 s. `HttpService` copies a `Retry-After` header (delta-seconds or HTTP-date) onto the error's `details.retryAfterSeconds` when the body does not carry it, so `retryAfterSecondsOf` and the services read path see it too. For oxy-api's 503 during a database write freeze (`Retry-After: 5`).
+
 ## 7.59.0
 
 ### Added

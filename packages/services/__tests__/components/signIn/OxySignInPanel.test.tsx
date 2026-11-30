@@ -172,9 +172,9 @@ jest.mock('../../../src/ui/hooks/useI18n', () => {
   };
 });
 
-jest.mock('react-native-qrcode-svg', () => ({
+jest.mock('../../../src/ui/components/QRCode', () => ({
   __esModule: true,
-  default: ({ value }: { value: string }) =>
+  QRCode: ({ value }: { value: string }) =>
     require('react').createElement('span', { 'data-testid': 'qrcode' }, value),
 }));
 

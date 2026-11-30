@@ -215,6 +215,38 @@ export const VOUCH_SLASHED_ACTION = 'vouch_slashed';
 export const VOUCH_SLASHED_POINTS = -20;
 
 /**
+ * The vouch-responsibility cascade (rules version 4). When a person is proven
+ * fake by a firm fact, everyone who staked a vouch on them loses
+ * `stake x 0.5^(depth - 1)`: the whole stake at depth 1 (a direct voucher), half
+ * at depth 2, a quarter at depth 3, never more than the stake itself. Replaces the
+ * flat `vouch_slashed` (-20), which could exceed what the voucher put up.
+ */
+export const VOUCH_CASCADE_SLASHED_ACTION = 'vouch_cascade_slashed';
+/** The points a default stake (10) loses at depth 1; the real figure is {@link vouchCascadePenalty}. */
+export const VOUCH_CASCADE_SLASHED_POINTS = -10;
+/** Hops from the proven-fake subject the cascade reaches. */
+export const VOUCH_CASCADE_MAX_DEPTH = 3;
+/** Each hop further from the subject keeps this fraction of the stake at risk. */
+export const VOUCH_CASCADE_DECAY = 0.5;
+/** Vouchers followed per person, strongest stake first: bounds one node's fan-out. */
+export const VOUCH_CASCADE_MAX_FANOUT = 50;
+/** People one decision can penalise, so a hub cannot make one event unbounded. */
+export const VOUCH_CASCADE_MAX_NODES = 1000;
+/** The window over which one person's cascade losses are capped. */
+export const VOUCH_CASCADE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** The most reputation one person loses to cascades inside that window. */
+export const VOUCH_CASCADE_WINDOW_CAP = 50;
+
+/**
+ * Points a voucher loses for a vouch of `stake` that sits `depth` hops from the
+ * proven-fake subject (1 = a direct voucher). A positive integer, at most `stake`.
+ */
+export function vouchCascadePenalty(stake: number, depth: number): number {
+  if (!(stake > 0) || depth < 1 || depth > VOUCH_CASCADE_MAX_DEPTH) return 0;
+  return Math.max(1, Math.floor(stake * VOUCH_CASCADE_DECAY ** (depth - 1)));
+}
+
+/**
  * Provenance weight class shown on the crypto-owned reputation breakdown (UI).
  * - HIGH   — real-life, counterparty-signed (the strongest signal).
  * - MEDIUM — peer/jury validation.

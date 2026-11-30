@@ -15,7 +15,7 @@
 import type React from 'react';
 import { View } from 'react-native';
 import MaterialCommunityIcons from '../../icons/MaterialCommunityIcons';
-import QRCode from 'react-native-qrcode-svg';
+import { QRCode } from '../QRCode';
 import { Button } from '@oxy.so/bloom/button';
 import { Loading } from '@oxy.so/bloom/loading';
 import { Text } from '@oxy.so/bloom/typography';

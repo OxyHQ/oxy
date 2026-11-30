@@ -99,4 +99,16 @@ describe('oxy.topics', () => {
       { cache: false },
     );
   });
+
+  it('asks Oxy for a topic follow target by slug alone, uncached', async () => {
+    const { oxy, request } = stubbedClient();
+    request.mockResolvedValue({ id: 't1', uri: 'u', kind: 'oxy.topic', created: true });
+    await expect(oxy.topics.followTarget('machine learning')).resolves.toMatchObject({ id: 't1' });
+    expect(request).toHaveBeenLastCalledWith(
+      'POST',
+      '/topics/machine%20learning/follow-target',
+      undefined,
+      { cache: false },
+    );
+  });
 });

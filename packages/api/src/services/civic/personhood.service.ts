@@ -16,7 +16,7 @@
  *    subject (`isSockPuppetRelation`);
  *  - the vouch is STAKED — if the subject is later proven fake (a failed random
  *    audit or a reversed personhood award) every active voucher is SLASHED
- *    (`slashVouchersForFakeSubject`);
+ *    (`slashVouchersForFakeSubject`, the vouch-responsibility cascade);
  *  - the derived score subtracts a heuristic `sybilPenalty`.
  */
 
@@ -36,6 +36,7 @@ import { verifyAndStoreRecord } from '../signedRecord.service';
 import { isSockPuppetRelation } from './graphExclusion';
 import { computeSybilPenalty } from './sybil.service';
 import { reputationService } from '../reputation.service';
+import { scheduleVouchCascade } from './vouchCascade.service';
 import { personhoodScore, type PersonhoodInputs } from '../../utils/personhoodDerive';
 import {
   PERSONHOOD_VERIFIED_ACTION,
@@ -494,56 +495,12 @@ export async function withdrawVouch(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Slash every ACTIVE voucher of a subject who was proven fake (a failed random
- * audit, or a reversed personhood award): award each `vouch_slashed` (-20), flip
- * their vouch to `slashed`, and recompute that voucher's standing. Finally
- * recompute the (now un-vouched) subject. Returns the number of vouchers
- * slashed. Best-effort — individual failures are logged and skipped.
+ * A person was proven fake by a firm fact: start the vouch-responsibility
+ * cascade (see `vouchCascade.service.ts`). `eventId` names the decision (the
+ * audit's validation request, or the reversed personhood transaction) and is the
+ * idempotency key, so calling this twice for one decision penalises nobody
+ * twice. Runs off the request path; never throws.
  */
-export async function slashVouchersForFakeSubject(
-  subjectUserId: string,
-  reason: string,
-): Promise<number> {
-  const vouches = await getDb()
-    .select({ id: personhoodVouches.id, voucherUserId: personhoodVouches.voucherUserId })
-    .from(personhoodVouches)
-    .where(
-      and(
-        eq(personhoodVouches.subjectUserId, subjectUserId),
-        eq(personhoodVouches.status, 'active'),
-      ),
-    );
-
-  let slashed = 0;
-  for (const vouch of vouches) {
-    const voucherUserId = vouch.voucherUserId;
-    const vouchId = vouch.id;
-    try {
-      await reputationService.award({
-        userId: voucherUserId,
-        actionType: VOUCH_SLASHED_ACTION,
-        sourceActionId: `vouch_slash:${vouchId}`,
-        reason,
-      });
-      await getDb()
-        .update(personhoodVouches)
-        .set({ status: 'slashed' })
-        .where(eq(personhoodVouches.id, vouchId));
-      await recomputePersonhood(voucherUserId);
-      slashed += 1;
-    } catch (error) {
-      logger.warn('Vouch slash failed (non-fatal)', {
-        component: 'civic.personhood',
-        voucherUserId,
-        vouchId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  // The subject's vouches are now slashed → recompute drops their vouch signal
-  // (and, if it was their main evidence, demotes them below θ).
-  await recomputePersonhood(subjectUserId);
-
-  return slashed;
+export function slashVouchersForFakeSubject(subjectUserId: string, eventId: string): void {
+  scheduleVouchCascade({ eventId, subjectUserId, offenceAt: new Date() });
 }

@@ -1,5 +1,25 @@
 # Changelog
 
+## 15.1.1
+
+### Changed
+
+- **Services draws its QR codes itself, about 495 KB lighter on Android.** The sign-in, Commons
+  link, authenticator and payment QR codes were drawn by `react-native-qrcode-svg`, whose logo
+  support imports `react-native-svg/css` and with it `css-tree` (and its CSS data), `css-select`
+  and `entities`, whether or not a logo is drawn. Metro keeps every import, so every app shipped
+  them. Services now draws the same path on the same encoder (`qrcode`, now a dependency, with
+  `@types/qrcode`): same modules, same pixels (`QRCode.test.tsx` checks the path against the
+  package's own code). Measured in Mention's Android bundle: about 495 KB of JavaScript less
+  (`react-native-svg/css` and everything only it reaches, 490 KB; `react-native-qrcode-svg` itself).
+  The `react-native-qrcode-svg` peer stays declared for now; nothing imports it.
+
+## 15.1.0
+
+### Changed
+
+- **The username draft check is the shape only; the server alone decides which names are reserved.** `checkUsernameDraft` uses `usernameFormatCheck` from `@oxy.so/contracts/client`, so a name the server released (#2392) is not refused by an app built before the release. `useUsernameAvailability` and `CreateAccountScreen` show the server's 400 refusal as a localized rule (`describeUsernameRefusal`) instead of a failed check.
+
 ## 15.0.2
 
 ### Fixed

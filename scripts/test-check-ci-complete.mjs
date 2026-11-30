@@ -784,6 +784,64 @@ for (const event of ['merge_group', 'push', 'workflow_dispatch']) {
 }
 {
   const root = createFixture();
+  expectVerdict(
+    'a-draft-pull-request-fails-the-gate',
+    root,
+    needsFor(root),
+    1,
+    'Draft pull request',
+    'pull_request',
+    { IS_DRAFT: 'true' },
+  );
+}
+{
+  const root = createFixture();
+  expectVerdict(
+    'a-ready-pull-request-passes',
+    root,
+    needsFor(root),
+    0,
+    'CI is complete',
+    'pull_request',
+    {
+      IS_DRAFT: 'false',
+    },
+  );
+}
+{
+  const root = createFixture();
+  edit(root, 'pull-request-types-without-ready-for-review-fail-the-gate', (yaml) =>
+    yaml.replace(
+      'types: [opened, synchronize, reopened, ready_for_review]',
+      'types: [opened, synchronize, reopened]',
+    ),
+  );
+  expectVerdict(
+    'pull-request-types-without-ready-for-review-fail-the-gate',
+    root,
+    needsFor(root),
+    1,
+    'without ready_for_review',
+  );
+}
+{
+  const root = createFixture();
+  edit(root, 'pull-request-types-without-synchronize-fail-the-gate', (yaml) =>
+    yaml.replace(
+      'types: [opened, synchronize, reopened, ready_for_review]',
+      'types: [opened, reopened, ready_for_review]',
+    ),
+  );
+  expectVerdict(
+    'pull-request-types-without-synchronize-fail-the-gate',
+    root,
+    needsFor(root),
+    1,
+    'without synchronize',
+  );
+}
+{
+  const root = createFixture();
   edit(root, 'a-workflow-without-merge-group-fails-the-gate', (yaml) =>
     yaml.replace('  merge_group:\n', ''),
   );

@@ -1,5 +1,21 @@
 # Changelog: `create-oxy-app`
 
+## 0.11.0
+
+### Added
+
+- Every generated app ships a pre-push hook. `bun install` runs the root `prepare` script, which
+  points `core.hooksPath` at the committed `.githooks/`; a push then runs the app's fast lint
+  (`verify:fast`, the frontend's `lint`) and, where installed, Biome on the files it changes.
+  A push that fails never reaches GitHub, so it takes no CI slot and expels no merge-queue
+  entry; CI still runs everything. `OXY_SKIP_PRE_PUSH=1 git push` skips one push and
+  `bun run verify` runs the checks by hand. The same hook is in every OxyHQ repository.
+
+### Fixed
+
+- A template file that is executable stays executable when rendered. `writeFile` made every
+  rendered text file 0644, and git skips a hook without the executable bit, silently.
+
 ## 0.10.1
 
 ### Changed

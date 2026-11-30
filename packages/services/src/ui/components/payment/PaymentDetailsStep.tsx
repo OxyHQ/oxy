@@ -23,7 +23,7 @@ interface PaymentDetailsStepProps {
   qrSize: number;
   onBack: () => void;
   onNext: () => void;
-  QRCodeComponent?: React.ComponentType<{ value?: string; size?: number }>;
+  QRCodeComponent?: React.ComponentType<{ value: string; size?: number }>;
 }
 
 const PaymentDetailsStep: React.FC<PaymentDetailsStepProps> = ({

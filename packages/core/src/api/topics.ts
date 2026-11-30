@@ -114,6 +114,21 @@ export class TopicsApi {
     );
   }
 
+  /**
+   * The follow target of a topic, registered by Oxy the first time anyone asks.
+   * What a person's follow of the topic points at (`oxy.follows.follow(id)`), for
+   * any signed-in caller: unlike `follows.ensureTarget`, which is the registry an
+   * application speaks to, this takes only a slug and refuses nothing but a topic
+   * that does not exist (404).
+   */
+  async followTarget(
+    slug: string,
+  ): Promise<{ id: string; uri: string; kind: string; created: boolean }> {
+    return this.ctx.request('POST', `/topics/${enc(slug)}/follow-target`, undefined, {
+      cache: false,
+    });
+  }
+
   /** Resolve names to topics, creating the missing ones. Staff or service only. */
   async resolveNames(names: Array<{ name: string; type: string }>): Promise<TopicData[]> {
     const res = await this.ctx.request<{ topics?: Record<string, TopicData> }>(

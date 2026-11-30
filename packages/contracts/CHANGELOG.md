@@ -1,5 +1,24 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.9.0
+
+Additive only: no export removed.
+
+- `trendEligibilityInputSchema`, `trendEligibilityResponseSchema` and their types: the wire shape of `POST /safety/service/trend-eligibility`.
+
+## 7.8.1
+
+No API change.
+
+- `@oxy.so/contracts/client` is built as one module per format (`scripts/bundle-client-entry.mjs`,
+  esbuild, names kept) instead of a barrel over ~35 modules. Metro compiles each re-export of a
+  barrel into a property getter and each call between modules into `(0, _module.fn)(...)`, so the
+  glue weighed about a quarter of the entry. Measured in Mention's production web export (Expo tree
+  shaking on): startup JavaScript 6,807.8 → 6,786.4 KB minified (-21.4 KB; gzip -0.3 KB). The same
+  exports and code: the build fails unless both flat files export exactly what
+  `src/client/index.ts` does, value for value. The root entry and its per-module files are unchanged.
+
+
 ## 7.7.0
 
 Additive only: no export removed.

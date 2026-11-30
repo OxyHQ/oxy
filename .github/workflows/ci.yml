@@ -11,6 +11,10 @@ on:
     branches: [develop]
   pull_request:
     branches: [main, develop]
+    # ready_for_review: a draft runs no scoped suite (the scope job answers
+    # false for all of them) and CI complete fails it, so marking it ready
+    # starts the full run. scripts/check-ci-complete.mjs checks this list.
+    types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue tests each PR against the main it will actually land on,
   # so PRs no longer wait to be brought up to date by hand one at a time.
   merge_group:
@@ -98,33 +102,44 @@ jobs:
   # the paths that decided it.
   scope:
     name: Scope
-    runs-on: ubuntu-latest
+    # The tiny serial jobs (scope, api-coverage, guards, CI complete) take a light
+    # Seldon VM while SELDON_CI_LIGHT_ROUTE reads seldon-ci-light: the light class's
+    # own health, whatever the heavy pool's load (oxy-infra runbook 70, "The light
+    # route"). First attempt of a same-repository pull request or a merge group
+    # only; a re-run, a push, a fork or an unset variable runs hosted.
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
     timeout-minutes: 5
     outputs:
-      api: ${{ steps.full.outputs.api || steps.scope.outputs.api }}
-      platform: ${{ steps.full.outputs.platform || steps.scope.outputs.platform }}
-      apps: ${{ steps.full.outputs.apps || steps.scope.outputs.apps }}
-      android: ${{ steps.full.outputs.android || steps.scope.outputs.android }}
+      api: ${{ steps.full.outputs.api || steps.draft.outputs.api || steps.scope.outputs.api }}
+      platform: ${{ steps.full.outputs.platform || steps.draft.outputs.platform || steps.scope.outputs.platform }}
+      apps: ${{ steps.full.outputs.apps || steps.draft.outputs.apps || steps.scope.outputs.apps }}
+      android: ${{ steps.full.outputs.android || steps.draft.outputs.android || steps.scope.outputs.android }}
     steps:
       - name: Not a pull request, so the complete suite runs
         id: full
         if: ${{ github.event_name != 'pull_request' }}
         run: printf 'api=true\nplatform=true\napps=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
+      # A draft runs no scoped suite, to spare the shared runners; CI complete
+      # fails it (IS_DRAFT), and ready_for_review starts the full run.
+      - name: A draft pull request, so no scoped suite runs
+        id: draft
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        run: printf 'api=false\nplatform=false\napps=false\nandroid=false\n' >> "$GITHUB_OUTPUT"
       - name: Checkout code
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Setup Bun
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - name: Decide which suites this pull request reaches
         id: scope
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         run: bun scripts/ci-scope.mjs
 
   # Seldon-first routing (docs/engineering/build-and-deploy.md#seldon-first-routing).
@@ -182,7 +197,12 @@ jobs:
     # `CI complete` still goes red on the failed scope). On merge_group and push
     # the first clause is always true.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.api != 'false') }}
-    runs-on: &seldon-lane ${{ vars.SELDON_CI_ROUTE == 'seldon-ci' && github.run_attempt == 1 && (github.event_name == 'pull_request' || (github.event_name == 'merge_group' && ((endsWith(github.sha, '0') && contains(vars.SELDON_CI_MERGE_SHARE, '0')) || (endsWith(github.sha, '1') && contains(vars.SELDON_CI_MERGE_SHARE, '1')) || (endsWith(github.sha, '2') && contains(vars.SELDON_CI_MERGE_SHARE, '2')) || (endsWith(github.sha, '3') && contains(vars.SELDON_CI_MERGE_SHARE, '3')) || (endsWith(github.sha, '4') && contains(vars.SELDON_CI_MERGE_SHARE, '4')) || (endsWith(github.sha, '5') && contains(vars.SELDON_CI_MERGE_SHARE, '5')) || (endsWith(github.sha, '6') && contains(vars.SELDON_CI_MERGE_SHARE, '6')) || (endsWith(github.sha, '7') && contains(vars.SELDON_CI_MERGE_SHARE, '7')) || (endsWith(github.sha, '8') && contains(vars.SELDON_CI_MERGE_SHARE, '8')) || (endsWith(github.sha, '9') && contains(vars.SELDON_CI_MERGE_SHARE, '9')) || (endsWith(github.sha, 'a') && contains(vars.SELDON_CI_MERGE_SHARE, 'a')) || (endsWith(github.sha, 'b') && contains(vars.SELDON_CI_MERGE_SHARE, 'b')) || (endsWith(github.sha, 'c') && contains(vars.SELDON_CI_MERGE_SHARE, 'c')) || (endsWith(github.sha, 'd') && contains(vars.SELDON_CI_MERGE_SHARE, 'd')) || (endsWith(github.sha, 'e') && contains(vars.SELDON_CI_MERGE_SHARE, 'e')) || (endsWith(github.sha, 'f') && contains(vars.SELDON_CI_MERGE_SHARE, 'f'))))) && !github.event.pull_request.head.repo.fork && 'seldon-ci' || 'ubuntu-latest' }}
+    # api-test, packages-platform and packages-apps (this lane) peak at 4.1-9.0 GB
+    # on Seldon (2026-11-29/30), so they ask for `seldon-ci-heavy` as well: a
+    # heavy 10 GiB VM, never a 6 GiB medium one, which registers `seldon-ci`
+    # only. api-build (4.2 GB max) spells the lane out with plain `seldon-ci`
+    # and may take a medium VM (oxy-infra runbook 69, "Slot classes and memory").
+    runs-on: &seldon-lane ${{ vars.SELDON_CI_ROUTE == 'seldon-ci' && github.run_attempt == 1 && (github.event_name == 'pull_request' || (github.event_name == 'merge_group' && ((endsWith(github.sha, '0') && contains(vars.SELDON_CI_MERGE_SHARE, '0')) || (endsWith(github.sha, '1') && contains(vars.SELDON_CI_MERGE_SHARE, '1')) || (endsWith(github.sha, '2') && contains(vars.SELDON_CI_MERGE_SHARE, '2')) || (endsWith(github.sha, '3') && contains(vars.SELDON_CI_MERGE_SHARE, '3')) || (endsWith(github.sha, '4') && contains(vars.SELDON_CI_MERGE_SHARE, '4')) || (endsWith(github.sha, '5') && contains(vars.SELDON_CI_MERGE_SHARE, '5')) || (endsWith(github.sha, '6') && contains(vars.SELDON_CI_MERGE_SHARE, '6')) || (endsWith(github.sha, '7') && contains(vars.SELDON_CI_MERGE_SHARE, '7')) || (endsWith(github.sha, '8') && contains(vars.SELDON_CI_MERGE_SHARE, '8')) || (endsWith(github.sha, '9') && contains(vars.SELDON_CI_MERGE_SHARE, '9')) || (endsWith(github.sha, 'a') && contains(vars.SELDON_CI_MERGE_SHARE, 'a')) || (endsWith(github.sha, 'b') && contains(vars.SELDON_CI_MERGE_SHARE, 'b')) || (endsWith(github.sha, 'c') && contains(vars.SELDON_CI_MERGE_SHARE, 'c')) || (endsWith(github.sha, 'd') && contains(vars.SELDON_CI_MERGE_SHARE, 'd')) || (endsWith(github.sha, 'e') && contains(vars.SELDON_CI_MERGE_SHARE, 'e')) || (endsWith(github.sha, 'f') && contains(vars.SELDON_CI_MERGE_SHARE, 'f'))))) && !github.event.pull_request.head.repo.fork && fromJSON('["seldon-ci","seldon-ci-heavy"]') || 'ubuntu-latest' }}
     outputs: &lane-outputs
       lane: ${{ steps.lane.outputs.lane }}
     permissions: &api-test-permissions
@@ -440,7 +460,8 @@ jobs:
     # refuses a missing or empty shard either way.
     needs: [api-test, api-test-rescue]
     if: ${{ !cancelled() && (needs.api-test.result == 'success' || needs.api-test-rescue.result == 'success') }}
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
     # Fixed steps only (checkout/bun/node 19s, install 30s, download 15s, merge
@@ -518,7 +539,8 @@ jobs:
     name: API Build
     needs: scope
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.api != 'false') }}
-    runs-on: *seldon-lane
+    # The lane on plain `seldon-ci`: a medium or a heavy VM (see api-test).
+    runs-on: ${{ vars.SELDON_CI_ROUTE == 'seldon-ci' && github.run_attempt == 1 && (github.event_name == 'pull_request' || (github.event_name == 'merge_group' && ((endsWith(github.sha, '0') && contains(vars.SELDON_CI_MERGE_SHARE, '0')) || (endsWith(github.sha, '1') && contains(vars.SELDON_CI_MERGE_SHARE, '1')) || (endsWith(github.sha, '2') && contains(vars.SELDON_CI_MERGE_SHARE, '2')) || (endsWith(github.sha, '3') && contains(vars.SELDON_CI_MERGE_SHARE, '3')) || (endsWith(github.sha, '4') && contains(vars.SELDON_CI_MERGE_SHARE, '4')) || (endsWith(github.sha, '5') && contains(vars.SELDON_CI_MERGE_SHARE, '5')) || (endsWith(github.sha, '6') && contains(vars.SELDON_CI_MERGE_SHARE, '6')) || (endsWith(github.sha, '7') && contains(vars.SELDON_CI_MERGE_SHARE, '7')) || (endsWith(github.sha, '8') && contains(vars.SELDON_CI_MERGE_SHARE, '8')) || (endsWith(github.sha, '9') && contains(vars.SELDON_CI_MERGE_SHARE, '9')) || (endsWith(github.sha, 'a') && contains(vars.SELDON_CI_MERGE_SHARE, 'a')) || (endsWith(github.sha, 'b') && contains(vars.SELDON_CI_MERGE_SHARE, 'b')) || (endsWith(github.sha, 'c') && contains(vars.SELDON_CI_MERGE_SHARE, 'c')) || (endsWith(github.sha, 'd') && contains(vars.SELDON_CI_MERGE_SHARE, 'd')) || (endsWith(github.sha, 'e') && contains(vars.SELDON_CI_MERGE_SHARE, 'e')) || (endsWith(github.sha, 'f') && contains(vars.SELDON_CI_MERGE_SHARE, 'f'))))) && !github.event.pull_request.head.repo.fork && 'seldon-ci' || 'ubuntu-latest' }}
     outputs: *lane-outputs
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
     permissions: &api-build-permissions
@@ -712,7 +734,8 @@ jobs:
   # token of every other job in this file, including the coverage artifact upload.
   guards:
     name: Guards
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
       actions: read # Explicit session authorization: conditional scoped provenance GETs.
@@ -746,6 +769,9 @@ jobs:
       # The gate's own fixture tests first. Offline (every fixture dependency
       # resolves through the workspace protocol) and the reason the
       # manifest-comparison layer cannot be dropped without something going red.
+      - name: 'Pre-push checks: fixture tests'
+        if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
+        run: bun scripts/test-pre-push.mjs
       - name: 'Lockfile Sync: fixture tests'
         if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
         run: bun scripts/test-check-lockfile-sync.mjs
@@ -1756,7 +1782,8 @@ jobs:
       - packages-apps-rescue
       - android-kotlin
     if: always()
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
     permissions:
       contents: read
@@ -1777,4 +1804,6 @@ jobs:
           # pull_request may skip a scoped suite; every other event may skip
           # nothing.
           EVENT_NAME: ${{ github.event_name }}
+          # A draft pull request never passes (its scope skipped every suite).
+          IS_DRAFT: ${{ github.event.pull_request.draft == true }}
         run: bun scripts/check-ci-complete.mjs

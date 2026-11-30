@@ -198,6 +198,24 @@ if (pullRequest === undefined) {
     }
   }
 
+  // A draft pull request runs no scoped suite (the scope job answers false for
+  // all of them) and this gate fails it, so marking it ready for review must
+  // start a run, and a `types:` list must keep the events GitHub fires by
+  // default, or a push to the pull request would run nothing.
+  const types = pullRequest.types;
+  if (types !== undefined) {
+    const missing = ['opened', 'synchronize', 'reopened', 'ready_for_review'].filter(
+      (type) => !(Array.isArray(types) && types.includes(type)),
+    );
+    if (missing.length > 0) {
+      fail(
+        `${WORKFLOW_PATH} lists \`on.pull_request.types\` without ${missing.join(', ')}. Each one ` +
+          'must start a run: the defaults so every push is checked, and ready_for_review so a ' +
+          'draft, which skips every scoped suite and fails this gate, is checked when it is ready.',
+      );
+    }
+  }
+
   const branches = pullRequest.branches;
   if (Array.isArray(branches) && !branches.includes('main')) {
     fail(
@@ -277,6 +295,19 @@ if (!eventName) {
   process.exit(1);
 }
 const fullSuiteRequired = eventName !== LIGHT_EVENT;
+
+// ── A draft pull request never passes ──────────────────────────────────────
+// A draft's scope job answers false for every suite, to spare the shared
+// runners (the org's hosted cap and Seldon). The skips it excuses would read
+// as a pass, so the gate fails the draft outright. Marking it ready for review
+// starts a full run, and the merge queue runs everything regardless.
+if (eventName === LIGHT_EVENT && process.env.IS_DRAFT === 'true') {
+  console.error(
+    'Draft pull request: the API, platform, apps and Android Kotlin suites are skipped. Mark it ' +
+      'ready for review to run them.',
+  );
+  process.exit(1);
+}
 
 // ── The verdicts this run produced ─────────────────────────────────────────
 const rawNeeds = process.env.NEEDS_JSON;

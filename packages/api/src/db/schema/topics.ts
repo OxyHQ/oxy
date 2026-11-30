@@ -160,6 +160,14 @@ export const topics = pgTable(
     parentTopicId: text().references((): AnyPgColumn => topics.id, {
       onDelete: 'set null',
     }),
+    /**
+     * The canonical topic this one was recognised as the same as (ADR 0060), or
+     * NULL. A pointer, never a rewrite: counters and follows stay on this row, so
+     * clearing the pointer undoes the merge completely. The decision, its
+     * evidence and its history live in `topic_merges`. `SET NULL` because the
+     * target going away must leave this topic standing on its own.
+     */
+    mergedIntoId: text().references((): AnyPgColumn => topics.id, { onDelete: 'set null' }),
     icon: text(),
     image: text(),
     isActive: boolean().notNull().default(true),
@@ -183,6 +191,10 @@ export const topics = pgTable(
     index('topics_parent_topic_id_idx')
       .on(t.parentTopicId)
       .where(sql`${t.parentTopicId} is not null`),
+    // The child side of `merged_into_id`, and what a canonical topic reads to find
+    // everything merged into it.
+    index('topics_merged_into_idx').on(t.mergedIntoId).where(sql`${t.mergedIntoId} is not null`),
+    check('topics_merged_into_not_self_check', sql`${t.mergedIntoId} <> ${t.id}`),
     index('topics_search_vector_idx').using('gin', t.searchVector),
     // `resolveNames` finds the topic a name is an alias of with `aliases && $names`;
     // without this it is a scan of the whole table on every batch.

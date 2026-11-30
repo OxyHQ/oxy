@@ -29,7 +29,7 @@
  */
 
 import express from 'express';
-import http from 'http';
+import type http from 'http';
 import type { AddressInfo } from 'net';
 import { and, eq } from 'drizzle-orm';
 

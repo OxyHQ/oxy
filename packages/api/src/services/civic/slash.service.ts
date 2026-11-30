@@ -100,10 +100,8 @@ export async function slashForReversedTransaction(txn: SlashableTransaction): Pr
   // (awards `vouch_slashed`, marks vouches slashed, recomputes).
   if (txn.actionType === PERSONHOOD_VOUCHED_ACTION) {
     const { slashVouchersForFakeSubject } = await import('./personhood.service.js');
-    return slashVouchersForFakeSubject(
-      txn.userId,
-      'Vouched for a person whose personhood award was reverted as fraud',
-    );
+    slashVouchersForFakeSubject(txn.userId, txnId);
+    return 0;
   }
 
   return 0;

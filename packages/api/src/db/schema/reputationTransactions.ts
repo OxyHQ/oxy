@@ -41,6 +41,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
@@ -143,6 +144,17 @@ export const reputationTransactions = pgTable(
     /** The principal whose policy-driven action reversed it. `SET NULL` — see the header. */
     reviewedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
     reviewedAt: timestamptz(),
+    /**
+     * The root decision a cascaded penalty descends from (the vouch-responsibility
+     * cascade, `civic/vouchCascade.service.ts`): the reversed personhood
+     * transaction or the failed audit's validation request. Plain text, not a
+     * foreign key, because the root is not always a ledger row. NULL for every
+     * ordinary row. A compensating reversal copies it, so a whole cascade is
+     * found, and reversed, by this one value.
+     */
+    causedBy: text(),
+    /** Hops from the proven-fake subject: 1 = a direct voucher. NULL outside a cascade. */
+    depth: smallint(),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -161,6 +173,17 @@ export const reputationTransactions = pgTable(
     // The idempotency guard. See the header on why it is not partial.
     uniqueIndex('reputation_transactions_source_action_key').on(t.applicationId, t.sourceActionId),
 
+    // Exactly once per (decision, person), whatever path reached them. The
+    // compensating row of a reversal copies `caused_by`, so it is excluded:
+    // this guards the cascade's own penalties. Also serves "every row of one
+    // cascade", which a reversal needs.
+    uniqueIndex('reputation_transactions_caused_by_user_key')
+      .on(t.causedBy, t.userId)
+      .where(sql`${t.causedBy} is not null and ${t.reversedTransactionId} is null`),
+    check(
+      'reputation_transactions_depth_check',
+      sql`${t.depth} is null or ${t.depth} between 1 and 3`,
+    ),
     check(
       'reputation_transactions_category_check',
       sql`${t.category} in (${sql.raw(inList(REPUTATION_CATEGORIES))})`,
