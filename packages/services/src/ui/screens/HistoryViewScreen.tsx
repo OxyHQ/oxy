@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import React, { useState, useCallback } from 'react';
 import { View } from 'react-native';
 import type { BaseScreenProps } from '../types/navigation';
@@ -135,7 +136,11 @@ const HistoryViewScreen: React.FC<BaseScreenProps> = ({ onClose, goBack }) => {
         </GroupedSection>
         <GroupedSection title={t('history.recent') || 'Recent History'}>
           {isLoading ? null : history.length === 0 ? (
-            <Text style={styles.mutedText}>{t('history.empty') || 'No history yet'}</Text>
+            <OxyEmptyState
+              art="security"
+              variant="compact"
+              title={t('history.empty') || 'No history yet'}
+            />
           ) : (
             history.map((item) => (
               <GroupedSectionItem

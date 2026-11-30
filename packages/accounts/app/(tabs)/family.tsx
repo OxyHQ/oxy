@@ -131,7 +131,7 @@ export default function ThirdPartyConnectionsScreen() {
     if (apps.length === 0) {
       return (
         <EmptyStateCard
-          icon="apps"
+          art="family"
           title={t('family.emptyTitle')}
           subtitle={t('family.emptySubtitle')}
         />
@@ -164,7 +164,7 @@ export default function ThirdPartyConnectionsScreen() {
         <ThemedText style={styles.sectionSubtitle}>{t('connectedApps.externalMcpHint')}</ThemedText>
         {grants.length === 0 ? (
           <EmptyStateCard
-            icon="connection"
+            art="family"
             title={t('connectedApps.noMcpClients')}
             subtitle={t('connectedApps.noMcpClientsHint')}
           />

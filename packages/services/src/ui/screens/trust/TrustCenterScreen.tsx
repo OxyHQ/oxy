@@ -15,6 +15,7 @@ import { useOxy } from '../../context/oxyRuntimeContext';
 import { trustTierLabel } from '@oxy.so/core';
 import { trustStanding } from '../../data/trust';
 import { createTokenStyles } from '@oxy.so/bloom/theme';
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 
 const TrustCenterScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
   const themed = useThemedStyles();
@@ -106,43 +107,44 @@ const TrustCenterScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
       </GroupedSection>
 
       {/* Reputation history */}
-      <GroupedSection title={t('trust.center.history') || 'Reputation History'}>
-        {transactions.length === 0 ? (
-          <GroupedSectionItem
-            icon={<SettingsIcon name="history" color={bloomTheme.colors.textTertiary} />}
-            title={t('trust.center.noHistory') || 'No reputation history yet.'}
-            showChevron={false}
-            disabled
-          />
-        ) : (
-          transactions.map((entry) => (
-            <GroupedSectionItem
-              key={entry.id}
-              icon={
-                <SettingsIcon
-                  name={entry.points > 0 ? 'plus-circle' : 'minus-circle'}
-                  color={entry.points > 0 ? bloomTheme.colors.success : bloomTheme.colors.error}
-                />
-              }
-              title={
-                entry.reason ||
-                entry.actionType ||
-                t('trust.center.noDescription') ||
-                'No description'
-              }
-              description={`${entry.category}${
-                entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString()}` : ''
-              }`}
-              rightElement={
-                <Chip variant="subtle" size="sm" color={entry.points > 0 ? 'success' : 'error'}>
-                  {`${entry.points > 0 ? '+' : ''}${entry.points}`}
-                </Chip>
-              }
-              showChevron={false}
+      {!isLoading && !error ? (
+        <GroupedSection title={t('trust.center.history') || 'Reputation History'}>
+          {transactions.length === 0 ? (
+            <OxyEmptyState
+              variant="compact"
+              art="security"
+              title={t('trust.center.noHistory') || 'No reputation history yet.'}
             />
-          ))
-        )}
-      </GroupedSection>
+          ) : (
+            transactions.map((entry) => (
+              <GroupedSectionItem
+                key={entry.id}
+                icon={
+                  <SettingsIcon
+                    name={entry.points > 0 ? 'plus-circle' : 'minus-circle'}
+                    color={entry.points > 0 ? bloomTheme.colors.success : bloomTheme.colors.error}
+                  />
+                }
+                title={
+                  entry.reason ||
+                  entry.actionType ||
+                  t('trust.center.noDescription') ||
+                  'No description'
+                }
+                description={`${entry.category}${
+                  entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString()}` : ''
+                }`}
+                rightElement={
+                  <Chip variant="subtle" size="sm" color={entry.points > 0 ? 'success' : 'error'}>
+                    {`${entry.points > 0 ? '+' : ''}${entry.points}`}
+                  </Chip>
+                }
+                showChevron={false}
+              />
+            ))
+          )}
+        </GroupedSection>
+      ) : null}
 
       {error ? (
         <Text style={[styles.text2, { color: bloomTheme.colors.error }]}>{error}</Text>

@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import type React from 'react';
 import { useMemo } from 'react';
 import { View } from 'react-native';
@@ -72,7 +73,11 @@ const TrustRulesScreen: React.FC<BaseScreenProps> = () => {
       {isLoading ? null : error ? (
         <Text style={styles.mutedText}>{error}</Text>
       ) : rules.length === 0 ? (
-        <Text style={styles.mutedText}>{t('trust.rules.empty') || 'No rules found.'}</Text>
+        <OxyEmptyState
+          art="security"
+          variant="compact"
+          title={t('trust.rules.empty') || 'No rules found.'}
+        />
       ) : (
         <View style={styles.section}>
           {groupedRules.map(({ category, items }) => (

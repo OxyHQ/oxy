@@ -312,7 +312,7 @@ export default function SearchScreen() {
               userSearchResultItems.length === 0 &&
               !isSearchingUsers ? (
                 <EmptyStateCard
-                  icon="magnify"
+                  art="people"
                   title={t('search.noResults')}
                   subtitle={t('search.noResultsSubtitle')}
                 />

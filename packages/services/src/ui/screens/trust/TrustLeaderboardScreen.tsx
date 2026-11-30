@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-section';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -141,20 +142,14 @@ const TrustLeaderboardScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
         style={styles.section}
         ItemSeparatorComponent={ItemSeparator}
         ListEmptyComponent={
-          <View style={[styles.stack2, styles.emptyContainer]}>
-            <Ionicons
-              name="trophy-outline"
-              size={EMPTY_ICON_SIZE}
-              color={bloomTheme.colors.textSecondary}
-            />
-            <Text role="heading" aria-level={6} style={themed.text}>
-              {t('trust.leaderboard.empty') || 'No leaderboard data'}
-            </Text>
-            <Text style={themed.mutedText3}>
-              {t('trust.leaderboard.emptyDesc') ||
-                'Top contributors will appear here as the community grows.'}
-            </Text>
-          </View>
+          <OxyEmptyState
+            art="people"
+            title={t('trust.leaderboard.empty') || 'No leaderboard data'}
+            description={
+              t('trust.leaderboard.emptyDesc') ||
+              'Top contributors will appear here as the community grows.'
+            }
+          />
         }
       />
     </View>

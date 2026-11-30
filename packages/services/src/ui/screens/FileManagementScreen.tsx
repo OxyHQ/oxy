@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import { PressableScale } from '@oxy.so/bloom/pressable-scale';
 import { RiCloseLine } from '@oxy.so/bloom/icons/RiCloseLine';
 import { RiDeleteBinLine } from '@oxy.so/bloom/icons/RiDeleteBinLine';
@@ -1056,23 +1057,22 @@ const FileManagementScreen: React.FC<FileManagementScreenProps> = ({
     if (photos.length === 0) {
       if (hasLoadError) return renderLoadError();
       return (
-        <View style={styles.container3}>
-          <Ionicons name="images-outline" size={64} color={colors.textTertiary} />
-          <Text style={[styles.title, { color: colors.text }]}>
-            {t('fileManagement.emptyPhotos.title')}
-          </Text>
-          <Text style={[styles.text, { color: colors.textSecondary }]}>
-            {' '}
-            {user?.id === targetUserId
+        <OxyEmptyState
+          style={styles.container3}
+          title={t('fileManagement.emptyPhotos.title')}
+          description={
+            user?.id === targetUserId
               ? t('fileManagement.emptyPhotos.ownDescription')
-              : t('fileManagement.emptyPhotos.otherDescription')}{' '}
-          </Text>
-          {user?.id === targetUserId && (
-            <Button onPress={handleFileUpload} loading={uploading || isPickingDocument}>
-              {t('fileManagement.uploadPhotos')}
-            </Button>
-          )}
-        </View>
+              : t('fileManagement.emptyPhotos.otherDescription')
+          }
+          footer={
+            user?.id === targetUserId ? (
+              <Button onPress={handleFileUpload} loading={uploading || isPickingDocument}>
+                {t('fileManagement.uploadPhotos')}
+              </Button>
+            ) : undefined
+          }
+        />
       );
     }
 
@@ -1118,22 +1118,22 @@ const FileManagementScreen: React.FC<FileManagementScreenProps> = ({
     hasLoadError ? (
       renderLoadError()
     ) : (
-      <View style={styles.container3}>
-        <Ionicons name="folder-open-outline" size={64} color={colors.textTertiary} />
-        <Text style={[styles.title, { color: colors.text }]}>
-          {t('fileManagement.emptyFiles.title')}
-        </Text>
-        <Text style={[styles.text, { color: colors.textSecondary }]}>
-          {user?.id === targetUserId
+      <OxyEmptyState
+        style={styles.container3}
+        title={t('fileManagement.emptyFiles.title')}
+        description={
+          user?.id === targetUserId
             ? t('fileManagement.emptyFiles.ownDescription')
-            : t('fileManagement.emptyFiles.otherDescription')}
-        </Text>
-        {user?.id === targetUserId && (
-          <Button onPress={handleFileUpload} loading={uploading || isPickingDocument}>
-            {t('fileManagement.uploadFiles')}
-          </Button>
-        )}
-      </View>
+            : t('fileManagement.emptyFiles.otherDescription')
+        }
+        footer={
+          user?.id === targetUserId ? (
+            <Button onPress={handleFileUpload} loading={uploading || isPickingDocument}>
+              {t('fileManagement.uploadFiles')}
+            </Button>
+          ) : undefined
+        }
+      />
     );
 
   // Bloom renders the shared action group and primary selection CTA.

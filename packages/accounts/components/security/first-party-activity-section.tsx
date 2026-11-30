@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '@oxy.so/services/ui/empty-state';
 import { StyleSheet } from 'react-native';
 import { Section } from '@/components/section';
 import { GroupedSection } from '@/components/grouped-section';
@@ -40,10 +41,10 @@ export function FirstPartyActivitySection() {
             }))}
           />
         </AccountCard>
+      ) : data ? (
+        <OxyEmptyState art="security" variant="compact" title={t('firstPartyActivity.empty')} />
       ) : (
-        <ThemedText style={styles.empty}>
-          {data ? t('firstPartyActivity.empty') : t('firstPartyActivity.pending')}
-        </ThemedText>
+        <ThemedText style={styles.empty}>{t('firstPartyActivity.pending')}</ThemedText>
       )}
     </Section>
   );

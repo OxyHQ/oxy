@@ -90,10 +90,9 @@ export function BillingHistorySection({ payments }: BillingHistorySectionProps) 
         </AccountCard>
       ) : (
         <EmptyStateCard
-          icon="file-document-outline"
+          art="library"
           title={t('payments.history.noBilling')}
           subtitle={t('payments.history.noBillingSubtitle')}
-          subtitleColor={colors.textSecondary}
         />
       )}
     </Section>

@@ -66,10 +66,9 @@ export function TransactionHistorySection({ transactions }: TransactionHistorySe
         </AccountCard>
       ) : (
         <EmptyStateCard
-          icon="swap-horizontal"
+          art="library"
           title={t('payments.history.noTransactions')}
           subtitle={t('payments.history.noTransactionsSubtitle')}
-          subtitleColor={colors.textSecondary}
         />
       )}
     </Section>

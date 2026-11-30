@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
@@ -5,7 +6,6 @@ import { toast } from '@oxy.so/bloom/toast';
 import { surfaces } from '@oxy.so/bloom/surfaces';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-section';
-import { EmptyState } from '@oxy.so/bloom/empty-state';
 import type { ConnectedApp } from '@oxy.so/core';
 import { logger as loggerUtil } from '@oxy.so/core';
 import type { BaseScreenProps } from '../types/navigation';
@@ -16,12 +16,8 @@ import { useOxy } from '../context/oxyRuntimeContext';
 import { useConnectedApps } from '../hooks/queries/useAccountQueries';
 import { useRevokeConnectedApp } from '../hooks/mutations/useAccountMutations';
 import { createTokenStyles } from '@oxy.so/bloom/theme';
-import { IllustrationSlot, lazyIllustration } from '../illustrations/ThemedIllustration';
 
 const APP_ICON_SIZE = 40;
-const ConnectedAppsIllustration = lazyIllustration(
-  () => import('../illustrations/connected-apps.svg.json'),
-);
 
 /**
  * Format an ISO-8601 timestamp as a human-readable relative time. Mirrors the
@@ -98,8 +94,8 @@ const ConnectedAppsScreen: React.FC<BaseScreenProps> = ({ onClose, goBack }) => 
   const renderEmpty = useCallback(
     () => (
       <View style={styles.centered}>
-        <EmptyState
-          illustration={<IllustrationSlot art={ConnectedAppsIllustration} size={120} />}
+        <OxyEmptyState
+          art="connected"
           description={
             t('connectedApps.empty.subtitle') ||
             'Apps you authorize to sign in with your Oxy account will appear here'

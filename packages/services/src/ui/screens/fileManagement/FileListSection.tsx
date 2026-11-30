@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import type React from 'react';
 import { View, ScrollView, RefreshControl, StyleSheet } from 'react-native';
@@ -74,16 +75,11 @@ const FileListSection: React.FC<FileListSectionProps> = ({
       scrollEventThrottle={250}
     >
       {filteredFiles.length === 0 && searchQuery.length > 0 ? (
-        <View style={styles.container}>
-          <Ionicons name="search" size={64} color={colors.textTertiary} />
-          <Text style={[styles.title, { color: colors.text }]}>
-            {t('fileManagement.noResults.title')}
-          </Text>
-          <Text style={[styles.text, { color: colors.textSecondary }]}>
-            {t('fileManagement.noResults.description', { query: searchQuery })}
-          </Text>
-          <Button onPress={onClearSearch}>{t('fileManagement.clearSearch')}</Button>
-        </View>
+        <OxyEmptyState
+          title={t('fileManagement.noResults.title')}
+          description={t('fileManagement.noResults.description', { query: searchQuery })}
+          action={{ label: t('fileManagement.clearSearch'), onPress: onClearSearch }}
+        />
       ) : filteredFiles.length === 0 ? (
         renderEmptyState()
       ) : (

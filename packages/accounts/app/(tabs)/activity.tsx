@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '@oxy.so/services/ui/empty-state';
 import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
 import { useColors } from '@/hooks/useColors';
@@ -104,20 +105,11 @@ export default function ActivityScreen() {
             </AccountCard>
           ) : isEmpty ? (
             <AccountCard>
-              <View style={styles.centeredState}>
-                <MaterialCommunityIcons
-                  name="shield-check-outline"
-                  size={40}
-                  color={colors.text}
-                  style={styles.emptyIcon}
-                />
-                <ThemedText style={[styles.emptyTitle, { color: colors.text }]}>
-                  {t('activity.empty.title')}
-                </ThemedText>
-                <ThemedText style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                  {t('activity.empty.subtitle')}
-                </ThemedText>
-              </View>
+              <OxyEmptyState
+                art="security"
+                title={t('activity.empty.title')}
+                description={t('activity.empty.subtitle')}
+              />
             </AccountCard>
           ) : (
             <>

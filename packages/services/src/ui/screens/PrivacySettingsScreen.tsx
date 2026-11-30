@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import React, { useCallback, useEffect } from 'react';
 import { skip, useAction, useRecord } from '@oxy.so/bloom-data';
 import { View } from 'react-native';
@@ -432,9 +433,11 @@ const PrivacySettingsScreen: React.FC<BaseScreenProps> = ({ onClose, goBack }) =
         {/* Blocked Users */}
         <GroupedSection title={t('privacySettings.sections.blockedUsers') || 'BLOCKED USERS'}>
           {isLoadingUsers ? null : blockedUsers.length === 0 ? (
-            <Text style={styles.mutedText}>
-              {t('privacySettings.noBlockedUsers') || 'No blocked users'}
-            </Text>
+            <OxyEmptyState
+              art="security"
+              variant="compact"
+              title={t('privacySettings.noBlockedUsers') || 'No blocked users'}
+            />
           ) : (
             blockedUsers.map((blocked) => {
               const { userId, displayName, avatar } = extractUserInfo(blocked, 'blockedId');
@@ -465,9 +468,11 @@ const PrivacySettingsScreen: React.FC<BaseScreenProps> = ({ onClose, goBack }) =
         {/* Restricted Users */}
         <GroupedSection title={t('privacySettings.sections.restrictedUsers') || 'RESTRICTED USERS'}>
           {isLoadingUsers ? null : restrictedUsers.length === 0 ? (
-            <Text style={styles.mutedText}>
-              {t('privacySettings.noRestrictedUsers') || 'No restricted users'}
-            </Text>
+            <OxyEmptyState
+              art="security"
+              variant="compact"
+              title={t('privacySettings.noRestrictedUsers') || 'No restricted users'}
+            />
           ) : (
             restrictedUsers.map((restricted) => {
               const { userId, displayName, avatar } = extractUserInfo(restricted, 'restrictedId');

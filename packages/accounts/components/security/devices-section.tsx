@@ -43,7 +43,7 @@ export function DevicesSection({ items, deviceCount }: DevicesSectionProps) {
         </>
       ) : (
         <EmptyStateCard
-          icon="devices"
+          art="sessions"
           title={t('security.devices.noDevices')}
           subtitle={t('security.devices.noDevicesSubtitle')}
         />

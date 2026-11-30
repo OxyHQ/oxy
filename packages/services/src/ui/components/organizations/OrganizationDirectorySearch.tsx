@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import {
   useCallback,
   useEffect,
@@ -317,7 +318,13 @@ function OrganizationDirectorySearchContent({
               onSelect={() => setSelected(withStore(store, () => Organization.get(id)) ?? null)}
             />
           ))}
-          {results.ids.length === 0 ? <Text>{t('organizationDirectory.empty')}</Text> : null}
+          {results.ids.length === 0 ? (
+            <OxyEmptyState
+              art="people"
+              variant="compact"
+              title={t('organizationDirectory.empty')}
+            />
+          ) : null}
           {results.hasMore ? (
             <Button onPress={() => results.more()} disabled={results.isFetching}>
               {t('organizationDirectory.loadMore')}

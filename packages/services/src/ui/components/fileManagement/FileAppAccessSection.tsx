@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import type React from 'react';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -73,7 +74,11 @@ export const FileAppAccessSection: React.FC<FileAppAccessSectionProps> = ({ file
       ) : isError ? (
         <Text style={styles.mutedText2}>{t('fileManagement.appAccess.loadError')}</Text>
       ) : !apps || apps.length === 0 ? (
-        <Text style={styles.mutedText2}>{t('fileManagement.appAccess.empty')}</Text>
+        <OxyEmptyState
+          art="library"
+          variant="compact"
+          title={t('fileManagement.appAccess.empty')}
+        />
       ) : (
         <GroupedSection>
           {apps.map((app) => (

@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -336,9 +337,11 @@ const AccountMembersScreen: React.FC<BaseScreenProps> = ({ onClose, goBack, acco
           {roster.isLoading ? (
             <View style={styles.container2}>{null}</View>
           ) : members.length === 0 ? (
-            <Text style={styles.mutedText2}>
-              {t('accounts.members.empty') || 'No members yet.'}
-            </Text>
+            <OxyEmptyState
+              art="people"
+              variant="compact"
+              title={t('accounts.members.empty') || 'No members yet.'}
+            />
           ) : (
             <View style={styles.surface3}>
               {members.map((member, index) => {

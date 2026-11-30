@@ -193,7 +193,7 @@ export default function ManagedAccountsScreen() {
           {totalCount === 0 ? (
             <Section title="">
               <EmptyStateCard
-                icon="account-group-outline"
+                art="people"
                 title={t('managedAccounts.empty.title')}
                 subtitle={t('managedAccounts.empty.subtitle')}
               />

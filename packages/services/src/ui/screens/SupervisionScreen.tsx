@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View, StyleSheet } from 'react-native';
 import { skip } from '@oxy.so/bloom-data';
@@ -259,7 +260,7 @@ function SupervisionBody({
           </>
         ) : (
           <>
-            <Text>{t('supervision.notActive')}</Text>
+            <OxyEmptyState art="family" variant="compact" title={t('supervision.notActive')} />
             {state.value.children.length === 0 ? (
               <Button onPress={() => setAddingGuardian(!addingGuardian)}>
                 {t('supervision.invite')}
@@ -366,7 +367,9 @@ function SupervisionBody({
               </View>
             ))
           )}
-          {contacts.value?.items.length === 0 ? <Text>{t('supervision.noContacts')}</Text> : null}
+          {contacts.value?.items.length === 0 ? (
+            <OxyEmptyState art="family" variant="compact" title={t('supervision.noContacts')} />
+          ) : null}
           {guardianForChild ? (
             <>
               <Button onPress={() => setAddingContact(!addingContact)}>
@@ -408,7 +411,9 @@ function SupervisionBody({
             </Button>
           ))
         )}
-        {purchases.value?.items.length === 0 ? <Text>{t('supervision.noPurchases')}</Text> : null}
+        {purchases.value?.items.length === 0 ? (
+          <OxyEmptyState art="family" variant="compact" title={t('supervision.noPurchases')} />
+        ) : null}
         {purchases.value?.nextCursor ? (
           <Button onPress={() => setCursor(purchases.value?.nextCursor ?? undefined)}>
             {t('supervision.more')}

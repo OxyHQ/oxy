@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import React, { useState, useMemo, useCallback } from 'react';
 import { View } from 'react-native';
 import type { BaseScreenProps } from '../../types/navigation';
@@ -72,10 +73,14 @@ const TrustFAQScreen: React.FC<BaseScreenProps> = () => {
 
       <View style={styles.section2}>
         {filteredFaqs.length === 0 ? (
-          <Text style={styles.mutedText}>
-            {t('trust.faq.noResults', { query: search }) ||
-              `No FAQ items found matching "${search}"`}
-          </Text>
+          <OxyEmptyState
+            art="security"
+            variant="compact"
+            title={
+              t('trust.faq.noResults', { query: search }) ||
+              `No FAQ items found matching "${search}"`
+            }
+          />
         ) : (
           <Accordion type="single" value={expanded} onValueChange={handleAccordionChange}>
             {filteredFaqs.map((faq) => (

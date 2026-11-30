@@ -84,7 +84,6 @@ export function SecurityActivitySection({
         </>
       ) : (
         <EmptyStateCard
-          icon="shield-check-outline"
           title={t('security.activity.noActivity')}
           subtitle={t('security.activity.noActivitySubtitle')}
         />

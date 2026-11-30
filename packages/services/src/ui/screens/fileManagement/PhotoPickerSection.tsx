@@ -1,3 +1,4 @@
+import { OxyEmptyState } from '../../illustrations/OxyEmptyState';
 import { PressableScale } from '@oxy.so/bloom/pressable-scale';
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import { Button } from '@oxy.so/bloom/button';
@@ -530,24 +531,24 @@ const PhotoPickerView: React.FC<PhotoPickerViewProps> = ({
             />
           </View>
         ) : isEmpty && !loading ? (
-          <View style={styles.centered2}>
-            <View style={styles.container2}>
-              <MaterialCommunityIcons name="image-outline" size={64} color="#FFFFFF" />
-            </View>
-            <Text style={styles.title2}>{t('fileManagement.photoPicker.emptyTitle')}</Text>
-            <Text style={styles.text}>{t('fileManagement.photoPicker.emptySubtitle')}</Text>
-            {isOwner && allowUpload && (
-              <Button
-                appearance="solid"
-                tone="accent"
-                onPress={onUpload}
-                loading={uploading || isPickingDocument}
-                icon={<Ionicons name="cloud-upload" size={18} />}
-              >
-                {t('fileManagement.uploadPhoto')}
-              </Button>
-            )}
-          </View>
+          <OxyEmptyState
+            style={styles.centered2}
+            title={t('fileManagement.photoPicker.emptyTitle')}
+            description={t('fileManagement.photoPicker.emptySubtitle')}
+            footer={
+              isOwner && allowUpload ? (
+                <Button
+                  appearance="solid"
+                  tone="accent"
+                  onPress={onUpload}
+                  loading={uploading || isPickingDocument}
+                  icon={<Ionicons name="cloud-upload" size={18} />}
+                >
+                  {t('fileManagement.uploadPhoto')}
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <FlatList
             key={`cols-${columns}`}
