@@ -432,3 +432,15 @@ person, staff, paying or founding does not move it, and no route sets it. Level 
 yet or a restricted account, and deliberately cannot tell the two apart. Thresholds: 1, 25, 100, 500
 (levels 3 and 4 are the `trusted` and `high_trust` floors). Apps draw a badge shade from it; the
 `verified` boolean keeps its existing meaning for the apps that read it.
+
+### Trust score (0–100)
+
+The user response also carries `trustScore`, the continuous sibling of the level, for a badge that
+wants a continuous input (fill, opacity). `deriveTrustScore(total, restricted)` in
+`@oxy.so/contracts` is `min(100, floor(total / 10))`, linear: 10 points are 1%
+(`TRUST_SCORE_POINTS_PER_PERCENT`), 1000 points are 100%. 9 → 0, 10 → 1, 25 → 2, 100 → 10, 500 → 50,
+1000 or more → 100. A badge shows whenever the score is 1 or more, so from 10 points; a restricted
+account reads 0, like the level. There is
+no column: the API computes it at response time from the stored `reputation_balances.total` and the
+restricted tier, so it needs no backfill and never drifts. The raw total and the restricted marker
+are not exposed by it.

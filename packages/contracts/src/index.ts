@@ -373,7 +373,10 @@ export {
   TRUST_LEVELS,
   TRUST_LEVEL_MIN_TOTALS,
   deriveTrustLevel,
+  deriveTrustScore,
+  TRUST_SCORE_POINTS_PER_PERCENT,
   trustLevelSchema,
+  trustScoreSchema,
   REPUTATION_TARGET_ENTITY_TYPES,
   REPUTATION_INFLUENCE_CONTEXTS,
   // Schemas — closed value sets

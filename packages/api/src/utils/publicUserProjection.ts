@@ -41,7 +41,12 @@
 
 import { identityDomainOfHost } from '../config/federationBridgePolicy';
 import { sql, type SQL } from 'drizzle-orm';
-import type { AccountCategoryId, AccountKind, AvatarCharacter } from '@oxy.so/contracts';
+import {
+  deriveTrustScore,
+  type AccountCategoryId,
+  type AccountKind,
+  type AvatarCharacter,
+} from '@oxy.so/contracts';
 import { qualified } from '@oxy.so/db';
 import { reputationBalances } from '../db/schema/reputationBalances';
 import { userFollows } from '../db/schema/userFollows';
@@ -111,6 +116,8 @@ export interface PublicUserView {
   reputationTier?: string;
   /** 0–4, from reputation alone; see `deriveTrustLevel`. */
   trustLevel?: number;
+  /** 0–100, from reputation alone; see `deriveTrustScore`. */
+  trustScore?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -156,6 +163,18 @@ export const accountNameColumns = {
 } as const;
 
 /**
+ * The account's public reputation total, the same figure
+ * `GET /reputation/:userId/balance` serves a caller who is not the subject.
+ *
+ * Read from the `reputation_balances` snapshot (unique on `user_id`). Every
+ * award and reversal recalculates that snapshot, so an account without a row
+ * has no ledger entries and its total is exactly 0.
+ */
+export const publicUserReputationTotal = {
+  reputationTotal: sql<number>`coalesce((select ${qualified(reputationBalances.total)} from ${reputationBalances} where ${qualified(reputationBalances.userId)} = ${qualified(users.id)}), 0)::int`,
+} as const;
+
+/**
  * Every column a client may see on SOMEONE ELSE's profile.
  *
  * `account_status` and `privacy_is_private_account` are GATE columns: route
@@ -190,6 +209,9 @@ export const publicUserColumns = {
   accountStatus: users.accountStatus,
   reputationTier: users.reputationTier,
   trustLevel: users.trustLevel,
+  // Input of `trustScore` only: `toPublicUserView` turns it into the score and
+  // never copies the total onto the view.
+  ...publicUserReputationTotal,
   createdAt: users.createdAt,
   updatedAt: users.updatedAt,
 } as const;
@@ -220,6 +242,8 @@ export interface PublicUserRow {
   accountStatus: string;
   reputationTier: string;
   trustLevel: number;
+  /** Absent on a read that did not select it; the view then has no `trustScore`. */
+  reputationTotal?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -244,18 +268,6 @@ export const publicUserColumnsWithoutLinks = (() => {
 export const publicUserFollowCounts = {
   followersCount: sql<number>`(select count(*)::int from ${userFollows} where ${qualified(userFollows.followedId)} = ${qualified(users.id)})`,
   followingCount: sql<number>`(select count(*)::int from ${userFollows} where ${qualified(userFollows.followerId)} = ${qualified(users.id)})`,
-} as const;
-
-/**
- * The account's public reputation total, the same figure
- * `GET /reputation/:userId/balance` serves a caller who is not the subject.
- *
- * Read from the `reputation_balances` snapshot (unique on `user_id`). Every
- * award and reversal recalculates that snapshot, so an account without a row
- * has no ledger entries and its total is exactly 0.
- */
-export const publicUserReputationTotal = {
-  reputationTotal: sql<number>`coalesce((select ${qualified(reputationBalances.total)} from ${reputationBalances} where ${qualified(reputationBalances.userId)} = ${qualified(users.id)}), 0)::int`,
 } as const;
 
 /** A `null` column becomes an ABSENT property — `undefined`, never `null`. */
@@ -319,6 +331,10 @@ export async function toPublicUserView(
     accountStatus: row.accountStatus,
     reputationTier: row.reputationTier,
     trustLevel: row.trustLevel,
+    trustScore:
+      row.reputationTotal === undefined
+        ? undefined
+        : deriveTrustScore(row.reputationTotal, row.reputationTier === 'restricted'),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
