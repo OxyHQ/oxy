@@ -607,6 +607,146 @@ expectScope(
   }
 }
 
+// ── The merge queue: one commit on the group's base_sha, or run everything ──
+{
+  // GitHub builds each queue entry as ONE commit on top of the previous entry
+  // (or main) and names that parent as `merge_group.base_sha`. Only that shape
+  // is attributable; every other must run every suite.
+  const queueEntry = (name, change, expected, reasonFragment = null) => {
+    cases += 1;
+    const root = createFixture();
+    change(root);
+    const baseSha = git(root, 'rev-parse', 'HEAD');
+    return { name, root, baseSha, expected, reasonFragment };
+  };
+  const check = ({ name, root, expected, reasonFragment }, args) => {
+    const output = runScope(root, args);
+    const { verdicts } = parseReport(output);
+    if (SUITES.some((suite) => verdicts[suite] !== String(expected[suite]))) {
+      failures.push(`${name}: expected ${JSON.stringify(expected)}.\n${output}`);
+    } else if (reasonFragment && !output.includes(reasonFragment)) {
+      failures.push(`${name}: output does not name ${JSON.stringify(reasonFragment)}.\n${output}`);
+    }
+  };
+
+  // The honest queue entry: docs only skips; an API edit runs only the API suite,
+  // although the base (an earlier entry) moved services.
+  for (const [name, path, text, expected] of [
+    ['a-queue-entry-of-docs-skips', 'docs/README.md', '# entry\n', NONE],
+    [
+      'a-queue-entry-touching-the-api-runs-api',
+      'packages/api/src/server.ts',
+      '// entry\n',
+      { api: true, platform: false, apps: false },
+    ],
+  ]) {
+    const entry = queueEntry(
+      name,
+      (root) => {
+        write(root, 'packages/services/src/index.ts', 'export const services = 9;\n');
+        commit(root, 'earlier queue entry');
+      },
+      expected,
+    );
+    write(entry.root, path, text);
+    commit(entry.root, 'this entry');
+    check(entry, ['--merge-group', entry.baseSha]);
+  }
+
+  // Not attributable to one entry: everything runs.
+  {
+    // Two commits above the base (grouped entries): HEAD^1 is not the base.
+    const entry = queueEntry(
+      'a-grouped-queue-head-runs-everything',
+      () => {},
+      ALL_RUN,
+      "is not the merge group's base_sha",
+    );
+    write(entry.root, 'packages/api/src/server.ts', '// first entry\n');
+    commit(entry.root, 'first entry');
+    write(entry.root, 'docs/README.md', '# second entry\n');
+    commit(entry.root, 'second entry');
+    check(entry, ['--merge-group', entry.baseSha]);
+  }
+  {
+    // A merge commit as head (two parents).
+    const entry = queueEntry(
+      'a-merge-commit-queue-head-runs-everything',
+      () => {},
+      ALL_RUN,
+      'not 1',
+    );
+    git(entry.root, 'checkout', '-q', '-b', 'feature');
+    write(entry.root, 'packages/api/src/server.ts', '// branch\n');
+    commit(entry.root, 'feature');
+    git(entry.root, 'checkout', '-q', 'main');
+    write(entry.root, 'docs/README.md', '# main moved\n');
+    commit(entry.root, 'main moved');
+    git(entry.root, 'merge', '-q', '--no-ff', '--no-edit', 'feature');
+    check(entry, ['--merge-group', git(entry.root, 'rev-parse', 'HEAD^1')]);
+  }
+  {
+    // A single commit whose parent is NOT the claimed base.
+    const entry = queueEntry(
+      'a-queue-head-on-another-base-runs-everything',
+      () => {},
+      ALL_RUN,
+      "is not the merge group's base_sha",
+    );
+    write(entry.root, 'docs/README.md', '# entry\n');
+    commit(entry.root, 'this entry');
+    check(entry, ['--merge-group', 'f'.repeat(40)]);
+  }
+  {
+    // A root commit has no parent to diff against.
+    cases += 1;
+    const root = createFixture();
+    check(
+      {
+        name: 'a-parentless-queue-head-runs-everything',
+        root,
+        expected: ALL_RUN,
+        reasonFragment: 'not 1',
+      },
+      ['--merge-group', git(root, 'rev-parse', 'HEAD')],
+    );
+  }
+  for (const [name, bad] of [
+    ['an-empty-merge-group-base-runs-everything', ''],
+    ['a-non-sha-merge-group-base-runs-everything', 'main'],
+    ['an-abbreviated-merge-group-base-runs-everything', 'abc1234'],
+  ]) {
+    const entry = queueEntry(name, () => {}, ALL_RUN, 'is not a full sha');
+    write(entry.root, 'docs/README.md', '# entry\n');
+    commit(entry.root, 'this entry');
+    check(entry, ['--merge-group', bad]);
+  }
+  {
+    // A missing value (the flag is last on the line).
+    const entry = queueEntry(
+      'a-merge-group-flag-without-a-value-runs-everything',
+      () => {},
+      ALL_RUN,
+      'is not a full sha',
+    );
+    write(entry.root, 'docs/README.md', '# entry\n');
+    commit(entry.root, 'this entry');
+    check(entry, ['--merge-group']);
+  }
+  {
+    // --base and --merge-group together are ambiguous, never a way to pick the base.
+    const entry = queueEntry(
+      'base-and-merge-group-together-runs-everything',
+      () => {},
+      ALL_RUN,
+      'mutually exclusive',
+    );
+    write(entry.root, 'docs/README.md', '# entry\n');
+    commit(entry.root, 'this entry');
+    check(entry, ['--merge-group', entry.baseSha, '--base', entry.baseSha]);
+  }
+}
+
 // ── Declared extra inputs ──────────────────────────────────────────────────
 for (const [dir, prefixes] of Object.entries(EXTRA_INPUTS)) {
   for (const prefix of prefixes) {

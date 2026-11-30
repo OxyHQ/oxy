@@ -38,12 +38,14 @@ concurrency:
 # does not stop the others: the job still fails, and its log names every
 # failing step rather than the first.
 #
-# PR-LIGHT, QUEUE-FULL. Every pull request used to run the whole API suite
-# twice in series: once on the PR (~13-17m, which auto-merge waits for before
-# enqueueing) and again in the merge queue (~12-15m), so open-to-merge was
-# 30-60m even for a pull request that never touched the API — 9 of the 15
-# pull requests merged before 2026-09-29 touched only services, app-preset,
-# accounts, create-oxy-app or stickers (plus bun.lock). Now:
+# SCOPED PULL REQUESTS AND QUEUE ENTRIES, FULL PUSHES. Every pull request used to
+# run the whole API suite twice in series: once on the PR (~13-17m, which
+# auto-merge waits for before enqueueing) and again in the merge queue
+# (~12-15m), so open-to-merge was 30-60m even for a pull request that never
+# touched the API — 9 of the 15 pull requests merged before 2026-09-29 touched
+# only services, app-preset, accounts, create-oxy-app or stickers (plus
+# bun.lock). The PR half was made light first; the queue now takes the same
+# scope:
 #
 #   pull_request   `guards` always; each SCOPED suite only when `scope` finds
 #                  the change can reach it (scripts/ci-scope.mjs; it fails
@@ -53,21 +55,39 @@ concurrency:
 #                    apps      `packages-apps`
 #                    android   `android-kotlin` (by path, not closure)
 #                  and never `api-image`, which is queue-only.
-#   merge_group    everything, unconditionally. `CI complete` refuses to pass
-#   (and push)     there if ANY job was skipped (scripts/check-ci-complete.mjs),
-#                  so nothing reaches main without the complete suite passing on
-#                  the exact merged tree — the same guarantee as before, now
-#                  paid once instead of twice.
+#   merge_group    the same scope, computed for the entry: its head must be ONE
+#                  commit whose parent is exactly `merge_group.base_sha`, so
+#                  HEAD^1..HEAD is this entry's change alone (the previous
+#                  entries are already in the base and passed their own runs).
+#                  A head that is not that — grouped entries, a merge commit, a
+#                  base that does not match — runs every suite. `api-image`
+#                  and `guards` always run. `CI complete` excuses a skip only
+#                  when `scope` succeeded and said `false` for that very suite,
+#                  and refuses a skipped `api-image` or any other skip.
+#   push           everything, unconditionally. `CI complete` refuses any skip
+#   (and any       there, and on an event it has not heard of.
+#   other event)
 #
-# Jobs per run (each holds one of the org's 20 concurrent runners): 12 on
-# merge_group/push (4 shards + 8), 11 on a pull request that reaches everything;
-# a pull request that touches one package runs `scope`, `guards`, the one suite
-# that reaches it and `CI complete` — 4 — and a docs-only one runs 3 (a skipped
-# job or matrix holds no runner). `android-kotlin` used to take a runner on
-# every pull request just to decide in its first step that it had nothing to
-# do; `scope` decides it now. Of the 19 pull requests merged before
-# 2026-09-30, the scope skipped `packages-platform` on 10 and `packages-apps` on
-# 9 (`bun scripts/ci-scope.mjs --base <merge>^1 --head <merge>`).
+# So nothing reaches main unless every suite its change could reach passed on
+# the exact merged tree; what a skipped suite no longer re-verifies on the
+# queue is only that a change the closure walk proved unreachable stays
+# unreachable in combination with the entries ahead of it (docs/engineering/
+# build-and-deploy.md, "CI: pull requests and queue entries run what they reach").
+#
+# Jobs per run (each holds one of the org's 20 concurrent runners): 12 on a
+# push or a queue entry that reaches everything (4 shards + 8), 11 on a pull
+# request that reaches everything; an entry that touches one package runs
+# `scope`, `guards`, `api-image`, the one suite that reaches it and `CI
+# complete`, and a docs-only one runs 4 (a skipped job or matrix holds no
+# runner). `android-kotlin` used to take a runner on every pull request just to
+# decide in its first step that it had nothing to do; `scope` decides it now.
+# Measured on the last 20 merged pull requests (2026-11-30), each as the queue
+# entry it was (`bun scripts/ci-scope.mjs --base <merge>^1 --head <merge>`; main
+# is squash-only, so <merge>^1 is the entry's base): the scope would have
+# skipped `api-test`/`api-build` on 2, `packages-platform` on 7,
+# `packages-apps` on 7 and `android-kotlin` on 10; 10 of the 20 entries skip at
+# least one suite and 2 skip all four. Of the 14 most recent queue runs, every
+# head was one commit whose only parent was the `base_sha` in its branch name.
 #
 # THE TURBO BUILD CACHE. The workspace builds every job needs (contracts,
 # protocol, core, federation, mcp, db, the API itself, Console's dependency
@@ -89,17 +109,20 @@ concurrency:
 #     `refs/pull/<n>/merge` and a queue run reads only its own ref and main's,
 #     so even a write from a pull request could not reach the queue.
 jobs:
-  # Which suites a PULL REQUEST needs. Every other event gets `true` for all of
-  # them without looking, and `CI complete` independently refuses a skip on
-  # those events, so this job can only ever make a pull request's feedback
-  # lighter.
+  # Which suites a PULL REQUEST or a MERGE-QUEUE ENTRY needs. Every other event
+  # (push, anything unknown) gets `true` for all of them without looking, and
+  # `CI complete` independently refuses a skip on those events.
   #
   # The decision and everything it considers are in scripts/ci-scope.mjs; its
   # fixture tests run in `guards`. It reads each suite's packages from this
-  # file's own steps, and diffs GitHub's PR merge commit against its first
-  # parent — exactly what the PR adds to the tree the queue will test — so the
-  # checkout needs depth 2 and nothing more. Written to the step summary with
-  # the paths that decided it.
+  # file's own steps, and diffs the checked-out commit against its first parent:
+  # GitHub's PR merge commit against the base branch (exactly what the PR adds
+  # to the tree the queue will test), or a queue entry's single commit against
+  # `merge_group.base_sha` (`--merge-group`, which answers `true` for every
+  # suite unless that is exactly the commit's one parent), so the checkout needs
+  # depth 2 and nothing more. Written to the step summary with the paths that
+  # decided it. A failed or empty scope job makes every suite run on the job
+  # `if:`s (`!= 'false'`) and fails `CI complete` regardless.
   scope:
     name: Scope
     # The tiny serial jobs (scope, api-coverage, guards, CI complete) take a light
@@ -117,9 +140,9 @@ jobs:
       apps: ${{ steps.full.outputs.apps || steps.draft.outputs.apps || steps.scope.outputs.apps }}
       android: ${{ steps.full.outputs.android || steps.draft.outputs.android || steps.scope.outputs.android }}
     steps:
-      - name: Not a pull request, so the complete suite runs
+      - name: Neither a pull request nor a merge-queue entry, so the complete suite runs
         id: full
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
         run: printf 'api=true\nplatform=true\napps=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
       # A draft runs no scoped suite, to spare the shared runners; CI complete
       # fails it (IS_DRAFT), and ready_for_review starts the full run.
@@ -128,19 +151,30 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
         run: printf 'api=false\nplatform=false\napps=false\nandroid=false\n' >> "$GITHUB_OUTPUT"
       - name: Checkout code
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
+        if: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true) }}
         uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Setup Bun
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
+        if: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true) }}
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - name: Decide which suites this pull request reaches
+      # A merge-queue entry is one commit on top of `merge_group.base_sha`; the
+      # script runs every suite unless HEAD is exactly that (grouped entries, a
+      # merge commit or a mismatched base cannot be attributed to one change).
+      - name: Decide which suites this run reaches
         id: scope
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
-        run: bun scripts/ci-scope.mjs
+        if: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true) }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ "$EVENT_NAME" = merge_group ]; then
+            bun scripts/ci-scope.mjs --merge-group "$MERGE_GROUP_BASE_SHA"
+          else
+            bun scripts/ci-scope.mjs
+          fi
 
   # Seldon-first routing (docs/engineering/build-and-deploy.md#seldon-first-routing).
   # The heavy jobs (api-test, api-build, packages-platform, packages-apps) run
@@ -196,7 +230,7 @@ jobs:
     # so a failed or empty scope RUNS the suite rather than skipping it (and
     # `CI complete` still goes red on the failed scope). On merge_group and push
     # the first clause is always true.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.api != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.api != 'false') }}
     # api-test, packages-platform and packages-apps (this lane) peak at 4.1-9.0 GB
     # on Seldon (2026-11-29/30), so they ask for `seldon-ci-heavy` as well: a
     # heavy 10 GiB VM, never a 6 GiB medium one, which registers `seldon-ci`
@@ -443,7 +477,7 @@ jobs:
   api-test-rescue:
     name: API Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [scope, api-test]
-    if: ${{ !cancelled() && needs.api-test.result == 'failure' && (needs.api-test.outputs.lane == 'seldon' || (needs.api-test.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.api != 'false')) }}
+    if: ${{ !cancelled() && needs.api-test.result == 'failure' && (needs.api-test.outputs.lane == 'seldon' || (needs.api-test.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.api != 'false')) }}
     runs-on: ubuntu-latest
     permissions: *api-test-permissions
     strategy: *api-test-strategy
@@ -538,7 +572,7 @@ jobs:
   api-build:
     name: API Build
     needs: scope
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.api != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.api != 'false') }}
     # The lane on plain `seldon-ci`: a medium or a heavy VM (see api-test).
     runs-on: ${{ vars.SELDON_CI_ROUTE == 'seldon-ci' && github.run_attempt == 1 && (github.event_name == 'pull_request' || (github.event_name == 'merge_group' && ((endsWith(github.sha, '0') && contains(vars.SELDON_CI_MERGE_SHARE, '0')) || (endsWith(github.sha, '1') && contains(vars.SELDON_CI_MERGE_SHARE, '1')) || (endsWith(github.sha, '2') && contains(vars.SELDON_CI_MERGE_SHARE, '2')) || (endsWith(github.sha, '3') && contains(vars.SELDON_CI_MERGE_SHARE, '3')) || (endsWith(github.sha, '4') && contains(vars.SELDON_CI_MERGE_SHARE, '4')) || (endsWith(github.sha, '5') && contains(vars.SELDON_CI_MERGE_SHARE, '5')) || (endsWith(github.sha, '6') && contains(vars.SELDON_CI_MERGE_SHARE, '6')) || (endsWith(github.sha, '7') && contains(vars.SELDON_CI_MERGE_SHARE, '7')) || (endsWith(github.sha, '8') && contains(vars.SELDON_CI_MERGE_SHARE, '8')) || (endsWith(github.sha, '9') && contains(vars.SELDON_CI_MERGE_SHARE, '9')) || (endsWith(github.sha, 'a') && contains(vars.SELDON_CI_MERGE_SHARE, 'a')) || (endsWith(github.sha, 'b') && contains(vars.SELDON_CI_MERGE_SHARE, 'b')) || (endsWith(github.sha, 'c') && contains(vars.SELDON_CI_MERGE_SHARE, 'c')) || (endsWith(github.sha, 'd') && contains(vars.SELDON_CI_MERGE_SHARE, 'd')) || (endsWith(github.sha, 'e') && contains(vars.SELDON_CI_MERGE_SHARE, 'e')) || (endsWith(github.sha, 'f') && contains(vars.SELDON_CI_MERGE_SHARE, 'f'))))) && !github.event.pull_request.head.repo.fork && 'seldon-ci' || 'ubuntu-latest' }}
     outputs: *lane-outputs
@@ -618,7 +652,7 @@ jobs:
   api-build-rescue:
     name: API Build
     needs: [scope, api-build]
-    if: ${{ !cancelled() && needs.api-build.result == 'failure' && (needs.api-build.outputs.lane == 'seldon' || (needs.api-build.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.api != 'false')) }}
+    if: ${{ !cancelled() && needs.api-build.result == 'failure' && (needs.api-build.outputs.lane == 'seldon' || (needs.api-build.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.api != 'false')) }}
     runs-on: ubuntu-latest
     permissions: *api-build-permissions
     timeout-minutes: 15
@@ -1316,7 +1350,7 @@ jobs:
   packages-platform:
     name: Package Tests (platform)
     needs: scope
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.platform != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.platform != 'false') }}
     runs-on: *seldon-lane
     outputs: *lane-outputs
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
@@ -1482,7 +1516,7 @@ jobs:
   packages-platform-rescue:
     name: Package Tests (platform)
     needs: [scope, packages-platform]
-    if: ${{ !cancelled() && needs.packages-platform.result == 'failure' && (needs.packages-platform.outputs.lane == 'seldon' || (needs.packages-platform.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.platform != 'false')) }}
+    if: ${{ !cancelled() && needs.packages-platform.result == 'failure' && (needs.packages-platform.outputs.lane == 'seldon' || (needs.packages-platform.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.platform != 'false')) }}
     runs-on: ubuntu-latest
     permissions: *packages-platform-permissions
     timeout-minutes: 30
@@ -1496,7 +1530,7 @@ jobs:
   packages-apps:
     name: Package Tests (apps)
     needs: scope
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.apps != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.apps != 'false') }}
     runs-on: *seldon-lane
     outputs: *lane-outputs
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
@@ -1660,7 +1694,7 @@ jobs:
   packages-apps-rescue:
     name: Package Tests (apps)
     needs: [scope, packages-apps]
-    if: ${{ !cancelled() && needs.packages-apps.result == 'failure' && (needs.packages-apps.outputs.lane == 'seldon' || (needs.packages-apps.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.apps != 'false')) }}
+    if: ${{ !cancelled() && needs.packages-apps.result == 'failure' && (needs.packages-apps.outputs.lane == 'seldon' || (needs.packages-apps.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && (!cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.apps != 'false')) }}
     runs-on: ubuntu-latest
     permissions: *packages-apps-permissions
     timeout-minutes: 30
@@ -1689,7 +1723,7 @@ jobs:
   android-kotlin:
     name: Android Kotlin (Commons identity host + services)
     needs: scope
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.android != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.android != 'false') }}
     runs-on: ubuntu-latest
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
     permissions:

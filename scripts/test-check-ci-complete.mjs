@@ -576,7 +576,7 @@ for (const [job, output] of [
     root,
     needsFor(root, { 'api-image': 'skipped' }),
     1,
-    '`api-image` was skipped on a `merge_group` run',
+    '`api-image` is queue-only and was skipped on a `merge_group` run',
     'merge_group',
   );
 }
@@ -649,10 +649,10 @@ for (const [job, output] of [
   );
 }
 {
-  // The queue runs it always, whatever a pull request's scope said.
+  // A queue entry takes the same word from the scope job as a pull request.
   const root = createFixture();
   expectVerdict(
-    'merge-group-refuses-a-scoped-out-android-job',
+    'merge-group-a-scoped-out-android-job-passes',
     root,
     needsFor(root, {
       scope: {
@@ -661,8 +661,8 @@ for (const [job, output] of [
       },
       'android-kotlin': 'skipped',
     }),
-    1,
-    '`android-kotlin` was skipped on a `merge_group` run',
+    0,
+    '1 skipped for a declared reason',
     'merge_group',
   );
 }
@@ -686,11 +686,11 @@ for (const [job, output] of [
     root,
     needsFor(root),
     0,
-    'full suite: nothing skipped',
+    'CI is complete (merge_group, merge queue entry)',
     'merge_group',
   );
 }
-for (const event of ['merge_group', 'push', 'workflow_dispatch']) {
+for (const event of ['push', 'workflow_dispatch', 'schedule']) {
   const root = createFixture();
   expectVerdict(
     `${event}-refuses-a-scoped-out-api-suite`,
@@ -702,8 +702,8 @@ for (const event of ['merge_group', 'push', 'workflow_dispatch']) {
   );
 }
 {
-  // Even a skip every other rule would excuse — a job with its own `if:` — is
-  // refused in the queue.
+  // On the queue a skip is excused only by the scope job's word (or a skipped
+  // dependency): a job's own `if:` is no excuse, as it is on a pull request.
   const root = createFixture();
   edit(root, 'merge-group-refuses-a-declared-skip', (yaml) =>
     yaml.replace(
@@ -716,23 +716,176 @@ for (const event of ['merge_group', 'push', 'workflow_dispatch']) {
     root,
     needsFor(root, { guards: 'skipped' }),
     1,
-    '`guards` was skipped on a `merge_group` run',
+    '`guards` was skipped, but it declares no `if:` that may skip it',
     'merge_group',
   );
 }
 {
-  // The same for a suite the scope job said to skip: the queue does not take a
-  // pull request's scope as an excuse.
+  // A suite the scope job said to skip passes on the queue, as on a pull request.
   const root = createFixture();
   expectVerdict(
-    'merge-group-refuses-a-scoped-out-platform-suite',
+    'merge-group-a-scoped-out-platform-suite-passes',
     root,
     needsFor(root, {
-      scope: { result: 'success', outputs: { api: 'true', platform: 'false', apps: 'true' } },
+      scope: {
+        result: 'success',
+        outputs: { api: 'true', platform: 'false', apps: 'true', android: 'true' },
+      },
       'packages-platform': 'skipped',
     }),
+    0,
+    '1 skipped for a declared reason',
+    'merge_group',
+  );
+}
+// ── The queue skips ONLY on the scope job's exact word, and fails closed ───
+{
+  const root = createFixture();
+  expectVerdict(
+    'merge-group-a-scoped-out-api-suite-passes',
+    root,
+    needsFor(root, scopedOut()),
+    0,
+    '3 skipped for a declared reason',
+    'merge_group',
+  );
+  // The scope job did not succeed: whatever it printed, it excuses nothing.
+  for (const result of ['failure', 'cancelled', 'skipped']) {
+    expectVerdict(
+      `merge-group-scope-${result}-excuses-no-skip`,
+      root,
+      needsFor(root, scopedOut({ scope: { result, outputs: { api: 'false' } } })),
+      1,
+      '`api-test` was skipped, but `scope` did not decide it could be',
+      'merge_group',
+    );
+  }
+  // No outputs at all (the scope step printed nothing).
+  expectVerdict(
+    'merge-group-scope-without-outputs-excuses-no-skip',
+    root,
+    needsFor(root, scopedOut({ scope: { result: 'success', outputs: {} } })),
     1,
-    '`packages-platform` was skipped on a `merge_group` run',
+    '`api-test` was skipped, but `scope` did not decide it could be',
+    'merge_group',
+  );
+  // The scope said the suite runs: a skip has no excuse.
+  expectVerdict(
+    'merge-group-skip-against-scope-true-fails',
+    root,
+    needsFor(root, {
+      scope: {
+        result: 'success',
+        outputs: { api: 'true', platform: 'true', apps: 'true', android: 'true' },
+      },
+      'packages-apps': 'skipped',
+    }),
+    1,
+    '`packages-apps` was skipped, but `scope` did not decide it could be',
+    'merge_group',
+  );
+  // Another suite's false never excuses this one.
+  expectVerdict(
+    'merge-group-skip-on-another-suites-word-fails',
+    root,
+    needsFor(root, {
+      scope: {
+        result: 'success',
+        outputs: { api: 'false', platform: 'true', apps: 'true', android: 'true' },
+      },
+      'packages-apps': 'skipped',
+    }),
+    1,
+    'with apps="true"',
+    'merge_group',
+  );
+  // `false` must be exactly the string; anything else is not a decision.
+  expectVerdict(
+    'merge-group-scope-output-not-exactly-false-fails',
+    root,
+    needsFor(root, scopedOut({ scope: { result: 'success', outputs: { api: false } } })),
+    1,
+    '`api-test` was skipped, but `scope` did not decide it could be',
+    'merge_group',
+  );
+  // A failing or cancelled job still fails, scope or not.
+  expectVerdict(
+    'merge-group-a-failed-job-beside-a-skip-fails',
+    root,
+    needsFor(root, {
+      scope: {
+        result: 'success',
+        outputs: { api: 'true', platform: 'false', apps: 'true', android: 'true' },
+      },
+      'packages-platform': 'skipped',
+      'api-test': 'failure',
+    }),
+    1,
+    '`api-test` failed',
+    'merge_group',
+  );
+  // push and an unknown event never take the scope job's word, even when it is `false`.
+  for (const event of ['push', 'workflow_dispatch', 'not_a_real_event']) {
+    expectVerdict(
+      `${event}-refuses-a-skip-the-scope-job-ordered`,
+      root,
+      needsFor(root, scopedOut()),
+      1,
+      `\`api-test\` was skipped on a \`${event}\` run`,
+      event,
+    );
+  }
+  // A draft flag means nothing to a queue entry, and a missing event name is not a queue entry.
+  expectVerdict(
+    'a-missing-event-name-fails',
+    root,
+    needsFor(root, scopedOut()),
+    1,
+    'EVENT_NAME is empty or unset',
+    null,
+  );
+}
+{
+  // The wiring: a scoped job whose `if:` still excuses merge_group by event name
+  // (the old `!= 'pull_request' ||` form) would run it ALWAYS; one that drops
+  // the event guard entirely is no longer the audited shape. Both fail.
+  const root = createFixture();
+  edit(root, 'a-scoped-job-without-the-merge-group-guard-fails', (yaml) =>
+    yaml.replace(
+      "github.event_name != 'pull_request' && github.event_name != 'merge_group' || needs.scope.outputs.apps != 'false'",
+      "github.event_name != 'pull_request' || needs.scope.outputs.apps != 'false'",
+    ),
+  );
+  expectVerdict(
+    'a-scoped-job-without-the-merge-group-guard-fails',
+    root,
+    needsFor(root),
+    1,
+    '`packages-apps` must need `scope`',
+    'merge_group',
+  );
+}
+{
+  // The queue-only smoke still never skips on a queue entry whatever the scope says.
+  const root = createFixture();
+  expectVerdict(
+    'merge-group-queue-only-job-skip-fails-even-with-everything-scoped-out',
+    root,
+    needsFor(root, {
+      scope: {
+        result: 'success',
+        outputs: { api: 'false', platform: 'false', apps: 'false', android: 'false' },
+      },
+      'api-test': 'skipped',
+      'api-coverage': 'skipped',
+      'api-build': 'skipped',
+      'packages-platform': 'skipped',
+      'packages-apps': 'skipped',
+      'android-kotlin': 'skipped',
+      'api-image': 'skipped',
+    }),
+    1,
+    '`api-image` is queue-only and was skipped on a `merge_group` run',
     'merge_group',
   );
 }

@@ -55,17 +55,19 @@
  *        anything else, including a missing result, fails. Unknown is not good
  *                  news.
  *
- *   4. The event. `pull_request` runs are PR-LIGHT: a scoped suite (the API,
- *      platform, apps or Android Kotlin jobs) may be skipped when scripts/ci-scope.mjs proved
- *      the pull request cannot reach it — and a skip of a SCOPED job passes
- *      only when the scope job itself succeeded and said `false` for THAT
- *      suite, so a scope job that failed, was skipped or printed nothing can
- *      never excuse one. Every other event —
- *      `merge_group`, `push`, and any event this file has not heard of — is
- *      QUEUE-FULL: a single `skipped` job fails the gate, whatever the reason.
- *      That is the whole safety argument for PR-light: nothing reaches main
- *      without the complete suite passing on the exact merged tree, because the
- *      merge queue's `CI complete` cannot go green over a skipped job.
+ *   4. The event. `pull_request` and `merge_group` runs are SCOPED: a scoped
+ *      suite (the API, platform, apps or Android Kotlin jobs) may be skipped
+ *      when scripts/ci-scope.mjs proved the change under test cannot reach it
+ *      — and a skip of a SCOPED job passes only when the scope job itself
+ *      succeeded and said `false` for THAT suite, so a scope job that failed,
+ *      was skipped or printed nothing can never excuse one. On `merge_group`
+ *      nothing else may skip: not a queue-only job, and not a job merely
+ *      because it declares an `if:`. Every other event — `push`, and any event
+ *      this file has not heard of — is FULL: a single `skipped` job fails the
+ *      gate, whatever the reason. Nothing reaches main unless every suite its
+ *      change could reach passed on the exact merged tree: ci-scope.mjs answers
+ *      `true` for a queue entry whose diff it cannot attribute to one commit on
+ *      the group's base.
  *   5. The wiring of every scoped job, on every event: it `needs` the scope
  *      job and its `if:` consults its own suite's output. A job wired to the
  *      wrong output would be skipped on another suite's word; one wired to none
@@ -74,7 +76,8 @@
  *      pull request skips them whatever it touches, so their skip passes on a
  *      `pull_request` run with no word from the scope job, and only there. Their
  *      `if:` must be exactly the pull-request test, so they cannot quietly skip
- *      anything else; on every other event check 4 refuses their skip anyway.
+ *      anything else; on `merge_group` and every other event their skip fails
+ *      the gate.
  *
  * WHAT IS NOT CHECKED, AND CANNOT BE
  *
@@ -122,8 +125,9 @@ const SCOPED_JOBS = Object.fromEntries(
   ),
 );
 
-/** The only event allowed to skip anything. Everything else must run it all. */
-const LIGHT_EVENT = 'pull_request';
+/** The events that may skip a SCOPED suite on the scope job's word. Everything else runs it all. */
+const PULL_REQUEST_EVENT = 'pull_request';
+const SCOPED_EVENTS = [PULL_REQUEST_EVENT, 'merge_group'];
 
 const problems = [];
 
@@ -247,14 +251,12 @@ for (const [id, { scopeJob, output }] of Object.entries(SCOPED_JOBS)) {
     typeof job.needs === 'string' ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
   const condition = typeof job.if === 'string' ? job.if.replace(/\s+/g, ' ') : '';
   const expected = `needs.${scopeJob}.outputs.${output} != 'false'`;
-  if (
-    !declaredNeeds.includes(scopeJob) ||
-    !condition.includes(expected) ||
-    !condition.includes("github.event_name != 'pull_request'")
-  ) {
+  const eventGuard =
+    "github.event_name != 'pull_request' && github.event_name != 'merge_group' || ";
+  if (!declaredNeeds.includes(scopeJob) || !condition.includes(`${eventGuard}${expected}`)) {
     fail(
-      `\`${id}\` must need \`${scopeJob}\` and run unless a pull request's scope said its own suite is out: ` +
-        `its \`if:\` must contain \`github.event_name != 'pull_request' || ${expected}\` (found ` +
+      `\`${id}\` must need \`${scopeJob}\` and run unless a pull request's or queue entry's scope said its own suite is out: ` +
+        `its \`if:\` must contain \`${eventGuard}${expected}\` (found ` +
         `${JSON.stringify(job.if ?? null)}, needs ${JSON.stringify(declaredNeeds)}).`,
     );
   }
@@ -294,14 +296,14 @@ if (!eventName) {
   );
   process.exit(1);
 }
-const fullSuiteRequired = eventName !== LIGHT_EVENT;
+const fullSuiteRequired = !SCOPED_EVENTS.includes(eventName);
 
 // ── A draft pull request never passes ──────────────────────────────────────
 // A draft's scope job answers false for every suite, to spare the shared
 // runners (the org's hosted cap and Seldon). The skips it excuses would read
 // as a pass, so the gate fails the draft outright. Marking it ready for review
 // starts a full run, and the merge queue runs everything regardless.
-if (eventName === LIGHT_EVENT && process.env.IS_DRAFT === 'true') {
+if (eventName === PULL_REQUEST_EVENT && process.env.IS_DRAFT === 'true') {
   console.error(
     'Draft pull request: the API, platform, apps and Android Kotlin suites are skipped. Mark it ' +
       'ready for review to run them.',
@@ -387,7 +389,11 @@ function dependenciesOf(jobId) {
 const DEPENDENCY_ONLY_SKIP = ['api-coverage'];
 
 function maySkip(jobId) {
+  // A merge-queue entry excuses no skip by the mere existence of an `if:`: only
+  // a scoped suite on the scope job's word (handled before this) or a skip
+  // inherited from a dependency that did not succeed.
   if (
+    eventName === PULL_REQUEST_EVENT &&
     jobs?.[jobId] !== null &&
     typeof jobs?.[jobId] === 'object' &&
     'if' in jobs[jobId] &&
@@ -462,14 +468,21 @@ for (const id of needIds.sort()) {
   if (result === 'skipped') {
     if (fullSuiteRequired) {
       fail(
-        `\`${id}\` was skipped on a \`${eventName}\` run. Only pull requests may skip a job; the merge ` +
-          'queue (and any push) must run the complete suite on the exact tree that lands, so a skip here ' +
-          'is a suite that never ran where it matters most.',
+        `\`${id}\` was skipped on a \`${eventName}\` run. Only pull requests and merge-queue entries may ` +
+          "skip a job, and only on the scope job's word; a push (and any unknown event) must run the " +
+          'complete suite, so a skip here is a suite that never ran where it matters most.',
       );
       continue;
     }
     if (QUEUE_ONLY_JOBS.includes(id)) {
-      counts.skipped += 1;
+      if (eventName === PULL_REQUEST_EVENT) {
+        counts.skipped += 1;
+        continue;
+      }
+      fail(
+        `\`${id}\` is queue-only and was skipped on a \`${eventName}\` run. It skips pull requests and ` +
+          'nothing else: every merge-queue entry runs it.',
+      );
       continue;
     }
     const scoped = SCOPED_JOBS[id];
@@ -529,7 +542,7 @@ if (problems.length > 0) {
 }
 
 console.log(
-  `CI is complete (${eventName}, ${fullSuiteRequired ? 'full suite: nothing skipped' : 'pull request'}): ` +
+  `CI is complete (${eventName}, ${fullSuiteRequired ? 'full suite: nothing skipped' : eventName === PULL_REQUEST_EVENT ? 'pull request' : 'merge queue entry'}): ` +
     `${counts.success} job(s) passed, ${counts.skipped} skipped for a declared ` +
     `reason${counts.rescueIdle ? ` (and ${counts.rescueIdle} Seldon rescue(s) not needed)` : ''}, ` +
     `across all ${expected.length} job(s) in ${WORKFLOW_PATH}.`,

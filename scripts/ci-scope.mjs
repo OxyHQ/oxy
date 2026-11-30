@@ -1,11 +1,15 @@
 #!/usr/bin/env bun
 /**
- * Decides which of CI's SCOPED jobs a PULL REQUEST run must run. It is never
- * consulted on `merge_group` or `push`: those runs always run the complete
- * suite, and the `CI complete` gate refuses to pass there if any job was
- * skipped (scripts/check-ci-complete.mjs). This script only decides how much
- * feedback a pull request gets BEFORE it enters the queue; nothing reaches main
- * without the full suite passing on the exact merged tree.
+ * Decides which of CI's SCOPED jobs a PULL REQUEST or MERGE-QUEUE ENTRY must
+ * run. It is never consulted on `push`: that run always runs the complete suite,
+ * and the `CI complete` gate refuses to pass there if any job was skipped
+ * (scripts/check-ci-complete.mjs). On a pull request the base is the first
+ * parent of GitHub's merge commit. On `merge_group` (`--merge-group <base_sha>`)
+ * the entry's head must be ONE commit whose only parent is exactly the group's
+ * `base_sha`, so HEAD^1..HEAD is this entry's change and nothing else; any other
+ * shape (a merge commit, several commits, a parent that is not the base) cannot
+ * be attributed and runs every suite. Nothing reaches main unless every suite
+ * its change could reach passed on the exact merged tree.
  *
  * THE SUITES
  *
@@ -17,7 +21,7 @@
  *              for `bun.lock`: see PATH_SUITES)
  *
  * `api-image` (the Bun runtime image smoke) is not a suite: no pull request
- * runs it, and the merge queue always does (QUEUE_ONLY_JOBS).
+ * runs it, and every merge-queue entry and push always does (QUEUE_ONLY_JOBS).
  *
  * `guards` is not scoped: its checks are repository-wide.
  *
@@ -92,12 +96,13 @@
  * scripts/test-ci-scope.mjs carries a census of every `packages/<x>`,
  * `<rootDir>/../<x>` and `../<x>/` reference in each suite's roots and fails if
  * one names a package outside that suite's closure, so such a reference cannot
- * be added without this script being taught about it. And the merge queue runs
- * everything regardless.
+ * be added without this script being taught about it.
  *
  * Usage:
  *   bun scripts/ci-scope.mjs                  # PR merge commit: base = HEAD^1
  *   bun scripts/ci-scope.mjs --base <rev> [--head <rev>]
+ *   bun scripts/ci-scope.mjs --merge-group <base_sha>   # queue entry: HEAD must be one
+ *                                                       # commit on top of <base_sha>
  *
  * Writes `<suite>=true|false` for every suite to $GITHUB_OUTPUT when set, and
  * always prints the decisions and the path(s) that drove them. Exits 0 on every
@@ -727,7 +732,8 @@ function parseArgs(argv) {
   const args = {};
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    if (flag === '--base' || flag === '--head') args[flag.slice(2)] = argv[++index];
+    if (flag === '--base' || flag === '--head' || flag === '--merge-group')
+      args[flag.slice(2)] = argv[++index] ?? '';
     else throw new Error(`unknown argument ${flag}`);
   }
   return args;
@@ -742,7 +748,7 @@ function emit(runs, lines) {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      '### Suites on this pull request\n\n' +
+      '### Suites on this run\n\n' +
         OUTPUTS.map(
           (suite) =>
             `- **${suite}** (${SCOPED_JOBS_BY_OUTPUT[suite].join(', ')}): ${runs[suite] ? 'RUN' : 'SKIPPED'}`,
@@ -750,7 +756,7 @@ function emit(runs, lines) {
         '\n\n```\n' +
         lines.join('\n') +
         '\n```\n\n' +
-        `The merge queue runs every suite regardless, and ${QUEUE_ONLY_JOBS.join(', ')} only there.\n`,
+        `${QUEUE_ONLY_JOBS.join(', ')} runs only on the merge queue and push, never on a pull request.\n`,
     );
   }
 }
@@ -761,7 +767,31 @@ if (import.meta.main) {
     const args = parseArgs(process.argv.slice(2));
     let base = args.base;
     const head = args.head ?? 'HEAD';
-    if (!base) {
+    if (args['merge-group'] !== undefined) {
+      // A merge-queue entry. GitHub builds each entry as one squash commit on
+      // top of the previous entry's head (or main), and says which commit that
+      // is in `merge_group.base_sha`. Only that exact shape is attributable:
+      // with grouped entries, a merge commit or a base that does not match,
+      // HEAD^1..HEAD is not this entry's change, so the answer is run.
+      if (base) throw new Error('--merge-group and --base are mutually exclusive');
+      if (!/^[0-9a-f]{40}$/.test(args['merge-group'])) {
+        throw new Error(
+          `merge_group base_sha ${JSON.stringify(args['merge-group'])} is not a full sha`,
+        );
+      }
+      const parents = git(cwd, ['rev-list', '--parents', '-n', '1', head]).trim().split(/\s+/);
+      if (parents.length !== 2) {
+        throw new Error(
+          `${head} has ${parents.length - 1} parent(s), not 1: a merge-queue entry is one commit on its base`,
+        );
+      }
+      if (parents[1] !== args['merge-group']) {
+        throw new Error(
+          `${head}'s parent ${parents[1]} is not the merge group's base_sha ${args['merge-group']}: the diff cannot be attributed to one entry`,
+        );
+      }
+      base = parents[1];
+    } else if (!base) {
       // The pull_request checkout is GitHub's merge commit: parent 1 is the base
       // branch it was merged onto, so HEAD^1..HEAD is exactly what the PR adds
       // to the tree the queue will test. Anything else is not that commit.
