@@ -76,6 +76,55 @@ function extractHttpStatus(error: unknown): number | undefined {
 }
 
 /**
+ * The longest wait a server's `Retry-After` may impose on one retry. Past it the
+ * retry is not attempted: a caller retrying in place should not sit for minutes
+ * on a request its user is waiting for (the services read path caps at the same
+ * 30 s, `ui/data/readOptions.ts`).
+ */
+export const MAX_RETRY_AFTER_MS = 30_000;
+
+/**
+ * A `Retry-After` header's wait in whole seconds (at least 1): delta-seconds or
+ * an HTTP-date (RFC 9110 §10.2.3). `undefined` for an absent, malformed or past
+ * value.
+ */
+export function parseRetryAfterSeconds(
+  header: string | null | undefined,
+  now: number = Date.now(),
+): number | undefined {
+  const value = header?.trim();
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return seconds > 0 ? seconds : undefined;
+  }
+  const at = Date.parse(value);
+  if (Number.isNaN(at) || at <= now) return undefined;
+  return Math.max(1, Math.ceil((at - now) / 1000));
+}
+
+/**
+ * How long the server asked the caller to wait, in ms: `details.retryAfterSeconds`
+ * on the error or on its response body (Oxy's 429 and its read-only 503 carry it,
+ * and HttpService copies a `Retry-After` header there), else `undefined`.
+ */
+function retryAfterMsOf(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const candidates = [
+    (error as { details?: { retryAfterSeconds?: unknown } }).details,
+    (error as { response?: { data?: { details?: { retryAfterSeconds?: unknown } } } }).response
+      ?.data?.details,
+  ];
+  for (const details of candidates) {
+    const seconds = details?.retryAfterSeconds;
+    if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) {
+      return seconds * 1000;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Retry an async operation with exponential backoff
  *
  * By default, does not retry on 4xx errors (client errors). The default
@@ -161,8 +210,15 @@ export async function retryAsync<T>(
         break;
       }
 
-      // Calculate delay with exponential backoff and jitter
-      const delay = baseDelay * 2 ** attempt + Math.random() * 1000;
+      // Calculate delay with exponential backoff and jitter, but never sooner
+      // than the server said (`Retry-After`, e.g. the 503 of a read-only
+      // database freeze): retrying before it only spends an attempt. A wait
+      // longer than MAX_RETRY_AFTER_MS is not waited out here.
+      const retryAfterMs = retryAfterMsOf(error);
+      if (retryAfterMs !== undefined && retryAfterMs > MAX_RETRY_AFTER_MS) {
+        break;
+      }
+      const delay = Math.max(baseDelay * 2 ** attempt + Math.random() * 1000, retryAfterMs ?? 0);
 
       // Nothing may start, or even sleep, past the deadline — otherwise the
       // budget bounds the attempts but not the wall clock the caller feels.

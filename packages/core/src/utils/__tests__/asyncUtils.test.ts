@@ -1,4 +1,4 @@
-import { retryAsync } from '../asyncUtils';
+import { parseRetryAfterSeconds, retryAsync } from '../asyncUtils';
 import { createCancelledError, ErrorCodes, handleHttpError } from '../errorUtils';
 
 /**
@@ -343,5 +343,90 @@ describe('retryAsync keeps its positional signature working', () => {
     // In-tree callers pass positionally, so the options object had to be an
     // overload rather than a replacement.
     expect(operation).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("retryAsync honours the server's Retry-After", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  /** Oxy's read-only-freeze 503: the wait is in the body's details (and the header). */
+  const unavailable = (retryAfterSeconds: number): Error =>
+    Object.assign(new Error('read-only'), {
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      details: { retryAfterSeconds },
+    });
+
+  it('waits at least Retry-After before the next attempt, not the shorter backoff', async () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const operation = jest
+      .fn<Promise<string>, []>()
+      .mockRejectedValueOnce(unavailable(0.2))
+      .mockResolvedValueOnce('ok');
+
+    const started = Date.now();
+    await expect(retryAsync(operation, { maxRetries: 3, baseDelay: 1 })).resolves.toBe('ok');
+    // POSITIVE CONTROL on the clock: the backoff alone would have been 1 ms.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190);
+    expect(operation).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the wait from the response body too', async () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const nested = Object.assign(new Error('read-only'), {
+      response: { status: 503, data: { details: { retryAfterSeconds: 0.2 } } },
+    });
+    const operation = jest
+      .fn<Promise<string>, []>()
+      .mockRejectedValueOnce(nested)
+      .mockResolvedValueOnce('ok');
+
+    const started = Date.now();
+    await expect(retryAsync(operation, { maxRetries: 1, baseDelay: 1 })).resolves.toBe('ok');
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190);
+  });
+
+  it('does not wait out a Retry-After longer than 30 s', async () => {
+    const operation = jest.fn(async () => {
+      throw unavailable(120);
+    });
+    const started = Date.now();
+    await expect(retryAsync(operation, { maxRetries: 3, baseDelay: 1 })).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('stops at the deadline when Retry-After would cross it', async () => {
+    const operation = jest.fn(async () => {
+      throw unavailable(5);
+    });
+    await expect(
+      retryAsync(operation, { maxRetries: 3, baseDelay: 1, deadline: Date.now() + 500 }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(operation).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('parseRetryAfterSeconds', () => {
+  const now = Date.parse('2026-11-28T01:00:00Z');
+
+  it('reads delta-seconds', () => {
+    expect(parseRetryAfterSeconds('5', now)).toBe(5);
+    expect(parseRetryAfterSeconds(' 120 ', now)).toBe(120);
+  });
+
+  it('reads an HTTP-date as the seconds until it, at least 1', () => {
+    expect(parseRetryAfterSeconds('Sat, 28 Nov 2026 01:00:05 GMT', now)).toBe(5);
+    expect(parseRetryAfterSeconds('Sat, 28 Nov 2026 01:00:00 GMT', now)).toBeUndefined();
+  });
+
+  it('ignores an absent, zero, negative or malformed value', () => {
+    for (const value of [null, undefined, '', '0', '-5', '5.5', 'soon']) {
+      expect(parseRetryAfterSeconds(value, now)).toBeUndefined();
+    }
   });
 });
