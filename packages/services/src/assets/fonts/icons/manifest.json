@@ -150,8 +150,8 @@
     "materialCommunityIcons": {
       "fontFamily": "OxyServicesMaterialCommunityIcons",
       "file": "src/assets/fonts/icons/OxyServicesMaterialCommunityIcons.ttf",
-      "bytes": 28516,
-      "sha256": "c5e7314182886fe878bce3d789010c102104bf5c92d2ecadad95d63cb3b78393",
+      "bytes": 28720,
+      "sha256": "575a808944902da9b8f54140aa33a17a95db27b3a14b8832d02923c230e974a7",
       "names": [
         "account",
         "account-circle",
@@ -300,6 +300,7 @@
         "post",
         "presentation",
         "pulse",
+        "qrcode",
         "radio",
         "react",
         "read",
@@ -347,5 +348,5 @@
     }
   },
   "glyphMapsFile": "src/ui/icons/subsetGlyphMaps.ts",
-  "glyphMapsSha256": "75fe9abf0e02566d876c15fd5612284e7ab604c95f9b670df849f680f1129296"
+  "glyphMapsSha256": "df4256ee3243433eed204ca00896198f7960a91f5d45f74bb4052ba4fb5ce364"
 }

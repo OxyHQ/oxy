@@ -52,6 +52,22 @@ jest.mock('../../utils/logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
+// `buildCheckpoint` reads the log and computes its index BEFORE it signs, and
+// inserts AFTER. The race test parks both calls here, so neither can insert
+// until both have read the empty log: the race is made to happen instead of
+// being hoped for. The signature itself is still the real one.
+let mockBeforeSigning: (() => Promise<void>) | null = null;
+jest.mock('@oxy.so/protocol', () => {
+  const actual = jest.requireActual<typeof import('@oxy.so/protocol')>('@oxy.so/protocol');
+  return {
+    ...actual,
+    signCheckpoint: async (...args: Parameters<typeof actual.signCheckpoint>) => {
+      if (mockBeforeSigning) await mockBeforeSigning();
+      return actual.signCheckpoint(...args);
+    },
+  };
+});
+
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';
 import { repoHeads } from '../../db/schema/repoHeads';
@@ -311,14 +327,35 @@ describe('buildCheckpoint', () => {
     // compute index 0, and exactly one insert survives
     // `transparency_checkpoints_index_unique`. No simulated driver error, no
     // stubbed read — the loser's transaction really is rejected by the index.
-    const [first, second] = await Promise.all([
-      buildCheckpoint(1_800_000_000_000),
-      buildCheckpoint(1_800_000_000_000),
-    ]);
+    //
+    // Both calls wait before signing until the other has arrived, so the second
+    // can never start after the first has already inserted. Without the gate
+    // this depended on timing: on a fast, quiet runner the first call finished
+    // first, the second read index 0 as taken, took index 1, and the test failed
+    // on a merge-queue group that had nothing to do with it.
+    let arrived = 0;
+    let release: () => void = () => {};
+    const bothArrived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockBeforeSigning = async () => {
+      arrived += 1;
+      if (arrived === 2) release();
+      await bothArrived;
+    };
+    let first: Awaited<ReturnType<typeof buildCheckpoint>>;
+    let second: Awaited<ReturnType<typeof buildCheckpoint>>;
+    try {
+      [first, second] = await Promise.all([
+        buildCheckpoint(1_800_000_000_000),
+        buildCheckpoint(1_800_000_000_000),
+      ]);
+    } finally {
+      mockBeforeSigning = null;
+    }
 
-    // If the two calls had serialized instead of racing, the second would carry
-    // index 1 and this fails LOUDLY — a race that did not reproduce must not
-    // read as a pass.
+    // Had the calls serialized anyway, the second would carry index 1 and this
+    // fails LOUDLY — a race that did not reproduce must not read as a pass.
     expect(first.index).toBe(0);
     expect(second.index).toBe(0);
     expect(second.root).toBe(first.root);

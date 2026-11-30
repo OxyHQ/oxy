@@ -572,3 +572,25 @@ it('returns only minimal active employer identities to children and adults, reso
     .where(eq(sessions.sessionId, childSession.sessionId));
   expect((await request({ ids: [active.accountId] }, childSession.accessToken)).status).toBe(401);
 });
+it('answers trend eligibility only to a first-party service, and only the eligible subset', async () => {
+  const adult = await person();
+  const [isPrivate] = await getDb()
+    .insert(users)
+    .values({ kind: 'personal', privacyProfileVisibility: true, privacyIsPrivateAccount: true })
+    .returning({ id: users.id });
+  await consumer();
+  const external = mockServiceToken as ServiceTokenPayload;
+
+  // A consumer that is not a first-party workload is refused, whatever it asks.
+  mockServiceToken = { ...external, authority: 'external' } as ServiceTokenPayload;
+  expect((await post('/service/trend-eligibility', { accountIds: [adult] })).status).toBe(403);
+
+  mockServiceToken = { ...external, authority: 'first_party' } as ServiceTokenPayload;
+  expect((await post('/service/trend-eligibility', { accountIds: [] })).status).toBe(422);
+  const answer = await post('/service/trend-eligibility', {
+    accountIds: [adult, isPrivate.id, 'no-such-account'],
+  });
+  expect(answer.status).toBe(200);
+  // No age, no flag, no reason: the subset and nothing else.
+  expect(answer.body).toEqual({ eligibleAccountIds: [adult] });
+});

@@ -286,6 +286,7 @@ export const materialCommunityIconsGlyphMap = {
   "post": 987144,
   "presentation": 984104,
   "pulse": 984112,
+  "qrcode": 984114,
   "radio": 984121,
   "react": 984840,
   "read": 984135,

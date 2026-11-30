@@ -183,6 +183,13 @@ const DECLARED_FREE_SHAPED_COLUMNS = [
     holds:
       'Bounded organizationAliasSchema entries (alias, closed kind, optional language), canonical public directory identity facts; no inference payload or authority evidence.',
   },
+  // ---- the shared topic catalogue (ADR 0060) -----------------------------------
+  {
+    table: 'topic_merges',
+    column: 'evidence',
+    holds:
+      'what an automatic topic merge rested on: `{ sharedNeighbours, volumes: { source, target }, thresholds: { merge, unmerge, margin }, aliasAdded? }`, numbers and one topic name written by the merge service; no content, no inference request or response.',
+  },
   // ---- external account identity evidence ------------------------------------
   {
     table: 'external_identities',

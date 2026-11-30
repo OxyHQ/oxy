@@ -30,12 +30,13 @@ import { getHead } from '../repoLog.service';
 import { reputationService } from '../reputation.service';
 import { signRecordEnvelope, verifyAndStoreRecord } from '../signedRecord.service';
 import { slashForReversedTransaction } from '../civic/slash.service';
+import { settleVouchCascades } from '../civic/vouchCascade.service';
 import {
   PEER_VALIDATED_ACTION,
   VALIDATION_INCORRECT_ACTION,
   VALIDATION_INCORRECT_POINTS,
-  VOUCH_SLASHED_ACTION,
-  VOUCH_SLASHED_POINTS,
+  VOUCH_CASCADE_SLASHED_ACTION,
+  VOUCH_CASCADE_SLASHED_POINTS,
 } from '../../utils/reputation.constants';
 
 const unique = () => randomUUID();
@@ -343,18 +344,20 @@ describe('a reversed personhood_vouched cascades to every active voucher', () =>
       userId: subject,
     });
 
-    expect(slashed).toBe(2);
-    // The cascade owns the penalty — it is `vouch_slashed` (−20), NOT the
+    // The cascade runs off the request path: nothing is counted here.
+    expect(slashed).toBe(0);
+    await settleVouchCascades();
+    // The cascade owns the penalty — it is `vouch_cascade_slashed` (the default stake), NOT the
     // `validation_incorrect` (−10) the other two branches apply.
-    expect(await ledger(activeA.id, VOUCH_SLASHED_ACTION)).toEqual([
-      { points: VOUCH_SLASHED_POINTS },
+    expect(await ledger(activeA.id, VOUCH_CASCADE_SLASHED_ACTION)).toEqual([
+      { points: VOUCH_CASCADE_SLASHED_POINTS },
     ]);
-    expect(await ledger(activeB.id, VOUCH_SLASHED_ACTION)).toEqual([
-      { points: VOUCH_SLASHED_POINTS },
+    expect(await ledger(activeB.id, VOUCH_CASCADE_SLASHED_ACTION)).toEqual([
+      { points: VOUCH_CASCADE_SLASHED_POINTS },
     ]);
     expect(await ledger(activeA.id, VALIDATION_INCORRECT_ACTION)).toEqual([]);
     // Someone who had already withdrawn their stake is not slashed for it.
-    expect(await ledger(withdrawn.id, VOUCH_SLASHED_ACTION)).toEqual([]);
+    expect(await ledger(withdrawn.id, VOUCH_CASCADE_SLASHED_ACTION)).toEqual([]);
 
     const statuses = await getDb()
       .select({ id: personhoodVouches.id, status: personhoodVouches.status })
@@ -388,8 +391,9 @@ describe('a reversal that is not civic slashes nobody', () => {
         userId: subject,
       }),
     ).toBe(0);
+    await settleVouchCascades();
     expect(await ledger(juror.id, VALIDATION_INCORRECT_ACTION)).toEqual([]);
-    expect(await ledger(voucher.id, VOUCH_SLASHED_ACTION)).toEqual([]);
+    expect(await ledger(voucher.id, VOUCH_CASCADE_SLASHED_ACTION)).toEqual([]);
   });
 });
 

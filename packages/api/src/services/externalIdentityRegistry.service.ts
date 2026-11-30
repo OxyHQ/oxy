@@ -116,7 +116,7 @@ export async function lookupExternalIdentity(value: string): Promise<string | nu
  * `(root_id, user_id)` for every member of each seed's group. The graph lives in
  * the `external_identity_group_members` function (migration 0161) so Postgres
  * keeps its plan per connection instead of planning it on every user read. It
- * walks from the seeds (0273): its cost is the size of the groups asked for,
+ * walks from the seeds (0276): its cost is the size of the groups asked for,
  * not the number of claims in the database.
  */
 function externalIdentityGroupMembers(seedIds: SQL): SQL {
@@ -129,7 +129,7 @@ function externalIdentityGroupMembers(seedIds: SQL): SQL {
  * changes the function fails the test that compares them: read the new body,
  * add to the candidates every account it can now link, then put its digest here.
  *
- * 0273 rewrote the body to walk from the seeds; it links exactly the accounts
+ * 0276 rewrote the body to walk from the seeds; it links exactly the accounts
  * 0161 did (`identityGroupEquivalence.test.ts`), so the candidates are unchanged.
  */
 export const IDENTITY_GROUP_FUNCTION_SHA256 =

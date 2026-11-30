@@ -52,6 +52,7 @@ const NAMESPACE_SHAPE = /^[a-z][a-z0-9_]*$/;
 const KIND_SHAPE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
 const OXY_USER_KIND = 'oxy.user';
+export const OXY_TOPIC_KIND = 'oxy.topic';
 const OXY_USER_URI = /^https:\/\/oxy\.so\/users\/([^/?#]+)$/i;
 
 /** Bounded, because this is stored on every target row and rendered by clients. */
@@ -402,6 +403,79 @@ export async function ensureTarget(input: {
 
   if (!settled) return fail('invalid_uri');
   return { ok: true, value: { id: settled.id, uri, kind: settled.kind, created: false } };
+}
+
+/**
+ * The canonical URI of a topic's follow target. The scheme is the one every Oxy
+ * application already builds for itself (`https://oxy.so/topics/<slug>`, the slug
+ * trimmed, lower-cased and percent-encoded), so the same topic is ONE target and
+ * one follow per person whichever app they pick it in.
+ */
+export function topicTargetUri(slug: string): string {
+  return `https://oxy.so/topics/${encodeURIComponent(slug.trim().toLowerCase())}`;
+}
+
+/**
+ * The follow target of a topic that exists, registered the first time anyone asks.
+ *
+ * `ensureTarget` is the registry an APPLICATION speaks to, authorised on its
+ * ownership of a namespace; a person in an app is never that caller, and asking
+ * them to be one is how "Following topics isn't available for this account"
+ * reached every ordinary account. A topic's target is not an application's
+ * claim: it is a fact about a row of Oxy's own catalogue. So Oxy registers it,
+ * from the topic, and the caller supplies nothing but the slug — no URI, no
+ * kind, no metadata — which is also why this needs no scope: there is nothing a
+ * caller can make it register other than a topic that already exists.
+ *
+ * The target belongs to the platform (`provider_application_id` NULL, like the
+ * `oxy` namespace), and its display snapshot follows the topic's name.
+ */
+export async function ensureTopicTarget(topic: {
+  slug: string;
+  displayName: string;
+  icon?: string;
+}): Promise<{ id: string; uri: string; kind: string; created: boolean }> {
+  const uri = topicTargetUri(topic.slug);
+  const metadata = {
+    name: topic.displayName,
+    slug: topic.slug,
+    ...(topic.icon ? { icon: topic.icon } : {}),
+  };
+  const db = getDb();
+
+  const [inserted] = await db
+    .insert(followTargets)
+    .values({ canonicalUri: uri, kind: OXY_TOPIC_KIND, metadataSnapshot: metadata })
+    .onConflictDoNothing({ target: followTargets.canonicalUri })
+    .returning({ id: followTargets.id });
+  if (inserted) return { id: inserted.id, uri, kind: OXY_TOPIC_KIND, created: true };
+
+  const [existing] = await db
+    .select({
+      id: followTargets.id,
+      kind: followTargets.kind,
+      providerApplicationId: followTargets.providerApplicationId,
+      metadataSnapshot: followTargets.metadataSnapshot,
+    })
+    .from(followTargets)
+    .where(eq(followTargets.canonicalUri, uri))
+    .limit(1);
+  if (!existing || existing.kind !== OXY_TOPIC_KIND) {
+    // The URI is somebody else's row of another kind: never answer it as a topic.
+    throw new Error(`The follow target ${uri} is not a topic target`);
+  }
+  // The platform owns this snapshot, so it tracks the topic; an application's
+  // target is left to its provider.
+  if (
+    existing.providerApplicationId === null &&
+    JSON.stringify(existing.metadataSnapshot) !== JSON.stringify(metadata)
+  ) {
+    await db
+      .update(followTargets)
+      .set({ metadataSnapshot: metadata, updatedAt: new Date() })
+      .where(eq(followTargets.id, existing.id));
+  }
+  return { id: existing.id, uri, kind: OXY_TOPIC_KIND, created: false };
 }
 
 /**

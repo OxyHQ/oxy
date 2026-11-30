@@ -1,8 +1,8 @@
 /**
- * `external_identity_group_members` (migration 0273) returns exactly the rows of
+ * `external_identity_group_members` (migration 0276) returns exactly the rows of
  * the body it replaced (migration 0161).
  *
- * 0273 walks the identity graph from the seeds instead of deriving every proven
+ * 0276 walks the identity graph from the seeds instead of deriving every proven
  * link in the database on each call. The old body is kept here as the
  * reference: it is read from 0161's own file and installed under another name,
  * so the comparison is against the SQL that ran in production, not a copy of it.

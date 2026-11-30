@@ -37,6 +37,8 @@ import {
   VALIDATION_CORRECT_POINTS,
   VALIDATION_INCORRECT_ACTION,
   VALIDATION_INCORRECT_POINTS,
+  VOUCH_CASCADE_SLASHED_ACTION,
+  VOUCH_CASCADE_SLASHED_POINTS,
   VOUCH_SLASHED_ACTION,
   VOUCH_SLASHED_POINTS,
 } from '../utils/reputation.constants';
@@ -52,8 +54,13 @@ import {
  *      {@link ENDORSEMENT_OWNER_DAILY_AWARDS} members a day.
  *  3 — adds `personhood_verified` (+10, once per person, earned when personhood
  *      makes the account a verified real person; nothing else grants it).
+ *  4 — adds `vouch_cascade_slashed`: a proven-fake person's vouchers lose
+ *      `stake x 0.5^(depth - 1)` (depth 1 = direct, at most 3), so a direct
+ *      voucher now loses at most their stake rather than a flat -20. The listed
+ *      points are the default stake at depth 1; the ledger row carries the
+ *      figure actually derived.
  */
-export const REPUTATION_RULES_VERSION = 3;
+export const REPUTATION_RULES_VERSION = 4;
 
 export interface ReputationRuleDefinition {
   /** Unique action key, e.g. `endorsement_received`. */
@@ -127,7 +134,16 @@ export const REPUTATION_RULES: readonly ReputationRuleDefinition[] = Object.free
     actionType: VOUCH_SLASHED_ACTION,
     points: VOUCH_SLASHED_POINTS,
     category: 'penalty',
-    description: 'Vouched for a person found to be fake (staking slash)',
+    description:
+      'Vouched for a person found to be fake (staking slash; superseded by vouch_cascade_slashed from rules version 4)',
+    cooldownInMinutes: 0,
+  },
+  {
+    actionType: VOUCH_CASCADE_SLASHED_ACTION,
+    points: VOUCH_CASCADE_SLASHED_POINTS,
+    category: 'penalty',
+    description:
+      'A person you vouched for, directly or through others, was proven fake (staked, attenuated by distance, never more than your stake)',
     cooldownInMinutes: 0,
   },
   // Homiio lease lifecycle — awarded by the Homiio service credential.

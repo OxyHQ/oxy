@@ -24,6 +24,7 @@ jest.mock('../../middleware/auth', () => ({
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { topicPairCounts, topicRelations, topicVolumes } from '../../db/schema/topicRelations';
+import { followTargets } from '../../db/schema/followTargets';
 import { topics } from '../../db/schema/topics';
 import topicsRouter from '../topics.routes';
 import { topicService } from '../../services/TopicService';
@@ -542,5 +543,59 @@ describe('TopicService.resolveNames', () => {
       .from(topics)
       .where(inArray(topics.name, ['pedro sanchez', 'sánchez presidente']));
     expect(created).toHaveLength(0);
+  });
+});
+
+describe('POST /topics/:slug/follow-target', () => {
+  const target = (slug: string) => requestJson(server, 'POST', `/topics/${slug}/follow-target`);
+
+  afterEach(async () => {
+    await getDb()
+      .delete(followTargets)
+      .where(inArray(followTargets.canonicalUri, ['https://oxy.so/topics/ft-one']));
+  });
+
+  it('registers the target of an existing topic for any signed-in caller, once', async () => {
+    await seedTopic({ name: 'ft-one', slug: 'ft-one', displayName: 'Follow One' });
+
+    const first = await target('ft-one');
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({
+      uri: 'https://oxy.so/topics/ft-one',
+      kind: 'oxy.topic',
+      created: true,
+    });
+
+    const second = await target('ft-one');
+    expect(second.body).toMatchObject({ id: first.body.id, created: false });
+
+    const [row] = await getDb()
+      .select({
+        provider: followTargets.providerApplicationId,
+        snapshot: followTargets.metadataSnapshot,
+      })
+      .from(followTargets)
+      .where(eq(followTargets.canonicalUri, 'https://oxy.so/topics/ft-one'));
+    // The platform owns it, and its snapshot is the topic's own name.
+    expect(row).toEqual({ provider: null, snapshot: { name: 'Follow One', slug: 'ft-one' } });
+  });
+
+  it('keeps the snapshot in step with the topic, and never registers one for a topic that is not there', async () => {
+    await seedTopic({ name: 'ft-one', slug: 'ft-one', displayName: 'Follow One' });
+    await target('ft-one');
+    await getDb().update(topics).set({ displayName: 'Renamed' }).where(eq(topics.slug, 'ft-one'));
+    await target('ft-one');
+    const [row] = await getDb()
+      .select({ snapshot: followTargets.metadataSnapshot })
+      .from(followTargets)
+      .where(eq(followTargets.canonicalUri, 'https://oxy.so/topics/ft-one'));
+    expect(row.snapshot).toMatchObject({ name: 'Renamed' });
+
+    expect((await target('ft-missing')).status).toBe(404);
+    const stray = await getDb()
+      .select({ id: followTargets.id })
+      .from(followTargets)
+      .where(eq(followTargets.canonicalUri, 'https://oxy.so/topics/ft-missing'));
+    expect(stray).toHaveLength(0);
   });
 });
