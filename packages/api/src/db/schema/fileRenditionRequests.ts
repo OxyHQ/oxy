@@ -51,6 +51,12 @@ export const fileRenditionRequests = pgTable(
     // order total.
     index('file_rendition_requests_requested_at_idx').on(t.requestedAt, t.fileId),
     index('file_rendition_requests_lane_requested_at_idx').on(t.lane, t.requestedAt, t.fileId),
+    // The scheduler's lease check per background lane (`claimDueRenditionRequests`:
+    // `lane = $1 and enqueued_until >= now() limit 1`). Through the index above it
+    // walked the whole lane when nothing was leased: 431k `bulk` rows, ~3.8k
+    // buffers and 30 ms a call, 3.7 calls a second, 11% of a core of the shared
+    // primary (production, 2026-11-30). Here it is a range scan of the leases.
+    index('file_rendition_requests_lane_enqueued_until_idx').on(t.lane, t.enqueuedUntil),
     check('file_rendition_requests_lane_check', sql`${t.lane} in ('fresh', 'repair', 'bulk')`),
   ],
 );
