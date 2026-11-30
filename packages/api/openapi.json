@@ -76184,6 +76184,76 @@
         "operationId": "patchTopicsSlug"
       }
     },
+    "/topics/{slug}/follow-target": {
+      "post": {
+        "tags": [
+          "Misc"
+        ],
+        "summary": "The follow target of an existing topic, registered the first time anyone asks:",
+        "description": "what a person's follow of the topic points at. Any signed-in caller; the body is\nignored, so the only thing a caller can register is a topic that exists.\nA merged topic answers with the target of the topic it was folded into.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/topics.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "postTopicsSlugFollowTarget"
+      }
+    },
     "/topics/{slug}/related": {
       "get": {
         "tags": [

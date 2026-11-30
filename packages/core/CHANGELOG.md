@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.62.0
+
+### Added
+
+- **`oxy.topics.followTarget(slug)`.** The follow target of a topic, registered by Oxy the first time anyone asks, for any signed-in caller. Apps used `follows.ensureTarget`, the registry an APPLICATION speaks to (it needs an application session with `follow-targets:register` and the owner's admin role), so an ordinary person in Mention was refused with "Following topics isn't available for this account". The topic's target is a fact about Oxy's own catalogue, so Oxy registers it from the slug.
+
 ## 7.61.0
 
 ### Changed
@@ -11,6 +17,7 @@
 ### Fixed
 
 - **A retry waits as long as the server's `Retry-After` says.** `retryAsync` (and so every retried `HttpService` request: `GET`, `PUT`, `DELETE`; a `POST` is still never re-sent) waits at least the server's `details.retryAfterSeconds` before the next attempt instead of its own shorter backoff, and does not wait out one longer than 30 s. `HttpService` copies a `Retry-After` header (delta-seconds or HTTP-date) onto the error's `details.retryAfterSeconds` when the body does not carry it, so `retryAfterSecondsOf` and the services read path see it too. For oxy-api's 503 during a database write freeze (`Retry-After: 5`).
+
 ## 7.59.0
 
 ### Added

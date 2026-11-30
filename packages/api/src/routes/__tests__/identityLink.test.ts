@@ -10,7 +10,7 @@
 process.env.DEVICE_ID_SALT = 'identity-link-test-device-id-salt-0123456789';
 
 import express from 'express';
-import http from 'http';
+import type http from 'http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
 import { eq } from 'drizzle-orm';

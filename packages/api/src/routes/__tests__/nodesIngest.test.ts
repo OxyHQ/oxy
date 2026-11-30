@@ -48,7 +48,7 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import express from 'express';
-import http from 'http';
+import type http from 'http';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'net';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';

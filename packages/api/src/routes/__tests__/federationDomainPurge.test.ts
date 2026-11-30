@@ -130,7 +130,7 @@ import { fileReferences } from '../../db/schema/fileReferences';
 import { files } from '../../db/schema/files';
 import { restrictions } from '../../db/schema/restrictions';
 import { userFollows } from '../../db/schema/userFollows';
-import { USER_TYPES, users } from '../../db/schema/users';
+import { type USER_TYPES, users } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';
 import * as purgeService from '../../services/federation/blockedDomainPurge.service';
 import type { BlockedDomainPurgeResult } from '../../services/federation/blockedDomainPurge.service';
