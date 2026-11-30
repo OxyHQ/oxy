@@ -314,15 +314,17 @@ jobs:
           # the exact steady state.
           PRE_ROLLOUT_SCRIPT: .github/scripts/deploy-asset-variant-worker.sh
           WORKER_ROLLOUT_PHASE: start
-          # Replace both oxy-api tasks in ONE wave. The one-extra-task default
-          # exists because on 2026-09-08 the account's Fargate vCPU quota was 30
-          # with ~27.5 in use; the quota is now 100 (service-quotas L-3032A538)
-          # and the whole account ran 27.5 vCPU on 2026-09-29. Worst case at
-          # oxy-api's autoscaling ceiling of 6 x 1 vCPU is +6, plus +4 for the
-          # worker's 200% rollout and +2 for the concurrent one-shots: ~40 of
-          # 100. At desired=2 the serial rollout took 416s (run 36505794567:
-          # two waves of start, 2 x 30s health checks and a 60s drain).
-          ROLLOUT_MAX_PERCENT: "200"
+          # Replace oxy-api ONE task at a time (ECS rounds maximumPercent down:
+          # 150 % of 3 tasks is 4, one extra; of 10 is 15, five), so new tasks
+          # with cold caches never take all the traffic at once. At 200 all
+          # three were replaced in one wave (186 s, 2026-11-30 07:22-07:26 UTC),
+          # beside Mention's one-wave deploy that pushed its edge p95 to
+          # 1,111 ms (oxy-infra#542, which also adds a 60 s ALB slow start).
+          # Three rounds take about 8 min; deploy-ecs-image.sh widens its wait
+          # budget to 300 s per round + 300 s (1200 s at 3 tasks) by itself.
+          # The quota history that made 200 safe still holds: 150 needs fewer
+          # spare vCPUs, not more.
+          ROLLOUT_MAX_PERCENT: "150"
           # Poll ECS every 5 s, not the script's default 15 s. Every wait in this
           # step (pre-migration, worker consumers, API rollout, post tasks) ends
           # on a poll, so each one overshot what it waited for by up to 15 s:
