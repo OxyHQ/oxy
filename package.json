@@ -133,6 +133,8 @@
     }
   },
   "scripts": {
+    "prepare": "node scripts/install-git-hooks.mjs",
+    "verify": "bun scripts/pre-push.mjs --all",
     "lint": "biome check . && bun run --filter accounts --filter commons --filter test-app lint:expo",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
