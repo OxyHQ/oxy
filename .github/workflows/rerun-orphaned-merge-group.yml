@@ -1,0 +1,45 @@
+name: Re-run orphaned merge group
+
+# A merge-queue entry whose CI run ended `cancelled` on attempt 1 never gets a
+# `CI complete` verdict when the cancel was a force-cancel (it skips `always()`
+# jobs), so it sits in AWAITING_CHECKS and blocks every entry behind it
+# (2026-11-30: #2407, #2423). This re-runs such a run once, on attempt 2, which
+# runs hosted. Decision rules and the incident: scripts/rerun-orphaned-merge-group.mjs
+# (fixtures: scripts/test-rerun-orphaned-merge-group.mjs). Never re-runs a
+# failure, a pull_request or push run, or attempt 2.
+#
+# `workflow_run` fires for every conclusion, cancelled included, and runs the
+# default branch's copy of this file. To adopt it in another repository: copy
+# this file and the script, and set `workflows:` to that repository's CI name.
+
+on:
+  workflow_run:
+    workflows: ['CI/CD Pipeline']
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# One sweep at a time: the script re-reads each run before re-running it.
+concurrency:
+  group: rerun-orphaned-merge-group
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Re-run cancelled merge-group run
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt == 1) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/rerun-orphaned-merge-group.mjs
+          persist-credentials: false
+      - name: Re-run what is still queued
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/rerun-orphaned-merge-group.mjs "$GITHUB_REPOSITORY"

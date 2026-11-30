@@ -40,7 +40,6 @@ import {
   accountNameColumns,
   publicUserColumns,
   publicUserFollowCounts,
-  publicUserReputationTotal,
   toPublicUserView,
   type PublicUserView,
 } from '../utils/publicUserProjection';
@@ -240,7 +239,7 @@ interface LoadedProfile {
  */
 async function loadProfileByPredicate(predicate: SQL): Promise<LoadedProfile | null> {
   const [row] = await getDb()
-    .select({ ...publicUserColumns, ...publicUserFollowCounts, ...publicUserReputationTotal })
+    .select({ ...publicUserColumns, ...publicUserFollowCounts })
     .from(users)
     .where(and(predicate, visibleOrganizationIdentityPredicate()))
     .limit(1);

@@ -60,8 +60,8 @@ public struct TokenLane: Equatable {
   /// The bearer.
   public var accessToken: String?
   /// Bumped by every `endSession`, every change of account, session or known device, and
-  /// removing the bearer; a rotation in the same context keeps it. A re-mint captures it before its first
-  /// await and plants nothing if it moved: a refresh that was already in flight
+  /// removing the bearer; a rotation in the same context keeps it. A re-mint captures it
+  /// before its first await and plants nothing if it moved: a refresh that was already in flight
   /// when the user signed out would otherwise complete a moment later and put a
   /// bearer — and through the token listeners, the account — back.
   public var epoch: Int
@@ -150,7 +150,7 @@ public func emptyTokenLane() -> TokenLane {
   )
 }
 
-func keep(_ next: String?, _ held: String?) -> String? {
+func newerOr(_ next: String?, _ held: String?) -> String? {
   if let value = next {
     return value
   }
@@ -189,10 +189,10 @@ extension TokenLane {
       self.binding = next
     } else {
       self.binding = SessionBinding(
-        device: keep(next.device, self.binding.device),
-        actor: keep(next.actor, self.binding.actor),
-        context: keep(next.context, self.binding.context),
-        deviceSession: keep(next.deviceSession, self.binding.deviceSession),
+        device: newerOr(next.device, self.binding.device),
+        actor: newerOr(next.actor, self.binding.actor),
+        context: newerOr(next.context, self.binding.context),
+        deviceSession: newerOr(next.deviceSession, self.binding.deviceSession),
       )
     }
     self.sessionEnded = false

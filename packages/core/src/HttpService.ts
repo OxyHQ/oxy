@@ -26,6 +26,11 @@ import {
 } from './utils/errorUtils';
 import { laneClaimsOf } from './utils/tokenClaims';
 import {
+  mayRefreshAfter401,
+  mayRetryWithNextAnonymousBearer,
+  plan,
+} from './bloom/RequestPolicy.generated';
+import {
   sameTokenSession as laneSameTokenSession,
   unknownBinding,
 } from './bloom/TokenClaims.generated';
@@ -54,7 +59,12 @@ import { getBrowserActivityIdHeader, peekBrowserEdgeRegionHeader } from '@oxy.so
 import { requiresCorsPreflight } from './utils/corsPreflight';
 import { trimLeadingSlashes, trimTrailingSlashes } from './utils/slashes';
 
-/** Secret proofs that must remain within the configured API origin. */
+/**
+ * Secret proofs that must remain within the configured API origin. Retiring
+ * (ADR 0066), so they stay TypeScript's: the request policy
+ * (`bloom/Sources/OxyCore/RequestPolicy.bloom`) is told only that a request
+ * carries one.
+ */
 const REQUESTER_PROOF_HEADERS = new Set([
   'x-oxy-requester-token',
   'x-oxy-task-id',
@@ -64,6 +74,10 @@ const REQUESTER_PROOF_HEADERS = new Set([
   'x-oxy-presented-requester-context',
   'x-oxy-presented-service-token',
 ]);
+
+function isRequesterProofHeader(name: string): boolean {
+  return REQUESTER_PROOF_HEADERS.has(name.toLowerCase());
+}
 
 export type AuthRefreshReason = 'preflight' | 'response-401';
 export type AuthRefreshHandler = (reason: AuthRefreshReason) => Promise<string | null>;
@@ -283,12 +297,6 @@ type EnvelopeGuard<T> = T extends object
  * to carry the check to its own callers).
  */
 export type ResponsePayload<T> = T & EnvelopeGuard<T>;
-
-/** Methods whose calls concurrent callers may share (read-only). */
-const SAFE_METHODS: ReadonlySet<string> = new Set(['GET']);
-
-/** Methods safe to re-send after a transient failure (RFC 9110 §9.2.2). */
-const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set(['GET', 'PUT', 'DELETE']);
 
 /**
  * Default per-request timeout (ms) when neither the call site nor
@@ -608,50 +616,50 @@ export class HttpService {
    */
   async request<T = unknown>(config: RequestConfig): Promise<ResponsePayload<T>> {
     if (config.signal?.aborted) throw createCancelledError('Request cancelled before it was sent');
+    // The request policy's plan (`bloom/Sources/OxyCore/RequestPolicy.bloom`): a pinned
+    // credential generation sends an implicitly authenticated write once, uncached and
+    // unshared; per-call authority (explicit `Authorization`, `x-oxy-user-id`, a requester
+    // proof) is never shared or kept, since the session cache key does not represent it.
+    const decision = plan(
+      {
+        method: config.method,
+        headerNames: Object.keys(config.headers ?? {}),
+        skipAuth: !!config.skipAuth,
+        cache: config.cache,
+        deduplicate: config.deduplicate,
+        retry: config.retry,
+        pinsGeneration: !!config.expectedCredentialGeneration,
+        carriesProof: Object.keys(config.headers ?? {}).some(isRequesterProofHeader),
+      },
+      this.cacheDisabled,
+      this.config.enableRetry !== false,
+    );
+    if (decision.kind === 'refuse') {
+      throw new Error('A credential generation requires an implicitly authenticated write');
+    }
     if (config.expectedCredentialGeneration) {
-      // The prototype is deliberately limited to writes; it does not
-      // yet define leases for cached/deduplicated reads or raw response paths.
-      if (
-        !['POST', 'PUT', 'PATCH', 'DELETE'].includes(config.method) ||
-        config.skipAuth ||
-        Object.keys(config.headers ?? {}).some((key) => key.toLowerCase() === 'authorization')
-      ) {
-        throw new Error('A credential generation requires an implicitly authenticated write');
-      }
       (this.credentialSource ?? this).assertCredentialGeneration(
         config.expectedCredentialGeneration,
       );
-      config = { ...config, cache: false, deduplicate: false, retry: false };
     }
+    const requestPlan = decision._0;
+    config = {
+      ...config,
+      headers: config.headers && { ...config.headers },
+      cache: requestPlan.cache,
+      deduplicate: requestPlan.deduplicate,
+      retry: requestPlan.retry,
+    };
     // The provider can change independently of the last request. Synchronize
     // before deriving the cache and deduplication identity, including hits.
-    const explicitAuthorization = Object.keys(config.headers ?? {}).some(
-      (key) => key.toLowerCase() === 'authorization',
-    );
-    if (!config.skipAuth && !explicitAuthorization) this.syncAccessTokenFromProvider();
-    // Per-call authority is not represented by the instance's session cache
-    // key. Never share or retain responses authenticated by explicit headers.
-    if (
-      Object.keys(config.headers ?? {}).some(
-        (key) =>
-          ['authorization', 'x-oxy-user-id'].includes(key.toLowerCase()) ||
-          REQUESTER_PROOF_HEADERS.has(key.toLowerCase()),
-      )
-    ) {
-      config = { ...config, headers: { ...config.headers }, cache: false, deduplicate: false };
-    }
-    if (
-      Object.keys(config.headers ?? {}).some((key) =>
-        REQUESTER_PROOF_HEADERS.has(key.toLowerCase()),
-      )
-    ) {
+    if (requestPlan.sessionAuth) this.syncAccessTokenFromProvider();
+    if (requestPlan.carriesProof) {
       const target = new URL(this.buildURL(config.url));
       if (target.origin !== new URL(this.baseURL).origin || target.username || target.password) {
         throw new Error('Requester proofs must target the configured API origin');
       }
     }
-    const cache = (config.cache ?? config.method === 'GET') && !this.cacheDisabled;
-    const deduplicate = config.deduplicate ?? SAFE_METHODS.has(config.method);
+    const { cache, deduplicate } = requestPlan;
     if (!cache && !deduplicate) {
       return this.requestWithCacheLease<ResponsePayload<T>>(config, {
         key: '',
@@ -687,23 +695,16 @@ export class HttpService {
       params,
       timeout = this.config.requestTimeout || DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
-      cache: cacheRequested = method === 'GET',
+      // `request()` sets these three from the request policy's plan: reads are
+      // cached and shared by default, only idempotent methods are re-sent, and a
+      // disabled cache (`enableCache:false` / `cacheTTL<=0`) overrides any
+      // per-request `cache:true`.
+      cache = false,
       cacheTTL,
-      // Only reads are shared by default. A write's body can be opaque
-      // (`FormData`, `URLSearchParams` key as empty objects), so two different
-      // uploads used to collapse into one call and the second caller got the
-      // first file's result.
-      deduplicate = SAFE_METHODS.has(method),
-      // Only idempotent methods are re-sent by default: re-sending a POST after a
-      // 5xx or a dropped connection can apply it twice.
-      retry = this.config.enableRetry !== false && IDEMPOTENT_METHODS.has(method),
+      deduplicate = false,
+      retry = false,
       maxRetries = this.config.maxRetries || 3,
     } = config;
-
-    // A per-instance disabled cache (`enableCache:false` / `cacheTTL<=0`)
-    // overrides any per-request `cache:true`: nothing is read from nor written
-    // to the response cache. Request deduplication below is unaffected.
-    const cache = cacheRequested && !this.cacheDisabled;
     const cacheSessionEpoch = this.lane.epoch;
 
     // Generate cache key (optimized for large objects)
@@ -908,10 +909,7 @@ export class HttpService {
 
         // XHR cannot disable redirects. Delegated requester proofs belong to
         // server fetch transports, where redirect:error is enforceable.
-        if (
-          useXhrForUpload &&
-          Object.keys(headers).some((key) => REQUESTER_PROOF_HEADERS.has(key.toLowerCase()))
-        ) {
+        if (useXhrForUpload && Object.keys(headers).some((key) => isRequesterProofHeader(key))) {
           throw new Error('Requester proofs require a transport that rejects redirects');
         }
 
@@ -959,14 +957,17 @@ export class HttpService {
           // own service token, no user session): once its owner has dropped
           // it, send the request once more with the provider's next one. A
           // 401 means the request never ran, so this is safe for any method.
+          const unauthorized = {
+            hadSessionToken: !!contextToken,
+            sessionAuth: usesSessionAuth,
+            pinsGeneration: !!config.expectedCredentialGeneration,
+            isAuthRetry: !!config._isAuthRetry,
+            sentBearer: !!authHeader?.startsWith('Bearer '),
+          };
           if (
             response.status === 401 &&
-            !contextToken &&
-            usesSessionAuth &&
-            !config.expectedCredentialGeneration &&
-            !config._isAuthRetry &&
-            authHeader?.startsWith('Bearer ') &&
-            this.anonymousAuthRejected?.(authHeader.slice('Bearer '.length))
+            mayRetryWithNextAnonymousBearer(unauthorized) &&
+            this.anonymousAuthRejected?.((authHeader ?? '').slice('Bearer '.length))
           ) {
             void discardResponseBody(response);
             if (domain.aborted) throw createCancelledError();
@@ -985,13 +986,7 @@ export class HttpService {
           // On 401, delegate to the installed auth refresh handler and retry
           // once before giving up. HttpService deliberately does not know any
           // session routes; the refresh handler owns session rotation.
-          if (
-            response.status === 401 &&
-            !config.expectedCredentialGeneration &&
-            !config._isAuthRetry &&
-            usesSessionAuth &&
-            isOriginalSession()
-          ) {
+          if (response.status === 401 && mayRefreshAfter401(unauthorized, isOriginalSession())) {
             let refreshed = newerRequestToken();
             if (!refreshed) {
               if (domain.aborted) throw createCancelledError();

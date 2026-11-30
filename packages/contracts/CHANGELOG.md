@@ -6,6 +6,12 @@ Additive only: no export removed.
 
 - `federationFollowChangesResponseSchema`, `federationFollowStatesRequestSchema` / `ResponseSchema`, `federationFollowEdgesResponseSchema`, `federationFollowTargetKindSchema`, their query schemas, limits and types: the wire shape of `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`, the federation connector's follow feed (oxy ADR 0069).
 
+## 7.12.0
+
+Additive only: no export removed.
+
+- `deriveTrustScore(total, restricted)` and `trustScoreSchema`: the continuous 0-100 sibling of `trustLevel`, `floor(total / 10)` capped at 100 (`TRUST_SCORE_POINTS_PER_PERCENT`), 0 for a restricted account. `trustScore` joins the user response next to `trustLevel`.
+
 ## 7.9.0
 
 Additive only: no export removed.

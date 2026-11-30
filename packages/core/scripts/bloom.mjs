@@ -34,7 +34,7 @@ const check = process.argv.includes('--check');
  * The modules core's TypeScript takes. `Credentials.bloom` (the actor that owns the lane
  * natively) joins once bloomc emits a TS class API (`@jsClass`) and a React-free std runtime.
  */
-const SHIPPED = ['TokenClaims', 'TokenLane'];
+const SHIPPED = ['TokenClaims', 'TokenLane', 'RequestPolicy', 'LinkedClient'];
 
 const bloomc =
   process.env.BLOOMC ??

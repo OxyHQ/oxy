@@ -235,6 +235,8 @@ describe('GET /profiles/username/:username — wire shape', () => {
       // the ONE gate column the serializer emits; see `publicUserProjection`.
       reputationTier: 'trusted',
       trustLevel: 0,
+      // floor(42 / 10): the stored total reaches the wire only as the score.
+      trustScore: 4,
       type: 'local',
       kind: 'personal',
       isFederated: false,

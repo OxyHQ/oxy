@@ -29,10 +29,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import {
-  APPLICATION_CREDENTIAL_STATUSES,
+  type APPLICATION_CREDENTIAL_STATUSES,
   applicationCredentials,
 } from '../../db/schema/applicationCredentials';
-import { APPLICATION_STATUSES, applications } from '../../db/schema/applications';
+import { type APPLICATION_STATUSES, applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
 import { resolveApplicationIdFromClientId } from '../resolveApplicationFromClientId';
 

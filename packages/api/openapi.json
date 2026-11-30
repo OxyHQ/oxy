@@ -67032,6 +67032,11 @@
                             }
                           ]
                         },
+                        "trustScore": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
                         "languages": {
                           "type": "array",
                           "items": {

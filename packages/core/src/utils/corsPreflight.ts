@@ -15,35 +15,15 @@
  * along exactly as they always did. Value-level rules (for example `Accept`'s
  * 128-byte limit) are not modelled; a misjudgement in that direction drops two
  * advisory headers from one request and nothing else.
+ *
+ * The rule is the request policy's (`bloom/Sources/OxyCore/RequestPolicy.bloom`), the same
+ * on every platform.
  */
-
-const SAFELISTED_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST']);
-
-const SAFELISTED_HEADERS: ReadonlySet<string> = new Set([
-  'accept',
-  'accept-language',
-  'content-language',
-  'content-type',
-]);
-
-const SAFELISTED_CONTENT_TYPES: ReadonlySet<string> = new Set([
-  'application/x-www-form-urlencoded',
-  'multipart/form-data',
-  'text/plain',
-]);
+import { requiresCorsPreflight as policyRequiresCorsPreflight } from '../bloom/RequestPolicy.generated';
 
 export function requiresCorsPreflight(
   method: string,
   headers: Iterable<readonly [string, string]>,
 ): boolean {
-  if (!SAFELISTED_METHODS.has(method.toUpperCase())) return true;
-  for (const [rawName, value] of headers) {
-    const name = rawName.toLowerCase();
-    if (!SAFELISTED_HEADERS.has(name)) return true;
-    if (name === 'content-type') {
-      const essence = value.split(';')[0]?.trim().toLowerCase() ?? '';
-      if (!SAFELISTED_CONTENT_TYPES.has(essence)) return true;
-    }
-  }
-  return false;
+  return policyRequiresCorsPreflight(method, Array.from(headers));
 }
