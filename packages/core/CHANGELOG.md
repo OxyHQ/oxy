@@ -1,5 +1,12 @@
 # Changelog — `@oxy.so/core`
 
+## 7.60.2
+
+### Changed
+
+- **HttpService's credential lane is written in Bloom** (`bloom/Sources/OxyCore`, Bloom ADR 0004 D2/D5): the bearer, the session epoch that fences async work against account switches and sign-outs, the session's known context, the refresh cooldowns (15 s, 1 s expired, 60 s after a 429), the refresh's completion rules, the "nothing fresher" answer and the auth preflight. `scripts/bloom.mjs` compiles it to `src/bloom/*.generated.ts`, which the package builds as before; `bun run test` fails when the generated files are not what the source compiles to. The public API and behaviour are unchanged: the whole suite passes unmodified. The same source compiles to Kotlin, where `OxyCredentials` (an actor holding the one refresh in flight as a `Task`) owns the lane; `bloom/conformance/run.sh` runs one program on both backends and requires the same lines.
+- A non-numeric `exp` claim (which no Oxy server mints) now counts as no `exp` in the auth preflight too, as it already did for the lead window and the expiry checks.
+
 ## 7.60.1
 
 ### Fixed

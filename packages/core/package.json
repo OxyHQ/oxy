@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/core",
-  "version": "7.60.1",
+  "version": "7.60.2",
   "description": "OxyHQ SDK Foundation — API client, authentication, cryptographic identity, and shared utilities",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -184,12 +184,14 @@
     "build:types": "tsc -p tsconfig.types.json",
     "clean": "rm -rf dist",
     "typescript": "tsc --noEmit",
-    "test": "bun run check:compact-locales && jest --passWithNoTests",
+    "test": "bun run check:compact-locales && bun run check:bloom && jest --passWithNoTests",
     "postbuild": "node scripts/verify-package-formats.mjs",
     "verify:package": "node scripts/verify-package-formats.mjs",
     "lint": "biome lint --error-on-warnings ./src",
     "check:compact-locales": "bun scripts/generateCompactLocales.ts --check",
     "generate:compact-locales": "bun scripts/generateCompactLocales.ts",
+    "generate:bloom": "node scripts/bloom.mjs",
+    "check:bloom": "node scripts/bloom.mjs --check",
     "generate:display-name-policy": "node scripts/generateDisplayNamePolicyRanges.mjs",
     "test:bun": "cd bun-tests && bun test"
   },
@@ -239,6 +241,7 @@
     }
   },
   "devDependencies": {
+    "@oxy.so/bloom-language-compiler": "1.13.0",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@types/express": "catalog:",
     "@types/invariant": "^2.2.37",
