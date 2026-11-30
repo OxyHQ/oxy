@@ -17,6 +17,7 @@
 
 import { getEnvBoolean, getEnvNumber } from '../config/env';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { fileUploadSessionService } from './fileUploadSessionSingleton';
 import { fileIngestService } from './fileIngestSingleton';
 import { refetchLargeImport } from './fileImport.service';
@@ -56,10 +57,7 @@ async function tick(): Promise<void> {
       logger.info('[FileUploads] Reconciliation items swept', { ...swept });
     }
   } catch (error) {
-    logger.error(
-      '[FileUploads] Sweep failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[FileUploads] Sweep failed', error);
   } finally {
     tickInFlight = false;
   }

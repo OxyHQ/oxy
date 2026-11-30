@@ -67,6 +67,7 @@ import {
   type FollowEventType,
 } from '../db/schema/followEvents';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 
 /**
  * Times an event may be dispatched before it is dead-lettered.
@@ -476,10 +477,7 @@ async function tick(): Promise<void> {
     // Reaching here means the CLAIM failed — the database is unreachable, or the
     // statement is wrong. Never rethrown: an unhandled rejection out of an
     // interval takes the process down, and the next tick retries anyway.
-    logger.error(
-      '[FollowOutbox] Batch failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[FollowOutbox] Batch failed', error);
   } finally {
     tickInFlight = false;
   }

@@ -48,6 +48,7 @@ import {
   type StorageObjectDeletionRow,
 } from '../db/schema/storageObjectDeletions';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { withContentHashLock } from './contentHashLock';
 import { isHeldAsEvidence } from './contentClaims/contentBlocklist';
 import { s3Service } from './s3ServiceSingleton';
@@ -462,10 +463,7 @@ async function tick(): Promise<void> {
   try {
     await runStorageDeletionBatch({ ownerId: WORKER_OWNER_ID });
   } catch (error) {
-    logger.error(
-      '[StorageDeletion] Batch failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[StorageDeletion] Batch failed', error);
   } finally {
     tickInFlight = false;
   }

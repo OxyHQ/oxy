@@ -1,10 +1,15 @@
 # Changelog — `@oxy.so/core`
 
-## 7.59.0
+## 7.60.0
 
 ### Changed
 
 - **`validateAndSanitizeUserInput('username')` checks the username's shape only** (`usernameFormatCheck` from `@oxy.so/contracts/client`). Reserved names are left to the server, whose list changes without an SDK release.
+## 7.59.0
+
+### Added
+
+- **`oxy.topics.related(slug)` and `oxy.topics.observe(source, items)` (ADR 0060).** `observe` reports items with the topics each carries (staff or service only; counters add, so report an item once); `related` returns the topics most related to one, learned from those reports.
 
 ## 7.58.0
 

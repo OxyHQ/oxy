@@ -85,6 +85,7 @@ import { getHead } from './repoLog.service';
 import { verifyAndStoreRecord } from './signedRecord.service';
 import userCache from '../utils/userCache';
 import { logger } from '../utils/logger';
+import { isDatabaseReadOnlyError } from '../utils/databaseReadOnly';
 import {
   NODE_INGEST_BATCH,
   NODE_INGEST_MAX_ITERATIONS,
@@ -521,6 +522,11 @@ export async function ingestFromNode(userId: string): Promise<void> {
       userCache.invalidate(userId);
     }
   } catch (err) {
+    // A read-only database (a cutover's freeze) is thrown, so the per-user
+    // job FAILS and BullMQ retries it with backoff (`nodeIngest.queue.ts`):
+    // completed, it would sit under its fixed jobId having ingested nothing.
+    // Every caller catches it.
+    if (isDatabaseReadOnlyError(err)) throw err;
     // Background-safe: a programming/DB error must never escape the worker.
     logger.error(
       'Node ingest encountered an error',

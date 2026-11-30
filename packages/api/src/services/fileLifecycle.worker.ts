@@ -77,6 +77,7 @@ import {
   fileLifecycleSweeps,
 } from '../db/schema/fileLifecycleSweeps';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { emfPublisher } from '../utils/emfPublishers';
 import type { MetricDefinition } from '@oxy.so/telemetry/metrics';
 import {
@@ -575,10 +576,7 @@ async function tick(mode: FileLifecycleSweepMode): Promise<void> {
       intervalMs: getEnvNumber('FILE_LIFECYCLE_INTERVAL_MS', DEFAULT_INTERVAL_MS),
     });
   } catch (error) {
-    logger.error(
-      '[FileLifecycle] Sweep failed; backing off',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[FileLifecycle] Sweep failed; backing off', error);
   } finally {
     tickInFlight = false;
   }

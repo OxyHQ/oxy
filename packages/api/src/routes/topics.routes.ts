@@ -4,6 +4,8 @@ import { requireStaff } from '../middleware/requireStaff';
 import { topicService, type TopicType } from '../services/TopicService.js';
 import { TOPIC_TYPES } from '../db/schema/topics';
 import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
+import { topicObservationRequestSchema } from '@oxy.so/contracts';
+import { topicObservationService } from '../services/topics/TopicObservationService';
 
 const router = express.Router();
 
@@ -91,6 +93,41 @@ router.get('/search', async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /:slug/related
+ * The topics most related to one topic, learned from what products report
+ * (ADR 0060). Query: limit (max 50, default 20), locale.
+ */
+router.get('/:slug/related', async (req: Request, res: Response) => {
+  try {
+    const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 20, 1), 50);
+    const related = await topicService.getRelated(String(req.params.slug), limit);
+    if (!related) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Topic not found' });
+    }
+    const locale = req.query.locale as string | undefined;
+    const localized = locale
+      ? topicService.localizeTopics(
+          related.map((r) => r.topic),
+          locale,
+        )
+      : related.map((r) => r.topic);
+    res.json({
+      related: related.map((r, index) => ({
+        topic: localized[index],
+        score: r.score,
+        cooccurrence: r.cooccurrence,
+      })),
+    });
+  } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
+    res.status(500).json({
+      error: 'INTERNAL_ERROR',
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
  * GET /:slug
  * Single topic by slug.
  */
@@ -117,6 +154,32 @@ router.get('/:slug', async (req, res) => {
 // ─── Auth-required routes ────────────────────────────────────────────────────
 
 router.use(authMiddleware);
+
+/**
+ * POST /observations
+ * A product reports items with the topics each carries; Oxy counts them (ADR
+ * 0060, decision 5). Staff or service only, like `/resolve`.
+ * Body: { source, items: Array<{ topics: Array<{ topicId, weight? }> }> }
+ */
+router.post('/observations', requireStaff, async (req: Request, res: Response) => {
+  try {
+    const parsed = topicObservationRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'INVALID_BODY',
+        message: parsed.error.issues[0]?.message ?? 'Invalid observation',
+      });
+    }
+    const result = await topicObservationService.observe(parsed.data.source, parsed.data.items);
+    res.json({ items: result.items, unknownTopics: result.unknownTopics });
+  } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
+    res.status(500).json({
+      error: 'INTERNAL_ERROR',
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
 
 /**
  * POST /resolve

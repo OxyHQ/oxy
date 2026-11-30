@@ -28,6 +28,7 @@ import { getDb, type Database } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { FILE_EVENT_MAX_ATTEMPTS, fileEventDeliveries } from '../db/schema/fileEventDeliveries';
 import { logger } from '../utils/logger';
+import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import {
   FILE_EVENT_SIGNATURE_HEADER,
   fileEventSignatureHeader,
@@ -284,10 +285,7 @@ async function tick(): Promise<void> {
   try {
     await runFileEventDeliveryBatch({ ownerId: WORKER_OWNER_ID });
   } catch (error) {
-    logger.error(
-      '[FileEventDelivery] Batch failed',
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    logBackgroundFailure('[FileEventDelivery] Batch failed', error);
   } finally {
     tickInFlight = false;
   }
