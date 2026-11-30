@@ -925,9 +925,10 @@ router.get(
  *
  * What is true now of up to 100 follower/target pairs: what the target is
  * (`remote`, `moved`, `local` or `deleted`) and, for a local account's pair with
- * a remote or moved target, whether the follow exists, whether a Follow is
- * blocked, both accounts' status and the actors the target is reached through
- * (ADR 0069). Nothing about two accounts here is answered. Reads only.
+ * a remote or moved target, whether it follows one of the target's remote
+ * accounts and the actors they are reached through; for a remote target also
+ * whether a Follow is blocked and both accounts' status (ADR 0069). Nothing
+ * about two accounts here is answered. Reads only.
  *
  *  - anyone but Mention's backend task → 403
  *  - body schema (`{ pairs }`)         → 400 (validate)

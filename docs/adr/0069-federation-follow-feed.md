@@ -2,9 +2,9 @@
 
 - Status: accepted
 - Date: 2026-11-30
-- Decision: the owner, 2026-11-30: following an account of another network from
-  any surface reaches that network, with one owner for it; Mention asks Oxy what
-  changed, and the one read it needs for that is its alone.
+- Decision: the owner, 2026-11-30: a read-only feed for Mention's backend task,
+  naming no account, to mirror local-follows-remote edges to the other network.
+  Everything else in this record is how that is built, not part of that decision.
 - Amends: [0066](0066-first-party-services-act-for-people-without-permissions.md),
   decision 4, with the one exception below to "a service token naming no account
   acts as the service, which reaches nobody's data".
@@ -56,12 +56,14 @@ observe.
    | `target.kind` | Identity group holds | Answered, for a follower that is not remote |
    |---|---|---|
    | `remote` | remote accounts only | `following`, `blocked`, both statuses, the group's ids and actors |
-   | `moved` | a remote account and an Oxy one (a verified Move) | the same, except `blocked` is always `false` |
+   | `moved` | a remote account and an Oxy one (a verified Move) | `following` of the remote accounts only, their ids (and the requested one) and actors; `blocked` `false`, statuses `null` |
    | `local` | no remote account | nothing: `following` and `blocked` `false`, statuses `null`, no actors, only the requested id |
    | `deleted` | no account (deleted, or never one) | nothing, as `local` |
 
    A remote follower is answered as `local` is, whatever the target (`kind`
    still says what the target is, `follower.federated` is `true`). `following`
+   counts follows of the group's remote accounts only, so a follow between two
+   accounts here is never answered, the destination of a Move included, and it
    never counts a remote account's own follows as the follower's.
 
 ## What the connector owes each state
@@ -74,7 +76,8 @@ A change only says which pair to read. For a pair whose `follower.federated` is
   to speak for);
 - `deleted`: send the Undo for every remote follow still held for the follower
   and that target id. No actor is answered, so it matches on what it stored;
-- `moved`: never send a Follow, even when `following` is `true`;
+- `moved`: never send a Follow, even when `following` is `true` (a follow still
+  held on the old remote account);
 - `remote`, `moved` or `local` with `following: false`: send the Undo for what is
   held for the follower and any of the target's `userIds` or `actors`.
 
@@ -104,8 +107,8 @@ requester.
   the log still holds. Leaving it out is refused; replaying is not prevented.
 - A deleted account leaves nothing to say whether it was remote, so a removal of
   a follow of a deleted account here is in the feed too, naming the two ids.
-- For a `moved` target the follow is usually held on the Oxy account the remote
-  one moved to, so that answer is about two accounts here.
+- A Move takes the follows to the account here, so a `moved` target normally
+  answers `following: false` and what is held for the old actor is owed its Undo.
 
 ## Changes the feed can miss
 

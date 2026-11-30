@@ -195,11 +195,13 @@ function targetKindOf(types: readonly string[]): FederationFollowTargetKind {
  * however many pairs are asked.
  *
  * A pair is answered only as far as mirroring a local account's follow of a
- * remote one needs (ADR 0069). `following`, `blocked`, account status and the
- * target's accounts and actors are withheld for a remote follower and for a
- * target with no remote account in its identity group, so two accounts here are
- * answered about only when one is where a remote account moved to (`moved`,
- * where a block is still not answered).
+ * remote one needs (ADR 0069). A remote follower and a target with no remote
+ * account in its identity group are answered nothing. Otherwise only the REMOTE
+ * accounts of the target's group count: `following` is a follow of one of them,
+ * and the ids and actors are theirs (plus the requested id). So the account here
+ * that a `moved` target moved to is never followed, blocked or described, and
+ * nothing about two accounts here is answered. Block and account status are
+ * answered for a `remote` target alone, the one case where a Follow may be sent.
  *
  * `following` and `blocked` are judged across equivalent identities, as the
  * account graph reads them (`userService.isFollowing`), except that a remote
@@ -263,7 +265,6 @@ export async function readFederationFollowStates(
   return pairs.map(({ followerId, targetId }) => {
     const followerGroup = groupOf(followerId);
     const targetIds = groupOf(targetId).sort();
-    const targets = new Set(targetIds);
     const follower = accounts.get(followerId);
     const federatedFollower = follower?.type === 'federated';
     const kind = targetKindOf(targetIds.flatMap((id) => accounts.get(id)?.type ?? []));
@@ -283,12 +284,20 @@ export async function readFederationFollowStates(
     // its own network's, never the follower's.
     const followers = new Set(followerGroup.filter((id) => accounts.get(id)?.type !== 'federated'));
     const everyFollower = new Set(followerGroup);
-    const own = sources.filter((source) => targets.has(source.userId));
+    // The remote half of the group is all there is to mirror.
+    const remoteIds = targetIds.filter((id) => accounts.get(id)?.type === 'federated');
+    const remotes = new Set(remoteIds);
+    const mayFollow = kind === 'remote';
+    const own = sources.filter((source) => remotes.has(source.userId));
 
     // The account the profile is served as: the lowest id of the group that holds
     // an external identity (`resolveCanonicalUserId`), then the one asked about.
     const identified = own.map((source) => source.userId).sort()[0];
-    const preference = unique([...(identified ? [identified] : []), targetId, ...targetIds]);
+    const preference = unique([
+      ...(identified ? [identified] : []),
+      ...(remotes.has(targetId) ? [targetId] : []),
+      ...remoteIds,
+    ]);
     const primaryActorUri =
       preference
         .map(
@@ -308,7 +317,7 @@ export async function readFederationFollowStates(
       ]),
     );
     // An account created before the identity registry holds its actor only on itself.
-    for (const id of targetIds) {
+    for (const id of remoteIds) {
       const actorUri = accounts.get(id)?.actorUri;
       if (actorUri && !actors.has(actorUri))
         actors.set(actorUri, { actorUri, canonicalAcct: null, protocol: null });
@@ -318,20 +327,23 @@ export async function readFederationFollowStates(
       followerId,
       targetId,
       following: edges.some(
-        (edge) => followers.has(edge.followerId) && targets.has(edge.followedId),
+        (edge) => followers.has(edge.followerId) && remotes.has(edge.followedId),
       ),
       blocked:
-        kind === 'remote' &&
+        mayFollow &&
         blockRows.some(
           (block) =>
-            (everyFollower.has(block.userId) && targets.has(block.blockedId)) ||
-            (targets.has(block.userId) && everyFollower.has(block.blockedId)),
+            (everyFollower.has(block.userId) && remotes.has(block.blockedId)) ||
+            (remotes.has(block.userId) && everyFollower.has(block.blockedId)),
         ),
-      follower: { status: follower?.accountStatus ?? 'missing', federated: false },
+      follower: {
+        status: mayFollow ? (follower?.accountStatus ?? 'missing') : null,
+        federated: false,
+      },
       target: {
         kind,
-        status: accounts.get(targetId)?.accountStatus ?? 'missing',
-        userIds: targetIds,
+        status: mayFollow ? (accounts.get(targetId)?.accountStatus ?? 'missing') : null,
+        userIds: unique([targetId, ...remoteIds]).sort(),
         primaryActorUri,
         actors: [...actors.values()],
       },

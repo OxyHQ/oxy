@@ -91,7 +91,8 @@ export const federationFollowActorSchema = z.object({
  * - `remote`: every account of the group is a remote one. The remote network
  *   mirrors `following`.
  * - `moved`: the group holds a remote account and an Oxy one (a verified Move).
- *   Never send a Follow, whatever `following` says.
+ *   Never send a Follow, whatever `following` says. Only the remote accounts
+ *   are answered about.
  * - `local`: the group holds no remote account. Nothing is owed to a remote
  *   network.
  * - `deleted`: Oxy holds no account with this id (deleted, or never one). A
@@ -103,9 +104,11 @@ export const federationFollowStateSchema = z.object({
   followerId: id,
   targetId: id,
   /**
-   * Whether an Oxy account of the follower's identity group follows any account
-   * of the target's now. Always `false` for a `local` or `deleted` target and for
-   * a remote follower, whose follows are its own network's.
+   * Whether an Oxy account of the follower's identity group follows a REMOTE
+   * account of the target's group now; a follow of the account here that a
+   * `moved` target moved to is not counted. Always `false` for a `local` or
+   * `deleted` target and for a remote follower, whose follows are its own
+   * network's.
    */
   following: z.boolean(),
   /**
@@ -116,8 +119,8 @@ export const federationFollowStateSchema = z.object({
   blocked: z.boolean(),
   follower: z.object({
     /**
-     * `null` unless the target is `remote` or `moved` and the follower is not
-     * itself remote: not answered for this pair.
+     * `null` unless the target is `remote` and the follower is not itself remote:
+     * not answered for this pair.
      */
     status: accountStatus.nullable(),
     /** A remote account: its follows come from its own network and are never sent back. */
@@ -128,16 +131,17 @@ export const federationFollowStateSchema = z.object({
     /** `null` when not answered for this pair, as `follower.status`. */
     status: accountStatus.nullable(),
     /**
-     * The target and every account equivalent to it, redirected ones included.
-     * Only the requested id when nothing else is answered for this pair.
+     * The requested id and every remote account equivalent to it, redirected ones
+     * included; never an account here that was not asked about. Only the
+     * requested id when nothing else is answered for this pair.
      */
     userIds: z.array(id),
     /**
-     * The actor the target's profile is served with; `null` when Oxy holds none,
-     * or when not answered for this pair.
+     * The actor those remote accounts' profile is served with; `null` when Oxy
+     * holds none, or when not answered for this pair.
      */
     primaryActorUri: z.string().nullable(),
-    /** Every actor of the identity group; empty when not answered for this pair. */
+    /** Every actor of those remote accounts; empty when not answered for this pair. */
     actors: z.array(federationFollowActorSchema),
   }),
 });

@@ -655,31 +655,75 @@ describe('POST /federation/follow-states', () => {
       await moveAccountFollowers(tx, { fromUserId: from, toUserId: to });
     });
 
-  it('says a moved target is moved, whichever of its accounts is asked', async () => {
-    const follower = await account();
-    const moved = await remoteAccount();
-    const next = await account();
-    await userService.followUser(follower, moved.id);
-    await move(moved.id, next);
+  /** What a moved pair answers: the remote half alone. */
+  const movedState = (
+    followerId: string,
+    targetId: string,
+    old: Awaited<ReturnType<typeof remoteAccount>>,
+    following: boolean,
+  ): FederationFollowState => ({
+    followerId,
+    targetId,
+    following,
+    blocked: false,
+    follower: { status: null, federated: false },
+    target: {
+      kind: 'moved',
+      status: null,
+      userIds: [...new Set([old.id, targetId])].sort(),
+      primaryActorUri: old.actorUris[0],
+      actors: old.actorUris.map((actorUri) => ({
+        actorUri,
+        canonicalAcct: old.canonicalAcct,
+        protocol: 'activitypub',
+      })),
+    },
+  });
 
-    const answers = await states([
-      [follower, moved.id],
-      [follower, next],
+  it('reports no follow between two accounts here for a moved target', async () => {
+    const mover = await account();
+    const native = await account();
+    const old = await remoteAccount();
+    // An account here with an actor of its own, none of which is the connector's.
+    const next = await account({
+      accountStatus: 'archived',
+      federationActorUri: `https://here.example/users/${suffix()}`,
+    });
+    // One follow came over with the Move, the other was always between two accounts here.
+    await userService.followUser(mover, old.id);
+    await userService.followUser(native, next);
+    await move(old.id, next);
+    expect(await userService.isFollowing(mover, next)).toBe(true);
+    expect(await userService.isFollowing(native, next)).toBe(true);
+
+    expect(
+      await states([
+        [mover, old.id],
+        [mover, next],
+        [native, old.id],
+        [native, next],
+      ]),
+    ).toEqual([
+      movedState(mover, old.id, old, false),
+      movedState(mover, next, old, false),
+      movedState(native, old.id, old, false),
+      movedState(native, next, old, false),
     ]);
+  });
 
-    for (const state of answers) {
-      expect(state).toMatchObject({
-        following: true,
-        blocked: false,
-        follower: { status: 'active', federated: false },
-        target: {
-          kind: 'moved',
-          status: 'active',
-          userIds: [moved.id, next].sort(),
-          actors: [expect.objectContaining({ actorUri: moved.actorUris[0] })],
-        },
-      });
-    }
+  it('counts a follow still held on the remote account of a moved target', async () => {
+    const follower = await account();
+    const old = await remoteAccount();
+    const next = await account();
+    await move(old.id, next);
+    await getDb().insert(userFollows).values({ followerId: follower, followedId: old.id });
+
+    expect(
+      await states([
+        [follower, old.id],
+        [follower, next],
+      ]),
+    ).toEqual([movedState(follower, old.id, old, true), movedState(follower, next, old, true)]);
   });
 
   it('answers no block for a moved target, where no Follow may be sent', async () => {

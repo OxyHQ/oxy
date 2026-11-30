@@ -243,7 +243,7 @@ itself.
 | Route | Answers |
 |---|---|
 | `GET /federation/follow-changes?after=<cursor\|head>` | local accounts' follows of remote accounts that changed, oldest first |
-| `POST /federation/follow-states` | for up to 100 pairs: what the target is (`remote`, `moved`, `local`, `deleted`) and, only for a local follower of a remote or moved one, followed now, blocked, both accounts' status, the target's actors |
+| `POST /federation/follow-states` | for up to 100 pairs: what the target is (`remote`, `moved`, `local`, `deleted`) and, only for a local follower, whether it follows the target's remote accounts now and their actors; block and status for a `remote` target alone |
 | `GET /federation/follow-edges?after=` | every local follow of a remote account, page by page |
 
 Only the workload of Mention's backend task is answered. The contract is

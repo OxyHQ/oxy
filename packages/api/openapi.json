@@ -30569,7 +30569,7 @@
           "Federation"
         ],
         "summary": "What is true now of up to 100 follower/target pairs: what the target is",
-        "description": "(`remote`, `moved`, `local` or `deleted`) and, for a local account's pair with\na remote or moved target, whether the follow exists, whether a Follow is\nblocked, both accounts' status and the actors the target is reached through\n(ADR 0069). Nothing about two accounts here is answered. Reads only.\n\n - anyone but Mention's backend task → 403\n - body schema (`{ pairs }`)         → 400 (validate)",
+        "description": "(`remote`, `moved`, `local` or `deleted`) and, for a local account's pair with\na remote or moved target, whether it follows one of the target's remote\naccounts and the actors they are reached through; for a remote target also\nwhether a Follow is blocked and both accounts' status (ADR 0069). Nothing\nabout two accounts here is answered. Reads only.\n\n - anyone but Mention's backend task → 403\n - body schema (`{ pairs }`)         → 400 (validate)",
         "parameters": [],
         "responses": {
           "200": {
