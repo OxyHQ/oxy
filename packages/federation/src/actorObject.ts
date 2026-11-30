@@ -288,6 +288,15 @@ export interface BuildLocalActorParams {
    * each one.
    */
   alsoKnownAs?: readonly string[] | null;
+  /**
+   * The actor this account has MOVED to — the ActivityPub `movedTo` a Mastodon
+   * `Move` is verified against (the target must list this actor in its own
+   * `alsoKnownAs`). Published only while the move is real, so it is omitted when
+   * absent and when it is not an absolute `https:` URI; a receiver dereferences
+   * it. Set it only AFTER the `Move` activity has been delivered: receivers
+   * that refetch the old actor treat it as the account having left.
+   */
+  movedTo?: string | null;
 }
 
 /**
@@ -413,6 +422,11 @@ export function createLocalActorBuilder(config: LocalActorBuilderConfig): LocalA
     const aliases = normalizeAlsoKnownAs(params.alsoKnownAs);
     if (aliases.length > 0) {
       actorObject.alsoKnownAs = aliases;
+    }
+
+    const [movedTo] = normalizeAlsoKnownAs(params.movedTo ? [params.movedTo] : []);
+    if (movedTo) {
+      actorObject.movedTo = movedTo;
     }
 
     // `published` (account creation date) is advertised when the API provides it.
