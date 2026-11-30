@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### `POST /safety/service/trend-eligibility` (first-party workloads only)
+
+- Which of up to 500 accounts may be shown as a trending person because others mention them. Eligible means a local, personal, discoverable account that is not a minor (a missing date of birth is not a minor, ADR 0068 section 4), not private, shows its profile and accepts mentions. The answer is the eligible subset only: no age, no flag, and no reason an account is missing. Mirrors `/safety/service/quiet-hours`; no migration.
+
 ### Topic follow targets are registered by Oxy, not by the person (`POST /topics/:slug/follow-target`)
 
 - Following a topic needs a follow target. The only route that registered one, `POST /v2/follow-targets`, is the application registry (`requireRegistrar`: an external application session, `follow-targets:register`, and the application owner's admin role), so every ordinary person got "Following topics isn't available for this account" in Mention's interests picker. Oxy now registers the `oxy.topic` target from the topic itself: any signed-in caller, slug only, 404 for a topic that does not exist, platform-owned (`provider_application_id` NULL), a merged topic answers with the target of the topic it was folded into. Idempotent on the URI `https://oxy.so/topics/<slug>`.

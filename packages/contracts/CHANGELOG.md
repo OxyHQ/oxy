@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.9.0
+
+Additive only: no export removed.
+
+- `trendEligibilityInputSchema`, `trendEligibilityResponseSchema` and their types: the wire shape of `POST /safety/service/trend-eligibility`.
+
 ## 7.8.1
 
 No API change.
@@ -11,6 +17,7 @@ No API change.
   shaking on): startup JavaScript 6,807.8 → 6,786.4 KB minified (-21.4 KB; gzip -0.3 KB). The same
   exports and code: the build fails unless both flat files export exactly what
   `src/client/index.ts` does, value for value. The root entry and its per-module files are unchanged.
+
 
 ## 7.7.0
 

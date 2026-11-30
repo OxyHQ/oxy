@@ -59,6 +59,8 @@ import {
   dateOfBirthCorrectionInputSchema,
   quietHoursInputSchema,
   quietHoursResponseSchema,
+  trendEligibilityInputSchema,
+  trendEligibilityResponseSchema,
   supervisionReviewInputSchema,
   purchaseReviewInputSchema,
   supervisionStateSchema,
@@ -88,6 +90,7 @@ import sessionService from '../services/session.service';
 import { formatUserResponse } from '../utils/userTransform';
 import { userService } from '../services/user.service';
 import { accountsInQuietHours } from '../services/quietHours.service';
+import { accountsEligibleForTrends } from '../services/trendEligibility.service';
 import { verifyReauth } from '../services/reauth.service';
 import * as supervision from '../services/supervision.service';
 import * as policy from '../services/supervisionPolicy.service';
@@ -637,6 +640,31 @@ router.post(
     res.json(
       quietHoursResponseSchema.parse({
         quietAccountIds: input.accountIds.filter((id) => quiet.has(id)),
+      }),
+    );
+  }),
+);
+/**
+ * Which of these accounts may be shown as a trending person (ADR 0068). An Oxy
+ * service asks before it surfaces someone because others mention them. It
+ * answers the eligible subset only, and only to a first-party workload: no age,
+ * no band, no privacy setting, and no reason an account is missing.
+ * @requestBody trendEligibilityInputSchema
+ * @response 200 trendEligibilityResponseSchema The accounts that may be shown.
+ * @response 401 safetyErrorSchema Consumer required.
+ * @response 403 safetyErrorSchema Not an Oxy service.
+ * @response 422 safetyErrorSchema Invalid batch.
+ */
+router.post(
+  '/service/trend-eligibility',
+  handler(async (req, res) => {
+    const input = trendEligibilityInputSchema.parse(req.body);
+    if (req.serviceApp?.authority !== 'first_party')
+      throw new supervision.SafetyError(403, 'forbidden', 'Only an Oxy service asks this');
+    const eligible = await accountsEligibleForTrends(input.accountIds);
+    res.json(
+      trendEligibilityResponseSchema.parse({
+        eligibleAccountIds: input.accountIds.filter((id) => eligible.has(id)),
       }),
     );
   }),

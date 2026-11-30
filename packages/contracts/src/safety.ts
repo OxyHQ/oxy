@@ -265,6 +265,31 @@ export const quietHoursResponseSchema = z
   .strict();
 export type QuietHoursInput = z.infer<typeof quietHoursInputSchema>;
 export type QuietHoursResponse = z.infer<typeof quietHoursResponseSchema>;
+/**
+ * `POST /safety/service/trend-eligibility`: which of these accounts may be shown
+ * as a trending person. An Oxy service asks before it surfaces someone because
+ * others mention them. The answer is the eligible subset and nothing else: no
+ * age, no band, no privacy setting, and no reason an account is missing, so the
+ * answer cannot be used to learn why an account is not in it.
+ *
+ * Eligible means a local, personal, discoverable account that is not a minor, not
+ * private, shows its profile and accepts mentions. An unknown age is not treated
+ * as a minor (ADR 0068, section 4).
+ */
+export const trendEligibilityInputSchema = z
+  .object({
+    accountIds: z
+      .array(accountId)
+      .min(1)
+      .max(500)
+      .refine((ids) => new Set(ids).size === ids.length, 'Account IDs must be unique'),
+  })
+  .strict();
+export const trendEligibilityResponseSchema = z
+  .object({ eligibleAccountIds: z.array(accountId).max(500) })
+  .strict();
+export type TrendEligibilityInput = z.infer<typeof trendEligibilityInputSchema>;
+export type TrendEligibilityResponse = z.infer<typeof trendEligibilityResponseSchema>;
 /** Live socket-recipient proof; a request ID correlates the result and never identifies an account. */
 export const messagingSessionsInputSchema = z
   .object({
