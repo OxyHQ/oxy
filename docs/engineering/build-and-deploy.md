@@ -179,7 +179,7 @@ jobs:
 
 ## CI on Seldon
 
-The org is on GitHub's free plan: 20 hosted jobs at once across every repository. Seldon also runs a pool of ephemeral CI VMs, `seldon-ci`, which relieves that queue. How the host side runs, installs and is rebuilt (pool, image, cache, cleanup) is OxyHQ/oxy-infra `docs/runbooks/69-seldon-ci-pool.md`; its files are versioned in oxy-infra `seldon/`.
+The org is on the GitHub Team plan (the API reports `team`): 60 concurrent hosted jobs across every repository, 5 of them macOS (oxy-infra `docs/infra-and-deploys.md`, recorded 2026-11-11). The 20-job limit that the grouped-jobs design in `ci.yml` was sized against belonged to the Free plan the org was on before. The limit is not the whole story: on 2026-11-30, with 26 hosted jobs running, hosted jobs of merge-group runs still waited 13 minutes or more for a runner, and the cause was not found, so measure the wait (a job's `created_at` against `started_at`) before assuming either the cap or Seldon is the bottleneck. Seldon also runs a pool of ephemeral CI VMs, `seldon-ci`, which relieves that queue. How the host side runs, installs and is rebuilt (pool, image, cache, cleanup) is OxyHQ/oxy-infra `docs/runbooks/69-seldon-ci-pool.md`; its files are versioned in oxy-infra `seldon/`.
 
 **The pool.**
 - **What it is.** Runner group `seldon-ci` (id 6), label `seldon-ci`. Just-in-time runners, each in its own Incus KVM VM, run exactly one job and are deleted.
@@ -239,7 +239,7 @@ This replaces the race, repository by repository. It is the design approved on 2
 - Anything else runs hosted: an unset variable, a re-run, a fork, a merge group whose digit is not in the share, a push or dispatch, and any run while the variable reads `hosted`.
 - The Seldon CI router, a Cloudflare Worker, owns the variable. It writes `seldon-ci` only while Seldon's heartbeat is fresh (under 2 minutes) and the pool's queue is short, and `hosted` the moment either stops holding.
 - Its watchdog cancels a pull request run stuck on Seldon for 10 minutes while Seldon is unhealthy, and re-runs its failed jobs, which attempt 2 sends hosted.
-- The org is on GitHub Free, where organization variables do not reach private repositories. Every wired repository is public, so one org variable serves them all. A repository variable of the same name would override it: never set one.
+- The org was on GitHub Free when this was designed, where organization variables do not reach private repositories (it is on Team, a paid plan where they do). Every wired repository is public, so one org variable serves them all. A repository variable of the same name would override it: never set one.
 - The router, its heartbeat, its shadow mode and its owner steps are in OxyHQ/oxy-infra runbook 70.
 
 **What is gone.** Twins, the race's start and finish, the reapers, the guard and the retry caller. Seldon offline costs nothing: the route goes hosted, and a job already queued there is cancelled and re-run hosted.
