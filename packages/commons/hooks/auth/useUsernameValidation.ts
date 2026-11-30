@@ -1,9 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { OxyServices } from '@oxy.so/core';
-import { isValidUsername, USERNAME_MIN_LENGTH, USERNAME_INVALID_MESSAGE } from '@oxy.so/contracts';
+import {
+  USERNAME_INVALID_MESSAGE,
+  USERNAME_MIN_LENGTH,
+  usernameFormatCheck,
+} from '@oxy.so/contracts/client';
 import { USERNAME_DEBOUNCE_MS } from '@/constants/auth';
 import { isNetworkOrTimeoutError, extractAuthErrorMessage } from '@/utils/auth/errorUtils';
 import type { UsernameValidationResult } from '@/types/auth';
+
+// The shape is checked here; whether a well-formed name is reserved or taken is
+// the server's answer, which the availability check below surfaces as the error.
+const isValidUsername = (username: string): boolean => usernameFormatCheck(username, []).ok;
 
 /**
  * Hook for username validation with debouncing and availability checking

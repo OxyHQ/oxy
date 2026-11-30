@@ -488,7 +488,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.7.1",
+      "version": "7.8.1",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -502,7 +502,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.60.1",
+      "version": "7.61.0",
       "dependencies": {
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "catalog:",
@@ -556,7 +556,7 @@
     },
     "packages/create-oxy-app": {
       "name": "create-oxy-app",
-      "version": "0.10.1",
+      "version": "0.11.0",
       "bin": {
         "create-oxy-app": "dist/index.js",
       },
@@ -722,7 +722,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "15.0.2",
+      "version": "15.1.0",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^",
         "@peable.to/sdk": "^4.0.0",

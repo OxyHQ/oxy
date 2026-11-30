@@ -162,7 +162,8 @@ export const OxySignUpPanel: React.FC<OxySignUpPanelProps> = ({
         setError(
           reason instanceof UsernameTakenError
             ? t('signup.username.taken')
-            : describeApiError(reason, t),
+            : // A name the server refuses (reserved, say) is a rule to follow.
+              (describeUsernameRefusal(reason, username, t) ?? describeApiError(reason, t)),
         );
       })
       .finally(() => setPending(false));

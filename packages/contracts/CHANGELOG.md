@@ -1,6 +1,6 @@
 # Changelog: `@oxy.so/contracts`
 
-## 7.7.1
+## 7.8.1
 
 No API change.
 

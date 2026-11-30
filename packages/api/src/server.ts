@@ -98,6 +98,7 @@ import inferenceEdgeRoutes, { configuredKaanaClient } from './routes/inferenceEd
 import { attachRealtimeEdge } from './routes/inferenceRealtime';
 import { createKaanaRealtimeClient } from './services/kaanaRealtimeClient';
 import { startKaanaCatalogueSyncSchedule } from './services/kaanaCatalogueSync.service';
+import { startTopicLearningSchedule } from './services/topics/TopicLearningService';
 import { startProviderCostFeedSchedule } from './services/kaanaProviderCostFeed.service';
 import { startKaanaSettlementSchedule } from './services/kaanaSettlement.service';
 import { startCloudflareWebActivityPoller } from './services/cloudflareWebActivity.service';
@@ -1638,6 +1639,10 @@ export async function bootstrap(
   // fleet-wide advisory lock lets one run at a time. A task without the Kaana
   // binding registers nothing. Failures are logged, never thrown.
   startKaanaCatalogueSyncSchedule();
+  // What the shared topic catalogue learns from the content products report:
+  // relations between topics, and merges of topics that are one (ADR 0060).
+  // Every task registers; an advisory lock lets one run. Off: TOPIC_LEARNING_ENABLED=false.
+  startTopicLearningSchedule();
   // Kaana's per-attempt upstream cost, read over its signed operator feed into
   // `inference_provider_cost_attempts` (#1526). Read-only; same edge key.
   startProviderCostFeedSchedule();
