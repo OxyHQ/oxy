@@ -1,10 +1,16 @@
 # Changelog — `@oxy.so/core`
 
-## 7.60.0
+## 7.61.0
 
 ### Changed
 
 - **`validateAndSanitizeUserInput('username')` checks the username's shape only** (`usernameFormatCheck` from `@oxy.so/contracts/client`). Reserved names are left to the server, whose list changes without an SDK release.
+
+## 7.60.1
+
+### Fixed
+
+- **A retry waits as long as the server's `Retry-After` says.** `retryAsync` (and so every retried `HttpService` request: `GET`, `PUT`, `DELETE`; a `POST` is still never re-sent) waits at least the server's `details.retryAfterSeconds` before the next attempt instead of its own shorter backoff, and does not wait out one longer than 30 s. `HttpService` copies a `Retry-After` header (delta-seconds or HTTP-date) onto the error's `details.retryAfterSeconds` when the body does not carry it, so `retryAfterSecondsOf` and the services read path see it too. For oxy-api's 503 during a database write freeze (`Retry-After: 5`).
 ## 7.59.0
 
 ### Added

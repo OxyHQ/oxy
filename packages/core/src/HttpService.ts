@@ -15,7 +15,7 @@
 
 import { TTLCache, registerCacheForCleanup, unregisterCacheFromCleanup } from './utils/cache';
 import { RequestDeduplicator, RequestQueue, SimpleLogger } from './utils/requestUtils';
-import { retryAsync } from './utils/asyncUtils';
+import { parseRetryAfterSeconds, retryAsync } from './utils/asyncUtils';
 import { awaitRequestSignal } from './utils/requestSignal';
 import {
   createCancelledError,
@@ -1272,6 +1272,13 @@ export class HttpService {
           }
           if (parsed.details !== undefined) {
             error.details = parsed.details;
+          }
+          // A `Retry-After` the body did not restate (delta-seconds or an
+          // HTTP-date) reaches `retryAsync` and `retryAfterSecondsOf` the same
+          // way the body's own `details.retryAfterSeconds` does.
+          const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get('retry-after'));
+          if (retryAfterSeconds !== undefined && error.details?.retryAfterSeconds === undefined) {
+            error.details = { ...error.details, retryAfterSeconds };
           }
           throw error;
         }
