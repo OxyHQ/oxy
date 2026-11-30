@@ -42,6 +42,7 @@ import {
 } from './client/age';
 import { PRONOUNS, PROFILE_LINKS_MAX } from './client/userResponse';
 import { verifiedDomainSchema } from './identity';
+import { trustLevelSchema } from './trustLevel';
 import { accountCategoriesSchema, accountKindSchema } from './accountGraph';
 import { avatarCharacterSchema } from './avatarCharacter';
 
@@ -217,6 +218,12 @@ export const userResponseSchema = z
     color: z.string().nullable().optional(),
     name: userNameSchema,
     verified: z.boolean().optional(),
+    /**
+     * Reputation level 0-4 (`deriveTrustLevel`), from reputation alone. 0 means
+     * none yet (or restricted: never distinguishable). Apps draw the trust badge
+     * from it; `verified` keeps its own meaning.
+     */
+    trustLevel: trustLevelSchema.optional(),
     /**
      * The account's languages as full BCP-47 locales (`language-REGION`,
      * e.g. `es-ES`, `en-US`, `pt-BR`), ordered with the PRIMARY (UI) locale

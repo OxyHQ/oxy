@@ -43,6 +43,7 @@ import type {
   ReputationTargetEntityType,
   TrustTier,
 } from '@oxy.so/contracts';
+import { deriveTrustLevel } from '@oxy.so/contracts';
 
 import { getDb, type Database } from '../config/postgres';
 import { isUniqueViolation } from '@oxy.so/db';
@@ -864,6 +865,7 @@ class ReputationService {
       .set({
         reputationRankWeight: influence.rankingFeedbackWeight,
         reputationTier: trustTier,
+        trustLevel: deriveTrustLevel(total, trustTier === 'restricted'),
       })
       .where(eq(users.id, userId));
     userCache.invalidate(userId);

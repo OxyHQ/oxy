@@ -396,3 +396,12 @@ Each limiter owns a unique prefix (sharing a prefix across limiters causes
 `rl:civic:credential:issue:`, `rl:civic:credential:verify:`,
 `rl:civic:credential:read:`, `rl:civic:credential:revoke:`, plus reputation's
 `rl:reputation:read:` / `award:` / `admin:` / `dispute:`.
+
+## Trust level (0–4)
+
+`users.trust_level` mirrors `deriveTrustLevel(total, restricted)` from `@oxy.so/contracts`, written by
+`recalculateBalance` next to `reputation_tier`. Reputation is its only input: being a verified real
+person, staff, paying or founding does not move it, and no route sets it. Level 0 means no reputation
+yet or a restricted account, and deliberately cannot tell the two apart. Thresholds: 1, 25, 100, 500
+(levels 3 and 4 are the `trusted` and `high_trust` floors). Apps draw a badge shade from it; the
+`verified` boolean keeps its existing meaning for the apps that read it.

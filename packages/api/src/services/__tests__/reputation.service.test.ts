@@ -275,6 +275,22 @@ describe('an action earned once per person', () => {
   });
 });
 
+describe('the trust level mirrored onto the user follows the reputation total only', () => {
+  it('rises with the total and falls back when the award is reversed', async () => {
+    const userId = await makeUser();
+    const level = async () =>
+      (await getDb().select({ l: users.trustLevel }).from(users).where(eq(users.id, userId)))[0].l;
+    expect(await level()).toBe(0);
+
+    const key = seedRule(actionKey('lvl'), 30, 'content');
+    const txn = await reputationService.award({ userId, actionType: key });
+    expect(await level()).toBe(2);
+
+    await reputationService.reverseTransaction(txn.id, {});
+    expect(await level()).toBe(0);
+  });
+});
+
 describe('recalculateBalance re-derives the total from the ACTIVE rows', () => {
   it('nets a reversal pair to zero, deleting nothing', async () => {
     const userId = await makeUser();

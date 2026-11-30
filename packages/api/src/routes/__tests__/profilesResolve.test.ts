@@ -377,6 +377,7 @@ describe('GET /profiles/resolve — wire shape', () => {
       createdAt: stored.createdAt.toISOString(),
       updatedAt: stored.updatedAt.toISOString(),
       reputationTier: 'new',
+      trustLevel: 0,
       type: 'federated',
       federation: {
         actorUri: `https://mastodon.social/users/${localPart}`,

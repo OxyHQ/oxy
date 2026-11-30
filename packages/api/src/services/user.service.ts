@@ -111,6 +111,7 @@ import {
   PROFILE_LINKS_MAX,
   PRONOUNS,
 } from '@oxy.so/contracts';
+import { trustLevelSchema } from '@oxy.so/contracts';
 import type { NameParts } from '../utils/displayName';
 
 // Constants
@@ -178,6 +179,7 @@ export interface UserResponseSource {
   updatedAt?: unknown;
   /** Standing, emitted publicly — see the note at its assignment in the serializer. */
   reputationTier?: unknown;
+  trustLevel?: unknown;
   phone?: unknown;
   address?: unknown;
   birthday?: unknown;
@@ -753,6 +755,7 @@ export class UserService {
       verified: row.verified,
       reputationRankWeight: row.reputationRankWeight,
       reputationTier: row.reputationTier,
+      trustLevel: row.trustLevel,
       isStaff: row.isStaff,
       isSeedVerifier: row.isSeedVerifier,
       isSensitive: row.isSensitive,
@@ -2316,6 +2319,7 @@ export class UserService {
       // `GET /users/:userId` 404s on them. The observable range is therefore
       // `new | trusted | high_trust | verified`.
       reputationTier: stringOrUndefined(user.reputationTier),
+      trustLevel: trustLevelSchema.safeParse(user.trustLevel).data,
     };
 
     if (options.includePrivateFields) {
