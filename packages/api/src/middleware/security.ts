@@ -161,6 +161,36 @@ export function isCdnResolverPath(path: string): boolean {
 }
 
 /**
+ * The public OAuth client metadata read, `GET /auth/oauth/client/:clientId`.
+ *
+ * Every Oxy web app reads it on each page load, and every browser reads it
+ * again after a deploy. It needs no auth, writes nothing, and answers
+ * cacheable metadata or a generic 404. A `client_id` is a public identifier
+ * (`publicIdentifierNotASecret.test.ts`), so a guess learns nothing that the
+ * app's own bundle does not already ship. Under `slowDown`, every read from an
+ * address or account that passed 100 requests in the window waited 500 ms
+ * before the handler ran. The handler itself takes about 5 ms. That is the same
+ * latency penalty `isCdnResolverPath` was taken out of.
+ *
+ * Only `slowDown` skips it. The general budget (`rl:general`) still counts it.
+ * Both forms, with and without the `/api` prefix, are matched, because the
+ * prefix is stripped after the global limiters run.
+ *
+ * MOUNT-ORDER INVARIANT: the route MUST keep its own per-address limiters:
+ * `authRateLimiter` on the `/auth` mount (server.ts) and
+ * `oauthClientLookupLimiter` on the route (`routes/auth.ts`). Both are counted in
+ * the shared store, so they bound it across tasks, unlike the in-memory slowDown.
+ */
+export function isPublicClientMetadataPath(method: string, path: string): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  const stripped = path.startsWith('/api/') ? path.slice(4) : path;
+  const prefix = '/auth/oauth/client/';
+  if (!stripped.startsWith(prefix)) return false;
+  const clientId = stripped.slice(prefix.length);
+  return clientId.length > 0 && !clientId.includes('/');
+}
+
+/**
  * The Cloudflare Email Routing webhook, `POST /email/inbound`, posted by
  * `workers/email-inbound` — a machine caller with no visitor behind it, so it
  * has no address of its own to be charged to: its subrequests leave through a
@@ -861,6 +891,7 @@ const bruteForceProtection = slowDown({
     isServiceTokenMintPath(req.path) ||
     isCapabilityUrlPath(req.path) ||
     isCdnResolverPath(req.path) ||
+    isPublicClientMetadataPath(req.method, req.path) ||
     isEmailInboundWebhookPath(req.path) ||
     isFirstPartyServiceRequest(req),
 });
