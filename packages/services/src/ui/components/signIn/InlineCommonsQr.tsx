@@ -16,7 +16,7 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import { QRCode } from '../QRCode';
 import { Button } from '@oxy.so/bloom/button';
 import { RiCheckboxCircleLine } from '@oxy.so/bloom/icons/RiCheckboxCircleLine';
 import { RiRefreshLine } from '@oxy.so/bloom/icons/RiRefreshLine';

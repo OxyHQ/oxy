@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/services",
-  "version": "15.1.0",
+  "version": "15.1.1",
   "description": "OxyHQ Expo/React Native SDK — UI components, screens, and native features",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
@@ -178,7 +178,9 @@
   "dependencies": {
     "@oxy.so/contracts": "workspace:^",
     "color": "^5.0.3",
-    "@peable.to/sdk": "^4.0.0"
+    "@peable.to/sdk": "^4.0.0",
+    "qrcode": "^1.5.4",
+    "@types/qrcode": "^1.5.6"
   },
   "devDependencies": {
     "@expo/app-integrity": "catalog:",

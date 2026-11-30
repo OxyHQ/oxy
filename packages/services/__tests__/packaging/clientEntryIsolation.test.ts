@@ -126,7 +126,7 @@ describe('ui/client entry isolation', () => {
   it('proves the check can fail: the root barrel does reach the panels', () => {
     const root = reach(join(SRC, 'index.ts'));
     expect([...root.files].some((file) => FORBIDDEN_FILE.test(relative(SRC, file)))).toBe(true);
-    expect(root.packages.has('react-native-qrcode-svg')).toBe(true);
+    expect(root.packages.has('qrcode')).toBe(true);
   });
 
   it('exports the user, follow and data hooks an app needs without the root barrel', () => {

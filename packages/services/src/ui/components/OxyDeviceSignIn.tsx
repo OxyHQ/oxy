@@ -30,7 +30,7 @@
 import type React from 'react';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import { QRCode } from './QRCode';
 import { Button } from '@oxy.so/bloom/button';
 import { Code } from '@oxy.so/bloom/code';
 import { RiCheckboxCircleLine } from '@oxy.so/bloom/icons/RiCheckboxCircleLine';
