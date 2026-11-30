@@ -29,7 +29,8 @@ import { FEDERATION_BRIDGE_POLICY } from '../config/federationBridgePolicy';
 import { userService, type AccountDocument } from './user.service';
 import { logger } from '../utils/logger';
 import userCache from '../utils/userCache';
-import { isAvatarFileId, persistFederatedAvatar } from '../utils/federatedAvatar';
+import { isAvatarFileId, persistFederatedAvatarObserved } from '../utils/federatedAvatar';
+import { countIdentityWriteInvalidation } from '../utils/observedUserWrite';
 import { cleanAccountName } from '../utils/displayNameSanitize';
 import { composeInstanceKeyId, findKeyPair } from './federation/actorKeys';
 import { resolutionFailure, type ActorProfileResult } from './federation/resolutionFailure';
@@ -844,15 +845,28 @@ class FederationService {
     // The source's links are the account's profile links, held as a native
     // account's are. Identity resolution does not wait on them: a Clarity outage
     // or a failed write keeps the links the account already had.
-    await replaceSourceProfileLinks(canonicalUserId, profile.links).catch((error: unknown) =>
-      logger.warn('Source profile links not synced; keeping the account’s links', {
-        actorUri: profile.actorUri,
-        error: error instanceof Error ? error.message : String(error),
-      }),
+    const links = await replaceSourceProfileLinks(canonicalUserId, profile.links).catch(
+      (error: unknown) => {
+        logger.warn('Source profile links not synced; keeping the account’s links', {
+          actorUri: profile.actorUri,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return 'failed' as const;
+      },
     );
-    userCache.invalidate(canonicalUserId);
-    userCache.invalidate(result.userId);
-    userCache.invalidate(result.identity.userId);
+    // ONE `oxy:user:invalidate` per account, and only when this refresh changed
+    // something another app can read. Each write above reports that from the
+    // row it returned; the Meta proof (Instagram and Threads) is not compared
+    // and always counts, and a links write that failed counts too. An identical
+    // refresh publishes nothing: it used to publish three events for one account
+    // (the three ids are usually the same), and each is a Mention author check.
+    const changed =
+      result.changed || identityCheck !== undefined || (links !== 'kept' && links !== 'unchanged');
+    if (changed) {
+      for (const userId of new Set([canonicalUserId, result.userId, result.identity.userId]))
+        userCache.invalidate(userId);
+    }
+    countIdentityWriteInvalidation('refresh', changed);
     if (result.deferredInstagramOwnerRefresh && !sourceOwnerVerified) return null;
     if (
       profile.domain === 'instagram.com' &&
@@ -1247,9 +1261,11 @@ class FederationService {
       };
 
       if (stored.notModified) {
-        // Host says our copy is current — only advance the fetch clock.
+        // Host says our copy is current — only advance the fetch clock. Nothing
+        // another app can see moved (`observedUserWrite`), so nothing is
+        // published: this was one `oxy:user:invalidate` per unchanged avatar.
         await getDb().update(users).set(setFields).where(eq(users.id, userId));
-        userCache.invalidate(userId);
+        countIdentityWriteInvalidation('avatar', false);
         return;
       }
 
@@ -1258,12 +1274,14 @@ class FederationService {
         // URL in its place, and advance the clock so a forced refresh can't
         // hammer a broken remote every request. No stored file means no picture,
         // which clients render as the default avatar.
-        await persistFederatedAvatar(
+        const failed = await persistFederatedAvatarObserved(
           userId,
           { failed: stored.reason ?? 'unexpected', permanent: stored.failure === 'permanent' },
           setFields,
         );
-        userCache.invalidate(userId);
+        // Published only when the write moved `avatar` (a legacy URL cleared).
+        if (failed.changed) userCache.invalidate(userId);
+        countIdentityWriteInvalidation('avatar', failed.changed);
         logger.warn(
           `Background avatar refresh: download failed for ${userId} (keeping existing mirror)`,
           { failure: stored.failure, reason: stored.reason },
@@ -1275,7 +1293,7 @@ class FederationService {
       setFields.federationAvatarETag = stored.etag ?? null;
       setFields.federationAvatarLastModified = stored.lastModified ?? null;
 
-      await persistFederatedAvatar(
+      const mirrored = await persistFederatedAvatarObserved(
         userId,
         { fileId: stored.fileId, color: stored.color },
         setFields,
@@ -1283,8 +1301,11 @@ class FederationService {
 
       // CRITICAL: every path that mutates user state must invalidate the cache,
       // otherwise getUserBySession serves stale in-memory data and silently
-      // reverts this update.
-      userCache.invalidate(userId);
+      // reverts this update. A re-download the asset store deduplicated to the
+      // file id (and colour) already stored changed nothing, and publishes
+      // nothing.
+      if (mirrored.changed) userCache.invalidate(userId);
+      countIdentityWriteInvalidation('avatar', mirrored.changed);
 
       logger.info(`Background-refreshed federated avatar for ${userId}`);
     } catch (err) {

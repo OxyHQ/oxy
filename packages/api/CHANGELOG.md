@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### `oxy:user:invalidate` is published only when a federated write changed something (`utils/observedUserWrite`)
+
+- The federated refresh published three events per refresh (canonical, source and identity ids, usually one account) even for an identical source profile; the avatar worker published on a 304, on a kept mirror and on a re-download deduplicated to the stored file. Each write now compares the row it produced (`UPDATE … RETURNING`) with the row it locked before (`SELECT … FOR UPDATE`) and publishes once per distinct account only when a column another app can read moved. Only the fetch clocks, validators, retry state and `updated_at` are excluded; merges, renames, new identities, claims, the Meta proof and a failed links write always publish. Event format unchanged. A retry-sweep failure that clears a legacy remote-URL avatar now publishes (it published nothing).
+- New EMF metric `Oxy/Identity` `IdentityWriteInvalidation{Source, Outcome}` counts published versus unchanged decisions.
+
 ### The federation connector's follow feed (ADR 0069; contracts 7.11.0; no migration)
 
 - `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`: which local accounts' follows of remote accounts changed, what is true of a pair now and every such edge. Answered only to the attested workload of Mention's backend task, naming no account. Read only: no follow event is marked and the follow outbox worker is not involved. Inbound federation follows are never returned.

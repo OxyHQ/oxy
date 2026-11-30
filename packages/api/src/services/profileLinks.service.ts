@@ -132,24 +132,64 @@ export interface SourceProfileLink {
  *
  * If any link is still being fetched by Clarity, the account keeps the links it
  * already had and the next verification writes the full set: a half-written
- * list would drop a link the source still publishes. Returns whether the rows
- * were replaced.
+ * list would drop a link the source still publishes.
+ *
+ * Returns `kept` when nothing was written, `replaced` when the rows now differ
+ * from the ones the write deleted, and `unchanged` when the source still
+ * publishes exactly the links already stored (the rows the DELETE returned,
+ * compared with the rows inserted in their place). A caller publishes the
+ * account's invalidation only for `replaced`.
  */
 export async function replaceSourceProfileLinks(
   userId: string,
   links: readonly SourceProfileLink[],
-): Promise<'replaced' | 'kept'> {
+): Promise<'replaced' | 'unchanged' | 'kept'> {
   const { rows, pending } = await resolveLinkRows(
     userId,
     links.map((link) => ({ url: link.url, title: link.title })),
     SOURCE_WAIT_MS,
   );
   if (pending.length > 0) return 'kept';
-  await getDb().transaction(async (tx) => {
-    await tx.delete(userLinkMetadata).where(eq(userLinkMetadata.userId, userId));
+  const previous = await getDb().transaction(async (tx) => {
+    const deleted = await tx
+      .delete(userLinkMetadata)
+      .where(eq(userLinkMetadata.userId, userId))
+      .returning({
+        position: userLinkMetadata.position,
+        clarityDocumentId: userLinkMetadata.clarityDocumentId,
+        title: userLinkMetadata.title,
+        url: userLinkMetadata.url,
+        description: userLinkMetadata.description,
+        image: userLinkMetadata.image,
+      });
     if (rows.length > 0) await tx.insert(userLinkMetadata).values(rows);
+    return deleted;
   });
-  return 'replaced';
+  return sameLinkRows(previous, rows) ? 'unchanged' : 'replaced';
+}
+
+/**
+ * Whether the deleted rows read exactly as the inserted ones: same documents and
+ * titles at the same positions, and no legacy URL row among them (an inserted
+ * row never carries the legacy columns, so a legacy row is a real change).
+ */
+function sameLinkRows(
+  previous: readonly ProfileLinkRow[],
+  next: readonly ProfileLinkRowInsert[],
+): boolean {
+  if (previous.length !== next.length) return false;
+  const byPosition = [...previous].sort((a, b) => a.position - b.position);
+  return next.every((row, index) => {
+    const old = byPosition[index];
+    return (
+      old.position === row.position &&
+      old.clarityDocumentId === row.clarityDocumentId &&
+      old.title === row.title &&
+      (old.url ?? null) === null &&
+      (old.description ?? null) === null &&
+      (old.image ?? null) === null
+    );
+  });
 }
 
 /**

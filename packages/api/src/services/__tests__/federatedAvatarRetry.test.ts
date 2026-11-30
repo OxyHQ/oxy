@@ -357,6 +357,90 @@ describe('retryFederatedAvatar re-derives the CURRENT source picture', () => {
   });
 });
 
+describe('retryFederatedAvatar publishes an invalidation only when the avatar changed', () => {
+  it('a new mirror publishes exactly once', async () => {
+    const user = await seed(null, { federationAvatarRetryAt: new Date() });
+    const current = `https://cdn.retry.example/${randomUUID()}-new.jpg`;
+    jest
+      .spyOn(federationService, 'fetchActorProfile')
+      .mockResolvedValue(sourceProfile(user.actorUri, current));
+    route({ [current]: () => reply(200, {}, JPEG) });
+
+    expect(await retryFederatedAvatar(user.id)).toMatchObject({ state: 'mirrored' });
+    expect(mockCacheInvalidate.mock.calls).toEqual([[user.id]]);
+  });
+
+  it('a mirror the asset store deduplicated to the stored file publishes nothing', async () => {
+    const stored = `mirror-${randomUUID()}`;
+    const user = await seed(stored, { federationAvatarRetryAt: new Date() });
+    const current = `https://cdn.retry.example/${randomUUID()}-same.jpg`;
+    jest
+      .spyOn(federationService, 'fetchActorProfile')
+      .mockResolvedValue(sourceProfile(user.actorUri, current));
+    route({ [current]: () => reply(200, {}, JPEG) });
+    // Same bytes: the store hands back the file it already has.
+    mockAssetUploadFileDirect.mockImplementation(async () => ({ id: stored }));
+    const [{ color }] = await getDb()
+      .select({ color: users.color })
+      .from(users)
+      .where(eq(users.id, user.id));
+
+    expect(await retryFederatedAvatar(user.id)).toMatchObject({ state: 'mirrored' });
+    const [after] = await getDb()
+      .select({ avatar: users.avatar, color: users.color })
+      .from(users)
+      .where(eq(users.id, user.id));
+    expect(after).toEqual({ avatar: stored, color });
+    expect(mockCacheInvalidate).not.toHaveBeenCalled();
+  });
+
+  it('a source without a picture keeps a stored mirror and publishes nothing', async () => {
+    const stored = `mirror-${randomUUID()}`;
+    const user = await seed(stored, { federationAvatarRetryAt: new Date() });
+    jest
+      .spyOn(federationService, 'fetchActorProfile')
+      .mockResolvedValue(sourceProfile(user.actorUri, undefined));
+
+    expect(await retryFederatedAvatar(user.id)).toEqual({ state: 'no_source_picture' });
+    expect((await stateOf(user.id)).avatar).toBe(stored);
+    expect(mockCacheInvalidate).not.toHaveBeenCalled();
+  });
+
+  it('a source without a picture clearing a legacy remote URL publishes', async () => {
+    const user = await seed('https://cdn.retry.example/legacy.jpg', {
+      federationAvatarRetryAt: new Date(),
+    });
+    jest
+      .spyOn(federationService, 'fetchActorProfile')
+      .mockResolvedValue(sourceProfile(user.actorUri, undefined));
+
+    expect(await retryFederatedAvatar(user.id)).toEqual({ state: 'no_source_picture' });
+    expect((await stateOf(user.id)).avatar).toBeNull();
+    expect(mockCacheInvalidate.mock.calls).toEqual([[user.id]]);
+  });
+
+  it('a failure that clears a legacy remote URL publishes (it used to publish nothing)', async () => {
+    const user = await seed('https://cdn.retry.example/legacy.jpg', {
+      federationAvatarRetryAt: new Date(),
+    });
+    jest.spyOn(federationService, 'fetchActorProfile').mockResolvedValue(null);
+
+    expect(await retryFederatedAvatar(user.id)).toMatchObject({ state: 'failed' });
+    expect((await stateOf(user.id)).avatar).toBeNull();
+    expect(mockCacheInvalidate.mock.calls).toEqual([[user.id]]);
+  });
+
+  it('a failure that keeps the stored mirror publishes nothing', async () => {
+    const stored = `mirror-${randomUUID()}`;
+    const user = await seed(stored, { federationAvatarRetryAt: new Date() });
+    jest.spyOn(federationService, 'fetchActorProfile').mockResolvedValue(null);
+
+    expect(await retryFederatedAvatar(user.id)).toMatchObject({ state: 'failed' });
+    expect((await stateOf(user.id)).avatar).toBe(stored);
+    expect(mockCacheInvalidate).not.toHaveBeenCalled();
+  });
+});
+
 describe('the retry sweep', () => {
   it('claims only due rows, once, and reports failures by reason', async () => {
     const ok = await seed(null, { federationAvatarRetryAt: new Date(Date.now() - 1000) });

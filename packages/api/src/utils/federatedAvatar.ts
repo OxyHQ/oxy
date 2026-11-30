@@ -11,6 +11,7 @@
 import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
+import { type ObservedUserWrite, updateUserObserved } from './observedUserWrite';
 
 /**
  * An Oxy file id: a uuid, a legacy 24-hex id, or another bare token. No
@@ -102,6 +103,22 @@ export async function persistFederatedAvatar(
   extra: Partial<Omit<typeof users.$inferInsert, 'avatar'>> = {},
   expectedCurrent?: string | null,
 ): Promise<boolean> {
+  return (await persistFederatedAvatarObserved(userId, write, extra, expectedCurrent)).written;
+}
+
+/**
+ * {@link persistFederatedAvatar}, also reporting whether the write changed a
+ * column another app can see (`avatar`, `color`) — compared on the row the
+ * UPDATE returned (`utils/observedUserWrite`). The fetch clock, validators and
+ * retry state move without counting. A caller publishes the user's
+ * invalidation only when `changed` is true.
+ */
+export async function persistFederatedAvatarObserved(
+  userId: string,
+  write: FederatedAvatarWrite,
+  extra: Partial<Omit<typeof users.$inferInsert, 'avatar'>> = {},
+  expectedCurrent?: string | null,
+): Promise<ObservedUserWrite> {
   const isFile = typeof write === 'object' && 'fileId' in write;
   if (isFile && !isAvatarFileId(write.fileId)) {
     throw new FederatedAvatarWriteRefused();
@@ -129,10 +146,7 @@ export async function persistFederatedAvatar(
           eq(users.id, userId),
           expectedCurrent === null ? isNull(users.avatar) : eq(users.avatar, expectedCurrent),
         );
-  const written = await getDb()
-    .update(users)
-    .set({ ...rest, ...state })
-    .where(where)
-    .returning({ id: users.id });
-  return written.length > 0;
+  // `and` of two defined conditions is never undefined; the guard satisfies its type.
+  if (!where) throw new Error('persistFederatedAvatar: no WHERE clause');
+  return getDb().transaction((tx) => updateUserObserved(tx, where, { ...rest, ...state }));
 }
