@@ -9,8 +9,20 @@ import {
   lookupExternalIdentitiesResponseSchema,
   instanceFetchSignRequestSchema,
   instanceFetchSignResponseSchema,
+  federationFollowChangesQuerySchema,
+  federationFollowChangesResponseSchema,
+  federationFollowStatesRequestSchema,
+  federationFollowStatesResponseSchema,
+  federationFollowEdgesQuerySchema,
+  federationFollowEdgesResponseSchema,
   type InstanceFetchSignRequest,
 } from '@oxy.so/contracts';
+import { requireFederationConnector } from '../middleware/federationConnectorWorkload';
+import {
+  listFederationFollowChanges,
+  listFederationFollowEdges,
+  readFederationFollowStates,
+} from '../services/federation/followFeed.service';
 import { serviceAuthMiddleware, type ServiceAuthRequest } from '../middleware/auth';
 import type { ApplicationScope } from '../utils/applicationScopes';
 import { asyncHandler, sendSuccess } from '../utils/asyncHandler';
@@ -865,6 +877,103 @@ router.post(
       }
       throw error;
     }
+  }),
+);
+
+/**
+ * The federation connector polls the feed every few seconds and reads states in
+ * batches; the budget leaves room to drain a backlog or walk the edges. It runs
+ * after `requireFederationConnector`: the key is the application, so a refused
+ * caller of the same application must not spend the connector's budget.
+ */
+const followFeedLimiter = rateLimit({
+  prefix: 'rl:federation:follow-feed:',
+  windowMs: 60 * 1000,
+  max: 600,
+  keyGenerator: (req) => (req as ServiceAuthRequest).serviceApp?.appId ?? hashedIpKey(req),
+});
+
+/**
+ * GET /federation/follow-changes?after=<cursor|head>&limit=
+ *
+ * Which local accounts' follows of remote accounts changed, oldest first, from a
+ * cursor (ADR 0069). Read-only: it marks no follow event. A change names a pair
+ * to re-read with `/follow-states`; it is not an instruction.
+ *
+ *  - anyone but Mention's backend task → 403
+ *  - `after` missing or not a cursor   → 400
+ *
+ * @response 200 federationFollowChangesResponseSchema
+ */
+router.get(
+  '/follow-changes',
+  serviceAuthMiddleware,
+  requireFederationConnector,
+  followFeedLimiter,
+  validate({ query: federationFollowChangesQuerySchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const query = federationFollowChangesQuerySchema.parse(req.query);
+    sendSuccess(
+      res,
+      federationFollowChangesResponseSchema.parse(await listFederationFollowChanges(query)),
+    );
+  }),
+);
+
+/**
+ * POST /federation/follow-states
+ *
+ * What is true now of up to 100 follower/target pairs: what the target is
+ * (`remote`, `moved`, `local` or `deleted`) and, for a local account's pair with
+ * a remote or moved target, whether it follows one of the target's remote
+ * accounts and the actors they are reached through; for a remote target also
+ * whether a Follow is blocked and both accounts' status (ADR 0069). Nothing
+ * about two accounts here is answered. Reads only.
+ *
+ *  - anyone but Mention's backend task → 403
+ *  - body schema (`{ pairs }`)         → 400 (validate)
+ *
+ * @response 200 federationFollowStatesResponseSchema
+ */
+router.post(
+  '/follow-states',
+  serviceAuthMiddleware,
+  requireFederationConnector,
+  followFeedLimiter,
+  validate({ body: federationFollowStatesRequestSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const { pairs } = federationFollowStatesRequestSchema.parse(req.body);
+    sendSuccess(
+      res,
+      federationFollowStatesResponseSchema.parse({
+        states: await readFederationFollowStates(pairs),
+      }),
+    );
+  }),
+);
+
+/**
+ * GET /federation/follow-edges?after=<cursor>&limit=
+ *
+ * A walk over every follow of a remote account by a local one, for the
+ * connector to count where its remote follows disagree (ADR 0069).
+ *
+ *  - anyone but Mention's backend task → 403
+ *
+ * @response 200 federationFollowEdgesResponseSchema
+ */
+router.get(
+  '/follow-edges',
+  serviceAuthMiddleware,
+  requireFederationConnector,
+  followFeedLimiter,
+  validate({ query: federationFollowEdgesQuerySchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const query = federationFollowEdgesQuerySchema.parse(req.query);
+    sendSuccess(
+      res,
+      federationFollowEdgesResponseSchema.parse(await listFederationFollowEdges(query)),
+    );
   }),
 );
 

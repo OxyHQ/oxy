@@ -234,6 +234,48 @@ async function emit(
     .onConflictDoNothing({ target: followEvents.eventId });
 }
 
+/** What a `user_follows` write returns for {@link emitEdgeOnlyEvents}. */
+const EDGE_COLUMNS = {
+  id: userFollows.id,
+  followerId: userFollows.followerId,
+  followedId: userFollows.followedId,
+} as const;
+
+/**
+ * Events for `user_follows` edges written or deleted without a relationship
+ * write to announce them: edges older than the relationship graph or held by an
+ * equivalent identity without one, and edges added over a relationship that was
+ * already there. The command's own events are per relationship, so such a change
+ * would otherwise go unannounced, and whatever follows the graph through events
+ * (the federation follow feed, ADR 0069) would never hear of it. The edge's id
+ * stands in for the relationship's.
+ */
+async function emitEdgeOnlyEvents(
+  tx: Tx,
+  input: {
+    type: 'follow.created' | 'follow.removed';
+    edges: ReadonlyArray<{ id: string; followerId: string; followedId: string }>;
+    cause: FollowEventCause;
+    /** Where the change came from, as on the command's own events; absent for the platform. */
+    applicationId?: string | null;
+    grantId?: string | null;
+    at: Date;
+  },
+): Promise<void> {
+  const { applicationId, grantId } = input;
+  for (const edge of input.edges) {
+    await emit(tx, {
+      type: input.type,
+      cause: input.cause,
+      capability: { userId: edge.followerId, applicationId, grantId },
+      relationshipId: edge.id,
+      targetUri: accountTargetUri(edge.followedId),
+      targetKind: 'oxy.user',
+      at: input.at,
+    });
+  }
+}
+
 /**
  * Follow a target the caller has already resolved.
  *
@@ -382,6 +424,7 @@ export async function unfollowEverywhere(input: {
         id: followRelationships.id,
         canonicalUri: followTargets.canonicalUri,
         kind: followTargets.kind,
+        localUserId: followTargets.localUserId,
       })
       .from(followRelationships)
       .innerJoin(followTargets, eq(followTargets.id, followRelationships.followTargetId))
@@ -410,7 +453,7 @@ export async function unfollowEverywhere(input: {
     }
 
     if (target?.localUserId) {
-      await tx
+      const edges = await tx
         .delete(userFollows)
         .where(
           and(
@@ -419,7 +462,17 @@ export async function unfollowEverywhere(input: {
               ? eq(userFollows.followedId, target.localUserId)
               : inArray(userFollows.followedId, await getEquivalentUserIds(target.localUserId, tx)),
           ),
-        );
+        )
+        .returning(EDGE_COLUMNS);
+      const described = new Set(related.map((edge) => edge.localUserId));
+      await emitEdgeOnlyEvents(tx, {
+        type: 'follow.removed',
+        edges: edges.filter((edge) => !described.has(edge.followedId)),
+        cause: input.cause ?? 'user_action',
+        applicationId: capability.applicationId,
+        grantId: capability.grantId,
+        at,
+      });
     }
 
     return { removed: true, followedId: target?.localUserId ?? null };
@@ -813,10 +866,18 @@ export async function moveAccountFollowers(
           id: followRelationships.id,
           followerUserId: followRelationships.followerUserId,
         });
-      await tx
+      const added = await tx
         .insert(userFollows)
         .values(eligible.map((followerId) => ({ followerId, followedId: toUserId })))
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning(EDGE_COLUMNS);
+      // Already following by its relationship alone: the edge is new all the same.
+      await emitEdgeOnlyEvents(tx, {
+        type: 'follow.created',
+        edges: added.filter((edge) => wasFollowing.has(edge.followerId)),
+        cause: 'migration',
+        at,
+      });
 
       const insertedByFollower = new Map(inserted.map((row) => [row.followerUserId, row.id]));
       for (const followerId of eligible) {
@@ -859,9 +920,17 @@ export async function moveAccountFollowers(
         ),
       );
     }
-    await tx
+    const dropped = await tx
       .delete(userFollows)
-      .where(and(eq(userFollows.followedId, fromUserId), inArray(userFollows.followerId, chunk)));
+      .where(and(eq(userFollows.followedId, fromUserId), inArray(userFollows.followerId, chunk)))
+      .returning(EDGE_COLUMNS);
+    const described = new Set(oldEdges.map((edge) => edge.followerUserId));
+    await emitEdgeOnlyEvents(tx, {
+      type: 'follow.removed',
+      edges: dropped.filter((edge) => !described.has(edge.followerId)),
+      cause: 'migration',
+      at,
+    });
   }
 
   return result;
@@ -889,9 +958,17 @@ export async function invalidateMovedFollowerCaches(
 
 type FollowSource = (typeof FOLLOW_SOURCES)[number];
 
+const ACCOUNT_TARGET_PREFIX = 'https://oxy.so/users/';
+
 /** The canonical follow target URI of an Oxy account. */
 export function accountTargetUri(userId: string): string {
-  return `https://oxy.so/users/${userId}`;
+  return `${ACCOUNT_TARGET_PREFIX}${userId}`;
+}
+
+/** The account a canonical account target URI names, or `null` for any other URI. */
+export function accountIdFromTargetUri(uri: string): string | null {
+  if (!uri.startsWith(ACCOUNT_TARGET_PREFIX)) return null;
+  return uri.slice(ACCOUNT_TARGET_PREFIX.length) || null;
 }
 
 /**
@@ -955,7 +1032,8 @@ export interface AccountFollowsInput {
  *
  * The same one-transaction write as {@link followTarget}: the relationship on
  * each account's `oxy.user` target, the `user_follows` projection, and a
- * `follow.created` event per relationship this call created. No application
+ * `follow.created` event per relationship this call created, or per edge it
+ * added over a relationship already there. No application
  * delegated the action, so the relationship carries no origin application and
  * no grant — the user acted directly.
  *
@@ -998,7 +1076,7 @@ export async function writeAccountFollows(tx: Tx, input: AccountFollowsInput): P
     .insert(userFollows)
     .values(followedIds.map((followedId) => ({ followerId, followedId })))
     .onConflictDoNothing()
-    .returning({ followedId: userFollows.followedId });
+    .returning(EDGE_COLUMNS);
 
   for (const relationship of relationships) {
     const target = targetById.get(relationship.followTargetId);
@@ -1013,6 +1091,17 @@ export async function writeAccountFollows(tx: Tx, input: AccountFollowsInput): P
       at,
     });
   }
+  // An edge added over a relationship that was already there.
+  const announced = new Set(relationships.map((row) => row.followTargetId));
+  await emitEdgeOnlyEvents(tx, {
+    type: 'follow.created',
+    edges: edges.filter((edge) => {
+      const target = targets.get(edge.followedId);
+      return !target || !announced.has(target.id);
+    }),
+    cause: input.cause ?? 'user_action',
+    at,
+  });
 
   return edges.map((edge) => edge.followedId);
 }
@@ -1065,6 +1154,8 @@ export async function unfollowAccounts(input: {
         id: followRelationships.id,
         canonicalUri: followTargets.canonicalUri,
         kind: followTargets.kind,
+        followerUserId: followRelationships.followerUserId,
+        localUserId: followTargets.localUserId,
       })
       .from(followRelationships)
       .innerJoin(followTargets, eq(followTargets.id, followRelationships.followTargetId))
@@ -1102,7 +1193,16 @@ export async function unfollowAccounts(input: {
           inArray(userFollows.followedId, accountIds),
         ),
       )
-      .returning({ followedId: userFollows.followedId });
+      .returning(EDGE_COLUMNS);
+    const described = new Set(
+      relationships.map((row) => `${row.followerUserId} ${row.localUserId}`),
+    );
+    await emitEdgeOnlyEvents(tx, {
+      type: 'follow.removed',
+      edges: edges.filter((edge) => !described.has(`${edge.followerId} ${edge.followedId}`)),
+      cause: input.cause ?? 'user_action',
+      at,
+    });
     return edges.map((edge) => edge.followedId);
   });
 
