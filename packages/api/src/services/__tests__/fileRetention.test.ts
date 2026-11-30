@@ -58,7 +58,12 @@ import {
   users,
 } from '../../db/schema';
 import { AssetService } from '../assetService';
-import { addFileReferences, insertFile, type NewFile } from '../fileRepository';
+import {
+  addFileReferences,
+  insertFile,
+  type NewFile,
+  touchFederationCacheFileHandedOut,
+} from '../fileRepository';
 import {
   FILE_RETENTION_CONFIRMATION,
   type FileRetentionOptions,
@@ -124,8 +129,8 @@ function harness() {
   return {
     bucket,
     actions: {
-      expireFederationCacheEntry: (id: string, cutoff: Date) =>
-        service.expireFederationCacheEntry(id, cutoff),
+      removeOrphanedFederationCacheEntry: (id: string, handedOutBefore: Date) =>
+        service.removeOrphanedFederationCacheEntry(id, handedOutBefore),
     },
   };
 }
@@ -256,7 +261,11 @@ function run(after: string | undefined, options: Partial<FileRetentionOptions> =
     after,
     now: () => NOW,
     pauseMs: 0,
-    actions: { expireFederationCacheEntry: () => Promise.resolve(false) },
+    actions: {
+      removeOrphanedFederationCacheEntry: () => Promise.resolve(false),
+      // No holder answers unless a test says so: the step then keeps everything.
+      askHolders: () => Promise.resolve({ answered: false, reason: 'no holder in this test' }),
+    },
     emit: (record) => records.push(record),
     ...options,
   }).then((summary) => ({ summary, records }));
@@ -346,7 +355,7 @@ describe('file retention', () => {
 
     expect(ids(records, 'tombstoneRenditions')).toEqual([f.tombstone.id]);
     expect(ids(records, 'unusedRenditions').sort()).toEqual([f.unused.id, f.appImage.id].sort());
-    expect(ids(records, 'federationCacheExpiry')).toEqual([]);
+    expect(ids(records, 'federationCacheOrphans')).toEqual([]);
 
     const tombstone = records.find((record) => record.fileId === f.tombstone.id);
     expect(tombstone).toMatchObject({ variantRows: 7, variantBytes: 700, sourceRows: 1 });
@@ -426,37 +435,66 @@ describe('file retention', () => {
     ).rejects.toThrow(FILE_RETENTION_CONFIRMATION);
   });
 
-  it('expires an old, unheld federation cache entry only when the step is named', async () => {
+  it('removes a cache entry only when the holders answered they no longer point at it, and never by age', async () => {
     const { bucket, actions } = harness();
     const after = await newestFileId();
     const cache: Owner = { systemOwner: '__federation_media_cache__' };
-    const old = await stored(
-      cache,
-      { purpose: 'federation-media-cache', visibility: 'public' },
-      bucket,
-    );
-    await ladder(old, bucket);
-    await backdate(old.id, { createdAt: new Date(NOW.getTime() - 100 * DAY) });
-    const fresh = await stored(
-      cache,
-      { purpose: 'federation-media-cache', visibility: 'public' },
-      bucket,
-    );
-    await backdate(fresh.id, { createdAt: new Date(NOW.getTime() - 10 * DAY) });
+    const cached = () =>
+      stored(cache, { purpose: 'federation-media-cache', visibility: 'public' }, bucket);
+    // Handed out two hours ago and no holder points at it: the orphan.
+    const orphan = await cached();
+    await ladder(orphan, bucket);
+    await backdate(orphan.id, { updatedAt: new Date(NOW.getTime() - 2 * 60 * 60 * 1000) });
+    // Cached 400 days ago, but Mention still points at it: kept, whatever its age.
+    const held = await cached();
+    await backdate(held.id, {
+      createdAt: new Date(NOW.getTime() - 400 * DAY),
+      updatedAt: new Date(NOW.getTime() - 400 * DAY),
+    });
+    // Handed out ten minutes ago: its holder may not have recorded it yet.
+    const settling = await cached();
+    await backdate(settling.id, { updatedAt: new Date(NOW.getTime() - 10 * 60 * 1000) });
     const person = await stored({ ownerUserId: await account() }, {}, bucket);
-    await backdate(person.id, { createdAt: new Date(NOW.getTime() - 400 * DAY) });
+    await backdate(person.id, { updatedAt: new Date(NOW.getTime() - 400 * DAY) });
+
+    const asked: string[][] = [];
+    const askHolders = async (fileIds: readonly string[]) => {
+      asked.push([...fileIds]);
+      return { answered: true as const, held: new Set([held.id]) };
+    };
+    const steps = ['federationCacheOrphans', 'tombstoneRenditions'] as const;
 
     // Not by default.
-    const byDefault = await run(after, { ...apply, offPeakWindow: null, actions });
-    expect(ids(byDefault.records, 'federationCacheExpiry')).toEqual([]);
+    const byDefault = await run(after, {
+      ...apply,
+      offPeakWindow: null,
+      actions: { ...actions, askHolders },
+    });
+    expect(ids(byDefault.records, 'federationCacheOrphans')).toEqual([]);
+    expect(asked).toEqual([]);
+
+    // A holder that does not answer keeps every candidate (fail closed).
+    const unanswered = await run(after, { offPeakWindow: null, steps: [...steps] });
+    expect(ids(unanswered.records, 'federationCacheOrphans')).toEqual([]);
+    expect(unanswered.summary.holders).toMatchObject({
+      asked: 2,
+      held: 0,
+      unansweredBatches: 1,
+      unansweredFiles: 2,
+      lastFailure: 'no holder in this test',
+    });
 
     const dry = await run(after, {
       offPeakWindow: null,
-      steps: ['federationCacheExpiry', 'tombstoneRenditions'],
+      steps: [...steps],
+      actions: { askHolders },
     });
-    expect(ids(dry.records, 'federationCacheExpiry')).toEqual([old.id]);
+    // Only the settled, unheld candidates were asked about.
+    expect(asked.at(-1)?.sort()).toEqual([orphan.id, held.id].sort());
+    expect(ids(dry.records, 'federationCacheOrphans')).toEqual([orphan.id]);
+    expect(dry.summary.holders).toMatchObject({ asked: 2, held: 1, unansweredBatches: 0 });
     // Its rows are counted once, as the tombstone step will remove them.
-    expect(dry.summary.totals.federationCacheExpiry).toMatchObject({
+    expect(dry.summary.totals.federationCacheOrphans).toMatchObject({
       files: 1,
       variantRows: 7,
       originalBytes: 1000,
@@ -465,27 +503,75 @@ describe('file retention', () => {
     const applied = await run(after, {
       ...apply,
       offPeakWindow: null,
-      actions,
-      steps: ['federationCacheExpiry', 'tombstoneRenditions'],
+      actions: { ...actions, askHolders },
+      steps: [...steps],
     });
-    expect(ids(applied.records, 'federationCacheExpiry')).toEqual([old.id]);
+    expect(ids(applied.records, 'federationCacheOrphans')).toEqual([orphan.id]);
     // The same pass removes the new tombstone's rows.
-    expect(ids(applied.records, 'tombstoneRenditions')).toEqual([old.id]);
+    expect(ids(applied.records, 'tombstoneRenditions')).toEqual([orphan.id]);
 
     const rows = await getDb()
       .select({ id: files.id, status: files.status })
       .from(files)
-      .where(inArray(files.id, [old.id, fresh.id, person.id]));
+      .where(inArray(files.id, [orphan.id, held.id, settling.id, person.id]));
     expect(Object.fromEntries(rows.map((row) => [row.id, row.status]))).toEqual({
-      [old.id]: 'deleted',
-      [fresh.id]: 'active',
+      [orphan.id]: 'deleted',
+      [held.id]: 'active',
+      [settling.id]: 'active',
       [person.id]: 'active',
     });
-    expect(await variantTypes(old.id)).toEqual([]);
+    expect(await variantTypes(orphan.id)).toEqual([]);
     // Purged through the ledger: the original and its renditions are gone.
-    expect(bucket.objects.has(old.storageKey)).toBe(false);
-    expect([...bucket.objects.keys()].some((key) => key.includes(old.sha256))).toBe(false);
-    expect(bucket.objects.has(fresh.storageKey)).toBe(true);
+    expect(bucket.objects.has(orphan.storageKey)).toBe(false);
+    expect([...bucket.objects.keys()].some((key) => key.includes(orphan.sha256))).toBe(false);
+    expect(bucket.objects.has(held.storageKey)).toBe(true);
+    // A tombstone is never handed out again.
+    expect(await touchFederationCacheFileHandedOut(orphan.id)).toBe(false);
+  });
+
+  it('keeps a cache entry handed out again after the holders answered', async () => {
+    const { bucket, actions } = harness();
+    const after = await newestFileId();
+    const entry = await stored(
+      { systemOwner: '__federation_media_cache__' },
+      { purpose: 'federation-media-cache', visibility: 'public' },
+      bucket,
+    );
+    await backdate(entry.id, { updatedAt: new Date(NOW.getTime() - 2 * 60 * 60 * 1000) });
+
+    const applied = await run(after, {
+      ...apply,
+      offPeakWindow: null,
+      steps: ['federationCacheOrphans'],
+      actions: {
+        ...actions,
+        // Between the answer and the write, an upload of the same bytes hands
+        // the row out again (`uploadCachedMediaStream`'s dedupe).
+        askHolders: async () => {
+          expect(await touchFederationCacheFileHandedOut(entry.id)).toBe(true);
+          return { answered: true as const, held: new Set<string>() };
+        },
+      },
+    });
+    expect(applied.records.map((record) => record.outcome)).toEqual(['skipped']);
+    expect(applied.summary.totals.federationCacheOrphans.skipped).toBe(1);
+    const [row] = await getDb()
+      .select({ status: files.status })
+      .from(files)
+      .where(eq(files.id, entry.id));
+    expect(row.status).toBe('active');
+    expect(bucket.objects.has(entry.storageKey)).toBe(true);
+  });
+
+  it('reports how much of the table a run covered', async () => {
+    await getDb().execute(sql`analyze files`);
+    const after = await newestFileId();
+    await stored({ ownerUserId: await account() }, {}, new MemoryBucket());
+    const { summary } = await run(after, { offPeakWindow: null });
+    expect(summary.scanned).toBe(1);
+    expect(summary.coverage.filesEstimate).toBeGreaterThan(0);
+    expect(summary.coverage.fraction).toBeGreaterThan(0);
+    expect(summary.coverage.fraction).toBeLessThanOrEqual(1);
   });
 
   it('a bounded run resumes from its lastFileId and the whole converges', async () => {

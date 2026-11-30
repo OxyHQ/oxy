@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.58.0
+
+### Added
+
+- **`verifyFileHoldersQuery`** (`@oxy.so/core/server`), with `FILE_HOLDERS_QUERY_EVENT_TYPE` (`files.holders_query`), `FILE_HOLDERS_QUERY_MAX_IDS` (2000), `FileHoldersQueryVerificationError` and the `FileHoldersQuery` / `FileHoldersAnswer` types: the synchronous request Oxy's file retention pass sends a cache holder's verified file-events endpoint before it removes a federation media-cache file, signed like a file event and answered with `{ held: [...] }`.
+
 ## 7.56.0
 
 ### Fixed

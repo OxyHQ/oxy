@@ -10,11 +10,10 @@
  * Steps (`--steps=a,b`; default `tombstoneRenditions,unusedRenditions`):
  *   tombstoneRenditions     variant and source rows of tombstoned files
  *   unusedRenditions        all but one ladder rendition row of images unused for --unused-days
- *   federationCacheExpiry   federation media-cache entries cached more than --cache-ttl-days ago
- *                           (opt-in: Mention must treat a missing cache object as evicted first)
+ *   federationCacheOrphans  federation media-cache entries no holder application (Mention) points
+ *                           at any more, asked of it per window; kept if it does not answer (opt-in)
  *
- * Options: `--unused-days=<n>` (default 30, min 7), `--cache-ttl-days=<n>`
- * (default 90, min 30), `--scan-window=<n>` file ids examined per batch
+ * Options: `--unused-days=<n>` (default 30, min 7), `--scan-window=<n>` file ids examined per batch
  * (default 2000, 100-10000), `--after=<file id>` to resume, `--max-batches=<n>`
  * for a bounded run, `--window=<start>-<end>` UTC hours to run in (default
  * `1-7`; `any` for no window), `--pause-ms=<n>` between batches (default 250),
@@ -23,7 +22,9 @@
  * (default 200; the summary counts every file).
  *
  * Prints one JSON line per file selected (up to --sample), a `{"progress": …}`
- * line every 25 batches, and a final `{"summary": …}`. Their `lastFileId`
+ * line every 25 batches, and a final `{"summary": …}`. Without `--max-batches`
+ * it walks the whole table, so its totals are real; `coverage.fraction` says
+ * how much a stopped run covered (the lowest ids, not a sample: never scale it). Their `lastFileId`
  * resumes an unfinished run (`--after`). Nothing is written without `--apply`,
  * and `--apply` without the confirmation phrase is refused. A second run
  * changes nothing that the first changed.
@@ -39,7 +40,6 @@ import {
   FILE_RETENTION_CONFIRMATION,
   FILE_RETENTION_STEPS,
   type FileRetentionStep,
-  MIN_CACHE_TTL_DAYS,
   MIN_SCAN_WINDOW,
   MIN_UNUSED_DAYS,
   type OffPeakWindow,
@@ -107,7 +107,7 @@ async function redisReady(): Promise<void> {
 const PROGRESS_EVERY_BATCHES = 25;
 
 const KNOWN_ARGUMENT =
-  /^--(apply|(confirm|steps|unused-days|cache-ttl-days|scan-window|after|max-batches|window|pause-ms|slow-batch-ms|sample)=.*)$/;
+  /^--(apply|(confirm|steps|unused-days|scan-window|after|max-batches|window|pause-ms|slow-batch-ms|sample)=.*)$/;
 
 async function main(): Promise<void> {
   // A misspelled option would otherwise be ignored, and a bounded run unbounded.
@@ -126,7 +126,6 @@ async function main(): Promise<void> {
     confirm: flag('confirm'),
     steps: parseSteps(flag('steps')),
     unusedDays: boundedInt('unused-days', undefined, MIN_UNUSED_DAYS, 3650),
-    cacheTtlDays: boundedInt('cache-ttl-days', undefined, MIN_CACHE_TTL_DAYS, 3650),
     scanWindow: boundedInt('scan-window', undefined, MIN_SCAN_WINDOW, 10_000),
     after: flag('after'),
     maxBatches: boundedInt('max-batches', undefined, 1, 1_000_000),
@@ -163,7 +162,7 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({ summary }));
   } finally {
     if (apply) {
-      // An expired cache entry's CDN paths were queued; send them before exiting.
+      // A removed cache entry's CDN paths were queued; send them before exiting.
       await flushCdnInvalidations();
       await closeRedis();
     }

@@ -210,6 +210,19 @@ export type {
   StreamKeyAuthorizationAnswer,
   StreamKeyAuthorizationRequest,
 } from './streamKeyAuthorization';
+// Answering Oxy's file holders query (the retention pass's cache step), same signature.
+export {
+  FILE_HOLDERS_QUERY_EVENT_TYPE,
+  FILE_HOLDERS_QUERY_MAX_IDS,
+  FILE_HOLDERS_QUERY_NAMESPACES,
+  FileHoldersQueryVerificationError,
+  verifyFileHoldersQuery,
+} from './fileHoldersQuery';
+export type {
+  FileHoldersAnswer,
+  FileHoldersQuery,
+  FileHoldersQueryNamespace,
+} from './fileHoldersQuery';
 export { LargeUploadFailedError } from './largeUpload';
 export type {
   LargeServiceUploadOptions,
