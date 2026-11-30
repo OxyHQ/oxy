@@ -724,6 +724,7 @@ describe('GET /profiles/search — wire shape', () => {
         // `publicUserProjection` on why publishing this one is safe.
         reputationTier: 'new',
         trustLevel: 0,
+        trustScore: 0,
         type: 'local',
         kind: 'personal',
         isFederated: false,

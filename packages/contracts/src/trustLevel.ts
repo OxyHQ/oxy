@@ -40,3 +40,24 @@ export function deriveTrustLevel(total: number, restricted: boolean): TrustLevel
   }
   return level as TrustLevel;
 }
+
+/** The continuous trust score: an integer 0-100. */
+export const trustScoreSchema = z.number().int().min(0).max(100);
+
+/** Reputation points that make one percent of trust: 1000 points are 100%. */
+export const TRUST_SCORE_POINTS_PER_PERCENT = 10;
+
+/**
+ * The trust SCORE: the continuous sibling of {@link deriveTrustLevel}, for apps
+ * that draw a badge with a continuous input (fill, opacity) rather than a shade.
+ *
+ * Derived ONLY from the reputation total and linear: `floor(total / 10)`,
+ * capped at 100 (9 -> 0, 10 -> 1, 100 -> 10, 500 -> 50, 1000+ -> 100). A badge
+ * shows whenever the score is 1 or more. A restricted account or a total of 0 or
+ * less reads as 0, for the same reason the level does: the score never says
+ * WHY it is 0.
+ */
+export function deriveTrustScore(total: number, restricted: boolean): number {
+  if (restricted || !(total > 0)) return 0;
+  return Math.min(100, Math.floor(total / TRUST_SCORE_POINTS_PER_PERCENT));
+}

@@ -233,7 +233,7 @@ export function decayAffinity(
   if (elapsed <= 0) {
     return stored;
   }
-  return stored * Math.pow(2, -elapsed / halfLifeMs);
+  return stored * 2 ** (-elapsed / halfLifeMs);
 }
 
 /**

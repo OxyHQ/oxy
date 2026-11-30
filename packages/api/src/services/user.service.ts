@@ -23,6 +23,7 @@ import { publicColumns } from '@oxy.so/db/assert';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { blocks } from '../db/schema/blocks';
 import { PROTECTED_COLUMNS_BY_TABLE } from '../db/schema/protectedColumns';
+import { reputationBalances } from '../db/schema/reputationBalances';
 import { restrictions } from '../db/schema/restrictions';
 import { userAncestors } from '../db/schema/userAncestors';
 import { userFollows } from '../db/schema/userFollows';
@@ -111,7 +112,7 @@ import {
   PROFILE_LINKS_MAX,
   PRONOUNS,
 } from '@oxy.so/contracts';
-import { trustLevelSchema } from '@oxy.so/contracts';
+import { deriveTrustScore, trustLevelSchema, trustScoreSchema } from '@oxy.so/contracts';
 import type { NameParts } from '../utils/displayName';
 
 // Constants
@@ -180,6 +181,7 @@ export interface UserResponseSource {
   /** Standing, emitted publicly — see the note at its assignment in the serializer. */
   reputationTier?: unknown;
   trustLevel?: unknown;
+  trustScore?: unknown;
   phone?: unknown;
   address?: unknown;
   birthday?: unknown;
@@ -690,39 +692,46 @@ export class UserService {
   /**
    * The whole account as a document — see {@link AccountDocument}.
    *
-   * Five queries because five tables hold the document; they run in parallel and this is a single-account read, so the fan-out is
+   * Six queries because six tables hold the document; they run in parallel and this is a single-account read, so the fan-out is
    * constant, not per-row.
    */
   async readAccountDocument(userId: string): Promise<AccountDocument | null> {
     userId = await resolveCanonicalUserId(userId);
     const db = getDb();
 
-    const [rows, ancestorRows, locationRows, linkRows, domainRows] = await Promise.all([
-      db.select(accountDocumentColumns).from(users).where(eq(users.id, userId)).limit(1),
-      db
-        .select({ ancestorId: userAncestors.ancestorId })
-        .from(userAncestors)
-        .where(eq(userAncestors.userId, userId))
-        .orderBy(userAncestors.depth),
-      db
-        .select()
-        .from(userLocations)
-        .where(eq(userLocations.userId, userId))
-        .orderBy(userLocations.createdAt),
-      db
-        .select()
-        .from(userLinkMetadata)
-        .where(eq(userLinkMetadata.userId, userId))
-        .orderBy(userLinkMetadata.position),
-      db
-        .select({
-          domain: userVerifiedDomains.domain,
-          verifiedAt: userVerifiedDomains.verifiedAt,
-          method: userVerifiedDomains.method,
-        })
-        .from(userVerifiedDomains)
-        .where(eq(userVerifiedDomains.userId, userId)),
-    ]);
+    const [rows, ancestorRows, locationRows, linkRows, domainRows, balanceRows] = await Promise.all(
+      [
+        db.select(accountDocumentColumns).from(users).where(eq(users.id, userId)).limit(1),
+        db
+          .select({ ancestorId: userAncestors.ancestorId })
+          .from(userAncestors)
+          .where(eq(userAncestors.userId, userId))
+          .orderBy(userAncestors.depth),
+        db
+          .select()
+          .from(userLocations)
+          .where(eq(userLocations.userId, userId))
+          .orderBy(userLocations.createdAt),
+        db
+          .select()
+          .from(userLinkMetadata)
+          .where(eq(userLinkMetadata.userId, userId))
+          .orderBy(userLinkMetadata.position),
+        db
+          .select({
+            domain: userVerifiedDomains.domain,
+            verifiedAt: userVerifiedDomains.verifiedAt,
+            method: userVerifiedDomains.method,
+          })
+          .from(userVerifiedDomains)
+          .where(eq(userVerifiedDomains.userId, userId)),
+        db
+          .select({ total: reputationBalances.total })
+          .from(reputationBalances)
+          .where(eq(reputationBalances.userId, userId))
+          .limit(1),
+      ],
+    );
 
     const row = rows[0];
     if (!row) return null;
@@ -756,6 +765,7 @@ export class UserService {
       reputationRankWeight: row.reputationRankWeight,
       reputationTier: row.reputationTier,
       trustLevel: row.trustLevel,
+      trustScore: deriveTrustScore(balanceRows[0]?.total ?? 0, row.reputationTier === 'restricted'),
       isStaff: row.isStaff,
       isSeedVerifier: row.isSeedVerifier,
       isSensitive: row.isSensitive,
@@ -2320,6 +2330,7 @@ export class UserService {
       // `new | trusted | high_trust | verified`.
       reputationTier: stringOrUndefined(user.reputationTier),
       trustLevel: trustLevelSchema.safeParse(user.trustLevel).data,
+      trustScore: trustScoreSchema.safeParse(user.trustScore).data,
     };
 
     if (options.includePrivateFields) {
