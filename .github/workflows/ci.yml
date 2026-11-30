@@ -24,8 +24,13 @@ on:
 # requests share a group. A merge-queue run has no PR number and falls back to
 # its ref, `refs/heads/gh-readonly-queue/main/pr-<n>-<base sha>`, which is unique
 # per queue entry: one entry never cancels another.
+# A draft's run and a ready pull request's run sit in separate groups: a push
+# and "Ready for review" seconds apart fire two events, and the run created
+# last cancelled the other, which on Mention#2254 (2026-11-30) left the run
+# with the draft payload (its suites skipped, its gate failing, and re-runs
+# reusing that payload). A new push still cancels its own group's stale run.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 # The small suites run as three grouped jobs (`guards`, `packages-platform`,
