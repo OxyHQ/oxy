@@ -238,17 +238,42 @@ interface LoadedProfile {
  * match nothing on an id-type mismatch.
  */
 async function loadProfileByPredicate(predicate: SQL): Promise<LoadedProfile | null> {
+  const started = await startProfileLoad(predicate);
+  return started ? started.loaded : null;
+}
+
+/**
+ * One public profile whose row is read and whose complete view is on its way.
+ *
+ * The complete view waits on the profile's links, which are Clarity documents
+ * (a remote read of ~90 ms when no oxy-api task holds them). Everything a route
+ * DECIDES with — the id, the federation actor, the account status and tier —
+ * comes from the row, so {@link view} carries it at once (the same projection,
+ * without the links) and the route runs its other reads while the links load.
+ */
+interface StartedProfile {
+  /** The public view without its links: for decisions, never for the response. */
+  view: PublicUserView;
+  /** The complete profile, links included, exactly as {@link loadProfileByPredicate} returns it. */
+  loaded: Promise<LoadedProfile>;
+}
+
+async function startProfileLoad(predicate: SQL): Promise<StartedProfile | null> {
   const [row] = await getDb()
     .select({ ...publicUserColumns, ...publicUserFollowCounts })
     .from(users)
     .where(and(predicate, visibleOrganizationIdentityPredicate()))
     .limit(1);
   if (!row) return null;
-  return {
-    view: await toPublicUserView(row),
+  const loaded = toPublicUserView(row).then((view) => ({
+    view,
     stats: { followers: row.followersCount, following: row.followingCount },
     reputationTotal: row.reputationTotal,
-  };
+  }));
+  // Observed here so a failure is never an unhandled rejection while the route
+  // is still awaiting its other reads; every path awaits `loaded` itself.
+  loaded.catch(() => undefined);
+  return { view: await toPublicUserView(row, { links: false }), loaded };
 }
 
 /**
@@ -432,49 +457,60 @@ router.get(
     // unique index is built on (`lower(btrim(username))`), so the index serves
     // every profile fetch.
     const aliasId = isFedHandle ? await lookupExternalIdentity(username) : null;
-    let profile = await loadProfileByPredicate(
+    let profile = await startProfileLoad(
       aliasId
         ? eq(users.id, aliasId)
         : sql`lower(btrim(${users.username})) = lower(btrim(${username}))`,
     );
-    if (profile) {
-      const canonicalId = await resolveCanonicalUserId(profile.view._id);
-      if (canonicalId !== profile.view._id)
-        profile = await loadProfileByPredicate(eq(users.id, canonicalId));
-    }
-    // A bridge migration row is never served before first discovery, and a
-    // read never performs that discovery: it runs in the background and the
-    // row stays "not found" until it lands (see `deferUnverifiedBridgeActor`).
-    const legacyActor = profile?.view.federation?.actorUri;
-    if (
-      legacyActor &&
-      profile?.view.accountStatus !== 'archived' &&
-      (await federationService.deferUnverifiedBridgeActor(legacyActor))
-    ) {
-      throw new NotFoundError('Profile not found');
-    }
-
-    // If not found and it's a fediverse handle, resolve via WebFinger
-    if (!profile && isFedHandle) {
-      const resolved = await tryResolveFederatedHandle(username);
-      const resolvedId = resolvedActorId(resolved);
-      if (resolvedId) {
-        profile = await loadProfileByPredicate(eq(users.id, resolvedId));
+    // The profile's links load while the reads below run. The response is the one
+    // a fully loaded profile has always produced, and a profile whose load fails
+    // fails the request with that error first, as when the load came first.
+    let failure: unknown;
+    try {
+      if (profile) {
+        const canonicalId = await resolveCanonicalUserId(profile.view._id);
+        if (canonicalId !== profile.view._id) {
+          await profile.loaded;
+          profile = await startProfileLoad(eq(users.id, canonicalId));
+        }
       }
+      // A bridge migration row is never served before first discovery, and a
+      // read never performs that discovery: it runs in the background and the
+      // row stays "not found" until it lands (see `deferUnverifiedBridgeActor`).
+      const legacyActor = profile?.view.federation?.actorUri;
+      if (
+        legacyActor &&
+        profile?.view.accountStatus !== 'archived' &&
+        (await federationService.deferUnverifiedBridgeActor(legacyActor))
+      ) {
+        throw new NotFoundError('Profile not found');
+      }
+
+      // If not found and it's a fediverse handle, resolve via WebFinger
+      if (!profile && isFedHandle) {
+        const resolved = await tryResolveFederatedHandle(username);
+        const resolvedId = resolvedActorId(resolved);
+        if (resolvedId) {
+          profile = await startProfileLoad(eq(users.id, resolvedId));
+        }
+      }
+
+      if (
+        !profile ||
+        profile.view.accountStatus === 'archived' ||
+        profile.view.reputationTier === 'restricted'
+      ) {
+        throw new NotFoundError('Profile not found');
+      }
+    } catch (error) {
+      failure = error;
     }
-
-    if (
-      !profile ||
-      profile.view.accountStatus === 'archived' ||
-      profile.view.reputationTier === 'restricted'
-    ) {
-      throw new NotFoundError('Profile not found');
+    if (failure !== undefined) {
+      // The load's own failure is the one the request has always reported.
+      await profile?.loaded;
+      throw failure;
     }
-
-    const user = profile.view;
-
-    // Format response with stats
-    const response = formatSingleProfile(profile);
+    if (!profile) throw new NotFoundError('Profile not found');
 
     // Viewer-relative relationship: computed in the SAME handler (no second
     // round-trip) from the Follow model when the request is authenticated.
@@ -482,7 +518,7 @@ router.get(
     // profile you are viewing as yourself), so consumers can distinguish
     // "unknown" from "known, not following".
     const viewerId = resolveViewerId(req);
-    const targetId = user._id;
+    const targetId = profile.view._id;
 
     logger.debug('GET /profiles/username/:username', { username });
     // `alsoKnownAs`: the actor URIs of the user's live, OAuth-proven ActivityPub
@@ -492,15 +528,24 @@ router.get(
     // empty; it is already public on the actor document.
     //
     // The relationship, the external identities and the aliases are independent
-    // reads of the profile already found, so they are issued together: the
-    // request pays the round trips of the longest, not of all three in a row.
-    const [relationship, identities, alsoKnownAs] = await Promise.all([
+    // reads of the profile already found, so they are issued together, and while
+    // its links are still loading: the request pays the round trips of the
+    // longest, not of all of them in a row. The identities are keyed by the
+    // response `id`, which is the account id (`userIdentityFields`).
+    const reads = Promise.all([
       viewerId && viewerId !== targetId
         ? userService.getViewerRelationship(viewerId, targetId)
         : undefined,
-      userService.externalIdentitiesOf(response.id ?? ''),
+      userService.externalIdentitiesOf(targetId),
       aliasesForUser(targetId),
     ]);
+    reads.catch(() => undefined);
+    // The load first: its failure is the one the request has always reported.
+    const loaded = await profile.loaded;
+    const [relationship, identities, alsoKnownAs] = await reads;
+
+    // Format response with stats
+    const response = formatSingleProfile(loaded);
     if (relationship) response.relationship = relationship;
     sendSuccess(res, { ...response, ...identities, alsoKnownAs });
   }),
