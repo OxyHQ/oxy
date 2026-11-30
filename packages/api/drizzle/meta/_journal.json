@@ -1912,6 +1912,13 @@
       "when": 1796004720723,
       "tag": "0273_topic_merges",
       "breakpoints": true
+    },
+    {
+      "idx": 274,
+      "version": "7",
+      "when": 1796024187989,
+      "tag": "0274_vouch_cascade_ledger",
+      "breakpoints": true
     }
   ]
 }

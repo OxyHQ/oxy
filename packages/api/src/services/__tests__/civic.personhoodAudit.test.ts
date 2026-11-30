@@ -24,6 +24,7 @@
  * accounts this file seeded.
  */
 
+import { settleVouchCascades } from '../civic/vouchCascade.service';
 import { randomUUID } from 'node:crypto';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -47,7 +48,7 @@ import {
 import {
   VALIDATION_CORRECT_ACTION,
   VALIDATION_CORRECT_POINTS,
-  VOUCH_SLASHED_ACTION,
+  VOUCH_CASCADE_SLASHED_ACTION,
 } from '../../utils/reputation.constants';
 
 const uniqueId = () => randomUUID().replace(/-/g, '');
@@ -256,6 +257,7 @@ describe('resolvePersonhoodAuditOutcome', () => {
     const jurors = [await makeAccount(), await makeAccount()];
 
     await resolvePersonhoodAuditOutcome(request, 'rejected', jurors);
+    await settleVouchCascades();
 
     for (const juror of jurors) {
       expect(await ledgerRows(juror)).toEqual([
@@ -273,9 +275,9 @@ describe('resolvePersonhoodAuditOutcome', () => {
     expect(await vouchStatus(voucher, subjectUserId)).toBe('slashed');
     expect(await ledgerRows(voucher)).toEqual([
       {
-        actionType: VOUCH_SLASHED_ACTION,
-        points: -20,
-        sourceActionId: expect.stringContaining('vouch_slash:'),
+        actionType: VOUCH_CASCADE_SLASHED_ACTION,
+        points: -10,
+        sourceActionId: `cascade:${request.id}:${voucher}`,
       },
     ]);
 

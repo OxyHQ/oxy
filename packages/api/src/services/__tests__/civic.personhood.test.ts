@@ -47,6 +47,7 @@ import { userFollows } from '../../db/schema/userFollows';
 import { users } from '../../db/schema/users';
 import { buildUserDid } from '../did.service';
 import { signRecordEnvelope, verifyAndStoreRecord } from '../signedRecord.service';
+import { settleVouchCascades } from '../civic/vouchCascade.service';
 import { reputationService } from '../reputation.service';
 import {
   recomputePersonhood,
@@ -66,8 +67,7 @@ import {
   PERSONHOOD_VOUCHED_ACTION,
   PERSONHOOD_VOUCHED_POINTS,
   REAL_LIFE_ATTESTED_ACTION,
-  VOUCH_SLASHED_ACTION,
-  VOUCH_SLASHED_POINTS,
+  VOUCH_CASCADE_SLASHED_ACTION,
 } from '../../utils/reputation.constants';
 
 const uniqueId = () => randomUUID().replace(/-/g, '');
@@ -876,11 +876,12 @@ describe('slashVouchersForFakeSubject', () => {
         ),
       );
 
-    const count = await slashVouchersForFakeSubject(subjectUserId, 'Failed an audit');
+    slashVouchersForFakeSubject(subjectUserId, `audit-${uniqueId()}`);
+    await settleVouchCascades();
 
-    expect(count).toBe(1);
+    // The default stake, lost whole at depth 1.
     expect(await ledgerRows(slashed)).toEqual([
-      { actionType: VOUCH_SLASHED_ACTION, points: VOUCH_SLASHED_POINTS },
+      { actionType: VOUCH_CASCADE_SLASHED_ACTION, points: -PERSONHOOD_VOUCH_DEFAULT_STAKE },
     ]);
     // The withdrawn voucher was NOT slashed — they had already pulled the stake.
     expect(await ledgerRows(alreadyGone)).toEqual([]);
@@ -897,7 +898,8 @@ describe('slashVouchersForFakeSubject', () => {
 
   it('is a no-op for a subject nobody vouched for', async () => {
     const subjectUserId = await makeAccount();
-    expect(await slashVouchersForFakeSubject(subjectUserId, 'Failed an audit')).toBe(0);
+    slashVouchersForFakeSubject(subjectUserId, `audit-${uniqueId()}`);
+    await settleVouchCascades();
     // …but the subject is still recomputed, so a status row exists.
     expect(await personhoodRow(subjectUserId)).toBeDefined();
   });

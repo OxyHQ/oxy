@@ -562,6 +562,9 @@ class ReputationService {
           targetEntityType: original.targetEntityType,
           status: 'active',
           reversedTransactionId: original.id,
+          // A cascade penalty's compensation belongs to the same cascade.
+          causedBy: original.causedBy,
+          depth: original.depth,
           reason: review.reason ?? `Reversal of ${original.id}`,
           createdByUserId: reviewedByUserId,
           reviewedByUserId,
@@ -589,6 +592,24 @@ class ReputationService {
    * blocks or rolls back the reversal.
    */
   async afterReversal(original: ReputationTransactionRow): Promise<void> {
+    // Overturning ONE penalty of a vouch cascade overturns the decision behind
+    // it, so every other penalty of that cascade is compensated too.
+    if (original.causedBy) {
+      try {
+        const { reverseVouchCascade } = await import('./civic/vouchCascade.service.js');
+        await reverseVouchCascade(original.causedBy, {
+          reviewedByUserId: original.reviewedByUserId ?? undefined,
+          reason: 'The decision behind this vouch cascade was overturned',
+        });
+      } catch (error) {
+        logger.warn('Vouch cascade reversal failed (non-fatal)', {
+          component: 'reputation.service',
+          transactionId: original.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return;
+    }
     try {
       const { slashForReversedTransaction } = await import('./civic/slash.service.js');
       await slashForReversedTransaction(original);

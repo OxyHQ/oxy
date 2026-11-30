@@ -27,6 +27,7 @@
  * containing only this test's accounts.
  */
 
+import { settleVouchCascades } from '../civic/vouchCascade.service';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -896,6 +897,7 @@ describe('tallyAndResolve — the ledger is the verdict', () => {
     ).toBe(false);
 
     // …and runs the staking slash cascade over the subject's vouchers.
+    await settleVouchCascades();
     const [vouch] = await getDb()
       .select({ status: personhoodVouches.status })
       .from(personhoodVouches)
