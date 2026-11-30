@@ -102,7 +102,12 @@ jobs:
   # the paths that decided it.
   scope:
     name: Scope
-    runs-on: ubuntu-latest
+    # The tiny serial jobs (scope, api-coverage, guards, CI complete) take a light
+    # Seldon VM while SELDON_CI_LIGHT_ROUTE reads seldon-ci-light: the light class's
+    # own health, whatever the heavy pool's load (oxy-infra runbook 70, "The light
+    # route"). First attempt of a same-repository pull request or a merge group
+    # only; a re-run, a push, a fork or an unset variable runs hosted.
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
     timeout-minutes: 5
@@ -450,7 +455,8 @@ jobs:
     # refuses a missing or empty shard either way.
     needs: [api-test, api-test-rescue]
     if: ${{ !cancelled() && (needs.api-test.result == 'success' || needs.api-test-rescue.result == 'success') }}
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
     # Fixed steps only (checkout/bun/node 19s, install 30s, download 15s, merge
@@ -722,7 +728,8 @@ jobs:
   # token of every other job in this file, including the coverage artifact upload.
   guards:
     name: Guards
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
       actions: read # Explicit session authorization: conditional scoped provenance GETs.
@@ -1766,7 +1773,8 @@ jobs:
       - packages-apps-rescue
       - android-kotlin
     if: always()
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
     permissions:
       contents: read
