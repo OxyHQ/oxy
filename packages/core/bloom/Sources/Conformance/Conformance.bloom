@@ -210,11 +210,63 @@ func refreshLines() async -> [String] {
   return lines
 }
 
+func describePlan(_ d: RequestDecision) -> String {
+  switch d {
+  case .refuse(_):
+    return "refused"
+  case .send(let p):
+    return "auth \(p.sessionAuth) proof \(p.carriesProof) cache \(p.cache) dedupe \(p.deduplicate) retry \(p.retry)"
+  }
+}
+
+func ask(_ method: String, _ headers: [String], skipAuth: Bool = false, cache: Bool? = none, pins: Bool = false, proof: Bool = false) -> RequestAsk {
+  RequestAsk(method: method, headerNames: headers, skipAuth: skipAuth, cache: cache, deduplicate: none, retry: none, pinsGeneration: pins, carriesProof: proof)
+}
+
+func requestLines() -> [String] {
+  var lines: [String] = [
+    "plan GET: \(describePlan(plan(ask("GET", []), cacheDisabled: false, retryEnabled: true)))",
+    "plan GET, cache off: \(describePlan(plan(ask("GET", []), cacheDisabled: true, retryEnabled: true)))",
+    "plan POST: \(describePlan(plan(ask("POST", ["Content-Type"]), cacheDisabled: false, retryEnabled: true)))",
+    "plan PUT, retry off: \(describePlan(plan(ask("PUT", []), cacheDisabled: false, retryEnabled: false)))",
+    "plan GET with Authorization: \(describePlan(plan(ask("GET", ["authorization"]), cacheDisabled: false, retryEnabled: true)))",
+    "plan GET with a proof header: \(describePlan(plan(ask("GET", ["X-Proof"], proof: true), cacheDisabled: false, retryEnabled: true)))",
+    "plan pinned POST: \(describePlan(plan(ask("POST", [], pins: true), cacheDisabled: false, retryEnabled: true)))",
+    "plan pinned GET: \(describePlan(plan(ask("GET", [], pins: true), cacheDisabled: false, retryEnabled: true)))",
+    "plan skipAuth GET, cache asked off: \(describePlan(plan(ask("GET", [], skipAuth: true, cache: false), cacheDisabled: false, retryEnabled: true)))",
+  ]
+  let anonymous = Unauthorized(hadSessionToken: false, sessionAuth: true, pinsGeneration: false, isAuthRetry: false, sentBearer: true)
+  let session = Unauthorized(hadSessionToken: true, sessionAuth: true, pinsGeneration: false, isAuthRetry: false, sentBearer: true)
+  let retried = Unauthorized(hadSessionToken: true, sessionAuth: true, pinsGeneration: false, isAuthRetry: true, sentBearer: true)
+  lines.append("401 anonymous: next bearer \(mayRetryWithNextAnonymousBearer(anonymous)), refresh \(mayRefreshAfter401(anonymous, isOriginalSession: true))")
+  lines.append("401 session: next bearer \(mayRetryWithNextAnonymousBearer(session)), refresh \(mayRefreshAfter401(session, isOriginalSession: true)), switched \(mayRefreshAfter401(session, isOriginalSession: false))")
+  lines.append("401 on the retry: refresh \(mayRefreshAfter401(retried, isOriginalSession: true))")
+  lines.append("cors GET accept: \(requiresCorsPreflight("GET", [("Accept", "application/json")]))")
+  lines.append("cors POST text/plain: \(requiresCorsPreflight("post", [("Content-Type", " text/plain ; charset=UTF-8")]))")
+  lines.append("cors GET json: \(requiresCorsPreflight("GET", [("content-type", "application/json")]))")
+  lines.append("cors GET authorization: \(requiresCorsPreflight("GET", [("Authorization", "Bearer t")]))")
+  lines.append("cors DELETE: \(requiresCorsPreflight("DELETE", []))")
+  lines.append("linked: \(describeSync(linkedSync(parent: "a", held: none))), \(describeSync(linkedSync(parent: "a", held: "a"))), \(describeSync(linkedSync(parent: none, held: "a"))), \(describeSync(linkedSync(parent: "", held: none)))")
+  return lines
+}
+
+func describeSync(_ s: LinkedSync) -> String {
+  switch s {
+  case .install(let t):
+    return "install \(t)"
+  case .clear:
+    return "clear"
+  case .keep:
+    return "keep"
+  }
+}
+
 /// Every line, in order.
 public func conformance() async -> [String] {
   var lines = sessionLines()
   lines.append(contentsOf: laneLines())
   lines.append(contentsOf: preflightLines())
+  lines.append(contentsOf: requestLines())
   lines.append(contentsOf: await refreshLines())
   return lines
 }

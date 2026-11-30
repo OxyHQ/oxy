@@ -1,4 +1,5 @@
 import { createAuthenticatedFetch } from './authenticatedFetch';
+import { linkedSync } from './bloom/LinkedClient.generated';
 import { SafetyApi } from './api/safety';
 import { ContentClaimsApi } from './api/contentClaims';
 /**
@@ -204,13 +205,12 @@ export class OxyServices {
       this.http,
     );
 
+    // The linked client follows its parent's bearer (`linkedSync`,
+    // `bloom/Sources/OxyCore/LinkedClient.bloom`) and refreshes through it.
     const syncToken = (accessToken: string | null): void => {
-      const current = client.getAccessToken();
-      if (accessToken) {
-        if (current !== accessToken) client.setTokens(accessToken);
-        return;
-      }
-      if (current) client.clearTokens();
+      const sync = linkedSync(accessToken ?? undefined, client.getAccessToken() ?? undefined);
+      if (sync.kind === 'install') client.setTokens(sync._0);
+      else if (sync.kind === 'clear') client.clearTokens();
     };
 
     syncToken(this.http.getAccessToken());
