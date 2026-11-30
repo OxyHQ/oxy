@@ -114,8 +114,10 @@ export async function lookupExternalIdentity(value: string): Promise<string | nu
 /**
  * One SQL identity graph for hydration, graph checks, search, and pagination:
  * `(root_id, user_id)` for every member of each seed's group. The graph lives in
- * the `external_identity_group_members` function (migration 0159) so Postgres
- * keeps its plan per connection instead of planning it on every user read.
+ * the `external_identity_group_members` function (migration 0161) so Postgres
+ * keeps its plan per connection instead of planning it on every user read. It
+ * walks from the seeds (0276): its cost is the size of the groups asked for,
+ * not the number of claims in the database.
  */
 function externalIdentityGroupMembers(seedIds: SQL): SQL {
   return sql`external_identity_group_members(${seedIds})`;
@@ -126,9 +128,12 @@ function externalIdentityGroupMembers(seedIds: SQL): SQL {
  * {@link identityGroupCandidatesQuery} was written against. A migration that
  * changes the function fails the test that compares them: read the new body,
  * add to the candidates every account it can now link, then put its digest here.
+ *
+ * 0276 rewrote the body to walk from the seeds; it links exactly the accounts
+ * 0161 did (`identityGroupEquivalence.test.ts`), so the candidates are unchanged.
  */
 export const IDENTITY_GROUP_FUNCTION_SHA256 =
-  '21354a97e7467c26f7fe9cf8ace49825b428d47cdd5d38c8bec8f83ce4133f0f';
+  '7fd24d29ac2d6a5aa66182a0df521054c320f9009159764c3fc61ba9dd77bb67';
 
 /**
  * Every account whose identity group may be more than itself, or that a group
