@@ -172,12 +172,15 @@ export interface DeliveryFollowStore {
     remoteActorUri: string,
     activityId: string,
   ): Promise<void>;
-  /** The outbound follow row for `(localOxyUserId, remoteActorUri)` (`sendUndoFollow`). */
+  /**
+   * The outbound follow row for `(localOxyUserId, remoteActorUri)`, whatever its
+   * status (`sendUndoFollow`, and a durable `sendFollow`).
+   */
   findOutbound(
     localOxyUserId: string,
     remoteActorUri: string,
   ): Promise<{ _id: unknown; activityId?: string } | null>;
-  /** Delete a follow row by id (`sendUndoFollow`). */
+  /** Delete a follow row by id (`sendUndoFollow`, and a durable `sendFollow` that queued nothing). */
   deleteById(id: unknown): Promise<void>;
 }
 
@@ -335,8 +338,13 @@ export interface DeliveryService {
    * Send a Follow activity to a remote actor (records the outbound follow, delivers/queues).
    * By default the delivery runs in the background, so a request never waits on
    * the remote. `durable` hands it to the delivery queue BEFORE resolving
-   * (resolving the actor's inbox first, and throwing when it has none), for a
-   * caller that may exit right after — a one-shot script.
+   * (resolving the actor's inbox first), for a caller that may exit right after or
+   * that retries: it resolves only when a queue holds the Follow, and rejects when
+   * it cannot be queued (no inbox, an inbox the safety check refuses, not
+   * authorized, or neither queue taking it), leaving the follow row as it was. A
+   * new follow's row is written before queueing, so its Accept always finds it,
+   * and removed again if nothing is queued. An existing row is rewritten only
+   * after queueing; an answer arriving between those two writes is overwritten.
    */
   sendFollow(
     localOxyUserId: string,
@@ -644,6 +652,53 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
     })();
   }
 
+  /**
+   * The `durable` half of `sendFollow`: the row says pending only when a queue holds
+   * the Follow.
+   *
+   * With no row yet, it is written FIRST: the queue may deliver at once, and an
+   * Accept that found no row would be lost. If nothing is queued the row just
+   * written is removed. An existing row cannot be put back through the adapter, so
+   * it is rewritten only AFTER queueing, and stays as it was when nothing is.
+   */
+  async function queueAndRecordFollow(
+    activity: Record<string, unknown>,
+    activityId: string,
+    inbox: string,
+    localOxyUserId: string,
+    remoteActorUri: string,
+  ): Promise<void> {
+    const record = () =>
+      config.follows.upsertOutboundPending(localOxyUserId, remoteActorUri, activityId);
+    const queue = async () => {
+      if (!(await queueUnlessRefused(activity, inbox, localOxyUserId))) {
+        throw new Error(`The Follow to ${remoteActorUri} could not be queued: inbox refused`);
+      }
+    };
+
+    if (await config.follows.findOutbound(localOxyUserId, remoteActorUri)) {
+      await queue();
+      await record();
+      return;
+    }
+
+    await record();
+    try {
+      await queue();
+    } catch (error) {
+      try {
+        const written = await config.follows.findOutbound(localOxyUserId, remoteActorUri);
+        if (written) await config.follows.deleteById(written._id);
+      } catch (cleanupError) {
+        logger.error(
+          `[FedDeliver] could not remove the follow row for an unqueued Follow to ${remoteActorUri}`,
+          cleanupError,
+        );
+      }
+      throw error;
+    }
+  }
+
   async function sendFollow(
     localOxyUserId: string,
     localUsername: string,
@@ -691,8 +746,7 @@ export function createDeliveryService<TActor extends DeliveryActorFields>(
       if (!inbox || isBlockedUrl(inbox)) {
         throw new Error(`No inbox to deliver the Follow to ${remoteActorUri}`);
       }
-      await config.follows.upsertOutboundPending(localOxyUserId, canonicalUri, activityId);
-      await queueDelivery(activity, inbox, localOxyUserId);
+      await queueAndRecordFollow(activity, activityId, inbox, localOxyUserId, canonicalUri);
       return { success: true, pending: actor?.manuallyApprovesFollowers ?? false };
     }
 

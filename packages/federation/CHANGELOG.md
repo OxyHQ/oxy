@@ -2,14 +2,27 @@
 
 ## 3.4.0
 
+A durable follow change now leaves the follow row and the delivery queue in
+step.
+
+- `sendFollow(..., { durable: true })` rejects when the Follow cannot be queued,
+  with the follow row as it was. It used to write the pending row first, resolve
+  although an inbox the safety check refused had queued nothing, and leave the row
+  behind when both queues failed. A new follow's row is still written before
+  queueing, so its Accept always finds it, and is removed if nothing is queued; an
+  existing row is rewritten only after queueing. `findOutbound` is now also read
+  here.
 - `sendUndoFollow(..., { durable: true })` hands the `Undo(Follow)` to the
   delivery queue before removing the follow row, resolving the actor's inbox
   first, so an interrupted process no longer loses the unfollow. It rejects, with
   the row untouched, when the Undo cannot be queued (not authorized, no inbox, an
   inbox the safety check refuses, or neither queue taking it). A blocked domain
   still removes the row and sends nothing. Each durable Undo has its own activity
-  id, so a queue that dedupes by activity id never drops a later one. Without the
-  option nothing changes.
+  id, so a queue that dedupes by activity id never drops a later one.
+
+Without the option nothing changes. A durable Follow keeps one activity id per
+pair, as before: an app whose queue dedupes by activity id decides whether a
+repeated Follow replaces the job it still holds.
 
 ## 3.3.0
 

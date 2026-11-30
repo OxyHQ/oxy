@@ -22,9 +22,14 @@ boolean reports local relationship removal; it does not confirm remote delivery.
 
 `sendFollow` and `sendUndoFollow` deliver in the background by default. With
 `{ durable: true }` the activity is in the delivery queue before the call
-resolves. A durable Undo removes the follow row only after it is queued, and
-rejects with the row untouched when it cannot be; the caller retries or removes
-the row itself. A blocked domain removes the row and sends nothing.
+resolves, and a call that cannot queue it rejects with the follow row as it was,
+so the caller can retry:
+
+- a durable Follow writes a new follow's row before queueing (its Accept always
+  finds it) and removes it if nothing is queued; it rewrites an existing row only
+  after queueing;
+- a durable Undo removes the row only after queueing. A blocked domain removes the
+  row and sends nothing; a caller that gives up removes the row itself.
 
 ## Discovery response caching
 
