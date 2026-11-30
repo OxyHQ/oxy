@@ -40,8 +40,10 @@ const WRITERS: Record<string, string> = {
   'services/fileRepository.ts#tombstoneFile': 'AssetService.tombstoneAndOwePurge, after commit',
   'services/fileRepository.ts#tombstoneFileIfDue':
     'AssetService.tombstoneAndOwePurge, after commit',
-  'services/fileRepository.ts#tombstoneExpiredFederationCacheFile':
-    'AssetService.tombstoneAndOwePurge (expireFederationCacheEntry), after commit',
+  'services/fileRepository.ts#tombstoneOrphanedFederationCacheFile':
+    'AssetService.tombstoneAndOwePurge (removeOrphanedFederationCacheEntry), after commit',
+  'services/fileRepository.ts#touchFederationCacheFileHandedOut':
+    'nothing to invalidate: it changes only updated_at of a row still active, which no served path reads',
   'services/fileRepository.ts#tombstoneApplicationFile':
     'AssetService.tombstoneAndOwePurge, after commit',
   'services/fileRepository.ts#tombstoneFederatedFileForApp':

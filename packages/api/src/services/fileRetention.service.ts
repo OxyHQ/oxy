@@ -12,7 +12,20 @@
  * |---|---|---|
  * | `tombstoneRenditions` | a TOMBSTONED file (`status = 'deleted'`) that still has `file_variants` or `file_sources` rows, and whose bytes no open content claim holds | delete those rows; the variant directories are first made sure to be owed a delete in `storage_object_deletions` |
  * | `unusedRenditions` | an ACTIVE image of an account or an application, unreferenced for `unusedDays` (30) and held by nothing, with more than one ladder rendition in one variant directory | delete every ladder rendition ROW but one per directory (`thumb` first); the objects stay |
- * | `federationCacheExpiry` (opt-in) | a `__federation_media_cache__` entry cached more than `cacheTtlDays` (90) ago that nothing holds | tombstone and purge it, as its eviction route does |
+ * | `federationCacheOrphans` (opt-in) | a `__federation_media_cache__` entry that nothing on the platform holds, that its holder application (Mention) answers it no longer points at (`federationCacheHolders.service.ts`), and that Oxy has not handed out in the last hour | tombstone and purge it, as its eviction route does |
+ *
+ * ## The cache: one mechanism per problem
+ *
+ * The caching application owns its cache's idleness: Mention evicts an entry
+ * nobody has read for 30 days (`federated_media_cache.last_accessed_at`) and
+ * deletes the Oxy file itself. Oxy cannot see those reads (they are served from
+ * the CDN), so it never decides by age: `federationCacheOrphans` collects only
+ * what NO holder points at any more (an eviction whose delete failed, an upload
+ * whose row was never written). It asks the holders for every candidate in a
+ * window and keeps all of them unless every holder answered (fail closed). The
+ * hour of settling and the `updated_at` re-check in the write
+ * (`federationCacheOrphanPredicate`) keep an upload in flight, or one that
+ * re-hands the same row out after the answer, from being collected.
  *
  * ## What it never touches
  *
@@ -75,10 +88,10 @@ import { logger } from '../utils/logger';
 import { assetAccountId, storageTargetsForAsset } from './accountStorageDeletion.service';
 import { assetService } from './assetServiceSingleton';
 import { heldAsEvidence } from './contentClaims/contentBlocklist';
-import { federationCacheExpiryPredicate, heldByNothing } from './fileRepository';
+import { askFederationCacheHolders } from './federationCacheHolders.service';
+import { federationCacheOrphanPredicate, heldByNothing } from './fileRepository';
 
 import {
-  DEFAULT_CACHE_TTL_DAYS,
   DEFAULT_FILE_RETENTION_STEPS,
   DEFAULT_MAX_SLOW_BATCHES,
   DEFAULT_OFF_PEAK_WINDOW,
@@ -86,11 +99,11 @@ import {
   DEFAULT_SCAN_WINDOW,
   DEFAULT_SLOW_BATCH_MS,
   DEFAULT_UNUSED_DAYS,
+  FEDERATION_CACHE_HANDED_OUT_SETTLE_MS,
   FILE_RETENTION_CONFIRMATION,
   FILE_RETENTION_STEPS,
   type FileRetentionStep,
   isInOffPeakWindow,
-  MIN_CACHE_TTL_DAYS,
   MIN_SCAN_WINDOW,
   MIN_UNUSED_DAYS,
   type OffPeakWindow,
@@ -119,7 +132,7 @@ export interface FileRetentionStepTotals {
   variantBytes: number;
   /** `file_sources` rows deleted (would be). */
   sourceRows: number;
-  /** Original bytes of the files expired (`federationCacheExpiry`): object storage, not the database. */
+  /** Original bytes of the files removed (`federationCacheOrphans`): object storage, not the database. */
   originalBytes: number;
   /** Files whose conditional write found them changed. */
   skipped: number;
@@ -136,7 +149,27 @@ export type FileRetentionStopReason =
 export interface FileRetentionSummary {
   apply: boolean;
   steps: FileRetentionStep[];
-  cutoffs: { unusedRenditions: string; federationCacheExpiry: string };
+  cutoffs: { unusedRenditions: string };
+  /** `federationCacheOrphans`: what the holder applications were asked and answered. */
+  holders: {
+    /** Candidates asked about (active, unheld on the platform, settled). */
+    asked: number;
+    /** Of those, the ones a holder still points at: kept. */
+    held: number;
+    /** Windows whose candidates were all kept because a holder did not answer. */
+    unansweredBatches: number;
+    /** Candidates kept that way. */
+    unansweredFiles: number;
+    /** Why the last unanswered window was not answered. */
+    lastFailure: string | null;
+  };
+  /**
+   * How much of `files` the run covered: `scanned` against the planner's row
+   * estimate (`pg_class.reltuples`). A run that covers the whole table reports
+   * real totals; a partial one covers the lowest ids in text order, which are
+   * NOT a random sample, and its totals must not be scaled up.
+   */
+  coverage: { filesEstimate: number | null; fraction: number | null };
   batches: number;
   /** `files` rows examined. */
   scanned: number;
@@ -171,7 +204,8 @@ export interface FileRetentionRecord {
 
 /** What the cache expiry acts through (a seam for tests). */
 export interface FileRetentionActions {
-  expireFederationCacheEntry(fileId: string, cutoff: Date): Promise<boolean>;
+  removeOrphanedFederationCacheEntry(fileId: string, handedOutBefore: Date): Promise<boolean>;
+  askHolders(fileIds: readonly string[]): ReturnType<typeof askFederationCacheHolders>;
 }
 
 export interface FileRetentionOptions {
@@ -180,7 +214,6 @@ export interface FileRetentionOptions {
   confirm?: string;
   steps?: readonly FileRetentionStep[];
   unusedDays?: number;
-  cacheTtlDays?: number;
   scanWindow?: number;
   after?: string;
   maxBatches?: number;
@@ -191,7 +224,7 @@ export interface FileRetentionOptions {
   maxSlowBatches?: number;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
-  actions?: FileRetentionActions;
+  actions?: Partial<FileRetentionActions>;
   emit?: (record: FileRetentionRecord) => void;
   progress?: (summary: FileRetentionSummary) => void;
 }
@@ -289,14 +322,25 @@ async function redundantLadderRows(
 }
 
 /** Average bytes per row of a table (heap + indexes + TOAST), or null when unknown. */
-async function averageRowBytes(table: 'file_variants' | 'file_sources'): Promise<number | null> {
+async function tableSize(
+  table: 'files' | 'file_variants' | 'file_sources',
+): Promise<{ tuples: number; bytes: number }> {
   const [row] = await getDb().execute<{ tuples: number | string; bytes: number | string }>(
     sql`select c.reltuples::float8 as tuples, pg_total_relation_size(c.oid)::float8 as bytes
         from pg_class c where c.oid = to_regclass(${table})`,
   );
-  const tuples = Number(row?.tuples ?? 0);
-  const bytes = Number(row?.bytes ?? 0);
+  return { tuples: Number(row?.tuples ?? 0), bytes: Number(row?.bytes ?? 0) };
+}
+
+async function averageRowBytes(table: 'file_variants' | 'file_sources'): Promise<number | null> {
+  const { tuples, bytes } = await tableSize(table);
   return tuples > 0 && bytes > 0 ? bytes / tuples : null;
+}
+
+/** `files` rows as the planner estimates them; null before the first analyze (`reltuples` -1 or 0). */
+async function filesEstimate(): Promise<number | null> {
+  const { tuples } = await tableSize('files');
+  return tuples > 0 ? Math.round(tuples) : null;
 }
 
 function addRecord(totals: FileRetentionStepTotals, record: FileRetentionRecord): void {
@@ -449,16 +493,28 @@ async function unusedRenditionsBatch(
   return records;
 }
 
-/** `federationCacheExpiry` on one window. */
-async function federationCacheExpiryBatch(
+/** What one window of `federationCacheOrphans` asked, and how long the holders took. */
+interface HoldersOutcome {
+  asked: number;
+  held: number;
+  unanswered: string | null;
+  waitedMs: number;
+}
+
+/** `federationCacheOrphans` on one window. */
+async function federationCacheOrphansBatch(
   ids: readonly string[],
-  cutoff: Date,
   apply: boolean,
   actions: FileRetentionActions,
   includeDependentRows: boolean,
+  now: Date,
+  holders: HoldersOutcome,
 ): Promise<FileRetentionRecord[]> {
   const db = getDb();
-  const due = await db
+  // Not handed out within the settle time: an upload still being recorded by
+  // its holder, or one that re-handed this row out, is not a candidate.
+  const handedOutBefore = new Date(now.getTime() - FEDERATION_CACHE_HANDED_OUT_SETTLE_MS);
+  const candidates = await db
     .select({
       id: files.id,
       size: files.size,
@@ -467,12 +523,26 @@ async function federationCacheExpiryBatch(
       sourceRows: sourceCountOf,
     })
     .from(files)
-    .where(and(inArray(files.id, [...ids]), federationCacheExpiryPredicate(cutoff, db)))
+    .where(and(inArray(files.id, [...ids]), federationCacheOrphanPredicate(handedOutBefore, db)))
     .orderBy(asc(files.id));
+  if (candidates.length === 0) return [];
+
+  holders.asked += candidates.length;
+  const asked = Date.now();
+  const answer = await actions.askHolders(candidates.map((row) => row.id));
+  holders.waitedMs += Date.now() - asked;
+  if (!answer.answered) {
+    // Fail closed: a holder that did not answer may point at any of them.
+    holders.unanswered = answer.reason;
+    return [];
+  }
+  holders.held += candidates.filter((row) => answer.held.has(row.id)).length;
+
   const records: FileRetentionRecord[] = [];
-  for (const row of due) {
+  for (const row of candidates) {
+    if (answer.held.has(row.id)) continue;
     const record: FileRetentionRecord = {
-      step: 'federationCacheExpiry',
+      step: 'federationCacheOrphans',
       fileId: row.id,
       // Its rows are removed by `tombstoneRenditions` once it is a tombstone;
       // counted here only when that step runs with it.
@@ -484,12 +554,12 @@ async function federationCacheExpiryBatch(
     };
     if (apply) {
       try {
-        record.outcome = (await actions.expireFederationCacheEntry(row.id, cutoff))
+        record.outcome = (await actions.removeOrphanedFederationCacheEntry(row.id, handedOutBefore))
           ? 'done'
           : 'skipped';
       } catch (error) {
         record.outcome = 'failed';
-        logger.warn('[FileRetention] Cache entry expiry failed; a later run retries it', {
+        logger.warn('[FileRetention] Cache orphan removal failed; a later run retries it', {
           fileId: row.id,
           error: error instanceof Error ? error.message : String(error),
         });
@@ -503,8 +573,9 @@ async function federationCacheExpiryBatch(
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const defaultActions: FileRetentionActions = {
-  expireFederationCacheEntry: (fileId, cutoff) =>
-    assetService.expireFederationCacheEntry(fileId, cutoff),
+  removeOrphanedFederationCacheEntry: (fileId, handedOutBefore) =>
+    assetService.removeOrphanedFederationCacheEntry(fileId, handedOutBefore),
+  askHolders: (fileIds) => askFederationCacheHolders(fileIds),
 };
 
 /**
@@ -525,7 +596,6 @@ export async function runFileRetention(
   );
   if (steps.length === 0) throw new Error('Select at least one retention step');
   const unusedDays = Math.max(options.unusedDays ?? DEFAULT_UNUSED_DAYS, MIN_UNUSED_DAYS);
-  const cacheTtlDays = Math.max(options.cacheTtlDays ?? DEFAULT_CACHE_TTL_DAYS, MIN_CACHE_TTL_DAYS);
   // The operator script bounds the window to [MIN_SCAN_WINDOW, 10000]; the
   // service accepts any positive one (tests walk a handful of rows).
   const configuredWindow = Math.max(options.scanWindow ?? DEFAULT_SCAN_WINDOW, 1);
@@ -537,23 +607,22 @@ export async function runFileRetention(
   const maxSlowBatches = options.maxSlowBatches ?? DEFAULT_MAX_SLOW_BATCHES;
   const clock = options.now ?? (() => new Date());
   const sleep = options.sleep ?? defaultSleep;
-  const actions = options.actions ?? defaultActions;
+  const actions = { ...defaultActions, ...options.actions };
 
   const start = clock();
   const unusedCutoff = new Date(start.getTime() - unusedDays * DAY_MS);
-  const cacheCutoff = new Date(start.getTime() - cacheTtlDays * DAY_MS);
-  const [variantRowBytes, sourceRowBytes] = await Promise.all([
+  const [variantRowBytes, sourceRowBytes, filesRows] = await Promise.all([
     averageRowBytes('file_variants'),
     averageRowBytes('file_sources'),
+    filesEstimate(),
   ]);
 
   const summary: FileRetentionSummary = {
     apply: options.apply,
     steps: [...steps],
-    cutoffs: {
-      unusedRenditions: unusedCutoff.toISOString(),
-      federationCacheExpiry: cacheCutoff.toISOString(),
-    },
+    cutoffs: { unusedRenditions: unusedCutoff.toISOString() },
+    holders: { asked: 0, held: 0, unansweredBatches: 0, unansweredFiles: 0, lastFailure: null },
+    coverage: { filesEstimate: filesRows, fraction: null },
     batches: 0,
     scanned: 0,
     lastFileId: options.after ?? null,
@@ -575,6 +644,10 @@ export async function runFileRetention(
       variantRowBytes === null && sourceRowBytes === null
         ? null
         : Math.round(rows * (variantRowBytes ?? 0) + sources * (sourceRowBytes ?? 0));
+    summary.coverage.fraction =
+      filesRows === null
+        ? null
+        : Math.min(1, Math.round((summary.scanned / filesRows) * 1e4) / 1e4);
   };
 
   let window = configuredWindow;
@@ -605,17 +678,19 @@ export async function runFileRetention(
       break;
     }
 
+    const holders: HoldersOutcome = { asked: 0, held: 0, unanswered: null, waitedMs: 0 };
     for (const step of steps) {
       let records: FileRetentionRecord[];
       try {
         switch (step) {
-          case 'federationCacheExpiry':
-            records = await federationCacheExpiryBatch(
+          case 'federationCacheOrphans':
+            records = await federationCacheOrphansBatch(
               ids,
-              cacheCutoff,
               options.apply,
               actions,
               steps.includes('tombstoneRenditions') && !options.apply,
+              clock(),
+              holders,
             );
             break;
           case 'tombstoneRenditions':
@@ -653,13 +728,21 @@ export async function runFileRetention(
       }
     }
 
+    summary.holders.asked += holders.asked;
+    summary.holders.held += holders.held;
+    if (holders.unanswered !== null) {
+      summary.holders.unansweredBatches += 1;
+      summary.holders.unansweredFiles += holders.asked;
+      summary.holders.lastFailure = holders.unanswered;
+    }
     summary.batches += 1;
     summary.scanned += ids.length;
     summary.lastFileId = ids[ids.length - 1];
     refreshEstimate();
     options.progress?.(summary);
 
-    const tookMs = Date.now() - began;
+    // The holders' answer is the holder's time, not the database's.
+    const tookMs = Date.now() - began - holders.waitedMs;
     if (tookMs > slowBatchMs) {
       slowInARow += 1;
       if (slowInARow >= maxSlowBatches) {

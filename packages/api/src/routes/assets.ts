@@ -181,6 +181,7 @@ import {
 import { ASSET_MULTIPART_FILE_MAX_BYTES, USE_PRESIGNED_UPLOAD } from '../constants/assetUpload';
 import {
   FEDERATION_CACHE_MAX_BYTES,
+  FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS,
   USER_MEDIA_MAX_BYTES,
   isAllowedCacheMime,
 } from '../constants/federationCache';
@@ -1136,6 +1137,12 @@ router.post(
   cacheUploadLimiter,
   asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
     requireServiceScope(req, 'files:write');
+    // A cache file records no uploader: only a declared holder may cache, so
+    // the retention pass can ask every holder before it collects one
+    // (`FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS`).
+    if (!FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS.includes(req.serviceApp?.appId ?? '')) {
+      throw new ForbiddenError('This application does not hold the federation media cache');
+    }
 
     const mime = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     if (!mime) {

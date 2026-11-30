@@ -1,10 +1,16 @@
 # Changelog — `@oxy.so/core`
 
-## 7.57.1
+## 7.59.1
 
 ### Fixed
 
 - **A retry waits as long as the server's `Retry-After` says.** `retryAsync` (and so every retried `HttpService` request: `GET`, `PUT`, `DELETE`; a `POST` is still never re-sent) waits at least the server's `details.retryAfterSeconds` before the next attempt instead of its own shorter backoff, and does not wait out one longer than 30 s. `HttpService` copies a `Retry-After` header (delta-seconds or HTTP-date) onto the error's `details.retryAfterSeconds` when the body does not carry it, so `retryAfterSecondsOf` and the services read path see it too. For oxy-api's 503 during a database write freeze (`Retry-After: 5`).
+## 7.58.0
+
+### Added
+
+- **`verifyFileHoldersQuery`** (`@oxy.so/core/server`), with `FILE_HOLDERS_QUERY_EVENT_TYPE` (`files.holders_query`), `FILE_HOLDERS_QUERY_MAX_IDS` (2000), `FileHoldersQueryVerificationError` and the `FileHoldersQuery` / `FileHoldersAnswer` types: the synchronous request Oxy's file retention pass sends a cache holder's verified file-events endpoint before it removes a federation media-cache file, signed like a file event and answered with `{ held: [...] }`.
+
 ## 7.56.0
 
 ### Fixed

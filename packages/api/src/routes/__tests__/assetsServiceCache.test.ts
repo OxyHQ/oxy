@@ -187,6 +187,8 @@ let server: http.Server;
 // upload route reads the raw request itself, so the global body parsers (and
 // their 1 MiB limit) MUST be bypassed for POST to the cache path. The `/api`
 // prefix strip runs after parsing in production, hence both forms are matched.
+/** Mention: the declared holder of the federation media cache (`FEDERATION_MEDIA_CACHE_HOLDER_APPLICATION_IDS`). */
+const MENTION_APP_ID = '6a2f851751b784a86fd0e916';
 const CACHE_UPLOAD_PATH = '/assets/service/cache';
 const CACHE_UPLOAD_PATH_API_PREFIXED = '/api/assets/service/cache';
 const FEDERATION_UPLOAD_PATH = '/assets/service/federation';
@@ -252,7 +254,7 @@ beforeEach(() => {
     (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
       req.serviceApp = {
         type: 'service',
-        appId: 'mention-app',
+        appId: MENTION_APP_ID,
         appName: 'mention',
         scopes: ['files:write', 'federation:write'],
       };
@@ -295,12 +297,37 @@ describe('POST /assets/service/cache', () => {
     expect(mockAuthMiddleware).not.toHaveBeenCalled();
   });
 
+  it('refuses an application that is not a declared holder of the cache, before reading the body', async () => {
+    mockServiceAuthMiddleware.mockImplementationOnce(
+      (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
+        req.serviceApp = {
+          type: 'service',
+          appId: 'another-app',
+          appName: 'another',
+          scopes: ['files:write', 'federation:write'],
+        };
+        next();
+      },
+    );
+
+    const res = await requestRaw(
+      server,
+      'POST',
+      '/assets/service/cache',
+      { 'content-type': 'image/png', 'content-length': '4' },
+      Buffer.from('PNG!'),
+    );
+
+    expect(res.status).toBe(403);
+    expect(mockUploadCachedMediaStream).not.toHaveBeenCalled();
+  });
+
   it('requires the files:write service scope', async () => {
     mockServiceAuthMiddleware.mockImplementationOnce(
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: ['federation:write'],
         };
@@ -427,7 +454,7 @@ describe('POST /assets/service/federation', () => {
     expect(mockUploadFederatedMediaStream.mock.calls[0][2]).toBe('photo.jpg');
     expect(mockUploadFederatedMediaStream.mock.calls[0][4]).toBe(FEDERATED_OWNER_ID);
     // The uploader is the TOKEN's application, passed as its own argument.
-    expect(mockUploadFederatedMediaStream.mock.calls[0][5]).toBe('mention-app');
+    expect(mockUploadFederatedMediaStream.mock.calls[0][5]).toBe(MENTION_APP_ID);
     expect(mockUploadFederatedMediaStream.mock.calls[0][6]).toEqual(
       expect.objectContaining({
         remoteHost: 'example.social',
@@ -441,7 +468,7 @@ describe('POST /assets/service/federation', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: [],
         };
@@ -505,7 +532,7 @@ describe('POST /assets/service/user-media', () => {
     // Public unless the caller says otherwise, and the uploading application
     // may read back what it stored for the person (ADR 0043 stage 4c).
     expect(mockUploadUserMediaStream.mock.calls[0][5]).toBe('public');
-    expect(mockGrantUploadAccess).toHaveBeenCalledWith(USER_FILE_ID, 'mention-app');
+    expect(mockGrantUploadAccess).toHaveBeenCalledWith(USER_FILE_ID, MENTION_APP_ID);
   });
 
   it('rejects owners that are not existing local users', async () => {
@@ -551,7 +578,7 @@ describe('POST /assets/service/user-media', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: ['federation:write'],
         };
@@ -693,7 +720,7 @@ describe('DELETE /assets/service/cache/:id', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: ['files:write'],
         };
@@ -745,7 +772,7 @@ describe('POST /assets/service/by-ids', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: ['files:read', 'files:write', 'federation:write'],
         };
@@ -788,7 +815,7 @@ describe('POST /assets/service/by-ids', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           authority: 'first_party',
           tier: 'internal',
@@ -1118,7 +1145,7 @@ describe('POST /assets/service/by-ids', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: ['files:write', 'federation:write'],
         };
@@ -1179,7 +1206,7 @@ describe('POST /assets/service/by-sha256', () => {
       (req: { serviceApp?: unknown }, _res: unknown, next: () => void) => {
         req.serviceApp = {
           type: 'service',
-          appId: 'mention-app',
+          appId: MENTION_APP_ID,
           appName: 'mention',
           scopes: ['files:read', 'files:write', 'federation:write'],
         };

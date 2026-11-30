@@ -6,16 +6,15 @@
  */
 
 export const FILE_RETENTION_STEPS = [
-  'federationCacheExpiry',
+  'federationCacheOrphans',
   'tombstoneRenditions',
   'unusedRenditions',
 ] as const;
 export type FileRetentionStep = (typeof FILE_RETENTION_STEPS)[number];
 
 /**
- * What runs when no step is named. `federationCacheExpiry` is opt-in: its using
- * service (Mention) still points at an entry Oxy expires, so it is enforced
- * only once that service treats a missing cache object as evicted.
+ * What runs when no step is named. `federationCacheOrphans` is opt-in: unlike
+ * the other two it purges storage objects, not only rows.
  */
 export const DEFAULT_FILE_RETENTION_STEPS: readonly FileRetentionStep[] = [
   'tombstoneRenditions',
@@ -23,10 +22,14 @@ export const DEFAULT_FILE_RETENTION_STEPS: readonly FileRetentionStep[] = [
 ];
 
 export const DEFAULT_UNUSED_DAYS = 30;
-/** Mention evicts an entry idle 30 days itself; the backstop waits well past that. */
-export const DEFAULT_CACHE_TTL_DAYS = 90;
 export const MIN_UNUSED_DAYS = 7;
-export const MIN_CACHE_TTL_DAYS = 30;
+/**
+ * `federationCacheOrphans` leaves alone a cache entry Oxy handed out (created,
+ * or returned again for the same bytes) within this: its holder may not have
+ * recorded the id yet when it answers the holders query. Not an age rule —
+ * Mention decides idleness — only the time an upload takes to be recorded.
+ */
+export const FEDERATION_CACHE_HANDED_OUT_SETTLE_MS = 60 * 60 * 1000;
 export const DEFAULT_SCAN_WINDOW = 2000;
 export const MIN_SCAN_WINDOW = 100;
 export const DEFAULT_PAUSE_MS = 250;

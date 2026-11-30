@@ -501,7 +501,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.57.0",
+      "version": "7.58.0",
       "dependencies": {
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "catalog:",

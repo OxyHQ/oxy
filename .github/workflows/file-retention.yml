@@ -10,8 +10,11 @@ name: File retention
 # Same shape as `reconcile-profile-media-references.yml`: an ECS one-shot
 # INSIDE the VPC on the live service's task definition, only the image and the
 # command overridden. The pass itself stops at the end of its off-peak window
-# (01:00-07:00 UTC by default) and when the database is slow, so dispatch it
-# shortly after 01:00 UTC.
+# (`window`, 01:00-07:00 UTC by default) and when the database is slow, so
+# dispatch it shortly after the window opens. Leave `max_batches` empty for a
+# report that walks the whole table: its totals are then real numbers, not a
+# slice of the lowest ids (`coverage.fraction` in the summary says how much a
+# stopped run covered; resume it with `after`).
 #
 # ALWAYS run `mode=report` FIRST (the default). It writes nothing and prints
 # the same summary an apply would: per step the files, `variantRows`,
@@ -35,7 +38,7 @@ on:
         required: false
         type: string
       steps:
-        description: 'Comma-separated: tombstoneRenditions, unusedRenditions, federationCacheExpiry (opt-in). Empty = the first two'
+        description: 'Comma-separated: tombstoneRenditions, unusedRenditions, federationCacheOrphans (opt-in). Empty = the first two'
         required: false
         type: string
       unused_days:
@@ -43,11 +46,6 @@ on:
         required: true
         type: string
         default: '30'
-      cache_ttl_days:
-        description: 'federationCacheExpiry: cached at least this many days ago (min 30)'
-        required: true
-        type: string
-        default: '90'
       after:
         description: 'Resume after this file id (the `lastFileId` of a previous summary or progress line)'
         required: false
@@ -61,6 +59,11 @@ on:
         required: true
         type: string
         default: '2000'
+      window:
+        description: 'UTC hours to run in, <start>-<end> (e.g. 2-6); the pass stops when it closes'
+        required: true
+        type: string
+        default: '1-7'
 
 concurrency:
   # One pass at a time: the steps are idempotent, but two passes double the load.
@@ -99,10 +102,10 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           STEPS: ${{ inputs.steps }}
           UNUSED_DAYS: ${{ inputs.unused_days }}
-          CACHE_TTL_DAYS: ${{ inputs.cache_ttl_days }}
           AFTER: ${{ inputs.after }}
           MAX_BATCHES: ${{ inputs.max_batches }}
           SCAN_WINDOW: ${{ inputs.scan_window }}
+          HOURS: ${{ inputs.window }}
         run: |
           set -euo pipefail
           if [ "$MODE" != "report" ] && [ "$MODE" != "apply" ]; then
@@ -113,16 +116,16 @@ jobs:
             echo "::error::apply deletes production rows: type delete-file-retention-rows in confirm."
             exit 1
           fi
-          if [ -n "$STEPS" ] && ! [[ "$STEPS" =~ ^(tombstoneRenditions|unusedRenditions|federationCacheExpiry)(,(tombstoneRenditions|unusedRenditions|federationCacheExpiry))*$ ]]; then
-            echo "::error::steps must be a comma-separated list of tombstoneRenditions, unusedRenditions, federationCacheExpiry; got '$STEPS'."
+          if [ -n "$STEPS" ] && ! [[ "$STEPS" =~ ^(tombstoneRenditions|unusedRenditions|federationCacheOrphans)(,(tombstoneRenditions|unusedRenditions|federationCacheOrphans))*$ ]]; then
+            echo "::error::steps must be a comma-separated list of tombstoneRenditions, unusedRenditions, federationCacheOrphans; got '$STEPS'."
             exit 1
           fi
           if ! [[ "$UNUSED_DAYS" =~ ^[0-9]{1,4}$ ]] || [ "$UNUSED_DAYS" -lt 7 ]; then
             echo "::error::unused_days must be an integer of at least 7; got '$UNUSED_DAYS'."
             exit 1
           fi
-          if ! [[ "$CACHE_TTL_DAYS" =~ ^[0-9]{1,4}$ ]] || [ "$CACHE_TTL_DAYS" -lt 30 ]; then
-            echo "::error::cache_ttl_days must be an integer of at least 30; got '$CACHE_TTL_DAYS'."
+          if ! [[ "$HOURS" =~ ^([0-9]|1[0-9]|2[0-3])-([0-9]|1[0-9]|2[0-3])$ ]] || [ "${HOURS%-*}" = "${HOURS#*-}" ]; then
+            echo "::error::window must be <start>-<end> in distinct UTC hours (0-23); got '$HOURS'."
             exit 1
           fi
           # A file id is a uuid (uuidv7 today) or a legacy 24-hex ObjectId.
@@ -184,10 +187,10 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           STEPS: ${{ inputs.steps }}
           UNUSED_DAYS: ${{ inputs.unused_days }}
-          CACHE_TTL_DAYS: ${{ inputs.cache_ttl_days }}
           AFTER: ${{ inputs.after }}
           MAX_BATCHES: ${{ inputs.max_batches }}
           SCAN_WINDOW: ${{ inputs.scan_window }}
+          HOURS: ${{ inputs.window }}
         run: |
           set -euo pipefail
 
@@ -232,13 +235,13 @@ jobs:
             --arg confirm "$CONFIRM" \
             --arg steps "$STEPS" \
             --arg unused "$UNUSED_DAYS" \
-            --arg ttl "$CACHE_TTL_DAYS" \
+            --arg hours "$HOURS" \
             --arg after "$AFTER" \
             --arg max "$MAX_BATCHES" \
             --arg window "$SCAN_WINDOW" \
             '{containerOverrides:[{
                name: $name,
-               command: (["bun","run",$script,"--scan-window=" + $window,"--unused-days=" + $unused,"--cache-ttl-days=" + $ttl,"--sample=200"] +
+               command: (["bun","run",$script,"--scan-window=" + $window,"--unused-days=" + $unused,"--window=" + $hours,"--sample=200"] +
                  (if $mode == "apply" then ["--apply","--confirm=" + $confirm] else [] end) +
                  (if $steps != "" then ["--steps=" + $steps] else [] end) +
                  (if $after != "" then ["--after=" + $after] else [] end) +
