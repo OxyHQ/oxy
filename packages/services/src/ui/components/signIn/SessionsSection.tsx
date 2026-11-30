@@ -9,6 +9,7 @@ import type React from 'react';
 import { useCallback, useState } from 'react';
 import { useAction, useEntity } from '@oxy.so/bloom-data';
 import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-section';
+import { EmptyState } from '@oxy.so/bloom/empty-state';
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import { surfaces } from '@oxy.so/bloom/surfaces';
 import { useTheme } from '@oxy.so/bloom/theme';
@@ -18,9 +19,14 @@ import { useOxy } from '../../context/oxyRuntimeContext';
 import { DeviceSession, logoutSessionAction } from '../../data/sessions';
 import { useDeviceSessions } from '../../hooks/queries/useServicesQueries';
 import { useI18n } from '../../hooks/useI18n';
+import { IllustrationSlot, lazyIllustration } from '../../illustrations/ThemedIllustration';
 import Ionicons from '../../icons/Ionicons';
 import { deviceSessionTitle } from '../../utils/deviceSessionTitle';
 import { SettingsIcon } from '../SettingsIcon';
+
+const SessionsIllustration = lazyIllustration(
+  () => import('../../illustrations/sessions.svg.json'),
+);
 
 const formatRelative = (dateString?: string): string => {
   if (!dateString) {
@@ -159,11 +165,10 @@ export const SessionsSection: React.FC = () => {
           disabled
         />
       ) : deviceIds.length === 0 ? (
-        <GroupedSectionItem
-          icon={<SettingsIcon name="cellphone" color={bloomTheme.colors.textTertiary} />}
+        <EmptyState
+          variant="compact"
+          illustration={<IllustrationSlot art={SessionsIllustration} size={76} />}
           title={t('manageAccount.sessions.empty') || 'No active sessions'}
-          showChevron={false}
-          disabled
         />
       ) : (
         deviceIds.map((id) => (

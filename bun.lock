@@ -598,6 +598,7 @@
         "oxy-doctor": "./src/cli.mjs",
         "oxy-doctor-expo-android": "./src/expo-android.mjs",
         "oxy-doctor-i18n": "./src/i18n-cli.mjs",
+        "oxy-doctor-web-budget": "./src/web-budget-cli.mjs",
         "oxy-emulator-preflight": "./src/emulator-preflight.mjs",
       },
       "dependencies": {
@@ -723,7 +724,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "15.1.1",
+      "version": "15.1.2",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^",
         "@peable.to/sdk": "^4.0.0",
