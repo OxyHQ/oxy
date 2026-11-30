@@ -357,11 +357,15 @@ async function whileRegistryLockedShared<T>(during: () => Promise<T>): Promise<T
     await holder;
   }
 }
-const settles = (work: Promise<unknown>, ms: number) =>
-  Promise.race([
+const settles = (work: Promise<unknown>, ms: number) => {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
     work.then(() => true),
-    new Promise<boolean>((resolve) => setTimeout(resolve, ms, false)),
-  ]);
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(resolve, ms, false);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
 
 it('re-registering a settled identity runs beside other refreshes (shared registry lock)', async () => {
   const acct = `${name()}@social.example`;
@@ -393,4 +397,118 @@ it('an Instagram or Threads identity keeps the exclusive lock even when already 
     expect(await settles(again, 1500)).toBe(false);
   });
   await again;
+});
+
+/** Hold `FOR KEY SHARE` (the lock every foreign-key check takes) on an account's three rows. */
+async function whileKeySharedByForeignKeyChecks<T>(
+  acct: string,
+  actorUri: string,
+  userId: string,
+  during: () => Promise<T>,
+): Promise<T> {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let locked!: () => void;
+  const isLocked = new Promise<void>((resolve) => {
+    locked = resolve;
+  });
+  const holder = getDb().transaction(async (tx) => {
+    await tx.execute(sql`select 1 from users where id = ${userId} for key share`);
+    await tx.execute(
+      sql`select 1 from external_identities where canonical_acct = ${acct} for key share`,
+    );
+    await tx.execute(
+      sql`select 1 from external_identity_actors where actor_uri = ${actorUri} for key share`,
+    );
+    locked();
+    await released;
+  });
+  await isLocked;
+  try {
+    return await during();
+  } finally {
+    release();
+    await holder;
+  }
+}
+
+describe('registration reports whether it changed anything (`changed`)', () => {
+  it('a refresh never waits on foreign-key checks of its rows (locks are NO KEY UPDATE)', async () => {
+    const acct = `${name()}@social.example`;
+    const first = await registerExternalIdentity(input(acct));
+    const actor = `https://bridge.example/users/${acct}`;
+    await whileKeySharedByForeignKeyChecks(acct, actor, first.identity.userId, async () => {
+      // A real change, so every compared row is written.
+      const refresh = registerExternalIdentity({
+        ...input(acct),
+        transportAcct: `${name()}@bridge.example`,
+        profile: { displayName: 'Renamed person' },
+      });
+      expect(await settles(refresh, 3000)).toBe(true);
+      expect((await refresh).changed).toBe(true);
+    });
+  });
+
+  it('a new account is a change; the identical refresh after it is not', async () => {
+    const acct = `${name()}@social.example`;
+    expect((await registerExternalIdentity(input(acct))).changed).toBe(true);
+    expect((await registerExternalIdentity(input(acct))).changed).toBe(false);
+  });
+
+  it('merging a legacy transport account is a change; once merged, the same refresh is not', async () => {
+    const handle = name();
+    await registerExternalIdentity(input(`${handle}@instagram.com`));
+    const actor = `https://old.example/users/${handle}`;
+    await getDb()
+      .insert(users)
+      .values({ username: `${handle}@old.example`, type: 'federated', federationActorUri: actor });
+
+    expect((await registerExternalIdentity(input(`${handle}@instagram.com`, actor))).changed).toBe(
+      true,
+    );
+    expect((await registerExternalIdentity(input(`${handle}@instagram.com`, actor))).changed).toBe(
+      false,
+    );
+  });
+
+  it('a source rename is a change', async () => {
+    const did = `did:plc:${name()}`;
+    const actorUri = `https://bsky.brid.gy/ap/${did}`;
+    await registerExternalIdentity(input(`${name()}@bsky.social`, actorUri));
+
+    const renamed = await registerExternalIdentity({
+      ...input(`${name()}@bsky.social`, actorUri),
+      stableId: did,
+    });
+    expect(renamed.changed).toBe(true);
+  });
+
+  it('a revoked claim is a change, and claim writes on Instagram/Threads always count', async () => {
+    const handle = name();
+    const claiming = {
+      ...input(`${handle}@instagram.com`),
+      evidenceLinks: [`https://threads.net/@${handle}`],
+    };
+    await registerExternalIdentity(claiming);
+    // The claim is rewritten on every Instagram/Threads registration: not compared, counted.
+    expect((await registerExternalIdentity(claiming)).changed).toBe(true);
+    // The source stopped claiming the account: the claim is revoked.
+    expect((await registerExternalIdentity({ ...claiming, evidenceLinks: [] })).changed).toBe(true);
+  });
+
+  it('a deferred Instagram owner refresh writes nothing and reports no change', async () => {
+    const acct = `${name()}@instagram.com`;
+    const pinned = { ...input(acct), stableId: `instagram:pk:${Date.now()}` };
+    expect((await registerExternalIdentity(pinned)).changed).toBe(true);
+
+    const deferred = await registerExternalIdentity({ ...pinned, profile: { displayName: 'New' } });
+    expect(deferred).toMatchObject({ deferredInstagramOwnerRefresh: true, changed: false });
+    const [row] = await getDb()
+      .select({ nameFirst: users.nameFirst, nameDisplay: users.nameDisplay })
+      .from(users)
+      .where(eq(users.id, deferred.identity.userId));
+    expect(row.nameDisplay ?? row.nameFirst).not.toBe('New');
+  });
 });

@@ -890,7 +890,8 @@ async function runRegistration(
           })
           .from(externalIdentities)
           .where(eq(externalIdentities.canonicalAcct, canonicalAcct))
-          .for('update');
+          // The UPDATE's own strength; `FOR UPDATE` would block FK checks (`observedUserWrite`).
+          .for('no key update');
         // A Graph source carries no claims of its own; it never clears the bridge's.
         [identity] = await tx
           .update(externalIdentities)
@@ -955,7 +956,7 @@ async function runRegistration(
         .select(actorColumns)
         .from(externalIdentityActors)
         .where(eq(externalIdentityActors.actorUri, input.actorUri))
-        .for('update');
+        .for('no key update');
       const [actorAfter] = await tx
         .insert(externalIdentityActors)
         .values({ actorUri: input.actorUri, ...actorValues })

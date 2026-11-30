@@ -37,6 +37,15 @@ jest.mock('../s3Service', () => ({
   __esModule: true,
   createS3Service: jest.fn(() => ({})),
 }));
+// The Meta first-party proof (Instagram/Threads) answers "refused": no network.
+jest.mock('../federation/metaFirstPartyProof.service', () => ({
+  ...jest.requireActual('../federation/metaFirstPartyProof.service'),
+  fetchMetaFirstPartyProfilePair: jest.fn(async (input: { sourceAcct: string }) => ({
+    status: 'refused',
+    sourceAcct: input.sourceAcct,
+    reason: 'upstream_unavailable',
+  })),
+}));
 jest.mock('../clarityLinkDocuments.service', () => {
   const actual = jest.requireActual('../clarityLinkDocuments.service');
   return { ...actual, resolveLinkDocuments: jest.fn(), readLinkDocuments: jest.fn() };
@@ -311,5 +320,57 @@ describe('federated refresh: publishes only what changed', () => {
     await refresh(profile);
 
     expect(published()).toEqual([userId]);
+  });
+
+  describe('Instagram and Threads: the Meta proof is not compared, so they always publish', () => {
+    // Routed-transport discovery for these networks runs in the background;
+    // it must not reach the network (nor outlive the test).
+    let webfingerSpy: jest.SpyInstance;
+    beforeEach(() => {
+      webfingerSpy = jest
+        .spyOn(federationService, 'resolveWebFingerResource')
+        .mockResolvedValue(null);
+    });
+    afterEach(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      webfingerSpy.mockRestore();
+    });
+
+    function metaProfile(network: 'threads.net' | 'instagram.com', stableId?: string) {
+      counter += 1;
+      const local = `meta${Date.now().toString(36)}${counter}`;
+      return {
+        ...nextProfile(),
+        actorUri: `https://bridge.example/meta/${network}/${local}`,
+        domain: network,
+        username: `${local}@${network}`,
+        transportAcct: `${local}@bridge.example`,
+        links: [],
+        ...(stableId ? { stableId } : {}),
+      };
+    }
+
+    it('an identical Threads refresh still publishes one event', async () => {
+      const profile = metaProfile('threads.net');
+      await refresh(profile);
+      const userId = published()[0];
+      mockCacheInvalidate.mockClear();
+
+      await refresh({ ...profile });
+
+      expect(published()).toEqual([userId]);
+    });
+
+    it('a deferred Instagram owner refresh (nothing registered) still publishes', async () => {
+      const profile = metaProfile('instagram.com', `instagram:pk:${Date.now()}`);
+      await refresh(profile);
+      const userId = published()[0];
+      mockCacheInvalidate.mockClear();
+
+      // The pinned identity has no current owner observation: registration defers.
+      expect(await refresh({ ...profile, displayName: 'Changed' })).toBeNull();
+
+      expect(published()).toEqual([userId]);
+    });
   });
 });

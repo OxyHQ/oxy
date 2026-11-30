@@ -146,5 +146,7 @@ export async function persistFederatedAvatarObserved(
           eq(users.id, userId),
           expectedCurrent === null ? isNull(users.avatar) : eq(users.avatar, expectedCurrent),
         );
+  // `and` of two defined conditions is never undefined; the guard satisfies its type.
+  if (!where) throw new Error('persistFederatedAvatar: no WHERE clause');
   return getDb().transaction((tx) => updateUserObserved(tx, where, { ...rest, ...state }));
 }

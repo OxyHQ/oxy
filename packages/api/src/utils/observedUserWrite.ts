@@ -8,16 +8,21 @@
  * change, and an avatar check that the host answers "not modified" advances a
  * clock. Publishing on those was ~3 events per identical refresh.
  *
- * HOW — the row is locked and read (`SELECT … FOR UPDATE`), written, and the
- * write's own `RETURNING` is compared with what was read: the values the
- * statement actually produced, not a prediction from the input. The lock is
+ * HOW — the row is locked and read (`SELECT … FOR NO KEY UPDATE`), written,
+ * and the write's own `RETURNING` is compared with what was read: the values
+ * the statement actually produced, not a prediction from the input. The lock is
  * taken at the spot the UPDATE would have taken it, so the lock order of the
  * surrounding transaction does not move.
  *
- * WHAT COUNTS — every column the write sets, except the bookkeeping clocks and
- * retry state below, which no Oxy read path serves to another app. A column
- * that is not listed counts as visible, so a new column added to a write
- * publishes until someone decides otherwise (fail open).
+ * LOCK STRENGTH — `NO KEY UPDATE`, the mode the UPDATE itself takes (it changes
+ * no column a foreign key points at). `FOR UPDATE` would also conflict with the
+ * `FOR KEY SHARE` every foreign-key check takes, and ~240 foreign keys
+ * reference `users.id`: a follow, a notification or a link row inserted for
+ * this account would wait on the refresh. `observedUserWrite.test.ts` pins it.
+ *
+ * WHAT COUNTS — every column the write sets, except the columns below. A
+ * column that is not listed counts as visible, so a new column added to a
+ * write publishes until someone decides otherwise (fail open).
  */
 import type { MetricDefinition } from '@oxy.so/telemetry/metrics';
 import { getTableColumns, type SQL } from 'drizzle-orm';
@@ -29,10 +34,17 @@ import { emfPublisher } from './emfPublishers';
 type UserColumnName = keyof ReturnType<typeof getTableColumns<typeof users>>;
 
 /**
- * Columns a write may move without any consumer being able to tell: write
- * timestamps, the source fetch clocks, the conditional-request validators and
- * the avatar retry debt. None is in the public projection
- * (`publicUserColumns`) or the account document (`readAccountDocument`).
+ * Columns a write may move without publishing.
+ *
+ * `updatedAt` IS served (`publicUserColumns`, `formatUserResponse`, the account
+ * document) but deliberately NOT signalled: every write moves it, so counting
+ * it would publish every identical refresh, which is the traffic this module
+ * removes. A consumer sees the new value when its cache expires.
+ *
+ * The other seven — the source fetch clocks, the conditional-request
+ * validators and the avatar retry debt — are served by no read path
+ * (`observedUserWrite.test.ts` asserts it against `publicUserColumns`,
+ * `readAccountDocument` and `formatUserResponse`).
  */
 export const UNOBSERVED_USER_COLUMNS: ReadonlySet<string> = new Set<UserColumnName>([
   'updatedAt',
@@ -86,21 +98,23 @@ export interface ObservedUserWrite {
 
 /**
  * Run `UPDATE users SET <set> WHERE <where>` in `tx` and report whether an
- * observed column changed. Must run inside a transaction: the `FOR UPDATE` read
- * and the write have to see the same row.
+ * observed column changed. Must run inside a transaction: the locking read and
+ * the write have to see the same row. `where` is required: without one this
+ * would lock and write the whole table.
  */
 export async function updateUserObserved(
   tx: DatabaseOrTransaction,
-  where: SQL | undefined,
+  where: SQL,
   set: Partial<Record<UserColumnName, unknown>>,
 ): Promise<ObservedUserWrite> {
+  if (!where) throw new Error('updateUserObserved needs a WHERE clause');
   const observed = observedUserColumns(set);
   const write = tx.update(users).set(set as Partial<typeof users.$inferInsert>);
   if (Object.keys(observed).length === 0) {
     const rows = await write.where(where).returning({ id: users.id });
     return { written: rows.length > 0, changed: false };
   }
-  const [before] = await tx.select(observed).from(users).where(where).for('update');
+  const [before] = await tx.select(observed).from(users).where(where).for('no key update');
   const [after] = await write.where(where).returning(observed);
   if (!after) return { written: false, changed: false };
   return { written: true, changed: !sameObservedRow(before, after) };

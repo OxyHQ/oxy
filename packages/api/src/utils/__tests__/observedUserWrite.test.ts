@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { users } from '../../db/schema/users';
+import { userService } from '../../services/user.service';
+import { publicUserColumns } from '../publicUserProjection';
 import { useEmfWriterForTests } from '../emfPublishers';
 import {
   countIdentityWriteInvalidation,
@@ -158,5 +160,93 @@ describe('countIdentityWriteInvalidation', () => {
     expect(rows[0]._aws).toMatchObject({
       CloudWatchMetrics: [expect.objectContaining({ Namespace: 'Oxy/Identity' })],
     });
+  });
+});
+
+describe('updateUserObserved lock strength', () => {
+  /** Whether another connection can take the FK-check lock (`FOR KEY SHARE`) right now. */
+  async function keyShareAvailable(id: string): Promise<boolean> {
+    try {
+      await getDb().execute(
+        sql`select 1 from ${users} where ${users.id} = ${id} for key share nowait`,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it('takes NO KEY UPDATE: a foreign-key check on the same account does not wait', async () => {
+    const id = await makeUser();
+    const seen = await getDb().transaction(async (tx) => {
+      await updateUserObserved(tx, eq(users.id, id), { bio: `locked ${randomUUID()}` });
+      // Still inside the transaction: the row lock is held until commit.
+      return keyShareAvailable(id);
+    });
+    expect(seen).toBe(true);
+  });
+
+  it('control: FOR UPDATE on the row would block that check (the probe can tell)', async () => {
+    const id = await makeUser();
+    const seen = await getDb().transaction(async (tx) => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update');
+      return keyShareAvailable(id);
+    });
+    expect(seen).toBe(false);
+  });
+
+  it('refuses to run without a WHERE clause, and writes nothing', async () => {
+    const id = await makeUser({ bio: 'untouched' });
+    await expect(
+      getDb().transaction((tx) =>
+        updateUserObserved(tx, undefined as unknown as ReturnType<typeof eq>, { bio: 'all' }),
+      ),
+    ).rejects.toThrow('WHERE');
+    const [row] = await getDb().select({ bio: users.bio }).from(users).where(eq(users.id, id));
+    expect(row.bio).toBe('untouched');
+  });
+});
+
+describe('the unobserved columns other than updatedAt are served by no read path', () => {
+  const SERVED_BUT_NOT_SIGNALLED = 'updatedAt';
+  const sentinelAt = new Date('2011-11-11T11:11:11.111Z');
+  const sentinels = {
+    federationLastResolvedAt: sentinelAt,
+    federationLastAvatarFetchedAt: sentinelAt,
+    federationAvatarRetryAt: sentinelAt,
+    federationAvatarETag: '"sentinel-etag-7c1f"',
+    federationAvatarLastModified: 'sentinel-last-modified-7c1f',
+    federationAvatarAttempts: 987_654,
+    federationAvatarFailure: 'sentinel-failure-7c1f',
+  };
+
+  it('covers exactly the seven columns', () => {
+    expect(new Set(Object.keys(sentinels))).toEqual(
+      new Set([...UNOBSERVED_USER_COLUMNS].filter((name) => name !== SERVED_BUT_NOT_SIGNALLED)),
+    );
+  });
+
+  it('none is a public projection column', () => {
+    for (const name of Object.keys(sentinels))
+      expect(Object.keys(publicUserColumns)).not.toContain(name);
+  });
+
+  it('none reaches readAccountDocument or formatUserResponse, even from a full row', async () => {
+    const id = await makeUser(sentinels);
+    const [row] = await getDb().select().from(users).where(eq(users.id, id));
+    const document = await userService.readAccountDocument(id);
+    const outputs = [
+      document,
+      userService.formatUserResponse(row as never),
+      userService.formatUserResponse(row as never, undefined, { includePrivateFields: true }),
+      userService.formatUserResponse(document as never, undefined, { includePrivateFields: true }),
+    ];
+    for (const output of outputs) {
+      const json = JSON.stringify(output);
+      expect(json).not.toContain(sentinelAt.toISOString());
+      expect(json).not.toContain('7c1f');
+      expect(json).not.toContain('987654');
+      for (const name of Object.keys(sentinels)) expect(json).not.toContain(`"${name}"`);
+    }
   });
 });
