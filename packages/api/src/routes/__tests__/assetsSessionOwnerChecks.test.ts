@@ -91,9 +91,13 @@ function send(method: string, path: string, payload?: unknown): Promise<JsonResp
         host: '127.0.0.1',
         port: address.port,
         path,
-        headers: body
-          ? { 'content-type': 'application/json', 'content-length': String(body.length) }
-          : {},
+        // The session's bearer, which the mocked `authMiddleware` stands in for.
+        headers: {
+          authorization: 'Bearer session',
+          ...(body
+            ? { 'content-type': 'application/json', 'content-length': String(body.length) }
+            : {}),
+        },
       },
       (res) => {
         let raw = '';
