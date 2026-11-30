@@ -231,3 +231,34 @@ belongs to whoever projects these events — a follow created from Syra notifies
 in Syra, and an application that begins consuming an existing relationship
 notifies nobody. Recording "should notify" at write time would freeze that
 decision and make it un-fixable for events already written.
+
+### The federation follow feed
+
+Following an account of another network is only half done here: the connector
+(Mention) holds the follow that network knows about. It learns of every change by
+reading, whatever surface made it
+([ADR 0069](adr/0069-federation-follow-feed.md)). No application bridges a follow
+itself.
+
+| Route | Answers |
+|---|---|
+| `GET /federation/follow-changes?after=<cursor\|head>` | local accounts' follows of remote accounts that changed, oldest first |
+| `POST /federation/follow-states` | for up to 100 pairs: what the target is (`remote`, `moved`, `local`, `deleted`) and, only for a local follower, whether it follows the target's remote accounts now and their actors; block and status for a `remote` target alone |
+| `GET /federation/follow-edges?after=` | every local follow of a remote account, page by page |
+
+Only the workload of Mention's backend task is answered. The contract is
+`@oxy.so/contracts` (`federationFollow.ts`); what the consumer owes each state is
+in the ADR. Rules for reading:
+
+- persist the later of `safeCursor` and the stored cursor, never `nextCursor`;
+  the last minute is read again on purpose, so a late commit is not missed;
+- act on the state, not on the change: changes repeat and can arrive after the
+  edge changed again;
+- a new consumer starts from `after=head`. An older cursor replays what the log
+  still holds.
+
+The feed reads `follow_events` by primary key, marks nothing and does not depend
+on the outbox worker. It can miss a change whose transaction commits more than
+60 s after writing its event, and edges that identity convergence or the account
+graph purge change without one; the edge walk and the states are how those are
+found.

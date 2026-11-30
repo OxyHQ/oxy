@@ -18,6 +18,19 @@ Do not catch an authority failure and retry through an unguarded transport.
 Without the optional hook, delivery behavior is unchanged. `sendUndoFollow`'s
 boolean reports local relationship removal; it does not confirm remote delivery.
 
+## Durable follow changes
+
+`sendFollow` and `sendUndoFollow` deliver in the background by default. With
+`{ durable: true }` the activity is in the delivery queue before the call
+resolves, and a call that cannot queue it rejects with the follow row as it was,
+so the caller can retry:
+
+- a durable Follow writes a new follow's row before queueing (its Accept always
+  finds it) and removes it if nothing is queued; it rewrites an existing row only
+  after queueing;
+- a durable Undo removes the row only after queueing. A blocked domain removes the
+  row and sends nothing; a caller that gives up removes the row itself.
+
 ## Discovery response caching
 
 `createWebfingerRouter({ httpCacheTtlSeconds })` controls HTTP caching of fresh,
