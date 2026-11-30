@@ -1602,25 +1602,31 @@ export async function tombstoneFileIfDue(
 }
 
 // ---------------------------------------------------------------------------
-// The retention pass's federation-cache expiry (`fileRetention.service.ts`)
+// The retention pass's federation-cache orphans (`fileRetention.service.ts`)
 // ---------------------------------------------------------------------------
 
 /**
  * A federation media-cache entry (`__federation_media_cache__`, purpose
- * `federation-media-cache`) that is still `active`, was cached before `cutoff`
- * and that nothing on the platform holds. Its using service (Mention) evicts
- * entries idle 30 days by itself; this is the platform's backstop for entries
- * that eviction never reaches. Only ever this namespace: an account's or an
- * application's file can never match.
+ * `federation-media-cache`) that is still `active`, that nothing on the
+ * platform holds, and that Oxy has not handed out since `handedOutBefore`
+ * (its `updated_at`: an upload of the same bytes re-hands the existing row out
+ * and touches it, {@link touchFederationCacheFileHandedOut}). Whether the
+ * caching application still points at it is NOT in here: that is asked of the
+ * application (`federationCacheHolders.service.ts`) before the write, and the
+ * `updated_at` bound is what makes the answer stay true until the write. Only
+ * ever this namespace: an account's or an application's file can never match.
  */
-export function federationCacheExpiryPredicate(cutoff: Date, db: DatabaseOrTransaction = getDb()) {
+export function federationCacheOrphanPredicate(
+  handedOutBefore: Date,
+  db: DatabaseOrTransaction = getDb(),
+) {
   return and(
     eq(files.systemOwner, '__federation_media_cache__'),
     eq(files.purpose, 'federation-media-cache'),
     isNull(files.ownerUserId),
     isNull(files.ownerApplicationId),
     eq(files.status, 'active'),
-    lte(files.createdAt, cutoff),
+    lt(files.updatedAt, handedOutBefore),
     heldByNothing(db),
     sql`not ${heldAsEvidence(qualified(files.sha256))}`,
   );
@@ -1628,21 +1634,44 @@ export function federationCacheExpiryPredicate(cutoff: Date, db: DatabaseOrTrans
 
 /**
  * Tombstone ONE federation cache entry if, at this statement, it still meets
- * {@link federationCacheExpiryPredicate} — the conditional half of the expiry,
- * run inside `assetService.tombstoneAndOwePurge`'s transaction.
+ * {@link federationCacheOrphanPredicate} — the conditional half of the orphan
+ * removal, run inside `assetService.tombstoneAndOwePurge`'s transaction. The
+ * row lock it takes serializes it with {@link touchFederationCacheFileHandedOut}:
+ * whichever commits first, the other sees it.
  */
-export async function tombstoneExpiredFederationCacheFile(
+export async function tombstoneOrphanedFederationCacheFile(
   tx: Transaction,
   fileId: string,
-  cutoff: Date,
+  handedOutBefore: Date,
 ): Promise<FileRecord | null> {
   const rows = await tx
     .update(files)
     .set({ status: 'deleted' })
-    .where(and(eq(files.id, fileId), federationCacheExpiryPredicate(cutoff, tx)))
+    .where(and(eq(files.id, fileId), federationCacheOrphanPredicate(handedOutBefore, tx)))
     .returning();
   const [record] = await withChildren(rows, tx);
   return record ?? null;
+}
+
+/**
+ * Stamp a cache entry handed out again (an upload of bytes the namespace
+ * already holds returns the existing row): `updated_at = now()`, only while it
+ * is still `active`. `false` when it is not — the retention pass tombstoned it
+ * first — and the caller must not hand that id out.
+ */
+export async function touchFederationCacheFileHandedOut(fileId: string): Promise<boolean> {
+  const rows = await getDb()
+    .update(files)
+    .set({ updatedAt: new Date() })
+    .where(
+      and(
+        eq(files.id, fileId),
+        eq(files.systemOwner, '__federation_media_cache__'),
+        eq(files.status, 'active'),
+      ),
+    )
+    .returning({ id: files.id });
+  return rows.length > 0;
 }
 
 /** Record ownership before the first object upload, without replacing concurrent media metadata. */

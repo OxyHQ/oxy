@@ -119,7 +119,8 @@ import {
   tombstoneApplicationFile,
   tombstoneFederatedFileForApp,
   tombstoneFile,
-  tombstoneExpiredFederationCacheFile,
+  tombstoneOrphanedFederationCacheFile,
+  touchFederationCacheFileHandedOut,
   tombstoneFileIfDue,
   trashAccountFile,
   trashUnreferencedApplicationFile,
@@ -1094,14 +1095,28 @@ export class AssetService {
     originalName: string,
     maxBytes: number,
   ): Promise<FileRecord> {
-    return this.uploadStreamedMedia(source, mimeType, originalName, maxBytes, {
-      owner: { ownerUserId: null, systemOwner: '__federation_media_cache__' },
-      purpose: FEDERATION_MEDIA_CACHE_PURPOSE,
-      visibility: 'public',
-      metadata: {},
-      tempPrefix: 'cache/incoming',
-      logLabel: 'Cached media',
-    });
+    const { file, deduplicated } = await this.uploadStreamedMediaDetailed(
+      source,
+      mimeType,
+      originalName,
+      maxBytes,
+      {
+        owner: { ownerUserId: null, systemOwner: '__federation_media_cache__' },
+        purpose: FEDERATION_MEDIA_CACHE_PURPOSE,
+        visibility: 'public',
+        metadata: {},
+        tempPrefix: 'cache/incoming',
+        logLabel: 'Cached media',
+      },
+    );
+    // The namespace already held these bytes and this row is handed out again:
+    // stamp it, so the retention pass, which asked the holders before this,
+    // cannot collect it (`federationCacheOrphanPredicate`). Not stamped means
+    // the pass tombstoned it first; that id must not be handed out.
+    if (deduplicated && !(await touchFederationCacheFileHandedOut(file.id))) {
+      throw new Error('The cached media was collected while it was being cached again; retry');
+    }
+    return file;
   }
 
   /**
@@ -2051,20 +2066,24 @@ export class AssetService {
   }
 
   /**
-   * Expire ONE federation media-cache entry cached before `cutoff` that
-   * nothing holds (the retention pass, `fileRetention.service.ts`): tombstoned
-   * and purged through the same ledger as {@link deleteCachedMedia}, and taken
-   * off the CDN. `false`: it no longer qualifies (re-referenced, evicted, or
+   * Remove ONE federation media-cache entry that no holder application points
+   * at any more and that was not handed out since `handedOutBefore` (the
+   * retention pass, `fileRetention.service.ts`): tombstoned and purged through
+   * the same ledger as {@link deleteCachedMedia}, and taken off the CDN.
+   * `false`: it no longer qualifies (handed out again, referenced, evicted, or
    * not a cache entry at all), and nothing changed.
    */
-  async expireFederationCacheEntry(fileId: string, cutoff: Date): Promise<boolean> {
+  async removeOrphanedFederationCacheEntry(
+    fileId: string,
+    handedOutBefore: Date,
+  ): Promise<boolean> {
     const tombstoned = await this.tombstoneAndOwePurge(
-      (tx) => tombstoneExpiredFederationCacheFile(tx, fileId, cutoff),
+      (tx) => tombstoneOrphanedFederationCacheFile(tx, fileId, handedOutBefore),
       { awaitPurge: true },
     );
     if (!tombstoned) return false;
     this.invalidateServedPaths(tombstoned);
-    logger.info('Federation media cache entry expired', { fileId });
+    logger.info('Orphaned federation media cache entry removed', { fileId });
     return true;
   }
 
