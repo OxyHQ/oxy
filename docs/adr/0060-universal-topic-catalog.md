@@ -8,7 +8,7 @@
 
 Oxy already has a topic table (`topics`, with `type`, `source`, `isActive`, `parentTopicId`, `translations`) and a follow kind for interests (`oxy.topic`). Products do not share the catalog in practice:
 
-- Mention reads categories from Oxy, but production has no categories loaded, so `GET /topics` returns an empty list for every type. Mention's trending pipeline keeps its own concept registry (four hand-written entries) and clusters terms by co-occurrence per batch without persisting the groups. `trending.conceptId` already declares that its key belongs to "the shared Oxy topic vocabulary".
+- Mention reads categories from Oxy, but production had no categories loaded (seeded by 0271), so `GET /topics` returns an empty list for every type. Mention's trending pipeline keeps its own concept registry (four hand-written entries) and clusters terms by co-occurrence per batch without persisting the groups. `trending.conceptId` already declares that its key belongs to "the shared Oxy topic vocabulary".
 - Alia stores episode topics as free text. Syra references a `Topic` model that does not exist.
 - Hashtags are author-written strings (`posts.hashtags`, `post_hashtags`). They are not topics.
 
@@ -38,7 +38,7 @@ Oxy already has a topic table (`topics`, with `type`, `source`, `isActive`, `par
 
 ## Open decisions
 
-1. **Where do categories come from?** Options: a fixed editorial taxonomy in Oxy, categories derived from clusters of topics, or no categories and popular topics instead. This ADR does not choose.
+1. **Where do categories come from?** Decided 2026-11-30: a fixed editorial taxonomy owned by Oxy, seeded by migration `0271_seed_topic_categories` (24 categories, English with Spanish translations; a plain topic that already carries one of the names is promoted to a category). Production had none, so every product's topic picker was empty (Mention `/welcome`). Categories derived from clusters can be added later on top of this set; they do not replace it.
 2. **Reference pairs.** Who curates the set that gates the relatedness tests.
 3. **Historical import.** Whether existing trending terms and hashtags are imported as candidates in phases, and who grants read access for the counts.
 4. **Source weights.** The initial weight for each product.
