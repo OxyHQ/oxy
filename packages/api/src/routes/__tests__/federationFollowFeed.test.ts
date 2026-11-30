@@ -3,15 +3,18 @@
  * through the real service-token middleware.
  *
  * What is pinned:
- *  - only Mention's own attested workload is answered: another own service, a
- *    customer credential of Mention's application, and a request with no service
- *    token are refused;
+ *  - only the attested workload of Mention's backend task is answered: another
+ *    workload of Mention's application, another own service, a customer
+ *    credential and a request with no service token are refused, without
+ *    spending the connector's request budget;
  *  - the feed carries local follows of remote accounts and never an inbound
  *    federation follow, resumes from a cursor that cannot pass a late commit,
  *    and marks no event;
  *  - states answer what is true now, across equivalent identities, with the
- *    actors the target is reached through;
- *  - removing a follow edge that has no relationship still emits its event.
+ *    actors the target is reached through, and nothing about a pair that has no
+ *    local follower or no remote account on the target side;
+ *  - adding or removing a follow edge that the relationship write does not
+ *    announce still emits its event.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -43,7 +46,11 @@ import { followRelationships } from '../../db/schema/followRelationships';
 import { followTargets } from '../../db/schema/followTargets';
 import { userFollows } from '../../db/schema/userFollows';
 import { errorHandler } from '../../middleware/errorHandler';
-import { MENTION_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
+import {
+  MENTION_APPLICATION_ID,
+  MENTION_TASK_WORKLOAD_IDENTITY,
+} from '../../scripts/seedOxyApplicationsSpecs';
+import { applyVerifiedMoveRedirect } from '../../services/externalIdentityRegistry.service';
 import {
   FOLLOW_FEED_SETTLE_MS,
   followFeedFloorId,
@@ -110,29 +117,32 @@ async function remoteAccount(actorCount = 1) {
   return { id, canonicalAcct, actorUris };
 }
 
+/** The role of Mention's public MCP server: its application, not the connector. */
+const MENTION_MCP_SUBJECT = 'arn:aws:iam::237343248947:role/oxy-mention-mcp-task';
+
+/** Bindings made here; the subjects of real roles must not outlive this file. */
+const bindings: string[] = [];
+
 /** An own application with a bound workload, and the token it calls with. */
-async function workload(applicationId?: string) {
+async function workload(
+  applicationId?: string,
+  subject = `arn:aws:iam::237343248947:role/test-${randomUUID()}`,
+) {
   const owner = await account({ color: 'teal' });
   const id = applicationId ?? randomUUID();
+  const own = { status: 'active', isOfficial: true, type: 'first_party' } as const;
   await getDb()
     .insert(applications)
-    .values({
-      id,
-      name: `Own ${suffix()}`,
-      ownerAccountId: owner,
-      status: 'active',
-      isOfficial: true,
-      type: 'first_party',
-      scopes: [],
-    })
-    .onConflictDoNothing();
+    .values({ id, name: `Own ${suffix()}`, ownerAccountId: owner, scopes: [], ...own })
+    .onConflictDoUpdate({ target: applications.id, set: own });
   const [row] = await getDb().select().from(applications).where(eq(applications.id, id));
   const { binding } = await bindWorkloadIdentity({
     applicationId: row.id,
-    subject: `arn:aws:iam::237343248947:role/test-${randomUUID()}`,
+    subject,
     environment: 'development',
     actor: { isPlatformStaff: true, describedAs: 'test' },
   });
+  bindings.push(binding.id);
   const claims = {
     appId: row.id,
     appName: row.name,
@@ -149,12 +159,15 @@ let mention: Awaited<ReturnType<typeof workload>>;
 
 beforeAll(async () => {
   await connectPostgres();
-  mention = await workload(MENTION_APPLICATION_ID);
+  mention = await workload(MENTION_APPLICATION_ID, MENTION_TASK_WORKLOAD_IDENTITY.subject);
 });
 
 afterAll(async () => {
   // Pending events are a queue the outbox suite drains from the same database.
   await getDb().delete(followEvents).where(inArray(followEvents.actorUserId, accounts));
+  await getDb()
+    .delete(applicationWorkloadIdentities)
+    .where(inArray(applicationWorkloadIdentities.id, bindings));
   await closePostgres();
 });
 
@@ -198,7 +211,7 @@ async function states(pairs: Array<[string, string]>): Promise<FederationFollowS
   return federationFollowStatesResponseSchema.parse(response.body.data).states;
 }
 
-const removedEventsOf = (followerId: string) =>
+const eventsOf = (followerId: string, type: 'follow.created' | 'follow.removed') =>
   getDb()
     .select({
       targetUri: followEvents.targetUri,
@@ -206,7 +219,25 @@ const removedEventsOf = (followerId: string) =>
       cause: followEvents.cause,
     })
     .from(followEvents)
-    .where(and(eq(followEvents.actorUserId, followerId), eq(followEvents.type, 'follow.removed')));
+    .where(and(eq(followEvents.actorUserId, followerId), eq(followEvents.type, type)));
+
+const removedEventsOf = (followerId: string) => eventsOf(followerId, 'follow.removed');
+const createdEventsOf = (followerId: string) => eventsOf(followerId, 'follow.created');
+
+/** The whole answer for a pair nothing is disclosed about. */
+const withheld = (
+  followerId: string,
+  targetId: string,
+  kind: FederationFollowState['target']['kind'],
+  federated = false,
+): FederationFollowState => ({
+  followerId,
+  targetId,
+  following: false,
+  blocked: false,
+  follower: { status: null, federated },
+  target: { kind, status: null, userIds: [targetId], primaryActorUri: null, actors: [] },
+});
 
 describe('who the follow feed answers', () => {
   const routes = [
@@ -218,10 +249,35 @@ describe('who the follow feed answers', () => {
     () => request(app).get('/federation/follow-edges'),
   ];
 
-  it("answers Mention's own workload on all three routes", async () => {
+  it("answers the workload of Mention's backend task on all three routes", async () => {
+    expect(mention.claims.credentialId).toBe(MENTION_TASK_WORKLOAD_IDENTITY.credentialId);
     for (const route of routes) {
       expect((await route().auth(mention.token, { type: 'bearer' })).status).toBe(200);
     }
+  });
+
+  it("refuses every other workload of Mention's application, its MCP server included", async () => {
+    for (const subject of [MENTION_MCP_SUBJECT, undefined]) {
+      const sibling = await workload(MENTION_APPLICATION_ID, subject);
+      for (const route of routes) {
+        expect((await route().auth(sibling.token, { type: 'bearer' })).status).toBe(403);
+      }
+    }
+  });
+
+  it("does not spend the connector's request budget on a refused caller", async () => {
+    const sibling = await workload(MENTION_APPLICATION_ID, MENTION_MCP_SUBJECT);
+    const remaining = async () => {
+      const response = await getChanges({ after: 'head' });
+      expect(response.status).toBe(200);
+      return Number(response.headers['ratelimit-remaining']);
+    };
+    const before = await remaining();
+    for (const route of [...routes, ...routes]) {
+      expect((await route().auth(sibling.token, { type: 'bearer' })).status).toBe(403);
+    }
+
+    expect(await remaining()).toBe(before - 1);
   });
 
   it('refuses another own service', async () => {
@@ -449,8 +505,8 @@ describe('POST /federation/follow-states', () => {
       blocked: false,
       follower: { status: 'active', federated: false },
       target: {
+        kind: 'remote',
         status: 'active',
-        federated: true,
         userIds: [followed.id],
         primaryActorUri: followed.actorUris[0],
         actors: followed.actorUris.map((actorUri) => ({
@@ -509,7 +565,7 @@ describe('POST /federation/follow-states', () => {
 
     expect(state.following).toBe(true);
     expect(state.target.userIds).toEqual([alias, canonical.id].sort());
-    expect(state.target.federated).toBe(true);
+    expect(state.target.kind).toBe('remote');
     expect(state.target.primaryActorUri).toBe(canonical.actorUris[0]);
     // The alias holds its actor only on the account row.
     expect(state.target.actors).toContainEqual({
@@ -519,43 +575,146 @@ describe('POST /federation/follow-states', () => {
     });
   });
 
-  it('owes nothing remote once the group holds an Oxy account', async () => {
+  it('answers nothing about two accounts here, followed and blocked', async () => {
     const follower = await account();
-    const moved = await remoteAccount();
-    const local = await account();
+    const target = await account({ accountStatus: 'archived' });
+    await userService.followUser(follower, target);
     await getDb()
-      .insert(canonicalUserRedirects)
-      .values({ userId: moved.id, canonicalUserId: local });
-    await getDb().insert(userFollows).values({ followerId: follower, followedId: local });
+      .insert(blocks)
+      .values([
+        { userId: follower, blockedId: target },
+        { userId: target, blockedId: follower },
+      ]);
+    // A second identity here does not make either side remote.
+    const alias = await account();
+    await getDb().insert(canonicalUserRedirects).values({ userId: alias, canonicalUserId: target });
 
-    const [state] = await states([[follower, moved.id]]);
-
-    expect(state.following).toBe(true);
-    expect(state.target.federated).toBe(false);
+    expect(
+      await states([
+        [follower, target],
+        [target, follower],
+      ]),
+    ).toEqual([withheld(follower, target, 'local'), withheld(target, follower, 'local')]);
   });
 
-  it('says which accounts are archived, remote or gone', async () => {
+  it('answers nothing for a remote follower, whatever the target', async () => {
+    const remote = await remoteAccount();
+    const otherRemote = await remoteAccount();
+    const local = await account();
+    await userService.followUser(remote.id, otherRemote.id);
+    await userService.followUser(remote.id, local, { cause: 'federation_inbound' });
+    await getDb().insert(blocks).values({ userId: local, blockedId: remote.id });
+    const gone = randomUUID();
+
+    expect(
+      await states([
+        [remote.id, otherRemote.id],
+        [remote.id, local],
+        [remote.id, gone],
+      ]),
+    ).toEqual([
+      withheld(remote.id, otherRemote.id, 'remote', true),
+      withheld(remote.id, local, 'local', true),
+      withheld(remote.id, gone, 'deleted', true),
+    ]);
+  });
+
+  it("never counts a remote account's own follows as the follower's", async () => {
+    const old = await remoteAccount();
     const follower = await account();
+    const target = await remoteAccount();
+    await userService.followUser(old.id, target.id);
+    await getDb()
+      .insert(canonicalUserRedirects)
+      .values({ userId: old.id, canonicalUserId: follower });
+
+    const [state] = await states([[follower, target.id]]);
+
+    expect(state).toMatchObject({ following: false, target: { kind: 'remote' } });
+  });
+
+  it('tells a deleted target apart, with nothing but its id', async () => {
+    const follower = await account();
+    const target = await remoteAccount();
+    await userService.followUser(follower, target.id);
+    await userService.deleteFederatedActor(target.id);
+    const never = randomUUID();
+
+    expect(
+      await states([
+        [follower, target.id],
+        [follower, never],
+      ]),
+    ).toEqual([withheld(follower, target.id, 'deleted'), withheld(follower, never, 'deleted')]);
+  });
+
+  /** A verified Move of `from` into the account here `to`, as the Move service applies it. */
+  const move = (from: string, to: string) =>
+    getDb().transaction(async (tx) => {
+      await applyVerifiedMoveRedirect(tx, { fromUserId: from, toUserId: to });
+      await moveAccountFollowers(tx, { fromUserId: from, toUserId: to });
+    });
+
+  it('says a moved target is moved, whichever of its accounts is asked', async () => {
+    const follower = await account();
+    const moved = await remoteAccount();
+    const next = await account();
+    await userService.followUser(follower, moved.id);
+    await move(moved.id, next);
+
+    const answers = await states([
+      [follower, moved.id],
+      [follower, next],
+    ]);
+
+    for (const state of answers) {
+      expect(state).toMatchObject({
+        following: true,
+        blocked: false,
+        follower: { status: 'active', federated: false },
+        target: {
+          kind: 'moved',
+          status: 'active',
+          userIds: [moved.id, next].sort(),
+          actors: [expect.objectContaining({ actorUri: moved.actorUris[0] })],
+        },
+      });
+    }
+  });
+
+  it('answers no block for a moved target, where no Follow may be sent', async () => {
+    const follower = await account();
+    const moved = await remoteAccount();
+    const next = await account();
+    await userService.followUser(follower, moved.id);
+    await getDb().insert(blocks).values({ userId: next, blockedId: follower });
+    await move(moved.id, next);
+
+    expect((await states([[follower, moved.id]]))[0]).toMatchObject({
+      following: false,
+      blocked: false,
+      target: { kind: 'moved' },
+    });
+  });
+
+  it("says whether the follower and a remote target's account are archived or gone", async () => {
+    const archivedFollower = await account({ accountStatus: 'archived' });
     const archived = await remoteAccount();
     await getDb().update(users).set({ accountStatus: 'archived' }).where(eq(users.id, archived.id));
     const gone = randomUUID();
 
     const [first, second] = await states([
-      [follower, archived.id],
-      [archived.id, gone],
+      [archivedFollower, archived.id],
+      [gone, archived.id],
     ]);
 
-    expect(first.target.status).toBe('archived');
-    expect(second.follower).toEqual({ status: 'archived', federated: true });
+    expect(first).toMatchObject({
+      follower: { status: 'archived', federated: false },
+      target: { kind: 'remote', status: 'archived' },
+    });
     expect(second).toMatchObject({
       following: false,
-      target: {
-        status: 'missing',
-        federated: false,
-        userIds: [gone],
-        primaryActorUri: null,
-        actors: [],
-      },
+      follower: { status: 'missing', federated: false },
     });
   });
 
@@ -638,6 +797,7 @@ describe('removing a follow edge that has no relationship', () => {
 
     await userService.unfollowUser(follower, target.id);
 
+    expect(await createdEventsOf(follower)).toHaveLength(1);
     expect(await removedEventsOf(follower)).toHaveLength(1);
   });
 
@@ -703,5 +863,91 @@ describe('removing a follow edge that has no relationship', () => {
       .from(followTargets)
       .where(inArray(followTargets.localUserId, [next]));
     expect(remaining).toHaveLength(1);
+  });
+});
+
+describe('adding a follow edge over a relationship already there', () => {
+  /** A relationship whose `user_follows` edge is missing. */
+  async function bareRelationship(followerId: string, targetUserId: string) {
+    const [target] = await getDb()
+      .insert(followTargets)
+      .values({
+        canonicalUri: accountTargetUri(targetUserId),
+        kind: 'oxy.user',
+        localUserId: targetUserId,
+      })
+      .returning({ id: followTargets.id });
+    await getDb()
+      .insert(followRelationships)
+      .values({ followerUserId: followerId, followTargetId: target.id });
+  }
+
+  const edgeId = async (followerId: string, followedId: string) =>
+    (
+      await getDb()
+        .select({ id: userFollows.id })
+        .from(userFollows)
+        .where(and(eq(userFollows.followerId, followerId), eq(userFollows.followedId, followedId)))
+    )[0].id;
+
+  it('is announced by the account follow, and reaches the feed', async () => {
+    const follower = await account();
+    const target = await remoteAccount();
+    await bareRelationship(follower, target.id);
+    const cursor = await cursorNow();
+
+    await userService.followUser(follower, target.id);
+
+    expect(await createdEventsOf(follower)).toEqual([
+      {
+        targetUri: accountTargetUri(target.id),
+        relationshipId: await edgeId(follower, target.id),
+        cause: 'user_action',
+      },
+    ]);
+    expect(await changesSince(cursor, [follower])).toEqual([
+      expect.objectContaining({ type: 'follow.created', targetId: target.id }),
+    ]);
+  });
+
+  it('is announced once for each target of a bulk follow', async () => {
+    const follower = await account();
+    const half = await remoteAccount();
+    const fresh = await remoteAccount();
+    await bareRelationship(follower, half.id);
+
+    await userService.bulkFollow(follower, [half.id, fresh.id]);
+
+    expect((await createdEventsOf(follower)).map((event) => event.targetUri).sort()).toEqual(
+      [accountTargetUri(half.id), accountTargetUri(fresh.id)].sort(),
+    );
+  });
+
+  it('is announced when a verified Move adds the edge', async () => {
+    const [halfway, complete] = [await account(), await account()];
+    const old = await remoteAccount();
+    const next = await account();
+    await userService.followUser(halfway, old.id);
+    await userService.followUser(complete, old.id);
+    await bareRelationship(halfway, next);
+    await userService.followUser(complete, next);
+
+    await getDb().transaction((tx) =>
+      moveAccountFollowers(tx, { fromUserId: old.id, toUserId: next }),
+    );
+
+    const toNext = async (followerId: string) =>
+      (await createdEventsOf(followerId)).filter(
+        (event) => event.targetUri === accountTargetUri(next),
+      );
+    expect(await toNext(halfway)).toEqual([
+      {
+        targetUri: accountTargetUri(next),
+        relationshipId: await edgeId(halfway, next),
+        cause: 'migration',
+      },
+    ]);
+    // Following already: only the follow it made itself, nothing from the Move.
+    expect((await toNext(complete)).map((event) => event.cause)).toEqual(['user_action']);
   });
 });

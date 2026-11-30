@@ -30249,7 +30249,7 @@
           "Federation"
         ],
         "summary": "Which local accounts' follows of remote accounts changed, oldest first, from a",
-        "description": "cursor (ADR 0069). Read-only: it marks no follow event. A change names a pair\nto re-read with `/follow-states`; it is not an instruction.\n\n - anyone but Mention's own workload → 403\n - `after` missing or not a cursor   → 400",
+        "description": "cursor (ADR 0069). Read-only: it marks no follow event. A change names a pair\nto re-read with `/follow-states`; it is not an instruction.\n\n - anyone but Mention's backend task → 403\n - `after` missing or not a cursor   → 400",
         "parameters": [
           {
             "name": "after",
@@ -30429,7 +30429,7 @@
           "Federation"
         ],
         "summary": "A walk over every follow of a remote account by a local one, for the",
-        "description": "connector to count where its remote follows disagree (ADR 0069).\n\n - anyone but Mention's own workload → 403",
+        "description": "connector to count where its remote follows disagree (ADR 0069).\n\n - anyone but Mention's backend task → 403",
         "parameters": [
           {
             "name": "after",
@@ -30568,8 +30568,8 @@
         "tags": [
           "Federation"
         ],
-        "summary": "What is true now of up to 100 follower/target pairs: whether the follow exists,",
-        "description": "whether either blocks the other, both accounts' status, and the actors the\ntarget is reached through (ADR 0069). Reads only.\n\n - anyone but Mention's own workload → 403\n - body schema (`{ pairs }`)         → 400 (validate)",
+        "summary": "What is true now of up to 100 follower/target pairs: what the target is",
+        "description": "(`remote`, `moved`, `local` or `deleted`) and, for a local account's pair with\na remote or moved target, whether the follow exists, whether a Follow is\nblocked, both accounts' status and the actors the target is reached through\n(ADR 0069). Nothing about two accounts here is answered. Reads only.\n\n - anyone but Mention's backend task → 403\n - body schema (`{ pairs }`)         → 400 (validate)",
         "parameters": [],
         "responses": {
           "200": {

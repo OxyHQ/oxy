@@ -33,18 +33,53 @@ observe.
 2. **Read only.** The feed marks, claims and deletes nothing, and ignores what the
    worker has processed. Its cursor is the consumer's.
 
-3. **Only the federation connector.** The caller is Mention's own attested
-   workload: the application of the live row its token names is
-   `MENTION_APPLICATION_ID`, proof `workload`, authority `first_party`
-   (`middleware/federationConnectorWorkload.ts`). Another own service, a customer
-   credential of Mention's application and a session are refused. There is no
-   scope, consent, `actsForPeople` declaration or requester that opens it.
+3. **Only the federation connector.** The caller is the attested workload of
+   Mention's backend task: the application of the live row its token names is
+   `MENTION_APPLICATION_ID`, proof `workload`, authority `first_party`, and the
+   workload identity is the backend task's
+   (`MENTION_TASK_WORKLOAD_IDENTITY.credentialId`, derived from its task role)
+   (`middleware/federationConnectorWorkload.ts`). Every other workload bound to
+   Mention's application (its public MCP server among them), a customer
+   credential of that application, another own service and a session are
+   refused. There is no scope, consent, `actsForPeople` declaration or requester
+   that opens it. The request budget is spent only after this check.
 
-4. **What it may disclose.** Only what the remote half needs: a follow of a remote
-   account (or of an account that no longer exists) by an account here, the pair's
-   current follow and block state, both accounts' status, and the target's actors.
-   Follows between local accounts and follows a remote server reported to Oxy are
-   never in the feed or the walk, so nothing is echoed back.
+4. **What it may disclose.** Only what the remote half needs. The feed and the
+   edge walk carry a follow of a remote account by an account here; the feed also
+   carries one whose target account no longer exists. Follows between accounts
+   here and follows a remote server reported to Oxy are never in the walk and,
+   while both accounts exist, never in the feed, so nothing is echoed back.
+
+   A state names what the target is now, judged over its whole identity group,
+   and answers no more than that kind calls for:
+
+   | `target.kind` | Identity group holds | Answered, for a follower that is not remote |
+   |---|---|---|
+   | `remote` | remote accounts only | `following`, `blocked`, both statuses, the group's ids and actors |
+   | `moved` | a remote account and an Oxy one (a verified Move) | the same, except `blocked` is always `false` |
+   | `local` | no remote account | nothing: `following` and `blocked` `false`, statuses `null`, no actors, only the requested id |
+   | `deleted` | no account (deleted, or never one) | nothing, as `local` |
+
+   A remote follower is answered as `local` is, whatever the target (`kind`
+   still says what the target is, `follower.federated` is `true`). `following`
+   never counts a remote account's own follows as the follower's.
+
+## What the connector owes each state
+
+A change only says which pair to read. For a pair whose `follower.federated` is
+`true` it does nothing. Otherwise:
+
+- send a Follow only when `following` is `true`, `target.kind` is `remote` and
+  `blocked` is `false` (`follower.status` says whether the account is still one
+  to speak for);
+- `deleted`: send the Undo for every remote follow still held for the follower
+  and that target id. No actor is answered, so it matches on what it stored;
+- `moved`: never send a Follow, even when `following` is `true`;
+- `remote`, `moved` or `local` with `following: false`: send the Undo for what is
+  held for the follower and any of the target's `userIds` or `actors`.
+
+`deleted` and `moved` are different answers on purpose: a deleted target is still
+owed its Undo, and a moved one must never be followed again.
 
 ## Why not `actingFor`
 
@@ -60,7 +95,29 @@ requester.
 - A change reaches the other network some seconds later, when Mention next reads.
 - `follow_events` now has a reader that depends on its history: any retention
   added to it must exceed the longest outage Mention is allowed to have.
-- A follow command that changes the graph must write its event; removing an edge
-  that has no relationship writes one too.
-- Identity convergence (`externalIdentityRegistry.service.ts`) still moves edges
-  without events. Only the edge walk sees what it changes.
+- The workload check names one task role. Moving Mention's backend to another
+  role needs this repository to name it first, or the connector is refused.
+- A follow command that changes the graph must write its event. Adding an edge
+  over a relationship already there, and removing an edge that has no
+  relationship, write one too.
+- `after` is required, but any cursor is honoured: an older one replays whatever
+  the log still holds. Leaving it out is refused; replaying is not prevented.
+- A deleted account leaves nothing to say whether it was remote, so a removal of
+  a follow of a deleted account here is in the feed too, naming the two ids.
+- For a `moved` target the follow is usually held on the Oxy account the remote
+  one moved to, so that answer is about two accounts here.
+
+## Changes the feed can miss
+
+Comparing the edge walk and the states with the connector's own follows is what
+finds these:
+
+- **Late commits.** The persistable cursor stays 60 s behind. An event whose
+  transaction commits later than that after the event was written (the window
+  also absorbs clock skew between API tasks) can be behind a cursor already
+  persisted, and the feed never answers it. A very large account Move is the
+  likeliest to run that long.
+- **Identity convergence** (`externalIdentityRegistry.service.ts`) moves edges
+  without events.
+- The account graph purge removes edges that have no relationship without
+  events.

@@ -882,7 +882,9 @@ router.post(
 
 /**
  * The federation connector polls the feed every few seconds and reads states in
- * batches; the budget leaves room to drain a backlog or walk the edges.
+ * batches; the budget leaves room to drain a backlog or walk the edges. It runs
+ * after `requireFederationConnector`: the key is the application, so a refused
+ * caller of the same application must not spend the connector's budget.
  */
 const followFeedLimiter = rateLimit({
   prefix: 'rl:federation:follow-feed:',
@@ -898,7 +900,7 @@ const followFeedLimiter = rateLimit({
  * cursor (ADR 0069). Read-only: it marks no follow event. A change names a pair
  * to re-read with `/follow-states`; it is not an instruction.
  *
- *  - anyone but Mention's own workload → 403
+ *  - anyone but Mention's backend task → 403
  *  - `after` missing or not a cursor   → 400
  *
  * @response 200 federationFollowChangesResponseSchema
@@ -906,8 +908,8 @@ const followFeedLimiter = rateLimit({
 router.get(
   '/follow-changes',
   serviceAuthMiddleware,
-  followFeedLimiter,
   requireFederationConnector,
+  followFeedLimiter,
   validate({ query: federationFollowChangesQuerySchema }),
   asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
     const query = federationFollowChangesQuerySchema.parse(req.query);
@@ -921,11 +923,13 @@ router.get(
 /**
  * POST /federation/follow-states
  *
- * What is true now of up to 100 follower/target pairs: whether the follow exists,
- * whether either blocks the other, both accounts' status, and the actors the
- * target is reached through (ADR 0069). Reads only.
+ * What is true now of up to 100 follower/target pairs: what the target is
+ * (`remote`, `moved`, `local` or `deleted`) and, for a local account's pair with
+ * a remote or moved target, whether the follow exists, whether a Follow is
+ * blocked, both accounts' status and the actors the target is reached through
+ * (ADR 0069). Nothing about two accounts here is answered. Reads only.
  *
- *  - anyone but Mention's own workload → 403
+ *  - anyone but Mention's backend task → 403
  *  - body schema (`{ pairs }`)         → 400 (validate)
  *
  * @response 200 federationFollowStatesResponseSchema
@@ -933,8 +937,8 @@ router.get(
 router.post(
   '/follow-states',
   serviceAuthMiddleware,
-  followFeedLimiter,
   requireFederationConnector,
+  followFeedLimiter,
   validate({ body: federationFollowStatesRequestSchema }),
   asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
     const { pairs } = federationFollowStatesRequestSchema.parse(req.body);
@@ -953,15 +957,15 @@ router.post(
  * A walk over every follow of a remote account by a local one, for the
  * connector to count where its remote follows disagree (ADR 0069).
  *
- *  - anyone but Mention's own workload → 403
+ *  - anyone but Mention's backend task → 403
  *
  * @response 200 federationFollowEdgesResponseSchema
  */
 router.get(
   '/follow-edges',
   serviceAuthMiddleware,
-  followFeedLimiter,
   requireFederationConnector,
+  followFeedLimiter,
   validate({ query: federationFollowEdgesQuerySchema }),
   asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
     const query = federationFollowEdgesQuerySchema.parse(req.query);

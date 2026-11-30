@@ -23,7 +23,11 @@
  * tasks to within their clock skew. An event becomes visible when its
  * transaction COMMITS, which can be after a later id: `safeCursor` therefore
  * never passes {@link FOLLOW_FEED_SETTLE_MS} ago, and the consumer re-reads that
- * tail until it is old enough.
+ * tail until it is old enough. A transaction that commits later than that after
+ * writing its event can be behind a cursor already persisted; the feed never
+ * answers it, and only the edge walk and the states show the disagreement.
+ *
+ * Any cursor is honoured: an older one replays what the log still holds.
  */
 
 import {
@@ -34,6 +38,7 @@ import {
   type FederationFollowEdgesResponse,
   type FederationFollowPair,
   type FederationFollowState,
+  type FederationFollowTargetKind,
 } from '@oxy.so/contracts';
 import { and, asc, eq, gt, inArray, or } from 'drizzle-orm';
 import { getDb } from '../../config/postgres';
@@ -177,12 +182,28 @@ async function federationChangesOf(
   });
 }
 
+/** What a target is, from the types of the accounts its identity group holds. */
+function targetKindOf(types: readonly string[]): FederationFollowTargetKind {
+  if (types.length === 0) return 'deleted';
+  const remote = types.filter((type) => type === 'federated').length;
+  if (remote === 0) return 'local';
+  return remote === types.length ? 'remote' : 'moved';
+}
+
 /**
  * What is true of each pair now, in request order. A fixed number of reads
  * however many pairs are asked.
  *
- * `following` and `blocked` are judged across every equivalent identity of both
- * sides, as the account graph reads them (`userService.isFollowing`).
+ * A pair is answered only as far as mirroring a local account's follow of a
+ * remote one needs (ADR 0069). `following`, `blocked`, account status and the
+ * target's accounts and actors are withheld for a remote follower and for a
+ * target with no remote account in its identity group, so two accounts here are
+ * answered about only when one is where a remote account moved to (`moved`,
+ * where a block is still not answered).
+ *
+ * `following` and `blocked` are judged across equivalent identities, as the
+ * account graph reads them (`userService.isFollowing`), except that a remote
+ * account's own follows are never counted as the follower's.
  */
 export async function readFederationFollowStates(
   pairs: readonly FederationFollowPair[],
@@ -240,11 +261,28 @@ export async function readFederationFollowStates(
   const accounts = new Map(accountRows.map((account) => [account.id, account]));
 
   return pairs.map(({ followerId, targetId }) => {
-    const followers = new Set(groupOf(followerId));
+    const followerGroup = groupOf(followerId);
     const targetIds = groupOf(targetId).sort();
     const targets = new Set(targetIds);
     const follower = accounts.get(followerId);
-    const target = accounts.get(targetId);
+    const federatedFollower = follower?.type === 'federated';
+    const kind = targetKindOf(targetIds.flatMap((id) => accounts.get(id)?.type ?? []));
+
+    if (federatedFollower || (kind !== 'remote' && kind !== 'moved')) {
+      return {
+        followerId,
+        targetId,
+        following: false,
+        blocked: false,
+        follower: { status: null, federated: federatedFollower },
+        target: { kind, status: null, userIds: [targetId], primaryActorUri: null, actors: [] },
+      };
+    }
+
+    // A remote account's follows (a Move redirects one into an account here) are
+    // its own network's, never the follower's.
+    const followers = new Set(followerGroup.filter((id) => accounts.get(id)?.type !== 'federated'));
+    const everyFollower = new Set(followerGroup);
     const own = sources.filter((source) => targets.has(source.userId));
 
     // The account the profile is served as: the lowest id of the group that holds
@@ -282,20 +320,17 @@ export async function readFederationFollowStates(
       following: edges.some(
         (edge) => followers.has(edge.followerId) && targets.has(edge.followedId),
       ),
-      blocked: blockRows.some(
-        (block) =>
-          (followers.has(block.userId) && targets.has(block.blockedId)) ||
-          (targets.has(block.userId) && followers.has(block.blockedId)),
-      ),
-      follower: {
-        status: follower?.accountStatus ?? 'missing',
-        federated: follower?.type === 'federated',
-      },
+      blocked:
+        kind === 'remote' &&
+        blockRows.some(
+          (block) =>
+            (everyFollower.has(block.userId) && targets.has(block.blockedId)) ||
+            (targets.has(block.userId) && everyFollower.has(block.blockedId)),
+        ),
+      follower: { status: follower?.accountStatus ?? 'missing', federated: false },
       target: {
-        status: target?.accountStatus ?? 'missing',
-        federated:
-          !!target &&
-          targetIds.every((id) => (accounts.get(id)?.type ?? 'federated') === 'federated'),
+        kind,
+        status: accounts.get(targetId)?.accountStatus ?? 'missing',
         userIds: targetIds,
         primaryActorUri,
         actors: [...actors.values()],

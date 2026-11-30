@@ -1,10 +1,10 @@
 # Changelog: `@oxy.so/contracts`
 
-## 7.10.0
+## 7.11.0
 
 Additive only: no export removed.
 
-- `federationFollowChangesResponseSchema`, `federationFollowStatesRequestSchema` / `ResponseSchema`, `federationFollowEdgesResponseSchema`, their query schemas, limits and types: the wire shape of `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`, the federation connector's follow feed (oxy ADR 0069).
+- `federationFollowChangesResponseSchema`, `federationFollowStatesRequestSchema` / `ResponseSchema`, `federationFollowEdgesResponseSchema`, `federationFollowTargetKindSchema`, their query schemas, limits and types: the wire shape of `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`, the federation connector's follow feed (oxy ADR 0069).
 
 ## 7.9.0
 

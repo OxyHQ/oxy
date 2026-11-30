@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-### The federation connector's follow feed (ADR 0069; contracts 7.10.0; no migration)
+### The federation connector's follow feed (ADR 0069; contracts 7.11.0; no migration)
 
-- `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`: which local accounts' follows of remote accounts changed, what is true of a pair now (follow, block, account status, the target's actors) and every such edge. Answered only to Mention's own attested workload, naming no account. Read only: no follow event is marked and the follow outbox worker is not involved. Inbound federation follows are never returned.
+- `GET /federation/follow-changes`, `POST /federation/follow-states` and `GET /federation/follow-edges`: which local accounts' follows of remote accounts changed, what is true of a pair now and every such edge. Answered only to the attested workload of Mention's backend task, naming no account. Read only: no follow event is marked and the follow outbox worker is not involved. Inbound federation follows are never returned.
+- A state says whether the target is `remote`, `moved`, `local` or `deleted`, and answers the follow, block, account status and actors only for a follower that is not remote and a `remote` or `moved` target (no block for `moved`).
 - Removing a `user_follows` edge that has no relationship (account unfollow, bulk unfollow, v2 unfollow, a verified Move) now writes its `follow.removed` event; it used to disappear unannounced.
+- Adding a `user_follows` edge over a relationship that was already there (an account follow, a verified Move) now writes its `follow.created` event.
 
 ### `POST /safety/service/trend-eligibility` (first-party workloads only)
 

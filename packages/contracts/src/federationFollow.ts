@@ -24,8 +24,10 @@ const pageLimit = (max: number) =>
 
 export const federationFollowChangesQuerySchema = z.object({
   /**
-   * A cursor this endpoint returned, or `head`. Required: there is no way to ask
-   * for the whole history, so a consumer cannot replay it by leaving it out.
+   * A cursor this endpoint returned, or `head` to start at the current end.
+   * Required, so leaving it out never starts a replay by accident. It is not a
+   * limit on history: an old cursor is answered with everything after it that
+   * the log still holds.
    */
   after: z.union([z.literal(FEDERATION_FOLLOW_CHANGES_HEAD), z.uuid()]),
   limit: pageLimit(FEDERATION_FOLLOW_CHANGES_MAX_LIMIT),
@@ -53,8 +55,11 @@ export const federationFollowChangesResponseSchema = z.object({
   nextCursor: id,
   /**
    * The furthest point a consumer may persist: nothing newer than the settle
-   * window, so an event committed late is still read by the next pass. It can be
-   * behind `after`; persist the later of this and the stored cursor.
+   * window (60 s), so an event committed late is still read by the next pass.
+   * It can be behind `after`; persist the later of this and the stored cursor.
+   * An event that commits more than the window after its id was made can fall
+   * behind a persisted cursor and never be answered: only comparing states over
+   * the edge walk and the connector's own follows finds it.
    */
   safeCursor: id,
   /** Whether another page is waiting now. A page may hold no change and still say so. */
@@ -80,31 +85,59 @@ export const federationFollowActorSchema = z.object({
   protocol: z.string().nullable(),
 });
 
+/**
+ * What the target of a pair is now, judged over its whole identity group.
+ *
+ * - `remote`: every account of the group is a remote one. The remote network
+ *   mirrors `following`.
+ * - `moved`: the group holds a remote account and an Oxy one (a verified Move).
+ *   Never send a Follow, whatever `following` says.
+ * - `local`: the group holds no remote account. Nothing is owed to a remote
+ *   network.
+ * - `deleted`: Oxy holds no account with this id (deleted, or never one). A
+ *   remote follow still held for it is owed its Undo.
+ */
+export const federationFollowTargetKindSchema = z.enum(['remote', 'moved', 'local', 'deleted']);
+
 export const federationFollowStateSchema = z.object({
   followerId: id,
   targetId: id,
-  /** Whether the follow edge exists now, across every equivalent identity of both. */
+  /**
+   * Whether an Oxy account of the follower's identity group follows any account
+   * of the target's now. Always `false` for a `local` or `deleted` target and for
+   * a remote follower, whose follows are its own network's.
+   */
   following: z.boolean(),
-  /** A block between them, in either direction. A block does not remove a follow. */
+  /**
+   * A block between them, in either direction; a block does not remove a follow.
+   * Answered for a `remote` target of a local follower only, the one case where a
+   * Follow may be sent; `false` otherwise, which then says nothing about blocks.
+   */
   blocked: z.boolean(),
   follower: z.object({
-    status: accountStatus,
+    /**
+     * `null` unless the target is `remote` or `moved` and the follower is not
+     * itself remote: not answered for this pair.
+     */
+    status: accountStatus.nullable(),
     /** A remote account: its follows come from its own network and are never sent back. */
     federated: z.boolean(),
   }),
   target: z.object({
-    status: accountStatus,
+    kind: federationFollowTargetKindSchema,
+    /** `null` when not answered for this pair, as `follower.status`. */
+    status: accountStatus.nullable(),
     /**
-     * Every account in the target's identity group is a remote one. `false` once
-     * the group holds an Oxy account (a verified Move), so nothing is owed to a
-     * remote network.
+     * The target and every account equivalent to it, redirected ones included.
+     * Only the requested id when nothing else is answered for this pair.
      */
-    federated: z.boolean(),
-    /** The target and every account equivalent to it, redirected ones included. */
     userIds: z.array(id),
-    /** The actor the target's profile is served with; `null` when Oxy holds none. */
+    /**
+     * The actor the target's profile is served with; `null` when Oxy holds none,
+     * or when not answered for this pair.
+     */
     primaryActorUri: z.string().nullable(),
-    /** Every actor of the identity group. */
+    /** Every actor of the identity group; empty when not answered for this pair. */
     actors: z.array(federationFollowActorSchema),
   }),
 });
@@ -130,6 +163,7 @@ export const federationFollowEdgesResponseSchema = z.object({
 export type FederationFollowChange = z.infer<typeof federationFollowChangeSchema>;
 export type FederationFollowChangesResponse = z.infer<typeof federationFollowChangesResponseSchema>;
 export type FederationFollowPair = z.infer<typeof federationFollowPairSchema>;
+export type FederationFollowTargetKind = z.infer<typeof federationFollowTargetKindSchema>;
 export type FederationFollowState = z.infer<typeof federationFollowStateSchema>;
 export type FederationFollowStatesResponse = z.infer<typeof federationFollowStatesResponseSchema>;
 export type FederationFollowEdgesResponse = z.infer<typeof federationFollowEdgesResponseSchema>;
