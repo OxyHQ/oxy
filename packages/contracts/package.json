@@ -91,6 +91,6 @@
     "jest": "^30.5.2",
     "typescript": "catalog:",
     "@oxy.so/bloom": "catalog:",
-    "esbuild": "0.25.12"
+    "esbuild": "0.28.2"
   }
 }
