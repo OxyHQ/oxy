@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.59.0
+
+### Changed
+
+- **`validateAndSanitizeUserInput('username')` checks the username's shape only** (`usernameFormatCheck` from `@oxy.so/contracts/client`). Reserved names are left to the server, whose list changes without an SDK release.
+
 ## 7.58.0
 
 ### Added
