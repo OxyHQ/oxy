@@ -15,6 +15,8 @@
  *  - **`X-Forwarded-Host` trust is opt-in** ({@link VerifyHttpSignatureOptions.trustForwardedHost}).
  *    Mention runs behind a CF-proxied apex that rewrites the origin `Host`, so it
  *    passes `true`; a directly-exposed origin leaves it `false`.
+ *  - **a minimum signed header set is opt-in**
+ *    ({@link VerifyHttpSignatureOptions.signaturePolicy}, see `./signaturePolicy`).
  *
  * Lives in the isomorphic `.` entry (no Express / database driver): it depends only on
  * the runtime `crypto` builtin (Node / Bun) and is never invoked from browser /
@@ -23,6 +25,16 @@
  */
 
 import crypto from 'node:crypto';
+import {
+  SIGNATURE_MAX_CLOCK_SKEW_MS,
+  type SignatureParameters,
+  type SignaturePolicy,
+  type SignaturePolicyRequest,
+  type SignatureViolation,
+  describeSignatureEvaluation,
+  findSignatureViolations,
+  firstHeaderValue,
+} from './signaturePolicy';
 
 /** The signature algorithm parameter emitted in (and expected on) the `Signature` header. */
 export const HTTP_SIGNATURE_ALGORITHM = 'rsa-sha256';
@@ -113,17 +125,22 @@ export async function signRequest(
   return headers;
 }
 
-/**
- * Parse the Signature header from an incoming request.
- */
-function parseSignatureHeader(signatureHeader: string): {
-  keyId: string;
+/** The parsed `Signature` header: what verification uses, plus what a policy reads. */
+interface ParsedSignature extends SignatureParameters {
   algorithm: string;
-  headers: string[];
   signature: string;
-} | null {
+}
+
+/**
+ * Parse the Signature header from an incoming request. Exported for its tests;
+ * not part of the package's entry points.
+ */
+export function parseSignatureHeader(signatureHeader: string): ParsedSignature | null {
   const params: Record<string, string> = {};
-  const regex = /(\w+)="([^"]*)"/g;
+  // A name is tried only where a word starts, which keeps the scan linear in the
+  // header's length. The matches are those of an unanchored scan: one from inside
+  // a word would also match from its start.
+  const regex = /(?<!\w)(\w+)="([^"]*)"/g;
   let match = regex.exec(signatureHeader);
   while (match !== null) {
     params[match[1]] = match[2];
@@ -132,11 +149,21 @@ function parseSignatureHeader(signatureHeader: string): {
 
   if (!params.keyId || !params.signature) return null;
 
+  // `created` and `expires` are integers, which draft-12 sends unquoted. The
+  // quoted values are blanked first so nothing inside one is read as a parameter.
+  // `String`: the parameter regex above also reads a header handed over as a list.
+  const unquoted = String(signatureHeader).replace(/"[^"]*"/g, '""');
+  const integerParam = (name: 'created' | 'expires'): string | undefined =>
+    params[name] ?? new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*(\\d+)`).exec(unquoted)?.[1];
+
   return {
     keyId: params.keyId,
     algorithm: params.algorithm || HTTP_SIGNATURE_ALGORITHM,
+    declaredAlgorithm: params.algorithm || undefined,
     headers: (params.headers || 'date').split(' '),
     signature: params.signature,
+    created: integerParam('created'),
+    expires: integerParam('expires'),
   };
 }
 
@@ -153,6 +180,11 @@ export interface VerifyHttpResult {
   verified: boolean;
   actorUri?: string;
   reason?: string;
+  /**
+   * What the request lacks under {@link VerifyHttpSignatureOptions.signaturePolicy};
+   * present exactly when a policy was given and the signature header parsed.
+   */
+  violations?: SignatureViolation[];
 }
 
 /** How {@link FetchPublicKey} is asked for a key. */
@@ -193,6 +225,12 @@ export interface VerifyHttpSignatureOptions {
    */
   trustForwardedHost?: boolean;
   /**
+   * The minimum a signature must cover. Omitted, nothing is evaluated or
+   * required beyond verification itself. Its mode defaults to `report`, which
+   * changes no verdict.
+   */
+  signaturePolicy?: SignaturePolicy;
+  /**
    * Optional sink for non-fatal diagnostics (key-fetch failure, verify
    * exception). No-op when omitted. Kept out of the return value so verdicts
    * stay data-only.
@@ -215,15 +253,97 @@ export async function verifyHttpSignature(
   const parsed = parseSignatureHeader(signatureHeader);
   if (!parsed) return { verified: false, reason: 'invalid-signature-header' };
 
+  const lowerHeaders = Object.fromEntries(
+    Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), v]),
+  );
+
+  const policy = options.signaturePolicy;
+  if (!policy) {
+    return verifyParsedSignature(req, parsed, lowerHeaders, fetchPublicKey, options, false);
+  }
+
+  const mode = policy.mode ?? 'report';
+  const policyRequest: SignaturePolicyRequest = {
+    method: req.method,
+    headers: lowerHeaders,
+    body: req.body,
+    host: signedHost(lowerHeaders, options.trustForwardedHost),
+  };
+  let violations: SignatureViolation[] = [];
+  try {
+    violations = findSignatureViolations(policyRequest, parsed, policy);
+  } catch (err) {
+    // `report` changes no verdict, so it cannot fail a request it only observes.
+    if (mode === 'enforce') throw err;
+    options.onDebug?.('HTTP signature policy evaluation failed:', err);
+  }
+
+  // Refused before the key is fetched: a request that cannot be accepted costs
+  // no lookup toward its sender.
+  const enforced = mode === 'enforce';
+  const result: VerifyHttpResult =
+    enforced && violations.length > 0
+      ? { verified: false, reason: 'signature-policy' }
+      : await verifyParsedSignature(req, parsed, lowerHeaders, fetchPublicKey, options, enforced);
+
+  const sinkFailed = (err: unknown): void =>
+    options.onDebug?.('HTTP signature evaluation sink failed:', err);
+  try {
+    const recorded: unknown = policy.onEvaluation?.(
+      describeSignatureEvaluation({
+        mode,
+        violations,
+        verified: result.verified,
+        reason: result.reason,
+        request: policyRequest,
+        signature: parsed,
+      }),
+    );
+    // An async sink is not awaited, and its rejection must not go unhandled.
+    Promise.resolve(recorded).catch(sinkFailed);
+  } catch (err) {
+    sinkFailed(err);
+  }
+
+  return { ...result, violations };
+}
+
+/**
+ * The value the `host` signing line is rebuilt from: `x-forwarded-host` when the
+ * caller trusts it (an edge that rewrites the origin Host forwards the ORIGINAL
+ * signed host here; a proxy chain's FIRST comma token is the client-facing
+ * host), else `host` (direct delivery). See
+ * {@link VerifyHttpSignatureOptions.trustForwardedHost}.
+ */
+function signedHost(
+  lowerHeaders: Record<string, string | string[] | undefined>,
+  trustForwardedHost: boolean | undefined,
+): string | undefined {
+  if (trustForwardedHost) {
+    const forwarded = firstHeaderValue(lowerHeaders['x-forwarded-host']);
+    const firstToken = forwarded?.split(',')[0]?.trim();
+    if (firstToken) return firstToken;
+  }
+  return firstHeaderValue(lowerHeaders.host);
+}
+
+/** The cryptographic verification of a parsed signature. */
+async function verifyParsedSignature(
+  req: VerifyHttpRequest,
+  parsed: ParsedSignature,
+  lowerHeaders: Record<string, string | string[] | undefined>,
+  fetchPublicKey: FetchPublicKey,
+  options: VerifyHttpSignatureOptions,
+  // `(created)` / `(expires)` are rebuilt from their parameters only under
+  // `enforce`, which bounds them in time; otherwise they verify as before. Taken
+  // from the caller, so one request is judged under one mode.
+  pseudoHeaders: boolean,
+): Promise<VerifyHttpResult> {
   const keyData = await fetchPublicKey(parsed.keyId);
   if (!keyData) {
     options.onDebug?.(`Failed to fetch public key for keyId: ${parsed.keyId}`);
     return { verified: false, reason: 'key-fetch-failed' };
   }
-
-  const lowerHeaders = Object.fromEntries(
-    Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), v]),
-  );
 
   // Enforce Date skew (+/- 10 minutes) if present
   const dateHeader = lowerHeaders.date;
@@ -232,7 +352,7 @@ export async function verifyHttpSignature(
     const parsedDate = Date.parse(dateVal || '');
     if (!Number.isNaN(parsedDate)) {
       const skew = Math.abs(Date.now() - parsedDate);
-      if (skew > 10 * 60 * 1000) {
+      if (skew > SIGNATURE_MAX_CLOCK_SKEW_MS) {
         return { verified: false, reason: 'date-skew' };
       }
     }
@@ -258,21 +378,12 @@ export async function verifyHttpSignature(
     if (name === '(request-target)') {
       return `(request-target): ${req.method.toLowerCase()} ${req.path}`;
     }
-    // Reconstruct the `host` line from `x-forwarded-host` when the caller trusts
-    // it (an edge that rewrites the origin Host forwards the ORIGINAL signed host
-    // here; a proxy chain's FIRST comma token is the client-facing host). See
-    // VerifyHttpSignatureOptions.trustForwardedHost. Falls back to `host` when the
-    // header is absent (direct delivery), preserving direct-delivery behavior.
-    if (name === 'host' && options.trustForwardedHost) {
-      const forwarded = lowerHeaders['x-forwarded-host'];
-      const forwardedValue = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-      const firstToken = forwardedValue?.split(',')[0]?.trim();
-      if (firstToken) {
-        return `host: ${firstToken}`;
-      }
+    if (pseudoHeaders && name === '(created)') return `(created): ${parsed.created}`;
+    if (pseudoHeaders && name === '(expires)') return `(expires): ${parsed.expires}`;
+    if (name === 'host') {
+      return `host: ${signedHost(lowerHeaders, options.trustForwardedHost)}`;
     }
-    const value = lowerHeaders[name];
-    return `${name}: ${Array.isArray(value) ? value[0] : value}`;
+    return `${name}: ${firstHeaderValue(lowerHeaders[name])}`;
   });
 
   const signingString = signingParts.join('\n');

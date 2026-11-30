@@ -35,7 +35,7 @@
  */
 
 import type { ExtractTablesWithRelations } from 'drizzle-orm';
-import { and, count, desc, eq, gt, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { PostgresJsTransaction } from 'drizzle-orm/postgres-js';
 import type {
   ReputationCategory,
@@ -43,6 +43,7 @@ import type {
   ReputationTargetEntityType,
   TrustTier,
 } from '@oxy.so/contracts';
+import { deriveTrustLevel } from '@oxy.so/contracts';
 
 import { getDb, type Database } from '../config/postgres';
 import { isUniqueViolation } from '@oxy.so/db';
@@ -323,6 +324,7 @@ class ReputationService {
     let category: ReputationCategory;
     let defaultReason: string;
     let cooldownInMinutes: number;
+    let oncePerUser = false;
 
     if (override) {
       points = override.points;
@@ -341,6 +343,7 @@ class ReputationService {
       category = rule.category;
       defaultReason = rule.description;
       cooldownInMinutes = rule.cooldownInMinutes;
+      oncePerUser = rule.oncePerUser === true;
     }
 
     const applicationId = input.applicationId;
@@ -388,6 +391,25 @@ class ReputationService {
     const writeTransaction = async (
       handle: ReputationDbHandle,
     ): Promise<ReputationTransactionRow> => {
+      if (oncePerUser) {
+        // Held to the end of the transaction, so two concurrent awards of a
+        // once-only action serialise: the second sees the first's row and returns
+        // it. Any row counts, a reversed one included: it was earned.
+        await handle.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`${input.userId}:${actionType}`}, 0))`,
+        );
+        const [earned] = await handle
+          .select()
+          .from(reputationTransactions)
+          .where(
+            and(
+              eq(reputationTransactions.userId, input.userId),
+              eq(reputationTransactions.actionType, actionType),
+            ),
+          )
+          .limit(1);
+        if (earned) return earned;
+      }
       const [created] = await handle
         .insert(reputationTransactions)
         .values({
@@ -843,6 +865,7 @@ class ReputationService {
       .set({
         reputationRankWeight: influence.rankingFeedbackWeight,
         reputationTier: trustTier,
+        trustLevel: deriveTrustLevel(total, trustTier === 'restricted'),
       })
       .where(eq(users.id, userId));
     userCache.invalidate(userId);

@@ -99,7 +99,10 @@ const STATS_STREAM_RETRY_AFTER_SECONDS = 15;
 async function fetchStats(): Promise<PlatformStats> {
   const now = Date.now();
   if (cachedStats && now - cacheTime < CACHE_TTL) {
-    return cachedStats;
+    // The user total keeps ITS OWN age (`cachedTotalUsers`): the other counters'
+    // cache must not extend a count the root has already replaced (Devin Review
+    // on #2384).
+    return { ...cachedStats, totalUsers: await cachedTotalUsers() };
   }
 
   if (inFlightStatsRefresh) {
@@ -138,7 +141,7 @@ async function refreshStats(now: number): Promise<PlatformStats> {
     totalApplications,
     totalFollows,
   ] = await Promise.all([
-    total(db.select({ n: count() }).from(users)),
+    cachedTotalUsers(),
     total(
       db
         .select({ n: count() })
@@ -169,6 +172,36 @@ async function refreshStats(now: number): Promise<PlatformStats> {
   cachedStats = stats;
   cacheTime = now;
   return stats;
+}
+
+/** The last exact user count {@link cachedTotalUsers} read, and when it was asked. */
+let cachedUserTotal: { value: number; at: number } | null = null;
+let inFlightUserTotal: Promise<number> | null = null;
+
+/**
+ * `count(*) from users`, at most {@link CACHE_TTL} old: ONE exact count per
+ * process, shared by oxy-api's public `GET /` and the dashboard's own refresh
+ * (`refreshStats`), with one in-flight promise for concurrent callers.
+ *
+ * `GET /` counted every user on every hit. That scan is the whole table (~1M
+ * rows), and an anonymous caller could repeat it at will. Both readers now
+ * share the count and its age, so neither repeats the other's scan within the
+ * window (Devin Review on #2375).
+ */
+export async function cachedTotalUsers(): Promise<number> {
+  const now = Date.now();
+  if (cachedUserTotal && now - cachedUserTotal.at < CACHE_TTL) return cachedUserTotal.value;
+  if (!inFlightUserTotal) {
+    inFlightUserTotal = total(getDb().select({ n: count() }).from(users))
+      .then((value) => {
+        cachedUserTotal = { value, at: now };
+        return value;
+      })
+      .finally(() => {
+        inFlightUserTotal = null;
+      });
+  }
+  return inFlightUserTotal;
 }
 
 // REST endpoint (fallback)

@@ -50,6 +50,7 @@ jest.mock('../../services/user.service', () => ({
       externalIdentities: [],
       redirectedUserIds: [],
     }),
+    externalIdentitiesOf: async () => ({ externalIdentities: [], redirectedUserIds: [] }),
   },
 }));
 jest.mock('../../services/identityExport.service', () => ({

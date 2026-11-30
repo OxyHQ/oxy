@@ -1,0 +1,19 @@
+-- oxy:deploy-phase=pre
+--
+-- Vacuum `users` after 2% of its rows changed instead of the default 20%.
+--
+-- `users` is about 1M rows and is updated steadily (federation refreshes: about
+-- 300 updates per 15 minutes on 2026-11-29), but at the default scale factor
+-- autovacuum waits for ~200k dead tuples: it had last run 25 hours earlier
+-- with 72k dead. Until it runs, the visibility map goes stale, so every
+-- index-only scan falls back to the heap. `count(*) from users` (the public
+-- `GET /` and platform stats) took 7,594 ms with 420k heap fetches and 37.5k
+-- buffers; right after a manual VACUUM it took 156 ms, 921 heap fetches and
+-- 1k buffers. At 2% (about 20k dead tuples) autovacuum runs roughly daily on
+-- today's churn and each run is small.
+--
+-- Storage parameters only: no rows, no columns, no index change. ALTER TABLE
+-- ... SET for autovacuum parameters takes SHARE UPDATE EXCLUSIVE, which blocks
+-- neither reads nor writes (only another VACUUM, ANALYZE or DDL), and it
+-- returns at once. Revert with `ALTER TABLE users RESET (...)`.
+ALTER TABLE "users" SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);

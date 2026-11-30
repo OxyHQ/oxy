@@ -159,9 +159,20 @@ there are no disputes to resolve. Argument and return types come from
 | `peer_validated` | +8 | trust | MEDIUM | a random jury validated you |
 | `validation_correct` | +3 | trust | MEDIUM | a juror voted with the resolved majority |
 | `validation_incorrect` | -10 | penalty | MEDIUM | a juror was on the losing side when reversed |
+| `personhood_verified` | +10 | trust | MEDIUM | became a verified real person (once per person; `users.verified` has no other writer, so the badge cannot be assigned or bought) |
 | `personhood_vouched` | +5 | trust | LOW | a staked web-of-trust vouch |
 | `vouch_slashed` | -20 | penalty | LOW | a voucher was proven to have vouched for a fake |
-| `endorsement_received` | +2 | social | LOW | cross-app endorsement signal |
+| `endorsement_received` | +2 | social | LOW | cross-app endorsement signal (bounded, below) |
+
+**`endorsement_received` is bounded** (rules version 2), because an endorsement
+is a list entry and costs nothing. It pays once per (endorser, member) pair —
+the same endorser listing a member again, or removing and re-adding them, never
+pays twice; a member is paid for at most 10 distinct endorsers; an endorser can
+pay out at most 300 members a day; and a `restricted` endorser pays nothing. Past
+a bound the endorsement still counts for ranking, only the points stop. The
+bounds are counted, not reserved atomically, so concurrent ingests can overshoot
+by the number of requests in flight. The constants live in
+`utils/reputation.constants.ts` and a change bumps `REPUTATION_RULES_VERSION`.
 
 `weightClassForAction(actionType)` maps an action to HIGH/MEDIUM/LOW (unknown →
 LOW). The high-friction actions (real-life attestation) carry the most weight;
@@ -385,3 +396,12 @@ Each limiter owns a unique prefix (sharing a prefix across limiters causes
 `rl:civic:credential:issue:`, `rl:civic:credential:verify:`,
 `rl:civic:credential:read:`, `rl:civic:credential:revoke:`, plus reputation's
 `rl:reputation:read:` / `award:` / `admin:` / `dispute:`.
+
+## Trust level (0–4)
+
+`users.trust_level` mirrors `deriveTrustLevel(total, restricted)` from `@oxy.so/contracts`, written by
+`recalculateBalance` next to `reputation_tier`. Reputation is its only input: being a verified real
+person, staff, paying or founding does not move it, and no route sets it. Level 0 means no reputation
+yet or a restricted account, and deliberately cannot tell the two apart. Thresholds: 1, 25, 100, 500
+(levels 3 and 4 are the `trusted` and `high_trust` floors). Apps draw a badge shade from it; the
+`verified` boolean keeps its existing meaning for the apps that read it.

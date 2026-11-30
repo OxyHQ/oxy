@@ -148,12 +148,29 @@ export const ABUSE_PENALTY_WEIGHT = 2;
  * Canonical action key awarded to the MEMBER of an endorsement edge when a
  * consuming app reports that an owner endorsed them (`POST /app-signals/ingest`,
  * op `add`). The giver is NOT awarded — only the endorsed member gains
- * reputation. Idempotent on (applicationId, sourceActionId = edge id).
+ * reputation. Idempotent per (endorser, member) pair — see
+ * `endorsementSourceActionId`.
  */
 export const ENDORSEMENT_RECEIVED_ACTION = 'endorsement_received';
 
 /** Points awarded to the member of an endorsement edge (social category). */
 export const ENDORSEMENT_RECEIVED_POINTS = 2;
+
+/**
+ * An endorsement is the cheapest signal there is (a list entry), so what it can
+ * mint is bounded on both sides. Beyond a bound the endorsement still counts
+ * for ranking — only the reputation points stop.
+ *
+ *  - A member is paid for at most this many DISTINCT endorsers, so a crowd of
+ *    accounts one person controls cannot pile points onto an accomplice.
+ *  - An endorser can pay out at most this many members per rolling day, so one
+ *    account cannot sweep thousands of accomplices through a list.
+ *
+ * Both are enforced by counting, not by atomic reservation: concurrent ingests
+ * can overshoot by the number of requests in flight, never by more.
+ */
+export const ENDORSEMENT_MEMBER_MAX_AWARDS = 10;
+export const ENDORSEMENT_OWNER_DAILY_AWARDS = 300;
 
 // =============================================================================
 // CIVIC / COMMONS ACTION RULES (Fase 1)
@@ -181,6 +198,14 @@ export const VALIDATION_CORRECT_POINTS = 3;
 export const VALIDATION_INCORRECT_ACTION = 'validation_incorrect';
 export const VALIDATION_INCORRECT_POINTS = -10;
 
+/**
+ * The account became a verified real person (personhood derived from signed
+ * vouches, real-life attestations and device binding). Earned once, never
+ * assigned or bought: `users.verified` has no other writer.
+ */
+export const PERSONHOOD_VERIFIED_ACTION = 'personhood_verified';
+export const PERSONHOOD_VERIFIED_POINTS = 10;
+
 /** A signed personhood vouch from a staking voucher (web-of-trust). */
 export const PERSONHOOD_VOUCHED_ACTION = 'personhood_vouched';
 export const PERSONHOOD_VOUCHED_POINTS = 5;
@@ -205,6 +230,7 @@ export type WeightClass = (typeof WEIGHT_CLASSES)[number];
 export const ACTION_WEIGHT_CLASS: Readonly<Record<string, WeightClass>> = {
   [REAL_LIFE_ATTESTED_ACTION]: 'HIGH',
   [PEER_VALIDATED_ACTION]: 'MEDIUM',
+  [PERSONHOOD_VERIFIED_ACTION]: 'MEDIUM',
 } as const;
 
 /** The provenance weight class for an action type (`LOW` when unmapped). */

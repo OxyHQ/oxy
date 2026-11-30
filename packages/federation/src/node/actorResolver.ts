@@ -50,6 +50,26 @@ const ACTOR_STALE_MS = 24 * 60 * 60 * 1000; // 24 hours
  */
 const KEY_REFETCH_MIN_INTERVAL_MS = 60 * 1000; // 1 minute
 
+/**
+ * How long a keyId's owner, once confirmed, is remembered in memory: the stored
+ * actor's `publicKeyId` is the durable record, this only spares a second fetch of
+ * the key document while that write lands or when the store does not keep it.
+ */
+const KEY_OWNER_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+/**
+ * How long a keyId whose owner could not be established is not asked again. A
+ * server delivering a burst of activities would otherwise have its key document
+ * fetched once per activity.
+ */
+const KEY_OWNER_FAILURE_TTL_MS = 60 * 1000; // 1 minute
+
+/** Bound on the in-memory keyId → owner memory. */
+const KEY_OWNER_CACHE_MAX = 2000;
+
+/** Maximum decompressed size of a key document (a stub actor or a bare `Key`). */
+const KEY_BODY_MAX_BYTES = 64 * 1024;
+
 /** The AP content type asked for on signed actor/collection fetches. */
 const AP_CONTENT_TYPE = 'application/activity+json';
 
@@ -73,6 +93,12 @@ export interface FederatedActorRecordBase {
   avatarUrl?: string;
   headerUrl?: string;
   publicKeyPem?: string;
+  /**
+   * The `publicKey.id` the actor published, which is the keyId its signatures
+   * name. Read to confirm that an actor claims a key whose id is not a fragment
+   * of the actor URI (GoToSocial's `…/users/x/main-key`).
+   */
+  publicKeyId?: string;
   lastFetchedAt?: Date | null;
 }
 
@@ -318,13 +344,13 @@ export interface ActorResolverConfig<TActor extends FederatedActorRecordBase, TS
   logger: ActorResolverLogger;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 }
 
-function asString(value: unknown): string | undefined {
+export function asString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -353,6 +379,51 @@ function actorPublicKeyIsSelfConsistent(actor: Record<string, unknown>, actorId:
   if (owner && owner !== actorId) return false;
 
   return true;
+}
+
+/**
+ * The owner a key document names for `keyId`, or undefined when it names none.
+ *
+ * The document is either an actor (or GoToSocial's stub of one) whose `publicKey`
+ * is the key, a bare key object (`Key`, `CryptographicKey`) with an `owner`, or
+ * the actor itself, when it signs with its own URI as the keyId. Whatever it is, the key it
+ * describes must be `keyId`; a document about some other key names no owner of
+ * this one.
+ */
+export function keyDocumentOwner(
+  document: Record<string, unknown>,
+  keyId: string,
+): string | undefined {
+  const publicKey = asRecord(document.publicKey);
+  if (publicKey && apIri(publicKey.id) === keyId) {
+    return apIri(publicKey.owner) ?? asString(document.id);
+  }
+  const documentId = asString(document.id);
+  if (documentId !== keyId) return undefined;
+  // A bare key: it describes itself and names its owner.
+  const bareOwner = apIri(document.owner);
+  if (bareOwner) return bareOwner;
+  // The actor itself, at the keyId (a server signing with the actor URI).
+  return publicKey ? documentId : undefined;
+}
+
+/**
+ * Whether an actor holds `keyId`, so its PEM may verify signatures naming it.
+ *
+ * A keyId that is a fragment (`<actor>#main-key`) names the document it is a
+ * fragment of: the actor was read from that very document, so the key it
+ * publishes is the one meant, and nothing more is asked (as before key documents
+ * were read at all). Any other keyId was resolved through a document of its own,
+ * which anyone on that origin can write; the owner it named holds the key only if
+ * the owner says so: its `publicKey.id` is the keyId, or the keyId is the actor's
+ * own URI.
+ */
+function actorClaimsKey(
+  actor: Pick<FederatedActorRecordBase, 'uri' | 'publicKeyId'>,
+  keyId: string,
+): boolean {
+  if (keyId.includes('#')) return true;
+  return actor.publicKeyId === keyId || actor.uri === keyId;
 }
 
 /**
@@ -947,23 +1018,146 @@ export class ActorResolver<TActor extends FederatedActorRecordBase, TSource = un
     options: FetchPublicKeyOptions = {},
   ): Promise<{ publicKeyPem: string; actorUri: string } | null> {
     const stored = await this.config.store.findActorByPublicKeyId(keyId);
-    // keyId is typically the actor URI with #main-key appended
-    const actorUri = stored?.uri ?? keyId.replace(/#.*$/, '');
+    const actorUri = stored?.uri ?? (await this.resolveKeyOwner(keyId));
+    if (!actorUri) return null;
 
     if (options.refresh) {
       const actor = await this.refetchActorKey(actorUri);
-      return actor?.publicKeyPem ? { publicKeyPem: actor.publicKeyPem, actorUri: actor.uri } : null;
+      return actor?.publicKeyPem && actorClaimsKey(actor, keyId)
+        ? { publicKeyPem: actor.publicKeyPem, actorUri: actor.uri }
+        : null;
     }
 
     if (stored?.publicKeyPem) {
       return { publicKeyPem: stored.publicKeyPem, actorUri: stored.uri };
     }
 
-    // Fetch the actor to get the public key (uses 24h cache)
-    const actor = await this.getOrFetchActor(actorUri);
-    if (!actor?.publicKeyPem) return null;
+    // Fetch the actor to get the public key (uses 24h cache). A cached actor that
+    // does not claim the key may be one that rotated to a new keyId since it was
+    // stored: it is read again, once, before the key is refused.
+    let actor = await this.getOrFetchActor(actorUri);
+    if (actor && !actorClaimsKey(actor, keyId)) actor = await this.refetchActorKey(actorUri);
+    if (!actor?.publicKeyPem || !actorClaimsKey(actor, keyId)) {
+      if (actor) {
+        this.config.logger.warn(
+          `[FedSync] refusing key ${keyId}: its owner ${actor.uri} does not publish it`,
+        );
+      }
+      return null;
+    }
 
     return { publicKeyPem: actor.publicKeyPem, actorUri: actor.uri };
+  }
+
+  /** Owners of keyIds resolved through their key document, remembered briefly. */
+  private readonly keyOwners = new Map<string, { owner: string | null; expiresAt: number }>();
+
+  /** Key documents being fetched, by keyId: concurrent signatures share one fetch. */
+  private readonly inFlightKeyOwners = new Map<string, Promise<string | null>>();
+
+  /**
+   * The URI of the actor that owns `keyId`, or null when it cannot be told.
+   *
+   * A keyId that is a FRAGMENT of a document names that document as its owner:
+   * Mastodon, Misskey/Sharkey, Pleroma/Akkoma, PeerTube, Lemmy, Pixelfed and
+   * Threads all sign with `<actor>#main-key`, and the actor is the URI without
+   * the fragment. No key document is fetched.
+   *
+   * Any other keyId is a document of its own, and its owner is whatever that
+   * document names (Mastodon's `FetchRemoteKeyService` does the same):
+   *  - GoToSocial: `<actor>/main-key`, a stub `Person` whose `publicKey`
+   *    carries `{ id: keyId, owner: <actor> }` and no inbox;
+   *  - a bare `Key`/`CryptographicKey` with `{ id: keyId, owner }`;
+   *  - a server that signs with the actor URI itself: the
+   *    document is the actor.
+   *
+   * The owner named here is only a candidate: it must be on the keyId's own
+   * origin, and {@link fetchPublicKey} uses it only once the owner's actor
+   * document publishes `keyId` as its key ({@link actorClaimsKey}). The PEM is
+   * always the owner's, never the key document's.
+   */
+  private async resolveKeyOwner(keyId: string): Promise<string | null> {
+    let parsed: URL;
+    try {
+      parsed = new URL(keyId);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const hash = keyId.indexOf('#');
+    if (hash !== -1) return keyId.slice(0, hash);
+
+    const remembered = this.keyOwners.get(keyId);
+    if (remembered && remembered.expiresAt > Date.now()) return remembered.owner;
+
+    // The keyId may already be a stored actor's own URI.
+    if (await this.config.store.findActorByUri(keyId)) return keyId;
+
+    // A blocked host is not asked for its key document, as `getOrFetchActor` would not
+    // be asked for its actor.
+    if (this.isBlockedActorUri(keyId)) return null;
+
+    let inFlight = this.inFlightKeyOwners.get(keyId);
+    if (!inFlight) {
+      inFlight = this.readKeyOwner(keyId)
+        .then((owner) => {
+          this.rememberKeyOwner(keyId, owner);
+          return owner;
+        })
+        .finally(() => {
+          this.inFlightKeyOwners.delete(keyId);
+        });
+      this.inFlightKeyOwners.set(keyId, inFlight);
+    }
+    return inFlight;
+  }
+
+  private rememberKeyOwner(keyId: string, owner: string | null): void {
+    if (this.keyOwners.size >= KEY_OWNER_CACHE_MAX) {
+      const now = Date.now();
+      for (const [id, entry] of this.keyOwners) {
+        if (entry.expiresAt <= now) this.keyOwners.delete(id);
+      }
+      // Still full of live entries: drop the oldest (Map keeps insertion order).
+      if (this.keyOwners.size >= KEY_OWNER_CACHE_MAX) {
+        const oldest = this.keyOwners.keys().next().value;
+        if (oldest !== undefined) this.keyOwners.delete(oldest);
+      }
+    }
+    this.keyOwners.delete(keyId);
+    this.keyOwners.set(keyId, {
+      owner,
+      expiresAt: Date.now() + (owner ? KEY_OWNER_TTL_MS : KEY_OWNER_FAILURE_TTL_MS),
+    });
+  }
+
+  /** Fetch the key document at `keyId` and read the owner it names (see {@link resolveKeyOwner}). */
+  private async readKeyOwner(keyId: string): Promise<string | null> {
+    let document: Record<string, unknown>;
+    try {
+      const res = await this.config.signedFetch(keyId, AP_CONTENT_TYPE);
+      if (!res.ok) {
+        this.config.logger.info(`[FedSync] key document ${keyId} answered HTTP ${res.status}`);
+        return null;
+      }
+      document = await readBoundedResponseJson(res, { maxBytes: KEY_BODY_MAX_BYTES });
+    } catch (err) {
+      this.config.logger.warn(`[FedSync] could not fetch key document ${keyId}:`, err);
+      return null;
+    }
+
+    const owner = keyDocumentOwner(document, keyId);
+    if (!owner) {
+      this.config.logger.info(`[FedSync] key document ${keyId} names no owner for that key`);
+      return null;
+    }
+    if (!sameOriginUrl(owner, keyId)) {
+      this.config.logger.warn(
+        `[FedSync] refusing key ${keyId}: its document names an owner on another origin, ${owner}`,
+      );
+      return null;
+    }
+    return owner;
   }
 
   /**

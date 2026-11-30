@@ -48,6 +48,8 @@ import {
   expandEquivalentUserIds,
   resolveCanonicalUserId,
   resolveExternalIdentityUsers,
+  resolveExternalIdentityUsersInGroups,
+  equivalentGroupMembers,
 } from './externalIdentityRegistry.service';
 import securityActivityService from './securityActivityService';
 import {
@@ -109,6 +111,7 @@ import {
   PROFILE_LINKS_MAX,
   PRONOUNS,
 } from '@oxy.so/contracts';
+import { trustLevelSchema } from '@oxy.so/contracts';
 import type { NameParts } from '../utils/displayName';
 
 // Constants
@@ -176,6 +179,7 @@ export interface UserResponseSource {
   updatedAt?: unknown;
   /** Standing, emitted publicly — see the note at its assignment in the serializer. */
   reputationTier?: unknown;
+  trustLevel?: unknown;
   phone?: unknown;
   address?: unknown;
   birthday?: unknown;
@@ -751,6 +755,7 @@ export class UserService {
       verified: row.verified,
       reputationRankWeight: row.reputationRankWeight,
       reputationTier: row.reputationTier,
+      trustLevel: row.trustLevel,
       isStaff: row.isStaff,
       isSeedVerifier: row.isSeedVerifier,
       isSensitive: row.isSensitive,
@@ -1713,15 +1718,22 @@ export class UserService {
    */
   private async readFollowCounts(targetId: string, followerId: string): Promise<FollowCounts> {
     const db = getDb();
+    // Both groups in ONE read (the group function answers each seed on its own,
+    // so batching them changes nothing but the round trips), then both counts
+    // together. Before, the two group reads ran one after the other, and for a
+    // profile's own stats (`targetId === followerId`) they were the same read.
+    const groups = await getEquivalentUserGroups(
+      targetId === followerId ? [targetId] : [targetId, followerId],
+    );
     const [followers, following] = await Promise.all([
       db
         .select({ n: sql<number>`count(*)::int` })
         .from(userFollows)
-        .where(inArray(userFollows.followedId, await getEquivalentUserIds(targetId))),
+        .where(inArray(userFollows.followedId, groups[targetId] ?? [targetId])),
       db
         .select({ n: sql<number>`count(*)::int` })
         .from(userFollows)
-        .where(inArray(userFollows.followerId, await getEquivalentUserIds(followerId))),
+        .where(inArray(userFollows.followerId, groups[followerId] ?? [followerId])),
     ]);
 
     return {
@@ -2184,25 +2196,33 @@ export class UserService {
     ids: string[],
     include: readonly UsersByIdsInclude[] = USERS_BY_IDS_INCLUDES,
   ): Promise<PublicUserProfile[]> {
-    const identityUsers = await resolveExternalIdentityUsers(
-      ids.filter((id) => typeof id === 'string' && id.length > 0),
-    );
-    const candidateIds = [
-      ...new Set([...identityUsers.values()].map((identity) => identity.userId)),
-    ];
-    if (candidateIds.length === 0) {
+    const requested = ids.filter((id) => typeof id === 'string' && id.length > 0);
+    const groups = await getEquivalentUserGroups(requested);
+    const members = equivalentGroupMembers(groups);
+    if (members.length === 0) {
       return [];
     }
 
     const wantCounts = include.includes('counts');
     const wantLinks = include.includes('links');
-    const rows = await getDb()
-      .select({
-        ...(wantLinks ? publicUserColumns : publicUserColumnsWithoutLinks),
-        ...(wantCounts ? publicUserFollowCounts : {}),
-      })
-      .from(users)
-      .where(and(inArray(users.id, candidateIds), discoverableUserPredicate()));
+    // The identities and the profile rows both need only the groups, so they are
+    // read together: one round trip where it was two in a row. The rows are read
+    // for every MEMBER, a superset of the canonical ids the identities resolve
+    // to (a seed's group contains it, and its canonical is a member), and are
+    // narrowed to those ids below — the same rows the canonical-id read
+    // returned, in the same relative order.
+    const [identityUsers, memberRows] = await Promise.all([
+      resolveExternalIdentityUsersInGroups(requested, groups),
+      getDb()
+        .select({
+          ...(wantLinks ? publicUserColumns : publicUserColumnsWithoutLinks),
+          ...(wantCounts ? publicUserFollowCounts : {}),
+        })
+        .from(users)
+        .where(and(inArray(users.id, members), discoverableUserPredicate())),
+    ]);
+    const candidateIds = new Set([...identityUsers.values()].map((identity) => identity.userId));
+    const rows = memberRows.filter((row) => candidateIds.has(row.id));
 
     const identityByCanonical = new Map(
       [...identityUsers.values()].map((identity) => [identity.userId, identity]),
@@ -2224,9 +2244,16 @@ export class UserService {
   }
 
   async withExternalIdentities<T extends PublicUserProfile>(profile: T) {
-    const identity = (await resolveExternalIdentityUsers([profile.id ?? ''])).get(profile.id ?? '');
+    return { ...profile, ...(await this.externalIdentitiesOf(profile.id ?? '')) };
+  }
+
+  /**
+   * The two fields {@link withExternalIdentities} adds, for a profile id, so a
+   * route can read them alongside its other reads instead of after them.
+   */
+  async externalIdentitiesOf(profileId: string) {
+    const identity = (await resolveExternalIdentityUsers([profileId])).get(profileId);
     return {
-      ...profile,
       externalIdentities: identity?.externalIdentities ?? [],
       redirectedUserIds: identity?.redirectedUserIds ?? [],
     };
@@ -2292,6 +2319,7 @@ export class UserService {
       // `GET /users/:userId` 404s on them. The observable range is therefore
       // `new | trusted | high_trust | verified`.
       reputationTier: stringOrUndefined(user.reputationTier),
+      trustLevel: trustLevelSchema.safeParse(user.trustLevel).data,
     };
 
     if (options.includePrivateFields) {

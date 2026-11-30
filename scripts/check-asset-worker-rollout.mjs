@@ -20,8 +20,14 @@ const code = script
 if (/--desired-count\b/.test(code)) {
   throw new Error('worker deploy must not fight Application Auto Scaling');
 }
-if (!/\| \.cpu = 1024\b/.test(code)) {
-  throw new Error('worker deploy must preserve the one-vCPU infrastructure reservation');
+// The reservation oxy-infra declares (app-oxy-asset-variant-worker.tf): 512 CPU
+// shares and 1536 MiB since 2026-11-28. Below 512 a burst of local video encodes
+// stops showing up as reservation for EC2 capacity scaling.
+if (!/\| \.cpu = 512\b/.test(code)) {
+  throw new Error('worker deploy must preserve the half-vCPU infrastructure reservation');
+}
+if (!/\| \.memoryReservation = 1536\b/.test(code)) {
+  throw new Error('worker deploy must assert the 1536 MiB infrastructure memory reservation');
 }
 if (!/\$service\.desiredCount > 0/.test(code)) {
   throw new Error('worker rollout must require positive autoscaled capacity');

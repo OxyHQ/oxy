@@ -77,6 +77,7 @@ import {
   doublePrecision,
   index,
   integer,
+  smallint,
   jsonb,
   pgTable,
   text,
@@ -498,6 +499,12 @@ export const users = pgTable(
     reputationRankWeight: doublePrecision().notNull().default(DEFAULT_REPUTATION_RANK_WEIGHT),
     /** Mirror of `ReputationBalance.trustTier`. */
     reputationTier: text({ enum: TRUST_TIERS }).notNull().default('new'),
+    /**
+     * Mirror of the reputation-derived trust level (`deriveTrustLevel`, 0–4).
+     * Written only by `reputationService.recalculateBalance`; reputation is its
+     * sole input, so no role, payment or verification can set it.
+     */
+    trustLevel: smallint().notNull().default(0),
     /** Administrator-set only — never via a self-service route. */
     isStaff: boolean().notNull().default(false),
     /**
@@ -815,6 +822,7 @@ export const users = pgTable(
       'users_reputation_tier_check',
       sql`${t.reputationTier} in (${sql.raw(inList(TRUST_TIERS))})`,
     ),
+    check('users_trust_level_check', sql`${t.trustLevel} between 0 and 4`),
     check(
       'users_preference_theme_check',
       sql`${t.preferenceTheme} in (${sql.raw(inList(THEME_MODES))})`,

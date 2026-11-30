@@ -14,7 +14,10 @@
 import { logBackgroundFailure } from './databaseReadOnly';
 
 export interface PeriodicJob {
-  /** Clears the timers and resolves once the run in flight, if any, has ended. */
+  /**
+   * Clears the timers, aborts the signal the runs are given, and resolves once
+   * the run in flight, if any, has ended.
+   */
   stop(): Promise<void>;
 }
 
@@ -24,7 +27,11 @@ export interface PeriodicJobOptions {
   readonly intervalMs: number;
   /** A first run sooner than one interval after start. */
   readonly firstRunDelayMs?: number;
-  readonly run: () => Promise<void>;
+  /**
+   * `signal` aborts when the job is stopped. A run that rests or loops watches
+   * it; one that does a single bounded piece of work can ignore it.
+   */
+  readonly run: (signal: AbortSignal) => Promise<void>;
 }
 
 const running = new Set<PeriodicJob>();
@@ -32,10 +39,11 @@ const running = new Set<PeriodicJob>();
 /** Run `run` every `intervalMs` (unref'd), never two at once, until stopped. */
 export function schedulePeriodicJob(options: PeriodicJobOptions): PeriodicJob {
   let inFlight: Promise<void> | null = null;
+  const stopping = new AbortController();
   const tick = (): void => {
     if (inFlight !== null) return;
     inFlight = options
-      .run()
+      .run(stopping.signal)
       .catch((error: unknown) => logBackgroundFailure(options.failureMessage, error))
       .finally(() => {
         inFlight = null;
@@ -51,6 +59,7 @@ export function schedulePeriodicJob(options: PeriodicJobOptions): PeriodicJob {
       if (first !== undefined) clearTimeout(first);
       clearInterval(interval);
       running.delete(job);
+      stopping.abort();
       await inFlight;
     },
   };

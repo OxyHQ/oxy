@@ -271,6 +271,7 @@ const OXY_API_SERVICES: Record<string, string> = {
   'api.oxy.so': 'oxy-api',
   'website-api.oxy.so': 'website',
   'api.mention.earth': 'mention',
+  'api.mention.org': 'mention',
   'api.mercaria.co': 'mercaria',
   // Old Alia app builds still call it; goes when api.alia.onl is retired (Gemies ADR 0034).
   'api.alia.onl': 'alia',
@@ -279,6 +280,7 @@ const OXY_API_SERVICES: Record<string, string> = {
   'api.homiio.com': 'homiio',
   'api.syra.fm': 'syra',
   'mention.earth': 'mention',
+  'mention.org': 'mention',
   'mcp.mention.earth': 'mention-mcp',
   'api.clarity.surf': 'clarity',
   'api.peable.to': 'peable',

@@ -9,6 +9,8 @@ import type { Request, Response, NextFunction } from 'express';
 import { and } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
+import { peopleSearchPlan, servePeopleSearch } from '../services/peopleSearchMode.service';
+import { foldedPeopleSearchPage } from '../utils/foldedPeopleSearch';
 import { logger } from '../utils/logger';
 import { BadRequestError, InternalServerError } from '../utils/error';
 import { sendSuccess } from '../utils/asyncHandler';
@@ -48,15 +50,30 @@ export class UsersController {
       // search for a literal backslash.
       const term = normalizePeopleSearchTerm(query);
 
-      const rows = await getDb()
-        .select(publicUserColumns)
-        .from(users)
-        .where(and(peopleSearchPredicate(), peopleSearchMatch(term)))
-        // The same relevance ranking as `GET /profiles/search`, so the five an
-        // autocomplete shows are the five best, in the same order every time —
-        // without an ORDER BY they were whichever five the scan reached first.
-        .orderBy(...peopleSearchOrder(term))
-        .limit(5);
+      // Both queries rank as `GET /profiles/search` does, so the five an
+      // autocomplete shows are the five best, in the same order every time —
+      // without an ORDER BY they were whichever five the scan reached first.
+      const previous = () =>
+        getDb()
+          .select(publicUserColumns)
+          .from(users)
+          .where(and(peopleSearchPredicate(), peopleSearchMatch(term)))
+          .orderBy(...peopleSearchOrder(term))
+          .limit(5);
+      const folded = () => {
+        const found = foldedPeopleSearchPage({ term, limit: 5 });
+        return getDb()
+          .select(publicUserColumns)
+          .from(found.page)
+          .innerJoin(users, found.account)
+          .orderBy(...found.order);
+      };
+      const rows = await servePeopleSearch({
+        surface: 'users',
+        term,
+        plan: await peopleSearchPlan(),
+        page: (isFolded) => (isFolded ? folded() : previous()),
+      });
 
       const formattedUsers = (
         await Promise.all(rows.map(async (row) => formatUserResponse(await toPublicUserView(row))))

@@ -41,7 +41,7 @@ import type { OrganizationType } from '@oxy.so/contracts';
  * tested without a database.
  */
 
-import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { accountMembers } from '../db/schema/accountMembers';
 import { userAncestors, MAX_ACCOUNT_DEPTH } from '../db/schema/userAncestors';
@@ -1298,24 +1298,25 @@ export class AccountService {
       .where(and(eq(accountMembers.memberUserId, userId), eq(accountMembers.status, 'active')));
     const directAccountIds = directRows.map((row) => row.accountId);
 
+    // ONE `id in (…)` over the union of the reachable ids, never an `or` of
+    // them: an `or` whose last arm is a subquery cannot use an index, so it read
+    // EVERY row of `users`. In production (2026-11-29) that was 594 ms and
+    // 92,700 blocks for a caller in 26 accounts. The union is a semi-join on
+    // `users_pkey`, 1.9 ms and 133 blocks, and the same rows.
+    //
     // `inArray`, never `= any(${jsArray})`: interpolating a JS array into `sql`
     // binds it as a single TUPLE parameter, and Postgres rejects it outright
     // with `malformed array literal`. `inArray` renders a proper `in (...)`
-    // list. (The correlated `${users.id}` inside the EXISTS is safe here because
-    // a raw `sql` fragment renders columns table-qualified; a subquery built
-    // with the query builder would render it BARE and silently match the
-    // subquery's own table instead.)
+    // list, and each id is its own `select $n::text` arm for the same reason.
     const reachable =
       directAccountIds.length > 0
-        ? or(
-            eq(users.id, userId),
-            inArray(users.id, directAccountIds),
-            sql`exists (
-              select 1 from ${userAncestors}
-              where ${userAncestors.userId} = ${users.id}
-                and ${inArray(userAncestors.ancestorId, directAccountIds)}
-            )`,
-          )
+        ? sql`${users.id} in (${sql.join(
+            [userId, ...directAccountIds].map((id) => sql`select ${id}::text`),
+            sql` union `,
+          )} union select ${userAncestors.userId} from ${userAncestors} where ${inArray(
+            userAncestors.ancestorId,
+            directAccountIds,
+          )})`
         : eq(users.id, userId);
 
     const accounts = await db

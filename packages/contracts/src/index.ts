@@ -351,6 +351,10 @@ export {
   REPUTATION_CATEGORIES,
   REPUTATION_TRANSACTION_STATUSES,
   TRUST_TIERS,
+  TRUST_LEVELS,
+  TRUST_LEVEL_MIN_TOTALS,
+  deriveTrustLevel,
+  trustLevelSchema,
   REPUTATION_TARGET_ENTITY_TYPES,
   REPUTATION_INFLUENCE_CONTEXTS,
   // Schemas — closed value sets
@@ -381,6 +385,7 @@ export type {
   ReputationCategory,
   ReputationTransactionStatus,
   TrustTier,
+  TrustLevel,
   ReputationTargetEntityType,
   ReputationInfluenceContext,
   ReputationTransaction,

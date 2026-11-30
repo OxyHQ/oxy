@@ -1,5 +1,11 @@
 # Changelog
 
+## 15.0.1
+
+### Fixed
+
+- **The browser bridge says why it failed (oxy#2368).** A bridge window that closes without answering logs a warning naming the usual cause, a page served with `Cross-Origin-Opener-Policy: same-origin`, and the fix, `same-origin-allow-popups`. Before, the app silently signed in on a device of its own.
+
 ## 15.0.0
 
 Services keeps its data in `@oxy.so/bloom-data`: one store per account, opened by the session, with

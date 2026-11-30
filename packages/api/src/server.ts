@@ -101,12 +101,13 @@ import { startKaanaCatalogueSyncSchedule } from './services/kaanaCatalogueSync.s
 import { startProviderCostFeedSchedule } from './services/kaanaProviderCostFeed.service';
 import { startKaanaSettlementSchedule } from './services/kaanaSettlement.service';
 import { startCloudflareWebActivityPoller } from './services/cloudflareWebActivity.service';
+import { startPeopleSearchBackfillSchedule } from './services/peopleSearchBackfill.service';
 import { startMeteredReceiptReconciliationSchedule } from './services/inferenceMeteredUsage.service';
 import inferenceAdminRoutes from './routes/inferenceAdmin';
 import inferenceRoutingPolicyRoutes from './routes/inferenceRoutingPolicies';
 import inferenceProviderConnectionRoutes from './routes/inferenceProviderConnections';
 import inferenceReportingRoutes from './routes/inferenceReporting';
-import platformStatsRoutes from './routes/platform-stats';
+import platformStatsRoutes, { cachedTotalUsers } from './routes/platform-stats';
 import {
   initializePlatformActivity,
   observePlatformSocket,
@@ -720,7 +721,9 @@ process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 // API Routes
 app.get('/', async (_req, res) => {
   try {
-    const [{ value: usersCount }] = await getDb().select({ value: count() }).from(users);
+    // At most a couple of seconds old (platform stats' freshness): an exact
+    // count of every user on every anonymous hit was a full-table scan.
+    const usersCount = await cachedTotalUsers();
     res.json({
       message: 'Welcome to the API',
       users: usersCount,
@@ -1649,6 +1652,10 @@ export async function bootstrap(
   // CLOUDFLARE_ANALYTICS_API_TOKEN (or REDIS_URL) it logs once and registers
   // nothing.
   startCloudflareWebActivityPoller();
+  // Fills and verifies the folded people-search documents, one throttled batch
+  // at a time across the fleet, until they are ready. `PEOPLE_SEARCH_BACKFILL=off`
+  // pauses it.
+  startPeopleSearchBackfillSchedule();
 
   warnIfOutboundRelayUnconfigured();
 
