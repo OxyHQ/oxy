@@ -11,6 +11,10 @@ on:
     branches: [develop]
   pull_request:
     branches: [main, develop]
+    # ready_for_review: a draft runs no scoped suite (the scope job answers
+    # false for all of them) and CI complete fails it, so marking it ready
+    # starts the full run. scripts/check-ci-complete.mjs checks this list.
+    types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue tests each PR against the main it will actually land on,
   # so PRs no longer wait to be brought up to date by hand one at a time.
   merge_group:
@@ -98,33 +102,44 @@ jobs:
   # the paths that decided it.
   scope:
     name: Scope
-    runs-on: ubuntu-latest
+    # The tiny serial jobs (scope, api-coverage, guards, CI complete) take a light
+    # Seldon VM while SELDON_CI_LIGHT_ROUTE reads seldon-ci-light: the light class's
+    # own health, whatever the heavy pool's load (oxy-infra runbook 70, "The light
+    # route"). First attempt of a same-repository pull request or a merge group
+    # only; a re-run, a push, a fork or an unset variable runs hosted.
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
     timeout-minutes: 5
     outputs:
-      api: ${{ steps.full.outputs.api || steps.scope.outputs.api }}
-      platform: ${{ steps.full.outputs.platform || steps.scope.outputs.platform }}
-      apps: ${{ steps.full.outputs.apps || steps.scope.outputs.apps }}
-      android: ${{ steps.full.outputs.android || steps.scope.outputs.android }}
+      api: ${{ steps.full.outputs.api || steps.draft.outputs.api || steps.scope.outputs.api }}
+      platform: ${{ steps.full.outputs.platform || steps.draft.outputs.platform || steps.scope.outputs.platform }}
+      apps: ${{ steps.full.outputs.apps || steps.draft.outputs.apps || steps.scope.outputs.apps }}
+      android: ${{ steps.full.outputs.android || steps.draft.outputs.android || steps.scope.outputs.android }}
     steps:
       - name: Not a pull request, so the complete suite runs
         id: full
         if: ${{ github.event_name != 'pull_request' }}
         run: printf 'api=true\nplatform=true\napps=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
+      # A draft runs no scoped suite, to spare the shared runners; CI complete
+      # fails it (IS_DRAFT), and ready_for_review starts the full run.
+      - name: A draft pull request, so no scoped suite runs
+        id: draft
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        run: printf 'api=false\nplatform=false\napps=false\nandroid=false\n' >> "$GITHUB_OUTPUT"
       - name: Checkout code
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Setup Bun
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - name: Decide which suites this pull request reaches
         id: scope
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         run: bun scripts/ci-scope.mjs
 
   # Seldon-first routing (docs/engineering/build-and-deploy.md#seldon-first-routing).
@@ -445,7 +460,8 @@ jobs:
     # refuses a missing or empty shard either way.
     needs: [api-test, api-test-rescue]
     if: ${{ !cancelled() && (needs.api-test.result == 'success' || needs.api-test-rescue.result == 'success') }}
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
     # Fixed steps only (checkout/bun/node 19s, install 30s, download 15s, merge
@@ -718,7 +734,8 @@ jobs:
   # token of every other job in this file, including the coverage artifact upload.
   guards:
     name: Guards
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     permissions:
       contents: read
       actions: read # Explicit session authorization: conditional scoped provenance GETs.
@@ -1765,7 +1782,8 @@ jobs:
       - packages-apps-rescue
       - android-kotlin
     if: always()
-    runs-on: ubuntu-latest
+    # The light lane (see scope).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     # Only reads the checkout (CodeQL `actions/missing-workflow-permissions`).
     permissions:
       contents: read
@@ -1786,4 +1804,6 @@ jobs:
           # pull_request may skip a scoped suite; every other event may skip
           # nothing.
           EVENT_NAME: ${{ github.event_name }}
+          # A draft pull request never passes (its scope skipped every suite).
+          IS_DRAFT: ${{ github.event.pull_request.draft == true }}
         run: bun scripts/check-ci-complete.mjs
