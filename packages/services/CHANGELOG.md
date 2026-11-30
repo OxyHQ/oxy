@@ -1,5 +1,11 @@
 # Changelog
 
+## 15.0.2
+
+### Fixed
+
+- **Republished without `schedio` in the Oxy One screen (oxy#2350).** `@oxy.so/contracts` 7.6.0 dropped the retired Schedio app subscription and `OxyOneScreen` was updated to match, but services was not republished, so the 15.0.1 on npm indexed `OXY_ONE_APP_SUBSCRIPTIONS` with a key it no longer has and an app on contracts 7.6 or later failed to type-check with TS7053.
+
 ## 15.0.1
 
 ### Fixed
