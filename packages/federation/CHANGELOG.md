@@ -1,5 +1,16 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.4.0
+
+- `sendUndoFollow(..., { durable: true })` hands the `Undo(Follow)` to the
+  delivery queue before removing the follow row, resolving the actor's inbox
+  first, so an interrupted process no longer loses the unfollow. It rejects, with
+  the row untouched, when the Undo cannot be queued (not authorized, no inbox, an
+  inbox the safety check refuses, or neither queue taking it). A blocked domain
+  still removes the row and sends nothing. Each durable Undo has its own activity
+  id, so a queue that dedupes by activity id never drops a later one. Without the
+  option nothing changes.
+
 ## 3.3.0
 
 Hardening of inbound federation. Nothing changes until an app opts in.
