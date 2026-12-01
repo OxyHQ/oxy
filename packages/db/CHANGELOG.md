@@ -1,5 +1,24 @@
 # Changelog: `@oxy.so/db`
 
+## 1.7.0
+
+### Retried prepared queries no longer corrupt their values (postgres.js 3.x)
+
+postgres.js 3.x serialises a query's parameters in place while writing Bind,
+and when the server refuses a prepared statement (`0A000` after a migration
+changed its result type, `26000` when it is gone) it retries the same query
+with the already-serialised values: `true` is stored as `false`, bytea as the
+hex of its hex, `sql.json()` as a jsonb string (porsager/postgres#1197, fixed in
+4.0 by #1198, not in 3.4.10). Every tagged-template query is prepared by
+default, so any raw query binding those types outside a transaction was
+exposed. Every client `openPostgresClient` builds (so `createDatabase`, the
+migrator and the test harness) now guards postgres.js 3.x's `Query` class:
+`parameters` hands out copies, so a retry binds the caller's values. Installed
+once per `Query` class, process-wide (bare `postgres()` clients from the same
+copy of postgres.js are covered too), and a no-op on postgres.js 4.x and on
+`bun-sql`. A pool built without `openPostgresClient` can call the new export
+`guardRetriedParameters(client)`. Additive; nothing to change in apps.
+
 ## 1.6.0
 
 ### `entityIdParam`: one route-param guard for entity ids
