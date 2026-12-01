@@ -111,13 +111,18 @@ scripts/bloom-strings.mjs          core i18n slices → string catalogs; CI fail
 - **The session comes from oxy-core-bloom-3.** Its PR 2 is `createWebSession` (web) and its PR 4
   is `OxySession` (Bloom, `@MainActor`). Until they land, the screens compile against
   `SignInService` (below) with a fake for tests, so this lane is not blocked.
-- **Distribution needs a decision.** A consuming Bloom package (Mention's `packages/web-dom`, the
-  Android app) depends on `.package("OxyAccountUI", npm: "@oxy.so/services")`. That needs
-  `@oxy.so/services` to ship `bloom/`, a `package.json#files` change. **This needs main's approval
-  before it is made** (no `exports`, subpath or peer change is planned). The alternative is a
-  separate npm package for the Bloom source; see the open questions.
+- **Distribution (decided by main, 2026-12-01).** `@oxy.so/services` ships `bloom/` in its
+  `package.json#files`. This is additive: there is no `exports`, subpath or peer change, and the
+  packed tarball is verified. A consuming Bloom package (Mention's `packages/web-dom`, the Android
+  app) depends on `.package("OxyAccountUI", npm: "@oxy.so/services")`. There is no separate
+  package: the owner wants fewer packages.
 
-### `SignInService` (agreed with oxy-core-bloom-3; names may follow theirs)
+### `SignInService` (agreed with oxy-core-bloom-3)
+
+The calls belong to a sibling of the session, `OxyAuth` in OxyCore: they are anonymous, and it
+holds the request id and secret in memory only. `OxySession` keeps the session (account, token,
+refresh, sign-out, subscribe) and `commit`, the one bridge between the two. OxyAuth's surface
+follows this protocol when oxy-core-bloom-3's PR 4 (core 7.68.0) lands.
 
 ```swift
 public protocol SignInService {
@@ -138,8 +143,9 @@ public enum SignInStep { case session(LoginResult), chooseAccount([AccountOption
 
 The errors are typed: `rateLimited(retryAfter:)`, the `SIGN_IN_ERROR_CODES` (`requestInvalid`,
 `usernameTaken`), `ticketExpired`, `usernameRefused(reason)` and `generic`. The device proof
-(`readDeviceProof` and `signInEnvelope`) stays inside the session: on the web, the bridge's shared
-device (ADR 0029); on Android, the Keystore credential. The screens never see it.
+(`readDeviceProof` and `signInEnvelope`) stays inside OxyAuth, where it is an extern for now: on
+the web, a TS adapter over core's bridge (the shared device of ADR 0029); on Android, the
+Keystore credential. The screens never see it.
 
 ## How each platform gets them
 
@@ -163,17 +169,17 @@ What the screens draw, against what each backend draws on `main` today (DOM runt
 
 | Needed | DOM | Kotlin | Ask |
 |---|---|---|---|
-| `TextField` with label, hint, error, `maxLength`, keyboard type, `autoFocus`, submit | missing | `TextField` (check hint, error, IME) | lang-dom-7; native-land-1 |
-| Secure entry (`autocomplete=current-password`, `username`, `one-time-code`, `email`) | missing | autofill hints | lang-dom-7; native-land-1 |
-| `InputOtp` (digits or alphanumeric, grouping, paste, complete callback) | missing | missing | lang-dom-7; native-land-1 |
-| `Field`, `Admonition` (notice), `Divider` with a label | `Admonition` yes, the rest missing | `Divider` only | lang-dom-7; native-land-1 |
+| `TextField` with label, hint, error, `maxLength`, keyboard type, `autoFocus`, submit | missing | `TextField` (check hint, error, IME) | lang-dom-8; native-land-1 |
+| Secure entry (`autocomplete=current-password`, `username`, `one-time-code`, `email`) | missing | autofill hints | lang-dom-8; native-land-1 |
+| `InputOtp` (digits or alphanumeric, grouping, paste, complete callback) | missing | missing | lang-dom-8; native-land-1 |
+| `Field`, `Admonition` (notice), `Divider` with a label | `Admonition` yes, the rest missing | `Divider` only | lang-dom-8; native-land-1 |
 | Wizard progress (four segments) | missing | missing | both |
 | `DatePicker` | missing | missing | both |
-| Text with link runs (Terms, Privacy) and `openURL` | check | `\.openURL` (#1251) | lang-dom-7 |
+| Text with link runs (Terms, Privacy) and `openURL` | check | `\.openURL` (#1251) | lang-dom-8 |
 | Oxy logo (SVG), photo carousel (auth artwork) | missing | `Image` | both (phase 2 for the carousel) |
 | A QR code node (black on a white plate) | missing | missing | phase 2, both |
 | `toast` | missing | missing | both |
-| Focus: move focus to a new step's title (`tabIndex -1`), focus trap in the dialog | partial (Dialog) | n/a | lang-dom-7 |
+| Focus: move focus to a new step's title (`tabIndex -1`), focus trap in the dialog | partial (Dialog) | n/a | lang-dom-8 |
 | Timers in an `@Observable` (countdowns, the 2 s poll) cancelled with the view | check `Task.sleep` cancellation on both | check | core24 |
 
 Each gap gets an issue on its owner's lane with the React screen's exact behaviour. Compiler gaps
@@ -221,7 +227,7 @@ is held to this:
    `SignInService`, the catalogs generator, and the flow-model tests on TS and Kotlin
    (no-enumeration included). No views yet; nothing ships to apps.
 3. **The shell and parts in `.bloom`**, rendered on the DOM against the React shell's pixels. This
-   lands together with lang-dom-7's input families.
+   lands together with lang-dom-8's input families.
 4. **The sign-in screen**: every step of the table except `picker` and the Commons way in, which
    meanwhile show "Continue with Oxy" and open the React request view. Then the pixel, keyboard and
    call gates, and Mention's `/signin` on the DOM page (lang-dom-mention-1 switches it).
@@ -236,12 +242,6 @@ is held to this:
 
 ## Open questions
 
-- **For main:** may `@oxy.so/services` add `bloom/` to `package.json#files` so Bloom apps depend
-  on it by npm, or should the Bloom source ship as its own package? This plan changes no
-  `exports`, subpaths or peers.
-- **For oxy-core-bloom-3:** do the sign-in calls live on `OxySession` or on a sibling `OxyAuth` in
-  OxyCore? Is the device proof (`signInEnvelope`) ported to Kotlin in PR 4, or an extern until
-  then?
 - **For lang-dom-mention-1:** which React host does `/signin` use while it is on React: the page
   host (`OxySignInPanel host="page"`, as auth.oxy.so's `/login`) or the account dialog opened over
   the shell? The pixel gate compares against whichever it is.
