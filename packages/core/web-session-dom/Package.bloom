@@ -5,7 +5,7 @@ let package = Package(
   name: "OxyWebSessionDom",
   platforms: [.web],
   targets: [
-    .bindings("OxySession", npm: "@oxy.so/core@7.67.0"),
+    .bindings("OxySession", npm: "@oxy.so/core@7.68.0"),
     .module("SessionPage", dependencies: ["OxySession"]),
   ]
 )
