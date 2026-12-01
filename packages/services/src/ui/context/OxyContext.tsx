@@ -38,6 +38,7 @@ import {
   createAuthRefreshHandler,
   startTokenRefreshScheduler,
   createAccountDialogController,
+  saveWebSessionAccountSummary,
 } from '@oxy.so/core/session';
 import { logger as loggerUtil } from '@oxy.so/core';
 import {
@@ -1355,13 +1356,18 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
   // cold boot can paint it before the network answers. Only for a device-lane
   // account session: an identity-bound client and an isolated OAuth session
   // always boot through the network. A sign-out deletes it.
+  // On the web the account's summary also goes where a page without React
+  // reads it before its first draw (`peekWebSession`, core's web session):
+  // `localStorage` is synchronous, the profile cache above is not.
   const cachedAccountJsonRef = useRef<string | null>(null);
   useEffect(() => {
     if (!cachedBoot || identity) return;
+    const web = isWebBrowser() && usesSharedDeviceCredential;
     if (user === null) {
       if (cachedAccountJsonRef.current !== null) {
         cachedAccountJsonRef.current = null;
         void cachedBoot.clearAccount();
+        if (web) saveWebSessionAccountSummary(null);
       }
       return;
     }
@@ -1370,7 +1376,8 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
     if (json === cachedAccountJsonRef.current) return;
     cachedAccountJsonRef.current = json;
     void cachedBoot.saveAccount(user);
-  }, [cachedBoot, identity, user, runtime]);
+    if (web) saveWebSessionAccountSummary(user);
+  }, [cachedBoot, identity, user, runtime, usesSharedDeviceCredential]);
 
   // Paint the session saved on this device: the bearer it left (when still
   // valid), the session mirror, the account from its cached profile, auth

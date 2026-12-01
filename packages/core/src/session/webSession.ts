@@ -27,12 +27,12 @@ import {
   type SessionColdBootCommitInput,
   type SessionLane,
 } from '../boot/webSessionColdBoot';
-import { resolveApplicationSessionLane } from './applicationSessionLane';
 import { createWebAuthStateStore, type AuthStateStore } from './authStateStore';
 import { createAuthRefreshHandler, startTokenRefreshScheduler } from './refresh';
 import { SessionClient, type SessionStateOrigin } from './SessionClient';
 import { createSessionClientHost } from './sessionClientHost';
 import { createTokenTransport } from './tokenTransport';
+import { saveWebSessionAccountSummary } from './webSessionPeek';
 
 /** Where the session is: still restoring on launch, signed in, or signed out. */
 export type WebSessionStatus = 'restoring' | 'signedIn' | 'signedOut';
@@ -149,6 +149,7 @@ export function createWebSession(options: WebSessionOptions): WebSession {
   }
 
   function endLocally(): void {
+    saveWebSessionAccountSummary(null);
     host.setCurrentAccountId(null);
     oxy.session.clear();
     publish({ status: 'signedOut', account: null });
@@ -171,6 +172,8 @@ export function createWebSession(options: WebSessionOptions): WebSession {
     }
     const account = await oxy.users.me({ cache: false });
     host.setCurrentAccountId(account.id);
+    // What the next page on this origin draws before its own restore answers.
+    saveWebSessionAccountSummary(account);
     publish({ status: 'signedIn', account });
   }
 
@@ -204,6 +207,7 @@ export function createWebSession(options: WebSessionOptions): WebSession {
   // found no session): it is signed out from here on.
   const unsubscribeToken = oxy.session.onChange((token) => {
     if (!token && snapshot.status === 'signedIn') {
+      saveWebSessionAccountSummary(null);
       host.setCurrentAccountId(null);
       publish({ status: 'signedOut', account: null });
     }
@@ -213,7 +217,7 @@ export function createWebSession(options: WebSessionOptions): WebSession {
   const restore = runWebSessionColdBoot({
     oxyServices: oxy,
     authStore: store,
-    resolveSessionLane: () => resolveApplicationSessionLane(oxy, options.clientId),
+    clientId: options.clientId,
     onClassified: (classified) => {
       lane = classified;
     },

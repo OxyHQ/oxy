@@ -10,6 +10,7 @@ import type { User } from '../../models/interfaces';
 import { createMemoryAuthStateStore, type AuthStateStore } from '../authStateStore';
 import { SessionClient } from '../SessionClient';
 import { createWebSession, type WebSession, type WebSessionSnapshot } from '../webSession';
+import { WEB_SESSION_ACCOUNT_STORAGE_KEY } from '../webSessionPeek';
 
 const FIRST_PARTY = {
   id: 'mention',
@@ -42,7 +43,12 @@ const MINT: DeviceTokenMintResponse = {
   },
 };
 
-const ACCOUNT = { id: 'user-1', username: 'ada' } as User;
+const ACCOUNT = {
+  id: 'user-1',
+  username: 'ada',
+  name: { displayName: 'Ada' },
+  avatar: 'file-1',
+} as User;
 
 async function storeWithCredential(): Promise<AuthStateStore> {
   const store = createMemoryAuthStateStore();
@@ -187,5 +193,38 @@ describe('createWebSession', () => {
     await session.restored();
     oxy.session.clear();
     expect(session.getSnapshot()).toEqual({ status: 'signedOut', account: null });
+  });
+
+  it('saves the account summary the next peek reads, and drops it on sign-out', async () => {
+    const values = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+    try {
+      const { oxy } = stubbedOxy();
+      const session = start({
+        baseURL: oxy.baseURL,
+        clientId: 'mention',
+        oxyServices: oxy,
+        authStore: await storeWithCredential(),
+      });
+      await session.restored();
+      expect(JSON.parse(values.get(WEB_SESSION_ACCOUNT_STORAGE_KEY) ?? 'null')).toEqual({
+        id: 'user-1',
+        username: 'ada',
+        displayName: 'Ada',
+        avatar: 'file-1',
+      });
+      oxy.session.clear();
+      expect(values.has(WEB_SESSION_ACCOUNT_STORAGE_KEY)).toBe(false);
+    } finally {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
   });
 });

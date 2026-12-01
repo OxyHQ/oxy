@@ -1,11 +1,12 @@
 import OxySession
 
-// A page that reads the Oxy session saved on this origin and can end it.
+// A page that draws the session this origin holds at once (the peek), then
+// loads the session, restores it and can end it.
 public struct SessionPage: View {
-  @State private var line = "Restoring your session…"
+  // Read before the first draw: the shell is right from the first frame.
+  @State private var line = peekLine()
   @State private var signedIn = false
-
-  let session = createWebSession(WebSessionOptions(baseURL: "https://api.oxy.so", clientId: "mention"))
+  @State private var session: WebSession? = nil
 
   var body: some View {
     VStack(spacing: .md) {
@@ -14,16 +15,21 @@ public struct SessionPage: View {
       if signedIn {
         Button("Sign out") {
           Task {
-            try? await session.signOut()
-            show(session.getSnapshot())
+            if let current = session {
+              try? await current.signOut()
+              show(current.getSnapshot())
+            }
           }
         }
       }
     }
     .padding(.all, .lg)
     .task {
-      if let snapshot = try? await session.restored() {
-        show(snapshot)
+      if let loaded = try? await loadWebSession(WebSessionOptions(baseURL: "https://api.oxy.so", clientId: "mention")) {
+        session = loaded
+        if let snapshot = try? await loaded.restored() {
+          show(snapshot)
+        }
       }
     }
   }
@@ -31,9 +37,18 @@ public struct SessionPage: View {
   func show(_ snapshot: WebSessionSnapshot) {
     signedIn = snapshot.status == "signedIn"
     if let account = snapshot.account {
-      line = "Signed in as @\(account.username ?? account.id)"
+      line = "Signed in as @\(account.username)"
     } else {
       line = "Signed out"
     }
   }
+}
+
+/// What the page says before the session answers, from the peek alone.
+func peekLine() -> String {
+  let peek = peekWebSession()
+  if let account = peek.account {
+    return "Signed in as @\(account.username)"
+  }
+  return peek.status == "likelySignedIn" ? "Restoring your session…" : "Signed out"
 }

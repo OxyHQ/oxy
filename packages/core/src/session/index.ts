@@ -259,6 +259,26 @@ export type {
   WebSessionSnapshot,
   WebSessionStatus,
 } from './webSession';
+// What a page reads before its first draw, with no network, and the loader of
+// the session itself: a page's first load holds only these.
+export {
+  peekWebSession,
+  loadWebSession,
+  saveWebSessionAccountSummary,
+  WEB_SESSION_ACCOUNT_STORAGE_KEY,
+} from './webSessionPeek';
+export type {
+  WebSessionPeek,
+  WebSessionAccountSummary,
+  WebSessionAccountProfile,
+} from './webSessionPeek';
+
+// The registry's lane for an app (`device` or `oauth`); the cold boot asks it
+// before any stored credential is used.
+export {
+  classifyApplicationSessionLane,
+  resolveApplicationSessionLane,
+} from './applicationSessionLane';
 
 export { runColdBoot } from '../utils/coldBoot';
 export type {
