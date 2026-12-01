@@ -1,5 +1,14 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.4.1
+
+- A page request (no ActivityPub `Accept`) for the instance actor,
+  `/ap/users/instance`, is redirected to the home page, the `url` its document
+  advertises. It used to go to `/@instance`, a page no app has, so the chain
+  ended in a 404, and Mastodon's `tootctl accounts cull` (a `HEAD` of each actor
+  id, following redirects) deleted its copy of the instance actor. Every other
+  actor, and every ActivityPub request, is unchanged.
+
 ## 3.4.0
 
 A durable follow change now leaves the follow row and the delivery queue in

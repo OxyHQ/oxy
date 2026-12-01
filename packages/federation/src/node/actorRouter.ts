@@ -402,12 +402,19 @@ export function createActorRouter(config: ActorRouterConfig): Router {
   router.get('/users/:username', async (req: Request, res: Response) => {
     if (!config.federationEnabled) return res.status(404).json({ error: 'Federation disabled' });
 
-    if (!wantsActivityPub(req)) {
-      // Redirect to the frontend profile if not an AP request.
-      return res.redirect(`https://${domain}/@${getUsername(req)}`);
-    }
-
     const username = getUsername(req);
+
+    if (!wantsActivityPub(req)) {
+      // A page request goes to the frontend profile. The instance actor has no
+      // profile page: it goes to the home page, the `url` its document
+      // advertises. `/@instance` was a 404, and Mastodon's `accounts cull`
+      // (a HEAD of the actor id, following redirects) deletes an actor on a 404.
+      return res.redirect(
+        username === INSTANCE_ACTOR_USERNAME
+          ? `https://${domain}/`
+          : `https://${domain}/@${username}`,
+      );
+    }
 
     try {
       // Instance actor: a special server-level actor used for signed fetches. It
