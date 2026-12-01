@@ -13,7 +13,12 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type postgres from 'postgres';
 import { logger } from '../utils/logger';
 import { ConfigurationError, getEnvNumber } from './env';
-import { DEFAULT_POOL_STATEMENT_TIMEOUT_MS, createDatabase, resolveQueryLimits } from '@oxy.so/db';
+import {
+  DEFAULT_POOL_STATEMENT_TIMEOUT_MS,
+  type PreparedStatementsOptions,
+  createDatabase,
+  resolveQueryLimits,
+} from '@oxy.so/db';
 import * as schema from '../db/schema';
 import { assertPersistedBillingNamespace, readPersistedBillingNamespace } from './billingNamespace';
 
@@ -52,6 +57,53 @@ export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
  * work it is supposed to be atomic WITH.
  */
 export type DatabaseOrTransaction = Database | Transaction;
+
+/**
+ * How many distinct statements the API's pool prepares. oxy-api ran 1,039 in
+ * four days (2026-12-01, `pg_stat_statements`); 275 carried 99% of the calls,
+ * so the package default (250) is below its working set. At about 22 KB per
+ * statement per connection, 400 bounds a connection at about 9 MB.
+ */
+export const API_MAX_PREPARED_STATEMENTS = 400;
+
+/**
+ * Prepared statements (`@oxy.so/db`'s `prepared.ts`): a warm parameterised
+ * query costs one round trip instead of two, every run still planned for its
+ * own values. Read strictly, so a typo fails the boot instead of silently
+ * meaning something else:
+ *
+ * - `PG_PREPARED_STATEMENTS`: `true`/`1` on, `false`/`0` off; unset or empty
+ *   is off. Nothing turns it on by default: enabling it is setting `true` on a
+ *   task (oxy-api's in oxy-infra), and `false` (or removing it) turns it off.
+ * - `PG_MAX_PREPARED_STATEMENTS`, read only when it is on: a whole number;
+ *   `0` turns it off; unset or empty is {@link API_MAX_PREPARED_STATEMENTS}.
+ */
+export function preparedStatementsFromEnvironment(
+  environment: Readonly<Record<string, string | undefined>>,
+): (PreparedStatementsOptions & { maxStatements: number }) | false {
+  const flag = environment.PG_PREPARED_STATEMENTS?.trim().toLowerCase() ?? '';
+  if (!['', 'true', '1', 'false', '0'].includes(flag)) {
+    throw new ConfigurationError(
+      `PG_PREPARED_STATEMENTS must be true, false, 1 or 0, got ${JSON.stringify(flag)}.`,
+    );
+  }
+  if (flag !== 'true' && flag !== '1') return false;
+  const bound = environment.PG_MAX_PREPARED_STATEMENTS?.trim() ?? '';
+  if (bound !== '' && !/^\d+$/.test(bound)) {
+    throw new ConfigurationError(
+      `PG_MAX_PREPARED_STATEMENTS must be a whole number (0 turns preparing off), got ${JSON.stringify(bound)}.`,
+    );
+  }
+  const maxStatements = bound === '' ? API_MAX_PREPARED_STATEMENTS : Number(bound);
+  if (maxStatements === 0) return false;
+  return {
+    maxStatements,
+    onLimitReached: (limit: number) =>
+      logger.warn('Postgres prepared-statement bound reached; further statements run unprepared', {
+        maxStatements: limit,
+      }),
+  };
+}
 
 let db: Database | null = null;
 let client: postgres.Sql | null = null;
@@ -92,6 +144,7 @@ export async function connectPostgres(): Promise<Database> {
       ? getEnvNumber('PG_QUERY_DEADLINE_MS', 0)
       : undefined,
   });
+  const preparedStatements = preparedStatementsFromEnvironment(process.env);
   // `createDatabase` builds the handle with `DATABASE_CASING`: drizzle applies
   // `casing` at RUNTIME when building SQL, drizzle-kit applies it at GENERATE
   // time when emitting DDL, and they must agree or queries reference columns
@@ -100,6 +153,7 @@ export async function connectPostgres(): Promise<Database> {
     databaseUrl: url,
     schema,
     ...limits,
+    preparedStatements,
     client: {
       max: maxPoolSize,
       idle_timeout: getEnvNumber('PG_IDLE_TIMEOUT_SECONDS', DEFAULT_IDLE_TIMEOUT_SECONDS),
@@ -130,7 +184,11 @@ export async function connectPostgres(): Promise<Database> {
   client = instanceClient;
   db = candidate;
 
-  logger.info('Connected to PostgreSQL successfully', { maxPoolSize, ...limits });
+  logger.info('Connected to PostgreSQL successfully', {
+    maxPoolSize,
+    ...limits,
+    preparedStatements: preparedStatements ? preparedStatements.maxStatements : false,
+  });
   assertPersistedBillingNamespace(billingDeclaration);
   return db;
 }
