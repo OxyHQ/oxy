@@ -1,5 +1,11 @@
 # Changelog
 
+## 15.1.5
+
+### Changed
+
+- **The cold boot and the token transport run from `@oxy.so/core/session`** (core 7.66.0, now the floor of the `@oxy.so/core` peer). `runProviderColdBoot` hands core's `runWebSessionColdBoot` this package's platform parts: the registry classifier, the NetInfo connectivity probe, the shared device credential slot and the OAuth return leg. `createTokenTransport` is core's. Behaviour is unchanged: the suite passes with one test's mock given the real boot. Services' Jest now loads `@oxy.so/core/session` and `@oxy.so/core/crypto` from source, as it already loaded the root.
+
 ## 15.1.4
 
 ### Fixed
