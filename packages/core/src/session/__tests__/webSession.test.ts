@@ -227,4 +227,22 @@ describe('createWebSession', () => {
       delete (globalThis as { localStorage?: unknown }).localStorage;
     }
   });
+
+  it('is signed in on the bearer when the profile cannot be read yet, and reads it on refresh', async () => {
+    const { oxy, me } = stubbedOxy();
+    me.mockRejectedValueOnce(new Error('profile unavailable'));
+    const session = start({
+      baseURL: oxy.baseURL,
+      clientId: 'mention',
+      oxyServices: oxy,
+      authStore: await storeWithCredential(),
+    });
+    await session.restored();
+    expect(session.getSnapshot()).toEqual({ status: 'signedIn', account: null });
+    expect(session.getAccessToken()).toBe(ACCESS);
+
+    jest.spyOn(oxy.http, 'refreshAccessToken').mockResolvedValue(ACCESS);
+    await session.refresh();
+    expect(session.getSnapshot()).toEqual({ status: 'signedIn', account: ACCOUNT });
+  });
 });

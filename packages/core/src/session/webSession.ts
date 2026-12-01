@@ -40,7 +40,10 @@ export type WebSessionStatus = 'restoring' | 'signedIn' | 'signedOut';
 /** What a page renders from. A new object on every change. */
 export interface WebSessionSnapshot {
   readonly status: WebSessionStatus;
-  /** The signed-in account's profile; `null` unless `status` is `signedIn`. */
+  /**
+   * The signed-in account's profile. `null` when signed out or restoring, and,
+   * rarely, while signed in but its profile could not be read yet.
+   */
   readonly account: User | null;
 }
 
@@ -195,7 +198,8 @@ export function createWebSession(options: WebSessionOptions): WebSession {
   // An account switched or signed out elsewhere: the device state moved, so
   // the page follows its active account.
   const unsubscribeState = client.subscribe((state) => {
-    if (!state || state.accounts.length === 0) return;
+    // While restoring, the boot's commit reads the profile itself.
+    if (!state || state.accounts.length === 0 || snapshot.status === 'restoring') return;
     if (state.activeAccountId && state.activeAccountId !== snapshot.account?.id) {
       void project().catch((error: unknown) => {
         logger.warn('Could not follow the active account', { component: 'WebSession' }, error);
@@ -229,10 +233,12 @@ export function createWebSession(options: WebSessionOptions): WebSession {
     markAuthResolved: () => {
       if (authResolved) return;
       authResolved = true;
+      // A bearer for the device's account means signed in, even when its
+      // profile could not be read yet (the next `refresh` reads it again).
       if (snapshot.status === 'restoring') {
         publish(
-          oxy.session.accessToken && snapshot.account
-            ? snapshot
+          deviceSessionAllowed() && oxy.session.accessToken
+            ? { status: 'signedIn', account: null }
             : { status: 'signedOut', account: null },
         );
       }
@@ -256,11 +262,11 @@ export function createWebSession(options: WebSessionOptions): WebSession {
     async refresh() {
       if (!deviceSessionAllowed()) return null;
       const token = await oxy.http.refreshAccessToken('preflight');
-      if (token && snapshot.status !== 'signedIn') await project();
+      if (token && !snapshot.account) await project();
       return token;
     },
     async signOut() {
-      const accountId = snapshot.account?.id;
+      const accountId = snapshot.account?.id ?? oxy.session.userId;
       if (!accountId) return;
       const state = client.getState() ?? (await syncAndRead());
       if (state?.accounts.some((account) => account.accountId === accountId)) {
