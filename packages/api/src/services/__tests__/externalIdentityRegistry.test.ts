@@ -10,7 +10,7 @@ import {
   getExternalIdentitiesForUser,
   linkedSourceAcct,
 } from '../externalIdentityRegistry.service';
-import { externalIdentityActors } from '../../db/schema/externalIdentities';
+import { canonicalUserRedirects, externalIdentityActors } from '../../db/schema/externalIdentities';
 import { users } from '../../db/schema/users';
 import { blocks } from '../../db/schema/blocks';
 import { restrictions } from '../../db/schema/restrictions';
@@ -461,16 +461,50 @@ describe('registration reports whether it changed anything (`changed`)', () => {
     const handle = name();
     await registerExternalIdentity(input(`${handle}@instagram.com`));
     const actor = `https://old.example/users/${handle}`;
-    await getDb()
+    const [legacy] = await getDb()
       .insert(users)
-      .values({ username: `${handle}@old.example`, type: 'federated', federationActorUri: actor });
+      .values({ username: `${handle}@old.example`, type: 'federated', federationActorUri: actor })
+      .returning({ id: users.id });
 
-    expect((await registerExternalIdentity(input(`${handle}@instagram.com`, actor))).changed).toBe(
-      true,
-    );
-    expect((await registerExternalIdentity(input(`${handle}@instagram.com`, actor))).changed).toBe(
-      false,
-    );
+    const merged = await registerExternalIdentity(input(`${handle}@instagram.com`, actor));
+    expect(merged.changed).toBe(true);
+    // The id folded away is reported, so the caller can publish it.
+    expect(merged.mergedUserIds).toEqual([legacy.id]);
+    const again = await registerExternalIdentity(input(`${handle}@instagram.com`, actor));
+    expect(again.changed).toBe(false);
+    expect(again.mergedUserIds).toEqual([]);
+  });
+
+  it('a merge reports every id whose redirect it moved, and only on the merge', async () => {
+    const handle = name();
+    const canonical = await registerExternalIdentity(input(`${handle}@instagram.com`));
+    const actor = `https://old.example/users/${handle}`;
+    const [legacy, older] = await getDb()
+      .insert(users)
+      .values([
+        { username: `${handle}@old.example`, type: 'federated', federationActorUri: actor },
+        { username: `${handle}@older.example`, type: 'federated' },
+      ])
+      .returning({ id: users.id });
+    await getDb()
+      .insert(canonicalUserRedirects)
+      .values({ userId: older.id, canonicalUserId: legacy.id });
+
+    const merged = await registerExternalIdentity(input(`${handle}@instagram.com`, actor));
+    expect([...merged.mergedUserIds].sort()).toEqual([legacy.id, older.id].sort());
+    expect(await resolveCanonicalUserId(older.id)).toBe(canonical.userId);
+    expect(
+      (await registerExternalIdentity(input(`${handle}@instagram.com`, actor))).mergedUserIds,
+    ).toEqual([]);
+  });
+
+  it('a registration without a merge reports no merged ids', async () => {
+    const acct = `${name()}@social.example`;
+    expect((await registerExternalIdentity(input(acct))).mergedUserIds).toEqual([]);
+    expect(
+      (await registerExternalIdentity({ ...input(acct), profile: { displayName: 'Renamed' } }))
+        .mergedUserIds,
+    ).toEqual([]);
   });
 
   it('a source rename is a change', async () => {
