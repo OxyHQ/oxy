@@ -97,17 +97,28 @@ public struct SignUpRequest {
 }
 
 /// A failed call, as the screens read it: the API's machine code, the HTTP status (0: no answer)
-/// and, on a 429, how long to wait. Never the server's message, which is English.
+/// and, on a 429, how long to wait. Never shown as the server's message, which is English: for a
+/// refused username the server's policy message (`detail`, with `field` "username") is matched
+/// against the policy's own sentences to name the rule.
 public struct SignInFailure: Error, Equatable {
   public let code: String?
   public let status: Int
   public let retryAfterSeconds: Double?
+  public let field: String?
+  public let detail: String?
 
-  public init(code: String?, status: Int, retryAfterSeconds: Double? = none) {
+  public init(code: String?, status: Int, retryAfterSeconds: Double?, field: String?, detail: String?) {
     self.code = code
     self.status = status
     self.retryAfterSeconds = retryAfterSeconds
+    self.field = field
+    self.detail = detail
   }
+}
+
+/// A failure with only a code and a status.
+public func signInFailure(_ code: String?, _ status: Int) -> SignInFailure {
+  SignInFailure(code: code, status: status, retryAfterSeconds: none, field: none, detail: none)
 }
 
 /// The auth calls behind the screens. Every method throws a `SignInFailure`.

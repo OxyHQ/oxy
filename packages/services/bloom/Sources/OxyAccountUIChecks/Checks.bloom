@@ -20,11 +20,11 @@ func stageName(_ stage: SignInStage) -> String {
 
 /// What the person sees, with the identifier they typed left out.
 func visible(_ flow: SignInFlow) -> String {
-  "\(stageName(flow.stage)) error=\(flow.errorKey ?? "-") notice=\(flow.noticeKey ?? "-") wait=\(flow.rateLimitSeconds) resend=\(flow.resendSeconds) pending=\(flow.pending)"
+  "\(stageName(flow.stage)) error=\(flow.problem?.key ?? "-") notice=\(flow.noticeKey ?? "-") wait=\(flow.rateLimitSeconds) resend=\(flow.resendSeconds) pending=\(flow.pending)"
 }
 
 func failure(_ code: String, _ status: Int) -> SignInFailure {
-  SignInFailure(code: code, status: status, retryAfterSeconds: none)
+  signInFailure(code, status)
 }
 
 /// A known and an unknown identifier through the same server answers: start, a wrong code, the
@@ -168,7 +168,7 @@ public func runChecks() async -> [String] {
     let flow = SignInFlow(service: auth)
     flow.setIdentifier("ana")
     await flow.submitIdentifier()
-    auth.answers = [Answer.fail(SignInFailure(code: none, status: 429, retryAfterSeconds: 12.4))]
+    auth.answers = [Answer.fail(SignInFailure(code: none, status: 429, retryAfterSeconds: 12.4, field: none, detail: none))]
     flow.setCode("123456")
     await flow.submitCode()
     out.append("rate limited: \(visible(flow)) blocked=\(flow.blocked)")
@@ -180,7 +180,7 @@ public func runChecks() async -> [String] {
     out.append("rate limited, over: \(visible(flow)) blocked=\(flow.blocked)")
     let other = SignInFlow(service: auth)
     auth.starts = []
-    auth.answers = [Answer.fail(SignInFailure(code: none, status: 429, retryAfterSeconds: none))]
+    auth.answers = [Answer.fail(signInFailure(none, 429))]
     other.setIdentifier("ana")
     await other.submitIdentifier()
     other.setCode("123456")
@@ -211,7 +211,7 @@ public func runChecks() async -> [String] {
     await flow.submitIdentifier()
     auth.answers = [Answer.fail(failure("SIGNIN_REQUEST_INVALID", 400))]
     let spent = await flow.pollLink()
-    auth.answers = [Answer.fail(SignInFailure(code: "NETWORK_ERROR", status: 0, retryAfterSeconds: none))]
+    auth.answers = [Answer.fail(signInFailure("NETWORK_ERROR", 0))]
     let offline = await flow.pollLink()
     flow.backToIdentifier()
     let gone = await flow.pollLink()
@@ -235,10 +235,10 @@ public func runChecks() async -> [String] {
 
   // Failures in the person's language: one sentence per kind.
   let failures: [SignInFailure] = [
-    SignInFailure(code: "TIMEOUT", status: 0, retryAfterSeconds: none),
-    SignInFailure(code: none, status: 0, retryAfterSeconds: none),
-    SignInFailure(code: none, status: 503, retryAfterSeconds: none),
-    SignInFailure(code: "SOMETHING_NEW", status: 400, retryAfterSeconds: none),
+    signInFailure("TIMEOUT", 0),
+    signInFailure(none, 0),
+    signInFailure(none, 503),
+    signInFailure("SOMETHING_NEW", 400),
     failure("SIGNIN_LINK_INVALID", 400),
     failure("TOTP_CODE_INVALID", 400),
     failure("EMAIL_TICKET_REQUIRED", 400),
@@ -246,6 +246,9 @@ public func runChecks() async -> [String] {
   ]
   for item in failures {
     out.append("describe \(item.code ?? "-") \(item.status): \(describeFailure(item))")
+  }
+  for line in await runSignUpChecks() {
+    out.append(line)
   }
   return out
 }

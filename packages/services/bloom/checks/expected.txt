@@ -33,3 +33,42 @@ describe SIGNIN_LINK_INVALID 400: signin.errors.requestExpired
 describe TOTP_CODE_INVALID 400: signin.errors.secondFactorInvalid
 describe EMAIL_TICKET_REQUIRED 400: emailCode.errors.expired
 describe BAD_REQUEST 400: signin.errors.invalidInput
+username '': usernamePolicy.required
+username 'ab': usernamePolicy.tooShort min=3
+username 'a-': usernamePolicy.tooShort min=3
+username 'a--b': usernamePolicy.characters
+username '1234': usernamePolicy.onlyNumbers
+username 'ana_maria': ok ana_maria
+username 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': usernamePolicy.tooLong max=30
+refusal reserved: usernamePolicy.reserved
+refusal other: -
+email ' Ana@Example.COM ': ana@example.com
+email 'a@b.co': a@b.co
+email '.a@b.co': invalid
+email 'a..b@c.co': invalid
+email 'a'@b.co': invalid
+email 'a@b': invalid
+email 'a@-b.co': invalid
+email 'a@b.c0': invalid
+age: 13 12 18 19
+typed: anamara_1
+signup live: username error=- notice=- available=true taken=false pending=false
+signup username: birthdate error=- notice=- available=true taken=false pending=false
+signup no date: birthdate error=signup.birthdate.required notice=- available=false taken=false pending=false
+signup guardian note: true
+signup bad email: email error=signup.email.invalid notice=- available=false taken=false pending=false
+signup email: code ver-2 error=- notice=- available=true taken=false pending=false email=ana@example.com
+signup resend: code ver-3 error=- notice=emailCode.resent available=true taken=false pending=false
+signup short code: code ver-3 error=emailCode.errors.codeInvalid notice=emailCode.resent available=false taken=false pending=false
+signup done: signedIn=true | username ana; verify-start ana@example.com; verify-start ana@example.com; verify-confirm ver-3 123456; signup ana ana@example.com 2015-06-01 ticket-1 es-ES; commit signup
+taken live: username error=- notice=- available=false taken=true pending=false
+taken submit: username error=signup.username.taken notice=- available=false taken=false pending=false lookups=1
+taken at creation: username error=signup.username.taken notice=- available=false taken=false pending=false
+ticket expired: email error=emailCode.errors.expired notice=- available=false taken=false pending=false
+wrong code: code ver-5 error=emailCode.errors.codeInvalid notice=- available=false taken=false pending=false
+budget live: username error=- notice=- available=false taken=false pending=false lookups=9
+budget reuse: available=true lookups=9
+budget submit: birthdate error=- notice=- available=false taken=false pending=false lookups=10
+budget spent: username error=signin.errors.rateLimited seconds=40 notice=- available=false taken=false pending=false
+budget again: birthdate error=- notice=- available=false taken=false pending=false
+back: birthdate then username

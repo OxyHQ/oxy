@@ -58,9 +58,13 @@ try {
     'export class Observable { $set(field, value) { this[field] = value; } }\n',
   );
 
-  const rules = await import(
-    pathToFileURL(join(out, 'Sources', 'OxyAccountUI', 'SignInRules.js')).href
-  );
+  const rules = {};
+  for (const file of ['SignInRules.js', 'SignUpRules.js', 'SignUpFlow.js']) {
+    Object.assign(
+      rules,
+      await import(pathToFileURL(join(out, 'Sources', 'OxyAccountUI', file)).href),
+    );
+  }
   const checks = await import(
     pathToFileURL(join(out, 'Sources', 'OxyAccountUIChecks', 'Checks.js')).href
   );
@@ -77,6 +81,14 @@ try {
       'TOTP_DIGITS',
       'PASSWORD_MAX_LENGTH',
       'SIGN_IN_IDENTIFIER_MAX_LENGTH',
+      'USERNAME_MIN_LENGTH',
+      'USERNAME_MAX_LENGTH',
+      'USERNAME_INVALID_MESSAGE',
+      'RESERVED_USERNAME_MESSAGE',
+      'NUMERIC_USERNAME_MESSAGE',
+      'BOT_USERNAME_INVALID_MESSAGE',
+      'MIN_BIRTH_YEAR',
+      'MINIMUM_UNSUPERVISED_AGE_YEARS',
     ]) {
       if (rules[name] !== contracts[name]) {
         console.error(`${name}: Bloom has ${rules[name]}, the contract ${contracts[name]}`);
@@ -93,7 +105,7 @@ try {
     readFileSync(join(pkg, 'Resources', 'Localizable', 'en-US.json'), 'utf8'),
   );
   for (const key of new Set(
-    lines.join(' ').match(/\b(?:signin|signup|emailCode)\.[\w.]+\w/g) ?? [],
+    lines.join(' ').match(/\b(?:signin|signup|emailCode|usernamePolicy)\.[\w.]+\w/g) ?? [],
   )) {
     if (!(key in english)) {
       console.error(`${key} is not in the en-US catalog`);

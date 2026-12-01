@@ -40,8 +40,8 @@ public final class SignInFlow {
   public private(set) var pending = false
   /// The account of `choose` being signed in.
   public private(set) var choosingId: String? = none
-  /// The catalog key of what went wrong, shown in the field's error line.
-  public private(set) var errorKey: String? = none
+  /// What went wrong, shown in the field's error line.
+  public private(set) var problem: FlowMessage? = none
   /// The catalog key of a notice ("We sent you a new email").
   public private(set) var noticeKey: String? = none
   /// Seconds left of a 429's wait, counted down in a notice above the action it holds back.
@@ -75,36 +75,36 @@ public final class SignInFlow {
 
   public func setIdentifier(_ value: String) {
     identifier = withoutWhitespace(value)
-    errorKey = none
+    problem = none
   }
 
   public func setCode(_ value: String) {
     code = value
-    errorKey = none
+    problem = none
   }
 
   public func setPassword(_ value: String) {
     password = value
-    errorKey = none
+    problem = none
   }
 
   public func setSecondFactorCode(_ value: String) {
     secondFactorCode = value
-    errorKey = none
+    problem = none
   }
 
   /// "Does your code have letters?" and back: the field changes length and starts empty.
   public func toggleLongCode() {
     longCode = !longCode
     code = ""
-    errorKey = none
+    problem = none
   }
 
   /// "Use a backup code" and back.
   public func toggleBackupCode() {
     useBackupCode = !useBackupCode
     secondFactorCode = ""
-    errorKey = none
+    problem = none
   }
 
   // MARK: steps
@@ -113,7 +113,7 @@ public final class SignInFlow {
   public func submitIdentifier() async {
     let name = identifier.trimmed()
     if name.isEmpty {
-      errorKey = "signin.identifier.required"
+      problem = message("signin.identifier.required")
       return
     }
     await startEmail(name)
@@ -122,7 +122,7 @@ public final class SignInFlow {
   /// Send the sign-in email and show "Check your email"; again from there, "Send a new email".
   public func startEmail(_ name: String) async {
     if blocked { return }
-    errorKey = none
+    problem = none
     noticeKey = none
     pending = true
     var resending = false
@@ -130,7 +130,7 @@ public final class SignInFlow {
     do {
       let started = try await service.emailStart(name)
       if started.retryLater {
-        errorKey = "signin.checkEmail.retryLater"
+        problem = message("signin.checkEmail.retryLater")
       } else {
         code = ""
         resendSeconds = EMAIL_RESEND_COOLDOWN_SECONDS
@@ -154,10 +154,10 @@ public final class SignInFlow {
     if blocked { return }
     let typed = code
     if !isCompleteSignInCode(typed) {
-      errorKey = "signin.errors.codeInvalid"
+      problem = message("signin.errors.codeInvalid")
       return
     }
-    errorKey = none
+    problem = none
     noticeKey = none
     pending = true
     do {
@@ -194,7 +194,7 @@ public final class SignInFlow {
     guard case .choose(let request, _) = stage else { return }
     if blocked { return }
     let name = account.username ?? request.identifier
-    errorKey = none
+    problem = none
     pending = true
     choosingId = account.id
     do {
@@ -210,7 +210,7 @@ public final class SignInFlow {
   /// "Use your password instead".
   public func toPassword() {
     guard case .checkEmail(let request) = stage else { return }
-    errorKey = none
+    problem = none
     noticeKey = none
     password = ""
     stage = .password(identifier: request.identifier)
@@ -221,10 +221,10 @@ public final class SignInFlow {
     guard case .password(let name) = stage else { return }
     if blocked { return }
     if password.isEmpty {
-      errorKey = "signin.password.required"
+      problem = message("signin.password.required")
       return
     }
-    errorKey = none
+    problem = none
     pending = true
     do {
       let step = try await service.passwordSignIn(identifier: name, password: password)
@@ -247,10 +247,10 @@ public final class SignInFlow {
     if blocked { return }
     let value = secondFactorCode.trimmed()
     if !isCompleteSecondFactorCode(value, backup: useBackupCode) {
-      errorKey = "signin.errors.secondFactorInvalid"
+      problem = message("signin.errors.secondFactorInvalid")
       return
     }
-    errorKey = none
+    problem = none
     pending = true
     do {
       let step = try await service.completeSecondFactor(challengeId: challengeId, code: value)
@@ -264,7 +264,7 @@ public final class SignInFlow {
 
   /// "Use a different account": back to "Email or username", as typed.
   public func backToIdentifier() {
-    errorKey = none
+    problem = none
     noticeKey = none
     code = ""
     longCode = false
@@ -279,11 +279,11 @@ public final class SignInFlow {
     switch step {
     case .chooseAccount(let accounts):
       guard let proven = request else { return }
-      errorKey = none
+      problem = none
       noticeKey = none
       stage = .choose(proven, accounts)
     case .secondFactor(let challengeId):
-      errorKey = none
+      problem = none
       secondFactorCode = ""
       useBackupCode = false
       stage = .secondFactor(challengeId: challengeId, identifier: name)
@@ -305,7 +305,7 @@ public final class SignInFlow {
     if isRateLimited(failure) {
       rateLimitSeconds = retryAfter(failure)
     } else {
-      errorKey = describeFailure(failure)
+      problem = message(describeFailure(failure))
     }
   }
 }
@@ -317,6 +317,6 @@ func asFailure(_ reason: Error) -> SignInFailure {
   } catch let failure as SignInFailure {
     return failure
   } catch {
-    return SignInFailure(code: none, status: -1, retryAfterSeconds: none)
+    return signInFailure(none, -1)
   }
 }
