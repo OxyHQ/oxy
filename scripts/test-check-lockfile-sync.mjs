@@ -69,10 +69,10 @@ function rootManifest(overrides = {}) {
   };
 }
 
-function createFixture() {
+function createFixture(manifest = rootManifest()) {
   const root = mkdtempSync(fixturePrefix);
   createdFixtures.push(root);
-  writeManifest(root, '.', rootManifest());
+  writeManifest(root, '.', manifest);
   writeManifest(root, 'packages/alpha', {
     name: 'alpha',
     private: true,
@@ -176,6 +176,11 @@ expectVerdict(
 const overrideFixture = createFixture();
 writeManifest(overrideFixture, '.', rootManifest({ overrides: { beta: 'workspace:*' } }));
 expectVerdict('override-added', overrideFixture, 1, 'override beta is');
+
+const conditionalFixture = createFixture(rootManifest({ overrides: { 'beta@^2': '2.0.0' } }));
+expectVerdict('version-qualified-override', conditionalFixture, 0, 'in sync');
+writeManifest(conditionalFixture, '.', rootManifest({ overrides: { 'beta@^2': '2.0.1' } }));
+expectVerdict('version-qualified-override-changed', conditionalFixture, 1, 'override beta@^2 is');
 
 // trustedDependencies is recorded in a different ORDER than declared, so it must
 // be compared as a set — otherwise every run of this gate would cry wolf.
