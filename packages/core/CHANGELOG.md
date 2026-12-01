@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.65.2
+
+### Changed
+
+- **The Bloom lane is compiled with `bloomc` 1.18.0** (was 1.16.0). The only change in what ships is Bloom's standard library text code: UAX #29's grapheme rules move from `text.ts` into `uax29.ts`, reached through `grapheme-rules.ts`, and are read only on an engine without `Intl.Segmenter` (Hermes). `OxyCore`'s generated files are unchanged, and behaviour and public API are unchanged. The conformance program prints the same 52 lines on TypeScript and the JVM. `@oxy.so/services`' Bloom lane compiles with core's compiler, and needs 1.18.0's React-free `@Observable` store in `--lib` builds and its fix for a member named `error` beside a `catch`.
+
 ## 7.65.1
 
 ### Changed
