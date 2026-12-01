@@ -36,10 +36,11 @@ name: Android release
 # earlier upload, whichever line made it.
 #
 # `play-track` names the Play track: `internal` (the default), a closed testing
-# track (`alpha`, Play's built-in one, or a custom closed track's name), or
+# track (`alpha`, Play's built-in one, or a custom closed track's name), open
+# testing (`beta`: public opt-in from the store listing, reviewed by Play), or
 # `none` (build, check and archive only: no upload and no release tag, so the
-# next run builds again). Open testing (`beta`) and production are refused: they
-# are public, and are promoted in Play Console.
+# next run builds again). Production is refused: a release reaches it only by
+# promotion in Play Console.
 #
 # The caller grants `contents: write` (to create the release) on its job.
 
@@ -70,13 +71,14 @@ on:
       play-track:
         description: >-
           The Google Play track the AAB goes to: `internal`, a closed testing track (`alpha`, or a
-          custom closed track's name), or `none` (build and archive only, no upload, no release).
+          custom closed track's name), open testing (`beta`), or `none` (build and archive only, no
+          upload, no release). `production` is refused.
         type: string
         default: internal
       public-apks:
         description: >-
-          Whether the GitHub release carries the per-ABI APKs. False for a closed beta: the release
-          (the tag that marks the version done) is published without them.
+          Whether the GitHub release carries the per-ABI APKs. False for an app tested only through
+          Play: the release (the tag that marks the version done) is published without them.
         type: boolean
         default: true
       expect-package:
@@ -121,13 +123,13 @@ jobs:
             *) echo "::error::builder is '$BUILDER': expo, bloom or bloom-native."; exit 1 ;;
           esac
           case "$PLAY_TRACK" in
-            beta | production)
-              echo "::error::play-track is '$PLAY_TRACK': open testing and production are public, and are promoted in Play Console."
+            production)
+              echo "::error::play-track is production: a release reaches production only by promotion in Play Console."
               exit 1
               ;;
           esac
           if ! [[ "$PLAY_TRACK" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
-            echo "::error::play-track is '$PLAY_TRACK': internal, alpha, a closed track's name, or none."
+            echo "::error::play-track is '$PLAY_TRACK': internal, alpha, a closed track's name, beta, or none."
             exit 1
           fi
           if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
@@ -578,8 +580,9 @@ jobs:
           EOF
 
       # Last, because the release tag is what marks this version as done. With
-      # `public-apks: false` (a closed beta) the release carries no APK: the
-      # build is only on Play's testing track and in seldon's archive.
+      # `public-apks: false` the release carries no APK: the build is only on
+      # Play's testing track and in seldon's archive, and testers get it (and
+      # every update) from Play.
       - name: Publish the release
         if: steps.plan.outputs.build == 'true' && inputs.play-track != 'none'
         working-directory: ${{ env.ARCHIVE_DIR }}
