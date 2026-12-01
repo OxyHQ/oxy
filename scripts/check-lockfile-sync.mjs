@@ -60,6 +60,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 
 const LOCKFILE = 'bun.lock';
@@ -292,7 +293,14 @@ function staleManifestRecords() {
   for (const name of [
     ...new Set([...Object.keys(declaredOverrides), ...Object.keys(recordedOverrides)]),
   ].sort()) {
-    if (declaredOverrides[name] !== recordedOverrides[name]) {
+    const declared = declaredOverrides[name];
+    const recorded = recordedOverrides[name];
+    // Bun records a version-qualified scalar override as { '.': version }.
+    // The entire object must match so a different version or child rule still fails.
+    const equivalent =
+      isDeepStrictEqual(declared, recorded) ||
+      (typeof declared === 'string' && isDeepStrictEqual({ '.': declared }, recorded));
+    if (!equivalent) {
       findings.push(
         `override ${name} is ${JSON.stringify(declaredOverrides[name] ?? null)} in package.json ` +
           `but ${JSON.stringify(recordedOverrides[name] ?? null)} in ${LOCKFILE}.`,
