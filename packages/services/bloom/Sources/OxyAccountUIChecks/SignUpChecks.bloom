@@ -25,7 +25,7 @@ func shown(_ message: FlowMessage?) -> String {
 }
 
 func signUpVisible(_ flow: SignUpFlow) -> String {
-  "\(signUpStage(flow.stage)) error=\(shown(flow.problem)) notice=\(flow.noticeKey ?? "-") available=\(flow.showsAvailable) taken=\(flow.liveTaken) pending=\(flow.pending)"
+  "\(signUpStage(flow.stage)) error=\(shown(flow.error)) notice=\(flow.noticeKey ?? "-") available=\(flow.showsAvailable) taken=\(flow.liveTaken) pending=\(flow.pending)"
 }
 
 func newSignUp(_ auth: FakeAuth, _ clock: FakeClock) -> SignUpFlow {

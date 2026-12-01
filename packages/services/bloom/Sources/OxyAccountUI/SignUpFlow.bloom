@@ -52,7 +52,7 @@ public final class SignUpFlow {
   public private(set) var email = ""
   public private(set) var code = ""
   public private(set) var pending = false
-  public private(set) var problem: FlowMessage? = none
+  public private(set) var error: FlowMessage? = none
   /// "We sent you a new code".
   public private(set) var noticeKey: String? = none
   public private(set) var availability: UsernameAvailability = .unknown
@@ -76,14 +76,14 @@ public final class SignUpFlow {
 
   /// "That username is taken", from the live check, while nothing else is wrong.
   public var liveTaken: Bool {
-    if problem != none { return false }
+    if error != none { return false }
     if case .taken(let name) = availability { return name == candidate }
     return false
   }
 
   /// "Available", from the live check, while nothing else is wrong.
   public var showsAvailable: Bool {
-    if problem != none || candidate.isEmpty { return false }
+    if error != none || candidate.isEmpty { return false }
     if case .available(let name) = availability { return name == candidate }
     return false
   }
@@ -103,22 +103,22 @@ public final class SignUpFlow {
       if ALNUM.contains(c) || c == "-" || c == "_" { kept += c }
     }
     username = kept
-    problem = none
+    error = none
   }
 
   public func setDateOfBirth(_ value: String) {
     dateOfBirth = value
-    problem = none
+    error = none
   }
 
   public func setEmail(_ value: String) {
     email = withoutWhitespace(value)
-    problem = none
+    error = none
   }
 
   public func setCode(_ value: String) {
     code = value
-    problem = none
+    error = none
   }
 
   // MARK: the live check
@@ -158,17 +158,17 @@ public final class SignUpFlow {
     if pending { return }
     switch checkUsernameDraft(username) {
     case .invalid(let rule):
-      problem = rule
+      error = rule
       return
     case .ok(let handle):
       username = handle
       if case .taken(let name) = availability {
         if name == handle {
-          problem = message("signup.username.taken")
+          error = message("signup.username.taken")
           return
         }
       }
-      problem = none
+      error = none
       pending = true
       do {
         let answer = try await budget.lookup(handle, background: false) { n in
@@ -178,10 +178,10 @@ public final class SignUpFlow {
           if free {
             stage = .birthdate
           } else {
-            problem = message("signup.username.taken")
+            error = message("signup.username.taken")
           }
         } else {
-          problem = FlowMessage(key: "signin.errors.rateLimited", args: ["seconds": "\(budget.cooldownSeconds())"])
+          error = FlowMessage(key: "signin.errors.rateLimited", args: ["seconds": "\(budget.cooldownSeconds())"])
         }
       } catch {
         failUsername(error)
@@ -192,21 +192,21 @@ public final class SignUpFlow {
 
   public func submitBirthdate() {
     if dateOfBirth.isEmpty {
-      problem = message("signup.birthdate.required")
+      error = message("signup.birthdate.required")
       return
     }
-    problem = none
+    error = none
     stage = .email
   }
 
   public func submitEmail() async {
     if pending { return }
     guard let address = checkEmailAddress(email) else {
-      problem = message("signup.email.invalid")
+      error = message("signup.email.invalid")
       return
     }
     email = address
-    problem = none
+    error = none
     pending = true
     do {
       let verificationId = try await service.startSignupVerification(email: address)
@@ -222,7 +222,7 @@ public final class SignUpFlow {
   /// "Send a new code".
   public func resendCode() async {
     guard case .code(_) = stage else { return }
-    problem = none
+    error = none
     noticeKey = none
     code = ""
     do {
@@ -230,7 +230,7 @@ public final class SignUpFlow {
       stage = .code(verificationId: verificationId)
       noticeKey = "emailCode.resent"
     } catch {
-      problem = message(describeFailure(asFailure(error)))
+      self.error = message(describeFailure(asFailure(error)))
     }
   }
 
@@ -243,16 +243,16 @@ public final class SignUpFlow {
       if ch.isNumber { digits += String(ch) }
     }
     if digits.count != EMAIL_CODE_LENGTH {
-      problem = message("emailCode.errors.codeInvalid")
+      error = message("emailCode.errors.codeInvalid")
       return
     }
-    problem = none
+    error = none
     pending = true
     do {
       let ticket = try await service.confirmVerification(verificationId, code: digits)
       await createAccount(ticket)
     } catch {
-      problem = message(describeFailure(asFailure(error)))
+      self.error = message(describeFailure(asFailure(error)))
     }
     pending = false
   }
@@ -260,13 +260,13 @@ public final class SignUpFlow {
   func createAccount(_ ticket: String) async {
     // A flow restored from before a check existed may carry any name, or no date.
     guard case .ok(let handle) = checkUsernameDraft(username) else {
-      if case .invalid(let rule) = checkUsernameDraft(username) { problem = rule }
+      if case .invalid(let rule) = checkUsernameDraft(username) { error = rule }
       stage = .username
       return
     }
     if dateOfBirth.isEmpty {
       stage = .birthdate
-      problem = message("signup.birthdate.required")
+      error = message("signup.birthdate.required")
       return
     }
     do {
@@ -275,29 +275,29 @@ public final class SignUpFlow {
         try await service.commit(grant, firstFactor: .signup)
         signedIn = true
       } else {
-        problem = message("signin.errors.generic")
+        error = message("signin.errors.generic")
       }
     } catch {
       let failure = asFailure(error)
       if failure.code == SignInCode.usernameTaken {
         stage = .username
-        problem = message("signup.username.taken")
+        self.error = message("signup.username.taken")
       } else if let refused = describeUsernameRefusal(failure, handle) {
         // The server refused the name by a rule this client does not know yet.
         stage = .username
-        problem = refused
+        self.error = refused
       } else if isTicketExpired(failure) {
         stage = .email
-        problem = message(describeFailure(failure))
+        self.error = message(describeFailure(failure))
       } else {
-        problem = message(describeFailure(failure))
+        self.error = message(describeFailure(failure))
       }
     }
   }
 
   /// Back one step ("Back", "Change email").
   public func back() {
-    problem = none
+    error = none
     switch stage {
     case .birthdate:
       stage = .username
@@ -314,9 +314,9 @@ public final class SignUpFlow {
     let failure = asFailure(reason)
     if isTicketExpired(failure) { stage = .email }
     if let refused = describeUsernameRefusal(failure, username) {
-      problem = refused
+      error = refused
     } else {
-      problem = message(describeFailure(failure))
+      error = message(describeFailure(failure))
     }
   }
 }

@@ -7,10 +7,11 @@
  *   node bloom/checks/run.mjs            check
  *   node bloom/checks/run.mjs --update   rewrite expected.txt
  *
- * BLOOMC names the compiler; by default the one core pins (`--lib` needs 1.16.0 or later).
+ * BLOOMC names the compiler; by default the one core pins (1.18.0 or later: `--lib` writes its own
+ * `@Observable` store, #1297, and a member may be named `error`, #1295).
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -39,24 +40,6 @@ try {
   );
   if (built.status !== 0) process.exit(built.status ?? 1);
 
-  // `--lib` imports an `@Observable` class's base from `@oxy.so/bloom-language/core`, the React
-  // path's entry, which this package does not install (reported to the compiler's owner: the
-  // base is React-free and belongs in the library's own runtime files, as the std does). The
-  // checks read the model's fields directly, so the base's `$set` is all they need: write it.
-  const shim = join(out, 'node_modules', '@oxy.so', 'bloom-language');
-  mkdirSync(shim, { recursive: true });
-  writeFileSync(
-    join(shim, 'package.json'),
-    JSON.stringify({
-      name: '@oxy.so/bloom-language',
-      type: 'module',
-      exports: { './core': './core.js' },
-    }),
-  );
-  writeFileSync(
-    join(shim, 'core.js'),
-    'export class Observable { $set(field, value) { this[field] = value; } }\n',
-  );
 
   const rules = {};
   for (const file of ['SignInRules.js', 'SignUpRules.js', 'SignUpFlow.js']) {

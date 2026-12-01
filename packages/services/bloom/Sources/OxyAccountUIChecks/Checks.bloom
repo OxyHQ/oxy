@@ -20,7 +20,7 @@ func stageName(_ stage: SignInStage) -> String {
 
 /// What the person sees, with the identifier they typed left out.
 func visible(_ flow: SignInFlow) -> String {
-  "\(stageName(flow.stage)) error=\(flow.problem?.key ?? "-") notice=\(flow.noticeKey ?? "-") wait=\(flow.rateLimitSeconds) resend=\(flow.resendSeconds) pending=\(flow.pending)"
+  "\(stageName(flow.stage)) error=\(flow.error?.key ?? "-") notice=\(flow.noticeKey ?? "-") wait=\(flow.rateLimitSeconds) resend=\(flow.resendSeconds) pending=\(flow.pending)"
 }
 
 func failure(_ code: String, _ status: Int) -> SignInFailure {
