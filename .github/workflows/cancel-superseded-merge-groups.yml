@@ -1,0 +1,42 @@
+name: Cancel superseded merge groups
+
+# A rebuilt merge group gets a new commit and branch, but the replaced group's
+# runs keep going: ci.yml's concurrency key is the group's ref, unique per
+# group, so no new group ever cancels an old one. On 2026-12-01 four dependabot
+# merges in two minutes left 35 runs of dead groups queued for hosted runners
+# in front of the live ones. Each new group runs this once and cancels every
+# merge_group run (any workflow, force-cancelled: a plain cancel still waits
+# for a runner to run CI complete) whose commit no queue entry has any more and
+# that did not reach main. Decision rules: scripts/cancel-superseded-merge-groups.mjs
+# (fixtures: scripts/test-cancel-superseded-merge-groups.mjs, run from `guards`).
+#
+# It is not a required check and nothing waits for it. A run it cancels is a
+# replaced group's, so rerun-orphaned-merge-group.yml (which re-runs only the
+# live entry's commit) leaves it cancelled.
+
+on:
+  merge_group:
+
+permissions: {}
+
+jobs:
+  cancel:
+    name: Cancel runs of replaced merge groups
+    # The light route, like ci.yml's tiny jobs: a light Seldon VM while
+    # SELDON_CI_LIGHT_ROUTE reads seldon-ci-light on a first attempt, hosted
+    # otherwise (oxy-infra runbook 70).
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && 'seldon-ci-light' || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/cancel-superseded-merge-groups.mjs
+          persist-credentials: false
+      - name: Cancel what the queue replaced
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/cancel-superseded-merge-groups.mjs "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA"
