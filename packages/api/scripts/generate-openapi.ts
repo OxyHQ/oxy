@@ -809,7 +809,7 @@ function findLeadingComment(source: string, position: number): string | undefine
  * hand-maintained list of them was already drifting.
  */
 const MIDDLEWARE_TOKEN_RE =
-  /\b(authMiddleware|ownAssetAuth|emailCapabilityAuth|serviceAuthMiddleware|holderContextEvidenceBudget|requireFirstPartyInferenceCaller|optionalAuthMiddleware|requireOwnership|rejectServiceTokens|requireStaff|edgeGate|reportingPrincipal|providerConnectionPrincipal|routingPolicyPrincipal|mediaHeadersMiddleware|rateLimit|[A-Za-z0-9_]*(?:Limiter|RateLimit))\b/g;
+  /\b(authMiddleware|ownAssetAuth|emailCapabilityAuth|serviceAuthMiddleware|holderContextEvidenceBudget|requireFirstPartyInferenceCaller|optionalAuthMiddleware|requireOwnership|rejectServiceTokens|requireStaffOrFirstPartyService|requireStaff|edgeGate|reportingPrincipal|providerConnectionPrincipal|routingPolicyPrincipal|mediaHeadersMiddleware|rateLimit|[A-Za-z0-9_]*(?:Limiter|RateLimit))\b/g;
 
 function middlewareTokens(args: string): string[] {
   const found: string[] = [];
@@ -1621,7 +1621,9 @@ export function buildOperation({ route, openApiPath }: BuildOperationInput): Ope
     (m) =>
       m === 'reportingPrincipal' ||
       m === 'providerConnectionPrincipal' ||
-      m === 'routingPolicyPrincipal',
+      m === 'routingPolicyPrincipal' ||
+      // A staff session or an Oxy service (the topic catalogue's writes).
+      m === 'requireStaffOrFirstPartyService',
   );
   // Inbox accepts either the user's normal bearer session or a short-lived,
   // audience-bound capability ticket. `emailCapabilityAuth` selects the lane

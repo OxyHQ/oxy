@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.67.0
+
+### Added
+
+- **`oxy.topics.resolveEach(names)`**: resolves names to catalogue topics and answers position by position, so each name reads its topic even when that topic is called something else (an alias, another spelling, a merged topic). `resolveNames` returns the topics without saying which name each answers. Needs an API that returns `results` from `POST /topics/resolve`.
+
 ## 7.66.0
 
 ### Added

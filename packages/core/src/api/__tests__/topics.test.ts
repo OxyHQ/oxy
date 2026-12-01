@@ -60,6 +60,17 @@ describe('oxy.topics', () => {
     await expect(oxy.topics.resolveNames([])).resolves.toEqual([]);
   });
 
+  it('answers each name by position', async () => {
+    const { oxy, request } = stubbedClient();
+    request.mockResolvedValue({ topics: {}, results: [{ slug: 'a' }, null] });
+    await expect(
+      oxy.topics.resolveEach([
+        { name: 'A', type: 'topic' },
+        { name: ' ', type: 'topic' },
+      ]),
+    ).resolves.toEqual([{ slug: 'a' }, null]);
+  });
+
   it('gets one topic raw, and an update busts its cached read', async () => {
     const { oxy, request } = stubbedClient();
     const bust = jest.spyOn(oxy.cache, 'delete');

@@ -3,7 +3,7 @@ import type { NextFunction, Response } from 'express';
 import { getDb } from '../config/postgres';
 import { STAFF_CAPABILITIES, users, type StaffCapability } from '../db/schema/users';
 import { asyncHandler } from '../utils/asyncHandler';
-import type { AuthRequest } from './auth';
+import type { AuthRequest, ServiceAuthRequest } from './auth';
 
 /**
  * Platform staff guard.
@@ -28,6 +28,34 @@ export const requireStaff = (req: AuthRequest, res: Response, next: NextFunction
   res.status(403).json({
     error: 'Forbidden',
     message: 'This operation requires Oxy platform staff privileges',
+  });
+};
+
+/**
+ * Staff, or an Oxy service. For a write on a platform-owned catalogue that both
+ * an operator and our own backends make.
+ *
+ * MUST run after `userOrServiceAuthMiddleware`: it attaches the live
+ * `req.serviceApp` for a service token and `req.user` for a session. A service is
+ * judged only as a service, and only a first-party workload passes: an external
+ * credential carries third-party authority and never writes a shared catalogue.
+ */
+export const requireStaffOrFirstPartyService = (
+  req: AuthRequest & ServiceAuthRequest,
+  res: Response,
+  next: NextFunction,
+): void => {
+  if (!req.serviceApp) {
+    requireStaff(req, res, next);
+    return;
+  }
+  if (req.serviceApp.authority === 'first_party') {
+    next();
+    return;
+  }
+  res.status(403).json({
+    error: 'Forbidden',
+    message: 'This operation requires Oxy platform staff or an Oxy service',
   });
 };
 

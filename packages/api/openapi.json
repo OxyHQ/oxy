@@ -77030,7 +77030,7 @@
           "Misc"
         ],
         "summary": "A product reports items with the topics each carries; Oxy counts them (ADR",
-        "description": "0060, decision 5). Staff or service only, like `/resolve`.\nBody: { source, items: Array<{ topics: Array<{ topicId, weight? }> }> }",
+        "description": "0060, decision 5). Staff or an Oxy service, like `/resolve`.\nBody: { source, items: Array<{ topics: Array<{ topicId, weight? }> }> }",
         "parameters": [],
         "responses": {
           "200": {
@@ -77069,6 +77069,9 @@
         },
         "security": [
           {
+            "serviceTokenAuth": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -77081,7 +77084,7 @@
           "Misc"
         ],
         "summary": "Batch resolve names to topics (upsert).",
-        "description": "Body: { names: Array<{ name: string; type: TopicType }> }",
+        "description": "Body: { names: Array<{ name: string; type: TopicType }> }\n\n`results` answers position by position, so a caller reads the topic of each\nname it sent even when that is not the topic's own name (an alias, another\nspelling, a merged topic). `topics` is the same answer keyed by the\nnormalized input name.",
         "parameters": [],
         "responses": {
           "200": {
@@ -77119,6 +77122,9 @@
           }
         },
         "security": [
+          {
+            "serviceTokenAuth": []
+          },
           {
             "bearerAuth": []
           }
@@ -77284,6 +77290,9 @@
           }
         },
         "security": [
+          {
+            "serviceTokenAuth": []
+          },
           {
             "bearerAuth": []
           }
