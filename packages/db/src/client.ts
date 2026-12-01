@@ -13,7 +13,9 @@
  *   reject with a `QueryDeadlineError`, and the pool replaces it, instead of
  *   the query hanging until the kernel abandons the socket (~15 min);
  * - TCP keepalive after {@link DEFAULT_KEEP_ALIVE_SECONDS} idle;
- * - `connect_timeout` of {@link DEFAULT_CONNECT_TIMEOUT_SECONDS}.
+ * - `connect_timeout` of {@link DEFAULT_CONNECT_TIMEOUT_SECONDS};
+ * - the guard that keeps postgres.js 3.x from corrupting the values of a
+ *   prepared query it retries after a migration (`retryGuard.ts`).
  *
  * ## The two limits move together
  *
@@ -33,6 +35,7 @@
  */
 
 import postgres from 'postgres';
+import { guardRetriedParameters } from './retryGuard';
 import { deadlineSocketFactory } from './socket';
 
 /** The server-side `statement_timeout` every pool connection starts with: 5 minutes. */
@@ -130,5 +133,7 @@ export function openPostgresClient(
     ...(connection ? { connection: connection as ClientSettings['connection'] } : {}),
     ...(queryDeadlineMs > 0 ? { socket: deadlineSocketFactory(queryDeadlineMs) } : {}),
   };
-  return postgres(databaseUrl, settings);
+  const client = postgres(databaseUrl, settings);
+  guardRetriedParameters(client);
+  return client;
 }

@@ -63,4 +63,5 @@ export {
   isUniqueViolation,
   sqlStateOf,
 } from './pgErrors';
+export { guardRetriedParameters, type RetryGuardOutcome } from './retryGuard';
 export { QUERY_DEADLINE_EXCEEDED, QueryDeadlineError, isQueryDeadlineError } from './socket';
