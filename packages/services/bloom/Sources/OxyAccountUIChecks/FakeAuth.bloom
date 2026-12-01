@@ -1,0 +1,104 @@
+// A scripted server for the checks: each call takes the next answer queued for it and is logged
+// by name and its non-secret arguments. A request secret is never logged, only whether it was
+// the one the start handed out.
+
+import OxyAccountUI
+
+/// What one call answers.
+public enum Answer {
+  case step(SignInStep)
+  case pending
+  case fail(SignInFailure)
+}
+
+public final class FakeAuth: SignInService {
+  public var log: [String] = []
+  public var starts: [EmailSignInStart] = []
+  public var answers: [Answer] = []
+  public var commits = 0
+  public var issuedSecret = "secret-1"
+
+  public init() {}
+
+  func next() throws -> SignInStep? {
+    guard let answer = answers.first else { return none }
+    answers = Array(answers.dropFirst())
+    if case .fail(let failure) = answer { throw failure }
+    if case .step(let step) = answer { return step }
+    return none
+  }
+
+  func proves(_ request: EmailRequest) -> String {
+    request.requestSecret == issuedSecret ? "secret ok" : "secret WRONG"
+  }
+
+  public func emailStart(_ identifier: String) async throws -> EmailSignInStart {
+    log.append("start \(identifier)")
+    if let first = starts.first {
+      starts = Array(starts.dropFirst())
+      return first
+    }
+    return EmailSignInStart(requestId: "req-1", requestSecret: issuedSecret, retryLater: false)
+  }
+
+  public func emailConfirm(_ request: EmailRequest, code: String) async throws -> SignInStep {
+    log.append("confirm \(request.requestId) \(code) \(proves(request))")
+    guard let step = try next() else { throw SignInFailure(code: "SIGNIN_REQUEST_INVALID", status: 400, retryAfterSeconds: none) }
+    return step
+  }
+
+  public func emailCollect(_ request: EmailRequest) async throws -> SignInStep? {
+    log.append("collect \(request.requestId) \(proves(request))")
+    return try next()
+  }
+
+  public func emailChoose(_ request: EmailRequest, userId: String) async throws -> SignInStep {
+    log.append("choose \(request.requestId) \(userId) \(proves(request))")
+    guard let step = try next() else { throw SignInFailure(code: "SIGNIN_REQUEST_INVALID", status: 400, retryAfterSeconds: none) }
+    return step
+  }
+
+  public func passwordSignIn(identifier: String, password: String) async throws -> SignInStep {
+    log.append("password \(identifier) (\(password.count) characters)")
+    guard let step = try next() else { throw SignInFailure(code: "SIGNIN_INVALID_CREDENTIALS", status: 401, retryAfterSeconds: none) }
+    return step
+  }
+
+  public func completeSecondFactor(challengeId: String, code: String) async throws -> SignInStep {
+    log.append("second-factor \(challengeId) \(code)")
+    guard let step = try next() else { throw SignInFailure(code: "SECOND_FACTOR_INVALID", status: 400, retryAfterSeconds: none) }
+    return step
+  }
+
+  public func usernameAvailable(_ username: String) async throws -> Bool {
+    log.append("username \(username)")
+    return true
+  }
+
+  public func startSignupVerification(email: String) async throws -> String {
+    log.append("verify-start \(email)")
+    return "ver-1"
+  }
+
+  public func confirmVerification(_ verificationId: String, code: String) async throws -> String {
+    log.append("verify-confirm \(verificationId) \(code)")
+    return "ticket-1"
+  }
+
+  public func signUp(_ request: SignUpRequest) async throws -> SignInStep {
+    log.append("signup \(request.username)")
+    guard let step = try next() else { throw SignInFailure(code: none, status: 500, retryAfterSeconds: none) }
+    return step
+  }
+
+  public func commit(_ grant: SessionGrant, firstFactor: FirstFactor) async throws {
+    commits += 1
+    log.append("commit \(firstFactor)")
+  }
+}
+
+/// A session the fake server mints.
+public func grant() -> SessionGrant {
+  let raw: JSONValue = ["sessionId": "s-1"]
+  return SessionGrant(raw: raw)
+}
