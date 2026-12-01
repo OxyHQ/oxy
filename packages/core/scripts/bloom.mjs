@@ -9,7 +9,8 @@
  *   node scripts/bloom.mjs --check   fail when a generated file is not what the source compiles to
  *
  * Only `OxyCore` and what it imports are taken; the `Conformance` module is the cross-backend
- * program (`bloom/conformance/run.sh`) and never ships.
+ * program (`bloom/conformance/run.sh`) and never ships. `src/bloom/index.ts` re-exports every
+ * OxyCore file: it is the `@oxy.so/core/bloom` entry a Bloom app's `import OxyCore` compiles to.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -79,6 +80,17 @@ try {
 
   const wanted = new Map(
     [...taken].sort().map((file) => [file, HEADER + readFileSync(join(out, file), 'utf8')]),
+  );
+  // `@oxy.so/core/bloom`: every declaration of module OxyCore, under the names the TypeScript
+  // backend gives them, for a Bloom app's `import OxyCore` (its files share one namespace, so
+  // their names cannot collide). The Conformance module stays out.
+  wanted.set(
+    'index.ts',
+    HEADER +
+      entries
+        .sort()
+        .map((file) => `export * from './${file.replace(/\.ts$/, '.js')}';\n`)
+        .join(''),
   );
   const stale = [];
   for (const [file, text] of wanted) {

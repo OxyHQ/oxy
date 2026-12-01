@@ -88,11 +88,14 @@ for (const [name, archive] of tarballs) {
 }
 run('bun', ['run', 'test']);
 run('bun', ['run', 'typecheck']);
-run('node', ['-e', "require('@oxy.so/core'); require('@oxy.so/core/server');"]);
+run('node', [
+  '-e',
+  "require('@oxy.so/core'); require('@oxy.so/core/server'); if (require('@oxy.so/core/bloom').normalizedUserHandle({ username: '@a' }) !== 'a') process.exit(1);",
+]);
 run('node', [
   '--input-type=module',
   '-e',
-  "await import('@oxy.so/core'); await import('@oxy.so/core/server');",
+  "await import('@oxy.so/core'); await import('@oxy.so/core/server'); if ((await import('@oxy.so/core/bloom')).nativeLanguageName('es-es') !== 'Español (España)') process.exit(1);",
 ]);
 console.log(
   JSON.stringify({

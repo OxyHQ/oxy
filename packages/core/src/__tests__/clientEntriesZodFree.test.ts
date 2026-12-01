@@ -41,6 +41,7 @@ describe('@oxy.so/core client entries do not reach Zod', () => {
   it.each([
     ['`.`', 'index.ts'],
     ['`./session`', 'session/index.ts'],
+    ['`./bloom`', 'bloom/index.ts'],
     ['`./host`', 'host/index.ts'],
     ['`./crypto`', 'crypto/index.ts'],
     ['`./civic`', 'civic/index.ts'],
