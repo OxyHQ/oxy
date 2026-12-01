@@ -34,6 +34,9 @@ module.exports = {
   transformIgnorePatterns: [esmOnlyTransformIgnorePattern(NOBLE_ESM_PACKAGES)],
   testMatch: ['<rootDir>/__tests__/**/*.(test|spec).(ts|tsx)'],
   moduleNameMapper: {
+    // Core's Bloom lane (`src/bloom/`, `bloomc --lib --emit ts`) imports its TS files with `.js`
+    // specifiers, as NodeNext does; loaded from core's SOURCE here, they resolve to the `.ts`.
+    '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@/(.*)$': '<rootDir>/$1',
     '^@oxy.so/core$': '<rootDir>/../core/src/index.ts',
     '^@oxy.so/core/(session|crypto|civic|inference|server)$': '<rootDir>/../core/src/$1/index.ts',

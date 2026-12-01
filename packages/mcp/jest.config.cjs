@@ -15,6 +15,9 @@ module.exports = {
   // Composition tests exercise the declared core dev dependency from source,
   // just as core's own suites do; CI must not rely on a previous local build.
   moduleNameMapper: {
+    // Core's Bloom lane (`src/bloom/`, `bloomc --lib --emit ts`) imports its TS files with `.js`
+    // specifiers, as NodeNext does; loaded from core's SOURCE here, they resolve to the `.ts`.
+    '^(\\.{1,2}/.*)\\.js$': '$1',
     ...Object.fromEntries(
       Object.entries(core.moduleNameMapper).map(([pattern, target]) => [
         pattern,
