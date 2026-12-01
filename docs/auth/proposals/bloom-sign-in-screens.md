@@ -98,7 +98,7 @@ packages/services/bloom/
     SignUpScreen.bloom             the steps of the sign-up table
     AccountPicker.bloom            phase 2
     CommonsQr.bloom                phase 2 (QR plate, renew, withdraw)
-  Resources/Localizable/<locale>.json   generated from core's 17 dictionaries (slices only)
+  Resources/Localizable/<locale>.json   generated from core's 16 dictionaries (slices only)
   Tests/OxyAccountUITests/         flow-model tests, run on the TS and Kotlin backends
 scripts/bloom-strings.mjs          core i18n slices → string catalogs; CI fails if stale
 ```
