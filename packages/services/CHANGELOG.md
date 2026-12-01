@@ -1,5 +1,12 @@
 # Changelog
 
+## 15.1.4
+
+### Fixed
+
+- Refine the six empty-state illustrations for Oxy Services and Accounts. Marked fills, strokes,
+  and gradient stops now resolve through the active Bloom theme in the native SVG renderer.
+
 ## 15.1.1
 
 ### Changed
