@@ -4,7 +4,7 @@ import type { PropsWithChildren } from 'react';
 const DEFAULT_TITLE = 'Accounts by Oxy';
 const DEFAULT_DESCRIPTION = 'Manage your Oxy account, identity, sessions, and security.';
 const SOCIAL_IMAGE = 'https://accounts.oxy.so/social-image.jpg';
-const SOCIAL_IMAGE_ALT = 'Two people greet each other around the purple Accounts by Oxy emblem.';
+const SOCIAL_IMAGE_ALT = 'A woman reviews her Oxy identity and account settings on a tablet.';
 
 export default function Root({ children }: PropsWithChildren) {
   const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
