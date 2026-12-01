@@ -16,7 +16,9 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
 echo "== TypeScript backend"
-BLOOMC=${BLOOMC:-$(cd "$PKG/.." && node -p "require.resolve('@oxy.so/bloom-language-compiler/js/bloomc.js')")}
+# The package's own compiler, found as scripts/bloom.mjs finds it: its `exports` give package.json,
+# not js/bloomc.js.
+BLOOMC=${BLOOMC:-$(cd "$PKG/.." && node -p "require.resolve('@oxy.so/bloom-language-compiler/package.json').replace(/package\\.json\$/, 'js/bloomc.js')")}
 case "$BLOOMC" in *.js) RUN_BLOOMC=(node "$BLOOMC") ;; *) RUN_BLOOMC=("$BLOOMC") ;; esac
 "${RUN_BLOOMC[@]}" build "$PKG" --out "$OUT/lib" --lib --no-cache > /dev/null
 cp "$HERE/run.mjs" "$OUT/lib/"
