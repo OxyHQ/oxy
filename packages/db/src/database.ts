@@ -9,6 +9,13 @@ import {
   withStatementTimeout,
 } from './client';
 import {
+  type PreparedStatementsSetting,
+  assertPreparedStatementsAllowed,
+  createStatementBudget,
+  preparingClient,
+  withCustomPlans,
+} from './prepared';
+import {
   type BunSqlClient,
   type BunSqlClientOptions,
   type OxyBunSqlDatabase,
@@ -111,6 +118,15 @@ export interface CreateDatabaseOptions<TSchema extends Record<string, unknown>>
    * with it.
    */
   readonly client?: postgres.Options<Record<string, never>>;
+  /**
+   * Send drizzle's parameterised queries as prepared statements: one round
+   * trip each, instead of two, once a connection has prepared the statement.
+   * Off by default. `true` means the defaults; the object form bounds how
+   * many distinct statements the pool prepares. Refused on a pooler's port and
+   * with `client.prepare: false`. Plans, pool scheduling and rows stay as
+   * they were; see `prepared.ts` for what changes and what does not.
+   */
+  readonly preparedStatements?: PreparedStatementsSetting;
 }
 
 /**
@@ -130,6 +146,11 @@ export interface CreateBunSqlDatabaseOptions<TSchema extends Record<string, unkn
    * sizing and timeouts.
    */
   readonly client?: BunSqlClientOptions;
+  /**
+   * Refused on `bun-sql`: a prepared `Bun.SQL` statement double-encodes every
+   * `jsonb()` write (see {@link BunSqlClientOptions.prepare}).
+   */
+  readonly preparedStatements?: false;
 }
 
 /**
@@ -152,6 +173,13 @@ export interface CreateBunSqlDatabaseOptions<TSchema extends Record<string, unkn
  * unprepared, because a prepared one double-encodes every `jsonb()` write (see
  * `BunSqlClientOptions.prepare`).
  *
+ * ## Prepared statements
+ *
+ * `preparedStatements` (postgres.js only, off by default) sends drizzle's
+ * parameterised queries prepared, one round trip each instead of two once a
+ * connection has prepared the statement, with every connection planning each
+ * run for its own values as before (`prepared.ts`).
+ *
  * ## Limits
  *
  * The postgres.js pool is opened by `openPostgresClient` (`client.ts`), so it
@@ -173,6 +201,14 @@ export function createDatabase<TSchema extends Record<string, unknown>>(
   | { db: OxyDatabase<TSchema>; client: postgres.Sql }
   | { db: OxyBunSqlDatabase<TSchema>; client: BunSqlClient } {
   if (options.driver === 'bun-sql') {
+    // The type forbids it; this catches an untyped or cast caller.
+    if ((options.preparedStatements as unknown) ?? false) {
+      throw new Error(
+        "@oxy.so/db: driver 'bun-sql' refuses preparedStatements. On a prepared statement " +
+          'Bun.SQL JSON-encodes the text drizzle already serialised for a jsonb column. ' +
+          "Use driver 'postgres-js' (the default) for prepared statements.",
+      );
+    }
     const { statementTimeoutMs } = resolveQueryLimits({
       statementTimeoutMs: options.statementTimeoutMs,
     });
@@ -190,9 +226,37 @@ export function createDatabase<TSchema extends Record<string, unknown>>(
     }) as OxyBunSqlDatabase<TSchema>;
     return { db, client };
   }
-  const client = openPostgresClient(options.databaseUrl, options);
-  return {
-    db: drizzle(client, { schema: options.schema, casing: DATABASE_CASING }),
-    client,
-  };
+  const prepared = options.preparedStatements ?? false;
+  if (prepared === false) {
+    const client = openPostgresClient(options.databaseUrl, options);
+    return {
+      db: drizzle(client, { schema: options.schema, casing: DATABASE_CASING }),
+      client,
+    };
+  }
+  const budget = createStatementBudget(prepared === true ? {} : prepared);
+  const client = openPostgresClient(options.databaseUrl, {
+    ...options,
+    client: {
+      ...options.client,
+      connection: withCustomPlans(options.client?.connection),
+    },
+  });
+  // Checked on what postgres.js resolved, so a URL, option or environment
+  // variable that wins over another is the one checked. Nothing has connected
+  // yet (postgres.js connects on the first query).
+  try {
+    assertPreparedStatementsAllowed(client);
+  } catch (error) {
+    void client.end({ timeout: 0 });
+    throw error;
+  }
+  const db = drizzle(preparingClient(client, budget), {
+    schema: options.schema,
+    casing: DATABASE_CASING,
+  });
+  // drizzle keeps the view it was given as `$client`; a caller reaching for
+  // the pool gets the pool itself, whose queries go exactly as they ask.
+  db.$client = client;
+  return { db, client };
 }

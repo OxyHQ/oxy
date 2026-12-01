@@ -49,6 +49,12 @@ export {
   isLiveEntityId,
 } from './ids';
 export {
+  DEFAULT_MAX_PREPARED_STATEMENTS,
+  POOLER_PORTS,
+  type PreparedStatementsOptions,
+  type PreparedStatementsSetting,
+} from './prepared';
+export {
   CHECK_VIOLATION,
   DEADLOCK_DETECTED,
   FOREIGN_KEY_VIOLATION,
