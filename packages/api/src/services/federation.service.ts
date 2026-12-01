@@ -128,6 +128,9 @@ export {
   type AvatarMirrorFailure,
 } from './federation/avatarDownload';
 
+/** What one `registerExternalIdentity` wrote, including whether it changed anything. */
+type Registration = Awaited<ReturnType<typeof registerExternalIdentity>>;
+
 class FederationService {
   /**
    * Resolve a WebFinger acct to an ActivityPub actor URI.
@@ -427,10 +430,18 @@ class FederationService {
     return !actor || actor.verifiedAt.getTime() === 0;
   }
 
-  /** First-party badges are an additional proof; they never rewrite legacy ownership. */
+  /**
+   * First-party badges are an additional proof; they never rewrite legacy ownership.
+   *
+   * Every registration this writes (the counterpart Instagram or Threads account,
+   * and the source again once its owner is verified) is pushed onto `written` as
+   * soon as it commits, refusal or not, so the caller can publish what each one
+   * changed (`persistResolvedProfile`).
+   */
   private async refreshMetaIdentityProof(
     source: ExternalActorProfile,
-    registered: Awaited<ReturnType<typeof registerExternalIdentity>>,
+    registered: Registration,
+    written: Registration[],
   ): Promise<MetaIdentityProofOutcome | undefined> {
     if (!['instagram.com', 'threads.net'].includes(source.domain)) return undefined;
     const startedAt = new Date();
@@ -444,22 +455,28 @@ class FederationService {
       );
       return { state: 'refused', reason, sourceOwnerVerified };
     };
-    const persistVerifiedOwner = (
+    const record = (registration: Registration) => {
+      written.push(registration);
+      return registration;
+    };
+    const persistVerifiedOwner = async (
       profile: ExternalActorProfile,
       own: NonNullable<
         Awaited<ReturnType<typeof fetchMetaFirstPartyProfilePair>>['instagramProfile']
       >,
     ) =>
-      registerExternalIdentity({
-        canonicalAcct: profile.username,
-        actorUri: profile.actorUri,
-        transportAcct: profile.transportAcct,
-        protocol: profile.protocol,
-        stableId: profile.stableId,
-        evidenceLinks: profile.evidenceLinks,
-        profile: federatedProfile(profile),
-        verifiedInstagramPin: { documentHash: own.documentHash, verifiedAt: own.fetchedAt },
-      });
+      record(
+        await registerExternalIdentity({
+          canonicalAcct: profile.username,
+          actorUri: profile.actorUri,
+          transportAcct: profile.transportAcct,
+          protocol: profile.protocol,
+          stableId: profile.stableId,
+          evidenceLinks: profile.evidenceLinks,
+          profile: federatedProfile(profile),
+          verifiedInstagramPin: { documentHash: own.documentHash, verifiedAt: own.fetchedAt },
+        }),
+      );
     const evidence = await fetchMetaFirstPartyProfilePair({ sourceAcct: source.username });
     // Both sides of every comparison are cleaned by the policy of the SOURCE
     // profile's kind, so a title is never compared against a person's cleaning.
@@ -530,16 +547,18 @@ class FederationService {
       if (sourceName && firstPartyName && sourceName !== firstPartyName)
         return refuse('source_profile_contradiction');
     }
-    const persist = (profile: ExternalActorProfile) =>
-      registerExternalIdentity({
-        canonicalAcct: profile.username,
-        actorUri: profile.actorUri,
-        transportAcct: profile.transportAcct,
-        protocol: profile.protocol,
-        stableId: profile.stableId,
-        evidenceLinks: profile.evidenceLinks,
-        profile: federatedProfile(profile),
-      });
+    const persist = async (profile: ExternalActorProfile) =>
+      record(
+        await registerExternalIdentity({
+          canonicalAcct: profile.username,
+          actorUri: profile.actorUri,
+          transportAcct: profile.transportAcct,
+          protocol: profile.protocol,
+          stableId: profile.stableId,
+          evidenceLinks: profile.evidenceLinks,
+          profile: federatedProfile(profile),
+        }),
+      );
     const instagramRegistration =
       source.domain === 'instagram.com' ? registered : await persist(instagram);
     if (source.domain !== 'instagram.com' && evidence.instagramProfile) {
@@ -830,10 +849,11 @@ class FederationService {
     this.scheduleRoutedTransportDiscovery(profile);
     // First-party badge proofs bind bridge actors; a Graph source is admitted by
     // the registry's pinned graph-id check and never records or revokes them.
+    const metaWrites: Registration[] = [];
     const identityCheck =
       profile.protocol === INSTAGRAM_GRAPH_PROTOCOL
         ? undefined
-        : await this.refreshMetaIdentityProof(profile, result);
+        : await this.refreshMetaIdentityProof(profile, result, metaWrites);
     const sourceOwnerVerified = identityCheck?.sourceOwnerVerified;
     const identityProof = identityCheck
       ? {
@@ -862,10 +882,27 @@ class FederationService {
     // (the three ids are usually the same), and each is a Mention author check.
     const changed =
       result.changed || identityCheck !== undefined || (links !== 'kept' && links !== 'unchanged');
+    const invalidated = new Set<string>();
     if (changed) {
-      for (const userId of new Set([canonicalUserId, result.userId, result.identity.userId]))
-        userCache.invalidate(userId);
+      for (const userId of [canonicalUserId, result.userId, result.identity.userId])
+        invalidated.add(userId);
     }
+    // An id a merge folded away now redirects: a consumer holding it must drop
+    // what it cached. Non-empty only when a merge really wrote (so `changed`).
+    for (const userId of result.mergedUserIds) invalidated.add(userId);
+    // The Meta proof also registered the counterpart Instagram or Threads
+    // account (and the source again once its owner was verified). Each is
+    // published by its own `changed`, compared exactly like the source's: an
+    // identical counterpart publishes nothing.
+    for (const write of metaWrites) {
+      if (write.changed) {
+        invalidated.add(write.userId);
+        invalidated.add(write.identity.userId);
+      }
+      for (const userId of write.mergedUserIds) invalidated.add(userId);
+      countIdentityWriteInvalidation('meta_proof', write.changed);
+    }
+    for (const userId of invalidated) userCache.invalidate(userId);
     countIdentityWriteInvalidation('refresh', changed);
     if (result.deferredInstagramOwnerRefresh && !sourceOwnerVerified) return null;
     if (

@@ -122,10 +122,13 @@ export async function updateUserObserved(
 
 /**
  * One federated write that decided whether to publish, by `Source`
- * (`refresh`: a source profile re-registered; `avatar`: the avatar worker;
- * `avatar_retry`: the retry sweep) and `Outcome` (`published` | `unchanged`).
- * `unchanged` is exactly the traffic this module removed from
- * `oxy:user:invalidate`; the sum is what used to be published.
+ * (`refresh`: a source profile re-registered; `meta_proof`: an account the
+ * Instagram/Threads proof registered beside it, usually the counterpart;
+ * `avatar`: the avatar worker; `avatar_retry`: the retry sweep) and `Outcome`
+ * (`published` | `unchanged`). Outside `meta_proof`, `unchanged` is exactly the
+ * traffic this module removed from `oxy:user:invalidate` and the sum is what
+ * used to be published; `meta_proof` was never published before, so its
+ * `published` is new traffic.
  */
 export const IDENTITY_WRITE_INVALIDATION_METRIC: MetricDefinition = {
   name: 'IdentityWriteInvalidation',
@@ -136,7 +139,7 @@ export const IDENTITY_WRITE_INVALIDATION_METRIC: MetricDefinition = {
 
 /** Count one decision (`Oxy/Identity`, Service `oxy-api`). Never throws; off ECS it records nothing. */
 export function countIdentityWriteInvalidation(
-  source: 'refresh' | 'avatar' | 'avatar_retry',
+  source: 'refresh' | 'meta_proof' | 'avatar' | 'avatar_retry',
   published: boolean,
 ): void {
   try {

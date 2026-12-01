@@ -6,6 +6,7 @@
 
 - The federated refresh published three events per refresh (canonical, source and identity ids, usually one account) even for an identical source profile; the avatar worker published on a 304, on a kept mirror and on a re-download deduplicated to the stored file. Each write now compares the row it produced (`UPDATE … RETURNING`) with the row it locked before (`SELECT … FOR UPDATE`) and publishes once per distinct account only when a column another app can read moved. Only the fetch clocks, validators, retry state and `updated_at` are excluded; merges, renames, new identities, claims, the Meta proof and a failed links write always publish. Event format unchanged. A retry-sweep failure that clears a legacy remote-URL avatar now publishes (it published nothing).
 - New EMF metric `Oxy/Identity` `IdentityWriteInvalidation{Source, Outcome}` counts published versus unchanged decisions.
+- A merge now also publishes the ids it folded away (the legacy account, and any id whose redirect pointed at it), so a consumer holding one drops it; a merge that already happened publishes nothing. The Instagram/Threads proof now publishes the counterpart account it registers when that registration changed something, compared exactly as the source's (`Source=meta_proof`); an identical counterpart publishes nothing.
 
 ### The federation connector's follow feed (ADR 0069; contracts 7.11.0; no migration)
 

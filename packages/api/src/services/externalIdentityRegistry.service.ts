@@ -318,9 +318,13 @@ export function linkedSourceAcct(link: string): string | null {
   }
 }
 
-/** Converge `from` into `to`. Returns false when they are already one account (nothing written). */
-async function mergeUsers(tx: Transaction, from: string, to: string): Promise<boolean> {
-  if (from === to) return false;
+/**
+ * Converge `from` into `to`. Returns the ids that now redirect somewhere else:
+ * `from` itself, plus every id whose redirect pointed at `from` and now points at
+ * `to`. Empty when they are already one account (nothing written).
+ */
+async function mergeUsers(tx: Transaction, from: string, to: string): Promise<string[]> {
+  if (from === to) return [];
   const candidates = await tx
     .select({ type: users.type })
     .from(users)
@@ -450,15 +454,16 @@ async function mergeUsers(tx: Transaction, from: string, to: string): Promise<bo
     .update(externalIdentities)
     .set({ userId: to })
     .where(eq(externalIdentities.userId, from));
-  await tx
+  const repointed = await tx
     .update(canonicalUserRedirects)
     .set({ canonicalUserId: to })
-    .where(eq(canonicalUserRedirects.canonicalUserId, from));
+    .where(eq(canonicalUserRedirects.canonicalUserId, from))
+    .returning({ userId: canonicalUserRedirects.userId });
   await tx
     .insert(canonicalUserRedirects)
     .values({ userId: from, canonicalUserId: to })
     .onConflictDoNothing();
-  return true;
+  return [from, ...repointed.map((row) => row.userId)];
 }
 
 /**
@@ -701,6 +706,16 @@ async function runRegistration(
       // returned (see the end of this function and `utils/observedUserWrite`).
       // Every branch this function cannot compare cheaply sets it outright.
       let changed = false;
+      // Ids a merge below folded into another account (`mergeUsers`): a consumer
+      // holding one of them must learn it now redirects, so the caller publishes
+      // them too. Empty unless a merge really wrote.
+      const mergedUserIds: string[] = [];
+      const merge = async (from: string, to: string) => {
+        const moved = await mergeUsers(tx, from, to);
+        if (!moved.length) return;
+        changed = true;
+        mergedUserIds.push(...moved);
+      };
       let [identity] = await tx
         .select()
         .from(externalIdentities)
@@ -742,6 +757,7 @@ async function runRegistration(
             createdUser: false,
             deferredInstagramOwnerRefresh: true,
             changed: false,
+            mergedUserIds: [] as string[],
           };
       } else if (network === 'instagram.com' && identity?.stableId?.startsWith('instagram:pk:')) {
         const [pin] = await tx
@@ -767,6 +783,7 @@ async function runRegistration(
             createdUser: false,
             deferredInstagramOwnerRefresh: true,
             changed: false,
+            mergedUserIds: [] as string[],
           };
       }
       if (identity?.stableId && input.stableId && identity.stableId !== input.stableId)
@@ -878,11 +895,7 @@ async function runRegistration(
           .returning();
       } else {
         const canonicalId = await resolvePhysicalUserId(identity.userId, tx);
-        if (
-          legacy &&
-          (await mergeUsers(tx, await resolvePhysicalUserId(legacy.id, tx), canonicalId))
-        )
-          changed = true;
+        if (legacy) await merge(await resolvePhysicalUserId(legacy.id, tx), canonicalId);
         const [identityBefore] = await tx
           .select({
             evidenceLinks: externalIdentities.evidenceLinks,
@@ -911,11 +924,7 @@ async function runRegistration(
         )
           changed = true;
       }
-      if (
-        legacy &&
-        (await mergeUsers(tx, await resolvePhysicalUserId(legacy.id, tx), identity.userId))
-      )
-        changed = true;
+      if (legacy) await merge(await resolvePhysicalUserId(legacy.id, tx), identity.userId);
       // `avatar` is never set FROM the source here — only `persistFederatedAvatar`
       // writes it, and only with an Oxy Cloud file id. A remote URL standing in for
       // the mirror is what a failed download used to leave behind forever (a signed
@@ -1067,6 +1076,7 @@ async function runRegistration(
         createdUser,
         deferredInstagramOwnerRefresh: false,
         changed: changed || createdUser,
+        mergedUserIds: [...new Set(mergedUserIds)],
       };
     })
     .catch(async (error: unknown) => {
