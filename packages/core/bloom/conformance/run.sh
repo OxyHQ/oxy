@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
 # The credential lane's conformance program (Sources/Conformance), compiled by the TypeScript
-# backend (bloomc, through a Bloom checkout's compiler addon) and by the Kotlin backend
-# (bloom-native), each run; both must print the same lines.
+# backend (`bloomc build --lib`, run on plain Node) and by the Kotlin backend (bloom-native, run on
+# the JVM); both must print the same lines.
 #
-#   BLOOM=<Bloom checkout, addon built> BLOOM_NATIVE=<bloom-native> ICU4J=<icu4j.jar> run.sh
+#   BLOOMC=<bloomc> BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run.sh
 #
-# BLOOM_NODE_MODULES names a node_modules with esbuild (default: the checkout's). ICU4J stands in
-# for android.icu on the JVM (the Time and Localization externs format with it). The Kotlin
-# runtime is BLOOM_NATIVE_SRC's (default: BLOOM's) crates/native.
+# BLOOMC defaults to the package's own devDependency. ICU4J stands in for android.icu on the JVM
+# (the Time and Localization externs format with it). The Kotlin runtime is BLOOM_NATIVE_SRC's
+# crates/native.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PKG=$(cd "$HERE/.." && pwd)
-NATIVE=${BLOOM_NATIVE_SRC:-$BLOOM}/packages/bloom-language-compiler/crates/native
+NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
 echo "== TypeScript backend"
-node "$HERE/bundle.mjs" "$OUT/harness.mjs"
-node "$OUT/harness.mjs" | tee "$OUT/ts.txt"
+# The package's own compiler, found as scripts/bloom.mjs finds it: its `exports` give package.json,
+# not js/bloomc.js.
+BLOOMC=${BLOOMC:-$(cd "$PKG/.." && node -p "require.resolve('@oxy.so/bloom-language-compiler/package.json').replace(/package\\.json\$/, 'js/bloomc.js')")}
+case "$BLOOMC" in *.js) RUN_BLOOMC=(node "$BLOOMC") ;; *) RUN_BLOOMC=("$BLOOMC") ;; esac
+"${RUN_BLOOMC[@]}" build "$PKG" --out "$OUT/lib" --lib --no-cache > /dev/null
+cp "$HERE/run.mjs" "$OUT/lib/"
+node "$OUT/lib/run.mjs" | tee "$OUT/ts.txt"
 
 echo "== Kotlin backend"
 "$BLOOM_NATIVE" emit --target kotlin-compose "$PKG" --std Concurrency,Core,Time,JSON,URL --out "$OUT/kt" 2>&1 | tail -1

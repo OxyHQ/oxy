@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.65.1
+
+### Changed
+
+- **The Bloom lane is built with `bloomc build --lib --emit ts`** (compiler 1.16.0). `src/bloom/` holds TypeScript sources with `.js` specifiers and the parts of Bloom's standard library they reach, which reach no React, React Native or Expo. Core's tsc builds them into ESM, CJS and types as before; `bun run test` still fails when they are not what `bloom/` compiles to. The `OxyCredentials` actor ships in the package too: re-entrant at `await`, as Swift's actors are. Behaviour and public API are unchanged. `bloom/conformance/run.sh` runs the TypeScript backend's output on plain Node, with no bundler or React stub, and requires the same lines as the JVM.
+
 ## 7.65.0
 
 ### Added

@@ -8,7 +8,7 @@
  * rotation in flight) and never the payload of a token no longer in use.
  */
 import { jwtDecode } from 'jwt-decode';
-import type { Claim, TokenClaims } from '../bloom/TokenClaims.generated';
+import type { Claim, TokenClaims } from '../bloom/Sources/OxyCore/TokenClaims';
 
 export interface AccessTokenClaims {
   exp?: number;
