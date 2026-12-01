@@ -200,6 +200,60 @@ function declaredWorkspacePaths(rootManifest) {
   return paths;
 }
 
+/** JSON with sorted object keys, so two equal override values compare equal. */
+function stableJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  return `{${Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+    .join(',')}}`;
+}
+
+/**
+ * The manifest's `overrides` in the shape bun RECORDS them.
+ *
+ * A plain override (`"engine.io": "6.6.12"`) is recorded as is. One scoped to a single
+ * parent (`"engine.io-client>ws@~8.21.0": "8.23.1"`) is recorded as an object under the
+ * PARENT, keyed by the child spec: `{ "engine.io-client": { "ws@~8.21.0": "8.23.1" } }`;
+ * where the parent also has a plain override of its own, that one moves to the "." key:
+ * `{ "engine.io": { ".": "6.6.12", "ws@~8.21.0": "8.23.1" } }`. Comparing the manifest's
+ * flat keys to those objects reported every scoped override as a desync.
+ *
+ * Only that one-parent form is modelled. A deeper path (`a>b>c@x`) is refused rather
+ * than guessed at: bun does not record it the same way (one such entry was dropped in
+ * the lockfile this was written against), and a comparison that guessed would pass
+ * whatever the lockfile said.
+ */
+function recordedShapeOfOverrides(declared) {
+  const shaped = {};
+  const scoped = [];
+  for (const [key, value] of Object.entries(declared)) {
+    if (!key.includes('>')) {
+      shaped[key] = value;
+      continue;
+    }
+    // A leading "@" of a scope is part of the name, so split on the first ">" after it.
+    const parts = key.split('>');
+    if (parts.length !== 2 || parts.some((part) => part === '')) {
+      console.error(`package.json declares the override ${JSON.stringify(key)}, which this check`);
+      console.error(
+        'does not model: only "parent>child@range" (one parent) is understood. Use that',
+      );
+      console.error('form, or extend this check, rather than letting it stop comparing overrides.');
+      process.exit(1);
+    }
+    scoped.push([parts[0], parts[1], value]);
+  }
+  for (const [parent, child, value] of scoped) {
+    const own = shaped[parent];
+    const object =
+      typeof own === 'object' && own !== null ? own : own === undefined ? {} : { '.': own };
+    object[child] = value;
+    shaped[parent] = object;
+  }
+  return shaped;
+}
+
 /**
  * Layer 1: what `bun.lock` records per workspace, against the manifests.
  *
@@ -287,15 +341,16 @@ function staleManifestRecords() {
 
   // Compared per key, not as a blob: bun records these sorted, and the manifest
   // is in author order.
-  const declaredOverrides = rootManifest.overrides ?? {};
+  const declaredOverrides = recordedShapeOfOverrides(rootManifest.overrides ?? {});
   const recordedOverrides = lockfile.overrides ?? {};
   for (const name of [
     ...new Set([...Object.keys(declaredOverrides), ...Object.keys(recordedOverrides)]),
   ].sort()) {
-    if (declaredOverrides[name] !== recordedOverrides[name]) {
+    const declared = stableJson(declaredOverrides[name] ?? null);
+    const recordedValue = stableJson(recordedOverrides[name] ?? null);
+    if (declared !== recordedValue) {
       findings.push(
-        `override ${name} is ${JSON.stringify(declaredOverrides[name] ?? null)} in package.json ` +
-          `but ${JSON.stringify(recordedOverrides[name] ?? null)} in ${LOCKFILE}.`,
+        `override ${name} is ${declared} in package.json but ${recordedValue} in ${LOCKFILE}.`,
       );
     }
   }

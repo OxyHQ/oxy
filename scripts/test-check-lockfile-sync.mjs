@@ -177,6 +177,48 @@ const overrideFixture = createFixture();
 writeManifest(overrideFixture, '.', rootManifest({ overrides: { beta: 'workspace:*' } }));
 expectVerdict('override-added', overrideFixture, 1, 'override beta is');
 
+// bun records an override scoped to ONE parent ("parent>child@range") as an object under the
+// parent, not as the manifest's flat key. A correctly installed one must pass; reading the
+// flat key against that object reported every scoped override as a desync.
+const scopedFixture = createFixture();
+writeManifest(
+  scopedFixture,
+  '.',
+  rootManifest({ overrides: { 'alpha>ms@^2.0.0': '2.1.3', beta: 'workspace:*' } }),
+);
+for (const args of [
+  ['install', '--ignore-scripts'],
+  ['add', '-A'],
+  [
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'user.name=fixture',
+    'commit',
+    '-qm',
+    'scoped',
+  ],
+]) {
+  const step = runCommand(args[0] === 'install' ? 'bun' : 'git', args, scopedFixture);
+  if (step.code !== 0) throw new Error(`Scoped fixture ${args[0]} failed: ${step.output}`);
+}
+expectVerdict(
+  'scoped-override-in-sync',
+  scopedFixture,
+  0,
+  'bun.lock is in sync with every package.json.',
+);
+
+// ...and a scoped override whose value changed without reinstalling must still be caught.
+const scopedStaleFixture = createFixture();
+writeManifest(scopedStaleFixture, '.', rootManifest({ overrides: { 'alpha>ms@^2.0.0': '2.1.3' } }));
+expectVerdict('scoped-override-added', scopedStaleFixture, 1, 'override alpha is');
+
+// A path deeper than one parent is refused loudly, not guessed at.
+const deepFixture = createFixture();
+writeManifest(deepFixture, '.', rootManifest({ overrides: { 'alpha>beta>ms@^2.0.0': '2.1.3' } }));
+expectVerdict('deep-override-refused', deepFixture, 1, 'does not model');
+
 // trustedDependencies is recorded in a different ORDER than declared, so it must
 // be compared as a set — otherwise every run of this gate would cry wolf.
 const trustedFixture = createFixture();

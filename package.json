@@ -217,7 +217,6 @@
     "@react-native/dev-middleware>ws@^7.5.10": "7.5.14",
     "metro>ws@^7.5.10": "7.5.14",
     "react-devtools-core>ws@^7.5.10": "7.5.14",
-    "@react-native/metro-config>metro-config>metro>ws@^7.5.10": "7.5.14",
     "follow-redirects": "1.16.2",
     "browserslist": "4.28.8",
     "ioredis": "6.0.0",
