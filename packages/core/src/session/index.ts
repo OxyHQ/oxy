@@ -8,8 +8,10 @@
  */
 
 // Session code reaches the identity key (identity-bound sessions), so the
-// crypto shim goes first — see `../crypto/polyfill`.
-import '../crypto/polyfill';
+// `getRandomValues` shim goes first. Only the shim: the global `Buffer` of
+// `../crypto/polyfill` would put `buffer` (~10 KiB gzip) on every page drawn
+// with no React that reads the session (see `../crypto/randomPolyfill`).
+import '../crypto/randomPolyfill';
 
 export { DeviceManager } from '../utils/deviceManager';
 export type { DeviceFingerprint, StoredDeviceInfo } from '../utils/deviceManager';
