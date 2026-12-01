@@ -120,7 +120,7 @@
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "uuid": "^14.0.3",
-    "ws": "^8.22.1",
+    "ws": "^8.23.1",
     "zod": "catalog:"
   },
   "optionalDependencies": {
