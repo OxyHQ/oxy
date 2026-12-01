@@ -1,5 +1,12 @@
 # Changelog — `@oxy.so/core`
 
+## 7.68.0
+
+### Added
+
+- **`createWebSession({ baseURL, clientId })` in `@oxy.so/core/session`: the Oxy session of a web page with no React.** It is the session `OxyProvider` runs on the web, without the provider. It reads and writes the same per-origin device credential in `localStorage`, so a page and the React app on one origin share one session. It runs the same cold boot (`runWebSessionColdBoot`: the registry classification before any stored credential is used, the device-secret mint, the 12 s deadline) and the same refresh single-flight and scheduler. It gives `getSnapshot()` (`restoring`, `signedIn` with the account, or `signedOut`), `subscribe`, `getAccessToken`, `refresh`, `signOut` (which clears the stored credential when the last account leaves) and `restored()`. It follows an account switch or sign-out made elsewhere through the device `SessionClient`, whose socket loads `socket.io-client` with `import()` only once a session exists (`realtime: false` turns it off). It signs nobody in and never says whether an account exists.
+- **`web-session-dom/`, the proof:** a Bloom page that imports the session through a binding module (`extern module "@oxy.so/core/session"`), built by `bloom build web --renderer dom`. `bun run check:web-session-dom` (after `bun run build`) fails if any chunk holds React, React DOM or React Native, or if `socket.io-client` is in what the page loads up front.
+
 ## 7.67.0
 
 ### Added

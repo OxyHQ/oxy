@@ -1,0 +1,28 @@
+// The web session of `@oxy.so/core/session`, as a page with no React sees it.
+extern module "@oxy.so/core/session" {
+  public struct WebSessionOptions {
+    public var baseURL: String
+    public var clientId: String
+  }
+
+  public struct Account {
+    public var id: String
+    public var username: String?
+  }
+
+  public struct WebSessionSnapshot {
+    /// `restoring`, `signedIn` or `signedOut`.
+    public var status: String
+    public var account: Account?
+  }
+
+  /// The session object; its members are the package's closures.
+  public struct WebSession {
+    public var getSnapshot: () -> WebSessionSnapshot
+    public var getAccessToken: () -> String?
+    public var restored: () async throws -> WebSessionSnapshot
+    public var signOut: () async throws -> Void
+  }
+
+  public func createWebSession(_ options: WebSessionOptions) -> WebSession
+}

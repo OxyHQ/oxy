@@ -1,0 +1,39 @@
+import OxySession
+
+// A page that reads the Oxy session saved on this origin and can end it.
+public struct SessionPage: View {
+  @State private var line = "Restoring your session…"
+  @State private var signedIn = false
+
+  let session = createWebSession(WebSessionOptions(baseURL: "https://api.oxy.so", clientId: "mention"))
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Oxy without React").font(.xl).weight(.bold)
+      Text(line).foregroundStyle(.muted)
+      if signedIn {
+        Button("Sign out") {
+          Task {
+            try? await session.signOut()
+            show(session.getSnapshot())
+          }
+        }
+      }
+    }
+    .padding(.all, .lg)
+    .task {
+      if let snapshot = try? await session.restored() {
+        show(snapshot)
+      }
+    }
+  }
+
+  func show(_ snapshot: WebSessionSnapshot) {
+    signedIn = snapshot.status == "signedIn"
+    if let account = snapshot.account {
+      line = "Signed in as @\(account.username ?? account.id)"
+    } else {
+      line = "Signed out"
+    }
+  }
+}

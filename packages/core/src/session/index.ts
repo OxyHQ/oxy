@@ -250,6 +250,16 @@ export type {
   SessionLane,
 } from '../boot/webSessionColdBoot';
 
+// The session of a web page without React: the same device credential,
+// cold boot and refresh as `OxyProvider` on the web, as a plain object.
+export { createWebSession } from './webSession';
+export type {
+  WebSession,
+  WebSessionOptions,
+  WebSessionSnapshot,
+  WebSessionStatus,
+} from './webSession';
+
 export { runColdBoot } from '../utils/coldBoot';
 export type {
   ColdBootStep,
