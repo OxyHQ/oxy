@@ -8,8 +8,10 @@
  * Two further risk surfaces: the response body (`_id`, no `__v`, `description` a string) and
  * the weighted OR-semantics search.
  *
- * MOCKED: `authMiddleware` only, so a test can be staff or not without minting
- * a session. Every topic row is real.
+ * MOCKED: the session `authMiddleware`, so a test can be staff or not without
+ * minting a session, and the live-registry lookup of a service workload. A
+ * service's token is really signed and goes through the real
+ * `serviceAuthMiddleware`. Every topic row is real.
  */
 
 import express from 'express';
@@ -19,10 +21,18 @@ import { eq, inArray } from 'drizzle-orm';
 const mockAuthMiddleware = jest.fn();
 
 jest.mock('../../middleware/auth', () => ({
+  ...jest.requireActual('../../middleware/auth'),
   authMiddleware: (...args: unknown[]) => mockAuthMiddleware(...args),
+}));
+jest.mock('../../services/liveServiceTokenAuthority.service', () => ({
+  resolveLiveServiceTokenAuthority: async (payload: { authority?: string }) => ({
+    principal: { authority: payload.authority },
+    payload,
+  }),
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';
 import { topicPairCounts, topicRelations, topicVolumes } from '../../db/schema/topicRelations';
 import { followTargets } from '../../db/schema/followTargets';
 import { topics } from '../../db/schema/topics';
@@ -39,6 +49,7 @@ function requestJson(
   method: string,
   path: string,
   payload?: unknown,
+  bearer?: string,
 ): Promise<JsonResponse> {
   const address = target.address();
   if (address === null || typeof address === 'string') {
@@ -57,6 +68,7 @@ function requestJson(
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(body),
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
         },
       },
       (res) => {
@@ -226,6 +238,74 @@ describe('/topics write authorization', () => {
       .where(eq(topics.displayName, 'Technology'))
       .limit(1);
     expect(row).toEqual({ slug: 'technology', isActive: true });
+  });
+});
+
+describe('/topics writes by a service', () => {
+  const serviceToken = (authority: 'first_party' | 'external') => {
+    const now = Math.floor(Date.now() / 1_000);
+    return signServiceTokenEd25519({
+      type: 'service',
+      appId: 'app-mention',
+      appName: 'Mention',
+      ownerAccountId: 'account-oxy',
+      environment: 'production',
+      iss: 'oxy-auth',
+      aud: 'oxy-api',
+      iat: now,
+      exp: now + 300,
+      ...(authority === 'first_party'
+        ? { authority, tier: 'internal', credentialId: `wl_${'a'.repeat(24)}` }
+        : { authority, tier: 'external', credentialId: 'cred', scopes: ['user:read'] }),
+    });
+  };
+
+  it('lets an Oxy service resolve, report and update, without a session', async () => {
+    const id = await seedTopic({
+      name: 'pedro sánchez',
+      slug: 'pedro-sanchez',
+      displayName: 'Pedro Sánchez',
+      type: 'entity',
+    });
+    insertedNames.push('svc new topic');
+    const bearer = serviceToken('first_party');
+    const call = (method: string, path: string, payload: unknown) =>
+      requestJson(server, method, path, payload, bearer);
+
+    const resolved = await call('POST', '/topics/resolve', {
+      names: [
+        { name: 'Svc New Topic', type: 'topic' },
+        { name: ' ', type: 'topic' },
+        { name: 'Pedro Sanchez', type: 'entity' },
+      ],
+    });
+    expect(resolved.status).toBe(200);
+    // Position by position, even when the topic is called something else.
+    expect(resolved.body.results).toMatchObject([{ slug: 'svc-new-topic' }, null, { _id: id }]);
+
+    const observed = await call('POST', '/topics/observations', {
+      source: 'test',
+      items: [{ topics: [{ topicId: id }] }],
+    });
+    expect(observed.body).toEqual({ items: 1, unknownTopics: 0 });
+
+    expect((await call('PATCH', '/topics/pedro-sanchez', { description: 'A person' })).status).toBe(
+      200,
+    );
+    expect(mockAuthMiddleware).not.toHaveBeenCalled();
+  });
+
+  it('refuses an external application', async () => {
+    const res = await requestJson(
+      server,
+      'POST',
+      '/topics/resolve',
+      { names: [{ name: 'Poisoned topic', type: 'topic' }] },
+      serviceToken('external'),
+    );
+    expect(res.status).toBe(403);
+    const rows = await getDb().select().from(topics).where(eq(topics.name, 'poisoned topic'));
+    expect(rows).toHaveLength(0);
   });
 });
 

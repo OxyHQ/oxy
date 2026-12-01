@@ -129,6 +129,24 @@ export class TopicsApi {
     });
   }
 
+  /**
+   * Resolve names to topics, creating the missing ones, and answer position by
+   * position: `result[i]` is the topic `names[i]` means, whatever that topic is
+   * called (an alias, another spelling, a merged topic), or `null` for a blank
+   * name. Use this to link your own records to topic ids. Staff or service only.
+   */
+  async resolveEach(
+    names: Array<{ name: string; type: string }>,
+  ): Promise<Array<TopicData | null>> {
+    const res = await this.ctx.request<{ results: Array<TopicData | null> }>(
+      'POST',
+      '/topics/resolve',
+      { names },
+      { cache: false },
+    );
+    return res.results;
+  }
+
   /** Resolve names to topics, creating the missing ones. Staff or service only. */
   async resolveNames(names: Array<{ name: string; type: string }>): Promise<TopicData[]> {
     const res = await this.ctx.request<{ topics?: Record<string, TopicData> }>(
