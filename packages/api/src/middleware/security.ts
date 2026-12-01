@@ -434,13 +434,26 @@ export function isFirstPartyServiceRequest(req: Request): boolean {
  *   - `auth` — `/auth/*`: token introspection and the other auth calls a
  *     backend makes per client request; when it fails, every signed-in or MCP
  *     call the application serves fails with it.
+ *   - `profile-lookup` — `GET /profiles/username/*`: one profile by its handle,
+ *     a database read. Paced by who opens the application's public profile and
+ *     post pages, crawlers included: on 2026-12-01 one fetched ~12,700 of
+ *     Mention's profile pages in 2.5 minutes, each a lookup, on the budget
+ *     Mention's feeds, hydration and media share. Over 2026-11-24..12-01 these
+ *     were ~18% of Mention's `api` calls (2.49M of ~14M); at most 1,025 a
+ *     minute and 10,322 in 15 minutes. Discovery (`/profiles/resolve`, which
+ *     can fetch a remote server) and search stay on `api`.
  *   - `api` — everything else: reads and writes on behalf of users or of an
  *     anonymous visitor.
  *
  * A new surface belongs here only when its traffic is paced by something other
  * than an existing one's, and it can starve or be starved by it.
  */
-export type ServiceWorkloadSurface = 'federation-signing' | 'federation-lookup' | 'auth' | 'api';
+export type ServiceWorkloadSurface =
+  | 'federation-signing'
+  | 'federation-lookup'
+  | 'auth'
+  | 'profile-lookup'
+  | 'api';
 
 /** Which {@link ServiceWorkloadSurface} a request path belongs to, `/api` prefix or not. */
 export function serviceWorkloadSurface(path: string): ServiceWorkloadSurface {
@@ -452,6 +465,7 @@ export function serviceWorkloadSurface(path: string): ServiceWorkloadSurface {
       : 'federation-signing';
   }
   if (stripped.startsWith('/auth/')) return 'auth';
+  if (stripped.startsWith('/profiles/username/')) return 'profile-lookup';
   return 'api';
 }
 
@@ -479,9 +493,11 @@ function requestSurface(req: Request): ServiceWorkloadSurface {
  *
  * Each surface gets the ceiling the whole application used to share: 60000 /
  * 15 min ≈ 66 req/s sustained, sized like the federation signing budget (a
- * whole application's outbound delivery through one credential). A runaway
- * loop or a compromised credential is still bounded, and bounded to the
- * application that owns it and to the surface it is flooding; the
+ * whole application's outbound delivery through one credential). For
+ * `profile-lookup` that is ~5.8x Mention's busiest 15 minutes (10,322) and
+ * ~3.9x its busiest minute (1,025) held for 15. A runaway loop or a
+ * compromised credential is still bounded, and bounded to the application that
+ * owns it and to the surface it is flooding; the
  * application's ceiling across all of its surfaces is the sum.
  *
  * The federation surfaces are budgeted at the `/federation` mount instead

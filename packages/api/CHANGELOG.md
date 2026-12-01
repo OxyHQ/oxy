@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Profile lookups by handle are their own service rate-limit surface (`middleware/security.ts`)
+
+- `GET /profiles/username/*` from a service credential is charged to `<appId>:profile-lookup` instead of the application's `api` budget, with the same 60,000 per 15 minutes every surface has. These lookups are paced by who opens an application's public profile and post pages, crawlers included: on 2026-12-01 one crawl fetched ~12,700 of Mention's profile pages in 2.5 minutes, each a lookup on the budget Mention's feeds, hydration and media share. Over 2026-11-24..12-01 they were ~18% of Mention's `api` calls; at most 1,025 a minute and 10,322 in 15 minutes. `/profiles/resolve` (discovery) and `/profiles/search` stay on `api`. Browser and user-session traffic is unchanged.
+
 ### `oxy:user:invalidate` is published only when a federated write changed something (`utils/observedUserWrite`)
 
 - The federated refresh published three events per refresh (canonical, source and identity ids, usually one account) even for an identical source profile; the avatar worker published on a 304, on a kept mirror and on a re-download deduplicated to the stored file. Each write now compares the row it produced (`UPDATE … RETURNING`) with the row it locked before (`SELECT … FOR UPDATE`) and publishes once per distinct account only when a column another app can read moved. Only the fetch clocks, validators, retry state and `updated_at` are excluded; merges, renames, new identities, claims, the Meta proof and a failed links write always publish. Event format unchanged. A retry-sweep failure that clears a legacy remote-URL avatar now publishes (it published nothing).

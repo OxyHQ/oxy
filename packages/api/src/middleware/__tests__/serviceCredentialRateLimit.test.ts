@@ -40,6 +40,7 @@ import {
   serviceCredentialLimiter,
   userRateLimiter,
   isFirstPartyServiceRequest,
+  serviceWorkloadSurface,
 } from '../security';
 import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';
 
@@ -293,6 +294,74 @@ describe("one application's workload surfaces have separate budgets", () => {
       expect(await remaining(method, path, 'app-surfaces')).toBe(signed);
     }
     expect(await remaining('POST', '/federation/sign', 'app-surfaces-other')).toBe(signed);
+  });
+});
+
+describe('profile lookups by handle are a surface of their own', () => {
+  let server: http.Server;
+
+  beforeAll(async () => {
+    const app = express();
+    app.use(rateLimiter);
+    app.use(serviceCredentialLimiter);
+    app.all('/{*path}', (_req, res) => res.json({ ok: true }));
+    server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('classifies only GET-by-handle lookups, with or without the /api prefix', () => {
+    expect(serviceWorkloadSurface('/profiles/username/alice')).toBe('profile-lookup');
+    expect(serviceWorkloadSurface('/api/profiles/username/alice@mastodon.social')).toBe(
+      'profile-lookup',
+    );
+    // Discovery can fetch a remote server, and search is unbounded: both stay on `api`.
+    expect(serviceWorkloadSurface('/profiles/resolve')).toBe('api');
+    expect(serviceWorkloadSurface('/profiles/search')).toBe('api');
+    expect(serviceWorkloadSurface('/profiles/username')).toBe('api');
+    expect(serviceWorkloadSurface('/users/by-ids')).toBe('api');
+  });
+
+  // 2026-12-01: a crawl of Mention's profile pages, one lookup each, drew on the
+  // budget Mention's feeds, hydration and media share.
+  it("charges a crawl of lookups to its own budget, not the application's api budget", async () => {
+    const remaining = async (path: string, appId: string) =>
+      (
+        await request(server, {
+          method: 'GET',
+          path,
+          authorization: `Bearer ${serviceToken({ appId })}`,
+        })
+      ).headers['ratelimit-remaining'];
+
+    const api = await remaining('/users/by-ids', 'app-profile-surface');
+    const lookup = await remaining('/profiles/username/alice', 'app-profile-surface');
+    for (let i = 0; i < 5; i += 1) {
+      await remaining(`/api/profiles/username/crawled${i}@example.social`, 'app-profile-surface');
+    }
+
+    // The lookups drew their own budget down ...
+    expect(await remaining('/profiles/username/bob', 'app-profile-surface')).toBe(
+      String(Number(lookup) - 6),
+    );
+    // ... and none of the application's `api` budget.
+    expect(await remaining('/users/by-ids', 'app-profile-surface')).toBe(String(Number(api) - 1));
+  });
+
+  it('keeps the same per-surface ceiling, and browsers on the per-IP budget', async () => {
+    const service = await request(server, {
+      method: 'GET',
+      path: '/profiles/username/alice',
+      authorization: `Bearer ${serviceToken({ appId: 'app-profile-ceiling' })}`,
+    });
+    expect(service.headers['ratelimit-limit']).toBe('60000');
+
+    const browser = await request(server, { method: 'GET', path: '/profiles/username/alice' });
+    expect(browser.headers['ratelimit-limit']).toBe('1000');
   });
 });
 
