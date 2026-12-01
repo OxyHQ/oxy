@@ -4,8 +4,8 @@
  * compares the lines with `expected.txt`, which every backend must print (Kotlin through
  * bloom-native). Also holds `SignInRules.bloom`'s numbers equal to `@oxy.so/contracts/client`.
  *
- *   node bloom/checks/run.mjs            check
- *   node bloom/checks/run.mjs --update   rewrite expected.txt
+ *   bun bloom/checks/run.mjs            check
+ *   bun bloom/checks/run.mjs --update   rewrite expected.txt
  *
  * BLOOMC names the compiler; by default the one core pins (1.18.0 or later: `--lib` writes its own
  * `@Observable` store, #1297, and a member may be named `error`, #1295).
@@ -40,7 +40,6 @@ try {
   );
   if (built.status !== 0) process.exit(built.status ?? 1);
 
-
   const rules = {};
   for (const file of ['SignInRules.js', 'SignUpRules.js', 'SignUpFlow.js']) {
     Object.assign(
@@ -54,33 +53,31 @@ try {
   const lines = await checks.runChecks();
 
   let failed = false;
-  // The contract's numbers, when the contracts package is installed beside this one.
-  try {
-    const contracts = await import('@oxy.so/contracts/client');
-    for (const name of [
-      'EMAIL_CODE_LENGTH',
-      'EMAIL_SIGNIN_LONG_CODE_LENGTH',
-      'EMAIL_SIGNIN_LONG_CODE_ALPHABET',
-      'TOTP_DIGITS',
-      'PASSWORD_MAX_LENGTH',
-      'SIGN_IN_IDENTIFIER_MAX_LENGTH',
-      'USERNAME_MIN_LENGTH',
-      'USERNAME_MAX_LENGTH',
-      'USERNAME_INVALID_MESSAGE',
-      'RESERVED_USERNAME_MESSAGE',
-      'NUMERIC_USERNAME_MESSAGE',
-      'BOT_USERNAME_INVALID_MESSAGE',
-      'MIN_BIRTH_YEAR',
-      'MINIMUM_UNSUPERVISED_AGE_YEARS',
-    ]) {
-      if (rules[name] !== contracts[name]) {
-        console.error(`${name}: Bloom has ${rules[name]}, the contract ${contracts[name]}`);
-        failed = true;
-      }
+  // The contract's numbers, from its source in this repository (run with bun, which reads TS).
+  const contracts = {
+    ...(await import(join(pkg, '..', '..', 'contracts', 'src', 'client', 'index.ts'))),
+    ...(await import(join(pkg, '..', '..', 'contracts', 'src', 'client', 'age.ts'))),
+  };
+  for (const name of [
+    'EMAIL_CODE_LENGTH',
+    'EMAIL_SIGNIN_LONG_CODE_LENGTH',
+    'EMAIL_SIGNIN_LONG_CODE_ALPHABET',
+    'TOTP_DIGITS',
+    'PASSWORD_MAX_LENGTH',
+    'SIGN_IN_IDENTIFIER_MAX_LENGTH',
+    'USERNAME_MIN_LENGTH',
+    'USERNAME_MAX_LENGTH',
+    'USERNAME_INVALID_MESSAGE',
+    'RESERVED_USERNAME_MESSAGE',
+    'NUMERIC_USERNAME_MESSAGE',
+    'BOT_USERNAME_INVALID_MESSAGE',
+    'MIN_BIRTH_YEAR',
+    'MINIMUM_UNSUPERVISED_AGE_YEARS',
+  ]) {
+    if (rules[name] !== contracts[name]) {
+      console.error(`${name}: Bloom has ${rules[name]}, the contract ${contracts[name]}`);
+      failed = true;
     }
-  } catch (error) {
-    if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-    console.log('contracts not installed: the numbers were not compared');
   }
 
   // Every catalog key the model names is one the screens can show.
