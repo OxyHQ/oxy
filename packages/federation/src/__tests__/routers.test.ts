@@ -437,6 +437,19 @@ describe('actor router — GET /ap/users/:username', () => {
     expect(res.headers.location).toBe('https://mention.earth/@alice');
   });
 
+  it.each(['instance', 'Instance'])(
+    'sends a page request for the instance actor (%s) home, never to a /@instance page',
+    async (username) => {
+      const app = makeActorApp();
+      const head = await request(app).head(`/ap/users/${username}`);
+      expect(head.status).toBe(302);
+      expect(head.headers.location).toBe('https://mention.earth/');
+      const page = await request(app).get(`/ap/users/${username}`).set('Accept', 'text/html');
+      expect(page.status).toBe(302);
+      expect(page.headers.location).toBe('https://mention.earth/');
+    },
+  );
+
   it('404s a sharing-disabled/unknown user', async () => {
     const res = await request(makeActorApp())
       .get('/ap/users/ghost')
