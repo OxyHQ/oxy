@@ -1,0 +1,135 @@
+// The locale catalog and its display names: the Bloom side of `src/utils/languageUtils.ts`
+// (`SUPPORTED_LANGUAGES`, `normalizeLocale`, `getLanguageMetadata`, `getLanguageName`,
+// `getNativeLanguageName`), with the same rules. `languageUtils.test.ts` holds the two catalogs
+// equal.
+
+/// A supported BCP-47 locale in the Oxy catalog.
+public struct SupportedLanguage: Equatable {
+  /// Canonical BCP-47 tag, `language-REGION` (`es-ES`).
+  public let code: String
+  /// ISO 639-1 base subtag, lowercased (`es`).
+  public let language: String
+  /// ISO 3166-1 alpha-2 region subtag, uppercased (`ES`).
+  public let region: String
+  /// English display name, `Language (Region)` (`Spanish (Spain)`).
+  public let name: String
+  /// The name as written in the locale itself (`Español (España)`).
+  public let nativeName: String
+  /// Whether the locale is written right to left.
+  public var rtl: Bool = false
+}
+
+/// The canonical fallback locale, used when a display value cannot be resolved.
+public let FALLBACK_LOCALE: String = "en-US"
+
+/// The supported-locale catalog, ordered by prominence for display.
+public let supportedLanguages: [SupportedLanguage] = [
+  SupportedLanguage(code: "en-US", language: "en", region: "US", name: "English (United States)", nativeName: "English (United States)"),
+  SupportedLanguage(code: "en-GB", language: "en", region: "GB", name: "English (United Kingdom)", nativeName: "English (United Kingdom)"),
+  SupportedLanguage(code: "en-AU", language: "en", region: "AU", name: "English (Australia)", nativeName: "English (Australia)"),
+  SupportedLanguage(code: "en-CA", language: "en", region: "CA", name: "English (Canada)", nativeName: "English (Canada)"),
+  SupportedLanguage(code: "en-IN", language: "en", region: "IN", name: "English (India)", nativeName: "English (India)"),
+  SupportedLanguage(code: "es-ES", language: "es", region: "ES", name: "Spanish (Spain)", nativeName: "Español (España)"),
+  SupportedLanguage(code: "es-MX", language: "es", region: "MX", name: "Spanish (Mexico)", nativeName: "Español (México)"),
+  SupportedLanguage(code: "es-US", language: "es", region: "US", name: "Spanish (United States)", nativeName: "Español (Estados Unidos)"),
+  SupportedLanguage(code: "es-AR", language: "es", region: "AR", name: "Spanish (Argentina)", nativeName: "Español (Argentina)"),
+  SupportedLanguage(code: "es-CO", language: "es", region: "CO", name: "Spanish (Colombia)", nativeName: "Español (Colombia)"),
+  SupportedLanguage(code: "pt-BR", language: "pt", region: "BR", name: "Portuguese (Brazil)", nativeName: "Português (Brasil)"),
+  SupportedLanguage(code: "pt-PT", language: "pt", region: "PT", name: "Portuguese (Portugal)", nativeName: "Português (Portugal)"),
+  SupportedLanguage(code: "fr-FR", language: "fr", region: "FR", name: "French (France)", nativeName: "Français (France)"),
+  SupportedLanguage(code: "fr-CA", language: "fr", region: "CA", name: "French (Canada)", nativeName: "Français (Canada)"),
+  SupportedLanguage(code: "de-DE", language: "de", region: "DE", name: "German (Germany)", nativeName: "Deutsch (Deutschland)"),
+  SupportedLanguage(code: "de-AT", language: "de", region: "AT", name: "German (Austria)", nativeName: "Deutsch (Österreich)"),
+  SupportedLanguage(code: "de-CH", language: "de", region: "CH", name: "German (Switzerland)", nativeName: "Deutsch (Schweiz)"),
+  SupportedLanguage(code: "it-IT", language: "it", region: "IT", name: "Italian (Italy)", nativeName: "Italiano (Italia)"),
+  SupportedLanguage(code: "nl-NL", language: "nl", region: "NL", name: "Dutch (Netherlands)", nativeName: "Nederlands (Nederland)"),
+  SupportedLanguage(code: "nl-BE", language: "nl", region: "BE", name: "Dutch (Belgium)", nativeName: "Nederlands (België)"),
+  SupportedLanguage(code: "sv-SE", language: "sv", region: "SE", name: "Swedish (Sweden)", nativeName: "Svenska (Sverige)"),
+  SupportedLanguage(code: "nb-NO", language: "nb", region: "NO", name: "Norwegian Bokmål (Norway)", nativeName: "Norsk bokmål (Norge)"),
+  SupportedLanguage(code: "da-DK", language: "da", region: "DK", name: "Danish (Denmark)", nativeName: "Dansk (Danmark)"),
+  SupportedLanguage(code: "fi-FI", language: "fi", region: "FI", name: "Finnish (Finland)", nativeName: "Suomi (Suomi)"),
+  SupportedLanguage(code: "pl-PL", language: "pl", region: "PL", name: "Polish (Poland)", nativeName: "Polski (Polska)"),
+  SupportedLanguage(code: "cs-CZ", language: "cs", region: "CZ", name: "Czech (Czechia)", nativeName: "Čeština (Česko)"),
+  SupportedLanguage(code: "sk-SK", language: "sk", region: "SK", name: "Slovak (Slovakia)", nativeName: "Slovenčina (Slovensko)"),
+  SupportedLanguage(code: "hu-HU", language: "hu", region: "HU", name: "Hungarian (Hungary)", nativeName: "Magyar (Magyarország)"),
+  SupportedLanguage(code: "ro-RO", language: "ro", region: "RO", name: "Romanian (Romania)", nativeName: "Română (România)"),
+  SupportedLanguage(code: "bg-BG", language: "bg", region: "BG", name: "Bulgarian (Bulgaria)", nativeName: "Български (България)"),
+  SupportedLanguage(code: "hr-HR", language: "hr", region: "HR", name: "Croatian (Croatia)", nativeName: "Hrvatski (Hrvatska)"),
+  SupportedLanguage(code: "sr-RS", language: "sr", region: "RS", name: "Serbian (Serbia)", nativeName: "Српски (Србија)"),
+  SupportedLanguage(code: "sl-SI", language: "sl", region: "SI", name: "Slovenian (Slovenia)", nativeName: "Slovenščina (Slovenija)"),
+  SupportedLanguage(code: "lt-LT", language: "lt", region: "LT", name: "Lithuanian (Lithuania)", nativeName: "Lietuvių (Lietuva)"),
+  SupportedLanguage(code: "lv-LV", language: "lv", region: "LV", name: "Latvian (Latvia)", nativeName: "Latviešu (Latvija)"),
+  SupportedLanguage(code: "et-EE", language: "et", region: "EE", name: "Estonian (Estonia)", nativeName: "Eesti (Eesti)"),
+  SupportedLanguage(code: "uk-UA", language: "uk", region: "UA", name: "Ukrainian (Ukraine)", nativeName: "Українська (Україна)"),
+  SupportedLanguage(code: "ru-RU", language: "ru", region: "RU", name: "Russian (Russia)", nativeName: "Русский (Россия)"),
+  SupportedLanguage(code: "el-GR", language: "el", region: "GR", name: "Greek (Greece)", nativeName: "Ελληνικά (Ελλάδα)"),
+  SupportedLanguage(code: "tr-TR", language: "tr", region: "TR", name: "Turkish (Türkiye)", nativeName: "Türkçe (Türkiye)"),
+  SupportedLanguage(code: "ca-ES", language: "ca", region: "ES", name: "Catalan (Spain)", nativeName: "Català (Espanya)"),
+  SupportedLanguage(code: "ja-JP", language: "ja", region: "JP", name: "Japanese (Japan)", nativeName: "日本語 (日本)"),
+  SupportedLanguage(code: "ko-KR", language: "ko", region: "KR", name: "Korean (South Korea)", nativeName: "한국어 (대한민국)"),
+  SupportedLanguage(code: "zh-CN", language: "zh", region: "CN", name: "Chinese (Simplified, China)", nativeName: "中文 (中国)"),
+  SupportedLanguage(code: "zh-TW", language: "zh", region: "TW", name: "Chinese (Traditional, Taiwan)", nativeName: "中文 (台灣)"),
+  SupportedLanguage(code: "zh-HK", language: "zh", region: "HK", name: "Chinese (Traditional, Hong Kong)", nativeName: "中文 (香港)"),
+  SupportedLanguage(code: "hi-IN", language: "hi", region: "IN", name: "Hindi (India)", nativeName: "हिन्दी (भारत)"),
+  SupportedLanguage(code: "bn-BD", language: "bn", region: "BD", name: "Bengali (Bangladesh)", nativeName: "বাংলা (বাংলাদেশ)"),
+  SupportedLanguage(code: "id-ID", language: "id", region: "ID", name: "Indonesian (Indonesia)", nativeName: "Bahasa Indonesia (Indonesia)"),
+  SupportedLanguage(code: "ms-MY", language: "ms", region: "MY", name: "Malay (Malaysia)", nativeName: "Bahasa Melayu (Malaysia)"),
+  SupportedLanguage(code: "th-TH", language: "th", region: "TH", name: "Thai (Thailand)", nativeName: "ไทย (ประเทศไทย)"),
+  SupportedLanguage(code: "vi-VN", language: "vi", region: "VN", name: "Vietnamese (Vietnam)", nativeName: "Tiếng Việt (Việt Nam)"),
+  SupportedLanguage(code: "ar-SA", language: "ar", region: "SA", name: "Arabic (Saudi Arabia)", nativeName: "العربية (السعودية)", rtl: true),
+  SupportedLanguage(code: "ar-EG", language: "ar", region: "EG", name: "Arabic (Egypt)", nativeName: "العربية (مصر)", rtl: true),
+  SupportedLanguage(code: "he-IL", language: "he", region: "IL", name: "Hebrew (Israel)", nativeName: "עברית (ישראל)", rtl: true),
+  SupportedLanguage(code: "fa-IR", language: "fa", region: "IR", name: "Persian (Iran)", nativeName: "فارسی (ایران)", rtl: true),
+  SupportedLanguage(code: "ur-PK", language: "ur", region: "PK", name: "Urdu (Pakistan)", nativeName: "اردو (پاکستان)", rtl: true),
+]
+
+/// `input` in its canonical `language-REGION` form when it is a supported locale (`es-es` is
+/// `es-ES`), else none. A bare base subtag (`es`) has no region, so it is not a locale.
+public func normalizedLocale(_ input: String) -> String? {
+  let trimmed = input.trimmed()
+  if trimmed.isEmpty {
+    return none
+  }
+  let parts = trimmed.components(separatedBy: "-")
+  if parts.count < 2 {
+    return none
+  }
+  let base = (parts.first ?? "").lowercased()
+  let region = (parts.last ?? "").uppercased()
+  if base.isEmpty || region.isEmpty {
+    return none
+  }
+  let canonical = "\(base)-\(region)"
+  return supportedLanguages.contains { $0.code == canonical } ? canonical : none
+}
+
+/// The catalog entry for a locale tag in any case, or none when it is empty or not supported.
+public func languageMetadata(_ code: String?) -> SupportedLanguage? {
+  guard let tag = code else {
+    return none
+  }
+  guard let canonical = normalizedLocale(tag) else {
+    return none
+  }
+  return supportedLanguages.first(where: { $0.code == canonical })
+}
+
+/// The English display name for a locale (`Spanish (Spain)`); else the tag itself, else
+/// `FALLBACK_LOCALE`.
+public func languageName(_ code: String?) -> String {
+  if let entry = languageMetadata(code) {
+    return entry.name
+  }
+  let tag = code ?? ""
+  return tag.isEmpty ? FALLBACK_LOCALE : tag
+}
+
+/// The native display name (endonym) for a locale (`Español (España)`); else the tag itself,
+/// else `FALLBACK_LOCALE`.
+public func nativeLanguageName(_ code: String?) -> String {
+  if let entry = languageMetadata(code) {
+    return entry.nativeName
+  }
+  let tag = code ?? ""
+  return tag.isEmpty ? FALLBACK_LOCALE : tag
+}

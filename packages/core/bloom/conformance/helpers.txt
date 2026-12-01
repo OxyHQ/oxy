@@ -1,0 +1,52 @@
+handle (no source): -
+handle u=alice h=- i=- f=- t=- d=-: alice
+handle u=  @@alice   h=- i=- f=- t=- d=-: alice
+handle u=- h=bob i=- f=- t=- d=-: bob
+handle u= h=bob i=- f=- t=- d=-: -
+handle u=    h=- i=- f=- t=- d=-: -
+handle u=a/b h=- i=- f=- t=- d=-: -
+handle u=a?b h=- i=- f=- t=- d=-: -
+handle u=a#b h=- i=- f=- t=- d=-: -
+handle u=alice h=- i=mastodon.social f=true t=- d=-: alice@mastodon.social
+handle u=alice h=- i=mastodon.social f=- t=- d=-: alice
+handle u=alice h=- i=- f=- t=federated d=@pixel.fed: alice@pixel.fed
+handle u=alice@other.social h=- i=mastodon.social f=true t=- d=-: alice@other.social
+handle u=alice h=- i=bad/host f=true t=- d=-: alice
+handle u=alice h=- i= f=true t=- d=ignored.example: alice
+handle u=alice h=- i=- f=false t=federated d=fed.example: alice@fed.example
+handle u=- h=- i=- f=- t=- d=-: -
+links none: (none)
+links empty metadata, legacy: 0=https://l.example t=- d=- i=- f=-; 3=m.example t=- d=- i=- f=-
+links metadata: x1=https://a.example t=A d=about i=https://a.example/i.png f=https://clarity/f.ico; 2=b.example t=- d=- i=- f=-
+links metadata all dropped: (none)
+links legacy empty: (none)
+support https://www.patreon.com/alice: patreon Patreon
+support https://PATREON.com/alice: patreon Patreon
+support https://ko-fi.com/alice: kofi Ko-fi
+support https://buymeacoffee.com/alice: buymeacoffee Buy Me a Coffee
+support https://liberapay.com/alice: liberapay Liberapay
+support https://eu.liberapay.com/alice: liberapay Liberapay
+support https://github.com/sponsors/alice: github-sponsors GitHub Sponsors
+support https://github.com/Sponsors/alice: github-sponsors GitHub Sponsors
+support https://github.com/alice: -
+support https://github.com/sponsors: -
+support https://notpatreon.com/alice: -
+support https://patreon.com.evil.example/alice: -
+support patreon.com/alice: -
+support not a url: -
+support : -
+locale (none): - - / en-US / en-US
+locale '': - - / en-US / en-US
+locale 'es-ES': es-ES ltr / Spanish (Spain) / Español (España)
+locale 'es-es': es-ES ltr / Spanish (Spain) / Español (España)
+locale 'EN-us': en-US ltr / English (United States) / English (United States)
+locale ' pt-br ': pt-BR ltr / Portuguese (Brazil) / Português (Brasil)
+locale 'zh-Hant-TW': zh-TW ltr / Chinese (Traditional, Taiwan) / 中文 (台灣)
+locale 'es': - - / es / es
+locale 'es-': - - / es- / es-
+locale '-ES': - - / -ES / -ES
+locale 'xx-YY': - - / xx-YY / xx-YY
+locale 'ar-SA': ar-SA rtl / Arabic (Saudi Arabia) / العربية (السعودية)
+locale 'sr-RS': sr-RS ltr / Serbian (Serbia) / Српски (Србија)
+locale 'de-at': de-AT ltr / German (Austria) / Deutsch (Österreich)
+locale catalog: 57 en-US,en-GB,en-AU,en-CA,en-IN,es-ES,es-MX,es-US,es-AR,es-CO,pt-BR,pt-PT,fr-FR,fr-CA,de-DE,de-AT,de-CH,it-IT,nl-NL,nl-BE,sv-SE,nb-NO,da-DK,fi-FI,pl-PL,cs-CZ,sk-SK,hu-HU,ro-RO,bg-BG,hr-HR,sr-RS,sl-SI,lt-LT,lv-LV,et-EE,uk-UA,ru-RU,el-GR,tr-TR,ca-ES,ja-JP,ko-KR,zh-CN,zh-TW,zh-HK,hi-IN,bn-BD,id-ID,ms-MY,th-TH,vi-VN,ar-SA,ar-EG,he-IL,fa-IR,ur-PK

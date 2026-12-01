@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.69.0
+
+### Added
+
+- **The pure helpers Bloom apps need are in `OxyCore`, and `bloom/` ships in the package**, so a `.bloom` file reads them with `.package("OxyCore", npm: "@oxy.so/core")` and `import OxyCore` instead of importing TypeScript. `normalizedUserHandle(_:)` takes a `UserHandleInput` (`username`, `handle`, `instance`, `isFederated`, `type`, `federationDomain`, all optional); `UserHandleSource` is what a user type conforms to so its callers write `normalizedUserHandle(user?.userHandleInput)`. `normalizedProfileLinks(_:_:)` with `ProfileLink` and `ProfileLinkMetadata`, `supportProviderOf(_:)` with `SupportProvider`, and `normalizedLocale(_:)`, `languageMetadata(_:)`, `languageName(_:)` and `nativeLanguageName(_:)` over the same 57-locale catalog (`supportedLanguages`). Each follows the rules of its TypeScript counterpart (`getNormalizedUserHandle`, `normalizeProfileLinks`, `supportProviderOf`, `normalizeLocale`, `getLanguageMetadata`, `getLanguageName`, `getNativeLanguageName`), which are unchanged: a shared case table prints the same lines from the TypeScript functions, from the Bloom ones compiled to TypeScript (`bloomHelpers.test.ts`) and from the Kotlin backend (`bloom/conformance/run.sh`). The tarball gains `bloom/` without its `conformance/` scripts or the compiler's `.bloom/` cache; `package.json#exports` is unchanged.
+
 ## 7.68.1
 
 ### Performance

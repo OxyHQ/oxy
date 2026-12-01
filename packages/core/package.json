@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/core",
-  "version": "7.68.1",
+  "version": "7.69.0",
   "description": "OxyHQ SDK Foundation — API client, authentication, cryptographic identity, and shared utilities",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -157,6 +157,9 @@
     "!dist/**/*.tsbuildinfo",
     "src",
     "!src/**/__tests__",
+    "bloom",
+    "!bloom/.bloom",
+    "!bloom/conformance",
     "!dist/.oxy-source-digest"
   ],
   "oxySourceStamp": "dist",

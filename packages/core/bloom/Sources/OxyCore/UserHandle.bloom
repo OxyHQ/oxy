@@ -1,0 +1,63 @@
+// A person's profile handle, as every Oxy app shows it and routes to it: the Bloom side of
+// `src/utils/userHandle.ts` (`getNormalizedUserHandle`), with the same rules.
+
+/// What a handle is made from: the fields an Oxy user, an account node or a profile carries.
+public struct UserHandleInput: Equatable {
+  public var username: String? = none
+  public var handle: String? = none
+  public var instance: String? = none
+  public var isFederated: Bool? = none
+  /// `"federated"` for a federated account.
+  public var type: String? = none
+  /// `federation.domain`.
+  public var federationDomain: String? = none
+}
+
+/// Anything a handle can be read from.
+public protocol UserHandleSource {
+  var userHandleInput: UserHandleInput { get }
+}
+
+extension UserHandleInput: UserHandleSource {
+  public var userHandleInput: UserHandleInput { self }
+}
+
+/// `value` trimmed and without its leading `@`s; none when that is empty or route-like.
+func handlePart(_ value: String?) -> String? {
+  guard let raw = value else {
+    return none
+  }
+  var part = raw.trimmed()
+  while part.hasPrefix("@") {
+    part = part.droppingPrefix("@")
+  }
+  if part.isEmpty || part.contains("/") || part.contains("?") || part.contains("#") {
+    return none
+  }
+  return part
+}
+
+/// The normalized profile handle used for display and profile routing.
+///
+/// A local user resolves to `username`. A federated one resolves to `username@instance` when the
+/// username does not already carry an instance. Route-like values are rejected, so a path or a
+/// query string never becomes a profile destination.
+///
+/// It takes the input, not `any UserHandleSource`: an optional existential parameter does not
+/// take a concrete value yet (bloomc 1.18.0, B0201), and the struct is a plain object on
+/// TypeScript. A source passes its own: `normalizedUserHandle(user?.userHandleInput)`.
+public func normalizedUserHandle(_ input: UserHandleInput?) -> String? {
+  guard let user = input else {
+    return none
+  }
+  guard let username = handlePart(user.username ?? user.handle) else {
+    return none
+  }
+  let federated = user.isFederated == true || user.type == "federated"
+  if federated && !username.contains("@") {
+    if let instance = handlePart(user.instance ?? user.federationDomain) {
+      return "\(username)@\(instance)"
+    }
+  }
+  return username
+}

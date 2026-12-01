@@ -31,7 +31,7 @@ mkdir -p "$OUT/shim"
 for f in TimeExterns LocalizationExterns; do
   sed 's/android\.icu\./com.ibm.icu./g; s/android\.os\.Build\.VERSION\.SDK_INT/34/g' "$STD/$f.kt" > "$OUT/shim/$f.kt"
 done
-G=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+G=${GRADLE_USER_HOME_DIR:-$HOME/.gradle}/caches/modules-2/files-2.1
 jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
 STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
@@ -47,3 +47,8 @@ java -cp "$OUT/classes:$STDLIB:$COROUTINES:$ICU4J" ConformanceKt | tee "$OUT/kt.
 
 echo "== Same lines"
 if diff "$OUT/ts.txt" "$OUT/kt.txt"; then echo "yes"; else echo "NO: the backends disagree"; exit 1; fi
+
+# The pure helpers' lines are also what core's TypeScript functions print for the same table
+# (helpers.txt, held to them by src/utils/__tests__/bloomHelpers.test.ts).
+echo "== Helper lines are helpers.txt"
+if grep -E '^(handle|links|support|locale) ' "$OUT/ts.txt" | diff - "$HERE/helpers.txt"; then echo "yes"; else echo "NO: the helpers disagree with the TypeScript ones"; exit 1; fi

@@ -1,0 +1,111 @@
+// A profile's links, as every Oxy app shows them: the Bloom side of `src/utils/profileLinks.ts`
+// (`normalizeProfileLinks`, `supportProviderOf`), with the same rules.
+
+/// A profile link ready for display. `id` is a stable key for a list: the source entry's id when
+/// it has one, else its index. `url` is never empty.
+public struct ProfileLink: Equatable, Codable {
+  public var id: String
+  public var title: String? = none
+  public var url: String
+  public var description: String? = none
+  public var image: String? = none
+  /// Clarity's favicon for the link's host, when Clarity has one.
+  public var faviconUrl: String? = none
+}
+
+/// One `User.linksMetadata` entry.
+public struct ProfileLinkMetadata: Equatable, Codable {
+  public var url: String
+  public var title: String? = none
+  public var description: String? = none
+  public var image: String? = none
+  public var id: String? = none
+  public var faviconUrl: String? = none
+}
+
+/// `value` trimmed, or none when nothing is left.
+func cleanLinkURL(_ value: String) -> String? {
+  let trimmed = value.trimmed()
+  return trimmed.isEmpty ? none : trimmed
+}
+
+/// A profile's links, cleaned for display.
+///
+/// `linksMetadata`, when it has entries, wins: each entry with a non-blank `url` becomes a link
+/// (its id, else its index; its title, description, image and favicon carried through). Otherwise
+/// each non-blank string of the legacy `links` becomes `{ id: index, url }`. When every metadata
+/// entry is dropped the result is empty: it does not fall back to `links`. URLs are trimmed and
+/// never given a scheme; prefixing `https://` is the caller's.
+public func normalizedProfileLinks(_ linksMetadata: [ProfileLinkMetadata]?, _ links: [String]?) -> [ProfileLink] {
+  var result: [ProfileLink] = []
+  if let metadata = linksMetadata, !metadata.isEmpty {
+    var index = 0
+    for entry in metadata {
+      if let url = cleanLinkURL(entry.url) {
+        let given = entry.id ?? ""
+        let id = given.trimmed().isEmpty ? "\(index)" : given
+        result.append(
+          ProfileLink(
+            id: id,
+            title: entry.title,
+            url: url,
+            description: entry.description,
+            image: entry.image,
+            faviconUrl: entry.faviconUrl,
+          ),
+        )
+      }
+      index += 1
+    }
+    return result
+  }
+  if let legacy = links {
+    var index = 0
+    for value in legacy {
+      if let url = cleanLinkURL(value) {
+        result.append(ProfileLink(id: "\(index)", url: url))
+      }
+      index += 1
+    }
+  }
+  return result
+}
+
+/// A platform a profile can point supporters to, recognised by the link's host.
+public struct SupportProvider: Equatable, Codable {
+  /// `patreon`, `kofi`, `buymeacoffee`, `github-sponsors` or `liberapay`.
+  public let id: String
+  public let name: String
+}
+
+struct SupportHost {
+  let provider: SupportProvider
+  let host: String
+}
+
+let supportHosts: [SupportHost] = [
+  SupportHost(provider: SupportProvider(id: "patreon", name: "Patreon"), host: "patreon.com"),
+  SupportHost(provider: SupportProvider(id: "kofi", name: "Ko-fi"), host: "ko-fi.com"),
+  SupportHost(provider: SupportProvider(id: "buymeacoffee", name: "Buy Me a Coffee"), host: "buymeacoffee.com"),
+  SupportHost(provider: SupportProvider(id: "github-sponsors", name: "GitHub Sponsors"), host: "github.com"),
+  SupportHost(provider: SupportProvider(id: "liberapay", name: "Liberapay"), host: "liberapay.com"),
+]
+
+/// The support platform `url` points at, or none. GitHub Sponsors is the one host shared with
+/// ordinary GitHub pages, so only its `/sponsors/` path counts.
+public func supportProviderOf(_ url: String) -> SupportProvider? {
+  guard let parsed = URL(string: url) else {
+    return none
+  }
+  let host = parsed.host.lowercased().droppingPrefix("www.")
+  for known in supportHosts {
+    if host != known.host && !host.hasSuffix(".\(known.host)") {
+      continue
+    }
+    if known.provider.id == "github-sponsors" && !parsed.path.lowercased().hasPrefix("/sponsors/") {
+      continue
+    }
+    return known.provider
+  }
+  return none
+}
