@@ -51,18 +51,32 @@ jest.mock('../clarityLinkDocuments.service', () => {
   return { ...actual, resolveLinkDocuments: jest.fn(), readLinkDocuments: jest.fn() };
 });
 
+import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { externalIdentities, externalIdentityActors } from '../../db/schema/externalIdentities';
+import {
+  canonicalUserRedirects,
+  externalIdentities,
+  externalIdentityActors,
+} from '../../db/schema/externalIdentities';
 import { users } from '../../db/schema/users';
 import { readLinkDocuments, resolveLinkDocuments } from '../clarityLinkDocuments.service';
+import { resolveCanonicalUserId } from '../externalIdentityRegistry.service';
 import { federationService } from '../federation.service';
 import type { ExternalActorProfile } from '../federation/externalIdentityPolicy';
+import {
+  fetchMetaFirstPartyProfilePair,
+  type MetaFirstPartyProofResult,
+} from '../federation/metaFirstPartyProof.service';
 
 const resolveLinksMock = resolveLinkDocuments as jest.MockedFunction<typeof resolveLinkDocuments>;
 const readLinksMock = readLinkDocuments as jest.MockedFunction<typeof readLinkDocuments>;
+const metaPairMock = fetchMetaFirstPartyProfilePair as jest.MockedFunction<
+  typeof fetchMetaFirstPartyProfilePair
+>;
 
 const DOMAIN = 'mastodon.social';
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 let counter = 0;
 
 /** A source profile for a fresh, uniquely named account. */
@@ -371,6 +385,202 @@ describe('federated refresh: publishes only what changed', () => {
       expect(await refresh({ ...profile, displayName: 'Changed' })).toBeNull();
 
       expect(published()).toEqual([userId]);
+    });
+  });
+  describe('a merge publishes the id it folded away', () => {
+    /** A legacy account that holds `actorUri` on its own, as one created before the registry did. */
+    async function legacyAccount(actorUri: string) {
+      counter += 1;
+      const local = `legacy${Date.now().toString(36)}${counter}`;
+      const [legacy] = await getDb()
+        .insert(users)
+        .values({
+          username: `${local}@old.example`,
+          type: 'federated',
+          federationActorUri: actorUri,
+        })
+        .returning({ id: users.id });
+      return legacy.id;
+    }
+
+    it('a real merge publishes the merged-away id exactly once, beside the canonical', async () => {
+      const profile = nextProfile();
+      const userId = await registered(profile);
+      const oldActor = `https://old.example/users/${profile.username.split('@')[0]}`;
+      const legacyId = await legacyAccount(oldActor);
+
+      // The same source, now seen through the legacy account's actor: it converges.
+      await refresh({ ...profile, actorUri: oldActor });
+
+      expect(await resolveCanonicalUserId(legacyId)).toBe(userId);
+      expect(published().filter((id) => id === legacyId)).toHaveLength(1);
+      expect(published().filter((id) => id === userId)).toHaveLength(1);
+      expect(published()).toHaveLength(2);
+    });
+
+    it('an id that redirected to the merged-away account is published too', async () => {
+      const profile = nextProfile();
+      const userId = await registered(profile);
+      const oldActor = `https://old.example/users/${profile.username.split('@')[0]}`;
+      const legacyId = await legacyAccount(oldActor);
+      const olderId = await legacyAccount(`${oldActor}/older`);
+      await getDb()
+        .insert(canonicalUserRedirects)
+        .values({ userId: olderId, canonicalUserId: legacyId });
+
+      await refresh({ ...profile, actorUri: oldActor });
+
+      expect(await resolveCanonicalUserId(olderId)).toBe(userId);
+      expect([...published()].sort()).toEqual([legacyId, olderId, userId].sort());
+    });
+
+    it('a merge that already happened publishes nothing, for the merged-away id or any other', async () => {
+      const profile = nextProfile();
+      await registered(profile);
+      const oldActor = `https://old.example/users/${profile.username.split('@')[0]}`;
+      await legacyAccount(oldActor);
+      await refresh({ ...profile, actorUri: oldActor });
+      mockCacheInvalidate.mockClear();
+
+      await refresh({ ...profile, actorUri: oldActor });
+      await refresh({ ...profile, actorUri: oldActor });
+
+      expect(published()).toEqual([]);
+    });
+  });
+
+  describe('the Meta proof publishes the counterpart account it registers', () => {
+    let webfingerSpy: jest.SpyInstance;
+    let actorSpy: jest.SpyInstance;
+    afterEach(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      webfingerSpy.mockRestore();
+      actorSpy.mockRestore();
+      metaPairMock.mockReset();
+    });
+
+    /**
+     * An Instagram source and its Threads counterpart, bound the way the proof
+     * requires: reciprocal first-party badges, the Threads WebFinger subject,
+     * and a Threads actor whose stable id is its URI.
+     */
+    function metaPair() {
+      counter += 1;
+      const local = `pair${Date.now().toString(36)}${counter}`;
+      const instagram: ExternalActorProfile = {
+        ...nextProfile(),
+        actorUri: `https://bridge.example/meta/instagram/${local}`,
+        domain: 'instagram.com',
+        username: `${local}@instagram.com`,
+        transportAcct: `${local}@bridge.example`,
+        links: [],
+      };
+      const threadsActor = `https://threads.net/ap/users/${local}`;
+      const threads: ExternalActorProfile = {
+        ...nextProfile(),
+        actorUri: threadsActor,
+        domain: 'threads.net',
+        username: `${local}@threads.net`,
+        transportAcct: `${local}@threads.net`,
+        stableId: threadsActor,
+        displayName: 'Ada Threads',
+        links: [],
+      };
+      return { instagram, threads, pk: `${Date.now()}${counter}` };
+    }
+
+    /** Answer the proof for this pair: verified, now, with `threads` as the counterpart. */
+    function proveWith(pair: ReturnType<typeof metaPair>, threads: ExternalActorProfile) {
+      const base = (profile: ExternalActorProfile, counterpart: ExternalActorProfile) => ({
+        displayName: profile.displayName,
+        canonicalAcct: profile.username,
+        profileUrl: `https://www.${profile.domain}/${profile.username.split('@')[0]}`,
+        badgeTargetAcct: counterpart.username,
+        documentHash: sha256(profile.username),
+      });
+      metaPairMock.mockResolvedValue({
+        status: 'verified',
+        pair: {
+          instagram: { ...base(pair.instagram, threads), pk: pair.pk, graphId: `1${pair.pk}` },
+          threads: { ...base(threads, pair.instagram), webPk: `2${pair.pk}` },
+          fetchedAt: new Date().toISOString(),
+          evidenceHash: sha256(`evidence:${pair.pk}`),
+          policyVersion: 'meta-profile-badges-2026-09-13-v1',
+        },
+      } as MetaFirstPartyProofResult);
+      webfingerSpy = jest
+        .spyOn(federationService, 'resolveWebFingerResource')
+        .mockImplementation(async (acct: string) =>
+          acct === threads.username
+            ? { actorUri: threads.actorUri, subjectAcct: threads.username }
+            : null,
+        );
+      actorSpy = jest
+        .spyOn(federationService, 'fetchActorProfile')
+        .mockImplementation(async (actorUri: string) =>
+          actorUri === threads.actorUri ? threads : null,
+        );
+    }
+
+    async function threadsUserId(threads: ExternalActorProfile) {
+      const [row] = await getDb()
+        .select({ userId: externalIdentities.userId })
+        .from(externalIdentities)
+        .where(eq(externalIdentities.canonicalAcct, threads.username));
+      return row?.userId;
+    }
+
+    it('a counterpart the proof creates is published once; an identical one is not', async () => {
+      const pair = metaPair();
+      proveWith(pair, pair.threads);
+
+      await refresh(pair.instagram);
+      const threadsId = await threadsUserId(pair.threads);
+      expect(threadsId).toBeDefined();
+      expect(published().filter((id) => id === threadsId)).toHaveLength(1);
+      const instagramIds = published().filter((id) => id !== threadsId);
+      expect(instagramIds.length).toBeGreaterThan(0);
+      mockCacheInvalidate.mockClear();
+      webfingerSpy.mockRestore();
+      actorSpy.mockRestore();
+
+      const before = await storedUser(threadsId as string);
+
+      // Identical again: the source still publishes (the proof itself is not
+      // compared), the unchanged counterpart does not.
+      proveWith(pair, pair.threads);
+      await refresh({ ...pair.instagram });
+
+      // The counterpart WAS registered again (its resolve clock moved), so
+      // "not published" is the comparison's answer, not a skipped write.
+      expect(actorSpy).toHaveBeenCalledWith(pair.threads.actorUri, pair.threads.username);
+      const after = await storedUser(threadsId as string);
+      expect(after.lastResolvedAt?.getTime()).toBeGreaterThan(
+        before.lastResolvedAt?.getTime() ?? 0,
+      );
+      expect(published()).not.toContain(threadsId);
+      expect(published().length).toBeGreaterThan(0);
+    });
+
+    it('a counterpart the proof changes is published exactly once', async () => {
+      const pair = metaPair();
+      proveWith(pair, pair.threads);
+      await refresh(pair.instagram);
+      const threadsId = await threadsUserId(pair.threads);
+      mockCacheInvalidate.mockClear();
+      webfingerSpy.mockRestore();
+      actorSpy.mockRestore();
+
+      const renamed = { ...pair.threads, displayName: 'Ada Renamed On Threads', bio: 'new' };
+      proveWith(pair, renamed);
+      await refresh({ ...pair.instagram });
+
+      expect(published().filter((id) => id === threadsId)).toHaveLength(1);
+      const [row] = await getDb()
+        .select({ bio: users.bio })
+        .from(users)
+        .where(eq(users.id, threadsId as string));
+      expect(row.bio).toBe('new');
     });
   });
 });
