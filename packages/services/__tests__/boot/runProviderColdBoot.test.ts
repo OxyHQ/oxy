@@ -38,6 +38,8 @@ jest.mock('@oxy.so/core', () => ({
 }));
 jest.mock('@oxy.so/core/session', () => ({
   runSessionColdBoot: (opts: ColdBootOpts) => runSessionColdBootMock(opts),
+  // The boot itself (core 7.66.0); it runs the `runSessionColdBoot` services hands it.
+  runWebSessionColdBoot: jest.requireActual('@oxy.so/core/session').runWebSessionColdBoot,
 }));
 
 jest.mock('../../src/ui/utils/deviceCredential', () => ({

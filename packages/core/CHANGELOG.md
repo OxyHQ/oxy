@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.66.0
+
+### Added
+
+- **The provider cold boot and the session's token transport are in `@oxy.so/core/session`**, so a host without React runs the same session as `OxyProvider`. `runWebSessionColdBoot` is the boot around `runSessionColdBoot`: the registry classification before any local secret is used, the cached paint and its background check, the OAuth return leg, the 12 s deadline and the handoff. Its platform parts are injected (`platform`: the native connectivity probe, the shared device credential slot, the OAuth return leg); left out, they are the web's (`navigator.onLine`, the address bar, no shared slot, no OAuth return leg). `createTokenTransport` is the `TokenTransport` every `SessionClient` host uses. `@oxy.so/services` 15.1.5 runs both from here with its own platform parts, with no change in behaviour. The `./session` subpath only gains named exports; `package.json#exports` is unchanged.
+
 ## 7.65.2
 
 ### Changed

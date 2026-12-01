@@ -225,6 +225,10 @@ export {
 } from './refresh';
 export type { RefreshDeps, TokenRefreshSchedulerHandle, DeviceSecretMintOutcome } from './refresh';
 
+// The TokenTransport every SessionClient host uses: converge the bearer on the
+// device's active account through the ONE shared refresh single-flight.
+export { createTokenTransport } from './tokenTransport';
+
 export { runSessionColdBoot } from '../boot/sessionColdBoot';
 export type {
   RunSessionColdBootOptions,
@@ -232,6 +236,19 @@ export type {
   SignedOutReason,
   DeviceBootSession,
 } from '../boot/sessionColdBoot';
+
+// The provider cold boot around `runSessionColdBoot`: classification, the
+// cached paint and its background check, the OAuth return leg, the deadlines.
+// `@oxy.so/services` injects its platform parts; a React-free web host runs it
+// with the web defaults.
+export { runWebSessionColdBoot } from '../boot/webSessionColdBoot';
+export type {
+  RunWebSessionColdBootOptions,
+  SessionColdBootCommitInput,
+  SessionColdBootLogger,
+  SessionColdBootPlatform,
+  SessionLane,
+} from '../boot/webSessionColdBoot';
 
 export { runColdBoot } from '../utils/coldBoot';
 export type {

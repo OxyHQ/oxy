@@ -61,6 +61,8 @@ module.exports = {
     '^@oxy.so/core/server$': '<rootDir>/../core/src/server/index.ts',
     '^@oxy.so/core$': '<rootDir>/../core/src/index.ts',
     '^@oxy.so/core/host$': '<rootDir>/../core/src/host/index.ts',
+    '^@oxy.so/core/session$': '<rootDir>/../core/src/session/index.ts',
+    '^@oxy.so/core/crypto$': '<rootDir>/../core/src/crypto/index.ts',
     '^@/(.*)$': '<rootDir>/src/$1',
     '^react-native$': '<rootDir>/__tests__/__mocks__/react-native.ts',
     '^expo-modules-core$': '<rootDir>/__tests__/__mocks__/expo-modules-core.ts',
