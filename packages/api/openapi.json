@@ -19158,6 +19158,618 @@
         "operationId": "getBillingCreditGrants"
       }
     },
+    "/billing/mention-boost/checkout": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Read the terms version and amount bounds for a Mention Boost top-up.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current review information.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "termsVersion": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._-]{1,80}$"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "EUR"
+                      ]
+                    },
+                    "minAmountMinorUnits": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "maxAmountMinorUnits": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "termsVersion",
+                    "currency",
+                    "minAmountMinorUnits",
+                    "maxAmountMinorUnits"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "operationId": "getBillingMentionBoostCheckout"
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Start or resume a Mention Boost top-up for the payer.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Checkout operation and hosted payment URL when available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "fulfilled",
+                        "closed"
+                      ]
+                    },
+                    "intentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "operationKey": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                    },
+                    "accountId": {
+                      "type": "string"
+                    },
+                    "postId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                    },
+                    "amount": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "EUR"
+                      ]
+                    },
+                    "paidAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "withdrawalDeadline": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "checkoutUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "intentId",
+                    "operationKey",
+                    "accountId",
+                    "postId",
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation key or review differs from the accepted terms.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The amount is outside the configured bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "EUR"
+                    ]
+                  },
+                  "political": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                  },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "immediateStart": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "termsVersion": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]{1,80}$"
+                      },
+                      "amountMinorUnits": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "EUR"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "immediateStart",
+                      "termsVersion",
+                      "amountMinorUnits",
+                      "currency"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "postId",
+                  "amount",
+                  "currency",
+                  "political",
+                  "idempotencyKey",
+                  "review"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postBillingMentionBoostCheckout"
+      }
+    },
+    "/billing/mention-boost/checkout/{operationKey}": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Read the settlement state of the payer's Mention Boost top-up.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "operationKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,160}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Checkout operation state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "fulfilled",
+                        "closed"
+                      ]
+                    },
+                    "intentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "operationKey": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                    },
+                    "accountId": {
+                      "type": "string"
+                    },
+                    "postId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,160}$"
+                    },
+                    "amount": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "EUR"
+                      ]
+                    },
+                    "paidAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "withdrawalDeadline": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "intentId",
+                    "operationKey",
+                    "accountId",
+                    "postId",
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "operationId": "getBillingMentionBoostCheckoutOperationKey"
+      }
+    },
+    "/billing/mention-boost/withdrawals": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Record or retrieve a withdrawal for the undelivered portion of a Mention Boost top-up.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Recorded withdrawal and refund state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operationKey": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                    },
+                    "withdrawalId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "refundAmountMinorUnits": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "EUR"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "refunded",
+                        "manual_review"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "operationKey",
+                    "withdrawalId",
+                    "requestedAt",
+                    "refundAmountMinorUnits",
+                    "currency",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The withdrawal is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The repeated withdrawal differs from the recorded declaration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "operationKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                  },
+                  "withdrawalId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                  },
+                  "undeliveredAmountMicros": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500000000
+                  },
+                  "requestedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "operationKey",
+                  "withdrawalId",
+                  "undeliveredAmountMicros",
+                  "requestedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postBillingMentionBoostWithdrawals"
+      }
+    },
     "/billing/mention-plus/checkout": {
       "get": {
         "tags": [

@@ -1,4 +1,4 @@
-import { integerCheck, safeNumberCheck, urlCheck } from '@oxy.so/contracts';
+import { integerCheck, urlCheck } from '@oxy.so/contracts';
 import { uuidv7 } from '@oxy.so/db';
 import type { Peable } from '@peable.to/sdk';
 import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
@@ -8,6 +8,10 @@ import { getDb, type Transaction } from '../config/postgres';
 import { mentionBoostCheckoutIntents as intents } from '../db/schema/mentionBoostCheckoutIntents';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { users } from '../db/schema/users';
+import {
+  type MentionBoostCheckoutRequest,
+  mentionBoostTermsVersionSchema,
+} from '../schemas/mentionBoost.schemas';
 import { logger } from '../utils/logger';
 import { ApiError } from '../utils/error';
 import { ensurePeableBillingCustomer } from './peableBillingCustomer.service';
@@ -21,35 +25,7 @@ const SESSION_WINDOW_SECONDS = 23 * 60 * 60;
 const MINIMUM_CREATE_WINDOW_SECONDS = 35 * 60;
 const INTENT_PREFIX = 'mention_boost_';
 const ITEM_NAME = 'Mention Boost top-up';
-const termsVersionSchema = z.string().regex(/^[A-Za-z0-9._-]{1,80}$/);
 export const BOOST_WITHDRAWAL_WINDOW_MS = 14 * 86_400_000;
-
-export const boostOperationKey = z.string().regex(/^[A-Za-z0-9_-]{8,160}$/);
-export const mentionBoostCheckoutParamsSchema = z
-  .object({ operationKey: boostOperationKey })
-  .strict();
-export const mentionBoostCheckoutRequestSchema = z
-  .object({
-    postId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
-    amount: z
-      .number()
-      .positive()
-      .refine((value) => /^\d+(?:\.\d{1,2})?$/.test(String(value))),
-    currency: z.literal('EUR'),
-    political: z.literal(false),
-    idempotencyKey: boostOperationKey,
-    review: z
-      .object({
-        immediateStart: z.literal(true),
-        termsVersion: termsVersionSchema,
-        amountMinorUnits: z.number().check(integerCheck()).check(safeNumberCheck()).positive(),
-        currency: z.literal('EUR'),
-      })
-      .strict(),
-  })
-  .strict();
-
-type CheckoutRequest = z.infer<typeof mentionBoostCheckoutRequestSchema>;
 
 export const mentionBoostConfigurationSchema = z
   .object({
@@ -155,7 +131,9 @@ export function createMentionBoostCheckout(
 ) {
   const { namespace, merchantId, applicationId } = configuration;
   const purchaseConfiguration = () => {
-    const version = termsVersionSchema.safeParse(process.env.BILLING_MENTION_BOOST_TERMS_VERSION);
+    const version = mentionBoostTermsVersionSchema.safeParse(
+      process.env.BILLING_MENTION_BOOST_TERMS_VERSION,
+    );
     return process.env.BILLING_MENTION_BOOST_CHECKOUT_ENABLED === 'true' &&
       configuration.purchasesEnabled &&
       configuration.eventsEnabled &&
@@ -367,7 +345,7 @@ export function createMentionBoostCheckout(
       }
       if (pending.length < 50) recoveryCursor = undefined;
     },
-    async start(accountId: string, request: CheckoutRequest) {
+    async start(accountId: string, request: MentionBoostCheckoutRequest) {
       await assertBillingDatabaseNamespace(getDb(), namespace);
       const amountMinorUnits = Math.round(request.amount * 100);
       if (request.review.amountMinorUnits !== amountMinorUnits)

@@ -10,7 +10,7 @@ import {
 } from '../accountFinancialHolds.service';
 import { nativePeable } from '../__fixtures__/nativePeable';
 import { createPeablePersonalRuntime } from '../peablePersonalRuntime.service';
-import { mentionBoostCheckoutRequestSchema } from '../mentionBoostCheckout.service';
+import { mentionBoostCheckoutRequestSchema } from '../../schemas/mentionBoost.schemas';
 import { sendMentionBoostWithdrawalAcknowledgement } from '../mentionBoostWithdrawal.mail';
 
 jest.mock('../mentionBoostWithdrawal.mail', () => ({

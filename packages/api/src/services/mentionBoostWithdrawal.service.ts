@@ -1,12 +1,11 @@
-import { integerCheck, isoDateTime } from '@oxy.so/contracts';
 import type { Peable, TaxTransaction } from '@peable.to/sdk';
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
-import { z } from 'zod';
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { getDb } from '../config/postgres';
 import { mentionBoostCheckoutIntents as intents } from '../db/schema/mentionBoostCheckoutIntents';
 import { mentionBoostWithdrawals as withdrawals } from '../db/schema/mentionBoostWithdrawals';
 import { users } from '../db/schema/users';
+import type { MentionBoostWithdrawalRequest } from '../schemas/mentionBoost.schemas';
 import { ApiError } from '../utils/error';
 import { logger } from '../utils/logger';
 import {
@@ -14,7 +13,6 @@ import {
   type BoostCheckoutIntent,
   type BoostRuntimeConfiguration,
   assertBoostSession,
-  boostOperationKey,
   lockBoostBillingAccount,
 } from './mentionBoostCheckout.service';
 import { sendMentionBoostWithdrawalAcknowledgement } from './mentionBoostWithdrawal.mail';
@@ -25,16 +23,6 @@ const RETRY_MS = 60_000;
 const MANUAL_RETRY_MS = 3_600_000;
 const MICROS_PER_CENT = 10_000;
 
-export const mentionBoostWithdrawalRequestSchema = z
-  .object({
-    operationKey: boostOperationKey,
-    withdrawalId: boostOperationKey,
-    undeliveredAmountMicros: z.number().check(integerCheck()).min(1).max(500_000_000),
-    requestedAt: z.string().check(isoDateTime()),
-  })
-  .strict();
-
-type WithdrawalRequest = z.infer<typeof mentionBoostWithdrawalRequestSchema>;
 type Withdrawal = typeof withdrawals.$inferSelect;
 
 function withdrawalReference(intentId: string) {
@@ -176,7 +164,7 @@ export function createMentionBoostWithdrawals(
   }
 
   return {
-    async request(accountId: string, request: WithdrawalRequest) {
+    async request(accountId: string, request: MentionBoostWithdrawalRequest) {
       const db = getDb();
       await assertBillingDatabaseNamespace(db, namespace);
       const requestedAt = new Date(request.requestedAt);
