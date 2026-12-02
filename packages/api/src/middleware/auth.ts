@@ -17,7 +17,7 @@ import type { AccountDocument } from '../services/user.service';
 import type { AccessTokenIdentity } from '../utils/sessionUtils';
 import { verifyServiceToken, type ServiceTokenPayload } from './serviceToken';
 import { decodeToken, type TokenDecoded } from './authUtils';
-import { decideApplicationTokenAccess, requestPathOf } from './applicationTokenRoutes';
+import { requestPathOf, resolveApplicationTokenAccess } from './applicationTokenRoutes';
 import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /**
@@ -83,6 +83,13 @@ export interface AuthRequest<P = NamedRouteParams> extends Request<P> {
    * answers "who", this answers "as whom, through what, with which scopes".
    */
   oxyToken?: AccessTokenIdentity;
+  /**
+   * Set when the bearer is a THIRD-PARTY application's (an application-bound
+   * session the registry does not trust), to that application's id: the routes
+   * declared for it let it through `authMiddleware`, and the guards behind it
+   * (`requireStaff`) still refuse it on their own.
+   */
+  thirdPartyApplicationId?: string;
 }
 
 /**
@@ -229,7 +236,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
 
         // A third-party application's token reaches only the routes declared
         // for it, with the scope each needs (`applicationTokenRoutes.ts`).
-        const access = decideApplicationTokenAccess(
+        const access = await resolveApplicationTokenAccess(
           validationResult.token,
           req.method,
           requestPathOf(req),
@@ -273,6 +280,9 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
         // the `fullUser.id = …` this replaces wrote through to the cache entry.
         req.user = { ...user, id: user._id };
         (req as AuthRequest).sessionId = decoded.sessionId;
+        if (access.thirdPartyApplicationId) {
+          req.thirdPartyApplicationId = access.thirdPartyApplicationId;
+        }
         req.oxyToken = validationResult.token;
 
         next();
@@ -491,7 +501,13 @@ export const simpleAuthMiddleware = async (
       }
 
       if (
-        !decideApplicationTokenAccess(validationResult.token, req.method, requestPathOf(req)).ok
+        !(
+          await resolveApplicationTokenAccess(
+            validationResult.token,
+            req.method,
+            requestPathOf(req),
+          )
+        ).ok
       ) {
         return res.status(403).json({
           error: 'insufficient_scope',

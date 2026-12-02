@@ -14,23 +14,26 @@
  * closed to third parties until someone declares it here, with the scope the
  * person consented to.
  *
- * WHO THIS APPLIES TO. A session whose `application_id` is set. Oxy's own apps
- * (`isTrustedApplication` from `@oxy.so/contracts`) never hold one: their code
- * exchange joins the shared device session, whose `application_id` is NULL, so
- * they are untouched. A platform-minted application token (ADR 0058,
+ * WHO THIS APPLIES TO. A session whose `application_id` names an application
+ * the registry does not trust. Oxy's own apps (`isTrustedApplication` from
+ * `@oxy.so/contracts`) normally hold no such session: their code exchange joins
+ * the shared device session, whose `application_id` is NULL. When one of them
+ * does hold an application-bound session, the registry is re-read per request,
+ * exactly as `requireFirstPartyDeviceAccess` does, and an active trusted
+ * application is not scope-checked; demoting or suspending it locks it out on
+ * the next request. A platform-minted application token (ADR 0058,
  * `req.oxyToken.host`) is minted only for a trusted application and rides the
- * shared session, so it is untouched too. There is no registry lookup: an
- * isolated session was issued on the external lane, and registry trust can
- * revoke an external grant but never promote it (`followCapability.service.ts`
- * decides the same way).
+ * shared session, so it is untouched too. The shared session, by far the
+ * common case, costs no query.
  *
  * WHAT IS LISTED, and why. Production route metrics (30 days to 2026-12-02)
  * show no request from any third-party application token, so the list is the
  * surface built for third-party sessions, not a guess at traffic:
  *
  *  - signing out the session itself (the controller already limits an isolated
- *    session to itself), and asking which keys the person holds in the
- *    application itself (`/applications/:appId/roles/me`, which refuses any
+ *    session to itself), listing its own device (`GET /devices`, which shows an
+ *    isolated session only itself), and asking which keys the person holds in
+ *    the application itself (`/applications/:appId/roles/me`, which refuses any
  *    other application). These need only the sign-in: {@link SIGN_IN}.
  *  - the person's own account, `GET /users/me`: `user:read`. The SDK falls back
  *    to the `user` of the token response when it is refused.
@@ -46,6 +49,10 @@
  * would still route (`/Wallet/transfer`, `//users/me`) can only fail closed.
  */
 
+import { isTrustedApplication } from '@oxy.so/contracts';
+import { eq } from 'drizzle-orm';
+import { getDb } from '../config/postgres';
+import { applications } from '../db/schema/applications';
 import type { ApplicationScope } from '../utils/applicationScopes';
 import type { AccessTokenIdentity } from '../utils/sessionUtils';
 
@@ -70,6 +77,8 @@ export const APPLICATION_TOKEN_ROUTES: readonly ApplicationTokenRoute[] = [
   // The session itself (routes/session.ts; the controller refuses any other target).
   { method: 'POST', path: '/session/logout/:sessionId', scope: SIGN_IN },
   { method: 'POST', path: '/session/logout/:sessionId/:targetSessionId', scope: SIGN_IN },
+  // Its own device (controllers/devices.controller.ts lists only this session).
+  { method: 'GET', path: '/devices', scope: SIGN_IN },
   // The application's own keys (routes/applications.ts refuses another application).
   { method: 'GET', path: '/applications/:appId/roles/me', scope: SIGN_IN },
 
@@ -98,7 +107,11 @@ export const APPLICATION_TOKEN_ROUTES: readonly ApplicationTokenRoute[] = [
   { method: 'POST', path: '/v2/follow-targets', scope: 'follow-targets:register' },
 ];
 
-/** True for a bearer whose session belongs to one third-party application. */
+/**
+ * True for a bearer whose session is bound to one application (and is not a
+ * platform application token). Whether that application is a THIRD party is the
+ * registry's answer: {@link resolveApplicationTokenAccess}.
+ */
 export function isThirdPartyApplicationToken(
   token: AccessTokenIdentity | undefined | null,
 ): token is AccessTokenIdentity & { applicationId: string } {
@@ -171,6 +184,46 @@ export function decideApplicationTokenAccess(
   if (scope === null) return { ok: false, reason: 'route_not_declared' };
   if (scope === SIGN_IN || token.scopes.includes(scope)) return { ok: true };
   return { ok: false, reason: 'scope_not_granted', scope };
+}
+
+/** Whether the registry trusts `applicationId` right now: active and own (ADR 0049). */
+async function isLiveTrustedApplication(applicationId: string): Promise<boolean> {
+  const [app] = await getDb()
+    .select({
+      status: applications.status,
+      type: applications.type,
+      isOfficial: applications.isOfficial,
+      isInternal: applications.isInternal,
+    })
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .limit(1);
+  return app !== undefined && app.status === 'active' && isTrustedApplication(app);
+}
+
+export type ApplicationTokenAccess =
+  | { ok: true; thirdPartyApplicationId: string | null }
+  | (Exclude<ApplicationTokenDecision, { ok: true }> & { thirdPartyApplicationId: string });
+
+/**
+ * {@link decideApplicationTokenAccess}, plus the registry: an application-bound
+ * session of an ACTIVE, TRUSTED application is not scope-checked. The registry
+ * is re-read on every application-bound request (one indexed lookup), never for
+ * the shared session. `thirdPartyApplicationId` names the application whenever
+ * the bearer is a third party's, allowed or not, for the guards behind
+ * `authMiddleware` (`requireStaff`).
+ */
+export async function resolveApplicationTokenAccess(
+  token: AccessTokenIdentity | undefined | null,
+  method: string,
+  path: string,
+): Promise<ApplicationTokenAccess> {
+  if (!isThirdPartyApplicationToken(token)) return { ok: true, thirdPartyApplicationId: null };
+  const decision = decideApplicationTokenAccess(token, method, path);
+  if (await isLiveTrustedApplication(token.applicationId)) {
+    return { ok: true, thirdPartyApplicationId: null };
+  }
+  return { ...decision, thirdPartyApplicationId: token.applicationId };
 }
 
 /** The path a request was made to, without its query string. */

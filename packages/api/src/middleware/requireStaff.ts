@@ -4,7 +4,6 @@ import { getDb } from '../config/postgres';
 import { STAFF_CAPABILITIES, users, type StaffCapability } from '../db/schema/users';
 import { asyncHandler } from '../utils/asyncHandler';
 import type { AuthRequest, ServiceAuthRequest } from './auth';
-import { isThirdPartyApplicationToken } from './applicationTokenRoutes';
 
 /**
  * Platform staff guard.
@@ -24,9 +23,10 @@ import { isThirdPartyApplicationToken } from './applicationTokenRoutes';
 export const requireStaff = (req: AuthRequest, res: Response, next: NextFunction): void => {
   // A third-party application's token is never staff, whoever approved it:
   // staff power belongs to the person at Oxy's own apps, not to a grant they
-  // gave someone else (`applicationTokenRoutes.ts` already refuses it before
-  // here; this keeps the staff gate closed on its own).
-  if (isThirdPartyApplicationToken(req.oxyToken)) {
+  // gave someone else. `authMiddleware` already refuses it on every undeclared
+  // route and names it here (`thirdPartyApplicationId`); this keeps the staff
+  // gate closed on its own.
+  if (req.thirdPartyApplicationId) {
     res.status(403).json({
       error: 'Forbidden',
       message: 'Third-party applications cannot use staff privileges',
@@ -149,7 +149,7 @@ export const requireStaffCapability = (capability: StaffCapability) => {
     async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
       const userId = req.user?._id;
       if (
-        isThirdPartyApplicationToken(req.oxyToken) ||
+        req.thirdPartyApplicationId ||
         req.user?.isStaff !== true ||
         typeof userId !== 'string' ||
         userId.length === 0

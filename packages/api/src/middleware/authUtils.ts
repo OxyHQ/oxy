@@ -13,7 +13,7 @@ import sessionService from '../services/session.service';
 import { isSupervised } from '../services/supervisionPolicy.service';
 
 import { OptionalAuthenticationPolicyError } from './optionalAuthError';
-import { decideApplicationTokenAccess, requestPathOf } from './applicationTokenRoutes';
+import { requestPathOf, resolveApplicationTokenAccess } from './applicationTokenRoutes';
 import type { AccountDocument } from '../services/user.service';
 
 export interface TokenDecoded {
@@ -186,7 +186,7 @@ export async function authenticateRequestNonBlocking(
       // declared for it (`applicationTokenRoutes.ts`). Anywhere else an
       // optional-auth route answers it as it answers nobody: public content,
       // none of the person's.
-      if (!decideApplicationTokenAccess(result.token, req.method, requestPathOf(req)).ok) {
+      if (!(await resolveApplicationTokenAccess(result.token, req.method, requestPathOf(req))).ok) {
         return { user: null, source };
       }
       return { user: normalizeUser(result.user), source, sessionId: result.session.sessionId };
@@ -211,7 +211,7 @@ export async function authenticateRequestNonBlocking(
     const result = await sessionService.validateSession(token);
     if (
       result?.user &&
-      decideApplicationTokenAccess(result.token, req.method, requestPathOf(req)).ok
+      (await resolveApplicationTokenAccess(result.token, req.method, requestPathOf(req))).ok
     ) {
       user = normalizeUser(result.user);
     }

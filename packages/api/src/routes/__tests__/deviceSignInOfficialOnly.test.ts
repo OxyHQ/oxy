@@ -271,6 +271,16 @@ beforeEach(() => {
   userCache.clear();
 });
 
+/**
+ * A third-party application's bearer is now refused at `authMiddleware`, before
+ * any route guard runs: the device lane is not declared for it
+ * (`middleware/applicationTokenRoutes.ts`, default deny).
+ */
+const THIRD_PARTY_REFUSED = {
+  error: 'insufficient_scope',
+  message: 'This endpoint is not available to third-party applications',
+};
+
 describe("an official application's QR sign-in still works", () => {
   it('creates, approves and claims a shared session that may write and delete the backup', async () => {
     const { clientId } = await application(OFFICIAL);
@@ -397,16 +407,23 @@ describe("a third party's OAuth bearer (regression)", () => {
 
     const deleted = await call('DELETE', '/identity/backup', { bearer: oauthBearer });
     expect(deleted.status).toBe(403);
-    expect(deleted.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(deleted.body).toEqual(THIRD_PARTY_REFUSED);
     const uploaded = await call('POST', '/identity/backup', { bearer: oauthBearer, body: {} });
     expect(uploaded.status).toBe(403);
-    expect(uploaded.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(uploaded.body).toEqual(THIRD_PARTY_REFUSED);
 
-    for (const action of ['delete', 'upload']) {
-      const line = await auditLine('warn', { action, outcome: 'refused', userId });
-      expect(line.applicationId).toBe(app.applicationId);
-      expect(line.status).toBe(403);
-    }
+    // Refused at `authMiddleware`, before the backup audit runs: the refusal is
+    // logged there, with the application and the write it attempted.
+    const refusals = (logger.warn as jest.Mock).mock.calls.filter(
+      ([message, fields]) =>
+        message === 'auth.application_token.refused' &&
+        (fields as Record<string, unknown>).applicationId === app.applicationId &&
+        (fields as Record<string, unknown>).path === '/identity/backup',
+    );
+    expect(refusals.map(([, fields]) => (fields as { method: string }).method).sort()).toEqual([
+      'DELETE',
+      'POST',
+    ]);
     // Nothing was written, so nothing is on the person's trail.
     expect(await backupTrail(userId, { settle: true })).toHaveLength(0);
   });
@@ -418,7 +435,7 @@ describe("a third party's OAuth bearer (regression)", () => {
     const res = await call('POST', `/accounts/${await account()}/switch`, { bearer: oauthBearer });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(res.body).toEqual(THIRD_PARTY_REFUSED);
   });
 
   it("leaves the shared session's switch to its own authorization", async () => {

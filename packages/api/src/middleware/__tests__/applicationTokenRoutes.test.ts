@@ -9,10 +9,15 @@
  * session and platform application tokens (ADR 0058) are unaffected.
  *
  * MOCKED: the session lookup (the token identity is what is under test) and the
- * wallet controller (its handlers must never run for a refused token).
+ * wallet controller (its handlers must never run for a refused token). The
+ * application registry is the real test database: whether an application-bound
+ * session is a third party's is the registry's live answer.
  */
 
+import { randomUUID } from 'node:crypto';
 import express, { type NextFunction, type Response } from 'express';
+import rateLimit, { MemoryStore } from 'express-rate-limit';
+import { eq } from 'drizzle-orm';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AccessTokenIdentity } from '../../utils/sessionUtils';
@@ -38,6 +43,9 @@ jest.mock('../../controllers/wallet.controller', () => ({
   requestWithdrawal: (req: unknown, res: Response) => mockWithdraw(req, res),
 }));
 
+import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { applications } from '../../db/schema/applications';
+import { users } from '../../db/schema/users';
 import walletRoutes from '../../routes/wallet.routes';
 import { authMiddleware, type AuthRequest } from '../auth';
 import { optionalAuthMiddleware } from '../optionalAuth';
@@ -68,10 +76,10 @@ function identity(overrides: Partial<AccessTokenIdentity> = {}): AccessTokenIden
   };
 }
 
-/** A third-party OAuth client's isolated session. */
-const thirdParty = (scopes: string[] = []) =>
+/** A third-party OAuth client's isolated session (an id the registry does not hold). */
+const thirdParty = (scopes: string[] = [], applicationId = 'app-third-party') =>
   identity({
-    applicationId: 'app-third-party',
+    applicationId,
     clientId: 'oxy_pk_third_party',
     deviceSessionId: null,
     deviceContextId: null,
@@ -102,8 +110,37 @@ function signIn(token: AccessTokenIdentity, user: Record<string, unknown> = {}):
 let server: http.Server;
 let baseUrl: string;
 
+/** One registry row; `type`/`isOfficial` decide whether the registry trusts it. */
+async function registerApplication(fields: { type: string; isOfficial?: boolean }) {
+  const [owner] = await getDb()
+    .insert(users)
+    .values({ username: `u-${randomUUID().slice(0, 12)}` })
+    .returning({ id: users.id });
+  const [app] = await getDb()
+    .insert(applications)
+    .values({
+      name: `App ${randomUUID()}`,
+      ownerAccountId: owner.id,
+      redirectUris: ['https://example.test/cb'],
+      ...fields,
+    })
+    .returning({ id: applications.id });
+  return app.id;
+}
+
 beforeAll(async () => {
+  await connectPostgres();
   const app = express();
+  // The harness's own budget: every route below is behind one.
+  app.use(
+    rateLimit({
+      windowMs: 60_000,
+      limit: 1_000,
+      store: new MemoryStore(),
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+  );
   app.use(express.json());
   app.use('/wallet', walletRoutes);
   app.get('/users/me', authMiddleware, (req: AuthRequest, res) => {
@@ -120,6 +157,7 @@ beforeAll(async () => {
     '/users/me/staff-probe',
     (req: AuthRequest, _res: Response, next: NextFunction) => {
       req.oxyToken = thirdParty(['user:read']);
+      req.thirdPartyApplicationId = 'app-third-party';
       req.user = { _id: USER_ID, id: USER_ID, isStaff: true } as AuthRequest['user'];
       next();
     },
@@ -139,6 +177,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  await closePostgres();
 });
 
 beforeEach(() => {
@@ -230,6 +269,35 @@ describe('Oxy’s own apps are unaffected', () => {
     expect((await call('GET', '/profiles/ada')).body.viewer).toBe(USER_ID);
     expect(mockTransfer).toHaveBeenCalledTimes(1);
     expect(mockWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('an application-bound session of an OFFICIAL application is not scope-checked', async () => {
+    const official = await registerApplication({ type: 'first_party', isOfficial: true });
+    signIn(thirdParty([], official), { isStaff: true });
+
+    expect((await call('POST', '/wallet/transfer', TRANSFER)).status).toBe(200);
+    expect((await call('GET', '/users/me')).status).toBe(200);
+    expect((await call('GET', '/admin/staff-only')).status).toBe(200);
+    expect((await call('GET', '/profiles/ada')).body.viewer).toBe(USER_ID);
+  });
+
+  it('demoting the application scope-checks its session on the next request', async () => {
+    const official = await registerApplication({ type: 'first_party', isOfficial: true });
+    signIn(thirdParty([], official));
+    expect((await call('POST', '/wallet/transfer', TRANSFER)).status).toBe(200);
+
+    await getDb()
+      .update(applications)
+      .set({ type: 'third_party', isOfficial: false })
+      .where(eq(applications.id, official));
+
+    expect((await call('POST', '/wallet/transfer', TRANSFER)).status).toBe(403);
+  });
+
+  it('a registered third-party application is scope-checked', async () => {
+    const external = await registerApplication({ type: 'third_party' });
+    signIn(thirdParty([], external));
+    expect((await call('POST', '/wallet/withdraw', WITHDRAW)).status).toBe(403);
   });
 
   it('a platform application token for a trusted app passes the scope policy', async () => {
