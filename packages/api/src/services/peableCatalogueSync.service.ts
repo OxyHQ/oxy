@@ -127,7 +127,7 @@ export async function syncPeableCatalogue(
   client: CatalogueSyncClient,
   catalogue: ProductBillingCatalogue,
   target: CatalogueSyncTarget,
-  options: { apply: boolean },
+  options: { apply: boolean; kind?: PlannedPlan['kind'] },
 ): Promise<CatalogueSyncResult> {
   const merchant = await client.merchants.retrieve();
   if (
@@ -158,7 +158,10 @@ export async function syncPeableCatalogue(
     return id;
   };
 
-  for (const plan of plannedPeablePlans(catalogue)) {
+  const plans = plannedPeablePlans(catalogue).filter(
+    (plan) => !options.kind || plan.kind === options.kind,
+  );
+  for (const plan of plans) {
     const offerKey = `${plan.offerId}@${plan.offerVersion}`;
     const products = await client.products.search({
       query: `metadata['oxy_offer']:'${offerKey}'`,
@@ -202,21 +205,7 @@ export async function syncPeableCatalogue(
     const lookupKey = peablePriceLookupKey(plan.offerId, plan.offerVersion);
     const prices = await client.prices.list({ lookup_keys: [lookupKey] });
     let price = prices.data.find((value) => value.lookup_key === lookupKey);
-    if (price) {
-      if (
-        !price.active ||
-        price.livemode !== livemode ||
-        price.type !== 'recurring' ||
-        price.unit_amount !== String(plan.amountMinorUnits) ||
-        price.currency.toUpperCase() !== plan.currency ||
-        price.recurring?.interval !== plan.interval ||
-        price.recurring.interval_count !== 1 ||
-        price.tax_behavior !== 'inclusive' ||
-        (productId !== undefined &&
-          (typeof price.product === 'string' ? price.product : price.product.id) !== productId)
-      )
-        throw new Error(`Orbit price ${lookupKey} differs from the approved offer`);
-    } else {
+    if (!price) {
       result.actions.push(
         `create price ${lookupKey} ${plan.amountMinorUnits} ${plan.currency}/${plan.interval} inclusive`,
       );
@@ -237,6 +226,19 @@ export async function syncPeableCatalogue(
         );
     }
     if (!price) continue;
+    if (
+      !price.active ||
+      price.livemode !== livemode ||
+      price.type !== 'recurring' ||
+      price.unit_amount !== String(plan.amountMinorUnits) ||
+      price.currency.toUpperCase() !== plan.currency ||
+      price.recurring?.interval !== plan.interval ||
+      price.recurring.interval_count !== 1 ||
+      price.tax_behavior !== 'inclusive' ||
+      (productId !== undefined &&
+        (typeof price.product === 'string' ? price.product : price.product.id) !== productId)
+    )
+      throw new Error(`Orbit price ${lookupKey} differs from the approved offer`);
     result.prices.push({
       priceId: price.id,
       provider: 'peable',

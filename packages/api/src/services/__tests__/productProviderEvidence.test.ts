@@ -738,3 +738,52 @@ it('a verified annual financial segment creates twelve independently active quot
     'terminal full refund',
   );
 });
+
+it('resets the annual Oxy One credit quota monthly and keeps storage for the paid term', async () => {
+  const f = await fixture();
+  const creditQuota = { productId: f.products[0].id, key: 'monthly_credits' };
+  const offer = productOfferSchema.parse({
+    schemaVersion: 1,
+    id: randomUUID(),
+    version: 1,
+    kind: 'bundle',
+    benefits: [
+      {
+        ...creditQuota,
+        kind: 'quota',
+        unit: 'alia_credit',
+        included: 13000,
+        combination: 'maximum',
+      },
+      {
+        productId: f.products[1].id,
+        key: 'storage_bytes',
+        kind: 'quota',
+        unit: 'byte',
+        included: 100_000_000_000,
+        combination: 'maximum',
+      },
+    ],
+  });
+  await registerProductAccessConfiguration({ products: [], offers: [offer] });
+  const period = { start: '2026-01-31T12:00:00.000Z', end: '2027-01-31T12:00:00.000Z' };
+  f.input.subscription = { ...f.input.subscription, provider: 'peable', period };
+  f.input.paidLine.period = period;
+  f.input.offer = { offerId: offer.id, offerVersion: offer.version, origin: 'bundle' };
+  const options = { verifiedHistoricalPaidEvidence: true, quotaWindow: creditQuota };
+  const result = await recordProductProviderPeriod(f.input, undefined, options);
+  expect(result.grantIds).toHaveLength(13);
+  expect(await recordProductProviderPeriod(f.input, undefined, options)).toMatchObject({
+    status: 'replayed',
+    grantIds: result.grantIds,
+  });
+  const rows = await getDb()
+    .select()
+    .from(accessGrants)
+    .where(eq(accessGrants.sourceSegmentId, result.segmentId))
+    .orderBy(accessGrants.benefitIndex, accessGrants.periodStart);
+  expect(rows[0].periodEnd.toISOString()).toBe('2026-02-28T12:00:00.000Z');
+  expect(rows[11].periodEnd.toISOString()).toBe(period.end);
+  expect(rows[12].periodStart.toISOString()).toBe(period.start);
+  expect(rows[12].periodEnd.toISOString()).toBe(period.end);
+});

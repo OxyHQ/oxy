@@ -314,7 +314,7 @@ export async function recordProductAccessPeriod(
     /** Only the internal verified paid-evidence adapter may retain a past segment. */
     allowHistoricalPaidSegment?: boolean;
     /** Verified annual payment only: quota resets monthly within this immutable segment. */
-    quotaWindow?: 'month';
+    quotaWindow?: 'month' | { productId: string; key: string };
   },
   transaction?: Transaction,
 ): Promise<{ status: 'recorded' | 'replayed'; grantIds: string[] }> {
@@ -482,15 +482,21 @@ export async function recordProductAccessPeriod(
       .from(accessOfferSegments)
       .where(eq(accessOfferSegments.id, segment.id));
     same(segmentDto(storedSegment), segment);
-    if (input.quotaWindow && segment.origin !== 'individual')
+    if (input.quotaWindow === 'month' && segment.origin !== 'individual')
       throw new ConflictError('Monthly quota windows require an individual annual offer');
     const windows = input.quotaWindow ? monthlyQuotaWindows(segment.period) : null;
-    const grantRows = offer.benefits.flatMap((benefit, benefitIndex) =>
-      (benefit.kind === 'quota' && windows ? windows : [segment.period]).map((period) => ({
+    const grantRows = offer.benefits.flatMap((benefit, benefitIndex) => {
+      const quota = input.quotaWindow;
+      const benefitWindows =
+        benefit.kind === 'quota' &&
+        (quota === 'month' || (quota?.productId === benefit.productId && quota.key === benefit.key))
+          ? windows
+          : null;
+      return (benefitWindows ?? [segment.period]).map((period) => ({
         id: `grant_${createHash('sha256')
           .update(
             JSON.stringify(
-              windows && benefit.kind === 'quota'
+              benefitWindows
                 ? [segment.id, benefitIndex, period.start]
                 : [segment.id, benefitIndex],
             ),
@@ -505,8 +511,8 @@ export async function recordProductAccessPeriod(
         productId: benefit.productId,
         periodStart: new Date(period.start),
         periodEnd: new Date(period.end),
-      })),
-    );
+      }));
+    });
     const grantIds = grantRows.map((row) => row.id);
     if (inserted.length && grantIds.length) await tx.insert(accessGrants).values(grantRows);
     const persisted = await tx

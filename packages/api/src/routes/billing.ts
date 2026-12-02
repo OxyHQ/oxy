@@ -377,8 +377,7 @@ router.post(
   },
 );
 
-/** Public personal-plan discovery is separate from authenticated customer rights. */
-/** Inert until an approved provider adapter is wired in a separately authorized change. */
+/** Start or resume checkout for a published Oxy One Personal offer. */
 router.post(
   '/checkout/personal-plan',
   authMiddleware,
@@ -392,7 +391,7 @@ router.post(
           subject,
           personalPlanCheckoutRequestSchema.parse(req.body),
           {
-            provider: getPeablePersonalRuntime()?.checkoutProvider,
+            provider: getPeablePersonalRuntime()?.oxyOneCheckoutProvider,
           },
         ),
       );
@@ -679,7 +678,7 @@ router.get('/personal-plans', async (_req: Request, res: Response) => {
     return res.json(
       readPersonalPlanCatalogue(
         await loadProductBillingCatalogue(),
-        !!getPeablePersonalRuntime()?.checkoutProvider,
+        !!getPeablePersonalRuntime()?.oxyOneCheckoutProvider,
       ),
     );
   } catch {

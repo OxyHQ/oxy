@@ -8,7 +8,7 @@ export const personalPlanDisplayPriceSchema = z
   .object({
     currency: z.string().regex(/^[A-Z]{3}$/),
     amountMinorUnits: z.number().check(integerCheck()).positive().check(safeNumberCheck()),
-    interval: z.literal('month'),
+    interval: z.enum(['month', 'year']),
     trial: z.literal('none'),
     taxTreatment: z.literal('inclusive'),
     merchantTotal: z.literal('final'),
@@ -61,7 +61,7 @@ export const productPlanCatalogueSchema = z
           offerId: z.string().check(utf16MinLength(1)).check(utf16MaxLength(160)),
           offerVersion: z.number().check(integerCheck()).positive().check(safeNumberCheck()),
           displayName: z.string().check(utf16MinLength(1)).check(utf16MaxLength(100)),
-          price: personalPlanDisplayPriceSchema.extend({ interval: z.enum(['month', 'year']) }),
+          price: personalPlanDisplayPriceSchema,
         })
         .strict(),
     ),

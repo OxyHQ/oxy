@@ -4,6 +4,7 @@ import {
   productBillingCatalogueSchema,
 } from '../productBillingCatalogue.service';
 import { syncPeableCatalogue } from '../peableCatalogueSync.service';
+import { oxyOnePersonalCatalogue } from '../personalPlanCatalogue';
 
 /** The shape of the approved Mention Plus publication (oxy-infra#412). */
 const catalogue = productBillingCatalogueSchema.parse({
@@ -203,6 +204,56 @@ it('refuses an existing price that differs from the approved terms', async () =>
   await expect(syncPeableCatalogue(o.client, catalogue, target, { apply: true })).rejects.toThrow(
     'differs from the approved offer',
   );
+});
+
+it('syncs only the eight paid Oxy One prices and shares the existing Mention Plus feature', async () => {
+  const o = orbit();
+  await syncPeableCatalogue(o.client, catalogue, target, { apply: true });
+  const one = oxyOnePersonalCatalogue();
+  const productIds = new Set(
+    one.offers.flatMap((offer) => offer.benefits.map((benefit) => benefit.productId)),
+  );
+  productIds.delete('mention');
+  const combined = productBillingCatalogueSchema.parse({
+    ...catalogue,
+    offers: [...catalogue.offers, ...one.offers],
+    personalPlans: one.personalPlans,
+    products: [
+      ...catalogue.products,
+      ...[...productIds].map((id) => ({
+        schemaVersion: 1,
+        id,
+        ownerAccountId: 'owner',
+        applicationId: 'app',
+      })),
+    ],
+  });
+  const options = { kind: 'oxy_one' as const };
+  const dryRun = await syncPeableCatalogue(o.client, combined, target, {
+    ...options,
+    apply: false,
+  });
+  expect(dryRun.actions.filter((action) => action.startsWith('create price '))).toHaveLength(8);
+  expect(o.prices).toHaveLength(2);
+  const applied = await syncPeableCatalogue(o.client, combined, target, {
+    ...options,
+    apply: true,
+  });
+  expect(applied.prices.map((price) => [price.interval, price.amountMinorUnits])).toEqual([
+    ['month', 1500],
+    ['year', 14400],
+    ['month', 2999],
+    ['year', 28790],
+    ['month', 9900],
+    ['year', 95040],
+    ['month', 40000],
+    ['year', 384000],
+  ]);
+  expect(o.prices.every((price) => price.tax_behavior === 'inclusive')).toBe(true);
+  expect(o.features.filter((feature) => feature.lookup_key === 'mention:plus')).toHaveLength(1);
+  expect(
+    (await syncPeableCatalogue(o.client, combined, target, { ...options, apply: false })).actions,
+  ).toEqual([]);
 });
 
 it('skips an unpriced plan and refuses another merchant', async () => {

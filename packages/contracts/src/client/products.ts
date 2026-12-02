@@ -145,7 +145,7 @@ export const personalPlanCatalogueCheck = exact<PersonalPlanCatalogue>()(
           displayName,
           audience: literal('personal'),
           kind: literal('oxy_one'),
-          price: optional(displayPrice(literal('month'))),
+          price: optional(displayPrice(oneOf(['month', 'year']))),
           benefits: array(strictObject({ displayName, benefit: productBenefit })),
         }),
       ),

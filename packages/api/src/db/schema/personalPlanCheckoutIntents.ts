@@ -71,10 +71,7 @@ export const personalPlanCheckoutIntents = pgTable(
       columns: [t.offerId, t.offerVersion, t.offerKind],
       foreignColumns: [accessOffers.id, accessOffers.version, accessOffers.kind],
     }).onDelete('restrict'),
-    check(
-      'personal_checkout_interval',
-      sql`${t.billingInterval} IN ('month', 'year') AND (${t.priceKind} <> 'oxy_one' OR ${t.billingInterval} = 'month')`,
-    ),
+    check('personal_checkout_interval', sql`${t.billingInterval} IN ('month', 'year')`),
     check(
       'personal_checkout_namespace',
       sql`(${t.mode} = 'live' and ${t.environment} = 'production') or (${t.mode} = 'test' and ${t.environment} in ('test', 'staging', 'development'))`,

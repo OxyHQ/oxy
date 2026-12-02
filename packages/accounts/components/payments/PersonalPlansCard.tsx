@@ -161,12 +161,17 @@ function PersonalPlansContent() {
                 {plan.price && (
                   <>
                     <ThemedText>
-                      {t('payments.one.monthlyPrice', {
-                        price:
-                          plan.price.currency.toUpperCase() === 'USD'
-                            ? display.formatUsd(plan.price.amountMinorUnits)
-                            : formatPersonalPlanPrice(plan.price, locale),
-                      })}
+                      {t(
+                        plan.price.interval === 'year'
+                          ? 'payments.one.annualPrice'
+                          : 'payments.one.monthlyPrice',
+                        {
+                          price:
+                            plan.price.currency.toUpperCase() === 'USD'
+                              ? display.formatUsd(plan.price.amountMinorUnits)
+                              : formatPersonalPlanPrice(plan.price, locale),
+                        },
+                      )}
                     </ThemedText>
                     {display.currency !== 'USD' && (
                       <ThemedText>{formatPersonalPlanPrice(plan.price, locale)}</ThemedText>
@@ -175,7 +180,7 @@ function PersonalPlansContent() {
                     <ThemedText>{t('payments.one.finalTaxInclusive')}</ThemedText>
                   </>
                 )}
-                {String(catalogue.value?.purchase) === 'available' && isAuthenticated && (
+                {plan.price && catalogue.value?.purchase === 'available' && isAuthenticated && (
                   <Pressable
                     accessibilityRole="button"
                     disabled={busy}
