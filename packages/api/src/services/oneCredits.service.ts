@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
-import { OXY_ONE_APP_SUBSCRIPTIONS } from '@oxy.so/contracts';
+import { OXY_ONE_PERSONAL_TIERS } from '@oxy.so/contracts';
 import { type DatabaseOrTransaction, getDb, type Transaction } from '../config/postgres';
 import { accessProducts, accountClosureFences } from '../db/schema';
 import {
@@ -12,9 +12,7 @@ import { readSubjectProductGrantSnapshot } from './productAccessPersistence.serv
 import { lockSubscriptionCreditAccount } from './subscriptionCreditLedger.service';
 
 const HOLD_MS = 24 * 60 * 60 * 1000;
-const tiers = Object.values(OXY_ONE_APP_SUBSCRIPTIONS.alia.tiers)
-  .filter((tier) => tier !== null)
-  .map((tier) => tier.toLowerCase());
+const paidPersonalTiers = new Set<string>(OXY_ONE_PERSONAL_TIERS.filter((tier) => tier !== 'free'));
 
 export async function readOneCreditTerms(userId: string, db: DatabaseOrTransaction, now: Date) {
   const products = await db
@@ -28,7 +26,7 @@ export async function readOneCreditTerms(userId: string, db: DatabaseOrTransacti
     (grant) =>
       grant.origin === 'bundle' &&
       grant.benefit.kind === 'capability' &&
-      tiers.includes(grant.benefit.key),
+      paidPersonalTiers.has(grant.benefit.key),
   );
   if (capabilities.length === 0) return null;
 
