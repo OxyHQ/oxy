@@ -4,17 +4,8 @@ import type { ProductOffer, ProductSubscriptionSource, ProductOfferSegment } fro
 import { getDb } from '../../config/postgres';
 import { users, applications } from '../../db/schema';
 import { registerProductAccessConfiguration } from '../productAccessPersistence.service';
-import { STORAGE_FREE_TIER_CUTOVER } from '../storageQuota.service';
-/**
- * A creation instant that is never before the storage free-tier cutover, so a
- * fixture account always gets the new-account allowance (`FREE_STORAGE_BYTES`)
- * whatever day the suite runs on.
- */
-export const POST_CUTOVER_CREATED_AT = new Date(
-  Math.max(Date.now(), STORAGE_FREE_TIER_CUTOVER.getTime()),
-);
 export async function accessAccount(kind: 'personal' | 'bot' = 'personal') {
-  const [row] = await getDb().insert(users).values({ username: `i07-${randomUUID().slice(0, 8)}`, kind, createdAt: POST_CUTOVER_CREATED_AT }).returning(); return oxyAccountIdSchema.parse(row.id);
+  const [row] = await getDb().insert(users).values({ username: `i07-${randomUUID().slice(0, 8)}`, kind }).returning(); return oxyAccountIdSchema.parse(row.id);
 }
 export async function productAccessFixture(options?: {
   app?: typeof applications.$inferSelect;

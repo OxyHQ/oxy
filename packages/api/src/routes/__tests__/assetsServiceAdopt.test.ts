@@ -85,10 +85,7 @@ import assetsRouter from '../assets';
 import { errorHandler } from '../../middleware/errorHandler';
 import fileCache from '../../utils/fileCache';
 import { insertFile, insertFileReference } from '../../services/fileRepository';
-import {
-  productAccessFixture,
-  POST_CUTOVER_CREATED_AT,
-} from '../../services/__fixtures__/productAccessFixtures';
+import { productAccessFixture } from '../../services/__fixtures__/productAccessFixtures';
 import { FREE_STORAGE_BYTES } from '../../services/storageQuota.service';
 import type { FileVisibility } from '../../types/file.types';
 
@@ -140,10 +137,7 @@ function actAs(appId: string, scopes = ['files:app:write', 'files:references:wri
 }
 
 async function account(): Promise<string> {
-  const [row] = await getDb()
-    .insert(users)
-    .values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT })
-    .returning({ id: users.id });
+  const [row] = await getDb().insert(users).values({ color: 'teal' }).returning({ id: users.id });
   return row.id;
 }
 

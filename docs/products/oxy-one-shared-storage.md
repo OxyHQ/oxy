@@ -29,7 +29,7 @@ plan, its ledger quota, and any grace below (`legacyCombination: maximum`).
 
 ## Free allowance and the grandfather rule
 
-Accounts **created before 2026-12-03T00:00:00Z keep 15 GiB for good**; accounts
+Accounts **created before 2026-12-02T17:00:00Z keep 15 GiB for good**; accounts
 created after get the advertised 2 GB. Nobody's capacity shrinks, nothing is
 deleted, and no account is asked to do anything. This was chosen over a
 time-boxed grace for everyone because it is the non-destructive option and costs
@@ -39,7 +39,7 @@ above 15 GiB once renditions count (about 20 GiB).
 
 Storage was unmetered until this adapter is enabled, so a grandfathered account
 that already holds more than 15 GiB would be over quota on day one. Until
-**2027-03-03** (90 days after the cutover) every grandfathered account may grow
+**2027-03-03** (90 days after the cutover date) every grandfathered account may grow
 to **twice its floor (30 GiB)**; after that date it simply cannot add bytes
 until it is back under 15 GiB (or buys a plan). The accounts page shows
 `quota.graceKind: "transition"` and `quota.graceEndsAt`.

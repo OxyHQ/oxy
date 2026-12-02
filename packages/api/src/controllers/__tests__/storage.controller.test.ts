@@ -31,7 +31,6 @@ jest.mock('../../utils/subscriptionPlan', () => ({
 
 import { getStorageUsage } from '../storage.controller';
 import { insertMessageRows } from '../../../test-support/messageRows';
-import { POST_CUTOVER_CREATED_AT } from '../../services/__fixtures__/productAccessFixtures';
 import {
   FREE_STORAGE_BYTES,
   GRANDFATHERED_FREE_STORAGE_BYTES,
@@ -79,7 +78,7 @@ async function usageFor(userId: string): Promise<UsageBody> {
  */
 const sha = () => randomBytes(32).toString('hex');
 
-async function insertUser(createdAt: Date = POST_CUTOVER_CREATED_AT): Promise<string> {
+async function insertUser(createdAt: Date = new Date()): Promise<string> {
   const [row] = await getDb()
     .insert(users)
     .values({ color: 'teal', createdAt })

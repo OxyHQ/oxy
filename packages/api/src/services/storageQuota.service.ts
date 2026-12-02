@@ -35,7 +35,7 @@ export const GRANDFATHERED_FREE_STORAGE_BYTES = 15 * 1024 ** 3;
  * for good; later accounts get {@link FREE_STORAGE_BYTES}. Nobody's capacity shrinks:
  * the 2 GB figure only ever applies to an account that never had more.
  */
-export const STORAGE_FREE_TIER_CUTOVER = new Date('2026-12-03T00:00:00.000Z');
+export const STORAGE_FREE_TIER_CUTOVER = new Date('2026-12-02T17:00:00.000Z');
 /**
  * Admission control starts counting against a quota on an account that used to
  * be unmetered, so every grandfathered account may grow up to

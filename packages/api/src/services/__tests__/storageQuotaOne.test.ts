@@ -164,7 +164,7 @@ describe('free allowance', () => {
       .where(eq(users.id, owner));
     const detail = await storageCapacityDetail(getDb(), owner, mockCatalogue, new Date());
     expect(detail.standingBytes).toBe(GRANDFATHERED_FREE_STORAGE_BYTES);
-    expect(freeStorageBytes(new Date('2026-12-02T23:59:59Z'))).toBe(
+    expect(freeStorageBytes(new Date('2026-12-02T16:59:59Z'))).toBe(
       GRANDFATHERED_FREE_STORAGE_BYTES,
     );
     // An unknown creation instant never shrinks an account.

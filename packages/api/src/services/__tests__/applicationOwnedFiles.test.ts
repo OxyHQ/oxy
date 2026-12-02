@@ -51,10 +51,7 @@ import {
   storageObjectDeletions,
   users,
 } from '../../db/schema';
-import {
-  productAccessFixture,
-  POST_CUTOVER_CREATED_AT,
-} from '../__fixtures__/productAccessFixtures';
+import { productAccessFixture } from '../__fixtures__/productAccessFixtures';
 import { recordAccountStorageDeletion } from '../accountStorageDeletion.service';
 import { AssetService } from '../assetService';
 import { insertFile } from '../fileRepository';
@@ -144,10 +141,7 @@ function configureQuota(products: { id: string }[]): void {
 }
 
 async function account(): Promise<string> {
-  const [row] = await getDb()
-    .insert(users)
-    .values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT })
-    .returning({ id: users.id });
+  const [row] = await getDb().insert(users).values({ color: 'teal' }).returning({ id: users.id });
   return row.id;
 }
 
