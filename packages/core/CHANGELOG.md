@@ -1,5 +1,18 @@
 # Changelog — `@oxy.so/core`
 
+## 7.71.0
+
+### Added
+
+- **`OxySession` in OxyCore: the Oxy session of a host with no React**, written once in Bloom for every backend (Mention's Kotlin host first) and reached through `@oxy.so/core/bloom`. It is the account-mode cold boot of `runSessionColdBoot` (the warm token when it is good for more than the refresh lead, else a mint from the device secret, else signed out) and the device-secret mint of `refreshDeviceSecretArm`, with the same rules:
+  - only `invalid_device_secret` judges the secret bad; any other 401, a 429, a 5xx or no answer keeps it;
+  - a rotated secret is stored, compare-and-swap, before its token is planted, and nothing is planted when it cannot be;
+  - a sign-out during a mint discards its token and keeps only the rotated secret;
+  - a holder's authoritative rejection records the sign-out marker, which then withholds the warm token on a native host;
+  - concurrent mints share one call.
+
+  The host supplies only I/O: a `CredentialStore` (where `oxy.auth.v1` lives) and a `DeviceTokenMinter` (`POST /session/device/token`). `OxySession.credentials` is the existing `OxyCredentials` lane, which refreshes through the mint once `connect()` is called. The session is the person's own: nothing here asks for scopes or consent or sends `actingFor`, which is for a first-party workload (ADR 0066). Twenty scenarios print the same lines from core's TypeScript cold boot on a real `OxyServices` (`oxySessionParity.test.ts`, in CI), from the Bloom code compiled to TypeScript, and from the Kotlin backend on the JVM (`bloom/conformance/run.sh`, which now runs `@MainActor` on one thread of its own). The shared-device and Commons-proof lanes, identity mode, the offline hint and the deadline come in later releases. It adds 2.1 KB min+gz to `@oxy.so/core/bloom`; the root entry and the TypeScript cold boot are unchanged.
+
 ## 7.70.1
 
 ### Changed

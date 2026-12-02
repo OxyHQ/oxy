@@ -269,5 +269,6 @@ public func conformance() async -> [String] {
   lines.append(contentsOf: requestLines())
   lines.append(contentsOf: await refreshLines())
   lines.append(contentsOf: helperLines())
+  lines.append(contentsOf: await oxySessionLines())
   return lines
 }

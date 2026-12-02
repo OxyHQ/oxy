@@ -1,0 +1,362 @@
+// OxySession: the Oxy session of a host with no React (Mention's Kotlin host first), written once
+// for every backend. It is the account-mode cold boot of `boot/sessionColdBoot.ts` (its
+// `warm-token-plant` and `device-secret-mint` lanes, then signed out) and the device-secret mint of
+// `session/refresh.ts` (`refreshDeviceSecretArm`), with the same rules.
+//
+// The host supplies only I/O: where the durable credential lives (`CredentialStore`: the Android
+// Keystore, the keychain, localStorage) and the one bearer-less call that mints from it
+// (`DeviceTokenMinter`: `POST /session/device/token`). Everything decided from their answers is
+// here: which 401 drops the secret and which keeps it, the compare-and-swap persist of a rotated
+// secret before its token is planted, and the epoch fences against a sign-out mid-mint.
+//
+// First-party: the session is the person's own (ADR 0029, 0058). Nothing here asks for scopes,
+// consent or `actingFor`; that header is a first-party workload's (ADR 0066), never a device's.
+
+/// The durable credential a device keeps (`oxy.auth.v1`), as `@oxy.so/core`'s
+/// `PersistedAuthState`.
+public struct PersistedAuthState: Codable, Equatable {
+  public var sessionId: String
+  public var userId: String
+  /// The device the secret belongs to; the mint presents both.
+  public var deviceId: String? = none
+  /// Mints a short access token for the device's active account. Never logged.
+  public var deviceSecret: String? = none
+  /// The warm token: short-lived, re-mintable from the secret.
+  public var accessToken: String? = none
+  /// The warm token's expiry, ISO 8601.
+  public var expiresAt: String? = none
+}
+
+/// Where the host keeps the durable credential.
+public protocol CredentialStore {
+  /// The stored credential; none when there is none or it does not parse.
+  func load() async -> PersistedAuthState?
+  /// Writes `state`; true once it is durably stored.
+  func save(_ state: PersistedAuthState) async -> Bool
+  /// Writes `next` only while the store still holds `expected`, read back; true once stored.
+  func saveIfCurrent(_ next: PersistedAuthState, expected: PersistedAuthState) async -> Bool
+  /// Whether automatic sign-in is withheld (the person signed out of this device's account).
+  func isSignInSuppressed() async -> Bool
+  /// Withholds it, only while the store still holds `expected`; true once recorded.
+  func suppressSignIn(expected: PersistedAuthState) async -> Bool
+}
+
+/// One account of a device session, as the mint's `state.accounts` lists it.
+public struct SessionAccount: Codable, Equatable {
+  public let accountId: String
+  public let sessionId: String
+}
+
+/// What a successful mint returned (`DeviceTokenMintResponse`).
+public struct DeviceMint: Equatable {
+  public let accessToken: String
+  public let expiresAt: String
+  public let nextDeviceSecret: String
+  public let deviceId: String
+  public let activeAccountId: String?
+  public let accounts: [SessionAccount]
+}
+
+/// How the mint call ended, before anything is decided from it.
+public enum MintReply: Equatable {
+  case minted(DeviceMint)
+  /// The server answered an error: its status and its body as text.
+  case failed(Int, String)
+  /// It never reached the server, or no answer came.
+  case unreachable
+}
+
+/// The one call that mints from the device credential (`POST /session/device/token`).
+public protocol DeviceTokenMinter {
+  func mintToken(deviceId: String, deviceSecret: String) async -> MintReply
+}
+
+/// One device-secret mint, classified (`DeviceSecretMintOutcome`).
+public enum MintOutcome: Equatable {
+  /// Minted, the rotated secret persisted, the token planted.
+  case ok(String, String, String)
+  /// The store holds no device id and secret to mint from.
+  case noSecret
+  /// 401 `invalid_device_secret`: the secret no longer matches the server's.
+  case invalidSecret
+  /// 401 `no_active_session`: the device is known and nobody is signed in.
+  case noSession
+  /// 401 `account_not_on_device`: a pinned account left the device (identity mode).
+  case accountNotOnDevice
+  /// Network, 5xx, 429 or any other 401: the secret was never judged; keep it.
+  case transient
+  /// A sign-out or a switch replaced the session while the mint was in flight.
+  case sessionEnded
+  /// Minted, but the rotated secret could not be stored: nothing planted.
+  case persistFailed
+}
+
+/// What a failed mint's status and body say about the secret. Only the server's explicit
+/// `invalid_device_secret` judges it bad; any other 401 (a proxy, a starting instance, a CORS
+/// page) is transient, as wiping a credential on one logged every app out on a deploy.
+public func classifyMintFailure(_ status: Int, _ body: String) -> MintOutcome {
+  if status != 401 {
+    return .transient
+  }
+  if body.contains("invalid_device_secret") {
+    return .invalidSecret
+  }
+  if body.contains("no_active_session") {
+    return .noSession
+  }
+  if body.contains("account_not_on_device") {
+    return .accountNotOnDevice
+  }
+  return .transient
+}
+
+/// The credential a mint leaves: the server's device, the rotated secret, the token, and the
+/// session and account of the device's active account when the mint lists it.
+public func mintedState(_ persisted: PersistedAuthState, _ mint: DeviceMint) -> PersistedAuthState {
+  var next = persisted
+  next.deviceId = mint.deviceId
+  next.deviceSecret = mint.nextDeviceSecret
+  next.accessToken = mint.accessToken
+  next.expiresAt = mint.expiresAt
+  if let active = mint.activeAccountId {
+    if let bound = mint.accounts.first(where: { $0.accountId == active }) {
+      next.sessionId = bound.sessionId
+      next.userId = bound.accountId
+    }
+  }
+  return next
+}
+
+/// The refresh lead (`TOKEN_REFRESH_LEAD_MS`): a warm token this close to expiry is not planted.
+public let SESSION_TOKEN_LEAD_MS: Double = 60000.0
+
+/// A stored warm token that may be planted at `nowMs` with no network round-trip: present, with
+/// its session, and valid for more than the lead window.
+public func plantableWarmToken(_ persisted: PersistedAuthState?, nowMs: Double) -> String? {
+  guard let p = persisted else {
+    return none
+  }
+  guard let token = p.accessToken, let expires = p.expiresAt else {
+    return none
+  }
+  if token.isEmpty || p.sessionId.isEmpty || p.userId.isEmpty || expires.isEmpty {
+    return none
+  }
+  guard let at = Date.parse(iso8601: expires) else {
+    return none
+  }
+  if at.millisecondsSince1970 <= nowMs + SESSION_TOKEN_LEAD_MS {
+    return none
+  }
+  return token
+}
+
+/// How a cold boot ended.
+public enum BootOutcome: Equatable {
+  /// Signed in: the lane that won (`warm-token-plant`, `device-secret-mint`), the session and
+  /// the account.
+  case session(String, String, String)
+  /// Signed out: `no_session`, or `error`.
+  case signedOut(String)
+}
+
+/// The person's Oxy session on this device: its cold boot, its device-secret mint (also the
+/// credential lane's refresh), its bearer and its sign-out.
+@MainActor
+@jsClass
+public final class OxySession {
+  /// The bearer lane: what requests carry, refreshed through the device-secret mint.
+  public let credentials: OxyCredentials
+  let store: CredentialStore
+  let minter: DeviceTokenMinter
+  let clock: () -> Double
+  /// Whether this is a native host: the sign-out marker gates the warm token there only.
+  let native: Bool
+  var minting: Task<MintOutcome>? = none
+
+  /// The signed-in account, or none.
+  public var userId: String? = none
+  /// Its session, or none.
+  public var sessionId: String? = none
+  /// Whether the cold boot has decided (signed in or out).
+  public var isAuthResolved: Bool = false
+
+  public init(store: CredentialStore, minter: DeviceTokenMinter, claims: ClaimsDecoder, clock: () -> Double, native: Bool) {
+    self.store = store
+    self.minter = minter
+    self.clock = clock
+    self.native = native
+    self.credentials = OxyCredentials(claims: claims, clock: clock)
+  }
+
+  /// Whether someone is signed in.
+  public var isAuthenticated: Bool {
+    self.userId != none
+  }
+
+  /// The credential lane refreshes by minting from the device secret.
+  public func connect() async {
+    await self.credentials.setAuthRefreshHandler({ _ in
+      let outcome = await self.mintFromDeviceSecret()
+      if case .ok(let token, _, _) = outcome {
+        return token
+      }
+      return none
+    })
+  }
+
+  /// The bearer a request carries now, refreshed first when it is due.
+  public func authorization() async -> String? {
+    await self.credentials.authorization()
+  }
+
+  /// The cold boot: the warm token when it is still good (unless `requireServerVerdict`), then a
+  /// mint from the device secret, else signed out. It never navigates and never signs in by
+  /// itself: an unresolved boot ends signed out, for the host to show "Sign in with Oxy".
+  public func boot(requireServerVerdict: Bool = false) async -> BootOutcome {
+    var reason = "no_session"
+    // 1. warm-token-plant
+    if !requireServerVerdict {
+      let withheld = self.native ? await self.store.isSignInSuppressed() : false
+      if !withheld {
+        let persisted = await self.store.load()
+        if let token = plantableWarmToken(persisted, nowMs: self.clock()) {
+          if let p = persisted {
+            await self.credentials.setTokens(token)
+            return self.resolve(.session("warm-token-plant", p.sessionId, p.userId))
+          }
+        }
+      }
+    }
+    // 2. device-secret-mint
+    let outcome = await self.mintFromDeviceSecret()
+    switch outcome {
+    case .ok(_, let session, let user):
+      return self.resolve(.session("device-secret-mint", session, user))
+    case .invalidSecret:
+      if await self.store.isSignInSuppressed() {
+        reason = "no_session"
+      } else {
+        // A stale secret: drop it, so the mint lane stops firing. A later sign-in writes another.
+        let persisted = await self.store.load()
+        if let p = persisted {
+          var dropped = p
+          dropped.deviceSecret = none
+          _ = await self.store.save(dropped)
+        }
+      }
+    case .noSession:
+      // Authoritative: nobody is signed in on this device. The secret is kept.
+      reason = "no_session"
+    case .noSecret, .accountNotOnDevice, .transient, .sessionEnded, .persistFailed:
+      // Nothing to mint from, or the secret was never judged: it is kept for a later mint.
+      reason = "no_session"
+    }
+    return self.resolve(.signedOut(reason))
+  }
+
+  func resolve(_ outcome: BootOutcome) -> BootOutcome {
+    switch outcome {
+    case .session(_, let session, let user):
+      self.sessionId = session
+      self.userId = user
+    case .signedOut(_):
+      self.sessionId = none
+      self.userId = none
+    }
+    self.isAuthResolved = true
+    return outcome
+  }
+
+  /// One device-secret mint at a time: every caller during one shares its outcome.
+  public func mintFromDeviceSecret() async -> MintOutcome {
+    if let inFlight = self.minting {
+      return await mintSettled(inFlight)
+    }
+    let running = Task.run { _ in await self.mintOnce() }
+    self.minting = running
+    let outcome = await mintSettled(running)
+    self.minting = none
+    return outcome
+  }
+
+  func mintOnce() async -> MintOutcome {
+    let epoch = await self.credentials.epoch()
+    let loaded = await self.store.load()
+    guard let persisted = loaded else {
+      return .noSecret
+    }
+    guard let deviceId = persisted.deviceId, let secret = persisted.deviceSecret else {
+      return .noSecret
+    }
+    let reply = await self.minter.mintToken(deviceId: deviceId, deviceSecret: secret)
+    switch reply {
+    case .unreachable:
+      return .transient
+    case .failed(let status, let body):
+      if status == 429 {
+        // The secret was never judged; the next refresh waits one limiter window.
+        await self.credentials.noteRefreshRateLimited()
+        return .transient
+      }
+      let verdict = classifyMintFailure(status, body)
+      if verdict == .invalidSecret || verdict == .noSession {
+        // This holder's authoritative rejection withholds automatic sign-in on later boots,
+        // unless the session moved on while the mint was out (then it is not this holder's).
+        let judged = verdict == .noSession || (!persisted.sessionId.isEmpty && !persisted.userId.isEmpty)
+        if judged {
+          let current = await self.store.load()
+          if await self.credentials.epoch() != epoch || current != persisted {
+            return .sessionEnded
+          }
+          if !(await self.store.suppressSignIn(expected: persisted)) {
+            return .sessionEnded
+          }
+        }
+      }
+      return verdict
+    case .minted(let mint):
+      let next = mintedState(persisted, mint)
+      if await self.credentials.epoch() != epoch {
+        // A sign-out or a switch replaced the session: keep only the rotated secret, and only
+        // while the store still holds what was presented.
+        let current = await self.store.load()
+        if let held = current {
+          if held == persisted {
+            var rotated = held
+            rotated.deviceSecret = mint.nextDeviceSecret
+            _ = await self.store.saveIfCurrent(rotated, expected: held)
+          }
+        }
+        return .sessionEnded
+      }
+      // The rotated secret is stored before its token is planted; a failed store plants nothing.
+      if !(await self.store.saveIfCurrent(next, expected: persisted)) {
+        return .persistFailed
+      }
+      if await self.credentials.epoch() != epoch {
+        return .sessionEnded
+      }
+      await self.credentials.setTokens(mint.accessToken)
+      return .ok(mint.accessToken, next.sessionId, next.userId)
+    }
+  }
+
+  /// Ends the session on this device: the bearer lane ends (a refresh in flight is discarded).
+  /// The server-side sign-out and the store's own clearing are the host's sign-out flow's.
+  public func signOut() async {
+    await self.credentials.endSession()
+    self.sessionId = none
+    self.userId = none
+    self.isAuthResolved = true
+  }
+}
+
+/// A mint task's outcome; it never throws, so a throw is transient.
+func mintSettled(_ running: Task<MintOutcome>) async -> MintOutcome {
+  do {
+    return try await running.value()
+  } catch {
+    return .transient
+  }
+}

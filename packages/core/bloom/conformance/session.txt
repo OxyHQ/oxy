@@ -1,0 +1,20 @@
+boot empty store: signed out no_session; store empty, marker false; mints 0; bearer -
+boot device id without secret: signed out no_session; store s1/u1 secret - token -, marker false; mints 0; bearer -
+boot warm token valid: session warm-token-plant s1 u1; store s1/u1 secret k1 token warm, marker false; mints 0; bearer warm
+boot warm token inside the lead: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 1; bearer fresh
+boot warm expiry unreadable: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 1; bearer fresh
+boot server verdict required: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 1; bearer fresh
+boot signed out of this device: signed out no_session; store s1/u1 secret k1 token warm, marker true; mints 1; bearer -
+boot mint names another active account: session device-secret-mint s2 u2; store s2/u2 secret k2 token fresh, marker false; mints 1; bearer fresh
+boot mint active account not listed: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 1; bearer fresh
+boot 401 invalid secret: signed out no_session; store s1/u1 secret k1 token -, marker true; mints 1; bearer -
+boot 401 invalid secret, no session yet: signed out no_session; store / secret - token -, marker false; mints 1; bearer -
+boot 401 no active session: signed out no_session; store s1/u1 secret k1 token -, marker true; mints 1; bearer -
+boot 401 from a proxy: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -
+boot 401 account not on device: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -
+boot 429: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -
+boot 503: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -
+boot unreachable: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -
+boot rotated secret not stored: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -
+mint signed out mid-mint: session-ended; store s1/u1 secret k2 token -, marker false; bearer -
+mint twice at once: ok fresh s1 u1 / ok fresh s1 u1; mints 1
