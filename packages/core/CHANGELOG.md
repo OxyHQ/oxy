@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.70.1
+
+### Changed
+
+- **The Bloom lane is compiled with `bloomc` 1.19.0** (was 1.18.0), which brings `@MainActor` (Bloom #1252) for the session work that follows. The only change in what ships is in the generated types: a Bloom `var` field is no longer `readonly` (`TokenLane`, `UserHandleInput`, `ProfileLink`, `ProfileLinkMetadata`, `SupportedLanguage.rtl`, std `Time`), which only widens what a caller may assign. Behaviour and runtime code are unchanged. The conformance program prints the same lines on TypeScript and the JVM (bloom-native at the 1.19.0 release, 28880830a), and its helper lines are still `helpers.txt`. `@oxy.so/services`' Bloom lane compiles with this compiler too, and its checks pass unchanged.
+
 ## 7.70.0
 
 ### Added

@@ -2,12 +2,12 @@
 import { String$droppingPrefix } from "../../std/Bloom/Core.js";
 export const UserHandleInput$$UserHandleSource: UserHandleSource$Witness<UserHandleInput> = { userHandleInput: UserHandleInput$userHandleInput };
 export interface UserHandleInput {
-	readonly username?: string | undefined;
-	readonly handle?: string | undefined;
-	readonly instance?: string | undefined;
-	readonly isFederated?: boolean | undefined;
-	readonly type?: string | undefined;
-	readonly federationDomain?: string | undefined;
+	username?: string | undefined;
+	handle?: string | undefined;
+	instance?: string | undefined;
+	isFederated?: boolean | undefined;
+	type?: string | undefined;
+	federationDomain?: string | undefined;
 }
 export interface UserHandleSource$Witness<Self> {
 	userHandleInput(self: Self): UserHandleInput;

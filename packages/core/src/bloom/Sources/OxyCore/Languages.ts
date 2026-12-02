@@ -5,7 +5,7 @@ export interface SupportedLanguage {
 	readonly region: string;
 	readonly name: string;
 	readonly nativeName: string;
-	readonly rtl: boolean;
+	rtl: boolean;
 }
 export const FALLBACK_LOCALE: string = "en-US";
 export const supportedLanguages: readonly SupportedLanguage[] = [
