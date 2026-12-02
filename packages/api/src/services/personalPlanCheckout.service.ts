@@ -26,6 +26,13 @@ import {
   productBillingPriceSchema,
   type ProductBillingCatalogue,
 } from './productBillingCatalogue.service';
+import {
+  isMentionPlusOffer,
+  mentionPlusFirstRenewal,
+  mentionPlusTermsVersion,
+  type MentionPlusCheckoutReview,
+} from './mentionPlusCheckoutPolicy';
+import { readSubjectProductAccess } from './productAccessPersistence.service';
 
 /** The provider binding frozen once for one checkout intent: who sells, who
  * pays (the provider customer) and where the payer returns. Tax and totals are
@@ -100,6 +107,7 @@ export async function startPersonalPlanCheckout(
     now?: Date;
     /** Selected by the dedicated authenticated product route, never provider metadata. */
     productId?: string;
+    mentionPlusReview?: MentionPlusCheckoutReview;
   } = {},
 ): Promise<PersonalPlanCheckoutResult> {
   const request = personalPlanCheckoutRequestSchema.parse(raw);
@@ -181,6 +189,17 @@ export async function startPersonalPlanCheckout(
   if (!prior && prices.length !== 1)
     throw new ConflictError('Approved checkout price selection is ambiguous');
   const price = prior ? frozenPrice(prior) : prices[0];
+  const review = dependencies.mentionPlusReview;
+  if (dependencies.productId === 'mention') {
+    if (
+      !review ||
+      review.termsVersion !== mentionPlusTermsVersion() ||
+      review.amountMinorUnits !== price.amountMinorUnits ||
+      review.currency !== price.currency.toUpperCase() ||
+      (!prior && review.renewalDate !== mentionPlusFirstRenewal(now, price.interval))
+    )
+      throw new ConflictError('Review the current Mention Plus terms and price before checkout');
+  }
   // The database refuses anything else; fail here with a domain error first.
   const offerKind = price.offerKind,
     priceKind = price.kind;
@@ -200,12 +219,13 @@ export async function startPersonalPlanCheckout(
       amountMinorUnits: price.amountMinorUnits,
       currency: price.currency,
       ...(price.interval === 'year' ? { interval: price.interval } : {}),
+      ...(review ? { immediateStartTermsVersion: review.termsVersion } : {}),
     }),
   );
   const intent = await getDb().transaction(async (tx) => {
     // Account closure and all checkout intents serialize on the same account row.
     const [account] = await tx
-      .select({ kind: users.kind, status: users.accountStatus })
+      .select({ kind: users.kind, status: users.accountStatus, email: users.email })
       .from(users)
       .where(eq(users.id, subjectAccountId))
       .for('update');
@@ -215,6 +235,12 @@ export async function startPersonalPlanCheckout(
       .where(eq(accountClosureFences.accountId, subjectAccountId));
     if (account?.kind !== 'personal' || account.status !== 'active' || fences.length)
       throw new ApiError(403, 'Personal account is unavailable', 'ACCOUNT_UNAVAILABLE');
+    if (review && !account.email)
+      throw new ApiError(
+        409,
+        'An account email is required for billing notices',
+        'BILLING_EMAIL_REQUIRED',
+      );
     const scope = and(
       eq(personalPlanCheckoutIntents.subjectAccountId, subjectAccountId),
       eq(personalPlanCheckoutIntents.mode, namespace.mode),
@@ -228,6 +254,20 @@ export async function startPersonalPlanCheckout(
       if (prior.requestHash !== requestHash)
         throw new ConflictError('Checkout idempotency key was reused for another selection');
       return prior;
+    }
+    if (dependencies.productId === 'mention') {
+      const access = await readSubjectProductAccess(
+        subjectAccountId,
+        dependencies.productId,
+        now,
+        tx,
+      );
+      if (
+        access.capabilities.some(
+          (capability) => capability.key === 'plus' && capability.grantIds.length,
+        )
+      )
+        throw new ConflictError('Mention Plus access already exists');
     }
     const [pending] = await tx
       .select({ id: personalPlanCheckoutIntents.id })
@@ -293,6 +333,12 @@ export async function startPersonalPlanCheckout(
         billingInterval: price.interval,
         priceValidFrom: new Date(price.validFrom),
         priceValidUntil: price.validUntil === null ? null : new Date(price.validUntil),
+        ...(review
+          ? {
+              immediateStartTermsVersion: review.termsVersion,
+              immediateStartAcceptedAt: now,
+            }
+          : {}),
         state: 'reserved',
       })
       .returning();
@@ -369,6 +415,13 @@ export async function resumePersonalPlanCheckout(
     return intent;
   };
   let intent = await load();
+  if (
+    isMentionPlusOffer(intent.offerId) &&
+    (!intent.immediateStartTermsVersion ||
+      intent.immediateStartTermsVersion !== mentionPlusTermsVersion()) &&
+    (intent.state === 'reserved' || intent.state === 'pending')
+  )
+    return { state: 'unconfigured', reason: 'provider_unconfigured' };
   if (
     intent.state !== 'closed' &&
     intent.state !== 'fulfilled' &&
@@ -592,6 +645,8 @@ export async function startProductPlanCheckout(
     offer.benefits.some((b) => b.productId !== productId)
   )
     return { state: 'unconfigured', reason: 'offer_unconfigured' };
+  if (productId === 'mention' && (!mentionPlusTermsVersion() || !dependencies.mentionPlusReview))
+    return { state: 'unconfigured', reason: 'provider_unconfigured' };
   return startPersonalPlanCheckout(subjectAccountId, request, {
     ...dependencies,
     catalogue,

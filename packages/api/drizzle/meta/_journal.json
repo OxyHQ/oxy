@@ -1933,6 +1933,13 @@
       "when": 1796038496621,
       "tag": "0276_identity_group_seeded_walk",
       "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "7",
+      "when": 1796192550375,
+      "tag": "0277_mention_plus_consumer_rights",
+      "breakpoints": true
     }
   ]
 }

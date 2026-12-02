@@ -1,0 +1,277 @@
+import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import type { Peable } from '@peable.to/sdk';
+import { getDb } from '../config/postgres';
+import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
+import {
+  accessProviderEvents,
+  accessProviderPeriods,
+  mentionPlusWithdrawals,
+  personalPlanCheckoutIntents,
+  users,
+} from '../db/schema';
+import { ApiError } from '../utils/error';
+import { logger } from '../utils/logger';
+import { sendMentionPlusWithdrawalAcknowledgement } from './mentionPlusWithdrawal.mail';
+import { isMentionPlusOffer } from './mentionPlusCheckoutPolicy';
+import { peableReference } from './peablePersonalBilling.service';
+import {
+  type PeablePersonalPaidContext,
+  readOwnedPeableSubscription,
+  readPaidInvoice,
+  reconcilePeablePersonalSubscriptionState,
+} from './peablePersonalEvidence.service';
+
+const dayMs = 86_400_000;
+const windowMs = 14 * dayMs;
+const retryMs = 60_000;
+
+type Withdrawal = typeof mentionPlusWithdrawals.$inferSelect;
+type Billing = {
+  client: Peable;
+  contextFor(sourceId: string): Promise<PeablePersonalPaidContext>;
+};
+
+/** Charge only for elapsed service, rounded once in the invoice's minor units. */
+export function proratedWithdrawalRefund(
+  paid: number,
+  start: Date,
+  end: Date,
+  requestedAt: Date,
+): number {
+  const full = BigInt(end.getTime() - start.getTime());
+  if (full <= BigInt(0)) throw new Error('Invalid paid period');
+  const elapsed = BigInt(
+    Math.max(0, Math.min(Number(full), requestedAt.getTime() - start.getTime())),
+  );
+  const twiceElapsed = BigInt(2) * elapsed;
+  const charge = (BigInt(paid) * twiceElapsed + full) / (BigInt(2) * full);
+  return paid - Number(charge);
+}
+
+async function initialPlusPayments(accountId: string) {
+  const db = getDb();
+  const namespace = await assertBillingDatabaseNamespace(db);
+  const rows = await db
+    .select({
+      sourceId: accessProviderPeriods.sourceId,
+      invoiceId: accessProviderPeriods.invoiceId,
+      periodStart: accessProviderPeriods.periodStart,
+      periodEnd: accessProviderPeriods.periodEnd,
+      paidAt: sql<string>`${accessProviderEvents.payload}->>'eventCreatedAt'`,
+      offerId: personalPlanCheckoutIntents.offerId,
+      amount: personalPlanCheckoutIntents.amountMinorUnits,
+    })
+    .from(personalPlanCheckoutIntents)
+    .innerJoin(
+      accessProviderPeriods,
+      and(
+        eq(accessProviderPeriods.sourceId, personalPlanCheckoutIntents.fulfilledSourceId),
+        eq(accessProviderPeriods.invoiceId, personalPlanCheckoutIntents.initialInvoiceId),
+        eq(accessProviderPeriods.priceId, personalPlanCheckoutIntents.priceId),
+        eq(accessProviderPeriods.payerAccountId, accountId),
+        eq(accessProviderPeriods.beneficiaryAccountId, accountId),
+      ),
+    )
+    .innerJoin(
+      accessProviderEvents,
+      and(
+        eq(accessProviderEvents.evidenceId, accessProviderPeriods.id),
+        eq(accessProviderEvents.provider, accessProviderPeriods.provider),
+        eq(accessProviderEvents.providerAccountRef, accessProviderPeriods.providerAccountRef),
+        eq(accessProviderEvents.mode, accessProviderPeriods.mode),
+        eq(accessProviderEvents.environment, accessProviderPeriods.environment),
+        eq(
+          accessProviderEvents.eventId,
+          sql`'peable-read:' || ${accessProviderPeriods.invoiceId} || ':' || ${accessProviderPeriods.lineId}`,
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(personalPlanCheckoutIntents.subjectAccountId, accountId),
+        eq(personalPlanCheckoutIntents.mode, namespace.mode),
+        eq(personalPlanCheckoutIntents.environment, namespace.environment),
+        eq(personalPlanCheckoutIntents.priceProvider, 'peable'),
+        eq(personalPlanCheckoutIntents.offerKind, 'individual'),
+        eq(personalPlanCheckoutIntents.state, 'fulfilled'),
+        inArray(personalPlanCheckoutIntents.offerId, [
+          'mention_plus_monthly',
+          'mention_plus_annual',
+        ]),
+      ),
+    );
+  return rows.map((row) => {
+    const serviceStart = Math.max(row.periodStart.getTime(), Date.parse(row.paidAt));
+    return { ...row, serviceStart, deadline: serviceStart + windowMs };
+  });
+}
+
+export async function listMentionPlusWithdrawals(accountId: string, now = new Date()) {
+  await assertBillingDatabaseNamespace(getDb());
+  const recorded = await getDb()
+    .select({
+      sourceId: mentionPlusWithdrawals.sourceId,
+      requestedAt: mentionPlusWithdrawals.requestedAt,
+    })
+    .from(mentionPlusWithdrawals)
+    .where(eq(mentionPlusWithdrawals.accountId, accountId));
+  const result = recorded.map(({ sourceId, requestedAt }) => ({
+    sourceId,
+    requestedAt: requestedAt.toISOString() as string | null,
+  }));
+  const withdrawn = new Set(recorded.map((row) => row.sourceId));
+  for (const payment of await initialPlusPayments(accountId)) {
+    if (!withdrawn.has(payment.sourceId) && payment.deadline > now.getTime())
+      result.push({ sourceId: payment.sourceId, requestedAt: null });
+  }
+  return result;
+}
+
+export async function requestMentionPlusWithdrawal(
+  accountId: string,
+  sourceId: string,
+  now = new Date(),
+) {
+  const db = getDb();
+  await assertBillingDatabaseNamespace(db);
+  const owned = and(
+    eq(mentionPlusWithdrawals.sourceId, sourceId),
+    eq(mentionPlusWithdrawals.accountId, accountId),
+  );
+  const [existing] = await db.select().from(mentionPlusWithdrawals).where(owned);
+  if (existing) return existing;
+  const payments = (await initialPlusPayments(accountId)).filter(
+    (row) => row.sourceId === sourceId,
+  );
+  const [payment] = payments;
+  if (
+    payments.length !== 1 ||
+    !Number.isFinite(payment.deadline) ||
+    now.getTime() >= payment.deadline
+  )
+    throw new ApiError(404, 'Withdrawal unavailable', 'WITHDRAWAL_UNAVAILABLE');
+  const [recorded] = await db
+    .insert(mentionPlusWithdrawals)
+    .values({
+      sourceId,
+      accountId,
+      invoiceId: payment.invoiceId,
+      requestedAt: now,
+      retryAfter: now,
+      refundMinorUnits: proratedWithdrawalRefund(
+        payment.amount,
+        new Date(payment.serviceStart),
+        payment.periodEnd,
+        now,
+      ),
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (recorded) return recorded;
+  const [winner] = await db.select().from(mentionPlusWithdrawals).where(owned);
+  if (!winner) throw new Error('Withdrawal ownership differs');
+  return winner;
+}
+
+async function acknowledge(row: Withdrawal) {
+  if (row.acknowledgedAt) return;
+  const [account] = await getDb()
+    .select({ email: users.email, languages: users.languages })
+    .from(users)
+    .where(eq(users.id, row.accountId));
+  if (!account?.email) throw new Error('Billing acknowledgement address unavailable');
+  await sendMentionPlusWithdrawalAcknowledgement(account.email, account.languages, row);
+  await getDb()
+    .update(mentionPlusWithdrawals)
+    .set({ acknowledgedAt: new Date() })
+    .where(eq(mentionPlusWithdrawals.sourceId, row.sourceId));
+}
+
+async function settle(row: Withdrawal, { client, contextFor }: Billing, now: Date) {
+  if (row.settledAt) return;
+  const scope = eq(mentionPlusWithdrawals.sourceId, row.sourceId);
+  const context = await contextFor(row.sourceId);
+  if (
+    context.accountId !== row.accountId ||
+    context.origin !== 'individual' ||
+    !isMentionPlusOffer(context.offerId)
+  )
+    throw new Error('Withdrawal subscription ownership differs');
+  const invoice = await readPaidInvoice(client, context, row.invoiceId, now);
+  if ('status' in invoice || row.refundMinorUnits > Number(invoice.amountPaid))
+    throw new Error('Withdrawal paid invoice differs');
+  const payment = await client.paymentIntents.retrieve(invoice.paymentIntentId);
+  if (
+    payment.id !== invoice.paymentIntentId ||
+    payment.livemode !== (context.mode === 'live') ||
+    payment.status !== 'succeeded' ||
+    payment.amount_received !== invoice.amountPaid ||
+    payment.currency.toUpperCase() !== 'USD' ||
+    payment.metadata.invoice !== invoice.invoiceId ||
+    peableReference(payment.customer) !== context.customerId
+  )
+    throw new Error('Withdrawal payment ownership differs');
+  let subscription = await readOwnedPeableSubscription(client, context);
+  if (subscription.status !== 'canceled') {
+    await client.subscriptions.cancel(subscription.id, { invoice_now: false, prorate: false });
+    subscription = await readOwnedPeableSubscription(client, context);
+  }
+  if (subscription.status !== 'canceled') throw new Error('Withdrawal cancellation unconfirmed');
+  await reconcilePeablePersonalSubscriptionState(client, context, row.sourceId);
+  if (row.refundMinorUnits) {
+    const externalRef = `oxy-mention-plus-withdrawal:${row.sourceId}`;
+    const refund = row.refundId
+      ? await client.refunds.retrieve(row.refundId)
+      : await client.refunds.create(
+          {
+            payment_intent: payment.id,
+            external_ref: externalRef,
+            amount: String(row.refundMinorUnits),
+            reason: 'requested_by_customer',
+          },
+          { idempotencyKey: externalRef },
+        );
+    if (
+      refund.external_ref !== externalRef ||
+      refund.livemode !== payment.livemode ||
+      peableReference(refund.payment_intent) !== payment.id ||
+      refund.amount !== String(row.refundMinorUnits) ||
+      refund.currency.toLowerCase() !== payment.currency.toLowerCase()
+    )
+      throw new Error('Withdrawal refund differs');
+    await getDb().update(mentionPlusWithdrawals).set({ refundId: refund.id }).where(scope);
+    if (refund.status !== 'succeeded') throw new Error('Withdrawal refund awaiting settlement');
+  }
+  await getDb().update(mentionPlusWithdrawals).set({ settledAt: now }).where(scope);
+}
+
+/** Short database lease prevents duplicate workers. Provider refund identity
+ * remains stable even if a worker crashes after the provider accepts it. */
+export async function processMentionPlusWithdrawals(billing: Billing, now = new Date()) {
+  await assertBillingDatabaseNamespace(getDb());
+  const pending = and(
+    lte(mentionPlusWithdrawals.retryAfter, now),
+    or(isNull(mentionPlusWithdrawals.acknowledgedAt), isNull(mentionPlusWithdrawals.settledAt)),
+  );
+  const db = getDb();
+  const candidates = await db
+    .select({ sourceId: mentionPlusWithdrawals.sourceId })
+    .from(mentionPlusWithdrawals)
+    .where(pending)
+    .orderBy(mentionPlusWithdrawals.retryAfter)
+    .limit(10);
+  for (const { sourceId } of candidates) {
+    const [claimed] = await db
+      .update(mentionPlusWithdrawals)
+      .set({ retryAfter: new Date(now.getTime() + retryMs) })
+      .where(and(eq(mentionPlusWithdrawals.sourceId, sourceId), pending))
+      .returning();
+    if (!claimed) continue;
+    const outcomes = await Promise.allSettled([
+      acknowledge(claimed),
+      settle(claimed, billing, now),
+    ]);
+    if (outcomes.some((outcome) => outcome.status === 'rejected'))
+      logger.warn('Mention Plus withdrawal work deferred', { sourceId });
+  }
+}

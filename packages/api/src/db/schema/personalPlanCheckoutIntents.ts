@@ -39,6 +39,8 @@ export const personalPlanCheckoutIntents = pgTable(
       .default('month'),
     priceValidFrom: timestamptz().notNull(),
     priceValidUntil: timestamptz(),
+    immediateStartTermsVersion: text(),
+    immediateStartAcceptedAt: timestamptz(),
     state: text({ enum: ['reserved', 'pending', 'fulfilled', 'closed'] }).notNull(),
     closedReason: text(),
     providerSessionId: text(),
@@ -86,6 +88,10 @@ export const personalPlanCheckoutIntents = pgTable(
       sql`((${t.offerKind} = 'bundle' and ${t.priceKind} = 'oxy_one') or (${t.offerKind} = 'individual' and ${t.priceKind} = 'existing_product')) and ${t.priceProvider} in ('stripe', 'peable') and ${t.currency} ~ '^[a-z]{3}$' and ${t.amountMinorUnits} > 0 and (${t.priceValidUntil} is null or ${t.priceValidUntil} > ${t.priceValidFrom})`,
     ),
     // The provider binding is frozen whole or not at all.
+    check(
+      'personal_checkout_immediate_start',
+      sql`(${t.immediateStartTermsVersion} is null) = (${t.immediateStartAcceptedAt} is null)`,
+    ),
     check(
       'personal_checkout_binding_complete',
       sql`(${t.applicationRef} is null and ${t.customerRef} is null and ${t.returnUrl} is null) or (${t.applicationRef} is not null and ${t.customerRef} is not null and ${t.returnUrl} is not null)`,

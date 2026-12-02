@@ -220,6 +220,7 @@ export * from './serviceActingAsAuthorityEpochs';
 export * from './firstPartyDelegationActivity';
 export * from './billingCreditGrants';
 export * from './personalPlanCheckoutIntents';
+export * from './mentionPlusWithdrawals';
 
 export * from './storageByteReservations';
 export * from './productProviderRefunds';

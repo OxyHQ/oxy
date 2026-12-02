@@ -16,6 +16,16 @@ import {
 } from '../config/billingNamespace';
 import { ApiError } from '../utils/error';
 import { personalPlanCheckoutRequestSchema } from '@oxy.so/contracts';
+import {
+  mentionPlusCheckoutReviewSchema,
+  mentionPlusFirstRenewal,
+  mentionPlusTermsVersion,
+  mentionPlusWithdrawalEnabled,
+} from '../services/mentionPlusCheckoutPolicy';
+import {
+  listMentionPlusWithdrawals,
+  requestMentionPlusWithdrawal,
+} from '../services/mentionPlusWithdrawal.service';
 import { getPeablePersonalRuntime } from '../services/peablePersonalRuntime.service';
 import {
   startPersonalPlanCheckout,
@@ -431,7 +441,9 @@ router.get('/product-plans/:productId', async (req: Request, res: Response) => {
         schemaVersion: 1,
         productId: req.params.productId,
         purchase:
-          plans.length && getPeablePersonalRuntime()?.checkoutProvider
+          plans.length &&
+          (req.params.productId !== 'mention' || mentionPlusCheckoutRuntime()) &&
+          getPeablePersonalRuntime()?.checkoutProvider
             ? 'available'
             : 'unavailable',
         plans,
@@ -441,6 +453,107 @@ router.get('/product-plans/:productId', async (req: Request, res: Response) => {
     return res.status(503).json({ error: 'Plan catalogue is temporarily unavailable' });
   }
 });
+
+function mentionPlusCheckoutRuntime() {
+  const runtime = getPeablePersonalRuntime();
+  return runtime?.checkoutProvider &&
+    runtime.configuration.eventsEnabled &&
+    runtime.configuration.recoveryEnabled &&
+    mentionPlusTermsVersion()
+    ? runtime.checkoutProvider
+    : undefined;
+}
+
+router.get('/mention-plus/checkout', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const termsVersion = mentionPlusTermsVersion();
+  if (!termsVersion || !mentionPlusCheckoutRuntime())
+    return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+  const now = new Date();
+  return res.json({
+    termsVersion,
+    renewalDates: {
+      month: mentionPlusFirstRenewal(now, 'month'),
+      year: mentionPlusFirstRenewal(now, 'year'),
+    },
+  });
+});
+
+const mentionPlusCheckoutSchema = productPlanCheckoutRequestSchema
+  .omit({ productId: true })
+  .extend({ review: mentionPlusCheckoutReviewSchema })
+  .strict();
+
+router.post(
+  '/mention-plus/checkout',
+  authMiddleware,
+  validate({ body: mentionPlusCheckoutSchema }),
+  async (req: AuthRequest, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    const subject = req.user?._id?.toString();
+    if (!subject) return res.status(401).json({ error: 'Authentication required' });
+    const { review, ...request } = mentionPlusCheckoutSchema.parse(req.body);
+    try {
+      return res.json(
+        await startProductPlanCheckout(
+          subject,
+          { ...request, productId: 'mention' },
+          {
+            provider: mentionPlusCheckoutRuntime(),
+            mentionPlusReview: review,
+          },
+        ),
+      );
+    } catch (error) {
+      if (error instanceof ApiError)
+        return res.status(error.statusCode).json({ error: error.code });
+      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+    }
+  },
+);
+
+const mentionPlusWithdrawalSchema = productSubscriptionPortalRequestSchema;
+
+router.get('/mention-plus/withdrawals', authMiddleware, async (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'no-store');
+  const subject = req.user?._id?.toString();
+  if (!subject || req.query.expectedSubjectAccountId !== subject)
+    return res.status(403).json({ error: 'SUBJECT_CHANGED' });
+  if (!mentionPlusWithdrawalEnabled() || !getPeablePersonalRuntime()?.configuration.recoveryEnabled)
+    return res.json({ withdrawals: [] });
+  try {
+    return res.json({ withdrawals: await listMentionPlusWithdrawals(subject) });
+  } catch {
+    return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
+  }
+});
+
+router.post(
+  '/mention-plus/withdrawals',
+  authMiddleware,
+  validate({ body: mentionPlusWithdrawalSchema }),
+  async (req: AuthRequest, res) => {
+    res.set('Cache-Control', 'no-store');
+    const subject = req.user?._id?.toString();
+    const input = mentionPlusWithdrawalSchema.parse(req.body);
+    if (!subject || input.expectedSubjectAccountId !== subject)
+      return res.status(403).json({ error: 'SUBJECT_CHANGED' });
+    const runtime = getPeablePersonalRuntime();
+    if (!mentionPlusWithdrawalEnabled() || !runtime?.configuration.recoveryEnabled)
+      return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
+    try {
+      const { sourceId, requestedAt } = await requestMentionPlusWithdrawal(subject, input.sourceId);
+      void runtime
+        .recoverWithdrawals()
+        .catch(() => logger.warn('Mention Plus withdrawal worker deferred'));
+      return res.status(202).json({ sourceId, requestedAt: requestedAt.toISOString() });
+    } catch (error) {
+      if (error instanceof ApiError)
+        return res.status(error.statusCode).json({ error: error.code });
+      return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
+    }
+  },
+);
 
 router.get('/personal-plans', async (_req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store');
