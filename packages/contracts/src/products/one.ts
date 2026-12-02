@@ -37,83 +37,6 @@ export const OXY_ONE_PERSONAL_PLANS = {
 export const OXY_ONE_PERSONAL_TIERS = ['free', 'go', 'pro', 'max', 'ultra'] as const;
 export type OnePersonalTier = (typeof OXY_ONE_PERSONAL_TIERS)[number];
 
-type PersonalBenefit = ProductBenefit & { displayName: string };
-
-function personalBenefits(
-  tier: OnePersonalTier,
-  plan: Omit<OnePlan, 'name'>,
-): readonly PersonalBenefit[] {
-  const tierName = tier[0].toUpperCase() + tier.slice(1);
-  const capability = (productId: string, key: string, displayName: string): PersonalBenefit => ({
-    kind: 'capability',
-    productId,
-    key,
-    displayName,
-  });
-  const quota = (
-    productId: string,
-    key: string,
-    unit: string,
-    included: number,
-    displayName: string,
-  ): PersonalBenefit => ({
-    kind: 'quota',
-    productId,
-    key,
-    unit,
-    included,
-    combination: 'maximum',
-    displayName,
-  });
-  const storage = plan.storageGB >= 1000 ? `${plan.storageGB / 1000} TB` : `${plan.storageGB} GB`;
-  const benefits = [
-    capability('oxy_one', tier, `Oxy One ${tierName}`),
-    quota(
-      'oxy_one',
-      'storage_bytes',
-      'byte',
-      plan.storageGB * 1_000_000_000,
-      `${storage} shared storage`,
-    ),
-  ];
-  if (tier !== 'free') {
-    benefits.push(
-      capability('mention', 'plus', 'Mention Plus'),
-      capability('mention', 'mono_theme', 'Mention mono personalization'),
-      capability('alia', tier, `Alia ${tierName}`),
-      capability('inbox', 'plus', 'Inbox Plus'),
-      capability('clarity', 'plus', 'Clarity Plus'),
-      capability('homiio', 'plus', 'Homiio Plus'),
-      capability('noted', 'plus_storage', 'Noted+ shared storage'),
-      quota(
-        'alia',
-        'monthly_credits',
-        'alia_credit',
-        plan.monthlyCredits,
-        `${plan.monthlyCredits} monthly credits`,
-      ),
-      quota(
-        'oxy_one',
-        'credit_pack_discount',
-        'percent',
-        plan.creditDiscount,
-        `${plan.creditDiscount}% credit-pack discount`,
-      ),
-    );
-  }
-  return benefits;
-}
-
-/** Personal ledger benefits for both cadences. Allowances reset monthly. Noted+
- * draws from the same storage quota, and only paid provider evidence grants benefits. */
-export const OXY_ONE_PERSONAL_BENEFITS = {
-  free: personalBenefits('free', OXY_ONE_PERSONAL_PLANS.Free),
-  go: personalBenefits('go', OXY_ONE_PERSONAL_PLANS.Go),
-  pro: personalBenefits('pro', OXY_ONE_PERSONAL_PLANS.Pro),
-  max: personalBenefits('max', OXY_ONE_PERSONAL_PLANS.Max),
-  ultra: personalBenefits('ultra', OXY_ONE_PERSONAL_PLANS.Ultra),
-} as const;
-
 /** A family quota belongs to the whole group, never multiplied by member count. */
 export const OXY_ONE_FAMILY_PLANS = {
   Go: { monthlyPrice: 2500, monthlyCredits: 8000, creditDiscount: 5, storageGB: 40 },
@@ -211,6 +134,86 @@ export const OXY_ONE_APP_SUBSCRIPTIONS = {
     name: 'Homiio',
     tiers: { Free: null, Go: 'Plus', Pro: 'Plus', Max: 'Plus', Ultra: 'Plus' },
   },
+} as const;
+
+type PersonalBenefit = ProductBenefit & { displayName: string };
+
+function personalBenefits(
+  tier: OnePersonalTier,
+  tierName: keyof typeof OXY_ONE_PERSONAL_PLANS,
+): readonly PersonalBenefit[] {
+  const plan = OXY_ONE_PERSONAL_PLANS[tierName];
+  const capability = (productId: string, key: string, displayName: string): PersonalBenefit => ({
+    kind: 'capability',
+    productId,
+    key,
+    displayName,
+  });
+  const quota = (
+    productId: string,
+    key: string,
+    unit: string,
+    included: number,
+    displayName: string,
+  ): PersonalBenefit => ({
+    kind: 'quota',
+    productId,
+    key,
+    unit,
+    included,
+    combination: 'maximum',
+    displayName,
+  });
+  const storage = plan.storageGB >= 1000 ? `${plan.storageGB / 1000} TB` : `${plan.storageGB} GB`;
+  const benefits = [
+    capability('oxy_one', tier, `Oxy One ${tierName}`),
+    quota(
+      'oxy_one',
+      'storage_bytes',
+      'byte',
+      plan.storageGB * 1_000_000_000,
+      `${storage} shared storage`,
+    ),
+  ];
+  if (tier !== 'free') {
+    benefits.push(
+      capability('mention', 'plus', 'Mention Plus'),
+      capability('mention', 'mono_theme', 'Mention mono personalization'),
+      capability('alia', tier, `Alia ${tierName}`),
+      ...(['inbox', 'clarity', 'homiio'] as const).flatMap((appId) => {
+        const app = OXY_ONE_APP_SUBSCRIPTIONS[appId];
+        return app.tiers[tierName] === 'Plus'
+          ? [capability(appId, 'plus', `${app.name} Plus`)]
+          : [];
+      }),
+      capability('noted', 'plus_storage', 'Noted+ shared storage'),
+      quota(
+        'alia',
+        'monthly_credits',
+        'alia_credit',
+        plan.monthlyCredits,
+        `${plan.monthlyCredits} monthly credits`,
+      ),
+      quota(
+        'oxy_one',
+        'credit_pack_discount',
+        'percent',
+        plan.creditDiscount,
+        `${plan.creditDiscount}% credit-pack discount`,
+      ),
+    );
+  }
+  return benefits;
+}
+
+/** Personal ledger benefits for both cadences. Allowances reset monthly. Noted+
+ * draws from the same storage quota, and only paid provider evidence grants benefits. */
+export const OXY_ONE_PERSONAL_BENEFITS = {
+  free: personalBenefits('free', 'Free'),
+  go: personalBenefits('go', 'Go'),
+  pro: personalBenefits('pro', 'Pro'),
+  max: personalBenefits('max', 'Max'),
+  ultra: personalBenefits('ultra', 'Ultra'),
 } as const;
 
 /** Annual rounding follows the billable base and per-seat line items. */

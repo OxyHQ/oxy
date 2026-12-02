@@ -40,8 +40,6 @@ describe('approved Oxy One terms from website /one', () => {
         capability('oxy_one', tier),
         capability('alia', tier),
         capability('mention', 'plus'),
-        capability('inbox', 'plus'),
-        capability('clarity', 'plus'),
         capability('homiio', 'plus'),
         capability('noted', 'plus_storage'),
         expect.objectContaining({ productId: 'alia', key: 'monthly_credits', included: credits }),
@@ -57,6 +55,11 @@ describe('approved Oxy One terms from website /one', () => {
         }),
       ]),
     );
+    for (const productId of ['inbox', 'clarity']) {
+      expect(
+        benefits.some((benefit) => benefit.productId === productId && benefit.key === 'plus'),
+      ).toBe(tier !== 'go');
+    }
     expect(benefits.some((benefit) => benefit.productId === 'mercaria')).toBe(false);
   });
   test('family allowance is shared, never multiplied by its six members', () => {
