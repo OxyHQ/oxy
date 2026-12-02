@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { configuredBillingNamespace } from '../config/billingNamespace';
 import { serviceAuthMiddleware, type ServiceAuthRequest } from '../middleware/auth';
 import { firstPartyRequesterFor } from '../middleware/firstPartyRequester';
 import { validate } from '../middleware/validate';
@@ -33,7 +34,7 @@ const productOperation = z.discriminatedUnion('action', [
 async function productCreditSubject(req: ServiceAuthRequest, effect: 'read' | 'write') {
   if (
     req.serviceApp?.authority !== 'first_party' ||
-    req.serviceApp.environment !== 'production' ||
+    req.serviceApp.environment !== configuredBillingNamespace().environment ||
     req.serviceRequester
   )
     throw new ForbiddenError('First-party credit authority is required');
