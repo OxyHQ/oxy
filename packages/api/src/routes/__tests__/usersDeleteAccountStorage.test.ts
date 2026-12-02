@@ -384,6 +384,14 @@ async function checkoutFixture(
   create: PersonalCheckoutProvider['create'],
 ) {
   const f = await productAccessFixture();
+  const price = {
+    currency: 'USD',
+    amountMinorUnits: 2999,
+    interval: 'month',
+    trial: 'none',
+    taxTreatment: 'inclusive',
+    merchantTotal: 'final',
+  } as const;
   const catalogue = productBillingCatalogueSchema.parse({
     ...EMPTY_PRODUCT_BILLING_CATALOGUE,
     products: f.products,
@@ -396,6 +404,7 @@ async function checkoutFixture(
         kind: 'oxy_one',
         audience: 'personal',
         benefitNames: ['First', 'Second'],
+        price,
       },
     ],
     prices: [
@@ -409,8 +418,9 @@ async function checkoutFixture(
         offerVersion: 1,
         validFrom: '2026-01-01T00:00:00.000Z',
         validUntil: null,
-        currency: 'usd',
-        amountMinorUnits: 2999,
+        currency: price.currency.toLowerCase(),
+        amountMinorUnits: price.amountMinorUnits,
+        interval: price.interval,
         offerKind: 'bundle',
         kind: 'oxy_one',
       },
@@ -511,10 +521,18 @@ it('reservation holds closure during remote dispatch and after a lost response w
   });
   const dispatch = fixture.start();
   const outcome = dispatch.catch((error: Error) => error);
-  await entered;
-  expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(409);
-  await expect(beginAccountClosure(person.id)).rejects.toMatchObject({ statusCode: 409 });
-  release();
+  try {
+    await Promise.race([
+      entered,
+      dispatch.then((result) => {
+        throw new Error(`Checkout ended before provider dispatch (${result.state})`);
+      }),
+    ]);
+    expect((await callDelete(deleteBody(person.username ?? ''))).status).toBe(409);
+    await expect(beginAccountClosure(person.id)).rejects.toMatchObject({ statusCode: 409 });
+  } finally {
+    release();
+  }
   expect(await outcome).toMatchObject({ message: 'provider response lost' });
   const [intent] = await getDb()
     .select()
