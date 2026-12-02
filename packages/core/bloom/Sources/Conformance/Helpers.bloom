@@ -1,0 +1,115 @@
+// The pure helpers' case table (handles, profile links, support hosts, locale names). Every
+// backend prints these lines; `bloom/conformance/helpers.txt` is what the TypeScript functions
+// (`src/utils`) print for the same table (`src/utils/__tests__/bloomHelpers.test.ts`), so the
+// three agree.
+
+import OxyCore
+
+func shown(_ value: String?) -> String {
+  value ?? "-"
+}
+
+func shownFlag(_ value: Bool?) -> String {
+  guard let flag = value else {
+    return "-"
+  }
+  return flag ? "true" : "false"
+}
+
+func handleCases() -> [UserHandleInput] {
+  [
+    UserHandleInput(username: "alice"),
+    UserHandleInput(username: "  @@alice  "),
+    UserHandleInput(handle: "bob"),
+    UserHandleInput(username: "", handle: "bob"),
+    UserHandleInput(username: "   "),
+    UserHandleInput(username: "a/b"),
+    UserHandleInput(username: "a?b"),
+    UserHandleInput(username: "a#b"),
+    UserHandleInput(username: "alice", instance: "mastodon.social", isFederated: true),
+    UserHandleInput(username: "alice", instance: "mastodon.social"),
+    UserHandleInput(username: "alice", type: "federated", federationDomain: "@pixel.fed"),
+    UserHandleInput(username: "alice@other.social", instance: "mastodon.social", isFederated: true),
+    UserHandleInput(username: "alice", instance: "bad/host", isFederated: true),
+    UserHandleInput(username: "alice", instance: "", isFederated: true, federationDomain: "ignored.example"),
+    UserHandleInput(username: "alice", isFederated: false, type: "federated", federationDomain: "fed.example"),
+    UserHandleInput(),
+  ]
+}
+
+func handleLines() -> [String] {
+  var lines = ["handle (no source): \(shown(normalizedUserHandle(none)))"]
+  for c in handleCases() {
+    let input = "u=\(shown(c.username)) h=\(shown(c.handle)) i=\(shown(c.instance)) f=\(shownFlag(c.isFederated)) t=\(shown(c.type)) d=\(shown(c.federationDomain))"
+    lines.append("handle \(input): \(shown(normalizedUserHandle(c)))")
+  }
+  return lines
+}
+
+func shownLinks(_ links: [ProfileLink]) -> String {
+  if links.isEmpty {
+    return "(none)"
+  }
+  return links.map { l in "\(l.id)=\(l.url) t=\(shown(l.title)) d=\(shown(l.description)) i=\(shown(l.image)) f=\(shown(l.faviconUrl))" }.joined(separator: "; ")
+}
+
+func linkLines() -> [String] {
+  let full = ProfileLinkMetadata(url: " https://a.example ", title: "A", description: "about", image: "https://a.example/i.png", id: "x1", faviconUrl: "https://clarity/f.ico")
+  let blankID = ProfileLinkMetadata(url: "b.example", id: "  ")
+  let blankURL = ProfileLinkMetadata(url: "   ", title: "dropped")
+  return [
+    "links none: \(shownLinks(normalizedProfileLinks(none, none)))",
+    "links empty metadata, legacy: \(shownLinks(normalizedProfileLinks([], [" https://l.example ", "", "  ", "m.example"])))",
+    "links metadata: \(shownLinks(normalizedProfileLinks([blankURL, full, blankID], ["https://ignored.example"])))",
+    "links metadata all dropped: \(shownLinks(normalizedProfileLinks([blankURL], ["https://ignored.example"])))",
+    "links legacy empty: \(shownLinks(normalizedProfileLinks(none, [])))",
+  ]
+}
+
+func supportURLs() -> [String] {
+  [
+    "https://www.patreon.com/alice",
+    "https://PATREON.com/alice",
+    "https://ko-fi.com/alice",
+    "https://buymeacoffee.com/alice",
+    "https://liberapay.com/alice",
+    "https://eu.liberapay.com/alice",
+    "https://github.com/sponsors/alice",
+    "https://github.com/Sponsors/alice",
+    "https://github.com/alice",
+    "https://github.com/sponsors",
+    "https://notpatreon.com/alice",
+    "https://patreon.com.evil.example/alice",
+    "patreon.com/alice",
+    "not a url",
+    "",
+  ]
+}
+
+func supportLines() -> [String] {
+  supportURLs().map { url in "support \(url): \(supportProviderOf(url).map { "\($0.id) \($0.name)" } ?? "-")" }
+}
+
+func localeCodes() -> [String?] {
+  [none, "", "es-ES", "es-es", "EN-us", " pt-br ", "zh-Hant-TW", "es", "es-", "-ES", "xx-YY", "ar-SA", "sr-RS", "de-at"]
+}
+
+func localeLines() -> [String] {
+  var lines: [String] = []
+  for code in localeCodes() {
+    let normalized = code.flatMap { normalizedLocale($0) }
+    let rtl = languageMetadata(code).map { $0.rtl ? "rtl" : "ltr" } ?? "-"
+    lines.append("locale \(code.map { "'\($0)'" } ?? "(none)"): \(shown(normalized)) \(rtl) / \(languageName(code)) / \(nativeLanguageName(code))")
+  }
+  lines.append("locale catalog: \(supportedLanguages.count) \(supportedLanguages.map { $0.code }.joined(separator: ","))")
+  return lines
+}
+
+/// Every helper line, in order.
+public func helperLines() -> [String] {
+  var lines = handleLines()
+  lines.append(contentsOf: linkLines())
+  lines.append(contentsOf: supportLines())
+  lines.append(contentsOf: localeLines())
+  return lines
+}

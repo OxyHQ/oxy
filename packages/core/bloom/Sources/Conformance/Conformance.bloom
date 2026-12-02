@@ -268,5 +268,6 @@ public func conformance() async -> [String] {
   lines.append(contentsOf: preflightLines())
   lines.append(contentsOf: requestLines())
   lines.append(contentsOf: await refreshLines())
+  lines.append(contentsOf: helperLines())
   return lines
 }
