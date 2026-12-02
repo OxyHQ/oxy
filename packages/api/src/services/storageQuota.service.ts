@@ -3,39 +3,176 @@ import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { randomUUID } from 'crypto';
 import type { FileOwnerColumns, FileRecord, NewFileVariant } from '../types/file.types';
-import { applications, files, fileVariants, storageByteReservations } from '../db/schema';
+import { applications, files, fileVariants, storageByteReservations, users } from '../db/schema';
 import { FILE_LIVE_STATUSES, FILE_LIVE_STATUS_SQL_LIST } from '../db/schema/files';
 import { resolveUserSubscriptionPlan } from '../utils/subscriptionPlan';
 import { ApiError } from '../utils/error';
+import { logger } from '../utils/logger';
 import {
   loadProductBillingCatalogue,
   type ProductBillingCatalogue,
 } from './productBillingCatalogue.service';
-import { readSubjectProductAccess } from './productAccessPersistence.service';
+import {
+  readLapsedQuotaGrace,
+  readSubjectProductAccess,
+  registerProductAccessConfiguration,
+} from './productAccessPersistence.service';
 import { RENDITIONS_OF_F, ROW_BYTES } from './applicationStorageObservation';
 
-export function legacyStorageLimit(plan: string): number {
-  return plan === 'business' ? 5 * 1024 ** 4 : plan === 'pro' ? 2 * 1024 ** 4 : 15 * 1024 ** 3;
+/**
+ * Storage units, as the site advertises them: DECIMAL (1 GB = 1,000,000,000
+ * bytes), so "Go, 20 GB" is exactly 20,000,000,000 bytes in the ledger
+ * (`storage_bytes`, unit `byte`, `@oxy.so/contracts` `products/one.ts`). Only the
+ * pre-One legacy floors below are binary (GiB/TiB), because they always were.
+ */
+export const STORAGE_GB = 1_000_000_000;
+/** What an account with no Oxy One plan stores: the advertised "Free, 2 GB". */
+export const FREE_STORAGE_BYTES = 2 * STORAGE_GB;
+/** The pre-One free allowance (15 GiB), kept for accounts created before the cutover. */
+export const GRANDFATHERED_FREE_STORAGE_BYTES = 15 * 1024 ** 3;
+/**
+ * Accounts created BEFORE this instant keep {@link GRANDFATHERED_FREE_STORAGE_BYTES}
+ * for good; later accounts get {@link FREE_STORAGE_BYTES}. Nobody's capacity shrinks:
+ * the 2 GB figure only ever applies to an account that never had more.
+ */
+export const STORAGE_FREE_TIER_CUTOVER = new Date('2026-12-02T17:00:00.000Z');
+/**
+ * Admission control starts counting against a quota on an account that used to
+ * be unmetered, so every grandfathered account may grow up to
+ * {@link TRANSITION_STORAGE_FACTOR} x its floor until this instant (90 days
+ * after the cutover). It exists for the accounts that already hold more than
+ * the floor (measured in production at go-live: one, at about 20 GiB); nothing is
+ * deleted before, during or after it, and past it such an account simply cannot
+ * add bytes until it is back under its quota.
+ */
+export const STORAGE_TRANSITION_ENDS_AT = new Date('2027-03-03T00:00:00.000Z');
+export const TRANSITION_STORAGE_FACTOR = 2;
+/** After a downgrade or lapse the previous quota still admits uploads for this long. */
+export const STORAGE_DOWNGRADE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The free allowance for an account created at `createdAt` (unknown: the larger, never shrink). */
+export function freeStorageBytes(createdAt: Date | null | undefined): number {
+  return !createdAt || createdAt < STORAGE_FREE_TIER_CUTOVER
+    ? GRANDFATHERED_FREE_STORAGE_BYTES
+    : FREE_STORAGE_BYTES;
+}
+/** The pre-ledger limit: the free allowance, or a legacy paid plan's own (never below it). */
+export function legacyStorageLimit(plan: string, createdAt?: Date | null): number {
+  const free = freeStorageBytes(createdAt);
+  return plan === 'business'
+    ? Math.max(free, 5 * 1024 ** 4)
+    : plan === 'pro'
+      ? Math.max(free, 2 * 1024 ** 4)
+      : free;
+}
+
+/** How an account's limit is made up; `limitBytes` is what admission enforces. */
+export interface StorageCapacityDetail {
+  /** What admission enforces now: the largest of the sources below. */
+  limitBytes: number;
+  /** The account's standing quota (free allowance, legacy plan or Oxy One plan): what it OWNS. */
+  standingBytes: number;
+  /** The Oxy One / ledger quota in force now (0 when none). */
+  entitledBytes: number;
+  /** A quota that lapsed within the downgrade window (0 when none) and when that window closes. */
+  downgradeGraceBytes: number;
+  downgradeGraceEndsAt: Date | null;
+  /** The go-live transition ceiling for a grandfathered account (0 when not in force). */
+  transitionBytes: number;
+  transitionEndsAt: Date | null;
+}
+
+export async function storageCapacityDetail(
+  db: DatabaseOrTransaction,
+  userId: string,
+  catalogue: ProductBillingCatalogue,
+  now: Date = new Date(),
+): Promise<StorageCapacityDetail> {
+  const [account] = await db
+    .select({ createdAt: users.createdAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const createdAt = account?.createdAt ?? null;
+  const legacy = legacyStorageLimit(await resolveUserSubscriptionPlan(userId, db), createdAt);
+  let entitledBytes = 0;
+  let downgradeGraceBytes = 0;
+  let downgradeGraceEndsAt: Date | null = null;
+  const adapter = catalogue.storageAdapter;
+  if (adapter) {
+    const access = await readSubjectProductAccess(userId, adapter.productId, now, db);
+    if (access.conflicts.some((value) => value.key === adapter.quotaKey))
+      throw new ApiError(
+        503,
+        'Storage entitlement configuration conflicts',
+        'STORAGE_ENTITLEMENT_CONFLICT',
+      );
+    const quota = access.quotas.find((value) => value.key === adapter.quotaKey);
+    if (quota && quota.unit !== adapter.unit)
+      throw new ApiError(503, 'Storage entitlement unit differs', 'STORAGE_ENTITLEMENT_CONFLICT');
+    entitledBytes = quota?.included ?? 0;
+    const lapsed = await readLapsedQuotaGrace(
+      userId,
+      adapter.productId,
+      { key: adapter.quotaKey, unit: adapter.unit },
+      STORAGE_DOWNGRADE_GRACE_MS,
+      now,
+      db,
+    );
+    if (lapsed) {
+      downgradeGraceBytes = lapsed.included;
+      downgradeGraceEndsAt = lapsed.graceEndsAt;
+    }
+  }
+  const standingBytes = Math.max(legacy, entitledBytes);
+  const transitionBytes =
+    createdAt && createdAt < STORAGE_FREE_TIER_CUTOVER && now < STORAGE_TRANSITION_ENDS_AT
+      ? GRANDFATHERED_FREE_STORAGE_BYTES * TRANSITION_STORAGE_FACTOR
+      : 0;
+  const limitBytes = Math.max(standingBytes, downgradeGraceBytes, transitionBytes);
+  return {
+    limitBytes,
+    standingBytes,
+    entitledBytes,
+    downgradeGraceBytes: downgradeGraceBytes > standingBytes ? downgradeGraceBytes : 0,
+    downgradeGraceEndsAt: downgradeGraceBytes > standingBytes ? downgradeGraceEndsAt : null,
+    transitionBytes: transitionBytes > standingBytes ? transitionBytes : 0,
+    transitionEndsAt: transitionBytes > standingBytes ? STORAGE_TRANSITION_ENDS_AT : null,
+  };
 }
 export async function storageCapacity(
   db: DatabaseOrTransaction,
   userId: string,
   catalogue: ProductBillingCatalogue,
+  now: Date = new Date(),
 ) {
-  const legacy = legacyStorageLimit(await resolveUserSubscriptionPlan(userId, db));
-  if (!catalogue.storageAdapter) return legacy;
-  const adapter = catalogue.storageAdapter;
-  const access = await readSubjectProductAccess(userId, adapter.productId, new Date(), db);
-  if (access.conflicts.some((value) => value.key === adapter.quotaKey))
-    throw new ApiError(
-      503,
-      'Storage entitlement configuration conflicts',
-      'STORAGE_ENTITLEMENT_CONFLICT',
+  return (await storageCapacityDetail(db, userId, catalogue, now)).limitBytes;
+}
+/**
+ * Make sure the storage adapter's product is registered in the access ledger.
+ * Capacity reads fail closed (503) for an unregistered product, so enabling the
+ * adapter without its row would stop every upload. The registration is exactly
+ * the catalogue's own product definition (no offers), idempotent, and refuses a
+ * row that differs; it never throws.
+ */
+export async function ensureStorageProductRegistered(
+  catalogue?: ProductBillingCatalogue,
+): Promise<'unconfigured' | 'registered' | 'failed'> {
+  try {
+    const loaded = catalogue ?? (await loadProductBillingCatalogue());
+    const adapter = loaded.storageAdapter;
+    if (!adapter) return 'unconfigured';
+    const product = loaded.products.find((value) => value.id === adapter.productId);
+    if (!product) return 'failed';
+    await registerProductAccessConfiguration({ products: [product], offers: [] });
+    return 'registered';
+  } catch (error) {
+    logger.error(
+      'Storage product registration failed',
+      error instanceof Error ? error : new Error(String(error)),
     );
-  const quota = access.quotas.find((value) => value.key === adapter.quotaKey);
-  if (quota && quota.unit !== adapter.unit)
-    throw new ApiError(503, 'Storage entitlement unit differs', 'STORAGE_ENTITLEMENT_CONFLICT');
-  return Math.max(legacy, quota?.included ?? 0);
+    return 'failed';
+  }
 }
 /**
  * The account a file's bytes are metered against, or `null` when they are
@@ -228,7 +365,8 @@ export async function assertPhysicalStoragePathSupported(
   meteredOwner: string | null,
   path: string,
 ): Promise<void> {
-  if (meteredOwner && (await loadProductBillingCatalogue()).storageAdapter)
+  const adapter = meteredOwner ? (await loadProductBillingCatalogue()).storageAdapter : null;
+  if (meteredOwner && adapter && adapter.unadmittedPhysicalPaths === 'refuse')
     throw new ApiError(
       503,
       `Storage admission is unavailable for ${path}`,

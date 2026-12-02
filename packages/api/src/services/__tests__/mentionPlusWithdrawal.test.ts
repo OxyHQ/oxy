@@ -57,12 +57,10 @@ afterAll(async () => {
   if (temporary) await rm(temporary, { recursive: true, force: true });
 }, 20_000);
 
-it('stores consent with the reserved price and cancels, refunds and acknowledges one owned withdrawal', async () => {
-  const payer = await accessAccount();
+/** One Mention Plus catalogue, merchant and runtime, shared by every purchase below. */
+async function plusFixture() {
   const other = await accessAccount();
-  const email = 'payer@example.test';
   const db = getDb();
-  await db.update(users).set({ email }).where(eq(users.id, payer));
   const [app] = await db
     .insert(applications)
     .values({ name: 'Mention Plus fixture', ownerAccountId: other })
@@ -142,6 +140,16 @@ it('stores consent with the reserved price and cancels, refunds and acknowledges
     eventsEnabled: false,
     recoveryIntervalMilliseconds: 60_000,
   });
+  return { other, db, peable, runtime, catalogue, offerId };
+}
+let sharedFixture: ReturnType<typeof plusFixture> | undefined;
+const fixture = () => (sharedFixture ??= plusFixture());
+
+it('stores consent with the reserved price and cancels, refunds and acknowledges one owned withdrawal', async () => {
+  const { other, db, peable, runtime, catalogue, offerId } = await fixture();
+  const payer = await accessAccount();
+  const email = 'payer@example.test';
+  await db.update(users).set({ email }).where(eq(users.id, payer));
   const now = new Date();
   const request = {
     expectedSubjectAccountId: payer,
@@ -261,4 +269,95 @@ it('stores consent with the reserved price and cancels, refunds and acknowledges
     .from(accessSubscriptionSources)
     .where(eq(accessSubscriptionSources.id, sourceId));
   expect(source.status).toBe('canceled');
+});
+
+it('refunds the whole amount paid when no immediate-start consent was stored on the intent', async () => {
+  const { db, peable, runtime, catalogue, offerId } = await fixture();
+  const payer = await accessAccount();
+  await db.update(users).set({ email: 'unconsented@example.test' }).where(eq(users.id, payer));
+  const now = new Date();
+  const review = {
+    immediateStart: true as const,
+    termsVersion: 'integration-fixture',
+    renewalDate: mentionPlusFirstRenewal(now, 'month'),
+    amountMinorUnits: 599,
+    currency: 'USD',
+  };
+  await startProductPlanCheckout(
+    payer,
+    {
+      expectedSubjectAccountId: payer,
+      productId: 'mention',
+      offerId,
+      offerVersion: 1,
+      idempotencyKey: randomUUID(),
+    },
+    { catalogue, provider: runtime.checkoutProvider, now, mentionPlusReview: review },
+  );
+  const [intent] = await db
+    .select()
+    .from(personalPlanCheckoutIntents)
+    .where(eq(personalPlanCheckoutIntents.subjectAccountId, payer));
+  if (!intent.providerSessionId) throw new Error('Checkout session missing');
+  // A charge that reached fulfilment without the stored express request.
+  await db
+    .update(personalPlanCheckoutIntents)
+    .set({ immediateStartAcceptedAt: null, immediateStartTermsVersion: null })
+    .where(eq(personalPlanCheckoutIntents.id, intent.id));
+
+  const day = 86_400;
+  const start = Math.floor(now.getTime() / 1000) - 3 * day;
+  const { subscription, invoice } = peable.complete(intent.providerSessionId, {
+    start,
+    end: start + 30 * day,
+  });
+  await runtime.recoverCheckout(intent.id);
+  const [fulfilled] = await db
+    .select()
+    .from(personalPlanCheckoutIntents)
+    .where(eq(personalPlanCheckoutIntents.id, intent.id));
+  const sourceId = fulfilled.fulfilledSourceId;
+  if (!sourceId) throw new Error('Fulfilled source missing');
+
+  const cancel = jest.fn(async () => {
+    const row = peable.raw.subscriptions.get(String(subscription.id));
+    if (!row) throw new Error('Subscription missing');
+    row.status = 'canceled';
+    return row;
+  });
+  const createRefund = jest.fn(async ({ amount, external_ref, payment_intent }) => {
+    peable.refund(String(invoice.id), amount);
+    return {
+      id: 're_plus_unconsented',
+      amount,
+      external_ref,
+      payment_intent,
+      currency: 'usd',
+      livemode: false,
+      status: 'succeeded',
+    };
+  });
+  Object.assign(peable.client.subscriptions, { cancel });
+  Object.assign(peable.client, { refunds: { create: createRefund } });
+
+  // Three of thirty days are used, yet nothing may be kept without the consent.
+  expect(await requestMentionPlusWithdrawal(payer, sourceId, now)).toMatchObject({
+    accountId: payer,
+    sourceId,
+    refundMinorUnits: 599,
+  });
+  await runtime.recoverWithdrawals();
+  expect(createRefund).toHaveBeenCalledTimes(1);
+  expect(createRefund).toHaveBeenCalledWith(
+    expect.objectContaining({ amount: '599', payment_intent: invoice.payment_intent }),
+    expect.anything(),
+  );
+  const [withdrawal] = await db
+    .select()
+    .from(mentionPlusWithdrawals)
+    .where(eq(mentionPlusWithdrawals.sourceId, sourceId));
+  expect(withdrawal).toMatchObject({
+    refundId: 're_plus_unconsented',
+    settledAt: expect.any(Date),
+  });
 });
