@@ -42,7 +42,10 @@ import {
   EMPTY_PRODUCT_BILLING_CATALOGUE,
   type ProductBillingCatalogue,
 } from '../productBillingCatalogue.service';
-import { productAccessFixture, POST_CUTOVER_CREATED_AT } from '../__fixtures__/productAccessFixtures';
+import {
+  productAccessFixture,
+  POST_CUTOVER_CREATED_AT,
+} from '../__fixtures__/productAccessFixtures';
 import { FREE_STORAGE_BYTES } from '../storageQuota.service';
 let mockCatalogue: ProductBillingCatalogue = EMPTY_PRODUCT_BILLING_CATALOGUE;
 jest.mock('../productBillingCatalogue.service', () => ({
@@ -165,7 +168,10 @@ function harness() {
 }
 
 async function insertUser(): Promise<string> {
-  const [row] = await getDb().insert(users).values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT }).returning({ id: users.id });
+  const [row] = await getDb()
+    .insert(users)
+    .values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT })
+    .returning({ id: users.id });
   return row.id;
 }
 

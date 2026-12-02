@@ -181,7 +181,10 @@ import {
 import assetsRouter from '../assets';
 import { errorHandler } from '../../middleware/errorHandler';
 import fileCache from '../../utils/fileCache';
-import { productAccessFixture, POST_CUTOVER_CREATED_AT } from '../../services/__fixtures__/productAccessFixtures';
+import {
+  productAccessFixture,
+  POST_CUTOVER_CREATED_AT,
+} from '../../services/__fixtures__/productAccessFixtures';
 import { FREE_STORAGE_BYTES, reservedStorageBytes } from '../../services/storageQuota.service';
 import { insertFile } from '../../services/fileRepository';
 import { fileUploadSessionService } from '../../services/fileUploadSessionSingleton';
@@ -270,7 +273,10 @@ function putPart(url: string, bytes: Buffer): void {
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 async function account(): Promise<string> {
-  const [row] = await getDb().insert(users).values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT }).returning({ id: users.id });
+  const [row] = await getDb()
+    .insert(users)
+    .values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT })
+    .returning({ id: users.id });
   return row.id;
 }
 
