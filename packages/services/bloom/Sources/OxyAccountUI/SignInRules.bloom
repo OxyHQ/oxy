@@ -1,6 +1,8 @@
 // The sign-in contract's numbers and codes the screens follow, from `@oxy.so/contracts/client`
 // (`signIn.ts`, `accountEmail.ts`). Kept equal to them by `checks/run.mjs`.
 
+import OxyCore
+
 /// Digits in an emailed sign-in or confirmation code.
 public let EMAIL_CODE_LENGTH = 6
 /// Characters in the long code (`XXXXX-XXXXX`) an account past its daily ceiling is sent.

@@ -17,6 +17,8 @@
 // asked for by `pollLink()` every `EMAIL_SIGNIN_POLL_MS`: no timer lives in the model, so a test
 // drives time itself.
 
+import OxyCore
+
 /// A step of the sign-in screen.
 public enum SignInStage: Equatable {
   case start

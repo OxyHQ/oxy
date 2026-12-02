@@ -7,9 +7,10 @@ let package = Package(
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
     .package("Bloom", from: "23.9.1"),
+    .package("OxyCore", npm: "@oxy.so/core", from: "7.72.0"),
   ],
   targets: [
-    .module("OxyAccountUI"),
-    .module("OxyAccountUIChecks", dependencies: ["OxyAccountUI"]),
+    .module("OxyAccountUI", dependencies: ["OxyCore"]),
+    .module("OxyAccountUIChecks", dependencies: ["OxyAccountUI", "OxyCore"]),
   ]
 )
