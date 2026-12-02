@@ -16,8 +16,9 @@ import {
 import { insertFile, updateFile, upsertVariant } from '../fileRepository';
 import {
   storageCapacity,
+  storageCapacityDetail,
   reservedStorageBytes,
-  legacyStorageLimit,
+  FREE_STORAGE_BYTES,
   uploadAdmittedVariant,
   assertPhysicalStoragePathSupported,
 } from '../storageQuota.service';
@@ -47,6 +48,7 @@ beforeEach(async () => {
       quotaKey: 'storage_bytes',
       unit: 'byte',
       legacyCombination: 'maximum',
+      unadmittedPhysicalPaths: 'refuse',
     },
   };
 });
@@ -63,7 +65,7 @@ function original(size: number, ownerUserId = owner) {
   };
 }
 it('serializes concurrent uploads and rolls back the losing reservation', async () => {
-  const capacity = legacyStorageLimit('basic');
+  const capacity = FREE_STORAGE_BYTES;
   const results = await Promise.allSettled([
     insertFile(original(capacity)),
     insertFile(original(capacity)),
@@ -74,19 +76,19 @@ it('serializes concurrent uploads and rolls back the losing reservation', async 
   expect(await getDb().select().from(files).where(eq(files.ownerUserId, owner))).toHaveLength(1);
 });
 it('counts originals and variants and rolls back oversized size corrections', async () => {
-  const file = await insertFile(original(legacyStorageLimit('basic') - 3));
+  const file = await insertFile(original(FREE_STORAGE_BYTES - 3));
   await upsertVariant(file.id, { type: 'thumbnail', key: 'synthetic/thumb', size: 3 });
-  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
   await expect(
     upsertVariant(file.id, { type: 'thumbnail', key: 'synthetic/large', size: 4 }),
   ).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
-  await expect(updateFile(file.id, { size: legacyStorageLimit('basic') })).rejects.toMatchObject({
+  await expect(updateFile(file.id, { size: FREE_STORAGE_BYTES })).rejects.toMatchObject({
     code: 'STORAGE_QUOTA_EXCEEDED',
   });
-  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
 });
 it('isolates accounts, keeps trash reserved and releases deleted metadata', async () => {
-  const file = await insertFile(original(legacyStorageLimit('basic')));
+  const file = await insertFile(original(FREE_STORAGE_BYTES));
   await updateFile(file.id, { status: 'trash' });
   await expect(insertFile(original(1))).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
   const other = (await productAccessFixture()).payer;
@@ -96,8 +98,8 @@ it('isolates accounts, keeps trash reserved and releases deleted metadata', asyn
 });
 it('is inert until configured and creates no default bundle rights', async () => {
   mockCatalogue = EMPTY_PRODUCT_BILLING_CATALOGUE;
-  await expect(insertFile(original(legacyStorageLimit('basic') + 1))).resolves.toBeDefined();
-  expect(await storageCapacity(getDb(), owner, mockCatalogue)).toBe(legacyStorageLimit('basic'));
+  await expect(insertFile(original(FREE_STORAGE_BYTES + 1))).resolves.toBeDefined();
+  expect(await storageCapacity(getDb(), owner, mockCatalogue)).toBe(FREE_STORAGE_BYTES);
 });
 it('uses immutable bundle and individual grants without dropping the legacy floor', async () => {
   const {
@@ -107,7 +109,7 @@ it('uses immutable bundle and individual grants without dropping the legacy floo
   } = await import('../productAccessPersistence.service');
   const f = await productAccessFixture();
   owner = f.beneficiary;
-  const cap = legacyStorageLimit('basic');
+  const cap = FREE_STORAGE_BYTES;
   const bundle = {
     ...f.offers[0],
     id: randomUUID(),
@@ -137,6 +139,7 @@ it('uses immutable bundle and individual grants without dropping the legacy floo
       quotaKey: 'storage_bytes',
       unit: 'byte',
       legacyCombination: 'maximum',
+      unadmittedPhysicalPaths: 'refuse',
     },
   };
   const bundleInput = f.input(bundle);
@@ -164,10 +167,17 @@ it('uses immutable bundle and individual grants without dropping the legacy floo
     providerObservedAt: new Date(f.now.getTime() + 1000),
     providerBinding: f.providerBinding,
   });
-  expect(await storageCapacity(getDb(), owner, mockCatalogue)).toBe(cap);
+  // Cancelled just now: the standing quota is the floor, and the lapsed one still admits
+  // uploads for the 30-day downgrade grace (storageQuotaOne.test.ts covers its end).
+  const lapsed = await storageCapacityDetail(getDb(), owner, mockCatalogue);
+  expect(lapsed.standingBytes).toBe(cap);
+  expect(lapsed.limitBytes).toBe(cap + 10);
   await expect(updateFile(file.id, { originalName: 'renamed.txt' })).resolves.toBeDefined();
   await expect(updateFile(file.id, { size: cap + 9 })).resolves.toBeDefined();
-  await expect(insertFile(original(1))).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
+  // Past the grace window only the floor remains: bytes are never deleted, growth is refused.
+  expect(
+    await storageCapacity(getDb(), owner, mockCatalogue, new Date(Date.now() + 31 * 86_400_000)),
+  ).toBe(cap);
 });
 
 it('applies the approved detached personal composition as exactly 100 GB decimal', async () => {
@@ -201,6 +211,7 @@ it('applies the approved detached personal composition as exactly 100 GB decimal
       quotaKey: 'storage_bytes',
       unit: 'byte',
       legacyCombination: 'maximum',
+      unadmittedPhysicalPaths: 'refuse',
     },
   };
   expect(await storageCapacity(getDb(), owner, mockCatalogue)).toBe(100_000_000_000);
@@ -209,7 +220,7 @@ it('applies the approved detached personal composition as exactly 100 GB decimal
 });
 
 it('admits actual buffered variant bytes before physical PUT and rolls back rejected writes', async () => {
-  const file = await insertFile(original(legacyStorageLimit('basic') - 2));
+  const file = await insertFile(original(FREE_STORAGE_BYTES - 2));
   const put = jest.fn(async () => undefined),
     remove = jest.fn(async () => undefined);
   await expect(
@@ -224,7 +235,7 @@ it('admits actual buffered variant bytes before physical PUT and rolls back reje
   );
   expect(admitted.key).not.toBe('synthetic/small');
   expect(put).toHaveBeenCalledWith(admitted.key);
-  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
 });
 it('cleans the unique failed variant object and releases its rolled-back admission', async () => {
   const file = await insertFile(original(1));
@@ -327,7 +338,7 @@ it('real lazy image rendition uses admitted bytes and reuses its existing object
 
 it('owner multipart stages locally and rejects account quota before bucket upload', async () => {
   const { AssetService } = await import('../assetService');
-  await insertFile(original(legacyStorageLimit('basic')));
+  await insertFile(original(FREE_STORAGE_BYTES));
   const s3 = {
     uploadStream: jest.fn(async () => undefined),
     deleteFile: jest.fn(async () => undefined),
@@ -494,7 +505,7 @@ it('live exact claims count once and tombstones retain pending physical bytes', 
   expect(await reservedStorageBytes(getDb(), owner)).toBe(4n);
 });
 it('presigned expiry/deletion cannot release bytes while a late PUT may arrive', async () => {
-  const row = original(legacyStorageLimit('basic'));
+  const row = original(FREE_STORAGE_BYTES);
   await reserveStorageBytes({
     accountId: owner,
     sha256: row.sha256,
@@ -511,7 +522,7 @@ it('presigned expiry/deletion cannot release bytes while a late PUT may arrive',
     100,
     new Date(Date.now() + 86_400_000),
   );
-  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
   await expect(insertFile(original(1))).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
 });
 
@@ -633,7 +644,7 @@ it('concurrent identical owner streams reuse the last four quota bytes without r
     fileExists: jest.fn(async (key: string) => bucket.has(key)),
   };
   const service = new AssetService(s3 as unknown as import('../s3Service').S3Service);
-  await insertFile(original(legacyStorageLimit('basic') - 4));
+  await insertFile(original(FREE_STORAGE_BYTES - 4));
   const first = service.uploadUserMediaStream(
     Readable.from(Buffer.from('same')),
     'text/plain',
@@ -676,7 +687,7 @@ it('concurrent identical owner streams reuse the last four quota bytes without r
     .from(storageByteReservations)
     .where(eq(storageByteReservations.accountId, owner));
   expect(holds.filter((row) => !row.cleanedAt)).toHaveLength(1);
-  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+  expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
 });
 
 it('defers a full batch of unquiescent holds so the next bounded run reaches a safe orphan', async () => {
@@ -865,7 +876,7 @@ it('coalesces identical last-byte uploads in the committed-reservation gap befor
     }),
     fileExists: jest.fn(async (key: string) => bucket.has(key)),
   };
-  await insertFile(original(legacyStorageLimit('basic') - 4));
+  await insertFile(original(FREE_STORAGE_BYTES - 4));
   const service = new AssetService(s3 as unknown as import('../s3Service').S3Service);
   const first = service.uploadUserMediaStream(
     Readable.from(Buffer.from('gap!')),
@@ -897,7 +908,7 @@ it('coalesces identical last-byte uploads in the committed-reservation gap befor
         .from(storageByteReservations)
         .where(eq(storageByteReservations.accountId, owner)),
     ).toHaveLength(1);
-    expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+    expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
   } finally {
     releaseGap();
   }
@@ -907,7 +918,7 @@ it('coalesces identical last-byte uploads in the committed-reservation gap befor
     expect(s3.uploadStream).toHaveBeenCalledTimes(1);
     expect(s3.deleteFile).not.toHaveBeenCalled();
     expect(bucket.size).toBe(1);
-    expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(legacyStorageLimit('basic')));
+    expect(await reservedStorageBytes(getDb(), owner)).toBe(BigInt(FREE_STORAGE_BYTES));
   } finally {
     spy.mockRestore();
   }

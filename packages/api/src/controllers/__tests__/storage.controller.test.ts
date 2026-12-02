@@ -31,8 +31,11 @@ jest.mock('../../utils/subscriptionPlan', () => ({
 
 import { getStorageUsage } from '../storage.controller';
 import { insertMessageRows } from '../../../test-support/messageRows';
-
-const GB = 1024 * 1024 * 1024;
+import { POST_CUTOVER_CREATED_AT } from '../../services/__fixtures__/productAccessFixtures';
+import {
+  FREE_STORAGE_BYTES,
+  GRANDFATHERED_FREE_STORAGE_BYTES,
+} from '../../services/storageQuota.service';
 
 interface UsageBucket {
   bytes: number;
@@ -76,8 +79,11 @@ async function usageFor(userId: string): Promise<UsageBody> {
  */
 const sha = () => randomBytes(32).toString('hex');
 
-async function insertUser(): Promise<string> {
-  const [row] = await getDb().insert(users).values({ color: 'teal' }).returning({ id: users.id });
+async function insertUser(createdAt: Date = POST_CUTOVER_CREATED_AT): Promise<string> {
+  const [row] = await getDb()
+    .insert(users)
+    .values({ color: 'teal', createdAt })
+    .returning({ id: users.id });
   return row.id;
 }
 
@@ -200,7 +206,14 @@ describe('getStorageUsage — exact byte totals', () => {
     expect(body.categories.mail).toEqual({ bytes: 0, count: 0 });
     expect(body.categories.family).toEqual({ bytes: 0, count: 0 });
     expect(body.plan).toBe('basic');
-    expect(body.totalLimitBytes).toBe(15 * GB);
+    // A new account's allowance is the advertised 2 GB (decimal), not 15 GiB.
+    expect(body.totalLimitBytes).toBe(FREE_STORAGE_BYTES);
+  });
+
+  it('keeps the 15 GiB allowance of an account created before the cutover', async () => {
+    const ownerId = await insertUser(new Date('2026-03-01T00:00:00Z'));
+    const body = await usageFor(ownerId);
+    expect(body.totalLimitBytes).toBe(GRANDFATHERED_FREE_STORAGE_BYTES);
   });
 
   it('ADDS the numbers rather than concatenating them', async () => {

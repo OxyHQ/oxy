@@ -85,8 +85,8 @@ import assetsRouter from '../assets';
 import { errorHandler } from '../../middleware/errorHandler';
 import fileCache from '../../utils/fileCache';
 import { insertFile, insertFileReference } from '../../services/fileRepository';
-import { productAccessFixture } from '../../services/__fixtures__/productAccessFixtures';
-import { legacyStorageLimit } from '../../services/storageQuota.service';
+import { productAccessFixture, POST_CUTOVER_CREATED_AT } from '../../services/__fixtures__/productAccessFixtures';
+import { FREE_STORAGE_BYTES } from '../../services/storageQuota.service';
 import type { FileVisibility } from '../../types/file.types';
 
 jest.setTimeout(60_000);
@@ -137,7 +137,7 @@ function actAs(appId: string, scopes = ['files:app:write', 'files:references:wri
 }
 
 async function account(): Promise<string> {
-  const [row] = await getDb().insert(users).values({ color: 'teal' }).returning({ id: users.id });
+  const [row] = await getDb().insert(users).values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT }).returning({ id: users.id });
   return row.id;
 }
 
@@ -378,6 +378,7 @@ describe('POST /assets/service/app/adopt', () => {
         quotaKey: 'storage_bytes',
         unit: 'byte',
         legacyCombination: 'maximum',
+        unadmittedPhysicalPaths: 'refuse',
       },
     };
     const appId = await application({ type: 'third_party', ownerAccountId: f.payer });
@@ -385,7 +386,7 @@ describe('POST /assets/service/app/adopt', () => {
     const filler = randomBytes(8);
     await insertFile({
       sha256: createHash('sha256').update(filler).digest('hex'),
-      size: legacyStorageLimit('basic') - 10,
+      size: FREE_STORAGE_BYTES - 10,
       mime: 'application/zip',
       ext: '.zip',
       ownerUserId: f.payer,

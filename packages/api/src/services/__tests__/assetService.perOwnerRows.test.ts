@@ -42,8 +42,8 @@ import {
   EMPTY_PRODUCT_BILLING_CATALOGUE,
   type ProductBillingCatalogue,
 } from '../productBillingCatalogue.service';
-import { productAccessFixture } from '../__fixtures__/productAccessFixtures';
-import { legacyStorageLimit } from '../storageQuota.service';
+import { productAccessFixture, POST_CUTOVER_CREATED_AT } from '../__fixtures__/productAccessFixtures';
+import { FREE_STORAGE_BYTES } from '../storageQuota.service';
 let mockCatalogue: ProductBillingCatalogue = EMPTY_PRODUCT_BILLING_CATALOGUE;
 jest.mock('../productBillingCatalogue.service', () => ({
   ...jest.requireActual('../productBillingCatalogue.service'),
@@ -165,7 +165,7 @@ function harness() {
 }
 
 async function insertUser(): Promise<string> {
-  const [row] = await getDb().insert(users).values({ color: 'teal' }).returning({ id: users.id });
+  const [row] = await getDb().insert(users).values({ color: 'teal', createdAt: POST_CUTOVER_CREATED_AT }).returning({ id: users.id });
   return row.id;
 }
 
@@ -392,6 +392,7 @@ describe('configured presigned admission', () => {
         quotaKey: 'storage_bytes',
         unit: 'byte',
         legacyCombination: 'maximum',
+        unadmittedPhysicalPaths: 'refuse',
       },
     };
     const { service } = harness();
@@ -453,6 +454,7 @@ describe('completeUpload', () => {
         quotaKey: 'storage_bytes',
         unit: 'byte',
         legacyCombination: 'maximum',
+        unadmittedPhysicalPaths: 'refuse',
       },
     };
     const { bucket, service } = harness();
@@ -473,7 +475,7 @@ describe('completeUpload', () => {
       .insert(files)
       .values({
         sha256: randomBytes(32).toString('hex'),
-        size: legacyStorageLimit('basic') - content.length,
+        size: FREE_STORAGE_BYTES - content.length,
         mime: 'text/plain',
         ext: '.txt',
         ownerUserId: f.payer,
@@ -511,6 +513,7 @@ describe('completeUpload', () => {
         quotaKey: 'storage_bytes',
         unit: 'byte',
         legacyCombination: 'maximum',
+        unadmittedPhysicalPaths: 'refuse',
       },
     };
     const { service } = harness();
