@@ -207,6 +207,8 @@
   "license": "SEE LICENSE IN LICENSE",
   "//@types/express": "THE CATALOG RANGE, THE ROOT devDependency AND THE `overrides` ENTRY MUST ALL NAME THE SAME RANGE, ON THE SAME MAJOR AS THE `express` CATALOG ENTRY (v5). Every workspace asks for `catalog:`, so the catalog is what those packages declare -- but express middleware typings (`@types/multer`, `@types/compression`, `@types/swagger-ui-express`) request `@types/express: \"*\"`, which resolves to `latest` and can land BESIDE the copy the runtime uses. tsc then sees two express type identities and fails ~200 lines later in `routes/assets.ts`, `routes/email.ts` and `server.ts` -- files nobody touched -- which reads like an application bug and is not one. The `overrides` entry (with `@types/express-serve-static-core` on the matching major) is what holds the whole tree to one copy; the catalog naming a DIFFERENT range was two statements of one fact, and the one that loses is silent. The Dockerfile asserts the property this buys (exactly one `@types/express` resolution in the image) so an unpinned image build fails AT the cause rather than in those three files.",
   "overrides": {
+    "ws@^7": "7.5.14",
+    "ws@^8": "8.23.0",
     "basic-ftp": "6.2.1",
     "cross-spawn": "7.1.0",
     "engine.io": "6.6.12",
