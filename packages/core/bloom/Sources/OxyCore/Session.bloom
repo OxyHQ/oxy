@@ -1,7 +1,10 @@
 // OxySession: the Oxy session of a host with no React (Mention's Kotlin host first), written once
 // for every backend. It is the account-mode cold boot of `boot/sessionColdBoot.ts` (its
-// `warm-token-plant` and `device-secret-mint` lanes, then signed out) and the device-secret mint of
-// `session/refresh.ts` (`refreshDeviceSecretArm`), with the same rules.
+// `warm-token-plant` and `device-secret-mint` lanes, then signed out), the device-secret mint of
+// `session/refresh.ts` (`refreshDeviceSecretArm`) and the sign-in commit of services'
+// `OxyContext` (`handleWebSession` → `commitSession`), with the same rules, and the
+// `canUsePrivateApi` / `isPrivateApiPending` gates `useOxy()` derives. It is observable: a view
+// follows a sign-in or a sign-out that started anywhere else.
 //
 // The host supplies only I/O: where the durable credential lives (`CredentialStore`: the Android
 // Keystore, the keychain, localStorage) and the one bearer-less call that mints from it
@@ -39,6 +42,13 @@ public protocol CredentialStore {
   func isSignInSuppressed() async -> Bool
   /// Withholds it, only while the store still holds `expected`; true once recorded.
   func suppressSignIn(expected: PersistedAuthState) async -> Bool
+  /// Writes the credential a sign-in just committed (`save(state, setup)`): a platform's setup
+  /// store also reads how the person signed in; any other store writes it as `save` does. True
+  /// once it is durably stored.
+  func signedIn(_ state: PersistedAuthState, firstFactor: FirstFactor) async -> Bool
+  /// Ends the withholding after a deliberate sign-in (`setAutomaticIdentitySignInSuppressed(false)`);
+  /// true once recorded.
+  func allowSignIn() async -> Bool
 }
 
 /// One account of a device session, as the mint's `state.accounts` lists it.
@@ -161,7 +171,10 @@ public enum BootOutcome: Equatable {
 }
 
 /// The person's Oxy session on this device: its cold boot, its device-secret mint (also the
-/// credential lane's refresh), its bearer and its sign-out.
+/// credential lane's refresh), its sign-in commit, its bearer and its sign-out. A host changes the
+/// bearer through the session, never through `credentials` directly, so the fields it shows stay
+/// the lane's.
+@Observable
 @MainActor
 @jsClass
 public final class OxySession {
@@ -169,10 +182,13 @@ public final class OxySession {
   public let credentials: OxyCredentials
   let store: CredentialStore
   let minter: DeviceTokenMinter
+  let claims: ClaimsDecoder
   let clock: () -> Double
   /// Whether this is a native host: the sign-out marker gates the warm token there only.
   let native: Bool
   var minting: Task<MintOutcome>? = none
+  /// Counts sign-ins and sign-outs: a boot or a mint that started before one never overwrites it.
+  var transitions: Int = 0
 
   /// The signed-in account, or none.
   public var userId: String? = none
@@ -180,10 +196,16 @@ public final class OxySession {
   public var sessionId: String? = none
   /// Whether the cold boot has decided (signed in or out).
   public var isAuthResolved: Bool = false
+  /// Whether the lane holds a bearer (`Boolean(oxy.session.accessToken)`).
+  public var hasAccessToken: Bool = false
+  /// The account the bearer names (its `userId` claim, else `id`; `oxy.session.userId`), or none
+  /// when there is no bearer or it does not say.
+  public var bearerSubject: String? = none
 
   public init(store: CredentialStore, minter: DeviceTokenMinter, claims: ClaimsDecoder, clock: () -> Double, native: Bool) {
     self.store = store
     self.minter = minter
+    self.claims = claims
     self.clock = clock
     self.native = native
     self.credentials = OxyCredentials(claims: claims, clock: clock)
@@ -192,6 +214,26 @@ public final class OxySession {
   /// Whether someone is signed in.
   public var isAuthenticated: Bool {
     self.userId != none
+  }
+
+  /// The bearer names another account than the signed-in one. Only a known subject counts: a
+  /// bearer that does not say keeps the gate as it was (`hasKnownSubjectMismatch`).
+  var subjectMismatch: Bool {
+    guard let account = self.userId, let subject = self.bearerSubject else {
+      return false
+    }
+    return !account.isEmpty && account != subject
+  }
+
+  /// Whether a private endpoint may be called now (`useOxy().canUsePrivateApi`).
+  public var canUsePrivateApi: Bool {
+    self.isAuthResolved && self.isAuthenticated && self.hasAccessToken && !self.subjectMismatch
+  }
+
+  /// Whether that is still being decided: the boot is out, or the signed-in account's bearer is
+  /// not planted yet (`useOxy().isPrivateApiPending`).
+  public var isPrivateApiPending: Bool {
+    !self.isAuthResolved || (self.isAuthenticated && (!self.hasAccessToken || self.subjectMismatch))
   }
 
   /// The credential lane refreshes by minting from the device secret.
@@ -207,13 +249,39 @@ public final class OxySession {
 
   /// The bearer a request carries now, refreshed first when it is due.
   public func authorization() async -> String? {
-    await self.credentials.authorization()
+    let header = await self.credentials.authorization()
+    await self.readBearer()
+    return header
+  }
+
+  /// Plants `token` in the lane.
+  func plant(_ token: String) async {
+    await self.credentials.setTokens(token)
+    await self.readBearer()
+  }
+
+  /// Takes `hasAccessToken` and `bearerSubject` from the lane.
+  func readBearer() async {
+    let token = await self.credentials.accessToken()
+    var subject: String? = none
+    if let t = token {
+      if let c = self.claims(t) {
+        subject = c.userId.known ?? c.id.known
+      }
+    }
+    if self.hasAccessToken != (token != none) {
+      self.hasAccessToken = token != none
+    }
+    if self.bearerSubject != subject {
+      self.bearerSubject = subject
+    }
   }
 
   /// The cold boot: the warm token when it is still good (unless `requireServerVerdict`), then a
   /// mint from the device secret, else signed out. It never navigates and never signs in by
   /// itself: an unresolved boot ends signed out, for the host to show "Sign in with Oxy".
   public func boot(requireServerVerdict: Bool = false) async -> BootOutcome {
+    let started = self.transitions
     var reason = "no_session"
     // 1. warm-token-plant
     if !requireServerVerdict {
@@ -222,8 +290,10 @@ public final class OxySession {
         let persisted = await self.store.load()
         if let token = plantableWarmToken(persisted, nowMs: self.clock()) {
           if let p = persisted {
-            await self.credentials.setTokens(token)
-            return self.resolve(.session("warm-token-plant", p.sessionId, p.userId))
+            if self.transitions == started {
+              await self.plant(token)
+            }
+            return self.resolve(.session("warm-token-plant", p.sessionId, p.userId), since: started)
           }
         }
       }
@@ -232,9 +302,9 @@ public final class OxySession {
     let outcome = await self.mintFromDeviceSecret()
     switch outcome {
     case .ok(_, let session, let user):
-      return self.resolve(.session("device-secret-mint", session, user))
+      return self.resolve(.session("device-secret-mint", session, user), since: started)
     case .invalidSecret:
-      if await self.store.isSignInSuppressed() {
+      if await self.store.isSignInSuppressed() || self.transitions != started {
         reason = "no_session"
       } else {
         // A stale secret: drop it, so the mint lane stops firing. A later sign-in writes another.
@@ -252,10 +322,15 @@ public final class OxySession {
       // Nothing to mint from, or the secret was never judged: it is kept for a later mint.
       reason = "no_session"
     }
-    return self.resolve(.signedOut(reason))
+    return self.resolve(.signedOut(reason), since: started)
   }
 
-  func resolve(_ outcome: BootOutcome) -> BootOutcome {
+  /// Applies a boot's outcome, unless a sign-in or a sign-out came after the boot `started`: that
+  /// one is newer, and stays.
+  func resolve(_ outcome: BootOutcome, since started: Int) -> BootOutcome {
+    if self.transitions != started {
+      return outcome
+    }
     switch outcome {
     case .session(_, let session, let user):
       self.sessionId = session
@@ -282,6 +357,7 @@ public final class OxySession {
 
   func mintOnce() async -> MintOutcome {
     let epoch = await self.credentials.epoch()
+    let started = self.transitions
     let loaded = await self.store.load()
     guard let persisted = loaded else {
       return .noSecret
@@ -306,7 +382,7 @@ public final class OxySession {
         let judged = verdict == .noSession || (!persisted.sessionId.isEmpty && !persisted.userId.isEmpty)
         if judged {
           let current = await self.store.load()
-          if await self.credentials.epoch() != epoch || current != persisted {
+          if await self.credentials.epoch() != epoch || self.transitions != started || current != persisted {
             return .sessionEnded
           }
           if !(await self.store.suppressSignIn(expected: persisted)) {
@@ -317,7 +393,7 @@ public final class OxySession {
       return verdict
     case .minted(let mint):
       let next = mintedState(persisted, mint)
-      if await self.credentials.epoch() != epoch {
+      if await self.credentials.epoch() != epoch || self.transitions != started {
         // A sign-out or a switch replaced the session: keep only the rotated secret, and only
         // while the store still holds what was presented.
         let current = await self.store.load()
@@ -334,18 +410,60 @@ public final class OxySession {
       if !(await self.store.saveIfCurrent(next, expected: persisted)) {
         return .persistFailed
       }
-      if await self.credentials.epoch() != epoch {
+      if await self.credentials.epoch() != epoch || self.transitions != started {
         return .sessionEnded
       }
-      await self.credentials.setTokens(mint.accessToken)
+      await self.plant(mint.accessToken)
       return .ok(mint.accessToken, next.sessionId, next.userId)
     }
+  }
+
+  /// Signs this device in as `grant`, a session the server just minted (`handleWebSession`, then
+  /// `commitSession`'s device lane): the bearer first, then the durable credential when the grant
+  /// carries one (a failed write is not a failed sign-in: the next boot asks again), then the
+  /// account, and last the sign-out marker is released. Throws a `SignInFailure`
+  /// (`invalid_session_grant`) when the grant lacks the session, the bearer or the account, and
+  /// changes nothing then.
+  ///
+  /// The server's sign-in already added the account to the device set (`activate: if-empty`);
+  /// activating it over another active account, the device socket and the profile are later work.
+  public func commit(_ grant: SessionGrant, firstFactor: FirstFactor) async throws {
+    // Read through `object` (a member lookup on a bare `JSONValue` does not reach Kotlin).
+    let raw = grant.raw.object ?? [:]
+    let session = raw["sessionId"]?.string ?? ""
+    let token = raw["accessToken"]?.string ?? ""
+    let user = raw["user"]?.object?["id"]?.string ?? ""
+    if session.isEmpty || token.isEmpty || user.isEmpty {
+      throw signInFailure("invalid_session_grant", 0)
+    }
+    self.transitions += 1
+    await self.plant(token)
+    let deviceId = raw["deviceId"]?.string ?? ""
+    let deviceSecret = raw["deviceSecret"]?.string ?? ""
+    if !deviceId.isEmpty && !deviceSecret.isEmpty {
+      let expiresAt = raw["expiresAt"]?.string ?? ""
+      let next = PersistedAuthState(
+        sessionId: session,
+        userId: user,
+        deviceId: deviceId,
+        deviceSecret: deviceSecret,
+        accessToken: token,
+        expiresAt: expiresAt.isEmpty ? none : expiresAt,
+      )
+      _ = await self.store.signedIn(next, firstFactor: firstFactor)
+    }
+    self.sessionId = session
+    self.userId = user
+    self.isAuthResolved = true
+    _ = await self.store.allowSignIn()
   }
 
   /// Ends the session on this device: the bearer lane ends (a refresh in flight is discarded).
   /// The server-side sign-out and the store's own clearing are the host's sign-out flow's.
   public func signOut() async {
+    self.transitions += 1
     await self.credentials.endSession()
+    await self.readBearer()
     self.sessionId = none
     self.userId = none
     self.isAuthResolved = true

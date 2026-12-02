@@ -44,6 +44,22 @@ public final class FakeStore: CredentialStore {
     self.suppressed = true
     return true
   }
+
+  /// How the last committed sign-in happened, as a setup store reads it.
+  public var lastFirstFactor: FirstFactor? = none
+
+  public func signedIn(_ state: PersistedAuthState, firstFactor: FirstFactor) async -> Bool {
+    self.lastFirstFactor = firstFactor
+    return await self.save(state)
+  }
+
+  public func allowSignIn() async -> Bool {
+    if self.failWrites {
+      return false
+    }
+    self.suppressed = false
+    return true
+  }
 }
 
 /// A minter that answers `reply` and counts its calls; `during` runs while the call is out.
