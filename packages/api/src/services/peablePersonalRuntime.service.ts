@@ -42,6 +42,7 @@ import {
   type PersonalCheckoutProvider,
 } from './personalPlanCheckout.service';
 import { loadProductBillingCatalogue } from './productBillingCatalogue.service';
+import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
 
 export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagementConfigurationSchema
   .extend({
@@ -483,6 +484,8 @@ export function createPeablePersonalRuntime(
     configuration,
     management: { configuration, client },
     checkoutProvider,
+    recoverWithdrawals: () =>
+      processMentionPlusWithdrawals({ client, contextFor: loadContext }, clock()),
     recoverCheckout,
     /** One signed delivery. The SDK verifies the signature and the timestamp
      * window before anything is read; the event then only names objects. */
@@ -603,6 +606,7 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
   if (!runtime?.configuration.recoveryEnabled) return summary;
   const configured = runtime;
   try {
+    await configured.recoverWithdrawals();
     const intents = await getDb()
       .select({ id: personalPlanCheckoutIntents.id })
       .from(personalPlanCheckoutIntents)

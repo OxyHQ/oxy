@@ -15,6 +15,7 @@ import { accessSubscriptionSources } from './productAccess';
 import { accessProviderPeriods, accessProviderEvents } from './productProviderEvidence';
 import { accessProviderRefunds } from './productProviderRefunds';
 import { personalPlanCheckoutIntents } from './personalPlanCheckoutIntents';
+import { mentionPlusWithdrawals } from './mentionPlusWithdrawals';
 import { storageByteReservations } from './storageByteReservations';
 import { contentClaimEvents } from './contentClaims';
 import { emailSignInRequests } from './emailSignInRequests';
@@ -406,6 +407,18 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     column: personalPlanCheckoutIntents.providerSessionId,
     reason:
       'Opaque Peable checkout session identity used for terminal observation replay; no local provider-session table.',
+  },
+  {
+    table: mentionPlusWithdrawals,
+    column: mentionPlusWithdrawals.invoiceId,
+    reason:
+      'Opaque Peable invoice verified against the initial provider payment for the owned subscription source; no local provider invoice table.',
+  },
+  {
+    table: mentionPlusWithdrawals,
+    column: mentionPlusWithdrawals.refundId,
+    reason:
+      'Opaque Peable refund verified against the original payment and withdrawal reference; no local provider refund table.',
   },
   {
     table: storageByteReservations,

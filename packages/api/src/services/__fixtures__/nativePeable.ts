@@ -87,6 +87,7 @@ export function nativePeable(options: NativePeableOptions) {
       livemode,
       customer: subscription.customer,
       amount,
+      currency: priceRow.currency,
       amount_received: input.paidAt === null ? '0' : amount,
       amount_refunded: '0',
       latest_charge: input.paidAt === null ? null : id('ch'),

@@ -4,7 +4,12 @@ import type { Peable } from '@peable.to/sdk';
 import { z } from 'zod';
 import { billingNamespaceSchema } from '../config/billingNamespace';
 import { getDb } from '../config/postgres';
-import { accessProviderPeriods, personalPlanCheckoutIntents } from '../db/schema';
+import {
+  accessProviderPeriods,
+  accessSubscriptionSources,
+  mentionPlusWithdrawals,
+  personalPlanCheckoutIntents,
+} from '../db/schema';
 import { reconcileProductAccessFinancialState } from './productAccessPersistence.service';
 import {
   recordProductProviderPeriod,
@@ -96,7 +101,7 @@ interface PaidInvoiceEvidence {
 
 /** One paid invoice of the context's subscription: the exact approved price,
  * one line of quantity one, tax-inclusive totals that add up, paid in full. */
-async function readPaidInvoice(
+export async function readPaidInvoice(
   client: PeableEvidenceClient,
   context: PeablePersonalPaidContext,
   invoiceId: string,
@@ -315,11 +320,35 @@ export async function reconcilePeablePersonalInvoiceState(
     }
     return reconcilePeablePersonalPaidInvoice(client, context, invoiceId, clock);
   }
-  if (refunded < paid)
+  if (refunded < paid) {
+    // Statutory withdrawal already canceled the source. Recognize only the
+    // settled amount recorded for this exact source and initial invoice.
+    const [withdrawal] = await getDb()
+      .select({ amount: mentionPlusWithdrawals.refundMinorUnits })
+      .from(mentionPlusWithdrawals)
+      .innerJoin(
+        accessSubscriptionSources,
+        eq(accessSubscriptionSources.id, mentionPlusWithdrawals.sourceId),
+      )
+      .where(
+        and(
+          eq(mentionPlusWithdrawals.invoiceId, invoiceId),
+          eq(mentionPlusWithdrawals.accountId, context.accountId),
+          eq(accessSubscriptionSources.provider, 'peable'),
+          eq(accessSubscriptionSources.providerSubscriptionId, context.subscriptionId),
+          eq(accessSubscriptionSources.providerAccountRef, context.merchantId),
+          eq(accessSubscriptionSources.mode, context.mode),
+          eq(accessSubscriptionSources.environment, context.environment),
+          eq(accessSubscriptionSources.status, 'canceled'),
+        ),
+      );
+    if (withdrawal && BigInt(withdrawal.amount) === refunded)
+      return { status: 'no_invoice' as const };
     return {
       status: 'review_required' as const,
       reason: 'partial_refund_entitlement_policy_unconfigured' as const,
     };
+  }
   const chargeId = peableReference(payment.latest_charge);
   if (!chargeId) throw new Error('Peable refunded payment has no charge');
   return revokeProductProviderPaidPeriod({
