@@ -375,6 +375,7 @@ async function withApp<T>(run: (baseUrl: string) => Promise<T>): Promise<T> {
   app.use('/billing/webhook', express.raw({ type: '*/*' }));
   app.use(express.json());
   app.use('/billing', await loadBillingRoutes());
+  app.use('/credits', (await import('../credits')).default);
 
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -2416,6 +2417,12 @@ describe('Oxy One credit pack checkout', () => {
       const userId = await account();
       await grantOneCreditFixture(userId, tier);
       await withApp(async (baseUrl) => {
+        const balance = await fetch(`${baseUrl}/credits`, { headers: { 'x-test-user': userId } });
+        expect(balance.status).toBe(200);
+        expect(await balance.json()).toMatchObject({
+          productAllowance: { source: 'oxy_one', planId: tier.toLowerCase(), consumed: 0 },
+          topUpCredits: 0,
+        });
         const result = await fetch(`${baseUrl}/billing/checkout/credits`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-test-user': userId },
