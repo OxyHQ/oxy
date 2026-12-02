@@ -1,5 +1,28 @@
 # Changelog — `@oxy.so/core`
 
+## 7.72.0
+
+### Added
+
+- **`OxySession.commit(grant, firstFactor)`: a sign-in becomes the device's session**, ported from services' `handleWebSession` → `commitSession` (device lane, account mode).
+  - A grant without its session, its bearer or its account's id is refused with a `SignInFailure` (`invalid_session_grant`) and changes nothing.
+  - Otherwise the bearer is planted first.
+  - The credential is written only when the grant carries the device id and secret. A failed write is not a failed sign-in: the next boot asks again.
+  - The sign-out marker is released last.
+
+  `CredentialStore` gains `signedIn(state, firstFactor:)`, the commit's write, which a platform's setup store reads as `save(state, setup)`, and `allowSignIn()`. A boot or a mint that was out when a commit or a sign-out landed no longer overwrites it.
+
+  The server's sign-in already adds the account to the device set (`activate: if-empty`). Activating it over another active account, the device socket and the profile come later.
+- **`OxySession` is `@Observable`**, so a view follows a sign-in or a sign-out started anywhere else. On Kotlin its fields are Compose state; on TypeScript it extends std `Observable` (`$subscribe`).
+- **`OxySession.canUsePrivateApi` and `isPrivateApiPending`**, `useOxy()`'s gates, with the new `hasAccessToken` and `bearerSubject`. The subject is the bearer's `userId` claim, else `id`, as `oxy.session.userId` reads it. Only a known mismatch closes the gate.
+- **OxyCore's sign-in types**: `SessionGrant`, `FirstFactor`, `SignInStep`, `SignInFailure`, the `SignInService` protocol and the rest of services' `SignInService.bloom`, moved verbatim. services' copy goes once its Bloom package imports OxyCore.
+
+Proof:
+- `oxySessionCommit.test.ts` (17 tests, in CI) runs the TypeScript build against these rules and against a real `OxyServices`' subject.
+- `bloom/conformance/run.sh` prints the same 17 new lines on TypeScript and the JVM; the 20 cold-boot lines are still `session.txt`.
+
+`@oxy.so/core/bloom` grows by about 1.1 KB min+gz (esbuild). The root entry is unchanged.
+
 ## 7.71.0
 
 ### Added

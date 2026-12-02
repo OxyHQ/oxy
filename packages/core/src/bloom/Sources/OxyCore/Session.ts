@@ -1,10 +1,12 @@
 // Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+import { Observable } from "../../std/Bloom/language/observable.js";
 import type { TokenClaims } from "./TokenClaims.js";
 import { type Task, Task$$run, Task$value } from "../../std/Bloom/Concurrency.js";
-import { type Codec, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObject } from "../../std/Bloom/JSON.js";
+import { type Codec, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObject, JSONValue$object, JSONValue$string } from "../../std/Bloom/JSON.js";
 import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970, Date$$parse, Date$millisecondsSince1970 } from "../../std/Bloom/Time.js";
-import { type OxyCredentials, OxyCredentials$$init, OxyCredentials$authorization, OxyCredentials$endSession, OxyCredentials$epoch, OxyCredentials$noteRefreshRateLimited, OxyCredentials$setAuthRefreshHandler, OxyCredentials$setTokens } from "./Credentials.js";
-import { type ClaimsDecoder } from "./TokenClaims.js";
+import { type OxyCredentials, OxyCredentials$$init, OxyCredentials$accessToken, OxyCredentials$authorization, OxyCredentials$endSession, OxyCredentials$epoch, OxyCredentials$noteRefreshRateLimited, OxyCredentials$setAuthRefreshHandler, OxyCredentials$setTokens } from "./Credentials.js";
+import { type FirstFactor, type SessionGrant, signInFailure, SessionGrant$$init$raw } from "./SignIn.js";
+import { type ClaimsDecoder, Claim$known } from "./TokenClaims.js";
 const $jsRaw: unique symbol = Symbol("jsRaw");
 type $Tail<F> = F extends (self: never, ...rest: infer R) => unknown ? R : never;
 export interface PersistedAuthState {
@@ -45,6 +47,8 @@ export interface CredentialStore$Witness<Self> {
 	saveIfCurrent(self: Self, next: PersistedAuthState, expected: PersistedAuthState): Promise<boolean>;
 	isSignInSuppressed(self: Self): Promise<boolean>;
 	suppressSignIn(self: Self, expected: PersistedAuthState): Promise<boolean>;
+	signedIn(self: Self, state: PersistedAuthState, firstFactor: FirstFactor): Promise<boolean>;
+	allowSignIn(self: Self): Promise<boolean>;
 }
 export type CredentialStore = {
 	readonly self: unknown;
@@ -192,22 +196,33 @@ export type BootOutcome = {
 	readonly kind: "signedOut";
 	readonly _0: string;
 };
-export class OxySession {
+export class OxySession extends Observable {
 	credentials!: OxyCredentials;
 	store!: CredentialStore;
 	minter!: DeviceTokenMinter;
+	claims!: (p0: string) => TokenClaims | undefined;
 	clock!: () => number;
 	native!: boolean;
 	minting: Task<MintOutcome> | undefined = undefined;
+	transitions: number = 0;
 	userId: string | undefined = undefined;
 	sessionId: string | undefined = undefined;
 	isAuthResolved: boolean = false;
+	hasAccessToken: boolean = false;
+	bearerSubject: string | undefined = undefined;
 	constructor(...args: any[]) {
+		super();
 		if (args[0] === $jsRaw) return;
 		return OxySession$$init.call(this, ...args as Parameters<typeof OxySession$$init>);
 	}
 	get isAuthenticated(): ReturnType<typeof OxySession$isAuthenticated> {
 		return OxySession$isAuthenticated(this);
+	}
+	get canUsePrivateApi(): ReturnType<typeof OxySession$canUsePrivateApi> {
+		return OxySession$canUsePrivateApi(this);
+	}
+	get isPrivateApiPending(): ReturnType<typeof OxySession$isPrivateApiPending> {
+		return OxySession$isPrivateApiPending(this);
 	}
 	connect(...args: $Tail<typeof OxySession$connect>): ReturnType<typeof OxySession$connect> {
 		return OxySession$connect(this, ...args);
@@ -221,6 +236,9 @@ export class OxySession {
 	mintFromDeviceSecret(...args: $Tail<typeof OxySession$mintFromDeviceSecret>): ReturnType<typeof OxySession$mintFromDeviceSecret> {
 		return OxySession$mintFromDeviceSecret(this, ...args);
 	}
+	commit(...args: $Tail<typeof OxySession$commit>): ReturnType<typeof OxySession$commit> {
+		return OxySession$commit(this, ...args);
+	}
 	signOut(...args: $Tail<typeof OxySession$signOut>): ReturnType<typeof OxySession$signOut> {
 		return OxySession$signOut(this, ...args);
 	}
@@ -229,6 +247,7 @@ export function OxySession$$init(this: unknown, store: CredentialStore, minter: 
 	const self: OxySession = this instanceof OxySession ? this : new OxySession($jsRaw);
 	self.store = store;
 	self.minter = minter;
+	self.claims = claims;
 	self.clock = clock;
 	self.native = native;
 	self.credentials = OxyCredentials$$init(claims, clock);
@@ -236,6 +255,20 @@ export function OxySession$$init(this: unknown, store: CredentialStore, minter: 
 }
 export function OxySession$isAuthenticated(self: OxySession): boolean {
 	return self.userId != null;
+}
+export function OxySession$subjectMismatch(self: OxySession): boolean {
+	const $t2 = self.userId;
+	let $t3: string | undefined;
+	if (!($t2 != null && ($t3 = self.bearerSubject) != null)) {
+		return false;
+	}
+	return !($t2.length === 0) && $t2 !== $t3;
+}
+export function OxySession$canUsePrivateApi(self: OxySession): boolean {
+	return self.isAuthResolved && OxySession$isAuthenticated(self) && self.hasAccessToken && !OxySession$subjectMismatch(self);
+}
+export function OxySession$isPrivateApiPending(self: OxySession): boolean {
+	return !self.isAuthResolved || OxySession$isAuthenticated(self) && (!self.hasAccessToken || OxySession$subjectMismatch(self));
 }
 export async function OxySession$connect(self: OxySession): Promise<void> {
 	await OxyCredentials$setAuthRefreshHandler(self.credentials, async (_: string) => {
@@ -247,24 +280,49 @@ export async function OxySession$connect(self: OxySession): Promise<void> {
 	});
 }
 export async function OxySession$authorization(self: OxySession): Promise<string | undefined> {
-	return await OxyCredentials$authorization(self.credentials);
+	const header = await OxyCredentials$authorization(self.credentials);
+	await OxySession$readBearer(self);
+	return header;
+}
+export async function OxySession$plant(self: OxySession, token: string): Promise<void> {
+	await OxyCredentials$setTokens(self.credentials, token);
+	await OxySession$readBearer(self);
+}
+export async function OxySession$readBearer(self: OxySession): Promise<void> {
+	const token = await OxyCredentials$accessToken(self.credentials);
+	let subject: string | undefined = undefined;
+	if (token != null) {
+		const $t4 = self.claims(token);
+		if ($t4 != null) {
+			subject = Claim$known($t4.userId) ?? Claim$known($t4.id);
+		}
+	}
+	if (self.hasAccessToken !== (token != null)) {
+		self.$set("hasAccessToken", token != null);
+	}
+	if (self.bearerSubject != subject) {
+		self.$set("bearerSubject", subject);
+	}
 }
 export async function OxySession$boot(self: OxySession, requireServerVerdict: boolean = false): Promise<BootOutcome> {
+	const started = self.transitions;
 	let reason = "no_session";
 	if (!requireServerVerdict) {
 		const withheld = self.native ? await self.store.w.isSignInSuppressed(self.store.self) : false;
 		if (!withheld) {
 			const persisted = await self.store.w.load(self.store.self);
-			const $t2 = plantableWarmToken(persisted, self.clock());
-			if ($t2 != null) {
+			const $t5 = plantableWarmToken(persisted, self.clock());
+			if ($t5 != null) {
 				if (persisted != null) {
-					await OxyCredentials$setTokens(self.credentials, $t2);
+					if (self.transitions === started) {
+						await OxySession$plant(self, $t5);
+					}
 					return OxySession$resolve(self, {
 						kind: "session" as const,
 						_0: "warm-token-plant",
 						_1: persisted.sessionId,
 						_2: persisted.userId
-					});
+					}, started);
 				}
 			}
 		}
@@ -276,9 +334,9 @@ export async function OxySession$boot(self: OxySession, requireServerVerdict: bo
 			_0: "device-secret-mint",
 			_1: outcome._1,
 			_2: outcome._2
-		});
+		}, started);
 	} else if (outcome.kind === "invalidSecret") {
-		if (await self.store.w.isSignInSuppressed(self.store.self)) {
+		if (await self.store.w.isSignInSuppressed(self.store.self) || self.transitions !== started) {
 			reason = "no_session";
 		} else {
 			const persisted = await self.store.w.load(self.store.self);
@@ -299,32 +357,36 @@ export async function OxySession$boot(self: OxySession, requireServerVerdict: bo
 	return OxySession$resolve(self, {
 		kind: "signedOut" as const,
 		_0: reason
-	});
+	}, started);
 }
-export function OxySession$resolve(self: OxySession, outcome: BootOutcome): BootOutcome {
-	if (outcome.kind === "session") {
-		self.sessionId = outcome._1;
-		self.userId = outcome._2;
-	} else {
-		self.sessionId = undefined;
-		self.userId = undefined;
+export function OxySession$resolve(self: OxySession, outcome: BootOutcome, started: number): BootOutcome {
+	if (self.transitions !== started) {
+		return outcome;
 	}
-	self.isAuthResolved = true;
+	if (outcome.kind === "session") {
+		self.$set("sessionId", outcome._1);
+		self.$set("userId", outcome._2);
+	} else {
+		self.$set("sessionId", undefined);
+		self.$set("userId", undefined);
+	}
+	self.$set("isAuthResolved", true);
 	return outcome;
 }
 export async function OxySession$mintFromDeviceSecret(self: OxySession): Promise<MintOutcome> {
-	const $t3 = self.minting;
-	if ($t3 != null) {
-		return await mintSettled($t3);
+	const $t6 = self.minting;
+	if ($t6 != null) {
+		return await mintSettled($t6);
 	}
 	const running = Task$$run(async (_: AbortSignal) => await OxySession$mintOnce(self));
-	self.minting = running;
+	self.$set("minting", running);
 	const outcome = await mintSettled(running);
-	self.minting = undefined;
+	self.$set("minting", undefined);
 	return outcome;
 }
 export async function OxySession$mintOnce(self: OxySession): Promise<MintOutcome> {
 	const epoch = await OxyCredentials$epoch(self.credentials);
+	const started = self.transitions;
 	const loaded = await self.store.w.load(self.store.self);
 	if (!(loaded != null)) {
 		return { kind: "noSecret" as const };
@@ -341,18 +403,18 @@ export async function OxySession$mintOnce(self: OxySession): Promise<MintOutcome
 			return { kind: "transient" as const };
 		}
 		const verdict = classifyMintFailure(reply._0, reply._1);
-		const $t4 = { kind: "invalidSecret" as const } as MintOutcome;
-		let $t6: boolean = verdict === $t4 || (verdict.kind === "ok" && $t4.kind === "ok" ? verdict._0 === $t4._0 && verdict._1 === $t4._1 && verdict._2 === $t4._2 : verdict.kind === "noSecret" && $t4.kind === "noSecret" ? true : verdict.kind === "invalidSecret" && $t4.kind === "invalidSecret" ? true : verdict.kind === "noSession" && $t4.kind === "noSession" ? true : verdict.kind === "accountNotOnDevice" && $t4.kind === "accountNotOnDevice" ? true : verdict.kind === "transient" && $t4.kind === "transient" ? true : verdict.kind === "sessionEnded" && $t4.kind === "sessionEnded" ? true : verdict.kind === "persistFailed" && $t4.kind === "persistFailed" ? true : false);
-		if (!$t6) {
-			const $t5 = { kind: "noSession" as const } as MintOutcome;
-			$t6 = verdict === $t5 || (verdict.kind === "ok" && $t5.kind === "ok" ? verdict._0 === $t5._0 && verdict._1 === $t5._1 && verdict._2 === $t5._2 : verdict.kind === "noSecret" && $t5.kind === "noSecret" ? true : verdict.kind === "invalidSecret" && $t5.kind === "invalidSecret" ? true : verdict.kind === "noSession" && $t5.kind === "noSession" ? true : verdict.kind === "accountNotOnDevice" && $t5.kind === "accountNotOnDevice" ? true : verdict.kind === "transient" && $t5.kind === "transient" ? true : verdict.kind === "sessionEnded" && $t5.kind === "sessionEnded" ? true : verdict.kind === "persistFailed" && $t5.kind === "persistFailed" ? true : false);
+		const $t7 = { kind: "invalidSecret" as const } as MintOutcome;
+		let $t9: boolean = verdict === $t7 || (verdict.kind === "ok" && $t7.kind === "ok" ? verdict._0 === $t7._0 && verdict._1 === $t7._1 && verdict._2 === $t7._2 : verdict.kind === "noSecret" && $t7.kind === "noSecret" ? true : verdict.kind === "invalidSecret" && $t7.kind === "invalidSecret" ? true : verdict.kind === "noSession" && $t7.kind === "noSession" ? true : verdict.kind === "accountNotOnDevice" && $t7.kind === "accountNotOnDevice" ? true : verdict.kind === "transient" && $t7.kind === "transient" ? true : verdict.kind === "sessionEnded" && $t7.kind === "sessionEnded" ? true : verdict.kind === "persistFailed" && $t7.kind === "persistFailed" ? true : false);
+		if (!$t9) {
+			const $t8 = { kind: "noSession" as const } as MintOutcome;
+			$t9 = verdict === $t8 || (verdict.kind === "ok" && $t8.kind === "ok" ? verdict._0 === $t8._0 && verdict._1 === $t8._1 && verdict._2 === $t8._2 : verdict.kind === "noSecret" && $t8.kind === "noSecret" ? true : verdict.kind === "invalidSecret" && $t8.kind === "invalidSecret" ? true : verdict.kind === "noSession" && $t8.kind === "noSession" ? true : verdict.kind === "accountNotOnDevice" && $t8.kind === "accountNotOnDevice" ? true : verdict.kind === "transient" && $t8.kind === "transient" ? true : verdict.kind === "sessionEnded" && $t8.kind === "sessionEnded" ? true : verdict.kind === "persistFailed" && $t8.kind === "persistFailed" ? true : false);
 		}
-		if ($t6) {
-			const $t7 = { kind: "noSession" as const } as MintOutcome;
-			const judged = verdict === $t7 || (verdict.kind === "ok" && $t7.kind === "ok" ? verdict._0 === $t7._0 && verdict._1 === $t7._1 && verdict._2 === $t7._2 : verdict.kind === "noSecret" && $t7.kind === "noSecret" ? true : verdict.kind === "invalidSecret" && $t7.kind === "invalidSecret" ? true : verdict.kind === "noSession" && $t7.kind === "noSession" ? true : verdict.kind === "accountNotOnDevice" && $t7.kind === "accountNotOnDevice" ? true : verdict.kind === "transient" && $t7.kind === "transient" ? true : verdict.kind === "sessionEnded" && $t7.kind === "sessionEnded" ? true : verdict.kind === "persistFailed" && $t7.kind === "persistFailed" ? true : false) || !(loaded.sessionId.length === 0) && !(loaded.userId.length === 0);
+		if ($t9) {
+			const $t10 = { kind: "noSession" as const } as MintOutcome;
+			const judged = verdict === $t10 || (verdict.kind === "ok" && $t10.kind === "ok" ? verdict._0 === $t10._0 && verdict._1 === $t10._1 && verdict._2 === $t10._2 : verdict.kind === "noSecret" && $t10.kind === "noSecret" ? true : verdict.kind === "invalidSecret" && $t10.kind === "invalidSecret" ? true : verdict.kind === "noSession" && $t10.kind === "noSession" ? true : verdict.kind === "accountNotOnDevice" && $t10.kind === "accountNotOnDevice" ? true : verdict.kind === "transient" && $t10.kind === "transient" ? true : verdict.kind === "sessionEnded" && $t10.kind === "sessionEnded" ? true : verdict.kind === "persistFailed" && $t10.kind === "persistFailed" ? true : false) || !(loaded.sessionId.length === 0) && !(loaded.userId.length === 0);
 			if (judged) {
 				const current = await self.store.w.load(self.store.self);
-				if (await OxyCredentials$epoch(self.credentials) !== epoch || !(current == null || loaded == null ? current == null === (loaded == null) : current.sessionId === loaded.sessionId && current.userId === loaded.userId && current.deviceId === loaded.deviceId && current.deviceSecret === loaded.deviceSecret && current.accessToken === loaded.accessToken && current.expiresAt === loaded.expiresAt)) {
+				if (await OxyCredentials$epoch(self.credentials) !== epoch || self.transitions !== started || !(current == null || loaded == null ? current == null === (loaded == null) : current.sessionId === loaded.sessionId && current.userId === loaded.userId && current.deviceId === loaded.deviceId && current.deviceSecret === loaded.deviceSecret && current.accessToken === loaded.accessToken && current.expiresAt === loaded.expiresAt)) {
 					return { kind: "sessionEnded" as const };
 				}
 				if (!await self.store.w.suppressSignIn(self.store.self, loaded)) {
@@ -363,7 +425,7 @@ export async function OxySession$mintOnce(self: OxySession): Promise<MintOutcome
 		return verdict;
 	} else {
 		const next = mintedState(loaded, reply._0);
-		if (await OxyCredentials$epoch(self.credentials) !== epoch) {
+		if (await OxyCredentials$epoch(self.credentials) !== epoch || self.transitions !== started) {
 			const current = await self.store.w.load(self.store.self);
 			if (current != null) {
 				if (current.sessionId === loaded.sessionId && current.userId === loaded.userId && current.deviceId === loaded.deviceId && current.deviceSecret === loaded.deviceSecret && current.accessToken === loaded.accessToken && current.expiresAt === loaded.expiresAt) {
@@ -380,10 +442,10 @@ export async function OxySession$mintOnce(self: OxySession): Promise<MintOutcome
 		if (!await self.store.w.saveIfCurrent(self.store.self, next, loaded)) {
 			return { kind: "persistFailed" as const };
 		}
-		if (await OxyCredentials$epoch(self.credentials) !== epoch) {
+		if (await OxyCredentials$epoch(self.credentials) !== epoch || self.transitions !== started) {
 			return { kind: "sessionEnded" as const };
 		}
-		await OxyCredentials$setTokens(self.credentials, reply._0.accessToken);
+		await OxySession$plant(self, reply._0.accessToken);
 		return {
 			kind: "ok" as const,
 			_0: reply._0.accessToken,
@@ -392,11 +454,49 @@ export async function OxySession$mintOnce(self: OxySession): Promise<MintOutcome
 		};
 	}
 }
+export async function OxySession$commit(self: OxySession, grant: SessionGrant, firstFactor: FirstFactor): Promise<void> {
+	const raw = JSONValue$object(grant.raw) ?? {};
+	const $t11 = raw["sessionId"];
+	const session = ($t11 == null ? undefined : JSONValue$string($t11)) ?? "";
+	const $t12 = raw["accessToken"];
+	const token = ($t12 == null ? undefined : JSONValue$string($t12)) ?? "";
+	const $t14 = raw["user"];
+	const $t13 = ($t14 == null ? undefined : JSONValue$object($t14))?.["id"];
+	const user = ($t13 == null ? undefined : JSONValue$string($t13)) ?? "";
+	if (session.length === 0 || token.length === 0 || user.length === 0) {
+		throw signInFailure("invalid_session_grant", 0);
+	}
+	self.$set("transitions", self.transitions + 1);
+	await OxySession$plant(self, token);
+	const $t15 = raw["deviceId"];
+	const deviceId = ($t15 == null ? undefined : JSONValue$string($t15)) ?? "";
+	const $t16 = raw["deviceSecret"];
+	const deviceSecret = ($t16 == null ? undefined : JSONValue$string($t16)) ?? "";
+	if (!(deviceId.length === 0) && !(deviceSecret.length === 0)) {
+		const $t17 = raw["expiresAt"];
+		const expiresAt = ($t17 == null ? undefined : JSONValue$string($t17)) ?? "";
+		const next = {
+			sessionId: session,
+			userId: user,
+			deviceId,
+			deviceSecret,
+			accessToken: token,
+			expiresAt: expiresAt.length === 0 ? undefined : expiresAt
+		};
+		await self.store.w.signedIn(self.store.self, next, firstFactor);
+	}
+	self.$set("sessionId", session);
+	self.$set("userId", user);
+	self.$set("isAuthResolved", true);
+	await self.store.w.allowSignIn(self.store.self);
+}
 export async function OxySession$signOut(self: OxySession): Promise<void> {
+	self.$set("transitions", self.transitions + 1);
 	await OxyCredentials$endSession(self.credentials);
-	self.sessionId = undefined;
-	self.userId = undefined;
-	self.isAuthResolved = true;
+	await OxySession$readBearer(self);
+	self.$set("sessionId", undefined);
+	self.$set("userId", undefined);
+	self.$set("isAuthResolved", true);
 }
 export async function mintSettled(running: Task<MintOutcome>): Promise<MintOutcome> {
 	try {

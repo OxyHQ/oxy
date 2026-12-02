@@ -5,3 +5,5 @@ interface MutableState<T> { var value: T }
 fun <T> mutableStateOf(value: T): MutableState<T> = object : MutableState<T> { override var value: T = value }
 operator fun <T> MutableState<T>.getValue(thisObj: Any?, property: kotlin.reflect.KProperty<*>): T = value
 operator fun <T> MutableState<T>.setValue(thisObj: Any?, property: kotlin.reflect.KProperty<*>, value: T) { this.value = value }
+/** `@Observable` classes are `@Stable` for Compose; the JVM harness needs only the name. */
+annotation class Stable
