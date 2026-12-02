@@ -16,6 +16,8 @@ import { accessProviderPeriods, accessProviderEvents } from './productProviderEv
 import { accessProviderRefunds } from './productProviderRefunds';
 import { personalPlanCheckoutIntents } from './personalPlanCheckoutIntents';
 import { mentionPlusWithdrawals } from './mentionPlusWithdrawals';
+import { mentionBoostCheckoutIntents } from './mentionBoostCheckoutIntents';
+import { mentionBoostWithdrawals } from './mentionBoostWithdrawals';
 import { storageByteReservations } from './storageByteReservations';
 import { contentClaimEvents } from './contentClaims';
 import { emailSignInRequests } from './emailSignInRequests';
@@ -419,6 +421,46 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     column: mentionPlusWithdrawals.refundId,
     reason:
       'Opaque Peable refund verified against the original payment and withdrawal reference; no local provider refund table.',
+  },
+  {
+    table: mentionBoostCheckoutIntents,
+    column: mentionBoostCheckoutIntents.postId,
+    reason:
+      'Mention owns the post in its own database. The checkout freezes its ID for settlement.',
+  },
+  {
+    table: mentionBoostCheckoutIntents,
+    column: mentionBoostCheckoutIntents.merchantId,
+    reason: 'Peable merchant identity frozen at checkout. The merchant row lives in Peable.',
+  },
+  {
+    table: mentionBoostCheckoutIntents,
+    column: mentionBoostCheckoutIntents.applicationId,
+    reason:
+      'Frozen Peable merchant ownership evidence, checked against the provider readback. The evidence must survive retirement of the Oxy registration.',
+  },
+  {
+    table: mentionBoostCheckoutIntents,
+    column: mentionBoostCheckoutIntents.customerId,
+    reason:
+      'Peable customer identity used to bind settlement to the payer. The customer row lives in Peable.',
+  },
+  {
+    table: mentionBoostCheckoutIntents,
+    column: mentionBoostCheckoutIntents.providerSessionId,
+    reason:
+      'Peable checkout session identity used for recovery and settlement. The session row lives in Peable.',
+  },
+  {
+    table: mentionBoostWithdrawals,
+    column: mentionBoostWithdrawals.withdrawalId,
+    reason: 'Mention owns the withdrawal declaration and supplies its durable retry identity.',
+  },
+  {
+    table: mentionBoostWithdrawals,
+    column: mentionBoostWithdrawals.refundId,
+    reason:
+      'Peable refund or tax reversal identity verified against the original payment. The evidence row lives in Peable.',
   },
   {
     table: storageByteReservations,
