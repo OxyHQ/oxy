@@ -116,8 +116,13 @@ export interface SurfaceScreenProps {
   navStack: SurfaceNavStack;
   /** Bloom's per-surface controls (dismiss / present a child) — the DEPTH axis. */
   surface: SurfaceControls;
-  /** Whether backdrop / Escape / back may dismiss at the root frame. Defaults to true. */
+  /** Whether a backdrop tap may dismiss at the root frame. Defaults to true. */
   dismissOnBackdrop?: boolean;
+  /**
+   * Whether Android Back / Escape may dismiss at the root frame. Defaults to
+   * `dismissOnBackdrop`. The AccountDialog refuses the backdrop but allows Back.
+   */
+  dismissOnBack?: boolean;
 }
 
 /**
@@ -134,6 +139,7 @@ function SurfaceScreen({
   surface,
   navigation,
   dismissOnBackdrop = true,
+  dismissOnBack = dismissOnBackdrop,
 }: SurfaceScreenProps) {
   const { closeAllRouteSurfaces, navigateWithinOrPresent, presentRoute, replaceWithinOrPresent } =
     navigation;
@@ -290,9 +296,9 @@ function SurfaceScreen({
     // A standalone sheet or menu above this dialog owns Back/Escape.
     if (!isTopmostOverlayLayer(overlayLayer)) return false;
     if (dialogHeader?.onBack) dialogHeader.onBack();
-    else if (!navStack.goBack() && dismissOnBackdrop) navStack.requestDismiss();
+    else if (!navStack.goBack() && dismissOnBack) navStack.requestDismiss();
     return true;
-  }, [dialogHeader?.onBack, navStack, dismissOnBackdrop, overlayLayer]);
+  }, [dialogHeader?.onBack, navStack, dismissOnBack, overlayLayer]);
   useEffect(() => pushSurfaceBackHandler(handleSystemBack), [handleSystemBack]);
 
   const closeSession = useCallback(() => {
