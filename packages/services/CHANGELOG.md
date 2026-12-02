@@ -1,5 +1,12 @@
 # Changelog
 
+## 15.1.6
+
+### Changed
+
+- **The registry's session lane is core's** (`resolveApplicationSessionLane`, `classifyApplicationSessionLane` from `@oxy.so/core/session`, core 7.68.0, now the floor of the `@oxy.so/core` peer). The provider's cold boot passes its `clientId` to core's boot, which classifies with it. Behaviour is unchanged.
+- **On the web, the provider saves the signed-in account's summary where a page without React reads it before its first draw** (`saveWebSessionAccountSummary`, `localStorage` `oxy.web-session.account.v1`: id, handle, display name, avatar id). It is saved next to the cached profile and dropped on sign-out, so a Mention page drawn without React shows the account from its first frame.
+
 ## 15.1.5
 
 ### Changed

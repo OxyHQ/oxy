@@ -1,4 +1,3 @@
-import { resolveApplicationSessionLane } from '../oauth/applicationSessionLane';
 import { logger as loggerUtil, type OxyServices } from '@oxy.so/core';
 import {
   runSessionColdBoot,
@@ -116,8 +115,6 @@ export function runProviderColdBoot(opts: RunProviderColdBootOptions): Promise<v
   const { oxyServices, clientId, authRedirectUri, commitSession } = opts;
   return runWebSessionColdBoot({
     ...opts,
-    resolveSessionLane: () =>
-      opts.resolveSessionLane?.() ?? resolveApplicationSessionLane(oxyServices, clientId),
     overallDeadlineMs: COLD_BOOT_OVERALL_DEADLINE_MS,
     platform: {
       isWeb: isWebBrowser,

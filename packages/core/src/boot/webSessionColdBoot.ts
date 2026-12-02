@@ -11,6 +11,7 @@
 import type { DeviceSessionState } from '@oxy.so/contracts';
 import type { OxyServices } from '../OxyServices';
 import { logger as coreLogger, isDev, type Logger } from '../logger';
+import { resolveApplicationSessionLane } from '../session/applicationSessionLane';
 import type { AuthStateStore } from '../session/authStateStore';
 import type { IdentityBinding } from '../session/identitySession';
 import type { SessionClient } from '../session/SessionClient';
@@ -83,12 +84,15 @@ export interface SessionColdBootPlatform {
 export interface RunWebSessionColdBootOptions {
   oxyServices: OxyServices;
   authStore: AuthStateStore;
+  /** The app's registered client id, which the registry classifies. */
+  clientId?: string | null;
   /**
    * The registry classification of this app. Classification precedes every USE
    * of a local secret, the shared credential and the identity key; unavailable
-   * registry metadata fails closed on a first boot, including offline.
+   * registry metadata fails closed on a first boot, including offline. Default:
+   * `resolveApplicationSessionLane(oxyServices, clientId)`.
    */
-  resolveSessionLane: () => Promise<SessionLane>;
+  resolveSessionLane?: () => Promise<SessionLane>;
   /**
    * Who owns the session this boot resolves. `'account'` (the default) is the
    * device's active account — every ordinary Oxy app. `'identity'` binds the
@@ -217,7 +221,9 @@ type Boot = RunWebSessionColdBootOptions & { platform: ResolvedPlatform };
 
 /** Starts the fresh classification; a rejection is observed, not swallowed. */
 function startClassification(opts: Boot): Promise<SessionLane> {
-  const classification = (async () => opts.resolveSessionLane())();
+  const classification = (async () =>
+    opts.resolveSessionLane?.() ??
+    resolveApplicationSessionLane(opts.oxyServices, opts.clientId))();
   // Observed so a rejection that lands before it is awaited is not reported as
   // unhandled; every caller still awaits it and sees the rejection.
   classification.catch(() => undefined);

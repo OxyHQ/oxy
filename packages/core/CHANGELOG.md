@@ -1,5 +1,26 @@
 # Changelog — `@oxy.so/core`
 
+## 7.68.0
+
+### Added
+
+- **`createWebSession({ baseURL, clientId })` in `@oxy.so/core/session`: the Oxy session of a web page with no React.** It is the session `OxyProvider` runs on the web, without the provider:
+  - **One session with the React app.** It reads and writes the same per-origin device credential in `localStorage`, so a page and the React app on one origin share one session.
+  - **The same boot and refresh.** It runs the same cold boot (`runWebSessionColdBoot`: the registry classification before any stored credential is used, the device-secret mint, the 12 s deadline) and the same refresh single-flight and scheduler.
+  - **What it gives.** `getSnapshot()` (`restoring`, `signedIn` with the account's profile, or `signedOut`), `subscribe`, `getAccessToken`, `refresh`, `signOut` (which clears the stored credential when the last account leaves) and `restored()`.
+  - **Changes made elsewhere.** It follows an account switch or sign-out made elsewhere through the device `SessionClient`. The client's socket loads `socket.io-client` with `import()` only once a session exists (`realtime: false` turns it off).
+  - **No sign-in.** It signs nobody in and never says whether an account exists.
+- **`peekWebSession()` and `loadWebSession(options)`, the first load of a page without React.**
+  - `peekWebSession()` answers synchronously from `localStorage`, with no network: `likelySignedIn` (with the account's id and, when this origin's web session saved one for that same account, its summary: handle, display name, avatar) or `signedOut`. A page draws the right shell from the first frame.
+  - `loadWebSession` is `createWebSession` with the session's code loaded by `import()`, so a page's first load holds only the peek.
+  - `saveWebSessionAccountSummary(account | null)` writes or drops that summary (`oxy.web-session.account.v1`). The web session calls it, and so does `OxyProvider` on the web (services 15.1.6), so a page's first visit after the React app already draws the account.
+- **`resolveApplicationSessionLane` and `classifyApplicationSessionLane`** (the registry's `device` or `oauth` lane for an app) are exported. `runWebSessionColdBoot` takes `clientId` and classifies with them when no `resolveSessionLane` is given.
+- **`web-session-dom/`, the proof.** It is a Bloom page that peeks and then loads the session, through a binding module (`extern module "@oxy.so/core/session"`), built by `bloom build web --renderer dom`. After `bun run build`, `bun run check:web-session-dom` fails in either case:
+  - a chunk holds React, React DOM or React Native;
+  - `socket.io-client` is in what the page loads up front.
+
+  The page loads 41 KiB (13.6 KiB gzip) up front, about 10 KiB gzip of it the `Buffer` shim of the crypto polyfill; the session itself loads on demand.
+
 ## 7.67.0
 
 ### Added
