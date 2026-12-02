@@ -27,13 +27,28 @@ name: Android release
 # strictly higher versionCode. Rebuilding a released version is refused: a new
 # binary is a new version.
 #
+# `builder: bloom-native` releases an app with no React Native at all: Bloom's
+# own Kotlin/Compose host compiled from `.bloom` (`bloomc build android --target
+# native --store`, Bloom ADR 0004). Its identity is Package.bloom's
+# `app: App(id:, version:, build:)` (no Expo config, eas.json, OTA runtime or iOS
+# prebuild), its `build` must be the version's derived number, and Play must
+# hold no higher versionCode for the package: a new binary is always above every
+# earlier upload, whichever line made it.
+#
+# `play-track` names the Play track: `internal` (the default), a closed testing
+# track (`alpha`, Play's built-in one, or a custom closed track's name), open
+# testing (`beta`: public opt-in from the store listing, reviewed by Play), or
+# `none` (build, check and archive only: no upload and no release tag, so the
+# next run builds again). Production is refused: a release reaches it only by
+# promotion in Play Console.
+#
 # The caller grants `contents: write` (to create the release) on its job.
 
 on:
   workflow_call:
     inputs:
       app-dir:
-        description: The Expo app's directory, relative to the repository root.
+        description: The app's directory, relative to the repository root.
         type: string
         required: true
       eas-profile:
@@ -46,11 +61,30 @@ on:
         default: android
       builder:
         description: >-
-          What builds the native app: `expo` (expo prebuild and Gradle) or `bloom` (`bloomc build
+          What builds the native app: `expo` (expo prebuild and Gradle), `bloom` (`bloomc build
           android --store`, Bloom's hybrid build of an adopted app: its Package.bloom and the
-          compiler the app installs). The artifacts, archive, Play upload and release are the same.
+          compiler the app installs) or `bloom-native` (`bloomc build android --target native
+          --store`: the app's Kotlin/Compose host, no React Native). The artifacts, archive, Play
+          upload and release are the same.
         type: string
         default: expo
+      play-track:
+        description: >-
+          The Google Play track the AAB goes to: `internal`, a closed testing track (`alpha`, or a
+          custom closed track's name), open testing (`beta`), or `none` (build and archive only, no
+          upload, no release). `production` is refused.
+        type: string
+        default: internal
+      public-apks:
+        description: >-
+          Whether the GitHub release carries the per-ABI APKs. False for an app tested only through
+          Play: the release (the tag that marks the version done) is published without them.
+        type: boolean
+        default: true
+      expect-package:
+        description: The application id the build must carry (empty for no check).
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -61,7 +95,7 @@ jobs:
     runs-on: [self-hosted, seldon]
     timeout-minutes: 90
     concurrency:
-      group: android-release-${{ github.repository }}-${{ inputs.tag-prefix }}
+      group: android-release-${{ github.repository }}-${{ inputs.tag-prefix }}-${{ inputs.builder }}
       cancel-in-progress: false
     defaults:
       run:
@@ -71,6 +105,8 @@ jobs:
       EAS_PROFILE: ${{ inputs.eas-profile }}
       TAG_PREFIX: ${{ inputs.tag-prefix }}
       BUILDER: ${{ inputs.builder }}
+      PLAY_TRACK: ${{ inputs.play-track }}
+      EXPECT_PACKAGE: ${{ inputs.expect-package }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -83,9 +119,19 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           case "$BUILDER" in
-            expo | bloom) ;;
-            *) echo "::error::builder is '$BUILDER': expo or bloom."; exit 1 ;;
+            expo | bloom | bloom-native) ;;
+            *) echo "::error::builder is '$BUILDER': expo, bloom or bloom-native."; exit 1 ;;
           esac
+          case "$PLAY_TRACK" in
+            production)
+              echo "::error::play-track is production: a release reaches production only by promotion in Play Console."
+              exit 1
+              ;;
+          esac
+          if ! [[ "$PLAY_TRACK" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+            echo "::error::play-track is '$PLAY_TRACK': internal, alpha, a closed track's name, beta, or none."
+            exit 1
+          fi
           if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
             echo "::error::An Android release builds only $DEFAULT_BRANCH, not $GITHUB_REF."
             exit 1
@@ -109,7 +155,9 @@ jobs:
 
       # The build environment is the one EAS would use: the profile's `env`,
       # following `extends`. Values are public build-time config (EXPO_PUBLIC_*).
+      # A bloom-native app has no Expo build and takes its config from Package.bloom.
       - name: Build environment from eas.json
+        if: inputs.builder != 'bloom-native'
         run: |
           node - <<'EOF' >> "$GITHUB_ENV"
           const { readFileSync } = require('node:fs');
@@ -137,11 +185,56 @@ jobs:
         working-directory: ${{ inputs.app-dir }}
         run: |
           set -euo pipefail
-          config="$(bunx expo config --json --type public)"
+          if [ "$BUILDER" = bloom-native ]; then
+            # Package.bloom's `app: App(id: "…", version: "…", build: N, …)`, read past its
+            # comments and strings; the build number must be the version's derived one.
+            config="$(node - <<'EOF'
+          const src = require('node:fs').readFileSync('Package.bloom', 'utf8');
+          let code = '';
+          for (let i = 0, str = false; i < src.length; i++) {
+            const c = src[i];
+            if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
+            if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
+            if (c === '"') str = true;
+            code += c;
+          }
+          const at = code.search(/\bapp:\s*App\(/);
+          if (at < 0) throw new Error('Package.bloom has no `app: App(…)`');
+          let depth = 0, end = -1;
+          for (let i = code.indexOf('(', at), str = false; i < code.length; i++) {
+            const c = code[i];
+            if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
+            if (c === '"') str = true;
+            else if (c === '(' || c === '[') depth++;
+            else if ((c === ')' || c === ']') && --depth === 0) { end = i; break; }
+          }
+          const app = code.slice(at, end);
+          const field = (re, what) => {
+            const m = app.match(re);
+            if (!m) throw new Error(`Package.bloom's App(…) names no ${what}`);
+            return m[1];
+          };
+          const version = field(/\bversion:\s*"([^"]+)"/, 'version');
+          const build = Number(field(/\bbuild:\s*(\d+)/, 'build'));
+          const id = field(/\bid:\s*"([^"]+)"/, 'id');
+          const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+          if (!parts || +parts[2] > 999 || +parts[3] > 999) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
+          const derived = +parts[1] * 1000000 + +parts[2] * 1000 + +parts[3];
+          if (build !== derived) throw new Error(`Package.bloom's build is ${build}; version ${version} is build ${derived}`);
+          console.log(JSON.stringify({ version, android: { versionCode: build, package: id } }));
+          EOF
+            )"
+          else
+            config="$(bunx expo config --json --type public)"
+          fi
           version="$(jq -r '.version' <<<"$config")"
           version_code="$(jq -r '.android.versionCode' <<<"$config")"
           package="$(jq -r '.android.package' <<<"$config")"
           ios_bundle_id="$(jq -r '.ios.bundleIdentifier // empty' <<<"$config")"
+          if [ -n "$EXPECT_PACKAGE" ] && [ "$package" != "$EXPECT_PACKAGE" ]; then
+            echo "::error::The app's id is $package, not $EXPECT_PACKAGE (expect-package)."
+            exit 1
+          fi
           tag="${TAG_PREFIX}-v${version}"
           {
             echo "version=$version"
@@ -166,7 +259,7 @@ jobs:
       # workspace dependencies, not the app itself. Other repositories build
       # theirs on install, or bundle sources.
       - name: Build the app's workspace dependencies
-        if: steps.plan.outputs.build == 'true' && hashFiles('turbo.json') != ''
+        if: steps.plan.outputs.build == 'true' && inputs.builder != 'bloom-native' && hashFiles('turbo.json') != ''
         run: bunx --no-install turbo run build --filter="{./${APP_DIR}}^..."
 
       # Every native release also checks the app's iOS keychain access groups
@@ -181,7 +274,7 @@ jobs:
       # (the exact-layout policy); an app with no ios.bundleIdentifier has no
       # iOS build and nothing to check.
       - name: Check the iOS keychain entitlements
-        if: steps.plan.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true' && inputs.builder != 'bloom-native'
         working-directory: ${{ inputs.app-dir }}
         env:
           IOS_BUNDLE_ID: ${{ steps.plan.outputs.ios-bundle-id }}
@@ -227,19 +320,26 @@ jobs:
       # check oxyVerifyReleaseSigning makes for the Expo build). Package.bloom must name the app
       # config's version and versionCode, and the build's OTA runtime must be its own
       # (`<version>-bloom`), so an update exported from the Expo build can never land on it.
+      # The native build (`builder: bloom-native`) is `bloomc build android --target native
+      # --store` with the same signing, outputs and certificate check, and no OTA runtime (no
+      # React Native, no expo-updates). Both builds' arm64-v8a APK must carry the planned id,
+      # versionCode and versionName.
       - name: Build the signed AAB and APKs (Bloom)
-        if: steps.plan.outputs.build == 'true' && inputs.builder == 'bloom'
+        if: steps.plan.outputs.build == 'true' && (inputs.builder == 'bloom' || inputs.builder == 'bloom-native')
         working-directory: ${{ inputs.app-dir }}
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
+          PACKAGE: ${{ steps.plan.outputs.package }}
           BLOOM_ANDROID_ABIS: armeabi-v7a,arm64-v8a,x86,x86_64
           BLOOM_ANDROID_KEY_ALIAS: oxy
           BLOOM_ANDROID_CERT_SHA256: b8ab3746466ce4569d7a6a0ffa1eed91bc375174d503613987ca09cb33d6a58d
         run: |
           set -euo pipefail
-          grep -q "version: \"$VERSION\"," Package.bloom || { echo "::error::Package.bloom does not name version $VERSION (the app config's)."; exit 1; }
-          grep -q "build: $VERSION_CODE," Package.bloom || { echo "::error::Package.bloom does not name build $VERSION_CODE (the app config's versionCode)."; exit 1; }
+          if [ "$BUILDER" = bloom ]; then
+            grep -q "version: \"$VERSION\"," Package.bloom || { echo "::error::Package.bloom does not name version $VERSION (the app config's)."; exit 1; }
+            grep -q "build: $VERSION_CODE," Package.bloom || { echo "::error::Package.bloom does not name build $VERSION_CODE (the app config's versionCode)."; exit 1; }
+          fi
           : "${ORG_GRADLE_PROJECT_OXY_UPLOAD_STORE_FILE:?the seldon runner sets the ecosystem keystore}"
           export BLOOM_ANDROID_KEYSTORE="$ORG_GRADLE_PROJECT_OXY_UPLOAD_STORE_FILE"
           if [ -n "${ORG_GRADLE_PROJECT_OXY_UPLOAD_STORE_PASSWORD:-}" ]; then
@@ -248,10 +348,14 @@ jobs:
             BLOOM_ANDROID_KEYSTORE_PASSWORD="$(cat "${ORG_GRADLE_PROJECT_OXY_UPLOAD_STORE_PASSWORD_FILE:?no store password}")"
           fi
           export BLOOM_ANDROID_KEYSTORE_PASSWORD
-          bunx --no-install bloomc build android --store
+          if [ "$BUILDER" = bloom-native ]; then
+            bunx --no-install bloomc build android --target native --store
+          else
+            bunx --no-install bloomc build android --store
+          fi
           # Stage the artifacts where the Expo build leaves them, for the steps below.
           out=android/app/build/outputs
-          rm -rf android
+          rm -rf "$out"
           mkdir -p "$out/apk/release" "$out/bundle/release"
           shopt -s nullglob
           aabs=(.bloom/dist/android/*.aab)
@@ -261,8 +365,18 @@ jobs:
             apk=("${aabs[0]%.aab}-$abi.apk")
             cp "${apk[0]}" "$out/apk/release/app-$abi-release.apk"
           done
-          # The OTA runtime the APK asks Oxy Updates for.
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          badging="$("$aapt2" dump badging "$out/apk/release/app-arm64-v8a-release.apk" | head -1)"
+          expected="package: name='$PACKAGE' versionCode='$VERSION_CODE' versionName='$VERSION'"
+          if [[ "$badging" != "$expected"* ]]; then
+            echo "::error::The APK is '$badging', not $PACKAGE $VERSION (versionCode $VERSION_CODE)."
+            exit 1
+          fi
+          if [ "$BUILDER" = bloom-native ]; then
+            echo "::notice::Bloom native build of $PACKAGE $VERSION (versionCode $VERSION_CODE), no React Native."
+            exit 0
+          fi
+          # The OTA runtime the APK asks Oxy Updates for.
           runtime="$("$aapt2" dump resources "$out/apk/release/app-arm64-v8a-release.apk" | grep -A1 'string/expo_runtime_version' | sed -n 's/.*"\(.*\)".*/\1/p' | head -1)"
           if [ "$runtime" != "$VERSION-bloom" ]; then
             echo "::error::The Bloom build's OTA runtime is '${runtime:-none}', not '$VERSION-bloom': updates exported from the Expo build would land on it."
@@ -316,18 +430,23 @@ jobs:
             | sort -V | head -n -3 \
             | while read -r old; do rm -rf "${OXY_RELEASE_ARCHIVE:?}/$GITHUB_REPOSITORY/$old"; done
 
-      # The AAB goes to Google Play's internal testing track. Google offers no
-      # API to create an app, and an app has no package until its first bundle
-      # is uploaded in Play Console, so a package Play does not know yet is a
-      # warning (upload the archived AAB there once), never a failed release.
-      # Re-running after a partial failure is safe: a versionCode Play already
-      # holds is not uploaded again.
-      - name: Upload the AAB to Google Play (internal testing)
-        if: steps.plan.outputs.build == 'true'
+      # The AAB goes to the Google Play track `play-track` names (internal
+      # testing by default). Google offers no API to create an app, and an app
+      # has no package until its first bundle is uploaded in Play Console, so a
+      # package Play does not know yet is a warning (upload the archived AAB
+      # there once), never a failed release. Re-running after a partial failure
+      # is safe: a versionCode Play already holds is not uploaded again. A
+      # bloom-native build must be above every versionCode Play holds for the
+      # package (bundles, APKs and every track's releases), whichever build
+      # line uploaded it, so it is never shadowed or shadowing by accident.
+      # `play-track: none` stops before this step and the release.
+      - name: Upload the AAB to Google Play (${{ inputs.play-track }})
+        if: steps.plan.outputs.build == 'true' && inputs.play-track != 'none'
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
+          HIGHEST_ONLY: ${{ inputs.builder == 'bloom-native' }}
         run: |
           node - <<'EOF'
           const { createSign } = require('node:crypto');
@@ -388,7 +507,27 @@ jobs:
             const code = Number(env.VERSION_CODE);
 
             const bundles = await call('GET', `${editUrl}/bundles`);
+            if (bundles.status !== 200) throw new Error(`Play bundles: ${bundles.status} ${JSON.stringify(bundles.json.error)}`);
             const held = (bundles.json.bundles ?? []).some((bundle) => bundle.versionCode === code);
+            if (env.HIGHEST_ONLY === 'true' && !held) {
+              const apks = await call('GET', `${editUrl}/apks`);
+              const tracks = await call('GET', `${editUrl}/tracks`);
+              if (apks.status !== 200 || tracks.status !== 200) {
+                throw new Error(`Play apks/tracks: ${apks.status}/${tracks.status}; the highest versionCode is unknown`);
+              }
+              const codes = [
+                ...(bundles.json.bundles ?? []).map((bundle) => bundle.versionCode),
+                ...(apks.json.apks ?? []).map((apk) => apk.versionCode),
+                ...(tracks.json.tracks ?? []).flatMap((t) => (t.releases ?? []).flatMap((r) => r.versionCodes ?? [])),
+              ].map(Number);
+              const highest = Math.max(0, ...codes);
+              if (code <= highest) {
+                throw new Error(
+                  `versionCode ${code} is not above ${highest}, the highest Play holds for ${env.PACKAGE}: bump \`version\` and \`build\` in Package.bloom`,
+                );
+              }
+              console.log(`versionCode ${code} is above every versionCode Play holds for ${env.PACKAGE} (highest ${highest}).`);
+            }
             if (held) {
               console.log(`Play already holds versionCode ${code}; not uploading it again.`);
             } else {
@@ -401,13 +540,16 @@ jobs:
 
             const track = await call(
               'PUT',
-              `${editUrl}/tracks/internal`,
+              `${editUrl}/tracks/${env.PLAY_TRACK}`,
               JSON.stringify({
-                track: 'internal',
+                track: env.PLAY_TRACK,
                 releases: [{ name: env.VERSION, versionCodes: [String(code)], status: 'completed' }],
               }),
               { 'Content-Type': 'application/json' },
             );
+            if (track.status === 404) {
+              throw new Error(`Play has no track "${env.PLAY_TRACK}" for ${env.PACKAGE}: set up that testing track in Play Console first`);
+            }
             if (track.status !== 200) throw new Error(`Play track: ${track.status} ${JSON.stringify(track.json.error)}`);
             // While an app has changes Play will not send for review on its own
             // (an app still in setup, or with managed publishing), a commit is
@@ -423,11 +565,11 @@ jobs:
             if (commit.status !== 200) throw new Error(`Play commit: ${commit.status} ${JSON.stringify(commit.json.error)}`);
             if (heldForReview) {
               console.log(
-                `::warning::${env.PACKAGE} ${env.VERSION} (versionCode ${code}) is committed to Google Play internal testing ` +
+                `::warning::${env.PACKAGE} ${env.VERSION} (versionCode ${code}) is committed to Google Play track ${env.PLAY_TRACK} ` +
                   'but Play does not send it for review automatically: send it from Play Console > Publishing overview.',
               );
             } else {
-              console.log(`::notice::${env.PACKAGE} ${env.VERSION} (versionCode ${code}) is on Google Play internal testing.`);
+              console.log(`::notice::${env.PACKAGE} ${env.VERSION} (versionCode ${code}) is on Google Play track ${env.PLAY_TRACK}.`);
             }
           }
 
@@ -437,11 +579,15 @@ jobs:
           });
           EOF
 
-      # Last, because the release tag is what marks this version as done.
+      # Last, because the release tag is what marks this version as done. With
+      # `public-apks: false` the release carries no APK: the build is only on
+      # Play's testing track and in seldon's archive, and testers get it (and
+      # every update) from Play.
       - name: Publish the release
-        if: steps.plan.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true' && inputs.play-track != 'none'
         working-directory: ${{ env.ARCHIVE_DIR }}
         env:
+          PUBLIC_APKS: ${{ inputs.public-apks }}
           VERSION: ${{ steps.plan.outputs.version }}
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
@@ -450,6 +596,18 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           assets=()
+          if [ "$PUBLIC_APKS" != true ]; then
+            cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $GITHUB_SHA, on Google Play's \`$PLAY_TRACK\` testing track. It has no public APK: testers install it from Google Play.
+          NOTES
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "$PACKAGE $VERSION (Android)" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+            echo "::notice::Released $TAG (no public APK)"
+            exit 0
+          fi
           for apk in "$ARTIFACT_NAME"-*.apk; do
             sha256sum "$apk" > "$RUNNER_TEMP/$apk.sha256"
             assets+=("$apk" "$RUNNER_TEMP/$apk.sha256")
