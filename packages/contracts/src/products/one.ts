@@ -39,7 +39,10 @@ export type OnePersonalTier = (typeof OXY_ONE_PERSONAL_TIERS)[number];
 
 type PersonalBenefit = ProductBenefit & { displayName: string };
 
-function personalBenefits(tier: OnePersonalTier, plan: Omit<OnePlan, 'name'>) {
+function personalBenefits(
+  tier: OnePersonalTier,
+  plan: Omit<OnePlan, 'name'>,
+): readonly PersonalBenefit[] {
   const tierName = tier[0].toUpperCase() + tier.slice(1);
   const capability = (productId: string, key: string, displayName: string): PersonalBenefit => ({
     kind: 'capability',
