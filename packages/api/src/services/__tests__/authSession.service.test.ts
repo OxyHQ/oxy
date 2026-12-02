@@ -1,4 +1,4 @@
-import { isTrustedApplication } from '../../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { insertAccountFixture } from '../../db/__fixtures__/accountIdentity';
 /**
  * `authSession.service` against a REAL Postgres.

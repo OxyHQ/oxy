@@ -29,6 +29,7 @@
 
 import {
   accountAccessGrantSchema,
+  isTrustedApplication,
   type AccountAccessSource,
   type AccountKind,
 } from '@oxy.so/contracts';
@@ -136,7 +137,6 @@ const APPLICATION_TYPES: readonly ApplicationType[] = [
   'internal',
   'system',
 ];
-const OFFICIAL_TYPES: readonly ApplicationType[] = ['first_party', 'internal', 'system'];
 /** `deleted` is absent on purpose: Oxy answers a deleted application 404. */
 const APPLICATION_STATUSES: readonly ApplicationStatus[] = [
   'active',
@@ -192,7 +192,11 @@ export function parseApplicationAccess(
   return Object.freeze({
     applicationId,
     ownerAccountId,
-    official: application.isOfficial || application.isInternal || OFFICIAL_TYPES.includes(type),
+    official: isTrustedApplication({
+      isOfficial: application.isOfficial,
+      isInternal: application.isInternal,
+      type,
+    }),
     status,
     role: membership.role,
     ...permissionSet(permissions),

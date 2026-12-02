@@ -14,7 +14,7 @@ import { activeCapabilityCatalog } from './capabilityCatalog.service';
 import type { LiveAgencyServicePrincipal } from './agencyServicePrincipal.service';
 import { validateForegroundRequesterBearer } from './foregroundCapabilityRequester.service';
 import { readSessionAgentBinding } from './agentKeyAuthority.service';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { BadRequestError, ForbiddenError } from '../utils/error';
 import { capabilityLimitError } from './capabilityLimitPolicy';
 import { autonomousSensitiveToolLimitError } from './capabilityGrantPolicy';

@@ -44,7 +44,7 @@ import {
   type HostPlatform,
   validateAccessToken,
 } from '../utils/sessionUtils';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import deviceSessionService from './deviceSession.service';
 
 /** A proven platform credential. */

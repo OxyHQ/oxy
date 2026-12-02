@@ -3,7 +3,7 @@ import { canonicalWorkloadSubject } from '../services/workloadIdentityBinding.se
 import { workloadAttestationHandle } from '../services/workloadAttestation.service';
 import { intersectScopes } from '../utils/applicationScopes';
 import { isCredentialUsable } from '../utils/credentialUsability';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import {
   INBOX_PRINCIPAL_MINIMUM_PROMOTIONAL_USD,
   INBOX_PRINCIPAL_READBACK_CURRENCY,

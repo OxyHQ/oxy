@@ -99,6 +99,69 @@ describe('requestOAuthConsent', () => {
     },
   );
 
+  it.each([
+    { isOfficial: true, isInternal: false },
+    { isOfficial: false, isInternal: true },
+  ])(
+    'does not request consent when staff marked a third-party application trusted %j',
+    async (flags) => {
+      const context = makeContext('native');
+      const apps = context.oxyServices.apps.getPublic as jest.Mock;
+      apps.mockResolvedValue({
+        id: 'own-app',
+        type: 'third_party',
+        status: 'active',
+        ...flags,
+        scopes: [...EXACT_SCOPES],
+      });
+      expect(
+        await requestOAuthConsent(context, {
+          redirectUri: NATIVE_REDIRECT_URI,
+          scopes: EXACT_SCOPES,
+        }),
+      ).toEqual({ status: 'unsupported', reason: 'first-party-application' });
+      expect(openNative).not.toHaveBeenCalled();
+      expect(context.commitSession).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the exact redirect and PKCE for an active third-party application', async () => {
+    let authorizeUrl: URL | undefined;
+    openNative.mockImplementation(async (value, redirectUri) => {
+      const url = new URL(value);
+      authorizeUrl = url;
+      expect(redirectUri).toBe(NATIVE_REDIRECT_URI);
+      return {
+        redirectUrl: `${NATIVE_REDIRECT_URI}?code=native-code&state=${url.searchParams.get('state')}`,
+      };
+    });
+    const context = makeContext('native');
+    const apps = context.oxyServices.apps.getPublic as jest.Mock;
+    apps.mockResolvedValue({
+      id: 'third-party-app',
+      type: 'third_party',
+      status: 'active',
+      isOfficial: false,
+      isInternal: false,
+      scopes: [...EXACT_SCOPES],
+    });
+
+    await expect(
+      requestOAuthConsent(context, {
+        redirectUri: NATIVE_REDIRECT_URI,
+        scopes: EXACT_SCOPES,
+      }),
+    ).resolves.toEqual({ status: 'consented' });
+
+    expect(authorizeUrl?.searchParams.get('redirect_uri')).toBe(NATIVE_REDIRECT_URI);
+    expect(authorizeUrl?.searchParams.get('code_challenge_method')).toBe('S256');
+    const exchange = context.auth.oauth.exchangeCode.mock.calls[0][0];
+    await expect(computeCodeChallenge(exchange.codeVerifier)).resolves.toBe(
+      authorizeUrl?.searchParams.get('code_challenge'),
+    );
+    expect(exchange.redirectUri).toBe(NATIVE_REDIRECT_URI);
+  });
+
   it('uses the existing web popup transport with exact scopes and redirect', async () => {
     const popup = fakePopup();
     jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);

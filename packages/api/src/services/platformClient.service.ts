@@ -29,7 +29,7 @@ import { applications } from '../db/schema/applications';
 import { isCredentialUsable } from '../utils/credentialUsability';
 import { BadRequestError } from '../utils/error';
 import { isBrowserClient } from '../utils/origin';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 
 /** A platform client the registry vouches for. */
 export interface ResolvedPlatformClient {

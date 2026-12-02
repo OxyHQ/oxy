@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { createAuthorityCache } from '../utils/authorityCache';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 
 /**
  * Whether an application is active AND in the trusted (first-party) set — the

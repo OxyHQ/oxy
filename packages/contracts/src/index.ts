@@ -1660,6 +1660,8 @@ export {
   isLoopbackOrigin,
 } from './capabilityBindings';
 
+export { isTrustedApplication } from './client/trustedApplication';
+
 export * from './agentKeys';
 export * from './organizationIdentityKey';
 export {

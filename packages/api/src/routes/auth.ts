@@ -42,7 +42,7 @@ import {
   userConsentRequiredScopes,
 } from '../utils/applicationScopes';
 import { isCredentialUsable } from '../utils/credentialUsability';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { refuseApplicationToken } from '../middleware/firstPartyDeviceAccess';
 import { rateLimit } from '../middleware/rateLimiter';

@@ -1,6 +1,6 @@
 import type { RequesterAccounts } from '../middleware/firstPartyRequester';
 import { applications } from '../db/schema/applications';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { hasServiceAuthority } from '../utils/serviceAuthority';
 /** Live authority and product audience. Access is independent of billing read. */
 import { getDb } from '../config/postgres';

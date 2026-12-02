@@ -43,7 +43,7 @@ import { applicationWebOrigins } from '../db/schema/applicationRecognition';
 import { applications } from '../db/schema/applications';
 import { authSessions } from '../db/schema/authSessions';
 import { isFollowScope } from '../utils/applicationScopes';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 
 /** What a verified request is allowed to do on the user's follow graph. */
 export interface FollowCapability {

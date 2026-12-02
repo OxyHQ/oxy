@@ -4,6 +4,7 @@ import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-sectio
 import { Switch } from '@oxy.so/bloom/switch';
 import { toast } from '@oxy.so/bloom/toast';
 import { Text } from '@oxy.so/bloom/typography';
+import { isTrustedApplication } from '@oxy.so/contracts/client';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -13,11 +14,7 @@ import {
   useUpdateApplication,
 } from '@/hooks/use-applications';
 import { getErrorMessage } from '@/lib/api-error';
-import {
-  hasAliaMachineScopes,
-  isOxyApplication,
-  nextApplicationScopes,
-} from '@/lib/application-scopes';
+import { hasAliaMachineScopes, nextApplicationScopes } from '@/lib/application-scopes';
 import { useTranslation } from '@/lib/i18n';
 import { arraysEqual } from './general-draft';
 
@@ -61,7 +58,7 @@ export function CredentialAccessSettings({
 
   return (
     <>
-      {isOxyApplication(application) ? (
+      {isTrustedApplication(application) ? (
         <Card appearance="plain" border="thin">
           <CardHeader>
             <CardTitle>{t('applications.credentials.workloadTitle')}</CardTitle>
