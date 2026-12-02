@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.68.1
+
+### Performance
+
+- **A page with no React that reads the session no longer loads `buffer` up front.** `@oxy.so/core/session` imported the crypto polyfill, which sets a global `Buffer` as well as the `crypto.getRandomValues` shim, and `sideEffects` kept it in every bundle. `./session` now imports only the shim (`crypto/randomPolyfill`); the root, `./crypto` and `./civic` still import both. Nothing the session loads reads a global `Buffer`, and on React Native `@oxy.so/services` imports core's root first, so both are still installed before anything else there. In `check:web-session-dom` the page loads 13.4 KiB (5.8 KiB gzip) up front, down from 41.2 KiB (13.7 KiB gzip), and the check now fails when `buffer` is loaded up front. The public API and `package.json#exports` are unchanged; `sideEffects` lists the new file.
+
 ## 7.68.0
 
 ### Added

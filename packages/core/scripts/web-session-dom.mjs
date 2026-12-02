@@ -12,7 +12,9 @@
  * 1. no module of React, React DOM or React Native is in any chunk (read from
  *    a development build, whose modules are named);
  * 2. `socket.io-client` and its transport are only in chunks the page loads
- *    with `import()`, never in the entry's static graph.
+ *    with `import()`, never in the entry's static graph;
+ * 3. `buffer` is not in the entry's static graph either: `./session` imports
+ *    only the `getRandomValues` shim, not the global `Buffer` (~10 KiB gzip).
  *
  * Then it builds the release bundle and prints what the page loads up front.
  */
@@ -31,6 +33,8 @@ const VIEW = 'SessionPage/SessionPage';
 const REACT = /node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(react|react-dom|react-native)\//;
 const SOCKET =
   /node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(socket\.io-client|engine\.io-client)\//;
+// The bundler names the `buffer` package `node:buffer`.
+const BUFFER = /^node:buffer$|node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?buffer\//;
 
 function build(development) {
   const args = [BLOOMC, 'build', 'web', '--renderer', 'dom', '--view', VIEW];
@@ -75,7 +79,7 @@ const initial = upFront(development);
 for (const chunk of development) {
   for (const module of chunk.modules) {
     if (REACT.test(module)) failures.push(`${chunk.file} holds ${module}`);
-    if (SOCKET.test(module) && initial.has(chunk.file)) {
+    if ((SOCKET.test(module) || BUFFER.test(module)) && initial.has(chunk.file)) {
       failures.push(`${chunk.file} is loaded up front and holds ${module}`);
     }
   }
@@ -106,4 +110,6 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`web-session-dom: ${failure}`);
   process.exit(1);
 }
-console.log('web-session-dom: no React in any chunk; socket.io-client only on demand');
+console.log(
+  'web-session-dom: no React in any chunk; socket.io-client only on demand; no buffer up front',
+);

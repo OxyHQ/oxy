@@ -86,18 +86,33 @@ describe('crypto polyfill evaluation order', () => {
     });
   });
 
-  it('the polyfill imports nothing that can reach a crypto library', () => {
-    const source = readFileSync(resolve(__dirname, '..', 'polyfill.ts'), 'utf8');
+  it('importing @oxy.so/core/session alone installs the shim', () => {
+    withNoHostCrypto(() => {
+      require('../../session');
+      const { randomBytes } = require('@noble/hashes/utils.js') as { randomBytes: RandomBytes };
+
+      const bytes = randomBytes(32);
+      expect(bytes).toHaveLength(32);
+      expect(bytes.some((byte) => byte !== 0)).toBe(true);
+    });
+  });
+
+  it.each([
+    ['polyfill.ts', ['./randomPolyfill', 'buffer']],
+    ['randomPolyfill.ts', ['@oxy.so/protocol/random']],
+  ])('%s imports nothing that can reach a crypto library', (file, expected) => {
+    const source = readFileSync(resolve(__dirname, '..', file), 'utf8');
     const specifiers = [...source.matchAll(/^import\s+[^'"]*?['"]([^'"]+)['"]/gm)].map(
       (match) => match[1],
     );
-    expect(specifiers.sort()).toEqual(['@oxy.so/protocol/random', 'buffer']);
+    expect(specifiers.sort()).toEqual(expected);
   });
 
   it.each([
     ['index.ts', './crypto/polyfill'],
     ['crypto/index.ts', './polyfill'],
-    ['session/index.ts', '../crypto/polyfill'],
+    // Only the shim: a page with no React that reads the session loads no `buffer`.
+    ['session/index.ts', '../crypto/randomPolyfill'],
     ['civic/index.ts', '../crypto/polyfill'],
   ])('%s imports the polyfill before anything else', (entry, polyfill) => {
     const source = readFileSync(resolve(__dirname, '..', '..', entry), 'utf8');
