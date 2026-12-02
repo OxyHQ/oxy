@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Commons নিন",
   "accountSwitcher.linkOpenFailed": "লিংকটি খোলা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
   "accountSwitcher.signInWithOxy": "Oxy দিয়ে সাইন ইন করুন",
+  "common.stepOf": "ধাপ {step}/{total}",
   "emailCode.changeEmail": "অন্য ইমেইল ব্যবহার করুন",
   "emailCode.errors.codeInvalid": "কোডটি সঠিক নয়, অথবা এর মেয়াদ শেষ হয়ে গেছে।",
   "emailCode.errors.expired": "অনেক সময় লেগে গেছে। আবার শুরু করুন।",

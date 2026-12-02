@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Commonsを入手",
   "accountSwitcher.linkOpenFailed": "リンクを開けませんでした。もう一度お試しください。",
   "accountSwitcher.signInWithOxy": "Oxyでサインイン",
+  "common.stepOf": "ステップ {step}/{total}",
   "emailCode.changeEmail": "別のメールを使う",
   "emailCode.errors.codeInvalid": "コードが正しくないか、有効期限が切れています。",
   "emailCode.errors.expired": "時間がかかりすぎました。最初からやり直してください。",

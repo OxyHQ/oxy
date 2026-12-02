@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Commons herunterladen",
   "accountSwitcher.linkOpenFailed": "Der Link konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
   "accountSwitcher.signInWithOxy": "Mit Oxy anmelden",
+  "common.stepOf": "Schritt {step} von {total}",
   "emailCode.changeEmail": "Andere E-Mail verwenden",
   "emailCode.errors.codeInvalid": "Dieser Code stimmt nicht oder ist abgelaufen.",
   "emailCode.errors.expired": "Das hat zu lange gedauert. Fang noch einmal an.",

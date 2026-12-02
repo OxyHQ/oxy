@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Скачать Commons",
   "accountSwitcher.linkOpenFailed": "Не удалось открыть ссылку. Повторите попытку.",
   "accountSwitcher.signInWithOxy": "Войти через Oxy",
+  "common.stepOf": "Шаг {step} из {total}",
   "emailCode.changeEmail": "Указать другой адрес",
   "emailCode.errors.codeInvalid": "Код неверный, или срок его действия истёк.",
   "emailCode.errors.expired": "Время ожидания истекло. Начните заново.",

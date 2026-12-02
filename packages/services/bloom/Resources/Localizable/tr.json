@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Commons'ı indir",
   "accountSwitcher.linkOpenFailed": "Bağlantı açılamadı. Lütfen tekrar deneyin.",
   "accountSwitcher.signInWithOxy": "Oxy ile giriş yap",
+  "common.stepOf": "Adım {step}/{total}",
   "emailCode.changeEmail": "Başka bir e-posta kullan",
   "emailCode.errors.codeInvalid": "Kod yanlış veya süresi dolmuş.",
   "emailCode.errors.expired": "Bu işlem çok uzun sürdü. Baştan başlayın.",

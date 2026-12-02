@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Descarrega Commons",
   "accountSwitcher.linkOpenFailed": "No s'ha pogut obrir l'enllaç. Torna-ho a provar.",
   "accountSwitcher.signInWithOxy": "Inicia sessió amb Oxy",
+  "common.stepOf": "Pas {step} de {total}",
   "emailCode.changeEmail": "Fes servir un altre correu",
   "emailCode.errors.codeInvalid": "Aquest codi no és correcte o ha caducat.",
   "emailCode.errors.expired": "Ha passat massa temps. Torna a començar.",

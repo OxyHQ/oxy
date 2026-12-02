@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "Commons पाएं",
   "accountSwitcher.linkOpenFailed": "वह लिंक नहीं खुल सका। कृपया फिर से कोशिश करें।",
   "accountSwitcher.signInWithOxy": "Oxy से साइन इन करें",
+  "common.stepOf": "चरण {step}/{total}",
   "emailCode.changeEmail": "दूसरा ईमेल इस्तेमाल करें",
   "emailCode.errors.codeInvalid": "यह कोड सही नहीं है या इसकी समय-सीमा खत्म हो गई है।",
   "emailCode.errors.expired": "बहुत ज़्यादा समय लग गया। फिर से शुरू करें।",

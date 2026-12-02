@@ -6,6 +6,7 @@
   "accountSwitcher.signInWithOxy": "Sign in with Oxy",
   "accountSwitcher.toasts.activateFailed": "There was a problem switching accounts. Please try again.",
   "common.status.loading": "Loading...",
+  "common.stepOf": "Step {step} of {total}",
   "emailCode.changeEmail": "Use another email",
   "emailCode.errors.codeInvalid": "That code isn't right, or it has expired.",
   "emailCode.errors.expired": "This took too long. Start again.",

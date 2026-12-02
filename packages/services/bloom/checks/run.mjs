@@ -82,13 +82,13 @@ try {
 
   // Every catalog key the model names is one the screens can show.
   const english = JSON.parse(
-    readFileSync(join(pkg, 'Resources', 'Localizable', 'en-US.json'), 'utf8'),
+    readFileSync(join(pkg, 'Resources', 'Localizable', 'en.json'), 'utf8'),
   );
   for (const key of new Set(
     lines.join(' ').match(/\b(?:signin|signup|emailCode|usernamePolicy)\.[\w.]+\w/g) ?? [],
   )) {
     if (!(key in english)) {
-      console.error(`${key} is not in the en-US catalog`);
+      console.error(`${key} is not in the en catalog`);
       failed = true;
     }
   }

@@ -4,6 +4,7 @@
   "accountSwitcher.getCommons": "احصل على Commons",
   "accountSwitcher.linkOpenFailed": "تعذّر فتح الرابط. يُرجى المحاولة مرة أخرى.",
   "accountSwitcher.signInWithOxy": "تسجيل الدخول باستخدام Oxy",
+  "common.stepOf": "الخطوة {step} من {total}",
   "emailCode.changeEmail": "استخدم بريدًا آخر",
   "emailCode.errors.codeInvalid": "الرمز غير صحيح أو انتهت صلاحيته.",
   "emailCode.errors.expired": "استغرق الأمر وقتًا طويلًا. ابدأ من جديد.",
