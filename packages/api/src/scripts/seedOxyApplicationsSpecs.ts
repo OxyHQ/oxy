@@ -589,6 +589,13 @@ export const SEED_APPS: SeedAppSpec[] = [
   {
     id: INBOX_APPLICATION_ID,
     name: 'Oxy Inbox',
+    actsForPeople: [
+      {
+        on: platformReceiver('product-access'),
+        effect: 'read',
+        purpose: 'Checks whether your Oxy One plan includes Inbox Plus.',
+      },
+    ],
     trustedPublishers: [otaPublisher('OxyHQ/Inbox', '1329784826')],
     description: 'Official Oxy email/inbox app.',
     websiteUrl: 'https://inbo.sh',
@@ -749,6 +756,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         effect: 'write',
         purpose:
           'Keeps the photos and documents of your homes, leases and applications in your files.',
+      },
+      {
+        on: platformReceiver('product-access'),
+        effect: 'read',
+        purpose: 'Checks whether your Oxy One plan includes Homiio Plus.',
       },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Homiio', '950615787')],
@@ -1454,6 +1466,13 @@ export const SEED_APPS: SeedAppSpec[] = [
     //   `oxy-clarity-task` workload binding must name them too.
     id: CLARITY_BACKEND_APPLICATION_ID,
     name: 'Clarity Backend',
+    actsForPeople: [
+      {
+        on: platformReceiver('product-access'),
+        effect: 'read',
+        purpose: 'Checks whether your Oxy One plan includes Clarity Plus.',
+      },
+    ],
     description: "Clarity's backend: search, Experience and its capability catalogue.",
     webhookUrl: 'https://api.clarity.surf/webhooks/oxy/account-events',
     type: 'internal',
