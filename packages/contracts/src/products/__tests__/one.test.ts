@@ -3,7 +3,9 @@ import {
   onePlanQuote,
   OXY_ONE_FAMILY_MEMBERS,
   OXY_ONE_APP_SUBSCRIPTIONS,
+  OXY_ONE_PERSONAL_BENEFITS,
 } from '../one';
+import { productBenefitSchema } from '../access';
 
 describe('approved Oxy One terms from website /one', () => {
   test.each([
@@ -20,8 +22,42 @@ describe('approved Oxy One terms from website /one', () => {
     expect(onePlanQuote(pro, 'annual', undefined)).toMatchObject({
       totalAnnual: 28790,
       totalMonthly: 2399,
-      monthlyCredits: 10000,
+      monthlyCredits: 13000,
     });
+  });
+  test.each([
+    ['go', 5000, 20, 5],
+    ['pro', 13000, 100, 10],
+    ['max', 63000, 500, 15],
+    ['ultra', 200000, 2000, 20],
+  ] as const)('%s specifies the paid ledger benefits', (tier, credits, storage, discount) => {
+    const benefits = OXY_ONE_PERSONAL_BENEFITS[tier].map(({ displayName, ...benefit }) =>
+      productBenefitSchema.parse(benefit),
+    );
+    const capability = (productId: string, key: string) => ({ kind: 'capability', productId, key });
+    expect(benefits).toEqual(
+      expect.arrayContaining([
+        capability('oxy_one', tier),
+        capability('alia', tier),
+        capability('mention', 'plus'),
+        capability('inbox', 'plus'),
+        capability('clarity', 'plus'),
+        capability('homiio', 'plus'),
+        capability('noted', 'plus_storage'),
+        expect.objectContaining({ productId: 'alia', key: 'monthly_credits', included: credits }),
+        expect.objectContaining({
+          productId: 'oxy_one',
+          key: 'storage_bytes',
+          included: storage * 1_000_000_000,
+        }),
+        expect.objectContaining({
+          productId: 'oxy_one',
+          key: 'credit_pack_discount',
+          included: discount,
+        }),
+      ]),
+    );
+    expect(benefits.some((benefit) => benefit.productId === 'mercaria')).toBe(false);
   });
   test('family allowance is shared, never multiplied by its six members', () => {
     expect(OXY_ONE_FAMILY_MEMBERS).toBe(6);
