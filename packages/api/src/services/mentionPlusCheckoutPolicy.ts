@@ -1,6 +1,3 @@
-import { z } from 'zod';
-import { isoDateTime, integerCheck, safeNumberCheck } from '@oxy.so/contracts';
-
 export function isMentionPlusOffer(offerId: string): boolean {
   return offerId === 'mention_plus_monthly' || offerId === 'mention_plus_annual';
 }
@@ -18,17 +15,6 @@ export function mentionPlusTermsVersion(): string | undefined {
 export function mentionPlusWithdrawalEnabled(): boolean {
   return process.env.BILLING_MENTION_PLUS_WITHDRAWAL_ENABLED === 'true';
 }
-
-export const mentionPlusCheckoutReviewSchema = z
-  .object({
-    immediateStart: z.literal(true),
-    termsVersion: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/),
-    amountMinorUnits: z.number().check(integerCheck()).check(safeNumberCheck()).positive(),
-    currency: z.string().regex(/^[A-Z]{3}$/),
-    renewalDate: z.string().check(isoDateTime()),
-  })
-  .strict();
-export type MentionPlusCheckoutReview = z.infer<typeof mentionPlusCheckoutReviewSchema>;
 
 /** Match Peable's UTC calendar renewal, including end-of-month clamping. */
 export function mentionPlusFirstRenewal(now: Date, interval: 'month' | 'year'): string {

@@ -1,8 +1,5 @@
-import {
-  mentionPlusCheckoutReviewSchema,
-  mentionPlusFirstRenewal,
-  mentionPlusTermsVersion,
-} from '../mentionPlusCheckoutPolicy';
+import { mentionPlusFirstRenewal, mentionPlusTermsVersion } from '../mentionPlusCheckoutPolicy';
+import { mentionPlusCheckoutReviewSchema } from '../../schemas/billing.schemas';
 import { proratedWithdrawalRefund } from '../mentionPlusWithdrawal.service';
 
 it('requires explicit purchase and withdrawal opt-ins and a versioned terms binding', () => {

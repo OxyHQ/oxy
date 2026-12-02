@@ -1,6 +1,8 @@
 import {
   integerCheck,
   isoDateTime,
+  productPlanCheckoutRequestSchema,
+  productSubscriptionPortalRequestSchema,
   safeNumberCheck,
   urlCheck,
   utf16MaxLength,
@@ -8,6 +10,54 @@ import {
 } from '@oxy.so/contracts';
 import { z } from 'zod';
 import { productSubscriptionCancellationResultSchema } from '@oxy.so/contracts';
+
+export const mentionPlusCheckoutReviewSchema = z
+  .object({
+    immediateStart: z.literal(true),
+    termsVersion: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/),
+    amountMinorUnits: z.number().check(integerCheck()).check(safeNumberCheck()).positive(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    renewalDate: z.string().check(isoDateTime()),
+  })
+  .strict();
+export type MentionPlusCheckoutReview = z.infer<typeof mentionPlusCheckoutReviewSchema>;
+
+export const mentionPlusCheckoutSchema = productPlanCheckoutRequestSchema
+  .omit({ productId: true })
+  .extend({ review: mentionPlusCheckoutReviewSchema })
+  .strict();
+
+export const mentionPlusWithdrawalSchema = productSubscriptionPortalRequestSchema;
+export const mentionPlusWithdrawalQuerySchema = mentionPlusWithdrawalSchema.pick({
+  expectedSubjectAccountId: true,
+});
+export const mentionPlusWithdrawalReceiptSchema = z
+  .object({
+    sourceId: mentionPlusWithdrawalSchema.shape.sourceId,
+    requestedAt: z.string().check(isoDateTime()),
+  })
+  .strict();
+export const mentionPlusWithdrawalListSchema = z
+  .object({
+    withdrawals: z.array(
+      mentionPlusWithdrawalReceiptSchema.extend({
+        requestedAt: mentionPlusWithdrawalReceiptSchema.shape.requestedAt.nullable(),
+      }),
+    ),
+  })
+  .strict();
+
+export const mentionPlusCheckoutInformationSchema = z
+  .object({
+    termsVersion: mentionPlusCheckoutReviewSchema.shape.termsVersion,
+    renewalDates: z
+      .object({
+        month: mentionPlusCheckoutReviewSchema.shape.renewalDate,
+        year: mentionPlusCheckoutReviewSchema.shape.renewalDate,
+      })
+      .strict(),
+  })
+  .strict();
 
 // POST /billing/checkout/credits
 export const checkoutCreditsSchema = z.object({

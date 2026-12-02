@@ -30,8 +30,8 @@ import {
   isMentionPlusOffer,
   mentionPlusFirstRenewal,
   mentionPlusTermsVersion,
-  type MentionPlusCheckoutReview,
 } from './mentionPlusCheckoutPolicy';
+import type { MentionPlusCheckoutReview } from '../schemas/billing.schemas';
 import { readSubjectProductAccess } from './productAccessPersistence.service';
 
 /** The provider binding frozen once for one checkout intent: who sells, who

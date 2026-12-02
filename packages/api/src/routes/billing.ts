@@ -4,6 +4,7 @@ import {
   productSubscriptionPortalResponseSchema,
   productPlanCheckoutRequestSchema,
   productPlanCatalogueSchema,
+  personalPlanCheckoutResultSchema,
 } from '@oxy.so/contracts';
 import {
   cancelStoredPeablePersonalSource,
@@ -17,7 +18,6 @@ import {
 import { ApiError } from '../utils/error';
 import { personalPlanCheckoutRequestSchema } from '@oxy.so/contracts';
 import {
-  mentionPlusCheckoutReviewSchema,
   mentionPlusFirstRenewal,
   mentionPlusTermsVersion,
   mentionPlusWithdrawalEnabled,
@@ -71,6 +71,12 @@ import {
   cancelCreditSubscriptionSchema,
   checkoutCreditsSchema,
   checkoutSubscriptionSchema,
+  mentionPlusCheckoutSchema,
+  mentionPlusCheckoutInformationSchema,
+  mentionPlusWithdrawalSchema,
+  mentionPlusWithdrawalListSchema,
+  mentionPlusWithdrawalQuerySchema,
+  mentionPlusWithdrawalReceiptSchema,
   portalSchema,
   transactionsQuerySchema,
 } from '../schemas/billing.schemas';
@@ -464,6 +470,9 @@ function mentionPlusCheckoutRuntime() {
     : undefined;
 }
 
+/** Read the terms version and first renewal dates for the Plus checkout review.
+ * @response 200 mentionPlusCheckoutInformationSchema Current review information.
+ */
 router.get('/mention-plus/checkout', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   const termsVersion = mentionPlusTermsVersion();
@@ -479,11 +488,9 @@ router.get('/mention-plus/checkout', (_req, res) => {
   });
 });
 
-const mentionPlusCheckoutSchema = productPlanCheckoutRequestSchema
-  .omit({ productId: true })
-  .extend({ review: mentionPlusCheckoutReviewSchema })
-  .strict();
-
+/** Start or resume a Mention Plus checkout using the customer's affirmative request.
+ * @response 200 personalPlanCheckoutResultSchema Checkout operation state.
+ */
 router.post(
   '/mention-plus/checkout',
   authMiddleware,
@@ -512,8 +519,10 @@ router.post(
   },
 );
 
-const mentionPlusWithdrawalSchema = productSubscriptionPortalRequestSchema;
-
+/** List the caller's eligible Plus subscriptions and recorded withdrawals.
+ * @requestQuery mentionPlusWithdrawalQuerySchema
+ * @response 200 mentionPlusWithdrawalListSchema Withdrawal eligibility and recorded declarations.
+ */
 router.get('/mention-plus/withdrawals', authMiddleware, async (req: AuthRequest, res) => {
   res.set('Cache-Control', 'no-store');
   const subject = req.user?._id?.toString();
@@ -528,6 +537,9 @@ router.get('/mention-plus/withdrawals', authMiddleware, async (req: AuthRequest,
   }
 });
 
+/** Record a withdrawal from a named Mention Plus subscription.
+ * @response 202 mentionPlusWithdrawalReceiptSchema The recorded withdrawal declaration.
+ */
 router.post(
   '/mention-plus/withdrawals',
   authMiddleware,
