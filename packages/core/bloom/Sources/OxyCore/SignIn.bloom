@@ -3,10 +3,10 @@
 //
 // The calls the sign-in and sign-up screens make, and the answers they branch on.
 //
-// OxyCore's `OxyAuth` (oxy-core-bloom-3) implements this protocol: it makes the anonymous auth
-// calls, keeps each request's secret in memory only and signs the device proof itself (an extern
-// for now: core's bridge on the web, the Keystore credential on Android). `OxySession.commit` is
-// the one bridge from a sign-in to the session. The screens never see a token or a proof.
+// OxyCore's `OxyAuth` (Auth.bloom) implements this protocol: it makes the anonymous auth calls
+// over the host's `AuthTransport`, keeps each request's secret in memory only and attaches the
+// device proof itself (`OxySession.deviceProof()`). `OxySession.commit` is the one bridge from a
+// sign-in to the session. The screens never see a token or a proof.
 //
 // Nothing here says whether an account exists (ADR 0030 D2): the server's answers do not, and
 // these types carry nothing more than the server's answers.

@@ -54,6 +54,22 @@ export type CredentialStore = {
 	readonly self: unknown;
 	readonly w: CredentialStore$Witness<unknown>;
 };
+export interface DeviceProof {
+	readonly deviceId: string;
+	readonly deviceSecret: string;
+}
+export function DeviceProof$$init$deviceId$deviceSecret(deviceId: string, deviceSecret: string): DeviceProof {
+	let self = {} as DeviceProof;
+	self = {
+		...self,
+		deviceId
+	};
+	self = {
+		...self,
+		deviceSecret
+	};
+	return self;
+}
 export interface SessionAccount {
 	readonly accountId: string;
 	readonly sessionId: string;
@@ -238,6 +254,9 @@ export class OxySession extends Observable {
 	}
 	commit(...args: $Tail<typeof OxySession$commit>): ReturnType<typeof OxySession$commit> {
 		return OxySession$commit(this, ...args);
+	}
+	deviceProof(...args: $Tail<typeof OxySession$deviceProof>): ReturnType<typeof OxySession$deviceProof> {
+		return OxySession$deviceProof(this, ...args);
 	}
 	signOut(...args: $Tail<typeof OxySession$signOut>): ReturnType<typeof OxySession$signOut> {
 		return OxySession$signOut(this, ...args);
@@ -489,6 +508,22 @@ export async function OxySession$commit(self: OxySession, grant: SessionGrant, f
 	self.$set("userId", user);
 	self.$set("isAuthResolved", true);
 	await self.store.w.allowSignIn(self.store.self);
+}
+export async function OxySession$deviceProof(self: OxySession): Promise<DeviceProof | undefined> {
+	if (self.native) {
+		return undefined;
+	}
+	const $t18 = await self.store.w.load(self.store.self);
+	if (!($t18 != null)) {
+		return undefined;
+	}
+	if (!($t18.deviceId != null && $t18.deviceSecret != null)) {
+		return undefined;
+	}
+	if ($t18.deviceId.length === 0 || $t18.deviceSecret.length === 0) {
+		return undefined;
+	}
+	return DeviceProof$$init$deviceId$deviceSecret($t18.deviceId, $t18.deviceSecret);
 }
 export async function OxySession$signOut(self: OxySession): Promise<void> {
 	self.$set("transitions", self.transitions + 1);

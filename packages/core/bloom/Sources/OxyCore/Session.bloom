@@ -51,6 +51,18 @@ public protocol CredentialStore {
   func allowSignIn() async -> Bool
 }
 
+/// The device credential a sign-in presents (`DeviceProof`, ADR 0029 D2), so the server puts the
+/// session on that device. Never logged.
+public struct DeviceProof: Equatable {
+  public let deviceId: String
+  public let deviceSecret: String
+
+  public init(deviceId: String, deviceSecret: String) {
+    self.deviceId = deviceId
+    self.deviceSecret = deviceSecret
+  }
+}
+
 /// One account of a device session, as the mint's `state.accounts` lists it.
 public struct SessionAccount: Codable, Equatable {
   public let accountId: String
@@ -456,6 +468,28 @@ public final class OxySession {
     self.userId = user
     self.isAuthResolved = true
     _ = await self.store.allowSignIn()
+  }
+
+  /// The device proof a sign-in carries (ADR 0029 D2), or none: the stored device id and secret
+  /// on a web host (`oxy.session.readDeviceProof()` through the provider services' `OxyContext`
+  /// installs), and none on a native host, which, as `OxyContext` does there, never installs one.
+  /// Signing in to a device that may still hold another active account needs the activation
+  /// (`registerAndActivate`) that native commits do not do yet: without a proof, the server puts
+  /// the sign-in on a device of its own, and `commit` stores that one.
+  public func deviceProof() async -> DeviceProof? {
+    if self.native {
+      return none
+    }
+    guard let held = await self.store.load() else {
+      return none
+    }
+    guard let deviceId = held.deviceId, let deviceSecret = held.deviceSecret else {
+      return none
+    }
+    if deviceId.isEmpty || deviceSecret.isEmpty {
+      return none
+    }
+    return DeviceProof(deviceId: deviceId, deviceSecret: deviceSecret)
   }
 
   /// Ends the session on this device: the bearer lane ends (a refresh in flight is discarded).

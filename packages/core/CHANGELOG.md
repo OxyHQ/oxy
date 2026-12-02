@@ -1,5 +1,26 @@
 # Changelog — `@oxy.so/core`
 
+## 7.73.0
+
+### Added
+
+- **`OxyAuth`: the HTTP side of sign-in and sign-up, written once in Bloom** (`@oxy.so/core/bloom`). It implements services' `SignInService` with `oxy.auth`'s calls, for a host with no React (Mention's Kotlin host first):
+  - the email start, confirm, collect and choose; the password; the second factor; the username check; the sign-up email code and the sign-up.
+  - Each sends the same body as `oxy.auth` and checks the answer against the same contract.
+  - A failure reads as `OxyServices` reads it: the API's code, else the status's; the status; the wait from `details.retryAfterSeconds`, else `Retry-After`; and a refused field with its message.
+  - An answer it cannot read is a failure with no code and status -1. No answer is `NETWORK_ERROR` with status 0.
+
+  `OxyAuth(session:, transport:)`. The host fills `AuthTransport.send(method, path, json)`: one anonymous request, with no bearer, no cache and no retry, and the raw `AuthReply` (status, JSON body, `Retry-After` seconds, or `unreachable`).
+
+  It never plants a token. A session the server minted comes back as `.session(SessionGrant)`, and only `OxySession.commit` plants it. A request's secret stays in the caller's `EmailRequest`, in memory. Nothing distinguishes an unknown account (ADR 0030 D2). There is no scope or consent step (ADR 0066).
+- **`OxySession.deviceProof()`**: the device proof a sign-in carries.
+  - On a web host it is the stored device id and secret, as services' `OxyContext` provides on the web.
+  - On a native host it is none, as `OxyContext` installs no provider there. A native sign-in therefore lands on a device of its own, which `commit` stores. Joining a device that may hold another active account needs the activation that comes later.
+
+Proof:
+- `oxyAuthParity.test.ts` (76 tests, in CI): for 37 cases, a real `OxyServices` over a scripted `fetch` and the TypeScript build of `OxyAuth` print the same request and outcome. Both match `bloom/conformance/auth.txt`.
+- `bloom/conformance/run.sh` prints `auth.txt` on TypeScript and the JVM.
+
 ## 7.72.0
 
 ### Added

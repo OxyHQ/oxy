@@ -57,3 +57,8 @@ if grep -E '^(handle|links|support|locale) ' "$OUT/ts.txt" | diff - "$HERE/helpe
 # (session.txt, held to it by src/boot/__tests__/oxySessionParity.test.ts).
 echo "== Session lines are session.txt"
 if grep -E '^(boot|mint) ' "$OUT/ts.txt" | diff - "$HERE/session.txt"; then echo "yes"; else echo "NO: OxySession disagrees with the TypeScript cold boot"; exit 1; fi
+
+# OxyAuth's lines are what core's TypeScript `oxy.auth` prints for the same cases (auth.txt, held
+# to it by src/api/__tests__/oxyAuthParity.test.ts).
+echo "== Auth lines are auth.txt"
+if grep -E '^auth ' "$OUT/ts.txt" | diff - "$HERE/auth.txt"; then echo "yes"; else echo "NO: OxyAuth disagrees with oxy.auth"; exit 1; fi
