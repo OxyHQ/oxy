@@ -1157,6 +1157,7 @@ import {
 import { goneTombstone } from '@oxy.so/federation/node';
 import { accountNameParts } from './utils/displayName';
 import { accountNameColumns } from './utils/publicUserProjection';
+import { ensureStorageProductRegistered } from './services/storageQuota.service';
 
 // Federation domain constant — used by nodeinfo, webfinger, and actor endpoints
 const AP_DOMAIN = process.env.FEDERATION_DOMAIN || 'oxy.so';
@@ -1410,6 +1411,11 @@ export async function bootstrap(
   }
   // Never fails the boot: purchases stay unavailable and it retries (see there).
   await startPeablePersonalRuntime();
+
+  // The storage adapter's product row, before any upload reads a capacity: an
+  // unregistered product fails every capacity read closed. Idempotent; never
+  // fails the boot (a read-only freeze logs and the next boot registers).
+  await ensureStorageProductRegistered();
 
   // Repair legacy empty allowlists first, then publish one complete registry
   // snapshot. Startup fails closed if that authoritative read is unavailable.

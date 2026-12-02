@@ -58,7 +58,7 @@ import { insertFile } from '../fileRepository';
 import { S3Service } from '../s3Service';
 import {
   applicationStoredBytes,
-  legacyStorageLimit,
+  FREE_STORAGE_BYTES,
   reservedStorageBytes,
   storageAccountForOwner,
 } from '../storageQuota.service';
@@ -135,6 +135,7 @@ function configureQuota(products: { id: string }[]): void {
       quotaKey: 'storage_bytes',
       unit: 'byte',
       legacyCombination: 'maximum',
+      unadmittedPhysicalPaths: 'refuse',
     },
   };
 }
@@ -197,7 +198,7 @@ describe("quota: Oxy's own applications are not metered (ADR 0043 D2)", () => {
     const f = await productAccessFixture();
     configureQuota(f.products);
     const appId = await applicationOwnedBy(f.payer, 'first_party');
-    const capacity = legacyStorageLimit('basic');
+    const capacity = FREE_STORAGE_BYTES;
 
     await insertFile(original(capacity, { ownerUserId: f.payer }));
     expect(await reservedStorageBytes(getDb(), f.payer)).toBe(BigInt(capacity));
@@ -263,7 +264,7 @@ describe("quota: a third-party application's bytes count against its developer (
     const f = await productAccessFixture();
     configureQuota(f.products);
     const appId = await applicationOwnedBy(f.payer, 'third_party');
-    const capacity = legacyStorageLimit('basic');
+    const capacity = FREE_STORAGE_BYTES;
 
     await insertFile(original(capacity - 10, { ownerApplicationId: appId }));
     expect(await reservedStorageBytes(getDb(), f.payer)).toBe(BigInt(capacity - 10));

@@ -788,7 +788,7 @@ async function readProductAccessRecords(
     segments,
     grants,
   });
-  return { access, grants };
+  return { access, grants, sources, segments };
 }
 export async function readSubjectProductAccess(
   subjectAccountId: string,
@@ -813,4 +813,75 @@ export async function readSubjectProductGrantSnapshot(
     access,
     grants: grants.filter((grant) => active.has(grant.id)),
   };
+}
+
+/**
+ * A quota the subject held a short while ago and no longer does: the largest
+ * `included` among the product's `quotaKey` grants that LAPSED in
+ * `(now - windowMs, now]`, and the instant the longest such window closes.
+ *
+ * It exists so a downgrade or lapse gives the person time to bring what they
+ * store under the new quota (storage: 30 days, no deletion) without a second
+ * ledger. A grant lapses when its paid period ends, or earlier when its source
+ * stops granting (cancelled, unpaid, past due: at the provider's last
+ * observation). The refund and closure fences of ADR 0033 hold: a refund revokes
+ * its grants (`revokedAt` set), and a revoked grant never gives grace, however
+ * it ended.
+ */
+export async function readLapsedQuotaGrace(
+  subjectAccountId: string,
+  productId: string,
+  quota: { key: string; unit: string },
+  windowMs: number,
+  now = new Date(),
+  db: DatabaseOrTransaction = getDb(),
+): Promise<{ included: number; graceEndsAt: Date } | null> {
+  const { grants, sources, segments } = await readProductAccessRecords(
+    subjectAccountId,
+    productId,
+    now,
+    db,
+  );
+  const sourceById = new Map(sources.map((source) => [source.id, source]));
+  const subscriptionOfSegment = new Map(
+    segments.map((segment) => [segment.id, segment.subscriptionId]),
+  );
+  const nowMs = now.getTime();
+  const sinceMs = nowMs - windowMs;
+  let best: { included: number; graceEndsAt: Date } | null = null;
+  for (const grant of grants) {
+    const { benefit } = grant;
+    if (benefit.kind !== 'quota' || benefit.key !== quota.key || benefit.unit !== quota.unit)
+      continue;
+    if (grant.revokedAt !== null) continue;
+    const start = Date.parse(grant.period.start);
+    const end = Date.parse(grant.period.end);
+    const source = sourceById.get(subscriptionOfSegment.get(grant.sourceSegmentId) ?? '');
+    if (!source) continue;
+    const granting =
+      ['active', 'trialing'].includes(source.status) && source.periodEnd.getTime() > nowMs;
+    let lapsedAt: number;
+    if (granting) {
+      // Still paid-for: it lapses only when its own period ends.
+      if (end > nowMs) continue;
+      lapsedAt = end;
+    } else {
+      // The source stopped granting: at its period end if that has passed,
+      // otherwise when the provider last reported it.
+      const stoppedAt =
+        source.periodEnd.getTime() <= nowMs
+          ? source.periodEnd.getTime()
+          : source.providerObservedAt.getTime();
+      lapsedAt = Math.min(end, Math.max(start, Math.min(stoppedAt, nowMs)));
+    }
+    if (lapsedAt <= sinceMs) continue;
+    const graceEndsAt = new Date(lapsedAt + windowMs);
+    if (
+      !best ||
+      benefit.included > best.included ||
+      (benefit.included === best.included && graceEndsAt > best.graceEndsAt)
+    )
+      best = { included: benefit.included, graceEndsAt };
+  }
+  return best;
 }

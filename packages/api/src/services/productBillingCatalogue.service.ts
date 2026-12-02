@@ -71,6 +71,15 @@ export const productBillingCatalogueSchema = z
         quotaKey: id,
         unit: z.literal('byte'),
         legacyCombination: z.literal('maximum'),
+        /**
+         * Writers that put bytes in the bucket without a byte reservation (video/
+         * audio/PDF renditions, visibility relocation copies). `refuse` (the
+         * default) fails them closed with 503 `STORAGE_PHYSICAL_PATH_UNAVAILABLE`;
+         * `allow` lets them run, because they only derive from bytes the
+         * quota already admitted and their rows count once recorded. Production
+         * needs `allow`: refusing would stop every video and audio rendition.
+         */
+        unadmittedPhysicalPaths: z.enum(['refuse', 'allow']).default('refuse'),
       })
       .strict()
       .nullable()

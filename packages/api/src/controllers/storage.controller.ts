@@ -1,5 +1,5 @@
 import { loadProductBillingCatalogue } from '../services/productBillingCatalogue.service';
-import { storageCapacity, reservedStorageBytes } from '../services/storageQuota.service';
+import { storageCapacityDetail, reservedStorageBytes } from '../services/storageQuota.service';
 import type { Response } from 'express';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
@@ -12,21 +12,6 @@ import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 const STORAGE_CATEGORIES = ['documents', 'photosVideos', 'recordings', 'other'] as const;
 type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
-
-const GB = 1024 * 1024 * 1024;
-const TB = 1024 * 1024 * 1024 * 1024;
-
-const getPlanStorageLimitBytes = (plan: string | undefined): number => {
-  switch (plan) {
-    case 'pro':
-      return 2 * TB;
-    case 'business':
-      return 5 * TB;
-    case 'basic':
-    default:
-      return 15 * GB;
-  }
-};
 
 /**
  * Which bucket a file counts towards, from its MIME type.
@@ -76,12 +61,22 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
 
     const subscriptionPlan = await resolveUserSubscriptionPlan(userId);
     const catalogue = await loadProductBillingCatalogue();
-    const totalLimitBytes = catalogue.storageAdapter
-      ? await storageCapacity(getDb(), userId, catalogue)
-      : getPlanStorageLimitBytes(subscriptionPlan);
+    // The same capacity admission enforces, shown whether or not it is enforced
+    // yet: the standing quota is what the account OWNS (free allowance, legacy
+    // plan, Oxy One plan); a downgrade or go-live grace only raises what is
+    // enforced, never what is shown as owned.
+    const capacity = await storageCapacityDetail(getDb(), userId, catalogue);
+    const totalLimitBytes = capacity.standingBytes;
     const reservedBytes = catalogue.storageAdapter
       ? (await reservedStorageBytes(getDb(), userId)).toString()
       : null;
+    // Over quota never deletes anything: it only stops uploads that would add
+    // bytes, and only once any grace has ended (`graceEndsAt`).
+    const admittedBytes = reservedBytes === null ? null : BigInt(reservedBytes);
+    const downgradeBinds =
+      capacity.downgradeGraceEndsAt !== null &&
+      capacity.downgradeGraceBytes >= capacity.transitionBytes;
+    const graceEndsAt = downgradeBinds ? capacity.downgradeGraceEndsAt : capacity.transitionEndsAt;
 
     // `sum`/`count` over `bigint` come back as strings from postgres.js — a byte
     // total can exceed 2^53, so the driver refuses to guess. Parse once, here.
@@ -123,6 +118,14 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
       totalLimitBytes,
       quotaEnforcement: catalogue.storageAdapter ? 'metadata_admission' : 'unconfigured',
       reservedBytes,
+      quota: {
+        standingBytes: capacity.standingBytes,
+        enforcedBytes: capacity.limitBytes,
+        overQuota: admittedBytes !== null && admittedBytes > BigInt(capacity.standingBytes),
+        uploadsBlocked: admittedBytes !== null && admittedBytes >= BigInt(capacity.limitBytes),
+        graceKind: downgradeBinds ? 'downgrade' : graceEndsAt ? 'transition' : null,
+        graceEndsAt: graceEndsAt ? graceEndsAt.toISOString() : null,
+      },
       // Family usage remains separate until shared quota accounting is available.
       categories: {
         documents: breakdown.documents,

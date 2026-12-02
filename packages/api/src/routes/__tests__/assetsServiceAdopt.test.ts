@@ -86,7 +86,7 @@ import { errorHandler } from '../../middleware/errorHandler';
 import fileCache from '../../utils/fileCache';
 import { insertFile, insertFileReference } from '../../services/fileRepository';
 import { productAccessFixture } from '../../services/__fixtures__/productAccessFixtures';
-import { legacyStorageLimit } from '../../services/storageQuota.service';
+import { FREE_STORAGE_BYTES } from '../../services/storageQuota.service';
 import type { FileVisibility } from '../../types/file.types';
 
 jest.setTimeout(60_000);
@@ -378,6 +378,7 @@ describe('POST /assets/service/app/adopt', () => {
         quotaKey: 'storage_bytes',
         unit: 'byte',
         legacyCombination: 'maximum',
+        unadmittedPhysicalPaths: 'refuse',
       },
     };
     const appId = await application({ type: 'third_party', ownerAccountId: f.payer });
@@ -385,7 +386,7 @@ describe('POST /assets/service/app/adopt', () => {
     const filler = randomBytes(8);
     await insertFile({
       sha256: createHash('sha256').update(filler).digest('hex'),
-      size: legacyStorageLimit('basic') - 10,
+      size: FREE_STORAGE_BYTES - 10,
       mime: 'application/zip',
       ext: '.zip',
       ownerUserId: f.payer,

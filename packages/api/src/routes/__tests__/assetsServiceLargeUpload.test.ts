@@ -182,7 +182,7 @@ import assetsRouter from '../assets';
 import { errorHandler } from '../../middleware/errorHandler';
 import fileCache from '../../utils/fileCache';
 import { productAccessFixture } from '../../services/__fixtures__/productAccessFixtures';
-import { legacyStorageLimit, reservedStorageBytes } from '../../services/storageQuota.service';
+import { FREE_STORAGE_BYTES, reservedStorageBytes } from '../../services/storageQuota.service';
 import { insertFile } from '../../services/fileRepository';
 import { fileUploadSessionService } from '../../services/fileUploadSessionSingleton';
 
@@ -897,6 +897,7 @@ describe("a third-party application's upload and its developer's plan (ADR 0043 
         quotaKey: 'storage_bytes',
         unit: 'byte',
         legacyCombination: 'maximum',
+        unadmittedPhysicalPaths: 'refuse',
       },
     };
   }
@@ -920,7 +921,7 @@ describe("a third-party application's upload and its developer's plan (ADR 0043 
     configureQuota(f.products);
     const appId = await application({ type: 'third_party', ownerAccountId: f.payer });
     actAs(appId);
-    await filler(f.payer, legacyStorageLimit('basic') - 10);
+    await filler(f.payer, FREE_STORAGE_BYTES - 10);
     const before = mockS3.createMultipartUpload.mock.calls.length;
 
     const res = await request('POST', '/assets/service/app/uploads', {
