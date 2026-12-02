@@ -28,7 +28,7 @@ import { registerProductAccessConfiguration } from '../../services/productAccess
  *   - checkout accepts an `Idempotency-Key`, so a timed-out client's retry gets
  *     the session that was already created instead of a second one.
  *
- * Only Stripe (a third-party network call), the auth middleware and the Stripe
+ * Only Stripe (a third-party network call), session authentication and the Stripe
  * customer resolver are stubbed. Signature verification is Stripe's own code
  * over a secret this suite has no reason to hold; everything downstream of it —
  * the route, the handlers, the transactions, the partial unique indexes, the
@@ -228,6 +228,7 @@ jest.mock('../../services/subscriptionCreditLedger.service', () => {
 });
 
 jest.mock('../../middleware/auth', () => ({
+  ...jest.requireActual('../../middleware/auth'),
   authMiddleware: (
     req: { headers: Record<string, string | undefined>; user?: unknown },
     res: { status: (code: number) => { json: (body: unknown) => void } },
