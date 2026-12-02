@@ -61,6 +61,7 @@ import {
   accessSubscriptionSources,
 } from '../db/schema/productAccess';
 import { userCredits } from '../db/schema/userCredits';
+import { oneCreditTopUps } from '../db/schema/oneCredits';
 import { accessProviderPeriods } from '../db/schema/productProviderEvidence';
 import {
   type AuthRequest,
@@ -90,6 +91,11 @@ import {
 import { CREDIT_PACK_SELLERS } from '../config/creditPackSellers';
 import { creditPackPublication } from '../services/creditPackCheckout.service';
 import { validate } from '../middleware/validate';
+import {
+  oneCreditPackPrice,
+  oneTopUpExpiration,
+  readOneCreditTerms,
+} from '../services/oneCredits.service';
 import {
   namedProductCancellationResponseSchema,
   pendingProductCancellationResponseSchema,
@@ -306,6 +312,28 @@ router.get('/packages', async (_req: Request, res: Response) => {
   res.json({ packages: CREDIT_PACKAGES });
 });
 
+router.get('/product-credit-packages', authMiddleware, async (req: AuthRequest, res: Response) => {
+  const userId = req.user?._id?.toString();
+  if (!userId) return res.status(401).json({ error: 'Authentication required' });
+  try {
+    const terms = await readOneCreditTerms(userId, getDb(), new Date());
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      subjectAccountId: userId,
+      packages: terms
+        ? CREDIT_PACKAGES.map((pack) => ({
+            ...pack,
+            price: oneCreditPackPrice(pack.price, terms.creditPackDiscount),
+          }))
+        : null,
+    });
+  } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
+    logger.error('Error fetching Oxy One credit pack prices:', error);
+    return res.status(503).json({ error: 'Product credit prices are unavailable' });
+  }
+});
+
 /**
  * List subscription plans (free, pro, business).
  * Public endpoint, no auth needed.
@@ -324,11 +352,16 @@ router.post(
   validate({ body: checkoutCreditsSchema }),
   async (req: AuthRequest, res: Response) => {
     try {
-      const { packageId, successUrl, cancelUrl } = req.body;
+      const { packageId, successUrl, cancelUrl, requireProductAllowance } =
+        checkoutCreditsSchema.parse(req.body);
       const userId = req.user?._id?.toString();
       if (!userId) return res.status(401).json({ error: 'Authentication required' });
 
-      if (!isAllowedRedirect(successUrl) || !isAllowedRedirect(cancelUrl)) {
+      const aliaReturn =
+        requireProductAllowance &&
+        successUrl === 'https://alia.onl/settings/usage?success=true' &&
+        cancelUrl === 'https://alia.onl/settings/usage';
+      if (!aliaReturn && (!isAllowedRedirect(successUrl) || !isAllowedRedirect(cancelUrl))) {
         logger.warn('Rejected checkout/credits request with disallowed redirect URL', {
           userId,
           successUrl,
@@ -343,6 +376,10 @@ router.post(
       const idempotencyKey = checkoutIdempotencyKey(req, 'credits', userId);
       if (idempotencyKey === null) return res.status(400).json(INVALID_IDEMPOTENCY_KEY_RESPONSE);
 
+      const terms = await readOneCreditTerms(userId, getDb(), new Date());
+      if (requireProductAllowance && !terms)
+        return res.status(409).json({ error: 'Oxy One allowance is no longer active' });
+      const amount = oneCreditPackPrice(pkg.price, terms?.creditPackDiscount ?? 0);
       const email = req.user?.email;
       const customerId = await getOrCreateAccountStripeCustomer(userId, email);
 
@@ -350,6 +387,12 @@ router.post(
         {
           customer: customerId,
           allowed_payment_method_types: ['card'],
+          ...(terms
+            ? {
+                adaptive_pricing: { enabled: false },
+                integration_identifier: 'oxy-one-credit-packs-pihdrxte',
+              }
+            : {}),
           line_items: [
             {
               price_data: {
@@ -358,7 +401,8 @@ router.post(
                   name: pkg.name,
                   description: `${pkg.credits.toLocaleString()} API credits`,
                 },
-                unit_amount: pkg.price,
+                unit_amount: amount,
+                ...(terms ? { tax_behavior: 'inclusive' as const } : {}),
               },
               quantity: 1,
             },
@@ -371,6 +415,7 @@ router.post(
             type: 'credit_purchase',
             packageId: pkg.id,
             credits: pkg.credits.toString(),
+            ...(terms ? { oneCreditPackAmount: String(amount) } : {}),
           },
         },
         idempotencyKey ? { idempotencyKey } : undefined,
@@ -1447,7 +1492,11 @@ router.post('/webhook', async (req: Request, res: Response) => {
 async function dispatchStripeEvent(event: Stripe.Event): Promise<StripeEventResult> {
   switch (event.type) {
     case 'checkout.session.completed':
-      await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
+    case 'checkout.session.async_payment_succeeded':
+      await handleCheckoutCompleted(
+        event.data.object as Stripe.Checkout.Session,
+        new Date(event.created * 1000),
+      );
       return { outcome: 'processed' };
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
@@ -1512,7 +1561,7 @@ async function dispatchStripeEvent(event: Stripe.Event): Promise<StripeEventResu
  * the bug, since the receipt would then permanently suppress the retry that
  * would have delivered them.
  */
-async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+async function handleCheckoutCompleted(session: Stripe.Checkout.Session, paidAt: Date) {
   const metadata = session.metadata;
 
   // TWO products complete through this one webhook, and they must never be
@@ -1534,6 +1583,8 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   }
 
   if (!metadata?.userId || metadata.type !== 'credit_purchase') return;
+  const sharedPurchase = metadata.oneCreditPackAmount !== undefined;
+  if (sharedPurchase && session.payment_status !== 'paid') return;
 
   // Re-validate credits against known packages to prevent metadata manipulation
   const pkg = CREDIT_PACKAGES.find((p) => p.id === metadata.packageId);
@@ -1544,6 +1595,15 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     });
     return;
   }
+  if (
+    sharedPurchase &&
+    (session.mode !== 'payment' ||
+      session.currency !== pkg.currency ||
+      session.amount_total === null ||
+      session.amount_total <= 0 ||
+      String(session.amount_total) !== metadata.oneCreditPackAmount)
+  )
+    throw new Error('Oxy One credit pack charge differs from checkout terms');
 
   const metadataCredits = Number.parseInt(metadata.credits || '0', 10);
   if (metadataCredits !== pkg.credits) {
@@ -1613,7 +1673,15 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     // retries forever — the customer pays and never receives the credits. Throw
     // instead: the transaction rolls back, the claim is released, and Stripe's
     // next redelivery tries again.
-    if (!(await addCredits(tx, userId, credits, 'paid'))) {
+    if (sharedPurchase) {
+      await tx.insert(oneCreditTopUps).values({
+        receiptId: receipt.id,
+        userId,
+        credits,
+        purchasedAt: paidAt,
+        expiresAt: oneTopUpExpiration(paidAt),
+      });
+    } else if (!(await addCredits(tx, userId, credits, 'paid'))) {
       throw new Error(
         `Credit grant did not apply for user ${userId} (payment intent ${paymentIntentId})`,
       );

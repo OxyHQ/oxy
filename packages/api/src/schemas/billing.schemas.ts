@@ -64,6 +64,7 @@ export const checkoutCreditsSchema = z.object({
   packageId: z.string().trim().check(utf16MinLength(1)),
   successUrl: z.string().check(urlCheck()),
   cancelUrl: z.string().check(urlCheck()),
+  requireProductAllowance: z.boolean().optional(),
 });
 
 // POST /billing/checkout/subscription

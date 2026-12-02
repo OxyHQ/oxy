@@ -36,6 +36,8 @@ export const OXY_PLATFORM_RECEIVERS = [
   'mention-boost',
   /** A product's one-time credit-pack orders (`/billing/credit-packs/:productId/checkout`). */
   'credit-packs',
+  /** Reserves and settles a person's shared Oxy One credits. */
+  'product-credits',
   /** Invitation emails a person sends from a product (`/app-invitations/email`). */
   'app-invitations',
   /** Any internal tool of a live first-party capability catalogue (execution authorizations). */
