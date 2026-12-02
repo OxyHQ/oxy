@@ -78,11 +78,14 @@ import {
   DEFAULT_MAILBOXES,
   EMAIL_QUOTAS,
   EMAIL_DOMAIN,
+  INBOX_PLUS_EMAIL_TIER,
+  type EmailPlan,
   extractUsername,
   resolveEmailAddress,
   type SubscriptionTier,
 } from '../config/email.config';
 import { logger } from '../utils/logger';
+import { hasInboxPlus } from './inboxPlusAccess.service';
 import { ConflictError, NotFoundError, BadRequestError } from '../utils/error';
 import userCache from '../utils/userCache';
 import { mapWithConcurrency } from '../utils/mapWithConcurrency';
@@ -3157,7 +3160,8 @@ class EmailService {
    * Sent up twice, in turn.
    *
    * Per request, never cached across requests: a tier read before an upgrade
-   * would go on refusing the upgraded account.
+   * would go on refusing the upgraded account. (The ledger's Inbox Plus grant
+   * is cached for seconds, but only a grant: a "no" is always read afresh.)
    *
    * `sentMailboxId` is null for an account with no Sent folder yet. Nothing is
    * provisioned here; the filing then takes {@link sentFilingTarget}'s path,
@@ -4935,11 +4939,11 @@ class EmailService {
    */
   async getQuotaUsage(
     userId: string,
-  ): Promise<{ used: number; limit: number; percentage: number }> {
+  ): Promise<{ used: number; limit: number; percentage: number; plan: EmailPlan }> {
     const used = await storedBytes(getDb(), userId);
-    const tier = await this.getUserTier(userId);
+    const { plan, tier } = await this.resolvePlan(userId);
     const limit = EMAIL_QUOTAS[tier].storage;
-    return { used, limit, percentage: limit > 0 ? (used / limit) * 100 : 0 };
+    return { used, limit, percentage: limit > 0 ? (used / limit) * 100 : 0, plan };
   }
 
   async enforceQuota(userId: string, additionalBytes: number): Promise<void> {
@@ -5567,12 +5571,31 @@ class EmailService {
   // ─── Private helpers ──────────────────────────────────────────────
 
   /**
-   * The subscription tier the quota and send limits are read from.
+   * The plan the quota and send limits are read from, and the quota tier it
+   * selects.
    *
-   * The read is direct, and a failure is logged rather than silently
-   * downgrading a paying account to the free quota.
+   * Two sources, either of which entitles: the account's own subscription
+   * (`billingSubscriptions`, which also carries Business) and Oxy's
+   * product-access ledger (`inbox:plus`, granted by Oxy One Pro/Max/Ultra).
+   * The larger one wins, so a Plus grant never lowers a Pro or Business
+   * subscriber, and the ledger is only read for accounts the subscription
+   * leaves on free.
+   *
+   * Both reads fail closed to free: a failure is logged rather than silently
+   * downgrading a paying account without a trace, and never grants anything.
    */
+  private async resolvePlan(userId: string): Promise<{ plan: EmailPlan; tier: SubscriptionTier }> {
+    const subscribed = await this.getSubscriptionTier(userId);
+    if (subscribed !== 'free') return { plan: subscribed, tier: subscribed };
+    if (await hasInboxPlus(userId)) return { plan: 'plus', tier: INBOX_PLUS_EMAIL_TIER };
+    return { plan: 'free', tier: 'free' };
+  }
+
   private async getUserTier(userId: string): Promise<SubscriptionTier> {
+    return (await this.resolvePlan(userId)).tier;
+  }
+
+  private async getSubscriptionTier(userId: string): Promise<SubscriptionTier> {
     try {
       const [subscription] = await getDb()
         .select({ planName: billingSubscriptions.planName })
