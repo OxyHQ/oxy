@@ -645,6 +645,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         purpose: 'Reads your Oxy profile graph to recommend people you may know.',
       },
       {
+        on: platformReceiver('product-access'),
+        effect: 'read',
+        purpose: 'Checks Mention Plus for your insights and reputation badge appearance.',
+      },
+      {
         on: PEABLE_APPLICATION_ID,
         effect: 'read',
         purpose: 'Reads the receipts of the memberships you pay for.',

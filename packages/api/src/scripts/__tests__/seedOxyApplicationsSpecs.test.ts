@@ -1272,6 +1272,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
         'oxy:privacy read',
         'oxy:safety read',
         'oxy:tools read',
+        'oxy:product-access read',
         '6a2f851751b784a86fd0e958 read',
       ],
       Homiio: ['oxy:files write'],
