@@ -5,13 +5,13 @@ export const TOKEN_REFRESH_COOLDOWN_MS: number = 15e3;
 export const EXPIRED_TOKEN_REFRESH_COOLDOWN_MS: number = 1e3;
 export const RATE_LIMITED_REFRESH_COOLDOWN_MS: number = 6e4;
 export interface TokenLane {
-	readonly accessToken: string | undefined;
-	readonly epoch: number;
-	readonly sessionEnded: boolean;
-	readonly binding: SessionBinding;
-	readonly lastFailureAt: number;
-	readonly rateLimited: boolean;
-	readonly noFresherThan: string | undefined;
+	accessToken: string | undefined;
+	epoch: number;
+	sessionEnded: boolean;
+	binding: SessionBinding;
+	lastFailureAt: number;
+	rateLimited: boolean;
+	noFresherThan: string | undefined;
 }
 export type Preflight = {
 	readonly kind: "anonymous";

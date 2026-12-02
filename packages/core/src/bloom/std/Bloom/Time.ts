@@ -351,7 +351,7 @@ export function ContinuousClock$elapsed(self: ContinuousClock): Duration {
 	return Duration$$milliseconds(monotonicMs() - self.milliseconds);
 }
 export interface Calendar {
-	readonly utc: boolean;
+	utc: boolean;
 }
 export function Calendar$$get$current(): Calendar {
 	return { utc: false };

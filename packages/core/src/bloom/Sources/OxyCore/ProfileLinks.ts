@@ -3,12 +3,12 @@ import { String$droppingPrefix } from "../../std/Bloom/Core.js";
 import { type Codec, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObject } from "../../std/Bloom/JSON.js";
 import { type URL, URL$$init$string } from "../../std/Bloom/URL.js";
 export interface ProfileLink {
-	readonly id: string;
-	readonly title?: string | undefined;
-	readonly url: string;
-	readonly description?: string | undefined;
-	readonly image?: string | undefined;
-	readonly faviconUrl?: string | undefined;
+	id: string;
+	title?: string | undefined;
+	url: string;
+	description?: string | undefined;
+	image?: string | undefined;
+	faviconUrl?: string | undefined;
 }
 export function ProfileLink$$decode(value: unknown, at: string): ProfileLink {
 	return {
@@ -35,12 +35,12 @@ export const ProfileLink$$self: Codec<ProfileLink> = {
 	encode: ProfileLink$$encode
 };
 export interface ProfileLinkMetadata {
-	readonly url: string;
-	readonly title?: string | undefined;
-	readonly description?: string | undefined;
-	readonly image?: string | undefined;
-	readonly id?: string | undefined;
-	readonly faviconUrl?: string | undefined;
+	url: string;
+	title?: string | undefined;
+	description?: string | undefined;
+	image?: string | undefined;
+	id?: string | undefined;
+	faviconUrl?: string | undefined;
 }
 export function ProfileLinkMetadata$$decode(value: unknown, at: string): ProfileLinkMetadata {
 	return {
