@@ -27,6 +27,18 @@
  * are left alone (a static import of an unlinked native package is reported
  * once as a warning, not turned into a build failure), so this never changes
  * what an app that builds today bundles, except for those probes.
+ *
+ * Only INSTALLED packages (a path under `node_modules`) are judged. The app's
+ * own files and a workspace package's sources are never an unlinked install.
+ * Measured on Mention (2026-12-02): `expo prebuild` writes
+ * `<app>/android/build.gradle`, so the app itself looked like a native package
+ * that no dependency links. Every optional request into its own code
+ * (`import('./x').then(ok, onReject)`, `import('./x').catch(...)`, an `import()`
+ * or `require` in a `try`) was answered "not found" in every Gradle release
+ * build, and Metro wrote `null` in the dependency map. On native, Expo's
+ * asyncRequire runs `require.importAll(null)` synchronously, so the rejection
+ * handler never saw it: "Cannot find module" was thrown inside the render that
+ * asked, and the Pixel 8a fell to the app's error boundary on its first reel.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -133,6 +145,15 @@ function createPackageLookup() {
   };
 }
 
+/**
+ * True when a package directory is an install (under a `node_modules`
+ * directory, bun's `.bun` store included) rather than the app or a workspace
+ * package's sources.
+ */
+function isInstalledPackageDir(dir) {
+  return dir.split(/[/\\]/).includes('node_modules');
+}
+
 /** True when a package carries native code autolinking would have to link. */
 function createNativeCheck() {
   const cache = new Map();
@@ -177,7 +198,7 @@ function withLinkedNativePackagesOnly(config, projectRoot, deps = {}) {
     );
     if (platform === 'web' || resolution?.type !== 'sourceFile') return resolution;
     const pkg = packageOf(resolution.filePath);
-    if (!pkg || !isNativePackage(pkg)) return resolution;
+    if (!pkg || !isInstalledPackageDir(pkg.dir) || !isNativePackage(pkg)) return resolution;
     linked ??= computeLinked(projectRoot);
     if (linked.has(pkg.name)) return resolution;
 

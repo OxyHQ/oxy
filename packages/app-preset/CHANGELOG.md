@@ -1,5 +1,22 @@
 # Changelog: `@oxy.so/app-preset`
 
+## 6.9.2
+
+### Fixed
+
+- A native release build keeps the app's own lazily loaded modules. The
+  unlinked-native-package guard judged every package with an
+  `android/build.gradle`, and `expo prebuild` writes one into the app itself, so
+  in every Gradle release build the app looked like a native package nothing
+  links. Every optional request into its own code (an `import()` with a
+  rejection handler, such as `import('./x').then(ok, onReject)` or
+  `.catch(...)`, or an `import()` or `require` inside `try`) was answered "not
+  found". The dependency became `null`, and on Android "Cannot find module" was
+  thrown inside the render that asked (Mention, 2026-12-02). The guard now
+  judges only installed packages (under `node_modules`). The app and workspace
+  package sources are left alone, which also ends the false "is bundled but has
+  native code this build does not autolink" warning about the app's own files.
+
 ## 6.9.1
 
 ### Fixed
