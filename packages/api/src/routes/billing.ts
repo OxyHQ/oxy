@@ -103,6 +103,7 @@ import {
   namedCreditCancellationResponseSchema,
   cancelCreditSubscriptionSchema,
   checkoutCreditsSchema,
+  productCreditPackagesResponseSchema,
   checkoutSubscriptionSchema,
   mentionPlusCheckoutSchema,
   mentionPlusCheckoutInformationSchema,
@@ -312,21 +313,27 @@ router.get('/packages', async (_req: Request, res: Response) => {
   res.json({ packages: CREDIT_PACKAGES });
 });
 
+/**
+ * Get Oxy One credit pack prices for the current account.
+ * Discounts are included in each price, expressed in currency minor units.
+ * Accounts without an active Oxy One allowance receive null for packages.
+ * @response 200 productCreditPackagesResponseSchema The current account's pack quotes.
+ */
 router.get('/product-credit-packages', authMiddleware, async (req: AuthRequest, res: Response) => {
   const userId = req.user?._id?.toString();
   if (!userId) return res.status(401).json({ error: 'Authentication required' });
   try {
     const terms = await readOneCreditTerms(userId, getDb(), new Date());
     res.set('Cache-Control', 'no-store');
-    return res.json({
-      subjectAccountId: userId,
-      packages: terms
-        ? CREDIT_PACKAGES.map((pack) => ({
-            ...pack,
-            price: oneCreditPackPrice(pack.price, terms.creditPackDiscount),
-          }))
-        : null,
-    });
+    const packages = terms
+      ? CREDIT_PACKAGES.map((pack) => ({
+          ...pack,
+          price: oneCreditPackPrice(pack.price, terms.creditPackDiscount),
+        }))
+      : null;
+    return res.json(
+      productCreditPackagesResponseSchema.parse({ subjectAccountId: userId, packages }),
+    );
   } catch (error) {
     if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error('Error fetching Oxy One credit pack prices:', error);

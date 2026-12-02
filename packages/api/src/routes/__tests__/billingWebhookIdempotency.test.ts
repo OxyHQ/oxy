@@ -2412,7 +2412,7 @@ describe('Oxy One credit pack checkout', () => {
     ['Max', 425],
     ['Ultra', 400],
   ] as const)(
-    'uses the %s amount in the provider line item and freezes it for fulfillment',
+    'quotes the %s amount and freezes the same amount at checkout',
     async (tier, amount) => {
       const userId = await account();
       await grantOneCreditFixture(userId, tier);
@@ -2422,6 +2422,16 @@ describe('Oxy One credit pack checkout', () => {
         expect(await balance.json()).toMatchObject({
           productAllowance: { source: 'oxy_one', planId: tier.toLowerCase(), consumed: 0 },
           topUpCredits: 0,
+        });
+        const quote = await fetch(`${baseUrl}/billing/product-credit-packages`, {
+          headers: { 'x-test-user': userId },
+        });
+        expect(quote.status).toBe(200);
+        expect(await quote.json()).toMatchObject({
+          subjectAccountId: userId,
+          packages: expect.arrayContaining([
+            expect.objectContaining({ id: 'credits_1000', price: amount }),
+          ]),
         });
         const result = await fetch(`${baseUrl}/billing/checkout/credits`, {
           method: 'POST',
