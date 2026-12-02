@@ -360,36 +360,33 @@ describe('downgrade grace', () => {
     ).toBeNull();
   });
 
-  it('never deletes: over quota after grace blocks only growth, not reads, deletes or smaller writes', async () => {
-    // An account that holds 5 GB against a 2 GB allowance (stored while the adapter was off).
+  /** An account that holds 5 GB against a 2 GB allowance (stored while the adapter was off). */
+  async function overQuotaAccount() {
     const adapter = mockCatalogue.storageAdapter;
     mockCatalogue = { ...mockCatalogue, storageAdapter: null };
     const big = await insertFile(original(5 * STORAGE_GB));
     mockCatalogue = { ...mockCatalogue, storageAdapter: adapter };
+    return big;
+  }
 
-    // Grace from a plan that lapsed 10 days ago: 10 GB admits more, up to that plan.
-    const { grantIds } = await grantStorage(10 * STORAGE_GB, endedDaysAgo(10));
+  it('during the grace the lapsed plan still admits uploads, up to that plan', async () => {
+    await overQuotaAccount();
+    await grantStorage(10 * STORAGE_GB, endedDaysAgo(10));
     await expect(insertFile(original(4 * STORAGE_GB))).resolves.toBeDefined();
     await expect(insertFile(original(2 * STORAGE_GB))).rejects.toMatchObject({
       code: 'STORAGE_QUOTA_EXCEEDED',
     });
+  });
 
-    // The same account once the grace is over (the lapsed grant revoked stands in for time
-    // passing: a 31-day-old lapse is covered by "gives no grace" above).
-    for (const grantId of grantIds)
-      await revokeProductAccessGrant({
-        grantId,
-        productId: adapterProductId,
-        revokedAt: new Date(),
-      });
+  it('never deletes: over quota after the grace blocks only growth, not deletes, renames or smaller writes', async () => {
+    const big = await overQuotaAccount();
+    await grantStorage(10 * STORAGE_GB, endedDaysAgo(31));
     await expect(insertFile(original(1))).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED' });
-    // Nothing is deleted, shrinking is allowed, and a metadata-only edit still works.
-    expect(
-      (await getDb().select().from(files).where(eq(files.ownerUserId, owner))).length,
-    ).toBeGreaterThanOrEqual(2);
+    // Nothing was deleted, and shrinking and metadata-only edits still work.
+    expect(await getDb().select().from(files).where(eq(files.ownerUserId, owner))).toHaveLength(1);
     await expect(updateFile(big.id, { originalName: 'renamed.txt' })).resolves.toBeDefined();
     await expect(updateFile(big.id, { size: 4 * STORAGE_GB })).resolves.toBeDefined();
-    await updateFile(big.id, { status: 'deleted' });
+    await expect(updateFile(big.id, { status: 'deleted' })).resolves.toBeDefined();
   });
 });
 
