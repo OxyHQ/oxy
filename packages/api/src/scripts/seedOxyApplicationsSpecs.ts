@@ -650,6 +650,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         purpose: 'Checks Mention Plus for your insights and reputation badge appearance.',
       },
       {
+        on: platformReceiver('mention-boost'),
+        effect: 'write',
+        purpose: 'Starts and checks the Boost payments you request for Mention posts.',
+      },
+      {
         on: PEABLE_APPLICATION_ID,
         effect: 'read',
         purpose: 'Reads the receipts of the memberships you pay for.',

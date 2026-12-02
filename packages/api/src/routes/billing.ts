@@ -61,7 +61,23 @@ import {
 } from '../db/schema/productAccess';
 import { userCredits } from '../db/schema/userCredits';
 import { accessProviderPeriods } from '../db/schema/productProviderEvidence';
-import { type AuthRequest, authMiddleware } from '../middleware/auth';
+import {
+  type AuthRequest,
+  type ServiceAuthRequest,
+  authMiddleware,
+  serviceAuthMiddleware,
+} from '../middleware/auth';
+import { firstPartyRequesterFor } from '../middleware/firstPartyRequester';
+import { MENTION_APPLICATION_ID } from '../scripts/seedOxyApplicationsSpecs';
+import {
+  mentionBoostCheckoutInformationSchema,
+  mentionBoostCheckoutParamsSchema,
+  mentionBoostCheckoutRequestSchema,
+  mentionBoostCheckoutResultSchema,
+  mentionBoostCheckoutStatusSchema,
+  mentionBoostWithdrawalReceiptSchema,
+  mentionBoostWithdrawalRequestSchema,
+} from '../schemas/mentionBoost.schemas';
 import { validate } from '../middleware/validate';
 import {
   namedProductCancellationResponseSchema,
@@ -517,6 +533,96 @@ router.post(
       return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
     }
   },
+);
+
+function withMentionBoost(
+  effect: 'read' | 'write',
+  action: (
+    runtime: NonNullable<ReturnType<typeof getPeablePersonalRuntime>>,
+    accountId: string,
+    req: ServiceAuthRequest,
+  ) => unknown,
+) {
+  return async (req: ServiceAuthRequest, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.serviceApp?.appId !== MENTION_APPLICATION_ID || req.serviceRequester)
+      return res.status(403).json({ error: 'FORBIDDEN' });
+    try {
+      const payer = await firstPartyRequesterFor(req, 'mention-boost', effect);
+      if (!payer || payer.principalAccountId !== payer.subjectAccountId)
+        return res.status(403).json({ error: 'FORBIDDEN' });
+      const runtime = getPeablePersonalRuntime();
+      if (!runtime) return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+      return res.json(await action(runtime, payer.subjectAccountId, req));
+    } catch (error) {
+      if (error instanceof ApiError)
+        return res.status(error.statusCode).json({ error: error.code });
+      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+    }
+  };
+}
+
+/** Read the terms version and amount bounds for a Mention Boost top-up.
+ * @response 200 mentionBoostCheckoutInformationSchema Current review information.
+ */
+router.get(
+  '/mention-boost/checkout',
+  serviceAuthMiddleware,
+  withMentionBoost('read', (runtime) =>
+    mentionBoostCheckoutInformationSchema.parse(runtime.mentionBoost.information()),
+  ),
+);
+/** Start or resume a Mention Boost top-up for the payer.
+ * @response 200 mentionBoostCheckoutResultSchema Checkout operation and hosted payment URL when available.
+ * @response 409 Error The operation key or review differs from the accepted terms.
+ * @response 422 Error The amount is outside the configured bounds.
+ */
+router.post(
+  '/mention-boost/checkout',
+  serviceAuthMiddleware,
+  validate({ body: mentionBoostCheckoutRequestSchema }),
+  withMentionBoost('write', async (runtime, accountId, req) =>
+    mentionBoostCheckoutResultSchema.parse(
+      await runtime.mentionBoost.start(
+        accountId,
+        mentionBoostCheckoutRequestSchema.parse(req.body),
+      ),
+    ),
+  ),
+);
+/** Read the settlement state of the payer's Mention Boost top-up.
+ * @response 200 mentionBoostCheckoutStatusSchema Checkout operation state.
+ */
+router.get(
+  '/mention-boost/checkout/:operationKey',
+  serviceAuthMiddleware,
+  validate({ params: mentionBoostCheckoutParamsSchema }),
+  withMentionBoost('read', async (runtime, accountId, req) =>
+    mentionBoostCheckoutStatusSchema.parse(
+      await runtime.mentionBoost.status(
+        accountId,
+        mentionBoostCheckoutParamsSchema.parse(req.params).operationKey,
+      ),
+    ),
+  ),
+);
+/** Record or retrieve a withdrawal for the undelivered portion of a Mention Boost top-up.
+ * @response 200 mentionBoostWithdrawalReceiptSchema Recorded withdrawal and refund state.
+ * @response 404 Error The withdrawal is unavailable.
+ * @response 409 Error The repeated withdrawal differs from the recorded declaration.
+ */
+router.post(
+  '/mention-boost/withdrawals',
+  serviceAuthMiddleware,
+  validate({ body: mentionBoostWithdrawalRequestSchema }),
+  withMentionBoost('write', async (runtime, accountId, req) =>
+    mentionBoostWithdrawalReceiptSchema.parse(
+      await runtime.mentionBoostWithdrawals.request(
+        accountId,
+        mentionBoostWithdrawalRequestSchema.parse(req.body),
+      ),
+    ),
+  ),
 );
 
 /** List the caller's eligible Plus subscriptions and recorded withdrawals.

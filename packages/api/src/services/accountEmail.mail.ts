@@ -15,6 +15,7 @@ export async function sendSystem(message: {
   subject: string;
   text: string;
   html: string;
+  messageId?: string;
 }): Promise<void> {
   const { smtpOutbound } = await import('./smtp.outbound.js');
   await smtpOutbound.sendSystem(message);

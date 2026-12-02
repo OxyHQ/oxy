@@ -16,10 +16,8 @@ import {
   assertPeableBillingMerchant,
   createPeableBillingClient,
 } from './peableBillingWorkload.service';
-import {
-  createPeablePersonalCheckoutProvider,
-  PEABLE_CUSTOMER_ACCOUNT_KEY,
-} from './peablePersonalCheckout.service';
+import { PEABLE_CUSTOMER_ACCOUNT_KEY } from './peableBillingCustomer.service';
+import { createPeablePersonalCheckoutProvider } from './peablePersonalCheckout.service';
 import {
   peablePersonalManagementConfigurationSchema,
   stopPeablePersonalManagement,
@@ -42,6 +40,11 @@ import {
   type PersonalCheckoutProvider,
 } from './personalPlanCheckout.service';
 import { loadProductBillingCatalogue } from './productBillingCatalogue.service';
+import {
+  createMentionBoostCheckout,
+  mentionBoostConfigurationSchema,
+} from './mentionBoostCheckout.service';
+import { createMentionBoostWithdrawals } from './mentionBoostWithdrawal.service';
 import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
 
 export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagementConfigurationSchema
@@ -56,6 +59,7 @@ export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagement
       })
       .strict()
       .optional(),
+    mentionBoost: mentionBoostConfigurationSchema.optional(),
     eventsEnabled: z.boolean(),
     recoveryEnabled: z.boolean(),
     recoveryIntervalMilliseconds: z.number().check(integerCheck()).min(60_000).max(86_400_000),
@@ -111,6 +115,8 @@ export function createPeablePersonalRuntime(
   }
   const clock = dependencies.clock ?? (() => new Date());
   const namespace = configuration.namespace;
+  const mentionBoost = createMentionBoostCheckout(client, configuration, clock);
+  const mentionBoostWithdrawals = createMentionBoostWithdrawals(client, configuration, clock);
   const checkoutProvider =
     configuration.purchasesEnabled && configuration.checkout
       ? createPeablePersonalCheckoutProvider(
@@ -435,6 +441,11 @@ export function createPeablePersonalRuntime(
       case 'checkout.session.expired':
       case 'checkout.session.async_payment_succeeded':
       case 'checkout.session.async_payment_failed': {
+        if (
+          typeof object.client_reference_id === 'string' &&
+          (await mentionBoost.receive(object.client_reference_id, objectId))
+        )
+          return { status: 'recorded' as const };
         const intent =
           (await intentWhere(eq(personalPlanCheckoutIntents.providerSessionId, objectId))) ??
           (typeof object.client_reference_id === 'string'
@@ -484,6 +495,8 @@ export function createPeablePersonalRuntime(
     configuration,
     management: { configuration, client },
     checkoutProvider,
+    mentionBoost,
+    mentionBoostWithdrawals,
     recoverWithdrawals: () =>
       processMentionPlusWithdrawals({ client, contextFor: loadContext }, clock()),
     recoverCheckout,
@@ -606,7 +619,15 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
   if (!runtime?.configuration.recoveryEnabled) return summary;
   const configured = runtime;
   try {
-    await configured.recoverWithdrawals();
+    const consumerRecovery = await Promise.allSettled([
+      configured.recoverWithdrawals(),
+      configured.mentionBoost.recover(),
+      configured.mentionBoostWithdrawals.recover(),
+    ]);
+    if (consumerRecovery.some((result) => result.status === 'rejected')) {
+      summary.batchDeferred = true;
+      logger.warn('Peable consumer billing recovery deferred');
+    }
     const intents = await getDb()
       .select({ id: personalPlanCheckoutIntents.id })
       .from(personalPlanCheckoutIntents)

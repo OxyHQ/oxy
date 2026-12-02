@@ -1,5 +1,4 @@
 import { integerCheck, safeNumberCheck, urlCheck, utf16MinLength } from '@oxy.so/contracts';
-import { createHash } from 'node:crypto';
 import type { Peable } from '@peable.to/sdk';
 import { z } from 'zod';
 import { billingNamespaceSchema } from '../config/billingNamespace';
@@ -8,6 +7,11 @@ import {
   peableInstantToIso,
   peableReference,
 } from './peablePersonalBilling.service';
+import {
+  ensurePeableBillingCustomer,
+  PEABLE_CUSTOMER_ACCOUNT_KEY,
+} from './peableBillingCustomer.service';
+
 import type {
   PersonalCheckoutProvider,
   PersonalCheckoutSnapshot,
@@ -39,11 +43,6 @@ export const peablePersonalCheckoutConfigurationSchema = z
       .min(1),
   })
   .strict();
-
-/** The Oxy account a native customer belongs to — written once at creation and
- * the only key Oxy ever looks a customer up by. */
-export const PEABLE_CUSTOMER_ACCOUNT_KEY = 'oxy_account_id';
-const accountIdForQuery = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
 
 type CheckoutClient = Pick<Peable, 'merchants' | 'customers' | 'prices' | 'checkout'>;
 
@@ -111,34 +110,6 @@ export function createPeablePersonalCheckoutProvider(
     )
       throw new Error('Peable price differs from the approved offer');
   };
-  /** One native customer per Oxy account and merchant namespace, found by its
-   * account key. The Idempotency-Key only covers a crash inside its 24-hour
-   * replay window; after that, the search finds the customer it created. */
-  const ensureCustomer = async (subjectAccountId: string) => {
-    const account = accountIdForQuery.parse(subjectAccountId);
-    const found = await client.customers.search({
-      query: `metadata['${PEABLE_CUSTOMER_ACCOUNT_KEY}']:'${account}'`,
-      limit: 2,
-    });
-    const matches = found.data.filter(
-      (customer) =>
-        customer.metadata[PEABLE_CUSTOMER_ACCOUNT_KEY] === account &&
-        customer.livemode === livemode,
-    );
-    if (matches.length > 1 || found.has_more)
-      throw new Error('Peable customer mapping is ambiguous');
-    if (matches[0]) return matches[0].id;
-    const key = createHash('sha256')
-      .update(JSON.stringify([configuration.merchantId, configuration.namespace, account]))
-      .digest('hex');
-    const created = await client.customers.create(
-      { metadata: { [PEABLE_CUSTOMER_ACCOUNT_KEY]: account } },
-      { idempotencyKey: `oxy-personal-customer:${key}` },
-    );
-    if (created.metadata[PEABLE_CUSTOMER_ACCOUNT_KEY] !== account || created.livemode !== livemode)
-      throw new Error('Peable customer mapping differs');
-    return created.id;
-  };
   const sessionSchema = z.object({
     id: z.string().regex(/^cs_[A-Za-z0-9_]+$/),
     url: z
@@ -171,7 +142,11 @@ export function createPeablePersonalCheckoutProvider(
       const offer = select(input);
       await assertMerchant();
       await assertPrice(offer);
-      const customerId = await ensureCustomer(input.subjectAccountId);
+      const customerId = await ensurePeableBillingCustomer(
+        client,
+        configuration,
+        input.subjectAccountId,
+      );
       const snapshot: PersonalCheckoutSnapshot = {
         applicationId: configuration.applicationId,
         merchantId: configuration.merchantId,
