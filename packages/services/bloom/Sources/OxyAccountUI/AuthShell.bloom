@@ -1,0 +1,71 @@
+// The shell every Oxy sign-in screen shares, as `OxyAuthScreen.tsx` draws it:
+//
+//   header   the screen's title (48, extra bold, tight) over its 18px description, 8 apart
+//   screen   blocks 24 apart, at most 448 wide
+//   terms    one caption linking the Terms of Service and the Privacy Policy
+//
+// The split card and the Commons QR beside it are the web's from `md` (phase 2); a phone draws
+// the column alone, as the React dialog does below `md`.
+
+public let OXY_TERMS_URL = "https://oxy.so/company/transparency/policies/terms-of-service"
+public let OXY_PRIVACY_URL = "https://oxy.so/company/transparency/policies/privacy"
+
+/// The screen's title over its description, and a second line when the screen has one.
+public struct AuthHeader: View {
+  let title: String
+  var description: String? = none
+  var detail: String? = none
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(title).font(.display2).weight(.extrabold).leading(.tight).foregroundStyle(.foreground).role(.header)
+      if let text = description {
+        Text(text).font("18").leading("28px").foregroundStyle(.muted)
+      }
+      if let text = detail {
+        Text(text).font("16").leading("24px").foregroundStyle(.muted)
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A sign-in screen's column: its blocks 24 apart, at most 448 wide, scrolled when the keyboard
+/// or a small phone leaves it no room. It paints the theme's background over all the room it has,
+/// so its ink reads in light and dark whatever the host draws behind it.
+public struct AuthScreen: View {
+  let content: View
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .xxl) {
+        content
+      }
+      .frame(maxWidth: "448")
+      .padding(.xxl)
+    }
+    .frame(width: .full, height: .full)
+    .background(.background)
+  }
+}
+
+/// "By continuing, you agree to our Terms of Service and Privacy Policy."
+public struct AuthTerms: View {
+  var body: some View {
+    Text(
+      Text(String(localized: "signin.terms.before")),
+      Text(" "),
+      Text(String(localized: "signin.terms.termsLink")).link(OXY_TERMS_URL).foregroundStyle(.foreground),
+      Text(" "),
+      Text(String(localized: "signin.terms.and")),
+      Text(" "),
+      Text(String(localized: "signin.terms.privacyLink")).link(OXY_PRIVACY_URL).foregroundStyle(.foreground),
+      Text(".")
+    )
+    .font(.sm)
+    .leading("20px")
+    .foregroundStyle(.muted)
+    .textAlign(.center)
+    .frame(width: .full)
+  }
+}

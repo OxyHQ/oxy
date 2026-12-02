@@ -13,9 +13,31 @@
 // always leads to `checkEmail`, and every failure is one generic sentence per kind, so no state,
 // string or wait here depends on the account. `OxyAccountUIChecks` holds it to that.
 //
-// The waits are counted by `tick()`, once a second, from the screen's own timer, and the link is
-// asked for by `pollLink()` every `EMAIL_SIGNIN_POLL_MS`: no timer lives in the model, so a test
-// drives time itself.
+// A wait ends at a moment, not after a number of ticks: a 429's starts when its answer arrives and
+// lasts its Retry-After, and `tick()`, from the screen's own one-second timer, only reads the clock
+// again, so a late, early or missed tick never shortens or stretches it. The link is asked for by
+// `pollLink()` every `EMAIL_SIGNIN_POLL_MS`. No timer lives in the model and the clock is passed
+// in (`clock`, epoch milliseconds), so a test drives time itself.
+//
+// The platform's BACK steps back inside the sign-in (`back()`): "Check your email", "Choose an
+// account" and the second factor return to "Email or username", the password to the email it was
+// chosen instead of. At "Email or username" there is no step behind (`canGoBack` is false) and
+// BACK leaves the sign-in.
+
+/// The device's clock, in epoch milliseconds: where the sign-in reads the time unless a test
+/// passes its own.
+public func systemClock() -> Double {
+  Date.now.millisecondsSince1970
+}
+
+/// Whole seconds from `now` until `end` (epoch milliseconds), rounded up; 0 once it passed.
+func secondsUntil(_ end: Double, now: Double) -> Int {
+  let left = (end - now) / 1000.0
+  if left <= 0.0 {
+    return 0
+  }
+  return Int(left.ceil())
+}
 
 /// A step of the sign-in screen.
 public enum SignInStage: Equatable {
@@ -52,11 +74,18 @@ public final class SignInFlow {
   public private(set) var signedIn = false
 
   let service: SignInService
+  let clock: () -> Double
   /// One sign-in ends once: the typed code and the opened link can race.
   var finishing = false
+  /// When the 429's wait ends and when "Send a new email" comes back, on `clock`.
+  var rateLimitEnd = 0.0
+  var resendEnd = 0.0
+  /// The email the password was chosen instead of: BACK returns to it.
+  var passwordFrom: EmailRequest? = none
 
-  public init(service: SignInService, loginHint: String? = none) {
+  public init(service: SignInService, loginHint: String? = none, clock: () -> Double = systemClock) {
     self.service = service
+    self.clock = clock
     self.identifier = loginHint ?? ""
   }
 
@@ -65,10 +94,40 @@ public final class SignInFlow {
     pending || rateLimitSeconds > 0
   }
 
-  /// One second passed: the waits count down.
+  /// The screen's timer: the waits are read again from the clock.
   public func tick() {
-    if rateLimitSeconds > 0 { rateLimitSeconds -= 1 }
-    if resendSeconds > 0 { resendSeconds -= 1 }
+    let now = clock()
+    rateLimitSeconds = secondsUntil(rateLimitEnd, now: now)
+    resendSeconds = secondsUntil(resendEnd, now: now)
+  }
+
+  /// There is a step behind this one; at "Email or username" BACK leaves the sign-in.
+  public var canGoBack: Bool {
+    if case .start = stage {
+      return false
+    }
+    return true
+  }
+
+  /// The platform's BACK: one step back. A running call keeps the step where it is.
+  public func back() {
+    if pending { return }
+    switch stage {
+    case .start:
+      return
+    case .password(_):
+      guard let request = passwordFrom else {
+        backToIdentifier()
+        return
+      }
+      error = none
+      noticeKey = none
+      password = ""
+      passwordFrom = none
+      stage = .checkEmail(request)
+    default:
+      backToIdentifier()
+    }
   }
 
   // MARK: typing
@@ -133,6 +192,7 @@ public final class SignInFlow {
         error = message("signin.checkEmail.retryLater")
       } else {
         code = ""
+        resendEnd = clock() + Double(EMAIL_RESEND_COOLDOWN_SECONDS) * 1000.0
         resendSeconds = EMAIL_RESEND_COOLDOWN_SECONDS
         // A resend keeps the field as the person set it; a new request starts at 6 digits.
         if resending {
@@ -213,6 +273,7 @@ public final class SignInFlow {
     error = none
     noticeKey = none
     password = ""
+    passwordFrom = request
     stage = .password(identifier: request.identifier)
   }
 
@@ -269,6 +330,7 @@ public final class SignInFlow {
     code = ""
     longCode = false
     password = ""
+    passwordFrom = none
     stage = .start
   }
 
@@ -299,11 +361,14 @@ public final class SignInFlow {
     }
   }
 
-  /// A 429 is a wait, counted down; anything else is one sentence in the error line.
+  /// A 429 is a wait from now, when its answer arrived; anything else is one sentence in the
+  /// error line.
   func fail(_ reason: Error) {
     let failure = asFailure(reason)
     if isRateLimited(failure) {
-      rateLimitSeconds = retryAfter(failure)
+      let wait = retryAfter(failure)
+      rateLimitEnd = clock() + Double(wait) * 1000.0
+      rateLimitSeconds = wait
     } else {
       error = message(describeFailure(failure))
     }

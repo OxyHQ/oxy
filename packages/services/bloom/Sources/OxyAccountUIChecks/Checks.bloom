@@ -73,13 +73,18 @@ public func runChecks() async -> [String] {
   // Start: "Check your email", and the resend wait.
   do {
     let auth = FakeAuth()
-    let flow = SignInFlow(service: auth)
+    let clock = FakeClock()
+    let flow = SignInFlow(service: auth, clock: { clock.now })
     flow.setIdentifier("ana")
     await flow.submitIdentifier()
     out.append("start: \(visible(flow)) | \(auth.log.joined(separator: "; "))")
+    clock.advance(seconds: 12.0)
+    flow.tick()
+    out.append("resend, 12 s later: resend=\(flow.resendSeconds)")
     // A resend says so and keeps the field's kind.
     flow.toggleLongCode()
-    for _ in 0..<30 { flow.tick() }
+    clock.advance(seconds: 18.0)
+    flow.tick()
     await flow.startEmail("ana")
     out.append("resend: \(visible(flow)) long=\(flow.longCode)")
     // A new request from the start starts at 6 digits.
@@ -165,7 +170,8 @@ public func runChecks() async -> [String] {
   // A 429 is a wait, counted down, and holds every action back.
   do {
     let auth = FakeAuth()
-    let flow = SignInFlow(service: auth)
+    let clock = FakeClock()
+    let flow = SignInFlow(service: auth, clock: { clock.now })
     flow.setIdentifier("ana")
     await flow.submitIdentifier()
     auth.answers = [Answer.fail(SignInFailure(code: none, status: 429, retryAfterSeconds: 12.4, field: none, detail: none))]
@@ -176,7 +182,8 @@ public func runChecks() async -> [String] {
     flow.setCode("654321")
     await flow.submitCode()
     out.append("rate limited, held back: calls=\(auth.log.count - before)")
-    for _ in 0..<13 { flow.tick() }
+    clock.advance(seconds: 13.0)
+    flow.tick()
     out.append("rate limited, over: \(visible(flow)) blocked=\(flow.blocked)")
     let other = SignInFlow(service: auth)
     auth.starts = []
@@ -186,6 +193,56 @@ public func runChecks() async -> [String] {
     other.setCode("123456")
     await other.submitCode()
     out.append("rate limited, no wait named: wait=\(other.rateLimitSeconds)")
+  }
+
+  // A 429's wait is counted from its answer, by the clock: ticks that come early, late or many
+  // times never shorten it (the 8a read 20 s ~3 s after a 30 s Retry-After).
+  do {
+    let auth = FakeAuth()
+    let clock = FakeClock()
+    let flow = SignInFlow(service: auth, clock: { clock.now })
+    flow.setIdentifier("ana")
+    await flow.submitIdentifier()
+    flow.toPassword()
+    auth.answers = [Answer.fail(SignInFailure(code: none, status: 429, retryAfterSeconds: 30.0, field: none, detail: none))]
+    flow.setPassword("secret")
+    await flow.submitPassword()
+    out.append("wait from the answer: wait=\(flow.rateLimitSeconds)")
+    for _ in 0..<10 { flow.tick() }
+    out.append("wait, ten ticks in no time: wait=\(flow.rateLimitSeconds)")
+    clock.advance(seconds: 3.0)
+    flow.tick()
+    out.append("wait, 3 s later: wait=\(flow.rateLimitSeconds)")
+    clock.advance(seconds: 26.5)
+    flow.tick()
+    out.append("wait, 29.5 s later: wait=\(flow.rateLimitSeconds) blocked=\(flow.blocked)")
+    clock.advance(seconds: 0.5)
+    flow.tick()
+    out.append("wait, 30 s later: wait=\(flow.rateLimitSeconds) blocked=\(flow.blocked)")
+  }
+
+  // BACK steps back inside the sign-in, the same for any identifier; at the first step there is
+  // no step behind and BACK leaves the sign-in.
+  do {
+    let auth = FakeAuth()
+    let flow = SignInFlow(service: auth)
+    out.append("back at the start: canGoBack=\(flow.canGoBack)")
+    flow.setIdentifier("ana")
+    await flow.submitIdentifier()
+    flow.toPassword()
+    flow.setPassword("secret")
+    flow.back()
+    out.append("back from the password: \(visible(flow)) canGoBack=\(flow.canGoBack) password=\(flow.password.isEmpty ? "empty" : "kept")")
+    flow.back()
+    out.append("back from check-email: \(visible(flow)) identifier=\(flow.identifier) canGoBack=\(flow.canGoBack)")
+    await flow.submitIdentifier()
+    auth.answers = [Answer.step(SignInStep.secondFactor(challengeId: "ch-1"))]
+    flow.setCode("123456")
+    await flow.submitCode()
+    flow.back()
+    out.append("back from the second factor: \(visible(flow))")
+    flow.back()
+    out.append("back at the start again: \(visible(flow)) canGoBack=\(flow.canGoBack)")
   }
 
   // The link opened in this browser, and the typed code, race: one sign-in.

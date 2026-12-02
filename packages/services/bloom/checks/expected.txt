@@ -1,6 +1,7 @@
 empty identifier: start error=signin.identifier.required notice=- wait=0 resend=0 pending=false calls=0
 identifier typed: ana@example.com
 start: check-email error=- notice=- wait=0 resend=30 pending=false | start ana
+resend, 12 s later: resend=18
 resend: check-email error=- notice=signin.checkEmail.resent wait=0 resend=30 pending=false long=true
 again: check-email error=- notice=- wait=0 resend=30 pending=false long=false
 retry later: start error=signin.checkEmail.retryLater notice=- wait=0 resend=0 pending=false
@@ -21,6 +22,16 @@ rate limited: check-email error=- notice=- wait=13 resend=30 pending=false block
 rate limited, held back: calls=0
 rate limited, over: check-email error=- notice=- wait=0 resend=17 pending=false blocked=false
 rate limited, no wait named: wait=60
+wait from the answer: wait=30
+wait, ten ticks in no time: wait=30
+wait, 3 s later: wait=27
+wait, 29.5 s later: wait=1 blocked=true
+wait, 30 s later: wait=0 blocked=false
+back at the start: canGoBack=false
+back from the password: check-email error=- notice=- wait=0 resend=30 pending=false canGoBack=true password=empty
+back from check-email: start error=- notice=- wait=0 resend=30 pending=false identifier=ana canGoBack=false
+back from the second factor: start error=- notice=- wait=0 resend=30 pending=false
+back at the start again: start error=- notice=- wait=0 resend=30 pending=false canGoBack=false
 link: keep asking=true then=false signedIn=true commits=1
 link asks: spent=false offline=true step gone=false
 password, empty: password error=signin.password.required notice=- wait=0 resend=30 pending=false

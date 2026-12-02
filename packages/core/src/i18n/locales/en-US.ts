@@ -218,6 +218,7 @@ const dict = {
       description: 'If an account matches {{identifier}}, we sent it a code and a sign-in link.',
       codeLabel: 'Code',
       codeHint: 'Type the code from the email, or open its link in this browser.',
+      codeHintApp: 'Type the code from the email.',
       codeHasLetters: 'Does your code have letters?',
       codeDigitsOnly: 'Is your code only numbers?',
       resend: 'Send a new email',

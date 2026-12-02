@@ -69,6 +69,7 @@ const dict = {
         'Si hi ha un compte amb {{identifier}}, li hem enviat un codi i un enllaç per iniciar sessió.',
       codeLabel: 'Codi',
       codeHint: "Escriu el codi del correu o obre'n l'enllaç en aquest navegador.",
+      codeHintApp: 'Escriu el codi del correu.',
       codeHasLetters: 'El teu codi té lletres?',
       codeDigitsOnly: 'El teu codi només té números?',
       resend: 'Envia un correu nou',

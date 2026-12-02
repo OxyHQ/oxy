@@ -64,6 +64,7 @@ const dict = {
       description: '如果有与 {{identifier}} 匹配的账户，我们已向其发送验证码和登录链接。',
       codeLabel: '验证码',
       codeHint: '输入邮件中的验证码，或在此浏览器中打开邮件里的链接。',
+      codeHintApp: '输入邮件中的验证码。',
       codeHasLetters: '验证码里有字母吗？',
       codeDigitsOnly: '验证码只有数字吗？',
       resend: '重新发送邮件',
