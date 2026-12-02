@@ -17,6 +17,7 @@ import type { AccountDocument } from '../services/user.service';
 import type { AccessTokenIdentity } from '../utils/sessionUtils';
 import { verifyServiceToken, type ServiceTokenPayload } from './serviceToken';
 import { decodeToken, type TokenDecoded } from './authUtils';
+import { decideApplicationTokenAccess, requestPathOf } from './applicationTokenRoutes';
 import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /**
@@ -223,6 +224,35 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
           return sendAuthFailure(res, 401, {
             error: 'Invalid session',
             message: 'User not found',
+          });
+        }
+
+        // A third-party application's token reaches only the routes declared
+        // for it, with the scope each needs (`applicationTokenRoutes.ts`).
+        const access = decideApplicationTokenAccess(
+          validationResult.token,
+          req.method,
+          requestPathOf(req),
+        );
+        if (!access.ok) {
+          logger.warn('auth.application_token.refused', {
+            applicationId: validationResult.token?.applicationId,
+            reason: access.reason,
+            method: req.method,
+            path: requestPathOf(req),
+          });
+          res.set(
+            'WWW-Authenticate',
+            access.reason === 'scope_not_granted'
+              ? `Bearer error="insufficient_scope", scope="${access.scope}"`
+              : 'Bearer error="insufficient_scope"',
+          );
+          return sendAuthFailure(res, 403, {
+            error: 'insufficient_scope',
+            message:
+              access.reason === 'scope_not_granted'
+                ? `This application has not been granted ${access.scope}`
+                : 'This endpoint is not available to third-party applications',
           });
         }
 
@@ -457,6 +487,15 @@ export const simpleAuthMiddleware = async (
         return res.status(401).json({
           error: 'Invalid session',
           message: 'Session not found or expired',
+        });
+      }
+
+      if (
+        !decideApplicationTokenAccess(validationResult.token, req.method, requestPathOf(req)).ok
+      ) {
+        return res.status(403).json({
+          error: 'insufficient_scope',
+          message: 'This endpoint is not available to third-party applications',
         });
       }
 

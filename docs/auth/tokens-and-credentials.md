@@ -303,9 +303,13 @@ path.
 
 ## Not in this phase
 
-- **Per-route scope enforcement.** Scopes are *validated* (claim ⊆ row) and
-  exposed on `req.oxyToken.scopes`; no route yet declares a required scope.
-  That is per-route policy work, not token work.
+- **Per-route scope enforcement for every bearer.** Scopes are *validated*
+  (claim ⊆ row) and exposed on `req.oxyToken.scopes`. A third-party
+  application's isolated session is default-deny: `authMiddleware` lets it reach
+  only the routes declared in `packages/api/src/middleware/applicationTokenRoutes.ts`,
+  each with the scope it needs (`403 insufficient_scope` otherwise), optional-auth
+  routes answer it as anonymous, and `requireStaff` refuses it. The shared
+  session and platform application tokens (ADR 0058) are not scope-checked.
 - **Per-application sessions for official apps.** They share the device session,
   which is why their tokens carry no `azp` — except an application token a
   platform minted, which is a five-minute view of that same session, not a
