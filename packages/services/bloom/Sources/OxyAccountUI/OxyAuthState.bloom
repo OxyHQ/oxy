@@ -94,3 +94,23 @@ public final class OxyAuthState {
 let NO_OXY_AUTH: OxyAuthState? = none
 
 public let oxyAuth = EnvironmentKey("oxyAuth", default: NO_OXY_AUTH)
+
+// What a native host hands its Bloom root for Oxy's sign-in: the HTTP transport, the device-token
+// minter and the credential store (core 7.73.0's protocols), set at the composition root by host
+// code Bloom cannot name (on Android, lang-native-host's OkHttp transport and secure store). They
+// live here, not in OxyCore, because a TS EnvironmentKey imports React and core never does.
+//
+// Each defaults to none, never to a fake: a root builds `OxySession` and `OxyAuth` only when all
+// three are set, and otherwise stays signed out with sign-in unavailable. A stand-in store would
+// let a session be "committed" and silently vanish on restart (`OxySession.commit` ignores the
+// store's answer).
+let noAuthTransport: AuthTransport? = none
+let noDeviceTokenMinter: DeviceTokenMinter? = none
+let noCredentialStore: CredentialStore? = none
+
+/// The host's transport for Oxy's auth calls (`OxyAuth(session:transport:)`).
+public let oxyAuthTransport = EnvironmentKey("oxyAuthTransport", default: noAuthTransport)
+/// The host's device-token minter (`OxySession(store:minter:…)`).
+public let oxyDeviceTokenMinter = EnvironmentKey("oxyDeviceTokenMinter", default: noDeviceTokenMinter)
+/// The host's credential store (`OxySession(store:minter:…)`).
+public let oxyCredentialStore = EnvironmentKey("oxyCredentialStore", default: noCredentialStore)
