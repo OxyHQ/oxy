@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.70.0
+
+### Added
+
+- **`@oxy.so/core/bloom`: OxyCore's compiled declarations, for a Bloom app's `import OxyCore`.** One barrel (`src/bloom/index.ts`, written by `scripts/bloom.mjs` and checked by `check:bloom`) re-exports every file of module OxyCore under the names the TypeScript backend gives them, mangled ones included (`Claim$same`, `UserHandleInput$$UserHandleSource`). The Conformance module is not in it. The compiler checks a `.package("OxyCore", npm: "@oxy.so/core")` dependency against the sources in `bloom/` and imports what it uses from this subpath, so an app never compiles the helpers again. The barrel's code reaches no Zod, and its std/Bloom is core's own compiled copy. Bundled by Metro, which keeps whole modules, the subpath adds about 23.7 KB min+gz beyond the root entry: 19.0 KB of std/Bloom and 4.7 KB of OxyCore. Existing subpaths, peers and the root barrel are unchanged.
+
 ## 7.69.0
 
 ### Added
