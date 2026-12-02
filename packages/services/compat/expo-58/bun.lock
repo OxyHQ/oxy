@@ -12,7 +12,7 @@
         "@noble/hashes": "2.4.0",
         "@oxy.so/bloom": "23.9.0",
         "@oxy.so/bloom-data": "0.1.2",
-        "@peable.to/sdk": "4.0.0",
+        "@peable.to/sdk": "7.0.0",
         "@react-native-async-storage/async-storage": "2.2.0",
         "@react-native-community/netinfo": "12.0.1",
         "@scure/bip39": "2.4.0",
@@ -449,11 +449,11 @@
 
     "@parcel/watcher-win32-x64": ["@parcel/watcher-win32-x64@2.6.0", "", { "os": "win32", "cpu": "x64" }, "sha512-cA+/pXV2YkfxlIcXOQ5fSWqAzzPyD78/x5qbK/I0vUkrlYHA8TIz+MXjAbGouguKVSI4bOmkTSJ1/poVSsgt+A=="],
 
-    "@peable.to/contracts": ["@peable.to/contracts@4.0.0", "", { "dependencies": { "zod": "^4.6.7" } }, "sha512-Chyr5pExrfGo0Y29Rb236iNxV6WEgQpptgrZKuG1LK4DepKt21+pRpTEwU25rpj7CTjmeUrea5hVyOKYKLPkQw=="],
+    "@peable.to/contracts": ["@peable.to/contracts@6.7.0", "", { "dependencies": { "zod": "^4.6.7" } }, "sha512-BjHlgrgkBAk3AfxvA/NUwMbDcLeqAQewoBJnJhoewZWPkN93QPgzwCk5NJ8i/geEupqdxZIaPcIWspSqTFEgJg=="],
 
-    "@peable.to/sdk": ["@peable.to/sdk@4.0.0", "", { "dependencies": { "@peable.to/contracts": "4.0.0", "@peable.to/shared-types": "4.0.0", "qrcode-generator": "^2.0.4", "socket.io-client": "^4.8.3" }, "peerDependencies": { "@oxy.so/bloom": ">=16.10.0", "react": ">=19.0.0 <20.0.0", "react-native": ">=0.86.0 <1.0.0" }, "optionalPeers": ["@oxy.so/bloom", "react", "react-native"] }, "sha512-3g5Cyex4c75MsXjmDDx4uA4Y0ki8Cqyw2HzFbWNhBueZxBlpCRQhR1KKKgRjPv4Ubvyrh6JNMjSsKFVij5vlmA=="],
+    "@peable.to/sdk": ["@peable.to/sdk@7.0.0", "", { "dependencies": { "@peable.to/contracts": "6.7.0", "@peable.to/shared-types": "6.7.0", "qrcode-generator": "^2.0.4", "socket.io-client": "^4.8.3" }, "peerDependencies": { "@oxy.so/bloom": ">=16.10.0", "react": ">=19.0.0 <20.0.0", "react-native": ">=0.86.0 <1.0.0" }, "optionalPeers": ["@oxy.so/bloom", "react", "react-native"] }, "sha512-4/gHvt0/8EKKiepjIa8sy4HMymB4DzPIxsO/V7lqZ2Axt54iBpkrdfjFPZh1BkiLH2ENhrbQ8wjGE7PrcCeqMg=="],
 
-    "@peable.to/shared-types": ["@peable.to/shared-types@4.0.0", "", { "dependencies": { "@peable.to/contracts": "4.0.0" } }, "sha512-Cm/ylaX7XAN0fcMaMk3fQdEogAlnDmy1Qx3U3So4kwZWExgrDbwOUo9K9b+N1k/DB/m0mhCmEatAtmfLIm2TSw=="],
+    "@peable.to/shared-types": ["@peable.to/shared-types@6.7.0", "", { "dependencies": { "@peable.to/contracts": "6.7.0" } }, "sha512-doOGc9sqf1MCJ7f1eW3yZmQCLAvjwXxzgHcHqyc3k7ETyuBOhKP/p4ZYh2WTzzBfX21IkeYltPai4Ch/BJMRXA=="],
 
     "@pkgjs/parseargs": ["@pkgjs/parseargs@0.11.0", "", {}, "sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg=="],
 
