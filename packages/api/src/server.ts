@@ -91,6 +91,7 @@ import emailInboundRoutes, {
 import emailFeedbackRoutes, { feedbackRateLimit } from './routes/emailFeedback';
 import creditsRoutes from './routes/credits';
 import billingRoutes from './routes/billing';
+import mentionBoostCreditRoutes from './routes/mentionBoostCredits';
 import accountBillingRoutes from './routes/accountBilling';
 import costCenterRoutes from './routes/costCenters';
 import inferenceCatalogueRoutes from './routes/inferenceCatalogue';
@@ -1056,6 +1057,7 @@ platform.use('/credits', userRateLimiter, creditsRoutes);
 platform.use('/billing/accounts', accountBillingRoutes);
 platform.use('/billing/cost-centers', costCenterRoutes);
 platform.use('/billing/peable/events', peableEventRoutes);
+platform.use('/billing/mention-boost-credits', mentionBoostCreditRoutes);
 platform.use('/billing', billingRoutes);
 // The canonical model catalogue (issue #972, ADR 0008). The mount path is
 // unchanged because Console still calls `GET /models/stats`; what it serves is

@@ -76,7 +76,7 @@ it('fails closed for wrong versions, duplicate publication and API credit benefi
   expect(() => productBillingCatalogueSchema.parse(credits)).toThrow();
 });
 
-it('publishes approved monthly price without inventing provider readiness or annual/trial offers', () => {
+it('publishes approved monthly price without inventing provider readiness or trial offers', () => {
   const catalogue = fixture();
   catalogue.personalPlans[0].price = {
     amountMinorUnits: 2999,
@@ -98,15 +98,12 @@ it('publishes approved monthly price without inventing provider readiness or ann
   expect(answer.purchase).toBe('unavailable');
   expect(catalogue.prices).toEqual([]);
   expect(JSON.stringify(answer)).not.toMatch(/priceId|providerAccount|stripe/);
-  expect(() =>
+  const withPrice = (price: Record<string, unknown>) =>
     productBillingCatalogueSchema.parse({
       ...catalogue,
-      personalPlans: [
-        {
-          ...catalogue.personalPlans[0],
-          price: { ...catalogue.personalPlans[0].price, interval: 'year' },
-        },
-      ],
-    }),
-  ).toThrow();
+      personalPlans: [{ ...catalogue.personalPlans[0], price }],
+    });
+  // Annual cadence is a published cadence (Annex D2.1); a trial never is.
+  expect(withPrice({ ...catalogue.personalPlans[0].price, interval: 'year' })).toBeDefined();
+  expect(() => withPrice({ ...catalogue.personalPlans[0].price, trial: 'seven_days' })).toThrow();
 });

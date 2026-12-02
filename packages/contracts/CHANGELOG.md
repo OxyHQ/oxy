@@ -1310,3 +1310,12 @@ without editing their manifest, which is the whole point.
 
 - A `NOTICE` file, which Apache-2.0 section 4(d) requires downstream
   redistributors to reproduce, and a verbatim `LICENSE`.
+
+## 7.13.0
+
+Additive only: no export removed.
+
+- `getOnePlanDefinitions`, `oneAnnualMinorUnits`, `oneOfferDefinitions` and their types: the single plan definition (Annex D of the Terms), with annual prices, included apps and the Creator and Business offers. `onePlanQuote` is unchanged.
+- `businessBoostGrantMinorUnits`, `OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS`, `OXY_ONE_BUSINESS_BOOST_EQUIVALENTS`: the monthly Business Mention Boost allowance (Annex D6.3) from one base value and a fixed per-currency table.
+- `mentionBoostCredit*Schema` and types: the wire shape of `/billing/mention-boost-credits` (read, consume, resolve).
+- `personalPlanCatalogueSchema`: a plan's `audience` may be `creator` or `business`, its price `interval` may be `year`, and an unpurchasable plan carries `purchasable: false`.

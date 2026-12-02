@@ -1697,6 +1697,7 @@ export * from './appAssertions';
 export * from './platformSession';
 
 export * from './products/one';
+export * from './mentionBoostCredit';
 
 export {
   USER_PROFILE_COLORS,

@@ -17,6 +17,7 @@ import { accessProviderRefunds } from './productProviderRefunds';
 import { personalPlanCheckoutIntents } from './personalPlanCheckoutIntents';
 import { mentionPlusWithdrawals } from './mentionPlusWithdrawals';
 import { mentionBoostCheckoutIntents } from './mentionBoostCheckoutIntents';
+import { mentionBoostCreditReceipts } from './mentionBoostCredits';
 import { mentionBoostWithdrawals } from './mentionBoostWithdrawals';
 import { storageByteReservations } from './storageByteReservations';
 import { contentClaimEvents } from './contentClaims';
@@ -450,6 +451,12 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     column: mentionBoostCheckoutIntents.providerSessionId,
     reason:
       'Peable checkout session identity used for recovery and settlement. The session row lives in Peable.',
+  },
+  {
+    table: mentionBoostCreditReceipts,
+    column: mentionBoostCreditReceipts.requestedPeriodId,
+    reason:
+      "The caller's own echo of the grant it read, kept to detect a replay with a different period. A stale or unknown value is a refusal, never a reference.",
   },
   {
     table: mentionBoostWithdrawals,

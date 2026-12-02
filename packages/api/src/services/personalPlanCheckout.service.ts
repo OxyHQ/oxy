@@ -31,6 +31,7 @@ import {
   mentionPlusFirstRenewal,
   mentionPlusTermsVersion,
 } from './mentionPlusCheckoutPolicy';
+import { isOneOfferPurchasable } from './oxyOneAudienceGate';
 import type { MentionPlusCheckoutReview } from '../schemas/billing.schemas';
 import { readSubjectProductAccess } from './productAccessPersistence.service';
 
@@ -113,6 +114,9 @@ export async function startPersonalPlanCheckout(
   const request = personalPlanCheckoutRequestSchema.parse(raw);
   if (request.expectedSubjectAccountId !== subjectAccountId)
     throw new ApiError(403, 'Signed-in subject changed', 'SUBJECT_CHANGED');
+  // Creator and Business are published ahead of any sale; their audience flag opens them.
+  if (!isOneOfferPurchasable(request.offerId))
+    return { state: 'unconfigured', reason: 'offer_unconfigured' };
   // No intent is reserved without the explicitly configured Peable authority.
   // Unrelated Stripe credentials never substitute for fiscal/FX evidence.
   if (!dependencies.provider) {

@@ -1,4 +1,5 @@
 import { personalPlanCatalogueSchema, type PersonalPlanCatalogue } from '@oxy.so/contracts';
+import { isOneOfferPurchasable } from './oxyOneAudienceGate';
 import type { ProductBillingCatalogue } from './productBillingCatalogue.service';
 
 /** Never infer public offers from provider prices, grants or existing plan names. */
@@ -14,6 +15,7 @@ export function readPersonalPlanCatalogue(
     const { benefitNames, ...publicPlan } = plan;
     return {
       ...publicPlan,
+      ...(isOneOfferPurchasable(plan.offerId) ? {} : { purchasable: false as const }),
       benefits: offer.benefits.map((benefit, index) => ({
         displayName: benefitNames[index],
         benefit,
@@ -23,7 +25,10 @@ export function readPersonalPlanCatalogue(
   return personalPlanCatalogueSchema.parse({
     schemaVersion: 1,
     state: plans.length ? 'configured' : 'unconfigured',
-    purchase: purchasesEnabled && plans.length > 0 ? 'available' : 'unavailable',
+    purchase:
+      purchasesEnabled && plans.some((plan) => plan.purchasable !== false)
+        ? 'available'
+        : 'unavailable',
     plans,
   });
 }

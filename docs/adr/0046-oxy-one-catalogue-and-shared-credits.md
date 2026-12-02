@@ -56,3 +56,11 @@ product-access ledger stays the access answer: it carries what Peable's flat
 per-customer entitlements cannot (quota windows, credit attribution, refund and
 closure fences, ancestor inheritance); the Orbit features mirror its benefits.
 Nothing was enabled: production has no runtime, no bound price and purchases off.
+
+## Single plan definition (2026-12-03)
+
+The plan terms have one home: `@oxy.so/contracts`, `products/one.ts`. The billing catalogue
+offers, the accounts UI and the Website all read it, and Annex D of the published Terms is its
+legal source (`oneAnnexD.test.ts` pins the two). The Business Mention Boost allowance (Annex
+D6.3) and the Creator and Business offers are in `docs/products/mention-business-boost-credit.md`;
+they are published but not purchasable.

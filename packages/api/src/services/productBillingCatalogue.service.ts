@@ -46,7 +46,7 @@ export const productBillingPriceSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    if (value.kind === 'oxy_one' && (value.provider !== 'peable' || value.interval !== 'month'))
+    if (value.kind === 'oxy_one' && value.provider !== 'peable')
       context.addIssue({ code: 'custom', message: 'Oxy One payments require Peable' });
     if (value.provider === 'peable' && !/^merch_[a-zA-Z0-9_]+$/.test(value.providerAccountId))
       context.addIssue({ code: 'custom', message: 'Peable merchant binding differs' });
@@ -88,7 +88,7 @@ export const productBillingCatalogueSchema = z
             offerId: id,
             offerVersion: z.number().check(integerCheck()).positive().check(safeNumberCheck()),
             displayName: z.string().check(utf16MinLength(1)).check(utf16MaxLength(100)),
-            audience: z.literal('personal'),
+            audience: z.enum(['personal', 'creator', 'business']),
             kind: z.literal('oxy_one'),
             benefitNames: z.array(z.string().check(utf16MinLength(1)).check(utf16MaxLength(100))),
             price: personalPlanDisplayPriceSchema.optional(),
