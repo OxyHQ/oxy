@@ -19,6 +19,12 @@ const JSDOM_ESM_PACKAGES = [
   '@csstools/css-parser-algorithms',
   '@csstools/css-color-parser',
   '@csstools/color-helpers',
+  // jsdom 31: language-tag parsing for CSS `:lang()` (all pure ESM).
+  'bcp-47',
+  'bcp-47-match',
+  'is-alphabetical',
+  'is-alphanumerical',
+  'is-decimal',
 ];
 
 /** The ESM-only packages the API's own code loads: `uuid` and the App Attest ASN.1 stack. */
