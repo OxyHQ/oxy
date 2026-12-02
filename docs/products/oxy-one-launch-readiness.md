@@ -14,13 +14,15 @@ dry run, applied eight recurring prices in test mode, and retrieved each price
 to verify its amount, cadence, USD currency and inclusive tax treatment.
 The second dry run reported no changes. The test also verified that both
 standalone Mention prices stayed identical and One reused `mention:plus`.
+Peable returned Homiio and Mention Plus on Go, with Clarity and Inbox Plus
+added on Pro, Max and Ultra, for both cadences.
 
 | Personal tier | Monthly USD | Annual USD | Disposable monthly price ID | Disposable annual price ID |
 | --- | ---: | ---: | --- | --- |
-| Go | 15.00 | 144.00 | `price_e41e2454777a4ed26b7417ca` | `price_9da73b79a82ef8b8b0861b5d` |
-| Pro | 29.99 | 287.90 | `price_f36e03051406a6e6bdc50f4b` | `price_f6a8e3c502f3a6160ffa80a1` |
-| Max | 99.00 | 950.40 | `price_3ca8d1219a91bb867b75b416` | `price_7ae63a0b72d67d11dcb1d39d` |
-| Ultra | 400.00 | 3,840.00 | `price_23a5c98565fdd098793ccee4` | `price_d0ab4d79f4c5483fa1cca3b5` |
+| Go | 15.00 | 144.00 | `price_c7d32f1ace38ae3515c76a9b` | `price_1388d02ad7d13f6260fe0fed` |
+| Pro | 29.99 | 287.90 | `price_fe3529aa828fac838e984801` | `price_aaa7ce05e4a58ea924c41b99` |
+| Max | 99.00 | 950.40 | `price_ae3a5def7847f293ffff8fe5` | `price_b652da5cadb770568d9e3aee` |
+| Ultra | 400.00 | 3,840.00 | `price_eb521a1906d41077bd173670` | `price_25d88b9b05f992a55ef0da94` |
 
 Free has no Peable price. Production rollout uses the live sync's returned
 bindings with `oxyOnePurchasesEnabled: false`; the standalone purchase switch is
