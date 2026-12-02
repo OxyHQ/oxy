@@ -39,7 +39,7 @@
       "vite": "^8.3.5",
       "@rolldown/plugin-babel": "^0.3.0",
       "@babel/core": "^7.29.7",
-      "@gemies/sdk": "9.1.0",
+      "@gemies/sdk": "10.0.3",
       "@hugeicons/core-free-icons": "^4.4.0",
       "@lottiefiles/dotlottie-react": "^0.21.1",
       "@noble/curves": "^2.4.0",
