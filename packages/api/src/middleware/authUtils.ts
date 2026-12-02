@@ -13,6 +13,7 @@ import sessionService from '../services/session.service';
 import { isSupervised } from '../services/supervisionPolicy.service';
 
 import { OptionalAuthenticationPolicyError } from './optionalAuthError';
+import { requestPathOf, resolveApplicationTokenAccess } from './applicationTokenRoutes';
 import type { AccountDocument } from '../services/user.service';
 
 export interface TokenDecoded {
@@ -181,6 +182,13 @@ export async function authenticateRequestNonBlocking(
           'Reviewed consumer authorization is required',
         );
       }
+      // A third-party application's token is the person only on the routes
+      // declared for it (`applicationTokenRoutes.ts`). Anywhere else an
+      // optional-auth route answers it as it answers nobody: public content,
+      // none of the person's.
+      if (!(await resolveApplicationTokenAccess(result.token, req.method, requestPathOf(req))).ok) {
+        return { user: null, source };
+      }
       return { user: normalizeUser(result.user), source, sessionId: result.session.sessionId };
     } catch (error) {
       if (error instanceof OptionalAuthenticationPolicyError) throw error;
@@ -198,6 +206,17 @@ export async function authenticateRequestNonBlocking(
     return { user: null, source };
   }
 
-  const user = await validateSessionToken(token);
+  let user: NormalizedUser | null = null;
+  try {
+    const result = await sessionService.validateSession(token);
+    if (
+      result?.user &&
+      (await resolveApplicationTokenAccess(result.token, req.method, requestPathOf(req))).ok
+    ) {
+      user = normalizeUser(result.user);
+    }
+  } catch (error) {
+    logger.debug('Session validation error', { error });
+  }
   return { user, source, ...(user ? { sessionId: decoded.sessionId } : {}) };
 }

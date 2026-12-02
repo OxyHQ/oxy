@@ -216,6 +216,16 @@ beforeEach(() => {
   delete process.env.ACCESS_TOKEN_V1_WINDOW;
 });
 
+/**
+ * A third-party application's bearer is now refused at `authMiddleware`, before
+ * any route guard runs: the device lane is not declared for it
+ * (`middleware/applicationTokenRoutes.ts`, default deny).
+ */
+const THIRD_PARTY_REFUSED = {
+  error: 'insufficient_scope',
+  message: 'This endpoint is not available to third-party applications',
+};
+
 describe('a third-party application bearer is refused the whole device lane', () => {
   it('cannot read the device directory', async () => {
     const device = `dev-${randomUUID()}`;
@@ -224,7 +234,7 @@ describe('a third-party application bearer is refused the whole device lane', ()
     const res = await call('GET', '/session/device/directory', bearer);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(res.body).toEqual(THIRD_PARTY_REFUSED);
   });
 
   it('cannot activate the globally active context', async () => {
@@ -240,7 +250,7 @@ describe('a third-party application bearer is refused the whole device lane', ()
     const res = await call('POST', '/session/device/activate', bearer, { contextId });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(res.body).toEqual(THIRD_PARTY_REFUSED);
   });
 
   it('cannot mint a device-wide background credential', async () => {
@@ -250,7 +260,7 @@ describe('a third-party application bearer is refused the whole device lane', ()
     const res = await call('POST', '/session/device/background-credential', bearer);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(res.body).toEqual(THIRD_PARTY_REFUSED);
   });
 
   it('cannot read the flat device state either', async () => {
@@ -363,7 +373,7 @@ describe('a v1 bearer is governed by the row, not by what it claims', () => {
     const res = await call('GET', '/session/device/directory', legacy);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'third_party_device_access_denied' });
+    expect(res.body).toEqual(THIRD_PARTY_REFUSED);
   });
 
   it('is refused outright by the auth lane once the v1 window closes', async () => {

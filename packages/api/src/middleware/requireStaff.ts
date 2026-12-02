@@ -21,6 +21,18 @@ import type { AuthRequest, ServiceAuthRequest } from './auth';
  * MUST run after `authMiddleware` so `req.user` is populated.
  */
 export const requireStaff = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  // A third-party application's token is never staff, whoever approved it:
+  // staff power belongs to the person at Oxy's own apps, not to a grant they
+  // gave someone else. `authMiddleware` already refuses it on every undeclared
+  // route and names it here (`thirdPartyApplicationId`); this keeps the staff
+  // gate closed on its own.
+  if (req.thirdPartyApplicationId) {
+    res.status(403).json({
+      error: 'Forbidden',
+      message: 'Third-party applications cannot use staff privileges',
+    });
+    return;
+  }
   if (req.user?.isStaff === true) {
     next();
     return;
@@ -136,7 +148,12 @@ export const requireStaffCapability = (capability: StaffCapability) => {
   return asyncHandler(
     async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
       const userId = req.user?._id;
-      if (req.user?.isStaff !== true || typeof userId !== 'string' || userId.length === 0) {
+      if (
+        req.thirdPartyApplicationId ||
+        req.user?.isStaff !== true ||
+        typeof userId !== 'string' ||
+        userId.length === 0
+      ) {
         res.status(403).json({
           error: 'Forbidden',
           message: 'This operation requires Oxy platform staff privileges',

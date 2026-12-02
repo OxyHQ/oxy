@@ -17,6 +17,7 @@ import type { AccountDocument } from '../services/user.service';
 import type { AccessTokenIdentity } from '../utils/sessionUtils';
 import { verifyServiceToken, type ServiceTokenPayload } from './serviceToken';
 import { decodeToken, type TokenDecoded } from './authUtils';
+import { requestPathOf, resolveApplicationTokenAccess } from './applicationTokenRoutes';
 import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
 
 /**
@@ -82,6 +83,13 @@ export interface AuthRequest<P = NamedRouteParams> extends Request<P> {
    * answers "who", this answers "as whom, through what, with which scopes".
    */
   oxyToken?: AccessTokenIdentity;
+  /**
+   * Set when the bearer is a THIRD-PARTY application's (an application-bound
+   * session the registry does not trust), to that application's id: the routes
+   * declared for it let it through `authMiddleware`, and the guards behind it
+   * (`requireStaff`) still refuse it on their own.
+   */
+  thirdPartyApplicationId?: string;
 }
 
 /**
@@ -226,6 +234,35 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
           });
         }
 
+        // A third-party application's token reaches only the routes declared
+        // for it, with the scope each needs (`applicationTokenRoutes.ts`).
+        const access = await resolveApplicationTokenAccess(
+          validationResult.token,
+          req.method,
+          requestPathOf(req),
+        );
+        if (!access.ok) {
+          logger.warn('auth.application_token.refused', {
+            applicationId: validationResult.token?.applicationId,
+            reason: access.reason,
+            method: req.method,
+            path: requestPathOf(req),
+          });
+          res.set(
+            'WWW-Authenticate',
+            access.reason === 'scope_not_granted'
+              ? `Bearer error="insufficient_scope", scope="${access.scope}"`
+              : 'Bearer error="insufficient_scope"',
+          );
+          return sendAuthFailure(res, 403, {
+            error: 'insufficient_scope',
+            message:
+              access.reason === 'scope_not_granted'
+                ? `This application has not been granted ${access.scope}`
+                : 'This endpoint is not available to third-party applications',
+          });
+        }
+
         // Use user from validationResult — it is already the full account
         // document, which eliminates a redundant database query on every
         // authenticated request.
@@ -243,6 +280,9 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
         // the `fullUser.id = …` this replaces wrote through to the cache entry.
         req.user = { ...user, id: user._id };
         (req as AuthRequest).sessionId = decoded.sessionId;
+        if (access.thirdPartyApplicationId) {
+          req.thirdPartyApplicationId = access.thirdPartyApplicationId;
+        }
         req.oxyToken = validationResult.token;
 
         next();
@@ -457,6 +497,21 @@ export const simpleAuthMiddleware = async (
         return res.status(401).json({
           error: 'Invalid session',
           message: 'Session not found or expired',
+        });
+      }
+
+      if (
+        !(
+          await resolveApplicationTokenAccess(
+            validationResult.token,
+            req.method,
+            requestPathOf(req),
+          )
+        ).ok
+      ) {
+        return res.status(403).json({
+          error: 'insufficient_scope',
+          message: 'This endpoint is not available to third-party applications',
         });
       }
 
