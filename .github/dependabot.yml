@@ -26,5 +26,10 @@ updates:
       # file for version 4.39.1, but running version 4.39.0").
       codeql-action:
         patterns: ["github/codeql-action*"]
+      # Everything else in one pull request a month. Each merge to main rebuilds
+      # every merge-queue group behind it: four separate action bumps landing
+      # between 21:16 and 21:18Z on 2026-12-01 rebuilt #2444's group four times.
+      actions:
+        patterns: ["*"]
     labels:
       - "type: infra"

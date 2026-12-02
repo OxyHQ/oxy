@@ -782,6 +782,11 @@ jobs:
       - name: 'Orphaned merge group re-run: fixture tests'
         if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
         run: node scripts/test-rerun-orphaned-merge-group.mjs
+      # Which runs of replaced merge groups cancel-superseded-merge-groups.yml
+      # cancels (pure decision function, no install, no network).
+      - name: 'Superseded merge groups: fixture tests'
+        if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
+        run: node scripts/test-cancel-superseded-merge-groups.mjs
       - name: 'Lockfile Sync: fixture tests'
         if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
         run: bun scripts/test-check-lockfile-sync.mjs
