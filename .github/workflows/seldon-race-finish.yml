@@ -38,7 +38,7 @@ jobs:
       reap: ${{ steps.finish.outputs.reap }}
     steps:
       - id: finish
-        uses: OxyHQ/oxy/.github/actions/seldon-race@d34e1da606b003ab149e1e6bc592a9e90ffc6c05 # main
+        uses: OxyHQ/oxy/.github/actions/seldon-race@d4bf4a34eed47cdae0bff7fc3bb8304794de5347 # main
         with:
           mode: finish
           interval: ${{ inputs.interval }}
