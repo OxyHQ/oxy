@@ -38,7 +38,7 @@ import { logger } from '../utils/logger';
  * For the routes outside `/session/device/*` that end, list, rename or create
  * sessions or devices: signing out (one session, everywhere, a device),
  * listing a person's sessions and devices, approving a sign-in elsewhere
- * (`/auth/session/authorize-code`, OAuth and MCP authorization), switching into
+ * (`/auth/session/authorize-code`, OAuth authorization), switching into
  * a managed account. An application token is a five-minute view of the
  * platform's session for one application; the session, the devices and the
  * person's other sessions are the platform's (ADR 0058 decision 1). Mount it
@@ -52,6 +52,36 @@ export function refuseApplicationToken(req: AuthRequest, res: Response, next: ()
       path: req.path,
     });
     res.status(403).json({ error: APP_TOKEN_DEVICE_ACCESS_DENIED });
+    return;
+  }
+  next();
+}
+
+/**
+ * Refuse every bearer that is not the person's shared Oxy session: an
+ * application token (ADR 0058, `req.oxyToken.host`) with
+ * `403 app_token_device_access_denied`, and a session bound to one application
+ * (`req.oxyToken.applicationId`, a third-party OAuth isolated session) with
+ * `403 third_party_session_access_denied`.
+ *
+ * For the routes that APPROVE something on the person's behalf (an MCP
+ * authorization, adding the account to an MCP connection): the approval is the
+ * person's, made in Oxy's own UI on the shared session, and a third-party token
+ * holding it could grant itself (or anyone) access with no consent screen. Own
+ * and trusted Oxy apps exchange onto the shared session, whose `applicationId`
+ * is NULL, so they pass. `refuseApplicationToken` stays the looser guard for the
+ * routes an app-bound session may still use on itself (ADR 0029: signing out
+ * only itself, listing only its own session). Mount it after `authMiddleware`.
+ */
+export function requireSharedSession(req: AuthRequest, res: Response, next: () => void): void {
+  if (req.oxyToken?.host) {
+    refuseApplicationToken(req, res, next);
+    return;
+  }
+  const applicationId = req.oxyToken?.applicationId;
+  if (applicationId) {
+    logger.warn('session.lane.app_session_refused', { applicationId, path: req.path });
+    res.status(403).json({ error: 'third_party_session_access_denied' });
     return;
   }
   next();
