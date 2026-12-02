@@ -43,16 +43,19 @@ const LOOPBACK_HOST = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\]|::1)$
 const realFetch = globalThis.fetch;
 globalThis.fetch = function hermeticFetch(input, init) {
   const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url;
-  let hostname;
+  let url;
   try {
-    hostname = new URL(href).hostname;
+    url = new URL(href);
   } catch {
     return realFetch(input, init);
   }
-  if (!LOOPBACK_HOST.test(hostname)) {
+  // Only the network is refused: `data:` and `blob:` URLs (a WASM module loaded
+  // inline, for one) never leave the process.
+  const network = url.protocol === 'http:' || url.protocol === 'https:';
+  if (network && !LOOPBACK_HOST.test(url.hostname)) {
     return Promise.reject(
       new TypeError(
-        `fetch failed: the API test suite does not reach ${new URL(href).origin} (jest.setup.cjs)`,
+        `fetch failed: the API test suite does not reach ${url.origin} (jest.setup.cjs)`,
       ),
     );
   }
