@@ -25,6 +25,7 @@
   "signin.checkEmail.codeDigitsOnly": "Is your code only numbers?",
   "signin.checkEmail.codeHasLetters": "Does your code have letters?",
   "signin.checkEmail.codeHint": "Type the code from the email, or open its link in this browser.",
+  "signin.checkEmail.codeHintApp": "Type the code from the email.",
   "signin.checkEmail.codeLabel": "Code",
   "signin.checkEmail.description": "If an account matches {identifier}, we sent it a code and a sign-in link.",
   "signin.checkEmail.differentAccount": "Use a different account",

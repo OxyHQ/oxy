@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "هل يتكون رمزك من أرقام فقط؟",
   "signin.checkEmail.codeHasLetters": "هل يحتوي رمزك على أحرف؟",
   "signin.checkEmail.codeHint": "اكتب الرمز الوارد في الرسالة، أو افتح رابطها في هذا المتصفح.",
+  "signin.checkEmail.codeHintApp": "اكتب الرمز الوارد في الرسالة.",
   "signin.checkEmail.codeLabel": "الرمز",
   "signin.checkEmail.description": "إذا كان هناك حساب يطابق {identifier}، فقد أرسلنا إليه رمزًا ورابطًا لتسجيل الدخول.",
   "signin.checkEmail.differentAccount": "استخدم حسابًا آخر",

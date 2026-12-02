@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "আপনার কোড কি শুধু সংখ্যা?",
   "signin.checkEmail.codeHasLetters": "আপনার কোডে কি অক্ষর আছে?",
   "signin.checkEmail.codeHint": "ইমেইলের কোডটি লিখুন, অথবা এর লিংকটি এই ব্রাউজারে খুলুন।",
+  "signin.checkEmail.codeHintApp": "ইমেইলের কোডটি লিখুন।",
   "signin.checkEmail.codeLabel": "কোড",
   "signin.checkEmail.description": "{identifier}-এর সাথে কোনো অ্যাকাউন্ট মিললে আমরা সেখানে একটি কোড ও সাইন-ইন লিংক পাঠিয়েছি।",
   "signin.checkEmail.differentAccount": "অন্য অ্যাকাউন্ট ব্যবহার করুন",

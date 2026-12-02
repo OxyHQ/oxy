@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "코드가 숫자로만 되어 있나요?",
   "signin.checkEmail.codeHasLetters": "코드에 문자가 포함되어 있나요?",
   "signin.checkEmail.codeHint": "이메일의 코드를 입력하거나 이 브라우저에서 이메일의 링크를 여세요.",
+  "signin.checkEmail.codeHintApp": "이메일의 코드를 입력하세요.",
   "signin.checkEmail.codeLabel": "코드",
   "signin.checkEmail.description": "{identifier}와(과) 일치하는 계정이 있다면 코드와 로그인 링크를 보냈습니다.",
   "signin.checkEmail.differentAccount": "다른 계정 사용",

@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "コードは数字だけですか？",
   "signin.checkEmail.codeHasLetters": "コードに英字が含まれていますか？",
   "signin.checkEmail.codeHint": "メールに記載のコードを入力するか、メール内のリンクをこのブラウザで開いてください。",
+  "signin.checkEmail.codeHintApp": "メールに記載のコードを入力してください。",
   "signin.checkEmail.codeLabel": "コード",
   "signin.checkEmail.description": "{identifier} に一致するアカウントがあれば、コードとサインイン用リンクを送りました。",
   "signin.checkEmail.differentAccount": "別のアカウントを使う",

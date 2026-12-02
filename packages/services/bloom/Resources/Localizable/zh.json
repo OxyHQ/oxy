@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "验证码只有数字吗？",
   "signin.checkEmail.codeHasLetters": "验证码里有字母吗？",
   "signin.checkEmail.codeHint": "输入邮件中的验证码，或在此浏览器中打开邮件里的链接。",
+  "signin.checkEmail.codeHintApp": "输入邮件中的验证码。",
   "signin.checkEmail.codeLabel": "验证码",
   "signin.checkEmail.description": "如果有与 {identifier} 匹配的账户，我们已向其发送验证码和登录链接。",
   "signin.checkEmail.differentAccount": "使用其他账户",

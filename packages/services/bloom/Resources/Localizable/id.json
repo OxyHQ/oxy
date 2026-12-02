@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "Kode Anda hanya berisi angka?",
   "signin.checkEmail.codeHasLetters": "Kode Anda mengandung huruf?",
   "signin.checkEmail.codeHint": "Ketik kode dari email, atau buka tautannya di browser ini.",
+  "signin.checkEmail.codeHintApp": "Ketik kode dari email.",
   "signin.checkEmail.codeLabel": "Kode",
   "signin.checkEmail.description": "Jika ada akun yang cocok dengan {identifier}, kami telah mengirimkan kode dan tautan masuk ke akun tersebut.",
   "signin.checkEmail.differentAccount": "Gunakan akun lain",

@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "Ваш код состоит только из цифр?",
   "signin.checkEmail.codeHasLetters": "В вашем коде есть буквы?",
   "signin.checkEmail.codeHint": "Введите код из письма или откройте ссылку из него в этом браузере.",
+  "signin.checkEmail.codeHintApp": "Введите код из письма.",
   "signin.checkEmail.codeLabel": "Код",
   "signin.checkEmail.description": "Если есть аккаунт, соответствующий {identifier}, мы отправили на него код и ссылку для входа.",
   "signin.checkEmail.differentAccount": "Использовать другой аккаунт",

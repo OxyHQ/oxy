@@ -28,6 +28,16 @@ func errorText(_ error: FlowMessage?) -> String? {
   return localized(message)
 }
 
+/// The code field's hint. On the web the email's link, opened in this browser, signs it in too;
+/// an app takes the code only, as the link opens in a browser, not in the app.
+func codeHint() -> String {
+  #if os(web)
+  return String(localized: "signin.checkEmail.codeHint")
+  #else
+  return String(localized: "signin.checkEmail.codeHintApp")
+  #endif
+}
+
 /// "Too many attempts. Try again in 42s."
 func rateLimitText(_ seconds: Int) -> String {
   String(localized: "signin.errors.rateLimited", args: ["seconds": String(seconds)])
@@ -88,6 +98,9 @@ public struct SignInScreen: View {
         signedIn()
       }
     }
+    // The platform's BACK steps back inside the sign-in; at "Email or username" none is set, so
+    // BACK leaves the sign-in as the host's navigation does.
+    .onBack(flow.canGoBack ? { flow.back() } : none)
   }
 }
 
@@ -167,7 +180,7 @@ struct SignInCheckEmailStep: View {
           code: Binding(get: flow.code, set: { value in flow.setCode(value) }),
           length: EMAIL_SIGNIN_LONG_CODE_LENGTH,
           letters: true,
-          hint: String(localized: "signin.checkEmail.codeHint"),
+          hint: codeHint(),
           error: errorText(flow.error),
           disabled: flow.blocked,
           complete: { _ in task { await flow.submitCode() } }
@@ -177,7 +190,7 @@ struct SignInCheckEmailStep: View {
           label: String(localized: "signin.checkEmail.codeLabel"),
           code: Binding(get: flow.code, set: { value in flow.setCode(value) }),
           length: EMAIL_CODE_LENGTH,
-          hint: String(localized: "signin.checkEmail.codeHint"),
+          hint: codeHint(),
           error: errorText(flow.error),
           disabled: flow.blocked,
           complete: { _ in task { await flow.submitCode() } }

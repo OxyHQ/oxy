@@ -7,6 +7,9 @@
  *   bun bloom/checks/run.mjs            check
  *   bun bloom/checks/run.mjs --update   rewrite expected.txt
  *
+ * The package is built for the web (`--platform web`): the screens choose their copy with
+ * `#if os(web)`, and a build that names no platform refuses them.
+ *
  * BLOOMC names the compiler; by default the one core pins (1.18.0 or later: `--lib` writes its own
  * `@Observable` store, #1297, and a member may be named `error`, #1295).
  */
@@ -35,7 +38,19 @@ try {
   const command = bloomc.endsWith('.js') ? [process.execPath, bloomc] : [bloomc];
   const built = spawnSync(
     command[0],
-    [...command.slice(1), 'build', pkg, '--out', out, '--lib', '--emit', 'js', '--no-cache'],
+    [
+      ...command.slice(1),
+      'build',
+      pkg,
+      '--out',
+      out,
+      '--lib',
+      '--platform',
+      'web',
+      '--emit',
+      'js',
+      '--no-cache',
+    ],
     { stdio: ['ignore', 'inherit', 'inherit'] },
   );
   if (built.status !== 0) process.exit(built.status ?? 1);

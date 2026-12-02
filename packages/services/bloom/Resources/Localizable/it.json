@@ -23,6 +23,7 @@
   "signin.checkEmail.codeDigitsOnly": "Il tuo codice ha solo numeri?",
   "signin.checkEmail.codeHasLetters": "Il tuo codice contiene lettere?",
   "signin.checkEmail.codeHint": "Inserisci il codice dell'email o apri il suo link in questo browser.",
+  "signin.checkEmail.codeHintApp": "Inserisci il codice dell'email.",
   "signin.checkEmail.codeLabel": "Codice",
   "signin.checkEmail.description": "Se esiste un account per {identifier}, gli abbiamo inviato un codice e un link di accesso.",
   "signin.checkEmail.differentAccount": "Usa un altro account",

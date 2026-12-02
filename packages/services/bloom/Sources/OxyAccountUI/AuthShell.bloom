@@ -31,7 +31,8 @@ public struct AuthHeader: View {
 }
 
 /// A sign-in screen's column: its blocks 24 apart, at most 448 wide, scrolled when the keyboard
-/// or a small phone leaves it no room.
+/// or a small phone leaves it no room. It paints the theme's background over all the room it has,
+/// so its ink reads in light and dark whatever the host draws behind it.
 public struct AuthScreen: View {
   let content: View
 
@@ -43,6 +44,8 @@ public struct AuthScreen: View {
       .frame(maxWidth: "448")
       .padding(.xxl)
     }
+    .frame(width: .full, height: .full)
+    .background(.background)
   }
 }
 
