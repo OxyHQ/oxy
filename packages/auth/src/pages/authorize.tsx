@@ -9,6 +9,7 @@ import {
   safeParseContract,
   type McpOAuthConsentContext,
 } from '@oxy.so/contracts';
+import { isTrustedApplication } from '@oxy.so/contracts/client';
 import {
   OxyAccountPicker,
   OxyAuthLoading,
@@ -1076,11 +1077,7 @@ function AuthorizeRequest() {
         <div className="w-full">
           <OxyConsentScreen
             mode={
-              !isMcpOAuth &&
-              application &&
-              (application.isOfficial ||
-                application.isInternal ||
-                ['first_party', 'internal', 'system'].includes(application.type ?? ''))
+              !isMcpOAuth && application && isTrustedApplication(application)
                 ? 'sign-in'
                 : 'consent'
             }

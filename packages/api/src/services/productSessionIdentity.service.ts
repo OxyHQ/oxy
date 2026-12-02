@@ -10,7 +10,7 @@ import { getDb } from '../config/postgres';
 import { applicationCredentials } from '../db/schema/applicationCredentials';
 import { applications } from '../db/schema/applications';
 import { isCredentialUsable } from '../utils/credentialUsability';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import sessionService from './session.service';
 
 /** The bearer prefix of a session presented with its application's public client id. */

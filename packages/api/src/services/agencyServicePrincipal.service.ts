@@ -10,7 +10,7 @@ import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { intersectScopes } from '../utils/applicationScopes';
 import { deploymentCredentialEnvironment } from '../utils/credentialEnvironment';
 import { isCredentialUsable } from '../utils/credentialUsability';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import {
   isWorkloadAttestationHandle,
   workloadAttestationHandle,

@@ -36,7 +36,7 @@ import {
   isValidApplicationScope,
   type ApplicationScope,
 } from '../../utils/applicationScopes';
-import { isTrustedApplication } from '../../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import {
   DELEGATION_PURPOSE_MAX_LENGTH,
   isPlatformReceiver,

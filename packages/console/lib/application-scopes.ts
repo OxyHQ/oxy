@@ -1,20 +1,9 @@
+import { isTrustedApplication } from '@oxy.so/contracts/client';
+
 /** Peable Gateway scopes — self-grantable on third-party applications. */
 export const PAYMENTS_SCOPES = ['payments:read', 'payments:write'] as const;
 
 export type PaymentsScope = (typeof PAYMENTS_SCOPES)[number];
-
-/** Presentation only: registering an Oxy app never elevates an API credential. */
-export function isOxyApplication(application: {
-  type: string;
-  isOfficial: boolean;
-  isInternal: boolean;
-}): boolean {
-  return (
-    application.isOfficial ||
-    application.isInternal ||
-    ['first_party', 'internal', 'system'].includes(application.type)
-  );
-}
 
 /** Mirrors the API's self-service service-credential subset (not workload authority). */
 const SELF_SERVICE_SCOPES: ReadonlySet<string> = new Set([
@@ -29,7 +18,7 @@ export function availableCredentialScopes(
   type: 'service' | 'machine',
 ): Array<string> {
   return application.scopes.filter((scope) =>
-    type === 'machine' || isOxyApplication(application) || SELF_SERVICE_SCOPES.has(scope),
+    type === 'machine' || isTrustedApplication(application) || SELF_SERVICE_SCOPES.has(scope),
   );
 }
 

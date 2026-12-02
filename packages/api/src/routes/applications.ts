@@ -44,7 +44,7 @@ import { logger } from '../utils/logger';
 import credentialDomainCache from '../utils/credentialDomainCache';
 import { refreshOriginRegistry } from '../config/dynamicOriginRegistry';
 import { stripSensitiveUrlQueryParams } from '../utils/sanitizeUrl';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { accountService } from '../services/account.service';
 import {
   appPermissionsForAccountAccess,

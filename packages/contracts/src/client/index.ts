@@ -100,6 +100,8 @@ export type {
 
 export { isLoopbackOrigin } from '../capabilityBindings';
 
+export { isTrustedApplication } from './trustedApplication';
+
 export { loginResultCheck } from './deviceBoot';
 
 export { externalIdentityReferenceCheck } from './externalIdentity';

@@ -52,7 +52,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { appGrants } from '../db/schema/appGrants';
 import { intersectScopes, userConsentRequiredScopes } from '../utils/applicationScopes';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import {
   issueAuthCode,
   type IssueCodeOptions,

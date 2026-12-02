@@ -85,6 +85,30 @@ describe('ApprovalRequest', () => {
     expect(getByTestId('approval-scopes').textContent).toContain('Read your email address');
   });
 
+  it.each(['internal', 'system'] as const)(
+    'withholds the permissions list for an own %s application',
+    (type) => {
+      const { queryByTestId } = renderRequest({
+        application: { ...APPLICATION, type, isOfficial: false, isInternal: false },
+      });
+      expect(queryByTestId('approval-scopes')).toBeNull();
+    },
+  );
+
+  it('withholds the permissions list when staff marked a third-party application official', () => {
+    const { queryByTestId } = renderRequest({
+      application: { ...APPLICATION, type: 'third_party', isOfficial: true, isInternal: false },
+    });
+    expect(queryByTestId('approval-scopes')).toBeNull();
+  });
+
+  it('shows the permissions list for a third-party application', () => {
+    const { getByTestId } = renderRequest({
+      application: { ...APPLICATION, type: 'third_party', isOfficial: false, isInternal: false },
+    });
+    expect(getByTestId('approval-scopes')).toBeTruthy();
+  });
+
   it('states who is asking, from where, and on what — in that order', () => {
     const { container, getByTestId } = renderRequest();
 

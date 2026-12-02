@@ -6,6 +6,7 @@
  * The caller invokes this operation from a user gesture.
  */
 
+import { isTrustedApplication } from "@oxy.so/contracts/client";
 import type { OxyServices, PublicApplication } from "@oxy.so/core";
 import { openAuthorizeUrlNative } from "../components/oauthNavigation";
 import { startWebOAuthSignIn } from "./browserAuthTransport";
@@ -172,8 +173,7 @@ export async function requestOAuthConsent(
 		return { status: "failed", reason: "client-resolution-failed" };
 	}
 
-	if (application.isOfficial || application.isInternal ||
-		["first_party", "internal", "system"].includes(application.type)) {
+	if (isTrustedApplication(application)) {
 		closeOAuthPopup(popup);
 		return { status: "unsupported", reason: "first-party-application" };
 	}

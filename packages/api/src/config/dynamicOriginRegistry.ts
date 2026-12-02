@@ -40,7 +40,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from './postgres';
 import { isDatabaseConnected } from '../utils/dbConnection';
 import { applications } from '../db/schema/applications';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { normaliseOrigin, isLoopbackOrigin } from '../utils/origin';
 import { isValidHostname } from './env';
 import { logger } from '../utils/logger';

@@ -8,7 +8,7 @@ import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { applicationWorkloadIdentities } from '../db/schema/applicationWorkloadIdentities';
 import { getRedisClient } from '../config/redis';
 import { deploymentCredentialEnvironment } from '../utils/credentialEnvironment';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { logger } from '../utils/logger';
 import { mintServiceToken, SERVICE_TOKEN_EXPIRY } from './serviceTokenMint.service';
 import { isSupervised } from './supervisionPolicy.service';

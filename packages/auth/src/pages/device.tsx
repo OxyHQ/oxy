@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
+import { isTrustedApplication } from '@oxy.so/contracts/client';
 import type { CommonsApprovalInfo } from '@oxy.so/core';
 import { deviceComparisonCode, type SwitcherContextRow } from '@oxy.so/core/session';
 import { getCommonsApprovalBlockingReason } from '@oxy.so/core';
@@ -278,14 +279,7 @@ export function DevicePage() {
           the centered auth card, exactly as on `/authorize`. */}
       <div className="w-full">
         <OxyConsentScreen
-          mode={
-            application &&
-            (application.isOfficial ||
-              application.isInternal ||
-              ['first_party', 'internal', 'system'].includes(application.type ?? ''))
-              ? 'sign-in'
-              : 'consent'
-          }
+          mode={application && isTrustedApplication(application) ? 'sign-in' : 'consent'}
           application={{
             name: application.name,
             iconUrl: application.icon ? getAvatarUrl(application.icon) : undefined,

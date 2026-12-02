@@ -259,7 +259,8 @@ describe('applicationAccessFor', () => {
     [{ type: 'internal', isOfficial: false, isInternal: false }, true],
     [{ type: 'system', isOfficial: false, isInternal: false }, true],
     [{ type: 'third_party', isOfficial: false, isInternal: true }, true],
-    [{ type: 'third_party', isOfficial: false, isInternal: false }, false],
+    [{ type: 'third_party', isOfficial: true, isInternal: false }, true],
+    [{ type: 'third_party', isOfficial: false, isInternal: false, status: 'active' }, false],
   ])("is official by oxy-api's trust rule: %o -> %s", async (trust, official) => {
     oxyAnswers({
       '/applications/app-1': { status: 200, body: { application: { ...APPLICATION, ...trust } } },

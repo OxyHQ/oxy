@@ -26,7 +26,7 @@ import { applications } from '../db/schema/applications';
 import { deviceCredentials } from '../db/schema/deviceCredentials';
 import { isCredentialUsable } from '../utils/credentialUsability';
 import type { PendingHostToken, VerifiedHostToken } from '../utils/sessionUtils';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 
 /**
  * Each pending application token verified, in order: the verified `host`, or

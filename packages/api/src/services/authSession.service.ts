@@ -61,7 +61,7 @@ import {
 import { isAllowedRedirectUri } from '../utils/oauthRedirect';
 import type { AccountRole } from '../utils/accountRoles';
 import { logger } from '../utils/logger';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 
 /**
  * An `auth_sessions` row as this module reads it — every column EXCEPT the

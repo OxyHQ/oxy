@@ -27,7 +27,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import type { AuthRequest } from './auth';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { asyncHandler } from '../utils/asyncHandler';
 import { logger } from '../utils/logger';
 

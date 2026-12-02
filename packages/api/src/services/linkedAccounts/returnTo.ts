@@ -20,7 +20,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '../../config/postgres';
 import { applications } from '../../db/schema/applications';
 import { isAllowedRedirectUri } from '../../utils/oauthRedirect';
-import { isTrustedApplication } from '../../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { resolveApplicationIdFromClientId } from '../../utils/resolveApplicationFromClientId';
 
 export type ReturnToResolution =

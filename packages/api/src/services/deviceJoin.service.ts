@@ -37,7 +37,7 @@ import { deviceSessions } from '../db/schema/deviceSessions';
 import { isCredentialUsable } from '../utils/credentialUsability';
 import { logger } from '../utils/logger';
 import { isAllowedRedirectUri } from '../utils/oauthRedirect';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import deviceSessionService from './deviceSession.service';
 import {
   base64UrlEncode,

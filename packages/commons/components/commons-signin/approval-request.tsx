@@ -3,6 +3,7 @@ import { Admonition } from '@oxy.so/bloom/admonition';
 import { Button } from '@oxy.so/bloom/button';
 import { View, Image, StyleSheet } from 'react-native';
 import { Icons } from '@/constants/icons';
+import { isTrustedApplication } from '@oxy.so/contracts/client';
 import { LogoIcon } from '@oxy.so/services';
 import {
   getNormalizedUserHandle,
@@ -111,10 +112,7 @@ export function ApprovalRequest({
   const appName = application.name;
   const originHost = formatRequestOrigin(info.boundOrigin);
   const scopeLines = summarizeScopes(info.scopes);
-  const firstParty =
-    application.isOfficial ||
-    application.isInternal ||
-    ['first_party', 'internal', 'system'].includes(application.type);
+  const firstParty = isTrustedApplication(application);
   const subject = info.subjectAccount;
   // Anti-phishing: treat anything other than an explicit `true` as unverified
   // (false OR a missing field → warn). The reassuring "official Oxy app"

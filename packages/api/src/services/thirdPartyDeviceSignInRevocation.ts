@@ -62,7 +62,7 @@ import { deviceCredentials } from '../db/schema/deviceCredentials';
 import { deviceSessions } from '../db/schema/deviceSessions';
 import { securityActivities } from '../db/schema/securityActivities';
 import { sessions } from '../db/schema/sessions';
-import { isTrustedApplication } from '../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { deviceSessionService } from './deviceSession.service';
 import securityActivityService from './securityActivityService';
 import { revokeSessions } from './sessionRevocation.service';

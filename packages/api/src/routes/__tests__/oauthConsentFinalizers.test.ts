@@ -89,7 +89,7 @@ import { insertBearerSession } from '../__fixtures__/bearerSessionFixtures';
 import { exchangeAuthCode } from '../../services/oauthCode.service';
 import { resolveServiceActingAsGrant } from '../../services/serviceActingAs.service';
 import authRouter from '../auth';
-import { isTrustedApplication } from '../../utils/trustedApplication';
+import { isTrustedApplication } from '@oxy.so/contracts';
 import { USER_CONSENT_REQUIRED_SCOPES } from '../../utils/applicationScopes';
 
 interface JsonResponse {
