@@ -21,7 +21,7 @@ actsForPeople: [
 
 - `on`: `oxy:<area>` for Oxy's own API (`files`, `linked-accounts`,
   `account-switch`, `chains`, `follows`, `privacy`, `safety`, `product-access`,
-  `app-invitations`, `tools`), or the receiving Oxy application's exact id for
+  `app-invitations`, `mention-boost`, `tools`), or the receiving Oxy application's exact id for
   that product's API.
 - `effect`: `read` or `write`; `write` includes `read`. A receiving product's
   read is `GET`/`HEAD`/`OPTIONS`.

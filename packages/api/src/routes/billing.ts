@@ -61,7 +61,19 @@ import {
 } from '../db/schema/productAccess';
 import { userCredits } from '../db/schema/userCredits';
 import { accessProviderPeriods } from '../db/schema/productProviderEvidence';
-import { type AuthRequest, authMiddleware } from '../middleware/auth';
+import {
+  type AuthRequest,
+  type ServiceAuthRequest,
+  authMiddleware,
+  serviceAuthMiddleware,
+} from '../middleware/auth';
+import { firstPartyRequesterFor } from '../middleware/firstPartyRequester';
+import { MENTION_APPLICATION_ID } from '../scripts/seedOxyApplicationsSpecs';
+import {
+  mentionBoostCheckoutParamsSchema,
+  mentionBoostCheckoutRequestSchema,
+} from '../services/mentionBoostCheckout.service';
+import { mentionBoostWithdrawalRequestSchema } from '../services/mentionBoostWithdrawal.service';
 import { validate } from '../middleware/validate';
 import {
   namedProductCancellationResponseSchema,
@@ -517,6 +529,69 @@ router.post(
       return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
     }
   },
+);
+
+function withMentionBoost(
+  effect: 'read' | 'write',
+  action: (
+    runtime: NonNullable<ReturnType<typeof getPeablePersonalRuntime>>,
+    accountId: string,
+    req: ServiceAuthRequest,
+  ) => unknown,
+) {
+  return async (req: ServiceAuthRequest, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.serviceApp?.appId !== MENTION_APPLICATION_ID || req.serviceRequester)
+      return res.status(403).json({ error: 'FORBIDDEN' });
+    try {
+      const payer = await firstPartyRequesterFor(req, 'mention-boost', effect);
+      if (!payer || payer.principalAccountId !== payer.subjectAccountId)
+        return res.status(403).json({ error: 'FORBIDDEN' });
+      const runtime = getPeablePersonalRuntime();
+      if (!runtime) return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+      return res.json(await action(runtime, payer.subjectAccountId, req));
+    } catch (error) {
+      if (error instanceof ApiError)
+        return res.status(error.statusCode).json({ error: error.code });
+      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+    }
+  };
+}
+
+router.get(
+  '/mention-boost/checkout',
+  serviceAuthMiddleware,
+  withMentionBoost('read', (runtime) => runtime.mentionBoost.information()),
+);
+router.post(
+  '/mention-boost/checkout',
+  serviceAuthMiddleware,
+  validate({ body: mentionBoostCheckoutRequestSchema }),
+  withMentionBoost('write', (runtime, accountId, req) =>
+    runtime.mentionBoost.start(accountId, mentionBoostCheckoutRequestSchema.parse(req.body)),
+  ),
+);
+router.get(
+  '/mention-boost/checkout/:operationKey',
+  serviceAuthMiddleware,
+  validate({ params: mentionBoostCheckoutParamsSchema }),
+  withMentionBoost('read', (runtime, accountId, req) =>
+    runtime.mentionBoost.status(
+      accountId,
+      mentionBoostCheckoutParamsSchema.parse(req.params).operationKey,
+    ),
+  ),
+);
+router.post(
+  '/mention-boost/withdrawals',
+  serviceAuthMiddleware,
+  validate({ body: mentionBoostWithdrawalRequestSchema }),
+  withMentionBoost('write', (runtime, accountId, req) =>
+    runtime.mentionBoostWithdrawals.request(
+      accountId,
+      mentionBoostWithdrawalRequestSchema.parse(req.body),
+    ),
+  ),
 );
 
 /** List the caller's eligible Plus subscriptions and recorded withdrawals.

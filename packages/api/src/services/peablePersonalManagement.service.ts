@@ -27,7 +27,7 @@ import {
   peableInstantToIso,
   readNativeSubscription,
 } from './peablePersonalBilling.service';
-import { PEABLE_CUSTOMER_ACCOUNT_KEY } from './peablePersonalCheckout.service';
+import { PEABLE_CUSTOMER_ACCOUNT_KEY } from './peableBillingCustomer.service';
 export const peablePersonalManagementConfigurationSchema = z
   .object({
     merchantId: z.string().regex(/^merch_[A-Za-z0-9_]+$/),

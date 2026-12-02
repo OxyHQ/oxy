@@ -71,6 +71,9 @@ import {
 } from './sessionRevocation.service';
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { personalPlanCheckoutIntents } from '../db/schema/personalPlanCheckoutIntents';
+import { mentionBoostCheckoutIntents } from '../db/schema/mentionBoostCheckoutIntents';
+import { mentionBoostWithdrawals } from '../db/schema/mentionBoostWithdrawals';
+import type { DatabaseOrTransaction } from '../config/postgres';
 import { ConflictError, NotFoundError } from '../utils/error';
 
 /** A foreign key into `users` whose delete action blocks the delete. */
@@ -197,6 +200,23 @@ export interface AccountFinancialHolds {
   readonly blocksHardDelete: boolean;
 }
 
+function pendingCheckoutOperations(db: DatabaseOrTransaction, accountId: string) {
+  return executeRows<{ id: string }>(
+    db,
+    sql`
+    select id from ${personalPlanCheckoutIntents}
+    where ${personalPlanCheckoutIntents.subjectAccountId} = ${accountId}
+      and ${personalPlanCheckoutIntents.state} in ('reserved', 'pending')
+    union all
+    select ${mentionBoostCheckoutIntents.id} from ${mentionBoostCheckoutIntents}
+    left join ${mentionBoostWithdrawals} on ${mentionBoostWithdrawals.intentId} = ${mentionBoostCheckoutIntents.id}
+    where ${mentionBoostCheckoutIntents.accountId} = ${accountId}
+      and (${mentionBoostCheckoutIntents.state} = 'pending'
+        or ${mentionBoostWithdrawals.state} = 'pending')
+  `,
+  );
+}
+
 /**
  * Everything that stands between this account and a hard delete.
  *
@@ -267,11 +287,7 @@ export async function describeAccountFinancialHolds(
     `,
   );
 
-  const pendingCheckouts = await db
-    .select({ id: personalPlanCheckoutIntents.id })
-    .from(personalPlanCheckoutIntents)
-    .where(sql`${personalPlanCheckoutIntents.subjectAccountId} = ${accountId}
-      and ${personalPlanCheckoutIntents.state} in ('reserved', 'pending')`);
+  const pendingCheckouts = await pendingCheckoutOperations(db, accountId);
 
   // The local serving status is fenced to `revoked` BEFORE the signed Kaana
   // operation, so it cannot prove the secret was removed. Only terminal
@@ -460,11 +476,7 @@ async function establishAccountClosureFence(
     // response with no session ID or a quote that expired afterwards. Such an
     // operation remains held until provider-key recovery proves it terminal;
     // timeout and local expiry are not permission to discard correlation.
-    const pendingCheckouts = await tx
-      .select({ id: personalPlanCheckoutIntents.id })
-      .from(personalPlanCheckoutIntents)
-      .where(sql`${personalPlanCheckoutIntents.subjectAccountId} = ${account.id}
-        and ${personalPlanCheckoutIntents.state} in ('reserved', 'pending')`);
+    const pendingCheckouts = await pendingCheckoutOperations(tx, account.id);
     if (pendingCheckouts.length)
       throw new ConflictError(
         'This account has a checkout still in flight. Wait for authoritative payment or terminal reconciliation before closing it.',

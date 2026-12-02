@@ -32,6 +32,8 @@ export const OXY_PLATFORM_RECEIVERS = [
   'safety',
   /** A person's product access snapshot (`/v1/products/:id/access/:subject/service-grants`). */
   'product-access',
+  /** Mention's reviewed one-time Boost top-ups (`/billing/mention-boost/checkout`). */
+  'mention-boost',
   /** Invitation emails a person sends from a product (`/app-invitations/email`). */
   'app-invitations',
   /** Any internal tool of a live first-party capability catalogue (execution authorizations). */
