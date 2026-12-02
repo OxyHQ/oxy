@@ -14,7 +14,7 @@ import {
   type AuthRequest,
   type ServiceAuthRequest,
 } from '../middleware/auth';
-import { refuseApplicationToken } from '../middleware/firstPartyDeviceAccess';
+import { refuseApplicationToken, requireSharedSession } from '../middleware/firstPartyDeviceAccess';
 import { rateLimit } from '../middleware/rateLimiter';
 import {
   McpOAuthError,
@@ -429,7 +429,7 @@ router.post(
   '/authorize',
   authorizeLimiter,
   authMiddleware,
-  refuseApplicationToken,
+  requireSharedSession,
   async (request: AuthRequest, response) => {
     try {
       const body = authorizeSchema.parse(request.body);
@@ -818,6 +818,7 @@ router.post(
   '/connections/link/approve',
   authorizeLimiter,
   authMiddleware,
+  requireSharedSession,
   async (request: AuthRequest, response) => {
     try {
       const body = linkIntentSchema.parse(request.body);
