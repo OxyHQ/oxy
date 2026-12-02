@@ -226,5 +226,5 @@ Issues and pull requests are welcome, especially from people who will tell us wh
 <br>
 
 <div align="center">
-<sub>Breathe License 1.0 · The Oxy Collective, Inc. · <a href="LICENSE">LICENSE</a></sub>
+<sub>Breathe License 1.0 · Oxy Platforms, Inc. · <a href="LICENSE">LICENSE</a></sub>
 </div>
