@@ -21,9 +21,10 @@ and Max showed 5,000, 13,000 and 63,000 credits against Annex D2.2's 4,000, 10,0
 It now re-exports the definition. The authoritative source for credits is Annex D, and the
 contracts definition equals it.
 
-Open PR #2492 changes the Personal credits in `one.ts` to 5,000, 13,000 and 63,000. That
-contradicts Annex D2.2 and fails `oneAnnexD.test.ts`. Either #2492 follows Annex D, or the
-Terms are republished with the new numbers first.
+PR #2492 had raised the Personal credits in `one.ts` to 5,000, 13,000 and 63,000 (the same
+numbers as the website). That contradicts Annex D2.2, so the definition is back to Annex D's
+numbers. If the higher allowances are intended, republish the Terms first, then change the
+three values and `oneAnnexD.test.ts` together.
 
 ## Creator and Business offers
 

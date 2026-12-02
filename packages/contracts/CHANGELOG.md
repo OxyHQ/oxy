@@ -1311,9 +1311,9 @@ without editing their manifest, which is the whole point.
 - A `NOTICE` file, which Apache-2.0 section 4(d) requires downstream
   redistributors to reproduce, and a verbatim `LICENSE`.
 
-## 7.13.0
+## 7.14.0
 
-Additive only: no export removed.
+Personal monthly credits return to Annex D2.2 (4,000, 10,000 and 50,000 for Go, Pro and Max). Otherwise additive: no export removed.
 
 - `getOnePlanDefinitions`, `oneAnnualMinorUnits`, `oneOfferDefinitions` and their types: the single plan definition (Annex D of the Terms), with annual prices, included apps and the Creator and Business offers. `onePlanQuote` is unchanged.
 - `businessBoostGrantMinorUnits`, `OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS`, `OXY_ONE_BUSINESS_BOOST_EQUIVALENTS`: the monthly Business Mention Boost allowance (Annex D6.3) from one base value and a fixed per-currency table.
