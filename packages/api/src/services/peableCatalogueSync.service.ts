@@ -183,13 +183,11 @@ export async function syncPeableCatalogue(
         ).id;
     }
 
-    const attached = productId
-      ? new Set(
-          (await client.entitlements.productFeatures.list(productId)).data.map(
-            (value) => value.entitlement_feature.id,
-          ),
-        )
-      : new Set<string>();
+    const attached = new Set<string>();
+    if (productId) {
+      for await (const row of client.entitlements.productFeatures.list(productId))
+        attached.add(row.entitlement_feature.id);
+    }
     for (const feature of plan.features) {
       const featureId = await ensureFeature(feature);
       if (featureId && attached.has(featureId)) continue;

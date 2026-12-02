@@ -107,13 +107,11 @@ function orbit() {
         }),
       },
       productFeatures: {
-        list: jest.fn(async (product: string) =>
-          list(
-            attached
-              .filter((a) => a.product === product)
-              .map((a) => ({ entitlement_feature: a.feature })),
-          ),
-        ),
+        list: jest.fn(async function* (product: string) {
+          for (const row of attached) {
+            if (row.product === product) yield { entitlement_feature: row.feature };
+          }
+        }),
         attach: jest.fn(async (product: string, params: { entitlement_feature: string }) => {
           const feature = features.find((f) => f.id === params.entitlement_feature);
           if (!feature) throw new Error('no feature');
