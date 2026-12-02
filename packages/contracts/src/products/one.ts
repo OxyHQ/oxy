@@ -1,4 +1,6 @@
-/** Oxy One commercial catalogue. Source: website /one, approved by Nate 2026-10-17.
+import type { ProductBenefit } from './access';
+
+/** Oxy One commercial catalogue. Source: website /one and approved commercial terms.
  * Display terms do not grant access: fulfillment requires verified provider evidence. */
 export type PersonalPlanMode = 'individual' | 'family';
 export type OneAudience = 'personal' | 'creator' | 'business';
@@ -7,7 +9,7 @@ export interface OnePlan {
   monthlyPrice: number;
   monthlyCredits: number;
   creditDiscount: number;
-  /** Proposed shared storage in GB; does not provision a backend quota. */
+  /** Shared storage in decimal GB. */
   storageGB: number;
   storagePerSeatGB?: number;
   monthlySeatPrice?: number;
@@ -22,16 +24,18 @@ export const OXY_ONE_AUDIENCE_THEMES = {
   business: 'one-professional-theme',
 } as const;
 
-/** Approved prices and credits; proposed storage capacities for the bundle design.
- * USD minor units; credits renew monthly even on annual plans. Free 2 GB and Go 20 GB follow
- * the new product direction; existing backend quotas are not changed here. */
+/** USD minor units. Monthly credits meet the advertised floor and add at least
+ * 25% to the matching Alia standalone allowance (rounded up to 1,000 credits). */
 export const OXY_ONE_PERSONAL_PLANS = {
   Free: { monthlyPrice: 0, monthlyCredits: 0, creditDiscount: 0, storageGB: 2 },
-  Go: { monthlyPrice: 1500, monthlyCredits: 4000, creditDiscount: 5, storageGB: 20 },
-  Pro: { monthlyPrice: 2999, monthlyCredits: 10000, creditDiscount: 10, storageGB: 100 },
-  Max: { monthlyPrice: 9900, monthlyCredits: 50000, creditDiscount: 15, storageGB: 500 },
+  Go: { monthlyPrice: 1500, monthlyCredits: 5000, creditDiscount: 5, storageGB: 20 },
+  Pro: { monthlyPrice: 2999, monthlyCredits: 13000, creditDiscount: 10, storageGB: 100 },
+  Max: { monthlyPrice: 9900, monthlyCredits: 63000, creditDiscount: 15, storageGB: 500 },
   Ultra: { monthlyPrice: 40000, monthlyCredits: 200000, creditDiscount: 20, storageGB: 2000 },
 } as const;
+
+export const OXY_ONE_PERSONAL_TIERS = ['free', 'go', 'pro', 'max', 'ultra'] as const;
+export type OnePersonalTier = (typeof OXY_ONE_PERSONAL_TIERS)[number];
 
 /** A family quota belongs to the whole group, never multiplied by member count. */
 export const OXY_ONE_FAMILY_PLANS = {
@@ -130,6 +134,86 @@ export const OXY_ONE_APP_SUBSCRIPTIONS = {
     name: 'Homiio',
     tiers: { Free: null, Go: 'Plus', Pro: 'Plus', Max: 'Plus', Ultra: 'Plus' },
   },
+} as const;
+
+type PersonalBenefit = ProductBenefit & { displayName: string };
+
+function personalBenefits(
+  tier: OnePersonalTier,
+  tierName: keyof typeof OXY_ONE_PERSONAL_PLANS,
+): readonly PersonalBenefit[] {
+  const plan = OXY_ONE_PERSONAL_PLANS[tierName];
+  const capability = (productId: string, key: string, displayName: string): PersonalBenefit => ({
+    kind: 'capability',
+    productId,
+    key,
+    displayName,
+  });
+  const quota = (
+    productId: string,
+    key: string,
+    unit: string,
+    included: number,
+    displayName: string,
+  ): PersonalBenefit => ({
+    kind: 'quota',
+    productId,
+    key,
+    unit,
+    included,
+    combination: 'maximum',
+    displayName,
+  });
+  const storage = plan.storageGB >= 1000 ? `${plan.storageGB / 1000} TB` : `${plan.storageGB} GB`;
+  const benefits = [
+    capability('oxy_one', tier, `Oxy One ${tierName}`),
+    quota(
+      'oxy_one',
+      'storage_bytes',
+      'byte',
+      plan.storageGB * 1_000_000_000,
+      `${storage} shared storage`,
+    ),
+  ];
+  if (tier !== 'free') {
+    benefits.push(
+      capability('mention', 'plus', 'Mention Plus'),
+      capability('mention', 'mono_theme', 'Mention mono personalization'),
+      capability('alia', tier, `Alia ${tierName}`),
+      ...(['inbox', 'clarity', 'homiio'] as const).flatMap((appId) => {
+        const app = OXY_ONE_APP_SUBSCRIPTIONS[appId];
+        return app.tiers[tierName] === 'Plus'
+          ? [capability(appId, 'plus', `${app.name} Plus`)]
+          : [];
+      }),
+      capability('noted', 'plus_storage', 'Noted+ shared storage'),
+      quota(
+        'alia',
+        'monthly_credits',
+        'alia_credit',
+        plan.monthlyCredits,
+        `${plan.monthlyCredits} monthly credits`,
+      ),
+      quota(
+        'oxy_one',
+        'credit_pack_discount',
+        'percent',
+        plan.creditDiscount,
+        `${plan.creditDiscount}% credit-pack discount`,
+      ),
+    );
+  }
+  return benefits;
+}
+
+/** Personal ledger benefits for both cadences. Allowances reset monthly. Noted+
+ * draws from the same storage quota, and only paid provider evidence grants benefits. */
+export const OXY_ONE_PERSONAL_BENEFITS = {
+  free: personalBenefits('free', 'Free'),
+  go: personalBenefits('go', 'Go'),
+  pro: personalBenefits('pro', 'Pro'),
+  max: personalBenefits('max', 'Max'),
+  ultra: personalBenefits('ultra', 'Ultra'),
 } as const;
 
 /** Annual rounding follows the billable base and per-seat line items. */
