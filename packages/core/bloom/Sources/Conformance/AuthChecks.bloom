@@ -1,0 +1,238 @@
+// OxyAuth on a scripted wire: each case sends one call and prints the request it made and what it
+// read from the answer. Every backend prints the same lines (`bloom/conformance/run.sh`), and
+// `bloom/conformance/auth.txt` is what core's TypeScript `oxy.auth` (a real `OxyServices` over a
+// scripted `fetch`) prints for the same cases (`src/api/__tests__/oxyAuthParity.test.ts`), so the
+// three agree. A secret is printed as its length, never its value.
+
+import OxyCore
+
+/// A wire that answers `reply` and keeps the last request it was sent.
+public final class FakeTransport: AuthTransport {
+  public var reply: AuthReply = .unreachable
+  public var sent: String = "nothing sent"
+
+  public init() {}
+
+  public func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    var shown = "\(method) \(path)"
+    if let b = json {
+      shown = "\(shown) \(shownJSON(b, ""))"
+    }
+    self.sent = shown
+    return self.reply
+  }
+}
+
+/// The members printed as their length: a request's secret, a password, a device's secret, a ticket.
+let SECRET_KEYS: [String] = ["requestSecret", "password", "deviceSecret", "emailTicket"]
+
+/// `value` as JSON with its keys sorted and its secrets as their length (`<43>`).
+func shownJSON(_ value: JSONValue, _ key: String) -> String {
+  if let o = value.object {
+    let keys = Array(o.keys).sorted(by: { $0 < $1 })
+    var parts: [String] = []
+    for k in keys {
+      if let member = o[k] {
+        parts.append("\(k):\(shownJSON(member, k))")
+      }
+    }
+    return "{\(parts.joined(separator: ","))}"
+  }
+  if let items = value.array {
+    var parts: [String] = []
+    for item in items {
+      parts.append(shownJSON(item, ""))
+    }
+    return "[\(parts.joined(separator: ","))]"
+  }
+  if let s = value.string {
+    if SECRET_KEYS.contains(key) {
+      return "<\(s.count)>"
+    }
+    return "\"\(s)\""
+  }
+  if let b = value.bool {
+    return b ? "true" : "false"
+  }
+  if let n = value.int {
+    return "\(n)"
+  }
+  return "?"
+}
+
+/// A whole number of seconds as such, else as is.
+func shownSeconds(_ s: Double?) -> String {
+  guard let w = s else {
+    return "-"
+  }
+  if w == w.rounded() {
+    return "\(Int(w))"
+  }
+  return "\(w)"
+}
+
+func shownFailure(_ f: SignInFailure) -> String {
+  var line = "fail \(f.code ?? "-") \(f.status) wait \(shownSeconds(f.retryAfterSeconds))"
+  // The message is read only for a refused field (`describeUsernameRefusal`).
+  if let field = f.field {
+    line = "\(line) field \(field) detail \(f.detail ?? "-")"
+  }
+  return line
+}
+
+func shownStep(_ step: SignInStep?) -> String {
+  guard let s = step else {
+    return "pending"
+  }
+  switch s {
+  case .session(let grant):
+    let raw = grant.raw.object ?? [:]
+    let user = raw["user"]?.object?["id"]?.string ?? "-"
+    return "session \(raw["sessionId"]?.string ?? "-") \(user)"
+  case .chooseAccount(let accounts):
+    var parts: [String] = []
+    for a in accounts {
+      parts.append("\(a.id) @\(a.username ?? "-") \(a.displayName ?? "-") \(a.avatarUrl ?? "-")")
+    }
+    return "choose \(parts.joined(separator: "; "))"
+  case .secondFactor(let challengeId):
+    return "second factor <\(challengeId.count)>"
+  }
+}
+
+func asSignInFailure(_ error: Error) -> SignInFailure {
+  do {
+    throw error
+  } catch let failure as SignInFailure {
+    return failure
+  } catch {
+    return signInFailure(none, -2)
+  }
+}
+
+/// One call on OxyAuth, by name, printed as what it returned.
+public enum AuthCall {
+  case start(String)
+  case confirm(String)
+  case collect
+  case choose(String)
+  case password(String, String)
+  case secondFactor(String)
+  case username(String)
+  case verifyStart(String)
+  case verifyConfirm(String)
+  case signUp(String)
+}
+
+let TICKET = "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+let CHALLENGE = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+let REQUEST = EmailRequest(identifier: "ana", requestId: "r1", requestSecret: "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS")
+
+@MainActor
+func runCall(_ auth: OxyAuth, _ call: AuthCall) async throws -> String {
+  switch call {
+  case .start(let identifier):
+    let s = try await auth.emailStart(identifier)
+    return "start \(s.requestId) secret <\(s.requestSecret.count)> later \(s.retryLater)"
+  case .confirm(let code):
+    return shownStep(try await auth.emailConfirm(REQUEST, code: code))
+  case .collect:
+    return shownStep(try await auth.emailCollect(REQUEST))
+  case .choose(let userId):
+    return shownStep(try await auth.emailChoose(REQUEST, userId: userId))
+  case .password(let identifier, let password):
+    return shownStep(try await auth.passwordSignIn(identifier: identifier, password: password))
+  case .secondFactor(let code):
+    return shownStep(try await auth.completeSecondFactor(challengeId: CHALLENGE, code: code))
+  case .username(let name):
+    return "available \(try await auth.usernameAvailable(name))"
+  case .verifyStart(let email):
+    return "verification \(try await auth.startSignupVerification(email: email))"
+  case .verifyConfirm(let code):
+    return "ticket <\(try await auth.confirmVerification("v1", code: code).count)>"
+  case .signUp(let dateOfBirth):
+    return shownStep(try await auth.signUp(SignUpRequest(username: "ana", email: "ana@example.com", emailTicket: TICKET, dateOfBirth: dateOfBirth, languages: ["es-ES"])))
+  }
+}
+
+/// `call` against `reply`, on a native host (no device proof) or a web host holding d1.
+@MainActor
+func authLine(_ name: String, _ call: AuthCall, _ reply: AuthReply, web: Bool = false) async -> String {
+  let store: FakeStore = storeWith(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "k1"))
+  let session = OxySession(store: store, minter: FakeMinter(), claims: testClaims, clock: { SESSION_NOW_MS }, native: !web)
+  let wire = FakeTransport()
+  wire.reply = reply
+  let auth = OxyAuth(session: session, transport: wire)
+  var outcome = ""
+  do {
+    outcome = try await runCall(auth, call)
+  } catch {
+    outcome = shownFailure(asSignInFailure(error))
+  }
+  return "auth \(name): \(wire.sent) -> \(outcome)"
+}
+
+func answer(_ status: Int, _ json: String, wait: Double? = none) -> AuthReply {
+  .answered(status: status, json: json.isEmpty ? none : JSON.parse(json), retryAfterSeconds: wait)
+}
+
+let SESSION_JSON = "{\"sessionId\":\"s9\",\"deviceId\":\"d9\",\"expiresAt\":\"2026-12-02T01:00:00.000Z\",\"accessToken\":\"t9\",\"deviceSecret\":\"k9\",\"user\":{\"id\":\"u9\",\"username\":\"nine\"}}"
+let FACTOR_JSON = "{\"secondFactorRequired\":true,\"challengeId\":\"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\",\"expiresAt\":1796169900000}"
+let CHOICE_JSON = "{\"chooseAccount\":true,\"expiresAt\":1796169900000,\"accounts\":[{\"id\":\"a1\",\"username\":\"ana\",\"displayName\":\"Ana\",\"avatar\":\"f 1\"},{\"id\":\"a2\",\"username\":\"ana.work\"}]}"
+let START_JSON = "{\"requestId\":\"r1\",\"requestSecret\":\"SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS\",\"expiresAt\":1796170500000}"
+
+@MainActor
+public func oxyAuthLines() async -> [String] {
+  var lines: [String] = []
+
+  // The email start: the same answer for every identifier; the wait it names; no answer.
+  lines.append(await authLine("start", .start("ana@example.com"), answer(200, START_JSON)))
+  lines.append(await authLine("start on the web", .start("ana"), answer(200, START_JSON), web: true))
+  lines.append(await authLine("start over budget", .start("ana"), answer(200, "{\"requestId\":\"r2\",\"requestSecret\":\"SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS\",\"expiresAt\":1796170500000,\"retryLater\":true}")))
+  lines.append(await authLine("start enveloped", .start("ana"), answer(200, "{\"data\":\(START_JSON)}")))
+  lines.append(await authLine("start malformed", .start("ana"), answer(200, "{\"requestId\":\"r1\",\"requestSecret\":\"short\",\"expiresAt\":1796170500000}")))
+  lines.append(await authLine("start rate limited by header", .start("ana"), answer(429, "{\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\"}}", wait: 30.0)))
+  lines.append(await authLine("start rate limited by body", .start("ana"), answer(429, "{\"error\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"details\":{\"retryAfterSeconds\":12}}", wait: 30.0)))
+  lines.append(await authLine("start rate limited, no body", .start("ana"), answer(429, "", wait: 5.0)))
+  lines.append(await authLine("start unreachable", .start("ana"), .unreachable))
+
+  // The code: a session, the account choice, the second factor, a spent request.
+  lines.append(await authLine("confirm to a session", .confirm("123456"), answer(200, SESSION_JSON)))
+  lines.append(await authLine("confirm on the web", .confirm("ABCDE-FGHJK"), answer(200, SESSION_JSON), web: true))
+  lines.append(await authLine("confirm to a choice", .confirm("123456"), answer(200, CHOICE_JSON)))
+  lines.append(await authLine("confirm to a second factor", .confirm("123456"), answer(200, FACTOR_JSON)))
+  lines.append(await authLine("confirm a spent request", .confirm("123456"), answer(400, "{\"error\":{\"code\":\"SIGNIN_REQUEST_INVALID\",\"message\":\"This sign-in request is no longer valid\"}}")))
+  lines.append(await authLine("confirm a choice of one", .confirm("123456"), answer(200, "{\"chooseAccount\":true,\"expiresAt\":1796169900000,\"accounts\":[{\"id\":\"a1\"}]}")))
+  lines.append(await authLine("confirm a session without its device", .confirm("123456"), answer(200, "{\"sessionId\":\"s9\",\"expiresAt\":\"x\",\"user\":{\"id\":\"u9\"}}")))
+
+  // The link: pending until opened here, then the session.
+  lines.append(await authLine("collect pending", .collect, answer(200, "{\"status\":\"pending\",\"expiresAt\":1796169900000}")))
+  lines.append(await authLine("collect on the web", .collect, answer(200, SESSION_JSON), web: true))
+
+  lines.append(await authLine("choose", .choose("a2"), answer(200, SESSION_JSON)))
+  lines.append(await authLine("choose to a second factor", .choose("a2"), answer(200, FACTOR_JSON)))
+
+  // The password: a wrong one and an unknown name answer alike (the server's one code).
+  lines.append(await authLine("password", .password("ana", "correct horse"), answer(200, SESSION_JSON)))
+  lines.append(await authLine("password to a second factor", .password("ana", "correct horse"), answer(200, FACTOR_JSON), web: true))
+  lines.append(await authLine("password refused", .password("nobody", "wrong"), answer(401, "{\"error\":{\"code\":\"SIGNIN_INVALID_CREDENTIALS\",\"message\":\"Invalid credentials\"}}")))
+  lines.append(await authLine("password server error", .password("ana", "pw"), answer(500, "")))
+
+  lines.append(await authLine("second factor", .secondFactor("654321"), answer(200, SESSION_JSON)))
+  lines.append(await authLine("second factor answering another step", .secondFactor("654321"), answer(200, FACTOR_JSON)))
+  lines.append(await authLine("second factor refused", .secondFactor("000000"), answer(400, "{\"error\":{\"code\":\"SECOND_FACTOR_INVALID\",\"message\":\"Invalid code\"}}")))
+
+  // Sign-up.
+  lines.append(await authLine("username free", .username("ana b"), answer(200, "{\"available\":true,\"message\":\"Username is available\"}")))
+  lines.append(await authLine("username taken", .username("ana"), answer(200, "{\"available\":false,\"message\":\"Username is already taken\"}")))
+  lines.append(await authLine("username refused", .username("1234"), answer(400, "{\"error\":\"BAD_REQUEST\",\"message\":\" Username cannot be only numbers \",\"details\":{\"field\":\"username\"}}")))
+  lines.append(await authLine("verify start", .verifyStart("ana@example.com"), answer(200, "{\"verificationId\":\"v1\",\"expiresAt\":1796170500000}")))
+  lines.append(await authLine("verify confirm", .verifyConfirm("123456"), answer(200, "{\"ticket\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\",\"expiresAt\":1796170500000}")))
+  lines.append(await authLine("verify confirm wrong code", .verifyConfirm("000000"), answer(400, "{\"error\":{\"code\":\"EMAIL_CODE_INVALID\",\"message\":\"Invalid code\"}}")))
+  lines.append(await authLine("sign up", .signUp("2000-01-31"), answer(201, SESSION_JSON)))
+  lines.append(await authLine("sign up on the web, no date", .signUp(""), answer(201, SESSION_JSON), web: true))
+  lines.append(await authLine("sign up taken", .signUp("2000-01-31"), answer(409, "{\"error\":{\"code\":\"USERNAME_TAKEN\",\"message\":\"Username taken\"}}")))
+  lines.append(await authLine("sign up not found", .signUp("2000-01-31"), answer(404, "")))
+
+  return lines
+}

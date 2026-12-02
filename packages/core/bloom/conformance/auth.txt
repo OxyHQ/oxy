@@ -1,0 +1,37 @@
+auth start: POST /auth/signin/email/start {identifier:"ana@example.com"} -> start r1 secret <43> later false
+auth start on the web: POST /auth/signin/email/start {device:{deviceId:"d1",deviceSecret:<2>},identifier:"ana"} -> start r1 secret <43> later false
+auth start over budget: POST /auth/signin/email/start {identifier:"ana"} -> start r2 secret <43> later true
+auth start enveloped: POST /auth/signin/email/start {identifier:"ana"} -> start r1 secret <43> later false
+auth start malformed: POST /auth/signin/email/start {identifier:"ana"} -> fail - -1 wait -
+auth start rate limited by header: POST /auth/signin/email/start {identifier:"ana"} -> fail RATE_LIMITED 429 wait 30
+auth start rate limited by body: POST /auth/signin/email/start {identifier:"ana"} -> fail RATE_LIMITED 429 wait 12
+auth start rate limited, no body: POST /auth/signin/email/start {identifier:"ana"} -> fail INTERNAL_ERROR 429 wait 5
+auth start unreachable: POST /auth/signin/email/start {identifier:"ana"} -> fail NETWORK_ERROR 0 wait -
+auth confirm to a session: POST /auth/signin/email/confirm {code:"123456",requestId:"r1",requestSecret:<43>} -> session s9 u9
+auth confirm on the web: POST /auth/signin/email/confirm {code:"ABCDE-FGHJK",device:{deviceId:"d1",deviceSecret:<2>},requestId:"r1",requestSecret:<43>} -> session s9 u9
+auth confirm to a choice: POST /auth/signin/email/confirm {code:"123456",requestId:"r1",requestSecret:<43>} -> choose a1 @ana Ana https://cloud.oxy.so/f%201?variant=thumb; a2 @ana.work - -
+auth confirm to a second factor: POST /auth/signin/email/confirm {code:"123456",requestId:"r1",requestSecret:<43>} -> second factor <43>
+auth confirm a spent request: POST /auth/signin/email/confirm {code:"123456",requestId:"r1",requestSecret:<43>} -> fail SIGNIN_REQUEST_INVALID 400 wait -
+auth confirm a choice of one: POST /auth/signin/email/confirm {code:"123456",requestId:"r1",requestSecret:<43>} -> fail - -1 wait -
+auth confirm a session without its device: POST /auth/signin/email/confirm {code:"123456",requestId:"r1",requestSecret:<43>} -> fail - -1 wait -
+auth collect pending: POST /auth/signin/email/collect {requestId:"r1",requestSecret:<43>} -> pending
+auth collect on the web: POST /auth/signin/email/collect {device:{deviceId:"d1",deviceSecret:<2>},requestId:"r1",requestSecret:<43>} -> session s9 u9
+auth choose: POST /auth/signin/email/choose {requestId:"r1",requestSecret:<43>,userId:"a2"} -> session s9 u9
+auth choose to a second factor: POST /auth/signin/email/choose {requestId:"r1",requestSecret:<43>,userId:"a2"} -> second factor <43>
+auth password: POST /auth/signin/password {identifier:"ana",password:<13>} -> session s9 u9
+auth password to a second factor: POST /auth/signin/password {device:{deviceId:"d1",deviceSecret:<2>},identifier:"ana",password:<13>} -> second factor <43>
+auth password refused: POST /auth/signin/password {identifier:"nobody",password:<5>} -> fail SIGNIN_INVALID_CREDENTIALS 401 wait -
+auth password server error: POST /auth/signin/password {identifier:"ana",password:<2>} -> fail INTERNAL_ERROR 500 wait -
+auth second factor: POST /auth/signin/second-factor {challengeId:"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",code:"654321"} -> session s9 u9
+auth second factor answering another step: POST /auth/signin/second-factor {challengeId:"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",code:"654321"} -> fail - -1 wait -
+auth second factor refused: POST /auth/signin/second-factor {challengeId:"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",code:"000000"} -> fail SECOND_FACTOR_INVALID 400 wait -
+auth username free: GET /auth/check-username/ana%20b -> available true
+auth username taken: GET /auth/check-username/ana -> available false
+auth username refused: GET /auth/check-username/1234 -> fail BAD_REQUEST 400 wait - field username detail Username cannot be only numbers
+auth verify start: POST /auth/email/verify/start {email:"ana@example.com",purpose:"signup"} -> verification v1
+auth verify confirm: POST /auth/email/verify/confirm {code:"123456",verificationId:"v1"} -> ticket <43>
+auth verify confirm wrong code: POST /auth/email/verify/confirm {code:"000000",verificationId:"v1"} -> fail EMAIL_CODE_INVALID 400 wait -
+auth sign up: POST /auth/signup {dateOfBirth:"2000-01-31",email:"ana@example.com",emailTicket:<43>,languages:["es-ES"],username:"ana"} -> session s9 u9
+auth sign up on the web, no date: POST /auth/signup {device:{deviceId:"d1",deviceSecret:<2>},email:"ana@example.com",emailTicket:<43>,languages:["es-ES"],username:"ana"} -> session s9 u9
+auth sign up taken: POST /auth/signup {dateOfBirth:"2000-01-31",email:"ana@example.com",emailTicket:<43>,languages:["es-ES"],username:"ana"} -> fail USERNAME_TAKEN 409 wait -
+auth sign up not found: POST /auth/signup {dateOfBirth:"2000-01-31",email:"ana@example.com",emailTicket:<43>,languages:["es-ES"],username:"ana"} -> fail NOT_FOUND 404 wait -
