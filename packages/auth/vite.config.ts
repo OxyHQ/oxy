@@ -18,19 +18,20 @@ const reactNativeCssBabel = require('react-native-css/babel');
 // side-effectful web polyfill (`globalThis.expo`) from being tree-shaken, and
 // defines the RN globals.
 /**
- * `/bridge` is its own tiny page (`bridge.html`, no React — ADR 0029 D2).
- * Cloudflare Pages serves `bridge.html` at `/bridge`; the dev and preview
- * servers would answer the SPA's `index.html` instead, so they are told too.
+ * Cloudflare Pages serves the dedicated bridge and public login HTML at
+ * extensionless URLs. Give Vite's dev and preview servers the same routes.
  */
-function bridgePage(): Plugin {
+function htmlEntryPages(): Plugin {
   const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
-    if (req.url === '/bridge' || req.url?.startsWith('/bridge?')) {
-      req.url = `/bridge.html${req.url.slice('/bridge'.length)}`;
+    const url = req.url;
+    const pathname = url?.split('?', 1)[0];
+    if (url && (pathname === '/bridge' || pathname === '/login')) {
+      req.url = `${pathname}.html${url.slice(pathname.length)}`;
     }
     next();
   };
   return {
-    name: 'oxy-bridge-page',
+    name: 'oxy-html-entry-pages',
     configureServer(server) {
       server.middlewares.use(rewrite);
     },
@@ -42,7 +43,7 @@ function bridgePage(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   plugins: [
-    bridgePage(),
+    htmlEntryPages(),
     reactNativeWeb(),
     react(),
     // react-native-css rewrites `react-native` imports to its className-aware
@@ -88,6 +89,7 @@ export default defineConfig(({ mode }) => ({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         bridge: resolve(import.meta.dirname, 'bridge.html'),
+        login: resolve(import.meta.dirname, 'login.html'),
       },
     },
   },
