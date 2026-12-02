@@ -1,6 +1,9 @@
 import { mentionPlusFirstRenewal, mentionPlusTermsVersion } from '../mentionPlusCheckoutPolicy';
 import { mentionPlusCheckoutReviewSchema } from '../../schemas/billing.schemas';
-import { proratedWithdrawalRefund } from '../mentionPlusWithdrawal.service';
+import {
+  proratedWithdrawalRefund,
+  withdrawalRefundMinorUnits,
+} from '../mentionPlusWithdrawal.service';
 
 it('requires explicit purchase and withdrawal opt-ins and a versioned terms binding', () => {
   const prior = process.env;
@@ -56,4 +59,14 @@ it('refunds the remaining tax-inclusive amount to the currency minor unit', () =
       new Date('2026-04-04T00:00:00Z'),
     ),
   ).toBe(5703);
+});
+
+it('keeps a charge for used service only against stored immediate-start consent', () => {
+  const start = new Date('2026-04-01T00:00:00Z');
+  const end = new Date('2026-05-01T00:00:00Z');
+  const requestedAt = new Date('2026-04-04T00:00:00Z');
+  const consent = new Date('2026-04-01T00:00:00Z');
+  expect(withdrawalRefundMinorUnits(599, consent, start, end, requestedAt)).toBe(539);
+  expect(withdrawalRefundMinorUnits(599, null, start, end, requestedAt)).toBe(599);
+  expect(withdrawalRefundMinorUnits(599, null, start, end, end)).toBe(599);
 });

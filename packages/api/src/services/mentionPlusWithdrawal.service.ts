@@ -48,6 +48,22 @@ export function proratedWithdrawalRefund(
   return paid - Number(charge);
 }
 
+/**
+ * What a subscriber gets back on withdrawing within 14 days. Charging for the
+ * service already used is allowed only against the express request to start
+ * it immediately, stored on the checkout intent; without that record the whole
+ * amount paid comes back.
+ */
+export function withdrawalRefundMinorUnits(
+  paid: number,
+  immediateStartAcceptedAt: Date | null,
+  start: Date,
+  end: Date,
+  requestedAt: Date,
+): number {
+  return immediateStartAcceptedAt ? proratedWithdrawalRefund(paid, start, end, requestedAt) : paid;
+}
+
 async function initialPlusPayments(accountId: string) {
   const db = getDb();
   const namespace = await assertBillingDatabaseNamespace(db);
@@ -60,6 +76,7 @@ async function initialPlusPayments(accountId: string) {
       paidAt: sql<string>`${accessProviderEvents.payload}->>'eventCreatedAt'`,
       offerId: personalPlanCheckoutIntents.offerId,
       amount: personalPlanCheckoutIntents.amountMinorUnits,
+      immediateStartAcceptedAt: personalPlanCheckoutIntents.immediateStartAcceptedAt,
     })
     .from(personalPlanCheckoutIntents)
     .innerJoin(
@@ -158,8 +175,9 @@ export async function requestMentionPlusWithdrawal(
       invoiceId: payment.invoiceId,
       requestedAt: now,
       retryAfter: now,
-      refundMinorUnits: proratedWithdrawalRefund(
+      refundMinorUnits: withdrawalRefundMinorUnits(
         payment.amount,
+        payment.immediateStartAcceptedAt,
         new Date(payment.serviceStart),
         payment.periodEnd,
         now,
