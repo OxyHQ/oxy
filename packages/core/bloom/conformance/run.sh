@@ -37,7 +37,7 @@ STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
 CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.2.10):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.2.10):$(jar org.jetbrains.intellij.deps/trove4j):$COROUTINES:$(jar org.jetbrains/annotations/13.0)"
 RUNTIME=()
-for f in Std Builtins Externs InPlace KeyPaths Tuples ConcurrencyExterns; do
+for f in Std Builtins Externs InPlace KeyPaths Tuples ConcurrencyExterns MainActor; do
   [ -f "$STD/$f.kt" ] && RUNTIME+=("$STD/$f.kt")
 done
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
@@ -52,3 +52,8 @@ if diff "$OUT/ts.txt" "$OUT/kt.txt"; then echo "yes"; else echo "NO: the backend
 # (helpers.txt, held to them by src/utils/__tests__/bloomHelpers.test.ts).
 echo "== Helper lines are helpers.txt"
 if grep -E '^(handle|links|support|locale) ' "$OUT/ts.txt" | diff - "$HERE/helpers.txt"; then echo "yes"; else echo "NO: the helpers disagree with the TypeScript ones"; exit 1; fi
+
+# OxySession's lines are what core's TypeScript cold boot prints for the same scenarios
+# (session.txt, held to it by src/boot/__tests__/oxySessionParity.test.ts).
+echo "== Session lines are session.txt"
+if grep -E '^(boot|mint) ' "$OUT/ts.txt" | diff - "$HERE/session.txt"; then echo "yes"; else echo "NO: OxySession disagrees with the TypeScript cold boot"; exit 1; fi

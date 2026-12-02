@@ -1,0 +1,234 @@
+// OxySession's cold boot and device-secret mint on a fake store and a scripted minter. Every
+// backend prints these lines; `bloom/conformance/session.txt` is what core's TypeScript cold boot
+// (`runSessionColdBoot`, `refreshDeviceSecretArm`) prints for the same scenarios
+// (`src/boot/__tests__/oxySessionParity.test.ts`), so the three agree.
+
+import OxyCore
+
+/// A store in memory, with switches for a write that fails.
+public final class FakeStore: CredentialStore {
+  public var state: PersistedAuthState? = none
+  public var suppressed: Bool = false
+  public var failWrites: Bool = false
+
+  public init() {}
+
+  public func load() async -> PersistedAuthState? {
+    self.state
+  }
+
+  public func save(_ state: PersistedAuthState) async -> Bool {
+    if self.failWrites {
+      return false
+    }
+    self.state = state
+    return true
+  }
+
+  public func saveIfCurrent(_ next: PersistedAuthState, expected: PersistedAuthState) async -> Bool {
+    if self.failWrites || self.state != expected {
+      return false
+    }
+    self.state = next
+    return true
+  }
+
+  public func isSignInSuppressed() async -> Bool {
+    self.suppressed
+  }
+
+  public func suppressSignIn(expected: PersistedAuthState) async -> Bool {
+    if self.state != expected {
+      return false
+    }
+    self.suppressed = true
+    return true
+  }
+}
+
+/// A minter that answers `reply` and counts its calls; `during` runs while the call is out.
+public final class FakeMinter: DeviceTokenMinter {
+  public var reply: MintReply = .unreachable
+  public var calls: Int = 0
+  public var during: (() async -> Void)? = none
+
+  public init() {}
+
+  public func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
+    self.calls += 1
+    if let hook = self.during {
+      await hook()
+    }
+    return self.reply
+  }
+}
+
+/// 2026-12-02T00:00:00Z.
+let SESSION_NOW_MS: Double = 1796169600000.0
+
+func sessionClaims(_ token: String) -> TokenClaims? {
+  none
+}
+
+func held(_ deviceSecret: String?) -> PersistedAuthState {
+  PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: deviceSecret)
+}
+
+func warm(_ expiresAt: String) -> PersistedAuthState {
+  PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "k1", accessToken: "warm", expiresAt: expiresAt)
+}
+
+func minted(_ active: String?) -> MintReply {
+  .minted(
+    DeviceMint(
+      accessToken: "fresh",
+      expiresAt: "2026-12-02T00:15:00.000Z",
+      nextDeviceSecret: "k2",
+      deviceId: "d1",
+      activeAccountId: active,
+      accounts: [SessionAccount(accountId: "u1", sessionId: "s1"), SessionAccount(accountId: "u2", sessionId: "s2")],
+    ),
+  )
+}
+
+func shownBoot(_ outcome: BootOutcome) -> String {
+  switch outcome {
+  case .session(let via, let session, let user):
+    return "session \(via) \(session) \(user)"
+  case .signedOut(let reason):
+    return "signed out \(reason)"
+  }
+}
+
+func shownMint(_ outcome: MintOutcome) -> String {
+  switch outcome {
+  case .ok(let token, let session, let user):
+    return "ok \(token) \(session) \(user)"
+  case .noSecret:
+    return "no-secret"
+  case .invalidSecret:
+    return "invalid-secret"
+  case .noSession:
+    return "no-session"
+  case .accountNotOnDevice:
+    return "account-not-on-device"
+  case .transient:
+    return "transient"
+  case .sessionEnded:
+    return "session-ended"
+  case .persistFailed:
+    return "persist-failed"
+  }
+}
+
+func shownStore(_ store: FakeStore) -> String {
+  guard let s = store.state else {
+    return "store empty, marker \(store.suppressed)"
+  }
+  return "store \(s.sessionId)/\(s.userId) secret \(s.deviceSecret ?? "-") token \(s.accessToken ?? "-"), marker \(store.suppressed)"
+}
+
+/// A session on `store` and `minter` at the fixed time, native.
+func session(_ store: FakeStore, _ minter: FakeMinter) -> OxySession {
+  OxySession(store: store, minter: minter, claims: sessionClaims, clock: { SESSION_NOW_MS }, native: true)
+}
+
+/// Boots `name`: the outcome, the store after, the mints made, the bearer planted.
+func bootLine(_ name: String, _ store: FakeStore, _ minter: FakeMinter, requireServerVerdict: Bool = false) async -> String {
+  let s = session(store, minter)
+  let outcome = await s.boot(requireServerVerdict: requireServerVerdict)
+  let bearer = await s.credentials.accessToken()
+  return "boot \(name): \(shownBoot(outcome)); \(shownStore(store)); mints \(minter.calls); bearer \(bearer ?? "-")"
+}
+
+func failing(_ status: Int, _ body: String) -> FakeMinter {
+  let m = FakeMinter()
+  m.reply = .failed(status, body)
+  return m
+}
+
+func storeWith(_ state: PersistedAuthState?) -> FakeStore {
+  let s = FakeStore()
+  s.state = state
+  return s
+}
+
+public func oxySessionLines() async -> [String] {
+  var lines: [String] = []
+
+  lines.append(await bootLine("empty store", storeWith(none), FakeMinter()))
+  lines.append(await bootLine("device id without secret", storeWith(held(none)), FakeMinter()))
+
+  let good = FakeMinter()
+  good.reply = minted("u1")
+  lines.append(await bootLine("warm token valid", storeWith(warm("2026-12-02T01:00:00.000Z")), good))
+
+  let near = FakeMinter()
+  near.reply = minted("u1")
+  lines.append(await bootLine("warm token inside the lead", storeWith(warm("2026-12-02T00:00:30.000Z")), near))
+
+  let bad = FakeMinter()
+  bad.reply = minted("u1")
+  lines.append(await bootLine("warm expiry unreadable", storeWith(warm("soon")), bad))
+
+  let verdict = FakeMinter()
+  verdict.reply = minted("u1")
+  lines.append(await bootLine("server verdict required", storeWith(warm("2026-12-02T01:00:00.000Z")), verdict, requireServerVerdict: true))
+
+  let marked = storeWith(warm("2026-12-02T01:00:00.000Z"))
+  marked.suppressed = true
+  lines.append(await bootLine("signed out of this device", marked, failing(401, "{\"error\":\"no_active_session\"}")))
+
+  let switched = FakeMinter()
+  switched.reply = minted("u2")
+  lines.append(await bootLine("mint names another active account", storeWith(held("k1")), switched))
+
+  let unlisted = FakeMinter()
+  unlisted.reply = minted("u9")
+  lines.append(await bootLine("mint active account not listed", storeWith(held("k1")), unlisted))
+
+  lines.append(await bootLine("401 invalid secret", storeWith(held("k1")), failing(401, "{\"error\":\"invalid_device_secret\"}")))
+  let orphan = PersistedAuthState(sessionId: "", userId: "", deviceId: "d1", deviceSecret: "k1")
+  lines.append(await bootLine("401 invalid secret, no session yet", storeWith(orphan), failing(401, "invalid_device_secret")))
+  lines.append(await bootLine("401 no active session", storeWith(held("k1")), failing(401, "no_active_session")))
+  lines.append(await bootLine("401 from a proxy", storeWith(held("k1")), failing(401, "<html>Unauthorized</html>")))
+  lines.append(await bootLine("401 account not on device", storeWith(held("k1")), failing(401, "account_not_on_device")))
+  lines.append(await bootLine("429", storeWith(held("k1")), failing(429, "rate limited")))
+  lines.append(await bootLine("503", storeWith(held("k1")), failing(503, "unavailable")))
+  lines.append(await bootLine("unreachable", storeWith(held("k1")), FakeMinter()))
+
+  let readOnly = storeWith(held("k1"))
+  readOnly.failWrites = true
+  let ok = FakeMinter()
+  ok.reply = minted("u1")
+  lines.append(await bootLine("rotated secret not stored", readOnly, ok))
+
+  // A sign-out while the mint is out: nothing planted, only the rotated secret kept.
+  let ending = storeWith(held("k1"))
+  let late = FakeMinter()
+  late.reply = minted("u1")
+  let endingSession = session(ending, late)
+  late.during = { await endingSession.signOut() }
+  let endedOutcome = await endingSession.mintFromDeviceSecret()
+  lines.append("mint signed out mid-mint: \(shownMint(endedOutcome)); \(shownStore(ending)); bearer \(await endingSession.credentials.accessToken() ?? "-")")
+
+  // Two mints at once share one call.
+  let shared = storeWith(held("k1"))
+  let once = FakeMinter()
+  once.reply = minted("u1")
+  let both = session(shared, once)
+  let first = Task.run { _ in await both.mintFromDeviceSecret() }
+  let second = await both.mintFromDeviceSecret()
+  let firstOutcome = await mintSettledForChecks(first)
+  lines.append("mint twice at once: \(shownMint(firstOutcome)) / \(shownMint(second)); mints \(once.calls)")
+
+  return lines
+}
+
+func mintSettledForChecks(_ running: Task<MintOutcome>) async -> MintOutcome {
+  do {
+    return try await running.value()
+  } catch {
+    return .transient
+  }
+}
