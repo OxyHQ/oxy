@@ -1275,7 +1275,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
         'oxy:product-access read',
         '6a2f851751b784a86fd0e958 read',
       ],
-      Homiio: ['oxy:files write'],
+      Homiio: ['oxy:files write', 'oxy:product-access read'],
       Alia: ['oxy:files write', 'oxy:tools write'],
       Syra: ['oxy:files write'],
       'Oxy Move': ['oxy:files write', 'oxy:linked-accounts read', '6a2f851751b784a86fd0e916 write'],

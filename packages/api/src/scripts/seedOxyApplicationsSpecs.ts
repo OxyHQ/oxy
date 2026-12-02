@@ -745,6 +745,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         purpose:
           'Keeps the photos and documents of your homes, leases and applications in your files.',
       },
+      {
+        on: platformReceiver('product-access'),
+        effect: 'read',
+        purpose: 'Checks whether your Oxy One plan includes Homiio Plus.',
+      },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Homiio', '950615787')],
     description: 'Official Oxy real estate platform.',
