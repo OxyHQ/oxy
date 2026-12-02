@@ -101,6 +101,53 @@ test('an optional probe that lands on an unlinked native package is answered "no
   assert.match(warnings[1], /is bundled .* does not autolink/);
 });
 
+test("an optional request into the app's own code, or a workspace package's sources, is never dropped", () => {
+  // `expo prebuild` writes <app>/android/build.gradle, so the app has "native
+  // code" that none of its dependencies links. Mention 2026-12-02: the guard left
+  // `import('@/utils/x').then(ok, onReject)` out of every Gradle release build,
+  // and the null dependency threw "Cannot find module" in render on Android.
+  const { root, nm, app } = makeRepo();
+  write(path.join(app, 'android/build.gradle'), '');
+  write(path.join(app, 'utils/session.ts'), '');
+  const workspaceNative = path.join(root, 'packages/workspace-native');
+  write(path.join(workspaceNative, 'package.json'), { name: 'workspace-native', version: '1.0.0' });
+  write(path.join(workspaceNative, 'expo-module.config.json'), {});
+  write(path.join(workspaceNative, 'src/index.ts'), '');
+  const files = {
+    '@/utils/session': path.join(app, 'utils/session.ts'),
+    'workspace-native': path.join(workspaceNative, 'src/index.ts'),
+  };
+  const warnings = [];
+  const config = {
+    resolver: {
+      resolveRequest: (_context, moduleName) => ({
+        type: 'sourceFile',
+        filePath: files[moduleName] ?? path.join(nm, moduleName, 'index.js'),
+      }),
+    },
+  };
+  withLinkedNativePackagesOnly(config, app, { warn: (message) => warnings.push(message) });
+  const resolve = resolverOver(config);
+  const origin = path.join(app, 'hooks/useSession.ts');
+
+  for (const optional of [true, false]) {
+    assert.equal(
+      resolve('@/utils/session', { optional, origin }).filePath,
+      files['@/utils/session'],
+    );
+    assert.equal(
+      resolve('workspace-native', { optional, origin }).filePath,
+      files['workspace-native'],
+    );
+  }
+  assert.deepEqual(warnings, []);
+  // An unlinked INSTALLED native package is still refused.
+  assert.throws(
+    () => resolve('optional-native', { optional: true, origin }),
+    /a native package this build does not link/,
+  );
+});
+
 test('web resolutions are never touched', () => {
   const { nm, app } = makeRepo();
   const config = {
