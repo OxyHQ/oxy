@@ -23,3 +23,12 @@ export function mentionPlusFirstRenewal(now: Date, interval: 'month' | 'year'): 
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   return new Date(Date.UTC(year, month, Math.min(lastDay, now.getUTCDate()))).toISOString();
 }
+import { ApiError } from '../utils/error';
+
+export function mentionPlusSwitchUnavailable() {
+  return new ApiError(
+    409,
+    'We could not verify the unused time on your Mention Plus subscription. Try again before purchasing Oxy One.',
+    'MENTION_PLUS_SWITCH_UNAVAILABLE',
+  );
+}

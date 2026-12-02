@@ -22,6 +22,7 @@ import {
   peableReference,
   peableUnixSecondsSchema,
   readNativeSubscription,
+  type PeableSubscription,
   type PeableNativeSubscription,
 } from './peablePersonalBilling.service';
 
@@ -66,16 +67,14 @@ async function assertPeableEvidenceOwner(
 }
 
 /** The native subscription, bound to the persisted context. */
-export async function readOwnedPeableSubscription(
-  client: Pick<Peable, 'subscriptions'>,
+export function assertOwnedPeableSubscription(
+  value: PeableSubscription,
   context: Pick<
     PeablePersonalPaidContext,
     'subscriptionId' | 'customerId' | 'priceId' | 'mode' | 'interval'
   >,
-): Promise<PeableNativeSubscription> {
-  const subscription = readNativeSubscription(
-    await client.subscriptions.retrieve(context.subscriptionId),
-  );
+): PeableNativeSubscription {
+  const subscription = readNativeSubscription(value);
   if (
     subscription.id !== context.subscriptionId ||
     subscription.customerId !== context.customerId ||
@@ -88,11 +87,21 @@ export async function readOwnedPeableSubscription(
   return subscription;
 }
 
-interface PaidInvoiceEvidence {
+export async function readOwnedPeableSubscription(
+  client: Pick<Peable, 'subscriptions'>,
+  context: Parameters<typeof assertOwnedPeableSubscription>[1],
+): Promise<PeableNativeSubscription> {
+  return assertOwnedPeableSubscription(
+    await client.subscriptions.retrieve(context.subscriptionId),
+    context,
+  );
+}
+
+export interface PeablePaidInvoiceEvidence {
   invoiceId: string;
   lineId: string;
   priceId: string;
-  paymentIntentId: string;
+  paymentIntentId: string | null;
   periodStart: number;
   periodEnd: number;
   paidAt: number;
@@ -106,7 +115,7 @@ export async function readPaidInvoice(
   context: PeablePersonalPaidContext,
   invoiceId: string,
   now: Date,
-): Promise<PaidInvoiceEvidence | { status: 'unpaid' }> {
+): Promise<PeablePaidInvoiceEvidence | { status: 'unpaid' }> {
   const invoice = await client.invoices.retrieve(invoiceId);
   if (
     invoice.id !== invoiceId ||
@@ -120,6 +129,21 @@ export async function readPaidInvoice(
   const line = lines[0];
   const paymentIntentId = peableReference(invoice.payment_intent);
   const paidAt = invoice.status_transitions.paid_at;
+  const paid = peableAmountSchema.parse(invoice.amount_paid);
+  const atApprovedPrice = paid === invoice.total && !!paymentIntentId;
+  // Orbit applies its native customer balance at renewal finalization. A fully
+  // covered renewal is paid without a PaymentIntent.
+  const fromBalance =
+    !atApprovedPrice &&
+    context.origin === 'bundle' &&
+    invoice.billing_reason === 'subscription_cycle' &&
+    invoice.amount_remaining === '0' &&
+    invoice.pre_payment_credit_notes_amount === '0' &&
+    invoice.amount_due === paid &&
+    invoice.ending_balance !== null &&
+    BigInt(invoice.total) + BigInt(invoice.starting_balance) - BigInt(invoice.ending_balance) ===
+      BigInt(paid) &&
+    (paid === '0' ? !paymentIntentId : !!paymentIntentId);
   if (
     lines.length !== 1 ||
     invoice.lines.has_more ||
@@ -134,10 +158,9 @@ export async function readPaidInvoice(
     line.period.end <= line.period.start ||
     invoice.currency.toUpperCase() !== 'USD' ||
     invoice.tax === null ||
-    peableAmountSchema.parse(invoice.amount_paid) !== String(context.amountMinorUnits) ||
-    invoice.total !== invoice.amount_paid ||
+    invoice.total !== String(context.amountMinorUnits) ||
+    (!atApprovedPrice && !fromBalance) ||
     BigInt(invoice.total_excluding_tax) + BigInt(invoice.tax) !== BigInt(invoice.total) ||
-    !paymentIntentId ||
     paidAt === null ||
     paidAt * 1000 > now.getTime()
   )
@@ -152,6 +175,34 @@ export async function readPaidInvoice(
     paidAt,
     amountPaid: invoice.amount_paid,
   };
+}
+
+export async function readPeableInvoiceRefund(
+  client: Pick<Peable, 'paymentIntents'>,
+  context: PeablePersonalPaidContext,
+  invoice: PeablePaidInvoiceEvidence,
+): Promise<{ refunded: bigint; chargeId: string | null }> {
+  if (!invoice.paymentIntentId) return { refunded: BigInt(0), chargeId: null };
+  const payment = await client.paymentIntents.retrieve(invoice.paymentIntentId);
+  const refunded = BigInt(peableAmountSchema.parse(payment.amount_refunded));
+  const quote = payment.faircoin?.quote;
+  if (
+    payment.id !== invoice.paymentIntentId ||
+    payment.livemode !== (context.mode === 'live') ||
+    payment.status !== 'succeeded' ||
+    (quote
+      ? quote.currency.toUpperCase() !== 'USD' ||
+        quote.amount !== invoice.amountPaid ||
+        refunded > BigInt(0)
+      : payment.currency.toUpperCase() !== 'USD' ||
+        (payment.amount_received === '0' ? payment.amount : payment.amount_received) !==
+          invoice.amountPaid) ||
+    peableReference(payment.customer) !== context.customerId ||
+    payment.metadata.invoice !== invoice.invoiceId ||
+    refunded > BigInt(invoice.amountPaid)
+  )
+    throw new Error('Peable invoice payment differs');
+  return { refunded, chargeId: peableReference(payment.latest_charge) };
 }
 
 /** Record one paid period. The context is frozen from an owned checkout or a
@@ -274,17 +325,9 @@ export async function reconcilePeablePersonalInvoiceState(
   await assertPeableEvidenceOwner(client, context);
   const value = await readPaidInvoice(client, context, invoiceId, clock());
   if ('status' in value) return { status: 'no_invoice' as const };
-  const payment = await client.paymentIntents.retrieve(value.paymentIntentId);
-  const refunded = BigInt(peableAmountSchema.parse(payment.amount_refunded)),
-    paid = BigInt(value.amountPaid);
-  if (
-    payment.id !== value.paymentIntentId ||
-    peableReference(payment.customer) !== context.customerId ||
-    payment.metadata.invoice !== value.invoiceId ||
-    refunded < BigInt(0) ||
-    refunded > paid
-  )
-    throw new Error('Peable invoice payment differs');
+  const { refunded, chargeId } = await readPeableInvoiceRefund(client, context, value);
+  const cashPaid = BigInt(value.amountPaid);
+  const approvedTotal = BigInt(context.amountMinorUnits);
   if (refunded === BigInt(0)) {
     if (value.periodEnd * 1000 <= clock().getTime()) {
       const [period] = await getDb()
@@ -320,7 +363,7 @@ export async function reconcilePeablePersonalInvoiceState(
     }
     return reconcilePeablePersonalPaidInvoice(client, context, invoiceId, clock);
   }
-  if (refunded < paid) {
+  if (refunded < cashPaid || refunded < approvedTotal) {
     // Statutory withdrawal already canceled the source. Recognize only the
     // settled amount recorded for this exact source and initial invoice.
     const [withdrawal] = await getDb()
@@ -349,8 +392,7 @@ export async function reconcilePeablePersonalInvoiceState(
       reason: 'partial_refund_entitlement_policy_unconfigured' as const,
     };
   }
-  const chargeId = peableReference(payment.latest_charge);
-  if (!chargeId) throw new Error('Peable refunded payment has no charge');
+  if (!chargeId || !value.paymentIntentId) throw new Error('Peable refunded payment has no charge');
   return revokeProductProviderPaidPeriod({
     binding: {
       providerAccountRef: context.merchantId,
