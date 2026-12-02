@@ -1,5 +1,4 @@
 type PostLoginRedirectParams = {
-  sessionToken?: string;
   redirectUri?: string;
   state?: string;
   clientId?: string;
@@ -44,7 +43,6 @@ type PostLoginRedirectParams = {
  * app uses.
  */
 export function buildPostLoginRedirect({
-  sessionToken,
   redirectUri,
   state,
   clientId,
@@ -59,9 +57,10 @@ export function buildPostLoginRedirect({
 }: PostLoginRedirectParams): string {
   if (mcpLinkIntent) return pathWithQuery('/mcp/link', { intent: mcpLinkIntent });
   if (userCode) return pathWithQuery('/device', { user_code: userCode });
-  const hasRequest = Boolean(sessionToken || redirectUri || clientId);
+  // No device-flow `token` is ever carried: `/authorize` refuses one, and a
+  // device sign-in continues to `/device` by its public `user_code` above.
+  const hasRequest = Boolean(redirectUri || clientId);
   return pathWithQuery('/authorize', {
-    token: sessionToken,
     redirect_uri: redirectUri,
     state,
     client_id: clientId,
@@ -92,7 +91,6 @@ function pathWithQuery(pathname: string, params: Record<string, string | undefin
 
 /** The query keys that describe the request a sign-in continues to. */
 const REQUEST_QUERY_KEYS = [
-  'token',
   'redirect_uri',
   'state',
   'client_id',
@@ -110,7 +108,6 @@ const REQUEST_QUERY_KEYS = [
 export function postLoginRedirectFrom(search: URLSearchParams): string {
   const get = (key: string) => search.get(key) ?? undefined;
   return buildPostLoginRedirect({
-    sessionToken: get('token'),
     redirectUri: get('redirect_uri'),
     state: get('state'),
     clientId: get('client_id'),

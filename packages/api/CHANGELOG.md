@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### A sign-in request is approved only by its public code (`POST /auth/session/authorize/:sessionToken` answers 410)
+
+- The route approved a pending request by its SECRET `sessionToken`. The requester chooses that token at `POST /auth/session/create` and claims the session with it. A link such as `auth.oxy.so/authorize?token=<attacker's token>` therefore let a signed-in person approve someone else's request in one click, and the link's author then claimed a session on that person's account (login CSRF, security audit H2). The route now answers `410 session_token_approval_retired` to every caller and changes nothing.
+- Approval goes only by the public `authorizeCode`: the IdP `/device` page (`POST /auth/session/authorize-code/:authorizeCode`, behind an un-defaulted acknowledgement and the comparison code the requesting device shows) or Commons' key-signed approval. The SDK never sends the token anywhere but the requester's own status, claim, cancel and finalize calls, so no first-party SDK flow changes. `auth.oxy.so/authorize?token=` shows a refusal and does nothing; the legacy Oxy Accounts QR and deep-link screen (`oxyaccounts://authorize?token=`) gets the 410.
+
 ### Profile lookups by handle are their own service rate-limit surface (`middleware/security.ts`)
 
 - `GET /profiles/username/*` from a service credential is charged to `<appId>:profile-lookup` instead of the application's `api` budget, with the same 60,000 per 15 minutes every surface has. These lookups are paced by who opens an application's public profile and post pages, crawlers included: on 2026-12-01 one crawl fetched ~12,700 of Mention's profile pages in 2.5 minutes, each a lookup on the budget Mention's feeds, hydration and media share. Over 2026-11-24..12-01 they were ~18% of Mention's `api` calls; at most 1,025 a minute and 10,322 in 15 minutes. `/profiles/resolve` (discovery) and `/profiles/search` stay on `api`. Browser and user-session traffic is unchanged.

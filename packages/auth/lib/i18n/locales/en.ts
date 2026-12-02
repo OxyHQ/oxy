@@ -72,6 +72,9 @@ const en: LocaleDict = {
     silentUnsupportedTitle: 'Oxy always asks you first',
     silentUnsupportedDesc:
       'This app asked to sign you in without showing you anything. Oxy does not authorize access that way. Go back to the app and start sign-in again.',
+    tokenLinkRetiredTitle: 'Nothing was approved',
+    tokenLinkRetiredDesc:
+      "This kind of sign-in link can't approve anything. To sign in on another device, scan the code it shows or open its link, then check that the code matches before you approve.",
     requestTitle: 'Authorization request',
     requestUnavailable: "We couldn't load the details of this request.",
     completeTitle: 'Authorization complete',

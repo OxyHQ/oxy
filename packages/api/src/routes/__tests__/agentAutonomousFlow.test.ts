@@ -296,13 +296,13 @@ async function pendingApproval(f: Awaited<ReturnType<typeof fixture>>) {
   return { pair, sessionToken, authorizeCode, id: row.id };
 }
 
-it.each(['authorize', 'authorize-code'])(
+it.each(['authorize-code'])(
   '%s retains the bot approving session through finalization and exchange',
   async (route) => {
     const f = await fixture();
     const pending = await pendingApproval(f);
     const approved = await post(
-      `/auth/session/${route}/${route === 'authorize' ? pending.sessionToken : pending.authorizeCode}`,
+      `/auth/session/${route}/${pending.authorizeCode}`,
       {},
       f.signedIn.accessToken,
     );
@@ -349,8 +349,13 @@ it.each(['revoke', 'delete', 'missing-reference'])(
     const f = await fixture();
     const pending = await pendingApproval(f);
     expect(
-      (await post(`/auth/session/authorize/${pending.sessionToken}`, {}, f.signedIn.accessToken))
-        .status,
+      (
+        await post(
+          `/auth/session/authorize-code/${pending.authorizeCode}`,
+          {},
+          f.signedIn.accessToken,
+        )
+      ).status,
     ).toBe(200);
     if (change === 'revoke') await sessionService.deactivateSession(f.signedIn.sessionId);
     else if (change === 'delete') {

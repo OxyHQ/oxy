@@ -176,19 +176,22 @@ async function call(
 const sessionToken = () => `at_${randomUUID().replace(/-/g, '')}`;
 
 /** A pending device sign-in written straight to the table (what `/session/create` used to accept). */
-async function legacyRequest(applicationId: string): Promise<string> {
+async function legacyRequest(
+  applicationId: string,
+): Promise<{ token: string; authorizeCode: string }> {
   const token = sessionToken();
+  const authorizeCode = randomUUID().replace(/-/g, '');
   await getDb()
     .insert(authSessions)
     .values({
       sessionToken: token,
       applicationId,
-      authorizeCode: randomUUID().replace(/-/g, ''),
+      authorizeCode,
       status: 'pending',
       purpose: 'device_sign_in',
       expiresAt: new Date(Date.now() + 5 * 60 * 1000),
     });
-  return token;
+  return { token, authorizeCode };
 }
 
 /** The audit line the backup's writes emit, once the answer has been sent. */
@@ -281,8 +284,9 @@ describe("an official application's QR sign-in still works", () => {
       body: { sessionToken: token, clientId },
     });
     expect(created.status).toBe(200);
+    const { authorizeCode } = created.body.data as { authorizeCode: string };
 
-    const approved = await call('POST', `/auth/session/authorize/${token}`, {
+    const approved = await call('POST', `/auth/session/authorize-code/${authorizeCode}`, {
       bearer: await bearer(userId),
     });
     expect(approved.status).toBe(200);
@@ -341,9 +345,9 @@ describe('a third-party application gets no device sign-in', () => {
 
   it('never gets a request made before the refusal approved, so there is nothing to claim', async () => {
     const { applicationId } = await application(THIRD_PARTY);
-    const token = await legacyRequest(applicationId);
+    const { token, authorizeCode } = await legacyRequest(applicationId);
 
-    const approved = await call('POST', `/auth/session/authorize/${token}`, {
+    const approved = await call('POST', `/auth/session/authorize-code/${authorizeCode}`, {
       bearer: await bearer(await account()),
     });
     expect(approved.status).toBe(403);
@@ -357,13 +361,14 @@ describe('a third-party application gets no device sign-in', () => {
   it('gets nothing at the claim when its application stopped being official after approval', async () => {
     const { applicationId, clientId } = await application(OFFICIAL);
     const token = sessionToken();
-    expect(
-      (await call('POST', '/auth/session/create', { body: { sessionToken: token, clientId } }))
-        .status,
-    ).toBe(200);
+    const created = await call('POST', '/auth/session/create', {
+      body: { sessionToken: token, clientId },
+    });
+    expect(created.status).toBe(200);
+    const { authorizeCode } = created.body.data as { authorizeCode: string };
     expect(
       (
-        await call('POST', `/auth/session/authorize/${token}`, {
+        await call('POST', `/auth/session/authorize-code/${authorizeCode}`, {
           bearer: await bearer(await account()),
         })
       ).status,

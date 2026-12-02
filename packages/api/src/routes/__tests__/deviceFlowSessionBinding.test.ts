@@ -154,7 +154,9 @@ async function signedInOnDevice(): Promise<{
 }
 
 /** A pending device-flow request bound to `deviceId`, as `/session/create` writes it. */
-async function pendingRequest(deviceId: string): Promise<string> {
+async function pendingRequest(
+  deviceId: string,
+): Promise<{ sessionToken: string; authorizeCode: string }> {
   const [owner] = await getDb()
     .insert(users)
     .values({ username: `o${randomUUID().replace(/-/g, '').slice(0, 20)}` })
@@ -165,17 +167,18 @@ async function pendingRequest(deviceId: string): Promise<string> {
     .values({ name: `App ${randomUUID()}`, type: 'first_party', ownerAccountId: owner.id })
     .returning({ id: applications.id });
   const sessionToken = `at_${randomUUID().replace(/-/g, '')}`;
+  const authorizeCode = randomUUID().replace(/-/g, '');
   await getDb()
     .insert(authSessions)
     .values({
       sessionToken,
-      authorizeCode: randomUUID().replace(/-/g, ''),
+      authorizeCode,
       applicationId: app.id,
       deviceId,
       expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       status: 'pending',
     });
-  return sessionToken;
+  return { sessionToken, authorizeCode };
 }
 
 beforeAll(async () => {
@@ -209,9 +212,9 @@ describe('approve then claim, on a device that is already signed in', () => {
     expect(boundBefore.deviceSessionId).not.toBeNull();
 
     authenticatedUser = { _id: userId, username: 'someone', sessionId };
-    const sessionToken = await pendingRequest(deviceId);
+    const { sessionToken, authorizeCode } = await pendingRequest(deviceId);
 
-    const approved = await post(`/auth/session/authorize/${sessionToken}`, {});
+    const approved = await post(`/auth/session/authorize-code/${authorizeCode}`, {});
     expect(approved.status).toBe(200);
     // A public device-flow request has not proved possession of the supplied
     // device identity, so approval must mint an isolated app session instead
@@ -248,8 +251,8 @@ describe('approve then claim, on a device that is already signed in', () => {
     const staleCopy = await storedSession(sessionId);
 
     authenticatedUser = { _id: userId, username: 'someone', sessionId };
-    const sessionToken = await pendingRequest(deviceId);
-    expect((await post(`/auth/session/authorize/${sessionToken}`, {})).status).toBe(200);
+    const { sessionToken, authorizeCode } = await pendingRequest(deviceId);
+    expect((await post(`/auth/session/authorize-code/${authorizeCode}`, {})).status).toBe(200);
 
     const jwt = jest.requireActual<typeof import('jsonwebtoken')>('jsonwebtoken');
     const claims = jwt.decode(staleCopy.accessToken) as Record<string, unknown>;

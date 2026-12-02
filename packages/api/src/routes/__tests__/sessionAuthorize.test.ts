@@ -1,6 +1,14 @@
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 /**
- * `POST /auth/session/authorize/:sessionToken`, against a REAL Postgres.
+ * Bearer approval of a pending request, against a REAL Postgres.
+ *
+ * The approval goes by the PUBLIC `authorizeCode`
+ * (`POST /auth/session/authorize-code/:authorizeCode`). Its sibling keyed on the
+ * SECRET `sessionToken` is retired and answers 410 to everyone: the token is
+ * the requester's own claim credential, so approving by it let whoever made a
+ * link carrying one claim a session on the approver's account (login CSRF,
+ * audit H2). The first block pins that refusal against a request that would
+ * otherwise approve.
  *
  * The authenticated principal (bearer) is the ONLY source of "who is
  * authorising" — the pre-C2 route trusted an `x-session-id` header, so anyone
@@ -174,17 +182,27 @@ async function pendingRequest(
 ): Promise<string> {
   const applicationId = overrides.applicationId ?? (await application({ name: 'Acme Widgets' }));
   const sessionToken = `at_${randomUUID().replace(/-/g, '')}`;
+  const authorizeCode = randomUUID().replace(/-/g, '');
   await getDb()
     .insert(authSessions)
     .values({
       sessionToken,
-      authorizeCode: randomUUID().replace(/-/g, ''),
+      authorizeCode,
       expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       status: 'pending',
       ...overrides,
       applicationId,
     });
+  authorizeCodes.set(sessionToken, authorizeCode);
   return sessionToken;
+}
+
+/** The PUBLIC approval handle of a request made by `pendingRequest`. */
+const authorizeCodes = new Map<string, string>();
+
+/** The approval path for a request: by its public code, the only one there is. */
+function approvePath(sessionToken: string): string {
+  return `/auth/session/authorize-code/${authorizeCodes.get(sessionToken)}`;
 }
 
 async function stored(sessionToken: string) {
@@ -232,12 +250,52 @@ beforeEach(() => {
   mockCreateSession.mockResolvedValue({ sessionId: 'minted-session-id' });
 });
 
-describe('POST /auth/session/authorize/:sessionToken — the bearer is the principal', () => {
+describe('POST /auth/session/authorize/:sessionToken — retired', () => {
+  it.each([
+    ['a device sign-in for an official app', {}],
+    ['an OAuth authorization request', oauthBinding(null)],
+  ])('answers 410 to a signed-in bearer for %s and changes nothing', async (_label, overrides) => {
+    await signInAs({ _id: await account(), username: 'victim' });
+    const sessionToken = await pendingRequest(overrides);
+
+    const res = await post(`/auth/session/authorize/${sessionToken}`);
+
+    expect(res.status).toBe(410);
+    expect(res.body).toMatchObject({ error: 'session_token_approval_retired' });
+    const row = await stored(sessionToken);
+    expect(row.status).toBe('pending');
+    expect(row.authorizedUserId).toBeNull();
+    expect(row.authorizedSessionId).toBeNull();
+    expect(mockCreateSession).not.toHaveBeenCalled();
+    expect(mockEmitAuthSessionUpdate).not.toHaveBeenCalled();
+  });
+
+  it('answers 410 without a bearer too, so it is not an oracle for who is signed in', async () => {
+    const sessionToken = await pendingRequest();
+
+    const res = await post(`/auth/session/authorize/${sessionToken}`);
+
+    expect(res.status).toBe(410);
+    expect((await stored(sessionToken)).status).toBe('pending');
+  });
+
+  it('leaves the request claimable by nobody', async () => {
+    await signInAs({ _id: await account() });
+    const sessionToken = await pendingRequest();
+    await post(`/auth/session/authorize/${sessionToken}`);
+
+    const claimed = await post('/auth/session/claim', { sessionToken });
+
+    expect(claimed.status).toBe(401);
+  });
+});
+
+describe('POST /auth/session/authorize-code/:authorizeCode — the bearer is the principal', () => {
   it('returns 401 with no Authorization header, even with an x-session-id', async () => {
     const sessionToken = await pendingRequest();
 
     const res = await post(
-      `/auth/session/authorize/${sessionToken}`,
+      approvePath(sessionToken),
       {},
       {
         'x-session-id': 'captured-session-id',
@@ -267,7 +325,7 @@ describe('POST /auth/session/authorize/:sessionToken — the bearer is the princ
     const sessionToken = await pendingRequest();
 
     const res = await post(
-      `/auth/session/authorize/${sessionToken}`,
+      approvePath(sessionToken),
       {},
       {
         'x-session-id': 'captured-session-id',
@@ -293,7 +351,7 @@ describe('POST /auth/session/authorize/:sessionToken — the bearer is the princ
     const applicationId = await application({ name: 'Acme Widgets' });
     const sessionToken = await pendingRequest({ applicationId, deviceId: 'dev-abc' });
 
-    await post(`/auth/session/authorize/${sessionToken}`);
+    await post(approvePath(sessionToken));
 
     expect(mockCreateSession).toHaveBeenCalledWith(
       authenticatedUser._id,
@@ -317,7 +375,7 @@ describe('POST /auth/session/authorize/:sessionToken — the bearer is the princ
     const applicationId = await application(fields);
     const sessionToken = await pendingRequest({ applicationId });
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({ error: 'third_party_device_sign_in_denied' });
@@ -332,31 +390,35 @@ describe('POST /auth/session/authorize/:sessionToken — the bearer is the princ
     await signInAs({ _id: await account() });
     const sessionToken = await pendingRequest({ status: 'cancelled' });
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(404);
     expect(mockCreateSession).not.toHaveBeenCalled();
   });
 
-  it('400s an expired request and writes the expiry back', async () => {
+  // The expiry gates in SQL; marking the row `expired` is the sweep's job
+  // (`db/expiry.ts`), never the approval's.
+  it('400s an expired request without approving it', async () => {
     await signInAs({ _id: await account() });
     const sessionToken = await pendingRequest({ expiresAt: new Date(Date.now() - 1000) });
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(400);
-    expect((await stored(sessionToken)).status).toBe('expired');
+    const row = await stored(sessionToken);
+    expect(row.status).not.toBe('authorized');
+    expect(row.authorizedUserId).toBeNull();
     expect(mockCreateSession).not.toHaveBeenCalled();
   });
 });
 
-describe('POST /auth/session/authorize/:sessionToken — an OAuth request mints NO session', () => {
+describe('POST /auth/session/authorize-code/:authorizeCode — an OAuth request mints NO session', () => {
   it('authorizes an OAuth-bound request without creating a session', async () => {
     const approverId = await account();
     await signInAs({ _id: approverId });
     const sessionToken = await pendingRequest(oauthBinding(null));
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(200);
     const row = await stored(sessionToken);
@@ -375,7 +437,7 @@ describe('POST /auth/session/authorize/:sessionToken — an OAuth request mints 
     const sessionToken = await pendingRequest(oauthBinding(org));
     mockVerifyActingAs.mockResolvedValue(null);
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(403);
     const row = await stored(sessionToken);
@@ -390,7 +452,7 @@ describe('POST /auth/session/authorize/:sessionToken — an OAuth request mints 
     const sessionToken = await pendingRequest(oauthBinding(org));
     mockVerifyActingAs.mockResolvedValue('admin');
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(200);
     const row = await stored(sessionToken);
@@ -408,7 +470,7 @@ describe('POST /auth/session/authorize/:sessionToken — an OAuth request mints 
     // login is impersonation, refused before the membership check runs.
     mockVerifyActingAs.mockResolvedValue('owner');
 
-    const res = await post(`/auth/session/authorize/${sessionToken}`);
+    const res = await post(approvePath(sessionToken));
 
     expect(res.status).toBe(403);
     expect(mockVerifyActingAs).not.toHaveBeenCalled();
