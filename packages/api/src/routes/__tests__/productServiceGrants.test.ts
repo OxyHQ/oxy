@@ -37,6 +37,7 @@ import { ensureWorkloadAttributionIdentity } from '../../services/workloadAttrib
 import { workloadAttestationHandle } from '../../services/workloadAttestation.service';
 import router from '../productAccess';
 import sessionService from '../../services/session.service';
+import { MENTION_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 
 const required = ['user:read', 'acting-as:offline'];
 const app = express();
@@ -265,6 +266,79 @@ it('uses the live workload binding, never a service key beside it', async () => 
       .delete(applicationWorkloadIdentities)
       .where(eq(applicationWorkloadIdentities.id, binding.id));
     expect((await read()).status).toBe(401);
+  } finally {
+    production.mockRestore();
+    if (previousCredentialEnvironment === undefined)
+      Reflect.deleteProperty(process.env, 'OXY_CREDENTIAL_ENVIRONMENT');
+    else process.env.OXY_CREDENTIAL_ENVIRONMENT = previousCredentialEnvironment;
+  }
+});
+
+it('lets the declared Mention workload read its own product for a named account without scopes or consent', async () => {
+  const owner = await accessAccount();
+  await getDb()
+    .insert(applications)
+    .values({
+      id: MENTION_APPLICATION_ID,
+      name: 'Test Mention',
+      ownerAccountId: owner,
+      type: 'first_party',
+    })
+    .onConflictDoNothing();
+  const [mention] = await getDb()
+    .select()
+    .from(applications)
+    .where(eq(applications.id, MENTION_APPLICATION_ID));
+  const f = await productAccessFixture({ app: mention, beneficiaryKind: 'personal' });
+  await recordProductAccessPeriod(f.input());
+  const other = await productAccessFixture();
+  const role = `arn:aws:iam::123456789012:role/synthetic-mention-${randomUUID()}`;
+  const [binding] = await getDb()
+    .insert(applicationWorkloadIdentities)
+    .values({
+      applicationId: mention.id,
+      provider: 'aws-iam',
+      subject: role,
+      description: 'Test fixture',
+      environment: 'production',
+    })
+    .returning();
+  await ensureWorkloadAttributionIdentity({
+    bindingId: binding.id,
+    applicationId: mention.id,
+    subject: role,
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const token = signServiceTokenEd25519({
+    type: 'service',
+    appId: mention.id,
+    appName: mention.name,
+    credentialId: workloadAttestationHandle(role),
+    ownerAccountId: f.owner,
+    environment: 'production',
+    authority: 'first_party',
+    tier: 'internal',
+    iss: 'oxy-auth',
+    aud: 'oxy-api',
+    iat: now,
+    exp: now + 300,
+  });
+  const read = (productId = f.products[0].id) =>
+    request(app)
+      .get(`/v1/products/${productId}/access/${f.beneficiary}/service-grants`)
+      .set('Authorization', `Bearer ${token}`);
+  const production = jest.spyOn(environment, 'isProduction').mockReturnValue(true);
+  const previousCredentialEnvironment = process.env.OXY_CREDENTIAL_ENVIRONMENT;
+  process.env.OXY_CREDENTIAL_ENVIRONMENT = 'production';
+  try {
+    await read().expect(404);
+    await read()
+      .set('X-Oxy-User-Id', await accessAccount())
+      .expect(404);
+    await read(other.products[0].id).set('X-Oxy-User-Id', f.beneficiary).expect(404);
+    const result = await read().set('X-Oxy-User-Id', f.beneficiary).expect(200);
+    expect(result.body.data.access.subjectAccountId).toBe(f.beneficiary);
+    expect(result.body.data.grants).toHaveLength(1);
   } finally {
     production.mockRestore();
     if (previousCredentialEnvironment === undefined)

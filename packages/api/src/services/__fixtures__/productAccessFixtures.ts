@@ -7,9 +7,18 @@ import { registerProductAccessConfiguration } from '../productAccessPersistence.
 export async function accessAccount(kind: 'personal' | 'bot' = 'personal') {
   const [row] = await getDb().insert(users).values({ username: `i07-${randomUUID().slice(0, 8)}`, kind }).returning(); return oxyAccountIdSchema.parse(row.id);
 }
-export async function productAccessFixture() {
-  const beneficiary = await accessAccount('bot'); const payer = await accessAccount(); const owner = await accessAccount();
-  const [app] = await getDb().insert(applications).values({ name: 'I07 synthetic application', ownerAccountId: owner }).returning();
+export async function productAccessFixture(options?: {
+  app?: typeof applications.$inferSelect;
+  beneficiaryKind?: 'personal' | 'bot';
+}) {
+  const beneficiary = await accessAccount(options?.beneficiaryKind ?? 'bot');
+  const payer = await accessAccount();
+  const owner = options?.app?.ownerAccountId
+    ? oxyAccountIdSchema.parse(options.app.ownerAccountId)
+    : await accessAccount();
+  const [app] = options?.app
+    ? [options.app]
+    : await getDb().insert(applications).values({ name: 'I07 synthetic application', ownerAccountId: owner }).returning();
   const products = ['first', 'second'].map(id => ({ schemaVersion: 1 as const, id: `${id}-${randomUUID()}`, ownerAccountId: owner, applicationId: app.id }));
   const offers: ProductOffer[] = [
     { schemaVersion: 1, id: randomUUID(), version: 1, kind: 'bundle', benefits: products.map(p => ({ kind: 'capability', productId: p.id, key: 'use' })) },
