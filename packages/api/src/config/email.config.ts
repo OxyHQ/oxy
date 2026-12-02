@@ -154,6 +154,16 @@ export const EMAIL_QUOTAS = {
 
 export type SubscriptionTier = keyof typeof EMAIL_QUOTAS;
 
+/**
+ * The limits an account with Inbox Plus (the `inbox:plus` ledger capability,
+ * granted by Oxy One Pro, Max and Ultra) gets: the pro-level quotas above.
+ * Business is unchanged and is never lowered by a Plus grant.
+ */
+export const INBOX_PLUS_EMAIL_TIER: SubscriptionTier = 'pro';
+
+/** What the quota API reports as the account's plan: `plus` is a ledger grant. */
+export type EmailPlan = SubscriptionTier | 'plus';
+
 /** Default mailboxes created for every user */
 export const DEFAULT_MAILBOXES = [
   { name: 'INBOX', path: 'INBOX', specialUse: '\\Inbox' },
