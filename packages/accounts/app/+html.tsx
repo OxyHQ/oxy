@@ -3,6 +3,8 @@ import type { PropsWithChildren } from 'react';
 
 const DEFAULT_TITLE = 'Accounts by Oxy';
 const DEFAULT_DESCRIPTION = 'Manage your Oxy account, identity, sessions, and security.';
+const SOCIAL_IMAGE = 'https://accounts.oxy.so/social-image.jpg';
+const SOCIAL_IMAGE_ALT = 'A woman reviews her Oxy identity and account settings on a tablet.';
 
 export default function Root({ children }: PropsWithChildren) {
   const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
@@ -30,6 +32,13 @@ export default function Root({ children }: PropsWithChildren) {
         <meta property="og:site_name" content="Accounts by Oxy" />
         <meta property="og:title" content={DEFAULT_TITLE} />
         <meta property="og:description" content={DEFAULT_DESCRIPTION} />
+        <meta property="og:image" content={SOCIAL_IMAGE} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={SOCIAL_IMAGE_ALT} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={SOCIAL_IMAGE} />
+        <meta name="twitter:image:alt" content={SOCIAL_IMAGE_ALT} />
 
         <ScrollViewStyleReset />
         {headNodes}
