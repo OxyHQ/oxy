@@ -38,6 +38,8 @@ export { useFollowErrorMessage } from './components/followLabels';
 export type { FollowErrorCode } from './utils/followErrors';
 export { default as ProfileButton } from './components/ProfileButton';
 export type { ProfileButtonProps } from './components/ProfileButton';
+// The account settings body on demand, in the screen registry's chunk (no new async boundary).
+export { loadAccountSettings } from './navigation/loadAccountSettings';
 export { default as PeableButton } from './components/PeableButton';
 export type { PeableButtonProps } from './components/PeableButton';
 /** @deprecated Use `PeableButton` instead. */
