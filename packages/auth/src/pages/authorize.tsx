@@ -24,13 +24,8 @@ import { Button } from '@oxy.so/bloom/button';
 import { CommonsOAuthLane } from '@/components/commons-oauth-request';
 import { useTranslation } from '@/lib/i18n/use-translation';
 import { LOGIN_ERROR_SESSION_EXPIRED } from '@/lib/login-errors';
-import {
-  sessionStatusSchema,
-  safeParse,
-  consentRequiredFromBody,
-  mcpConsentFromBody,
-} from '@/lib/schemas';
-import { buildRelativeUrl, buildAuthUrl, buildApiUrl, getAvatarUrl } from '@/lib/oxy-api-client';
+import { consentRequiredFromBody, mcpConsentFromBody } from '@/lib/schemas';
+import { buildRelativeUrl, buildApiUrl, getAvatarUrl } from '@/lib/oxy-api-client';
 import { showsAccountChoice } from '@/lib/authorize-account-choice';
 import { safeMcpRedirectUrl, safeRedirectUrl } from '@/lib/oauth-redirect';
 import { deliverOAuthResult, type OAuthResult } from '@/lib/oauth-web-message';
@@ -122,6 +117,23 @@ function SilentPromptRefused() {
 }
 
 /**
+ * Terminal surface for a retired device-flow link (`/authorize?token=…`). It
+ * approves nothing and touches nothing; it tells the person where approval
+ * happens now. See {@link AuthorizePage}.
+ */
+function DeviceTokenLinkRefused() {
+  const { t } = useTranslation();
+  return (
+    <OxyAuthScreen>
+      <OxyAuthScreenHeader
+        title={t('authorize.tokenLinkRetiredTitle')}
+        description={t('authorize.tokenLinkRetiredDesc')}
+      />
+    </OxyAuthScreen>
+  );
+}
+
+/**
  * OIDC `prompt=none` (silent authentication) is NOT supported by this IdP, and a
  * request that asks for it is refused before any of the authorization machinery
  * runs.
@@ -155,6 +167,18 @@ export function AuthorizePage() {
   if (searchParams.get('prompt') === 'none') {
     return <SilentPromptRefused />;
   }
+  // SECURITY — the device-flow `token` lane is gone, not gated. A `token` is the
+  // SECRET a requester chose at `POST /auth/session/create` and later claims the
+  // session with, so a link carrying one is someone else's request: approving
+  // it with this person's bearer handed the link's author a session on their
+  // account in one click (login CSRF). Device sign-ins are approved only on
+  // `/device`, by the PUBLIC code, behind an un-defaulted acknowledgement and
+  // the comparison code the requesting device shows — and the server's
+  // token-keyed approval answers 410. Decided here, above every hook, so the
+  // link does no work at all: no status read, no cancel, no consent probe.
+  if (searchParams.has('token')) {
+    return <DeviceTokenLinkRefused />;
+  }
   return <AuthorizeRequest />;
 }
 
@@ -162,7 +186,6 @@ function AuthorizeRequest() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const token = searchParams.get('token');
   const redirectUri = searchParams.get('redirect_uri');
   const state = searchParams.get('state');
   // OAuth2 authorization code flow parameters. When `client_id` is present
@@ -322,90 +345,12 @@ function AuthorizeRequest() {
       setMcpConsentContext(null);
       try {
         // OAuth code flow: resolve the requesting application from its
-        // `client_id`. This runs whenever a client_id is present (with or
-        // without a device-flow token) and is the authoritative identity source
-        // for the OAuth path.
+        // `client_id`, the authoritative identity source for this page.
         const oauthApplication = clientId
           ? await resolvePublicApplication(clientId, resource, redirectUri)
           : null;
 
-        // If we have an auth session token, check its status
-        if (!statusParam && token) {
-          try {
-            const statusResponse = await fetch(buildAuthUrl(`/session/status/${token}`), {
-              credentials: 'include',
-            });
-            if (!statusResponse.ok) {
-              setData((prev) => ({
-                ...prev,
-                error: 'Unable to load authorization request.',
-              }));
-              return;
-            }
-            const statusResult = await statusResponse.json();
-            // The Oxy API wraps the payload in `{ data: ... }`. Validate the
-            // inner object against the real `/auth/session/status` contract. A
-            // malformed body parses to null; we then fall through to the
-            // unresolved-application path below (no crash, no invented app name).
-            const sessionInfo = safeParse(sessionStatusSchema, statusResult.data ?? statusResult);
-
-            // Device flow: the validated status response carries the resolved
-            // public application directly. OAuth code flow: prefer the
-            // client-resolved application — the OAuth path always takes
-            // precedence. An unresolved request surfaces as an error, never a
-            // generic app name.
-            const deviceApplication: PublicApplication | null = sessionInfo?.application ?? null;
-            const application = oauthApplication ?? deviceApplication;
-
-            // A null parse (malformed status) is treated as an unresolved /
-            // failed request: surface the resolved app if the OAuth path found
-            // one, otherwise the explicit unresolved-application error.
-            if (!sessionInfo) {
-              setData({
-                sessionStatus: null,
-                application,
-                expiresAt: null,
-                error: application ? null : UNRESOLVED_APP_ERROR,
-              });
-              return;
-            }
-
-            if (sessionInfo.status !== 'pending') {
-              const err =
-                sessionInfo.status === 'expired'
-                  ? 'This authorization request has expired.'
-                  : sessionInfo.status === 'cancelled'
-                    ? 'Authorization was cancelled.'
-                    : 'This authorization request is no longer active.';
-              setData({
-                sessionStatus: sessionInfo.status,
-                application,
-                expiresAt: null,
-                error: err,
-              });
-              return;
-            }
-
-            setData({
-              sessionStatus: sessionInfo.status,
-              application,
-              expiresAt: sessionInfo.expiresAt ?? null,
-              error: application ? null : UNRESOLVED_APP_ERROR,
-            });
-            return;
-          } catch (err) {
-            setData({
-              sessionStatus: null,
-              application: oauthApplication,
-              expiresAt: null,
-              error: err instanceof Error ? err.message : 'Unable to load request.',
-            });
-            return;
-          }
-        }
-
-        // OAuth code flow without a device-flow token (or with status already
-        // resolved via the URL). The application MUST resolve from client_id.
+        // The application MUST resolve from client_id.
         const invalidMcpRequest =
           isMcpOAuth &&
           (responseType !== 'code' ||
@@ -435,7 +380,6 @@ function AuthorizeRequest() {
     }
     loadData();
   }, [
-    token,
     redirectUri,
     state,
     statusParam,
@@ -465,7 +409,6 @@ function AuthorizeRequest() {
   function gotoLoginWithHint(hint?: string): void {
     navigate(
       buildRelativeUrl('/login', {
-        token: token || undefined,
         redirect_uri: redirectUri || undefined,
         state: state || undefined,
         client_id: clientId || undefined,
@@ -580,7 +523,6 @@ function AuthorizeRequest() {
     if (codeResponse.status === 401) {
       navigate(
         buildRelativeUrl('/login', {
-          token: token || undefined,
           redirect_uri: redirectUri || undefined,
           state: state || undefined,
           client_id: clientId || undefined,
@@ -630,8 +572,8 @@ function AuthorizeRequest() {
   // returns `consentRequired: false` → we auto-approve and redirect, no
   // consent screen. SECURITY: any transport/parse failure fails safe to "show the
   // consent screen" (`consentRequiredFromBody`) — we never silently auto-approve
-  // on an error. Only runs on the OAuth code path; the device-flow handoff
-  // (no client_id) always shows the consent screen.
+  // on an error. This page has only the OAuth code path; a device sign-in is
+  // never approved here (`AuthorizePage` refuses `?token=`), only on `/device`.
   async function maybeAutoApprove(
     accessToken: string | null,
     effectiveAccountId: string | undefined,
@@ -715,25 +657,12 @@ function AuthorizeRequest() {
   }
 
   async function handleDecision(decision: 'approve' | 'deny') {
-    if (!token && !clientId) return;
+    if (!clientId) return;
     setSubmitting(true);
 
     const safeRedirect = safeRequestRedirect();
 
     if (decision === 'deny') {
-      // Cancel the auth session
-      if (token) {
-        try {
-          await fetch(buildAuthUrl(`/session/cancel/${token}`), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({}),
-          });
-        } catch {
-          // Ignore cancellation errors
-        }
-      }
       if (safeRedirect) {
         // Same delivery contract as the approve path: popup mode posts
         // `access_denied` to the opener and closes; otherwise we redirect to
@@ -742,7 +671,6 @@ function AuthorizeRequest() {
       } else {
         navigate(
           buildRelativeUrl('/authorize', {
-            token: token || undefined,
             status: 'denied',
           }),
         );
@@ -751,12 +679,9 @@ function AuthorizeRequest() {
       return;
     }
 
-    // Approve. Two distinct redirect paths:
-    //   - OAuth2 authorization code flow (when `client_id` is in the URL):
-    //     mint a short-lived code and redirect with `?code=<code>&state=...`.
-    //   - Device-flow handoff (no `client_id`): authorize the
-    //     pending AuthSession via the Bearer-auth endpoint and notify the
-    //     polling client via socket.io. No tokens ever appear in the URL.
+    // Approve: the OAuth2 authorization code flow mints a short-lived code and
+    // redirects with `?code=<code>&state=...`. There is no other approval here —
+    // device sign-ins are approved on `/device` (see `AuthorizePage`).
     try {
       // The bearer is ALWAYS the SDK's active-account token (planted at sign-in /
       // account switch) — never a per-row bearer.
@@ -771,84 +696,27 @@ function AuthorizeRequest() {
         return;
       }
 
-      // ---- OAuth2 authorization code flow ----
-      if (clientId && safeRedirect) {
-        if (
-          isMcpOAuth &&
-          (!mcpConsentContext || mcpConsentContext.account.id !== activeContext?.subject.accountId)
-        ) {
-          setData((prev) => ({
-            ...prev,
-            error: 'Select and verify the MCP account before allowing access.',
-          }));
-          setSubmitting(false);
-          return;
-        }
-        await runOAuthAuthorize(
-          accessToken,
-          safeRedirect,
-          activeContext?.subject.accountId,
-          mcpConsentContext?.capabilities,
-        );
+      if (!safeRedirect) {
+        setData((prev) => ({ ...prev, error: 'Authorization failed' }));
+        setSubmitting(false);
         return;
       }
-
-      // ---- Device-flow handoff (token + AuthSession) ----
-      if (!token) {
+      if (
+        isMcpOAuth &&
+        (!mcpConsentContext || mcpConsentContext.account.id !== activeContext?.subject.accountId)
+      ) {
         setData((prev) => ({
           ...prev,
-          error: 'Missing authorization request token.',
+          error: 'Select and verify the MCP account before allowing access.',
         }));
         setSubmitting(false);
         return;
       }
-
-      const authorizeResponse = await fetch(buildAuthUrl(`/session/authorize/${token}`), {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'content-type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({}),
-      });
-
-      if (authorizeResponse.status === 401) {
-        navigate(
-          buildRelativeUrl('/login', {
-            token: token || undefined,
-            redirect_uri: redirectUri || undefined,
-            state: state || undefined,
-            client_id: clientId || undefined,
-            code_challenge: codeChallenge || undefined,
-            code_challenge_method: codeChallengeMethod || undefined,
-            scope: scope || undefined,
-            resource: resource || undefined,
-            response_type: responseType || undefined,
-            response_mode: responseMode || undefined,
-            error: LOGIN_ERROR_SESSION_EXPIRED,
-          }),
-        );
-        return;
-      }
-
-      if (!authorizeResponse.ok) {
-        const errPayload = await authorizeResponse.json().catch(() => ({}));
-        const message =
-          typeof errPayload?.message === 'string' ? errPayload.message : 'Authorization failed';
-        setData((prev) => ({ ...prev, error: message }));
-        setSubmitting(false);
-        return;
-      }
-
-      // The cross-app handoff completes server-side via socket emission to
-      // the polling client; no tokens are returned to the auth UI and none
-      // appear in the URL. We just confirm completion to the user.
-      navigate(
-        buildRelativeUrl('/authorize', {
-          token: token || undefined,
-          status: 'approved',
-        }),
+      await runOAuthAuthorize(
+        accessToken,
+        safeRedirect,
+        activeContext?.subject.accountId,
+        mcpConsentContext?.capabilities,
       );
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Authorization failed';
@@ -893,7 +761,7 @@ function AuthorizeRequest() {
     );
   }
 
-  if (!token && !clientId) {
+  if (!clientId) {
     return (
       <OxyAuthScreen>
         <OxyAuthScreenHeader
@@ -916,7 +784,6 @@ function AuthorizeRequest() {
         <Navigate
           to={buildRelativeUrl(screenPath, {
             screen: screen === 'signup' ? 'signup' : undefined,
-            token: token || undefined,
             redirect_uri: redirectUri || undefined,
             state: state || undefined,
             client_id: clientId || undefined,
@@ -962,7 +829,6 @@ function AuthorizeRequest() {
     return (
       <Navigate
         to={buildRelativeUrl('/login', {
-          token: token || undefined,
           redirect_uri: redirectUri || undefined,
           state: state || undefined,
           client_id: clientId || undefined,

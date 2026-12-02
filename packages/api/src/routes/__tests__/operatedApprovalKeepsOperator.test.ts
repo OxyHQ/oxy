@@ -5,10 +5,9 @@ import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
  * `session.service`.
  *
  * An operated session authenticates as the managed account (its SUBJECT) and
- * carries the human who operates it as `operatedByUserId`. Both bearer approval
- * routes — `POST /auth/session/authorize/:sessionToken` and
- * `POST /auth/session/authorize-code/:authorizeCode` — mint a session for the
- * approving SUBJECT. If that mint forgets the operator, the approval launders
+ * carries the human who operates it as `operatedByUserId`. The bearer approval
+ * route — `POST /auth/session/authorize-code/:authorizeCode` — mints a session
+ * for the approving SUBJECT. If that mint forgets the operator, the approval launders
  * an operated seat into an unoperated one:
  *
  *  - the actor chain then names the managed account as its own actor, hiding
@@ -217,10 +216,6 @@ beforeEach(() => {
 
 const ROUTES = [
   [
-    'POST /auth/session/authorize/:sessionToken',
-    (r: { sessionToken: string }) => `/auth/session/authorize/${r.sessionToken}`,
-  ],
-  [
     'POST /auth/session/authorize-code/:authorizeCode',
     (r: { authorizeCode: string }) => `/auth/session/authorize-code/${r.authorizeCode}`,
   ],
@@ -300,7 +295,7 @@ describe.each(ROUTES)('%s from an operated session', (_label, pathOf) => {
   });
 });
 
-const OAUTH_ENTRIES = ['direct', 'session-token', 'authorize-code'] as const;
+const OAUTH_ENTRIES = ['direct', 'authorize-code'] as const;
 async function oauthCode(
   entry: (typeof OAUTH_ENTRIES)[number],
   subject: string,
@@ -358,12 +353,7 @@ async function oauthCode(
         ...(explicitSubject ? { oauthSubjectAccountId: subject } : {}),
         expiresAt: new Date(Date.now() + 60_000),
       });
-    const result = await post(
-      entry === 'session-token'
-        ? `/auth/session/authorize/${sessionToken}`
-        : `/auth/session/authorize-code/${authorizeCode}`,
-      bearer,
-    );
+    const result = await post(`/auth/session/authorize-code/${authorizeCode}`, bearer);
     expect(result).toMatchObject({ status: 200 });
     const finalized = await post(`/auth/session/finalize/${sessionToken}`, '');
     expect(finalized.status).toBe(200);

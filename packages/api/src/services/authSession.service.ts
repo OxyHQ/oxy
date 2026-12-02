@@ -5,8 +5,8 @@
  * originating client holds a 128-bit `sessionToken` that nobody else
  * has seen — it was generated client-side, sent once on `POST /auth/session/create`,
  * never echoed back. After another authenticated principal authorizes
- * the session via `POST /auth/session/authorize/:sessionToken`
- * (bearer-authed), the originating client exchanges its `sessionToken`
+ * the session by its public `authorizeCode` (bearer- or key-signed),
+ * the originating client exchanges its `sessionToken`
  * here for the first access token.
  *
  * Safety properties:
@@ -17,8 +17,7 @@
  *    entire flow. Every read filters it in SQL or in the branch immediately
  *    after — the `db/expiry.ts` sweep is housekeeping, never the gate.
  *  - Bound to the bearer-authed authorizer: the session that we hand
- *    back was created with the authorizer's user identity in
- *    `/auth/session/authorize/:sessionToken`.
+ *    back was created with the authorizer's user identity at approval.
  *  - No secret is ever compared in process: Postgres resolves `session_token`
  *    and `authorize_code` through their unique indexes, and every branch this
  *    module takes is on the resulting row's STATUS, never on the credential.
@@ -390,7 +389,7 @@ export async function resolveApprovalOperator(
 
 /**
  * Atomically claim an authorized AuthSession. Only an `authorized` row
- * (set by `/auth/session/authorize/:sessionToken`) transitions to
+ * (set by an approval) transitions to
  * `'consumed'`. Concurrent claim attempts see the loser path naturally
  * because the second conditional `update` no longer matches.
  *

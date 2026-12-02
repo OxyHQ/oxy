@@ -17558,8 +17558,8 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Bearer-authed sibling of `POST /session/authorize/:sessionToken`, keyed on",
-        "description": "the PUBLIC `authorizeCode` instead of the secret `sessionToken` — for an\napprover that authenticates via bearer token (e.g. the auth.oxy.so sign-in page) but,\nunlike the Oxy Accounts app, never holds the secret. This lets the caller\ncarry ONLY the public code (safe in a URL); the secret `sessionToken` never\nhas to leave the originating client. The authenticated principal (bearer)\nis the sole source of \"who is authorising\" — mirrors `/session/authorize`.\n\nThe claim + mint live in `authorizeSessionWithBearer` (atomic, see its\ndoc) so two concurrent authorizes of the same code can't both mint a\nsession — the route only resolves the bearer identity and maps the\noutcome to a status code.",
+        "summary": "Approve a pending sign-in request by its PUBLIC `authorizeCode`, with a bearer.",
+        "description": "For an approver that authenticates via bearer token (the auth.oxy.so `/device`\npage) and never holds the secret. The caller carries ONLY the public code\n(safe in a URL); the secret `sessionToken` never leaves the originating\nclient. Its retired sibling keyed on that secret now answers 410. The\nauthenticated principal (bearer) is the sole source of \"who is authorising\".\n\nThe claim + mint live in `authorizeSessionWithBearer` (atomic, see its\ndoc) so two concurrent authorizes of the same code can't both mint a\nsession — the route only resolves the bearer identity and maps the\noutcome to a status code.",
         "parameters": [
           {
             "name": "authorizeCode",
@@ -17767,13 +17767,9 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Authorise a pending cross-app auth session",
-        "description": "Called by the Oxy Accounts app (or any first-party UI) after the user accepts a cross-app sign-in prompt. Requires the authorising user's access token via the `Authorization: Bearer` header — the authenticated principal is the only valid source of \"who is authorising\". The previous `x-session-id`-based path has been removed (fixes C2).\n",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "deprecated": true,
+        "summary": "Retired — approve by the public authorizeCode instead",
+        "description": "Always answers `410 session_token_approval_retired`. A pending request is approved only by its PUBLIC `authorizeCode`: on the `/device` page (`POST /auth/session/authorize-code/{authorizeCode}`, behind an explicit acknowledgement and the comparison code the requesting device shows) or by Commons' key-signed approval.\n",
         "parameters": [
           {
             "name": "sessionToken",
@@ -17784,55 +17780,9 @@
             }
           }
         ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "deviceName": {
-                    "type": "string"
-                  },
-                  "deviceFingerprint": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Session authorised.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "example": true
-                    },
-                    "sessionId": {
-                      "type": "string"
-                    },
-                    "user": {
-                      "$ref": "#/components/schemas/User"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Session expired, or malformed body."
-          },
-          "401": {
-            "description": "Missing or invalid bearer token."
-          },
-          "404": {
-            "description": "Auth session not found or already processed."
+          "410": {
+            "description": "This approval route is retired."
           }
         },
         "operationId": "postAuthSessionAuthorizeSessionToken"
@@ -17904,7 +17854,7 @@
         ],
         "security": [],
         "summary": "Exchange a sessionToken for the first access token (device flow)",
-        "description": "Final step of the QR-code / \"Open Oxy Auth\" device sign-in flow. After another authenticated device has approved this session via `POST /auth/session/authorize/{sessionToken}`, the originating client — which alone knows the secret `sessionToken` — calls this endpoint to atomically claim the resulting access token, refresh token, and session ID.\nNo `Authorization` header is required: the 128-bit `sessionToken` (held only by the originating client, never echoed back to observers) IS the credential, exactly as in RFC 8628 §3.4. The exchange is single-use: a successful claim transitions the AuthSession status from `authorized` -> `consumed`, so a replayed sessionToken is rejected. Time-bound by the AuthSession TTL (default 5 minutes). Status-bound: only `authorized` rows are claimable.\nThis endpoint is the only device-flow token handoff: the originating client starts with no bearer token, so it must claim exactly once with the secret sessionToken it created.\n",
+        "description": "Final step of the QR-code / \"Open Oxy Auth\" device sign-in flow. After another authenticated device has approved this session by its public `authorizeCode`, the originating client — which alone knows the secret `sessionToken` — calls this endpoint to atomically claim the resulting access token, refresh token, and session ID.\nNo `Authorization` header is required: the 128-bit `sessionToken` (held only by the originating client, never echoed back to observers) IS the credential, exactly as in RFC 8628 §3.4. The exchange is single-use: a successful claim transitions the AuthSession status from `authorized` -> `consumed`, so a replayed sessionToken is rejected. Time-bound by the AuthSession TTL (default 5 minutes). Status-bound: only `authorized` rows are claimable.\nThis endpoint is the only device-flow token handoff: the originating client starts with no bearer token, so it must claim exactly once with the secret sessionToken it created.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -17977,7 +17927,7 @@
         ],
         "security": [],
         "summary": "Open a cross-app auth session (OAuth-like flow)",
-        "description": "Begin a cross-app sign-in handshake. A third-party / first-party client generates a one-time `sessionToken` and opens this endpoint; the user is then directed to Oxy Accounts where they authorise the session via `POST /auth/session/authorize/{sessionToken}`. The client polls `GET /auth/session/status/{sessionToken}` until the session is authorised, cancelled, or expires (default 5 minutes).\n",
+        "description": "Begin a cross-app sign-in handshake. A third-party / first-party client generates a one-time `sessionToken` and opens this endpoint; the user approves it by the returned PUBLIC `authorizeCode` (the `/device` page or Commons), never by the secret token. The client polls `GET /auth/session/status/{sessionToken}` until the session is authorised, cancelled, or expires (default 5 minutes).\n",
         "requestBody": {
           "required": true,
           "content": {

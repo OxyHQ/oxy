@@ -74,6 +74,9 @@ const es: LocaleDict = {
     silentUnsupportedTitle: 'Oxy siempre te pregunta antes',
     silentUnsupportedDesc:
       'Esta app pidió iniciar tu sesión sin mostrarte nada. Oxy no autoriza el acceso de esa forma. Vuelve a la app e inicia sesión de nuevo.',
+    tokenLinkRetiredTitle: 'No se aprobó nada',
+    tokenLinkRetiredDesc:
+      'Este tipo de enlace de inicio de sesión no puede aprobar nada. Para iniciar sesión en otro dispositivo, escanea el código que muestra o abre su enlace y comprueba que el código coincide antes de aprobar.',
     requestTitle: 'Solicitud de autorización',
     requestUnavailable: 'No pudimos cargar los detalles de esta solicitud.',
     completeTitle: 'Autorización completada',

@@ -174,6 +174,35 @@ describe('DevicePage', () => {
     }
   });
 
+  // `/device` is the ONLY place a device sign-in is approved (`/authorize`
+  // refuses `?token=`), so first-party "direct sign-in" (issue #2477) must never
+  // reach it: the most-trusted request there is — an official app whose origin
+  // the server verified — still waits for the un-defaulted acknowledgement and
+  // shows the comparison code. Without that, opening a link would be enough to
+  // hand its author a session (login CSRF).
+  test('an official, origin-verified request is never approved without the acknowledgement and the code', async () => {
+    getCommonsApprovalInfo.mockImplementation(async () =>
+      pendingApproval({
+        application: { id: 'app', name: 'Oxy Accounts', type: 'first_party', isOfficial: true },
+        originVerified: true,
+      }),
+    );
+    const { container, unmount } = renderPage();
+    await flush();
+    await flush();
+
+    expect(byTestId(container, 'approval-surface')?.getAttribute('data-mode')).toBe('sign-in');
+    expect(byTestId(container, 'device-code')?.textContent).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
+    const ack = container.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    expect(ack?.checked).toBe(false);
+    expect(byTestId(container, 'consent-allow')?.disabled).toBe(true);
+
+    click(byTestId(container, 'consent-allow'));
+    await flush();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    unmount();
+  });
+
   test('a malformed code sends no request at all', async () => {
     // `?code=` is the old name, and deliberately NOT read: the SDK's cold boot
     // consumes any `?code=` as an OAuth return and strips it (see device.tsx).

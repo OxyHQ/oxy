@@ -38,10 +38,11 @@ Default ports:
 
 ## Flow Overview
 
-1. A third-party app creates an auth session via the API.
-2. The user is sent to `/authorize?token=...` (web) or the Accounts app (mobile).
-3. The auth gateway signs in the user and authorizes the session.
-4. The app receives the session token/access token and completes login.
+1. An app sends the user to `/authorize?client_id=…` (OAuth code flow with PKCE).
+2. The auth gateway signs in the user and asks for consent where it is required.
+3. The app receives a single-use code and exchanges it for tokens.
+
+A device sign-in (a QR, a CLI) is approved only on `/device?user_code=…`, by its public code, behind an explicit acknowledgement and the comparison code the requesting device shows. `/authorize?token=…` is refused: a `token` is the requester's own claim secret, so approving one would hand its holder a session.
 
 **Popup delivery (issue #691, Phase 2):** when the relying party asked for `response_mode=web_message` and `/authorize` has a real `window.opener`, step 4 is a `postMessage` relay — `{code, state}` or a typed OAuth error posted to the opener at the redirect URI's EXACT origin (never `*`), followed by `window.close()` — instead of a redirect to `redirect_uri`. `lib/oauth-web-message.ts` owns this decision; every other request (no opener, or no `response_mode=web_message`) redirects exactly as before.
 

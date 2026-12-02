@@ -79,7 +79,6 @@ import { formatUserResponse } from '../utils/userTransform';
 import { exchangeAuthCode, AUTH_CODE_TTL_MS } from '../services/oauthCode.service';
 import { recordClaimedCredential } from '../services/platformPromotion.service';
 import {
-  approvalMintsSession,
   deviceSignInApplicationIsTrusted,
   THIRD_PARTY_DEVICE_SIGN_IN_DENIED,
   THIRD_PARTY_DEVICE_SIGN_IN_MESSAGE,
@@ -126,7 +125,7 @@ import {
   grantApplicationIdParams,
 } from '../schemas/auth.schemas';
 import { isLoopbackOrigin } from '../utils/origin';
-import { deriveCoarseClientLabel, generateDeviceId } from '../utils/deviceUtils';
+import { deriveCoarseClientLabel } from '../utils/deviceUtils';
 import { serializePublicApplication } from '../utils/serializeApplication';
 import { stripSensitiveUrlQueryParams } from '../utils/sanitizeUrl';
 import {
@@ -596,8 +595,8 @@ router.get('/user/:publicKey', validate({ params: getUserByPublicKeyParams }), S
  *     description: >
  *       Begin a cross-app sign-in handshake. A third-party / first-party
  *       client generates a one-time `sessionToken` and opens this endpoint;
- *       the user is then directed to Oxy Accounts where they authorise the
- *       session via `POST /auth/session/authorize/{sessionToken}`. The
+ *       the user approves it by the returned PUBLIC `authorizeCode` (the
+ *       `/device` page or Commons), never by the secret token. The
  *       client polls `GET /auth/session/status/{sessionToken}` until the
  *       session is authorised, cancelled, or expires (default 5 minutes).
  *     requestBody:
@@ -1157,243 +1156,47 @@ router.get('/session/status/:sessionToken', validate({ params: authSessionTokenP
   });
 }));
 
+/** The refusal `POST /session/authorize/:sessionToken` answers with, always. */
+const SESSION_TOKEN_APPROVAL_RETIRED = 'session_token_approval_retired';
+const SESSION_TOKEN_APPROVAL_RETIRED_MESSAGE =
+  'Approving a sign-in by its session token is retired. Approve it with the code the requesting device shows, on the device page.';
+
 /**
  * @openapi
  * /auth/session/authorize/{sessionToken}:
  *   post:
  *     tags:
  *       - Authentication
- *     summary: Authorise a pending cross-app auth session
+ *     deprecated: true
+ *     summary: Retired — approve by the public authorizeCode instead
  *     description: >
- *       Called by the Oxy Accounts app (or any first-party UI) after the
- *       user accepts a cross-app sign-in prompt. Requires the authorising
- *       user's access token via the `Authorization: Bearer` header — the
- *       authenticated principal is the only valid source of "who is
- *       authorising". The previous `x-session-id`-based path has been
- *       removed (fixes C2).
- *     security:
- *       - bearerAuth: []
+ *       Always answers `410 session_token_approval_retired`. A pending request
+ *       is approved only by its PUBLIC `authorizeCode`: on the `/device` page
+ *       (`POST /auth/session/authorize-code/{authorizeCode}`, behind an explicit
+ *       acknowledgement and the comparison code the requesting device shows) or
+ *       by Commons' key-signed approval.
  *     parameters:
  *       - name: sessionToken
  *         in: path
  *         required: true
  *         schema:
  *           type: string
- *     requestBody:
- *       required: false
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               deviceName:
- *                 type: string
- *               deviceFingerprint:
- *                 type: string
  *     responses:
- *       200:
- *         description: Session authorised.
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 sessionId:
- *                   type: string
- *                 user:
- *                   $ref: '#/components/schemas/User'
- *       400:
- *         description: Session expired, or malformed body.
- *       401:
- *         description: Missing or invalid bearer token.
- *       404:
- *         description: Auth session not found or already processed.
+ *       410:
+ *         description: This approval route is retired.
  */
-router.post('/session/authorize/:sessionToken', authMiddleware, validate({ params: authSessionTokenParams, body: authorizeSessionBodySchema }), asyncHandler(async (req: AuthRequest, res) => {
-  const { sessionToken } = req.params;
-  const { deviceName, deviceFingerprint } = req.body;
-
-  const authenticatedUser = req.user;
-  if (!authenticatedUser?._id) {
-    throw new UnauthorizedError('Authentication required');
-  }
-
-  // Find the auth session. Explicit columns — `session_token` is protected and
-  // this handler already holds the value, having matched on it.
-  const [authSession] = await getDb()
-    .select({
-      id: authSessions.id,
-      authorizeCode: authSessions.authorizeCode,
-      applicationId: authSessions.applicationId,
-      deviceId: authSessions.deviceId,
-      expiresAt: authSessions.expiresAt,
-      purpose: authSessions.purpose,
-      oauthRedirectUri: authSessions.oauthRedirectUri,
-      oauthCodeChallenge: authSessions.oauthCodeChallenge,
-      oauthCodeChallengeMethod: authSessions.oauthCodeChallengeMethod,
-      oauthScopes: authSessions.oauthScopes,
-      oauthSubjectAccountId: authSessions.oauthSubjectAccountId,
-    })
-    .from(authSessions)
-    .where(and(eq(authSessions.sessionToken, sessionToken), eq(authSessions.status, 'pending')))
-    .limit(1);
-  if (!authSession) {
-    throw new NotFoundError('Auth session not found or already processed');
-  }
-
-  // Check if expired
-  if (authSession.expiresAt < new Date()) {
-    await getDb()
-      .update(authSessions)
-      .set({ status: 'expired' })
-      .where(eq(authSessions.id, authSession.id));
-    throw new BadRequestError('Auth session has expired');
-  }
-
-  const authenticatedUserId = authenticatedUser._id.toString();
-
-  // Both bearer OAuth approvals use the same atomic claim and actor binding.
-  if (!approvalMintsSession(authSession)) {
-    const outcome = await authorizeSessionWithBearer({
-      authorizeCode: authSession.authorizeCode || '',
-      authenticatedUserId,
-      authenticatedPublicKey: authenticatedUser.publicKey || undefined,
-      approvingSessionId: req.sessionId,
-      deviceName,
-      deviceFingerprint,
-      req,
-    });
-    if (!outcome.ok) {
-      if (outcome.status === 404) throw new NotFoundError(outcome.message);
-      if (outcome.status === 400) throw new BadRequestError(outcome.message);
-      throw approvalRefusal(outcome);
-    }
-    emitAuthSessionUpdate(sessionToken, { status: 'authorized', userId: authenticatedUserId });
-    sendSuccess(res, { success: true, user: { id: authenticatedUserId,
-      username: authenticatedUser.username, publicKey: authenticatedUser.publicKey } });
-    return;
-  }
-
-  // Delegated subject gate: approving an app acting AS another account requires
-  // the authenticated identity to hold `account:act_as` over it (the same
-  // predicate `POST /accounts/:id/switch` uses). The identity never becomes the
-  // account — it authorises the app to act as it.
-  const oauthContext = resolveOAuthContext(authSession);
-  const subjectAccountId = oauthContext?.subjectAccountId;
-  if (subjectAccountId) {
-    const delegation = await verifyDelegatedSubject(authenticatedUserId, subjectAccountId);
-    if (!delegation.ok) {
-      logger.warn('Delegated subject refused on session authorize', {
-        sessionToken: sessionToken.substring(0, 8) + '...',
-        userId: authenticatedUserId,
-        reason: delegation.reason,
-      });
-      throw new ForbiddenError('Not authorized to act as the requested account');
-    }
-  }
-
-  // An OAuth authorization request mints NO session on approval — its result is
-  // the single-use authorization code produced by
-  // `POST /auth/session/finalize/:sessionToken`. Key off `purpose`, not the
-  // presence of an `oauth` binding: a corrupt/missing binding must not mint a
-  // device session for an OAuth-purpose row.
-  let newSessionId: string | undefined;
-  if (approvalMintsSession(authSession)) {
-    // An operated bearer keeps its operator on the session it mints, and a
-    // bot's seat is never handed to a device (`resolveApprovalOperator`).
-    // Checked before anything is written, so a refusal leaves the request pending.
-    const operator = await resolveApprovalOperator(req.sessionId, authenticatedUserId);
-    if (!operator.ok) {
-      logger.warn('Session authorize refused: operated seat', {
-        sessionToken: sessionToken.substring(0, 8) + '...',
-        userId: authenticatedUserId,
-        reason: operator.reason,
-      });
-      throw new ForbiddenError('This account cannot approve a sign-in from this session');
-    }
-
-    // The shared device session is an official application's only, re-read
-    // from the registry now (`deviceSignInApplicationIsTrusted`): a request
-    // whose application is not, or is no longer, official mints nothing.
-    const app = await findActiveApplicationById(authSession.applicationId);
-    if (!app || !isTrustedApplication(app)) {
-      logger.warn('[AuthSession] Device sign-in approval refused: not an official application', {
-        sessionToken: sessionToken.substring(0, 8) + '...',
-        applicationId: authSession.applicationId,
-      });
-      throw new ApiError(403, THIRD_PARTY_DEVICE_SIGN_IN_MESSAGE, THIRD_PARTY_DEVICE_SIGN_IN_DENIED);
-    }
-    const appLabel = app.name;
-
-    // Create a new session for the requesting (official) app, owned by the
-    // authenticated user identified via the bearer token. The server derives a
-    // fresh device id because the public session-creation request has not proved
-    // ownership of an existing device session.
-    const newSession = await sessionService.createSession(
-      authenticatedUserId,
-      req,
-      {
-        deviceName: deviceName || `${appLabel} App`,
-        deviceFingerprint,
-        // The public device-flow request has not proved possession of the
-        // approver's device. A fresh identity prevents createSession from
-        // reusing and later invalidating that browser's existing session.
-        deviceId: generateDeviceId(),
-        ...(operator.operatedByUserId ? { operatedByUserId: operator.operatedByUserId } : {}),
-        ...(operator.authMethod ? { authMethod: operator.authMethod } : {}),
-      }
-    );
-    newSessionId = newSession.sessionId;
-  }
-
-  // Update auth session — including WHICH identity approved. `authorizedBy` is
-  // left untouched when the approver has no public key.
-  await getDb()
-    .update(authSessions)
-    .set({
-      status: 'authorized',
-      authorizedUserId: authenticatedUserId,
-      ...(authenticatedUser.publicKey ? { authorizedBy: authenticatedUser.publicKey } : {}),
-      ...(newSessionId ? { authorizedSessionId: newSessionId } : {}),
-    })
-    .where(eq(authSessions.id, authSession.id));
-
-  logger.info('Auth session authorized', {
-    sessionToken: sessionToken.substring(0, 8) + '...',
-    userId: authenticatedUserId,
-    applicationId: authSession.applicationId,
-  });
-
-  // Emit socket event to notify the waiting client
-  emitAuthSessionUpdate(sessionToken, {
-    status: 'authorized',
-    sessionId: newSessionId,
-    publicKey: authenticatedUser.publicKey,
-    userId: authenticatedUserId,
-    username: authenticatedUser.username,
-  });
-
-  // A1: a brand-new session was minted for this user — signal all of their other
-  // connected sockets (across devices/origins) to refetch. No device mutation
-  // happens here, so the revision hint is 0. Nothing was minted for an OAuth
-  // authorization request, so there is nothing to refetch.
-  if (newSessionId) {
-    broadcastSessionAccountsChanged(authenticatedUserId, 0, 'login');
-  }
-
-  sendSuccess(res, {
-    success: true,
-    sessionId: newSessionId,
-    user: {
-      id: authenticatedUserId,
-      username: authenticatedUser.username,
-      publicKey: authenticatedUser.publicKey,
-    },
-  });
-}));
+// RETIRED. It approved a pending request by its SECRET `sessionToken` — the
+// credential the requester itself chose at `POST /session/create` and later
+// claims the session with. An approver holding that token is holding someone
+// else's claim credential: a link carrying an attacker's token
+// (`auth.oxy.so/authorize?token=…`) let a signed-in person approve the
+// attacker's request in one click, and the attacker then claimed a session on
+// that person's account (login CSRF). Nothing legitimate needs it: the SDK
+// never lets the token leave the requester, and every approver goes by the
+// public `authorizeCode`. 410 rather than 404, so a stale client learns why.
+router.post('/session/authorize/:sessionToken', () => {
+  throw new ApiError(410, SESSION_TOKEN_APPROVAL_RETIRED_MESSAGE, SESSION_TOKEN_APPROVAL_RETIRED);
+});
 
 // Limiter for the device-flow claim. Tighter than the OAuth token
 // endpoint because each `sessionToken` is single-use — legitimate
@@ -1417,8 +1220,8 @@ const authSessionClaimLimiter = rateLimit({
  *     summary: Exchange a sessionToken for the first access token (device flow)
  *     description: >
  *       Final step of the QR-code / "Open Oxy Auth" device sign-in flow.
- *       After another authenticated device has approved this session via
- *       `POST /auth/session/authorize/{sessionToken}`, the originating
+ *       After another authenticated device has approved this session by its
+ *       public `authorizeCode`, the originating
  *       client — which alone knows the secret `sessionToken` — calls
  *       this endpoint to atomically claim the resulting access token,
  *       refresh token, and session ID.
@@ -1924,13 +1727,13 @@ const authSessionAuthorizeCodeLimiter = rateLimit({
 /**
  * POST /auth/session/authorize-code/:authorizeCode
  *
- * Bearer-authed sibling of `POST /session/authorize/:sessionToken`, keyed on
- * the PUBLIC `authorizeCode` instead of the secret `sessionToken` — for an
- * approver that authenticates via bearer token (e.g. the auth.oxy.so sign-in page) but,
- * unlike the Oxy Accounts app, never holds the secret. This lets the caller
- * carry ONLY the public code (safe in a URL); the secret `sessionToken` never
- * has to leave the originating client. The authenticated principal (bearer)
- * is the sole source of "who is authorising" — mirrors `/session/authorize`.
+ * Approve a pending sign-in request by its PUBLIC `authorizeCode`, with a bearer.
+ *
+ * For an approver that authenticates via bearer token (the auth.oxy.so `/device`
+ * page) and never holds the secret. The caller carries ONLY the public code
+ * (safe in a URL); the secret `sessionToken` never leaves the originating
+ * client. Its retired sibling keyed on that secret now answers 410. The
+ * authenticated principal (bearer) is the sole source of "who is authorising".
  *
  * The claim + mint live in `authorizeSessionWithBearer` (atomic, see its
  * doc) so two concurrent authorizes of the same code can't both mint a

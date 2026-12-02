@@ -203,11 +203,12 @@ async function qrSignIn(
   device?: { deviceId: string; deviceSecret: string },
 ) {
   const sessionToken = `at_${randomUUID().replace(/-/g, '')}`;
+  const authorizeCode = randomUUID().replace(/-/g, '');
   await getDb()
     .insert(authSessions)
     .values({
       sessionToken,
-      authorizeCode: randomUUID().replace(/-/g, ''),
+      authorizeCode,
       applicationId: target.id,
       expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       status: 'pending',
@@ -218,7 +219,7 @@ async function qrSignIn(
     sessionId: await insertBearerSession(signer.id),
   };
   const approved = await request(app)
-    .post(`/auth/session/authorize/${sessionToken}`)
+    .post(`/auth/session/authorize-code/${authorizeCode}`)
     .set('user-agent', USER_AGENT)
     .send({});
   expect(approved.status).toBe(200);
@@ -536,11 +537,12 @@ describe('one browser, one session through the bridge', () => {
     const alice = await user();
     const auth = await registerOnAuth();
     const sessionToken = `at_${randomUUID().replace(/-/g, '')}`;
+    const authorizeCode = randomUUID().replace(/-/g, '');
     await getDb()
       .insert(authSessions)
       .values({
         sessionToken,
-        authorizeCode: randomUUID().replace(/-/g, ''),
+        authorizeCode,
         applicationId: thirdParty.id,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000),
         status: 'pending',
@@ -551,7 +553,7 @@ describe('one browser, one session through the bridge', () => {
       sessionId: await insertBearerSession(alice.id),
     };
     const approved = await request(app)
-      .post(`/auth/session/authorize/${sessionToken}`)
+      .post(`/auth/session/authorize-code/${authorizeCode}`)
       .set('user-agent', USER_AGENT)
       .send({});
     authenticatedUser = null;

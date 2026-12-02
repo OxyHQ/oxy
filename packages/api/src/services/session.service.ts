@@ -1118,7 +1118,7 @@ class SessionService {
         // `checkAccessTokenBinding` refuses a token against its own row on
         // every later request (`device_session_mismatch`, `actor_mismatch`,
         // `client_mismatch`). The reaching caller is the device-flow approve
-        // route, `POST /auth/session/authorize/:sessionToken`, which passes a
+        // route, `POST /auth/session/authorize-code/:authorizeCode`, which passes a
         // deviceId and a label and nothing else onto a device whose own
         // session the login lane bound to a device context afterwards
         // (`deviceSessionService.bindSessionToContext`).

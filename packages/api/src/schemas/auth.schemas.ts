@@ -113,13 +113,13 @@ export const authSessionCreateSchema = z
   );
 
 // :sessionToken path param — the SECRET credential held only by the originating
-// client. Shared by GET /auth/session/status, POST /auth/session/authorize,
-// POST /auth/session/cancel and POST /auth/session/finalize.
+// client. Shared by GET /auth/session/status, POST /auth/session/cancel and
+// POST /auth/session/finalize.
 export const authSessionTokenParams = z.object({
   sessionToken: z.string().trim().check(utf16MinLength(1)),
 });
 
-// POST /auth/session/authorize/:sessionToken
+// POST /auth/session/authorize-code/:authorizeCode
 export const authorizeSessionBodySchema = z.object({
   deviceName: z.string().trim().optional(),
   deviceFingerprint: z.string().trim().optional(),
@@ -155,7 +155,7 @@ export const authSessionDenySchema = z.object({
 // POST /auth/session/claim
 // Exchange a 128-bit `sessionToken` (held only by the originating client)
 // for the first access token after another authenticated device has
-// approved the session via /auth/session/authorize/:sessionToken.
+// approved the session by its public authorizeCode.
 // No bearer header is required — the `sessionToken` IS the credential.
 // Single-use, time-bound, status-bound (must be 'authorized').
 export const authSessionClaimSchema = z.object({
