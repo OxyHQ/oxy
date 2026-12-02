@@ -1,5 +1,11 @@
 # Changelog
 
+## 15.3.0
+
+### Added
+
+- **`loadAccountSettings()` in `@oxy.so/services/ui/client`** loads the `AccountSettings` body (the one `@oxy.so/services/screens` exports) on demand, through the screen registry's own chunk: the same `import('./screenComponents')` that the account dialog's `loadScreens()` makes. An app that lazy-loads its settings screen with it keeps one async chunk for both, instead of the bundler hoisting the settings, the organization sections and their icon fonts into the app's boot. Nothing new is imported eagerly, and no existing caller changes. A packaging test pins the shared specifier.
+
 ## 15.1.6
 
 ### Changed

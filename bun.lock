@@ -724,7 +724,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "15.1.6",
+      "version": "15.3.0",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^",
         "@peable.to/sdk": "^4.0.0",

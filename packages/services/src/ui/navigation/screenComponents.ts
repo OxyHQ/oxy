@@ -98,3 +98,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   // surface stack provides the Dialog chrome around it.
   AccountDialog: AccountDialogScreenComponent,
 };
+
+// For `loadAccountSettings`: the settings body rides in this chunk with its screen.
+export { AccountSettings } from '../components/accountSettings/AccountSettings';
