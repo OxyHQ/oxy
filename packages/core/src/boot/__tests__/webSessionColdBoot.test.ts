@@ -141,6 +141,17 @@ describe('runWebSessionColdBoot — web defaults', () => {
     expect(boot.deviceLanes).not.toHaveBeenCalled();
   });
 
+  it('accepts a fresh OAuth classification even if the native connectivity probe is pending', async () => {
+    const boot = harness({
+      resolveSessionLane: async () => 'oauth',
+      platform: { isWeb: () => false, probeNativeOffline: () => new Promise(() => {}) },
+    });
+    await runWebSessionColdBoot(boot.options);
+    expect(boot.markAuthResolved).toHaveBeenCalled();
+    expect(boot.setTokenReady).toHaveBeenLastCalledWith(true);
+    expect(boot.deviceLanes).not.toHaveBeenCalled();
+  });
+
   it('never uses a stored credential for an app the registry classifies OAuth-only', async () => {
     const boot = harness({ resolveSessionLane: async () => 'oauth' });
     await runWebSessionColdBoot(boot.options);
@@ -186,4 +197,29 @@ describe('runWebSessionColdBoot — web defaults', () => {
     expect(lanes.isOffline?.()).toBe(false);
     expect(lanes.platform).toEqual({ isWeb: false, isNative: true });
   });
+
+  it.each([true, false])(
+    'reveals public native UI early only on an explicit offline result (%s)',
+    async (offline) => {
+      let answer!: (lane: 'device' | 'oauth') => void;
+      const registry = new Promise<'device' | 'oauth'>((resolve) => {
+        answer = resolve;
+      });
+      const boot = harness({
+        authStore: store(null),
+        resolveSessionLane: () => registry,
+        platform: { isWeb: () => false, probeNativeOffline: async () => offline },
+      });
+      const done = runWebSessionColdBoot(boot.options);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(boot.markAuthResolved).toHaveBeenCalledTimes(offline ? 1 : 0);
+      expect(boot.deviceLanes).not.toHaveBeenCalled();
+      expect(boot.start).not.toHaveBeenCalled();
+      expect(boot.setTokenReady).toHaveBeenLastCalledWith(false);
+      answer('oauth');
+      await done;
+      expect(boot.setTokenReady).toHaveBeenLastCalledWith(true);
+      expect(boot.deviceLanes).not.toHaveBeenCalled();
+    },
+  );
 });

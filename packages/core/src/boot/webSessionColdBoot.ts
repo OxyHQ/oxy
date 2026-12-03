@@ -458,6 +458,17 @@ export async function runWebSessionColdBoot(options: RunWebSessionColdBootOption
       return;
     }
 
+    // An offline phone with no cached account to paint can show the signed-out UI while
+    // the registry is unreachable. If connectivity returns during the request, the normal
+    // classification and restore still finish. A slow connectivity probe never delays an answer.
+    if (freshLaunch && !platform.isWeb() && platform.probeNativeOffline) {
+      const offlineBeforeClassification = await Promise.race([
+        classification.then(() => false),
+        detectOfflineHint(platform),
+      ]);
+      if (offlineBeforeClassification) markAuthResolved();
+    }
+
     // The verdict decides HOW a session is restored, never WHETHER there is one.
     // A web origin with nothing to restore and no OAuth return on the URL ends
     // signed out on either lane, so routing need not wait a network round trip
