@@ -6,9 +6,10 @@ import {
   closeIO,
   broadcastDeviceState,
   broadcastSessionAccountsChanged,
+  broadcastProductAccessChanged,
 } from '../socket';
 import type { DeviceSessionState } from '@oxy.so/contracts';
-import { SESSION_ACCOUNTS_CHANGED_EVENT } from '@oxy.so/contracts';
+import { PRODUCT_ACCESS_CHANGED_EVENT, SESSION_ACCOUNTS_CHANGED_EVENT } from '@oxy.so/contracts';
 
 const state: DeviceSessionState = {
   deviceId: 'd1',
@@ -66,5 +67,22 @@ describe('broadcastSessionAccountsChanged', () => {
   it('is a no-op when io is not initialised', () => {
     closeIO();
     expect(() => broadcastSessionAccountsChanged('user-1', 1, 'login')).not.toThrow();
+  });
+});
+
+describe('broadcastProductAccessChanged', () => {
+  it('emits a payload-free signal once per account room, dropping blanks', () => {
+    const emit = jest.fn();
+    const to = jest.fn().mockReturnValue({ emit });
+    initializeIO({ to } as never);
+    broadcastProductAccessChanged(['u1', 'u1', '', null, undefined, 'u2']);
+    expect(to.mock.calls).toEqual([['user:u1'], ['user:u2']]);
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenCalledWith(PRODUCT_ACCESS_CHANGED_EVENT);
+  });
+
+  it('is a no-op when io is not initialised', () => {
+    closeIO();
+    expect(() => broadcastProductAccessChanged(['u1'])).not.toThrow();
   });
 });

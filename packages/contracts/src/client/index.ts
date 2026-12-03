@@ -194,6 +194,7 @@ export {
   productSubscriptionPortalRequestCheck,
   productSubscriptionPortalResponseCheck,
   productSubscriptionsResponseCheck,
+  PRODUCT_ACCESS_CHANGED_EVENT,
   subjectProductAccessCheck,
   subjectProductAccessQueryCheck,
   subscriptionCreditGrantsResponseCheck,

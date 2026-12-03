@@ -93,6 +93,16 @@ const productBenefit = discriminatedUnion('kind', {
   }),
 });
 
+/**
+ * Token-free Socket.IO signal emitted to room `user:<accountId>` after a
+ * provider settlement (a checkout completing or expiring, an invoice paid,
+ * refunded or failed, a subscription changing) has been recorded for that
+ * account and so may have changed what it owns. It carries no payload and no
+ * state: a client reads its own access and checkout operation once, instead of
+ * polling for the outcome. It is a hint, never authority; the read decides.
+ */
+export const PRODUCT_ACCESS_CHANGED_EVENT = 'product_access_changed';
+
 export const subjectProductAccessQueryCheck = exact<SubjectProductAccessQuery>()(
   strictObject({
     schemaVersion: literal(1),

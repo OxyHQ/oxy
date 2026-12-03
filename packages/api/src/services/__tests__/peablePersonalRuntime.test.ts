@@ -11,6 +11,7 @@ import {
   personalPlanCheckoutIntents,
 } from '../../db/schema';
 import { logger } from '../../utils/logger';
+import { closeIO, initializeIO } from '../../utils/socket';
 import { nativePeable } from '../__fixtures__/nativePeable';
 import { productAccessFixture } from '../__fixtures__/productAccessFixtures';
 import {
@@ -31,6 +32,7 @@ import { cancelStoredPeablePersonalSource } from '../peablePersonalManagement.se
 
 beforeAll(connectPostgres);
 afterEach(stopPeablePersonalRuntime);
+afterEach(closeIO);
 afterAll(closePostgres);
 
 const SECRET = 'whsec_fixture';
@@ -184,6 +186,83 @@ it('fulfills a completed checkout once from authoritative reads and replays with
   );
   expect((await t.deliver('invoice.paid', invoice)).status).toBe('replayed');
   expect(await t.grants()).toHaveLength(granted.length);
+});
+
+/** A socket server stub that records which rooms were signalled and what the
+ * database held for the payer's checkout intent at the moment of each emit. */
+function signalRecorder(payer: string) {
+  const emitted: { room: string; event: string; intentState?: string }[] = [];
+  const reads: Promise<unknown>[] = [];
+  initializeIO({
+    to: (room: string) => ({
+      emit: (event: string) => {
+        const entry: { room: string; event: string; intentState?: string } = { room, event };
+        emitted.push(entry);
+        reads.push(
+          getDb()
+            .select({ state: personalPlanCheckoutIntents.state })
+            .from(personalPlanCheckoutIntents)
+            .where(eq(personalPlanCheckoutIntents.subjectAccountId, payer))
+            .then(([row]) => {
+              entry.intentState = row?.state;
+            }),
+        );
+      },
+    }),
+  } as never);
+  return { emitted, settled: () => Promise.all(reads) };
+}
+
+it('signals the payer once a settlement is committed, never on a replay or an ignored event', async () => {
+  const t = await fixture();
+  const signals = signalRecorder(t.f.payer);
+  const { pending, invoice } = await paidCheckout(t);
+  const session = t.peable.raw.sessions.get(pending.providerSessionId as string);
+  expect((await t.deliver('checkout.session.completed', session as object)).status).toBe(
+    'recorded',
+  );
+  await signals.settled();
+  // Emitted after the commit: the intent was already fulfilled when it fired.
+  expect(signals.emitted).toEqual([
+    { room: `user:${t.f.payer}`, event: 'product_access_changed', intentState: 'fulfilled' },
+  ]);
+  expect((await t.deliver('invoice.paid', invoice)).status).toBe('replayed');
+  expect((await t.deliver('customer.created', { id: 'cus_other' })).status).toBe('ignored');
+  expect(signals.emitted).toHaveLength(1);
+});
+
+it('signals the payer when a checkout expires and when recovery records a payment', async () => {
+  const t = await fixture();
+  const signals = signalRecorder(t.f.payer);
+  await t.start();
+  const pending = await t.intent();
+  t.peable.expire(pending.providerSessionId as string);
+  await t.runtime.recoverCheckout(pending.id);
+  await signals.settled();
+  expect(signals.emitted.map((entry) => [entry.room, entry.intentState])).toEqual([
+    [`user:${t.f.payer}`, 'closed'],
+  ]);
+  const paid = await fixture();
+  const recovered = signalRecorder(paid.f.payer);
+  const checkout = await paidCheckout(paid);
+  await paid.runtime.recoverCheckout(checkout.pending.id);
+  await recovered.settled();
+  expect(recovered.emitted.map((entry) => entry.room)).toEqual([`user:${paid.f.payer}`]);
+});
+
+it('never fails a delivery because the signal could not be sent', async () => {
+  const t = await fixture();
+  initializeIO({
+    to: () => {
+      throw new Error('socket closed');
+    },
+  } as never);
+  const { pending } = await paidCheckout(t);
+  const session = t.peable.raw.sessions.get(pending.providerSessionId as string);
+  expect((await t.deliver('checkout.session.completed', session as object)).status).toBe(
+    'recorded',
+  );
+  expect((await t.intent()).state).toBe('fulfilled');
 });
 
 it('records a renewal invoice from its event against the persisted source', async () => {
