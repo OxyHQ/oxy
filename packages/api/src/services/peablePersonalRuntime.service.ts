@@ -46,6 +46,7 @@ import {
   mentionBoostConfigurationSchema,
 } from './mentionBoostCheckout.service';
 import { createMentionBoostWithdrawals } from './mentionBoostWithdrawal.service';
+import { createCreditPackCheckout } from './creditPackCheckout.service';
 import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
 import { mentionPlusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
 import {
@@ -130,7 +131,11 @@ export function createPeablePersonalRuntime(
   client: Peable,
   rawConfiguration: RuntimeConfiguration,
   webhookSecret?: string,
-  dependencies: { checkoutProvider?: PersonalCheckoutProvider; clock?: () => Date } = {},
+  dependencies: {
+    checkoutProvider?: PersonalCheckoutProvider;
+    clock?: () => Date;
+    loadCatalogue?: typeof loadProductBillingCatalogue;
+  } = {},
 ) {
   const configuration = peablePersonalRuntimeConfigurationSchema.parse(rawConfiguration);
   if (configuration.eventsEnabled && !webhookSecret)
@@ -145,6 +150,12 @@ export function createPeablePersonalRuntime(
   const namespace = configuration.namespace;
   const mentionBoost = createMentionBoostCheckout(client, configuration, clock);
   const mentionBoostWithdrawals = createMentionBoostWithdrawals(client, configuration, clock);
+  const creditPacks = createCreditPackCheckout(
+    client,
+    configuration,
+    clock,
+    dependencies.loadCatalogue,
+  );
   const providerFor = (kind: 'existing_product' | 'oxy_one', enabled: boolean) => {
     const offers = configuration.offers.filter((offer) => (offer.kind ?? 'oxy_one') === kind);
     if (!enabled || !configuration.checkout || !offers.length) return undefined;
@@ -501,7 +512,8 @@ export function createPeablePersonalRuntime(
       case 'checkout.session.async_payment_failed': {
         if (
           typeof object.client_reference_id === 'string' &&
-          (await mentionBoost.receive(object.client_reference_id, objectId))
+          ((await mentionBoost.receive(object.client_reference_id, objectId)) ||
+            (await creditPacks.receive(object.client_reference_id, objectId)))
         )
           return { status: 'recorded' as const };
         const intent =
@@ -555,6 +567,7 @@ export function createPeablePersonalRuntime(
     oxyOneCheckoutProvider,
     mentionBoost,
     mentionBoostWithdrawals,
+    creditPacks,
     recoverWithdrawals: () =>
       processMentionPlusWithdrawals({ client, contextFor: loadContext }, clock()),
     recoverCheckout,
@@ -684,6 +697,7 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
       configured.recoverWithdrawals(),
       configured.mentionBoost.recover(),
       configured.mentionBoostWithdrawals.recover(),
+      configured.creditPacks.recover(),
     ]);
     if (consumerRecovery.some((result) => result.status === 'rejected')) {
       summary.batchDeferred = true;

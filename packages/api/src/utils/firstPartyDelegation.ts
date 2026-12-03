@@ -34,6 +34,8 @@ export const OXY_PLATFORM_RECEIVERS = [
   'product-access',
   /** Mention's reviewed one-time Boost top-ups (`/billing/mention-boost/checkout`). */
   'mention-boost',
+  /** A product's one-time credit-pack orders (`/billing/credit-packs/:productId/checkout`). */
+  'credit-packs',
   /** Invitation emails a person sends from a product (`/app-invitations/email`). */
   'app-invitations',
   /** Any internal tool of a live first-party capability catalogue (execution authorizations). */

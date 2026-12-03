@@ -72,6 +72,7 @@ import {
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { personalPlanCheckoutIntents } from '../db/schema/personalPlanCheckoutIntents';
 import { mentionBoostCheckoutIntents } from '../db/schema/mentionBoostCheckoutIntents';
+import { creditPackCheckoutIntents } from '../db/schema/creditPackCheckoutIntents';
 import { mentionBoostWithdrawals } from '../db/schema/mentionBoostWithdrawals';
 import type { DatabaseOrTransaction } from '../config/postgres';
 import { ConflictError, NotFoundError } from '../utils/error';
@@ -218,6 +219,10 @@ function pendingCheckoutOperations(db: DatabaseOrTransaction, accountId: string)
     where ${mentionBoostCheckoutIntents.accountId} = ${accountId}
       and (${mentionBoostCheckoutIntents.state} = 'pending'
         or ${mentionBoostWithdrawals.state} = 'pending')
+    union all
+    select ${creditPackCheckoutIntents.id} from ${creditPackCheckoutIntents}
+    where ${creditPackCheckoutIntents.accountId} = ${accountId}
+      and ${creditPackCheckoutIntents.state} = 'pending'
   `,
   );
 }

@@ -79,6 +79,16 @@ import {
   mentionBoostWithdrawalReceiptSchema,
   mentionBoostWithdrawalRequestSchema,
 } from '../schemas/mentionBoost.schemas';
+import {
+  creditPackCheckoutRequestSchema,
+  creditPackCheckoutResultSchema,
+  creditPackOrderParamsSchema,
+  creditPackOrderStatusSchema,
+  creditPackProductParamsSchema,
+  creditPackPublicationSchema,
+} from '../schemas/creditPacks.schemas';
+import { CREDIT_PACK_SELLERS } from '../config/creditPackSellers';
+import { creditPackPublication } from '../services/creditPackCheckout.service';
 import { validate } from '../middleware/validate';
 import {
   namedProductCancellationResponseSchema,
@@ -612,6 +622,103 @@ router.post(
       await runtime.mentionBoostWithdrawals.request(
         accountId,
         mentionBoostWithdrawalRequestSchema.parse(req.body),
+      ),
+    ),
+  ),
+);
+
+/** Read a product's one-time credit packs and whether they are on sale. Public.
+ * @response 200 creditPackPublicationSchema Tax-inclusive packs and their availability.
+ */
+router.get('/credit-packs/:productId', async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  const params = creditPackProductParamsSchema.safeParse(req.params);
+  if (!params.success) return res.status(404).json({ error: 'PRODUCT_NOT_FOUND' });
+  const { productId } = params.data;
+  try {
+    const runtime = getPeablePersonalRuntime();
+    return res.json(
+      creditPackPublicationSchema.parse(
+        runtime
+          ? await runtime.creditPacks.publication(productId)
+          : creditPackPublication(
+              productId,
+              (await loadProductBillingCatalogue()).creditPacks.find(
+                (entry) => entry.productId === productId,
+              ),
+              false,
+            ),
+      ),
+    );
+  } catch {
+    return res.status(503).json({ error: 'Credit packs are temporarily unavailable' });
+  }
+});
+
+/** Only the product's registered backend, acting for the payer themselves. */
+function withCreditPackSeller(
+  effect: 'read' | 'write',
+  action: (
+    runtime: NonNullable<ReturnType<typeof getPeablePersonalRuntime>>,
+    accountId: string,
+    productId: string,
+    req: ServiceAuthRequest,
+  ) => unknown,
+) {
+  return async (req: ServiceAuthRequest, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    const productId = String(req.params.productId);
+    const appId = req.serviceApp?.appId;
+    if (!appId || !CREDIT_PACK_SELLERS[productId]?.includes(appId) || req.serviceRequester)
+      return res.status(403).json({ error: 'FORBIDDEN' });
+    try {
+      const payer = await firstPartyRequesterFor(req, 'credit-packs', effect);
+      if (!payer || payer.principalAccountId !== payer.subjectAccountId)
+        return res.status(403).json({ error: 'FORBIDDEN' });
+      const runtime = getPeablePersonalRuntime();
+      if (!runtime) return res.status(503).json({ error: 'PURCHASES_UNAVAILABLE' });
+      return res.json(await action(runtime, payer.subjectAccountId, productId, req));
+    } catch (error) {
+      return sendCheckoutFailure(res, error, '/billing/credit-packs');
+    }
+  };
+}
+
+/** Start or resume a one-time credit-pack order for the payer.
+ * @response 200 creditPackCheckoutResultSchema Order state and hosted payment URL when available.
+ * @response 403 Error Purchases are unavailable in the payer's country, or the account cannot pay.
+ * @response 409 Error The operation key or review differs from the accepted terms.
+ * @response 422 Error The credit amount is outside the offered bounds.
+ * @response 503 Error Purchases are unavailable.
+ */
+router.post(
+  '/credit-packs/:productId/checkout',
+  serviceAuthMiddleware,
+  validate({ params: creditPackProductParamsSchema, body: creditPackCheckoutRequestSchema }),
+  withCreditPackSeller('write', async (runtime, accountId, productId, req) =>
+    creditPackCheckoutResultSchema.parse(
+      await runtime.creditPacks.start(
+        accountId,
+        productId,
+        creditPackCheckoutRequestSchema.parse(req.body),
+      ),
+    ),
+  ),
+);
+/** Read the settlement state of one of the payer's credit-pack orders.
+ * @response 200 creditPackOrderStatusSchema Order state.
+ * @response 404 Error The order is unavailable.
+ */
+router.get(
+  '/credit-packs/:productId/checkout/:operationKey',
+  serviceAuthMiddleware,
+  validate({ params: creditPackOrderParamsSchema }),
+  withCreditPackSeller('read', async (runtime, accountId, productId, req) =>
+    creditPackOrderStatusSchema.parse(
+      await runtime.creditPacks.status(
+        accountId,
+        productId,
+        creditPackOrderParamsSchema.parse(req.params).operationKey,
       ),
     ),
   ),
