@@ -20,11 +20,12 @@
  * `getCurrentUser`.
  */
 
-import React from 'react';
+import type React from 'react';
 import { render, waitFor, act, fireEvent, type RenderResult } from '@testing-library/react';
 import { AppState } from 'react-native';
+import { environment } from '@oxy.so/bloom-data';
 import { AUTH_STATE_STORAGE_KEY, createNativeAuthStateStore } from '@oxy.so/core/session';
-import { type User } from '@oxy.so/core';
+import type { User } from '@oxy.so/core';
 
 let mockWebBrowser = true;
 jest.mock('../../src/ui/utils/isWebBrowser', () => ({ isWebBrowser: () => mockWebBrowser }));
@@ -297,7 +298,7 @@ describe('OxyContext cold boot (device-first)', () => {
     expect(redirectToAuthorize).not.toHaveBeenCalled();
   });
 
-  it('paints a saved session from its cached boot alone, before the network answers', async () => {
+  it('keeps the cached account and its focused input through reconnection with one socket', async () => {
     window.localStorage.setItem(
       'oxy_session_boot_lane',
       JSON.stringify({ v: 1, clientId: 'oxy_test_client', lane: 'device' }),
@@ -316,19 +317,50 @@ describe('OxyContext cold boot (device-first)', () => {
       }),
     );
     const { stub } = buildStub();
-    // The registry never answers: only the cached paint can resolve auth.
-    stub.apps.getPublic.mockImplementation(() => new Promise(() => {}));
-    const firstPaint: unknown[] = [];
-    function FirstPaint() {
+    const registration = await stub.apps.getPublic();
+    stub.apps.getPublic.mockClear();
+    let resumeRegistry!: () => void;
+    stub.apps.getPublic.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resumeRegistry = () => resolve(registration);
+        }),
+    );
+    const offline = jest.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    environment.setOnline(false);
+    const paintedAccounts = new Set<string | undefined>();
+    function Draft() {
       const { isAuthResolved, user } = useOxy();
-      if (isAuthResolved && firstPaint.length === 0) firstPaint.push(user?.id);
-      return null;
+      if (!isAuthResolved) return null;
+      paintedAccounts.add(user?.id);
+      return <input key={user?.id} aria-label="Draft" />;
     }
 
-    renderProvider(stub, { children: <FirstPaint /> });
-
-    await waitFor(() => expect(firstPaint).toHaveLength(1));
-    expect(firstPaint[0]).toBe(USER_ID);
+    const screen = renderProvider(stub, { children: <Draft /> });
+    try {
+      const input = await screen.findByRole('textbox', { name: 'Draft' });
+      input.focus();
+      fireEvent.change(input, { target: { value: 'written offline' } });
+      expect(stub.devices.mintToken).not.toHaveBeenCalled();
+      expect(fakeSessionClient.start).not.toHaveBeenCalled();
+      await act(async () => {
+        offline.mockReturnValue(true);
+        environment.setOnline(true);
+        resumeRegistry();
+      });
+      await waitFor(() => expect(fakeSessionClient.start).toHaveBeenCalledTimes(1));
+      expect(paintedAccounts).toEqual(new Set([USER_ID]));
+      expect(capturedContext?.activeSessionId).toBe('sess_cb');
+      expect(document.activeElement).toBe(input);
+      expect((input as HTMLInputElement).value).toBe('written offline');
+      fireEvent.change(input, { target: { value: 'written online' } });
+      expect((input as HTMLInputElement).value).toBe('written online');
+      expect(stub.devices.mintToken).toHaveBeenCalledTimes(1);
+    } finally {
+      screen.unmount();
+      offline.mockRestore();
+      environment.setOnline(true);
+    }
   });
 
   it('restores a session from the persisted store (device-secret mint) and hands off to the SessionClient', async () => {
