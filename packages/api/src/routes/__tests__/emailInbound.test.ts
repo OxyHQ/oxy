@@ -52,6 +52,7 @@ jest.mock('../../middleware/rateLimiter', () => ({
 }));
 
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { mailboxes } from '../../db/schema/mailboxes';
 import { users } from '../../db/schema/users';
@@ -160,6 +161,21 @@ async function recipient(): Promise<{ id: string; username: string; address: str
   return { id: row.id, username, address: `${username}@oxy.so` };
 }
 
+/** The production `oxy` mailbox, created only when the test database has none. */
+async function ensureOxyAccount(): Promise<{ id: string; username: string }> {
+  const [existing] = await getDb()
+    .select({ id: users.id, username: users.username })
+    .from(users)
+    .where(sql`lower(btrim(${users.username})) = 'oxy'`)
+    .limit(1);
+  if (existing) return { id: existing.id, username: existing.username };
+  const [row] = await getDb()
+    .insert(users)
+    .values({ username: 'oxy', color: 'teal' })
+    .returning({ id: users.id, username: users.username });
+  return { id: row.id, username: row.username };
+}
+
 async function folder(userId: string, specialUse: string, name: string): Promise<string> {
   const [row] = await getDb()
     .insert(mailboxes)
@@ -262,6 +278,42 @@ describe('POST /email/inbound', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/No valid recipients/);
     expect(mockStoreIncomingMessage).not.toHaveBeenCalled();
+  });
+
+  it('delivers legal@ and support@ to the oxy mailbox, keeping a plus-tag', async () => {
+    const oxy = await ensureOxyAccount();
+
+    for (const address of ['legal@oxy.so', 'support@oxy.so', 'legal+oss@oxy.so'] as const) {
+      mockStoreIncomingMessage.mockResolvedValueOnce({
+        id: unique(),
+        mailboxId: unique(),
+        receivedAt: new Date('2024-01-01T00:00:00.000Z'),
+      });
+
+      const res = await postRaw(
+        server,
+        '/email/inbound',
+        {
+          authorization: `Bearer ${TEST_WEBHOOK_SECRET}`,
+          'x-envelope-from': 'alice@example.com',
+          'x-envelope-to': address,
+        },
+        rawMessage(address),
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        accepted: 1,
+        rejected: 0,
+        results: [{ recipient: address, status: 'delivered' }],
+      });
+      const stored = mockStoreIncomingMessage.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+      expect(stored.recipientUsername).toBe('oxy');
+      if (address.includes('+')) {
+        expect(stored.aliasTag).toBe('oss');
+      }
+    }
+    expect(oxy.username.toLowerCase()).toBe('oxy');
   });
 
   it('resolves the recipient case-insensitively, as the username index does', async () => {

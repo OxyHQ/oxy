@@ -32,12 +32,12 @@
 
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import type { SMTPServerDataStream, SMTPServerSession } from 'smtp-server';
 
 import * as postgres from '../../config/postgres';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { EMAIL_DOMAIN } from '../../config/email.config';
+import { EMAIL_DOMAIN, INBOX_ADDRESS_ALIASES } from '../../config/email.config';
 import { users } from '../../db/schema/users';
 import { emailService } from '../email.service';
 import { findRecipientAccountId, handleData, handleRcptTo } from '../smtp.inbound';
@@ -53,6 +53,17 @@ async function insertAccount(username: string): Promise<string> {
     .returning({ id: users.id });
   createdAccounts.push(row.id);
   return row.id;
+}
+
+/** The production `oxy` mailbox, created only when the test database has none. */
+async function ensureAccount(username: string): Promise<string> {
+  const [existing] = await getDb()
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(btrim(${users.username})) = lower(btrim(${username}))`)
+    .limit(1);
+  if (existing) return existing.id;
+  return insertAccount(username);
 }
 
 beforeAll(async () => {
@@ -116,6 +127,14 @@ describe('findRecipientAccountId', () => {
     expect(await findRecipientAccountId('not-an-address')).toBeNull();
     expect(await findRecipientAccountId('')).toBeNull();
     expect(await findRecipientAccountId(`@${EMAIL_DOMAIN}`)).toBeNull();
+  });
+
+  it('delivers reserved company aliases to the oxy mailbox', async () => {
+    const oxyId = await ensureAccount('oxy');
+    for (const local of Object.keys(INBOX_ADDRESS_ALIASES)) {
+      expect(await findRecipientAccountId(`${local}@${EMAIL_DOMAIN}`)).toBe(oxyId);
+      expect(await findRecipientAccountId(`${local}+tag@${EMAIL_DOMAIN}`)).toBe(oxyId);
+    }
   });
 });
 
@@ -196,6 +215,17 @@ describe('handleRcptTo', () => {
     expect(err?.message).not.toMatch(/^\d/);
   });
 
+  it('accepts legal@ and support@ because they alias to the oxy mailbox', async () => {
+    await ensureAccount('oxy');
+
+    for (const local of ['legal', 'support'] as const) {
+      const err = await answer((cb) =>
+        handleRcptTo({ address: `${local}@${EMAIL_DOMAIN}`, args: false }, session(''), cb),
+      );
+      expect(err).toBeUndefined();
+    }
+  });
+
   it('refuses another domain with a permanent 550', async () => {
     const err = await answer((cb) =>
       handleRcptTo({ address: 'someone@example.com', args: false }, session(''), cb),
@@ -243,6 +273,25 @@ describe('handleData', () => {
       subject: 'Hi',
       messageId: '<smtp-test@example.com>',
       rawSize: MESSAGE.length,
+    });
+  });
+
+  it('stores mail to legal@ under the oxy username, keeping the plus-tag', async () => {
+    jest.spyOn(spamService, 'check').mockResolvedValue({
+      score: 0,
+      action: 'no action',
+      isSpam: false,
+    });
+    const store = jest.spyOn(emailService, 'storeIncomingMessage').mockResolvedValue({} as never);
+
+    const err = await answer((cb) =>
+      handleData(dataStream([MESSAGE]), session(`legal+oss@${EMAIL_DOMAIN}`), cb),
+    );
+
+    expect(err).toBeUndefined();
+    expect(store.mock.calls[0][0]).toMatchObject({
+      recipientUsername: 'oxy',
+      aliasTag: 'oss',
     });
   });
 
