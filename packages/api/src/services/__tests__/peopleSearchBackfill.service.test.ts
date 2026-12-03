@@ -9,11 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
-import {
-  PEOPLE_SEARCH_BACKFILL_BLOCKED_VARIABLE,
-  PEOPLE_SEARCH_BACKFILL_VARIABLE,
-  peopleSearchBackfillBlocked,
-} from '../../config/peopleSearchFlags';
+import { peopleSearchBackfillBlocked } from '../../config/peopleSearchFlags';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { peopleSearchBackfills, peopleSearchDocuments } from '../../db/schema/peopleSearch';
 import { PEOPLE_SEARCH_TRIGGERS } from '../../db/schema/peopleSearchTriggers';
@@ -43,7 +39,7 @@ const NOW = {
   pauseFactor: 0,
   writesPerSecond: Number.POSITIVE_INFINITY,
   walBytesPerSecond: Number.POSITIVE_INFINITY,
-  now: () => new Date('2026-12-15T12:00:00Z'),
+  now: () => new Date('2026-12-15T03:00:00Z'),
 } as const;
 
 /** The lowest ids there are, so the first batch holds them. */
@@ -131,8 +127,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  delete process.env[PEOPLE_SEARCH_BACKFILL_VARIABLE];
-  delete process.env[PEOPLE_SEARCH_BACKFILL_BLOCKED_VARIABLE];
   resetPeopleSearchBackfillForTests();
   jest.clearAllMocks();
   await getDb().delete(peopleSearchBackfills);
@@ -466,48 +460,40 @@ describe('progress and shutdown', () => {
 });
 
 describe('blocked time windows', () => {
-  const blockedAt = (instant: string) => peopleSearchBackfillBlocked(new Date(instant));
+  const blockedAt = (instant: string, windows?: readonly string[]) =>
+    peopleSearchBackfillBlocked(new Date(instant), windows);
 
   it.each([
-    ['2026-11-30T01:58:59Z', false],
-    ['2026-11-30T01:59:00Z', true],
-    ['2026-11-30T02:00:00Z', true],
-    ['2026-11-30T06:59:59Z', true],
-    ['2026-11-30T07:00:00Z', false],
-    ['2026-12-01T03:00:00Z', false],
+    ['2026-12-15T01:59:59Z', true],
+    ['2026-12-15T02:00:00Z', false],
+    ['2026-12-15T05:59:59Z', false],
+    ['2026-12-15T06:00:00Z', true],
+    ['2026-12-15T12:00:00Z', true],
+    ['2026-12-15T23:59:00Z', true],
   ])('by default, %s is blocked: %s', (instant, expected) => {
     expect(blockedAt(instant)).toBe(expected);
   });
 
-  it('adds daily and one-off windows to the built-in one', () => {
-    process.env[PEOPLE_SEARCH_BACKFILL_BLOCKED_VARIABLE] =
-      '13:00-21:00, 23:30-00:15,2026-12-05T02:00Z/2026-12-05T07:00Z';
+  it('reads daily windows, across midnight too', () => {
+    const windows = ['13:00-21:00', '23:30-00:15'];
 
-    expect(blockedAt('2026-12-01T13:00:00Z')).toBe(true);
-    expect(blockedAt('2026-12-01T21:00:00Z')).toBe(false);
-    expect(blockedAt('2026-12-01T23:45:00Z')).toBe(true);
-    expect(blockedAt('2026-12-01T00:14:00Z')).toBe(true);
-    expect(blockedAt('2026-12-01T00:15:00Z')).toBe(false);
-    expect(blockedAt('2026-12-05T04:00:00Z')).toBe(true);
-    expect(blockedAt('2026-11-30T04:00:00Z')).toBe(true);
+    expect(blockedAt('2026-12-01T13:00:00Z', windows)).toBe(true);
+    expect(blockedAt('2026-12-01T21:00:00Z', windows)).toBe(false);
+    expect(blockedAt('2026-12-01T23:45:00Z', windows)).toBe(true);
+    expect(blockedAt('2026-12-01T00:14:00Z', windows)).toBe(true);
+    expect(blockedAt('2026-12-01T00:15:00Z', windows)).toBe(false);
   });
 
-  it.each([
-    '02:00',
-    '25:00-26:00',
-    '07:00-07:00',
-    '2026-12-05T07:00Z/2026-12-05T02:00Z',
-    '2026-12-05/2026-12-06',
-    'off',
-  ])('blocks at all times when a window cannot be read: %s', (value) => {
-    process.env[PEOPLE_SEARCH_BACKFILL_BLOCKED_VARIABLE] = value;
-
-    expect(blockedAt('2026-12-15T12:00:00Z')).toBe(true);
-  });
+  it.each(['02:00', '25:00-26:00', '07:00-07:00', '2026-12-05T02:00Z/2026-12-05T07:00Z', 'off'])(
+    'blocks at all times when a window cannot be read: %s',
+    (value) => {
+      expect(blockedAt('2026-12-15T04:00:00Z', [value])).toBe(true);
+    },
+  );
 
   it('starts no batch inside a window', async () => {
     expect(
-      await runPeopleSearchBackfill({ ...NOW, now: () => new Date('2026-11-30T04:00:00Z') }),
+      await runPeopleSearchBackfill({ ...NOW, now: () => new Date('2026-12-15T12:00:00Z') }),
     ).toEqual({ status: 'window' });
     expect(await state()).toBeUndefined();
   });
@@ -515,29 +501,12 @@ describe('blocked time windows', () => {
   it('stops at the window that opens while it works', async () => {
     const clock = jest
       .fn()
-      .mockReturnValueOnce(new Date('2026-11-30T01:58:00Z'))
-      .mockReturnValue(new Date('2026-11-30T01:59:30Z'));
+      .mockReturnValueOnce(new Date('2026-12-15T05:58:00Z'))
+      .mockReturnValue(new Date('2026-12-15T06:00:30Z'));
 
     expect(await runPeopleSearchBackfill({ ...NOW, budgetMs: 60_000, now: clock })).toEqual({
       status: 'window',
     });
     expect((await state()).totalWrites).toBe(0);
-  });
-});
-
-describe('the pause switch', () => {
-  it.each(['off', 'OFF', 'stop', '0'])('does nothing when it reads %s', async (value) => {
-    process.env[PEOPLE_SEARCH_BACKFILL_VARIABLE] = value;
-
-    expect(await runPeopleSearchBackfill(NOW)).toEqual({ status: 'paused' });
-    expect(await state()).toBeUndefined();
-  });
-
-  it.each(['', 'on'])('runs when it reads %j', async (value) => {
-    process.env[PEOPLE_SEARCH_BACKFILL_VARIABLE] = value;
-
-    await runPeopleSearchBackfill({ ...NOW, budgetMs: 100 });
-
-    expect(await state()).toBeDefined();
   });
 });

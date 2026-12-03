@@ -49,14 +49,16 @@ const FEDERATION_DOMAIN = process.env.FEDERATION_DOMAIN || 'oxy.so';
 
 /**
  * The domain that anchors the `did:web:` identifier strings (the DID `id`,
- * controllers, verification-method ids, and service ids). Defaults to the
- * federation domain, but can be pointed independently at `api.oxy.so` via
- * `DID_WEB_DOMAIN` so the DID document is served directly by the API that owns
+ * controllers, verification-method ids, and service ids). Production anchors it
+ * at `api.oxy.so`, so the DID document is served directly by the API that owns
  * it — zero apex / CF-proxy indirection — WITHOUT moving webfinger/AP off the
  * federation apex. `did:web` method-specific ids encode any `:` as `%3A`
  * (e.g. a `host:port` dev domain); a bare apex has none.
  */
-const DID_DOMAIN = (process.env.DID_WEB_DOMAIN || FEDERATION_DOMAIN).replace(/:/g, '%3A');
+const DID_DOMAIN = (
+  process.env.DID_WEB_DOMAIN ||
+  (process.env.NODE_ENV === 'production' ? 'api.oxy.so' : FEDERATION_DOMAIN)
+).replace(/:/g, '%3A');
 
 /** The Oxy organisation DID (controller of custodial accounts). */
 export const OXY_DID = `did:web:${DID_DOMAIN}`;

@@ -12,7 +12,8 @@ The backend (`oxy-api`) runs on **AWS ECS Fargate** (region `us-west-2`, cluster
 - **Secrets**: SSM Parameter Store is the ONLY source (`/oxy/oxy-api/*`, SecureString; shared ones in `/oxy/_shared/*`, owned by oxy-infra); ECS injects them into the container at task start. The deploy workflow writes no parameter and reads no repo secret — `scripts/check-deploy-secrets-sync.mjs` fails CI otherwise. To change a secret: `aws ssm put-parameter --type SecureString --overwrite --name /oxy/oxy-api/<NAME>`, then roll out (oxy-infra `docs/runbooks/46-app-secrets-in-ssm.md`). A NEW secret is written to SSM FIRST and bound in the task definition second. Until 2026-10-10 GitHub repo secrets were copied into SSM on every deploy; that path is gone, and editing a GitHub secret changes nothing in production.
 - **No placeholders**: never write a placeholder value (`-`, empty, `TODO`) to an SSM parameter a task binds. A `REDIS_URL=-` placeholder once crash-looped `oxy-api` with `getaddrinfo ENOTFOUND -` from `ioredis` (commit `641cea67`). If you don't have the real value yet, don't create the parameter yet.
 - **SSM path convention**: per-app secrets → `/oxy/<app>/<KEY>`; shared infra (`REDIS_URL`, `AWS_*`, `LIVEKIT_*`) → `/oxy/_shared/<KEY>`. ECS task definitions reference these paths directly.
-- **Dockerfile**: must build for `linux/arm64` (Graviton).
+- **Dockerfile**: must build for `linux/arm64` (Graviton). It sets `NODE_ENV`, `PORT` and `AWS_REGION` for every task that runs the image.
+- **Environment** (#environment): a variable is a secret (SSM) or a per-deployment endpoint or key id that cannot be derived, nothing else. Limits, TTLs, intervals, model names, ports, public origins, application and client ids, feature switches and rollout gates are constants in code; one that must change at runtime is database configuration, never a variable, a `vars.*` repository variable or a task-definition entry. `TASK_ENV_OVERRIDES_JSON` in `deploy-aws.yml` lists what is left; `TASK_REMOVE_NAMES_JSON` drops bindings an earlier revision carried. One-shot scripts take CLI arguments, not variables.
 - **WARNING**: Never put secret values in this file.
 
 ## Inbound Email Path (Cloudflare → Worker → API)
@@ -94,9 +95,9 @@ Asset rendition generation has two runtime roles built from the same image:
   concurrency 1 and performs the sharp/ffmpeg work. The package shortcut is
   `bun run --filter @oxy.so/api start:asset-variant-worker`.
 
-The worker command requires `DATABASE_URL`, `QUEUE_REDIS_URL` and
-`AWS_S3_BUCKET`. It also reads `AWS_REGION` (`us-east-1` default) and optional
-`AWS_ENDPOINT_URL`. `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` are optional for
+The worker command requires `DATABASE_URL`, `QUEUE_REDIS_URL` and the R2 token
+(`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`); the bucket and endpoint are
+constants in code, and the image sets `AWS_REGION`. `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` are optional for
 both roles: set together they are used as static keys (local dev); unset, the
 SDK's default provider chain resolves the ECS task role, which is how
 production runs. Production API startup

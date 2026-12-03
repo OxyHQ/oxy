@@ -73,14 +73,11 @@ const CI_ONLY_SECRETS = new Set(['GITHUB_TOKEN']);
 const SSM_MUTATION = /put-parameter|delete-parameter|put-secure-parameter\.sh/;
 
 /**
- * Required env vars that are NOT secrets, with the reason. They are plain
- * environment in the ECS task definition (oxy-infra terraform-uswest2).
+ * Required env vars that are NOT secrets, with the reason. None today: the
+ * region, the R2 bucket and endpoint are constants in the image and in code, so
+ * a boot-required name is a secret with an SSM home.
  */
-const SUPPLIED_AS_PLAIN_ENV = new Map([
-  ['AWS_REGION', 'a region string, not a secret'],
-  ['R2_BUCKET', 'a bucket name, not a secret'],
-  ['R2_ENDPOINT', "the R2 account's S3 API endpoint, not a secret"],
-]);
+const SUPPLIED_AS_PLAIN_ENV = new Map();
 
 /**
  * `/oxy/_shared/*` parameters the API reads. oxy-infra owns them, not any app,
@@ -153,7 +150,7 @@ const RETIRED_TASK_SECRET_BINDINGS = ['INBOX_APPLICATION_KEY', 'INBOX_APPLICATIO
  * and then report "0 problems"; each guard is covered by a fixture case in
  * `test-check-deploy-secrets-sync.mjs` that goes green if it is deleted.
  */
-const MINIMUM_REQUIRED_ENV_VARS = 5;
+const MINIMUM_REQUIRED_ENV_VARS = 3;
 // `DATABASE_URL`: the sentinel has to be a name that will always be in the
 // required array, and the API cannot serve without its database.
 const REQUIRED_ENV_SENTINEL = 'DATABASE_URL';

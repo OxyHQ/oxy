@@ -2,7 +2,7 @@
  * Oxy Files' store is Cloudflare R2 (ADR 0047), configured by its own names —
  * never AWS_ENDPOINT_URL / AWS_ACCESS_KEY_ID, which every AWS client reads.
  */
-import { objectStorageConfigFromEnv } from '../s3ServiceSingleton';
+import { objectStorageConfigFromEnv, R2_BUCKET, R2_ENDPOINT } from '../s3ServiceSingleton';
 
 const R2 = {
   R2_BUCKET: 'oxy-files',
@@ -22,10 +22,20 @@ describe('the object store the environment names', () => {
     });
   });
 
-  it('refuses half a configuration rather than writing somewhere else', () => {
-    expect(() => objectStorageConfigFromEnv({ R2_BUCKET: 'oxy-files' })).toThrow(
-      /R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY/,
-    );
+  it('defaults to the production bucket and endpoint, so only the token is configured', () => {
+    expect(
+      objectStorageConfigFromEnv({ R2_ACCESS_KEY_ID: 'id', R2_SECRET_ACCESS_KEY: 'secret' }),
+    ).toEqual({
+      region: 'auto',
+      endpointUrl: R2_ENDPOINT,
+      bucketName: R2_BUCKET,
+      accessKeyId: 'id',
+      secretAccessKey: 'secret',
+    });
+  });
+
+  it('refuses a missing token rather than writing somewhere else', () => {
+    expect(() => objectStorageConfigFromEnv({})).toThrow(/R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY/);
   });
 
   it('never reads AWS_ENDPOINT_URL or AWS keys', () => {

@@ -4,7 +4,7 @@
  * are here, the triggers having written them for every row a test inserts.
  */
 
-import { PEOPLE_SEARCH_FOLDED_VARIABLE } from '../src/config/peopleSearchFlags';
+import { setPeopleSearchFoldedRolloutForTests } from '../src/config/peopleSearchFlags';
 import { getDb } from '../src/config/postgres';
 import { peopleSearchBackfills } from '../src/db/schema/peopleSearch';
 import { PEOPLE_SEARCH_DOCUMENTS_VERSION } from '../src/db/schema/peopleSearchTriggers';
@@ -25,12 +25,12 @@ export async function markPeopleSearchReady(): Promise<void> {
 /** Register after the suite's own hooks, which connect the database. */
 export function serveFoldedPeopleSearch(): void {
   beforeAll(async () => {
-    process.env[PEOPLE_SEARCH_FOLDED_VARIABLE] = 'enforce';
+    setPeopleSearchFoldedRolloutForTests('enforce');
     await markPeopleSearchReady();
   });
 
   afterAll(() => {
-    delete process.env[PEOPLE_SEARCH_FOLDED_VARIABLE];
+    setPeopleSearchFoldedRolloutForTests('off');
     resetPeopleSearchModeForTests();
   });
 }
