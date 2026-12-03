@@ -1,3 +1,25 @@
+// TSPROBE-BEGIN (temporary diagnostic, removed in the next commit)
+(() => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const real = (p) => { try { return fs.realpathSync(p); } catch { return 'MISSING'; } };
+    const ver = (d) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).name + '@' + JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).version; } catch { return 'n/a'; } };
+    const tj = require.resolve('ts-jest');
+    const storeNm = tj.slice(0, tj.lastIndexOf(path.sep + 'ts-jest' + path.sep));
+    const own = path.join(storeNm, 'typescript');
+    const fallback = path.join(storeNm, '..', '..', 'node_modules', 'typescript');
+    const rootTs = (() => { try { return path.dirname(require.resolve('typescript/package.json')); } catch (e) { return 'ERR ' + e.message; } })();
+    console.log('TSPROBE ts-jest=' + tj);
+    console.log('TSPROBE store-own typescript -> ' + real(own) + ' [' + ver(real(own)) + ']');
+    console.log('TSPROBE fallback typescript -> ' + real(fallback) + ' [' + ver(real(fallback)) + ']');
+    console.log('TSPROBE config-dir typescript -> ' + rootTs + ' [' + ver(rootTs) + ']');
+    console.log('TSPROBE store deps: ' + fs.readdirSync(storeNm).slice(0, 40).join(','));
+  } catch (e) {
+    console.log('TSPROBE failed: ' + e.message);
+  }
+})();
+// TSPROBE-END
 /** @type {import('jest').Config} */
 module.exports = {
   testEnvironment: 'node',
