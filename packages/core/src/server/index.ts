@@ -59,6 +59,7 @@ export {
   ServerAppsApi,
   ServerAgencyApi,
   ServerAssetsApi,
+  ServerCivicApi,
   ServerLinkedAccountsApi,
   ServerNotificationsApi,
   ServerReputationApi,

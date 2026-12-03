@@ -31,6 +31,7 @@ import { utf16MinLength } from './stringChecks';
 
 import { z } from 'zod';
 import { exportAttestationSchema, type ExportAttestation } from './identity';
+import { AGE_BANDS, type AgeBand } from './client/age';
 
 /* -------------------------------------------------------------------------- */
 /*  Public DNI card                                                           */
@@ -363,6 +364,28 @@ export const personhoodStatusResultSchema: z.ZodType<PersonhoodStatusResult> = z
   sybilPenalty: z.number(),
   breakdown: personhoodBreakdownSchema.nullable(),
   updatedAt: z.string().nullable(),
+});
+
+/**
+ * The two facts that decide whether an account may serve on a jury (ADR 0070),
+ * answered by `GET /civic/service/eligibility` to a declared Oxy service acting
+ * for that account.
+ *
+ * - `isRealPerson` is the civic personhood result (one person, one account).
+ * - `ageBand` is derived from the date of birth on every read (ADR 0067). The
+ *   date itself is never sent, and an account with no date has no band: unknown
+ *   is neither adult nor minor.
+ */
+export interface CivicEligibility {
+  accountId: string;
+  isRealPerson: boolean;
+  ageBand?: AgeBand;
+}
+
+export const civicEligibilitySchema: z.ZodType<CivicEligibility> = z.object({
+  accountId: z.string().min(1),
+  isRealPerson: z.boolean(),
+  ageBand: z.enum(AGE_BANDS).optional(),
 });
 
 /**

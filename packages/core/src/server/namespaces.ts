@@ -33,6 +33,8 @@ import {
   type ServiceLinkedAccountListResponse,
   accountAccessVerdictSchema,
   type AccountAccessVerdict,
+  civicEligibilitySchema,
+  type CivicEligibility,
 } from '@oxy.so/contracts';
 import type { RequestOptions } from '../HttpService';
 import { type CallOptions, sendWithCallOptions } from '../client/callOptions';
@@ -94,6 +96,7 @@ import {
 import { NotificationsApi } from '../api/notifications';
 import { OxyApiError, retryAfterSecondsOf } from '../OxyServices.errors';
 import { LinkedAccountsApi } from '../api/linkedAccounts';
+import { CivicApi } from '../api/civic';
 import {
   AgencyApi,
   type CapabilityExecutionAuthorization,
@@ -1435,6 +1438,27 @@ export class ServerNotificationsApi extends NotificationsApi {
       data,
     );
     return res.notification;
+  }
+}
+
+export class ServerCivicApi extends CivicApi {
+  /**
+   * Whether `accountId` is a verified real person, and their age band: what
+   * decides who may serve on a jury (ADR 0070). Read as this Oxy service acting
+   * for that account (ADR 0066): its registry entry declares `oxy:civic`, and
+   * Oxy checks the account live, so it works with or without a session. Never
+   * cached: a band changes on a birthday and personhood with its vouches.
+   *
+   * A 403 means Oxy does not let services act for the account (closed,
+   * supervised, not a personal local account): treat it as not eligible.
+   */
+  async eligibility(accountId: string): Promise<CivicEligibility> {
+    const service = bindActingForLane(lane(this.ctx), { accountId });
+    return civicEligibilitySchema.parse(
+      await service.request('GET', '/civic/service/eligibility', undefined, {
+        cache: false,
+      }),
+    );
   }
 }
 

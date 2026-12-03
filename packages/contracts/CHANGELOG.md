@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.18.0
+
+Additive only: no export removed.
+
+- `civicEligibilitySchema` and `CivicEligibility`: the wire shape of `GET /civic/service/eligibility` (oxy ADR 0070).
+
 ## 7.11.0
 
 Additive only: no export removed.

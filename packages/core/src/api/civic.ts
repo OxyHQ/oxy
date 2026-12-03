@@ -151,7 +151,7 @@ export class CivicApi {
   /** Verifiable credentials. */
   readonly credentials: CivicCredentialsApi;
 
-  constructor(private readonly ctx: OxyContext) {
+  constructor(protected readonly ctx: OxyContext) {
     this.validation = new CivicValidationApi(ctx);
     this.credentials = new CivicCredentialsApi(ctx);
   }

@@ -27,6 +27,7 @@ import { platformReceiver, type FirstPartyDelegation } from '../utils/firstParty
 import {
   CLARITY_APPLICATION_ID,
   CLARITY_BACKEND_APPLICATION_ID,
+  CROWDSOURCE_APPLICATION_ID,
 } from '../config/firstPartyApplications';
 import { INBOX_APPLICATION_ID } from '../config/inboxInference';
 export { INBOX_APPLICATION_ID } from '../config/inboxInference';
@@ -1386,7 +1387,15 @@ export const SEED_APPS: SeedAppSpec[] = [
     scopes: ['user:read'],
   },
   {
+    id: CROWDSOURCE_APPLICATION_ID,
     name: 'CrowdSource',
+    actsForPeople: [
+      {
+        on: platformReceiver('civic'),
+        effect: 'read',
+        purpose: 'Checks that you are a verified adult before you serve on a jury.',
+      },
+    ],
     trustedPublishers: [otaPublisher('OxyHQ/CrowdSource', '1315214837')],
     description:
       'Official Oxy participatory moderation platform — reviewers are assigned cases by the server and review them blind.',

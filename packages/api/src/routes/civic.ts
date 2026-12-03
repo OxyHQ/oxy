@@ -20,6 +20,8 @@ import {
   type AuthRequest,
   type ServiceAuthRequest,
 } from '../middleware/auth';
+import { firstPartyRequesterFor } from '../middleware/firstPartyRequester';
+import { userService } from '../services/user.service';
 import { validate } from '../middleware/validate';
 import { rateLimit } from '../middleware/rateLimiter';
 import { hashedIpKey } from '../utils/ipKey';
@@ -33,6 +35,7 @@ import {
 } from '../utils/error';
 import { getIO } from '../utils/socket';
 import {
+  civicEligibilitySchema,
   signedRecordEnvelopeSchema,
   validationOpenRequestSchema,
   type SignedRecordEnvelope,
@@ -57,7 +60,6 @@ import {
 import {
   vouchForPerson,
   withdrawVouch,
-  recomputePersonhood,
   type VouchRejectionReason,
 } from '../services/civic/personhood.service';
 import {
@@ -118,6 +120,19 @@ const personhoodReadLimiter = rateLimit({
       ? `civic:personhood:read:${userId}`
       : `civic:personhood:read:ip:${hashedIpKey(req)}`;
   },
+});
+
+/**
+ * Juror eligibility reads, per calling service: a jury draw checks each juror
+ * it picks, so the ceiling is a service's, not a person's.
+ */
+const eligibilityLimiter = rateLimit({
+  prefix: 'rl:civic:eligibility:',
+  windowMs: 60 * 1000,
+  max: 600,
+  message: 'Too many eligibility requests. Please slow down.',
+  keyGenerator: (req: Request): string =>
+    (req as ServiceAuthRequest).serviceApp?.appId ?? hashedIpKey(req),
 });
 
 /** Issue a verifiable credential (the issuer signs; HIGH-value write). */
@@ -530,6 +545,46 @@ router.delete(
     }
 
     res.json({ withdrawn: true });
+  }),
+);
+
+/**
+ * GET /civic/service/eligibility — whether the account a declared Oxy service
+ * acts for may serve on a jury: its personhood result and age band (ADR 0070).
+ *
+ * The account is `X-Oxy-User-Id` (ADR 0066, receiver `oxy:civic`); a third
+ * party, an undeclared service, a supervised or closed account and anyone but a
+ * personal local account get 403. Only the band is answered, never the date of
+ * birth; an account with no date has no `ageBand`.
+ *
+ * @response 200 civicEligibilitySchema Success.
+ */
+router.get(
+  '/service/eligibility',
+  serviceAuthMiddleware,
+  eligibilityLimiter,
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const requester = await firstPartyRequesterFor(req, 'civic', 'read');
+    if (!requester || requester.principalAccountId !== requester.subjectAccountId) {
+      throw new ForbiddenError('An Oxy service must name the person it asks about.');
+    }
+    const accountId = requester.subjectAccountId;
+    const [[status], ageBand] = await Promise.all([
+      getDb()
+        .select({ isRealPerson: personhoodStatuses.isRealPerson })
+        .from(personhoodStatuses)
+        .where(eq(personhoodStatuses.userId, accountId))
+        .limit(1),
+      userService.getAgeBand(accountId),
+    ]);
+    res.set('Cache-Control', 'no-store');
+    res.json(
+      civicEligibilitySchema.parse({
+        accountId,
+        isRealPerson: status?.isRealPerson ?? false,
+        ...(ageBand ? { ageBand } : {}),
+      }),
+    );
   }),
 );
 

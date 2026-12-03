@@ -132,3 +132,25 @@ it('admits a first-party caller acting with declared authority only on the first
   await expect(oxy.verifyActingAs('caller', 'person', options)).resolves.toBeNull();
   oxy.dispose();
 });
+
+it('reads juror eligibility acting for exactly that account, uncached', async () => {
+  const oxy = new OxyServer({ baseURL: 'https://api.oxy.so' });
+  const sent: unknown[][] = [];
+  jest.spyOn(oxy, 'serviceRequest').mockImplementation(async (...call) => {
+    sent.push(call);
+    return { accountId: 'person', isRealPerson: true, ageBand: 'adult' } as never;
+  });
+  await expect(oxy.civic.eligibility('person')).resolves.toEqual({
+    accountId: 'person',
+    isRealPerson: true,
+    ageBand: 'adult',
+  });
+  expect(sent[0]).toEqual([
+    'GET',
+    '/civic/service/eligibility',
+    undefined,
+    expect.objectContaining({ actAs: 'person', cache: false }),
+  ]);
+  await expect(oxy.civic.eligibility('a b')).rejects.toThrow('An exact account id is required');
+  oxy.dispose();
+});
