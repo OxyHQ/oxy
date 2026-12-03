@@ -327,6 +327,7 @@ export {
   personhoodVouchRecordSchema,
   personhoodBreakdownSchema,
   personhoodStatusResultSchema,
+  civicEligibilitySchema,
   vouchResultSchema,
   // Verifiable Credentials (Fase 4 — NEW)
   credentialRecordSchema,
@@ -337,6 +338,7 @@ export {
 } from './civic';
 
 export type {
+  CivicEligibility,
   CardTrustTier,
   PersonhoodStatus,
   PublicCard,

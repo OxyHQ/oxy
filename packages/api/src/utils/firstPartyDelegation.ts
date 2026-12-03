@@ -24,6 +24,8 @@ export const OXY_PLATFORM_RECEIVERS = [
   'account-switch',
   /** A person's records in an application's chain namespace (`/chains/records`). */
   'chains',
+  /** Whether a person is a verified real person, and their age band (`/civic/service/eligibility`). */
+  'civic',
   /** A person's follow graph (`/v2/follows`, `/v2/me/follows`). */
   'follows',
   /** A person's privacy relationships (blocks, restrictions: `/privacy`). */

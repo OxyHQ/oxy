@@ -24034,6 +24034,95 @@
         "operationId": "getCivicPersonhoodUserId"
       }
     },
+    "/civic/service/eligibility": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "summary": "acts for may serve on a jury: its personhood result and age band (ADR 0070).",
+        "description": "The account is `X-Oxy-User-Id` (ADR 0066, receiver `oxy:civic`); a third\nparty, an undeclared service, a supervised or closed account and anyone but a\npersonal local account get 403. Only the band is answered, never the date of\nbirth; an account with no date has no `ageBand`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accountId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "isRealPerson": {
+                      "type": "boolean"
+                    },
+                    "ageBand": {
+                      "type": "string",
+                      "enum": [
+                        "under13",
+                        "teen",
+                        "adult"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "accountId",
+                    "isRealPerson"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "operationId": "getCivicServiceEligibility"
+      }
+    },
     "/civic/validations": {
       "post": {
         "tags": [

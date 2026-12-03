@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.75.0
+
+### Added
+
+- **`OxyServer.civic.eligibility(accountId)`**: whether the account is a verified real person, and its age band, read by an Oxy service acting for it (oxy ADR 0070). `ServerCivicApi` is exported from `@oxy.so/core/server`.
+
 ## 7.74.0
 
 ### Added

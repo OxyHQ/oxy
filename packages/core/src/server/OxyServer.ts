@@ -116,6 +116,7 @@ import {
   ServerAppsApi,
   ServerAgencyApi,
   ServerAssetsApi,
+  ServerCivicApi,
   ServerLinkedAccountsApi,
   ServerNotificationsApi,
   ServerReputationApi,
@@ -654,6 +655,10 @@ export class OxyServer extends OxyServices {
   /** The inbox and push tokens, plus `create`. */
   override get notifications(): ServerNotificationsApi {
     return this.namespace('notifications', (context) => new ServerNotificationsApi(context));
+  }
+  /** The civic surface, plus the service-only juror `eligibility`. */
+  override get civic(): ServerCivicApi {
+    return this.namespace('civic', (context) => new ServerCivicApi(context));
   }
   /** Linked external accounts, plus `forUser`. */
   override get linkedAccounts(): ServerLinkedAccountsApi {

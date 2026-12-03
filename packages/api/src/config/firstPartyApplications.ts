@@ -21,3 +21,9 @@ export const CLARITY_BACKEND_APPLICATION_ID = '01a0648b-8d73-70ad-8e67-1c07ddc5e
 
 /** Alia's canonical recipient for own service events and agent requests. */
 export const ALIA_APPLICATION_ID = '6a2f851751b784a86fd0e934';
+
+/**
+ * CrowdSource's application: it reads the juror eligibility signals of the
+ * account it acts for (`GET /civic/service/eligibility`, ADR 0070).
+ */
+export const CROWDSOURCE_APPLICATION_ID = '6a6947b30fe72510b411252f';
