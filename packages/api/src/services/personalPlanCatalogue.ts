@@ -1,5 +1,60 @@
-import { personalPlanCatalogueSchema, type PersonalPlanCatalogue } from '@oxy.so/contracts';
+import {
+  getOnePlans,
+  onePlanQuote,
+  OXY_ONE_PERSONAL_BENEFITS,
+  OXY_ONE_PERSONAL_TIERS,
+  personalPlanCatalogueSchema,
+  type PersonalPlanCatalogue,
+  type ProductOffer,
+} from '@oxy.so/contracts';
 import type { ProductBillingCatalogue } from './productBillingCatalogue.service';
+
+/** Build the first published Oxy One offer versions from the agreed terms. */
+export function oxyOnePersonalCatalogue(): Pick<
+  ProductBillingCatalogue,
+  'offers' | 'personalPlans'
+> {
+  const offers: ProductOffer[] = [];
+  const personalPlans: ProductBillingCatalogue['personalPlans'] = [];
+  const plans = getOnePlans('personal');
+  for (const [index, tier] of OXY_ONE_PERSONAL_TIERS.entries()) {
+    const plan = plans[index];
+    const displayName = `Oxy One ${plan.name}`;
+    const entries = OXY_ONE_PERSONAL_BENEFITS[tier];
+    const benefits = entries.map(({ displayName: _label, ...benefit }) => benefit);
+    const benefitNames = entries.map((benefit) => benefit.displayName);
+    const intervals = tier === 'free' ? [undefined] : (['month', 'year'] as const);
+    for (const interval of intervals) {
+      const id = `oxy_one_personal_${tier}${interval ? (interval === 'month' ? '_monthly' : '_annual') : ''}`;
+      const amountMinorUnits =
+        interval === 'year'
+          ? onePlanQuote(plan, 'annual', undefined).totalAnnual
+          : plan.monthlyPrice;
+      offers.push({ schemaVersion: 1, id, version: 1, kind: 'bundle', benefits });
+      personalPlans.push({
+        offerId: id,
+        offerVersion: 1,
+        displayName,
+        audience: 'personal',
+        kind: 'oxy_one',
+        benefitNames,
+        ...(interval && amountMinorUnits !== undefined
+          ? {
+              price: {
+                currency: 'USD',
+                amountMinorUnits,
+                interval,
+                trial: 'none',
+                taxTreatment: 'inclusive',
+                merchantTotal: 'final',
+              },
+            }
+          : {}),
+      });
+    }
+  }
+  return { offers, personalPlans };
+}
 
 /** Never infer public offers from provider prices, grants or existing plan names. */
 export function readPersonalPlanCatalogue(
@@ -23,7 +78,7 @@ export function readPersonalPlanCatalogue(
   return personalPlanCatalogueSchema.parse({
     schemaVersion: 1,
     state: plans.length ? 'configured' : 'unconfigured',
-    purchase: purchasesEnabled && plans.length > 0 ? 'available' : 'unavailable',
+    purchase: purchasesEnabled && plans.some((plan) => plan.price) ? 'available' : 'unavailable',
     plans,
   });
 }

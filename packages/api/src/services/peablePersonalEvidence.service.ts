@@ -292,7 +292,11 @@ export async function reconcilePeablePersonalPaidInvoice(
   const result = await recordProductProviderPeriod(input, undefined, {
     verifiedHistoricalPaidEvidence: true,
     quotaWindow:
-      context.interval === 'year' && context.origin === 'individual' ? 'month' : undefined,
+      context.interval !== 'year'
+        ? undefined
+        : context.origin === 'individual'
+          ? 'month'
+          : { productId: 'alia', key: 'monthly_credits' },
   });
   // A paid-line replay does not update an existing source snapshot. Explicitly
   // reconcile the later owned subscription read, preserving cancellation/status.

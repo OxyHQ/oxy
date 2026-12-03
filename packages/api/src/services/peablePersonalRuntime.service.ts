@@ -1,4 +1,4 @@
-import { integerCheck, safeNumberCheck, urlCheck } from '@oxy.so/contracts';
+import { integerCheck, urlCheck } from '@oxy.so/contracts';
 import { readFile } from 'node:fs/promises';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { Peable, PeableOxyHost, WebhookEvent } from '@peable.to/sdk';
@@ -55,6 +55,7 @@ import {
 export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagementConfigurationSchema
   .extend({
     purchasesEnabled: z.boolean(),
+    oxyOnePurchasesEnabled: z.boolean().default(false),
     checkout: z
       .object({
         returnUrl: z
@@ -71,10 +72,10 @@ export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagement
   })
   .strict()
   .refine(
-    (value) => !value.purchasesEnabled || !!value.checkout,
+    (value) => !(value.purchasesEnabled || value.oxyOnePurchasesEnabled) || !!value.checkout,
     'Purchases require a checkout return URL',
   );
-type RuntimeConfiguration = z.infer<typeof peablePersonalRuntimeConfigurationSchema>;
+type RuntimeConfiguration = z.input<typeof peablePersonalRuntimeConfigurationSchema>;
 
 /** The Peable events this runtime acts on. Each only says WHICH object to
  * re-read; nothing in a delivery body is ever applied. */
@@ -109,69 +110,59 @@ export function createPeablePersonalRuntime(
   const configuration = peablePersonalRuntimeConfigurationSchema.parse(rawConfiguration);
   if (configuration.eventsEnabled && !webhookSecret)
     throw new Error('Peable event verification unconfigured');
-  for (const offer of configuration.offers) {
+  for (const offer of configuration.offers)
     if (
-      offer.kind === 'existing_product'
-        ? !offer.amountMinorUnits
-        : (offer.amountMinorUnits !== undefined && offer.amountMinorUnits !== 2999) ||
-          (offer.interval !== undefined && offer.interval !== 'month')
+      (offer.kind !== undefined || offer.interval === 'year') &&
+      offer.amountMinorUnits === undefined
     )
-      throw new Error('Reviewed product price required; Oxy One remains USD 29.99');
-  }
+      throw new Error('Reviewed product price required');
   const clock = dependencies.clock ?? (() => new Date());
   const namespace = configuration.namespace;
   const mentionBoost = createMentionBoostCheckout(client, configuration, clock);
   const mentionBoostWithdrawals = createMentionBoostWithdrawals(client, configuration, clock);
-  const checkoutProvider =
-    configuration.purchasesEnabled && configuration.checkout
-      ? createPeablePersonalCheckoutProvider(
-          client,
-          {
-            merchantId: configuration.merchantId,
-            applicationId: configuration.applicationId,
-            namespace,
-            returnUrl: configuration.checkout.returnUrl,
-            offers: configuration.offers.map((offer) => ({
-              offerId: offer.offerId,
-              offerVersion: offer.offerVersion,
-              priceId: offer.providerPriceId,
-              amountMinorUnits:
-                offer.kind === 'existing_product'
-                  ? z
-                      .number()
-                      .check(integerCheck())
-                      .positive()
-                      .check(safeNumberCheck())
-                      .parse(offer.amountMinorUnits)
-                  : 2999,
-              currency: 'USD' as const,
-              interval: offer.interval ?? 'month',
-              trial: 'none' as const,
-            })),
-          },
-          clock,
-          {
-            purchasesEnabled: true,
-            async verifyMentionPlusSwitch(sourceId, accountId) {
-              if (!configuration.recoveryEnabled || !configuration.eventsEnabled)
-                throw mentionPlusSwitchUnavailable();
-              try {
-                await verifyPeableMentionPlusSwitch(
-                  client,
-                  await loadContext(sourceId),
-                  sourceId,
-                  accountId,
-                  clock(),
-                );
-              } catch {
-                throw mentionPlusSwitchUnavailable();
-              }
-            },
-          },
-        )
-      : process.env.NODE_ENV === 'test'
-        ? dependencies.checkoutProvider
-        : undefined;
+  const providerFor = (kind: 'existing_product' | 'oxy_one', enabled: boolean) => {
+    const offers = configuration.offers.filter((offer) => (offer.kind ?? 'oxy_one') === kind);
+    if (!enabled || !configuration.checkout || !offers.length) return undefined;
+    return createPeablePersonalCheckoutProvider(
+      client,
+      {
+        merchantId: configuration.merchantId,
+        applicationId: configuration.applicationId,
+        namespace,
+        returnUrl: configuration.checkout.returnUrl,
+        offers: offers.map((offer) => ({
+          offerId: offer.offerId,
+          offerVersion: offer.offerVersion,
+          priceId: offer.providerPriceId,
+          amountMinorUnits: offer.amountMinorUnits ?? 2999,
+          currency: 'USD' as const,
+          interval: offer.interval ?? 'month',
+          trial: 'none' as const,
+        })),
+      },
+      clock,
+      {
+        purchasesEnabled: true,
+        async verifyMentionPlusSwitch(sourceId, accountId) {
+          if (!configuration.recoveryEnabled || !configuration.eventsEnabled)
+            throw mentionPlusSwitchUnavailable();
+          try {
+            await verifyPeableMentionPlusSwitch(
+              client,
+              await loadContext(sourceId),
+              sourceId,
+              accountId,
+              clock(),
+            );
+          } catch {
+            throw mentionPlusSwitchUnavailable();
+          }
+        },
+      },
+    );
+  };
+  const checkoutProvider = providerFor('existing_product', configuration.purchasesEnabled);
+  const oxyOneCheckoutProvider = providerFor('oxy_one', configuration.oxyOnePurchasesEnabled);
 
   const mappingFor = (priceId: string) => {
     const mappings = configuration.offers.filter((value) => value.providerPriceId === priceId);
@@ -258,8 +249,7 @@ export function createPeablePersonalRuntime(
         value.offerId === mapping.offerId &&
         value.offerVersion === mapping.offerVersion &&
         value.priceId === mapping.providerPriceId &&
-        value.amountMinorUnits ===
-          (mapping.kind === 'existing_product' ? mapping.amountMinorUnits : 2999) &&
+        value.amountMinorUnits === (mapping.amountMinorUnits ?? 2999) &&
         value.currency.toUpperCase() === 'USD' &&
         value.interval === (mapping.interval ?? 'month'),
     );
@@ -361,8 +351,10 @@ export function createPeablePersonalRuntime(
           return { status: 'checkout_pending' as const };
         }
       }
-      if (checkoutProvider)
-        await resumePersonalPlanCheckout(intent.id, { provider: checkoutProvider, now: clock() });
+      const provider =
+        (intent.offerKind === 'bundle' ? oxyOneCheckoutProvider : checkoutProvider) ??
+        (process.env.NODE_ENV === 'test' ? dependencies.checkoutProvider : undefined);
+      if (provider) await resumePersonalPlanCheckout(intent.id, { provider, now: clock() });
       return { status: 'checkout_pending' as const };
     }
     if (
@@ -534,6 +526,7 @@ export function createPeablePersonalRuntime(
     configuration,
     management: { configuration, client },
     checkoutProvider,
+    oxyOneCheckoutProvider,
     mentionBoost,
     mentionBoostWithdrawals,
     recoverWithdrawals: () =>

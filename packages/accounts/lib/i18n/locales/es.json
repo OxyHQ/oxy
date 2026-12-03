@@ -373,6 +373,7 @@
       "unavailable": "Los planes no están disponibles temporalmente.",
       "unconfigured": "La compra aún no está disponible.",
       "monthlyPrice": "{{price}}/mes",
+      "annualPrice": "{{price}}/año",
       "noTrial": "Facturación mensual · Sin prueba gratuita",
       "finalTaxInclusive": "El precio final incluye los impuestos de compra aplicables. Sin cargos adicionales del vendedor.",
       "sourceError": "No se pudieron cargar las suscripciones. Tu acceso no ha cambiado.",

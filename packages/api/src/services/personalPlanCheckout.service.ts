@@ -204,6 +204,8 @@ export async function startPersonalPlanCheckout(
     (value) => value.offerId === request.offerId && value.offerVersion === request.offerVersion,
   );
   if (!published && !prior) return { state: 'unconfigured', reason: 'offer_unconfigured' };
+  if (published && !published.price && !prior)
+    return { state: 'unconfigured', reason: 'price_unconfigured' };
   if (!dependencies.provider && !prior)
     return { state: 'unconfigured', reason: 'provider_unconfigured' };
   if (process.env.NODE_ENV !== 'test' && dependencies.provider?.kind !== 'peable')
@@ -250,8 +252,7 @@ export async function startPersonalPlanCheckout(
   if (
     offerKind !== (dependencies.productId ? 'individual' : 'bundle') ||
     priceKind !== (dependencies.productId ? 'existing_product' : 'oxy_one') ||
-    (!dependencies.productId &&
-      (price.amountMinorUnits !== 2999 || price.currency !== 'usd' || price.interval !== 'month'))
+    (!dependencies.productId && price.currency !== 'usd')
   )
     throw new ConflictError('Approved checkout price is not a personal bundle price');
   const requestHash = hash(

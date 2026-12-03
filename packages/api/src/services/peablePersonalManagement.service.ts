@@ -240,8 +240,8 @@ export async function cancelStoredPeablePersonalSource(
     (v) =>
       v.provider === 'peable' &&
       v.kind === (mapping.kind ?? 'oxy_one') &&
-      v.amountMinorUnits ===
-        (mapping.kind === 'existing_product' ? mapping.amountMinorUnits : 2999) &&
+      v.amountMinorUnits === (mapping.amountMinorUnits ?? 2999) &&
+      v.interval === (mapping.interval ?? 'month') &&
       v.providerAccountId === cfg.merchantId &&
       v.mode === cfg.namespace.mode &&
       v.environment === cfg.namespace.environment &&

@@ -15,6 +15,8 @@ import {
   onePlanQuote,
   OXY_ONE_APP_SUBSCRIPTIONS,
   OXY_ONE_FAMILY_MEMBERS,
+  OXY_ONE_PERSONAL_BENEFITS,
+  OXY_ONE_PERSONAL_TIERS,
   type OneAudience,
   type PersonalPlanMode,
 } from '@oxy.so/contracts/client';
@@ -55,12 +57,26 @@ export default function OxyOneScreen() {
     )
       throw new Error('Oxy One preview requires a team size');
     const tier = plan.name as keyof typeof OXY_ONE_APP_SUBSCRIPTIONS.alia.tiers;
-    const bundled = apps[audience].flatMap((key) => {
-      const app = OXY_ONE_APP_SUBSCRIPTIONS[key];
-      const appTier =
-        audience === 'creator' && 'creatorTiers' in app ? app.creatorTiers[tier] : app.tiers[tier];
-      return appTier ? [`${app.name} ${appTier}`] : [];
-    });
+    const personalTier = OXY_ONE_PERSONAL_TIERS.find((value) => value === plan.name.toLowerCase());
+    const bundled =
+      audience === 'personal' && mode === 'individual' && personalTier
+        ? OXY_ONE_PERSONAL_BENEFITS[personalTier].flatMap((benefit) => {
+            if (
+              benefit.kind !== 'capability' ||
+              benefit.productId === 'oxy_one' ||
+              benefit.key === 'mono_theme'
+            )
+              return [];
+            return [benefit.displayName];
+          })
+        : apps[audience].flatMap((key) => {
+            const app = OXY_ONE_APP_SUBSCRIPTIONS[key];
+            const appTier =
+              audience === 'creator' && 'creatorTiers' in app
+                ? app.creatorTiers[tier]
+                : app.tiers[tier];
+            return appTier ? [`${app.name} ${appTier}`] : [];
+          });
     const storage = quote.storageGB ?? plan.storageGB;
     const free = plan.name === 'Free';
     return {

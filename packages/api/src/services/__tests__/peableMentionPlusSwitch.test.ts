@@ -107,6 +107,14 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
         audience: 'personal',
         displayName: 'Oxy One fixture',
         benefitNames: [plusBenefitName],
+        price: {
+          currency: 'USD',
+          amountMinorUnits: oneMonthlyAmount,
+          interval: 'month',
+          trial: 'none',
+          taxTreatment: 'inclusive',
+          merchantTotal: 'final',
+        },
       },
     ],
     productPlans: [
@@ -172,11 +180,19 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
           amountMinorUnits: amount,
           interval,
         },
-        { offerId: oneOfferId, offerVersion: 1, providerPriceId: onePrice.id },
+        {
+          offerId: oneOfferId,
+          offerVersion: 1,
+          providerPriceId: onePrice.id,
+          kind: 'oxy_one',
+          amountMinorUnits: oneMonthlyAmount,
+          interval: 'month',
+        },
       ],
       portalReturnUrl: 'https://accounts.example.test/',
       checkout: { returnUrl: 'https://accounts.example.test/' },
       purchasesEnabled: true,
+      oxyOnePurchasesEnabled: true,
       eventsEnabled: true,
       recoveryEnabled: true,
       recoveryIntervalMilliseconds: 60_000,
@@ -210,7 +226,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
   const buyOne = () =>
     startPersonalPlanCheckout(payer, request(oneOfferId), {
       catalogue,
-      provider: runtime.checkoutProvider,
+      provider: runtime.oxyOneCheckoutProvider,
       now: clock(),
     });
   const loadIntent = async (offerId: string) => {

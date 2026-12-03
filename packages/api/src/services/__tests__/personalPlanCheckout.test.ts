@@ -21,8 +21,9 @@ import { createPeablePersonalCheckoutProvider } from '../peablePersonalCheckout.
 import { nativePeable } from '../__fixtures__/nativePeable';
 beforeAll(connectPostgres);
 afterAll(closePostgres);
-async function fixture() {
+async function fixture(interval: 'month' | 'year' = 'month') {
   const f = await productAccessFixture();
+  const amountMinorUnits = interval === 'year' ? 28790 : 2999;
   const catalogue = productBillingCatalogueSchema.parse({
     ...EMPTY_PRODUCT_BILLING_CATALOGUE,
     products: f.products,
@@ -35,6 +36,14 @@ async function fixture() {
         kind: 'oxy_one',
         audience: 'personal',
         benefitNames: ['Synthetic first', 'Synthetic second'],
+        price: {
+          currency: 'USD',
+          amountMinorUnits,
+          interval,
+          trial: 'none',
+          taxTreatment: 'inclusive',
+          merchantTotal: 'final',
+        },
       },
     ],
     prices: [
@@ -49,7 +58,8 @@ async function fixture() {
         validFrom: '2026-01-01T00:00:00.000Z',
         validUntil: null,
         currency: 'usd',
-        amountMinorUnits: 2999,
+        amountMinorUnits,
+        interval,
         offerKind: 'bundle',
         kind: 'oxy_one',
       },
@@ -87,62 +97,72 @@ it('keeps HTTP-equivalent provider absence and empty offers unconfigured; grants
       .where(eq(personalPlanCheckoutIntents.subjectAccountId, f.payer)),
   ).toHaveLength(0);
 });
-it('reserves and replays the native checkout without granting from a hosted session', async () => {
-  const test = await fixture();
-  const merchant = { id: 'merch_synthetic', oxy_app_id: 'app_fixture', environment: 'production' };
-  const peable = nativePeable({ merchant, livemode: true });
-  const price = peable.price({ unitAmount: 2999, interval: 'month' });
-  test.catalogue.prices[0].priceId = price.id;
-  const provider = createPeablePersonalCheckoutProvider(peable.client, {
-    merchantId: merchant.id,
-    applicationId: merchant.oxy_app_id,
-    namespace: { mode: 'live', environment: 'production' },
-    returnUrl: 'https://accounts.example.invalid/payments',
-    offers: [
-      {
-        offerId: test.request.offerId,
-        offerVersion: 1,
-        priceId: price.id,
-        amountMinorUnits: 2999,
-        currency: 'USD',
-        interval: 'month',
-        trial: 'none',
-      },
-    ],
-  });
-  const createSession = jest.spyOn(peable.client.checkout.sessions, 'create');
-  const retrieveSession = jest.spyOn(peable.client.checkout.sessions, 'retrieve');
-  const dependencies = { catalogue: test.catalogue, provider };
-  const first = await startPersonalPlanCheckout(test.payer, test.request, dependencies);
-  expect(first.state).toBe('pending');
-  expect(await startPersonalPlanCheckout(test.payer, test.request, dependencies)).toEqual(first);
-  expect(createSession).toHaveBeenCalledTimes(1);
-  // A saved URL is exposed only after the session is re-read for its customer.
-  retrieveSession.mockRejectedValueOnce(new Error('Peable unavailable'));
-  await expect(startPersonalPlanCheckout(test.payer, test.request, dependencies)).rejects.toThrow(
-    'Peable unavailable',
-  );
-  const held = await getDb()
-    .select()
-    .from(personalPlanCheckoutIntents)
-    .where(eq(personalPlanCheckoutIntents.subjectAccountId, test.payer));
-  expect(held).toHaveLength(1);
-  expect(held[0].state).toBe('pending');
-  await expect(
-    startPersonalPlanCheckout(
-      test.payer,
-      { ...test.request, idempotencyKey: randomUUID() },
-      dependencies,
-    ),
-  ).rejects.toThrow('already pending');
-  expect(createSession).toHaveBeenCalledTimes(1);
-  expect(
-    await getDb()
+it.each([
+  ['month', 2999],
+  ['year', 28790],
+] as const)(
+  'reserves and replays the %s checkout without granting from a hosted session',
+  async (interval, amountMinorUnits) => {
+    const test = await fixture(interval);
+    const merchant = {
+      id: 'merch_synthetic',
+      oxy_app_id: 'app_fixture',
+      environment: 'production',
+    };
+    const peable = nativePeable({ merchant, livemode: true });
+    const price = peable.price({ unitAmount: amountMinorUnits, interval });
+    test.catalogue.prices[0].priceId = price.id;
+    const provider = createPeablePersonalCheckoutProvider(peable.client, {
+      merchantId: merchant.id,
+      applicationId: merchant.oxy_app_id,
+      namespace: { mode: 'live', environment: 'production' },
+      returnUrl: 'https://accounts.example.invalid/payments',
+      offers: [
+        {
+          offerId: test.request.offerId,
+          offerVersion: 1,
+          priceId: price.id,
+          amountMinorUnits,
+          currency: 'USD',
+          interval,
+          trial: 'none',
+        },
+      ],
+    });
+    const createSession = jest.spyOn(peable.client.checkout.sessions, 'create');
+    const retrieveSession = jest.spyOn(peable.client.checkout.sessions, 'retrieve');
+    const dependencies = { catalogue: test.catalogue, provider };
+    const first = await startPersonalPlanCheckout(test.payer, test.request, dependencies);
+    expect(first.state).toBe('pending');
+    expect(await startPersonalPlanCheckout(test.payer, test.request, dependencies)).toEqual(first);
+    expect(createSession).toHaveBeenCalledTimes(1);
+    // A saved URL is exposed only after the session is re-read for its customer.
+    retrieveSession.mockRejectedValueOnce(new Error('Peable unavailable'));
+    await expect(startPersonalPlanCheckout(test.payer, test.request, dependencies)).rejects.toThrow(
+      'Peable unavailable',
+    );
+    const held = await getDb()
       .select()
-      .from(accessGrants)
-      .where(eq(accessGrants.beneficiaryAccountId, test.payer)),
-  ).toHaveLength(0);
-});
+      .from(personalPlanCheckoutIntents)
+      .where(eq(personalPlanCheckoutIntents.subjectAccountId, test.payer));
+    expect(held).toHaveLength(1);
+    expect(held[0].state).toBe('pending');
+    await expect(
+      startPersonalPlanCheckout(
+        test.payer,
+        { ...test.request, idempotencyKey: randomUUID() },
+        dependencies,
+      ),
+    ).rejects.toThrow('already pending');
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(
+      await getDb()
+        .select()
+        .from(accessGrants)
+        .where(eq(accessGrants.beneficiaryAccountId, test.payer)),
+    ).toHaveLength(0);
+  },
+);
 it('selects exact server price, replays one intent and blocks changed payload/new duplicate', async () => {
   const f = await fixture();
   const deps = { catalogue: f.catalogue, provider: f.provider };
@@ -601,6 +621,6 @@ it('does not admit a different Oxy One price through the generic provider', asyn
   f.catalogue.prices[0].amountMinorUnits = 3000;
   await expect(
     startPersonalPlanCheckout(f.payer, f.request, { catalogue: f.catalogue, provider: f.provider }),
-  ).rejects.toThrow('personal bundle price');
+  ).resolves.toEqual({ state: 'unconfigured', reason: 'price_unconfigured' });
   expect(f.create).not.toHaveBeenCalled();
 });

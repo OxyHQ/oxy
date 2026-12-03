@@ -67,6 +67,14 @@ async function fixture(options: { recoveryEnabled?: boolean } = {}) {
         kind: 'oxy_one',
         audience: 'personal',
         benefitNames: ['Synthetic first', 'Synthetic second'],
+        price: {
+          currency: 'USD',
+          amountMinorUnits: 2999,
+          interval: 'month',
+          trial: 'none',
+          taxTreatment: 'inclusive',
+          merchantTotal: 'final',
+        },
       },
     ],
     prices: [
@@ -98,14 +106,15 @@ async function fixture(options: { recoveryEnabled?: boolean } = {}) {
     namespace: { mode: 'live', environment: 'production' },
     offers: [{ offerId: offer.id, offerVersion: 1, providerPriceId: price.id }],
     portalReturnUrl: 'https://accounts.oxy.so/payments',
-    purchasesEnabled: true,
+    purchasesEnabled: false,
+    oxyOnePurchasesEnabled: true,
     checkout: { returnUrl: 'https://accounts.oxy.so/payments' },
     eventsEnabled: true,
     recoveryEnabled: options.recoveryEnabled ?? false,
     recoveryIntervalMilliseconds: 60_000,
   });
   const runtime = createPeablePersonalRuntime(peable.client, configuration, SECRET);
-  const checkoutProvider = runtime.checkoutProvider;
+  const checkoutProvider = runtime.oxyOneCheckoutProvider;
   if (!checkoutProvider) throw new Error('checkout provider missing');
   const start = (key = randomUUID()) =>
     startPersonalPlanCheckout(
@@ -271,7 +280,10 @@ it('adopts a session created before a crash instead of opening a second one', as
   const t = await fixture();
   const create = jest.spyOn(t.peable.client.checkout.sessions, 'create');
   const lost = jest
-    .spyOn(t.runtime.checkoutProvider as NonNullable<typeof t.runtime.checkoutProvider>, 'create')
+    .spyOn(
+      t.runtime.oxyOneCheckoutProvider as NonNullable<typeof t.runtime.oxyOneCheckoutProvider>,
+      'create',
+    )
     .mockImplementationOnce(async (input) => {
       await t.peable.client.checkout.sessions.create(
         {
@@ -379,6 +391,55 @@ it('requires a checkout return URL before purchases can be enabled', () => {
   ).toThrow('return URL');
 });
 
+it('keeps Oxy One checkout unavailable in production while standalone checkout is enabled', async () => {
+  const t = await fixture();
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const runtime = createPeablePersonalRuntime(
+      t.peable.client,
+      {
+        ...t.configuration,
+        purchasesEnabled: true,
+        oxyOnePurchasesEnabled: false,
+        offers: [
+          ...t.configuration.offers,
+          {
+            offerId: 'mention_plus_monthly',
+            offerVersion: 1,
+            providerPriceId: 'price_mention',
+            kind: 'existing_product',
+            amountMinorUnits: 599,
+            interval: 'month',
+          },
+        ],
+      },
+      SECRET,
+    );
+    expect(runtime.checkoutProvider).toBeDefined();
+    expect(runtime.oxyOneCheckoutProvider).toBeUndefined();
+    const create = jest.spyOn(t.peable.client.checkout.sessions, 'create');
+    await expect(
+      startPersonalPlanCheckout(
+        t.f.payer,
+        {
+          expectedSubjectAccountId: t.f.payer,
+          offerId: t.f.offers[0].id,
+          offerVersion: 1,
+          idempotencyKey: randomUUID(),
+        },
+        { catalogue: t.catalogue, provider: runtime.oxyOneCheckoutProvider },
+      ),
+    ).resolves.toEqual({
+      state: 'unconfigured',
+      reason: 'provider_unconfigured',
+    });
+    expect(create).not.toHaveBeenCalled();
+  } finally {
+    process.env.NODE_ENV = previous;
+  }
+});
+
 it('defers a failing source, continues the others and retries after the scan wraps', async () => {
   const t = await fixture({ recoveryEnabled: true });
   const directory = await mkdtemp(join(tmpdir(), 'one-recovery-'));
@@ -442,7 +503,7 @@ it('never fails the boot when Peable is unreachable: purchases stay off and the 
     const deadline = Date.now() + 5_000;
     while (!getPeablePersonalRuntime() && Date.now() < deadline)
       await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(getPeablePersonalRuntime()?.checkoutProvider).toBeDefined();
+    expect(getPeablePersonalRuntime()?.oxyOneCheckoutProvider).toBeDefined();
     expect(retrieve).toHaveBeenCalledTimes(2);
   } finally {
     error.mockRestore();

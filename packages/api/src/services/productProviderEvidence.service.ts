@@ -84,7 +84,10 @@ function same(actual: unknown, expected: unknown): void {
 export async function recordProductProviderPeriod(
   raw: ProductProviderPeriodInput,
   transaction?: Transaction,
-  options: { verifiedHistoricalPaidEvidence?: boolean; quotaWindow?: 'month' } = {},
+  options: {
+    verifiedHistoricalPaidEvidence?: boolean;
+    quotaWindow?: 'month' | { productId: string; key: string };
+  } = {},
 ) {
   const input = inputSchema.parse(raw);
   const binding = { provider: input.subscription.provider, ...input.binding };

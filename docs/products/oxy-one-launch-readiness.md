@@ -1,5 +1,34 @@
 # Oxy personal billing readiness and historical handoffs
 
+## Oxy One Personal catalogue rehearsal (2026-12-02)
+
+The `oxy-central-billing` workload resolved to Oxy Central Billing's production
+merchant, `merch_e78538355d2d3c5be4da912a`. The app's only active workload binding
+was for `production`, so the existing role could not reach a non-production
+merchant under Peable ADR 0017.
+
+The sandbox gate ran against Peable's native HTTP gateway at revision
+`22eb6662`, bound to loopback with a disposable migrated PostgreSQL database
+and synthetic service authentication. Oxy's SDK and catalogue sync performed a
+dry run, applied eight recurring prices in test mode, and retrieved each price
+to verify its amount, cadence, USD currency and inclusive tax treatment.
+The second dry run reported no changes. The test also verified that both
+standalone Mention prices stayed identical and One reused `mention:plus`.
+Peable returned Homiio and Mention Plus on Go, with Clarity and Inbox Plus
+added on Pro, Max and Ultra, for both cadences.
+
+| Personal tier | Monthly USD | Annual USD | Disposable monthly price ID | Disposable annual price ID |
+| --- | ---: | ---: | --- | --- |
+| Go | 15.00 | 144.00 | `price_c7d32f1ace38ae3515c76a9b` | `price_1388d02ad7d13f6260fe0fed` |
+| Pro | 29.99 | 287.90 | `price_fe3529aa828fac838e984801` | `price_aaa7ce05e4a58ea924c41b99` |
+| Max | 99.00 | 950.40 | `price_ae3a5def7847f293ffff8fe5` | `price_b652da5cadb770568d9e3aee` |
+| Ultra | 400.00 | 3,840.00 | `price_eb521a1906d41077bd173670` | `price_25d88b9b05f992a55ef0da94` |
+
+Free has no Peable price. Production rollout uses the live sync's returned
+bindings with `oxyOnePurchasesEnabled: false`; the standalone purchase switch is
+independent. The shared benefit mapping is `OXY_ONE_PERSONAL_BENEFITS` in
+`packages/contracts/src/products/one.ts`.
+
 ## Native Orbit billing (current through 2026-11-06)
 
 **This section supersedes every proxy-era description below** (signed tax quotes,

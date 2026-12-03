@@ -8,6 +8,7 @@ import {
 import { billingNamespaceSchema } from '../config/billingNamespace';
 /** Backend configuration only: explicit versioned catalogue, never guessed from plan names. */
 import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import {
   productDefinitionSchema,
   productPlanCatalogueSchema,
@@ -46,7 +47,7 @@ export const productBillingPriceSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    if (value.kind === 'oxy_one' && (value.provider !== 'peable' || value.interval !== 'month'))
+    if (value.kind === 'oxy_one' && value.provider !== 'peable')
       context.addIssue({ code: 'custom', message: 'Oxy One payments require Peable' });
     if (value.provider === 'peable' && !/^merch_[a-zA-Z0-9_]+$/.test(value.providerAccountId))
       context.addIssue({ code: 'custom', message: 'Peable merchant binding differs' });
@@ -175,6 +176,7 @@ export const productBillingCatalogueSchema = z
         offer.kind !== 'bundle' ||
         !offer.benefits.length ||
         plan.benefitNames.length !== offer.benefits.length ||
+        (plan.price !== undefined && plan.price.currency !== 'USD') ||
         offer.benefits.some(
           (benefit) =>
             !products.has(benefit.productId) ||
@@ -301,10 +303,17 @@ export const EMPTY_PRODUCT_BILLING_CATALOGUE: ProductBillingCatalogue = {
 export async function loadProductBillingCatalogue(): Promise<ProductBillingCatalogue> {
   const path = process.env.BILLING_PRODUCT_CATALOGUE_FILE;
   if (!path) return productBillingCatalogueSchema.parse(EMPTY_PRODUCT_BILLING_CATALOGUE);
+  const maxBytes = 1024 * 1024;
   const serialized = await readFile(path, 'utf8');
-  if (Buffer.byteLength(serialized) > 1024 * 1024)
+  if (Buffer.byteLength(serialized) > maxBytes)
     throw new Error('Product billing catalogue exceeds its bound');
-  return productBillingCatalogueSchema.parse(JSON.parse(serialized));
+  // SSM's single-parameter size limit is smaller than the expanded catalogue.
+  const json = serialized.startsWith('gzip:')
+    ? gunzipSync(Buffer.from(serialized.slice(5), 'base64'), {
+        maxOutputLength: maxBytes,
+      }).toString('utf8')
+    : serialized;
+  return productBillingCatalogueSchema.parse(JSON.parse(json));
 }
 
 /** Network evidence is gathered before a caller opens the combined award transaction. */
