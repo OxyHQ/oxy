@@ -161,7 +161,11 @@ async function recipient(): Promise<{ id: string; username: string; address: str
   return { id: row.id, username, address: `${username}@oxy.so` };
 }
 
-/** The production `oxy` mailbox, created only when the test database has none. */
+/**
+ * The production `oxy` mailbox, created only when the test database has none. It
+ * takes the real `oxy` account id: other DB fixtures in the same worker upsert that
+ * id with this username, and a second account named `oxy` would break them.
+ */
 async function ensureOxyAccount(): Promise<{ id: string; username: string }> {
   const [existing] = await getDb()
     .select({ id: users.id, username: users.username })
@@ -171,7 +175,7 @@ async function ensureOxyAccount(): Promise<{ id: string; username: string }> {
   if (existing) return { id: existing.id, username: existing.username };
   const [row] = await getDb()
     .insert(users)
-    .values({ username: 'oxy', color: 'teal' })
+    .values({ id: '69b2d3df5d12f58c9800d651', username: 'oxy', color: 'teal' })
     .returning({ id: users.id, username: users.username });
   return { id: row.id, username: row.username };
 }
