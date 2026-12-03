@@ -653,6 +653,11 @@ export async function startPeablePersonalRuntime(
   }
 }
 
+/** Why a recovery step was deferred: the thrown message, or the incomplete status it returned. */
+function deferralReason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export async function recoverPeablePersonalSources(): Promise<PeablePersonalRecoverySummary> {
   const summary = { scanned: 0, completed: 0, deferred: 0, batchDeferred: false };
   if (!runtime?.configuration.recoveryEnabled) return summary;
@@ -699,9 +704,12 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
       try {
         assertPeablePersonalReconciliationComplete(await configured.recoverCheckout(intent.id));
         summary.completed++;
-      } catch {
+      } catch (error) {
         summary.deferred++;
-        logger.warn('Peable personal checkout recovery deferred', { intentId: intent.id });
+        logger.warn('Peable personal checkout recovery deferred', {
+          intentId: intent.id,
+          reason: deferralReason(error),
+        });
       }
       checkoutRecoveryCursor = intent.id;
     }
@@ -725,9 +733,12 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
       try {
         assertPeablePersonalReconciliationComplete(await configured.recover(source.id));
         summary.completed++;
-      } catch {
+      } catch (error) {
         summary.deferred++;
-        logger.warn('Peable personal source recovery deferred', { sourceId: source.id });
+        logger.warn('Peable personal source recovery deferred', {
+          sourceId: source.id,
+          reason: deferralReason(error),
+        });
       }
       // Advance through every source fairly, including deferred work; wrapping
       // the scan retries it without trapping all other sources behind one item.

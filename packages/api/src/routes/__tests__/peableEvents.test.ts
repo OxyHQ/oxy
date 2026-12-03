@@ -1,6 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import router from '../peableEvents';
+import { logger } from '../../utils/logger';
 import { stopPeablePersonalRuntime } from '../../services/peablePersonalRuntime.service';
 import * as runtimeService from '../../services/peablePersonalRuntime.service';
 
@@ -49,6 +50,20 @@ it('hands the exact signed bytes to the runtime and acknowledges only completed 
     for (let index = 0; index < 3; index++) expect((await deliver()).status).toBe(503);
     receive.mockRejectedValueOnce(new Error('Invalid Peable signature'));
     expect((await deliver()).status).toBe(503);
+    // The reason is logged, never returned to Peable.
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    receive.mockResolvedValueOnce({ status: 'checkout_pending' });
+    const deferred = await deliver();
+    expect(deferred.body).toEqual({ error: 'PEABLE_EVENT_DEFERRED' });
+    expect(warn).toHaveBeenCalledWith('Peable event deferred', {
+      error: 'Peable personal reconciliation deferred: checkout_pending',
+    });
+    receive.mockRejectedValueOnce(new Error('Peable checkout session binding differs'));
+    await deliver();
+    expect(warn).toHaveBeenCalledWith('Peable event deferred', {
+      error: 'Peable checkout session binding differs',
+    });
+    warn.mockRestore();
   } finally {
     getter.mockRestore();
   }
