@@ -15,6 +15,10 @@ import { sendMentionPlusWithdrawalAcknowledgement } from './mentionPlusWithdrawa
 import { isMentionPlusOffer } from './mentionPlusCheckoutPolicy';
 import { peableReference } from './peablePersonalBilling.service';
 import {
+  voidMentionPlusSwitchCredit,
+  withMentionPlusSettlement,
+} from './peableMentionPlusSwitch.service';
+import {
   type PeablePersonalPaidContext,
   readOwnedPeableSubscription,
   readPaidInvoice,
@@ -48,6 +52,22 @@ export function proratedWithdrawalRefund(
   return paid - Number(charge);
 }
 
+/**
+ * What a subscriber gets back on withdrawing within 14 days. Charging for the
+ * service already used is allowed only against the express request to start
+ * it immediately, stored on the checkout intent; without that record the whole
+ * amount paid comes back.
+ */
+export function withdrawalRefundMinorUnits(
+  paid: number,
+  immediateStartAcceptedAt: Date | null,
+  start: Date,
+  end: Date,
+  requestedAt: Date,
+): number {
+  return immediateStartAcceptedAt ? proratedWithdrawalRefund(paid, start, end, requestedAt) : paid;
+}
+
 async function initialPlusPayments(accountId: string) {
   const db = getDb();
   const namespace = await assertBillingDatabaseNamespace(db);
@@ -60,6 +80,7 @@ async function initialPlusPayments(accountId: string) {
       paidAt: sql<string>`${accessProviderEvents.payload}->>'eventCreatedAt'`,
       offerId: personalPlanCheckoutIntents.offerId,
       amount: personalPlanCheckoutIntents.amountMinorUnits,
+      immediateStartAcceptedAt: personalPlanCheckoutIntents.immediateStartAcceptedAt,
     })
     .from(personalPlanCheckoutIntents)
     .innerJoin(
@@ -158,8 +179,9 @@ export async function requestMentionPlusWithdrawal(
       invoiceId: payment.invoiceId,
       requestedAt: now,
       retryAfter: now,
-      refundMinorUnits: proratedWithdrawalRefund(
+      refundMinorUnits: withdrawalRefundMinorUnits(
         payment.amount,
+        payment.immediateStartAcceptedAt,
         new Date(payment.serviceStart),
         payment.periodEnd,
         now,
@@ -198,7 +220,11 @@ async function settle(row: Withdrawal, { client, contextFor }: Billing, now: Dat
   )
     throw new Error('Withdrawal subscription ownership differs');
   const invoice = await readPaidInvoice(client, context, row.invoiceId, now);
-  if ('status' in invoice || row.refundMinorUnits > Number(invoice.amountPaid))
+  if (
+    'status' in invoice ||
+    !invoice.paymentIntentId ||
+    row.refundMinorUnits > Number(invoice.amountPaid)
+  )
     throw new Error('Withdrawal paid invoice differs');
   const payment = await client.paymentIntents.retrieve(invoice.paymentIntentId);
   if (
@@ -211,38 +237,43 @@ async function settle(row: Withdrawal, { client, contextFor }: Billing, now: Dat
     peableReference(payment.customer) !== context.customerId
   )
     throw new Error('Withdrawal payment ownership differs');
-  let subscription = await readOwnedPeableSubscription(client, context);
-  if (subscription.status !== 'canceled') {
-    await client.subscriptions.cancel(subscription.id, { invoice_now: false, prorate: false });
-    subscription = await readOwnedPeableSubscription(client, context);
-  }
-  if (subscription.status !== 'canceled') throw new Error('Withdrawal cancellation unconfirmed');
+  await withMentionPlusSettlement(row.sourceId, async (tx) => {
+    const [current] = await tx.select().from(mentionPlusWithdrawals).where(scope);
+    if (!current || current.settledAt) return;
+    let subscription = await readOwnedPeableSubscription(client, context);
+    if (subscription.status !== 'canceled') {
+      await client.subscriptions.cancel(subscription.id, { invoice_now: false, prorate: false });
+      subscription = await readOwnedPeableSubscription(client, context);
+    }
+    if (subscription.status !== 'canceled') throw new Error('Withdrawal cancellation unconfirmed');
+    if (row.refundMinorUnits) {
+      const externalRef = `oxy-mention-plus-withdrawal:${row.sourceId}`;
+      const refund = current.refundId
+        ? await client.refunds.retrieve(current.refundId)
+        : await client.refunds.create(
+            {
+              payment_intent: payment.id,
+              external_ref: externalRef,
+              amount: String(row.refundMinorUnits),
+              reason: 'requested_by_customer',
+            },
+            { idempotencyKey: externalRef },
+          );
+      if (
+        refund.external_ref !== externalRef ||
+        refund.livemode !== payment.livemode ||
+        peableReference(refund.payment_intent) !== payment.id ||
+        refund.amount !== String(row.refundMinorUnits) ||
+        refund.currency.toLowerCase() !== payment.currency.toLowerCase()
+      )
+        throw new Error('Withdrawal refund differs');
+      await tx.update(mentionPlusWithdrawals).set({ refundId: refund.id }).where(scope);
+      if (refund.status !== 'succeeded') return;
+    }
+    await voidMentionPlusSwitchCredit(client, context, row.sourceId, row.invoiceId, tx);
+    await tx.update(mentionPlusWithdrawals).set({ settledAt: now }).where(scope);
+  });
   await reconcilePeablePersonalSubscriptionState(client, context, row.sourceId);
-  if (row.refundMinorUnits) {
-    const externalRef = `oxy-mention-plus-withdrawal:${row.sourceId}`;
-    const refund = row.refundId
-      ? await client.refunds.retrieve(row.refundId)
-      : await client.refunds.create(
-          {
-            payment_intent: payment.id,
-            external_ref: externalRef,
-            amount: String(row.refundMinorUnits),
-            reason: 'requested_by_customer',
-          },
-          { idempotencyKey: externalRef },
-        );
-    if (
-      refund.external_ref !== externalRef ||
-      refund.livemode !== payment.livemode ||
-      peableReference(refund.payment_intent) !== payment.id ||
-      refund.amount !== String(row.refundMinorUnits) ||
-      refund.currency.toLowerCase() !== payment.currency.toLowerCase()
-    )
-      throw new Error('Withdrawal refund differs');
-    await getDb().update(mentionPlusWithdrawals).set({ refundId: refund.id }).where(scope);
-    if (refund.status !== 'succeeded') throw new Error('Withdrawal refund awaiting settlement');
-  }
-  await getDb().update(mentionPlusWithdrawals).set({ settledAt: now }).where(scope);
 }
 
 /** Short database lease prevents duplicate workers. Provider refund identity

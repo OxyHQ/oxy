@@ -53,6 +53,8 @@ export const personalPlanCheckoutIntents = pgTable(
     fulfilledSourceId: text().references(() => accessSubscriptionSources.id, {
       onDelete: 'restrict',
     }),
+    switchFromSourceId: text(),
+    switchCompletedAt: timestamptz(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -71,6 +73,19 @@ export const personalPlanCheckoutIntents = pgTable(
       columns: [t.offerId, t.offerVersion, t.offerKind],
       foreignColumns: [accessOffers.id, accessOffers.version, accessOffers.kind],
     }).onDelete('restrict'),
+    foreignKey({
+      name: 'personal_checkout_switch_source_fk',
+      columns: [t.switchFromSourceId, t.subjectAccountId],
+      foreignColumns: [
+        accessSubscriptionSources.id,
+        accessSubscriptionSources.beneficiaryAccountId,
+      ],
+    }).onDelete('restrict'),
+    check(
+      'personal_checkout_switch_shape',
+      sql`(${t.switchFromSourceId} is null or (${t.priceKind} = 'oxy_one' and ${t.priceProvider} = 'peable'))
+        and (${t.switchCompletedAt} is null or (${t.state} = 'fulfilled' and ${t.switchFromSourceId} is not null))`,
+    ),
     check('personal_checkout_interval', sql`${t.billingInterval} IN ('month', 'year')`),
     check(
       'personal_checkout_namespace',
