@@ -184,7 +184,7 @@
     "react-native-keyboard-controller": "1.22.9",
     "ts-jest": "^29.4.15",
     "typescript": "catalog:",
-    "turbo": "^2.11.10",
+    "turbo": "^2.11.13",
     "vite": "catalog:"
   },
   "packageManager": "bun@1.4.3",
