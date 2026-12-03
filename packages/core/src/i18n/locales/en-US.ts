@@ -1203,6 +1203,12 @@ const dict = {
     noFollowing: 'Not following anyone',
     noFollowingDesc: 'When this user follows people, they will appear here.',
   },
+  termsNotice: {
+    message: 'We’re updating our Terms and Privacy Policy. Changes take effect on {{date}}.',
+    terms: 'Terms',
+    privacy: 'Privacy Policy',
+    dismiss: 'Dismiss',
+  },
   common: {
     stepOf: 'Step {{step}} of {{total}}',
     stepAnnouncement: '{{title}}, step {{step}} of {{total}}',

@@ -1,5 +1,5 @@
 {
-  "id": "3f19ac17-8c45-41f5-82b8-16b7b41eb97b",
+  "id": "35120c4a-4d03-4631-a769-72b775750730",
   "prevId": "c694a4d0-5a3f-45de-af29-5f7847d79347",
   "version": "7",
   "dialect": "postgresql",
@@ -2309,6 +2309,102 @@
         "account_members_status_check": {
           "name": "account_members_status_check",
           "value": "\"account_members\".\"status\" in ('active', 'invited', 'removed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.account_terms_notices": {
+      "name": "account_terms_notices",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "noticed_at": {
+          "name": "noticed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_at": {
+          "name": "effective_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_sent_at": {
+          "name": "email_sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "date_trunc('milliseconds', now())"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "date_trunc('milliseconds', now())"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "account_terms_notices_account_id_users_id_fk": {
+          "name": "account_terms_notices_account_id_users_id_fk",
+          "tableFrom": "account_terms_notices",
+          "tableTo": "users",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "account_terms_notices_account_id_version_pk": {
+          "name": "account_terms_notices_account_id_version_pk",
+          "columns": [
+            "account_id",
+            "version"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "account_terms_notices_effective_check": {
+          "name": "account_terms_notices_effective_check",
+          "value": "\"account_terms_notices\".\"effective_at\" >= \"account_terms_notices\".\"noticed_at\""
         }
       },
       "isRLSEnabled": false
@@ -47179,532 +47275,6 @@
         "mention_boost_withdrawal_amount": {
           "name": "mention_boost_withdrawal_amount",
           "value": "\"mention_boost_withdrawals\".\"undelivered_amount_micros\" between 1 and 500000000 and \"mention_boost_withdrawals\".\"refund_amount_minor_units\" = (\"mention_boost_withdrawals\".\"undelivered_amount_micros\" + 5000) / 10000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mention_boost_credit_equivalents": {
-      "name": "mention_boost_credit_equivalents",
-      "schema": "",
-      "columns": {
-        "grant_id": {
-          "name": "grant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_minor_units": {
-          "name": "amount_minor_units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "mention_boost_credit_equivalents_grant_id_mention_boost_credit_grants_id_fk": {
-          "name": "mention_boost_credit_equivalents_grant_id_mention_boost_credit_grants_id_fk",
-          "tableFrom": "mention_boost_credit_equivalents",
-          "tableTo": "mention_boost_credit_grants",
-          "columnsFrom": [
-            "grant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "mention_boost_credit_equivalents_grant_id_currency_pk": {
-          "name": "mention_boost_credit_equivalents_grant_id_currency_pk",
-          "columns": [
-            "grant_id",
-            "currency"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "mention_boost_credit_equivalents_currency": {
-          "name": "mention_boost_credit_equivalents_currency",
-          "value": "\"mention_boost_credit_equivalents\".\"currency\" ~ '^[A-Z]{3}$'"
-        },
-        "mention_boost_credit_equivalents_amount": {
-          "name": "mention_boost_credit_equivalents_amount",
-          "value": "\"mention_boost_credit_equivalents\".\"amount_minor_units\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mention_boost_credit_events": {
-      "name": "mention_boost_credit_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_id": {
-          "name": "receipt_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "units": {
-          "name": "units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "mention_boost_credit_events_grant_idx": {
-          "name": "mention_boost_credit_events_grant_idx",
-          "columns": [
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "occurred_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mention_boost_credit_events_grant_id_mention_boost_credit_grants_id_fk": {
-          "name": "mention_boost_credit_events_grant_id_mention_boost_credit_grants_id_fk",
-          "tableFrom": "mention_boost_credit_events",
-          "tableTo": "mention_boost_credit_grants",
-          "columnsFrom": [
-            "grant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "mention_boost_credit_events_receipt_id_mention_boost_credit_receipts_id_fk": {
-          "name": "mention_boost_credit_events_receipt_id_mention_boost_credit_receipts_id_fk",
-          "tableFrom": "mention_boost_credit_events",
-          "tableTo": "mention_boost_credit_receipts",
-          "columnsFrom": [
-            "receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "mention_boost_credit_events_once": {
-          "name": "mention_boost_credit_events_once",
-          "nullsNotDistinct": true,
-          "columns": [
-            "grant_id",
-            "receipt_id",
-            "kind"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "mention_boost_credit_events_kind": {
-          "name": "mention_boost_credit_events_kind",
-          "value": "\"mention_boost_credit_events\".\"kind\" in ('issued', 'held', 'settled', 'released', 'expired')"
-        },
-        "mention_boost_credit_events_amount": {
-          "name": "mention_boost_credit_events_amount",
-          "value": "\"mention_boost_credit_events\".\"units\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mention_boost_credit_grants": {
-      "name": "mention_boost_credit_grants",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subscription_source_id": {
-          "name": "subscription_source_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "offer_id": {
-          "name": "offer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "offer_version": {
-          "name": "offer_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_start": {
-          "name": "period_start",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_end": {
-          "name": "period_end",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "usd_amount_minor_units": {
-          "name": "usd_amount_minor_units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_units": {
-          "name": "total_units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "available_units": {
-          "name": "available_units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "held_units": {
-          "name": "held_units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "settled_units": {
-          "name": "settled_units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expired_units": {
-          "name": "expired_units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "date_trunc('milliseconds', now())"
-        }
-      },
-      "indexes": {
-        "mention_boost_credit_grants_org_idx": {
-          "name": "mention_boost_credit_grants_org_idx",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_end",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mention_boost_credit_grants_organisation_id_users_id_fk": {
-          "name": "mention_boost_credit_grants_organisation_id_users_id_fk",
-          "tableFrom": "mention_boost_credit_grants",
-          "tableTo": "users",
-          "columnsFrom": [
-            "organisation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "mention_boost_credit_grants_subscription_source_id_access_subscription_sources_id_fk": {
-          "name": "mention_boost_credit_grants_subscription_source_id_access_subscription_sources_id_fk",
-          "tableFrom": "mention_boost_credit_grants",
-          "tableTo": "access_subscription_sources",
-          "columnsFrom": [
-            "subscription_source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "mention_boost_credit_grants_offer_fk": {
-          "name": "mention_boost_credit_grants_offer_fk",
-          "tableFrom": "mention_boost_credit_grants",
-          "tableTo": "access_offers",
-          "columnsFrom": [
-            "offer_id",
-            "offer_version"
-          ],
-          "columnsTo": [
-            "id",
-            "version"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "mention_boost_credit_grants_period_key": {
-          "name": "mention_boost_credit_grants_period_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "subscription_source_id",
-            "period_start"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "mention_boost_credit_grants_period": {
-          "name": "mention_boost_credit_grants_period",
-          "value": "\"mention_boost_credit_grants\".\"period_end\" > \"mention_boost_credit_grants\".\"period_start\""
-        },
-        "mention_boost_credit_grants_conserved": {
-          "name": "mention_boost_credit_grants_conserved",
-          "value": "\"mention_boost_credit_grants\".\"usd_amount_minor_units\" > 0 and \"mention_boost_credit_grants\".\"total_units\" > 0\n        and \"mention_boost_credit_grants\".\"available_units\" >= 0 and \"mention_boost_credit_grants\".\"held_units\" >= 0\n        and \"mention_boost_credit_grants\".\"settled_units\" >= 0 and \"mention_boost_credit_grants\".\"expired_units\" >= 0\n        and \"mention_boost_credit_grants\".\"total_units\" = \"mention_boost_credit_grants\".\"available_units\" + \"mention_boost_credit_grants\".\"held_units\" + \"mention_boost_credit_grants\".\"settled_units\" + \"mention_boost_credit_grants\".\"expired_units\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mention_boost_credit_receipts": {
-      "name": "mention_boost_credit_receipts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "payer_account_id": {
-          "name": "payer_account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checkout_key": {
-          "name": "checkout_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_period_id": {
-          "name": "requested_period_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount_minor_units": {
-          "name": "amount_minor_units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credit_minor_units": {
-          "name": "credit_minor_units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credit_units": {
-          "name": "credit_units",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_usd_amount_minor_units": {
-          "name": "grant_usd_amount_minor_units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "grant_equivalent_minor_units": {
-          "name": "grant_equivalent_minor_units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "date_trunc('milliseconds', now())"
-        },
-        "resolved_at": {
-          "name": "resolved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "mention_boost_credit_receipts_held_idx": {
-          "name": "mention_boost_credit_receipts_held_idx",
-          "columns": [
-            {
-              "expression": "payer_account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"mention_boost_credit_receipts\".\"state\" = 'held'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mention_boost_credit_receipts_payer_account_id_users_id_fk": {
-          "name": "mention_boost_credit_receipts_payer_account_id_users_id_fk",
-          "tableFrom": "mention_boost_credit_receipts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "payer_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "mention_boost_credit_receipts_grant_id_mention_boost_credit_grants_id_fk": {
-          "name": "mention_boost_credit_receipts_grant_id_mention_boost_credit_grants_id_fk",
-          "tableFrom": "mention_boost_credit_receipts",
-          "tableTo": "mention_boost_credit_grants",
-          "columnsFrom": [
-            "grant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "mention_boost_credit_receipts_key": {
-          "name": "mention_boost_credit_receipts_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "payer_account_id",
-            "checkout_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "mention_boost_credit_receipts_currency": {
-          "name": "mention_boost_credit_receipts_currency",
-          "value": "\"mention_boost_credit_receipts\".\"currency\" ~ '^[A-Z]{3}$'"
-        },
-        "mention_boost_credit_receipts_split": {
-          "name": "mention_boost_credit_receipts_split",
-          "value": "\"mention_boost_credit_receipts\".\"amount_minor_units\" > 0 and \"mention_boost_credit_receipts\".\"credit_minor_units\" between 0 and \"mention_boost_credit_receipts\".\"amount_minor_units\"\n        and \"mention_boost_credit_receipts\".\"credit_units\" >= 0 and (\"mention_boost_credit_receipts\".\"credit_minor_units\" = 0) = (\"mention_boost_credit_receipts\".\"credit_units\" = 0)\n        and ((\"mention_boost_credit_receipts\".\"grant_id\" is null and \"mention_boost_credit_receipts\".\"credit_units\" = 0 and \"mention_boost_credit_receipts\".\"grant_usd_amount_minor_units\" is null and \"mention_boost_credit_receipts\".\"grant_equivalent_minor_units\" is null)\n          or (\"mention_boost_credit_receipts\".\"grant_id\" is not null and \"mention_boost_credit_receipts\".\"grant_usd_amount_minor_units\" is not null and \"mention_boost_credit_receipts\".\"grant_usd_amount_minor_units\" > 0\n            and \"mention_boost_credit_receipts\".\"grant_equivalent_minor_units\" is not null and \"mention_boost_credit_receipts\".\"grant_equivalent_minor_units\" > 0))"
-        },
-        "mention_boost_credit_receipts_state": {
-          "name": "mention_boost_credit_receipts_state",
-          "value": "\"mention_boost_credit_receipts\".\"state\" in ('held', 'settled', 'released')\n        and (\"mention_boost_credit_receipts\".\"state\" <> 'held' or (\"mention_boost_credit_receipts\".\"credit_minor_units\" > 0 and \"mention_boost_credit_receipts\".\"credit_minor_units\" < \"mention_boost_credit_receipts\".\"amount_minor_units\"))\n        and (\"mention_boost_credit_receipts\".\"state\" <> 'released' or \"mention_boost_credit_receipts\".\"credit_minor_units\" > 0)\n        and ((\"mention_boost_credit_receipts\".\"state\" = 'held') = (\"mention_boost_credit_receipts\".\"resolved_at\" is null))"
         }
       },
       "isRLSEnabled": false

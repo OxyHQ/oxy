@@ -553,6 +553,13 @@ const dict = {
       currentPhoto: 'Tu foto de perfil actual',
     },
   },
+  termsNotice: {
+    message:
+      'Estamos actualizando los Términos y la Política de privacidad. Los cambios entran en vigor el {{date}}.',
+    terms: 'Términos',
+    privacy: 'Política de privacidad',
+    dismiss: 'Descartar',
+  },
   common: {
     stepOf: 'Paso {{step}} de {{total}}',
     stepAnnouncement: '{{title}}, paso {{step}} de {{total}}',

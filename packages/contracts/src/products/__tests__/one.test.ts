@@ -61,6 +61,10 @@ describe('approved Oxy One terms from website /one', () => {
       ).toBe(tier !== 'go');
     }
     expect(benefits.some((benefit) => benefit.productId === 'mercaria')).toBe(false);
+    // Mention retired its Plus themes before One went on sale (Mention#2512).
+    expect(
+      benefits.filter((benefit) => benefit.productId === 'mention').map((benefit) => benefit.key),
+    ).toEqual(['plus']);
   });
   test('family allowance is shared, never multiplied by its six members', () => {
     expect(OXY_ONE_FAMILY_MEMBERS).toBe(6);

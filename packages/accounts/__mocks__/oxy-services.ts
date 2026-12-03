@@ -94,3 +94,8 @@ export function useOxy(): MockOxyState & { setLanguage: jest.Mock } {
 export function useUpdateProfile(): { run: jest.Mock; isPending: boolean } {
   return { run: updateProfileRun, isPending: false };
 }
+
+/** Draws nothing: no test account has a Terms notice to see. */
+export function TermsNoticeBanner() {
+  return null;
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 15.3.0
+
+### Added
+
+- **`<TermsNoticeBanner />` and `useTermsNotice()`**: the advance notice of the unified Terms & Privacy Policy change, in the app's language (English and Spanish), with links to both documents and a close button recorded for the account on the server. Mount the banner once inside `OxyProvider`; it draws nothing unless the signed-in personal account has a notice to see. Needs `@oxy.so/core` 7.74.0, now the floor of the peer.
+- The sign-in screens and the legal documents screen link the unified Terms (`OXY_TERMS_URL`) and Privacy Policy (`OXY_PRIVACY_URL`).
+
 ## 15.1.6
 
 ### Changed

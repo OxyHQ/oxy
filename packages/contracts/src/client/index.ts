@@ -240,6 +240,13 @@ export {
 } from './consoleOnboarding';
 
 export {
+  OXY_PRIVACY_URL,
+  OXY_TERMS_NOTICE_PERIOD_DAYS,
+  OXY_TERMS_URL,
+  OXY_TERMS_VERSION,
+} from './termsNotice';
+
+export {
   EMAIL_ACCOUNTS_MAX,
   EMAIL_SIGNIN_CHOICE_TTL_MS,
   EMAIL_SIGNIN_LINK_TTL_MS,

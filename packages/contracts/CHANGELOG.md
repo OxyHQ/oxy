@@ -1313,6 +1313,12 @@ without editing their manifest, which is the whole point.
 
 ## 7.16.0
 
+Additive only: no export removed.
+
+- `OXY_TERMS_VERSION`, `OXY_TERMS_URL`, `OXY_PRIVACY_URL`, `OXY_TERMS_NOTICE_PERIOD_DAYS`, `termsNoticeSchema`, `termsNoticeStateSchema`, `dismissTermsNoticeInputSchema` and their types: the wire shape of `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, the advance notice of a Terms & Privacy Policy change.
+
+## 7.17.0
+
 Personal monthly credits return to Annex D2.2 (4,000, 10,000 and 50,000 for Go, Pro and Max). Otherwise additive: no export removed.
 
 - `getOnePlanDefinitions`, `oneAnnualMinorUnits`, `oneOfferDefinitions` and their types: the single plan definition (Annex D of the Terms), with annual prices, included apps and the Creator and Business offers. `onePlanQuote` is unchanged.

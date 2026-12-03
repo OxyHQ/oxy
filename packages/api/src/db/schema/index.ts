@@ -20,6 +20,7 @@ export * from './accountBalances';
 export * from './accountClosureFences';
 export * from './agency';
 export * from './accountMembers';
+export * from './accountTermsNotices';
 export * from './apiKeyUsageEvents';
 export * from './appAffinityEdges';
 export * from './applicationAccountRegistrations';

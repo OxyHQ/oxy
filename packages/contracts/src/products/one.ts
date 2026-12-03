@@ -178,7 +178,6 @@ function personalBenefits(
   if (tier !== 'free') {
     benefits.push(
       capability('mention', 'plus', 'Mention Plus'),
-      capability('mention', 'mono_theme', 'Mention mono personalization'),
       capability('alia', tier, `Alia ${tierName}`),
       ...(['inbox', 'clarity', 'homiio'] as const).flatMap((appId) => {
         const app = OXY_ONE_APP_SUBSCRIPTIONS[appId];

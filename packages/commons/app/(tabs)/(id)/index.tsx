@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router';
 import { useCameraPermissions } from 'expo-camera';
 import { useHapticFeedback, usePrefersReducedMotion } from '@oxy.so/bloom/hooks';
 import { useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
-import { useOxy, useCurrentUser } from '@oxy.so/services';
+import { TermsNoticeBanner, useOxy, useCurrentUser } from '@oxy.so/services';
 import { buildUserDid } from '@oxy.so/core';
 import { Fab } from '@oxy.so/bloom/fab';
 import { useBottomEdgeInset } from '@oxy.so/bloom/layout';
@@ -205,6 +205,7 @@ export default function IdScreen() {
         {/* Once, for an identity never asked about notifications (it finished
             onboarding before that step existed); after the backup prompt. */}
         <NotificationOffer />
+        <TermsNoticeBanner />
 
         <View className="items-center gap-space-16 pt-space-8">
           <OxyID

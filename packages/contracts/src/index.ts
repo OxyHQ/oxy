@@ -1629,6 +1629,7 @@ export * from './notifications';
 export * from './email/messages';
 export * from './stickers';
 export * from './consoleOnboarding';
+export * from './termsNotice';
 
 export {
   productDefinitionSchema,

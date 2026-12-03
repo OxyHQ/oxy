@@ -292,6 +292,8 @@ export type {
   ConsoleUseCaseId,
 } from '@oxy.so/contracts';
 export type { ContactsApi, ContactDiscoveryMatch, ContactDiscoveryResponse } from './api/contacts';
+export type { TermsNoticeApi } from './api/termsNotice';
+export type { TermsNotice, TermsNoticeState } from '@oxy.so/contracts';
 export type { ContentClaimsApi } from './api/contentClaims';
 
 // ---------------------------------------------------------------------------
