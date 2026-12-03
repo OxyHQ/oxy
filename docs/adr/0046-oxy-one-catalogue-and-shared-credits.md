@@ -24,6 +24,22 @@ consumption, replay, refund and expiry must conserve one shared allowance. The
 existing API exclusion remains a runtime safety boundary until that atomic
 cross-product path is implemented and validated.
 
+On 2026-12-02 Nate approved using Alia's existing priced-request conversion
+for both products. The consumer prices the billable model usage in USD using
+its admission's immutable catalogue terms. Alia excludes the input it adds
+itself. The shared function in `@oxy.so/contracts` divides by USD 0.001 per
+credit, rounds to nine decimal places to remove floating-point noise, then
+rounds up to a whole credit with a minimum of one for a chargeable request.
+The conversion applies to the shared product allowance. Unpriced Alia work
+keeps its existing fallback. The Oxy API requires atomic admission, settlement
+and release against the shared ledger before drawing from this allowance.
+
+Personal grants expire at the end of their UTC monthly window on either
+billing cadence. A spend allocates the current monthly grant first and then
+paid packs in purchase order. Each pack expires on the UTC anniversary of
+payment, even if the subscriber has since cancelled. Releasing a reservation
+returns capacity only to its original sources within their respective windows.
+
 ## Current implementation and remaining work
 
 Bloom's neutral `SubscriptionPlans` supplies presentation; the SDK's `OxyOne`

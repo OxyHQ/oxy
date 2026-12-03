@@ -462,6 +462,11 @@ export const GEMIES_APPLICATION_ID = 'a419815f0a04c0442edebc8a';
  */
 export const GEMIES_ACTS_FOR_PEOPLE: readonly FirstPartyDelegation[] = [
   {
+    on: platformReceiver('product-credits'),
+    effect: 'write',
+    purpose: 'Uses your shared Oxy One credits when a gemie works for you.',
+  },
+  {
     on: platformReceiver('files'),
     effect: 'write',
     purpose: 'Keeps what you send to your gemies, and what they make for you, in your files.',
@@ -908,6 +913,9 @@ export const SEED_APPS: SeedAppSpec[] = [
     // organization's roles. Its backend checks none yet, so it declares none;
     // the first operator surface adds its key here in the same change.
     operatorPermissions: [],
+    actsForPeople: GEMIES_ACTS_FOR_PEOPLE.filter(
+      (declaration) => declaration.on === platformReceiver('product-credits'),
+    ),
   },
   {
     id: SYRA_APPLICATION_ID,

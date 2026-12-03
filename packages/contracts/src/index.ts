@@ -1698,6 +1698,7 @@ export * from './appAssertions';
 export * from './platformSession';
 
 export * from './products/one';
+export * from './products/creditPricing';
 
 export {
   USER_PROFILE_COLORS,

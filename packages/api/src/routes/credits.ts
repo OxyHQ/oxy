@@ -2,6 +2,7 @@ import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { Router, type Response } from 'express';
 import { and, eq, gte, or, sql } from 'drizzle-orm';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
+import { readOneCreditBalance } from '../services/oneCredits.service';
 import { type Database, type DatabaseOrTransaction, getDb } from '../config/postgres';
 import { refreshCreditsIfNeeded } from '../db/credits';
 import { apiKeyUsageEvents } from '../db/schema/apiKeyUsageEvents';
@@ -62,13 +63,16 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
     // and the row must be re-read afterwards rather than patched in JavaScript.
     await refreshCreditsIfNeeded(db, userId);
     const [credits] = await db.select().from(userCredits).where(eq(userCredits.userId, userId));
+    const shared = await readOneCreditBalance(userId);
 
+    res.set('Cache-Control', 'no-store');
     res.json({
       credits: credits.creditsFree + credits.creditsPaid,
       freeCredits: credits.creditsFree,
       paidCredits: credits.creditsPaid,
       dailyRefresh: credits.creditsDailyRefresh,
       lastRefresh: credits.creditsLastRefresh,
+      ...shared,
     });
   } catch (error) {
     if (sendIfDatabaseReadOnly(res, error)) return;
