@@ -2003,6 +2003,13 @@
       "when": 1796285238114,
       "tag": "0286_one_shared_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "7",
+      "when": 1796290199674,
+      "tag": "0287_account_terms_notices",
+      "breakpoints": true
     }
   ]
 }

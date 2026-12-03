@@ -4,7 +4,7 @@
 
 ### Existing accounts get a 30-day advance notice of the unified Terms and Privacy Policy
 
-- `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, over `account_terms_notices` (migration 0286, expand-only). The first read of an existing personal account starts its notice; an account created at sign-up records acceptance and is told nothing.
+- `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, over `account_terms_notices` (migration 0287, expand-only). The first read of an existing personal account starts its notice; an account created at sign-up records acceptance and is told nothing.
 - `scripts/send-terms-notice-emails.ts` sends the notice email (`--dry-run` or `--confirm`). Nothing runs it: [docs/auth/terms-change-notice.md](../../docs/auth/terms-change-notice.md).
 
 ### A sign-in request is approved only by its public code (`POST /auth/session/authorize/:sessionToken` answers 410)

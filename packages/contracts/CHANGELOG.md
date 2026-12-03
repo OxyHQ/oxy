@@ -1311,7 +1311,7 @@ without editing their manifest, which is the whole point.
 - A `NOTICE` file, which Apache-2.0 section 4(d) requires downstream
   redistributors to reproduce, and a verbatim `LICENSE`.
 
-## 7.15.0
+## 7.16.0
 
 Additive only: no export removed.
 

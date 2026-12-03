@@ -57,7 +57,7 @@ dictionaries (English and Spanish; other languages read English).
 ### Adding it to an app
 
 1. Require `@oxy.so/services` >= 15.3.0, `@oxy.so/core` >= 7.74.0 and
-   `@oxy.so/contracts` >= 7.15.0.
+   `@oxy.so/contracts` >= 7.16.0.
 2. Render it once, inside `OxyProvider`, at the top of the app's signed-in
    content:
 
