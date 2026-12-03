@@ -31,7 +31,7 @@
  *
  * - An account's file, or an application's. ADR 0043 D5: an account's unused
  *   file is its person's to delete; an application's is collected by the
- *   lifecycle sweep (`fileLifecycle.worker.ts`, `FILE_LIFECYCLE_MODE`). The
+ *   lifecycle sweep (`fileLifecycle.worker.ts`). The
  *   only thing `unusedRenditions` removes from them is derived: rendition rows
  *   that `assetService.ensureVariant` renders again on the first read. The
  *   original, its name, its references and its storage objects stay.

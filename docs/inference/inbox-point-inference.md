@@ -148,8 +148,8 @@ bootstrap and the
 predate this: runtime no longer routes Inbox through it.
 
 The two inbound background consumers remain independently opt-in during that
-period: `AI_LABELING_ENABLED=false` and `CARD_EXTRACTION_ENABLED=false` (both
-default to false when unset). Do not enable either until the exact-profile
+period: `AI_LABELING_CONFIG.enabled` and `CARD_EXTRACTION_CONFIG.enabled` are
+both `false` in `config/email.config.ts`. Do not enable either until the exact-profile
 readback and real-principal audience proof pass. Interactive `/email/ai/*`
 requests continue to fail closed with `INBOX_INFERENCE_UNAVAILABLE`; stored and
 imported email must not generate one warning per message merely because the

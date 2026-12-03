@@ -49,8 +49,7 @@ Uploads are optional data, not financial records. Nothing financial references
 an asset, so the archive keeps none of them.
 
 `accountStorageDeletion.worker.ts` then deletes the objects. It runs in every
-API task, is on by default, and pauses with `STORAGE_DELETION_WORKER_ENABLED=false`
-(rows keep accumulating while it is paused).
+API task, and is always on.
 
 - **Targets.** Each recorded target is either the original (`content/…/<sha256>.<ext>`)
   or the asset's variant directory (`variants/<y>/<m>/<pp>/<sha256>/`). The
@@ -89,7 +88,7 @@ shared bytes, which is a separate change.
 
 ## Timing and copies outside the bucket
 
-- **When.** The worker polls every 30 s (`STORAGE_DELETION_POLL_INTERVAL_MS`), so
+- **When.** The worker polls every 30 s, so
   the objects normally go within about a minute of the deletion.
 - **In-process caches.** `fileCache` entries are invalidated on the task that
   served the deletion. Other tasks' entries expire within 5 minutes, and by then

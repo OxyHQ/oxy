@@ -38,7 +38,6 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { applyPublicPrefix, isPublicKey, stripPublicPrefix } from '../config/cdn';
-import { getEnvBoolean, getEnvNumber } from '../config/env';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { FILE_LIVE_STATUSES, files } from '../db/schema/files';
 import { fileVariants } from '../db/schema/fileVariants';
@@ -325,10 +324,7 @@ export async function runStorageDeletionBatch(
   const db = getDb();
   const now = options.now ?? (() => new Date());
   const batchSize =
-    options.batchSize ??
-    (options.ids
-      ? Math.max(options.ids.length, 1)
-      : getEnvNumber('STORAGE_DELETION_BATCH_SIZE', DEFAULT_BATCH_SIZE));
+    options.batchSize ?? (options.ids ? Math.max(options.ids.length, 1) : DEFAULT_BATCH_SIZE);
   const leaseMs = options.leaseMs ?? STORAGE_DELETION_LEASE_MS;
   const claimTime = now();
 
@@ -470,20 +466,12 @@ async function tick(): Promise<void> {
 }
 
 /**
- * ON by default: a deleted person's files left in the bucket is the defect this
- * exists to fix. `STORAGE_DELETION_WORKER_ENABLED=false` pauses it; rows keep
- * accumulating and are worked off when it is switched back on.
+ * Always on: a deleted person's files left in the bucket is the defect this
+ * exists to fix.
  */
 export function startStorageDeletionWorker(): boolean {
-  if (!getEnvBoolean('STORAGE_DELETION_WORKER_ENABLED', true)) {
-    logger.info('[StorageDeletion] Worker disabled; owed deletes accumulate until it is enabled');
-    return false;
-  }
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('STORAGE_DELETION_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    100,
-  );
+  const intervalMs = Math.max(DEFAULT_POLL_INTERVAL_MS, 100);
   timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   void tick();

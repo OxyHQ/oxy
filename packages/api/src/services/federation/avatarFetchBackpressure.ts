@@ -14,12 +14,7 @@ import { parseRetryAfterMs } from '../../utils/retryAfter';
  * polite rate; callers now WAIT for the gap (see `downloadAndStoreAvatar`), and
  * a real 429 still sets the long cooldown below.
  */
-export const AVATAR_ORIGIN_REQUEST_GAP_MS = (() => {
-  const configured = Number.parseInt(process.env.FEDERATION_AVATAR_ORIGIN_GAP_MS ?? '', 10);
-  return Number.isInteger(configured) && configured >= 100 && configured <= 60_000
-    ? configured
-    : 1_000;
-})();
+export const AVATAR_ORIGIN_REQUEST_GAP_MS = 1_000;
 const ORIGIN_REQUEST_LEASE_MS = AVATAR_ORIGIN_REQUEST_GAP_MS;
 const DEFAULT_RATE_LIMIT_BACKOFF_MS = 30_000;
 const MAX_RATE_LIMIT_BACKOFF_MS = 60 * 60 * 1_000;

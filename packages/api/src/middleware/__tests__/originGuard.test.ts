@@ -8,8 +8,7 @@
  *
  * `requireSameSiteOrigin`: blocks non-safe methods from non-allowlisted
  * browser contexts (Origin header, with Sec-Fetch-Site as fallback) and
- * emits `csrf.origin.reject`; `ORIGIN_GUARD_MODE=log-only` logs without
- * blocking.
+ * emits `csrf.origin.reject`.
  */
 
 import express from 'express';
@@ -31,7 +30,6 @@ import { requireSameSiteOrigin, isAllowedOrigin } from '../originGuard';
 import { setOriginSnapshotForTests } from '../../config/dynamicOriginRegistry';
 
 const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
-const ORIGINAL_GUARD_MODE = process.env.ORIGIN_GUARD_MODE;
 const ORIGINAL_EXTRA = process.env.OXY_EXTRA_ALLOWED_ORIGINS;
 
 function restoreEnv(key: string, value: string | undefined): void {
@@ -44,13 +42,11 @@ function restoreEnv(key: string, value: string | undefined): void {
 
 afterEach(() => {
   restoreEnv('NODE_ENV', ORIGINAL_NODE_ENV);
-  restoreEnv('ORIGIN_GUARD_MODE', ORIGINAL_GUARD_MODE);
   restoreEnv('OXY_EXTRA_ALLOWED_ORIGINS', ORIGINAL_EXTRA);
 });
 
 beforeEach(() => {
   mockWarn.mockClear();
-  delete process.env.ORIGIN_GUARD_MODE;
   delete process.env.OXY_EXTRA_ALLOWED_ORIGINS;
 });
 
@@ -328,19 +324,5 @@ describe('requireSameSiteOrigin', () => {
     const res = await request('POST', { origin });
     expect(res.status).toBe(403);
     expect(res.body).toEqual(BAD_ORIGIN_BODY);
-  });
-
-  it('ORIGIN_GUARD_MODE=log-only lets a bad origin through but still logs', async () => {
-    process.env.ORIGIN_GUARD_MODE = 'log-only';
-    const res = await request('POST', { origin: 'https://evil.com' });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
-    expect(mockWarn).toHaveBeenCalledWith(
-      'csrf.origin.reject',
-      expect.objectContaining({
-        origin: 'https://evil.com',
-        mode: 'log-only',
-      }),
-    );
   });
 });

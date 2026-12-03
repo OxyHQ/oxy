@@ -18,7 +18,6 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { safeFetch, SsrfRejection } from '@oxy.so/core/server';
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { getEnvBoolean, getEnvNumber } from '../config/env';
 import { getDb, type Database } from '../config/postgres';
 import { accountEventDeliveries, accountEvents } from '../db/schema/accountEvents';
 import { applications } from '../db/schema/applications';
@@ -126,8 +125,7 @@ export async function runAccountEventWebhookBatch(
 ): Promise<AccountEventWebhookBatchResult> {
   const db = getDb();
   const now = options.now ?? (() => new Date());
-  const batchSize =
-    options.batchSize ?? getEnvNumber('ACCOUNT_EVENT_WEBHOOK_BATCH_SIZE', DEFAULT_BATCH_SIZE);
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const leaseMs = options.leaseMs ?? ACCOUNT_EVENT_WEBHOOK_LEASE_MS;
   const deliver = options.deliver ?? postAccountEventWebhook;
   const claimTime = now();
@@ -296,24 +294,13 @@ async function tick(): Promise<void> {
 }
 
 /**
- * ON by default, unlike the other outbox loops: acknowledging a delivery here
+ * Always on, unlike the other outbox loops: acknowledging a delivery here
  * claims only that the receiver answered 2xx, which is exactly what it checks,
  * and an erasure nobody is told about is the defect this exists to fix.
- * `ACCOUNT_EVENT_WEBHOOK_WORKER_ENABLED=false` switches it off; events keep
- * accumulating and the pull feed keeps serving them.
  */
 export function startAccountEventWebhookWorker(): boolean {
-  if (!getEnvBoolean('ACCOUNT_EVENT_WEBHOOK_WORKER_ENABLED', true)) {
-    logger.info(
-      '[AccountEventWebhook] Worker disabled; events remain available from the pull feed',
-    );
-    return false;
-  }
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('ACCOUNT_EVENT_WEBHOOK_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    100,
-  );
+  const intervalMs = Math.max(DEFAULT_POLL_INTERVAL_MS, 100);
   timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   void tick();

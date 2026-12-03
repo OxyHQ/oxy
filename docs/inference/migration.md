@@ -152,8 +152,8 @@ A count here is a fact about a commit, so re-measure before quoting it.
 The labelling feature no longer chooses an Alia tier or holds an Alia key. It
 uses Inbox's exact application id and the `instant` power level
 (`power-instant`) through the authenticated Oxy inference edge.
-`AI_LABELING_ENABLED` still controls whether automatic labelling runs; when it
-does, model and provider selection are owned by that level rather than an
+`AI_LABELING_CONFIG.enabled` (off, in `config/email.config.ts`) still controls
+whether automatic labelling runs; when it does, model and provider selection are owned by that level rather than an
 environment alias ([inbox-point-inference.md](./inbox-point-inference.md)).
 
 ---

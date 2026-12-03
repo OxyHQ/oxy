@@ -52,9 +52,7 @@ export type IngestOwner =
   | { kind: 'account'; userId: string };
 
 /** How long an import may take to arrive in all, and to send nothing at all. */
-export const LARGE_IMPORT_TOTAL_TIMEOUT_MS = Number(
-  process.env.LARGE_IMPORT_TOTAL_TIMEOUT_MS ?? 60 * 60 * 1000,
-);
+export const LARGE_IMPORT_TOTAL_TIMEOUT_MS = 60 * 60 * 1000;
 export const LARGE_IMPORT_IDLE_TIMEOUT_MS = 60_000;
 /** An import nobody finished is abandoned this long after it began. */
 export const LARGE_IMPORT_TTL_MS = 24 * 60 * 60 * 1000;
