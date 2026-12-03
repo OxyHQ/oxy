@@ -34,8 +34,9 @@ import {
 } from './agentKeyAuthority.service';
 import { listActiveCapabilityCatalogs } from './capabilityCatalog.service';
 import {
-  resolveMcpConnectionState,
+  resolveMcpConnectionContext,
   revokeMcpConnectionMemberships,
+  type McpActiveAccountActor,
   type McpConnectionState,
 } from './mcpConnection.service';
 import { composeDisplayName } from '../utils/displayName';
@@ -1026,6 +1027,7 @@ export async function resolveLiveMcpAccessToken(
 export interface McpIntrospectionResult {
   claims: McpAccessTokenClaims;
   connection: McpConnectionState;
+  activeAccountActor: McpActiveAccountActor;
 }
 
 export async function introspectMcpAccessToken(
@@ -1037,7 +1039,7 @@ export async function introspectMcpAccessToken(
   try {
     return {
       claims: resolved.claims,
-      connection: await resolveMcpConnectionState(resolved.grant),
+      ...(await resolveMcpConnectionContext(resolved.grant)),
     };
   } catch {
     return null;

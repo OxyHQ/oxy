@@ -365,6 +365,7 @@ it('publishes discovery and completes a resource-bound public-client flow', asyn
     client_id: clientId,
     resource: input.resource,
   });
+  expect(introspection.body).not.toHaveProperty('active_account_actor');
 
   await getDb()
     .update(applicationCredentials)
