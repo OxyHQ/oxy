@@ -39,6 +39,8 @@ const receipt = {
   currency: 'EUR',
   creditAmountMinorUnits: 500,
   checkoutAmountMinorUnits: 100,
+  grantUsdAmountMinorUnits: 5000,
+  grantEquivalentMinorUnits: 4600,
   state: 'held',
 };
 
@@ -133,6 +135,15 @@ describe('/billing/mention-boost-credits', () => {
         {
           checkoutKey: 'contribution-1',
           billingPeriodId: null,
+          amountMinorUnits: 2_147_483_648,
+          currency: 'EUR',
+        },
+      ],
+      [
+        '/consume',
+        {
+          checkoutKey: 'contribution-1',
+          billingPeriodId: null,
           amountMinorUnits: 1,
           currency: 'eur',
         },
@@ -154,13 +165,13 @@ describe('/billing/mention-boost-credits', () => {
 
   test('reports ledger refusals by code and anything else as unavailable', async () => {
     mockRead.mockRejectedValueOnce(
-      new ApiError(409, 'BOOST_CREDIT_CURRENCY_MISMATCH', 'BOOST_CREDIT_CURRENCY_MISMATCH'),
+      new ApiError(422, 'BOOST_CREDIT_CURRENCY_UNSUPPORTED', 'BOOST_CREDIT_CURRENCY_UNSUPPORTED'),
     );
-    const mismatch = await request(app)
-      .get('/billing/mention-boost-credits?currency=EUR')
+    const unsupported = await request(app)
+      .get('/billing/mention-boost-credits?currency=JPY')
       .set(mention)
-      .expect(409);
-    expect(mismatch.body).toEqual({ error: 'BOOST_CREDIT_CURRENCY_MISMATCH' });
+      .expect(422);
+    expect(unsupported.body).toEqual({ error: 'BOOST_CREDIT_CURRENCY_UNSUPPORTED' });
     mockRead.mockRejectedValueOnce(new Error('database down'));
     const down = await request(app)
       .get('/billing/mention-boost-credits?currency=EUR')

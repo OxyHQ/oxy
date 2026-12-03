@@ -1,5 +1,5 @@
 {
-  "id": "d4b7c66c-978b-4106-9b9e-722e40a480de",
+  "id": "724d9118-9cf8-419d-87fd-272bba322df9",
   "prevId": "f909e19a-dcb0-4476-a64c-d02cd04da939",
   "version": "7",
   "dialect": "postgresql",
@@ -46760,6 +46760,68 @@
       },
       "isRLSEnabled": false
     },
+    "public.mention_boost_credit_equivalents": {
+      "name": "mention_boost_credit_equivalents",
+      "schema": "",
+      "columns": {
+        "grant_id": {
+          "name": "grant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor_units": {
+          "name": "amount_minor_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "mention_boost_credit_equivalents_grant_id_mention_boost_credit_grants_id_fk": {
+          "name": "mention_boost_credit_equivalents_grant_id_mention_boost_credit_grants_id_fk",
+          "tableFrom": "mention_boost_credit_equivalents",
+          "tableTo": "mention_boost_credit_grants",
+          "columnsFrom": [
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "mention_boost_credit_equivalents_grant_id_currency_pk": {
+          "name": "mention_boost_credit_equivalents_grant_id_currency_pk",
+          "columns": [
+            "grant_id",
+            "currency"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "mention_boost_credit_equivalents_currency": {
+          "name": "mention_boost_credit_equivalents_currency",
+          "value": "\"mention_boost_credit_equivalents\".\"currency\" ~ '^[A-Z]{3}$'"
+        },
+        "mention_boost_credit_equivalents_amount": {
+          "name": "mention_boost_credit_equivalents_amount",
+          "value": "\"mention_boost_credit_equivalents\".\"amount_minor_units\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.mention_boost_credit_events": {
       "name": "mention_boost_credit_events",
       "schema": "",
@@ -46788,9 +46850,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "amount_minor_units": {
-          "name": "amount_minor_units",
-          "type": "integer",
+        "units": {
+          "name": "units",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
@@ -46872,7 +46934,7 @@
         },
         "mention_boost_credit_events_amount": {
           "name": "mention_boost_credit_events_amount",
-          "value": "\"mention_boost_credit_events\".\"amount_minor_units\" > 0"
+          "value": "\"mention_boost_credit_events\".\"units\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -46923,41 +46985,41 @@
           "primaryKey": false,
           "notNull": true
         },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_minor_units": {
-          "name": "amount_minor_units",
+        "usd_amount_minor_units": {
+          "name": "usd_amount_minor_units",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
-        "available_minor_units": {
-          "name": "available_minor_units",
-          "type": "integer",
+        "total_units": {
+          "name": "total_units",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
-        "held_minor_units": {
-          "name": "held_minor_units",
-          "type": "integer",
+        "available_units": {
+          "name": "available_units",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "held_units": {
+          "name": "held_units",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
-        "settled_minor_units": {
-          "name": "settled_minor_units",
-          "type": "integer",
+        "settled_units": {
+          "name": "settled_units",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
-        "expired_minor_units": {
-          "name": "expired_minor_units",
-          "type": "integer",
+        "expired_units": {
+          "name": "expired_units",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
@@ -47049,17 +47111,13 @@
       },
       "policies": {},
       "checkConstraints": {
-        "mention_boost_credit_grants_currency": {
-          "name": "mention_boost_credit_grants_currency",
-          "value": "\"mention_boost_credit_grants\".\"currency\" ~ '^[A-Z]{3}$'"
-        },
         "mention_boost_credit_grants_period": {
           "name": "mention_boost_credit_grants_period",
           "value": "\"mention_boost_credit_grants\".\"period_end\" > \"mention_boost_credit_grants\".\"period_start\""
         },
         "mention_boost_credit_grants_conserved": {
           "name": "mention_boost_credit_grants_conserved",
-          "value": "\"mention_boost_credit_grants\".\"amount_minor_units\" > 0\n        and \"mention_boost_credit_grants\".\"available_minor_units\" >= 0 and \"mention_boost_credit_grants\".\"held_minor_units\" >= 0\n        and \"mention_boost_credit_grants\".\"settled_minor_units\" >= 0 and \"mention_boost_credit_grants\".\"expired_minor_units\" >= 0\n        and \"mention_boost_credit_grants\".\"amount_minor_units\" = \"mention_boost_credit_grants\".\"available_minor_units\" + \"mention_boost_credit_grants\".\"held_minor_units\" + \"mention_boost_credit_grants\".\"settled_minor_units\" + \"mention_boost_credit_grants\".\"expired_minor_units\""
+          "value": "\"mention_boost_credit_grants\".\"usd_amount_minor_units\" > 0 and \"mention_boost_credit_grants\".\"total_units\" > 0\n        and \"mention_boost_credit_grants\".\"available_units\" >= 0 and \"mention_boost_credit_grants\".\"held_units\" >= 0\n        and \"mention_boost_credit_grants\".\"settled_units\" >= 0 and \"mention_boost_credit_grants\".\"expired_units\" >= 0\n        and \"mention_boost_credit_grants\".\"total_units\" = \"mention_boost_credit_grants\".\"available_units\" + \"mention_boost_credit_grants\".\"held_units\" + \"mention_boost_credit_grants\".\"settled_units\" + \"mention_boost_credit_grants\".\"expired_units\""
         }
       },
       "isRLSEnabled": false
@@ -47115,6 +47173,24 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "credit_units": {
+          "name": "credit_units",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_usd_amount_minor_units": {
+          "name": "grant_usd_amount_minor_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grant_equivalent_minor_units": {
+          "name": "grant_equivalent_minor_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "state": {
           "name": "state",
@@ -47201,7 +47277,7 @@
         },
         "mention_boost_credit_receipts_split": {
           "name": "mention_boost_credit_receipts_split",
-          "value": "\"mention_boost_credit_receipts\".\"amount_minor_units\" > 0 and \"mention_boost_credit_receipts\".\"credit_minor_units\" between 0 and \"mention_boost_credit_receipts\".\"amount_minor_units\"\n        and (\"mention_boost_credit_receipts\".\"credit_minor_units\" = 0 or \"mention_boost_credit_receipts\".\"grant_id\" is not null)"
+          "value": "\"mention_boost_credit_receipts\".\"amount_minor_units\" > 0 and \"mention_boost_credit_receipts\".\"credit_minor_units\" between 0 and \"mention_boost_credit_receipts\".\"amount_minor_units\"\n        and \"mention_boost_credit_receipts\".\"credit_units\" >= 0 and (\"mention_boost_credit_receipts\".\"credit_minor_units\" = 0) = (\"mention_boost_credit_receipts\".\"credit_units\" = 0)\n        and ((\"mention_boost_credit_receipts\".\"grant_id\" is null and \"mention_boost_credit_receipts\".\"credit_units\" = 0 and \"mention_boost_credit_receipts\".\"grant_usd_amount_minor_units\" is null and \"mention_boost_credit_receipts\".\"grant_equivalent_minor_units\" is null)\n          or (\"mention_boost_credit_receipts\".\"grant_id\" is not null and \"mention_boost_credit_receipts\".\"grant_usd_amount_minor_units\" is not null and \"mention_boost_credit_receipts\".\"grant_usd_amount_minor_units\" > 0\n            and \"mention_boost_credit_receipts\".\"grant_equivalent_minor_units\" is not null and \"mention_boost_credit_receipts\".\"grant_equivalent_minor_units\" > 0))"
         },
         "mention_boost_credit_receipts_state": {
           "name": "mention_boost_credit_receipts_state",

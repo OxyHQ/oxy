@@ -48,7 +48,7 @@ function withMentionBoostCredit(
 
 /** Read the payer's current Business Boost allowance in the checkout currency.
  * @response 200 mentionBoostCreditBalanceSchema Remaining allowance and its monthly period; zero and null periods when the payer has none.
- * @response 409 Error The eligible grant has no fixed equivalent in the requested currency (BOOST_CREDIT_CURRENCY_MISMATCH).
+ * @response 422 Error The checkout currency has no configured equivalent (BOOST_CREDIT_CURRENCY_UNSUPPORTED).
  */
 router.get(
   '/',
@@ -66,7 +66,8 @@ router.get(
 
 /** Debit the allowance for one contribution, before any card charge. Idempotent on the checkout key.
  * @response 200 mentionBoostCreditReceiptSchema The frozen credit and payable split.
- * @response 409 Error The period changed since the read (BOOST_CREDIT_PERIOD_CHANGED), the currency has no equivalent (BOOST_CREDIT_CURRENCY_MISMATCH) or the key was reused with other terms (IDEMPOTENCY_CONFLICT).
+ * @response 409 Error The period changed since the read (BOOST_CREDIT_PERIOD_CHANGED) or the key was reused with other terms (IDEMPOTENCY_CONFLICT).
+ * @response 422 Error The checkout currency has no configured equivalent (BOOST_CREDIT_CURRENCY_UNSUPPORTED).
  */
 router.post(
   '/consume',

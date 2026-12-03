@@ -5,6 +5,7 @@ import {
   accessGrants,
   accountMembers,
   applications,
+  mentionBoostCreditEquivalents,
   mentionBoostCreditEvents,
   mentionBoostCreditGrants,
   mentionBoostCreditReceipts,
@@ -26,10 +27,6 @@ import {
   registerProductAccessConfiguration,
   updateProductAccessSourceState,
 } from '../productAccessPersistence.service';
-import {
-  EMPTY_PRODUCT_BILLING_CATALOGUE,
-  type ProductBillingCatalogue,
-} from '../productBillingCatalogue.service';
 
 const prior = process.env;
 let sandbox: string;
@@ -50,6 +47,8 @@ afterAll(async () => {
 }, 20_000);
 
 const DAY = 86_400_000;
+// The smallest shared scale for the configured USD and EUR equivalents.
+const usdUnits = (cents: number) => cents * 23;
 const OFFER = 'oxy_one_business_pro_monthly';
 const ANNUAL_OFFER = 'oxy_one_business_pro_annual';
 const namespace = { mode: 'test', environment: 'test' } as const;
@@ -77,30 +76,6 @@ function register() {
     return { ownerId: owner, appId: app.id };
   })();
   return setup;
-}
-
-/** Only `prices` is read by the allowance, so the rest of the catalogue stays empty. */
-function catalogue(currencies: string[] = ['usd']): ProductBillingCatalogue {
-  return {
-    ...EMPTY_PRODUCT_BILLING_CATALOGUE,
-    prices: currencies.flatMap((currency) =>
-      [OFFER, ANNUAL_OFFER].map((offerId) => ({
-        priceId: `price_${offerId}_${currency}`,
-        provider: 'peable',
-        providerAccountId: 'merch_boost_fixture',
-        ...namespace,
-        offerId,
-        offerVersion: 1,
-        validFrom: '2026-01-01T00:00:00.000Z',
-        validUntil: null,
-        currency,
-        amountMinorUnits: 9999,
-        offerKind: 'bundle',
-        interval: offerId === OFFER ? 'month' : 'year',
-        kind: 'oxy_one',
-      })),
-    ),
-  } as ProductBillingCatalogue;
 }
 
 async function organisation() {
@@ -223,9 +198,7 @@ describe('the Business Boost allowance', () => {
   test('is zero with a null period for a payer with no active Business subscription', async () => {
     await register();
     const stranger = await accessAccount();
-    await expect(
-      readBoostCreditBalance(stranger, 'USD', { catalogue: catalogue() }),
-    ).resolves.toEqual({
+    await expect(readBoostCreditBalance(stranger, 'USD')).resolves.toEqual({
       remainingAmountMinorUnits: 0,
       currency: 'USD',
       billingPeriodId: null,
@@ -233,11 +206,10 @@ describe('the Business Boost allowance', () => {
     });
   });
 
-  test('is issued once per subscription and month, in the settlement currency', async () => {
+  test('issues one USD-denominated grant per subscription and month', async () => {
     const { org, payer, start } = await business();
-    const deps = { catalogue: catalogue() };
-    const first = await readBoostCreditBalance(payer, 'USD', deps);
-    const second = await readBoostCreditBalance(payer, 'USD', deps);
+    const first = await readBoostCreditBalance(payer, 'USD');
+    const second = await readBoostCreditBalance(payer, 'USD');
     expect(first).toEqual({
       remainingAmountMinorUnits: 5000,
       currency: 'USD',
@@ -247,7 +219,7 @@ describe('the Business Boost allowance', () => {
     expect(second).toEqual(first);
     const rows = await grantRows(org);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ currency: 'USD', amountMinorUnits: 5000 });
+    expect(rows[0]).toMatchObject({ usdAmountMinorUnits: 5000, totalUnits: usdUnits(5000) });
     const issued = await getDb()
       .select()
       .from(mentionBoostCreditEvents)
@@ -257,8 +229,7 @@ describe('the Business Boost allowance', () => {
 
   test('concurrent first reads still issue exactly one grant', async () => {
     const { org, payer } = await business();
-    const deps = { catalogue: catalogue() };
-    await Promise.all([1, 2, 3, 4].map(() => readBoostCreditBalance(payer, 'USD', deps)));
+    await Promise.all([1, 2, 3, 4].map(() => readBoostCreditBalance(payer, 'USD')));
     expect(await grantRows(org)).toHaveLength(1);
   });
 
@@ -266,52 +237,58 @@ describe('the Business Boost allowance', () => {
     const { org } = await business();
     const editor = await member(org, 'editor');
     const billing = await member(org, 'billing');
-    const deps = { catalogue: catalogue() };
-    await expect(readBoostCreditBalance(editor, 'USD', deps)).resolves.toMatchObject({
+    await expect(readBoostCreditBalance(editor, 'USD')).resolves.toMatchObject({
       remainingAmountMinorUnits: 0,
       billingPeriodId: null,
     });
-    await expect(readBoostCreditBalance(billing, 'USD', deps)).resolves.toMatchObject({
+    await expect(readBoostCreditBalance(billing, 'USD')).resolves.toMatchObject({
       remainingAmountMinorUnits: 5000,
     });
   });
 
-  test('is refused, not zeroed, in a currency the grant is not settled in', async () => {
-    const { payer } = await business();
-    await expect(
-      readBoostCreditBalance(payer, 'EUR', { catalogue: catalogue() }),
-    ).rejects.toMatchObject({ statusCode: 409, code: 'BOOST_CREDIT_CURRENCY_MISMATCH' });
+  test('shows USD 50 and EUR 46 from the same monthly grant independent of payment currency', async () => {
+    const { org, payer } = await business();
+    const usd = await readBoostCreditBalance(payer, 'USD');
+    const eur = await readBoostCreditBalance(payer, 'EUR');
+    expect(usd).toMatchObject({ remainingAmountMinorUnits: 5000, currency: 'USD' });
+    expect(eur).toMatchObject({
+      remainingAmountMinorUnits: 4600,
+      currency: 'EUR',
+      billingPeriodId: usd.billingPeriodId,
+      periodEndsAt: usd.periodEndsAt,
+    });
+    const [grant] = await grantRows(org);
+    expect(
+      await getDb()
+        .select()
+        .from(mentionBoostCreditEquivalents)
+        .where(eq(mentionBoostCreditEquivalents.grantId, grant.id)),
+    ).toEqual(
+      expect.arrayContaining([
+        { grantId: grant.id, currency: 'USD', amountMinorUnits: 5000 },
+        { grantId: grant.id, currency: 'EUR', amountMinorUnits: 4600 },
+      ]),
+    );
   });
 
-  test('is refused when the settlement currency has no fixed equivalent or is ambiguous', async () => {
+  test('refuses an unconfigured currency before the payment remainder is calculated', async () => {
     const { payer } = await business();
-    await expect(
-      readBoostCreditBalance(payer, 'JPY', { catalogue: catalogue(['jpy']) }),
-    ).rejects.toMatchObject({ code: 'BOOST_CREDIT_CURRENCY_MISMATCH' });
-    const ambiguous = await business();
-    await expect(
-      readBoostCreditBalance(ambiguous.payer, 'USD', { catalogue: catalogue(['usd', 'eur']) }),
-    ).rejects.toMatchObject({ code: 'BOOST_CREDIT_CURRENCY_MISMATCH' });
-  });
-
-  test('uses the fixed EUR equivalent for a EUR-settled subscription, never a rate', async () => {
-    const { payer } = await business();
-    await expect(
-      readBoostCreditBalance(payer, 'EUR', { catalogue: catalogue(['eur']) }),
-    ).resolves.toMatchObject({ remainingAmountMinorUnits: 4600, currency: 'EUR' });
+    await expect(readBoostCreditBalance(payer, 'JPY')).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'BOOST_CREDIT_CURRENCY_UNSUPPORTED',
+    });
   });
 
   test('renews every month on annual billing and not on a paid-period renewal', async () => {
     const start = new Date(Date.now() - 70 * DAY);
     const { org, payer } = await business({ start, offerId: ANNUAL_OFFER, months: 12 });
-    const deps = { catalogue: catalogue() };
     const now = new Date();
     const month = allowanceMonth(start, now);
-    const balance = await readBoostCreditBalance(payer, 'USD', { ...deps, now });
+    const balance = await readBoostCreditBalance(payer, 'USD', { now });
     expect(balance.periodEndsAt).toBe(month?.end.toISOString());
     expect((await grantRows(org))[0].periodStart).toEqual(month?.start);
     const later = new Date(now.getTime() + 40 * DAY);
-    const next = await readBoostCreditBalance(payer, 'USD', { ...deps, now: later });
+    const next = await readBoostCreditBalance(payer, 'USD', { now: later });
     expect(next.billingPeriodId).not.toBe(balance.billingPeriodId);
     expect(next.remainingAmountMinorUnits).toBe(5000);
     expect(await grantRows(org)).toHaveLength(2);
@@ -320,12 +297,11 @@ describe('the Business Boost allowance', () => {
   test('a monthly renewal continues the same allowance months', async () => {
     const start = new Date(Date.now() - 20 * DAY);
     const { org, payer, sourceId } = await business({ start });
-    const deps = { catalogue: catalogue() };
-    const a = await readBoostCreditBalance(payer, 'USD', deps);
+    const a = await readBoostCreditBalance(payer, 'USD');
     const nextStart = addUtcMonths(start, 1);
     await renew(sourceId, org, nextStart);
     const now = new Date(nextStart.getTime() + DAY);
-    const b = await readBoostCreditBalance(payer, 'USD', { ...deps, now });
+    const b = await readBoostCreditBalance(payer, 'USD', { now });
     expect(b.billingPeriodId).not.toBe(a.billingPeriodId);
     expect((await grantRows(org)).map((row) => row.periodStart.getTime()).sort()).toEqual([
       start.getTime(),
@@ -335,8 +311,7 @@ describe('the Business Boost allowance', () => {
 
   test('a canceled subscription or a revoked grant holds no allowance', async () => {
     const { org, payer, start, sourceId } = await business();
-    const deps = { catalogue: catalogue() };
-    await readBoostCreditBalance(payer, 'USD', deps);
+    await readBoostCreditBalance(payer, 'USD');
     const none = { remainingAmountMinorUnits: 0, billingPeriodId: null };
     await updateProductAccessSourceState({
       sourceId,
@@ -347,30 +322,29 @@ describe('the Business Boost allowance', () => {
       period: { start: start.toISOString(), end: addUtcMonths(start, 1).toISOString() },
       cancelAtPeriodEnd: true,
     });
-    await expect(readBoostCreditBalance(payer, 'USD', deps)).resolves.toMatchObject(none);
+    await expect(readBoostCreditBalance(payer, 'USD')).resolves.toMatchObject(none);
 
     const revoked = await business();
-    await readBoostCreditBalance(revoked.payer, 'USD', deps);
+    await readBoostCreditBalance(revoked.payer, 'USD');
     await getDb()
       .update(accessGrants)
       .set({ revokedAt: new Date() })
       .where(eq(accessGrants.beneficiaryAccountId, revoked.org));
-    await expect(readBoostCreditBalance(revoked.payer, 'USD', deps)).resolves.toMatchObject(none);
+    await expect(readBoostCreditBalance(revoked.payer, 'USD')).resolves.toMatchObject(none);
     expect(org).not.toBe(revoked.org);
   });
 
   test('unspent allowance expires with its month, once, and is recorded', async () => {
     const start = new Date(Date.now() - 2 * DAY);
     const { org, payer } = await business({ start });
-    const deps = { catalogue: catalogue() };
-    await readBoostCreditBalance(payer, 'USD', deps);
+    await readBoostCreditBalance(payer, 'USD');
     const after = new Date(addUtcMonths(start, 1).getTime() + DAY);
-    await readBoostCreditBalance(payer, 'USD', { ...deps, now: after }).catch(() => undefined);
-    await readBoostCreditBalance(payer, 'USD', { ...deps, now: after }).catch(() => undefined);
+    await readBoostCreditBalance(payer, 'USD', { now: after });
+    await readBoostCreditBalance(payer, 'USD', { now: after });
     const [old] = (await grantRows(org)).sort(
       (a, b) => a.periodStart.getTime() - b.periodStart.getTime(),
     );
-    expect(old).toMatchObject({ availableMinorUnits: 0, expiredMinorUnits: 5000 });
+    expect(old).toMatchObject({ availableUnits: 0, expiredUnits: usdUnits(5000) });
     const events = await getDb()
       .select()
       .from(mentionBoostCreditEvents)
@@ -382,11 +356,10 @@ describe('the Business Boost allowance', () => {
 describe('spending the allowance', () => {
   test('debits the grant before the card and returns the immutable split', async () => {
     const { org, payer } = await business();
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD');
     const checkoutKey = key();
     const request = { checkoutKey, billingPeriodId, amountMinorUnits: 7000, currency: 'USD' };
-    const receipt = await consumeBoostCredit(payer, request, deps);
+    const receipt = await consumeBoostCredit(payer, request);
     expect(receipt).toEqual({
       consumptionId: expect.any(String),
       checkoutKey,
@@ -394,50 +367,94 @@ describe('spending the allowance', () => {
       currency: 'USD',
       creditAmountMinorUnits: 5000,
       checkoutAmountMinorUnits: 2000,
+      grantUsdAmountMinorUnits: 5000,
+      grantEquivalentMinorUnits: 5000,
       state: 'held',
     });
     expect((await grantRows(org))[0]).toMatchObject({
-      availableMinorUnits: 0,
-      heldMinorUnits: 5000,
+      availableUnits: 0,
+      heldUnits: usdUnits(5000),
     });
-    await expect(consumeBoostCredit(payer, request, deps)).resolves.toEqual(receipt);
-    expect((await grantRows(org))[0].heldMinorUnits).toBe(5000);
+    await expect(consumeBoostCredit(payer, request)).resolves.toEqual(receipt);
+    expect((await grantRows(org))[0].heldUnits).toBe(usdUnits(5000));
+  });
+
+  test('EUR and USD debits share one balance and replay the recorded equivalent exactly', async () => {
+    const { org, payer } = await business();
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'EUR');
+    const eur = { checkoutKey: key(), billingPeriodId, amountMinorUnits: 1001, currency: 'EUR' };
+    const funded = await consumeBoostCredit(payer, eur);
+    expect(funded).toMatchObject({
+      creditAmountMinorUnits: 1001,
+      checkoutAmountMinorUnits: 0,
+      grantUsdAmountMinorUnits: 5000,
+      grantEquivalentMinorUnits: 4600,
+      currency: 'EUR',
+      state: 'settled',
+    });
+    expect(await readBoostCreditBalance(payer, 'EUR')).toMatchObject({
+      remainingAmountMinorUnits: 3599,
+    });
+    expect(await readBoostCreditBalance(payer, 'USD')).toMatchObject({
+      remainingAmountMinorUnits: 3911,
+    });
+
+    const usd = { checkoutKey: key(), billingPeriodId, amountMinorUnits: 5000, currency: 'USD' };
+    expect(await consumeBoostCredit(payer, usd)).toMatchObject({
+      creditAmountMinorUnits: 3911,
+      checkoutAmountMinorUnits: 1089,
+      grantEquivalentMinorUnits: 5000,
+    });
+    expect(await readBoostCreditBalance(payer, 'EUR')).toMatchObject({
+      remainingAmountMinorUnits: 0,
+    });
+    expect(
+      await resolveBoostCredit(payer, { checkoutKey: usd.checkoutKey, outcome: 'never_paid' }),
+    ).toMatchObject({ state: 'released', creditAmountMinorUnits: 3911 });
+    expect(await readBoostCreditBalance(payer, 'EUR')).toMatchObject({
+      remainingAmountMinorUnits: 3599,
+    });
+    expect(await consumeBoostCredit(payer, eur)).toEqual(funded);
+    const [grant] = await grantRows(org);
+    expect(grant.settledUnits).toBe(1001 * 25);
+    expect(grant.availableUnits + grant.settledUnits).toBe(grant.totalUnits);
   });
 
   test('a covered contribution needs no card and is final at once', async () => {
     const { org, payer } = await business();
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
-    const receipt = await consumeBoostCredit(
-      payer,
-      { checkoutKey: key(), billingPeriodId, amountMinorUnits: 3000, currency: 'USD' },
-      deps,
-    );
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD');
+    const receipt = await consumeBoostCredit(payer, {
+      checkoutKey: key(),
+      billingPeriodId,
+      amountMinorUnits: 3000,
+      currency: 'USD',
+    });
     expect(receipt).toMatchObject({
       creditAmountMinorUnits: 3000,
       checkoutAmountMinorUnits: 0,
       state: 'settled',
     });
     expect((await grantRows(org))[0]).toMatchObject({
-      availableMinorUnits: 2000,
-      settledMinorUnits: 3000,
-      heldMinorUnits: 0,
+      availableUnits: usdUnits(2000),
+      settledUnits: usdUnits(3000),
+      heldUnits: 0,
     });
-    await expect(readBoostCreditBalance(payer, 'USD', deps)).resolves.toMatchObject({
+    await expect(readBoostCreditBalance(payer, 'USD')).resolves.toMatchObject({
       remainingAmountMinorUnits: 2000,
     });
   });
 
   test('records a zero-credit receipt, and a replay never picks up a later grant', async () => {
     const payer = await accessAccount();
-    const deps = { catalogue: catalogue() };
     const checkoutKey = key();
     const request = { checkoutKey, billingPeriodId: null, amountMinorUnits: 1000, currency: 'USD' };
-    const receipt = await consumeBoostCredit(payer, request, deps);
+    const receipt = await consumeBoostCredit(payer, request);
     expect(receipt).toMatchObject({
       billingPeriodId: null,
       creditAmountMinorUnits: 0,
       checkoutAmountMinorUnits: 1000,
+      grantUsdAmountMinorUnits: null,
+      grantEquivalentMinorUnits: null,
       state: 'settled',
     });
     // The payer becomes eligible afterwards: the same key still answers with the first split.
@@ -446,32 +463,31 @@ describe('spending the allowance', () => {
       .insert(accountMembers)
       .values({ accountId: org, memberUserId: payer, role: 'owner' });
     await subscribe(org, new Date(Date.now() - DAY));
-    await expect(consumeBoostCredit(payer, request, deps)).resolves.toEqual(receipt);
+    await expect(consumeBoostCredit(payer, request)).resolves.toEqual(receipt);
     // A NEW key from the stale null read is refused until the caller reads again.
     await expect(
-      consumeBoostCredit(payer, { ...request, checkoutKey: key() }, deps),
+      consumeBoostCredit(payer, { ...request, checkoutKey: key() }),
     ).rejects.toMatchObject({ statusCode: 409, code: 'BOOST_CREDIT_PERIOD_CHANGED' });
   });
 
   test('refuses a stale period, a changed replay and an unsupported currency', async () => {
     const { payer } = await business();
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD');
     const base = { billingPeriodId, amountMinorUnits: 1000, currency: 'USD' };
     await expect(
-      consumeBoostCredit(payer, { ...base, checkoutKey: key(), billingPeriodId: 'gone' }, deps),
+      consumeBoostCredit(payer, { ...base, checkoutKey: key(), billingPeriodId: 'gone' }),
     ).rejects.toMatchObject({ code: 'BOOST_CREDIT_PERIOD_CHANGED' });
     await expect(
-      consumeBoostCredit(payer, { ...base, checkoutKey: key(), currency: 'EUR' }, deps),
-    ).rejects.toMatchObject({ code: 'BOOST_CREDIT_CURRENCY_MISMATCH' });
+      consumeBoostCredit(payer, { ...base, checkoutKey: key(), currency: 'JPY' }),
+    ).rejects.toMatchObject({ statusCode: 422, code: 'BOOST_CREDIT_CURRENCY_UNSUPPORTED' });
     const checkoutKey = key();
-    await consumeBoostCredit(payer, { ...base, checkoutKey }, deps);
+    await consumeBoostCredit(payer, { ...base, checkoutKey });
     for (const changed of [
       { ...base, checkoutKey, amountMinorUnits: 1001 },
       { ...base, checkoutKey, billingPeriodId: null },
       { ...base, checkoutKey, currency: 'EUR' },
     ])
-      await expect(consumeBoostCredit(payer, changed, deps)).rejects.toMatchObject({
+      await expect(consumeBoostCredit(payer, changed)).rejects.toMatchObject({
         code: 'IDEMPOTENCY_CONFLICT',
       });
   });
@@ -479,60 +495,60 @@ describe('spending the allowance', () => {
   test('a replay after the month rolled over returns the original receipt', async () => {
     const start = new Date(Date.now() - 2 * DAY);
     const { org, payer, sourceId } = await business({ start });
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'EUR');
     const request = {
       checkoutKey: key(),
       billingPeriodId,
       amountMinorUnits: 8000,
-      currency: 'USD',
+      currency: 'EUR',
     };
-    const receipt = await consumeBoostCredit(payer, request, deps);
+    const receipt = await consumeBoostCredit(payer, request);
     const nextStart = addUtcMonths(start, 1);
     await renew(sourceId, org, nextStart);
     const now = new Date(nextStart.getTime() + DAY);
-    await expect(consumeBoostCredit(payer, request, { ...deps, now })).resolves.toEqual(receipt);
+    await expect(consumeBoostCredit(payer, request, { now })).resolves.toEqual(receipt);
     // ...and the new month's grant is untouched by it.
-    const rows = await grantRows(org);
-    await readBoostCreditBalance(payer, 'USD', { ...deps, now });
+    expect(await grantRows(org)).toHaveLength(1);
+    await readBoostCreditBalance(payer, 'USD', { now });
     expect((await grantRows(org)).find((row) => row.id !== billingPeriodId)).toMatchObject({
-      availableMinorUnits: 5000,
+      availableUnits: usdUnits(5000),
     });
-    expect(rows.length).toBeGreaterThanOrEqual(1);
   });
 
-  test('concurrent debits never overspend, and one key debits once', async () => {
+  test('concurrent USD and EUR debits share one balance, and one key debits once', async () => {
     const { org, payer } = await business();
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
-    const spend = (checkoutKey: string, amountMinorUnits = 3000) =>
-      consumeBoostCredit(
-        payer,
-        { checkoutKey, billingPeriodId, amountMinorUnits, currency: 'USD' },
-        deps,
-      );
-    const same = key();
-    const results = await Promise.all([spend(same), spend(same), spend(key()), spend(key())]);
-    const credits = new Map(results.map((r) => [r.consumptionId, r.creditAmountMinorUnits]));
-    expect([...credits.values()].reduce((a, b) => a + b, 0)).toBe(5000);
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD');
+    const spend = (checkoutKey: string, currency: string, amountMinorUnits: number) =>
+      consumeBoostCredit(payer, { checkoutKey, billingPeriodId, amountMinorUnits, currency });
+    const usdKey = key();
+    const [usd, retry, eur] = await Promise.all([
+      spend(usdKey, 'USD', 3000),
+      spend(usdKey, 'USD', 3000),
+      spend(key(), 'EUR', 2300),
+    ]);
+    expect(retry).toEqual(usd);
+    expect([
+      [3000, 1840],
+      [2500, 2300],
+    ]).toContainEqual([usd.creditAmountMinorUnits, eur.creditAmountMinorUnits]);
     const [grant] = await grantRows(org);
-    expect(grant.availableMinorUnits).toBe(0);
-    expect(grant.heldMinorUnits + grant.settledMinorUnits + grant.availableMinorUnits).toBe(5000);
+    expect(grant.availableUnits).toBe(0);
+    expect(grant.heldUnits + grant.settledUnits).toBe(usdUnits(5000));
   });
 });
 
 describe('resolving a held debit', () => {
   async function held() {
     const fixture = await business();
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(fixture.payer, 'USD', deps);
+    const { billingPeriodId } = await readBoostCreditBalance(fixture.payer, 'USD');
     const checkoutKey = key();
-    const receipt = await consumeBoostCredit(
-      fixture.payer,
-      { checkoutKey, billingPeriodId, amountMinorUnits: 6000, currency: 'USD' },
-      deps,
-    );
-    return { ...fixture, deps, checkoutKey, receipt, billingPeriodId };
+    const receipt = await consumeBoostCredit(fixture.payer, {
+      checkoutKey,
+      billingPeriodId,
+      amountMinorUnits: 6000,
+      currency: 'USD',
+    });
+    return { ...fixture, checkoutKey, receipt, billingPeriodId };
   }
 
   test('never_paid restores the original grant once; paid makes it final', async () => {
@@ -543,8 +559,8 @@ describe('resolving a held debit', () => {
       resolveBoostCredit(payer, { checkoutKey, outcome: 'never_paid' }),
     ).resolves.toEqual(released);
     expect((await grantRows(org))[0]).toMatchObject({
-      availableMinorUnits: 5000,
-      heldMinorUnits: 0,
+      availableUnits: usdUnits(5000),
+      heldUnits: 0,
     });
     await expect(resolveBoostCredit(payer, { checkoutKey, outcome: 'paid' })).rejects.toMatchObject(
       { code: 'IDEMPOTENCY_CONFLICT' },
@@ -563,21 +579,21 @@ describe('resolving a held debit', () => {
       resolveBoostCredit(second.payer, { checkoutKey: second.checkoutKey, outcome: 'never_paid' }),
     ).rejects.toMatchObject({ code: 'BOOST_CREDIT_SETTLED' });
     expect((await grantRows(second.org))[0]).toMatchObject({
-      settledMinorUnits: 5000,
-      availableMinorUnits: 0,
+      settledUnits: usdUnits(5000),
+      availableUnits: 0,
     });
   });
 
   test('a covered or zero-credit receipt has no card part to call unpaid', async () => {
     const { payer } = await business();
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD');
     const checkoutKey = key();
-    await consumeBoostCredit(
-      payer,
-      { checkoutKey, billingPeriodId, amountMinorUnits: 1000, currency: 'USD' },
-      deps,
-    );
+    await consumeBoostCredit(payer, {
+      checkoutKey,
+      billingPeriodId,
+      amountMinorUnits: 1000,
+      currency: 'USD',
+    });
     await expect(
       resolveBoostCredit(payer, { checkoutKey, outcome: 'never_paid' }),
     ).rejects.toMatchObject({ code: 'BOOST_CREDIT_SETTLED' });
@@ -589,18 +605,18 @@ describe('resolving a held debit', () => {
   test('restoring after the month ended expires the amount, never funds a later grant', async () => {
     const start = new Date(Date.now() - 2 * DAY);
     const { org, payer, sourceId } = await business({ start });
-    const deps = { catalogue: catalogue() };
-    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD', deps);
+    const { billingPeriodId } = await readBoostCreditBalance(payer, 'USD');
     const checkoutKey = key();
-    await consumeBoostCredit(
-      payer,
-      { checkoutKey, billingPeriodId, amountMinorUnits: 6000, currency: 'USD' },
-      deps,
-    );
+    await consumeBoostCredit(payer, {
+      checkoutKey,
+      billingPeriodId,
+      amountMinorUnits: 6000,
+      currency: 'USD',
+    });
     const nextStart = addUtcMonths(start, 1);
     await renew(sourceId, org, nextStart);
     const now = new Date(nextStart.getTime() + DAY);
-    await readBoostCreditBalance(payer, 'USD', { ...deps, now });
+    await readBoostCreditBalance(payer, 'USD', { now });
     // Eligibility is gone entirely; the held debit can still be resolved.
     await getDb()
       .update(accessGrants)
@@ -616,11 +632,11 @@ describe('resolving a held debit', () => {
     const original = rows.find((row) => row.id === billingPeriodId);
     const later = rows.find((row) => row.id !== billingPeriodId);
     expect(original).toMatchObject({
-      availableMinorUnits: 0,
-      heldMinorUnits: 0,
-      expiredMinorUnits: 5000,
+      availableUnits: 0,
+      heldUnits: 0,
+      expiredUnits: usdUnits(5000),
     });
-    expect(later).toMatchObject({ availableMinorUnits: 5000 });
+    expect(later).toMatchObject({ availableUnits: usdUnits(5000) });
     const history = await getDb()
       .select()
       .from(mentionBoostCreditEvents)
@@ -638,17 +654,17 @@ describe('resolving a held debit', () => {
       .select()
       .from(mentionBoostCreditEvents)
       .where(eq(mentionBoostCreditEvents.grantId, grant.id));
-    expect(history.map((event) => [event.kind, event.amountMinorUnits]).sort()).toEqual(
+    expect(history.map((event) => [event.kind, event.units]).sort()).toEqual(
       [
-        ['held', 5000],
-        ['issued', 5000],
-        ['settled', 5000],
+        ['held', usdUnits(5000)],
+        ['issued', usdUnits(5000)],
+        ['settled', usdUnits(5000)],
       ].sort(),
     );
     await expect(
       getDb()
         .update(mentionBoostCreditEvents)
-        .set({ amountMinorUnits: 1 })
+        .set({ units: 1 })
         .where(eq(mentionBoostCreditEvents.id, history[0].id)),
     ).rejects.toThrow();
     await expect(

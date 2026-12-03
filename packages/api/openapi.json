@@ -19250,8 +19250,8 @@
               }
             }
           },
-          "409": {
-            "description": "The eligible grant has no fixed equivalent in the requested currency (BOOST_CREDIT_CURRENCY_MISMATCH).",
+          "422": {
+            "description": "The checkout currency has no configured equivalent (BOOST_CREDIT_CURRENCY_UNSUPPORTED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -19326,6 +19326,22 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "grantUsdAmountMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grantEquivalentMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -19342,6 +19358,8 @@
                     "currency",
                     "creditAmountMinorUnits",
                     "checkoutAmountMinorUnits",
+                    "grantUsdAmountMinorUnits",
+                    "grantEquivalentMinorUnits",
                     "state"
                   ],
                   "additionalProperties": false
@@ -19380,7 +19398,17 @@
             }
           },
           "409": {
-            "description": "The period changed since the read (BOOST_CREDIT_PERIOD_CHANGED), the currency has no equivalent (BOOST_CREDIT_CURRENCY_MISMATCH) or the key was reused with other terms (IDEMPOTENCY_CONFLICT).",
+            "description": "The period changed since the read (BOOST_CREDIT_PERIOD_CHANGED) or the key was reused with other terms (IDEMPOTENCY_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The checkout currency has no configured equivalent (BOOST_CREDIT_CURRENCY_UNSUPPORTED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -19427,7 +19455,7 @@
                   "amountMinorUnits": {
                     "type": "integer",
                     "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 2147483647
                   },
                   "currency": {
                     "type": "string",
@@ -19495,6 +19523,22 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "grantUsdAmountMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grantEquivalentMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -19511,6 +19555,8 @@
                     "currency",
                     "creditAmountMinorUnits",
                     "checkoutAmountMinorUnits",
+                    "grantUsdAmountMinorUnits",
+                    "grantEquivalentMinorUnits",
                     "state"
                   ],
                   "additionalProperties": false

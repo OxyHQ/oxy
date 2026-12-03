@@ -51,13 +51,14 @@ Mercaria or Homiio choice, and a decision on the points below.
 ## The allowance (D6.3)
 
 Each paid Business plan includes US$50 of Mention Boost a month, or the fixed equivalent in the
-currency the subscription settles in. It renews every month, including on annual billing. It
+currency used for Boost checkout. It renews every month, including on annual billing. It
 does not roll over, has no cash value, cannot be transferred, is not refunded when the plan
 ends, and pays for Boost only. Mention adds no label to a boosted post.
 
 - `OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS` (5000) is the one configured amount.
-  `OXY_ONE_BUSINESS_BOOST_EQUIVALENTS` is the fixed table of other currencies. No exchange rate
-  is read when granting or spending.
+  `OXY_ONE_BUSINESS_BOOST_EQUIVALENTS` is the fixed table for supported checkout currencies.
+  The grant freezes the table and the USD base when the allowance month is first used.
+  A USD-sold subscription can use its allowance for an EUR Boost at the €46 equivalent.
 - The grant records the capability `mention:business_boost_grant`, which only Business offers
   carry. It is held only while the organisation's Business subscription is active in the access
   ledger, so a canceled, past-due or revoked subscription holds no allowance.
@@ -65,14 +66,18 @@ ends, and pays for Boost only. Mention adds no label to a boosted post.
   first time the allowance is used (`unique(subscription_source_id, period_start)`), so a retry
   or a race never grants twice. Months are anchored at the subscription's first paid segment, so
   renewals, annual billing and upgrades neither skip nor repeat a month.
-- The balance is `available + held + settled + expired = amount`, a database check. Unspent
-  balance moves to `expired` after the month ends, with an `expired` event. History is in
-  `mention_boost_credit_events` (append only, enforced by a trigger).
+- All currencies spend from one balance, tracked as integer shares of the original grant.
+  The smallest common multiple of the frozen equivalents gives an exact debit per minor
+  unit. Balance reads round down to whole minor units in the checkout currency and
+  preserve fractional shares for subsequent spends. The database enforces conservation
+  across the available, held, settled and expired balances. Unspent balance expires after
+  month end. History is append only in `mention_boost_credit_events`.
 - Eligible payer: an active member of an organisation, with `billing:manage` there, whose
   organisation holds an active Business subscription. Oxy resolves it on every call; nothing the
   caller sends counts. Spending the shared allowance is treated as a billing action. That is a
   product choice; say so if editors should be able to boost with it.
-- A payer in several eligible organisations spends the one whose allowance expires first.
+- A payer in several eligible organisations spends the earliest-expiring allowance that can
+  fund at least one minor unit in the requested currency.
 
 ## The contract with Mention
 
@@ -87,7 +92,7 @@ Internal seam, in `mentionBoostCredit.service.ts`:
 | Call | Does |
 | --- | --- |
 | `readBoostCreditBalance(payer, currency)` | live eligibility, lazy issuance, remaining balance |
-| `consumeBoostCredit(payer, {checkoutKey, billingPeriodId, amountMinorUnits, currency})` | one transaction: replay by payer and key, or lock the grant and debit `min(available, amount)` |
+| `consumeBoostCredit(payer, {checkoutKey, billingPeriodId, amountMinorUnits, currency})` | one transaction: replay by payer and key, or lock the grant and debit `min(projected available, amount)` |
 | `resolveBoostCredit(payer, {checkoutKey, outcome})` | `paid` makes a held debit final; `never_paid` restores it to its original grant |
 
 A debit with a card part starts `held`. Nothing releases it on a timer: only Mention's
@@ -95,13 +100,8 @@ verified `paid` or `never_paid` does, so a lost response cannot give the credit 
 Boost that was delivered. A held receipt blocks closing the payer's account. Restoring a hold
 after its month ended expires it instead; it never funds a later month.
 
-## Decisions needed
+## Spending authority
 
-1. **EUR equivalent.** `EUR: 4600` in the table is provisional. It is not in the Terms and
-   needs the owner's sign-off, with the Terms, before any EUR Business price is catalogued.
-2. **Currency of Business prices.** Business is priced in USD (D2.1) and Boost is charged in
-   EUR. With no live conversion, a USD-settled allowance cannot pay a EUR Boost: the read
-   answers `409 BOOST_CREDIT_CURRENCY_MISMATCH` and Mention shows no credit. To make the
-   allowance usable, either sell Business in EUR (with an approved equivalent) or let Boost
-   charge in USD.
-3. **Who may spend.** `billing:manage`, as above.
+An active Business organisation member needs `billing:manage` to spend its
+shared allowance. Business checkout remains closed until it has been built
+and smoke-tested.

@@ -1,6 +1,16 @@
 import { createdAt, timestamptz } from '@oxy.so/db';
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+} from 'drizzle-orm/pg-core';
 import { accessOffers, accessSubscriptionSources } from './productAccess';
 import { users } from './users';
 
@@ -16,13 +26,11 @@ export const MENTION_BOOST_CREDIT_EVENT_KINDS = [
 
 /**
  * One organisation's Mention Boost allowance for one allowance month of one active
- * Business subscription (Annex D6.3). The amount is stored in the payer's settlement
- * currency from the fixed equivalents table and is never converted. Boost-only: nothing
- * but a Mention workload debit moves it, there is no transfer, cash-out or rollover.
- *
- * `amount = available + held + settled + expired` always (the check below), so a debit,
- * a restore and an expiry can each be applied in one statement and none can create or
- * lose money. Issuance is idempotent per subscription and month (`..._period_key`).
+ * Business subscription (Annex D6.3). All balances use the same integer units,
+ * each representing a fixed share of the original USD allowance. Dividing the
+ * total units by any frozen currency equivalent gives an exact debit per minor
+ * unit. This keeps spending in one currency from rounding away another's balance.
+ * Issuance is idempotent per subscription and month (`..._period_key`).
  */
 export const mentionBoostCreditGrants = pgTable(
   'mention_boost_credit_grants',
@@ -38,12 +46,12 @@ export const mentionBoostCreditGrants = pgTable(
     offerVersion: integer().notNull(),
     periodStart: timestamptz().notNull(),
     periodEnd: timestamptz().notNull(),
-    currency: text().notNull(),
-    amountMinorUnits: integer().notNull(),
-    availableMinorUnits: integer().notNull(),
-    heldMinorUnits: integer().notNull().default(0),
-    settledMinorUnits: integer().notNull().default(0),
-    expiredMinorUnits: integer().notNull().default(0),
+    usdAmountMinorUnits: integer().notNull(),
+    totalUnits: bigint({ mode: 'number' }).notNull(),
+    availableUnits: bigint({ mode: 'number' }).notNull(),
+    heldUnits: bigint({ mode: 'number' }).notNull().default(0),
+    settledUnits: bigint({ mode: 'number' }).notNull().default(0),
+    expiredUnits: bigint({ mode: 'number' }).notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -54,15 +62,31 @@ export const mentionBoostCreditGrants = pgTable(
       foreignColumns: [accessOffers.id, accessOffers.version],
     }).onDelete('restrict'),
     index('mention_boost_credit_grants_org_idx').on(t.organisationId, t.periodEnd),
-    check('mention_boost_credit_grants_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check('mention_boost_credit_grants_period', sql`${t.periodEnd} > ${t.periodStart}`),
     check(
       'mention_boost_credit_grants_conserved',
-      sql`${t.amountMinorUnits} > 0
-        and ${t.availableMinorUnits} >= 0 and ${t.heldMinorUnits} >= 0
-        and ${t.settledMinorUnits} >= 0 and ${t.expiredMinorUnits} >= 0
-        and ${t.amountMinorUnits} = ${t.availableMinorUnits} + ${t.heldMinorUnits} + ${t.settledMinorUnits} + ${t.expiredMinorUnits}`,
+      sql`${t.usdAmountMinorUnits} > 0 and ${t.totalUnits} > 0
+        and ${t.availableUnits} >= 0 and ${t.heldUnits} >= 0
+        and ${t.settledUnits} >= 0 and ${t.expiredUnits} >= 0
+        and ${t.totalUnits} = ${t.availableUnits} + ${t.heldUnits} + ${t.settledUnits} + ${t.expiredUnits}`,
     ),
+  ],
+);
+
+/** The approved currency equivalents frozen for one allowance month. */
+export const mentionBoostCreditEquivalents = pgTable(
+  'mention_boost_credit_equivalents',
+  {
+    grantId: text()
+      .notNull()
+      .references(() => mentionBoostCreditGrants.id, { onDelete: 'restrict' }),
+    currency: text().notNull(),
+    amountMinorUnits: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.grantId, t.currency] }),
+    check('mention_boost_credit_equivalents_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('mention_boost_credit_equivalents_amount', sql`${t.amountMinorUnits} > 0`),
   ],
 );
 
@@ -86,6 +110,9 @@ export const mentionBoostCreditReceipts = pgTable(
     amountMinorUnits: integer().notNull(),
     currency: text().notNull(),
     creditMinorUnits: integer().notNull(),
+    creditUnits: bigint({ mode: 'number' }).notNull(),
+    grantUsdAmountMinorUnits: integer(),
+    grantEquivalentMinorUnits: integer(),
     state: text({ enum: MENTION_BOOST_CREDIT_RECEIPT_STATES }).notNull(),
     createdAt: createdAt(),
     resolvedAt: timestamptz(),
@@ -99,7 +126,10 @@ export const mentionBoostCreditReceipts = pgTable(
     check(
       'mention_boost_credit_receipts_split',
       sql`${t.amountMinorUnits} > 0 and ${t.creditMinorUnits} between 0 and ${t.amountMinorUnits}
-        and (${t.creditMinorUnits} = 0 or ${t.grantId} is not null)`,
+        and ${t.creditUnits} >= 0 and (${t.creditMinorUnits} = 0) = (${t.creditUnits} = 0)
+        and ((${t.grantId} is null and ${t.creditUnits} = 0 and ${t.grantUsdAmountMinorUnits} is null and ${t.grantEquivalentMinorUnits} is null)
+          or (${t.grantId} is not null and ${t.grantUsdAmountMinorUnits} is not null and ${t.grantUsdAmountMinorUnits} > 0
+            and ${t.grantEquivalentMinorUnits} is not null and ${t.grantEquivalentMinorUnits} > 0))`,
     ),
     check(
       'mention_boost_credit_receipts_state',
@@ -121,7 +151,7 @@ export const mentionBoostCreditEvents = pgTable(
       .references(() => mentionBoostCreditGrants.id, { onDelete: 'restrict' }),
     receiptId: text().references(() => mentionBoostCreditReceipts.id, { onDelete: 'restrict' }),
     kind: text({ enum: MENTION_BOOST_CREDIT_EVENT_KINDS }).notNull(),
-    amountMinorUnits: integer().notNull(),
+    units: bigint({ mode: 'number' }).notNull(),
     occurredAt: timestamptz().notNull(),
   },
   (t) => [
@@ -134,6 +164,6 @@ export const mentionBoostCreditEvents = pgTable(
       'mention_boost_credit_events_kind',
       sql`${t.kind} in ('issued', 'held', 'settled', 'released', 'expired')`,
     ),
-    check('mention_boost_credit_events_amount', sql`${t.amountMinorUnits} > 0`),
+    check('mention_boost_credit_events_amount', sql`${t.units} > 0`),
   ],
 );

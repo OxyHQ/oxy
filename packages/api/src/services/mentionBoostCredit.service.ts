@@ -1,5 +1,6 @@
 import {
-  businessBoostGrantMinorUnits,
+  OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS,
+  OXY_ONE_BUSINESS_BOOST_EQUIVALENTS,
   MENTION_BUSINESS_BOOST_GRANT_CAPABILITY,
   type MentionBoostCreditBalance,
   type MentionBoostCreditConsumeRequest,
@@ -7,23 +8,19 @@ import {
   type MentionBoostCreditResolveRequest,
 } from '@oxy.so/contracts';
 import { uuidv7 } from '@oxy.so/db';
-import { and, asc, desc, eq, gt, inArray, lte, min, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lte, min, sql } from 'drizzle-orm';
 import { getDb, type Transaction } from '../config/postgres';
 import { accountMembers } from '../db/schema/accountMembers';
 import {
+  mentionBoostCreditEquivalents as equivalents,
   mentionBoostCreditEvents as events,
   mentionBoostCreditGrants as grants,
   mentionBoostCreditReceipts as receipts,
 } from '../db/schema/mentionBoostCredits';
 import { accessOfferSegments } from '../db/schema/productAccess';
-import { accessProviderPeriods } from '../db/schema/productProviderEvidence';
 import { users } from '../db/schema/users';
 import { resolveEffectivePermissions } from '../utils/accountRoles';
 import { ApiError } from '../utils/error';
-import {
-  loadProductBillingCatalogue,
-  type ProductBillingCatalogue,
-} from './productBillingCatalogue.service';
 import { readSubjectProductGrantSnapshot } from './productAccessPersistence.service';
 
 /**
@@ -33,7 +30,7 @@ import { readSubjectProductGrantSnapshot } from './productAccessPersistence.serv
  * key before any card charge, and reports the verified outcome of the card part. Nothing
  * here talks to a payment provider. Money never moves: a debit lowers a grant's
  * `available` and raises `held`, and the same statement set keeps
- * `amount = available + held + settled + expired` (a database check), so no sequence of
+ * `totalUnits = availableUnits + heldUnits + settledUnits + expiredUnits` (a database check), so no sequence of
  * calls can create or lose allowance.
  *
  * - Eligible: a live member of an organisation who may manage its billing, where the
@@ -43,8 +40,8 @@ import { readSubjectProductGrantSnapshot } from './productAccessPersistence.serv
  * - One grant per subscription and allowance month, issued on first use (`ensureGrant`),
  *   so a retry never grants twice. Months are anchored at the subscription's first paid
  *   segment, so renewals, annual billing and upgrades neither skip nor repeat a month.
- * - The amount is the fixed equivalent for the subscription's settlement currency
- *   (`businessBoostGrantMinorUnits`); no exchange rate is read, ever.
+ * - The original USD allowance has one balance. Every supported checkout currency
+ *   draws down that balance at its fixed equivalent for the allowance month.
  * - A grant expires with its month; unspent balance is moved to `expired` when next
  *   touched. A held debit keeps its original grant: restoring it after the month ended
  *   expires it instead, so it can never fund a later month.
@@ -57,9 +54,34 @@ const MAX_ORGANISATIONS = 25;
 
 type Grant = typeof grants.$inferSelect;
 type Receipt = typeof receipts.$inferSelect;
+type SpendableGrant = Grant & { equivalentMinorUnits: number; unitsPerMinorUnit: number };
+
+const configuredEquivalents = Object.entries(OXY_ONE_BUSINESS_BOOST_EQUIVALENTS).map(
+  ([currency, amountMinorUnits]) => ({ currency, amountMinorUnits }),
+);
+
+function greatestCommonDivisor(left: bigint, right: bigint): bigint {
+  while (right !== 0n) [left, right] = [right, left % right];
+  return left;
+}
+
+/** A common integer denominator preserves exact debits from every currency. */
+function totalAllowanceUnits() {
+  let units = 1n;
+  for (const { amountMinorUnits } of configuredEquivalents) {
+    if (!Number.isSafeInteger(amountMinorUnits) || amountMinorUnits <= 0)
+      throw new Error('Invalid Business Boost currency equivalent');
+    const amount = BigInt(amountMinorUnits);
+    units = (units / greatestCommonDivisor(units, amount)) * amount;
+  }
+  if (units > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new Error('Business Boost currency equivalents exceed the ledger precision');
+  return Number(units);
+}
+
+const allowanceUnits = totalAllowanceUnits();
 
 export interface BoostCreditDependencies {
-  catalogue?: ProductBillingCatalogue;
   now?: Date;
 }
 
@@ -101,7 +123,6 @@ interface ActiveBusinessSubscription {
   subscriptionSourceId: string;
   offerId: string;
   offerVersion: number;
-  segmentIds: string[];
   anchor: Date;
 }
 
@@ -179,49 +200,22 @@ async function activeSubscriptions(
         subscriptionSourceId,
         offerId: grant.offerId,
         offerVersion: grant.offerVersion,
-        segmentIds: owned.map((segment) => segment.id),
         anchor: new Date(anchor),
       },
     ];
   });
 }
 
-/**
- * The currency the subscription settles in: the catalogue price its latest paid line used,
- * else the offer's only price. Ambiguity or no price is an explicit refusal, never a guess.
- */
-async function settlementCurrency(
-  tx: Transaction,
-  subscription: ActiveBusinessSubscription,
-  catalogue: ProductBillingCatalogue,
-): Promise<string | undefined> {
-  const bindings = catalogue.prices.filter(
-    (price) =>
-      price.offerId === subscription.offerId &&
-      price.offerVersion === subscription.offerVersion &&
-      price.provider === 'peable',
-  );
-  const [paid] = await tx
-    .select({ priceId: accessProviderPeriods.priceId })
-    .from(accessProviderPeriods)
-    .where(inArray(accessProviderPeriods.segmentId, subscription.segmentIds))
-    .orderBy(desc(accessProviderPeriods.periodEnd))
-    .limit(1);
-  const matches = paid ? bindings.filter((price) => price.priceId === paid.priceId) : bindings;
-  const currencies = new Set(matches.map((price) => price.currency.toUpperCase()));
-  return currencies.size === 1 ? [...currencies][0] : undefined;
-}
-
 /** Move whatever a finished month left unspent to `expired`, once, with its event. */
 async function expireDueGrants(tx: Transaction, organisationId: string, now: Date) {
   const due = await tx
-    .select({ id: grants.id, available: grants.availableMinorUnits })
+    .select({ id: grants.id, available: grants.availableUnits })
     .from(grants)
     .where(
       and(
         eq(grants.organisationId, organisationId),
         lte(grants.periodEnd, now),
-        gt(grants.availableMinorUnits, 0),
+        gt(grants.availableUnits, 0),
       ),
     )
     .for('update');
@@ -229,15 +223,15 @@ async function expireDueGrants(tx: Transaction, organisationId: string, now: Dat
     await tx
       .update(grants)
       .set({
-        expiredMinorUnits: sql`${grants.expiredMinorUnits} + ${available}`,
-        availableMinorUnits: sql`${grants.availableMinorUnits} - ${available}`,
+        expiredUnits: sql`${grants.expiredUnits} + ${available}`,
+        availableUnits: sql`${grants.availableUnits} - ${available}`,
       })
       .where(eq(grants.id, id));
     await tx.insert(events).values({
       id: uuidv7(),
       grantId: id,
       kind: 'expired',
-      amountMinorUnits: available,
+      units: available,
       occurredAt: now,
     });
   }
@@ -246,8 +240,6 @@ async function expireDueGrants(tx: Transaction, organisationId: string, now: Dat
 async function ensureGrant(
   tx: Transaction,
   subscription: ActiveBusinessSubscription,
-  currency: string,
-  amount: number,
   now: Date,
 ): Promise<Grant | undefined> {
   const month = allowanceMonth(subscription.anchor, now);
@@ -262,20 +254,25 @@ async function ensureGrant(
       offerVersion: subscription.offerVersion,
       periodStart: month.start,
       periodEnd: month.end,
-      currency,
-      amountMinorUnits: amount,
-      availableMinorUnits: amount,
+      usdAmountMinorUnits: OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS,
+      totalUnits: allowanceUnits,
+      availableUnits: allowanceUnits,
     })
     .onConflictDoNothing({ target: [grants.subscriptionSourceId, grants.periodStart] })
     .returning();
-  if (created)
+  if (created) {
+    await tx
+      .insert(equivalents)
+      .values(configuredEquivalents.map((equivalent) => ({ grantId: created.id, ...equivalent })));
     await tx.insert(events).values({
       id: uuidv7(),
       grantId: created.id,
       kind: 'issued',
-      amountMinorUnits: amount,
+      units: created.totalUnits,
       occurredAt: now,
     });
+    return created;
+  }
   const [grant] = await tx
     .select()
     .from(grants)
@@ -288,48 +285,61 @@ async function ensureGrant(
   return grant;
 }
 
-/**
- * The grant a payer may spend now, issued if this is the first use of the month. `undefined`
- * is "not eligible". An eligible subscription with no settlement currency or no approved
- * equivalent is a refusal, never a quiet zero.
- */
-async function eligibleGrants(
-  tx: Transaction,
-  payerAccountId: string,
-  deps: BoostCreditDependencies,
-  now: Date,
-): Promise<Grant[]> {
+/** Issue each eligible subscription's monthly allowance once. */
+async function eligibleGrants(tx: Transaction, payerAccountId: string, now: Date) {
   const organisations = await billingOrganisations(tx, payerAccountId);
   const found: Grant[] = [];
-  let catalogue = deps.catalogue;
   for (const organisationId of organisations) {
     await expireDueGrants(tx, organisationId, now);
     for (const subscription of await activeSubscriptions(tx, organisationId, now)) {
-      catalogue ??= await loadProductBillingCatalogue();
-      const currency = await settlementCurrency(tx, subscription, catalogue);
-      const amount = currency ? businessBoostGrantMinorUnits(currency) : undefined;
-      if (!currency || amount === undefined) fail(409, 'BOOST_CREDIT_CURRENCY_MISMATCH');
-      const grant = await ensureGrant(tx, subscription, currency, amount, now);
+      const grant = await ensureGrant(tx, subscription, now);
       if (grant && grant.periodEnd > now) found.push(grant);
     }
   }
   return found;
 }
 
-/** Spend what expires first; an empty grant ranks last. Stable by id. */
-function rank(a: Grant, b: Grant) {
+function projectedBalance(available: number, unitsPerMinorUnit: number) {
+  return Number(BigInt(available) / BigInt(unitsPerMinorUnit));
+}
+
+/** Rank by spendable balance in the requested currency, then earliest expiry. */
+function rank(a: SpendableGrant, b: SpendableGrant) {
   return (
-    Number(b.availableMinorUnits > 0) - Number(a.availableMinorUnits > 0) ||
+    Number(b.availableUnits >= b.unitsPerMinorUnit) -
+      Number(a.availableUnits >= a.unitsPerMinorUnit) ||
     a.periodEnd.getTime() - b.periodEnd.getTime() ||
     a.id.localeCompare(b.id)
   );
 }
 
-function chooseGrant(found: Grant[], currency: string): Grant | undefined {
+async function chooseGrant(tx: Transaction, found: Grant[], currency: string) {
   if (!found.length) return undefined;
-  const matching = found.filter((grant) => grant.currency === currency);
-  if (!matching.length) fail(409, 'BOOST_CREDIT_CURRENCY_MISMATCH');
-  return matching.sort(rank)[0];
+  const matching = await tx
+    .select()
+    .from(equivalents)
+    .where(
+      and(
+        eq(equivalents.currency, currency),
+        inArray(
+          equivalents.grantId,
+          found.map((grant) => grant.id),
+        ),
+      ),
+    );
+  const valuations = new Map(
+    matching.map((equivalent) => [equivalent.grantId, equivalent.amountMinorUnits]),
+  );
+  const spendable = found.flatMap((grant) => {
+    const equivalentMinorUnits = valuations.get(grant.id);
+    if (equivalentMinorUnits === undefined) return [];
+    const unitsPerMinorUnit = grant.totalUnits / equivalentMinorUnits;
+    if (!Number.isSafeInteger(unitsPerMinorUnit) || unitsPerMinorUnit <= 0)
+      throw new Error('Invalid frozen Business Boost equivalent');
+    return [{ ...grant, equivalentMinorUnits, unitsPerMinorUnit }];
+  });
+  if (!spendable.length) fail(422, 'BOOST_CREDIT_CURRENCY_UNSUPPORTED');
+  return spendable.sort(rank)[0];
 }
 
 export function toReceipt(receipt: Receipt): MentionBoostCreditReceipt {
@@ -340,6 +350,8 @@ export function toReceipt(receipt: Receipt): MentionBoostCreditReceipt {
     currency: receipt.currency,
     creditAmountMinorUnits: receipt.creditMinorUnits,
     checkoutAmountMinorUnits: receipt.amountMinorUnits - receipt.creditMinorUnits,
+    grantUsdAmountMinorUnits: receipt.grantUsdAmountMinorUnits,
+    grantEquivalentMinorUnits: receipt.grantEquivalentMinorUnits,
     state: receipt.state,
   };
 }
@@ -370,10 +382,13 @@ export async function readBoostCreditBalance(
 ): Promise<MentionBoostCreditBalance> {
   const now = deps.now ?? new Date();
   return getDb().transaction(async (tx) => {
-    const grant = chooseGrant(await eligibleGrants(tx, payerAccountId, deps, now), currency);
+    const grant = await chooseGrant(tx, await eligibleGrants(tx, payerAccountId, now), currency);
     return grant
       ? {
-          remainingAmountMinorUnits: grant.availableMinorUnits,
+          remainingAmountMinorUnits: projectedBalance(
+            grant.availableUnits,
+            grant.unitsPerMinorUnit,
+          ),
           currency,
           billingPeriodId: grant.id,
           periodEndsAt: grant.periodEnd.toISOString(),
@@ -396,8 +411,9 @@ export async function consumeBoostCredit(
     const existing = await findReceipt(tx, payerAccountId, request.checkoutKey);
     if (existing) return replay(existing, request);
 
-    const chosen = chooseGrant(
-      await eligibleGrants(tx, payerAccountId, deps, now),
+    const chosen = await chooseGrant(
+      tx,
+      await eligibleGrants(tx, payerAccountId, now),
       request.currency,
     );
     if ((chosen?.id ?? null) !== request.billingPeriodId) fail(409, 'BOOST_CREDIT_PERIOD_CHANGED');
@@ -405,7 +421,14 @@ export async function consumeBoostCredit(
     const [locked] = chosen
       ? await tx.select().from(grants).where(eq(grants.id, chosen.id)).for('update')
       : [undefined];
-    const credit = locked ? Math.min(locked.availableMinorUnits, request.amountMinorUnits) : 0;
+    const credit =
+      locked && chosen
+        ? Math.min(
+            projectedBalance(locked.availableUnits, chosen.unitsPerMinorUnit),
+            request.amountMinorUnits,
+          )
+        : 0;
+    const debitUnits = credit * (chosen?.unitsPerMinorUnit ?? 0);
     const covered = credit === request.amountMinorUnits;
     const state = credit > 0 && !covered ? 'held' : 'settled';
     const [receipt] = await tx
@@ -419,6 +442,9 @@ export async function consumeBoostCredit(
         amountMinorUnits: request.amountMinorUnits,
         currency: request.currency,
         creditMinorUnits: credit,
+        creditUnits: debitUnits,
+        grantUsdAmountMinorUnits: locked?.usdAmountMinorUnits ?? null,
+        grantEquivalentMinorUnits: chosen?.equivalentMinorUnits ?? null,
         state,
         createdAt: now,
         resolvedAt: state === 'held' ? null : now,
@@ -435,10 +461,10 @@ export async function consumeBoostCredit(
       await tx
         .update(grants)
         .set({
-          availableMinorUnits: sql`${grants.availableMinorUnits} - ${credit}`,
+          availableUnits: sql`${grants.availableUnits} - ${debitUnits}`,
           ...(covered
-            ? { settledMinorUnits: sql`${grants.settledMinorUnits} + ${credit}` }
-            : { heldMinorUnits: sql`${grants.heldMinorUnits} + ${credit}` }),
+            ? { settledUnits: sql`${grants.settledUnits} + ${debitUnits}` }
+            : { heldUnits: sql`${grants.heldUnits} + ${debitUnits}` }),
         })
         .where(eq(grants.id, locked.id));
       const kinds = covered ? (['held', 'settled'] as const) : (['held'] as const);
@@ -448,7 +474,7 @@ export async function consumeBoostCredit(
           grantId: locked.id,
           receiptId: receipt.id,
           kind,
-          amountMinorUnits: credit,
+          units: debitUnits,
           occurredAt: now,
         })),
       );
@@ -466,7 +492,7 @@ export async function consumeBoostCredit(
 export async function resolveBoostCredit(
   payerAccountId: string,
   request: MentionBoostCreditResolveRequest,
-  deps: Pick<BoostCreditDependencies, 'now'> = {},
+  deps: BoostCreditDependencies = {},
 ): Promise<MentionBoostCreditReceipt> {
   const now = deps.now ?? new Date();
   return getDb().transaction(async (tx) => {
@@ -495,25 +521,25 @@ export async function resolveBoostCredit(
       .where(eq(grants.id, receipt.grantId))
       .for('update');
     if (!grant) fail(409, 'IDEMPOTENCY_CONFLICT');
-    const credit = receipt.creditMinorUnits;
+    const credit = receipt.creditUnits;
     const ended = grant.periodEnd <= now;
     if (request.outcome === 'paid') {
       await tx
         .update(grants)
         .set({
-          heldMinorUnits: sql`${grants.heldMinorUnits} - ${credit}`,
-          settledMinorUnits: sql`${grants.settledMinorUnits} + ${credit}`,
+          heldUnits: sql`${grants.heldUnits} - ${credit}`,
+          settledUnits: sql`${grants.settledUnits} + ${credit}`,
         })
         .where(eq(grants.id, grant.id));
     } else {
       await tx
         .update(grants)
         .set({
-          heldMinorUnits: sql`${grants.heldMinorUnits} - ${credit}`,
+          heldUnits: sql`${grants.heldUnits} - ${credit}`,
           // The month is over: the restored amount is gone with it, not moved to a later grant.
           ...(ended
-            ? { expiredMinorUnits: sql`${grants.expiredMinorUnits} + ${credit}` }
-            : { availableMinorUnits: sql`${grants.availableMinorUnits} + ${credit}` }),
+            ? { expiredUnits: sql`${grants.expiredUnits} + ${credit}` }
+            : { availableUnits: sql`${grants.availableUnits} + ${credit}` }),
         })
         .where(eq(grants.id, grant.id));
     }
@@ -524,7 +550,7 @@ export async function resolveBoostCredit(
         grantId: grant.id,
         receiptId: receipt.id,
         kind,
-        amountMinorUnits: credit,
+        units: credit,
         occurredAt: now,
       },
       ...(kind === 'released' && ended
@@ -534,7 +560,7 @@ export async function resolveBoostCredit(
               grantId: grant.id,
               receiptId: receipt.id,
               kind: 'expired' as const,
-              amountMinorUnits: credit,
+              units: credit,
               occurredAt: now,
             },
           ]

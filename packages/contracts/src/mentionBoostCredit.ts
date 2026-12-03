@@ -39,7 +39,8 @@ export const mentionBoostCreditConsumeRequestSchema = z
     checkoutKey: mentionBoostCreditKeySchema,
     /** The `billingPeriodId` the read returned, including `null`. */
     billingPeriodId: billingPeriodId.nullable(),
-    amountMinorUnits: minorUnits.positive(),
+    // The total is stored in a PostgreSQL integer column.
+    amountMinorUnits: minorUnits.positive().max(2_147_483_647),
     currency,
   })
   .strict();
@@ -62,6 +63,9 @@ export const mentionBoostCreditReceiptSchema = z
     currency,
     creditAmountMinorUnits: minorUnits,
     checkoutAmountMinorUnits: minorUnits,
+    /** Full original allowance in USD minor units and its fixed value in `currency`. */
+    grantUsdAmountMinorUnits: minorUnits.positive().nullable(),
+    grantEquivalentMinorUnits: minorUnits.positive().nullable(),
     state: z.enum(MENTION_BOOST_CREDIT_STATES),
   })
   .strict();
@@ -81,7 +85,7 @@ export type MentionBoostCreditResolveRequest = z.infer<
 /** Error codes the credit routes return in `{ error }`. */
 export const MENTION_BOOST_CREDIT_ERRORS = [
   'BOOST_CREDIT_PERIOD_CHANGED',
-  'BOOST_CREDIT_CURRENCY_MISMATCH',
+  'BOOST_CREDIT_CURRENCY_UNSUPPORTED',
   'BOOST_CREDIT_SETTLED',
   'BOOST_CREDIT_NOT_FOUND',
   'IDEMPOTENCY_CONFLICT',

@@ -355,18 +355,16 @@ export function getOnePlanDefinitions(
 /**
  * The Business Mention Boost allowance (Annex D6.3). ONE configured amount: US$50 a
  * month for each paid Business plan, in USD minor units. The table lists the fixed
- * equivalent in every other settlement currency; it is never converted live, neither
- * when the allowance is granted nor when it is spent. A currency absent from the
- * table has no allowance until an equivalent is approved and published with the Terms.
+ * equivalent in each supported Boost checkout currency. The subscription currency
+ * does not restrict spending, and the allowance uses no live exchange rates.
  */
 export const OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS = 5000;
 export const OXY_ONE_BUSINESS_BOOST_EQUIVALENTS: Readonly<Record<string, number>> = {
   USD: OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS,
-  /** PROVISIONAL: not in the Terms; needs the owner's sign-off before any EUR Business price is catalogued. */
   EUR: 4600,
 };
 
-/** The fixed allowance in a settlement currency, or `undefined` when none is approved. */
+/** The fixed allowance in a Boost checkout currency, or `undefined` when unsupported. */
 export function businessBoostGrantMinorUnits(currency: string): number | undefined {
   return OXY_ONE_BUSINESS_BOOST_EQUIVALENTS[currency.toUpperCase()];
 }

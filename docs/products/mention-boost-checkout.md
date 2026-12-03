@@ -41,13 +41,17 @@ allocation and can detect a grant issued between the two requests.
   "currency": "EUR",
   "creditAmountMinorUnits": 700,
   "checkoutAmountMinorUnits": 399,
+  "grantUsdAmountMinorUnits": 5000,
+  "grantEquivalentMinorUnits": 4600,
   "state": "held"
 }
 ```
 
 Oxy debits the smaller of the remaining allowance and requested amount in the
 transaction that records the receipt. The two returned amounts add up to the
-requested amount. Mixed funding starts `held`. Fully covered and zero-credit
+requested amount. The receipt freezes the original USD allowance and its full
+equivalent in the checkout currency. These values are `null` for a payer
+without an eligible grant. Mixed funding starts `held`. Fully covered and zero-credit
 receipts start `settled`, which describes the Oxy credit allocation. A positive
 `checkoutAmountMinorUnits` still requires verified payment from Peable.
 
@@ -55,9 +59,9 @@ A replay for the same payer and checkout key returns the recorded split and
 current state, including after rollover or a lost response. If the period,
 currency or amount differs from that receipt, return `409 IDEMPOTENCY_CONFLICT`.
 Before a receipt exists, a stale period returns `409 BOOST_CREDIT_PERIOD_CHANGED`
-and an eligible grant without an approved equivalent for the requested currency
-returns `409 BOOST_CREDIT_CURRENCY_MISMATCH`. Verify the allocation before
-opening payment.
+and a checkout currency missing from the grant's fixed equivalents returns
+`422 BOOST_CREDIT_CURRENCY_UNSUPPORTED`. Verify the allocation before opening
+payment. USD and EUR orders spend from the same monthly balance.
 
 `POST /billing/mention-boost-credits/resolve` takes `checkoutKey` and `outcome`
 to reconcile a held allocation. Mention verifies the exact Peable order and
