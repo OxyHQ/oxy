@@ -30,6 +30,16 @@ runtime uses Peable's native engine (Peable ADR 0018) through `@peable.to/sdk`:
 - **Management**: cancellation is `subscriptions.update(cancel_at_period_end)`;
   everything else (payment methods, invoices, paying an open renewal) is Peable's
   customer portal, opened by `POST /billing/product-subscriptions/portal`.
+- **Switching from Mention Plus**: the One checkout verifies the current paid
+  Plus invoice and remaining value before opening. Once Oxy records the paid
+  One grant for `mention:plus`, the worker cancels standalone Plus and credits
+  the unused portion of its paid invoice through an Orbit credit note. The
+  credit goes to the customer's USD invoice balance and is applied at renewal,
+  starting with the next eligible invoice. Verified refunds reduce the paid
+  value used for the calculation. A statutory withdrawal refund for that invoice
+  replaces the switch credit. Checkout and invoice webhooks re-read Orbit, and
+  recovery resumes unfinished switches using the cancellation marker and credit
+  note on the original invoice.
 - **Access** remains Oxy's product-access ledger (ADR 0033): grants, quota
   windows, refunds fences, closure fences and ancestor inheritance are not
   expressible as Peable active entitlements, which are flat per-customer lookup

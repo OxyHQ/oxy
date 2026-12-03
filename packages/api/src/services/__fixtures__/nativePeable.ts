@@ -29,6 +29,7 @@ export function nativePeable(options: NativePeableOptions) {
   const payments = new Map<string, Json>();
   const refunds = new Map<string, Json>();
   const taxTransactions: Json[] = [];
+  const creditNotes = new Map<string, Json>();
   const replay = new Map<string, unknown>();
   const notFound = (what: string) => Object.assign(new Error(`No such ${what}`), { statusCode: 404 });
   const once = <T>(key: string | undefined, make: () => T): T => {
@@ -106,6 +107,8 @@ export function nativePeable(options: NativePeableOptions) {
       status: input.paidAt === null ? 'open' : 'paid',
       billing_reason: input.reason,
       currency: priceRow.currency,
+      period_start: input.start,
+      period_end: input.end,
       lines: {
         object: 'list',
         has_more: false,
@@ -130,6 +133,10 @@ export function nativePeable(options: NativePeableOptions) {
       total_excluding_tax: String(Number(amount) - Number(tax)),
       amount_due: amount,
       amount_paid: input.paidAt === null ? '0' : amount,
+      amount_remaining: input.paidAt === null ? amount : '0',
+      starting_balance: '0',
+      ending_balance: '0',
+      pre_payment_credit_notes_amount: '0',
       payment_intent: paymentId,
       status_transitions: { paid_at: input.paidAt },
       metadata: {},
@@ -221,6 +228,15 @@ export function nativePeable(options: NativePeableOptions) {
         Object.assign(row, params);
         return structuredClone(row);
       },
+      cancel: async (key: string, params: Json) => {
+        const row = subscriptions.get(key);
+        if (!row) throw notFound('subscription');
+        if (row.status === 'canceled') throw new Error('Already canceled');
+        row.status = 'canceled';
+        row.ended_at = now();
+        row.cancellation_details = params.cancellation_details;
+        return structuredClone(row);
+      },
       search: async ({ query }: { query: string }) =>
         list([...subscriptions.values()].filter(metadataQuery(query))),
     },
@@ -233,6 +249,10 @@ export function nativePeable(options: NativePeableOptions) {
     },
     paymentIntents: { retrieve: async (key: string) => get(payments, key, 'payment intent') },
     refunds: {
+      list: async ({ payment_intent }: { payment_intent?: string }) =>
+        list(
+          [...refunds.values()].filter((row) => !payment_intent || row.payment_intent === payment_intent),
+        ),
       retrieve: async (key: string) => get(refunds, key, 'refund'),
       create: async (params: Json) => structuredClone(once(params.external_ref as string, () => {
         const payment = get(payments, params.payment_intent as string, 'payment intent');
@@ -244,6 +264,39 @@ export function nativePeable(options: NativePeableOptions) {
     tax: { transactions: { list: () => ({
       async *[Symbol.asyncIterator]() { yield* taxTransactions; },
     }) } },
+    creditNotes: {
+      list: async ({ invoice }: { invoice: string }) =>
+        list([...creditNotes.values()].filter((row) => row.invoice === invoice)),
+      create: async (params: Json, request?: { idempotencyKey?: string }) =>
+        structuredClone(
+          once(request?.idempotencyKey, () => {
+            const invoice = get(invoices, params.invoice as string, 'invoice');
+            const row = {
+              id: id('cn'),
+              invoice: invoice.id,
+              customer: invoice.customer,
+              livemode,
+              type: 'post_payment',
+              status: 'issued',
+              currency: invoice.currency,
+              credit_amount: params.credit_amount,
+              total: params.amount,
+              refund_amount: '0',
+              out_of_band_amount: '0',
+              customer_balance_transaction: id('cbtxn'),
+              metadata: params.metadata,
+            };
+            creditNotes.set(row.id, row);
+            return row;
+          }),
+        ),
+      voidCreditNote: async (key: string) => {
+        const row = creditNotes.get(key);
+        if (!row) throw notFound('credit note');
+        row.status = 'void';
+        return structuredClone(row);
+      },
+    },
     billingPortal: {
       sessions: {
         create: async (params: Json) => ({
@@ -265,7 +318,17 @@ export function nativePeable(options: NativePeableOptions) {
 
   return {
     client: client as unknown as Peable,
-    raw: { customers, prices, sessions, subscriptions, invoices, payments, refunds, taxTransactions },
+    raw: {
+      customers,
+      prices,
+      sessions,
+      subscriptions,
+      invoices,
+      payments,
+      refunds,
+      taxTransactions,
+      creditNotes,
+    },
     price,
     /** The payer confirms and pays: the engine starts the subscription and pays its first invoice. */
     complete(sessionId: string, input: { start: number; end: number; paidAt?: number | null }) {

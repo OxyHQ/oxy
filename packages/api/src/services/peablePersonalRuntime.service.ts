@@ -1,6 +1,6 @@
 import { integerCheck, safeNumberCheck, urlCheck } from '@oxy.so/contracts';
 import { readFile } from 'node:fs/promises';
-import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { Peable, PeableOxyHost, WebhookEvent } from '@peable.to/sdk';
 import { z } from 'zod';
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
@@ -46,6 +46,11 @@ import {
 } from './mentionBoostCheckout.service';
 import { createMentionBoostWithdrawals } from './mentionBoostWithdrawal.service';
 import { processMentionPlusWithdrawals } from './mentionPlusWithdrawal.service';
+import { mentionPlusSwitchUnavailable } from './mentionPlusCheckoutPolicy';
+import {
+  settlePeableMentionPlusSwitch,
+  verifyPeableMentionPlusSwitch,
+} from './peableMentionPlusSwitch.service';
 
 export const peablePersonalRuntimeConfigurationSchema = peablePersonalManagementConfigurationSchema
   .extend({
@@ -145,7 +150,24 @@ export function createPeablePersonalRuntime(
             })),
           },
           clock,
-          { purchasesEnabled: true },
+          {
+            purchasesEnabled: true,
+            async verifyMentionPlusSwitch(sourceId, accountId) {
+              if (!configuration.recoveryEnabled || !configuration.eventsEnabled)
+                throw mentionPlusSwitchUnavailable();
+              try {
+                await verifyPeableMentionPlusSwitch(
+                  client,
+                  await loadContext(sourceId),
+                  sourceId,
+                  accountId,
+                  clock(),
+                );
+              } catch {
+                throw mentionPlusSwitchUnavailable();
+              }
+            },
+          },
         )
       : process.env.NODE_ENV === 'test'
         ? dependencies.checkoutProvider
@@ -296,8 +318,18 @@ export function createPeablePersonalRuntime(
     await assertBillingDatabaseNamespace(getDb(), namespace);
     const intent = await intentWhere(eq(personalPlanCheckoutIntents.id, intentId));
     if (!intent) throw new Error('Peable checkout intent unavailable');
-    if (intent.state === 'closed' || intent.state === 'fulfilled')
+    if (intent.state === 'fulfilled') {
+      if (intent.switchFromSourceId && !intent.switchCompletedAt && intent.fulfilledSourceId)
+        await settlePeableMentionPlusSwitch(
+          client,
+          intent,
+          await loadContext(intent.fulfilledSourceId),
+          loadContext,
+          clock,
+        );
       return { status: 'no_invoice' as const };
+    }
+    if (intent.state === 'closed') return { status: 'no_invoice' as const };
     const snapshot = personalCheckoutSnapshotFromIntent(intent);
     if (!intent.providerSessionId) {
       // A crash after Peable created the session but before Oxy stored it:
@@ -379,7 +411,7 @@ export function createPeablePersonalRuntime(
       (invoice) => invoice.billing_reason === 'subscription_create',
     );
     if (initial.length !== 1) throw new Error('Peable initial invoice unavailable');
-    return reconcilePeablePersonalInvoiceState(
+    const result = await reconcilePeablePersonalInvoiceState(
       client,
       {
         accountId: snapshot.subjectAccountId,
@@ -399,6 +431,9 @@ export function createPeablePersonalRuntime(
       initial[0].id,
       clock,
     );
+    if (intent.switchFromSourceId && (result.status === 'recorded' || result.status === 'replayed'))
+      await recoverCheckout(intent.id);
+    return result;
   }
 
   /** A subscription Oxy has no source for yet is either one its checkout is
@@ -421,12 +456,16 @@ export function createPeablePersonalRuntime(
     if (!subscriptionId) return ignored;
     const sourceId = await sourceBySubscription(subscriptionId);
     if (!sourceId) return recoverUnrecordedSubscription(subscriptionId);
-    return reconcilePeablePersonalInvoiceState(
-      client,
-      await loadContext(sourceId),
-      invoiceId,
-      clock,
-    );
+    const context = await loadContext(sourceId);
+    const result = await reconcilePeablePersonalInvoiceState(client, context, invoiceId, clock);
+    if (
+      context.origin === 'bundle' &&
+      (result.status === 'recorded' || result.status === 'replayed')
+    ) {
+      const intent = await intentWhere(eq(personalPlanCheckoutIntents.initialInvoiceId, invoiceId));
+      if (intent?.switchFromSourceId && !intent.switchCompletedAt) await recoverCheckout(intent.id);
+    }
+    return result;
   }
 
   async function handleEvent(event: WebhookEvent) {
@@ -640,7 +679,14 @@ export async function recoverPeablePersonalSources(): Promise<PeablePersonalReco
             personalPlanCheckoutIntents.environment,
             configured.configuration.namespace.environment,
           ),
-          inArray(personalPlanCheckoutIntents.state, ['reserved', 'pending']),
+          or(
+            inArray(personalPlanCheckoutIntents.state, ['reserved', 'pending']),
+            and(
+              eq(personalPlanCheckoutIntents.state, 'fulfilled'),
+              isNotNull(personalPlanCheckoutIntents.switchFromSourceId),
+              isNull(personalPlanCheckoutIntents.switchCompletedAt),
+            ),
+          ),
           checkoutRecoveryCursor
             ? gt(personalPlanCheckoutIntents.id, checkoutRecoveryCursor)
             : undefined,

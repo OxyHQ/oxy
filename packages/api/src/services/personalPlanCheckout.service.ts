@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { uuidv7 } from '@oxy.so/db';
 import { and, eq, gt, inArray } from 'drizzle-orm';
@@ -10,12 +9,13 @@ import {
   type PersonalPlanCheckoutRequest,
   type PersonalPlanCheckoutResult,
 } from '@oxy.so/contracts';
-import { getDb } from '../config/postgres';
-import { assertBillingDatabaseNamespace, billingNamespaceSchema } from '../config/billingNamespace';
+import { getDb, type DatabaseOrTransaction } from '../config/postgres';
+import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import {
   users,
   accountClosureFences,
   accessSubscriptionSources,
+  accessOfferBenefits,
   accessOfferSegments,
   personalPlanCheckoutIntents,
 } from '../db/schema';
@@ -29,10 +29,11 @@ import {
 import {
   isMentionPlusOffer,
   mentionPlusFirstRenewal,
+  mentionPlusSwitchUnavailable,
   mentionPlusTermsVersion,
 } from './mentionPlusCheckoutPolicy';
 import type { MentionPlusCheckoutReview } from '../schemas/billing.schemas';
-import { readSubjectProductAccess } from './productAccessPersistence.service';
+import { readSubjectProductGrantSnapshot } from './productAccessPersistence.service';
 
 /** The provider binding frozen once for one checkout intent: who sells, who
  * pays (the provider customer) and where the payer returns. Tax and totals are
@@ -67,6 +68,7 @@ export interface PersonalCheckoutInput {
 }
 export interface PersonalCheckoutProvider {
   kind: 'synthetic' | 'peable';
+  verifyMentionPlusSwitch?(sourceId: string, subjectAccountId: string): Promise<void>;
   prepare?(input: PersonalCheckoutInput): Promise<PersonalCheckoutSnapshot>;
   /** Re-read the owning provider before exposing a saved payment URL. */
   validateExistingCheckout?(snapshot: PersonalCheckoutSnapshot, sessionId: string): Promise<void>;
@@ -98,6 +100,48 @@ function frozenPrice(intent: typeof personalPlanCheckoutIntents.$inferSelect) {
     kind: intent.priceKind,
   });
 }
+function mentionPlusSources(
+  db: DatabaseOrTransaction,
+  subjectAccountId: string,
+  namespace: { mode: string; environment: string },
+  origin: 'individual' | 'bundle',
+) {
+  return db
+    .selectDistinct({ id: accessSubscriptionSources.id })
+    .from(accessSubscriptionSources)
+    .innerJoin(
+      accessOfferSegments,
+      eq(accessOfferSegments.subscriptionId, accessSubscriptionSources.id),
+    )
+    .innerJoin(
+      accessOfferBenefits,
+      and(
+        eq(accessOfferBenefits.offerId, accessOfferSegments.offerId),
+        eq(accessOfferBenefits.offerVersion, accessOfferSegments.offerVersion),
+      ),
+    )
+    .where(
+      and(
+        eq(accessSubscriptionSources.beneficiaryAccountId, subjectAccountId),
+        eq(accessSubscriptionSources.mode, namespace.mode),
+        eq(accessSubscriptionSources.environment, namespace.environment),
+        eq(accessOfferSegments.origin, origin),
+        eq(accessOfferBenefits.productId, 'mention'),
+        eq(accessOfferBenefits.kind, 'capability'),
+        eq(accessOfferBenefits.key, 'plus'),
+        inArray(accessSubscriptionSources.status, [
+          'active',
+          'trialing',
+          'past_due',
+          'unpaid',
+          'paused',
+          'incomplete',
+        ]),
+      ),
+    )
+    .limit(2);
+}
+
 export async function startPersonalPlanCheckout(
   subjectAccountId: string,
   raw: PersonalPlanCheckoutRequest,
@@ -222,6 +266,22 @@ export async function startPersonalPlanCheckout(
       ...(review ? { immediateStartTermsVersion: review.termsVersion } : {}),
     }),
   );
+  let switchFromSourceId: string | undefined;
+  if (offerKind === 'bundle' && !prior) {
+    const sources = await mentionPlusSources(getDb(), subjectAccountId, namespace, 'individual');
+    if (sources.length) {
+      const includesPlus = catalogue.offers
+        .find((offer) => offer.id === request.offerId && offer.version === request.offerVersion)
+        ?.benefits.some(
+          ({ productId, kind, key }) =>
+            productId === 'mention' && kind === 'capability' && key === 'plus',
+        );
+      if (sources.length !== 1 || !includesPlus || !dependencies.provider.verifyMentionPlusSwitch)
+        throw mentionPlusSwitchUnavailable();
+      await dependencies.provider.verifyMentionPlusSwitch(sources[0].id, subjectAccountId);
+      switchFromSourceId = sources[0].id;
+    }
+  }
   const intent = await getDb().transaction(async (tx) => {
     // Account closure and all checkout intents serialize on the same account row.
     const [account] = await tx
@@ -256,18 +316,25 @@ export async function startPersonalPlanCheckout(
       return prior;
     }
     if (dependencies.productId === 'mention') {
-      const access = await readSubjectProductAccess(
+      const { grants } = await readSubjectProductGrantSnapshot(
         subjectAccountId,
         dependencies.productId,
         now,
         tx,
       );
+      const plus = grants.filter(
+        ({ benefit }) => benefit.kind === 'capability' && benefit.key === 'plus',
+      );
       if (
-        access.capabilities.some(
-          (capability) => capability.key === 'plus' && capability.grantIds.length,
-        )
+        plus.some(({ origin }) => origin === 'bundle') ||
+        (await mentionPlusSources(tx, subjectAccountId, namespace, 'bundle')).length
       )
-        throw new ConflictError('Mention Plus access already exists');
+        throw new ApiError(
+          409,
+          'Mention Plus is already included in Oxy One',
+          'MENTION_PLUS_INCLUDED_IN_OXY_ONE',
+        );
+      if (plus.length) throw new ConflictError('Mention Plus access already exists');
     }
     const [pending] = await tx
       .select({ id: personalPlanCheckoutIntents.id })
@@ -313,6 +380,11 @@ export async function startPersonalPlanCheckout(
         ),
       );
     if (held) throw new ConflictError('A personal bundle subscription already exists');
+    if (offerKind === 'bundle') {
+      const sources = await mentionPlusSources(tx, subjectAccountId, namespace, 'individual');
+      if (sources.length !== (switchFromSourceId ? 1 : 0) || sources[0]?.id !== switchFromSourceId)
+        throw mentionPlusSwitchUnavailable();
+    }
     const [created] = await tx
       .insert(personalPlanCheckoutIntents)
       .values({
@@ -331,6 +403,7 @@ export async function startPersonalPlanCheckout(
         currency: price.currency,
         amountMinorUnits: price.amountMinorUnits,
         billingInterval: price.interval,
+        switchFromSourceId,
         priceValidFrom: new Date(price.validFrom),
         priceValidUntil: price.validUntil === null ? null : new Date(price.validUntil),
         ...(review

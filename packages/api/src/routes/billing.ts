@@ -397,6 +397,8 @@ router.post(
         ),
       );
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'MENTION_PLUS_SWITCH_UNAVAILABLE')
+        return res.status(error.statusCode).json(error.toJSON());
       if (error instanceof ApiError)
         return res.status(error.statusCode).json({ error: error.code });
       return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
@@ -528,6 +530,8 @@ router.post(
         ),
       );
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'MENTION_PLUS_INCLUDED_IN_OXY_ONE')
+        return res.status(error.statusCode).json(error.toJSON());
       if (error instanceof ApiError)
         return res.status(error.statusCode).json({ error: error.code });
       return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
