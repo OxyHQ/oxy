@@ -235,6 +235,7 @@ export * from './accountInvitations';
 export * from './applicationInvitationEmails';
 
 export * from './accountAcquisition';
+export * from './creditPackCheckoutIntents';
 export * from './managedApplicationDeployments';
 
 export * from './postalAddresses';

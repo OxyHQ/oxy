@@ -81,6 +81,7 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 - `bun install` turns on a pre-push hook that runs the fast CI guards; `OXY_SKIP_PRE_PUSH=1 git push` skips one push — docs/engineering/pre-push-verify.md
 - Open a PR from a branch; merge with the repo's flow (bare `gh pr merge <n> --squash`, never `--delete-branch` with a merge queue).
 - Secrets come from the deploy environment and `.env` files, never committed or printed; `*_DATABASE_URL` values are never echoed.
+- Env vars are secrets and per-deployment endpoints only; limits, ids, origins, flags and gates are code constants (runtime-changing ones DB config), never a new variable, `vars.*` or task-definition entry — build-and-deploy.md#environment
 
 ## More
 

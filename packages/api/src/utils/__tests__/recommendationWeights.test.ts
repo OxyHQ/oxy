@@ -7,9 +7,7 @@
  *  - caller overrides are CLAMPED into the resolved profile's per-signal range,
  *  - the reputation-weight normalizer maps [INFLUENCE_MIN, INFLUENCE_MAX] → [0, 1].
  *
- * `resolveWeightProfile` reads `MENTION_APPLICATION_ID` at call time (via
- * `buildWeightProfiles()`), so the env var can be toggled per test without
- * reloading the module.
+ * Mention's profile is keyed by its fixed application id.
  */
 
 import { INFLUENCE_MIN, INFLUENCE_MAX } from '../reputation.constants';
@@ -27,16 +25,6 @@ import {
 } from '../recommendationWeights';
 
 describe('resolveWeightProfile', () => {
-  const ORIGINAL_ENV = process.env.MENTION_APPLICATION_ID;
-
-  afterEach(() => {
-    if (ORIGINAL_ENV === undefined) {
-      delete process.env.MENTION_APPLICATION_ID;
-    } else {
-      process.env.MENTION_APPLICATION_ID = ORIGINAL_ENV;
-    }
-  });
-
   it('returns the default profile for an absent clientId', () => {
     expect(resolveWeightProfile()).toEqual(DEFAULT_WEIGHT_PROFILE.weights);
   });
@@ -54,9 +42,8 @@ describe('resolveWeightProfile', () => {
     }
   });
 
-  it('uses the Mention profile when clientId matches MENTION_APPLICATION_ID', () => {
-    process.env.MENTION_APPLICATION_ID = '64f7c2a1b8e9d3f4a1c2b3d4';
-    const mention = resolveWeightProfile('64f7c2a1b8e9d3f4a1c2b3d4');
+  it("uses the Mention profile for Mention's application id", () => {
+    const mention = resolveWeightProfile('6a2f851751b784a86fd0e916');
     // Mention leans harder on graph than the default profile.
     expect(mention.graph).toBeGreaterThan(DEFAULT_WEIGHT_PROFILE.weights.graph);
   });
@@ -94,8 +81,7 @@ describe('resolveWeightProfile', () => {
   });
 
   it('weights affinity higher for Mention than the default profile', () => {
-    process.env.MENTION_APPLICATION_ID = '64f7c2a1b8e9d3f4a1c2b3d4';
-    const mention = resolveWeightProfile('64f7c2a1b8e9d3f4a1c2b3d4');
+    const mention = resolveWeightProfile('6a2f851751b784a86fd0e916');
     expect(mention.affinity).toBeGreaterThan(DEFAULT_WEIGHT_PROFILE.weights.affinity);
   });
 

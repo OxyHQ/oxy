@@ -4,7 +4,10 @@
 
 import { sql } from 'drizzle-orm';
 import { markPeopleSearchReady } from '../../../test-support/foldedPeopleSearch';
-import { PEOPLE_SEARCH_FOLDED_VARIABLE } from '../../config/peopleSearchFlags';
+import {
+  type PeopleSearchFoldedRollout,
+  setPeopleSearchFoldedRolloutForTests,
+} from '../../config/peopleSearchFlags';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { peopleSearchBackfills } from '../../db/schema/peopleSearch';
 import { PEOPLE_SEARCH_DOCUMENTS_VERSION } from '../../db/schema/peopleSearchTriggers';
@@ -27,34 +30,30 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env[PEOPLE_SEARCH_FOLDED_VARIABLE];
+  setPeopleSearchFoldedRolloutForTests('off');
   await getDb().delete(peopleSearchBackfills);
   await closePostgres();
 });
 
 beforeEach(async () => {
-  delete process.env[PEOPLE_SEARCH_FOLDED_VARIABLE];
+  setPeopleSearchFoldedRolloutForTests('off');
   await getDb().delete(peopleSearchBackfills);
   resetPeopleSearchModeForTests();
   jest.clearAllMocks();
 });
 
-const set = (value: string) => {
-  process.env[PEOPLE_SEARCH_FOLDED_VARIABLE] = value;
+const set = (value: PeopleSearchFoldedRollout) => {
+  setPeopleSearchFoldedRolloutForTests(value);
 };
 
 describe('peopleSearchPlan', () => {
-  it.each(['', 'off', 'on', 'true', 'enforced'])(
-    'serves the previous query when the switch reads %j, ready or not',
-    async (value) => {
-      await markPeopleSearchReady();
-      set(value);
+  it('serves the previous query by default, ready or not', async () => {
+    await markPeopleSearchReady();
 
-      expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: false });
-    },
-  );
+    expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: false });
+  });
 
-  it.each(['shadow', 'enforce'])(
+  it.each<PeopleSearchFoldedRollout>(['shadow', 'enforce'])(
     'serves the previous query under %s until the documents are ready',
     async (value) => {
       set(value);
@@ -78,7 +77,7 @@ describe('peopleSearchPlan', () => {
 
   it('serves the previous query and shadows the folded one under shadow once ready', async () => {
     await markPeopleSearchReady();
-    set('SHADOW');
+    set('shadow');
 
     expect(await peopleSearchPlan()).toEqual({ folded: false, shadow: true });
   });

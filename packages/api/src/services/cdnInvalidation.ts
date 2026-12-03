@@ -29,11 +29,14 @@ export interface CdnEdgeQueue {
 
 let singleton: CloudflarePurgeQueue | null = null;
 
-/** The process-wide purge queue, from `CLOUDFLARE_ZONE_ID` + `CLOUDFLARE_CACHE_PURGE_TOKEN`. */
+/** The `oxy.so` Cloudflare zone, which serves `cloud.oxy.so`. A zone id is public. */
+const OXY_CLOUDFLARE_ZONE_ID = '7f70358609578c4a1f24dbf6cb9c4498';
+
+/** The process-wide purge queue, from the `oxy.so` zone + `CLOUDFLARE_CACHE_PURGE_TOKEN`. */
 export function getCdnInvalidationQueue(): CloudflarePurgeQueue {
   if (!singleton) {
     singleton = new CloudflarePurgeQueue({
-      zoneId: process.env.CLOUDFLARE_ZONE_ID,
+      zoneId: OXY_CLOUDFLARE_ZONE_ID,
       token: process.env.CLOUDFLARE_CACHE_PURGE_TOKEN,
     });
   }

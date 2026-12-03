@@ -27,7 +27,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { emailService } from '../services/email.service';
 import { fallbackMessageId, parseInboundMime } from '../services/inboundMime';
 import { spamService } from '../services/spam.service';
-import { extractUsername, extractAliasTag } from '../config/email.config';
+import { extractAliasTag, resolveInboxUsername } from '../config/email.config';
 import { getEnvVar } from '../config/env';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
@@ -202,7 +202,7 @@ router.post(
       envelopeTo,
       INBOUND_DELIVERY_CONCURRENCY,
       async (addr): Promise<ValidRecipient | null> => {
-        const username = extractUsername(addr);
+        const username = resolveInboxUsername(addr);
         if (!username) return null;
 
         // `lower(btrim(username))`, matching `users_lower_username_key`.

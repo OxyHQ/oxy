@@ -323,7 +323,7 @@ expectVerdict(
 
 const removeNamesUnreadable = createFixture();
 edit(removeNamesUnreadable, WORKFLOW, 'remove-names-unparseable', (text) =>
-  text.replace(',"CDN_CLOUDFRONT_DISTRIBUTION_ID"]', ',CDN_CLOUDFRONT_DISTRIBUTION_ID]'),
+  text.replace(',"FEDCM_TOKEN_SECRET"]', ',FEDCM_TOKEN_SECRET]'),
 );
 expectVerdict(
   'remove-names-unparseable',
@@ -379,7 +379,7 @@ edit(wrongContractArray, ENV_MODULE, 'wrong-boot-contract-array', (text) =>
     /const required: \(keyof RequiredEnvVars\)\[\] = \[[\s\S]*?\];/,
     'const required: (keyof RequiredEnvVars)[] = [\n' +
       "    'ACCESS_TOKEN_SECRET',\n    'REFRESH_TOKEN_SECRET',\n    'DEVICE_ID_SALT',\n" +
-      "    'AWS_REGION',\n    'R2_BUCKET',\n    'REDIS_URL',\n  ];",
+      "    'REDIS_URL',\n  ];",
   ),
 );
 expectVerdict(

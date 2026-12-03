@@ -13,8 +13,8 @@ import {
   type BoostCheckoutIntent,
   type BoostRuntimeConfiguration,
   assertBoostSession,
-  lockBoostBillingAccount,
 } from './mentionBoostCheckout.service';
+import { lockPersonalBillingAccount } from './peableOneTimeOrder.service';
 import { sendMentionBoostWithdrawalAcknowledgement } from './mentionBoostWithdrawal.mail';
 import { assertPeableBillingMerchant } from './peableBillingWorkload.service';
 import { peableReference } from './peablePersonalBilling.service';
@@ -170,7 +170,7 @@ export function createMentionBoostWithdrawals(
       const requestedAt = new Date(request.requestedAt);
       const now = clock();
       const row = await db.transaction(async (tx) => {
-        await lockBoostBillingAccount(tx, accountId);
+        await lockPersonalBillingAccount(tx, accountId);
         const [intent] = await tx
           .select()
           .from(intents)

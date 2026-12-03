@@ -39,17 +39,13 @@
  *   as the server shows them to this role (its own sessions' waits; standby lag
  *   only with `pg_monitor`). CPU and request latency are not visible from here.
  *   It starts no parallel workers.
- * - It starts no batch in a blocked time window or with
- *   `PEOPLE_SEARCH_BACKFILL=off` (`config/peopleSearchFlags.ts`). Progress is in
- *   the state row, so it resumes where it stopped.
+ * - It starts no batch in a blocked time window (`config/peopleSearchFlags.ts`).
+ *   Progress is in the state row, so it resumes where it stopped.
  */
 
 import { sqlStateOf } from '@oxy.so/db';
 import { asc, eq, gt, sql } from 'drizzle-orm';
-import {
-  peopleSearchBackfillBlocked,
-  peopleSearchBackfillEnabled,
-} from '../config/peopleSearchFlags';
+import { peopleSearchBackfillBlocked } from '../config/peopleSearchFlags';
 import { getDb, type Transaction } from '../config/postgres';
 import { peopleSearchBackfills, type PeopleSearchBackfillStage } from '../db/schema/peopleSearch';
 import {
@@ -146,8 +142,6 @@ export type PeopleSearchBackfillStep =
 
 export type PeopleSearchBackfillRun =
   | PeopleSearchBackfillStep
-  /** `PEOPLE_SEARCH_BACKFILL` says not to run. */
-  | { status: 'paused' }
   /** A blocked time window. */
   | { status: 'window' }
   /** The process is stopping. */
@@ -573,7 +567,6 @@ export async function runPeopleSearchBackfill(
   const deadline = Date.now() + (options.budgetMs ?? TICK_BUDGET_MS);
   for (;;) {
     if (options.signal?.aborted) return { status: 'stopped' };
-    if (!peopleSearchBackfillEnabled()) return { status: 'paused' };
     if (peopleSearchBackfillBlocked(options.now?.())) {
       if (!inBlockedWindow) logger.info('People search backfill waits out a blocked time window');
       inBlockedWindow = true;

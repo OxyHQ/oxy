@@ -472,6 +472,11 @@ export const GEMIES_ACTS_FOR_PEOPLE: readonly FirstPartyDelegation[] = [
     purpose:
       'Uses your Oxy apps when you ask a gemie to, or when a gemie works for you on its own.',
   },
+  {
+    on: platformReceiver('credit-packs'),
+    effect: 'write',
+    purpose: 'Starts the credit purchase you ask for and checks that it was paid.',
+  },
 ];
 
 /** Exact opaque identity already assigned to Homiio in production. */

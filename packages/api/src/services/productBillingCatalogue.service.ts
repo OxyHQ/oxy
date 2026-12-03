@@ -18,6 +18,7 @@ import {
 } from '@oxy.so/contracts';
 import type Stripe from 'stripe';
 import { z } from 'zod';
+import { creditPackProductSchema } from '../schemas/creditPacks.schemas';
 import { getBillingStripe } from '../utils/billingStripe';
 import type { ProductProviderPeriodInput } from './productProviderEvidence.service';
 import {
@@ -91,6 +92,8 @@ export const productBillingCatalogueSchema = z
       .nullable()
       .default(null),
     productPlans: productPlanCatalogueSchema.shape.plans.default([]),
+    /** One-time credit packs sold on Oxy's merchant (docs/products/credit-packs.md). */
+    creditPacks: z.array(creditPackProductSchema).default([]),
     personalPlans: z
       .array(
         z
@@ -145,6 +148,15 @@ export const productBillingCatalogueSchema = z
       context.addIssue({
         code: 'custom',
         message: 'Personalization adapter requires a registered product',
+      });
+    if (
+      new Set(value.creditPacks.map((entry) => entry.productId)).size !==
+        value.creditPacks.length ||
+      value.creditPacks.some((entry) => !products.has(entry.productId))
+    )
+      context.addIssue({
+        code: 'custom',
+        message: 'Credit packs require one entry per registered product',
       });
     const individualPublications = new Set<string>();
     for (const plan of value.productPlans) {
@@ -293,6 +305,7 @@ export const EMPTY_PRODUCT_BILLING_CATALOGUE: ProductBillingCatalogue = {
   prices: [],
   personalPlans: [],
   productPlans: [],
+  creditPacks: [],
   storageAdapter: null,
   personalizationAdapter: null,
   subscriptions: [],

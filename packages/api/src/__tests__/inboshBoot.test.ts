@@ -18,7 +18,6 @@ process.env.AWS_SECRET_ACCESS_KEY ??= 'inbosh-boot';
 process.env.R2_BUCKET ??= 'inbosh-boot';
 process.env.OXY_API_ROLE = 'inbosh';
 delete process.env.EMAIL_MAINTENANCE_ENABLED;
-delete process.env.INBOX_EVENT_OUTBOX_WORKER_ENABLED;
 
 jest.mock('../queue/backgroundJobs', () => ({
   startBackgroundJobs: jest.fn(async () => undefined),

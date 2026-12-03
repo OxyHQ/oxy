@@ -366,7 +366,12 @@ export function nativePeable(options: NativePeableOptions) {
       session.payment_intent = invoice.payment_intent;
       return { subscription: structuredClone(subscription), invoice: structuredClone(invoice) };
     },
-    completePayment(sessionId: string, rail: 'card' | 'faircoin' = 'card', paid = true) {
+    completePayment(
+      sessionId: string,
+      rail: 'card' | 'faircoin' = 'card',
+      paid = true,
+      billingCountry = 'US',
+    ) {
       const session = sessions.get(sessionId);
       if (!session) throw notFound('checkout session');
       const paymentId = session.payment_intent as string | undefined ?? id('pi');
@@ -378,6 +383,7 @@ export function nativePeable(options: NativePeableOptions) {
       Object.assign(session, {
         status: 'complete', payment_status: paid ? 'paid' : 'unpaid', payment_intent: paymentId,
         automatic_tax: { enabled: true, status: 'complete' },
+        customer_details: { address: { country: billingCountry } },
       });
     },
     /** The engine renews: a new period and its invoice. */

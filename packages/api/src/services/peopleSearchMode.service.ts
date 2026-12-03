@@ -2,7 +2,7 @@
  * Which query people search serves: the previous one over `users`, or the one
  * over the folded documents.
  *
- * The folded query is served only where `PEOPLE_SEARCH_FOLDED=enforce` AND the
+ * The folded query is served only where the rollout (`config/peopleSearchFlags.ts`) is `enforce` AND the
  * backfill has marked the documents of this documents version ready. Anything else,
  * including not being able to tell, serves the previous query. `shadow` serves
  * the previous query and, for a sample of requests, also runs the folded one and

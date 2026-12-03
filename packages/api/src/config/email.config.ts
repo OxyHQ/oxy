@@ -236,3 +236,29 @@ export function extractAliasTag(emailAddress: string): string | null {
   const parts = localPart.split('+');
   return parts.length > 1 ? parts.slice(1).join('+') : null;
 }
+
+/**
+ * Company addresses that are not themselves accounts. The local part is
+ * rewritten to the target Inbox-by-Oxy username before the recipient is
+ * looked up, so mail to `legal@oxy.so` and `support@oxy.so` is stored in
+ * the `oxy` mailbox. Plus-tags on the alias (`legal+oss@oxy.so`) still
+ * resolve to the same target; the tag is kept on the message as usual.
+ *
+ * These local parts must stay in `RESERVED_USERNAMES` so a signup cannot
+ * take the address from under the alias.
+ */
+export const INBOX_ADDRESS_ALIASES: Readonly<Record<string, string>> = {
+  legal: 'oxy',
+  support: 'oxy',
+};
+
+/**
+ * The Inbox-by-Oxy username an envelope address is delivered to.
+ * Applies {@link INBOX_ADDRESS_ALIASES} after {@link extractUsername}.
+ * Returns null if the address is not on our domain.
+ */
+export function resolveInboxUsername(emailAddress: string): string | null {
+  const username = extractUsername(emailAddress);
+  if (!username) return null;
+  return INBOX_ADDRESS_ALIASES[username] ?? username;
+}

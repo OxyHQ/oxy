@@ -19,6 +19,7 @@ import { mentionPlusWithdrawals } from './mentionPlusWithdrawals';
 import { mentionBoostCheckoutIntents } from './mentionBoostCheckoutIntents';
 import { mentionBoostCreditReceipts } from './mentionBoostCredits';
 import { mentionBoostWithdrawals } from './mentionBoostWithdrawals';
+import { creditPackCheckoutIntents } from './creditPackCheckoutIntents';
 import { storageByteReservations } from './storageByteReservations';
 import { contentClaimEvents } from './contentClaims';
 import { emailSignInRequests } from './emailSignInRequests';
@@ -468,6 +469,45 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     column: mentionBoostWithdrawals.refundId,
     reason:
       'Peable refund or tax reversal identity verified against the original payment. The evidence row lives in Peable.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.productId,
+    reason:
+      'Billing catalogue product id. The order is history that must survive a catalogue change.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.packId,
+    reason: 'Billing catalogue pack id, frozen with its version, credits and price.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.merchantId,
+    reason: 'Peable merchant identity frozen at checkout. The merchant row lives in Peable.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.applicationId,
+    reason:
+      'Frozen Peable merchant ownership evidence, checked against the provider readback. The evidence must survive retirement of the Oxy registration.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.customerId,
+    reason:
+      'Peable customer identity used to bind settlement to the payer. The customer row lives in Peable.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.providerSessionId,
+    reason:
+      'Peable checkout session identity used for recovery and settlement. The session row lives in Peable.',
+  },
+  {
+    table: creditPackCheckoutIntents,
+    column: creditPackCheckoutIntents.refundId,
+    reason: 'Peable refund identity verified against the original payment.',
   },
   {
     table: storageByteReservations,
