@@ -31,7 +31,7 @@
 
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { AuthMediaCarousel } from '@oxy.so/bloom/auth-card';
 import { Button } from '@oxy.so/bloom/button';
 import { Divider } from '@oxy.so/bloom/divider';
@@ -240,7 +240,7 @@ export const OxySignInPanel: React.FC<OxySignInPanelProps> = ({
   };
   const getCommons = () => {
     Promise.resolve()
-      .then(() => Linking.openURL(getCommonsAcquisitionUrl(Platform.OS)))
+      .then(() => Linking.openURL(getCommonsAcquisitionUrl()))
       .catch(() => toast.error(t('accountSwitcher.linkOpenFailed')));
   };
 
