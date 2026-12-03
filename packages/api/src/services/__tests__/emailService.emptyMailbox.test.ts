@@ -21,12 +21,13 @@ jest.mock('../senderAvatar.service', () => ({
 jest.mock('../assetServiceSingleton', () => ({ assetService: { unlinkFile: jest.fn() } }));
 
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { uuidv7 } from '@oxy.so/db';
+import { eq } from 'drizzle-orm';
+import { insertMessageRow } from '../../../test-support/messageRows';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { messages } from '../../db/schema/messages';
 import { users } from '../../db/schema/users';
 import { emailService } from '../email.service';
-import { insertMessageRows } from '../../../test-support/messageRows';
 
 const unique = () => randomUUID().replace(/-/g, '');
 
@@ -38,24 +39,33 @@ async function owner(): Promise<string> {
   return row.id;
 }
 
-async function store(
-  userId: string,
-  mailboxId: string,
-  values: Partial<typeof messages.$inferInsert> = {},
-): Promise<string> {
-  const [row] = await insertMessageRows([
-    {
-      userId,
-      mailboxId,
-      messageId: `<${unique()}@example.com>`,
-      fromAddress: 'sender@example.com',
-      subject: '',
-      size: 10,
-      date: new Date(),
-      ...values,
-    },
-  ]);
+function messageValues(userId: string, mailboxId: string) {
+  return {
+    userId,
+    mailboxId,
+    messageId: `<${unique()}@example.com>`,
+    fromAddress: 'sender@example.com',
+    subject: '',
+    size: 10,
+    date: new Date(),
+  };
+}
+
+async function store(userId: string, mailboxId: string): Promise<string> {
+  const row = await insertMessageRow(messageValues(userId, mailboxId));
   return row.id;
+}
+
+async function storeIndependentMessages(userId: string, mailboxId: string, count: number) {
+  // Every fixture has a unique Message-ID and no references, so each starts its own thread.
+  await getDb()
+    .insert(messages)
+    .values(
+      Array.from({ length: count }, () => ({
+        ...messageValues(userId, mailboxId),
+        threadId: uuidv7(),
+      })),
+    );
 }
 
 async function mailboxIdFor(userId: string, specialUse: string): Promise<string> {
@@ -93,7 +103,7 @@ describe('emptying a folder', () => {
     const inbox = await mailboxIdFor(userId, '\\Inbox');
     const trash = await mailboxIdFor(userId, '\\Trash');
     // More than one batch, so the loop is what is under test.
-    for (let i = 0; i < 1100; i++) await store(userId, trash);
+    await storeIndependentMessages(userId, trash, 1100);
     const kept = await store(userId, inbox);
 
     const emitted = captureEmits();
@@ -148,7 +158,7 @@ describe('marking a folder read', () => {
   it('marks every unread message read in one statement and recounts once', async () => {
     const userId = await owner();
     const folder = await emailService.createMailbox(userId, `Read-${unique()}`);
-    for (let i = 0; i < 250; i++) await store(userId, folder.id, { seen: false });
+    await storeIndependentMessages(userId, folder.id, 250);
 
     const emitted = captureEmits();
     expect(await emailService.markMailboxRead(userId, folder.id)).toEqual({ modified: 250 });
@@ -195,7 +205,7 @@ describe('moving a whole folder', () => {
     await emailService.ensureMailboxes(userId);
     const trash = await mailboxIdFor(userId, '\\Trash');
     const inbox = await mailboxIdFor(userId, '\\Inbox');
-    for (let i = 0; i < 1100; i++) await store(userId, trash);
+    await storeIndependentMessages(userId, trash, 1100);
 
     const emitted = captureEmits();
     expect(await emailService.moveMailboxMessages(userId, trash, inbox)).toEqual({ moved: 1100 });
