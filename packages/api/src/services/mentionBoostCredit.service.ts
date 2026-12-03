@@ -61,13 +61,13 @@ const configuredEquivalents = Object.entries(OXY_ONE_BUSINESS_BOOST_EQUIVALENTS)
 );
 
 function greatestCommonDivisor(left: bigint, right: bigint): bigint {
-  while (right !== 0n) [left, right] = [right, left % right];
+  while (right !== BigInt(0)) [left, right] = [right, left % right];
   return left;
 }
 
 /** A common integer denominator preserves exact debits from every currency. */
 function totalAllowanceUnits() {
-  let units = 1n;
+  let units = BigInt(1);
   for (const { amountMinorUnits } of configuredEquivalents) {
     if (!Number.isSafeInteger(amountMinorUnits) || amountMinorUnits <= 0)
       throw new Error('Invalid Business Boost currency equivalent');
