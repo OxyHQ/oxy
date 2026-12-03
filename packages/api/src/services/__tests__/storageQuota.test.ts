@@ -660,23 +660,35 @@ it('concurrent identical owner streams reuse the last four quota bytes without r
     100,
     owner,
   );
-  let waiting = false;
+  let secondSettled = false;
+  void second.then(
+    () => {
+      secondSettled = true;
+    },
+    () => {
+      secondSettled = true;
+    },
+  );
   try {
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const rows = await getDb().execute(
-        sql`select 1 from pg_locks where locktype = 'advisory' and not granted limit 1`,
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    // The second waits for the first without reserving a key of its own.
+    expect(secondSettled).toBe(false);
+    expect(
+      await getDb()
+        .select()
+        .from(storageByteReservations)
+        .where(eq(storageByteReservations.accountId, owner)),
+    ).toHaveLength(1);
+    // No usage row is locked while the PUT is in flight.
+    await getDb().transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from storage_account_usage where account_id = ${owner} for update nowait`,
       );
-      if (rows.length) {
-        waiting = true;
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    });
   } finally {
     releasePut();
   }
   const [firstFile, secondFile] = await Promise.all([first, second]);
-  expect(waiting).toBe(true); // second pre-lock read missed the first uncommitted row
   expect(secondFile.id).toBe(firstFile.id);
   expect(s3.uploadStream).toHaveBeenCalledTimes(1);
   expect(s3.deleteFile).not.toHaveBeenCalled();
@@ -831,7 +843,7 @@ it('isolates a failed delete and cleans the later safe candidate without releasi
   expect(await reservedStorageBytes(getDb(), owner)).toBe(2n);
 });
 
-it('coalesces identical last-byte uploads in the committed-reservation gap before PUT lock acquisition', async () => {
+it('coalesces identical last-byte uploads in the committed-reservation gap before the row is recorded', async () => {
   const { AssetService } = await import('../assetService');
   const locks = await import('../contentHashLock');
   const realLock = locks.withContentHashLock;
@@ -858,7 +870,7 @@ it('coalesces identical last-byte uploads in the committed-reservation gap befor
         if (ordinal === 2) {
           gapReached();
           await gap;
-        } // reservation transaction has COMMITTED, PUT transaction not started
+        } // reservation transaction has COMMITTED and the PUT is done; the row is not recorded
         const result = await realLock(sha, callback);
         if (ordinal > 2 && (result as { kind?: string })?.kind === 'pending') pendingSeen();
         return result;
@@ -900,7 +912,9 @@ it('coalesces identical last-byte uploads in the committed-reservation gap befor
         throw new Error('Second upload finished before gap resumed');
       }),
     ]);
-    expect(s3.uploadStream).not.toHaveBeenCalled();
+    // The first has written its object and not yet recorded it; the second
+    // neither writes another nor reserves another key.
+    expect(s3.uploadStream).toHaveBeenCalledTimes(1);
     expect(await getDb().select().from(files).where(eq(files.ownerUserId, owner))).toHaveLength(1);
     expect(
       await getDb()

@@ -31,7 +31,7 @@
  */
 
 import { isServedPublicly } from '../config/cdn';
-import { ConflictError, ForbiddenError } from '../utils/error';
+import { ForbiddenError } from '../utils/error';
 import { storageAccountForOwner, withStorageQuota } from './storageQuota.service';
 import { recordFileEvents } from './fileEvents.service';
 import { assertContentNotBlocked, heldAsEvidence } from './contentClaims/contentBlocklist';
@@ -81,14 +81,17 @@ import type {
 type MeteredOwner = Pick<FileOwnerColumns, 'ownerUserId' | 'ownerApplicationId'>;
 
 /** The metered owner of one row, read without a lock, or `undefined` when it is gone. */
-async function readMeteredOwner(
+async function lockMeteredOwner(
   tx: DatabaseOrTransaction,
   fileId: string,
 ): Promise<MeteredOwner | undefined> {
+  // The `files` row before any usage row: the order the database's own counting
+  // triggers take, and what keeps the owner stable until the write commits.
   const [row] = await tx
     .select({ ownerUserId: files.ownerUserId, ownerApplicationId: files.ownerApplicationId })
     .from(files)
-    .where(eq(files.id, fileId));
+    .where(eq(files.id, fileId))
+    .for('update');
   return row;
 }
 
@@ -106,24 +109,6 @@ async function quotaAccountsFor(
     accounts.push(await storageAccountForOwner(tx, patch));
   }
   return accounts;
-}
-
-/** Account locks precede this row lock on every quota-checked update. */
-async function assertStableFileOwner(
-  tx: DatabaseOrTransaction,
-  fileId: string,
-  expected: MeteredOwner | undefined,
-): Promise<void> {
-  const [current] = await tx
-    .select({ ownerUserId: files.ownerUserId, ownerApplicationId: files.ownerApplicationId })
-    .from(files)
-    .where(eq(files.id, fileId))
-    .for('update');
-  if (
-    current?.ownerUserId !== expected?.ownerUserId ||
-    current?.ownerApplicationId !== expected?.ownerApplicationId
-  )
-    throw new ConflictError('File ownership changed during admission; retry');
 }
 
 /** Columns a caller may set when creating a file row. */
@@ -614,7 +599,8 @@ export async function insertFile(
   values: NewFile,
   db: DatabaseOrTransaction = getDb(),
 ): Promise<FileRecord> {
-  if (db === getDb()) return getDb().transaction((tx) => insertFile(values, tx));
+  // The admission below holds a lock, so it needs a transaction of its own.
+  if (!('rollback' in db)) return db.transaction((tx) => insertFile(values, tx));
   await assertContentNotBlocked(values.sha256, db);
   if (values.ownerApplicationId) {
     await assertApplicationNotDeleted(db, [values.ownerApplicationId]);
@@ -675,9 +661,8 @@ export async function updateFile(
   options: { afterUpdate?: (tx: Transaction, record: FileRecord) => Promise<void> } = {},
 ): Promise<FileRecord | null> {
   const updated = await getDb().transaction(async (tx) => {
-    const old = await readMeteredOwner(tx, fileId);
+    const old = await lockMeteredOwner(tx, fileId);
     return withStorageQuota(tx, await quotaAccountsFor(tx, old, patch), async () => {
-      await assertStableFileOwner(tx, fileId, old);
       const rows = await tx.update(files).set(patch).where(eq(files.id, fileId)).returning();
       const [record] = await withChildren(rows, tx);
       if (record && options.afterUpdate) await options.afterUpdate(tx, record);
@@ -1721,9 +1706,8 @@ export async function upsertVariantSet(
   { replaceVideoSet = false }: { replaceVideoSet?: boolean } = {},
 ): Promise<FileVariantRecord[]> {
   const written = await getDb().transaction(async (tx) => {
-    const old = await readMeteredOwner(tx, fileId);
+    const old = await lockMeteredOwner(tx, fileId);
     return withStorageQuota(tx, await quotaAccountsFor(tx, old, patch), async () => {
-      await assertStableFileOwner(tx, fileId, old);
       const types = variants.map((variant) => variant.type);
       if (types.length > 0) {
         await tx
@@ -1774,9 +1758,8 @@ export async function upsertVariant(
   variant: NewFileVariant,
 ): Promise<FileVariantRecord> {
   return getDb().transaction(async (tx) => {
-    const old = await readMeteredOwner(tx, fileId);
+    const old = await lockMeteredOwner(tx, fileId);
     return withStorageQuota(tx, await quotaAccountsFor(tx, old), async () => {
-      await assertStableFileOwner(tx, fileId, old);
       await tx
         .delete(fileVariants)
         .where(and(eq(fileVariants.fileId, fileId), eq(fileVariants.type, variant.type)));

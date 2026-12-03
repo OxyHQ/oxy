@@ -252,6 +252,12 @@ export const files = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    // One account's live rows and their sizes, index-only: what
+    // `storage_usage_reconcile` sums (migration 0284).
+    index('files_owner_user_id_live_bytes_idx')
+      .on(t.ownerUserId, t.id, t.size)
+      .where(sql`${t.ownerUserId} is not null and ${liveStatusPredicate(t.status)}`),
+
     // ---- the per-owner partial uniques (see the header) --------------------
     uniqueIndex('files_sha256_owner_user_live_key')
       .on(t.sha256, t.ownerUserId)
