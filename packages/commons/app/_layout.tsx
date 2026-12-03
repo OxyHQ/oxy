@@ -13,7 +13,6 @@ import { ConnectionStatusToasts } from '@oxy.so/bloom/connection-status';
 
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { OxyProvider, useOxy } from '@oxy.so/services';
-import { productAnalytics } from '@/lib/product-analytics';
 import { queryClient } from '@/lib/queryClient';
 import {
   KeyManager,
@@ -215,7 +214,6 @@ export default function RootLayout() {
           clientId={OXY_CLIENT_ID}
           sessionMode="identity"
           backgroundSession
-          productAnalytics={productAnalytics}
         >
           {/* Bloom's ONE media chokepoint. It is mounted HERE, under
               OxyProvider, and not as `BloomProvider`'s `imageResolver` prop,

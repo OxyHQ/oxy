@@ -1,18 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_OXY_API_URL: string;
-  readonly VITE_OXY_AUTH_URL: string;
-  readonly VITE_GOOGLE_CLIENT_ID: string;
-  readonly VITE_APPLE_CLIENT_ID: string;
-  readonly VITE_GITHUB_CLIENT_ID: string;
-  /**
-   * The auth app's OWN registered OAuth client id (ApplicationCredential
-   * publicKey). The IdP is itself a relying party for the "Sign in with Oxy"
-   * (QR) handoff, so it needs a registered Application identity distinct from
-   * the per-request `?client_id=` of the RP it is authorizing.
-   */
-  readonly VITE_OXY_CLIENT_ID: string;
+  /** Local-dev override of the API origin; production builds use the committed default. */
+  readonly VITE_OXY_API_URL?: string;
 }
 
 interface ImportMeta {

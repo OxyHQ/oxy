@@ -16,7 +16,6 @@ import { OxyProvider, useOxy } from '@oxy.so/services';
 import { OxyOneVideo } from '@oxy.so/services/ui/one-video';
 import type { GemieAsk } from '@gemies/sdk/ask';
 import { GemieAvatarIcon } from '@gemies/sdk/avatar';
-import { productAnalytics } from '@/lib/product-analytics';
 import { queryClient } from '@/lib/queryClient';
 import { useNavigationTheme } from '@oxy.so/bloom/theme';
 import { BloomProvider } from '@oxy.so/bloom/provider';
@@ -164,7 +163,6 @@ function RootLayoutInner() {
         baseURL={API_URL}
         clientId={OXY_CLIENT_ID}
         authRedirectUri={OXY_AUTH_REDIRECT_URI}
-        productAnalytics={productAnalytics}
       >
         <QueryClientProvider client={queryClient}>
           <ReadAgainOnAccountSwitch />

@@ -6,12 +6,8 @@ import { ConnectionStatusToasts } from '@oxy.so/bloom/connection-status';
 import './index.css';
 import App from './App.tsx';
 
-const oxyBaseUrl = import.meta.env.VITE_OXY_URL || 'https://api.oxy.so';
-// Optional, for running against a local stack: the app's registered client id
-// (the browser bridge and the QR sign-in need one) and the IdP's authorize URL
-// (the bridge opens that origin's `/bridge`).
-const oxyClientId = import.meta.env.VITE_OXY_CLIENT_ID || undefined;
-const oxyAuthorizeUrl = import.meta.env.VITE_OXY_AUTHORIZE_URL || undefined;
+// The one configurable endpoint: point a local build at a local API.
+const oxyBaseUrl = import.meta.env.VITE_OXY_API_URL || 'https://api.oxy.so';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -27,7 +23,7 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <BloomThemeProvider mode="system" colorPreset="oxy">
     <ConnectionStatusToasts />
-    <OxyProvider baseURL={oxyBaseUrl} clientId={oxyClientId} authorizeBaseUrl={oxyAuthorizeUrl}>
+    <OxyProvider baseURL={oxyBaseUrl}>
       <App />
     </OxyProvider>
   </BloomThemeProvider>,
