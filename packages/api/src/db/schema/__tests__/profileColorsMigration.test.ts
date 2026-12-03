@@ -3,10 +3,22 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { inArray, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
+import { createTestDatabase, dropTestDatabase } from '../../testDatabase';
 import { users } from '../users';
 
-beforeAll(connectPostgres);
-afterAll(closePostgres);
+// Its OWN database. Replaying a historical constraint validates every row of
+// `users`, so in the worker's shared database any account another suite left
+// with a later preset (0259 added one) failed this test by suite order, and the
+// older constraint it committed stayed behind for the suites after it.
+let databaseUrl: string;
+beforeAll(async () => {
+  databaseUrl = await createTestDatabase();
+  await connectPostgres();
+}, 120_000);
+afterAll(async () => {
+  await closePostgres();
+  await dropTestDatabase(databaseUrl);
+});
 
 it('migrates amber while preserving chosen presets and exact legacy hex seeds', async () => {
   await getDb().transaction(async (tx) => {

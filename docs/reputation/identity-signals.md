@@ -61,8 +61,8 @@ Until then sends answer `401`/`403` and wait.
 
 Accounts that predate the triggers: run **Backfill CrowdSource identity signals**
 (`.github/workflows/backfill-identity-signals.yml`) after the release is
-deployed, with `dry_run` first. It prints counts and marks the outbox; the worker
-sends.
+deployed, with `dry_run` first. It prints counts (`people`, `outsideEea`,
+`insideEea`, `unknown`, and what it marks) and marks the outbox; the worker sends.
 
 ## Before the EU/EEA is enabled
 
