@@ -21,7 +21,7 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import { markPeopleSearchReady } from '../../../test-support/foldedPeopleSearch';
-import { PEOPLE_SEARCH_FOLDED_VARIABLE } from '../../config/peopleSearchFlags';
+import { setPeopleSearchFoldedRolloutForTests } from '../../config/peopleSearchFlags';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { peopleSearchBackfills } from '../../db/schema/peopleSearch';
@@ -45,7 +45,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env[PEOPLE_SEARCH_FOLDED_VARIABLE];
+  setPeopleSearchFoldedRolloutForTests('off');
   await getDb().delete(peopleSearchBackfills);
   await new Promise<void>((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
@@ -74,11 +74,11 @@ describe.each(['/profiles/search', '/search'])('GET %s', (path) => {
         { id: users.id },
       );
 
-      delete process.env[PEOPLE_SEARCH_FOLDED_VARIABLE];
+      setPeopleSearchFoldedRolloutForTests('off');
       resetPeopleSearchModeForTests();
       expect(await ids(path, `${typed}${marker}`)).toEqual([]);
 
-      process.env[PEOPLE_SEARCH_FOLDED_VARIABLE] = 'enforce';
+      setPeopleSearchFoldedRolloutForTests('enforce');
       await markPeopleSearchReady();
       expect(await ids(path, `${typed}${marker}`)).toEqual([row.id]);
     },

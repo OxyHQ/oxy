@@ -89,9 +89,9 @@ if [[ "$phase" == "start" ]]; then
   # forward whatever the running revision binds, so this keeps the binding from
   # depending on nobody ever registering a revision without it.
   #
-  # The object store is re-asserted the same way: the worker reads originals
-  # and writes renditions in Oxy Files' R2 bucket with oxy-api's bucket token,
-  # and purges what it deletes from cloud.oxy.so (ADR 0047). The parameters
+  # The object store token is re-asserted the same way: the worker reads
+  # originals and writes renditions in Oxy Files' R2 bucket with oxy-api's bucket
+  # token, and purges what it deletes from cloud.oxy.so (ADR 0047). The parameters
   # exist before this line names them (oxy-infra runbook 61); a binding to a
   # missing one registers fine and then cannot START.
   ssm="arn:aws:ssm:us-west-2:237343248947:parameter"
@@ -104,16 +104,14 @@ if [[ "$phase" == "start" ]]; then
       {name: "R2_SECRET_ACCESS_KEY", valueFrom: "\($ssm)/oxy/oxy-api/R2_SECRET_ACCESS_KEY"},
       {name: "CLOUDFLARE_CACHE_PURGE_TOKEN", valueFrom: "\($ssm)/oxy/oxy-api/CLOUDFLARE_CACHE_PURGE_TOKEN"}
     ]')" \
-    --argjson environment '[
-      {"name": "R2_BUCKET", "value": "oxy-files"},
-      {"name": "R2_ENDPOINT", "value": "https://fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"},
-      {"name": "CLOUDFLARE_ZONE_ID", "value": "7f70358609578c4a1f24dbf6cb9c4498"}
-    ]' '
+    --argjson environment '[]' '
     del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
     | ($secrets | map(.name)) as $secretNames
     | ($environment | map(.name)) as $environmentNames
-    # Oxy Files left S3 for R2 (ADR 0047): AWS_S3_BUCKET leaves the worker.
-    | ["AWS_S3_BUCKET"] as $retiredNames
+    # Oxy Files left S3 for R2 (ADR 0047): AWS_S3_BUCKET leaves the worker. The
+    # R2 bucket and endpoint and the Cloudflare zone are constants in the API
+    # code now, so their bindings leave it too.
+    | ["AWS_S3_BUCKET", "R2_BUCKET", "R2_ENDPOINT", "CLOUDFLARE_ZONE_ID"] as $retiredNames
     | .containerDefinitions |= map(
         if .name == $name then
           .image = $image

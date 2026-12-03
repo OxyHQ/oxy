@@ -9,13 +9,24 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { shouldSuppressHttpTrace } from './utils/telemetryRedaction.js';
 import { isInsideTracedFetch } from './utils/tracedFetch.js';
 
+// The one per-service setting is where the collector sidecar listens
+// (OTEL_EXPORTER_OTLP_ENDPOINT); a service without a sidecar leaves it unset and
+// tracing stays off. Everything else is fixed here: traces only, 1% sampling
+// (an unsampled X-Ray bill at ~45M requests a month is ~$230), the production
+// resource attributes. The SDK reads these names when it is constructed; a
+// value a caller already set (the image smoke test samples everything) wins.
+process.env.OTEL_TRACES_SAMPLER ??= 'parentbased_traceidratio';
+process.env.OTEL_TRACES_SAMPLER_ARG ??= '0.01';
+process.env.OTEL_EXPORTER_OTLP_PROTOCOL ??= 'http/protobuf';
+process.env.OTEL_RESOURCE_ATTRIBUTES ??= `deployment.environment.name=${process.env.NODE_ENV ?? 'development'},service.namespace=oxy`;
+
 const enabled =
   process.env.OTEL_SDK_DISABLED !== 'true' && Boolean(process.env.OTEL_EXPORTER_OTLP_ENDPOINT);
 
 const sdk = enabled
   ? new NodeSDK({
       serviceName: process.env.OTEL_SERVICE_NAME ?? 'oxy-api',
-      // Traces only, sampled by OTEL_TRACES_SAMPLER/_ARG from the task definition.
+      // Traces only, sampled as set above.
       // Metrics are Oxy ecosystem telemetry's job, not CloudWatch's.
       traceExporter: new OTLPTraceExporter(),
       // Only the libraries this API runs on. Redis stays uninstrumented: session

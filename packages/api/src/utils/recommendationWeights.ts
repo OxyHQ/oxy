@@ -285,45 +285,47 @@ export const DEFAULT_WEIGHT_PROFILE: WeightProfile = {
 };
 
 /**
- * Per-app weight profiles keyed by Application `_id`. Mention's app id is read
- * from `MENTION_APPLICATION_ID` (the only app with a bespoke profile today);
- * when the env var is unset no app-specific profile is registered and every
- * caller falls back to {@link DEFAULT_WEIGHT_PROFILE}.
+ * Mention's Application `_id`, the same id as `MENTION_APPLICATION_ID` in
+ * `scripts/seedOxyApplicationsSpecs.ts` (whose registry it is).
+ */
+const MENTION_APPLICATION_ID = '6a2f851751b784a86fd0e916';
+
+/**
+ * Per-app weight profiles keyed by Application `_id`. Mention is the only app
+ * with a bespoke profile today; every other caller falls back to
+ * {@link DEFAULT_WEIGHT_PROFILE}.
  */
 export function buildWeightProfiles(): Record<string, WeightProfile> {
   const profiles: Record<string, WeightProfile> = {};
 
-  const mentionAppId = process.env.MENTION_APPLICATION_ID;
-  if (mentionAppId) {
-    profiles[mentionAppId] = {
-      // Mention is graph-, affinity- and curation-led: who you follow, who you
-      // actually interact with, and who curators (lists / starter packs) endorse
-      // matter more than raw verification.
-      weights: {
-        graph: 4,
-        completeness: 1,
-        verified: 1,
-        curation: 3,
-        interest: 2,
-        appBoost: 2,
-        repCandidate: 2.5,
-        // Mention weights real interaction affinity a notch above the default —
-        // in a social app "who you engage with" is one of the strongest
-        // discovery signals, second only to the raw follow graph.
-        affinity: 3.5,
-      },
-      ranges: {
-        graph: { min: 0, max: 6 },
-        completeness: { min: 0, max: 4 },
-        verified: { min: 0, max: 4 },
-        curation: { min: 0, max: 6 },
-        interest: { min: 0, max: 6 },
-        appBoost: { min: 0, max: 6 },
-        repCandidate: { min: 0, max: 6 },
-        affinity: { min: 0, max: 6 },
-      },
-    };
-  }
+  profiles[MENTION_APPLICATION_ID] = {
+    // Mention is graph-, affinity- and curation-led: who you follow, who you
+    // actually interact with, and who curators (lists / starter packs) endorse
+    // matter more than raw verification.
+    weights: {
+      graph: 4,
+      completeness: 1,
+      verified: 1,
+      curation: 3,
+      interest: 2,
+      appBoost: 2,
+      repCandidate: 2.5,
+      // Mention weights real interaction affinity a notch above the default —
+      // in a social app "who you engage with" is one of the strongest
+      // discovery signals, second only to the raw follow graph.
+      affinity: 3.5,
+    },
+    ranges: {
+      graph: { min: 0, max: 6 },
+      completeness: { min: 0, max: 4 },
+      verified: { min: 0, max: 4 },
+      curation: { min: 0, max: 6 },
+      interest: { min: 0, max: 6 },
+      appBoost: { min: 0, max: 6 },
+      repCandidate: { min: 0, max: 6 },
+      affinity: { min: 0, max: 6 },
+    },
+  };
 
   return profiles;
 }

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { normalizedAppEventSchema, type NormalizedAppEvent } from '@oxy.so/contracts';
 import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import { getEnvBoolean, getEnvNumber } from '../config/env';
+import { getApiRole } from '../config/apiRole';
 import { getDb, type Database } from '../config/postgres';
 import { normalizedAppEventOutbox } from '../db/schema/normalizedAppEventOutbox';
 import {
@@ -96,8 +96,7 @@ export async function runNormalizedEventOutboxBatch(
   options: NormalizedEventOutboxBatchOptions,
 ): Promise<NormalizedEventOutboxBatchResult> {
   const db = getDb();
-  const batchSize =
-    options.batchSize ?? getEnvNumber('INBOX_EVENT_OUTBOX_BATCH_SIZE', DEFAULT_BATCH_SIZE);
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const leaseMs = options.leaseMs ?? NORMALIZED_EVENT_OUTBOX_LEASE_MS;
   const claimed = await db
     .update(normalizedAppEventOutbox)
@@ -211,18 +210,19 @@ async function tick(): Promise<void> {
   }
 }
 
+/**
+ * Runs in the `platform` role only: the outbox drains in exactly one service, or
+ * every event would be delivered twice. The `inbosh` role never starts it.
+ */
 export function startNormalizedEventOutboxWorker(): boolean {
-  if (!getEnvBoolean('INBOX_EVENT_OUTBOX_WORKER_ENABLED', false)) {
-    logger.info('[NormalizedEventOutbox] Inbox worker disabled; events remain durable');
+  if (getApiRole() !== 'platform') {
+    logger.info('[NormalizedEventOutbox] Inbox worker runs in the platform role only');
     return false;
   }
   // Validate retired configuration immediately; provider resolution happens at mint.
   inboxServiceClient();
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('INBOX_EVENT_OUTBOX_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    100,
-  );
+  const intervalMs = DEFAULT_POLL_INTERVAL_MS;
   timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   void tick();

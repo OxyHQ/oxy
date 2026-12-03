@@ -21,23 +21,24 @@ import type { S3Config } from '../types/s3.types';
  * Oxy Files lives in Cloudflare R2 (ADR 0047), reached through R2's S3 API with
  * a token scoped to its one bucket:
  *
- *   R2_ENDPOINT            https://<account id>.r2.cloudflarestorage.com
- *   R2_BUCKET              the bucket
  *   R2_ACCESS_KEY_ID       } the bucket's R2 API token (SSM /oxy/<app>/R2_*)
  *   R2_SECRET_ACCESS_KEY   }
  *
- * Its own names, never `AWS_ENDPOINT_URL` / `AWS_ACCESS_KEY_ID`: every AWS SDK
- * client in the process reads those, so they would send SES and STS calls to R2
- * with R2's keys. Local development points R2_ENDPOINT at a MinIO.
+ * The bucket and the account endpoint are the production ones, in code
+ * ({@link R2_BUCKET}, {@link R2_ENDPOINT}); a local MinIO overrides them with
+ * `R2_BUCKET` / `R2_ENDPOINT`. Its own names, never `AWS_ENDPOINT_URL` /
+ * `AWS_ACCESS_KEY_ID`: every AWS SDK client in the process reads those, so they
+ * would send SES and STS calls to R2 with R2's keys.
  */
+export const R2_BUCKET = 'oxy-files';
+export const R2_ENDPOINT = 'https://fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com';
+
 export function objectStorageConfigFromEnv(env: NodeJS.ProcessEnv = process.env): S3Config {
-  const bucketName = env.R2_BUCKET?.trim() ?? '';
-  const endpointUrl = env.R2_ENDPOINT?.trim() ?? '';
+  const bucketName = env.R2_BUCKET?.trim() || R2_BUCKET;
+  const endpointUrl = env.R2_ENDPOINT?.trim() || R2_ENDPOINT;
   const accessKeyId = env.R2_ACCESS_KEY_ID?.trim() ?? '';
   const secretAccessKey = env.R2_SECRET_ACCESS_KEY?.trim() ?? '';
   const missing = Object.entries({
-    R2_BUCKET: bucketName,
-    R2_ENDPOINT: endpointUrl,
     R2_ACCESS_KEY_ID: accessKeyId,
     R2_SECRET_ACCESS_KEY: secretAccessKey,
   })

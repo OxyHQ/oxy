@@ -23,7 +23,7 @@ in Oxy Files and is not moved.
    exactly as the runbook records.
 2. **Credentials** are R2 API tokens scoped to ONE bucket (Object Read & Write),
    kept in SSM as `/oxy/<app>/R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`. The
-   store is configured with `R2_ENDPOINT` and `R2_BUCKET` — never
+   store's bucket and account endpoint are constants in code (`R2_BUCKET` / `R2_ENDPOINT` override them for a local MinIO) — never
    `AWS_ENDPOINT_URL` / `AWS_ACCESS_KEY_ID`, which every AWS SDK client in the
    process reads (SES, STS attestation, CloudFront).
 3. **Migration without downtime: Sippy plus Super Slurper**, chosen over

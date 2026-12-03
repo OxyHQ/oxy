@@ -35,18 +35,14 @@ export interface RequiredEnvVars {
   // `utils/sessionUtils.ts`; NOT a secret, so it is not stored in SSM.
   ACCESS_TOKEN_V1_WINDOW?: string;
 
-  // Legacy cross-domain SSO secret (FedCM / POST /sso/code removed in wave 2).
-  // Still in SSM and bound for environments that haven't dropped it yet; no
-  // live route reads it. Safe to omit in new deployments.
-  SSO_INTERNAL_SECRET?: string;
-
   // Device-id derivation salt (security review H1). Required in production
   // (no default). Optional in development (auto-filled with a documented
   // placeholder + WARNING). Must be ≥32 chars whenever it is set.
   DEVICE_ID_SALT: string;
 
-  // AWS/S3 Configuration
-  AWS_REGION: string;
+  // AWS region of the SDK clients (SES, STS, SSM). The image sets it
+  // (`us-west-2`); nothing else needs to.
+  AWS_REGION?: string;
   // Optional static credentials (local dev). Unset, the AWS SDK's default
   // provider chain resolves the ECS task role, which is how production runs.
   AWS_ACCESS_KEY_ID?: string;
@@ -54,8 +50,10 @@ export interface RequiredEnvVars {
   AWS_ENDPOINT_URL?: string; // Optional for S3-compatible services
 
   // Oxy Files' object store: Cloudflare R2 (ADR 0047; `services/s3ServiceSingleton.ts`).
-  R2_BUCKET: string;
-  R2_ENDPOINT: string;
+  // The bucket and account endpoint are production constants in code; only the
+  // token below is configured. `R2_BUCKET` / `R2_ENDPOINT` exist for a local MinIO.
+  R2_BUCKET?: string;
+  R2_ENDPOINT?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
 
@@ -104,9 +102,6 @@ export interface RequiredEnvVars {
   //  - whether an `oxy_sk_…` machine credential authenticates: `enabled` |
   //    `disabled` (unset = disabled)
   INFERENCE_MACHINE_CREDENTIAL_AUTH?: string;
-  // Background card extraction is opt-in independently of interactive Inbox
-  // inference. Unset is disabled while the Inbox route is not production-ready.
-  CARD_EXTRACTION_ENABLED?: string;
   //  - whether this deployment may charge customers, as `<reason>:<YYYY-MM-DD>`.
   //    A bare `true` is REFUSED. Unset means SHADOW METERING: every request is
   //    priced and the amount recorded, and no reservation, receipt or balance
@@ -121,11 +116,6 @@ export interface RequiredEnvVars {
   //    CLOSED with `public_requires_privacy_review`. A self-attestation, not an
   //    authorization control — see the module header.
   INFERENCE_PRIVACY_REVIEW?: string;
-
-  // Minimum remaining lifetime required of latency, throughput and balanced
-  // routing evidence before approval or cutover. No default: the operator must
-  // choose a horizon that covers rollout plus the evidence-refresh SLO.
-  INFERENCE_ROUTING_SCORE_MIN_VALIDITY_SECONDS?: string;
 
   // How far above its own trailing daily median an account's hourly inference
   // spend has to go before it is recorded as an anomaly (#972 sections 8 and 12).
@@ -183,13 +173,6 @@ export interface RequiredEnvVars {
   // Follow-graph outbox worker (`follow_events`). OFF by default — acknowledging
   // an event asserts its delivery happened; read by `followOutbox.worker.ts`.
   FOLLOW_OUTBOX_WORKER_ENABLED?: string;
-  FOLLOW_OUTBOX_POLL_INTERVAL_MS?: string;
-  FOLLOW_OUTBOX_BATCH_SIZE?: string;
-
-  // Durable normalized Inbox events. Writes are always on; this gates delivery.
-  INBOX_EVENT_OUTBOX_WORKER_ENABLED?: string;
-  INBOX_EVENT_OUTBOX_POLL_INTERVAL_MS?: string;
-  INBOX_EVENT_OUTBOX_BATCH_SIZE?: string;
 
   // Which part of the API this process serves (`platform` by default, or `inbosh`:
   // only the email backend) and whether it runs the 60 s email maintenance. See
@@ -211,7 +194,7 @@ export const ENV_DEFAULTS = {
   // in the per-app port map so several Oxy backends can run side by side.
   PORT: '4100',
   NODE_ENV: 'development',
-  AWS_REGION: 'us-east-1',
+  AWS_REGION: 'us-west-2',
 } as const;
 
 /**
@@ -277,11 +260,6 @@ export function validateRequiredEnvVars(): void {
     'DATABASE_URL',
     'ACCESS_TOKEN_SECRET',
     'REFRESH_TOKEN_SECRET',
-    'AWS_REGION',
-    // Oxy Files' store (ADR 0047): the bucket and its endpoint; the token is
-    // checked with them by `objectStorageConfigFromEnv`.
-    'R2_BUCKET',
-    'R2_ENDPOINT',
   ];
 
   const missing: string[] = [];
@@ -293,7 +271,7 @@ export function validateRequiredEnvVars(): void {
     }
   }
 
-  // R2 is all four variables.
+  // Oxy Files' store (ADR 0047): its token is both variables.
   for (const key of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) {
     if (!process.env[key]) missing.push(key);
   }

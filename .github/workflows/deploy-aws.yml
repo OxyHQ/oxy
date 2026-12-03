@@ -335,27 +335,14 @@ jobs:
           # execution path after the reviewed cutover.
           # A scorecard must also outlive at least the next hour before staff may
           # approve its route.
-          # The Instagram Graph fallback's flag and API version are repository
-          # variables: unset renders "", which the API reads as off / v23.0.
-          # R2_BUCKET / R2_ENDPOINT (+ the R2_* token below) make Cloudflare R2
-          # Oxy Files' store (ADR 0047). CLOUDFLARE_ZONE_ID (oxy.so) and
-          # CLOUDFLARE_CACHE_PURGE_TOKEN turn on the cloud.oxy.so purge. The
-          # asset-variant worker re-asserts the same storage bindings
-          # (deploy-asset-variant-worker.sh).
-          # INBOX_EVENT_OUTBOX_WORKER_ENABLED: Inbox's durable event outbox
-          # (new_email…) had no worker in production, so no event ever reached
-          # Alia. Alia time-boxes outreach on late events (OxyHQ/Alia#684), so
-          # the backlog this releases cannot turn into stale "important email"
-          # messages.
-          # PEOPLE_SEARCH_BACKFILL is a repository variable: unset renders "",
-          # which the API reads as on. Set it to off and run this workflow to
-          # pause the people-search backfill; clear it and run again to resume.
-          # PEOPLE_SEARCH_BACKFILL_BLOCKED_UTC is one too: extra UTC windows in
-          # which it starts no batch (13:00-21:00, or a one-off
-          # 2026-12-05T02:00Z/2026-12-05T07:00Z; comma separated).
-          # PEOPLE_SEARCH_FOLDED is one too: unset is off; shadow compares the
-          # accent-insensitive query beside the served one; enforce serves it
-          # once the backfill has marked the documents ready.
+          # Everything else the API needs is in code or in the image (Dockerfile:
+          # NODE_ENV, PORT, AWS_REGION): the R2 bucket and endpoint, the mail domain
+          # and relay port, the DID anchor, the
+          # Cloudflare zone, the workers' switches, the people-search policy and
+          # the tracing defaults. Only secrets (SSM, below) and the values named
+          # here are per-deployment. The names in TASK_REMOVE_NAMES_JSON are
+          # bindings earlier revisions carried; the deployer drops them from the
+          # running revision.
           # OXY_ONE_PEABLE_RUNTIME_ENABLED: personal-plan purchases (Mention Plus)
           # on Peable's native engine. The runtime FILE it reads is the
           # `secret-files` mount the running revision carries (oxy-infra
@@ -368,10 +355,10 @@ jobs:
           # `true`, then this workflow is run, only once the Plus terms annex
           # is live on the unified Oxy legal pages. Merging does not enable it.
           TASK_ENV_OVERRIDES_JSON: >-
-            {"INBOX_EVENT_OUTBOX_WORKER_ENABLED":"true","OXY_ONE_PEABLE_RUNTIME_ENABLED":"true","BILLING_MENTION_PLUS_CHECKOUT_ENABLED":"${{ vars.MENTION_PLUS_CHECKOUT_ENABLED == 'true' && 'true' || 'false' }}","BILLING_MENTION_PLUS_WITHDRAWAL_ENABLED":"true","BILLING_MENTION_PLUS_TERMS_VERSION":"2026-12-02","INFERENCE_ROUTING_SCORE_MIN_VALIDITY_SECONDS":"3600","KAANA_BASE_URL":"https://kaana.ai","KAANA_EDGE_SIGNING_KEY_ID":"oxy-edge-2026-08-17","KAANA_CREDENTIAL_CONTROL_SIGNING_KEY_ID":"oxy-credential-control-2026-09","R2_BUCKET":"oxy-files","R2_ENDPOINT":"https://fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com","CLOUDFLARE_ZONE_ID":"7f70358609578c4a1f24dbf6cb9c4498","PEOPLE_SEARCH_BACKFILL":"${{ vars.PEOPLE_SEARCH_BACKFILL }}","PEOPLE_SEARCH_BACKFILL_BLOCKED_UTC":"${{ vars.PEOPLE_SEARCH_BACKFILL_BLOCKED_UTC }}","PEOPLE_SEARCH_FOLDED":"${{ vars.PEOPLE_SEARCH_FOLDED }}","OTEL_SERVICE_NAME":"oxy-api","OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:4318","OTEL_TRACES_SAMPLER":"parentbased_traceidratio","OTEL_TRACES_SAMPLER_ARG":"0.01","OTEL_EXPORTER_OTLP_PROTOCOL":"http/protobuf","OTEL_RESOURCE_ATTRIBUTES":"deployment.environment.name=production,service.namespace=oxy"}
+            {"OXY_ONE_PEABLE_RUNTIME_ENABLED":"true","BILLING_MENTION_PLUS_CHECKOUT_ENABLED":"${{ vars.MENTION_PLUS_CHECKOUT_ENABLED == 'true' && 'true' || 'false' }}","BILLING_MENTION_PLUS_WITHDRAWAL_ENABLED":"true","BILLING_MENTION_PLUS_TERMS_VERSION":"2026-12-02","INFERENCE_ROUTING_SCORE_MIN_VALIDITY_SECONDS":"3600","KAANA_BASE_URL":"https://kaana.ai","KAANA_EDGE_SIGNING_KEY_ID":"oxy-edge-2026-08-17","KAANA_CREDENTIAL_CONTROL_SIGNING_KEY_ID":"oxy-credential-control-2026-09","OTEL_EXPORTER_OTLP_ENDPOINT":"http://127.0.0.1:4318"}
           # Re-assert the Terraform-declared ADOT sidecar because releases are
           # rendered from the currently-running task revision. It carries TRACES
-          # only, to X-Ray, sampled at 1% by OTEL_TRACES_SAMPLER above: at ~45M
+          # only, to X-Ray, sampled at 1% by `telemetry.ts`: at ~45M
           # requests a month an unsampled X-Ray bill is ~$230. The default ECS
           # config also shipped EMF metrics to CloudWatch, which duplicated Oxy
           # ecosystem telemetry and paid per custom metric, so it is replaced.
@@ -394,7 +381,7 @@ jobs:
           # AWS_S3_BUCKET and CDN_CLOUDFRONT_DISTRIBUTION_ID: Oxy Files left S3
           # and CloudFront for R2 and the cloud.oxy.so Worker (ADR 0047).
           TASK_REMOVE_NAMES_JSON: >-
-            ["RELAY_BASE_URL","RELAY_EDGE_SIGNING_KEY_ID","RELAY_EDGE_SIGNING_PRIVATE_KEY","ALIA_API_KEY","AI_LABELING_MODEL","INSTAGRAM_GRAPH_FALLBACK_ENABLED","META_GRAPH_API_VERSION","INBOX_APPLICATION_KEY","INBOX_APPLICATION_SECRET","AWS_S3_BUCKET","CDN_CLOUDFRONT_DISTRIBUTION_ID"]
+            ["RELAY_BASE_URL","RELAY_EDGE_SIGNING_KEY_ID","RELAY_EDGE_SIGNING_PRIVATE_KEY","ALIA_API_KEY","AI_LABELING_MODEL","INSTAGRAM_GRAPH_FALLBACK_ENABLED","META_GRAPH_API_VERSION","INBOX_APPLICATION_KEY","INBOX_APPLICATION_SECRET","AWS_S3_BUCKET","CDN_CLOUDFRONT_DISTRIBUTION_ID","R2_BUCKET","R2_ENDPOINT","CLOUDFLARE_ZONE_ID","INBOX_EVENT_OUTBOX_WORKER_ENABLED","PEOPLE_SEARCH_BACKFILL","PEOPLE_SEARCH_BACKFILL_BLOCKED_UTC","PEOPLE_SEARCH_FOLDED","OTEL_SERVICE_NAME","OTEL_TRACES_SAMPLER","OTEL_TRACES_SAMPLER_ARG","OTEL_EXPORTER_OTLP_PROTOCOL","OTEL_RESOURCE_ATTRIBUTES","MENTION_APPLICATION_ID","NODE_ENV","PORT","AWS_REGION","EMAIL_DOMAIN","SMTP_RELAY_PORT","DID_WEB_DOMAIN","SSO_INTERNAL_SECRET","FEDCM_TOKEN_SECRET"]
           # The service-token JWKS (ADR 0012), then the Inbox MCP checks.
           POST_DEPLOY_SMOKE_SCRIPT: .github/scripts/smoke-oxy-api.sh
           # The deploy script renders from the task definition the service is

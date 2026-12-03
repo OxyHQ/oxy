@@ -25,9 +25,8 @@
  * does not unless it is set to `true` explicitly. Moving the work is two
  * deliberate settings, one on each service, never an accident of a default.
  *
- * The normalized Inbox event outbox worker is gated by its own
- * `INBOX_EVENT_OUTBOX_WORKER_ENABLED` (off unless set), exactly as before; the
- * same rule applies — set it on one service only.
+ * The normalized Inbox event outbox worker runs in the `platform` role only, for
+ * the same reason: it drains in exactly one service.
  */
 
 export type ApiRole = 'platform' | 'inbosh';

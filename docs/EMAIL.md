@@ -652,7 +652,7 @@ changes for a service that does not set it.
 | --- | --- | --- |
 | `OXY_API_ROLE` | unset = `platform` | `platform`: today's API, every route and job. `inbosh`: the email backend only. Any other value stops the boot. |
 | `EMAIL_MAINTENANCE_ENABLED` | `true` on `platform`, `false` on `inbosh` | Whether this service runs the 60 s email maintenance (snooze, reminders, scheduled send, `processEmailOutbox`). |
-| `INBOX_EVENT_OUTBOX_WORKER_ENABLED` | off | Whether this service delivers the durable Inbox events. Unchanged: set it on one service only. |
+| (none) | `platform` only | The durable Inbox event outbox worker runs in the `platform` role, never in `inbosh`: it drains in exactly one service. |
 
 **Mounted in the `inbosh` role:** `GET /health` and `/`, `/metrics` (staff only),
 `/email/*` (`/email/ai`, `/email/proxy`, `/email/inbound`, `/email/feedback`, and the

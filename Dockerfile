@@ -203,6 +203,13 @@ RUN command -v ffmpeg >/dev/null \
     && test ! -e /usr/bin/python3 \
     && test ! -e /usr/bin/g++
 
+# The runtime environment every Oxy task shares. These are the same in every
+# deployment of this image, so they live here and not in each task definition;
+# secrets and per-service endpoints are the only things a task definition adds.
+ENV NODE_ENV=production \
+    PORT=8080 \
+    AWS_REGION=us-west-2
+
 # Main API entry point. Exec form, and the base image's entrypoint execs it, so
 # Bun is PID 1 and receives ECS's SIGTERM itself (server.ts drains and exits 0).
 CMD ["bun", "packages/api/dist/server.js"]

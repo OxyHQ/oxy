@@ -22,7 +22,7 @@
  *
  * Same shape as the CloudFront queue: synchronous enqueue that never throws, a
  * debounced flush, loud bounded retries, a capped queue, and a no-op with one
- * warning while `CLOUDFLARE_ZONE_ID` / `CLOUDFLARE_CACHE_PURGE_TOKEN` are unset.
+ * warning while `CLOUDFLARE_CACHE_PURGE_TOKEN` is unset.
  */
 
 import { getAssetCdnUrl, isPublicKey, stripPublicPrefix } from '../config/cdn';
@@ -174,7 +174,7 @@ export class CloudflarePurgeQueue {
       if (!this.warnedUnconfigured) {
         this.warnedUnconfigured = true;
         logger.warn(
-          'CDN purge disabled: CLOUDFLARE_ZONE_ID or CLOUDFLARE_CACHE_PURGE_TOKEN is unset, so deleted public objects stay cached at the cloud.oxy.so edge until they expire',
+          'CDN purge disabled: the zone id or CLOUDFLARE_CACHE_PURGE_TOKEN is unset, so deleted public objects stay cached at the cloud.oxy.so edge until they expire',
           { first: item },
         );
       }

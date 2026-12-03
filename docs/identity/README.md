@@ -20,8 +20,9 @@ root makes the DID self-sovereign and the DID string never changes. A root is
 never unlinked back to custodial; it is replaced only by rotation
 ([ADR 0024](../adr/0024-one-oxy-account-root-holders.md) D8).
 
-- The anchor domain is configurable via `DID_WEB_DOMAIN` (default `api.oxy.so`,
-  falling back to `FEDERATION_DOMAIN` = `oxy.so`). `:` is `%3A`-encoded.
+- The anchor domain is `api.oxy.so` in production, in code (`did.service.ts`).
+  Elsewhere it is the federation domain, `oxy.so`, and `DID_WEB_DOMAIN` can
+  override it locally. `:` is `%3A`-encoded.
   (`did.service.ts:47`)
 - `buildUserDid(userId)` → `did:web:<domain>:u:<userId>` (`did.service.ts:86`).
 - `OXY_DID` = `did:web:<domain>` is the Oxy organization's DID: controller of accounts that have no root (managed, federated, legacy keyless), and the issuer of service attestations — never a controller of a personal root.
