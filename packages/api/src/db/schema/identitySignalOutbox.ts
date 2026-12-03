@@ -39,7 +39,7 @@ export const identitySignalOutbox = pgTable(
     reportedOutside: boolean().notNull().default(false),
     /** SHA-256 of the signal CrowdSource last acknowledged; an equal one is not resent. */
     sentDigest: text(),
-    /** HTTP status of the last failed send; NULL after a success or a transport error. */
+    /** HTTP status of the last failed send; NULL after a success or when nothing answered. */
     lastStatus: integer(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

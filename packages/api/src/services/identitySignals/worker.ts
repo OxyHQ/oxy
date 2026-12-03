@@ -15,10 +15,11 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { canAttestWorkloadIdentity } from '@oxy.so/core/server';
+import { sqlStateOf } from '@oxy.so/db';
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { getDb } from '../../config/postgres';
 import { identitySignalOutbox as outbox } from '../../db/schema/identitySignalOutbox';
-import { logBackgroundFailure } from '../../utils/databaseReadOnly';
+import { isDatabaseReadOnlyError, logBackgroundFailure } from '../../utils/databaseReadOnly';
 import { logger } from '../../utils/logger';
 import { describeSendFailure, sendIdentitySignal, type SendIdentitySignal } from './crowdSource';
 import { deriveIdentitySignals, identitySignalDigest, type IdentitySignal } from './derive';
@@ -48,7 +49,7 @@ export interface IdentitySignalBatchResult {
   skipped: number;
   refused: number;
   failed: number;
-  /** HTTP status (or `transport`) of the failed sends, by count. */
+  /** HTTP status (or `other`: no answer from CrowdSource) of the failures, by count. */
   failures: Record<string, number>;
 }
 
@@ -202,7 +203,7 @@ export async function runIdentitySignalBatch(
         { attempts, lastStatus: status },
       );
       result.failed += 1;
-      const key = status === null ? 'transport' : String(status);
+      const key = status === null ? 'other' : String(status);
       result.failures[key] = (result.failures[key] ?? 0) + 1;
     }
   }
@@ -228,7 +229,12 @@ async function tick(): Promise<void> {
   try {
     await runIdentitySignalBatch({ ownerId: WORKER_OWNER_ID });
   } catch (error) {
-    logBackgroundFailure('[IdentitySignals] Batch failed', error);
+    // A failed query's message carries its parameters, account ids among them.
+    logBackgroundFailure(
+      '[IdentitySignals] Batch failed',
+      isDatabaseReadOnlyError(error) ? error : new Error('identity signal batch failed'),
+      { sqlState: sqlStateOf(error) },
+    );
   } finally {
     tickInFlight = false;
   }

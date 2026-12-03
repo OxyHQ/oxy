@@ -261,7 +261,7 @@ describe('the worker', () => {
       () => new CrowdSourceApiError({ status: 503, code: 'service_unavailable', message: 'x' }),
     ],
     ['403', () => new CrowdSourceApiError({ status: 403, code: 'forbidden', message: 'x' })],
-    ['transport', () => new Error('socket')],
+    ['other', () => new Error('socket')],
   ])('keeps and retries a %s failure, logging no id', async (key, failure) => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const id = await account();
