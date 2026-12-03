@@ -24,13 +24,13 @@ export const OXY_ONE_AUDIENCE_THEMES = {
   business: 'one-professional-theme',
 } as const;
 
-/** USD minor units. Monthly credits meet the advertised floor and add at least
- * 25% to the matching Alia standalone allowance (rounded up to 1,000 credits). */
+/** USD minor units. Monthly credits are Annex D2.2's, the legal source:
+ * `__tests__/oneAnnexD.test.ts` pins them. A higher allowance is a Terms change first. */
 export const OXY_ONE_PERSONAL_PLANS = {
   Free: { monthlyPrice: 0, monthlyCredits: 0, creditDiscount: 0, storageGB: 2 },
-  Go: { monthlyPrice: 1500, monthlyCredits: 5000, creditDiscount: 5, storageGB: 20 },
-  Pro: { monthlyPrice: 2999, monthlyCredits: 13000, creditDiscount: 10, storageGB: 100 },
-  Max: { monthlyPrice: 9900, monthlyCredits: 63000, creditDiscount: 15, storageGB: 500 },
+  Go: { monthlyPrice: 1500, monthlyCredits: 4000, creditDiscount: 5, storageGB: 20 },
+  Pro: { monthlyPrice: 2999, monthlyCredits: 10000, creditDiscount: 10, storageGB: 100 },
+  Max: { monthlyPrice: 9900, monthlyCredits: 50000, creditDiscount: 15, storageGB: 500 },
   Ultra: { monthlyPrice: 40000, monthlyCredits: 200000, creditDiscount: 20, storageGB: 2000 },
 } as const;
 
@@ -215,13 +215,19 @@ export const OXY_ONE_PERSONAL_BENEFITS = {
   ultra: personalBenefits('ultra', 'Ultra'),
 } as const;
 
+/** Annual price of one billable line: twelve months less the annual discount,
+ * rounded to the nearest minor unit (Annex D2.1). */
+export function oneAnnualMinorUnits(monthlyMinorUnits: number): number {
+  return Math.round(monthlyMinorUnits * 12 * (1 - OXY_ONE_ANNUAL_DISCOUNT / 100));
+}
+
 /** Annual rounding follows the billable base and per-seat line items. */
 export function onePlanQuote(
   plan: OnePlan,
   period: 'monthly' | 'annual',
   seats: number | undefined,
 ) {
-  const annual = (value: number) => Math.round(value * 12 * (1 - OXY_ONE_ANNUAL_DISCOUNT / 100));
+  const annual = oneAnnualMinorUnits;
   const baseAnnual = annual(plan.monthlyPrice);
   const seatAnnual =
     plan.monthlySeatPrice === undefined ? undefined : annual(plan.monthlySeatPrice);
@@ -248,3 +254,217 @@ export function onePlanQuote(
       : undefined,
   };
 }
+
+/* -------------------------------------------------------------------------- *
+ * ONE plan definition: every consumer (billing catalogue, accounts, website)
+ * reads plan terms from here. The tables above are its data; the functions
+ * below are its views. Annex D of the published Terms is the legal source, and
+ * `__tests__/oneAnnexD.test.ts` pins this file to it number by number.
+ * -------------------------------------------------------------------------- */
+
+/** An app subscription a plan includes, named as the app's own tier. */
+export interface OneIncludedApp {
+  appId: string;
+  name: string;
+  tier: string;
+}
+
+/** One plan with everything Annex D states about it, USD minor units. */
+export interface OnePlanDefinition extends OnePlan {
+  audience: OneAudience;
+  mode: PersonalPlanMode;
+  /** Annual total for the base line; `null` for Free, which is not a paid contract. */
+  annualPrice: number | null;
+  /** Annual per-seat line (Business only). */
+  annualSeatPrice?: number;
+  /** Subscriptions every buyer of the plan gets. */
+  apps: readonly OneIncludedApp[];
+  /** Business only: the organisation picks exactly one of these (D2.5). */
+  appChoice?: readonly OneIncludedApp[];
+  /** Business plans include the monthly Mention Boost allowance (D6.3). */
+  businessBoostGrant: boolean;
+}
+
+type OneTierName = 'Free' | 'Go' | 'Pro' | 'Max' | 'Ultra';
+
+function includedApps(audience: OneAudience, tier: OneTierName): OneIncludedApp[] {
+  if (tier === 'Free') return [];
+  const app = (appId: string, tierName: string | null | undefined): OneIncludedApp[] => {
+    const entry = OXY_ONE_APP_SUBSCRIPTIONS[appId as keyof typeof OXY_ONE_APP_SUBSCRIPTIONS];
+    return tierName ? [{ appId, name: entry.name, tier: tierName }] : [];
+  };
+  const subscriptions = (appId: keyof typeof OXY_ONE_APP_SUBSCRIPTIONS) =>
+    OXY_ONE_APP_SUBSCRIPTIONS[appId].tiers[tier];
+  const inboxAndClarity = [
+    ...app('inbox', subscriptions('inbox')),
+    ...app('clarity', subscriptions('clarity')),
+  ];
+  const common = [
+    ...app('alia', subscriptions('alia')),
+    ...app('mention', subscriptions('mention')),
+    ...app('noted', subscriptions('noted')),
+  ];
+  // Annex D2.2 / D2.3 list Homiio Plus and no Mercaria for Personal.
+  if (audience === 'personal')
+    return [...common, ...app('homiio', subscriptions('homiio')), ...inboxAndClarity];
+  // D2.4: Creator carries Mercaria Creator and never Homiio Plus.
+  if (audience === 'creator')
+    return [
+      ...common,
+      ...app('mercaria', OXY_ONE_APP_SUBSCRIPTIONS.mercaria.creatorTiers[tier]),
+      ...inboxAndClarity,
+    ];
+  // D2.5: the Mercaria / Homiio choice is the organisation's, see `appChoice`.
+  return [...common, ...inboxAndClarity];
+}
+
+function appChoice(audience: OneAudience, tier: OneTierName): OneIncludedApp[] | undefined {
+  if (audience !== 'business' || tier === 'Free') return undefined;
+  const mercaria = OXY_ONE_APP_SUBSCRIPTIONS.mercaria;
+  return [
+    { appId: 'mercaria', name: mercaria.name, tier: mercaria.tiers[tier] as string },
+    { appId: 'homiio', name: 'Homiio', tier: 'Plus' },
+  ];
+}
+
+/** Every plan of an audience (Family for `mode: 'family'`) in published order. */
+export function getOnePlanDefinitions(
+  audience: OneAudience,
+  mode: PersonalPlanMode = 'individual',
+): OnePlanDefinition[] {
+  const family = audience === 'personal' && mode === 'family';
+  return getOnePlans(audience, mode).map((plan) => {
+    const tier = plan.name as OneTierName;
+    const choice = appChoice(audience, tier);
+    return {
+      ...plan,
+      audience,
+      mode: family ? 'family' : 'individual',
+      annualPrice: plan.monthlyPrice === 0 ? null : oneAnnualMinorUnits(plan.monthlyPrice),
+      ...(plan.monthlySeatPrice === undefined
+        ? {}
+        : { annualSeatPrice: oneAnnualMinorUnits(plan.monthlySeatPrice) }),
+      apps: includedApps(audience, tier),
+      ...(choice ? { appChoice: choice } : {}),
+      businessBoostGrant: audience === 'business',
+    };
+  });
+}
+
+/**
+ * The Business Mention Boost allowance (Annex D6.3). ONE configured amount: US$50 a
+ * month for each paid Business plan, in USD minor units. The table lists the fixed
+ * equivalent in each supported Boost checkout currency. The subscription currency
+ * does not restrict spending, and the allowance uses no live exchange rates.
+ */
+export const OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS = 5000;
+export const OXY_ONE_BUSINESS_BOOST_EQUIVALENTS: Readonly<Record<string, number>> = {
+  USD: OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS,
+  EUR: 4600,
+};
+
+/** The fixed allowance in a Boost checkout currency, or `undefined` when unsupported. */
+export function businessBoostGrantMinorUnits(currency: string): number | undefined {
+  return OXY_ONE_BUSINESS_BOOST_EQUIVALENTS[currency.toUpperCase()];
+}
+
+/** A published Creator or Business offer, in the shape of the Mention Plus offers. */
+export interface OneOfferDefinition {
+  offerId: string;
+  offerVersion: 1;
+  audience: 'creator' | 'business';
+  tier: OneTierName;
+  interval: 'month' | 'year';
+  displayName: string;
+  /** USD minor units, tax inclusive; the base line only (seats are priced per seat). */
+  priceMinorUnits: number;
+  benefits: readonly (ProductBenefit & { displayName: string })[];
+}
+
+/**
+ * Offer ids follow Mention Plus (`mention_plus_monthly`, `mention_plus_annual`):
+ * `oxy_one_<audience>_<tier>_monthly|annual`. Business seats are a per-seat line on
+ * the same subscription, so an offer carries the base benefits only; the Mercaria or
+ * Homiio choice is made on the organisation, not frozen into the offer.
+ */
+export function oneOfferDefinitions(audience: 'creator' | 'business'): OneOfferDefinition[] {
+  const capability = (productId: string, key: string, displayName: string) =>
+    ({ kind: 'capability', productId, key, displayName }) as const;
+  const quota = (
+    productId: string,
+    key: string,
+    unit: string,
+    included: number,
+    combination: 'maximum' | 'sum',
+    displayName: string,
+  ) => ({ kind: 'quota', productId, key, unit, included, combination, displayName }) as const;
+  return getOnePlanDefinitions(audience).flatMap((plan) => {
+    const tier = plan.name as OneTierName;
+    const key = tier.toLowerCase();
+    const storage = plan.storageGB >= 1000 ? `${plan.storageGB / 1000} TB` : `${plan.storageGB} GB`;
+    const combination = audience === 'business' ? 'sum' : 'maximum';
+    const benefits: (ProductBenefit & { displayName: string })[] = [
+      capability(
+        'oxy_one',
+        `${audience}_${key}`,
+        `Oxy One ${audience === 'creator' ? 'Creator' : 'Business'} ${tier}`,
+      ),
+      quota(
+        'oxy_one',
+        'storage_bytes',
+        'byte',
+        plan.storageGB * 1_000_000_000,
+        combination,
+        `${storage} shared storage`,
+      ),
+      capability('mention', 'plus', 'Mention Plus'),
+      capability('alia', key, `Alia ${tier}`),
+      capability('noted', 'plus_storage', 'Noted+ shared storage'),
+      ...plan.apps
+        .filter(
+          (app) => app.appId === 'inbox' || app.appId === 'clarity' || app.appId === 'mercaria',
+        )
+        .map((app) =>
+          app.appId === 'mercaria'
+            ? capability('mercaria', 'creator', 'Mercaria Creator')
+            : capability(app.appId, 'plus', `${app.name} Plus`),
+        ),
+      quota(
+        'alia',
+        'monthly_credits',
+        'alia_credit',
+        plan.monthlyCredits,
+        combination,
+        `${plan.monthlyCredits} monthly credits`,
+      ),
+      quota(
+        'oxy_one',
+        'credit_pack_discount',
+        'percent',
+        plan.creditDiscount,
+        'maximum',
+        `${plan.creditDiscount}% credit-pack discount`,
+      ),
+    ];
+    if (plan.businessBoostGrant)
+      benefits.push(
+        capability('mention', 'business_boost_grant', 'Monthly Mention Boost allowance'),
+      );
+    return (['month', 'year'] as const).map((interval) => ({
+      offerId: `oxy_one_${audience}_${key}_${interval === 'month' ? 'monthly' : 'annual'}`,
+      offerVersion: 1 as const,
+      audience,
+      tier,
+      interval,
+      displayName: `Oxy One ${audience === 'creator' ? 'Creator' : 'Business'} ${tier}`,
+      priceMinorUnits: interval === 'month' ? plan.monthlyPrice : (plan.annualPrice as number),
+      benefits,
+    }));
+  });
+}
+
+/** Capability the access ledger grants for the Business Boost allowance. */
+export const MENTION_BUSINESS_BOOST_GRANT_CAPABILITY = {
+  productId: 'mention',
+  key: 'business_boost_grant',
+} as const;

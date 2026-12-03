@@ -101,7 +101,7 @@ export const productBillingCatalogueSchema = z
             offerId: id,
             offerVersion: z.number().check(integerCheck()).positive().check(safeNumberCheck()),
             displayName: z.string().check(utf16MinLength(1)).check(utf16MaxLength(100)),
-            audience: z.literal('personal'),
+            audience: z.enum(['personal', 'creator', 'business']),
             kind: z.literal('oxy_one'),
             benefitNames: z.array(z.string().check(utf16MinLength(1)).check(utf16MaxLength(100))),
             price: personalPlanDisplayPriceSchema.optional(),

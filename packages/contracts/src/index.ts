@@ -1700,6 +1700,7 @@ export * from './platformSession';
 
 export * from './products/one';
 export * from './products/creditPricing';
+export * from './mentionBoostCredit';
 
 export {
   USER_PROFILE_COLORS,

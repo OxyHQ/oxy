@@ -32,7 +32,7 @@ export const OXY_PLATFORM_RECEIVERS = [
   'safety',
   /** A person's product access snapshot (`/v1/products/:id/access/:subject/service-grants`). */
   'product-access',
-  /** Mention's reviewed one-time Boost top-ups (`/billing/mention-boost/checkout`). */
+  /** Mention's reviewed one-time Boost top-ups (`/billing/mention-boost/checkout`) and the Business Boost allowance (`/billing/mention-boost-credits`). */
   'mention-boost',
   /** A product's one-time credit-pack orders (`/billing/credit-packs/:productId/checkout`). */
   'credit-packs',

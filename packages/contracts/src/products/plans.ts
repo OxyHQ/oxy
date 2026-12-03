@@ -27,9 +27,11 @@ export const personalPlanCatalogueSchema = z
           offerId: z.string().check(utf16MinLength(1)).check(utf16MaxLength(160)),
           offerVersion: z.number().check(integerCheck()).positive().check(safeNumberCheck()),
           displayName: z.string().check(utf16MinLength(1)).check(utf16MaxLength(100)),
-          audience: z.literal('personal'),
+          audience: z.enum(['personal', 'creator', 'business']),
           kind: z.literal('oxy_one'),
           price: personalPlanDisplayPriceSchema.optional(),
+          /** Present (`false`) only for a plan that is published but cannot be bought yet. */
+          purchasable: z.literal(false).optional(),
           benefits: z.array(
             z
               .object({

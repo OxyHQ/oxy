@@ -180,15 +180,18 @@ function PersonalPlansContent() {
                     <ThemedText>{t('payments.one.finalTaxInclusive')}</ThemedText>
                   </>
                 )}
-                {plan.price && catalogue.value?.purchase === 'available' && isAuthenticated && (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => purchase(plan.offerId, plan.offerVersion)}
-                  >
-                    <ThemedText>{t('payments.one.checkout')}</ThemedText>
-                  </Pressable>
-                )}
+                {plan.price &&
+                  plan.purchasable !== false &&
+                  catalogue.value?.purchase === 'available' &&
+                  isAuthenticated && (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => purchase(plan.offerId, plan.offerVersion)}
+                    >
+                      <ThemedText>{t('payments.one.checkout')}</ThemedText>
+                    </Pressable>
+                  )}
                 {plan.benefits.map(({ displayName, benefit }) => (
                   <ThemedText key={`${benefit.productId}:${benefit.key}:${displayName}`}>
                     {displayName}

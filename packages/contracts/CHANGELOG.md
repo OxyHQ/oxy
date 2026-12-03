@@ -1316,3 +1316,12 @@ without editing their manifest, which is the whole point.
 Additive only: no export removed.
 
 - `OXY_TERMS_VERSION`, `OXY_TERMS_URL`, `OXY_PRIVACY_URL`, `OXY_TERMS_NOTICE_PERIOD_DAYS`, `termsNoticeSchema`, `termsNoticeStateSchema`, `dismissTermsNoticeInputSchema` and their types: the wire shape of `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, the advance notice of a Terms & Privacy Policy change.
+
+## 7.17.0
+
+Personal monthly credits return to Annex D2.2 (4,000, 10,000 and 50,000 for Go, Pro and Max). Otherwise additive: no export removed.
+
+- `getOnePlanDefinitions`, `oneAnnualMinorUnits`, `oneOfferDefinitions` and their types: the single plan definition (Annex D of the Terms), with annual prices, included apps and the Creator and Business offers. `onePlanQuote` is unchanged.
+- `businessBoostGrantMinorUnits`, `OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS`, `OXY_ONE_BUSINESS_BOOST_EQUIVALENTS`: the monthly Business Mention Boost allowance (Annex D6.3) from one base value and a fixed per-currency table.
+- `mentionBoostCredit*Schema` and types: the wire shape of `/billing/mention-boost-credits` (read, consume, resolve).
+- `personalPlanCatalogueSchema`: a plan's `audience` may be `creator` or `business`, its price `interval` may be `year`, and an unpurchasable plan carries `purchasable: false`.

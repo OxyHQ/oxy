@@ -264,6 +264,14 @@ it('opens the actual configured checkout with display-only preference and an acc
   });
 });
 
+it('offers no checkout for a published plan marked not purchasable', () => {
+  mockPurchase = 'available';
+  mockPlans = [{ ...mockPaidPlan, purchasable: false }];
+  render(<PersonalPlansCard />);
+  expect(screen.getByText('$287.90/year')).toBeTruthy();
+  expect(screen.queryByText('payments.one.checkout')).toBeNull();
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {

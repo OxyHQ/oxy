@@ -486,7 +486,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.16.0",
+      "version": "7.17.0",
       "dependencies": {
         "zod": "catalog:",
       },

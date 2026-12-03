@@ -225,6 +225,7 @@ export * from './personalPlanCheckoutIntents';
 export * from './mentionPlusWithdrawals';
 export * from './mentionBoostCheckoutIntents';
 export * from './mentionBoostWithdrawals';
+export * from './mentionBoostCredits';
 
 export * from './storageByteReservations';
 export * from './storageAccountUsage';

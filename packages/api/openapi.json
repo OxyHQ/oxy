@@ -19796,6 +19796,509 @@
         "operationId": "getBillingCreditPacksProductIdCheckoutOperationKey"
       }
     },
+    "/billing/mention-boost-credits": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Read the payer's current Business Boost allowance in the checkout currency.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/mentionBoostCredits.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Remaining allowance and its monthly period; zero and null periods when the payer has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "remainingAmountMinorUnits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "billingPeriodId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "periodEndsAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "remainingAmountMinorUnits",
+                    "currency",
+                    "billingPeriodId",
+                    "periodEndsAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The checkout currency has no configured equivalent (BOOST_CREDIT_CURRENCY_UNSUPPORTED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "operationId": "getBillingMentionBoostCredits"
+      }
+    },
+    "/billing/mention-boost-credits/consume": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Debit the allowance for one contribution, before any card charge. Idempotent on the checkout key.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/mentionBoostCredits.ts` to fill in summary, description, request/response examples.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The frozen credit and payable split.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "consumptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "checkoutKey": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                    },
+                    "billingPeriodId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "creditAmountMinorUnits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "checkoutAmountMinorUnits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grantUsdAmountMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grantEquivalentMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "held",
+                        "settled",
+                        "released"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "consumptionId",
+                    "checkoutKey",
+                    "billingPeriodId",
+                    "currency",
+                    "creditAmountMinorUnits",
+                    "checkoutAmountMinorUnits",
+                    "grantUsdAmountMinorUnits",
+                    "grantEquivalentMinorUnits",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The period changed since the read (BOOST_CREDIT_PERIOD_CHANGED) or the key was reused with other terms (IDEMPOTENCY_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The checkout currency has no configured equivalent (BOOST_CREDIT_CURRENCY_UNSUPPORTED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "checkoutKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                  },
+                  "billingPeriodId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "amountMinorUnits": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  }
+                },
+                "required": [
+                  "checkoutKey",
+                  "billingPeriodId",
+                  "amountMinorUnits",
+                  "currency"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postBillingMentionBoostCreditsConsume"
+      }
+    },
+    "/billing/mention-boost-credits/resolve": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Record the verified outcome of the payable remainder of a held debit.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/mentionBoostCredits.ts` to fill in summary, description, request/response examples.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The receipt in its resolved state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "consumptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "checkoutKey": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                    },
+                    "billingPeriodId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "creditAmountMinorUnits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "checkoutAmountMinorUnits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grantUsdAmountMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grantEquivalentMinorUnits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "held",
+                        "settled",
+                        "released"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "consumptionId",
+                    "checkoutKey",
+                    "billingPeriodId",
+                    "currency",
+                    "creditAmountMinorUnits",
+                    "checkoutAmountMinorUnits",
+                    "grantUsdAmountMinorUnits",
+                    "grantEquivalentMinorUnits",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No debit exists for the key (BOOST_CREDIT_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The debit is already final (BOOST_CREDIT_SETTLED) or resolved the other way (IDEMPOTENCY_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "checkoutKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,160}$"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "paid",
+                      "never_paid"
+                    ]
+                  }
+                },
+                "required": [
+                  "checkoutKey",
+                  "outcome"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postBillingMentionBoostCreditsResolve"
+      }
+    },
     "/billing/mention-boost/checkout": {
       "get": {
         "tags": [
