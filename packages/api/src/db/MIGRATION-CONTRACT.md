@@ -89,6 +89,14 @@ restrict enforcement on media, with no error and no log.
   aggregate until `src/scripts/backfill-mailbox-counters.ts` has counted it. A new
   stored counter anywhere follows the same shape (a trigger, never a write-site
   increment) and needs the same measurement and approval.
+- **`storage_account_usage` is each account's stored bytes, written only by
+  triggers** (`0284`; required after the 2026-12-03 incident). Admission locks and
+  reads that one row; nothing on a request path sums `files` or `file_variants`.
+  Measured on production: the sum's ownership predicate scanned all 7.5M `files`
+  rows for an account with two files. A row with `backfilled_at` NULL is
+  reconciled from the account's own indexed rows before it is trusted. Lock order
+  for every writer: content hash, `files` row, usage row, reservation row; no
+  object-storage call while a usage row is locked.
 - **There is no non-transactional fallback.** Multi-write paths run in a real
   transaction in every deployment.
 - **Hidden columns are `protectedColumns.ts`.** Drizzle enumerates columns

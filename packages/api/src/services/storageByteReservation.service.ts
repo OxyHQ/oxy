@@ -1,9 +1,9 @@
 import { and, eq, isNull, lte, or, sql } from 'drizzle-orm';
-import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
+import { getDb, type Transaction } from '../config/postgres';
 import { storageByteReservations } from '../db/schema';
 import { FILE_LIVE_STATUS_SQL_LIST } from '../db/schema/files';
 import { withContentHashLock } from './contentHashLock';
-import { withStorageQuota } from './storageQuota.service';
+import { lockStorageUsage, withStorageQuota } from './storageQuota.service';
 import { ApiError } from '../utils/error';
 
 /** A recovery lease, not a promised S3 request duration. Writers check under hash lock. */
@@ -82,9 +82,14 @@ export async function reserveStorageBytesWithinTransaction(
     return row;
   });
 }
-/** Must run through the writer's open hash-locked transaction before any PUT. */
-export async function assertStorageReservationWritable(db: DatabaseOrTransaction, id: string) {
-  const [row] = await db
+/** Runs in the writer's hash-locked transaction that records the object. */
+export async function assertStorageReservationWritable(tx: Transaction, id: string) {
+  const [held] = await tx
+    .select({ accountId: storageByteReservations.accountId })
+    .from(storageByteReservations)
+    .where(eq(storageByteReservations.id, id));
+  if (held) await lockStorageUsage(tx, held.accountId); // usage row before reservation row
+  const [row] = await tx
     .select()
     .from(storageByteReservations)
     .where(eq(storageByteReservations.id, id))
@@ -100,26 +105,43 @@ export async function assertStorageReservationWritable(db: DatabaseOrTransaction
 
 /**
  * Caller owns the hash lock and this attempt's unique server key, and must prove
- * in its control flow that neither PUT nor a signed URL was ever issued.
- * This is not a general cleanup shortcut for interrupted uploads.
+ * in its control flow that the key holds no object and never will: no PUT was
+ * issued, or the PUT finished and the object was removed. No signed URL was
+ * ever issued. This is not a general cleanup shortcut for interrupted uploads.
  */
 export async function releaseUnwrittenStorageReservation(
   tx: Transaction,
   id: string,
 ): Promise<void> {
-  const [current] = await tx
-    .select()
+  await releaseHold(tx, id, (current) => {
+    if (current.kind !== 'server')
+      throw new ApiError(
+        409,
+        'A presigned reservation requires terminal upload proof',
+        'STORAGE_RESERVATION_NOT_UNWRITTEN',
+      );
+  });
+}
+
+/** Mark an open hold cleaned, taking its usage row before its own row. */
+async function releaseHold(
+  tx: Transaction,
+  id: string,
+  assertReleasable: (hold: typeof storageByteReservations.$inferSelect) => void = () => {},
+): Promise<void> {
+  const [held] = await tx
+    .select({ accountId: storageByteReservations.accountId })
     .from(storageByteReservations)
-    .where(eq(storageByteReservations.id, id))
-    .for('update');
-  if (!current || current.cleanedAt) return;
-  if (current.kind !== 'server')
-    throw new ApiError(
-      409,
-      'A presigned reservation requires terminal upload proof',
-      'STORAGE_RESERVATION_NOT_UNWRITTEN',
-    );
-  await withStorageQuota(tx, [current.accountId], async () => {
+    .where(eq(storageByteReservations.id, id));
+  if (!held) return;
+  await withStorageQuota(tx, [held.accountId], async () => {
+    const [current] = await tx
+      .select()
+      .from(storageByteReservations)
+      .where(eq(storageByteReservations.id, id))
+      .for('update');
+    if (!current || current.cleanedAt) return;
+    assertReleasable(current);
     await tx
       .update(storageByteReservations)
       .set({ cleanedAt: new Date() })
@@ -141,18 +163,7 @@ export async function releaseTerminalMultipartReservation(
   tx: Transaction,
   id: string,
 ): Promise<void> {
-  const [current] = await tx
-    .select()
-    .from(storageByteReservations)
-    .where(eq(storageByteReservations.id, id))
-    .for('update');
-  if (!current || current.cleanedAt) return;
-  await withStorageQuota(tx, [current.accountId], async () => {
-    await tx
-      .update(storageByteReservations)
-      .set({ cleanedAt: new Date() })
-      .where(eq(storageByteReservations.id, id));
-  });
+  await releaseHold(tx, id);
 }
 
 /**
@@ -184,7 +195,8 @@ export async function recoverStorageByteReservations(
         ),
         // Referenced holds must not occupy every slot ahead of orphan recovery.
         // Recheck under the hash/account locks below: this is only candidate selection.
-        sql`not exists (select 1 from "files" f where f.status in (${sql.raw(FILE_LIVE_STATUS_SQL_LIST)})
+        sql`not exists (select 1 from "files" f where f.sha256 = ${storageByteReservations.sha256}
+        and f.status in (${sql.raw(FILE_LIVE_STATUS_SQL_LIST)})
         and (f.storage_key = ${storageByteReservations.objectKey} or exists (
           select 1 from "file_variants" v where v.file_id = f.id and v.key = ${storageByteReservations.objectKey}
         )))`,
@@ -205,9 +217,6 @@ export async function recoverStorageByteReservations(
   for (const candidate of candidates) {
     try {
       const didClean = await withContentHashLock(candidate.sha256, async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`oxy:storage:account:${candidate.accountId}`}, 0))`,
-        );
         const [current] = await tx
           .select()
           .from(storageByteReservations)
@@ -222,7 +231,8 @@ export async function recoverStorageByteReservations(
         )
           return false;
         const claims =
-          await tx.execute(sql`select 1 from "files" f where f.status in (${sql.raw(FILE_LIVE_STATUS_SQL_LIST)})
+          await tx.execute(sql`select 1 from "files" f where f.sha256 = ${current.sha256}
+          and f.status in (${sql.raw(FILE_LIVE_STATUS_SQL_LIST)})
           and (f.storage_key = ${current.objectKey} or exists (
             select 1 from "file_variants" v where v.file_id = f.id and v.key = ${current.objectKey}
           )) limit 1`);
@@ -259,9 +269,6 @@ export async function recoverStorageByteReservations(
       retained++;
       try {
         await withContentHashLock(candidate.sha256, async (tx) => {
-          await tx.execute(
-            sql`select pg_advisory_xact_lock(hashtextextended(${`oxy:storage:account:${candidate.accountId}`}, 0))`,
-          );
           await tx
             .update(storageByteReservations)
             .set({ retryAfter })

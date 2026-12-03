@@ -1,9 +1,9 @@
 import { withContentHashLock } from './contentHashLock';
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
-import type { DatabaseOrTransaction } from '../config/postgres';
+import { and, eq, sql } from 'drizzle-orm';
+import type { DatabaseOrTransaction, Transaction } from '../config/postgres';
 import { randomUUID } from 'crypto';
 import type { FileOwnerColumns, FileRecord, NewFileVariant } from '../types/file.types';
-import { applications, files, fileVariants, storageByteReservations, users } from '../db/schema';
+import { applications, files, fileVariants, storageAccountUsage, users } from '../db/schema';
 import { FILE_LIVE_STATUSES, FILE_LIVE_STATUS_SQL_LIST } from '../db/schema/files';
 import { resolveUserSubscriptionPlan } from '../utils/subscriptionPlan';
 import { ApiError } from '../utils/error';
@@ -231,58 +231,36 @@ export async function meteredOwnerId(file: {
 }
 
 /**
- * The rows an account's quota counts: the ones it owns, and the ones each
- * `third_party` application it owns owns (ADR 0043 D3).
+ * What an account stores against its quota: its live rows and their renditions,
+ * plus open holds nothing stores yet. Read from `storage_account_usage`, which
+ * the database keeps (migration 0284); a row never computed is reconciled first.
  */
-function meteredBy(db: DatabaseOrTransaction, accountId: string) {
-  return or(
-    eq(files.ownerUserId, accountId),
-    inArray(
-      files.ownerApplicationId,
-      db
-        .select({ id: applications.id })
-        .from(applications)
-        .where(
-          and(
-            eq(applications.ownerAccountId, accountId),
-            eq(applications.type, METERED_APPLICATION_TYPE),
-          ),
-        ),
-    ),
-  );
-}
-
-/** Live original reservations and known variants; trash retains its bytes. */
 export async function reservedStorageBytes(
   db: DatabaseOrTransaction,
   userId: string,
 ): Promise<bigint> {
   const [row] = await db
     .select({
-      bytes: sql<string>`coalesce(sum(${files.size} + coalesce((
-    select sum(${fileVariants.size}) from ${fileVariants} where "file_variants"."file_id" = "files"."id"
-  ), 0)), 0)`,
+      bytes: sql<string>`${storageAccountUsage.fileBytes} + ${storageAccountUsage.pendingBytes}`,
+      backfilledAt: storageAccountUsage.backfilledAt,
     })
-    .from(files)
-    .where(and(meteredBy(db, userId), inArray(files.status, [...FILE_LIVE_STATUSES])));
-  const [pending] = await db
-    .select({ bytes: sql<string>`coalesce(sum(${storageByteReservations.size}), 0)` })
-    .from(storageByteReservations)
-    .where(
-      and(
-        eq(storageByteReservations.accountId, userId),
-        sql`${storageByteReservations.cleanedAt} is null`,
-        sql`not exists (select 1 from "files" f where (f.owner_user_id = ${storageByteReservations.accountId}
-          or f.owner_application_id in (select a.id from "applications" a where a.owner_account_id = ${storageByteReservations.accountId}
-            and a.type = ${METERED_APPLICATION_TYPE}))
-        and f.status in (${sql.raw(FILE_LIVE_STATUS_SQL_LIST)}) and (
-          (f.storage_key = ${storageByteReservations.objectKey} and f.size = ${storageByteReservations.size})
-          or exists (select 1 from "file_variants" v where v.file_id = f.id
-            and v.key = ${storageByteReservations.objectKey} and v.size = ${storageByteReservations.size})
-        ))`,
-      ),
-    );
-  return BigInt(row?.bytes ?? 0) + BigInt(pending?.bytes ?? 0);
+    .from(storageAccountUsage)
+    .where(eq(storageAccountUsage.accountId, userId));
+  if (row?.backfilledAt) return BigInt(row.bytes);
+  return db.transaction((tx) => lockStorageUsage(tx, userId));
+}
+
+/**
+ * Lock an account's usage row until the transaction ends and answer what the
+ * account stores. Every writer takes locks in one order: content hash, `files`
+ * row, usage row, reservation row.
+ */
+export async function lockStorageUsage(tx: Transaction, accountId: string): Promise<bigint> {
+  const [row] = await tx.execute<{ bytes: string }>(
+    sql`select storage_usage_lock(${accountId}) as bytes`,
+  );
+  if (!row) throw new Error('Storage usage is unavailable');
+  return BigInt(row.bytes);
 }
 /** What one application stores, as {@link applicationStoredBytes} reports it. */
 export interface ApplicationStorageUsage {
@@ -326,9 +304,13 @@ export async function applicationStoredBytes(
   };
 }
 
-/** Metadata admission only. Call inside the transaction that writes originals/variants. */
+/**
+ * Metadata admission only. Call inside the transaction that writes originals or
+ * variants, and do no external I/O in it: each owner's usage row stays locked
+ * until it ends.
+ */
 export async function withStorageQuota<T>(
-  db: DatabaseOrTransaction,
+  tx: Transaction,
   ownerIds: (string | null | undefined)[],
   write: () => Promise<T>,
 ): Promise<T> {
@@ -337,17 +319,12 @@ export async function withStorageQuota<T>(
   const owners = [...new Set(ownerIds.filter((id): id is string => !!id))].sort();
   const before = new Map<string, { bytes: bigint; limit: bigint }>();
   for (const owner of owners) {
-    await db.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`oxy:storage:account:${owner}`}, 0))`,
-    );
-    before.set(owner, {
-      bytes: await reservedStorageBytes(db, owner),
-      limit: BigInt(await storageCapacity(db, owner, catalogue)),
-    });
+    const limit = BigInt(await storageCapacity(tx, owner, catalogue));
+    before.set(owner, { bytes: await lockStorageUsage(tx, owner), limit });
   }
   const result = await write();
   for (const owner of owners) {
-    const usage = await reservedStorageBytes(db, owner);
+    const usage = await reservedStorageBytes(tx, owner);
     const previous = before.get(owner);
     if (!previous) throw new Error('Storage admission snapshot is missing');
     // Downgrades never block deletions, smaller replacements or metadata-only edits.
@@ -373,7 +350,13 @@ export async function assertPhysicalStoragePathSupported(
       'STORAGE_PHYSICAL_PATH_UNAVAILABLE',
     );
 }
-/** Admit bounded output before PUT; hold account/file locks until its unique object is written. */
+/**
+ * Admit a rendition's bytes, then PUT it outside every transaction and lock.
+ *
+ * The committed hold is the admission: it is refused when the account has no
+ * room, counts while the object is written, and stops counting when the variant
+ * row stores the object.
+ */
 export async function uploadAdmittedVariant(
   file: FileRecord,
   variant: NewFileVariant,
@@ -387,7 +370,8 @@ export async function uploadAdmittedVariant(
     await put(variant.key);
     return variant;
   }
-  if (!Number.isSafeInteger(variant.size) || (variant.size ?? 0) < 0)
+  const size = variant.size ?? Number.NaN;
+  if (!Number.isSafeInteger(size) || size < 0)
     throw new ApiError(400, 'Variant size is invalid', 'STORAGE_INVALID_SIZE');
   const admitted = { ...variant, key: `${variant.key}.${randomUUID()}` };
   const {
@@ -399,50 +383,60 @@ export async function uploadAdmittedVariant(
     accountId,
     sha256: file.sha256,
     objectKey: admitted.key,
-    size: admitted.size!,
+    size,
     kind: 'server',
   });
-  let putStarted = false;
-  try {
-    return await withContentHashLock(file.sha256, async (tx) => {
-      await assertStorageReservationWritable(tx, reservation.id);
-      await withStorageQuota(tx, [accountId], async () => {
-        const [current] = await tx.select().from(files).where(eq(files.id, file.id)).for('update');
-        if (
-          !current ||
-          current.ownerUserId !== file.ownerUserId ||
-          current.ownerApplicationId !== file.ownerApplicationId ||
-          !FILE_LIVE_STATUSES.includes(current.status as (typeof FILE_LIVE_STATUSES)[number])
-        )
-          throw new ApiError(409, 'File changed during variant admission', 'STORAGE_FILE_CHANGED');
-        const existing = await tx
-          .select()
-          .from(fileVariants)
-          .where(and(eq(fileVariants.fileId, file.id), eq(fileVariants.type, variant.type)));
-        if (existing.length)
-          throw new ApiError(
-            409,
-            'Variant already exists; reuse its admitted object',
-            'STORAGE_VARIANT_EXISTS',
-          );
-        await tx.insert(fileVariants).values({ ...admitted, fileId: file.id, readyAt: null });
-      }); // enforce BEFORE PUT, rather than after bytes reach the bucket
-      putStarted = true;
-      await put(admitted.key);
-      await tx
-        .update(fileVariants)
-        .set({ readyAt: admitted.readyAt ?? new Date() })
-        .where(and(eq(fileVariants.fileId, file.id), eq(fileVariants.key, admitted.key)));
-      return admitted;
-    });
-  } catch (error) {
-    if (putStarted) await remove(admitted.key);
-    // Rejected before PUT: this attempt's unique key was never written, so its
-    // hold must not keep counting against the account until recovery runs.
-    else
-      await withContentHashLock(file.sha256, (tx) =>
-        releaseUnwrittenStorageReservation(tx, reservation.id),
+  const release = () =>
+    withContentHashLock(file.sha256, (tx) =>
+      releaseUnwrittenStorageReservation(tx, reservation.id),
+    );
+  const assertRecordable = async (tx: Transaction) => {
+    const [current] = await tx.select().from(files).where(eq(files.id, file.id)).for('update');
+    if (
+      !current ||
+      current.ownerUserId !== file.ownerUserId ||
+      current.ownerApplicationId !== file.ownerApplicationId ||
+      !FILE_LIVE_STATUSES.includes(current.status as (typeof FILE_LIVE_STATUSES)[number])
+    )
+      throw new ApiError(409, 'File changed during variant admission', 'STORAGE_FILE_CHANGED');
+    const existing = await tx
+      .select()
+      .from(fileVariants)
+      .where(and(eq(fileVariants.fileId, file.id), eq(fileVariants.type, variant.type)));
+    if (existing.length)
+      throw new ApiError(
+        409,
+        'Variant already exists; reuse its admitted object',
+        'STORAGE_VARIANT_EXISTS',
       );
+  };
+  // Do not spend a PUT on a rendition that cannot be recorded.
+  try {
+    await withContentHashLock(file.sha256, assertRecordable);
+  } catch (error) {
+    await release(); // nothing was written
     throw error;
   }
+  try {
+    await put(admitted.key);
+  } catch (error) {
+    // The PUT may still be in flight: the hold stays counted for recovery.
+    await remove(admitted.key);
+    throw error;
+  }
+  try {
+    await withContentHashLock(file.sha256, async (tx) => {
+      await assertRecordable(tx);
+      await assertStorageReservationWritable(tx, reservation.id);
+      await tx
+        .insert(fileVariants)
+        .values({ ...admitted, fileId: file.id, readyAt: admitted.readyAt ?? new Date() });
+    });
+  } catch (error) {
+    // The PUT finished, so removing its object is final and the hold can go.
+    await remove(admitted.key);
+    await release();
+    throw error;
+  }
+  return admitted;
 }

@@ -69,6 +69,20 @@ a downgrade: a lapsed period of the same quota adds nothing.
 graceEndsAt }`. `overQuota` is usage above the owned quota; `uploadsBlocked` is
 usage at or above what admission currently enforces.
 
+## How usage is counted
+
+`storage_account_usage` holds each account's `file_bytes` (live rows and their
+renditions) and `pending_bytes` (open reservations nothing stores yet). Only the
+triggers of migration `0284` write it, in the transaction that changes `files`,
+`file_variants`, a reservation or an application's owner or type. Admission
+locks that row, so it costs the same for any account; a row not yet computed is
+reconciled from the account's own indexed rows first. To compute every account
+ahead of its next upload, or to repair the table:
+`bun packages/api/scripts/backfill-storage-usage.ts [--all]`.
+
+An upload's hold commits before its object is written, and the write runs
+outside every transaction: no usage row is locked across an S3 call.
+
 ## Activation
 
 1. Deploy the API (adds the catalogue's `storageAdapter.unadmittedPhysicalPaths`

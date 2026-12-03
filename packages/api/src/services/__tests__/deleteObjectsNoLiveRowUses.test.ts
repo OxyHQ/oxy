@@ -152,9 +152,11 @@ describe('deleteObjectsNoLiveRowUses', () => {
 const DIRECT_DELETES: Record<string, number> = {
   // The ledger worker's store, and its guarded deletes (prefix, object, the guard).
   'services/accountStorageDeletion.worker.ts': 4,
-  // The guarded store for a large upload's leftovers; an admitted stream's own
-  // uuid key whose row never committed; a stream's uuid temp key.
-  'services/assetService.ts': 4,
+  // The guarded store for a large upload's leftovers and for a copy an adopt
+  // could not record; an admitted stream's own uuid key whose row never
+  // committed (it failed, or an identical upload's row won); a stream's uuid
+  // temp key.
+  'services/assetService.ts': 6,
   // The guarded store for a failed session; an SVG's unsanitized upload (its
   // row, if any, names the sanitized key).
   'services/fileUploadSession.service.ts': 2,
