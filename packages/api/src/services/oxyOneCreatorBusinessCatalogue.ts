@@ -6,7 +6,7 @@ import type { ProductBillingCatalogue } from './productBillingCatalogue.service'
  * plan definition (`@oxy.so/contracts`, products/one.ts) and nothing else, in the
  * shape of the Mention Plus offers: one frozen bundle version per paid plan and
  * cadence, one tax-inclusive USD display price. Publishing them sells nothing: the
- * checkout refuses both audiences until their flags are set (`oxyOneAudienceGate`),
+ * checkout refuses both audiences until the code opens them (`oxyOneAudienceGate`),
  * and each plan is listed with `purchasable: false`.
  *
  * Prices bound to a provider (`prices[]`) are written by the catalogue sync after the

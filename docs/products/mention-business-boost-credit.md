@@ -37,16 +37,17 @@ the base benefits only.
 
 They stay closed:
 
-- `startPersonalPlanCheckout` refuses an offer id of an audience whose flag is not exactly
-  `true` (`BILLING_ONE_CREATOR_CHECKOUT_ENABLED`, `BILLING_ONE_BUSINESS_CHECKOUT_ENABLED`),
-  whatever the catalogue, the runtime or the provider hold.
+- `startPersonalPlanCheckout` refuses an offer id of an audience that is not in
+  `OXY_ONE_OPEN_AUDIENCES` (empty, in `oxyOneAudienceGate.ts`), whatever the catalogue, the
+  runtime or the provider hold. There is no environment variable: opening one is a reviewed
+  code change.
 - The public catalogue lists each as `purchasable: false` and never advertises a purchase for
   them.
 - The accounts plans card offers no checkout button for a plan marked `purchasable: false`.
 
 This gate is the only thing that keeps them closed in the personal checkout: since the annual
-Personal offers it accepts any published USD bundle price, so the audience flags must stay unset
-until the owner says otherwise.
+Personal offers it accepts any published USD bundle price, so the set must stay empty until the
+owner says otherwise.
 
 Before Business can open: the per-seat checkout line and its credit-pool mapping, the
 Mercaria or Homiio choice, and a decision on the points below.

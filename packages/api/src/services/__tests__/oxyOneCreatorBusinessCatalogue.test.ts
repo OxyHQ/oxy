@@ -1,5 +1,9 @@
 import { getOnePlanDefinitions } from '@oxy.so/contracts';
-import { isOneOfferPurchasable, oneAudienceOfOffer } from '../oxyOneAudienceGate';
+import {
+  isOneOfferPurchasable,
+  oneAudienceOfOffer,
+  OXY_ONE_OPEN_AUDIENCES,
+} from '../oxyOneAudienceGate';
 import { oxyOneCreatorBusinessCatalogue } from '../oxyOneCreatorBusinessCatalogue';
 import { plannedPeablePlans } from '../peableCatalogueSync.service';
 import { readPersonalPlanCatalogue } from '../personalPlanCatalogue';
@@ -24,17 +28,6 @@ function catalogue() {
     personalPlans,
   });
 }
-
-const FLAGS = ['BILLING_ONE_CREATOR_CHECKOUT_ENABLED', 'BILLING_ONE_BUSINESS_CHECKOUT_ENABLED'];
-const saved = Object.fromEntries(FLAGS.map((name) => [name, process.env[name]]));
-beforeEach(() => {
-  for (const name of FLAGS) delete process.env[name];
-});
-afterAll(() => {
-  for (const name of FLAGS)
-    if (saved[name] === undefined) delete process.env[name];
-    else process.env[name] = saved[name];
-});
 
 describe('Creator and Business catalogue offers', () => {
   test('are a valid billing catalogue: one monthly and one annual offer per paid plan', () => {
@@ -95,21 +88,14 @@ describe('Creator and Business catalogue offers', () => {
 });
 
 describe('Creator and Business are not purchasable', () => {
-  test('the gate is closed unless the audience flag is exactly "true"', () => {
+  test('neither audience is on sale, and opening one is a code change', () => {
+    expect([...OXY_ONE_OPEN_AUDIENCES]).toEqual([]);
     expect(oneAudienceOfOffer('oxy_one_business_pro_monthly')).toBe('business');
     expect(oneAudienceOfOffer('oxy_one_personal_go_monthly')).toBeUndefined();
-    for (const value of [undefined, '', 'false', '1', 'TRUE', 'yes'])
-      for (const offerId of ['oxy_one_business_go_annual', 'oxy_one_creator_max_monthly']) {
-        if (value === undefined) delete process.env.BILLING_ONE_BUSINESS_CHECKOUT_ENABLED;
-        else process.env.BILLING_ONE_BUSINESS_CHECKOUT_ENABLED = value;
-        process.env.BILLING_ONE_CREATOR_CHECKOUT_ENABLED = value ?? '';
-        expect(isOneOfferPurchasable(offerId)).toBe(false);
-      }
+    for (const offerId of ['oxy_one_business_go_annual', 'oxy_one_creator_max_monthly'])
+      expect(isOneOfferPurchasable(offerId)).toBe(false);
     expect(isOneOfferPurchasable('oxy_one_personal_go_monthly')).toBe(true);
     expect(isOneOfferPurchasable('mention_plus_monthly')).toBe(true);
-    process.env.BILLING_ONE_BUSINESS_CHECKOUT_ENABLED = 'true';
-    expect(isOneOfferPurchasable('oxy_one_business_go_annual')).toBe(true);
-    expect(isOneOfferPurchasable('oxy_one_creator_max_monthly')).toBe(false);
   });
 
   test('the public catalogue lists the plans as not purchasable and never advertises a purchase', () => {
@@ -117,10 +103,6 @@ describe('Creator and Business are not purchasable', () => {
     expect(answer.purchase).toBe('unavailable');
     expect(answer.plans).toHaveLength(16);
     expect(answer.plans.every((plan) => plan.purchasable === false)).toBe(true);
-    process.env.BILLING_ONE_BUSINESS_CHECKOUT_ENABLED = 'true';
-    const opened = readPersonalPlanCatalogue(catalogue(), true);
-    expect(opened.purchase).toBe('available');
-    expect(opened.plans.filter((plan) => plan.purchasable !== false)).toHaveLength(8);
   });
 
   test('the checkout refuses their offers even with a provider and a published price', async () => {

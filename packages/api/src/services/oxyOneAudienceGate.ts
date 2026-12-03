@@ -4,23 +4,23 @@
  * checkout stays off no matter what the catalogue or the runtime holds. Personal is
  * governed by the shared Peable runtime and is not gated here.
  *
+ * The gate is code, not an environment variable: opening an audience sells a plan, so
+ * it is a reviewed change to `OXY_ONE_OPEN_AUDIENCES`.
+ *
  * Offer ids carry the audience (`oxy_one_<audience>_<tier>_<interval>`, the shape of
  * `mention_plus_monthly`), so the gate needs nothing but the id.
  */
 export type GatedOneAudience = 'creator' | 'business';
 
-const FLAGS: Record<GatedOneAudience, string> = {
-  creator: 'BILLING_ONE_CREATOR_CHECKOUT_ENABLED',
-  business: 'BILLING_ONE_BUSINESS_CHECKOUT_ENABLED',
-};
+/** Audiences on sale. Empty: neither Creator nor Business is. */
+export const OXY_ONE_OPEN_AUDIENCES: ReadonlySet<GatedOneAudience> = new Set();
 
 export function oneAudienceOfOffer(offerId: string): GatedOneAudience | undefined {
   const match = /^oxy_one_(creator|business)_/.exec(offerId);
   return match ? (match[1] as GatedOneAudience) : undefined;
 }
 
-/** Exactly `'true'` opens an audience; unset or anything else keeps it closed. */
 export function isOneOfferPurchasable(offerId: string): boolean {
   const audience = oneAudienceOfOffer(offerId);
-  return !audience || process.env[FLAGS[audience]] === 'true';
+  return !audience || OXY_ONE_OPEN_AUDIENCES.has(audience);
 }

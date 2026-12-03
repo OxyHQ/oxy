@@ -158,7 +158,7 @@ export async function startPersonalPlanCheckout(
   const request = personalPlanCheckoutRequestSchema.parse(raw);
   if (request.expectedSubjectAccountId !== subjectAccountId)
     throw new ApiError(403, 'Signed-in subject changed', 'SUBJECT_CHANGED');
-  // Creator and Business are published ahead of any sale; their audience flag opens them.
+  // Creator and Business are published ahead of any sale (`oxyOneAudienceGate`).
   if (!isOneOfferPurchasable(request.offerId))
     return { state: 'unconfigured', reason: 'offer_unconfigured' };
   // No intent is reserved without the explicitly configured Peable authority.
