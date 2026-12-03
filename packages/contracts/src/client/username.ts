@@ -50,6 +50,7 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'super',
   'superuser',
   'support',
+  'legal',
   'staff',
   'moderator',
   'mod',

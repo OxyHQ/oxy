@@ -18,6 +18,7 @@ import {
   EMAIL_DOMAIN,
   extractUsername,
   extractAliasTag,
+  resolveInboxUsername,
 } from '../config/email.config';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
@@ -49,7 +50,7 @@ let smtpServer: SMTPServer | null = null;
  * and the refresh token into an SMTP handler.
  */
 export async function findRecipientAccountId(emailAddress: string): Promise<string | null> {
-  const username = extractUsername(emailAddress.toLowerCase());
+  const username = resolveInboxUsername(emailAddress.toLowerCase());
   if (!username) {
     return null;
   }
@@ -146,7 +147,7 @@ export async function handleData(
     const recipients = session.envelope.rcptTo || [];
     for (const rcpt of recipients) {
       const recipientAddr = rcpt.address.toLowerCase();
-      const username = extractUsername(recipientAddr);
+      const username = resolveInboxUsername(recipientAddr);
       if (!username) continue;
 
       const aliasTag = extractAliasTag(recipientAddr);
