@@ -95,13 +95,15 @@ the database and relay settings. Use `--dry-run` first:
 SERVICE=$(aws --profile oxy --region us-west-2 ecs describe-services \
   --cluster oxy-cluster --services oxy-api --query 'services[0]' --output json)
 aws --profile oxy --region us-west-2 ecs run-task \
-  --cluster oxy-cluster --launch-type FARGATE \
+  --cluster oxy-cluster --capacity-provider-strategy capacityProvider=oxy-ec2,weight=1 \
   --task-definition "$(jq -r .taskDefinition <<<"$SERVICE")" \
   --network-configuration "$(jq -c .networkConfiguration <<<"$SERVICE")" \
   --overrides '{"containerOverrides":[{"name":"oxy-api","command":["bun","run","packages/api/scripts/send-terms-notice-emails.ts","--dry-run"]}]}'
 ```
 
-Replace `--dry-run` with `--confirm` to send. The output is in the task's logs.
+Replace `--dry-run` with `--confirm` to send. The API runs on EC2 capacity
+providers, so the task takes no `--launch-type`. The output is in log group
+`/oxy/ecs`, stream `oxy-api/oxy-api/<task id>`.
 
 **Recipients.** Every account that is told (above), with an email address, not
 suppressed for every sender (hard bounce, complaint or manual stop), not already
