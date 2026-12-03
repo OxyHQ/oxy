@@ -16,7 +16,8 @@
 #
 # Never pass --desired-count: Terraform owns it, and a deploy that set it would
 # fight the infra. Everything but the image (environment, secrets, command, size)
-# is carried forward from the running revision.
+# is carried forward from the running revision, except the two retired secret
+# bindings the render below drops.
 set -euo pipefail
 
 : "${AWS_REGION:?AWS_REGION is required}"
@@ -61,7 +62,14 @@ if [[ "$phase" == "start" ]]; then
 
   rendered_task_definition="$(jq --arg name "$container" --arg image "$IMAGE_URI" '
     del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
-    | .containerDefinitions |= map(if .name == $name then .image = $image else . end)
+    | .containerDefinitions |= map(if .name == $name then
+        .image = $image
+        # No code reads these two. oxy-api retires them through
+        # TASK_REMOVE_NAMES_JSON; this service carries its own definition.
+        | if has("secrets") then
+            .secrets |= map(select(.name != "SSO_INTERNAL_SECRET" and .name != "FEDCM_TOKEN_SECRET"))
+          else . end
+      else . end)
   ' <<<"$task_definition")"
   new_task_definition="$(aws ecs register-task-definition \
     --cli-input-json "$rendered_task_definition" \
