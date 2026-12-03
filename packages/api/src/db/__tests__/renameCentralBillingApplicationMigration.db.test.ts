@@ -40,9 +40,9 @@ async function seedCentralBilling() {
 
 it('accepts a database that never had the application', async () => {
   await sql.unsafe(migration);
-  expect(await sql`SELECT id FROM applications WHERE owner_account_id = 'rename-owner'`).toHaveLength(
-    0,
-  );
+  expect(
+    await sql`SELECT id FROM applications WHERE owner_account_id = 'rename-owner'`,
+  ).toHaveLength(0);
 });
 
 it('renames only the display name: the id and the workload binding stay', async () => {
@@ -50,7 +50,8 @@ it('renames only the display name: the id and the workload binding stay', async 
   await sql`INSERT INTO applications (id, name, owner_account_id, is_official)
     VALUES ('rename-other', 'Oxy Accounts', 'rename-owner', true)`;
   await sql.unsafe(migration);
-  const [renamed] = await sql`SELECT id, name, is_internal FROM applications WHERE id = ${centralBilling}`;
+  const [renamed] =
+    await sql`SELECT id, name, is_internal FROM applications WHERE id = ${centralBilling}`;
   expect(renamed).toMatchObject({ id: centralBilling, name: 'Oxy', is_internal: true });
   const bindings = await sql`SELECT application_id, subject FROM application_workload_identities`;
   expect(bindings).toEqual([
