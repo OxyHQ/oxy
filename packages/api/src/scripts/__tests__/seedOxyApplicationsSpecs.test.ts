@@ -166,6 +166,7 @@ describe('the canonical official-application registry', () => {
       scopes: [],
       publicClient: false,
     });
+    expect(OXY_CENTRAL_BILLING_SPEC.name).toBe('Oxy');
     expect(OXY_CENTRAL_BILLING_APPLICATION_ID).not.toBe(specNamed('Oxy Inbox').id);
     expect(seedApplicationLookupIdentity(OXY_CENTRAL_BILLING_SPEC, PLATFORM_OWNER_ID)).toEqual({
       kind: 'id',
