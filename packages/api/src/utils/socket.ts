@@ -1,6 +1,10 @@
 import type { Server as SocketIOServer } from 'socket.io';
 import type { DeviceSessionState, SessionAccountsChangedReason } from '@oxy.so/contracts';
-import { SESSION_ACCOUNTS_CHANGED_EVENT, SUPERVISION_CHANGED_EVENT } from '@oxy.so/contracts';
+import {
+  PRODUCT_ACCESS_CHANGED_EVENT,
+  SESSION_ACCOUNTS_CHANGED_EVENT,
+  SUPERVISION_CHANGED_EVENT,
+} from '@oxy.so/contracts';
 import { logger } from './logger';
 
 let io: SocketIOServer | null = null;
@@ -69,6 +73,24 @@ export function broadcastSupervisionChanged(
   if (!server) return;
   for (const accountId of new Set(accountIds)) {
     if (accountId) server.to(`user:${accountId}`).emit(SUPERVISION_CHANGED_EVENT);
+  }
+}
+
+/**
+ * Emit the token-free {@link PRODUCT_ACCESS_CHANGED_EVENT} signal to `user:<id>`
+ * for each account whose provider settlement (a checkout, an invoice, a
+ * subscription) was just recorded, so its clients read their access once
+ * instead of polling. It carries no payload and grants nothing. Call it only
+ * after the write has committed. Blank ids are dropped and duplicates
+ * signalled once.
+ */
+export function broadcastProductAccessChanged(
+  accountIds: readonly (string | null | undefined)[],
+): void {
+  const server = getIO();
+  if (!server) return;
+  for (const accountId of new Set(accountIds)) {
+    if (accountId) server.to(`user:${accountId}`).emit(PRODUCT_ACCESS_CHANGED_EVENT);
   }
 }
 

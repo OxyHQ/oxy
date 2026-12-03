@@ -11,6 +11,7 @@ import {
   personalPlanCheckoutIntents,
 } from '../db/schema';
 import { logger } from '../utils/logger';
+import { broadcastProductAccessChanged } from '../utils/socket';
 import {
   assertPeableBillingWorkloadConfiguration,
   assertPeableBillingMerchant,
@@ -99,6 +100,30 @@ export const PEABLE_PERSONAL_EVENT_TYPES = [
 ] as const;
 
 const ignored = { status: 'ignored' as const };
+
+/** Reconciliation outcomes that recorded something about what an account owns. */
+const ACCESS_RECORDED = new Set(['recorded', 'revoked', 'fenced', 'updated', 'review_required']);
+
+/**
+ * Tell the account's connected clients, after the write has committed, that
+ * what it owns (or its checkout) may have changed, so they read it once
+ * instead of polling. Best effort: a failed signal never fails a delivery.
+ */
+function announceAccessChange(accountId: string): void {
+  try {
+    broadcastProductAccessChanged([accountId]);
+  } catch (error) {
+    logger.warn('Product access signal failed', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Pass a reconciliation result through, signalling when it recorded a change. */
+function announcedWhenRecorded<T extends { status: string }>(accountId: string, result: T): T {
+  if (ACCESS_RECORDED.has(result.status)) announceAccessChange(accountId);
+  return result;
+}
 
 export function createPeablePersonalRuntime(
   client: Peable,
@@ -394,6 +419,7 @@ export function createPeablePersonalRuntime(
         ...namespace,
         reason: 'expired',
       });
+      announceAccessChange(intent.subjectAccountId);
       return { status: 'no_invoice' as const };
     }
     if (!subscription) return { status: 'checkout_pending' as const };
@@ -433,7 +459,8 @@ export function createPeablePersonalRuntime(
     );
     if (intent.switchFromSourceId && (result.status === 'recorded' || result.status === 'replayed'))
       await recoverCheckout(intent.id);
-    return result;
+    // After the plan switch too: the client reads the outcome of both at once.
+    return announcedWhenRecorded(snapshot.subjectAccountId, result);
   }
 
   /** A subscription Oxy has no source for yet is either one its checkout is
@@ -465,7 +492,7 @@ export function createPeablePersonalRuntime(
       const intent = await intentWhere(eq(personalPlanCheckoutIntents.initialInvoiceId, invoiceId));
       if (intent?.switchFromSourceId && !intent.switchCompletedAt) await recoverCheckout(intent.id);
     }
-    return result;
+    return announcedWhenRecorded(context.accountId, result);
   }
 
   async function handleEvent(event: WebhookEvent) {
@@ -501,11 +528,10 @@ export function createPeablePersonalRuntime(
       case 'customer.subscription.resumed': {
         const sourceId = await sourceBySubscription(objectId);
         if (!sourceId) return recoverUnrecordedSubscription(objectId);
-        return reconcilePeablePersonalSubscriptionState(
-          client,
-          await loadContext(sourceId),
-          sourceId,
-          clock,
+        const context = await loadContext(sourceId);
+        return announcedWhenRecorded(
+          context.accountId,
+          await reconcilePeablePersonalSubscriptionState(client, context, sourceId, clock),
         );
       }
       case 'invoice.paid':
@@ -553,13 +579,16 @@ export function createPeablePersonalRuntime(
       const subscription = readNativeSubscription(
         await client.subscriptions.retrieve(context.subscriptionId),
       );
-      if (!subscription.latestInvoiceId)
-        return reconcilePeablePersonalSubscriptionState(client, context, sourceId, clock);
-      return reconcilePeablePersonalInvoiceState(
-        client,
-        context,
-        subscription.latestInvoiceId,
-        clock,
+      return announcedWhenRecorded(
+        context.accountId,
+        subscription.latestInvoiceId
+          ? await reconcilePeablePersonalInvoiceState(
+              client,
+              context,
+              subscription.latestInvoiceId,
+              clock,
+            )
+          : await reconcilePeablePersonalSubscriptionState(client, context, sourceId, clock),
       );
     },
   };
