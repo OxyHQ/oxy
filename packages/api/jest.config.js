@@ -1,29 +1,3 @@
-// TSPROBE-BEGIN (temporary diagnostic, removed in the next commit)
-(() => {
-  try {
-    const fs = require('fs');
-    const path = require('path');
-    const real = (p) => { try { return fs.realpathSync(p); } catch { return 'MISSING'; } };
-    const ver = (d) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).name + '@' + JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).version; } catch { return 'n/a'; } };
-    const tj = require.resolve('ts-jest');
-    const storeNm = tj.slice(0, tj.lastIndexOf(path.sep + 'ts-jest' + path.sep));
-    const own = path.join(storeNm, 'typescript');
-    const fallback = path.join(storeNm, '..', '..', 'node_modules', 'typescript');
-    const rootTs = (() => { try { return path.dirname(require.resolve('typescript/package.json')); } catch (e) { return 'ERR ' + e.message; } })();
-    console.log('TSPROBE ts-jest=' + tj);
-    console.log('TSPROBE store-own typescript -> ' + real(own) + ' [' + ver(real(own)) + ']');
-    console.log('TSPROBE fallback typescript -> ' + real(fallback) + ' [' + ver(real(fallback)) + ']');
-    console.log('TSPROBE config-dir typescript -> ' + rootTs + ' [' + ver(rootTs) + ']');
-    const load = (d) => { try { const m = require(d); return 'version=' + m.version + ' ModuleKind=' + (typeof m.ModuleKind) + ' keys=' + Object.keys(m).length; } catch (e) { return 'load error: ' + e.message; } };
-    console.log('TSPROBE load fallback: ' + load(real(fallback)));
-    console.log('TSPROBE load config-dir: ' + load(rootTs));
-    console.log('TSPROBE cwd=' + process.cwd());
-    console.log('TSPROBE store deps: ' + fs.readdirSync(storeNm).slice(0, 40).join(','));
-  } catch (e) {
-    console.log('TSPROBE failed: ' + e.message);
-  }
-})();
-// TSPROBE-END
 const { computeMaxWorkers } = require('./jest.workerCount.cjs');
 const { NOBLE_ESM_PACKAGES } = require('../../scripts/jest-esm-only.cjs');
 

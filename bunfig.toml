@@ -93,3 +93,15 @@ minimumReleaseAgeExcludes = [
   "@vibbr.co/sdk",
   "create-oxy-app",
 ]
+
+# TWO `typescript` PACKAGES LIVE IN THIS TREE ON PURPOSE (root package.json,
+# `//typescript`): `typescript` is the TypeScript 6 compiler API and
+# `typescript-native` is TypeScript 7. The isolated linker links one fallback for
+# every dependency name in node_modules/.bun/node_modules, and the FIRST edge named
+# `typescript` it meets claims it, which differs from install to install. When the
+# claim lands on TypeScript 7, `require('typescript')` from a store package (ts-jest
+# with `isolatedModules` is the one that broke: `ts.ModuleKind` of undefined, every
+# API test) returns a module with no compiler API. Leaving the name out of the
+# fallback sends every store package on to the root node_modules/typescript, the
+# TypeScript 6 facade, every time. Exclusion is bun's `!` pattern.
+hoistPattern = ["*", "!typescript"]
