@@ -76,6 +76,7 @@ boundaries remain. Delivery is tracked separately in the
 | [identity/ios-keychain-access-groups.md](identity/ios-keychain-access-groups.md) | DECIDED and implemented (ADR 0062): the iOS keychain split — identity secrets only in Commons' group, the wallet's signing keys in the wallet group (Commons, Peable), public keys shared; the migration and the release order |
 | [identity/account-events.md](identity/account-events.md) | Account deletion → relying parties: signed `account.deleted` Security Event Token, webhook push with retries, `GET /account-events` pull feed, retention |
 | [reputation/README.md](reputation/README.md) | Oxy Trust ledger (tiers/influence), crypto-owned reputation, F2 real-life attestation + validator jury, F3 proof-of-personhood, F4 verifiable credentials |
+| [reputation/identity-signals.md](reputation/identity-signals.md) | What Oxy tells CrowdSource about a person (outside the EEA, under 14, linked accounts), the outbox and worker, the backfill |
 | [nodes/README.md](nodes/README.md) | The data-node model, `@oxy.so/node` server, registration, Oxy→node export, node→Oxy ingest (verify/LWW/fork/counter-sign), managed vault |
 | [inference/README.md](inference/README.md) | **Start here for inference.** The developer guide: exact model vs power level vs app default, who owns what (app / Alia / Oxy edge / Kaana), request examples, errors, glossary |
 | [inference/status.md](inference/status.md) | The inference status board: what is built, where, and the remaining rollout gates |

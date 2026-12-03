@@ -2017,6 +2017,20 @@
       "when": 1796295139306,
       "tag": "0288_mention_boost_credit_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "7",
+      "when": 1796314551923,
+      "tag": "0289_identity_signal_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 290,
+      "version": "7",
+      "when": 1796314557368,
+      "tag": "0290_identity_signal_triggers",
+      "breakpoints": true
     }
   ]
 }

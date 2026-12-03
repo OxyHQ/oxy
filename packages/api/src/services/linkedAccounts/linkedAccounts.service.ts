@@ -258,10 +258,7 @@ export async function listLinkedAccountsForService(
     links.map(async (link) => {
       let federatedUserId: string | null = null;
       try {
-        federatedUserId = await lookupExternalIdentity(link.actorUri);
-        if (!federatedUserId && link.network === 'activitypub') {
-          federatedUserId = await lookupExternalIdentity(link.accountKey);
-        }
+        federatedUserId = await federatedUserIdOf(link);
       } catch (error) {
         logger.warn('[LinkedAccounts] external identity lookup failed', {
           linkId: link.id,
@@ -271,6 +268,18 @@ export async function listLinkedAccountsForService(
       return { ...link, federatedUserId: federatedUserId === userId ? null : federatedUserId };
     }),
   );
+}
+
+/**
+ * The federated shadow user the external-identity registry holds for a linked
+ * account, or `null` when it holds none. Throws when the registry cannot be read.
+ */
+export async function federatedUserIdOf(
+  link: Pick<LinkedAccount, 'network' | 'actorUri' | 'accountKey'>,
+): Promise<string | null> {
+  const userId = await lookupExternalIdentity(link.actorUri);
+  if (userId || link.network !== 'activitypub') return userId;
+  return lookupExternalIdentity(link.accountKey);
 }
 
 /** Revoke one of the user's own live links. `false` when there is none by that id. */

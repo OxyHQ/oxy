@@ -180,6 +180,10 @@ import {
   stopAccountEventWebhookWorker,
 } from './services/accountEventWebhook.worker';
 import {
+  startIdentitySignalWorker,
+  stopIdentitySignalWorker,
+} from './services/identitySignals/worker';
+import {
   startStorageDeletionWorker,
   stopStorageDeletionWorker,
 } from './services/accountStorageDeletion.worker';
@@ -683,6 +687,7 @@ async function gracefulShutdown(signal: string) {
   stopNormalizedEventOutboxWorker();
   await stopPeablePersonalRuntime();
   stopAccountEventWebhookWorker();
+  stopIdentitySignalWorker();
   stopStorageDeletionWorker();
   stopFileLifecycleWorker();
   stopFileEventDeliveryWorker();
@@ -1716,6 +1721,9 @@ export async function bootstrap(
   // Tell relying parties about account deletions (OxyHQ/Mention#1169). ON by
   // default: see `startAccountEventWebhookWorker`.
   startAccountEventWebhookWorker();
+  // Tell CrowdSource who lives outside the EEA, who is under 14 and which
+  // accounts are linked. Starts only where there is a workload identity.
+  startIdentitySignalWorker();
   // Delete a deleted account's stored uploads (OxyHQ/Mention#1178). ON by
   // default: see `startStorageDeletionWorker`.
   startStorageDeletionWorker();
