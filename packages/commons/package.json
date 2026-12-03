@@ -49,7 +49,7 @@
     "expo-notifications": "catalog:",
     "expo-router": "catalog:",
     "expo-screen-capture": "~58.0.6",
-    "expo-secure-store": "~58.0.2",
+    "expo-secure-store": "~58.0.3",
     "expo-sensors": "catalog:",
     "expo-sharing": "catalog:",
     "expo-splash-screen": "catalog:",
