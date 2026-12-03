@@ -3,7 +3,9 @@
  * cache before any network answers, then checks the classification and the
  * session in the background. A first boot (nothing cached) is unchanged.
  */
+import type { User } from '@oxy.so/core';
 import type { AuthStateStore, PersistedAuthState, SessionClient } from '@oxy.so/core/session';
+import { commitDeviceSetAndResolve } from '../../context/commitSessionFlow';
 
 jest.mock('@oxy.so/core/session', () => {
   const actual = jest.requireActual('@oxy.so/core/session');
@@ -141,6 +143,23 @@ it('keeps a painted session the server could not be asked about, and asks again'
     return { kind: 'unauthenticated' };
   });
   const options = makeOptions(true);
+  const cachedUser = { id: 'u1', username: 'owner' } as User;
+  const onAuthStateChange = jest.fn();
+  options.commitSession = jest.fn(async (input, { activate }) => {
+    await commitDeviceSetAndResolve({
+      activate,
+      userId: input.userId,
+      fallbackUser: cachedUser,
+      getCurrentUser: async () => cachedUser,
+      addCurrentAccount: async () => {},
+      registerAndActivate: async () => {},
+      startSocket: () => options.sessionClient.start(),
+      syncFromClient: async () => {},
+      loginSuccess: jest.fn(),
+      onAuthStateChange,
+      markAuthResolved: options.markAuthResolved,
+    });
+  });
 
   const boot = runProviderColdBoot(options);
   await tick();
@@ -148,6 +167,7 @@ it('keeps a painted session the server could not be asked about, and asks again'
   await boot;
 
   expect(options.onCachedSessionRejected).not.toHaveBeenCalled();
+  expect(options.sessionClient.start).not.toHaveBeenCalled();
   const retry = (options.onCachedSessionUnconfirmed as jest.Mock).mock.calls[0][0];
   mockRunSessionColdBoot.mockImplementationOnce(async (opts: BootOptions) => {
     const session = { sessionId: 's1', userId: 'u1', accessToken: 'minted', via: 'mint' };
@@ -158,8 +178,15 @@ it('keeps a painted session the server could not be asked about, and asks again'
   await tick();
   options.release(OFFICIAL);
   await retried;
+  await tick();
 
   expect(options.commitSession).toHaveBeenCalledTimes(1);
+  expect(options.commitSession).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: 's1', userId: cachedUser.id }),
+    { activate: false },
+  );
+  expect(onAuthStateChange.mock.calls).toEqual([[cachedUser]]);
+  expect(options.sessionClient.start).toHaveBeenCalledTimes(1);
   expect(options.onCachedSessionUnconfirmed).toHaveBeenCalledTimes(1);
 });
 
