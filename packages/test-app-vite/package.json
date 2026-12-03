@@ -49,6 +49,7 @@
     "@rolldown/plugin-babel": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "typescript": "catalog:",
+    "typescript-native": "catalog:",
     "vite-plugin-react-native-web": "catalog:"
   }
 }

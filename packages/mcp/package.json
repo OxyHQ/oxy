@@ -54,6 +54,7 @@
     "@types/node": "catalog:",
     "jest": "^30.5.2",
     "typescript": "catalog:",
+    "typescript-native": "catalog:",
     "@oxy.so/core": "workspace:^"
   }
 }

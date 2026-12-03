@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   }
 }

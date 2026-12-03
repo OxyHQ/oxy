@@ -150,6 +150,7 @@
     "socket.io-client": "catalog:",
     "supertest": "catalog:",
     "ts-jest": "^29.4.15",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   }
 }

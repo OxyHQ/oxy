@@ -89,7 +89,8 @@
     "sharp": "catalog:",
     "tailwindcss": "4.3.5",
     "ts-jest": "^29.4.15",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   },
   "private": true,
   "expo": {

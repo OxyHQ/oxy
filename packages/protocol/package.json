@@ -168,6 +168,7 @@
     "jest": "^30.5.2",
     "supertest": "catalog:",
     "ts-jest": "^29.4.15",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   }
 }
