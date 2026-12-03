@@ -529,7 +529,9 @@ export const PEABLE_APPLICATION_ID = '6a2f851751b784a86fd0e958';
 export const OXY_CENTRAL_BILLING_APPLICATION_ID = 'e3d486b7-e529-4ba5-bf2f-63a20c6b948a';
 export const OXY_CENTRAL_BILLING_SPEC: SeedAppSpec = {
   id: OXY_CENTRAL_BILLING_APPLICATION_ID,
-  name: 'Oxy Central Billing',
+  // Shown as "Oxy": the seller of Oxy's own subscriptions. Renamed from "Oxy Central
+  // Billing" by migration 0282; the id and workload binding are what identify it.
+  name: 'Oxy',
   description:
     'Internal Oxy product subscription billing through Peable under its dedicated workload identity.',
   type: 'internal',
