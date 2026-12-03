@@ -17,7 +17,7 @@ import { users } from '../../../db/schema/users';
 import { logger } from '../../../utils/logger';
 import { backfillIdentitySignals } from '../backfill';
 import type { SendIdentitySignal } from '../crowdSource';
-import { deriveIdentitySignals, livesOutsideEea, type IdentitySignal } from '../derive';
+import { deriveIdentitySignals, residencyOf, type IdentitySignal } from '../derive';
 import { identitySignalBackoffMs, runIdentitySignalBatch } from '../worker';
 
 jest.setTimeout(60_000);
@@ -125,33 +125,37 @@ describe('the EEA', () => {
 describe('residency', () => {
   it('is unknown with nothing stored, and from places that are not a home', async () => {
     const id = await account();
-    expect(await livesOutsideEea(id)).toBe(false);
+    expect(await residencyOf(id)).toBe('unknown');
     await place(id, { type: 'work', countryCode: 'US' });
     await address(id, 'US', false);
-    expect(await livesOutsideEea(id)).toBe(false);
+    expect(await residencyOf(id)).toBe('unknown');
   });
 
   it.each(['US', 'GB', 'CH'])('is outside from a default address in %s', async (country) => {
     const id = await account();
     await address(id, country);
-    expect(await livesOutsideEea(id)).toBe(true);
+    expect(await residencyOf(id)).toBe('outside');
   });
 
   it('is outside from a home place', async () => {
     const id = await account();
     await place(id, { type: 'home', countryCode: 'ch', country: 'Switzerland' });
-    expect(await livesOutsideEea(id)).toBe(true);
+    expect(await residencyOf(id)).toBe('outside');
   });
 
   it.each([
-    ['any address inside', (id: string) => address(id, 'NO', false)],
-    ['any place inside', (id: string) => place(id, { type: 'school', countryCode: 'ES' })],
-    ['a country with no code', (id: string) => place(id, { country: 'Deutschland' })],
-  ])('is not outside with %s', async (_case, add) => {
+    ['inside', 'any address inside', (id: string) => address(id, 'NO', false)],
+    [
+      'inside',
+      'any place inside',
+      (id: string) => place(id, { type: 'school', countryCode: 'ES' }),
+    ],
+    ['unknown', 'a country with no code', (id: string) => place(id, { country: 'Deutschland' })],
+  ])('is %s with %s', async (residency, _case, add) => {
     const id = await account();
     await address(id, 'US');
     await add(id);
-    expect(await livesOutsideEea(id)).toBe(false);
+    expect(await residencyOf(id)).toBe(residency);
   });
 });
 
@@ -162,10 +166,12 @@ describe('derivation', () => {
     const id = await account({ dateOfBirth: '2012-06-16' });
     await address(id, 'US');
     expect(await deriveIdentitySignals(id, now)).toEqual({
+      residency: 'outside',
       outside: { outsideEea: true, underFourteen: true, linkedUserIds: [] },
       recheckAt: new Date('2026-06-16T00:00:00Z'),
     });
     expect(await deriveIdentitySignals(id, new Date('2026-06-16T00:00:00Z'))).toEqual({
+      residency: 'outside',
       outside: { outsideEea: true, underFourteen: false, linkedUserIds: [] },
       recheckAt: null,
     });
@@ -343,7 +349,8 @@ describe('the backfill', () => {
     expect(dry).toMatchObject({ failed: 0, alreadySent: 0 });
     expect(dry.outsideEea).toBeGreaterThanOrEqual(1);
     expect(dry.underFourteen).toBeGreaterThanOrEqual(1);
-    expect(dry.notOutsideEea).toBeGreaterThanOrEqual(1);
+    expect(dry.insideEea).toBeGreaterThanOrEqual(1);
+    expect(dry.people).toBe(dry.outsideEea + dry.insideEea + dry.unknown);
     expect(await row(outside)).toBeUndefined();
     expect(JSON.stringify(dry)).not.toContain(outside);
 

@@ -23,6 +23,12 @@ export const MAX_LINKED_USER_IDS = 50;
 const UNRESOLVED_LINK_RECHECK_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * `outside` the EEA is KNOWN; `inside` means a stored country is in it; anything
+ * else is `unknown`.
+ */
+export type Residency = 'inside' | 'outside' | 'unknown';
+
+/**
  * Whether the account is KNOWN to live outside the EEA.
  *
  * Only a statement about where the person lives or pays from can establish it:
@@ -33,7 +39,7 @@ const UNRESOLVED_LINK_RECHECK_MS = 24 * 60 * 60 * 1000;
  * either. Phone numbers, languages and time zones are not residency and are
  * not read.
  */
-export async function livesOutsideEea(userId: string): Promise<boolean> {
+export async function residencyOf(userId: string): Promise<Residency> {
   const db = getDb();
   const [orders, addresses, places] = await Promise.all([
     db
@@ -70,10 +76,11 @@ export async function livesOutsideEea(userId: string): Promise<boolean> {
       isResidency: place.type === 'home',
     })),
   ];
-  return (
-    stored.every(({ region }) => region === null || region === 'outside') &&
-    stored.some(({ region, isResidency }) => isResidency && region === 'outside')
-  );
+  if (stored.some(({ region }) => region === 'inside')) return 'inside';
+  const outside =
+    stored.every(({ region }) => region !== 'unknown') &&
+    stored.some(({ region, isResidency }) => isResidency && region === 'outside');
+  return outside ? 'outside' : 'unknown';
 }
 
 /** A complete signal about an account outside the EEA, or the taking back of one. */
@@ -82,13 +89,17 @@ export type IdentitySignal =
   | { outsideEea: false };
 
 export interface DerivedIdentitySignals {
+  /** `null` for an account that is nobody's own live account. */
+  residency: Residency | null;
   /** `null` when the account is not known to live outside the EEA. */
   outside: Extract<IdentitySignal, { outsideEea: true }> | null;
   /** When the same rows would derive something else, with no write to announce it. */
   recheckAt: Date | null;
 }
 
-const NOT_OUTSIDE: DerivedIdentitySignals = { outside: null, recheckAt: null };
+function notOutside(residency: Residency | null): DerivedIdentitySignals {
+  return { residency, outside: null, recheckAt: null };
+}
 
 /** The instant `ageInYears` first answers 14 for this date of birth. */
 function fourteenthBirthday(dateOfBirth: string): Date {
@@ -126,8 +137,9 @@ export async function deriveIdentitySignals(
     .where(eq(users.id, userId));
   // Only a person's own live account has a residency to report.
   if (account?.kind !== 'personal' || account.type !== 'local' || account.status !== 'active')
-    return NOT_OUTSIDE;
-  if (!(await livesOutsideEea(userId))) return NOT_OUTSIDE;
+    return notOutside(null);
+  const residency = await residencyOf(userId);
+  if (residency !== 'outside') return notOutside(residency);
 
   const links = await linkedUserIdsOf(userId);
   // No date of birth: the field is omitted, because neither answer is known.
@@ -139,6 +151,7 @@ export async function deriveIdentitySignals(
     ...(links.unresolved ? [new Date(now.getTime() + UNRESOLVED_LINK_RECHECK_MS)] : []),
   ];
   return {
+    residency,
     outside: {
       outsideEea: true,
       ...(underFourteen === undefined ? {} : { underFourteen }),
