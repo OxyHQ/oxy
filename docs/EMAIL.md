@@ -50,7 +50,6 @@ SMTP_ENABLED=true                    # Enable the SMTP inbound server
 EMAIL_DOMAIN=oxy.so                  # Your email domain
 
 # ─── DKIM (required for sending) ──────────────────────────
-DKIM_SELECTOR=default                # DKIM selector (the "default" in default._domainkey.oxy.so)
 DKIM_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"
 # Or use the file path approach (see DKIM section below)
 
@@ -60,17 +59,6 @@ EMAIL_S3_REGION=us-east-1
 EMAIL_S3_ACCESS_KEY_ID=              # Falls back to AWS_ACCESS_KEY_ID if not set
 EMAIL_S3_SECRET_ACCESS_KEY=          # Falls back to AWS_SECRET_ACCESS_KEY if not set
 EMAIL_S3_ENDPOINT=                   # Optional: for S3-compatible services (MinIO, R2, etc.)
-
-# ─── Spam Filtering (optional) ───────────────────────────
-SPAM_FILTER_ENABLED=true             # Enable Rspamd integration
-RSPAMD_URL=http://localhost:11333    # Rspamd HTTP API address
-SPAM_THRESHOLD=5.0                   # Score above this → Spam folder
-SPAM_REJECT_THRESHOLD=15.0           # Score above this → rejected at SMTP level
-
-# ─── SMTP Server Ports ───────────────────────────────────
-SMTP_PORT=25                         # Inbound SMTP (must be 25 for internet mail)
-SMTP_HOST=0.0.0.0                    # Listen on all interfaces
-SMTP_MAX_MESSAGE_SIZE=26214400       # 25 MB max message size
 
 # ─── TLS (required for production) ───────────────────────
 SMTP_TLS_KEY=/etc/letsencrypt/live/oxy.so/privkey.pem
@@ -178,13 +166,8 @@ curl http://localhost:11333/ping
 5. Score 5.0–15.0 → Spam folder
 6. Score > 15.0 → Rejected at SMTP level
 
-**If you don't want Rspamd:**
-
-```bash
-SPAM_FILTER_ENABLED=false
-```
-
-All mail will be delivered to Inbox without spam checking.
+The Rspamd address and the two thresholds are fixed in `config/email.config.ts`
+(`SPAM_CONFIG`); change them there.
 
 ### 5. S3 Bucket
 
@@ -559,7 +542,7 @@ by subject until a reliable server-side conversation identity is persisted.
 
 For users with a `publicKey` in their Oxy profile:
 
-- **At rest**: Incoming messages can be encrypted with the user's public key before storage (`EMAIL_ENCRYPT_AT_REST=true`)
+- **At rest**: Incoming messages can be encrypted with the user's public key before storage
 - **Between Oxy users**: True end-to-end encryption is possible since both sender and recipient have public keys
 - **External recipients**: Standard TLS in transit (encryption between Oxy users only)
 
@@ -593,7 +576,7 @@ packages/api/src/
 - [ ] DKIM private key generated and set in env
 - [ ] TLS certificates configured for SMTP
 - [ ] S3 bucket created with proper IAM permissions
-- [ ] Rspamd running (or `SPAM_FILTER_ENABLED=false`)
+- [ ] Rspamd running
 - [ ] Port 25 open in firewall (inbound SMTP)
 - [ ] Reverse DNS (PTR) set for your server IP
 - [ ] `SMTP_ENABLED=true` in env

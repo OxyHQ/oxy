@@ -169,7 +169,7 @@ The API's `federated-avatar-retry` sweep (`queue/federatedAvatarRetry.queue.ts`)
 runs every 5 minutes. It claims due rows with a 30-minute lease, re-reads each
 user's source profile for the picture it has now, and mirrors that picture.
 Picture downloads and source fetches wait for a 1 s gap per origin, shared
-cluster-wide (`FEDERATION_AVATAR_ORIGIN_GAP_MS`), and a 429 sets an exponential
+cluster-wide, and a 429 sets an exponential
 cooldown. Only a cooldown makes a download fail.
 
 The downloader decides what a response is from its magic bytes, never from its

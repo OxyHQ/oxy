@@ -143,8 +143,7 @@ oxy-event-type: account.deleted
   addresses only, DNS-pinned, no redirects.
 - An application without a webhook gets its delivery closed at once with
   "available from the pull feed".
-- `ACCOUNT_EVENT_WEBHOOK_WORKER_ENABLED=false` stops the push loop; events keep
-  accumulating and the pull feed keeps serving them.
+- The push loop always runs; the pull feed keeps serving events regardless.
 
 The webhook URL is set on the application in the Oxy Console (`webhookUrl`).
 Mention's is `https://api.mention.earth/webhooks/oxy/account-events`;

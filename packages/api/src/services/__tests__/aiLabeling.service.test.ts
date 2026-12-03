@@ -193,34 +193,6 @@ afterEach(async () => {
   jest.clearAllMocks();
 });
 
-describe('the enablement gate', () => {
-  const originalEnv = process.env;
-
-  afterEach(() => {
-    process.env = originalEnv;
-  });
-
-  it('keeps AI labeling disabled unless explicitly enabled', async () => {
-    jest.resetModules();
-    process.env = { ...originalEnv };
-    delete process.env.AI_LABELING_ENABLED;
-
-    const { AI_LABELING_CONFIG } = await import('../../config/email.config');
-
-    expect(AI_LABELING_CONFIG.enabled).toBe(false);
-  });
-
-  it('enables AI labeling when AI_LABELING_ENABLED is set', async () => {
-    jest.resetModules();
-    process.env = { ...originalEnv };
-    process.env.AI_LABELING_ENABLED = 'true';
-
-    const { AI_LABELING_CONFIG } = await import('../../config/email.config');
-
-    expect(AI_LABELING_CONFIG.enabled).toBe(true);
-  });
-});
-
 describe('applying labels — the `$addToSet` port', () => {
   it('appends what the classifier chose, keeping the labels already there', async () => {
     const messageId = await insertMessage({ labels: ['Existing'] });

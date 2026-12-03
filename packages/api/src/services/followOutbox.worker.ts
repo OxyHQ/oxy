@@ -58,7 +58,7 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import { getEnvBoolean, getEnvNumber } from '../config/env';
+import { getEnvBoolean } from '../config/env';
 import { getDb, type Database } from '../config/postgres';
 import {
   FOLLOW_EVENT_TYPES,
@@ -363,8 +363,7 @@ export async function runFollowOutboxBatch(
 ): Promise<FollowOutboxBatchResult> {
   const db = getDb();
   const handlers = options.handlers ?? followEventHandlers;
-  const batchSize =
-    options.batchSize ?? getEnvNumber('FOLLOW_OUTBOX_BATCH_SIZE', DEFAULT_BATCH_SIZE);
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const leaseMs = options.leaseMs ?? FOLLOW_OUTBOX_LEASE_MS;
   const claimedBefore = new Date(Date.now() - leaseMs);
 
@@ -501,10 +500,7 @@ export function startFollowOutboxWorker(): boolean {
 
   if (timer) return true;
 
-  const intervalMs = Math.max(
-    getEnvNumber('FOLLOW_OUTBOX_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    100,
-  );
+  const intervalMs = Math.max(DEFAULT_POLL_INTERVAL_MS, 100);
   timer = setInterval(() => {
     void tick();
   }, intervalMs);

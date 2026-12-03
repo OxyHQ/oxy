@@ -88,7 +88,6 @@ The image is built for **linux/arm64** (Graviton). x86 images won't run on the F
 | `AWS_ACCESS_KEY_ID` | Explicit creds for S3/SES | Uses task IAM role |
 | `AWS_SECRET_ACCESS_KEY` | Explicit creds for S3/SES | Uses task IAM role |
 | `REFRESH_COOKIE_DOMAIN` | Cookie scope (e.g. `oxy.so`) | Validated at startup |
-| `ORIGIN_GUARD_MODE` | `enforce` or `log-only` | `enforce` |
 
 ### Generating secrets
 

@@ -19,7 +19,6 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { getEnvBoolean, getEnvNumber, getEnvVar } from '../../config/env';
 import { getDb, type Database } from '../../config/postgres';
 import {
   blockedContentHashes,
@@ -180,7 +179,7 @@ async function ownerFileNames(
 
 /** Where staff are told of a counter-notice or a referral: the mailbox the claim emails name. */
 export function contentClaimStaffAddress(): string {
-  return getEnvVar('CONTENT_CLAIM_STAFF_EMAIL', LEGAL_CONTACT).trim() || LEGAL_CONTACT;
+  return LEGAL_CONTACT;
 }
 
 /** The owner's counter-notice a row is about, or Undeliverable once it is erased. */
@@ -330,8 +329,7 @@ export async function runContentClaimNotificationBatch(
 ): Promise<ContentClaimNotificationBatchResult> {
   const db = getDb();
   const now = options.now ?? (() => new Date());
-  const batchSize =
-    options.batchSize ?? getEnvNumber('CONTENT_CLAIM_EMAIL_BATCH_SIZE', DEFAULT_BATCH_SIZE);
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const leaseMs = options.leaseMs ?? CONTENT_CLAIM_NOTIFICATION_LEASE_MS;
   const send = options.send ?? sendSystem;
   const claimTime = now();
@@ -451,21 +449,12 @@ async function tick(): Promise<void> {
 }
 
 /**
- * ON by default: a claimant is owed the confirmation their reference is in,
- * and an owner is owed word that their content was taken down.
- * `CONTENT_CLAIM_EMAIL_WORKER_ENABLED=false` pauses it; rows accumulate and are
- * sent when it is switched back on.
+ * Always on: a claimant is owed the confirmation their reference is in, and an
+ * owner is owed word that their content was taken down.
  */
 export function startContentClaimNotificationWorker(): boolean {
-  if (!getEnvBoolean('CONTENT_CLAIM_EMAIL_WORKER_ENABLED', true)) {
-    logger.info('[ContentClaimEmail] Worker disabled; claim emails are queued, not sent');
-    return false;
-  }
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('CONTENT_CLAIM_EMAIL_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    100,
-  );
+  const intervalMs = Math.max(DEFAULT_POLL_INTERVAL_MS, 100);
   timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   void tick();

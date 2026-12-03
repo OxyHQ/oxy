@@ -135,14 +135,9 @@ export async function connectPostgres(): Promise<Database> {
   const maxPoolSize = getEnvNumber('PG_MAX_POOL_SIZE', DEFAULT_MAX_POOL_SIZE);
   // `statement_timeout` on every connection, and the client-side deadline that
   // destroys a connection the server has gone silent on, both from
-  // `@oxy.so/db` (see its `client.ts`). A one-shot that legitimately runs
-  // longer statements raises PG_STATEMENT_TIMEOUT_MS on its task (the deadline
-  // follows it); 0 lifts both.
+  // `@oxy.so/db` (see its `client.ts`); the deadline follows the timeout.
   const limits = resolveQueryLimits({
-    statementTimeoutMs: getEnvNumber('PG_STATEMENT_TIMEOUT_MS', DEFAULT_POOL_STATEMENT_TIMEOUT_MS),
-    queryDeadlineMs: process.env.PG_QUERY_DEADLINE_MS
-      ? getEnvNumber('PG_QUERY_DEADLINE_MS', 0)
-      : undefined,
+    statementTimeoutMs: DEFAULT_POOL_STATEMENT_TIMEOUT_MS,
   });
   const preparedStatements = preparedStatementsFromEnvironment(process.env);
   // `createDatabase` builds the handle with `DATABASE_CASING`: drizzle applies
@@ -156,9 +151,9 @@ export async function connectPostgres(): Promise<Database> {
     preparedStatements,
     client: {
       max: maxPoolSize,
-      idle_timeout: getEnvNumber('PG_IDLE_TIMEOUT_SECONDS', DEFAULT_IDLE_TIMEOUT_SECONDS),
-      connect_timeout: getEnvNumber('PG_CONNECT_TIMEOUT_SECONDS', DEFAULT_CONNECT_TIMEOUT_SECONDS),
-      max_lifetime: getEnvNumber('PG_MAX_LIFETIME_SECONDS', DEFAULT_MAX_LIFETIME_SECONDS),
+      idle_timeout: DEFAULT_IDLE_TIMEOUT_SECONDS,
+      connect_timeout: DEFAULT_CONNECT_TIMEOUT_SECONDS,
+      max_lifetime: DEFAULT_MAX_LIFETIME_SECONDS,
       onnotice: (notice) => logger.debug('Postgres notice', { notice: notice.message }),
     },
   });

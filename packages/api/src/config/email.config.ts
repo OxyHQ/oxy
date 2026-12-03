@@ -6,7 +6,7 @@
  * the Oxy file manager (AssetService) — there is no email-specific bucket.
  */
 
-import { getEnvVar, getEnvNumber, getEnvBoolean } from './env';
+import { getEnvVar } from './env';
 
 /** Primary email domain */
 export const EMAIL_DOMAIN = getEnvVar('EMAIL_DOMAIN', 'oxy.so');
@@ -14,19 +14,19 @@ export const EMAIL_DOMAIN = getEnvVar('EMAIL_DOMAIN', 'oxy.so');
 /** DKIM signing configuration */
 export const DKIM_CONFIG = {
   domainName: EMAIL_DOMAIN,
-  keySelector: getEnvVar('DKIM_SELECTOR', 'default'),
+  keySelector: 'default',
   /** PEM-encoded private key (set via env or file path) */
   privateKey: getEnvVar('DKIM_PRIVATE_KEY', ''),
 };
 
 /** SMTP inbound server settings */
 export const SMTP_INBOUND_CONFIG = {
-  port: getEnvNumber('SMTP_PORT', 25),
+  port: 25,
   securePorts: [465],
-  starttlsPort: getEnvNumber('SMTP_STARTTLS_PORT', 587),
-  host: getEnvVar('SMTP_HOST', '0.0.0.0'),
-  banner: getEnvVar('SMTP_BANNER', `${EMAIL_DOMAIN} ESMTP`),
-  maxMessageSize: getEnvNumber('SMTP_MAX_MESSAGE_SIZE', 25 * 1024 * 1024), // 25 MB
+  starttlsPort: 587,
+  host: '0.0.0.0',
+  banner: `${EMAIL_DOMAIN} ESMTP`,
+  maxMessageSize: 25 * 1024 * 1024, // 25 MB
   /** TLS certificate paths (for production) */
   tls: {
     key: getEnvVar('SMTP_TLS_KEY', ''),
@@ -122,12 +122,12 @@ export const SMTP_OUTBOUND_CONFIG = {
 
 /** Rspamd HTTP API for spam scoring */
 export const SPAM_CONFIG = {
-  enabled: getEnvBoolean('SPAM_FILTER_ENABLED', true),
-  rspamdUrl: getEnvVar('RSPAMD_URL', 'http://localhost:11333'),
+  enabled: true,
+  rspamdUrl: 'http://localhost:11333',
   /** Score threshold above which a message is marked as spam */
-  spamThreshold: Number.parseFloat(getEnvVar('SPAM_THRESHOLD', '5.0')),
+  spamThreshold: 5.0,
   /** Score threshold above which a message is rejected outright */
-  rejectThreshold: Number.parseFloat(getEnvVar('SPAM_REJECT_THRESHOLD', '15.0')),
+  rejectThreshold: 15.0,
 };
 
 /** Storage quotas per subscription tier (in bytes) */
@@ -177,30 +177,31 @@ export const DEFAULT_MAILBOXES = [
 
 /** AI auto-labeling on inbound email */
 export const AI_LABELING_CONFIG = {
-  // Inbound email is unauthenticated, so AI labeling must be explicitly enabled
-  // and bounded to avoid turning public SMTP traffic into unbounded AI calls.
-  enabled: getEnvBoolean('AI_LABELING_ENABLED', false),
-  timeout: getEnvNumber('AI_LABELING_TIMEOUT', 10000),
-  maxBodyChars: getEnvNumber('AI_LABELING_MAX_BODY_CHARS', 1500),
-  maxConcurrent: Math.max(1, getEnvNumber('AI_LABELING_MAX_CONCURRENT', 2)),
-  maxQueueSize: Math.max(0, getEnvNumber('AI_LABELING_MAX_QUEUE_SIZE', 100)),
+  // Inbound email is unauthenticated, so AI labeling stays off until a reviewed
+  // change enables it, and is bounded so public SMTP traffic never becomes
+  // unbounded AI calls.
+  enabled: false,
+  timeout: 10_000,
+  maxBodyChars: 1500,
+  maxConcurrent: 2,
+  maxQueueSize: 100,
 };
 
 /** Background structured-card extraction on stored email. */
 export const CARD_EXTRACTION_CONFIG = {
   // Email receipt/import can be externally triggered. Keep metered inference
   // closed until the reviewed Inbox routing profile is fully operational.
-  enabled: getEnvBoolean('CARD_EXTRACTION_ENABLED', false),
+  enabled: false,
   // Bounded like AI labeling: every stored message is a metered call, and an
   // unbounded fan-out of them is what a burst of inbound mail would become.
-  maxConcurrent: Math.max(1, getEnvNumber('CARD_EXTRACTION_MAX_CONCURRENT', 2)),
-  maxQueueSize: Math.max(0, getEnvNumber('CARD_EXTRACTION_MAX_QUEUE_SIZE', 100)),
+  maxConcurrent: 2,
+  maxQueueSize: 100,
 };
 
 /** Encryption settings */
 export const ENCRYPTION_CONFIG = {
   /** Encrypt incoming messages at rest for users with a publicKey */
-  encryptAtRest: getEnvBoolean('EMAIL_ENCRYPT_AT_REST', true),
+  encryptAtRest: true,
 };
 
 /**
