@@ -31,7 +31,8 @@
   "devDependencies": {
     "@oxy.so/contracts": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   },
   "engines": {
     "node": ">=18"

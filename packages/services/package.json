@@ -241,6 +241,7 @@
     "socket.io-client": "catalog:",
     "ts-jest": "^29.4.15",
     "typescript": "catalog:",
+    "typescript-native": "catalog:",
     "expo-video": "catalog:"
   },
   "//@oxy.so/bloom": "Bloom 23.0.0 is required: Services styles through React Native styles and Bloom's colour tokens (`createTokenStyles` from `@oxy.so/bloom/theme`) and passes no `className`, which Bloom 23 no longer takes; apps need no NativeWind for Services. First-party Bloom peers remain open above this minimum.",

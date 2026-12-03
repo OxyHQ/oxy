@@ -92,6 +92,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "ts-jest": "^29.4.15",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   }
 }

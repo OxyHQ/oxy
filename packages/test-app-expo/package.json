@@ -73,7 +73,8 @@
     "babel-preset-expo": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-expo": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   },
   "private": true,
   "expo": {

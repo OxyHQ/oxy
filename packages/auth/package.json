@@ -43,6 +43,7 @@
     "@vitejs/plugin-react": "catalog:",
     "dotenv": "^18.0.10",
     "typescript": "catalog:",
+    "typescript-native": "catalog:",
     "vite": "catalog:",
     "vite-plugin-react-native-web": "catalog:"
   },

@@ -34,7 +34,8 @@
     ],
     "catalog": {
       "zod": "^4.6.7",
-      "typescript": "~6.0.3",
+      "typescript": "npm:@typescript/typescript6@~6.0.2",
+      "typescript-native": "npm:typescript@~7.0.2",
       "@types/node": "^26.6.6",
       "vite": "^8.3.5",
       "@rolldown/plugin-babel": "^0.3.0",
@@ -184,6 +185,7 @@
     "react-native-keyboard-controller": "1.22.9",
     "ts-jest": "^29.4.15",
     "typescript": "catalog:",
+    "typescript-native": "catalog:",
     "turbo": "^2.11.13",
     "vite": "catalog:"
   },
@@ -206,6 +208,7 @@
   "author": "OxyHQ",
   "license": "SEE LICENSE IN LICENSE",
   "//@types/express": "THE CATALOG RANGE, THE ROOT devDependency AND THE `overrides` ENTRY MUST ALL NAME THE SAME RANGE, ON THE SAME MAJOR AS THE `express` CATALOG ENTRY (v5). Every workspace asks for `catalog:`, so the catalog is what those packages declare -- but express middleware typings (`@types/multer`, `@types/compression`, `@types/swagger-ui-express`) request `@types/express: \"*\"`, which resolves to `latest` and can land BESIDE the copy the runtime uses. tsc then sees two express type identities and fails ~200 lines later in `routes/assets.ts`, `routes/email.ts` and `server.ts` -- files nobody touched -- which reads like an application bug and is not one. The `overrides` entry (with `@types/express-serve-static-core` on the matching major) is what holds the whole tree to one copy; the catalog naming a DIFFERENT range was two statements of one fact, and the one that loses is silent. The Dockerfile asserts the property this buys (exactly one `@types/express` resolution in the image) so an unpinned image build fails AT the cause rather than in those three files.",
+  "//typescript": "TWO COPIES ON PURPOSE. `typescript` (catalog) is the JavaScript compiler API, held on TypeScript 6 through the `@typescript/typescript6` facade: ts-jest, the guard scripts (`ts.createSourceFile`, `ts.ScriptTarget`), Expo/Babel tooling and @typescript-eslint call `require('typescript')`, and TypeScript 7 (the native compiler) no longer exposes that API. `typescript-native` is TypeScript 7 and owns the `tsc` binary that every build and `tsc --noEmit` runs; the facade's own binary is `tsc6`. A package that runs `tsc` declares BOTH. Never point `typescript` at 7 (ts-jest aborts every suite) and never drop `typescript-native` from a package that runs `tsc` (`bunx tsc` then downloads the unrelated `tsc` package).",
   "overrides": {
     "ws@^7": "7.5.14",
     "ws@^8": "8.23.0",

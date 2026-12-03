@@ -38,6 +38,7 @@
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
     "supertest": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-native": "catalog:"
   }
 }
