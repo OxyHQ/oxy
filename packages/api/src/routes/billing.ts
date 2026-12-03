@@ -16,6 +16,7 @@ import {
   readPersistedBillingNamespace,
 } from '../config/billingNamespace';
 import { ApiError } from '../utils/error';
+import { sendCheckoutFailure } from '../utils/checkoutProviderError';
 import { personalPlanCheckoutRequestSchema } from '@oxy.so/contracts';
 import {
   mentionPlusFirstRenewal,
@@ -396,11 +397,7 @@ router.post(
         ),
       );
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'MENTION_PLUS_SWITCH_UNAVAILABLE')
-        return res.status(error.statusCode).json(error.toJSON());
-      if (error instanceof ApiError)
-        return res.status(error.statusCode).json({ error: error.code });
-      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+      return sendCheckoutFailure(res, error, '/billing/checkout/personal-plan');
     }
   },
 );
@@ -448,9 +445,7 @@ router.post(
         }),
       );
     } catch (error) {
-      if (error instanceof ApiError)
-        return res.status(error.statusCode).json({ error: error.code });
-      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+      return sendCheckoutFailure(res, error, '/billing/checkout/product-plan');
     }
   },
 );
@@ -529,11 +524,7 @@ router.post(
         ),
       );
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'MENTION_PLUS_INCLUDED_IN_OXY_ONE')
-        return res.status(error.statusCode).json(error.toJSON());
-      if (error instanceof ApiError)
-        return res.status(error.statusCode).json({ error: error.code });
-      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+      return sendCheckoutFailure(res, error, '/billing/mention-plus/checkout');
     }
   },
 );
@@ -558,9 +549,7 @@ function withMentionBoost(
       if (!runtime) return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
       return res.json(await action(runtime, payer.subjectAccountId, req));
     } catch (error) {
-      if (error instanceof ApiError)
-        return res.status(error.statusCode).json({ error: error.code });
-      return res.status(503).json({ error: 'CHECKOUT_NOT_CONFIGURED' });
+      return sendCheckoutFailure(res, error, '/billing/mention-boost');
     }
   };
 }

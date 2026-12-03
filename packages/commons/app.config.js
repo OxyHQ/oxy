@@ -43,9 +43,7 @@ const KEYCHAIN_ACCESS_GROUPS = IS_DEV_VARIANT
 // value in `constants/oxy.ts` (that file cannot be required from here: it is
 // TypeScript and app.config.js is plain CommonJS), so
 // `__tests__/updates/app-config-client-id.test.ts` asserts the two agree.
-const OXY_CLIENT_ID =
-  process.env.EXPO_PUBLIC_OXY_CLIENT_ID ??
-  'oxy_dk_f65326da2a0d106bf98e873ce19b0ca9094d6c0c1f845a18';
+const OXY_CLIENT_ID = 'oxy_dk_f65326da2a0d106bf98e873ce19b0ca9094d6c0c1f845a18';
 
 // Push: the EAS project id and Firebase's google-services.json come from the
 // build environment, never the repo (see push-config.js for what to provide).
@@ -53,7 +51,7 @@ const PUSH = resolvePushConfig({ packageName: APP_ID });
 
 // Channel this binary polls. `production` unless a preview build overrides it;
 // `oxy-ship publish --channel <name>` writes to the matching channel.
-const OXY_UPDATES_CHANNEL = process.env.EXPO_PUBLIC_OXY_UPDATES_CHANNEL ?? 'production';
+const OXY_UPDATES_CHANNEL = 'production';
 
 module.exports = {
   expo: {

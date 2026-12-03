@@ -10,7 +10,5 @@
  * Where the sign-in screen points users who don't yet have an account.
  * Identity creation is native-only and lives in the Commons app, so this links
  * to the place that explains how to get the app and create an Oxy identity.
- * Overridable per deployment.
  */
-export const CREATE_ACCOUNT_HELP_URL =
-  process.env.EXPO_PUBLIC_CREATE_ACCOUNT_URL ?? 'https://oxy.so/download';
+export const CREATE_ACCOUNT_HELP_URL = 'https://oxy.so/download';

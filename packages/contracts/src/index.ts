@@ -1652,6 +1652,7 @@ export type {
   ProductOfferSegment,
   SubjectProductAccess,
 } from './products/access';
+export { PRODUCT_ACCESS_CHANGED_EVENT } from './client/products';
 export { meteredGenerationSchema, type MeteredGeneration } from './inference/economics';
 
 export {

@@ -18,7 +18,7 @@
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { DatePicker } from '@oxy.so/bloom/date-picker';
 import { TextFieldLabel } from '@oxy.so/bloom/text-field';
 import { useTheme } from '@oxy.so/bloom/theme';
@@ -282,7 +282,7 @@ export const OxySignUpPanel: React.FC<OxySignUpPanelProps> = ({
     const url =
       !isWebBrowser() && snapshot.commonsAvailability === 'available'
         ? COMMONS_CREATE_IDENTITY_URL
-        : getCommonsAcquisitionUrl(Platform.OS);
+        : getCommonsAcquisitionUrl();
     Promise.resolve()
       .then(() => Linking.openURL(url))
       .catch(() => toast.error(t('accountSwitcher.linkOpenFailed')));

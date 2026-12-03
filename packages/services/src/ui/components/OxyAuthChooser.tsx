@@ -35,7 +35,7 @@
 
 import type React from 'react';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { Linking, Platform } from 'react-native';
+import { Linking } from 'react-native';
 import { toast } from '@oxy.so/bloom/toast';
 import { surfaces } from '@oxy.so/bloom/surfaces';
 import { useTheme } from '@oxy.so/bloom/theme';
@@ -353,7 +353,7 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
   const alternatives = useMemo<SignInAlternatives>(
     () => ({
       onShowQr: () => void controller?.showQr(),
-      onGetCommons: () => openExternal(getCommonsAcquisitionUrl(Platform.OS)),
+      onGetCommons: () => openExternal(getCommonsAcquisitionUrl()),
       // Made right here, on every platform: a username, an email and its code.
       onCreateAccount: () => controller?.startSignup(),
     }),

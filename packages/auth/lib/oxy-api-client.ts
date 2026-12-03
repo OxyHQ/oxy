@@ -2,7 +2,7 @@ const PRODUCTION_API_URL = 'https://api.oxy.so';
 const LOCAL_API_URL = 'http://localhost:4100';
 
 export function getApiBaseUrl(): string {
-  const envUrl = import.meta.env.VITE_OXY_API_URL || import.meta.env.VITE_OXY_AUTH_URL;
+  const envUrl = import.meta.env.VITE_OXY_API_URL;
   if (envUrl) return envUrl;
 
   if (import.meta.env.PROD) return PRODUCTION_API_URL;
@@ -34,7 +34,7 @@ export function buildRelativeUrl(
 }
 
 export function getAuthBaseUrl(): string {
-  const envUrl = import.meta.env.VITE_OXY_AUTH_URL || import.meta.env.VITE_OXY_API_URL;
+  const envUrl = import.meta.env.VITE_OXY_API_URL;
   const defaultUrl = import.meta.env.PROD ? PRODUCTION_API_URL : LOCAL_API_URL;
   const baseUrl = (envUrl || defaultUrl).replace(/\/$/, '');
 

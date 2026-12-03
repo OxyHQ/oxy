@@ -13,13 +13,11 @@ const APP_NAME = IS_DEV_VARIANT ? 'Accounts (Dev)' : 'Accounts by Oxy';
 // value in `constants/oxy.ts` (that file cannot be required from here: it is
 // TypeScript and app.config.js is plain CommonJS), so
 // `__tests__/updates/app-config-client-id.test.ts` asserts the two agree.
-const OXY_CLIENT_ID =
-  process.env.EXPO_PUBLIC_OXY_CLIENT_ID ??
-  'oxy_dk_00f0e5d5a2e4697740a476d3cfc54f4490f01245d0d2dd05';
+const OXY_CLIENT_ID = 'oxy_dk_00f0e5d5a2e4697740a476d3cfc54f4490f01245d0d2dd05';
 
 // OTA release channel this binary polls. `oxy-ship publish --channel <name>`
 // writes to the matching channel.
-const OXY_UPDATES_CHANNEL = process.env.EXPO_PUBLIC_OXY_UPDATES_CHANNEL ?? 'production';
+const OXY_UPDATES_CHANNEL = 'production';
 
 module.exports = {
   expo: {

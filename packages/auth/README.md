@@ -17,8 +17,7 @@ Standalone Vite app — the OAuth 2.0 authorize/consent IdP for third-party "Sig
 The web app calls the API directly. In development it defaults to
 `http://localhost:4100`. Override with:
 
-- `VITE_OXY_API_URL` (preferred) — Example: `http://localhost:4100`
-- `VITE_OXY_AUTH_URL` (legacy alias)
+- `VITE_OXY_API_URL` — Example: `http://localhost:4100`
 
 ## Development
 

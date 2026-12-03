@@ -18,7 +18,7 @@ bun run test     # jest (never bare `bun test`)
 bun run build    # export + _headers
 ```
 
-Client id: `EXPO_PUBLIC_OXY_CLIENT_ID` (default in `lib/config.ts`).
+Client id and every URL are constants in `lib/config.ts`; the only override is `EXPO_PUBLIC_API_URL` (API origin).
 
 Application **General** edits identity, legal links and OAuth redirect URIs. It never
 writes `application.scopes`. **Credentials** separates registered Oxy workload
