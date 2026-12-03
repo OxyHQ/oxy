@@ -42,8 +42,11 @@ They stay closed:
   whatever the catalogue, the runtime or the provider hold.
 - The public catalogue lists each as `purchasable: false` and never advertises a purchase for
   them.
-- The existing personal checkout is also pinned to the US$29.99 monthly price, so a Business or
-  Creator price could not be bought through it even with the flags set.
+- The accounts plans card offers no checkout button for a plan marked `purchasable: false`.
+
+This gate is the only thing that keeps them closed in the personal checkout: since the annual
+Personal offers it accepts any published USD bundle price, so the audience flags must stay unset
+until the owner says otherwise.
 
 Before Business can open: the per-seat checkout line and its credit-pool mapping, the
 Mercaria or Homiio choice, and a decision on the points below.

@@ -18752,7 +18752,7 @@
         "tags": [
           "Billing"
         ],
-        "summary": "Inert until an approved provider adapter is wired in a separately authorized change.",
+        "summary": "Start or resume checkout for a published Oxy One Personal offer.",
         "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
         "parameters": [],
         "responses": {

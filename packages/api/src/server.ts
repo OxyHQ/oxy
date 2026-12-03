@@ -50,6 +50,7 @@ import {
   startPeablePersonalRuntime,
   stopPeablePersonalRuntime,
 } from './services/peablePersonalRuntime.service';
+import { registerOxyOneAccessCatalogue } from './services/oxyOneAccessRegistration.service';
 import mcpOAuthRoutes, { mcpOAuthDiscoveryRouter } from './routes/mcpOAuth';
 import assetRoutes from './routes/assets';
 import cdnRoutes from './routes/cdn';
@@ -1426,6 +1427,10 @@ export async function bootstrap(
   // the rows as they are and the next boot repairs them.
   await tolerateReadOnlyAtBoot('Official redirect URI repair', reconcileOfficialRedirectUris);
   await refreshOriginRegistry({ required: true });
+
+  await registerOxyOneAccessCatalogue().catch((error: unknown) => {
+    logger.error('Oxy One access catalogue registration failed', { error });
+  });
 
   // Seed the baseline Oxy Conduct Policy (idempotent, and NOT an upsert of
   // the values — a published policy version is immutable, so an existing

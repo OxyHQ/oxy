@@ -373,6 +373,7 @@
       "unavailable": "Plans are temporarily unavailable.",
       "unconfigured": "Purchasing is not available yet.",
       "monthlyPrice": "{{price}}/month",
+      "annualPrice": "{{price}}/year",
       "noTrial": "Monthly billing · No free trial",
       "finalTaxInclusive": "Final price includes applicable purchase taxes. No additional merchant fee.",
       "sourceError": "Could not load subscriptions. Your access has not been changed.",

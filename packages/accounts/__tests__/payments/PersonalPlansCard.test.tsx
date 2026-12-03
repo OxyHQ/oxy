@@ -18,6 +18,20 @@ let mockUser = { id: 'first' };
 const mockRefetch = jest.fn();
 let mockPlans: unknown[] = [];
 let mockLocale = 'en-US';
+const mockPaidPlan = {
+  offerId: 'one',
+  offerVersion: 1,
+  displayName: 'Oxy One',
+  benefits: [],
+  price: {
+    currency: 'USD',
+    amountMinorUnits: 28790,
+    interval: 'year',
+    trial: 'none',
+    taxTreatment: 'inclusive',
+    merchantTotal: 'final',
+  },
+};
 const mockSource = {
   sourceId: 'source-one',
   status: 'active',
@@ -56,7 +70,9 @@ jest.mock('@/lib/i18n', () => ({
     t: (key: string, vars?: { price?: string }) =>
       key === 'payments.one.monthlyPrice'
         ? `${vars?.price}/${mockLocale === 'es-ES' ? 'mes' : 'month'}`
-        : key,
+        : key === 'payments.one.annualPrice'
+          ? `${vars?.price}/year`
+          : key,
   }),
 }));
 jest.mock('@oxy.so/core', () => ({
@@ -223,13 +239,17 @@ it('keeps a confirmed cancellation when the list refresh fails, and does not min
 
 it('opens the actual configured checkout with display-only preference and an account fence', async () => {
   mockPurchase = 'available';
-  mockPlans = [{ offerId: 'one', offerVersion: 1, displayName: 'Oxy One', benefits: [] }];
+  mockPlans = [
+    { offerId: 'free', offerVersion: 1, displayName: 'Oxy One Free', benefits: [] },
+    mockPaidPlan,
+  ];
   mockCheckout.mockResolvedValue({
     state: 'pending',
     intentId: 'ci1',
     checkoutUrl: 'https://checkout.peable.to/c/cs1#cs=secret',
   });
   render(<PersonalPlansCard />);
+  expect(screen.getByText('$287.90/year')).toBeTruthy();
   fireEvent.click(screen.getByText('payments.one.checkout'));
   await waitFor(() =>
     expect(mockOpenURL).toHaveBeenCalledWith(
@@ -244,6 +264,14 @@ it('opens the actual configured checkout with display-only preference and an acc
   });
 });
 
+it('offers no checkout for a published plan marked not purchasable', () => {
+  mockPurchase = 'available';
+  mockPlans = [{ ...mockPaidPlan, purchasable: false }];
+  render(<PersonalPlansCard />);
+  expect(screen.getByText('$287.90/year')).toBeTruthy();
+  expect(screen.queryByText('payments.one.checkout')).toBeNull();
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -254,7 +282,7 @@ function deferred<T>() {
 it('fences a purchase after key lookup, auth refresh, and response across account switches', async () => {
   for (const stage of ['key', 'auth', 'response']) {
     mockPurchase = 'available';
-    mockPlans = [{ offerId: 'one', offerVersion: 1, displayName: 'Oxy One', benefits: [] }];
+    mockPlans = [mockPaidPlan];
     mockUser = { id: 'first' };
     const pending = deferred<unknown>();
     mockCheckout
@@ -342,7 +370,7 @@ it('hides the portal for a source it cannot manage and reports a portal failure'
 });
 it('preserves purchase recovery state when a response arrives after unmount', async () => {
   mockPurchase = 'available';
-  mockPlans = [{ offerId: 'one', offerVersion: 1, displayName: 'Oxy One', benefits: [] }];
+  mockPlans = [mockPaidPlan];
   const pending = deferred<{ state: string }>();
   mockCheckout.mockReturnValue(pending.promise);
   const view = render(<PersonalPlansCard />);
@@ -356,7 +384,7 @@ it('preserves purchase recovery state when a response arrives after unmount', as
 });
 it('keeps the purchase retry key when the checkout cannot be confirmed', async () => {
   mockPurchase = 'available';
-  mockPlans = [{ offerId: 'one', offerVersion: 1, displayName: 'Oxy One', benefits: [] }];
+  mockPlans = [mockPaidPlan];
   mockCheckout.mockRejectedValue(new Error('CHECKOUT_NOT_CONFIGURED'));
   render(<PersonalPlansCard />);
   fireEvent.click(screen.getByText('payments.one.checkout'));
