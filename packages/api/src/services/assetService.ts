@@ -249,6 +249,11 @@ export type FederatedMediaDeleteOutcome = 'deleted' | 'not_found' | 'in_use' | '
 /** Lease owner for ledger rows a delete drains inline (the worker has its own). */
 const STORAGE_DELETION_DRAIN_OWNER = `asset-delete:${process.pid}:${crypto.randomBytes(4).toString('hex')}`;
 
+/** How long a second upload of the same bytes waits for the first, below the 30 s request limit. */
+const IDENTICAL_UPLOAD_WAIT_MS = 25_000;
+/** How long a streamed original's hold shields its key while the PUT holds no lock. */
+const STREAMED_PUT_LEASE_MS = 60 * 60_000;
+
 const FEDERATION_REPAIR_MAX_BYTES = 10 * 1024 * 1024;
 /** Headers deadline of a repair download, and its whole-request `AbortSignal`. */
 const FEDERATION_REPAIR_FETCH_TIMEOUT_MS = 15_000;
@@ -1462,17 +1467,46 @@ export class AssetService {
       ownerApplicationId: applicationId,
     };
     let outcome: { kind: 'existing' | 'created'; file: FileRecord };
+    const resolveTarget = async (tx: Transaction) => {
+      const holder = await findLiveStorageSourceBySha256(source.sha256, visibility, tx);
+      const target = this.targetKeyForVisibility(
+        holder?.storageKey ?? source.storageKey,
+        visibility,
+      );
+      return { holder, target };
+    };
+    // The copy's hold commits on its own, so no usage row stays locked while S3 copies.
+    const hold = await withContentHashLock(source.sha256, async (tx) => {
+      await assertContentNotBlocked(source.sha256, tx);
+      if (await findLiveFileBySha256ForOwner(source.sha256, owner, tx)) return null;
+      const { target } = await resolveTarget(tx);
+      if (await this.s3Service.fileExists(target)) return null;
+      const accountId = (await loadProductBillingCatalogue()).storageAdapter
+        ? await storageAccountForOwner(tx, owner)
+        : null;
+      if (!accountId) return null;
+      return reserveStorageBytesWithinTransaction(tx, {
+        accountId,
+        sha256: source.sha256,
+        objectKey: target,
+        size: source.size,
+        kind: 'server',
+      });
+    });
+    const releaseHold = async (tx: Transaction) => {
+      if (hold) await releaseUnwrittenStorageReservation(tx, hold.id);
+    };
     try {
       outcome = await withContentHashLock(source.sha256, async (tx) => {
         await assertContentNotBlocked(source.sha256, tx);
         const own = await findLiveFileBySha256ForOwner(source.sha256, owner, tx);
-        if (own) return { kind: 'existing' as const, file: own };
+        if (own) {
+          // The winner's row stores its own key; this attempt copied nothing.
+          if (hold && own.storageKey !== hold.objectKey) await releaseHold(tx);
+          return { kind: 'existing' as const, file: own };
+        }
 
-        const holder = await findLiveStorageSourceBySha256(source.sha256, visibility, tx);
-        const target = this.targetKeyForVisibility(
-          holder?.storageKey ?? source.storageKey,
-          visibility,
-        );
+        const { holder, target } = await resolveTarget(tx);
         if (!(await this.s3Service.fileExists(target))) {
           const from = (await this.s3Service.fileExists(source.storageKey))
             ? source.storageKey
@@ -1485,19 +1519,6 @@ export class AssetService {
               "The file's stored content is unavailable; it cannot be adopted",
               'FILE_CONTENT_UNAVAILABLE',
             );
-          }
-          const catalogue = await loadProductBillingCatalogue();
-          const accountId = catalogue.storageAdapter
-            ? await storageAccountForOwner(tx, owner)
-            : null;
-          if (accountId) {
-            await reserveStorageBytesWithinTransaction(tx, {
-              accountId,
-              sha256: source.sha256,
-              objectKey: target,
-              size: source.size,
-              kind: 'server',
-            });
           }
           await this.s3Service.copyFile(from, target, { sizeHint: source.size });
         }
@@ -1517,9 +1538,17 @@ export class AssetService {
           },
           tx,
         );
+        if (hold && target !== hold.objectKey) await releaseHold(tx);
         return { kind: 'created' as const, file };
       });
     } catch (error) {
+      if (hold) {
+        // Remove a copy no live row uses, then its hold.
+        await deleteObjectsNoLiveRowUses(source.sha256, [hold.objectKey], {
+          deleteObject: (key) => this.s3Service.deleteFile(key),
+        });
+        await withContentHashLock(source.sha256, releaseHold);
+      }
       if (!isUniqueViolation(error)) throw error;
       const raced = await findLiveFileBySha256ForOwner(source.sha256, owner);
       if (!raced) throw error;
@@ -1599,6 +1628,7 @@ export class AssetService {
     });
     let writtenKey: string | undefined;
     let unwrittenReservation: { id: string; sha256: string } | undefined;
+    let putFinished = false;
     let committed = false;
     // The account the bytes are metered against: the owner itself, or a
     // third-party application's owning account (ADR 0043 D3). Only a metered
@@ -1648,7 +1678,8 @@ export class AssetService {
                 // meters several owners (itself and its applications), so
                 // without this another owner's finished upload of the same
                 // bytes would read as in progress until recovery swept it.
-                sql`not exists (select 1 from "files" f where f.storage_key = ${storageByteReservations.objectKey}
+                sql`not exists (select 1 from "files" f where f.sha256 = ${storageByteReservations.sha256}
+                  and f.storage_key = ${storageByteReservations.objectKey}
                   and f.status in (${sql.raw(FILE_LIVE_STATUS_SQL_LIST)}))`,
               ),
             )
@@ -1660,6 +1691,8 @@ export class AssetService {
             objectKey: key,
             size,
             kind: 'server',
+            // The PUT below holds no lock: recovery must not touch the key under it.
+            recoverAfter: new Date(Date.now() + STREAMED_PUT_LEASE_MS),
           });
           return { kind: 'reserved' as const, reservation };
         }); // database-only critical section; no external I/O
@@ -1667,7 +1700,8 @@ export class AssetService {
       // Coalesce that in-flight original outside locks instead of charging another
       // key (which could consume the winner's last available quota bytes).
       let prepared = await prepare();
-      const waitUntil = Date.now() + 5_000;
+      const waitUntil = Date.now() + IDENTICAL_UPLOAD_WAIT_MS;
+      let pause = 20;
       while (prepared.kind === 'pending') {
         if (Date.now() >= waitUntil)
           throw new ApiError(
@@ -1675,7 +1709,8 @@ export class AssetService {
             'Identical upload is still in progress; retry after it finishes',
             'STORAGE_UPLOAD_IN_PROGRESS',
           );
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await new Promise((resolve) => setTimeout(resolve, pause));
+        pause = Math.min(pause * 2, 500);
         prepared = await prepare();
       }
       if (prepared.kind === 'existing') {
@@ -1693,11 +1728,19 @@ export class AssetService {
       }
       const reservation = prepared.reservation;
       unwrittenReservation = { id: reservation.id, sha256 };
+      // Outside every transaction and lock. The key is this attempt's own, so no
+      // other row or purge can name it, and the committed hold counts its bytes
+      // until the row below stores them.
+      writtenKey = key;
+      await this.s3Service.uploadStream(key, createReadStream(staged), {
+        contentType: mimeType,
+        cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+      });
+      putFinished = true;
       let deduplicated = false;
       const file = await withContentHashLock(sha256, async (tx) => {
-        await assertStorageReservationWritable(tx, reservation.id);
         // The pre-lock read is only optimistic: another identical upload may
-        // have committed while this request staged or reserved its own key.
+        // have committed while this request staged, reserved or wrote its own key.
         const raced = await findLiveFileBySha256ForOwner(sha256, options.owner, tx);
         if (raced) {
           this.assertStreamedDedupeAllowed(raced, options);
@@ -1707,14 +1750,11 @@ export class AssetService {
               'Existing stream object needs repair before reuse',
               'STORAGE_STREAM_REPAIR_REQUIRED',
             );
-          // This attempt has never issued PUT or a URL for its unique key.
-          await releaseUnwrittenStorageReservation(tx, reservation.id);
           deduplicated = true;
           return raced;
         }
-        // insertFile locks account quota, checks actual bytes, then returns.
-        // Its lock remains held by this transaction throughout multipart PUT.
-        const admitted = await insertFile(
+        await assertStorageReservationWritable(tx, reservation.id);
+        return insertFile(
           {
             sha256,
             size,
@@ -1730,13 +1770,13 @@ export class AssetService {
           },
           tx,
         );
-        writtenKey = key;
-        await this.s3Service.uploadStream(key, createReadStream(staged), {
-          contentType: mimeType,
-          cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
-        });
-        return admitted;
       });
+      if (deduplicated) {
+        await this.s3Service.deleteFile(key);
+        await withContentHashLock(sha256, (tx) =>
+          releaseUnwrittenStorageReservation(tx, reservation.id),
+        );
+      }
       committed = true;
       if (deduplicated)
         return {
@@ -1747,7 +1787,9 @@ export class AssetService {
       return { file, deduplicated: false };
     } catch (error) {
       if (writtenKey && !committed) await this.s3Service.deleteFile(writtenKey);
-      if (unwrittenReservation && !writtenKey) {
+      // Released only when nothing can still be writing the key: no PUT began, or
+      // it finished and the object is gone. A failed PUT leaves it for recovery.
+      if (unwrittenReservation && !committed && (!writtenKey || putFinished)) {
         const unused = unwrittenReservation;
         await withContentHashLock(unused.sha256, (tx) =>
           releaseUnwrittenStorageReservation(tx, unused.id),

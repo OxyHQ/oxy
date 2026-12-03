@@ -225,6 +225,7 @@ export * from './mentionBoostCheckoutIntents';
 export * from './mentionBoostWithdrawals';
 
 export * from './storageByteReservations';
+export * from './storageAccountUsage';
 export * from './productProviderRefunds';
 export * from './organizationProfiles';
 export * from './organizationIdentityKeys';
