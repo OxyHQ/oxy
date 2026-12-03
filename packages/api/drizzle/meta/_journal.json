@@ -1975,6 +1975,13 @@
       "when": 1796247824759,
       "tag": "0282_rename_central_billing_application",
       "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1796275995770,
+      "tag": "0283_credit_pack_checkout",
+      "breakpoints": true
     }
   ]
 }

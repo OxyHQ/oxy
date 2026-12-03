@@ -4,10 +4,8 @@ import type { Peable } from '@peable.to/sdk';
 import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { type BillingNamespace, assertBillingDatabaseNamespace } from '../config/billingNamespace';
-import { getDb, type Transaction } from '../config/postgres';
+import { getDb } from '../config/postgres';
 import { mentionBoostCheckoutIntents as intents } from '../db/schema/mentionBoostCheckoutIntents';
-import { accountClosureFences } from '../db/schema/accountClosureFences';
-import { users } from '../db/schema/users';
 import {
   type MentionBoostCheckoutRequest,
   mentionBoostTermsVersionSchema,
@@ -16,13 +14,19 @@ import { logger } from '../utils/logger';
 import { ApiError } from '../utils/error';
 import { ensurePeableBillingCustomer } from './peableBillingCustomer.service';
 import { assertPeableBillingMerchant } from './peableBillingWorkload.service';
-import { peableReference } from './peablePersonalBilling.service';
+import {
+  MINIMUM_CREATE_WINDOW_SECONDS,
+  SESSION_WINDOW_SECONDS,
+  type CheckoutSession,
+  assertOneTimeSession,
+  findSessionByReference,
+  hostedCheckoutUrl,
+  lockPersonalBillingAccount,
+  readSessionSettlement,
+} from './peableOneTimeOrder.service';
 
 const MINIMUM_MINOR_UNITS = 500;
 const MAXIMUM_MINOR_UNITS = 50_000;
-const SESSION_WINDOW_SECONDS = 23 * 60 * 60;
-// Peable requires a new session to have at least 30 minutes remaining.
-const MINIMUM_CREATE_WINDOW_SECONDS = 35 * 60;
 const INTENT_PREFIX = 'mention_boost_';
 const ITEM_NAME = 'Mention Boost top-up';
 export const BOOST_WITHDRAWAL_WINDOW_MS = 14 * 86_400_000;
@@ -63,7 +67,6 @@ export interface BoostRuntimeConfiguration {
 
 export type BoostCheckoutIntent = typeof intents.$inferSelect;
 type Intent = BoostCheckoutIntent;
-type Session = Awaited<ReturnType<Peable['checkout']['sessions']['retrieve']>>;
 
 function checkoutUnavailable() {
   return new ApiError(503, 'Boost checkout unavailable', 'CHECKOUT_NOT_CONFIGURED');
@@ -90,38 +93,17 @@ function result(intent: Intent, checkoutUrl?: string) {
   };
 }
 
-export function assertBoostSession(intent: Intent, session: Session, expectedSessionId?: string) {
-  if (
-    !/^cs_[A-Za-z0-9_]+$/.test(session.id) ||
-    (expectedSessionId && session.id !== expectedSessionId) ||
-    (intent.providerSessionId && session.id !== intent.providerSessionId) ||
-    session.client_reference_id !== `${INTENT_PREFIX}${intent.id}` ||
-    session.mode !== 'payment' ||
-    session.ui_mode !== 'hosted' ||
-    session.livemode !== (intent.mode === 'live') ||
-    !intent.customerId ||
-    peableReference(session.customer) !== intent.customerId ||
-    session.connected_account !== null ||
-    session.currency !== intent.currency ||
-    session.amount_subtotal !== String(intent.amountMinorUnits) ||
-    session.amount_total !== String(intent.amountMinorUnits) ||
-    session.expires_at * 1000 !== intent.providerExpiresAt.getTime() ||
-    session.automatic_tax.enabled !== true
-  )
-    throw new Error('Peable Boost session binding differs');
-}
-
-function hostedUrl(session: Session) {
-  const url = new URL(session.url ?? '');
-  if (
-    url.origin !== 'https://checkout.peable.to' ||
-    url.username ||
-    url.password ||
-    url.pathname !== `/c/${session.id}` ||
-    !new URLSearchParams(url.hash.slice(1)).get('cs')?.startsWith(`${session.id}_secret_`)
-  )
-    throw new Error('Peable Boost checkout URL differs');
-  return url.href;
+export function assertBoostSession(
+  intent: Intent,
+  session: CheckoutSession,
+  expectedSessionId?: string,
+) {
+  assertOneTimeSession(
+    { ...intent, reference: `${INTENT_PREFIX}${intent.id}` },
+    session,
+    'Boost',
+    expectedSessionId,
+  );
 }
 
 export function createMentionBoostCheckout(
@@ -168,40 +150,10 @@ export function createMentionBoostCheckout(
     return intent;
   }
 
-  async function recoverSession(intent: Intent, customerId: string) {
-    // The intent and customer are persisted before the create. Find a session
-    // whose response was lost, even after Peable's idempotency cache expires.
-    const sessions = client.checkout.sessions.list({
-      customer: customerId,
-      created: { gte: Math.floor(intent.createdAt.getTime() / 1000) - 60 },
-      limit: 100,
-    });
-    let match: Session | undefined;
-    for await (const session of sessions) {
-      if (session.client_reference_id !== `${INTENT_PREFIX}${intent.id}`) continue;
-      if (match) throw new Error('Peable Boost sessions are ambiguous');
-      match = session;
-    }
-    return match;
-  }
-
-  async function observe(intent: Intent, session: Session, expectedSessionId?: string) {
+  async function observe(intent: Intent, session: CheckoutSession, expectedSessionId?: string) {
     assertBoostSession(intent, session, expectedSessionId);
-    let state: Intent['state'] = 'pending';
-    if (session.status === 'complete' && session.payment_status === 'paid') {
-      if (session.automatic_tax.status !== 'complete' || !peableReference(session.payment_intent))
-        throw new Error('Peable Boost settlement is incomplete');
-      state = 'fulfilled';
-    } else if (session.status === 'expired') {
-      state = 'closed';
-    } else if (session.status === 'complete' && session.payment_status === 'unpaid') {
-      const paymentId = peableReference(session.payment_intent);
-      if (paymentId) {
-        const payment = await client.paymentIntents.retrieve(paymentId);
-        if (payment.id !== paymentId) throw new Error('Peable Boost payment binding differs');
-        if (payment.status === 'canceled') state = 'closed';
-      }
-    }
+    const settlement = await readSessionSettlement(client, session, 'Boost');
+    const state: Intent['state'] = settlement === 'paid' ? 'fulfilled' : settlement;
     const [updated] = await getDb()
       .update(intents)
       .set({ state, providerSessionId: session.id, paidAt: state === 'fulfilled' ? clock() : null })
@@ -248,7 +200,13 @@ export function createMentionBoostCheckout(
     const expiredBeforeLookup = now() >= expiresAt;
     let session = intent.providerSessionId
       ? await client.checkout.sessions.retrieve(intent.providerSessionId)
-      : customerId && (await recoverSession(intent, customerId));
+      : customerId &&
+        (await findSessionByReference(client, {
+          customerId,
+          createdAt: intent.createdAt,
+          reference: `${INTENT_PREFIX}${intent.id}`,
+          label: 'Boost',
+        }));
     if (!session && customerId && canCreate()) {
       const created = await client.checkout.sessions.create(
         {
@@ -302,7 +260,7 @@ export function createMentionBoostCheckout(
       current.state === 'pending' &&
       session.status === 'open' &&
       session.expires_at > now()
-        ? hostedUrl(session)
+        ? hostedCheckoutUrl(session, 'Boost')
         : undefined;
     return result(current, url);
   }
@@ -364,7 +322,7 @@ export function createMentionBoostCheckout(
         )
           throw new ApiError(422, 'Boost amount outside configured bounds', 'INVALID_BOOST_AMOUNT');
         const created = await getDb().transaction(async (tx) => {
-          const account = await lockBoostBillingAccount(tx, accountId);
+          const account = await lockPersonalBillingAccount(tx, accountId);
           if (!account.email)
             throw new ApiError(
               403,
@@ -428,25 +386,4 @@ export function createMentionBoostCheckout(
       return true;
     },
   };
-}
-
-/** The account-closure fence takes the same row lock before checking holds. */
-export async function lockBoostBillingAccount(tx: Transaction, accountId: string) {
-  const [account] = await tx
-    .select({ kind: users.kind, status: users.accountStatus, email: users.email, type: users.type })
-    .from(users)
-    .where(eq(users.id, accountId))
-    .for('update');
-  const [fence] = await tx
-    .select()
-    .from(accountClosureFences)
-    .where(eq(accountClosureFences.accountId, accountId));
-  if (
-    account?.kind !== 'personal' ||
-    account.status !== 'active' ||
-    account.type !== 'local' ||
-    fence
-  )
-    throw new ApiError(403, 'Personal account is unavailable', 'ACCOUNT_UNAVAILABLE');
-  return account;
 }
