@@ -18,6 +18,7 @@
  *  - A new account's tree path and organization profile are INSERTed. Nothing is
  *    deleted that cannot exist yet, and nothing waits for a trigger to create a
  *    row it then patches.
+ *  - A new person accepts the current Terms & Privacy Policy as they sign up.
  *  - A new person is welcomed once, best effort, after the account commits.
  */
 
@@ -46,6 +47,7 @@ import { ApiError, BadRequestError, ConflictError } from '../utils/error';
 import { logger } from '../utils/logger';
 import { identityKeyEverUsed, lockIdentityKeys } from './organizationKeyHistory';
 import { untrustedNameColumns } from '../utils/displayNameSanitize';
+import { recordSignupTermsAcceptance } from './termsNotice.service';
 import { normalizeUsername } from '../utils/username';
 import type { AccountRow } from './account.service';
 
@@ -389,6 +391,7 @@ export async function createPersonalAccount(
       methodPublicKey: credential.publicKey,
     });
   }
+  await recordSignupTermsAcceptance(tx, account.id);
   return account;
 }
 

@@ -19,14 +19,13 @@ import type React from 'react';
 import { Linking, Platform, Text as RNText, StyleSheet, View } from 'react-native';
 import { Loading } from '@oxy.so/bloom/loading';
 import { useWindowBreakpoint } from '@oxy.so/bloom/hooks';
+import { OXY_PRIVACY_URL, OXY_TERMS_URL } from '@oxy.so/contracts/client';
 import { createTokenStyles, useTheme } from '@oxy.so/bloom/theme';
 import { Text } from '@oxy.so/bloom/typography';
 import { useI18n } from '../../hooks/useI18n';
 import { LogoIcon } from '../logo/LogoIcon';
 
 const LOGO_HEIGHT = 56;
-const TERMS_URL = 'https://oxy.so/company/transparency/policies/terms-of-service';
-const PRIVACY_URL = 'https://oxy.so/company/transparency/policies/privacy';
 
 const TITLE = { fontSize: 48, lineHeight: 48, fontWeight: '800', letterSpacing: -1.2 } as const;
 const DESCRIPTION = { fontSize: 18, lineHeight: 28 } as const;
@@ -160,14 +159,18 @@ export const OxyAuthTerms: React.FC = () => {
   return (
     <Text style={[TERMS, { color: theme.colors.textSecondary }]}>
       {t('signin.terms.before')}{' '}
-      <RNText accessibilityRole="link" style={link} onPress={() => void Linking.openURL(TERMS_URL)}>
+      <RNText
+        accessibilityRole="link"
+        style={link}
+        onPress={() => void Linking.openURL(OXY_TERMS_URL)}
+      >
         {t('signin.terms.termsLink')}
       </RNText>{' '}
       {t('signin.terms.and')}{' '}
       <RNText
         accessibilityRole="link"
         style={link}
-        onPress={() => void Linking.openURL(PRIVACY_URL)}
+        onPress={() => void Linking.openURL(OXY_PRIVACY_URL)}
       >
         {t('signin.terms.privacyLink')}
       </RNText>

@@ -40,9 +40,7 @@ describe('the consent sentence', () => {
   });
 
   it('points at the documents the SDK sign-in screen links', () => {
-    expect(TERMS_OF_SERVICE_URL).toBe(
-      'https://oxy.so/company/transparency/policies/terms-of-service',
-    );
-    expect(PRIVACY_POLICY_URL).toBe('https://oxy.so/company/transparency/policies/privacy');
+    expect(TERMS_OF_SERVICE_URL).toBe('https://oxy.so/transparency/legal/terms/');
+    expect(PRIVACY_POLICY_URL).toBe('https://oxy.so/transparency/legal/privacy/');
   });
 });

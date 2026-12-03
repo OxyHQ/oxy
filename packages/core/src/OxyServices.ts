@@ -59,6 +59,7 @@ import { ContactsApi } from './api/contacts';
 import { AddressesApi } from './api/addresses';
 import { KeychainApi } from './api/keychain';
 import { ConsoleApi } from './api/console';
+import { TermsNoticeApi } from './api/termsNotice';
 
 export interface OxyConfig extends OxyConfigBase {
   /** Oxy Cloud (file CDN) origin. Default `https://cloud.oxy.so`. */
@@ -112,6 +113,7 @@ export type OxyCallScopeNamespace =
   | 'topics'
   | 'appData'
   | 'console'
+  | 'termsNotice'
   | 'contacts';
 
 /**
@@ -426,6 +428,10 @@ export class OxyServices {
   /** Oxy Console: first-run onboarding (terms and use cases) for the signed-in person. */
   get console(): ConsoleApi {
     return this.namespace('console', (context) => new ConsoleApi(context));
+  }
+  /** The advance notice of a Terms & Privacy Policy change, for the signed-in account. */
+  get termsNotice(): TermsNoticeApi {
+    return this.namespace('termsNotice', (context) => new TermsNoticeApi(context));
   }
   get contacts(): ContactsApi {
     return this.namespace('contacts', (context) => new ContactsApi(context));

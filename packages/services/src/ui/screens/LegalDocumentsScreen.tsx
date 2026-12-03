@@ -3,6 +3,7 @@ import { View, Linking, StyleSheet } from 'react-native';
 import { toast } from '@oxy.so/bloom/toast';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { GroupedSection, GroupedSectionItem } from '@oxy.so/bloom/grouped-section';
+import { OXY_PRIVACY_URL, OXY_TERMS_URL } from '@oxy.so/contracts/client';
 import { logger } from '@oxy.so/core';
 import type { BaseScreenProps } from '../types/navigation';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
@@ -14,8 +15,8 @@ const LOG_COMPONENT = 'LegalDocumentsScreen';
 
 /** Policy URLs from the Oxy Transparency Center. */
 const POLICY_URLS = {
-  privacy: 'https://oxy.so/company/transparency/policies/privacy',
-  terms: 'https://oxy.so/company/transparency/policies/terms-of-service',
+  privacy: OXY_PRIVACY_URL,
+  terms: OXY_TERMS_URL,
   community: 'https://oxy.so/company/transparency/policies/community-guidelines',
   dataRetention: 'https://oxy.so/company/transparency/policies/data-retention',
   contentModeration: 'https://oxy.so/company/transparency/policies/content-moderation',

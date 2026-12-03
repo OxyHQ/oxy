@@ -80008,6 +80008,137 @@
         "operationId": "getUsersMeGraph"
       }
     },
+    "/users/me/terms-notice": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "The signed-in account's notice of a Terms and Privacy Policy change",
+        "description": "The first read of a personal account that has not been told yet gives it the notice and starts its 30-day period. An account created at sign-up on the current version has `acceptedAt` set. Any other kind of account gets `notice: null`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notice state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "notice"
+                  ],
+                  "properties": {
+                    "notice": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "version",
+                        "termsUrl",
+                        "privacyUrl",
+                        "noticedAt",
+                        "effectiveAt",
+                        "dismissedAt",
+                        "acceptedAt"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "string"
+                        },
+                        "termsUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "privacyUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "noticedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "effectiveAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "dismissedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "acceptedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          }
+        },
+        "operationId": "getUsersMeTermsNotice"
+      }
+    },
+    "/users/me/terms-notice/dismiss": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Close the in-app Terms and Privacy Policy notice",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated notice state."
+          },
+          "400": {
+            "description": "Validation failed."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          },
+          "409": {
+            "description": "The version is not the current one."
+          }
+        },
+        "operationId": "postUsersMeTermsNoticeDismiss"
+      }
+    },
     "/users/mutual-ids": {
       "get": {
         "tags": [

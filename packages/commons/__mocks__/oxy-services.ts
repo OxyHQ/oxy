@@ -404,3 +404,8 @@ export function __resetNotificationAdapter(): void {
     return __notificationUnsubscribe;
   });
 }
+
+/** Draws nothing: no test account has a Terms notice to see. */
+export function TermsNoticeBanner() {
+  return null;
+}

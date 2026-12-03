@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { StyleSheet, RefreshControl, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TermsNoticeBanner } from '@oxy.so/services';
 import Animated, {
   useAnimatedScrollHandler,
   runOnJS,
@@ -121,6 +122,7 @@ export function ScreenContentWrapper({
         ) : undefined
       }
     >
+      <TermsNoticeBanner style={styles.termsNotice} />
       {children}
     </Animated.ScrollView>
   );
@@ -133,6 +135,10 @@ const styles = StyleSheet.create({
   contentContainer: {
     flexGrow: 1,
     paddingBottom: 20,
+  },
+  termsNotice: {
+    marginHorizontal: 16,
+    marginVertical: 8,
   },
   desktopContentPadding: {
     paddingTop: 88,

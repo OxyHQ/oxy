@@ -1310,3 +1310,9 @@ without editing their manifest, which is the whole point.
 
 - A `NOTICE` file, which Apache-2.0 section 4(d) requires downstream
   redistributors to reproduce, and a verbatim `LICENSE`.
+
+## 7.15.0
+
+Additive only: no export removed.
+
+- `OXY_TERMS_VERSION`, `OXY_TERMS_URL`, `OXY_PRIVACY_URL`, `OXY_TERMS_NOTICE_PERIOD_DAYS`, `termsNoticeSchema`, `termsNoticeStateSchema`, `dismissTermsNoticeInputSchema` and their types: the wire shape of `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, the advance notice of a Terms & Privacy Policy change.
