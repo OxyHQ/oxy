@@ -5,6 +5,7 @@ import {
 import { INBOX_APPLICATION_ID } from '../../config/inboxInference';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema';
+import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';
 import type { ServiceTokenPayload } from '../../middleware/serviceToken';
 import { HOMIIO_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 import { accessAccount } from '../__fixtures__/productAccessFixtures';
@@ -13,35 +14,53 @@ import { readServiceAuthorizedSubjectProductGrantSnapshot } from '../productAcce
 import { readRegisteredProduct } from '../productAccessPersistence.service';
 import { EMPTY_PRODUCT_BILLING_CATALOGUE } from '../productBillingCatalogue.service';
 
-beforeAll(connectPostgres);
-afterAll(closePostgres);
+const workerDatabaseUrl = process.env.DATABASE_URL;
+let fixtureDatabaseUrl: string | undefined;
+
+beforeAll(async () => {
+  // Other suites seed these same first-party application IDs in the worker database.
+  await closePostgres();
+  fixtureDatabaseUrl = await createTestDatabase();
+  await connectPostgres();
+}, 60_000);
+
+afterAll(async () => {
+  try {
+    await closePostgres();
+  } finally {
+    try {
+      if (fixtureDatabaseUrl) await dropTestDatabase(fixtureDatabaseUrl);
+    } finally {
+      if (workerDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = workerDatabaseUrl;
+    }
+  }
+}, 60_000);
 
 it('registers the three backend audiences idempotently and gives each backend only its own access snapshot', async () => {
   const ownerAccountId = await accessAccount();
   const subjectAccountId = await accessAccount();
   const backends = [
-    { id: CLARITY_BACKEND_APPLICATION_ID, name: 'Clarity Backend' },
-    { id: HOMIIO_APPLICATION_ID, name: 'Homiio' },
-    { id: INBOX_APPLICATION_ID, name: 'Oxy Inbox' },
+    { productId: 'clarity', id: CLARITY_BACKEND_APPLICATION_ID, name: 'Clarity Backend' },
+    { productId: 'homiio', id: HOMIIO_APPLICATION_ID, name: 'Homiio' },
+    { productId: 'inbox', id: INBOX_APPLICATION_ID, name: 'Oxy Inbox' },
   ];
   await getDb()
     .insert(applications)
-    .values(backends.map((app) => ({ ...app, ownerAccountId })));
+    .values(backends.map(({ id, name }) => ({ id, name, ownerAccountId })));
   await registerOxyOneAccessCatalogue(EMPTY_PRODUCT_BILLING_CATALOGUE);
   await registerOxyOneAccessCatalogue(EMPTY_PRODUCT_BILLING_CATALOGUE);
 
   const requester = { subjectAccountId, principalAccountId: subjectAccountId };
-  for (const [productId, backend] of ['clarity', 'homiio', 'inbox'].map(
-    (product, index) => [product, backends[index]] as const,
-  )) {
+  for (const { productId, id, name } of backends) {
     await expect(readRegisteredProduct(getDb(), productId)).resolves.toMatchObject({
-      applicationId: backend.id,
+      applicationId: id,
       ownerAccountId,
     });
     const identity: ServiceTokenPayload = {
       type: 'service',
-      appId: backend.id,
-      appName: backend.name,
+      appId: id,
+      appName: name,
       credentialId: 'fixture',
       ownerAccountId,
       environment: 'production',
