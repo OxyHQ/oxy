@@ -8,6 +8,7 @@ import { getDb } from '../config/postgres';
 import { capabilityTicketSigningConfig } from '../config/capabilityTicketSigning';
 import { mcpOauthClients, mcpOauthGrants } from '../db/schema/mcpOAuth';
 import { users } from '../db/schema/users';
+import { SEED_APPS } from '../scripts/seedOxyApplicationsSpecs';
 import {
   authMiddleware,
   serviceAuthMiddleware,
@@ -48,6 +49,7 @@ import { listActiveCapabilityCatalogs } from '../services/capabilityCatalog.serv
 import { resolveApplicationPermissions } from '../services/applicationRoles.service';
 import { resolveLiveAgencyServicePrincipal } from '../services/agencyServicePrincipal.service';
 import { logger } from '../utils/logger';
+import { declaredDelegation, platformReceiver } from '../utils/firstPartyDelegation';
 
 const router = express.Router();
 export const mcpOAuthDiscoveryRouter = express.Router();
@@ -526,9 +528,22 @@ router.post(
         throw new McpOAuthError('invalid_client', 'The Oxy service credential is inactive', 401);
       const body = introspectSchema.parse(request.body);
       const result = await introspectMcpAccessToken(body.token, principal.applicationId);
+      const needsActiveActor =
+        principal.authority === 'first_party' &&
+        declaredDelegation(
+          SEED_APPS,
+          principal.applicationId,
+          platformReceiver('product-access'),
+          'read',
+        );
       response.json(
         result
-          ? { active: true, ...result.claims, connection: result.connection }
+          ? {
+              active: true,
+              ...result.claims,
+              connection: result.connection,
+              active_account_actor: needsActiveActor ? result.activeAccountActor : undefined,
+            }
           : { active: false },
       );
     } catch (error) {

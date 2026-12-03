@@ -61,6 +61,12 @@ export interface McpConnectionState {
   accounts: McpConnectionAccountState[];
 }
 
+export interface McpActiveAccountActor {
+  account_id: string;
+  principal_account_id: string;
+  scopes: string[];
+}
+
 export interface McpAccountLinkIntent {
   link_url: string;
   expires_in: number;
@@ -200,6 +206,12 @@ async function liveMembers(
 export async function resolveMcpConnectionState(
   grant: McpOauthGrantRow,
 ): Promise<McpConnectionState> {
+  return (await resolveMcpConnectionContext(grant)).connection;
+}
+
+export async function resolveMcpConnectionContext(
+  grant: McpOauthGrantRow,
+): Promise<{ connection: McpConnectionState; activeAccountActor: McpActiveAccountActor }> {
   const connection = await ensureMcpConnection(grant);
   const members = await liveMembers(getDb(), connection.id);
   const accounts: McpConnectionAccountState[] = members.map((member) => ({
@@ -208,29 +220,33 @@ export async function resolveMcpConnectionState(
     linked_at: member.createdAt.toISOString(),
   }));
 
+  let activeGrant = grant;
   const selected = connection.activeAccountId;
-  if (!selected || selected === grant.effectiveAccountId) {
-    return {
-      connection_id: connection.id,
-      origin_account_id: grant.effectiveAccountId,
-      active_account_id: grant.effectiveAccountId,
-      accounts,
-    };
-  }
-
-  const member = members.find((row) => row.accountId === selected);
-  const usable = member !== undefined && (await grantAccountAuthorityHolds(member.grant));
-  if (!usable) {
-    await getDb()
-      .update(mcpOauthConnections)
-      .set({ activeAccountId: null, updatedAt: new Date() })
-      .where(eq(mcpOauthConnections.id, connection.id));
+  if (selected && selected !== grant.effectiveAccountId) {
+    const member = members.find(
+      (row) => row.accountId === selected && row.grant.effectiveAccountId === selected,
+    );
+    if (member && (await grantAccountAuthorityHolds(member.grant))) {
+      activeGrant = member.grant;
+    } else {
+      await getDb()
+        .update(mcpOauthConnections)
+        .set({ activeAccountId: null, updatedAt: new Date() })
+        .where(eq(mcpOauthConnections.id, connection.id));
+    }
   }
   return {
-    connection_id: connection.id,
-    origin_account_id: grant.effectiveAccountId,
-    active_account_id: usable ? selected : grant.effectiveAccountId,
-    accounts,
+    connection: {
+      connection_id: connection.id,
+      origin_account_id: grant.effectiveAccountId,
+      active_account_id: activeGrant.effectiveAccountId,
+      accounts,
+    },
+    activeAccountActor: {
+      account_id: activeGrant.effectiveAccountId,
+      principal_account_id: activeGrant.principalUserId,
+      scopes: activeGrant.scopes,
+    },
   };
 }
 

@@ -2,6 +2,8 @@ import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { AppCapabilityCatalog } from '@oxy.so/contracts';
 import { and, eq, isNull } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
+import { accountMembers } from '../../db/schema/accountMembers';
 import { appCapabilityCatalogRegistrations } from '../../db/schema/agency';
 import { mcpOauthGrants } from '../../db/schema/mcpOAuth';
 import { applicationCredentials } from '../../db/schema/applicationCredentials';
@@ -175,9 +177,16 @@ async function grantOf(accessToken: string, applicationId: string) {
 }
 
 describe('MCP connections', () => {
-  it('adds a second account through a single-use link and lets the connector act as it', async () => {
+  it('reports the verified operator of a managed account selected through a link', async () => {
     const input = await connectedFixture();
     const grant = await grantOf(input.accessToken, input.applicationId);
+    const [organization] = await insertAccountFixtures({ kind: 'organization' }, { id: users.id });
+    await getDb().insert(accountMembers).values({
+      accountId: organization.id,
+      memberUserId: input.secondAccountId,
+      role: 'admin',
+      status: 'active',
+    });
 
     const intent = await createMcpAccountLinkIntent({ grant, scopes: grant.scopes });
     expect(intent.link_url).toMatch(/^https:\/\/auth\.oxy\.so\/mcp\/link\?intent=/);
@@ -188,7 +197,7 @@ describe('MCP connections', () => {
     await expect(
       describeMcpAccountLinkIntent({
         secret,
-        effectiveAccountId: input.secondAccountId,
+        effectiveAccountId: organization.id,
       }),
     ).resolves.toMatchObject({
       client_name: 'Test assistant',
@@ -200,21 +209,31 @@ describe('MCP connections', () => {
       approveMcpAccountLink({
         secret,
         principalUserId: input.secondAccountId,
-        effectiveAccountId: input.secondAccountId,
+        effectiveAccountId: organization.id,
       }),
-    ).resolves.toMatchObject({ account_id: input.secondAccountId });
+    ).resolves.toMatchObject({ account_id: organization.id });
 
     const afterLink = await introspectMcpAccessToken(input.accessToken, input.applicationId);
     expect(afterLink?.connection.accounts.map((account) => account.account_id).sort()).toEqual(
-      [input.firstAccountId, input.secondAccountId].sort(),
+      [input.firstAccountId, organization.id].sort(),
     );
     // Linking alone does not move the connector: it still acts as the account
     // whose tokens it holds until it is told to switch.
     expect(afterLink?.connection.active_account_id).toBe(input.firstAccountId);
+    expect(afterLink?.activeAccountActor).toEqual({
+      account_id: input.firstAccountId,
+      principal_account_id: input.firstAccountId,
+      scopes: ['resource.read'],
+    });
 
-    await setMcpConnectionActiveAccount({ grant, accountId: input.secondAccountId });
+    await setMcpConnectionActiveAccount({ grant, accountId: organization.id });
     const afterSwitch = await introspectMcpAccessToken(input.accessToken, input.applicationId);
-    expect(afterSwitch?.connection.active_account_id).toBe(input.secondAccountId);
+    expect(afterSwitch?.connection.active_account_id).toBe(organization.id);
+    expect(afterSwitch?.activeAccountActor).toEqual({
+      account_id: organization.id,
+      principal_account_id: input.secondAccountId,
+      scopes: ['resource.read'],
+    });
     // The token itself is untouched — it stays bound to the origin account.
     expect(afterSwitch?.claims.account_id).toBe(input.firstAccountId);
   });
@@ -307,5 +326,10 @@ describe('MCP connections', () => {
       input.firstAccountId,
     ]);
     expect(afterRevoke?.connection.active_account_id).toBe(input.firstAccountId);
+    expect(afterRevoke?.activeAccountActor).toEqual({
+      account_id: input.firstAccountId,
+      principal_account_id: input.firstAccountId,
+      scopes: ['resource.read'],
+    });
   });
 });
