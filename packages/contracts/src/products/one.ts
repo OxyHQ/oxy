@@ -419,7 +419,6 @@ export function oneOfferDefinitions(audience: 'creator' | 'business'): OneOfferD
         `${storage} shared storage`,
       ),
       capability('mention', 'plus', 'Mention Plus'),
-      capability('mention', 'mono_theme', 'Mention mono personalization'),
       capability('alia', key, `Alia ${tier}`),
       capability('noted', 'plus_storage', 'Noted+ shared storage'),
       ...plan.apps

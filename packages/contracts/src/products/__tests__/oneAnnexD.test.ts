@@ -201,11 +201,10 @@ describe('Creator and Business offers', () => {
     for (const offer of offers) {
       for (const { displayName: _name, ...benefit } of offer.benefits)
         expect(() => productBenefitSchema.parse(benefit)).not.toThrow();
-      const grants = offer.benefits.some(
-        (b) => b.productId === 'mention' && b.key === 'business_boost_grant',
+      // Mention retired its Plus themes (Mention#2512): no offer grants `mention:mono_theme`.
+      expect(offer.benefits.filter((b) => b.productId === 'mention').map((b) => b.key)).toEqual(
+        offer.audience === 'business' ? ['plus', 'business_boost_grant'] : ['plus'],
       );
-      expect(grants).toBe(offer.audience === 'business');
-      expect(offer.benefits.some((b) => b.productId === 'mention' && b.key === 'plus')).toBe(true);
     }
   });
 });
