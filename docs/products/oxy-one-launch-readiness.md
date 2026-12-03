@@ -29,6 +29,11 @@ bindings with `oxyOnePurchasesEnabled: false`; the standalone purchase switch is
 independent. The shared benefit mapping is `OXY_ONE_PERSONAL_BENEFITS` in
 `packages/contracts/src/products/one.ts`.
 
+**Mention themes retired (2026-12-03).** Mention retired its Plus themes
+(Mention#2512) before One was published, so no One offer grants or advertises
+`mention:mono_theme`; One includes Mention Plus (`mention:plus`) only. The
+rehearsal prices above predate this.
+
 ## Native Orbit billing (current through 2026-11-06)
 
 **This section supersedes every proxy-era description below** (signed tax quotes,
