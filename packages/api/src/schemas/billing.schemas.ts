@@ -1,6 +1,7 @@
 import {
   integerCheck,
   isoDateTime,
+  oxyAccountIdSchema,
   productPlanCheckoutRequestSchema,
   productSubscriptionPortalRequestSchema,
   safeNumberCheck,
@@ -59,11 +60,27 @@ export const mentionPlusCheckoutInformationSchema = z
   })
   .strict();
 
+export const productCreditPackagesResponseSchema = z.object({
+  subjectAccountId: oxyAccountIdSchema,
+  packages: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        credits: z.number().int().positive(),
+        price: z.number().int().positive(),
+        currency: z.string(),
+      }),
+    )
+    .nullable(),
+});
+
 // POST /billing/checkout/credits
 export const checkoutCreditsSchema = z.object({
   packageId: z.string().trim().check(utf16MinLength(1)),
   successUrl: z.string().check(urlCheck()),
   cancelUrl: z.string().check(urlCheck()),
+  requireProductAllowance: z.boolean().optional(),
 });
 
 // POST /billing/checkout/subscription

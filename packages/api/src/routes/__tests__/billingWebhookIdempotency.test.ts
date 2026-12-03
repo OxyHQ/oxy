@@ -1,3 +1,8 @@
+import {
+  grantOneCreditFixture,
+  registerOneCreditFixture,
+} from '../../services/__fixtures__/oneCreditFixture';
+import { oneCreditTopUps } from '../../db/schema/oneCredits';
 let mockPeableManagement: unknown;
 jest.mock('../../services/peablePersonalManagement.service', () => ({
   ...jest.requireActual('../../services/peablePersonalManagement.service'),
@@ -310,7 +315,8 @@ beforeAll(async () => {
   process.env.STRIPE_PRO_PRICE_ID = PRO_PRICE_ID;
   process.env.STRIPE_BUSINESS_PRICE_ID = BUSINESS_PRICE_ID;
   await connectPostgres();
-});
+  await loadBillingRoutes();
+}, 60_000);
 
 afterAll(async () => {
   await closePostgres();
@@ -369,6 +375,7 @@ async function withApp<T>(run: (baseUrl: string) => Promise<T>): Promise<T> {
   app.use('/billing/webhook', express.raw({ type: '*/*' }));
   app.use(express.json());
   app.use('/billing', await loadBillingRoutes());
+  app.use('/credits', (await import('../credits')).default);
 
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -2393,5 +2400,120 @@ it('personal checkout HTTP requires the current actor and stays unconfigured wit
     const response = await post(body, actor.userId);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ state: 'unconfigured', reason: 'offer_unconfigured' });
+  });
+});
+
+describe('Oxy One credit pack checkout', () => {
+  beforeAll(registerOneCreditFixture);
+
+  it.each([
+    ['Go', 475],
+    ['Pro', 450],
+    ['Max', 425],
+    ['Ultra', 400],
+  ] as const)(
+    'quotes the %s amount and freezes the same amount at checkout',
+    async (tier, amount) => {
+      const userId = await account();
+      await grantOneCreditFixture(userId, tier);
+      await withApp(async (baseUrl) => {
+        const balance = await fetch(`${baseUrl}/credits`, { headers: { 'x-test-user': userId } });
+        expect(balance.status).toBe(200);
+        expect(await balance.json()).toMatchObject({
+          productAllowance: { source: 'oxy_one', planId: tier.toLowerCase(), consumed: 0 },
+          topUpCredits: 0,
+        });
+        const quote = await fetch(`${baseUrl}/billing/product-credit-packages`, {
+          headers: { 'x-test-user': userId },
+        });
+        expect(quote.status).toBe(200);
+        expect(await quote.json()).toMatchObject({
+          subjectAccountId: userId,
+          packages: expect.arrayContaining([
+            expect.objectContaining({ id: 'credits_1000', price: amount }),
+          ]),
+        });
+        const result = await fetch(`${baseUrl}/billing/checkout/credits`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-test-user': userId },
+          body: JSON.stringify({
+            packageId: 'credits_1000',
+            successUrl: 'https://alia.onl/settings/usage?success=true',
+            cancelUrl: 'https://alia.onl/settings/usage',
+            requireProductAllowance: true,
+          }),
+        });
+        expect(result.status).toBe(200);
+      });
+      expect(checkoutCreateCalls).toHaveLength(1);
+      expect(checkoutCreateCalls[0].params).toMatchObject({
+        line_items: [
+          { price_data: { unit_amount: amount, tax_behavior: 'inclusive' }, quantity: 1 },
+        ],
+        metadata: { oneCreditPackAmount: String(amount), userId },
+      });
+    },
+  );
+
+  it('fulfills the exact paid amount once as an expiring pack, without depositing legacy credits', async () => {
+    const userId = await account();
+    const metadata = {
+      userId,
+      type: 'credit_purchase',
+      packageId: 'credits_1000',
+      credits: '1000',
+      oneCreditPackAmount: '400',
+    };
+    const completed = {
+      id: 'cs_test_one_top_up_paid',
+      mode: 'payment',
+      currency: 'usd',
+      amount_total: 400,
+      payment_intent: 'pi_test_one_top_up_paid',
+      metadata,
+    };
+    expect(
+      await postWebhook(
+        envelope('checkout.session.completed', {
+          ...completed,
+          payment_status: 'unpaid',
+        }),
+      ),
+    ).toBe(200);
+    expect(
+      await postWebhook(
+        envelope('checkout.session.completed', {
+          ...completed,
+          payment_status: 'paid',
+          amount_total: 401,
+        }),
+      ),
+    ).toBe(500);
+    const paidAt = Date.parse('2026-02-25T10:00:00Z') / 1000;
+    for (let replay = 0; replay < 2; replay++) {
+      expect(
+        await postWebhook(
+          envelope(
+            'checkout.session.async_payment_succeeded',
+            {
+              ...completed,
+              payment_status: 'paid',
+            },
+            { created: paidAt },
+          ),
+        ),
+      ).toBe(200);
+    }
+    const packs = await getDb()
+      .select()
+      .from(oneCreditTopUps)
+      .where(eq(oneCreditTopUps.userId, userId));
+    expect(packs).toHaveLength(1);
+    expect(packs[0]).toMatchObject({
+      credits: 1000,
+      purchasedAt: new Date(paidAt * 1000),
+      expiresAt: new Date('2027-02-25T10:00:00Z'),
+    });
+    expect(await paidBalance(userId)).toBe(0);
   });
 });

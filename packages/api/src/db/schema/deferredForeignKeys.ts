@@ -11,6 +11,7 @@ import {
   billingCreditSpends,
   billingCreditRefundObservations,
 } from './billingCreditGrants';
+import { oneCreditOperations } from './oneCredits';
 import { accessSubscriptionSources } from './productAccess';
 import { accessProviderPeriods, accessProviderEvents } from './productProviderEvidence';
 import { accessProviderRefunds } from './productProviderRefunds';
@@ -307,6 +308,12 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     column: billingCreditSpends.operationId,
     reason:
       'Stable internal deduction intent supplied by an authorized backend caller, not a database row.',
+  },
+  {
+    table: oneCreditOperations,
+    column: oneCreditOperations.operationId,
+    reason:
+      'Caller-supplied idempotency key. Together with the account and funding lane, it identifies this operation row.',
   },
   {
     table: billingCreditRefundObservations,

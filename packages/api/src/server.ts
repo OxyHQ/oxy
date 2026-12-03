@@ -91,6 +91,7 @@ import emailInboundRoutes, {
 } from './routes/emailInbound';
 import emailFeedbackRoutes, { feedbackRateLimit } from './routes/emailFeedback';
 import creditsRoutes from './routes/credits';
+import oneCreditsRoutes from './routes/oneCredits';
 import billingRoutes from './routes/billing';
 import mentionBoostCreditRoutes from './routes/mentionBoostCredits';
 import accountBillingRoutes from './routes/accountBilling';
@@ -1048,6 +1049,7 @@ platform.use('/v1', inferenceEdgeRoutes);
 // `GET /models` can never diverge — one selectability predicate, one audience
 // rule, one code path.
 platform.use('/v1/models', inferenceCatalogueRoutes);
+platform.use('/credits', oneCreditsRoutes);
 platform.use('/credits', userRateLimiter, creditsRoutes);
 // Account-scoped billing (issue #972, sections 7.1/7.4/7.5). Mounted BEFORE
 // `/billing`, or Express hands `accounts` and `cost-centers` to the

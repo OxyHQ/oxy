@@ -2000,8 +2000,15 @@
     {
       "idx": 286,
       "version": "7",
-      "when": 1796285222274,
-      "tag": "0286_mention_boost_credit_ledger",
+      "when": 1796285238114,
+      "tag": "0286_one_shared_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "7",
+      "when": 1796290014084,
+      "tag": "0287_mention_boost_credit_ledger",
       "breakpoints": true
     }
   ]

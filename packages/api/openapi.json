@@ -18733,6 +18733,9 @@
                   "cancelUrl": {
                     "type": "string",
                     "format": "uri"
+                  },
+                  "requireProductAllowance": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -21555,6 +21558,102 @@
           }
         },
         "operationId": "postBillingPortal"
+      }
+    },
+    "/billing/product-credit-packages": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Get Oxy One credit pack prices for the current account.",
+        "description": "Discounts are included in each price, expressed in currency minor units.\nAccounts without an active Oxy One allowance receive null for packages.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The current account's pack quotes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subjectAccountId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "packages": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "credits": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "price": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "currency": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "credits",
+                          "price",
+                          "currency"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "subjectAccountId",
+                    "packages"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getBillingProductCreditPackages"
       }
     },
     "/billing/product-plans/{productId}": {
