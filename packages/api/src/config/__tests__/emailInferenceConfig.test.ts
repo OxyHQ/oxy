@@ -1,25 +1,11 @@
-describe('card extraction enablement', () => {
-  const originalEnv = process.env;
+import { AI_LABELING_CONFIG, CARD_EXTRACTION_CONFIG } from '../email.config';
 
-  afterEach(() => {
-    process.env = originalEnv;
-    jest.resetModules();
-  });
-
-  it('stays disabled when CARD_EXTRACTION_ENABLED is absent', async () => {
-    process.env = { ...originalEnv };
-    delete process.env.CARD_EXTRACTION_ENABLED;
-
-    const { CARD_EXTRACTION_CONFIG } = await import('../email.config');
-
+describe('email inference enablement', () => {
+  it('keeps card extraction disabled until a reviewed change enables it', () => {
     expect(CARD_EXTRACTION_CONFIG.enabled).toBe(false);
   });
 
-  it('is enabled only by an explicit true value', async () => {
-    process.env = { ...originalEnv, CARD_EXTRACTION_ENABLED: 'true' };
-
-    const { CARD_EXTRACTION_CONFIG } = await import('../email.config');
-
-    expect(CARD_EXTRACTION_CONFIG.enabled).toBe(true);
+  it('keeps AI labeling disabled until a reviewed change enables it', () => {
+    expect(AI_LABELING_CONFIG.enabled).toBe(false);
   });
 });

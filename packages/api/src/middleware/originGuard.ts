@@ -15,9 +15,6 @@
  *  - Neither header present (curl / legacy HTTP clients)  → allow
  *    (no browser context to attack from; SameSite=Lax already withholds the
  *    cookie on cross-site requests)
- *
- * Rollout flag: `ORIGIN_GUARD_MODE=log-only` logs rejections without
- * blocking (24 h gradual deploy); default is `enforce`.
  */
 
 import type { Request, Response, NextFunction } from 'express';
@@ -85,13 +82,8 @@ export function requireSameSiteOrigin(req: Request, res: Response, next: NextFun
     path: req.path,
     method: req.method,
     reason: verdict.reason,
-    mode: process.env.ORIGIN_GUARD_MODE === 'log-only' ? 'log-only' : 'enforce',
+    mode: 'enforce',
   });
-
-  if (process.env.ORIGIN_GUARD_MODE === 'log-only') {
-    next();
-    return;
-  }
 
   res.status(403).json({
     error: {

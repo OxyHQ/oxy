@@ -16,7 +16,7 @@
  * account's trash (no expiry), and the platform namespaces (`system_owner`:
  * the federation caches and stickers keep their own rules).
  *
- * ## Modes — `FILE_LIFECYCLE_MODE`
+ * ## Modes
  *
  * - `off`: the sweep does not run.
  * - `report` (DEFAULT): every run counts what each step is due to act on and
@@ -60,14 +60,13 @@
  * bounded so that it ends before that lease does (a test holds the two
  * together). It used to run after the run was marked completed, outside any
  * lease: on 2026-10-20 one took over two hours and three ran at once on the
- * shared database. `FILE_LIFECYCLE_MODE=off` stops it too. A failure to observe
+ * shared database. A failure to observe
  * is logged and never fails the sweep.
  */
 
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
-import { getEnvNumber, getEnvVar } from '../config/env';
 import { getDb } from '../config/postgres';
 import {
   type DeletedApplicationSample,
@@ -161,16 +160,11 @@ export const FILE_LIFECYCLE_STEPS: readonly FileLifecycleSweepStep[] = [
 ];
 
 /**
- * The configured mode. An unrecognised value is `report` — the mode that acts
- * on nothing — and says so, never a silent `enforce`.
+ * The mode the sweep runs in: `report`, which acts on nothing (ADR 0043: the
+ * sweep acts only after a week of reviewed reports). Switching to `enforce` is
+ * a reviewed code change, never an environment variable.
  */
 export function fileLifecycleMode(): FileLifecycleMode {
-  const raw = getEnvVar('FILE_LIFECYCLE_MODE', 'report').trim().toLowerCase();
-  if ((FILE_LIFECYCLE_MODES as readonly string[]).includes(raw)) return raw as FileLifecycleMode;
-  logger.error('[FileLifecycle] Unrecognised FILE_LIFECYCLE_MODE; running in report mode', {
-    value: raw,
-    accepted: FILE_LIFECYCLE_MODES,
-  });
   return 'report';
 }
 
@@ -489,10 +483,7 @@ export async function runFileLifecycleSweep(
   const claimed = await claimFileLifecycleSweep(options, now);
   if (!claimed) return null;
 
-  const batchSize = Math.max(
-    options.batchSize ?? getEnvNumber('FILE_LIFECYCLE_BATCH_SIZE', DEFAULT_BATCH_SIZE),
-    1,
-  );
+  const batchSize = Math.max(options.batchSize ?? DEFAULT_BATCH_SIZE, 1);
   const leaseMs = options.leaseMs ?? SWEEP_LEASE_MS;
   const actions = options.actions ?? defaultActions;
   const counts = {} as Record<FileLifecycleSweepStep, FileLifecycleStepCounts>;
@@ -573,7 +564,7 @@ async function tick(mode: FileLifecycleSweepMode): Promise<void> {
   try {
     await runFileLifecycleSweep({
       mode,
-      intervalMs: getEnvNumber('FILE_LIFECYCLE_INTERVAL_MS', DEFAULT_INTERVAL_MS),
+      intervalMs: DEFAULT_INTERVAL_MS,
     });
   } catch (error) {
     logBackgroundFailure('[FileLifecycle] Sweep failed; backing off', error);
@@ -583,20 +574,16 @@ async function tick(mode: FileLifecycleSweepMode): Promise<void> {
 }
 
 /**
- * Start polling. `report` by default (ADR 0043: the sweep acts only after a
- * week of reviewed reports); `FILE_LIFECYCLE_MODE=off` does not start it.
+ * Start polling in {@link fileLifecycleMode}; `off` does not start it.
  */
 export function startFileLifecycleWorker(): boolean {
   const mode = fileLifecycleMode();
   if (mode === 'off') {
-    logger.info('[FileLifecycle] Sweep off (FILE_LIFECYCLE_MODE=off)');
+    logger.info('[FileLifecycle] Sweep off');
     return false;
   }
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('FILE_LIFECYCLE_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    1000,
-  );
+  const intervalMs = Math.max(DEFAULT_POLL_INTERVAL_MS, 1000);
   timer = setInterval(() => void tick(mode), intervalMs);
   timer.unref?.();
   void tick(mode);

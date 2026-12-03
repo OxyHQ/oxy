@@ -9,13 +9,10 @@
  * reconciliation sessions that ended (ADR 0043 D6). Leases make it
  * safe on every task at once (`FileUploadSessionService.verify`).
  *
- * ON by default: there is nothing to do until an application opens an upload.
- * `FILE_UPLOAD_WORKER_ENABLED=false` switches it off (a completed upload then
- * stays `verifying` until it is switched back on);
- * `FILE_UPLOAD_WORKER_INTERVAL_MS` (default 30 s) paces it.
+ * Always on: there is nothing to do until an application opens an upload. It
+ * polls every 30 s.
  */
 
-import { getEnvBoolean, getEnvNumber } from '../config/env';
 import { logger } from '../utils/logger';
 import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { fileUploadSessionService } from './fileUploadSessionSingleton';
@@ -64,15 +61,8 @@ async function tick(): Promise<void> {
 }
 
 export function startFileUploadSessionWorker(): boolean {
-  if (!getEnvBoolean('FILE_UPLOAD_WORKER_ENABLED', true)) {
-    logger.info('[FileUploads] Worker disabled; completed large uploads wait in `verifying`');
-    return false;
-  }
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('FILE_UPLOAD_WORKER_INTERVAL_MS', DEFAULT_INTERVAL_MS),
-    1_000,
-  );
+  const intervalMs = Math.max(DEFAULT_INTERVAL_MS, 1_000);
   timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   logger.info('[FileUploads] Worker started', { intervalMs });

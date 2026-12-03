@@ -23,7 +23,6 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { safeFetch, SsrfRejection } from '@oxy.so/core/server';
 import { and, asc, inArray, isNull, lt, lte, or, eq, sql } from 'drizzle-orm';
-import { getEnvBoolean, getEnvNumber } from '../config/env';
 import { getDb, type Database } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { FILE_EVENT_MAX_ATTEMPTS, fileEventDeliveries } from '../db/schema/fileEventDeliveries';
@@ -133,8 +132,7 @@ export async function runFileEventDeliveryBatch(
 ): Promise<FileEventDeliveryBatchResult> {
   const db = getDb();
   const now = options.now ?? (() => new Date());
-  const batchSize =
-    options.batchSize ?? getEnvNumber('FILE_EVENT_WEBHOOK_BATCH_SIZE', DEFAULT_BATCH_SIZE);
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const leaseMs = options.leaseMs ?? FILE_EVENT_LEASE_MS;
   const deliver = options.deliver ?? postFileEventWebhook;
   const claimTime = now();
@@ -292,21 +290,12 @@ async function tick(): Promise<void> {
 }
 
 /**
- * ON by default, like account-event delivery: an application only has rows
- * here once it registered and verified an endpoint, so it asked for them.
- * `FILE_EVENT_WEBHOOK_WORKER_ENABLED=false` switches it off; rows accumulate
- * and are sent when it is switched back on.
+ * Always on, like account-event delivery: an application only has rows here
+ * once it registered and verified an endpoint, so it asked for them.
  */
 export function startFileEventDeliveryWorker(): boolean {
-  if (!getEnvBoolean('FILE_EVENT_WEBHOOK_WORKER_ENABLED', true)) {
-    logger.info('[FileEventDelivery] Worker disabled; file events are queued, not sent');
-    return false;
-  }
   if (timer) return true;
-  const intervalMs = Math.max(
-    getEnvNumber('FILE_EVENT_WEBHOOK_POLL_INTERVAL_MS', DEFAULT_POLL_INTERVAL_MS),
-    100,
-  );
+  const intervalMs = Math.max(DEFAULT_POLL_INTERVAL_MS, 100);
   timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
   void tick();

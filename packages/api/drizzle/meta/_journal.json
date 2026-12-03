@@ -1972,8 +1972,15 @@
     {
       "idx": 282,
       "version": "7",
-      "when": 1796266365779,
-      "tag": "0282_mention_boost_credit_ledger",
+      "when": 1796247824759,
+      "tag": "0282_rename_central_billing_application",
+      "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1796276149477,
+      "tag": "0283_mention_boost_credit_ledger",
       "breakpoints": true
     }
   ]

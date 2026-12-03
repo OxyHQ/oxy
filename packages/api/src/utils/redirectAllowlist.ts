@@ -5,8 +5,7 @@
  * billing portal return URLs, etc.) point to domains we own. Protects against open redirect
  * vulnerabilities where attackers craft phishing flows that bounce through our API.
  *
- * Configure allowed hosts via env var `OXY_ALLOWED_REDIRECT_DOMAINS` (comma-separated).
- * Defaults to `oxy.so,localhost` for safety when not configured.
+ * The allowed hosts are `oxy.so` and `localhost`, fixed in code.
  *
  * Matching rules:
  * - Exact hostname match (e.g. `oxy.so` matches `oxy.so`)
@@ -21,12 +20,10 @@ const DEFAULT_ALLOWED_DOMAINS = 'oxy.so,localhost';
 
 let _cachedAllowedDomains: string[] | null = null;
 
-/** Read and normalize the allowlist from env. Cached for the lifetime of the process. */
+/** Normalize the allowlist. Cached for the lifetime of the process. */
 function getAllowedDomains(): string[] {
   if (_cachedAllowedDomains) return _cachedAllowedDomains;
-  const raw = process.env.OXY_ALLOWED_REDIRECT_DOMAINS || DEFAULT_ALLOWED_DOMAINS;
-  _cachedAllowedDomains = raw
-    .split(',')
+  _cachedAllowedDomains = DEFAULT_ALLOWED_DOMAINS.split(',')
     .map((d) => d.trim().toLowerCase())
     .filter((d) => d.length > 0);
   return _cachedAllowedDomains;
@@ -43,7 +40,7 @@ export function _resetRedirectAllowlistCache(): void {
  * Returns true if the URL is safe to use as a redirect target.
  *
  * - Must parse as a valid URL
- * - Hostname must match an entry in `OXY_ALLOWED_REDIRECT_DOMAINS` (exact or subdomain)
+ * - Hostname must match an allowed domain (exact or subdomain)
  * - In production, only `https:` is allowed (except `http://localhost` for tooling)
  */
 export function isAllowedRedirect(urlStr: string): boolean {

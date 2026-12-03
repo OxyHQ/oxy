@@ -31,7 +31,6 @@
  */
 
 import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
-import { getEnvBoolean } from '../../config/env';
 import { getDb } from '../../config/postgres';
 import { topicMerges, topicRelations } from '../../db/schema/topicRelations';
 import { topics } from '../../db/schema/topics';
@@ -418,15 +417,9 @@ export const TOPIC_LEARNING_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const TOPIC_LEARNING_FIRST_RUN_DELAY_MS = 10 * 60 * 1000;
 
 /**
- * Register the fleet-wide schedule. `TOPIC_LEARNING_ENABLED=false` is the off
- * switch: the counters keep filling, nothing is derived from them, and every
- * merge already made stays as it is.
+ * Register the fleet-wide schedule.
  */
-export function startTopicLearningSchedule(): PeriodicJob | undefined {
-  if (!getEnvBoolean('TOPIC_LEARNING_ENABLED', true)) {
-    logger.info('topics.learning.disabled');
-    return undefined;
-  }
+export function startTopicLearningSchedule(): PeriodicJob {
   // A background job backs off when the database is already struggling: a failed
   // run is not retried at the next tick but after a long rest.
   let restUntil = 0;

@@ -26,9 +26,8 @@ import { isInQuietHours } from './quietHours.service';
 import { resolveApplicationIdFromClientId } from '../utils/resolveApplicationFromClientId';
 import { logger } from '../utils/logger';
 
-/** Production Inbox `ApplicationCredential.publicKey` — overridable per env. */
-const INBOX_CLIENT_ID =
-  process.env.INBOX_CLIENT_ID ?? 'oxy_dk_19cf17069d097a6ebf17a622709a53d13692ee69487224e3';
+/** Production Inbox `ApplicationCredential.publicKey`: a public constant. */
+const INBOX_CLIENT_ID = 'oxy_dk_19cf17069d097a6ebf17a622709a53d13692ee69487224e3';
 
 export type InboxEmailPushPayload = {
   type: typeof INBOX_EMAIL_PUSH_TYPE;

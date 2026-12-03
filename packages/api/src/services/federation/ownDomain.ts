@@ -6,7 +6,7 @@
 import { canonicalFederationHost } from '@oxy.so/federation';
 
 /** Oxy's federation apex: its actors, keyIds and WebFinger links are on this host. */
-export const AP_DOMAIN = process.env.FEDERATION_DOMAIN || 'oxy.so';
+export const AP_DOMAIN = 'oxy.so';
 
 /**
  * Oxy's OWN federation apex domain(s). The fediverse treats `oxy.so` as a
@@ -15,9 +15,7 @@ export const AP_DOMAIN = process.env.FEDERATION_DOMAIN || 'oxy.so';
  * such a handle must never WebFinger our own apex nor mint a `type:'federated'`
  * shadow row — that duplicates the real local user and shadows it in search.
  *
- * The set is the configured {@link AP_DOMAIN} plus any extra aliases supplied
- * via the optional comma-separated `FEDERATION_OWN_DOMAINS` env (e.g. a legacy
- * apex). Entries are trimmed, lowercased, and de-duplicated.
+ * The set is {@link AP_DOMAIN}; a legacy apex alias is added here, in code.
  *
  * This is the SINGLE source of truth for the own-domain set; consumers
  * (`routes/users.ts`, the dedupe script) import {@link isOwnFederationDomain}
@@ -25,7 +23,7 @@ export const AP_DOMAIN = process.env.FEDERATION_DOMAIN || 'oxy.so';
  * copying the constant.
  */
 export const OWN_FEDERATION_DOMAINS: ReadonlySet<string> = new Set(
-  [AP_DOMAIN, ...(process.env.FEDERATION_OWN_DOMAINS ?? '').split(',')]
+  [AP_DOMAIN]
     .map((domain) => canonicalFederationHost(domain))
     .filter((domain) => domain.length > 0),
 );
