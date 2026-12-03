@@ -1,47 +1,39 @@
 /**
- * `/users/me/terms-notice` — the signed-in account's advance notice of a Terms &
- * Privacy Policy change, read and dismissed by every Oxy app.
+ * `/users/me/terms-notice` — the in-app notice of a Terms & Privacy Policy
+ * change, which is retired: no account is served one and nothing is recorded.
+ * The routes stay because shipped Oxy apps call them, and a `null` notice is
+ * what hides their banner.
  *
- * Mounted behind `authMiddleware` and `userRateLimiter` (`server.ts`). The
- * account always comes from the session. No IP is stored or logged.
+ * Mounted behind `authMiddleware` and `userRateLimiter` (`server.ts`).
  */
 
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   dismissTermsNoticeInputSchema,
+  OXY_TERMS_VERSION,
   type DismissTermsNoticeInput,
   type TermsNoticeState,
 } from '@oxy.so/contracts';
-import type { AuthRequest } from '../middleware/auth';
 import { validate } from '../middleware/validate';
-import { dismissTermsNotice, readTermsNotice } from '../services/termsNotice.service';
-import { asyncHandler } from '../utils/asyncHandler';
-import { UnauthorizedError } from '../utils/error';
+import { ConflictError } from '../utils/error';
 
 const router = Router();
 
-function requireAccountId(req: AuthRequest): string {
-  const accountId = req.user?._id?.toString();
-  if (!accountId) {
-    throw new UnauthorizedError('Authentication required');
-  }
-  return accountId;
-}
+const NO_NOTICE: TermsNoticeState = { notice: null };
 
 /**
  * @openapi
  * /users/me/terms-notice:
  *   get:
  *     tags: [Users]
- *     summary: The signed-in account's notice of a Terms and Privacy Policy change
+ *     summary: The retired in-app notice of a Terms and Privacy Policy change
  *     description: >-
- *       The first read of a personal account that has not been told yet gives it the notice and
- *       starts its 30-day period. An account created at sign-up on the current version has
- *       `acceptedAt` set. Any other kind of account gets `notice: null`.
+ *       No account is served an in-app notice: the answer is always `notice: null`, and reading
+ *       it records nothing. Kept for shipped apps.
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: The notice state.
+ *         description: No notice.
  *         content:
  *           application/json:
  *             schema:
@@ -49,33 +41,22 @@ function requireAccountId(req: AuthRequest): string {
  *               required: [notice]
  *               properties:
  *                 notice:
- *                   type: [object, "null"]
- *                   required: [version, termsUrl, privacyUrl, noticedAt, effectiveAt, dismissedAt, acceptedAt]
- *                   properties:
- *                     version: { type: string }
- *                     termsUrl: { type: string, format: uri }
- *                     privacyUrl: { type: string, format: uri }
- *                     noticedAt: { type: string, format: date-time }
- *                     effectiveAt: { type: string, format: date-time }
- *                     dismissedAt: { type: [string, "null"], format: date-time }
- *                     acceptedAt: { type: [string, "null"], format: date-time }
+ *                   type: "null"
  *       401:
  *         description: Missing or invalid bearer token.
  */
-router.get(
-  '/',
-  asyncHandler(async (req: AuthRequest, res: Response) => {
-    const state: TermsNoticeState = { notice: await readTermsNotice(requireAccountId(req)) };
-    res.json(state);
-  }),
-);
+router.get('/', (_req: Request, res: Response) => {
+  res.json(NO_NOTICE);
+});
 
 /**
  * @openapi
  * /users/me/terms-notice/dismiss:
  *   post:
  *     tags: [Users]
- *     summary: Close the in-app Terms and Privacy Policy notice
+ *     summary: Close the retired in-app Terms and Privacy Policy notice
+ *     description: >-
+ *       Checks the version and records nothing. Kept for shipped apps.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
@@ -88,7 +69,15 @@ router.get(
  *               version: { type: string }
  *     responses:
  *       200:
- *         description: The updated notice state.
+ *         description: No notice.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [notice]
+ *               properties:
+ *                 notice:
+ *                   type: "null"
  *       400:
  *         description: Validation failed.
  *       401:
@@ -99,13 +88,13 @@ router.get(
 router.post(
   '/dismiss',
   validate({ body: dismissTermsNoticeInputSchema }),
-  asyncHandler(async (req: AuthRequest, res: Response) => {
+  (req: Request, res: Response) => {
     const { version } = req.body as DismissTermsNoticeInput;
-    const state: TermsNoticeState = {
-      notice: await dismissTermsNotice(requireAccountId(req), version),
-    };
-    res.json(state);
-  }),
+    if (version !== OXY_TERMS_VERSION) {
+      throw new ConflictError('This is not the current terms version');
+    }
+    res.json(NO_NOTICE);
+  },
 );
 
 export default router;

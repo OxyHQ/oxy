@@ -12,7 +12,7 @@ import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { eq } from 'drizzle-orm';
-import { OXY_PRIVACY_URL, OXY_TERMS_URL, OXY_TERMS_VERSION } from '@oxy.so/contracts';
+import { OXY_TERMS_VERSION } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { accountTermsNotices } from '../../db/schema/accountTermsNotices';
@@ -36,30 +36,21 @@ async function account(overrides: Partial<typeof users.$inferInsert> = {}): Prom
   return row.id;
 }
 
-interface Notice {
-  version: string;
-  termsUrl: string;
-  privacyUrl: string;
-  noticedAt: string;
-  effectiveAt: string;
-  dismissedAt: string | null;
-  acceptedAt: string | null;
-}
-
 async function call(
   method: 'GET' | 'POST',
   path: string,
   body?: unknown,
-): Promise<{ status: number; notice: Notice | null }> {
+): Promise<{ status: number; body: unknown }> {
   const { port } = server.address() as AddressInfo;
   const response = await fetch(`http://127.0.0.1:${port}/users/me/terms-notice${path}`, {
     method,
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const json = (await response.json()) as { notice?: Notice | null };
-  return { status: response.status, notice: json.notice ?? null };
+  return { status: response.status, body: await response.json() };
 }
+
+const NO_NOTICE = { status: 200, body: { notice: null } };
 
 const rowsOf = (accountId: string) =>
   getDb().select().from(accountTermsNotices).where(eq(accountTermsNotices.accountId, accountId));
@@ -91,32 +82,35 @@ beforeEach(async () => {
   actingUserId = await account();
 });
 
-it('gives an existing account its notice on the first read, 30 days ahead', async () => {
-  const before = Date.now();
-  const { status, notice } = await call('GET', '');
-  expect(status).toBe(200);
-  expect(notice).toMatchObject({
-    version: OXY_TERMS_VERSION,
-    termsUrl: OXY_TERMS_URL,
-    privacyUrl: OXY_PRIVACY_URL,
-    dismissedAt: null,
-    acceptedAt: null,
-  });
-  const noticedAt = Date.parse(notice?.noticedAt ?? '');
-  expect(noticedAt).toBeGreaterThanOrEqual(before - 1000);
-  expect(Date.parse(notice?.effectiveAt ?? '') - noticedAt).toBe(30 * DAY_MS);
+/** A row the retired in-app notice made on an app's first read. */
+async function unreadRow(accountId: string) {
+  const noticedAt = new Date(Date.now() - DAY_MS);
+  await getDb()
+    .insert(accountTermsNotices)
+    .values({
+      accountId,
+      version: OXY_TERMS_VERSION,
+      noticedAt,
+      effectiveAt: new Date(noticedAt.getTime() + 30 * DAY_MS),
+    });
+}
 
-  const again = await call('GET', '');
-  expect(again.notice).toEqual(notice);
-  expect(await rowsOf(actingUserId)).toHaveLength(1);
+it('serves an existing account no notice, and records nothing', async () => {
+  expect(await call('GET', '')).toEqual(NO_NOTICE);
+  expect(await rowsOf(actingUserId)).toHaveLength(0);
 });
 
-it('records the dismissal once, on the server', async () => {
-  const first = await call('POST', '/dismiss', { version: OXY_TERMS_VERSION });
-  expect(first.status).toBe(200);
-  expect(first.notice?.dismissedAt).not.toBeNull();
-  const second = await call('POST', '/dismiss', { version: OXY_TERMS_VERSION });
-  expect(second.notice?.dismissedAt).toBe(first.notice?.dismissedAt);
+it('serves no notice to an account that already has a row, and leaves it alone', async () => {
+  await unreadRow(actingUserId);
+  const before = await rowsOf(actingUserId);
+  expect(await call('GET', '')).toEqual(NO_NOTICE);
+  expect(await call('POST', '/dismiss', { version: OXY_TERMS_VERSION })).toEqual(NO_NOTICE);
+  expect(await rowsOf(actingUserId)).toEqual(before);
+});
+
+it('accepts a dismissal of the current version without starting a notice', async () => {
+  expect(await call('POST', '/dismiss', { version: OXY_TERMS_VERSION })).toEqual(NO_NOTICE);
+  expect(await rowsOf(actingUserId)).toHaveLength(0);
 });
 
 it('refuses to dismiss another version or an empty body', async () => {
@@ -130,20 +124,23 @@ it.each([
   ['an automated account', () => ({ type: 'automated' as const })],
 ])('gives %s no notice', async (_label, overrides) => {
   actingUserId = await account(overrides());
-  expect(await call('GET', '')).toEqual({ status: 200, notice: null });
-  expect((await call('POST', '/dismiss', { version: OXY_TERMS_VERSION })).notice).toBeNull();
+  expect(await call('GET', '')).toEqual(NO_NOTICE);
+  expect(await call('POST', '/dismiss', { version: OXY_TERMS_VERSION })).toEqual(NO_NOTICE);
   expect(await rowsOf(actingUserId)).toHaveLength(0);
 });
 
-it('records acceptance at sign-up, so a new account is announced nothing', async () => {
+it('records acceptance at sign-up, and announces the new account nothing', async () => {
   const created = await getDb().transaction((tx) =>
     createPersonalAccount(tx, canonicalUsername(handle(), 'personal'), {
       email: `${handle()}@example.com`,
     }),
   );
   actingUserId = created.id;
-  const { notice } = await call('GET', '');
-  expect(notice?.version).toBe(OXY_TERMS_VERSION);
-  expect(notice?.acceptedAt).not.toBeNull();
-  expect(notice?.effectiveAt).toBe(notice?.acceptedAt);
+  const [row, ...others] = await rowsOf(created.id);
+  expect(others).toHaveLength(0);
+  expect(row.version).toBe(OXY_TERMS_VERSION);
+  expect(row.acceptedAt).not.toBeNull();
+  expect(row.noticedAt).toEqual(row.acceptedAt);
+  expect(row.effectiveAt).toEqual(row.acceptedAt);
+  expect(await call('GET', '')).toEqual(NO_NOTICE);
 });

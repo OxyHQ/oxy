@@ -4,9 +4,10 @@
  *
  * Two ways a row is born:
  *
- *  - An EXISTING account is told about the version: on the first in-app read, or
- *    when the email job reaches it, whichever comes first. `noticed_at` is that
- *    moment and `effective_at` is 30 days later.
+ *  - An EXISTING account is told about the version when the email job reaches
+ *    it: `noticed_at` is that moment and `effective_at` is 30 days later. The
+ *    retired in-app notice also made such rows, on an app's first read; they are
+ *    kept.
  *  - A NEW account accepts the version at sign-up: `noticed_at`, `effective_at`
  *    and `accepted_at` are the sign-up, so there is nothing to announce.
  *
@@ -34,7 +35,7 @@ export const accountTermsNotices = pgTable(
     noticedAt: timestamptz().notNull(),
     /** From when the version applies to this account. */
     effectiveAt: timestamptz().notNull(),
-    /** The person closed the in-app notice. */
+    /** The person closed the in-app notice, while there was one. Nothing writes it now. */
     dismissedAt: timestamptz(),
     /** The account accepted the version at sign-up. */
     acceptedAt: timestamptz(),

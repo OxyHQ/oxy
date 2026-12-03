@@ -17,7 +17,7 @@ import { emailSuppressions } from '../../db/schema/emailSuppressions';
 import { users } from '../../db/schema/users';
 import { parseTermsNoticeEmailArgs } from '../../scripts/termsNoticeEmailArgs';
 import { renderTermsNoticeEmail } from '../termsNotice.mail';
-import { readTermsNotice, recordSignupTermsAcceptance } from '../termsNotice.service';
+import { recordSignupTermsAcceptance } from '../termsNotice.service';
 import { previewTermsNoticeEmails, sendTermsNoticeEmails } from '../termsNoticeEmail.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -100,24 +100,48 @@ it('sends once to each eligible account and nothing on a second run', async () =
 
 it('leaves a failed account unsent and unchanged, for the next run', async () => {
   const target = await account();
+  // A row the retired in-app notice made ten days ago.
   const noticedAt = new Date(Date.now() - 10 * DAY_MS);
-  const before = await readTermsNotice(target.id, noticedAt);
+  await getDb()
+    .insert(accountTermsNotices)
+    .values({
+      accountId: target.id,
+      version: OXY_TERMS_VERSION,
+      noticedAt,
+      effectiveAt: new Date(noticedAt.getTime() + 30 * DAY_MS),
+    });
+  const before = await noticeOf(target.id);
 
   const failing = relay((to) => to === target.email);
   const result = await sendTermsNoticeEmails({ deliver: failing.deliver, pauseMs: 0 });
   expect(result.failed).toBeGreaterThanOrEqual(1);
-  const unsent = await noticeOf(target.id);
-  expect(unsent.emailSentAt).toBeNull();
-  expect(unsent.effectiveAt.toISOString()).toBe(before?.effectiveAt);
+  expect(await noticeOf(target.id)).toEqual(before);
 
   const working = relay();
   const sentAt = new Date();
   await sendTermsNoticeEmails({ deliver: working.deliver, pauseMs: 0, now: () => sentAt });
   expect(working.to()).toContain(target.email);
-  // Told in-app ten days earlier: the email still gives 30 days from itself.
+  // Noticed ten days earlier: the email still gives 30 days from itself.
   const sent = await noticeOf(target.id);
   expect(sent.noticedAt.getTime()).toBe(noticedAt.getTime());
   expect(sent.effectiveAt.getTime()).toBe(sentAt.getTime() + 30 * DAY_MS);
+  expect(sent.emailSentAt?.getTime()).toBe(sentAt.getTime());
+});
+
+it('leaves no row behind when the send to an account without one fails', async () => {
+  const target = await account();
+
+  const failing = relay((to) => to === target.email);
+  const result = await sendTermsNoticeEmails({ deliver: failing.deliver, pauseMs: 0 });
+  expect(result.failed).toBeGreaterThanOrEqual(1);
+  expect(await noticeOf(target.id)).toBeUndefined();
+
+  const working = relay();
+  const sentAt = new Date();
+  await sendTermsNoticeEmails({ deliver: working.deliver, pauseMs: 0, now: () => sentAt });
+  expect(working.to()).toContain(target.email);
+  const sent = await noticeOf(target.id);
+  expect(sent.noticedAt.getTime()).toBe(sentAt.getTime());
   expect(sent.emailSentAt?.getTime()).toBe(sentAt.getTime());
 });
 

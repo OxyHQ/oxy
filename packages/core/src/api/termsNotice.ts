@@ -1,9 +1,9 @@
 /**
  * `oxy.termsNotice` — the advance notice of a Terms & Privacy Policy change.
  *
- * One notice per account and version, shared by every Oxy app. Wire types live
- * in `@oxy.so/contracts` (`termsNotice.ts`). `@oxy.so/services` renders it as
- * `<TermsNoticeBanner />`.
+ * Wire types live in `@oxy.so/contracts` (`termsNotice.ts`).
+ * `@oxy.so/services` renders a notice as `<TermsNoticeBanner />`. The API has
+ * retired the in-app notice and answers `notice: null`, so nothing is drawn.
  */
 import type { TermsNoticeState } from '@oxy.so/contracts';
 import type { OxyContext } from '../client/context';
@@ -11,10 +11,7 @@ import type { OxyContext } from '../client/context';
 export class TermsNoticeApi {
   constructor(protected readonly ctx: OxyContext) {}
 
-  /**
-   * The signed-in account's notice. The first read of an account that has not
-   * been told yet is what gives it the notice and starts its notice period.
-   */
+  /** The signed-in account's notice; `null` when there is none to show. */
   async get(): Promise<TermsNoticeState> {
     return this.ctx.request<TermsNoticeState>('GET', '/users/me/terms-notice', undefined, {
       cache: false,

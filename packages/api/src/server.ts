@@ -946,10 +946,10 @@ platform.use('/profiles', profilesRouter);
 // router. Mounting after /users would still work in practice (no route inside
 // `usersRouter` matches `/me/app-data/...`) but the explicit ordering makes
 // the routing topology unambiguous.
-// The Terms & Privacy Policy change notice. Mounted first so the generic
-// `/users` routers below never see it; `authMiddleware` before the limiter, which
-// keys on `req.user`. Being told about the terms of one's own account is a self
-// operation, so a supervised account reads it too.
+// The retired Terms & Privacy Policy change notice, kept for shipped apps.
+// Mounted first so the generic `/users` routers below never see it;
+// `authMiddleware` before the limiter, which keys on `req.user`. A notice about
+// one's own account is a self operation, so a supervised account calls it too.
 platform.use(
   '/users/me/terms-notice',
   (_req, res, next) => {

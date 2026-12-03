@@ -48,7 +48,7 @@ the five distinct meanings of "sign out":
 | Application roles: app-declared permissions, held by org role (Oxy's own apps, ADR 0056) or granted in Oxy (third-party), read by the app's backend | [application-roles.md](./application-roles.md) | built, not deployed |
 | App assertions: which Oxy app a request comes from (ADR 0045) | [app-assertions.md](./app-assertions.md) | built, not deployed; needs the operator inputs listed there |
 | The SDK's session host: a platform (OxyOS, Astro) holds the session, apps take its token (ADR 0058 decision 1) | [../SESSION-ARCHITECTURE.md](../SESSION-ARCHITECTURE.md) § Session host | SDK built (core 7.34.0, services 14.11.0); the server mint is ADR 0058 decision 2 |
-| Advance notice of a Terms and Privacy Policy change (per account, in-app and by email) | [terms-change-notice.md](./terms-change-notice.md) | built; email not sent |
+| Terms and Privacy Policy change: acceptance at sign-up and the notice email | [terms-change-notice.md](./terms-change-notice.md) | in-app notice retired; email not sent |
 
 ## Why it is shaped this way
 

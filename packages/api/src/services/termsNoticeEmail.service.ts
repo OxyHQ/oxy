@@ -16,14 +16,13 @@
  */
 
 import { and, asc, count, countDistinct, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import { OXY_TERMS_VERSION } from '@oxy.so/contracts';
+import { OXY_TERMS_NOTICE_PERIOD_DAYS, OXY_TERMS_VERSION } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { EMAIL_DOMAIN } from '../config/email.config';
 import { accountTermsNotices } from '../db/schema/accountTermsNotices';
 import { emailSuppressions } from '../db/schema/emailSuppressions';
 import { users } from '../db/schema/users';
 import { logger } from '../utils/logger';
-import { noticedAccounts, startTermsNotice, termsNoticeEffectiveAt } from './termsNotice.service';
 import {
   renderTermsNoticeEmail,
   termsNoticeLanguage,
@@ -33,6 +32,24 @@ import {
 
 /** Stop the run when this many sends in a row fail: the relay is not working. */
 const MAX_CONSECUTIVE_FAILURES = 10;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** From when the current version applies to an account told about it at `noticedAt`. */
+function termsNoticeEffectiveAt(noticedAt: Date): Date {
+  return new Date(noticedAt.getTime() + OXY_TERMS_NOTICE_PERIOD_DAYS * DAY_MS);
+}
+
+/**
+ * The accounts that are told: a person's own account on this server.
+ * Organizations, bots and other managed accounts are operated by people who are
+ * told on their own account; agent, automated and federated rows are not users.
+ */
+const noticedAccounts = and(
+  eq(users.kind, 'personal'),
+  eq(users.type, 'local'),
+  eq(users.accountStatus, 'active'),
+);
 
 export type DeliverTermsNotice = (
   message: TermsNoticeMail & { to: string; messageId: string },
@@ -123,20 +140,29 @@ export interface TermsNoticeEmailResult {
 }
 
 /**
- * Send one account its notice. The row is locked while the message goes out and
- * marked in the same transaction, so a failed send leaves the account unsent.
+ * Send one account its notice. One transaction creates the account's row if it
+ * has none, locks it while the message goes out and marks it, so a failed send
+ * leaves the account as it was.
  *
- * The email must itself give a full notice period: an account first told in-app
- * some days ago has its effective date moved to a period from now (later is
- * always allowed; earlier never is). Every app reads the stored date.
+ * The email must itself give a full notice period: an account whose row is
+ * older (the retired in-app notice made some) has its effective date moved to a
+ * period from now (later is always allowed; earlier never is).
  */
 async function sendOne(
   account: { id: string; email: string; username: string | null; languages: string[] | null },
   deliver: DeliverTermsNotice,
   now: Date,
 ): Promise<boolean> {
-  await startTermsNotice(account.id, now);
   return getDb().transaction(async (tx) => {
+    await tx
+      .insert(accountTermsNotices)
+      .values({
+        accountId: account.id,
+        version: OXY_TERMS_VERSION,
+        noticedAt: now,
+        effectiveAt: termsNoticeEffectiveAt(now),
+      })
+      .onConflictDoNothing();
     const current = and(
       eq(accountTermsNotices.accountId, account.id),
       eq(accountTermsNotices.version, OXY_TERMS_VERSION),

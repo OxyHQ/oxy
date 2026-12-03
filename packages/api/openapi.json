@@ -80516,8 +80516,8 @@
         "tags": [
           "Users"
         ],
-        "summary": "The signed-in account's notice of a Terms and Privacy Policy change",
-        "description": "The first read of a personal account that has not been told yet gives it the notice and starts its 30-day period. An account created at sign-up on the current version has `acceptedAt` set. Any other kind of account gets `notice: null`.",
+        "summary": "The retired in-app notice of a Terms and Privacy Policy change",
+        "description": "No account is served an in-app notice: the answer is always `notice: null`, and reading it records nothing. Kept for shipped apps.",
         "security": [
           {
             "bearerAuth": []
@@ -80525,7 +80525,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notice state.",
+            "description": "No notice.",
             "content": {
               "application/json": {
                 "schema": {
@@ -80535,54 +80535,7 @@
                   ],
                   "properties": {
                     "notice": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
-                      "required": [
-                        "version",
-                        "termsUrl",
-                        "privacyUrl",
-                        "noticedAt",
-                        "effectiveAt",
-                        "dismissedAt",
-                        "acceptedAt"
-                      ],
-                      "properties": {
-                        "version": {
-                          "type": "string"
-                        },
-                        "termsUrl": {
-                          "type": "string",
-                          "format": "uri"
-                        },
-                        "privacyUrl": {
-                          "type": "string",
-                          "format": "uri"
-                        },
-                        "noticedAt": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "effectiveAt": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "dismissedAt": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "date-time"
-                        },
-                        "acceptedAt": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "date-time"
-                        }
-                      }
+                      "type": "null"
                     }
                   }
                 }
@@ -80601,7 +80554,8 @@
         "tags": [
           "Users"
         ],
-        "summary": "Close the in-app Terms and Privacy Policy notice",
+        "summary": "Close the retired in-app Terms and Privacy Policy notice",
+        "description": "Checks the version and records nothing. Kept for shipped apps.",
         "security": [
           {
             "bearerAuth": []
@@ -80627,7 +80581,22 @@
         },
         "responses": {
           "200": {
-            "description": "The updated notice state."
+            "description": "No notice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "notice"
+                  ],
+                  "properties": {
+                    "notice": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation failed."
