@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { OxyProvider } from '@oxy.so/services';
-import { BloomThemeProvider } from '@oxy.so/bloom/theme';
+import { BloomProvider } from '@oxy.so/bloom/provider';
 import { ConnectionStatusToasts } from '@oxy.so/bloom/connection-status';
 
 import './index.css';
@@ -21,10 +21,10 @@ if (!rootElement) {
 // sheets never paint. Console, accounts, and the auth IdP all render without
 // StrictMode for the same reason.
 createRoot(rootElement).render(
-  <BloomThemeProvider mode="system" colorPreset="oxy">
+  <BloomProvider mode="system" colorPreset="oxy">
     <ConnectionStatusToasts />
     <OxyProvider baseURL={oxyBaseUrl}>
       <App />
     </OxyProvider>
-  </BloomThemeProvider>,
+  </BloomProvider>,
 );
