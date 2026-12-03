@@ -104,23 +104,14 @@ function toNotice(row: NoticeRow): TermsNotice {
  * The account's notice of the current version, or null when the account takes
  * none. Serving it for the first time is what notifies an existing account, so
  * the in-app notice never waits on the email.
+ *
+ * DISABLED: Always returns null to hide the terms notice banner.
  */
 export async function readTermsNotice(
   accountId: string,
   now = new Date(),
 ): Promise<TermsNotice | null> {
-  let row = await findNotice(accountId);
-  if (!row) {
-    const [account] = await getDb()
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, accountId), noticedAccounts))
-      .limit(1);
-    if (!account) return null;
-    await startTermsNotice(accountId, now);
-    row = await findNotice(accountId);
-  }
-  return row ? toNotice(row) : null;
+  return null;
 }
 
 /** Record that the person closed the in-app notice. The first time is kept. */
