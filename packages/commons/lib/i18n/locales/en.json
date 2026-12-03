@@ -1463,7 +1463,15 @@
           "Nov",
           "Dec"
         ],
-        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "weekdays": [
+          "Sun",
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
         "loading": "Loading activity…",
         "error": "Couldn't load recent activity.",
         "empty": "No reputation activity yet — your verified actions will appear here.",
@@ -1882,6 +1890,7 @@
   "tabs": {
     "id": "ID",
     "reputation": "Reputation",
+    "aid": "Aid",
     "settings": "Settings"
   },
   "settings": {
@@ -2067,5 +2076,39 @@
     "backupNotUpdated": "The key was added, but your encrypted backup couldn't be updated. Create it again in Backup so it carries this key too.",
     "noBackupTitle": "You have no encrypted backup",
     "noBackup": "Your previous keys are only on this phone. If you lose it, the FairCoin received under a previous key can be recovered only with that key's recovery phrase. Keep those phrases."
+  },
+  "aid": {
+    "title": "Aid",
+    "subtitle": "What Oxy's aid programs have decided about you.",
+    "separateNote": "Aid is separate from reputation. Your reputation never counts for or against you here.",
+    "loading": "Loading your aid decisions…",
+    "decisionTitle": "Aid decision",
+    "decidedOn": "Decided on {{date}}",
+    "signedByStaff": "Signed by a person at Oxy.",
+    "replaced": "A later decision replaced this one.",
+    "replacedRow": "{{date}} · Replaced by a later decision",
+    "seeNewDecision": "See the new decision",
+    "rulesTitle": "Rules applied",
+    "rulesVersion": "Version {{version}} of the program's criteria",
+    "outcome": {
+      "granted": "Granted",
+      "denied": "Denied"
+    },
+    "reasonTitle": {
+      "granted": "Why it was granted",
+      "denied": "Why it was denied"
+    },
+    "empty": {
+      "title": "No aid decisions",
+      "body": "When an Oxy aid program decides something about you, you'll see it here with the reason and the rules applied."
+    },
+    "error": {
+      "title": "Couldn't load your aid decisions",
+      "body": "Check your connection and try again."
+    },
+    "notFound": {
+      "title": "Decision not found",
+      "body": "This decision isn't on your account."
+    }
   }
 }

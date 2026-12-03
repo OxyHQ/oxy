@@ -7,6 +7,8 @@ import { RiSettings3Fill } from '@oxy.so/bloom/icons/RiSettings3Fill';
 import { RiSettings3Line } from '@oxy.so/bloom/icons/RiSettings3Line';
 import { RiStarFill } from '@oxy.so/bloom/icons/RiStarFill';
 import { RiStarLine } from '@oxy.so/bloom/icons/RiStarLine';
+import { RiHeart3Fill } from '@oxy.so/bloom/icons/RiHeart3Fill';
+import { RiHeart3Line } from '@oxy.so/bloom/icons/RiHeart3Line';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 
 import { useTranslation } from '@/lib/i18n';
@@ -19,7 +21,7 @@ import { useTranslation } from '@/lib/i18n';
  * highlight correct through deep links and the Android back gesture, which move
  * the navigator without going through the bar.
  */
-const TAB_ROUTES = ['(id)', '(reputation)', '(settings)'] as const;
+const TAB_ROUTES = ['(id)', '(reputation)', '(aid)', '(settings)'] as const;
 
 /**
  * Glyph size. Bloom icons take a size KEYWORD, not a number; `md` is 20px,
@@ -32,7 +34,7 @@ const ICON_SIZE = 'md';
  *
  * Commons ships to iPad (`supportsTablet: true`), where an unconstrained bar
  * spans the whole screen — 810pt at 11" portrait, 1342pt in landscape — leaving
- * three 21pt glyphs adrift in cells hundreds of points wide. Bloom derives the
+ * a few 21pt glyphs adrift in cells hundreds of points wide. Bloom derives the
  * item width from the window, so this cannot be fixed with a `style` override:
  * the highlight and the scrub hit-testing would still divide the WINDOW width.
  *
@@ -49,7 +51,7 @@ const TAB_BAR_MAX_WIDTH = 440;
  * The Commons bottom bar: Bloom's floating glass pill, driven by the tab
  * navigator's own state.
  *
- * It replaces the platform `NativeTabs` bar. The three route groups, their
+ * It replaces the platform `NativeTabs` bar. The route groups, their
  * order and their labels are unchanged; what changes is that the bar is a JS
  * surface that floats OVER the content instead of a native bar that reserves
  * space below it. Anything that needs to stay clear of it measures the bar
@@ -77,6 +79,12 @@ export function CommonsTabBar({ state, navigateToTab }: BottomTabBarProps) {
         label: t('tabs.reputation'),
         icon: <RiStarLine size={ICON_SIZE} />,
         activeIcon: <RiStarFill size={ICON_SIZE} />,
+      },
+      {
+        name: '(aid)',
+        label: t('tabs.aid'),
+        icon: <RiHeart3Line size={ICON_SIZE} />,
+        activeIcon: <RiHeart3Fill size={ICON_SIZE} />,
       },
       {
         name: '(settings)',

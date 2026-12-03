@@ -60,6 +60,49 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   ],
   'api/src/schemas/aid.schemas.ts': ['zod'],
   'api/src/utils/namesPerson.ts': [],
+  'commons/app/(tabs)/(aid)/_layout.tsx': ['react', 'expo-router', '@/components/error-fallback'],
+  'commons/app/(tabs)/(aid)/index.tsx': [
+    'react',
+    'react-native',
+    'expo-router',
+    '@oxy.so/bloom/empty-state',
+    '@oxy.so/bloom/typography',
+    '@/constants/icons',
+    '@/components/ui',
+    '@/components/aid/OutcomeBadge',
+    '@/hooks/aid/useAidDecisions',
+    '@/hooks/useColors',
+    '@/lib/aid/format',
+    '@/lib/i18n',
+  ],
+  'commons/app/(tabs)/(aid)/[decisionId].tsx': [
+    'react',
+    'react-native',
+    'expo-router',
+    '@oxy.so/bloom/button',
+    '@oxy.so/bloom/empty-state',
+    '@oxy.so/bloom/typography',
+    '@/constants/icons',
+    '@/components/ui',
+    '@/components/aid/OutcomeBadge',
+    '@/hooks/aid/useAidDecisions',
+    '@/hooks/useColors',
+    '@/lib/aid/format',
+    '@/lib/i18n',
+    '@oxy.so/contracts',
+  ],
+  'commons/components/aid/OutcomeBadge.tsx': [
+    'react',
+    '@oxy.so/bloom/badge',
+    '@oxy.so/contracts',
+    '@/lib/i18n',
+  ],
+  'commons/hooks/aid/useAidDecisions.ts': [
+    '@tanstack/react-query',
+    '@oxy.so/services',
+    '@oxy.so/contracts',
+  ],
+  'commons/lib/aid/format.ts': [],
 };
 
 /** Comments may name the rule; code may not name the things. */
@@ -86,10 +129,16 @@ function aidFiles(directory: string, found: string[] = []): string[] {
   return found;
 }
 
-it('lists every aid file of the API, the contracts and the SDK', () => {
-  const found = ['api/src', 'contracts/src', 'core/src'].flatMap((root) =>
-    aidFiles(join(PACKAGES, root)),
-  );
+it('lists every aid file of the API, the contracts, the SDK and Commons', () => {
+  const found = [
+    'api/src',
+    'contracts/src',
+    'core/src',
+    'commons/app',
+    'commons/components',
+    'commons/hooks',
+    'commons/lib',
+  ].flatMap((root) => aidFiles(join(PACKAGES, root)));
   expect(found.sort()).toEqual(
     Object.keys(ALLOWED_IMPORTS)
       .filter((file) => file !== 'api/src/utils/namesPerson.ts')
