@@ -545,7 +545,7 @@ it('defers a failing source, continues the others and retries after the scan wra
     expect(second.deferred).toBeGreaterThan(0);
     expect(warning).toHaveBeenCalledWith(
       'Peable personal source recovery deferred',
-      expect.objectContaining({ sourceId: expect.any(String) }),
+      expect.objectContaining({ sourceId: expect.any(String), reason: 'offline' }),
     );
   } finally {
     warning.mockRestore();

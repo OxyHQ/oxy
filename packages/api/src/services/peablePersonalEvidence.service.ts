@@ -469,5 +469,12 @@ export function assertPeablePersonalReconciliationComplete(result: unknown): voi
       ]),
     })
     .safeParse(result);
-  if (!parsed.success) throw new Error('Peable personal reconciliation deferred');
+  if (!parsed.success)
+    throw new Error(
+      `Peable personal reconciliation deferred: ${
+        typeof (result as { status?: unknown } | null)?.status === 'string'
+          ? (result as { status: string }).status
+          : 'no status'
+      }`,
+    );
 }
