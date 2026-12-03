@@ -53,7 +53,10 @@ export function createPeablePersonalCheckoutProvider(
   client: CheckoutClient,
   rawConfiguration: z.input<typeof peablePersonalCheckoutConfigurationSchema>,
   clock: () => Date = () => new Date(),
-  dependencies: { purchasesEnabled?: boolean } = {},
+  dependencies: {
+    purchasesEnabled?: boolean;
+    verifyMentionPlusSwitch?: PersonalCheckoutProvider['verifyMentionPlusSwitch'];
+  } = {},
 ): PersonalCheckoutProvider {
   const configuration = peablePersonalCheckoutConfigurationSchema.parse(rawConfiguration);
   const assertEnabled = () => {
@@ -120,6 +123,7 @@ export function createPeablePersonalCheckoutProvider(
   });
   return {
     kind: 'peable',
+    verifyMentionPlusSwitch: dependencies.verifyMentionPlusSwitch,
     async validateExistingCheckout(snapshot, sessionId) {
       await assertMerchant();
       if (

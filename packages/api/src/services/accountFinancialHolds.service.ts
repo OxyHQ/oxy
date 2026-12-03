@@ -207,7 +207,12 @@ function pendingCheckoutOperations(db: DatabaseOrTransaction, accountId: string)
     sql`
     select id from ${personalPlanCheckoutIntents}
     where ${personalPlanCheckoutIntents.subjectAccountId} = ${accountId}
-      and ${personalPlanCheckoutIntents.state} in ('reserved', 'pending')
+      and (
+        ${personalPlanCheckoutIntents.state} in ('reserved', 'pending')
+        or (${personalPlanCheckoutIntents.state} = 'fulfilled' and
+          ${personalPlanCheckoutIntents.switchFromSourceId} is not null and
+          ${personalPlanCheckoutIntents.switchCompletedAt} is null)
+      )
     union all
     select ${mentionBoostCheckoutIntents.id} from ${mentionBoostCheckoutIntents}
     left join ${mentionBoostWithdrawals} on ${mentionBoostWithdrawals.intentId} = ${mentionBoostCheckoutIntents.id}
