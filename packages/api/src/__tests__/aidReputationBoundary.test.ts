@@ -1,0 +1,142 @@
+/**
+ * HARD LEGAL LIMIT (EU AI Act art. 5; GDPR art. 22): reputation, civic standing
+ * and vouches never influence who receives aid.
+ *
+ * This pins the boundary from the aid side: the aid record has no column for
+ * any of them, no aid file mentions them, and every module an aid file imports
+ * is on a reviewed list, so a new dependency cannot bring them in unseen. If
+ * this fails, do not add to a list to make it pass: remove the dependency.
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { getTableColumns, getTableName } from 'drizzle-orm';
+import {
+  aidDecisionSchema,
+  recordAidDecisionSchema,
+  staffAidDecisionSchema,
+} from '@oxy.so/contracts';
+import { aidDecisions } from '../db/schema/aidDecisions';
+
+const PACKAGES = resolve(__dirname, '../../..');
+
+/** Names of the things that must never meet aid. */
+const FORBIDDEN =
+  /reputation|trust|karma|vouch|personhood|civic|standing|isRealPerson|score|validator|verified/i;
+
+/** Every aid source file and what each may import. */
+const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
+  'contracts/src/aid.ts': ['zod', './stringChecks'],
+  'core/src/api/aid.ts': ['@oxy.so/contracts', '../client/context'],
+  'api/src/db/schema/aidDecisions.ts': [
+    'drizzle-orm',
+    'drizzle-orm/pg-core',
+    '@oxy.so/contracts',
+    '@oxy.so/db',
+    './users',
+  ],
+  'api/src/services/aidDecisions.service.ts': [
+    'drizzle-orm',
+    '@oxy.so/contracts',
+    '@oxy.so/db',
+    '../config/postgres',
+    '../db/schema/aidDecisions',
+    '../db/schema/users',
+    '../utils/error',
+    '../utils/namesPerson',
+  ],
+  'api/src/routes/aid.ts': [
+    'express',
+    '@oxy.so/contracts',
+    'zod',
+    '../middleware/auth',
+    '../middleware/rateLimiter',
+    '../middleware/requireStaff',
+    '../middleware/validate',
+    '../schemas/aid.schemas',
+    '../services/aidDecisions.service',
+    '../utils/asyncHandler',
+    '../utils/error',
+    '../utils/ipKey',
+  ],
+  'api/src/schemas/aid.schemas.ts': ['zod'],
+  'api/src/utils/namesPerson.ts': [],
+};
+
+/** Comments may name the rule; code may not name the things. */
+function code(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+function importsOf(source: string): string[] {
+  return [
+    ...code(source).matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]|^import\s+['"]([^'"]+)['"]/gm),
+  ].map((match) => match[1] ?? match[2]);
+}
+
+/** Files named after aid, wherever they are, so a new one cannot skip the list. */
+function aidFiles(directory: string, found: string[] = []): string[] {
+  if (!existsSync(directory)) return found;
+  for (const entry of readdirSync(directory)) {
+    if (['node_modules', 'dist', '__tests__', 'drizzle', '.expo'].includes(entry)) continue;
+    const path = join(directory, entry);
+    if (statSync(path).isDirectory()) aidFiles(path, found);
+    else if (/\.tsx?$/.test(entry) && /(^|[/(-])aid([A-Z.\-)/]|$)/.test(relative(PACKAGES, path)))
+      found.push(relative(PACKAGES, path).replaceAll('\\', '/'));
+  }
+  return found;
+}
+
+it('lists every aid file of the API, the contracts and the SDK', () => {
+  const found = ['api/src', 'contracts/src', 'core/src'].flatMap((root) =>
+    aidFiles(join(PACKAGES, root)),
+  );
+  expect(found.sort()).toEqual(
+    Object.keys(ALLOWED_IMPORTS)
+      .filter((file) => file !== 'api/src/utils/namesPerson.ts')
+      .sort(),
+  );
+});
+
+it.each(Object.keys(ALLOWED_IMPORTS))('%s imports only reviewed modules', (file) => {
+  const imports = importsOf(readFileSync(join(PACKAGES, file), 'utf8'));
+  expect(imports.filter((specifier) => !ALLOWED_IMPORTS[file].includes(specifier))).toEqual([]);
+});
+
+it.each(Object.keys(ALLOWED_IMPORTS))('%s never names reputation, standing or vouches', (file) => {
+  const lines = code(readFileSync(join(PACKAGES, file), 'utf8'))
+    .split('\n')
+    .filter((line) => FORBIDDEN.test(line));
+  expect(lines).toEqual([]);
+});
+
+it('reads nothing from the account but who it is, never a whole row', () => {
+  const service = code(
+    readFileSync(join(PACKAGES, 'api/src/services/aidDecisions.service.ts'), 'utf8'),
+  );
+  // Every read of `users` names its columns.
+  expect(service).not.toMatch(/\.select\(\)\s*\.from\(users\)/);
+  expect([...service.matchAll(/users\.(\w+)/g)].map((match) => match[1]).sort()).toEqual(
+    expect.arrayContaining(['id', 'username']),
+  );
+  for (const [, column] of service.matchAll(/users\.(\w+)/g)) {
+    expect([
+      'id',
+      'kind',
+      'type',
+      'accountStatus',
+      'username',
+      'nameFirst',
+      'nameLast',
+      'nameDisplay',
+    ]).toContain(column);
+  }
+});
+
+it('has no column and no wire field that could carry them', () => {
+  const columns = Object.keys(getTableColumns(aidDecisions));
+  expect(getTableName(aidDecisions)).toBe('aid_decisions');
+  expect(columns.filter((column) => FORBIDDEN.test(column))).toEqual([]);
+  for (const schema of [recordAidDecisionSchema, aidDecisionSchema, staffAidDecisionSchema]) {
+    expect(Object.keys(schema.shape).filter((field) => FORBIDDEN.test(field))).toEqual([]);
+  }
+});

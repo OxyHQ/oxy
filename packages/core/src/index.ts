@@ -260,6 +260,7 @@ export type {
 } from './api/billing';
 export { REPUTATION_CACHE_PREFIX } from './api/reputation';
 export type { ReputationApi, ReputationPage } from './api/reputation';
+export type { AidApi } from './api/aid';
 export type {
   CivicApi,
   CivicCardResult,

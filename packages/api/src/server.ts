@@ -202,6 +202,7 @@ import {
   stopContentClaimNotificationWorker,
 } from './services/contentClaims/contentClaimNotification.worker';
 import contentClaimRoutes from './routes/contentClaims';
+import aidRoutes from './routes/aid';
 import {
   startNormalizedEventOutboxWorker,
   stopNormalizedEventOutboxWorker,
@@ -1040,6 +1041,9 @@ platform.use('/safety', safetyRoutes);
 // intake (`POST /`, no session needed, limited per IP and per claimant email
 // inside the router) and the staff review behind `content:claims`.
 platform.use('/content-claims', contentClaimRoutes);
+// Aid decisions (ADR 0071): a person's own reads and the staff writes. The
+// router authenticates and limits every route itself.
+platform.use('/aid', aidRoutes);
 platform.use('/capabilities', userRateLimiter, capabilityRoutes);
 platform.use('/devices', userRateLimiter, devicesRouter);
 platform.use('/security', userRateLimiter, securityRoutes);

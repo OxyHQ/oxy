@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.19.0
+
+Additive only: no export removed.
+
+- Aid decisions (oxy ADR 0071): `recordAidDecisionSchema`, `aidDecisionSchema`, `aidDecisionListSchema`, their staff variants, types and limits.
+
 ## 7.18.0
 
 Additive only: no export removed.

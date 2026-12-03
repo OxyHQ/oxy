@@ -1739,3 +1739,28 @@ export type {
 export * from './postalAddresses';
 
 export * from './keychain';
+
+// Aid decisions (ADR 0071). No field of any of these carries reputation.
+export {
+  AID_OUTCOMES,
+  AID_REASON_MAX_LENGTH,
+  AID_RULE_TEXT_MAX_LENGTH,
+  AID_RULES_MAX,
+  aidDecisionListSchema,
+  aidDecisionSchema,
+  aidProgramSchema,
+  aidRuleSchema,
+  recordAidDecisionSchema,
+  staffAidDecisionListSchema,
+  staffAidDecisionSchema,
+} from './aid';
+export type {
+  AidDecision,
+  AidDecisionList,
+  AidOutcome,
+  AidProgram,
+  AidRule,
+  RecordAidDecisionInput,
+  StaffAidDecision,
+  StaffAidDecisionList,
+} from './aid';

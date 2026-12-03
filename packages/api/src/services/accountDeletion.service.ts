@@ -23,6 +23,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
+import { aidDecisions } from '../db/schema/aidDecisions';
 import { identityBackups } from '../db/schema/identityBackups';
 import { identityBackupOptOuts } from '../db/schema/identityBackupOptOuts';
 import { keychainVaults } from '../db/schema/keychain';
@@ -131,6 +132,9 @@ export async function deleteAccount(
   // member, wrap, item and enrollment. Here and not only by the `users`
   // cascade, because an archived account keeps its row.
   await getDb().delete(keychainVaults).where(eq(keychainVaults.accountId, userId));
+  // Aid decisions about this person. Here and not only by the `users`
+  // cascade, because an archived account keeps its row.
+  await getDb().delete(aidDecisions).where(eq(aidDecisions.applicantAccountId, userId));
   // Every session and every device-session holding, so a deleted account
   // cannot keep minting tokens from a retained secret.
   await sessionService.deactivateAllUserSessions(userId);

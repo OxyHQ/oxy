@@ -212,6 +212,7 @@ export * from './externalIdentityMetaProofs';
 export * from './families';
 export * from './accountEvents';
 export * from './identitySignalOutbox';
+export * from './aidDecisions';
 export * from './storageObjectDeletions';
 export * from './stickers';
 
