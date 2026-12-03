@@ -138,6 +138,8 @@
         "@aws-sdk/lib-storage": "3.1161.0",
         "@aws-sdk/s3-request-presigner": "^3.1161.0",
         "@clarity.surf/sdk": "0.11.0",
+        "@crowdsource.you/contracts": "1.4.0",
+        "@crowdsource.you/core": "5.3.0",
         "@kaana.ai/contracts": "8.16.0",
         "@levischuck/tiny-cbor": "^0.3.6",
         "@lottiefiles/dotlottie-web": "0.82.1",
@@ -1526,6 +1528,10 @@
     "@clack/prompts": ["@clack/prompts@1.9.0", "", { "dependencies": { "@clack/core": "1.6.0", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^2.0.0" } }, "sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ=="],
 
     "@clarity.surf/sdk": ["@clarity.surf/sdk@0.11.0", "", {}, "sha512-Zw39djZKKOpxmNhx+2RP+iIVvaGS80xNmx9uTZK3qd3/uK3uDA+FKzVx28scBVZTFtm6PMC/kKDa0B5xRPe9mg=="],
+
+    "@crowdsource.you/contracts": ["@crowdsource.you/contracts@1.4.0", "", { "dependencies": { "zod": "^4.6.7" } }, "sha512-L46tYxrMKjeqvo94fuhwb5FQqd3BTDjq10QGdyYny21YOD9TdbXLT51N3gHEttWyywJ7MXCwMufZu1T3b1bd5Q=="],
+
+    "@crowdsource.you/core": ["@crowdsource.you/core@5.3.0", "", { "dependencies": { "zod": "^4.6.7" }, "peerDependencies": { "@crowdsource.you/contracts": "^1.4.0", "@oxy.so/db": "^1.6.0", "drizzle-orm": "^0.45.4", "express": ">=4.18.0 <6", "postgres": "^3.4.9" }, "optionalPeers": ["@oxy.so/db", "drizzle-orm", "express", "postgres"] }, "sha512-dXXuTVXkvX/1DaIgi5TfDxs5dFfeqWdCd9+hbI1pr1dpJQ6BCJM2sGfFqknmS/LFS8+BFNv6Pqb7BR5pzFPeSQ=="],
 
     "@csstools/color-helpers": ["@csstools/color-helpers@5.1.0", "", {}, "sha512-S11EXWJyy0Mz5SYvRmY8nJYTFFd1LCNV+7cXyAgQtOOuzb4EsgfqDufL+9esx72/eLhsRdGZwaldu/h+E4t4BA=="],
 
