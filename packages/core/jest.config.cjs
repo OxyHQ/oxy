@@ -14,6 +14,10 @@
     console.log('TSPROBE store-own typescript -> ' + real(own) + ' [' + ver(real(own)) + ']');
     console.log('TSPROBE fallback typescript -> ' + real(fallback) + ' [' + ver(real(fallback)) + ']');
     console.log('TSPROBE config-dir typescript -> ' + rootTs + ' [' + ver(rootTs) + ']');
+    const load = (d) => { try { const m = require(d); return 'version=' + m.version + ' ModuleKind=' + (typeof m.ModuleKind) + ' keys=' + Object.keys(m).length; } catch (e) { return 'load error: ' + e.message; } };
+    console.log('TSPROBE load fallback: ' + load(real(fallback)));
+    console.log('TSPROBE load config-dir: ' + load(rootTs));
+    console.log('TSPROBE cwd=' + process.cwd());
     console.log('TSPROBE store deps: ' + fs.readdirSync(storeNm).slice(0, 40).join(','));
   } catch (e) {
     console.log('TSPROBE failed: ' + e.message);
