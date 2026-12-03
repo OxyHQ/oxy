@@ -1,4 +1,5 @@
 import { AppShellPanel, AppShellPanels } from '@oxy.so/bloom/app-shell';
+import { TermsNoticeBanner } from '@oxy.so/services/ui';
 import { Slot, usePathname } from 'expo-router';
 
 import { ApplicationsList } from '@/components/apps/ApplicationsList';
@@ -24,6 +25,7 @@ export default function AppsLayout() {
         resizable
         resizeLabel={t('applications.resize')}
       >
+        <TermsNoticeBanner style={{ margin: 8 }} />
         <ApplicationsList />
       </AppShellPanel>
       <AppShellPanel id="detail" minWidth={420} errorBoundary>

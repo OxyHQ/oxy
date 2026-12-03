@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Existing accounts get a 30-day advance notice of the unified Terms and Privacy Policy
+
+- `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, over `account_terms_notices` (migration 0287, expand-only). The first read of an existing personal account starts its notice; an account created at sign-up records acceptance and is told nothing.
+- `scripts/send-terms-notice-emails.ts` sends the notice email (`--dry-run` or `--confirm`). Nothing runs it: [docs/auth/terms-change-notice.md](../../docs/auth/terms-change-notice.md).
+
 ### A sign-in request is approved only by its public code (`POST /auth/session/authorize/:sessionToken` answers 410)
 
 - The route approved a pending request by its SECRET `sessionToken`. The requester chooses that token at `POST /auth/session/create` and claims the session with it. A link such as `auth.oxy.so/authorize?token=<attacker's token>` therefore let a signed-in person approve someone else's request in one click, and the link's author then claimed a session on that person's account (login CSRF, security audit H2). The route now answers `410 session_token_approval_retired` to every caller and changes nothing.

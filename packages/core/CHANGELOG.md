@@ -1,5 +1,12 @@
 # Changelog — `@oxy.so/core`
 
+## 7.74.0
+
+### Added
+
+- **`oxy.termsNotice`**: `get()` and `dismiss(version)`, the signed-in account's advance notice of a Terms & Privacy Policy change (`GET /users/me/terms-notice`, `POST /users/me/terms-notice/dismiss`). The types are `TermsNotice` and `TermsNoticeState`.
+- Translations: `termsNotice.*` (the notice's text, links and close label).
+
 ## 7.73.0
 
 ### Added

@@ -1,6 +1,7 @@
 import { organizationProfiles } from '../../db/schema/organizationProfiles';
 import { eq, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';
 import {
   applications,
   applicationCredentials,
@@ -51,8 +52,20 @@ async function ownedRows() {
       .where(eq(applicationWorkloadIdentities.applicationId, appId)),
   };
 }
-beforeAll(connectPostgres);
-afterAll(closePostgres);
+// This file deletes and rewrites the real Mention application row, so it runs on
+// a database of its own: on the worker's shared one, any suite that hangs a
+// permanent record off that row (a product access period) makes the delete fail.
+const workerDatabase = process.env.DATABASE_URL;
+let database: string;
+beforeAll(async () => {
+  database = await createTestDatabase();
+  await connectPostgres();
+}, 70_000);
+afterAll(async () => {
+  await closePostgres();
+  process.env.DATABASE_URL = workerDatabase;
+  if (database) await dropTestDatabase(database);
+}, 20_000);
 beforeEach(async () => {
   // The owner is the real `oxy` organization id, which other DB fixtures in
   // the same worker also create (the Alia revocation canary) and hang rows

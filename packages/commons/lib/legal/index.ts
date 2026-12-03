@@ -1,9 +1,11 @@
+import { OXY_PRIVACY_URL, OXY_TERMS_URL } from '@oxy.so/contracts/client';
+
 /**
  * Oxy's legal documents, the ones onboarding asks the user to agree to. The
  * same URLs the SDK's sign-in screen links (`OxyAuthScreen`).
  */
-export const TERMS_OF_SERVICE_URL = 'https://oxy.so/company/transparency/policies/terms-of-service';
-export const PRIVACY_POLICY_URL = 'https://oxy.so/company/transparency/policies/privacy';
+export const TERMS_OF_SERVICE_URL = OXY_TERMS_URL;
+export const PRIVACY_POLICY_URL = OXY_PRIVACY_URL;
 
 export type ConsentLink = 'terms' | 'privacy';
 
