@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "অ্যাকাউন্ট বদলান",
   "accountSwitcher.commonsNotInstalled": "Commons নেই? আপনার Oxy ID দিয়ে সাইন ইন করতে অ্যাপটি নিন।",
   "accountSwitcher.continueWithOxy": "Oxy দিয়ে চালিয়ে যান",
   "accountSwitcher.getCommons": "Commons নিন",

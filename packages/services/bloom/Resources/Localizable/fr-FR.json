@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "Changer de compte",
   "accountSwitcher.commonsNotInstalled": "Pas de Commons ? Téléchargez l'app pour vous connecter avec votre Oxy ID.",
   "accountSwitcher.continueWithOxy": "Continuer avec Oxy",
   "accountSwitcher.getCommons": "Obtenir Commons",

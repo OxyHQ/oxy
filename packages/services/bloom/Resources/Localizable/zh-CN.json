@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "切换账号",
   "accountSwitcher.commonsNotInstalled": "没有 Commons？获取应用以使用您的 Oxy ID 登录。",
   "accountSwitcher.continueWithOxy": "使用 Oxy 继续",
   "accountSwitcher.getCommons": "获取 Commons",
