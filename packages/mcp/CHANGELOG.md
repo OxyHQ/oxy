@@ -1,5 +1,12 @@
 # Changelog: `@oxy.so/mcp`
 
+## 1.5.0
+
+### Added
+
+- `selectAccount` on `registerCatalogWithMcp` and `createCatalogMcpHttpService`: one catalogue call can act as another member of the same connection (ADR 0020). The app proves the member's live authority; the adapter refuses an account the connection does not report, and binds `principal.activeAccountId`, `authorize` and the handler to the selected one. Without it nothing changes.
+- `extraTools` (`McpExtraTool`): server tools outside the app catalogue, such as listing, linking and switching the connection's accounts. They require a live token and no catalogue capability.
+
 ## 1.4.3
 
 - Depends on `@oxy.so/contracts` 7.

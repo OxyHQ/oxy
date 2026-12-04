@@ -251,18 +251,21 @@ export async function resolveMcpConnectionContext(
 }
 
 /**
- * Point a connection at one of its members.
+ * The member a connection may act as, or a refusal.
  *
  * The account must be a live member and its approver must still hold
- * `account:act_as` — a switch is an authorization decision, not a preference.
+ * `account:act_as`. Every way of acting as a member other than the origin goes
+ * through here: the connection's selection and a single call that targets one.
  */
-export async function setMcpConnectionActiveAccount(input: {
-  grant: McpOauthGrantRow;
-  accountId: string;
-}): Promise<McpConnectionState> {
-  const connection = await ensureMcpConnection(input.grant);
+export async function requireMcpConnectionMember(
+  originGrant: McpOauthGrantRow,
+  accountId: string,
+): Promise<{ connectionId: string; grant: McpOauthGrantRow }> {
+  const connection = await ensureMcpConnection(originGrant);
   const members = await liveMembers(getDb(), connection.id);
-  const member = members.find((row) => row.accountId === input.accountId);
+  const member = members.find(
+    (row) => row.accountId === accountId && row.grant.effectiveAccountId === accountId,
+  );
   if (!member) {
     throw new McpOAuthError(
       'invalid_request',
@@ -277,14 +280,25 @@ export async function setMcpConnectionActiveAccount(input: {
       403,
     );
   }
+  return { connectionId: connection.id, grant: member.grant };
+}
+
+/**
+ * Point a connection at one of its members. A switch is an authorization
+ * decision, not a preference.
+ */
+export async function setMcpConnectionActiveAccount(input: {
+  grant: McpOauthGrantRow;
+  accountId: string;
+}): Promise<McpConnectionState> {
+  const { connectionId } = await requireMcpConnectionMember(input.grant, input.accountId);
   await getDb()
     .update(mcpOauthConnections)
     .set({
-      activeAccountId:
-        member.accountId === input.grant.effectiveAccountId ? null : member.accountId,
+      activeAccountId: input.accountId === input.grant.effectiveAccountId ? null : input.accountId,
       updatedAt: new Date(),
     })
-    .where(eq(mcpOauthConnections.id, connection.id));
+    .where(eq(mcpOauthConnections.id, connectionId));
   return resolveMcpConnectionState(input.grant);
 }
 

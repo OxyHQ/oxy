@@ -62,6 +62,37 @@ describe('Inbox MCP adapter', () => {
     expect(INBOX_MCP_HANDLERS.getEmailContext).toBeUndefined();
   });
 
+  it('adds an optional accountId argument to exactly the public tools', () => {
+    for (const [index, mcpTool] of INBOX_MCP_CATALOG.tools.entries()) {
+      const canonical = INBOX_CAPABILITY_CATALOG.tools[index]!;
+      expect(canonical.inputSchema.properties).not.toHaveProperty('accountId');
+      if (!canonical.exposure.includes('mcp')) {
+        expect(mcpTool).toBe(canonical);
+        continue;
+      }
+      expect(mcpTool.inputSchema.properties).toHaveProperty('accountId');
+      expect(mcpTool.inputSchema.required ?? []).not.toContain('accountId');
+    }
+  });
+
+  it('never hands accountId to a tool; the account comes from the principal', async () => {
+    await INBOX_MCP_HANDLERS.readEmail?.(
+      { emailId: 'email-2', accountId: 'second@oxy.so' },
+      context('readEmail', 'account-2'),
+    );
+    await INBOX_MCP_HANDLERS.trashEmail?.(
+      { emailId: 'email-2', accountId: 'second@oxy.so', idempotencyKey: 'k' },
+      context('trashEmail', 'account-2'),
+    );
+    expect(mockToolRun.mock.calls).toEqual([
+      ['readEmail', { emailId: 'email-2' }, { accountId: 'account-2' }],
+      ['trashEmail', { emailId: 'email-2' }, { accountId: 'account-2', idempotencyKey: 'k' }],
+    ]);
+    expect(mockReserveEffect).toHaveBeenCalledWith(
+      expect.objectContaining({ effectiveAccountId: 'account-2', tool: 'trashEmail' }),
+    );
+  });
+
   it('adds a required idempotencyKey argument to exactly the tools that need one', () => {
     for (const [index, mcpTool] of INBOX_MCP_CATALOG.tools.entries()) {
       const canonical = INBOX_CAPABILITY_CATALOG.tools[index]!;
@@ -72,7 +103,8 @@ describe('Inbox MCP adapter', () => {
         expect(properties.idempotencyKey).toMatchObject({ type: 'string', minLength: 1 });
         expect(mcpTool.inputSchema.required).toEqual(expect.arrayContaining(['idempotencyKey']));
       } else {
-        expect(mcpTool).toBe(canonical);
+        expect(properties).not.toHaveProperty('idempotencyKey');
+        expect(mcpTool.inputSchema.required).toEqual(canonical.inputSchema.required);
       }
     }
   });

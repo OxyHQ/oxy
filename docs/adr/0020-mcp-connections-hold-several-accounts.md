@@ -78,6 +78,22 @@ to the origin account.
   check when the selected member is not the origin. Both are on the same call
   that already resolves the grant.
 
+## Follow-up: Inbox (2026-12-04)
+
+The Inbox MCP served the connection's active account but offered no way to list,
+link or switch, so a person's only way to reach a second account was to
+authorize again, which replaced the first. It now has `listAccounts`,
+`linkAccount` and `switchAccount`, calling the connection service directly (it
+runs in the authority's process), and an optional `accountId` on every tool that
+makes one call act as another member.
+
+Targeting a member per call is the same authorization decision as switching to
+it: a live membership whose approver still holds authority, and additionally a
+member grant that covers the tool's capabilities. `@oxy.so/mcp` binds that
+choice (`selectAccount`) to `principal.activeAccountId`, so authorization and
+idempotency follow the account used. The token, the connection's selection and
+the tables are unchanged.
+
 ## Alternatives rejected
 
 **Leave it at one account per connector.** Correct on paper, unusable in the one

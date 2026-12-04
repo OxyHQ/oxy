@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   registerCatalogWithMcp,
   type CatalogMcpAuthorizationDecision,
+  type CatalogMcpRegistrationOptions,
   type CatalogInvocationContext,
   type CatalogToolHandlers,
 } from './catalogAdapter';
@@ -30,7 +31,8 @@ export interface CatalogMcpHttpLogger {
   error(message: string, error: unknown): void;
 }
 
-interface CatalogMcpHttpServiceBaseOptions {
+interface CatalogMcpHttpServiceBaseOptions
+  extends Pick<CatalogMcpRegistrationOptions, 'selectAccount' | 'extraTools'> {
   catalog: AppCapabilityCatalog;
   handlers: CatalogToolHandlers;
   authorizationServer: string;
@@ -419,6 +421,8 @@ export function createCatalogMcpHttpService(
         maxTokenTtlSeconds,
       },
       authorize: options.authorize,
+      selectAccount: options.selectAccount,
+      extraTools: options.extraTools,
     });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
