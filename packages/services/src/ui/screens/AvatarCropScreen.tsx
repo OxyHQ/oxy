@@ -1,6 +1,6 @@
 import { SpinnerIcon } from '@oxy.so/bloom/loading';
 import { Button } from '@oxy.so/bloom/button';
-import { HeaderActions } from '@oxy.so/bloom/page-header';
+import { ToolbarActions } from '@oxy.so/bloom/top-toolbar';
 
 import { RiAddLine } from '@oxy.so/bloom/icons/RiAddLine';
 import { RiSubtractLine } from '@oxy.so/bloom/icons/RiSubtractLine';
@@ -1057,7 +1057,7 @@ const AvatarCropScreen: React.FC<AvatarCropScreenProps> = ({
                     takes pointer events and the rest of the circle stays pannable. */}
         {showZoomControls ? (
           <View style={[viewStyles.overlay, styles.footerPointerEvents]}>
-            <HeaderActions
+            <ToolbarActions
               actions={[
                 {
                   id: 'zoom-out',
