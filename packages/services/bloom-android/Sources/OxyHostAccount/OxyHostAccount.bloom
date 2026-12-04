@@ -4,11 +4,12 @@
 //
 // OxyCore and OxyAccountUI each declare the sign-in types (`SignInFailure`, `AccountOption`...) and
 // Bloom refuses a name declared twice, so a file that reads both needs OxyAccountUI's copy gone:
-// it goes when that package imports OxyCore (a package cannot import another's modules from a
-// path yet, docs/auth/bloom-native-gaps.md). `conformance/run.sh` assembles OxyAccountUI that way.
+// it goes when that package imports OxyCore (docs/auth/bloom-native-gaps.md, G11).
+// `../../../core/bloom-android/conformance/run.sh` assembles OxyAccountUI that way and runs this file.
 
 import OxyCore
 import OxyDeviceSession
+import OxyHost
 import OxyAccountUI
 
 /// The account model's session: OxyCore's, over the device.
