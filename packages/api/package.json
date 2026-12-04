@@ -48,7 +48,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@atproto/oauth-client-node": "^0.5.13",
+    "@atproto/oauth-client-node": "^0.5.21",
     "@aws-sdk/credential-provider-node": "catalog:",
     "@aws-sdk/credential-provider-ini": "catalog:",
     "@aws-sdk/client-ecs": "^3.1161.0",
