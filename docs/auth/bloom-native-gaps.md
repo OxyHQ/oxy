@@ -11,9 +11,59 @@
 
 Every reproduction below was run; the ones marked (source) were read in the Bloom source and not run.
 
+## Update 2026-12-05: the host is a package an app imports by path
+
+`packages/core/bloom-android` has a `Package.bloom` (package `OxyHost`, depending on `OxyCore` by path), the
+account adapter is `packages/services/bloom-android` (package `OxyHostAccount`), and
+`docs/auth/examples/oxy-host-app` is an app that imports both. How an app uses it:
+[`packages/core/bloom-android/README.md`](../../packages/core/bloom-android/README.md).
+
+| Gap | State |
+|---|---|
+| G1 manifest | Closed in Bloom (`App(permissions:, declaredPermissions:, queries:)`, written by the native manifest; a `--store` build that declares permissions needs `BLOOM_ANDROID_CERT_SHA256`). The example's generated manifest has both `<permission>`, both `<uses-permission>` and the six `<provider>` queries. Bloom `52597d782`, on the branch `claude/toolbar-rename`, not yet in a release. |
+| G3 path dependencies | Closed in Bloom (`27779661c`, same branch). Verified here: `bloomc check` of `OxyHost` (0 errors), of the example app (0 errors), `bloom-native emit` of it (31 files) and a real `bloom build android --target native` of it (Gradle `BUILD SUCCESSFUL`, an APK). Depends on Bloom: **a Bloom that has not shipped that commit stops at B0801 on `import OxyCore`**. |
+| G4 `.native` Kotlin | Closed in Bloom (`79c92b001`): `OxyPlatform.kt` is copied into the generated project (`so/oxy/bloom/std/OxyPlatform.kt`, seen in the build above). |
+| `Concurrency` not linked (`Task` of OxyCore) | The build above links it: Bloom `be8491abb` (same branch; the snapshot below had it as an uncommitted change). Depends on Bloom. |
+| G11 (new) | Open, ours: see below. |
+
+The toolchain of the checks above is a copy of `target-bloom2/debug` (`bloomc`, `bloom-native`, `bloom`) taken
+on 2026-12-05 00:00: Bloom's worktree `sheet-optical-scope` at `27779661c` plus the uncommitted Concurrency
+change that became `be8491abb`. The
+toolchains `standalone-product-target` and `a60bf349-target` do not read path dependencies (the same
+`check-package.sh` fails there with B0801). `conformance/run.sh` still runs on `standalone-product-target`.
+
+### G11. `OxyHostAccount` cannot be imported until OxyAccountUI imports OxyCore
+
+`OxyHostAccount` reads `OxyCore` (`SignInFailure`, ...) and `OxyAccountUI` (`AccountHost`, ...), and both declare
+the sign-in types (`SignInService.bloom` is "moved verbatim" into OxyCore's `SignIn.bloom`):
+
+```
+$ bloomc check packages/services/bloom-android
+error[B0807]: `SignInFailure` is declared in more than one place
+error[B0807]: `AccountOption` is declared in more than one place   (and the two constructors, 6 errors in all)
+```
+
+Not a Bloom bug: the fix is in `packages/services/bloom`, `OxyAccountUI` dropping `SignInService.bloom` and
+declaring `.package("OxyCore", path: ...)`. With that change (tried on a copy, not committed) `bloomc check`
+passes with 0 errors, but the TypeScript library build, which is `@oxy.so/services`' published lane, stops:
+
+```
+$ bloomc build svc --out out --lib --emit ts
+bloomc: .../svc/Sources/OxyAccountUI/SignUpRules.bloom: .../core/Sources/OxyCore/SignIn.bloom is outside the package
+        .../svc: a library's modules are its own
+```
+
+(Bloom's documentation says a dependency that is also an npm package is imported from its `bloom` entry:
+`.package("OxyCore", npm: "@oxy.so/core")`, which needs the pinned `@oxy.so/bloom-language-compiler` 1.19.0
+to be replaced by one that reads it, and a core release to point at.) So it is not done here: it changes the
+published Bloom lane of `@oxy.so/services` (`check:bloom`, its TypeScript output). Decision for the owner.
+Until then `OxyHostAccount` is its own package (it cannot sit in `OxyHost`, which must check), it is not in
+services' `files`, and `conformance/run.sh` assembles OxyAccountUI with the copy removed and runs the adapter
+(53 lines, unchanged). Gemies does not need it yet: it signs in through `OxyNativeHost`.
+
 ## Blockers for a 100 % native Gemies
 
-### G1. The native Android manifest ignores `App(permissions:)` and has no `<permission>` or `<queries>`  (source)
+### G1. The native Android manifest ignores `App(permissions:)` and has no `<permission>` or `<queries>`  (source; closed in Bloom, see the update above)
 
 `bloom-native emit --target kotlin-compose --android-project` writes a fixed manifest template
 (`crates/native/src/android.rs:689-707`): `INTERNET`, `ACCESS_NETWORK_STATE`, one activity and the
@@ -55,9 +105,9 @@ bloomc: .../Native/Platform/Platform.bloom: cannot find the module ./NativePlatf
 ```
 
 (`bloomc check` only warns, B0602.) Workaround here: the Android sources live in `packages/core/bloom-android`,
-which is not a Bloom package; `bloom-android/conformance/run.sh` assembles one in a temporary directory.
+its own package (`OxyHost`), which imports `OxyCore` by path (G3).
 
-### G3. A package cannot import another package's modules by `path:`
+### G3. A package cannot import another package's modules by `path:`  (closed in Bloom, see the update above)
 
 ```
 // B/Package.bloom
@@ -79,7 +129,7 @@ builds only: the native build does not read it yet" (`bloom-toolchain.mdx`). Con
   `OxyAccountUI` the way it will be once it imports OxyCore (copy removed, `import OxyCore` added), and
   `OxyHostAccount` compiles and runs that way.
 
-### G4. The native backend does not wire `.native` Kotlin
+### G4. The native backend does not wire `.native` Kotlin  (closed in Bloom, see the update above)
 
 With a `.native` target imported by a module, `bloom-native emit` writes a bare call and copies nothing:
 
