@@ -1,5 +1,19 @@
 # Changelog: `@oxy.so/db`
 
+## 1.8.0
+
+### postgres.js 4.x is supported
+
+The `postgres` peer range is now `^3.4.9 || ^4.0.0`. The query deadline's `socket`
+hook (`deadlineSocketFactory`) serves both: postgres.js 4.x calls it as
+`(options, host, port)` and sets keepalive on the socket it gets back; 3.x calls
+it with its parsed options alone. postgres.js 4.x rejects an in-flight query on a
+destroyed connection with its own `CONNECTION_CLOSED` error and keeps the cause
+as `cause`, so `isQueryDeadlineError` now walks the `cause` chain (3.x rejects
+with the `QueryDeadlineError` itself, still matched). Additive; nothing to change
+in apps. postgres 4 is published ESM only, so a Jest CommonJS suite loading it
+must transform it (this repo's `scripts/jest-esm-only.cjs`).
+
 ## 1.7.0
 
 ### Retried prepared queries no longer corrupt their values (postgres.js 3.x)

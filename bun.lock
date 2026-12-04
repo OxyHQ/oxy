@@ -581,7 +581,7 @@
     },
     "packages/db": {
       "name": "@oxy.so/db",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "bin": {
         "oxy-db-check-migration-locks": "dist/cjs/bin/check-migration-locks.js",
         "oxy-db-rebase-migrations": "dist/cjs/bin/rebase-migrations.js",
@@ -598,7 +598,7 @@
       },
       "peerDependencies": {
         "drizzle-orm": "^0.45.2",
-        "postgres": "^3.4.9",
+        "postgres": "^3.4.9 || ^4.0.0",
       },
     },
     "packages/doctor": {
@@ -1131,7 +1131,7 @@
     "nativewind": "5.0.0-rc.1",
     "parse5": "8.1.0",
     "pino": "^10.4.0",
-    "postgres": "3.4.9",
+    "postgres": "4.2.0",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -3894,7 +3894,7 @@
 
     "postcss-value-parser": ["postcss-value-parser@4.2.0", "", {}, "sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ=="],
 
-    "postgres": ["postgres@3.4.9", "", {}, "sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw=="],
+    "postgres": ["postgres@4.2.0", "", {}, "sha512-9/HKJPaDuY7bhg97y8aYcTaF9hNAXGu85Fo/TNGnPkVoTGZWLsJNcLmhjv291K4mxC4glRdsfsbV42986JbntQ=="],
 
     "powershell-utils": ["powershell-utils@0.2.1", "", {}, "sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A=="],
 
