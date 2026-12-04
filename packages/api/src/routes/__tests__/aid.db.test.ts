@@ -57,6 +57,7 @@ async function fixture() {
     criteriaVersion: '2026-1',
     rules: [{ id: 'income', text: 'Monthly household income is at most 900 EUR.' }],
     reason: 'The income you declared is above the limit; you will be able to apply again.',
+    language: 'en',
   };
   return { staff, applicant, other, denial };
 }
@@ -114,6 +115,10 @@ it('refuses a self-signed decision, a named applicant, extra fields and unsigned
   expect((await record({ ...f.denial, signedByAccountId: f.other.id })).status).toBe(400);
   expect((await record({ ...f.denial, trustScore: 80 })).status).toBe(400);
   expect((await record({ ...f.denial, rules: [] })).status).toBe(400);
+  expect(
+    (await record({ ...f.denial, rules: [...f.denial.rules, ...f.denial.rules] })).status,
+  ).toBe(400);
+  expect((await record({ ...f.denial, language: 'English' })).status).toBe(400);
   // The database refuses an unsigned denial whatever wrote it.
   await expect(
     getDb().insert(aidDecisions).values({
@@ -124,6 +129,7 @@ it('refuses a self-signed decision, a named applicant, extra fields and unsigned
       criteriaVersion: '1',
       rules: f.denial.rules,
       reason: 'No.',
+      language: 'en',
     }),
   ).rejects.toMatchObject({ cause: { constraint_name: 'aid_decisions_denial_signed_check' } });
 });

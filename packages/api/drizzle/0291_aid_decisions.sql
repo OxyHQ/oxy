@@ -8,6 +8,7 @@ CREATE TABLE "aid_decisions" (
 	"criteria_version" text NOT NULL,
 	"rules" jsonb NOT NULL,
 	"reason" text NOT NULL,
+	"language" text NOT NULL,
 	"signed_by_account_id" text,
 	"supersedes_decision_id" text,
 	"created_at" timestamp with time zone DEFAULT date_trunc('milliseconds', now()) NOT NULL,

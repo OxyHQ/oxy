@@ -3935,8 +3935,7 @@
                       "properties": {
                         "id": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 64
+                          "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
                         },
                         "text": {
                           "type": "string",
@@ -3952,6 +3951,10 @@
                     },
                     "minItems": 1,
                     "maxItems": 20
+                  },
+                  "language": {
+                    "type": "string",
+                    "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
                   },
                   "reason": {
                     "type": "string",
@@ -3970,6 +3973,7 @@
                   "outcome",
                   "criteriaVersion",
                   "rules",
+                  "language",
                   "reason"
                 ],
                 "additionalProperties": false

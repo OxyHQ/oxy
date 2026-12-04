@@ -21,9 +21,15 @@ export const AID_REASON_MAX_LENGTH = 2000;
 const text = (maximum: number) =>
   z.string().check(utf16MinLength(1)).check(utf16MaxLength(maximum));
 
+/** A criterion's own key: a token, never prose. */
+export const AID_RULE_ID_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+
+/** The BCP 47 language of a decision's texts, such as `es` or `es-ES`. */
+export const AID_LANGUAGE_PATTERN = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+
 /** One need criterion the decision applied, as it read at the time. */
 export const aidRuleSchema = z
-  .object({ id: text(64), text: text(AID_RULE_TEXT_MAX_LENGTH) })
+  .object({ id: z.string().regex(AID_RULE_ID_PATTERN), text: text(AID_RULE_TEXT_MAX_LENGTH) })
   .strict();
 export type AidRule = z.infer<typeof aidRuleSchema>;
 
@@ -40,7 +46,15 @@ export const recordAidDecisionSchema = z
     applicantAccountId: text(128),
     outcome: z.enum(AID_OUTCOMES),
     criteriaVersion: text(32),
-    rules: z.array(aidRuleSchema).min(1).max(AID_RULES_MAX),
+    rules: z
+      .array(aidRuleSchema)
+      .min(1)
+      .max(AID_RULES_MAX)
+      .refine((rules) => new Set(rules.map((rule) => rule.id)).size === rules.length, {
+        message: 'Rule ids must be unique.',
+      }),
+    /** The language the reason and the rules are written in. */
+    language: z.string().regex(AID_LANGUAGE_PATTERN),
     /** Plain language, addressed to the applicant. A review jury reads it too, so it names nobody. */
     reason: text(AID_REASON_MAX_LENGTH),
     /** The earlier decision about this person that this one replaces. */
@@ -57,6 +71,7 @@ export const aidDecisionSchema = z.object({
   criteriaVersion: z.string(),
   rules: z.array(z.object({ id: z.string(), text: z.string() })),
   reason: z.string(),
+  language: z.string(),
   signedByStaff: z.boolean(),
   decidedAt: z.string(),
   supersedesDecisionId: z.string().nullable(),

@@ -17,7 +17,7 @@ subject to a solely automated decision with legal or similarly significant effec
 
 1. **One record per decision** (`aid_decisions`): program (key and name), applicant, outcome
    (`granted` or `denied`), the need criteria applied with their version and their text as it
-   read then, a plain-language reason, and who signed. A row is never edited. A changed
+   read then, a plain-language reason, their language, and who signed. A row is never edited. A changed
    decision is a new row naming the one it supersedes, within the same applicant and program.
 2. **A person writes it.** `POST /aid/staff/decisions`, Oxy staff only, signed by the staff
    session itself. Nobody signs about themselves. No decision is computed, and the database

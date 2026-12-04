@@ -27,6 +27,7 @@ export function toAidDecision(row: AidDecisionRow, supersededById: string | null
     criteriaVersion: row.criteriaVersion,
     rules: row.rules.map((rule) => ({ id: rule.id, text: rule.text })),
     reason: row.reason,
+    language: row.language,
     signedByStaff: row.signedByAccountId !== null,
     decidedAt: row.createdAt.toISOString(),
     supersedesDecisionId: row.supersedesDecisionId,
@@ -157,6 +158,7 @@ export async function recordAidDecision(
         criteriaVersion: input.criteriaVersion,
         rules: input.rules.map((rule) => ({ id: rule.id, text: rule.text })),
         reason: input.reason,
+        language: input.language,
         signedByAccountId: staffAccountId,
         supersedesDecisionId: input.supersedesDecisionId ?? null,
       })

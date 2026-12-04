@@ -1742,8 +1742,10 @@ export * from './keychain';
 
 // Aid decisions (ADR 0071). No field of any of these carries reputation.
 export {
+  AID_LANGUAGE_PATTERN,
   AID_OUTCOMES,
   AID_REASON_MAX_LENGTH,
+  AID_RULE_ID_PATTERN,
   AID_RULE_TEXT_MAX_LENGTH,
   AID_RULES_MAX,
   aidDecisionListSchema,

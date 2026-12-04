@@ -34,6 +34,8 @@ export const aidDecisions = pgTable(
     /** The need criteria applied, as they read then: a snapshot, never a join. */
     rules: jsonb().$type<AidRule[]>().notNull(),
     reason: text().notNull(),
+    /** BCP 47 language of the reason and the rules: a review draws jurors who read it. */
+    language: text().notNull(),
     /**
      * The Oxy staff person who signed. Required for a denial: no program or
      * formula denies alone (GDPR art. 22). Not a foreign key, because the
