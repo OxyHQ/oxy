@@ -25,10 +25,7 @@ const credential = (deviceId: string, deviceSecret: string): SharedDeviceCredent
 });
 const shown = (c: SharedDeviceCredential): string => `${c.deviceId}/<${c.deviceSecret.length}>`;
 
-function shownJoin(
-  local: PersistedAuthState | null,
-  shared: SharedDeviceCredentialRead,
-): string {
+function shownJoin(local: PersistedAuthState | null, shared: SharedDeviceCredentialRead): string {
   const decision = decideSharedDeviceJoin(local, shared);
   return decision.action === 'adopt'
     ? `adopt ${shown(decision.credential)}`

@@ -99,10 +99,13 @@ describe('the Bloom device-session client speaks the providers of this package',
   });
 
   it('names every authority in the `<queries>` the permissions plugin emits', () => {
-    const queried = [...PERMISSIONS.matchAll(/'(so\.oxy\.[a-z.]+\.(?:identity|devicesession))'/g)].map(
-      (m) => m[1],
-    );
-    for (const authority of [...bloomList('DEVICE_SESSION_AUTHORITIES'), ...bloomList('IDENTITY_AUTHORITIES')]) {
+    const queried = [
+      ...PERMISSIONS.matchAll(/'(so\.oxy\.[a-z.]+\.(?:identity|devicesession))'/g),
+    ].map((m) => m[1]);
+    for (const authority of [
+      ...bloomList('DEVICE_SESSION_AUTHORITIES'),
+      ...bloomList('IDENTITY_AUTHORITIES'),
+    ]) {
       expect(queried).toContain(authority);
     }
   });
