@@ -1,0 +1,75 @@
+// Signing out, as the Oxy apps do it today: `logout()` of services' `useAuthOperations`, over
+// `SessionClient.signOut` (core), over `POST /session/device/signout`. Nothing here is invented:
+// the request, the verdicts and what each one leaves behind are read off that code, and
+// `DeviceChecks.bloom` prints the same cases the real `SessionClient.signOut` does
+// (`oxyDeviceSessionParity.test.ts`).
+//
+// What it means, in one line: the active ACCOUNT is removed from the device's one shared session,
+// for every official app on it; when no account is left the server revokes every holder's
+// credential and this app sets its sign-out marker and clears its own credential, and the shared
+// slot is never cleared (it is a join point other apps may use, and the server has already
+// revoked what it holds).
+//
+//   POST /session/device/signout {accountId}, with the bearer
+//     2xx, no account left        -> `ended`: marker, clear the local credential, end the session
+//     2xx, accounts left          -> `stillSignedIn`: the server elected another active account;
+//                                    this app takes that one (a mint from the device secret)
+//     401, the session is invalid -> `invalidSession`: the same end, locally (a revoked session
+//                                    cannot ask the server to revoke it)
+//     anything else               -> `failed`: nothing was revoked, the session stays installed
+//
+// Differences from the TypeScript, all of them in what a native host cannot see:
+// - TS reads "invalid session" from the error's text too (`isInvalidSessionError`: a message that
+//   contains 401, or one of a list of phrases); a native host reads the status, 401.
+// - A 2xx whose body is no device state: TS discards it and goes on as if the sign-out worked
+//   (the old state still lists accounts, so it clears nothing); here it is `failed`, because
+//   nothing is known to be revoked.
+
+import OxyCore
+
+/// The path of the removal (`SessionClient.signOut`).
+public let SIGN_OUT_PATH = "/session/device/signout"
+
+/// The body that removes `accountId` from the device (`{ accountId }`).
+public func signOutRequest(accountId: String) -> JSONValue {
+  jsonObject(["accountId": String.encode(accountId)])
+}
+
+/// What the server's answer to the removal means.
+public enum SignOutDecision: Equatable {
+  /// The account was removed and no account is left on the device.
+  case ended
+  /// The account was removed and others remain.
+  case stillSignedIn
+  /// The server refused the session as invalid: sign out here, as `ended` does.
+  case invalidSession
+  /// Nothing was revoked.
+  case failed
+}
+
+/// The number of accounts a device-state answer lists (`state.accounts`), or none when the body is
+/// not one (`deviceSessionSyncCheck`).
+public func accountsLeft(_ payload: JSONValue?) -> Int? {
+  guard let state = payload?.object?["state"]?.object else {
+    return none
+  }
+  guard let accounts = state["accounts"]?.array else {
+    return none
+  }
+  return accounts.count
+}
+
+/// The verdict of the removal's answer.
+public func decideSignOut(_ reply: AuthReply) -> SignOutDecision {
+  do {
+    let payload = try authPayload(reply)
+    guard let left = accountsLeft(payload) else {
+      return .failed
+    }
+    return left == 0 ? .ended : .stillSignedIn
+  } catch let failure as SignInFailure {
+    return failure.status == 401 ? .invalidSession : .failed
+  } catch {
+    return .failed
+  }
+}

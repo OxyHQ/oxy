@@ -44,6 +44,13 @@ device claims null (read as absent) and a flag: exp - user - id true session - d
 device claims an act that is no object: exp - user - id - session - device - actor - context - type - aud - scopes -
 device claims a payload that is no object: none
 device claims nothing: none
+device signout the only account: POST /session/device/signout {accountId:"a1"} -> ended
+device signout one of two accounts: POST /session/device/signout {accountId:"a1"} -> still signed in
+device signout an invalid session: POST /session/device/signout {accountId:"a1"} -> invalid session
+device signout the server fails: POST /session/device/signout {accountId:"a1"} -> failed
+device signout the account is not on the device: POST /session/device/signout {accountId:"a1"} -> failed
+device signout no connection: POST /session/device/signout {accountId:"a1"} -> failed
+device signout an answer that is no device state: POST /session/device/signout {accountId:"a1"} -> failed
 identity describe with Commons not installed: none
 identity describe prod first: 04aa
 identity describe falls to dev when prod refuses: 04bb

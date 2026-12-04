@@ -747,6 +747,53 @@ func claimLines() -> [String] {
   ]
 }
 
+
+func shownDecision(_ d: SignOutDecision) -> String {
+  switch d {
+  case .ended:
+    return "ended"
+  case .stillSignedIn:
+    return "still signed in"
+  case .invalidSession:
+    return "invalid session"
+  case .failed:
+    return "failed"
+  }
+}
+
+func deviceState(_ accounts: [String]) -> JSONValue {
+  var listed: [JSONValue] = []
+  for id in accounts {
+    listed.append(jsonObject(["accountId": String.encode(id), "sessionId": String.encode("s-\(id)"), "authuser": Int.encode(0)]))
+  }
+  var state: [String: JSONValue] = [
+    "deviceId": String.encode("d1"),
+    "accounts": Array.encode(listed, { $0 }),
+    "revision": Int.encode(2),
+    "updatedAt": Int.encode(1),
+  ]
+  if let first = accounts.first {
+    state["activeAccountId"] = String.encode(first)
+  }
+  return jsonObject(["state": jsonObject(state)])
+}
+
+func signOutLine(_ name: String, _ reply: AuthReply) -> String {
+  "device signout \(name): POST \(SIGN_OUT_PATH) \(shownJSON(signOutRequest(accountId: "a1"), "")) -> \(shownDecision(decideSignOut(reply)))"
+}
+
+func signOutLines() -> [String] {
+  return [
+    signOutLine("the only account", .answered(status: 200, json: jsonObject(["data": deviceState([])]), retryAfterSeconds: none)),
+    signOutLine("one of two accounts", .answered(status: 200, json: jsonObject(["data": deviceState(["a2"])]), retryAfterSeconds: none)),
+    signOutLine("an invalid session", .answered(status: 401, json: jsonObject(["error": String.encode("Invalid session")]), retryAfterSeconds: none)),
+    signOutLine("the server fails", .answered(status: 500, json: none, retryAfterSeconds: none)),
+    signOutLine("the account is not on the device", .answered(status: 404, json: none, retryAfterSeconds: none)),
+    signOutLine("no connection", .unreachable),
+    signOutLine("an answer that is no device state", .answered(status: 200, json: jsonObject(["data": jsonObject(["ok": Bool.encode(true)])]), retryAfterSeconds: none)),
+  ]
+}
+
 /// Every device-session line, in order.
 public func deviceLines() async -> [String] {
   var lines = await sharedReadLines()
@@ -754,6 +801,7 @@ public func deviceLines() async -> [String] {
   lines.append(contentsOf: decisionLines())
   lines.append(contentsOf: mintReadLines())
   lines.append(contentsOf: claimLines())
+  lines.append(contentsOf: signOutLines())
   lines.append(contentsOf: await identityLines())
   lines.append(contentsOf: await mirrorLines())
   lines.append(contentsOf: await joinLines())

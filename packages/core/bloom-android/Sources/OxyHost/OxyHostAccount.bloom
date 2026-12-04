@@ -67,6 +67,5 @@ public final class OxyHostAccount: AccountHost {
 
   public func signOut() async -> Bool {
     await self.host.signOut()
-    return !self.host.session.isAuthenticated
   }
 }

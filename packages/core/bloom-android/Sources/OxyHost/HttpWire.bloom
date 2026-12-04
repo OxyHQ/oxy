@@ -95,45 +95,42 @@ public struct HttpDeviceTokenMinter: DeviceTokenMinter {
   }
 }
 
-/// `POST /session/logout/:sessionId`: ends the session on the server, for the whole device
-/// (`oxy.session.logout`). Best-effort: true when the server answered 2xx. `authorization` is the
-/// session's own bearer header.
-public func serverLogout(sessionId: String, authorization: String, baseURL: String = OXY_API_URL) async -> Bool {
-  let client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL")).adding(header: "authorization", value: authorization)
+/// One request with the session's bearer, as it stands now.
+@MainActor
+func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String) async -> AuthReply {
+  var client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+  if let header = await session.authorization() {
+    client = client.adding(header: "authorization", value: header)
+  }
   do {
-    let response = try await client.send(.post, "/session/logout/\(percentEncoded(sessionId))")
-    return response.isSuccess
+    let response = try await client.send(method, path, json: json)
+    return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
+  } catch let failed as HTTPError {
+    return .answered(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
   } catch {
-    return false
+    return .unreachable
   }
 }
 
-/// An authenticated `GET path` on the Oxy API: the session's bearer, and after a 401 one refresh
-/// and one retry (the credential lane's `response-401`). The payload, out of the `{ data }`
-/// envelope; a failure throws its `SignInFailure`.
+/// One authenticated request on the Oxy API: the session's bearer, and after a 401 one refresh and
+/// one retry (the credential lane's `response-401`). The answer as the sign-in calls read it; it
+/// never throws.
 @MainActor
-public func authenticatedGet(_ path: String, session: OxySession, baseURL: String = OXY_API_URL) async throws -> JSONValue? {
-  var refreshed = false
-  while true {
-    var client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
-    if let header = await session.authorization() {
-      client = client.adding(header: "authorization", value: header)
-    }
-    do {
-      let response = try await client.send(.get, path)
-      return try authPayload(.answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: none))
-    } catch let failed as HTTPError {
-      if failed.status == 401 && !refreshed {
-        refreshed = true
-        if await session.credentials.refreshAccessToken("response-401") != none {
-          continue
-        }
+public func authenticatedSend(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, session: OxySession, baseURL: String = OXY_API_URL) async -> AuthReply {
+  let first = await authenticatedAttempt(method, path, json, session, baseURL)
+  if case .answered(let status, _, _) = first {
+    if status == 401 {
+      if await session.credentials.refreshAccessToken("response-401") != none {
+        return await authenticatedAttempt(method, path, json, session, baseURL)
       }
-      throw authFailure(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
-    } catch let failure as SignInFailure {
-      throw failure
-    } catch {
-      throw signInFailure("NETWORK_ERROR", 0)
     }
   }
+  return first
+}
+
+/// An authenticated `GET path`: its payload, out of the `{ data }` envelope; a failure throws its
+/// `SignInFailure`.
+@MainActor
+public func authenticatedGet(_ path: String, session: OxySession, baseURL: String = OXY_API_URL) async throws -> JSONValue? {
+  try authPayload(await authenticatedSend(.get, path, session: session, baseURL: baseURL))
 }

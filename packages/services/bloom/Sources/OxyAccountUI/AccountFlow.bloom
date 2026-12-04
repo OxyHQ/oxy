@@ -54,7 +54,8 @@ public protocol AccountHost {
   func accounts() async -> [AccountOption]
   /// Makes `accountId` the account this app is signed in as.
   func switchTo(_ accountId: String) async -> AccountOutcome
-  /// Ends the session, on the server too. False when it could not.
+  /// Signs the account out of the device, on the server too. False when it could not. Another
+  /// account of the device may remain: `resume()` says whose session this is afterwards.
   func signOut() async -> Bool
 }
 
@@ -155,7 +156,8 @@ public final class AccountFlow {
     }
   }
 
-  /// Signs out. The person is signed out on this screen only once the host has ended the session.
+  /// Signs out. The screen changes only once the host has ended the session: it shows the account
+  /// that remains on the device, if one does, and the signed-out state otherwise.
   public func signOut() async {
     if blocked { return }
     pending = true
@@ -163,9 +165,14 @@ public final class AccountFlow {
     let ended = await host.signOut()
     pending = false
     if ended {
-      phase = .signedOut
-      profile = none
-      accounts = []
+      // The device may hold another account, which the server elects to take its place.
+      if let id = await host.resume() {
+        await signedInAs(id)
+      } else {
+        phase = .signedOut
+        profile = none
+        accounts = []
+      }
     } else {
       error = message("common.errors.signOutFailed")
     }

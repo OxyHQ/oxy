@@ -252,24 +252,61 @@ fun main() {
     out += "store suppress: ${store.suppressSignIn(second)}; ${store.isSignInSuppressed()}"
     out += "store allow: ${store.allowSignIn()}; ${store.isSignInSuppressed()}"
 
-    // A new install joins the session a sibling published, and signs out through the server.
+    // A new install joins the session a sibling published; then every way a sign-out can end
+    // (`SignOut.bloom`): the last account, one of two, an invalid session, a server error, no
+    // connection, and nobody signed in.
+    val noAccounts = """{"data":{"state":{"deviceId":"d1","accounts":[],"activeAccountId":null,"revision":2,"updatedAt":1},"activeToken":null}}"""
+    val oneLeft = """{"data":{"state":{"deviceId":"d1","accounts":[{"accountId":"u2","sessionId":"s2","authuser":1}],"activeAccountId":"u2","revision":2,"updatedAt":1},"activeToken":null}}"""
+    val mintOfU2 = MINT.replace("\"accountId\":\"u1\",\"sessionId\":\"s1\"", "\"accountId\":\"u2\",\"sessionId\":\"s2\"").replace("\"activeAccountId\":\"u1\"", "\"activeAccountId\":\"u2\"")
+
+    suspend fun signedInHost(): Pair<OxyNativeHost, World> {
+      so.oxy.bloom.storage.resetStores()
+      val device = install(World())
+      device.app(COMMONS).id = "d1"
+      device.app(COMMONS).secret = "k1"
+      server.requests.clear()
+      server.once.clear()
+      server.answers["/session/device/token"] = 200 to MINT
+      val signedIn = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+      signedIn.boot()
+      return signedIn to device
+    }
+
+    fun left(host: OxyNativeHost, device: World): String {
+      val kept = SecureCredentialStore()
+      val state = kotlinx.coroutines.runBlocking { kept.load() }
+      val marker = kotlinx.coroutines.runBlocking { kept.isSignInSuppressed() }
+      val signOutCalls = server.requests.filter { it.contains("/session/device/signout") }
+      return "session ${host.session.userId}/${host.session.sessionId}; stored ${state?.let { "${it.sessionId}/${it.userId}/${it.deviceSecret}" }}; marker $marker; slot ${device.app(COMMONS).id}/${device.app(COMMONS).secret}; signout requests ${signOutCalls.size}"
+    }
+
+    val (host, device) = signedInHost()
+    out += "host boot joins the sibling's session: ${host.session.userId} ${host.session.sessionId}; slot ${device.app(COMMONS).id}/${device.app(COMMONS).secret}"
+    server.answers["/session/device/signout"] = 200 to noAccounts
+    out += "host sign out, the last account: ${host.signOut()}; ${left(host, device)}; bearer ${host.session.hasAccessToken}; ${server.requests.last()}"
+
+    val (twoAccounts, twoDevice) = signedInHost()
+    server.answers["/session/device/signout"] = 200 to oneLeft
+    server.answers["/session/device/token"] = 200 to mintOfU2
+    out += "host sign out, another account remains: ${twoAccounts.signOut()}; ${left(twoAccounts, twoDevice)}; bearer ${twoAccounts.session.hasAccessToken}"
+
+    val (invalid, invalidDevice) = signedInHost()
+    server.answers["/session/device/signout"] = 401 to """{"error":"Invalid session"}"""
+    out += "host sign out, an invalid session: ${invalid.signOut()}; ${left(invalid, invalidDevice)}; refreshed before giving up ${server.requests.count { it.contains("/session/device/token") }}"
+
+    val (broken, brokenDevice) = signedInHost()
+    server.answers["/session/device/signout"] = 500 to "{}"
+    out += "host sign out, the server fails: ${broken.signOut()}; ${left(broken, brokenDevice)}; bearer ${broken.session.hasAccessToken}"
+
+    val (offline, offlineDevice) = signedInHost()
+    server.answers.remove("/session/device/signout")
+    out += "host sign out, no connection: ${offline.signOut()}; ${left(offline, offlineDevice)}"
+
     so.oxy.bloom.storage.resetStores()
-    BloomPlatform.context.let { }
-    val device = install(World())
-    device.app(COMMONS).id = "d1"
-    device.app(COMMONS).secret = "k1"
+    install(World())
     server.requests.clear()
-    server.answers["/session/device/token"] = 200 to MINT
-    server.answers["/session/logout/s1"] = 200 to "{}"
-    val host = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
-    val fresh = SecureCredentialStore()
-    fresh.save(PersistedAuthState(sessionId = "", userId = ""))
-    val booted = host.boot()
-    out += "host boot: $booted; mints ${server.requests.count { it.contains("/session/device/token") }}; slot ${device.app(COMMONS).id}/${device.app(COMMONS).secret}"
-    out += "host signed in: ${host.session.userId} ${host.session.sessionId}"
-    host.signOut()
-    out += "host sign out: ${host.session.userId}; ${server.requests.last()}"
-    out += "host bearer after sign out: ${host.session.hasAccessToken}"
+    val nobody = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    out += "host sign out, nobody signed in: ${nobody.signOut()}; requests ${server.requests.size}"
 
     // The account model on the whole stack: a sibling's session joined at the cold boot, the profile
     // read after a 401 refreshed once, signing out through the server.
@@ -284,7 +321,7 @@ fun main() {
     server.answers["/session/device/token"] = 200 to MINT
     server.once["/users/me"] = ArrayDeque(listOf(401 to "{}"))
     server.answers["/users/me"] = 200 to """{"id":"u1","username":"ana","name":{"first":"Ana","last":"Díaz"},"avatar":"f1"}"""
-    server.answers["/session/logout/s1"] = 200 to "{}"
+    server.answers["/session/device/signout"] = 200 to noAccounts
     val newHost = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
     val journey = AccountFlow(OxyHostAccount(newHost))
     out += "account before the boot: ${shownFlow(journey)}"

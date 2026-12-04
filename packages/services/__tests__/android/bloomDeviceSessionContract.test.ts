@@ -11,6 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isInvalidSessionError } from '../../src/ui/utils/errorHandlers';
 
 const PKG_ROOT = resolve(__dirname, '../..');
 const read = (path: string): string => readFileSync(resolve(PKG_ROOT, path), 'utf8');
@@ -113,5 +114,15 @@ describe('the Bloom device-session client speaks the providers of this package',
   it('is an allow-listed caller as Gemies (prod and dev)', () => {
     expect(POLICY).toContain('"ai.gemies.app"');
     expect(POLICY).toContain('"ai.gemies.app.dev"');
+  });
+
+  it('signs out on a 401 only: the status services reads as an invalid session', () => {
+    // `SignOut.bloom` reads the status; services' `logout()` reads it and, besides, the error's text
+    // (`Session not found`...), which a native host does not see. The statuses agree.
+    expect(isInvalidSessionError({ status: 401, message: 'HTTP 401: Invalid session' })).toBe(true);
+    for (const status of [400, 404, 429, 500, 503]) {
+      expect(isInvalidSessionError({ status, message: `HTTP ${status}: nope` })).toBe(false);
+    }
+    expect(isInvalidSessionError(new Error('Network request failed'))).toBe(false);
   });
 });

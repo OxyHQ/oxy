@@ -7,10 +7,19 @@
  * `normalizeSharedDeviceSessionRead`. Both print the `device join` and `device publish decision`
  * lines of `bloom/conformance/device.txt`; `bloom/conformance/run.sh` holds the Bloom program to the
  * same file on TypeScript and on the JVM, so all three agree. A secret is printed as its length.
+ *
+ * The `device signout` lines are run through the real `SessionClient.signOut` (the request it sends
+ * and whether it ends the device's last account), classified the way services' `logout()` does
+ * (`useAuthOperations.ts`): a 401 is an invalid session (`isInvalidSessionError`, pinned on its own
+ * side in `packages/services/__tests__/android/bloomDeviceSessionContract.test.ts`), accounts left
+ * mean the person stays signed in as the account the server elects, any other failure revoked
+ * nothing. The one case left out is a 2xx that is not a device state: TS discards it and carries
+ * on, the native host calls it failed (documented in `SignOut.bloom`).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PersistedAuthState } from '../authStateStore';
+import { SessionClient, type SessionClientHost } from '../SessionClient';
 import {
   decideSharedDeviceJoin,
   decideSharedDevicePublish,
@@ -70,13 +79,106 @@ function lines(): string[] {
   ];
 }
 
-const expected = readFileSync(join(__dirname, '../../../bloom/conformance/device.txt'), 'utf8')
-  .split('\n')
-  .filter((line) => /^device (join|publish decision)/.test(line));
+/** The `HttpService` error of a refused call: its status in the message and on the error. */
+const refused = (status: number, message: string) =>
+  Object.assign(new Error(`HTTP ${status}: ${message}`), { status });
+
+const deviceState = (accounts: string[]) => ({
+  state: {
+    deviceId: 'd1',
+    accounts: accounts.map((accountId) => ({
+      accountId,
+      sessionId: `s-${accountId}`,
+      authuser: 0,
+    })),
+    activeAccountId: accounts[0] ?? null,
+    revision: 2,
+    updatedAt: 1,
+  },
+  activeToken: null,
+});
+
+/** `{accountId:"a1"}`, the way the Bloom conformance prints a body. */
+const shownBody = (body: unknown): string =>
+  `{${Object.entries(body as Record<string, unknown>)
+    .map(([key, value]) => `${key}:${JSON.stringify(value)}`)
+    .join(',')}}`;
+
+class TestClient extends SessionClient {
+  public apply(raw: unknown): boolean {
+    return this.applyState(raw);
+  }
+}
+
+/** One removal of `a1` from a device that holds a1 and a2, through the real client. */
+async function signOutLine(name: string, answer: () => unknown): Promise<string> {
+  let request = 'nothing sent';
+  let ended = false;
+  const host: SessionClientHost = {
+    makeRequest: async <T>(method: string, url: string, data?: unknown) => {
+      request = `${method} ${url} ${shownBody(data)}`;
+      return answer() as T;
+    },
+    getBaseURL: () => 'http://test.invalid',
+    getAccessToken: () => 't',
+    getDeviceCredential: () => null,
+    onTokensChanged: () => () => undefined,
+    setTokens: () => undefined,
+    getCurrentAccountId: () => null,
+  };
+  const client = new TestClient(host, {
+    onFullExplicitSignOut: async () => {
+      ended = true;
+    },
+  });
+  // Revision 1: the removal's answer (revision 2) is the newer state.
+  client.apply({ ...deviceState(['a1', 'a2']).state, revision: 1 });
+  let verdict: string;
+  try {
+    await client.signOut({ accountId: 'a1' });
+    verdict = ended ? 'ended' : 'still signed in';
+  } catch (error) {
+    verdict = (error as { status?: number }).status === 401 ? 'invalid session' : 'failed';
+  }
+  return `device signout ${name}: ${request} -> ${verdict}`;
+}
+
+async function signOutLines(): Promise<string[]> {
+  return [
+    await signOutLine('the only account', () => deviceState([])),
+    await signOutLine('one of two accounts', () => deviceState(['a2'])),
+    await signOutLine('an invalid session', () => {
+      throw refused(401, 'Invalid session');
+    }),
+    await signOutLine('the server fails', () => {
+      throw refused(500, 'Server error');
+    }),
+    await signOutLine('the account is not on the device', () => {
+      throw refused(404, 'Not on this device');
+    }),
+    await signOutLine('no connection', () => {
+      throw new Error('Network request failed');
+    }),
+  ];
+}
+
+const deviceLines = readFileSync(
+  join(__dirname, '../../../bloom/conformance/device.txt'),
+  'utf8',
+).split('\n');
+const expected = deviceLines.filter((line) => /^device (join|publish decision)/.test(line));
+const expectedSignOut = deviceLines.filter(
+  (line) =>
+    line.startsWith('device signout ') && !line.includes('an answer that is no device state'),
+);
 
 describe('OxyDeviceSession (Bloom) agrees with the TypeScript shared device credential', () => {
   it('decides the same join and publish for the same slot', () => {
     expect(lines()).toEqual(expected);
+  });
+
+  it('signs out as the real SessionClient does, and decides the same afterwards', async () => {
+    expect(await signOutLines()).toEqual(expectedSignOut);
   });
 
   it('narrows the answers the Kotlin provider client reads the way the Bloom one does', () => {

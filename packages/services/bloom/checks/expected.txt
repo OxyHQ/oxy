@@ -87,7 +87,8 @@ account sign in that left nobody signed in: signed-out profile=- accounts=0 erro
 account switch: signed-in u2 profile=ana.work accounts=1 error=- commonsMissing=false wait=0 pending=false
 account switch refused: signed-in u2 profile=ana.work accounts=1 error=accountSwitcher.toasts.activateFailed commonsMissing=false wait=0 pending=false
 account sign out failed: signed-in u2 profile=ana.work accounts=1 error=common.errors.signOutFailed commonsMissing=false wait=0 pending=false
-account sign out: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, signOut
+account sign out: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, resume
+account sign out, another account remains: signed-in u2 profile=ana.work accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, resume, profile, accounts
 account profile: u1 @ana name Ana Díaz avatar https://cloud.oxy.so/f%201?variant=thumb
 account profile, full name: u1 @ana name Ana Maria avatar -
 account profile, no name: u1 @ana name - avatar -

@@ -13,6 +13,8 @@ final class ScriptedHost: AccountHost {
   var switchOutcome: AccountOutcome = .done
   var switchSetsAccount: String? = none
   var signOutEnds = true
+  /// The account the device elects when this one leaves (none: nobody is left).
+  var signOutLeaves: String? = none
   var log: [String] = []
 
   func resume() async -> String? {
@@ -49,7 +51,7 @@ final class ScriptedHost: AccountHost {
   func signOut() async -> Bool {
     log.append("signOut")
     if signOutEnds {
-      signedIn = none
+      signedIn = signOutLeaves
     }
     return signOutEnds
   }
@@ -162,6 +164,17 @@ func runAccountChecks() async -> [String] {
   signedIn.signOutEnds = true
   await flow.signOut()
   out.append("account sign out: \(shownAccount(flow)) | \(signedIn.log.suffix(2).joined(separator: ", "))")
+
+  // Another account of the device remains: the screen shows it, not the signed-out state.
+  let two = ScriptedHost()
+  two.signedIn = "u1"
+  two.profileAnswer = ana()
+  two.signOutLeaves = "u2"
+  let shared = AccountFlow(host: two)
+  await shared.start()
+  two.profileAnswer = AccountProfile(id: "u2", username: "ana.work", displayName: none, avatarUrl: none)
+  await shared.signOut()
+  out.append("account sign out, another account remains: \(shownAccount(shared)) | \(two.log.suffix(4).joined(separator: ", "))")
 
   // The profile `GET /users/me` answers.
   out.append("account profile: \(profileLine("{\"id\":\"u1\",\"username\":\"ana\",\"name\":{\"first\":\"Ana\",\"last\":\"Díaz\"},\"avatar\":\"f 1\"}"))")
