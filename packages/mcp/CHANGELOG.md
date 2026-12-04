@@ -1,5 +1,16 @@
 # Changelog: `@oxy.so/mcp`
 
+## 1.5.1
+
+### Fixed
+
+- A client that keeps its tool list can now tell that it changed. `createCatalogMcpHttpService` reports `serverInfo.version` as `<catalog version>+<digest of the listed tools>` (names, descriptions, schemas, annotations and `_meta`, `extraTools` included) instead of the catalogue version alone, which stayed the same when tools were added.
+- The stateless transports no longer advertise `tools.listChanged: true`: they have no stream to send the notification on.
+
+### Added
+
+- `toolSurfaceVersion` and `declareStaticToolList`, for a stateless server that builds its own `McpServer`.
+
 ## 1.5.0
 
 ### Added
