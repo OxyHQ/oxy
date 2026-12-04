@@ -46,6 +46,56 @@ export interface SeedApplicationTarget {
 
 export type SeedApplicationField = keyof SeedApplicationState;
 
+/**
+ * What the seed may do with the row at a spec's exact id, going by who created
+ * it: reconcile its `own`, `adopt` the hand registration the spec declares
+ * (`adoptFromCreatorUsername`), or `refuse` to rebind another account's.
+ */
+export type SeedExactIdOwnership = 'own' | 'adopt' | 'refuse';
+
+export function decideSeedExactIdOwnership({
+  createdByUserId,
+  platformOwnerId,
+  adoptUserId,
+}: {
+  createdByUserId: string | null;
+  platformOwnerId: string;
+  /** The account of the declared username; null when none is declared or none holds it. */
+  adoptUserId: string | null;
+}): SeedExactIdOwnership {
+  if (createdByUserId === platformOwnerId) return 'own';
+  // A row whose creator was deleted (NULL) matches nobody, an absent adopter included.
+  if (adoptUserId !== null && createdByUserId === adoptUserId) return 'adopt';
+  return 'refuse';
+}
+
+/** Names both sides of a refused rebind, so one dry run is enough to diagnose it. */
+export function seedExactIdRefusalMessage({
+  applicationId,
+  creator,
+  declared,
+}: {
+  applicationId: string;
+  creator: { userId: string | null; username: string | null };
+  /** The spec's `adoptFromCreatorUsername` and the account holding it, if declared. */
+  declared: { username: string; userId: string | null } | null;
+}): string {
+  const actual =
+    creator.userId === null
+      ? 'no recorded creator'
+      : `creator ${creator.userId} (username ${creator.username ?? 'unknown'})`;
+  const expected =
+    declared === null
+      ? 'the spec declares no adoptFromCreatorUsername'
+      : declared.userId === null
+        ? `the spec declares adoption from "${declared.username}", which no account holds`
+        : `the spec declares adoption from "${declared.username}" (${declared.userId})`;
+  return (
+    `Exact application id ${applicationId} is already owned by another account; ` +
+    `refusing to rebind it: ${actual}; ${expected}`
+  );
+}
+
 export interface PlannedSeedFieldChange {
   field: SeedApplicationField;
   from: string;
