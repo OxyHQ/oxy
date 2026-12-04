@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { BloomThemeProvider } from '@oxy.so/bloom/theme';
+import { BloomProvider } from '@oxy.so/bloom/provider';
 import { ConnectionStatusToasts } from '@oxy.so/bloom/connection-status';
 import { OxyProvider } from '@oxy.so/services';
 import { getBloomThemeCSS } from '@/lib/bloom-css';
@@ -24,14 +24,14 @@ function ExternalRedirect({ url }: { url: string }) {
 }
 
 // Inject the Bloom theme's CSS vars before first paint (FOUC prevention);
-// `BloomThemeProvider` owns the theme once React mounts.
+// `BloomProvider` owns the theme once React mounts.
 const styleEl = document.createElement('style');
 styleEl.textContent = getBloomThemeCSS();
 document.head.appendChild(styleEl);
 
 function App() {
   return (
-    <BloomThemeProvider mode="system" colorPreset="oxy">
+    <BloomProvider mode="system" colorPreset="oxy">
       <ConnectionStatusToasts />
       {/* The IdP is a device-first origin like every other Oxy app: it
                     runs the normal SDK cold boot (restore this origin's device
@@ -95,7 +95,7 @@ function App() {
           </Routes>
         </BrowserRouter>
       </OxyProvider>
-    </BloomThemeProvider>
+    </BloomProvider>
   );
 }
 

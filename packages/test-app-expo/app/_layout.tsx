@@ -1,18 +1,17 @@
 import '../global.css';
 import { OxyOneVideo } from '@oxy.so/services/ui/one-video';
 import { GemieAvatar } from '@gemies/sdk';
-import { AgentAvatarProvider } from '@oxy.so/bloom/agent-avatar';
 import { useRef, useCallback } from 'react';
 import { AliaSupport, type AliaSupportRef } from '../components/AliaSupport';
 import * as Linking from 'expo-linking';
 import { Stack, ThemeProvider } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { OxyProvider } from '@oxy.so/services';
-import { BloomThemeProvider, useNavigationTheme } from '@oxy.so/bloom/theme';
+import { BloomProvider } from '@oxy.so/bloom/provider';
+import { useNavigationTheme } from '@oxy.so/bloom/theme';
 import { ConnectionStatusToasts } from '@oxy.so/bloom/connection-status';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.oxy.so';
@@ -36,16 +35,12 @@ export default function RootLayout() {
     // Gesture root: Bloom's tab bar scrubs between tabs with a pan gesture.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <BloomThemeProvider mode="system">
+        <BloomProvider mode="system">
           <ConnectionStatusToasts />
           <OxyProvider
             onAskAlia={openAlia}
             oxyOneArtwork={<OxyOneVideo />}
-            aliaAvatar={
-              <AgentAvatarProvider>
-                <GemieAvatar size={32} portrait />
-              </AgentAvatarProvider>
-            }
+            aliaAvatar={<GemieAvatar size={32} portrait />}
             baseURL={API_URL}
             clientId={OXY_CLIENT_ID}
             authRedirectUri={AUTH_REDIRECT_URI}
@@ -53,7 +48,7 @@ export default function RootLayout() {
             <RootNavigator />
             <AliaSupport ref={aliaSupportRef} />
           </OxyProvider>
-        </BloomThemeProvider>
+        </BloomProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -71,7 +66,6 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
-      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }
