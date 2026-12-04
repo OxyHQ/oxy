@@ -89,7 +89,7 @@ export type SignInStep = {
 	readonly kind: "secondFactor";
 	readonly challengeId: string;
 };
-export type FirstFactor = "emailCode" | "password" | "signup";
+export type FirstFactor = "emailCode" | "password" | "signup" | "oxyIdentity";
 export interface SignUpRequest {
 	readonly username: string;
 	readonly email: string;

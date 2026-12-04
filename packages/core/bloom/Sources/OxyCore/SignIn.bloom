@@ -79,6 +79,9 @@ public enum FirstFactor {
   case emailCode
   case password
   case signup
+  /// The Oxy identity the device already holds, proven by Commons ("Sign in with Oxy"): no email,
+  /// no password. A setup store that reads how the person signed in tells it from the others.
+  case oxyIdentity
 }
 
 /// The sign-up the server creates (`POST /auth/signup`), spending the email's ticket.
