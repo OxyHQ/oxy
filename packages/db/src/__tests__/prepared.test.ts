@@ -6,6 +6,7 @@ import {
   preparingClient,
 } from '../prepared';
 import postgres from 'postgres';
+import { POSTGRES_JS_4 } from './support/postgresMajor';
 
 const DIRECT = 'postgres://app:secret@db.example.internal:5432/app?sslmode=require';
 
@@ -30,9 +31,22 @@ describe('assertPreparedStatementsAllowed, on what postgres.js resolved', () => 
     };
   }
 
+  /** What a direct connection gets: allowed on 3.x, refused outright on 4.x (future work). */
+  function expectAllowed(run: () => void): void {
+    if (POSTGRES_JS_4) expect(run).toThrow(/not supported on postgres\.js 4/);
+    else expect(run).not.toThrow();
+  }
+
   it('allows a direct connection', () => {
-    expect(check(DIRECT)).not.toThrow();
-    expect(check('postgres://db.example.internal/app')).not.toThrow();
+    expectAllowed(check(DIRECT));
+    expectAllowed(check('postgres://db.example.internal/app'));
+  });
+
+  (POSTGRES_JS_4 ? it : it.skip)('refuses preparedStatements on postgres.js 4.x, saying why', () => {
+    expect(check(DIRECT)).toThrow(/not supported on postgres\.js 4\.x yet/);
+    expect(() => createDatabase({ databaseUrl: DIRECT, schema: {}, preparedStatements: true })).toThrow(
+      /not supported on postgres\.js 4\.x yet/,
+    );
   });
 
   it.each([
@@ -48,7 +62,7 @@ describe('assertPreparedStatementsAllowed, on what postgres.js resolved', () => 
   it('refuses a pooler port given by PGPORT when nothing else names one', () => {
     process.env.PGPORT = '6432';
     expect(check('postgres://app@db.example.internal/app')).toThrow(/port 6432/);
-    expect(check(DIRECT)).not.toThrow();
+    expectAllowed(check(DIRECT));
   });
 
   it.each([
@@ -106,7 +120,7 @@ describe('createDatabase({ preparedStatements }) refusals', () => {
     ).toThrow(/maxStatements/);
   });
 
-  it('keeps the pool itself as db.$client', async () => {
+  (POSTGRES_JS_4 ? it.skip : it)('keeps the pool itself as db.$client', async () => {
     const { db, client } = createDatabase({
       databaseUrl: DIRECT,
       schema: {},
