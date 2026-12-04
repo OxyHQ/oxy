@@ -1033,7 +1033,7 @@ describe('the canonical official-application registry', () => {
       // A name is not an identity: without an id there is no one row to take over.
       expect(adopting.filter((spec) => spec.id === undefined)).toEqual([]);
       expect(adopting.map((spec) => [spec.name, spec.adoptFromCreatorUsername])).toEqual([
-        ['Vibbr', 'nateus'],
+        ['Vibbr', 'nate'],
       ]);
     });
 

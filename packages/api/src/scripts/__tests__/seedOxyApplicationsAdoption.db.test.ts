@@ -85,7 +85,7 @@ beforeAll(async () => {
   ownDatabaseUrl = await createTestDatabase();
   await connectPostgres();
   platformOwner = await account('oxy');
-  registrant = await account('nateus');
+  registrant = await account('nate');
   somebodyElse = await account('somebody');
 });
 

@@ -198,17 +198,15 @@ describe('seedExactIdRefusalMessage', () => {
     });
 
   it('names the actual creator and the declared account', () => {
-    expect(message({ username: 'nateus', userId: 'declared-id' })).toBe(
+    expect(message({ username: 'nate', userId: 'declared-id' })).toBe(
       'Exact application id app-id is already owned by another account; refusing to rebind it: ' +
         'creator creator-id (username someone); ' +
-        'the spec declares adoption from "nateus" (declared-id)',
+        'the spec declares adoption from "nate" (declared-id)',
     );
   });
 
   it('says when no account holds the declared username, or none is declared', () => {
-    expect(message({ username: 'nateus', userId: null })).toContain(
-      '"nateus", which no account holds',
-    );
+    expect(message({ username: 'nate', userId: null })).toContain('"nate", which no account holds');
     expect(message(null)).toContain('the spec declares no adoptFromCreatorUsername');
   });
 
