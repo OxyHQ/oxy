@@ -617,6 +617,13 @@ export const SEED_APPS: SeedAppSpec[] = [
         effect: 'read',
         purpose: 'Checks whether your Oxy One plan includes Inbox Plus.',
       },
+      // oxy-api attests as this application (its task role's workload
+      // binding), so the aid reviews it opens are declared here (ADR 0072).
+      {
+        on: CROWDSOURCE_APPLICATION_ID,
+        effect: 'write',
+        purpose: 'Sends the aid review you ask for to a jury and brings back its answer.',
+      },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Inbox', '1329784826')],
     description: 'Official Oxy email/inbox app.',

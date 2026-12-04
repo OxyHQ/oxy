@@ -213,6 +213,7 @@ export * from './families';
 export * from './accountEvents';
 export * from './identitySignalOutbox';
 export * from './aidDecisions';
+export * from './aidReviews';
 export * from './storageObjectDeletions';
 export * from './stickers';
 

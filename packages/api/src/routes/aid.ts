@@ -1,12 +1,20 @@
 /**
- * `/aid` — aid decisions (ADR 0071).
+ * `/aid` — aid decisions (ADR 0071) and the applicant's requests for a jury
+ * review of a denial (ADR 0072).
  *
- * A person reads their own decisions. Only Oxy staff write one, and the signer
- * is the staff session: no field names it. Third-party application tokens reach
- * none of these routes.
+ * A person reads their own decisions and asks for their review. Only Oxy staff
+ * write a decision, and the signer is the staff session: no field names it.
+ * Third-party application tokens reach none of these routes.
  */
 import { Router, type Request, type Response } from 'express';
-import { recordAidDecisionSchema, type RecordAidDecisionInput } from '@oxy.so/contracts';
+import {
+  appealAidReviewSchema,
+  recordAidDecisionSchema,
+  requestAidReviewSchema,
+  type AppealAidReviewInput,
+  type RecordAidDecisionInput,
+  type RequestAidReviewInput,
+} from '@oxy.so/contracts';
 import type { z } from 'zod';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimiter';
@@ -19,6 +27,12 @@ import {
   readOwnAidDecision,
   recordAidDecision,
 } from '../services/aidDecisions.service';
+import {
+  appealAidReview,
+  listAidReviewsAwaitingStaff,
+  readAidReview,
+  requestAidReview,
+} from '../services/aidReviews.service';
 import { asyncHandler, sendSuccess } from '../utils/asyncHandler';
 import { UnauthorizedError } from '../utils/error';
 import { hashedIpKey } from '../utils/ipKey';
@@ -61,6 +75,53 @@ router.get(
     const { decisionId } = req.params as z.infer<typeof aidDecisionParams>;
     res.set('Cache-Control', 'no-store');
     sendSuccess(res, await readOwnAidDecision(accountId(req), decisionId));
+  }),
+);
+
+/** GET /aid/decisions/:decisionId/review — the review the person asked for, or null. */
+router.get(
+  '/decisions/:decisionId/review',
+  validate({ params: aidDecisionParams }),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { decisionId } = req.params as z.infer<typeof aidDecisionParams>;
+    res.set('Cache-Control', 'no-store');
+    sendSuccess(res, { review: await readAidReview(accountId(req), decisionId) });
+  }),
+);
+
+/** POST /aid/decisions/:decisionId/review — consent and ask a jury to review a denial. */
+router.post(
+  '/decisions/:decisionId/review',
+  validate({ params: aidDecisionParams, body: requestAidReviewSchema }),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { decisionId } = req.params as z.infer<typeof aidDecisionParams>;
+    const review = await requestAidReview(
+      accountId(req),
+      decisionId,
+      req.body as RequestAidReviewInput,
+    );
+    sendSuccess(res, { review }, 201);
+  }),
+);
+
+/** POST /aid/decisions/:decisionId/review/appeal — appeal to a new jury. */
+router.post(
+  '/decisions/:decisionId/review/appeal',
+  validate({ params: aidDecisionParams, body: appealAidReviewSchema }),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { decisionId } = req.params as z.infer<typeof aidDecisionParams>;
+    const { statement } = req.body as AppealAidReviewInput;
+    sendSuccess(res, { review: await appealAidReview(accountId(req), decisionId, statement) });
+  }),
+);
+
+/** GET /aid/staff/reviews — Oxy staff: overturned denials still waiting for a person. */
+router.get(
+  '/staff/reviews',
+  requireStaff,
+  asyncHandler(async (_req: AuthRequest, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    sendSuccess(res, { reviews: await listAidReviewsAwaitingStaff() });
   }),
 );
 
