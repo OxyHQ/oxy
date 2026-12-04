@@ -1,0 +1,273 @@
+// The Android host on the JVM (`run.sh`): `OxyHost` and `OxyPlatform.kt` against stand-ins for the
+// other Oxy apps' providers and for the Oxy API. The providers answer as `OxyDeviceSessionProvider`
+// and `OxyIdentityHostProvider` do (same methods, same keys, a null for a caller they refuse), so
+// what runs here is the client's whole path: Bloom's sweep -> `AndroidContentProviderPort` ->
+// `providerCall` -> `ContentResolver.call` -> the provider, and back. A secret is printed as its
+// length.
+import android.content.ContentResolver
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import bloom.oxyandroid.oxycore.*
+import bloom.oxyandroid.oxydevicesession.*
+import bloom.oxyandroid.oxyhost.*
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
+import so.oxy.bloom.std.BloomHttp
+import so.oxy.bloom.std.BloomMain
+import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.std.HTTPReply
+
+/** One installed app's providers: the device session it hosts and the identity it holds. */
+class FakeApp {
+  var id: String? = null
+  var secret: String? = null
+  /** The caller is refused (a null answer): not an allow-listed Oxy package signed like the host. */
+  var refuses = false
+  var throwing: Exception? = null
+  var identityKey: String? = null
+}
+
+/** The device: every installed provider by authority, and the calls made of them. */
+class World : ContentResolver() {
+  val apps = LinkedHashMap<String, FakeApp>()
+  val calls = ArrayList<String>()
+  var resolveFails = false
+
+  fun app(authority: String): FakeApp = apps.getOrPut(authority) { FakeApp() }
+
+  override fun call(uri: Uri, method: String, arg: String?, extras: Bundle?): Bundle? {
+    val authority = uri.authority
+    calls.add("$authority $method")
+    val app = apps[authority] ?: throw IllegalArgumentException("no provider $authority")
+    app.throwing?.let { throw it }
+    if (app.refuses) return null
+    return if (authority.endsWith(".identity")) identity(app, method, extras) else deviceSession(app, method, extras)
+  }
+
+  /** `OxyDeviceSessionProvider.call`. */
+  private fun deviceSession(app: FakeApp, method: String, extras: Bundle?): Bundle? = when (method) {
+    "read" -> Bundle().apply {
+      val id = app.id
+      val secret = app.secret
+      if (id != null && secret != null) {
+        putString("status", "present")
+        putString("deviceId", id)
+        putString("deviceSecret", secret)
+      } else {
+        putString("status", "absent")
+      }
+    }
+    "write" -> Bundle().apply {
+      val id = extras?.getString("deviceId")
+      val secret = extras?.getString("deviceSecret")
+      val ok = !id.isNullOrEmpty() && !secret.isNullOrEmpty()
+      if (ok) {
+        app.id = id
+        app.secret = secret
+      }
+      putBoolean("ok", ok)
+    }
+    "clear" -> Bundle().apply {
+      app.id = null
+      app.secret = null
+      putBoolean("ok", true)
+    }
+    else -> null
+  }
+
+  /** `OxyIdentityHostProvider.call`: `describe` and `proveIdentity`. */
+  private fun identity(app: FakeApp, method: String, extras: Bundle?): Bundle? {
+    val key = app.identityKey ?: return null
+    return when (method) {
+      "describe" -> Bundle().apply {
+        putInt("v", 4)
+        putString("publicKey", key)
+      }
+      "proveIdentity" -> {
+        val challenge = extras?.getString("challenge") ?: return null
+        Bundle().apply {
+          putString("publicKey", key)
+          putString("signature", "sig:$challenge")
+          putLong("timestamp", 1796169600000L)
+        }
+      }
+      else -> null
+    }
+  }
+}
+
+class WorldPackages(private val world: World) : PackageManager() {
+  override fun resolveContentProvider(authority: String, flags: Int): Any? {
+    if (world.resolveFails) throw SecurityException("hidden")
+    return if (world.apps.containsKey(authority)) Any() else null
+  }
+}
+
+fun install(world: World): World {
+  BloomPlatform.context = object : Context() {
+    override val contentResolver: ContentResolver = world
+    override val packageManager: PackageManager = WorldPackages(world)
+  }
+  return world
+}
+
+const val COMMONS = "so.oxy.commons.devicesession"
+const val ACCOUNTS = "so.oxy.accounts.devicesession"
+const val IDENTITY = "so.oxy.commons.identity"
+
+fun shown(read: SharedDeviceRead): String = when (read) {
+  is SharedDeviceRead.Present -> "present ${read._0.deviceId}/<${read._0.deviceSecret.length}>"
+  is SharedDeviceRead.Absent -> "absent"
+  is SharedDeviceRead.Unavailable -> "unavailable ${read._0}"
+  is SharedDeviceRead.Unsupported -> "unsupported"
+}
+
+fun shown(step: SignInStep?): String = when (step) {
+  null -> "none"
+  is SignInStep.Session -> "session"
+  else -> "other"
+}
+
+/** What the Oxy API answers, by path: the requests it received are kept. */
+class Server {
+  val requests = ArrayList<String>()
+  val answers = HashMap<String, Pair<Int, String>>()
+
+  fun install() {
+    BloomHttp.intercept = { method, url, body ->
+      val path = url.removePrefix("https://api.test")
+      requests.add("$method $path${if (body != null) " $body" else ""}")
+      val answer = answers[path] ?: throw java.io.IOException("offline")
+      HTTPReply(answer.first.toLong(), answer.second, mapOf())
+    }
+  }
+}
+
+const val MINT = """{"accessToken":"eyJhbGciOiJub25lIn0.eyJleHAiOjE3OTYxNzA1MDAsInVzZXJJZCI6InUxIiwic2Vzc2lvbklkIjoiczEiLCJkZXZpY2VJZCI6ImQxIn0.sig","expiresAt":"2026-12-02T00:15:00.000Z","nextDeviceSecret":"k2","state":{"deviceId":"d1","accounts":[{"accountId":"u1","sessionId":"s1","authuser":0}],"activeAccountId":"u1","revision":1,"updatedAt":1}}"""
+const val SESSION = """{"sessionId":"s9","deviceId":"d9","deviceSecret":"secret9","expiresAt":"2026-12-02T00:15:00.000Z","accessToken":"tok9","user":{"id":"u9"}}"""
+
+fun main() {
+  val main = Executors.newSingleThreadExecutor { work -> Thread(work, "bloom-main").apply { isDaemon = true } }
+  BloomMain.dispatcher = main.asCoroutineDispatcher()
+  runBlocking {
+    val out = ArrayList<String>()
+
+    // The port: what `ContentResolver` and `PackageManager` say, as the Bloom sweep reads it.
+    val world = install(World())
+    val port = AndroidContentProviderPort
+    world.app(COMMONS)
+    out += "port presence installed: ${port.presence(COMMONS)}"
+    out += "port presence absent: ${port.presence(ACCOUNTS)}"
+    world.resolveFails = true
+    out += "port presence unresolvable: ${port.presence(COMMONS)}"
+    world.resolveFails = false
+    out += "port call a method the provider does not know: ${port.call(COMMONS, "frobnicate", mapOf())}"
+    out += "port call to no provider: ${port.call(ACCOUNTS, "read", mapOf())}"
+    world.app(COMMONS).refuses = true
+    out += "port call a caller the provider refuses: ${port.call(COMMONS, "read", mapOf())}"
+    world.app(COMMONS).refuses = false
+    world.app(COMMONS).throwing = IllegalStateException("boom")
+    out += "port call that throws: ${port.call(COMMONS, "read", mapOf())}"
+    world.app(COMMONS).throwing = null
+    out += "port call, no extras sent: ${port.call(COMMONS, "read", mapOf())}"
+    out += "port call, extras sent: ${port.call(COMMONS, "write", mapOf("deviceId" to "d1", "deviceSecret" to "k1"))}"
+    world.app(IDENTITY).identityKey = "04aa"
+    out += "port call answers typed as text: ${port.call(IDENTITY, "describe", mapOf())}"
+    world.apps.remove(IDENTITY)
+
+    // The sweep over the real wire.
+    val hosts = install(World())
+    val broker = OxyDeviceSessionBroker(port)
+    out += "broker read, no host: ${shown(broker.read())}"
+    hosts.app(COMMONS)
+    hosts.app(ACCOUNTS)
+    out += "broker read, empty hosts: ${shown(broker.read())}"
+    out += "broker publish: ${broker.publish(SharedDeviceCredential__init_deviceId_deviceSecret("d1", "k1"))}; ${hosts.app(COMMONS).id}/${hosts.app(COMMONS).secret?.length} ${hosts.app(ACCOUNTS).id}/${hosts.app(ACCOUNTS).secret?.length}"
+    out += "broker read after publish: ${shown(broker.read())}"
+    hosts.app(COMMONS).refuses = true
+    out += "broker read, a host refuses: ${shown(broker.read())}"
+    out += "broker publish, a host refuses: ${broker.publish(SharedDeviceCredential__init_deviceId_deviceSecret("d1", "k2"))}"
+    hosts.app(COMMONS).refuses = false
+    broker.clear()
+    out += "broker clear: ${hosts.app(COMMONS).id} ${hosts.app(ACCOUNTS).id}"
+    hosts.resolveFails = true
+    out += "broker read, hosts hidden from resolution: ${shown(broker.read())}"
+    hosts.resolveFails = false
+
+    // The Oxy identity, over the same wire, then the server.
+    val server = Server()
+    server.install()
+    hosts.app(IDENTITY).identityKey = "04aa"
+    val identity = OxyCommonsIdentity(port)
+    out += "identity describe: ${identity.describe()}"
+    out += "identity prove: ${identity.proveIdentity("c1")}"
+    server.answers["/auth/challenge"] = 200 to """{"challenge":"c1","expiresAt":"2026-12-02T00:05:00.000Z"}"""
+    server.answers["/auth/verify"] = 200 to SESSION
+    val step = signInWithCommonsIdentity(identity, HttpAuthTransport__init_baseURL("https://api.test"))
+    out += "identity sign in: ${shown(step)}; ${server.requests.joinToString(" | ")}"
+    server.requests.clear()
+    server.answers["/auth/challenge"] = 429 to """{"error":{"code":"RATE_LIMITED","details":{"retryAfterSeconds":7}}}"""
+    val limited = try {
+      signInWithCommonsIdentity(identity, HttpAuthTransport__init_baseURL("https://api.test")).toString()
+    } catch (failure: so.oxy.bloom.std.BloomError) {
+      (failure.value as? SignInFailure)?.let { "fail ${it.code} ${it.status} wait ${it.retryAfterSeconds}" } ?: "threw ${failure.value}"
+    }
+    out += "identity sign in rate limited: $limited"
+
+    // The mint.
+    suspend fun mint(answer: Pair<Int, String>?): String {
+      if (answer == null) server.answers.remove("/session/device/token") else server.answers["/session/device/token"] = answer
+      return HttpDeviceTokenMinter__init_baseURL("https://api.test").mintToken("d1", "k1").toString().take(120)
+    }
+    server.requests.clear()
+    out += "mint ok: ${mint(200 to MINT)}"
+    out += "mint request: ${server.requests.joinToString(" | ")}"
+    out += "mint enveloped: ${mint(200 to """{"data":$MINT}""")}"
+    out += "mint 401: ${mint(401 to """{"error":"invalid_device_secret"}""")}"
+    out += "mint 200 nobody can use: ${mint(200 to """{"accessToken":"t"}""")}"
+    out += "mint offline: ${mint(null)}"
+
+    // The claims of an access token, decoded by the platform and read by Bloom.
+    val token = "eyJhbGciOiJub25lIn0.eyJleHAiOjE3OTYxNzA1MDAsInVzZXJJZCI6InUxIiwic2Vzc2lvbklkIjoiczEiLCJkZXZpY2VJZCI6ImQxIn0.sig"
+    out += "token claims: ${decodeAccessToken(token)?.let { "exp ${it.exp} user ${it.userId} session ${it.sessionId} device ${it.deviceId}" }}"
+    out += "token opaque: ${decodeAccessToken("opaque")}"
+    out += "token not base64url: ${decodeAccessToken("a.!!!.c")}"
+    out += "token payload not JSON: ${decodeAccessToken("a.${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("nope".toByteArray())}.c")}"
+
+    // The app's own credential, in the Keystore's place.
+    val store = SecureCredentialStore()
+    out += "store empty: ${store.load()}"
+    val first = PersistedAuthState(sessionId = "s1", userId = "u1", deviceId = "d1", deviceSecret = "k1")
+    out += "store save: ${store.save(first)}; ${store.load() == first}"
+    val second = first.copy(deviceSecret = "k2")
+    out += "store saveIfCurrent, stale: ${store.saveIfCurrent(second, expected = second)}"
+    out += "store saveIfCurrent: ${store.saveIfCurrent(second, expected = first)}; ${store.load()?.deviceSecret}"
+    out += "store suppress, stale: ${store.suppressSignIn(first)}; ${store.isSignInSuppressed()}"
+    out += "store suppress: ${store.suppressSignIn(second)}; ${store.isSignInSuppressed()}"
+    out += "store allow: ${store.allowSignIn()}; ${store.isSignInSuppressed()}"
+
+    // A new install joins the session a sibling published, and signs out through the server.
+    BloomPlatform.context.let { }
+    val device = install(World())
+    device.app(COMMONS).id = "d1"
+    device.app(COMMONS).secret = "k1"
+    server.requests.clear()
+    server.answers["/session/device/token"] = 200 to MINT
+    server.answers["/session/logout/s1"] = 200 to "{}"
+    val host = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    val fresh = SecureCredentialStore()
+    fresh.save(PersistedAuthState(sessionId = "", userId = ""))
+    val booted = host.boot()
+    out += "host boot: $booted; mints ${server.requests.count { it.contains("/session/device/token") }}; slot ${device.app(COMMONS).id}/${device.app(COMMONS).secret}"
+    out += "host signed in: ${host.session.userId} ${host.session.sessionId}"
+    host.signOut()
+    out += "host sign out: ${host.session.userId}; ${server.requests.last()}"
+    out += "host bearer after sign out: ${host.session.hasAccessToken}"
+
+    for (line in out) println(line)
+  }
+  main.shutdown()
+}

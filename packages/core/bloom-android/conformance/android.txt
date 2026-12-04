@@ -1,0 +1,43 @@
+port presence installed: Installed
+port presence absent: Absent
+port presence unresolvable: Failed(_0=SecurityException)
+port call a method the provider does not know: Refused
+port call to no provider: Failed(_0=IllegalArgumentException)
+port call a caller the provider refuses: Refused
+port call that throws: Failed(_0=IllegalStateException)
+port call, no extras sent: Answered(_0={status=absent})
+port call, extras sent: Answered(_0={ok=true})
+port call answers typed as text: Answered(_0={v=4, publicKey=04aa})
+broker read, no host: absent
+broker read, empty hosts: absent
+broker publish: true; d1/2 d1/2
+broker read after publish: present d1/<2>
+broker read, a host refuses: unavailable NullProviderResponse
+broker publish, a host refuses: false
+broker clear: null null
+broker read, hosts hidden from resolution: unavailable SecurityException
+identity describe: 04aa
+identity prove: CommonsProof(publicKey=04aa, signature=sig:c1, timestamp=1.7961696E12)
+identity sign in: session; POST /auth/challenge {"publicKey":"04aa"} | POST /auth/verify {"publicKey":"04aa","challenge":"c1","signature":"sig:c1","timestamp":1796169600000}
+identity sign in rate limited: fail RATE_LIMITED 429 wait 7.0
+mint ok: Minted(_0=DeviceMint(accessToken=eyJhbGciOiJub25lIn0.eyJleHAiOjE3OTYxNzA1MDAsInVzZXJJZCI6InUxIiwic2Vzc2lvbklkIjoiczEiLCJ
+mint request: POST /session/device/token {"deviceId":"d1","deviceSecret":"k1"}
+mint enveloped: Minted(_0=DeviceMint(accessToken=eyJhbGciOiJub25lIn0.eyJleHAiOjE3OTYxNzA1MDAsInVzZXJJZCI6InUxIiwic2Vzc2lvbklkIjoiczEiLCJ
+mint 401: Failed(_0=401, _1={"error":"invalid_device_secret"})
+mint 200 nobody can use: Failed(_0=200, _1={"accessToken":"t"})
+mint offline: Unreachable
+token claims: exp Number(_0=1.7961705E9) user Text(_0=u1) session Text(_0=s1) device Text(_0=d1)
+token opaque: null
+token not base64url: null
+token payload not JSON: null
+store empty: null
+store save: true; true
+store saveIfCurrent, stale: false
+store saveIfCurrent: true; k2
+store suppress, stale: false; false
+store suppress: true; true
+store allow: true; false
+host boot: Session(_0=device-secret-mint, _1=s1, _2=u1); mints 1; slot d1/k2
+host signed in: u1 s1
+host sign out: null; POST /session/logout/s1
+host bearer after sign out: false

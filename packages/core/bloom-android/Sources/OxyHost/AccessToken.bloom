@@ -1,0 +1,18 @@
+// An access token's claims on this host: the platform decodes the JWT's payload (`OxyPlatform`),
+// and `tokenClaims(ofPayload:)` reads it as the credential lane does.
+
+import OxyCore
+import OxyDeviceSession
+import OxyPlatform
+
+/// The claims of `token`, or none for an opaque or undecodable one (`ClaimsDecoder`).
+public func decodeAccessToken(_ token: String) -> TokenClaims? {
+  guard let text = tokenPayload(token) else {
+    return none
+  }
+  do {
+    return tokenClaims(ofPayload: try JSON.parse(text))
+  } catch {
+    return none
+  }
+}

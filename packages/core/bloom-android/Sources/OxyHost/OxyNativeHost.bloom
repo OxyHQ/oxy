@@ -1,0 +1,70 @@
+// The Oxy session of a native Android app, wired: what a Bloom app creates once at launch.
+//
+//     let host = OxyNativeHost(clock: { Date.now.millisecondsSince1970 })
+//     await host.session.connect()
+//     let outcome = await bootJoiningDevice(session: host.session, store: host.store, broker: host.broker)
+//
+// The app's own credential is the Keystore's, mirrored to the shared device session the other Oxy
+// apps join; the calls reach the Oxy API over `HTTPClient`; the two ContentProvider calls go to the
+// apps that hold the device session and the identity. "Sign in with Oxy" is `signInWithOxy`.
+
+import OxyCore
+import OxyDeviceSession
+
+@MainActor
+public final class OxyNativeHost {
+  /// The app's durable credential, mirrored to the device's shared slot.
+  public let store: SharedMirroringStore
+  public let broker: OxyDeviceSessionBroker
+  public let identity: OxyCommonsIdentity
+  public let transport: HttpAuthTransport
+  public let session: OxySession
+  /// The sign-in and sign-up calls, committed through `session`.
+  public let auth: OxyAuth
+  let apiURL: String
+
+  public init(apiURL: String = OXY_API_URL, claims: ClaimsDecoder = decodeAccessToken, clock: () -> Double) {
+    self.apiURL = apiURL
+    let port = AndroidContentProviderPort()
+    self.broker = OxyDeviceSessionBroker(port: port)
+    self.identity = OxyCommonsIdentity(port: port)
+    self.store = SharedMirroringStore(local: SecureCredentialStore(), broker: self.broker)
+    self.transport = HttpAuthTransport(baseURL: apiURL)
+    self.session = OxySession(store: self.store, minter: HttpDeviceTokenMinter(baseURL: apiURL), claims: claims, clock: clock, native: true)
+    self.auth = OxyAuth(session: self.session, transport: self.transport)
+  }
+
+  /// The cold boot: the app's credential, else the device's. It never signs in by itself.
+  public func boot() async -> BootOutcome {
+    await self.session.connect()
+    return await bootJoiningDevice(session: self.session, store: self.store, broker: self.broker)
+  }
+
+  /// "Sign in with Oxy" on a device that holds the identity: Commons proves it, the server mints
+  /// the session, and it is committed here. False when Commons is not installed, holds no
+  /// identity or refuses this app, so the caller falls through to the next way in (the email
+  /// code, the QR). A network failure throws its `SignInFailure`.
+  public func signInWithOxy() async throws -> Bool {
+    guard let step = try await signInWithCommonsIdentity(identity: self.identity, transport: self.transport) else {
+      return false
+    }
+    if case .session(let grant) = step {
+      try await self.session.commit(grant, firstFactor: .emailCode)
+      return true
+    }
+    return false
+  }
+
+  /// Signs out: the server ends the session (for the whole device, as `oxy.session.logout` does),
+  /// the bearer lane ends, and a boot that reaches the same credential finds nobody signed in. The
+  /// shared slot is not cleared: it is a join point other apps may still use
+  /// (`SharedMirroringStore`).
+  public func signOut() async {
+    if let sessionId = self.session.sessionId {
+      if let header = await self.session.authorization() {
+        _ = await serverLogout(sessionId: sessionId, authorization: header, baseURL: self.apiURL)
+      }
+    }
+    await self.session.signOut()
+  }
+}
