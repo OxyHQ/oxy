@@ -1028,6 +1028,15 @@ describe('the canonical official-application registry', () => {
       expect(declared.length).toBeGreaterThan(0);
     });
 
+    it('only an entry with its exact id adopts a hand registration, and only Vibbr does', () => {
+      const adopting = SEED_APPS.filter((spec) => spec.adoptFromCreatorUsername !== undefined);
+      // A name is not an identity: without an id there is no one row to take over.
+      expect(adopting.filter((spec) => spec.id === undefined)).toEqual([]);
+      expect(adopting.map((spec) => [spec.name, spec.adoptFromCreatorUsername])).toEqual([
+        ['Vibbr', 'nateus'],
+      ]);
+    });
+
     it('application names are unique — `name` is the idempotency key', () => {
       const names = SEED_APPS.map((spec) => spec.name);
       expect(new Set(names).size).toBe(names.length);

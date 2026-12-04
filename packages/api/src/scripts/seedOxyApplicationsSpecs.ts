@@ -56,6 +56,15 @@ export interface SeedAppSpec {
    * it to preserve their deployed ids; every new machine-only app should set it.
    */
   id?: string;
+  /**
+   * The username of the person who registered this application by hand in the
+   * Console before it was declared here. The seed takes over THAT one row: the
+   * row at {@link id} whose creator is this account becomes the platform
+   * owner's, keeping its client id. Any other creator, or a username no account
+   * holds, aborts the run. Only valid together with an exact `id`; once adopted
+   * the field has no effect.
+   */
+  adoptFromCreatorUsername?: string;
   name: string;
   /**
    * Previous official seed names that should be migrated in-place when present.
@@ -741,9 +750,11 @@ export const SEED_APPS: SeedAppSpec[] = [
   },
   {
     // Vibbr (events and tickets, vibbr.co). The id of the application already registered in the
-    // Console (`GET /auth/oauth/client/<its public client id>` answers it), so the seed adopts that row
-    // instead of minting a second one by name.
+    // Console (`GET /auth/oauth/client/<its public client id>` answers it). It was registered there
+    // by a person, so `adoptFromCreatorUsername` lets the seed take over that row, keeping the
+    // client id Vibbr ships, instead of refusing it or minting a second one.
     id: VIBBR_APPLICATION_ID,
+    adoptFromCreatorUsername: 'nateus',
     name: 'Vibbr',
     // ADR 0066: what Vibbr's backend does for the people who use it. Nothing is declared until
     // a feature needs it; federation (organizers as their Oxy accounts, ADR 0002 in OxyHQ/Vibbr)

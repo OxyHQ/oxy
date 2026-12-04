@@ -9,7 +9,9 @@
 import {
   applySeedApplicationPlan,
   computeSeedApplicationPlan,
+  decideSeedExactIdOwnership,
   readSeedApplicationState,
+  seedExactIdRefusalMessage,
   type MutableSeedApplicationFields,
   type SeedApplicationState,
   type SeedApplicationTarget,
@@ -160,5 +162,63 @@ describe('webhookUrl (account events, OxyHQ/Mention#1169)', () => {
       ownerAccountId: OWNER,
     });
     expect(state.webhookUrl).toBe(HOOK);
+  });
+});
+
+describe('decideSeedExactIdOwnership', () => {
+  const registrant = 'registrant';
+  const decide = (createdByUserId: string | null, adoptUserId: string | null) =>
+    decideSeedExactIdOwnership({ createdByUserId, platformOwnerId: OWNER, adoptUserId });
+
+  it('keeps the platform owner’s own row, declared adopter or not', () => {
+    expect(decide(OWNER, null)).toBe('own');
+    // The run after an adoption: nothing left to adopt.
+    expect(decide(OWNER, registrant)).toBe('own');
+  });
+
+  it('adopts only a row the declared account created', () => {
+    expect(decide(registrant, registrant)).toBe('adopt');
+    expect(decide('somebody-else', registrant)).toBe('refuse');
+  });
+
+  it('refuses another account’s row when no adopter is declared or none holds the username', () => {
+    expect(decide(registrant, null)).toBe('refuse');
+    // A deleted creator is not "the account that does not exist".
+    expect(decide(null, null)).toBe('refuse');
+    expect(decide(null, registrant)).toBe('refuse');
+  });
+});
+
+describe('seedExactIdRefusalMessage', () => {
+  const message = (declared: { username: string; userId: string | null } | null) =>
+    seedExactIdRefusalMessage({
+      applicationId: 'app-id',
+      creator: { userId: 'creator-id', username: 'someone' },
+      declared,
+    });
+
+  it('names the actual creator and the declared account', () => {
+    expect(message({ username: 'nateus', userId: 'declared-id' })).toBe(
+      'Exact application id app-id is already owned by another account; refusing to rebind it: ' +
+        'creator creator-id (username someone); ' +
+        'the spec declares adoption from "nateus" (declared-id)',
+    );
+  });
+
+  it('says when no account holds the declared username, or none is declared', () => {
+    expect(message({ username: 'nateus', userId: null })).toContain(
+      '"nateus", which no account holds',
+    );
+    expect(message(null)).toContain('the spec declares no adoptFromCreatorUsername');
+  });
+
+  it('says when the creator is unknown', () => {
+    expect(
+      seedExactIdRefusalMessage({
+        applicationId: 'app-id',
+        creator: { userId: null, username: null },
+        declared: null,
+      }),
+    ).toContain('no recorded creator');
   });
 });
