@@ -24,7 +24,7 @@ installed dependencies):
 | Piece | Where | Verified |
 |---|---|---|
 | Shared device credential, join and publish decisions | `packages/core/bloom/Sources/OxyDeviceSession/SharedCredential.bloom` | 13 lines equal to core's TypeScript (`oxyDeviceSessionParity.test.ts`, run without jest through a TypeScript transpile shim) and equal on the TypeScript and Kotlin backends |
-| Sweep, publish and clear over the Commons and Accounts providers, as `OxyDeviceSessionModule.kt` does | `DeviceSessionBroker.bloom`, `ContentProviderPort.bloom` | 35 conformance lines on both backends, and the real Kotlin chain on the JVM |
+| Sweep, publish and clear over the Commons and Accounts providers, as `OxyDeviceSessionModule.kt` does | `DeviceSessionBroker.bloom`, `ContentProviderPort.bloom` | 19 conformance lines (12 reads, 6 publishes, 1 clear) on both backends, and the real Kotlin chain on the JVM |
 | Client of Commons' identity provider and "Sign in with Oxy" on the device | `CommonsIdentity.bloom` | conformance lines (describe, prove, challenge, verify, refusals) on both backends; JVM run |
 | Mirroring `CredentialStore`, adoption and `bootJoiningDevice` | `SharedMirroringStore.bloom` | 9 join scenarios on both backends (new install, empty or unreadable slot, already signed in, signed out on purpose, revoked secrets, offline, no session) |
 | `readDeviceMint`, `tokenClaims(ofPayload:)` | `DeviceMint.bloom`, `TokenPayload.bloom` | conformance lines on both backends |
