@@ -21,7 +21,7 @@ public final class OxyNativeHost {
   public let session: OxySession
   /// The sign-in and sign-up calls, committed through `session`.
   public let auth: OxyAuth
-  let apiURL: String
+  public let apiURL: String
 
   public init(apiURL: String = OXY_API_URL, claims: ClaimsDecoder = decodeAccessToken, clock: () -> Double) {
     self.apiURL = apiURL

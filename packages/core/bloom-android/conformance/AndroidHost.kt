@@ -12,6 +12,7 @@ import android.os.Bundle
 import bloom.oxyandroid.oxycore.*
 import bloom.oxyandroid.oxydevicesession.*
 import bloom.oxyandroid.oxyhost.*
+import bloom.oxyandroid.oxyaccountui.*
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -135,12 +136,14 @@ fun shown(step: SignInStep?): String = when (step) {
 class Server {
   val requests = ArrayList<String>()
   val answers = HashMap<String, Pair<Int, String>>()
+  /** Answers used once, in order, before `answers`. */
+  val once = HashMap<String, ArrayDeque<Pair<Int, String>>>()
 
   fun install() {
     BloomHttp.intercept = { method, url, body ->
       val path = url.removePrefix("https://api.test")
       requests.add("$method $path${if (body != null) " $body" else ""}")
-      val answer = answers[path] ?: throw java.io.IOException("offline")
+      val answer = once[path]?.removeFirstOrNull() ?: answers[path] ?: throw java.io.IOException("offline")
       HTTPReply(answer.first.toLong(), answer.second, mapOf())
     }
   }
@@ -250,6 +253,7 @@ fun main() {
     out += "store allow: ${store.allowSignIn()}; ${store.isSignInSuppressed()}"
 
     // A new install joins the session a sibling published, and signs out through the server.
+    so.oxy.bloom.storage.resetStores()
     BloomPlatform.context.let { }
     val device = install(World())
     device.app(COMMONS).id = "d1"
@@ -266,6 +270,54 @@ fun main() {
     host.signOut()
     out += "host sign out: ${host.session.userId}; ${server.requests.last()}"
     out += "host bearer after sign out: ${host.session.hasAccessToken}"
+
+    // The account model on the whole stack: a sibling's session joined at the cold boot, the profile
+    // read after a 401 refreshed once, signing out through the server.
+    val shownFlow: (AccountFlow) -> String = { f ->
+      "${f.phase} profile=${f.profile?.let { it.displayName ?: it.username }} error=${f.error?.key} commonsMissing=${f.commonsMissing}"
+    }
+    so.oxy.bloom.storage.resetStores()
+    val joined = install(World())
+    joined.app(COMMONS).id = "d1"
+    joined.app(COMMONS).secret = "k1"
+    server.requests.clear()
+    server.answers["/session/device/token"] = 200 to MINT
+    server.once["/users/me"] = ArrayDeque(listOf(401 to "{}"))
+    server.answers["/users/me"] = 200 to """{"id":"u1","username":"ana","name":{"first":"Ana","last":"Díaz"},"avatar":"f1"}"""
+    server.answers["/session/logout/s1"] = 200 to "{}"
+    val newHost = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    val journey = AccountFlow(OxyHostAccount(newHost))
+    out += "account before the boot: ${shownFlow(journey)}"
+    journey.start()
+    out += "account boot joins the device: ${shownFlow(journey)}"
+    out += "account requests: ${server.requests.joinToString(" | ") { it.substringBefore(" {") }}"
+    journey.signOut()
+    out += "account sign out: ${shownFlow(journey)}; ${server.requests.last()}"
+
+    // Signed out, with the identity on the device: "Sign in with Oxy" through Commons.
+    so.oxy.bloom.storage.resetStores()
+    val bare = install(World())
+    bare.app(IDENTITY).identityKey = "04aa"
+    server.requests.clear()
+    server.once.clear()
+    server.answers["/auth/challenge"] = 200 to """{"challenge":"c1","expiresAt":"2026-12-02T00:05:00.000Z"}"""
+    server.answers["/auth/verify"] = 200 to SESSION
+    server.answers["/users/me"] = 200 to """{"id":"u9","username":"ana"}"""
+    val coldHost = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    val signedOut = AccountFlow(OxyHostAccount(coldHost))
+    signedOut.start()
+    out += "account cold boot, nobody on the device: ${shownFlow(signedOut)}"
+    signedOut.signInWithOxy()
+    out += "account sign in with Oxy: ${shownFlow(signedOut)}; slot ${bare.apps.keys.filter { it.endsWith("devicesession") }}; requests ${server.requests.map { it.substringBefore(" {") }}"
+
+    // No Commons on the device: the other ways in are offered.
+    so.oxy.bloom.storage.resetStores()
+    val none = install(World())
+    server.requests.clear()
+    val lonely = AccountFlow(OxyHostAccount(OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })))
+    lonely.start()
+    lonely.signInWithOxy()
+    out += "account sign in without Commons: ${shownFlow(lonely)}; requests ${server.requests.size}"
 
     for (line in out) println(line)
   }

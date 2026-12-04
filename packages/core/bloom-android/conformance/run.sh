@@ -8,7 +8,8 @@
 #
 #   BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run.sh
 #
-# A package of its own is assembled here, from `../bloom` (OxyCore, OxyDeviceSession) and this
+# A package of its own is assembled here, from `../bloom` (OxyCore, OxyDeviceSession),
+# `../../services/bloom` (OxyAccountUI) and this
 # directory, because a Bloom package cannot import another package's modules from a path yet
 # (docs/auth/bloom-native-gaps.md), and a `.native` target cannot sit in `../bloom/Package.bloom`
 # without stopping core's TypeScript build.
@@ -16,13 +17,20 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ANDROID=$(cd "$HERE/.." && pwd)
 CORE=$(cd "$ANDROID/../bloom" && pwd)
+SERVICES=$(cd "$ANDROID/../../services/bloom" && pwd)
 NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
 PKG=$OUT/pkg
 mkdir -p "$PKG/Sources" "$PKG/Native"
-cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$ANDROID/Sources/OxyHost" "$PKG/Sources/"
+cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$ANDROID/Sources/OxyHost" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
+# OxyAccountUI as it will be once it imports OxyCore: its copy of the sign-in types (SignInService.bloom,
+# "moved verbatim" into OxyCore's SignIn.bloom) goes, and each file reads OxyCore's.
+rm "$PKG/Sources/OxyAccountUI/SignInService.bloom"
+for f in "$PKG"/Sources/OxyAccountUI/*.bloom; do
+  { echo "import OxyCore"; cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f"
+done
 cp -R "$ANDROID/Native/OxyPlatform" "$PKG/Native/"
 cat > "$PKG/Package.bloom" <<'BLOOM'
 let package = Package(
@@ -33,7 +41,8 @@ let package = Package(
     .module("OxyCore"),
     .module("OxyDeviceSession", dependencies: ["OxyCore"]),
     .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
-    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyPlatform"]),
+    .module("OxyAccountUI", dependencies: ["OxyCore"]),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyPlatform", "OxyAccountUI"]),
   ]
 )
 BLOOM

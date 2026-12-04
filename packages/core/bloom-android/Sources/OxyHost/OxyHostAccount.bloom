@@ -1,0 +1,72 @@
+// `AccountFlow`'s host (OxyAccountUI) on an Android `OxyNativeHost`: the account model asks, the
+// session answers. Nothing here is decided: the cold boot, Commons' identity and the sign-out are
+// `OxyNativeHost`'s, and what the person sees is `AccountFlow`'s.
+//
+// OxyCore and OxyAccountUI each declare the sign-in types (`SignInFailure`, `AccountOption`...) and
+// Bloom refuses a name declared twice, so a file that reads both needs OxyAccountUI's copy gone:
+// it goes when that package imports OxyCore (a package cannot import another's modules from a
+// path yet, docs/auth/bloom-native-gaps.md). `conformance/run.sh` assembles OxyAccountUI that way.
+
+import OxyCore
+import OxyDeviceSession
+import OxyAccountUI
+
+/// The account model's session: OxyCore's, over the device.
+@MainActor
+public final class OxyHostAccount: AccountHost {
+  let host: OxyNativeHost
+
+  public init(host: OxyNativeHost) {
+    self.host = host
+  }
+
+  public func resume() async -> String? {
+    if self.host.session.isAuthResolved {
+      return self.host.session.userId
+    }
+    switch await self.host.boot() {
+    case .session(_, _, let user):
+      return user
+    case .signedOut(_):
+      return none
+    }
+  }
+
+  public func signInWithOxy() async -> AccountOutcome {
+    do {
+      return try await self.host.signInWithOxy() ? .done : .unavailable
+    } catch let failure as SignInFailure {
+      return .failed(failure.code, failure.status, failure.retryAfterSeconds)
+    } catch {
+      return .failed(none, 0, none)
+    }
+  }
+
+  public func profile() async -> AccountProfile? {
+    if !self.host.session.isAuthenticated {
+      return none
+    }
+    do {
+      let payload = try await authenticatedGet("/users/me", session: self.host.session, baseURL: self.host.apiURL)
+      return readAccountProfile(payload, cloudURL: OXY_CLOUD_URL)
+    } catch {
+      return none
+    }
+  }
+
+  /// The other accounts of the device. Not built yet: the device's directory
+  /// (`GET /session/device/state`) is not read here, so the switcher stays hidden.
+  public func accounts() async -> [AccountOption] {
+    []
+  }
+
+  /// Not built yet, for the same reason: switching is the device session's `activate`.
+  public func switchTo(_ accountId: String) async -> AccountOutcome {
+    .unavailable
+  }
+
+  public func signOut() async -> Bool {
+    await self.host.signOut()
+    return !self.host.session.isAuthenticated
+  }
+}

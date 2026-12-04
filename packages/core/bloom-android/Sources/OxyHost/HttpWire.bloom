@@ -107,3 +107,33 @@ public func serverLogout(sessionId: String, authorization: String, baseURL: Stri
     return false
   }
 }
+
+/// An authenticated `GET path` on the Oxy API: the session's bearer, and after a 401 one refresh
+/// and one retry (the credential lane's `response-401`). The payload, out of the `{ data }`
+/// envelope; a failure throws its `SignInFailure`.
+@MainActor
+public func authenticatedGet(_ path: String, session: OxySession, baseURL: String = OXY_API_URL) async throws -> JSONValue? {
+  var refreshed = false
+  while true {
+    var client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+    if let header = await session.authorization() {
+      client = client.adding(header: "authorization", value: header)
+    }
+    do {
+      let response = try await client.send(.get, path)
+      return try authPayload(.answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: none))
+    } catch let failed as HTTPError {
+      if failed.status == 401 && !refreshed {
+        refreshed = true
+        if await session.credentials.refreshAccessToken("response-401") != none {
+          continue
+        }
+      }
+      throw authFailure(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
+    } catch let failure as SignInFailure {
+      throw failure
+    } catch {
+      throw signInFailure("NETWORK_ERROR", 0)
+    }
+  }
+}

@@ -12,8 +12,18 @@ internal interface Store {
   fun keys(name: String): List<String>
 }
 
+/** Every store made: a launch of the app starts with none of them filled (`resetStores`). */
+internal val allStores = ArrayList<MemoryStore>()
+
+/** The Keystore of a device that never ran the app. */
+fun resetStores() = allStores.forEach { it.clear() }
+
 internal open class MemoryStore : Store {
   private val items = LinkedHashMap<Pair<String, String>, String>()
+
+  init { allStores.add(this) }
+
+  fun clear() = items.clear()
 
   override fun get(name: String, key: String): String? = items[name to key]
 

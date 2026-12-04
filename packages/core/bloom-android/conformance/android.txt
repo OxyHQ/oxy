@@ -41,3 +41,10 @@ host boot: Session(_0=device-secret-mint, _1=s1, _2=u1); mints 1; slot d1/k2
 host signed in: u1 s1
 host sign out: null; POST /session/logout/s1
 host bearer after sign out: false
+account before the boot: Resolving profile=null error=null commonsMissing=false
+account boot joins the device: SignedIn(_0=u1) profile=Ana Díaz error=null commonsMissing=false
+account requests: POST /session/device/token | GET /users/me | POST /session/device/token | GET /users/me
+account sign out: SignedOut profile=null error=null commonsMissing=false; POST /session/logout/s1
+account cold boot, nobody on the device: SignedOut profile=null error=null commonsMissing=false
+account sign in with Oxy: SignedIn(_0=u9) profile=ana error=null commonsMissing=false; slot []; requests [POST /auth/challenge, POST /auth/verify, GET /users/me]
+account sign in without Commons: SignedOut profile=null error=null commonsMissing=true; requests 0
