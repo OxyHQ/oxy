@@ -340,7 +340,11 @@ describe('updateAnalytics', () => {
     // pinning the row's `date` — the handler uses the current instant, so in
     // practice each call inserts.
     const date = new Date();
-    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }).setSystemTime(date);
+    // `performance` stays real: postgres.js 4 reads its pool and connection clocks
+    // from `performance.now()`, and a frozen fake one stalls every query.
+    jest
+      .useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'performance'] })
+      .setSystemTime(date);
     try {
       const first = capture();
       await updateAnalytics(makeRequest(), first.res);

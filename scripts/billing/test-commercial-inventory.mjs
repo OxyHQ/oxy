@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readInventory, encodeInventory } from './read-commercial-inventory.mjs';
 const require = createRequire(`${process.cwd()}/package.json`);
-const postgres = require('postgres');
+const postgresModule = require('postgres');
+const postgres = postgresModule.default ?? postgresModule; // postgres 4 is ESM: require() hands back the namespace
 const client = postgres(process.env.DATABASE_URL, { max: 1 });
 let passed = 0;
 try {
