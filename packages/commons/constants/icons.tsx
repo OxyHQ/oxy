@@ -70,6 +70,7 @@ import { RiFlashlightLine } from '@oxy.so/bloom/icons/RiFlashlightLine';
 import { RiGlobalLine } from '@oxy.so/bloom/icons/RiGlobalLine';
 import { RiGroupLine } from '@oxy.so/bloom/icons/RiGroupLine';
 import { RiHammerLine } from '@oxy.so/bloom/icons/RiHammerLine';
+import { RiHandHeartLine } from '@oxy.so/bloom/icons/RiHandHeartLine';
 import { RiKey2Line } from '@oxy.so/bloom/icons/RiKey2Line';
 import { RiLinkM } from '@oxy.so/bloom/icons/RiLinkM';
 import { RiLockLine } from '@oxy.so/bloom/icons/RiLockLine';
@@ -145,6 +146,8 @@ export const Icons = {
   vouched: RiUserFollowLine,
   endorsed: RiUserHeartLine,
   handshake: RiShakeHandsLine,
+  /** An aid program's decision. */
+  aid: RiHandHeartLine,
 
   // Documents and data
   credential: RiMedalLine,

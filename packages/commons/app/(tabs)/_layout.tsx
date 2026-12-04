@@ -11,12 +11,13 @@ import { CommonsTabBar } from '@/components/CommonsTabBar';
  * through the navigator's `tabBar` slot. It replaced the platform `NativeTabs`
  * bar so Commons matches the rest of the ecosystem; the navigator underneath is
  * still a real tab navigator, which is what keeps each group's nested `<Stack>`
- * alive when the user switches tabs. Three static tabs, each backed by its own
+ * alive when the user switches tabs. Four static tabs, each backed by its own
  * route group + nested `<Stack>` (the tabs render no headers, so each group owns
  * its titles and detail-screen pushes):
  *
  *   (id)         ID           — Oxy ID card + identity overview + scanned-card view
  *   (reputation) Reputación   — reputation breakdown
+ *   (aid)        Ayudas       — aid decisions, unconnected to reputation
  *   (settings)   Ajustes      — identity/vault management
  *
  * `(id)` is declared first, so the bar lands there on cold start. The QR scanner
@@ -43,6 +44,7 @@ export default function TabsLayout() {
       <Tabs tabBar={(props) => <CommonsTabBar {...props} />} screenOptions={{ headerShown: false }}>
         <Tabs.Screen name="(id)" />
         <Tabs.Screen name="(reputation)" />
+        <Tabs.Screen name="(aid)" />
         <Tabs.Screen name="(settings)" />
       </Tabs>
     </TabBarMinimizeProvider>

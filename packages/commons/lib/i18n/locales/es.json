@@ -1882,6 +1882,7 @@
   "tabs": {
     "id": "ID",
     "reputation": "Reputación",
+    "aid": "Ayudas",
     "settings": "Ajustes"
   },
   "settings": {
@@ -2067,5 +2068,39 @@
     "backupNotUpdated": "Se añadió la clave, pero no se pudo actualizar tu copia cifrada. Vuelve a crearla en Copia de seguridad para que también incluya esta clave.",
     "noBackupTitle": "No tienes copia de seguridad cifrada",
     "noBackup": "Tus claves anteriores solo están en este teléfono. Si lo pierdes, los FairCoin recibidos con una clave anterior solo se podrán recuperar con la frase de recuperación de esa clave. Guarda esas frases."
+  },
+  "aid": {
+    "title": "Ayudas",
+    "subtitle": "Lo que los programas de ayuda de Oxy han decidido sobre ti.",
+    "separateNote": "Las ayudas van aparte de la reputación. Tu reputación nunca cuenta a favor ni en contra.",
+    "loading": "Cargando tus decisiones de ayuda…",
+    "decisionTitle": "Decisión de ayuda",
+    "decidedOn": "Decidido el {{date}}",
+    "signedByStaff": "Firmada por una persona de Oxy.",
+    "replaced": "Una decisión posterior sustituyó a esta.",
+    "replacedRow": "{{date}} · Sustituida por una decisión posterior",
+    "seeNewDecision": "Ver la nueva decisión",
+    "rulesTitle": "Reglas aplicadas",
+    "rulesVersion": "Versión {{version}} de los criterios del programa",
+    "outcome": {
+      "granted": "Concedida",
+      "denied": "Denegada"
+    },
+    "reasonTitle": {
+      "granted": "Por qué se concedió",
+      "denied": "Por qué se denegó"
+    },
+    "empty": {
+      "title": "No hay decisiones de ayuda",
+      "body": "Cuando un programa de ayuda de Oxy decida algo sobre ti, lo verás aquí con el motivo y las reglas aplicadas."
+    },
+    "error": {
+      "title": "No se pudieron cargar tus decisiones de ayuda",
+      "body": "Comprueba tu conexión y vuelve a intentarlo."
+    },
+    "notFound": {
+      "title": "Decisión no encontrada",
+      "body": "Esta decisión no está en tu cuenta."
+    }
   }
 }
