@@ -47,6 +47,8 @@ const denial: AidDecision = {
   supersededByDecisionId: null,
 };
 const mockDecisions: { data: AidDecision[] } = { data: [denial] };
+// The review section is covered in aid-review.test.tsx.
+jest.mock('@/components/aid/ReviewSection', () => ({ ReviewSection: () => null }));
 jest.mock('@/hooks/aid/useAidDecisions', () => ({
   useAidDecisions: () => ({
     data: mockDecisions.data,

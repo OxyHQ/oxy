@@ -1,4 +1,3 @@
-import React from 'react';
 import { Badge } from '@oxy.so/bloom/badge';
 import type { AidOutcome } from '@oxy.so/contracts';
 import { useTranslation } from '@/lib/i18n';

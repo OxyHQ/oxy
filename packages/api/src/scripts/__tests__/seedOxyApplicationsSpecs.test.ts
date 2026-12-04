@@ -1276,7 +1276,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
         ]),
       ),
     ).toEqual({
-      'Oxy Inbox': ['oxy:product-access read'],
+      'Oxy Inbox': ['oxy:product-access read', '6a6947b30fe72510b411252f write'],
       Mention: [
         'oxy:files write',
         'oxy:follows read',

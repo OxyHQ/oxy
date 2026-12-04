@@ -183,6 +183,7 @@ import {
   startIdentitySignalWorker,
   stopIdentitySignalWorker,
 } from './services/identitySignals/worker';
+import { startAidReviewWorker, stopAidReviewWorker } from './services/aidReviewWorker';
 import {
   startStorageDeletionWorker,
   stopStorageDeletionWorker,
@@ -689,6 +690,7 @@ async function gracefulShutdown(signal: string) {
   await stopPeablePersonalRuntime();
   stopAccountEventWebhookWorker();
   stopIdentitySignalWorker();
+  stopAidReviewWorker();
   stopStorageDeletionWorker();
   stopFileLifecycleWorker();
   stopFileEventDeliveryWorker();
@@ -1728,6 +1730,7 @@ export async function bootstrap(
   // Tell CrowdSource who lives outside the EEA, who is under 14 and which
   // accounts are linked. Starts only where there is a workload identity.
   startIdentitySignalWorker();
+  startAidReviewWorker();
   // Delete a deleted account's stored uploads (OxyHQ/Mention#1178). ON by
   // default: see `startStorageDeletionWorker`.
   startStorageDeletionWorker();

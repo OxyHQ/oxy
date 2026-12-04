@@ -1,4 +1,3 @@
-import React from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '@oxy.so/bloom/button';
@@ -14,6 +13,7 @@ import {
   STATE_MIN_HEIGHT,
 } from '@/components/ui';
 import { OutcomeBadge } from '@/components/aid/OutcomeBadge';
+import { ReviewSection } from '@/components/aid/ReviewSection';
 import { useAidDecisions } from '@/hooks/aid/useAidDecisions';
 import { useColors } from '@/hooks/useColors';
 import { formatAidDate } from '@/lib/aid/format';
@@ -120,6 +120,8 @@ function DecisionDetail({ decision }: { decision: AidDecision }) {
           ))}
         </View>
       </Section>
+
+      {decision.outcome === 'denied' ? <ReviewSection decision={decision} /> : null}
     </View>
   );
 }

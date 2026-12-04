@@ -2101,6 +2101,62 @@
     "notFound": {
       "title": "Decisión no encontrada",
       "body": "Esta decisión no está en tu cuenta."
+    },
+    "review": {
+      "title": "Revisión por un jurado",
+      "offer": "Puedes pedir que un jurado ciego de 5 personas vuelva a mirar esta denegación.",
+      "request": "Pedir revisión",
+      "loading": "Cargando la revisión…",
+      "loadError": "No se pudo cargar la revisión.",
+      "consentTitle": "Pedir una revisión",
+      "consent": {
+        "jury": "Un jurado ciego de 5 personas, de cualquier país, revisará esta denegación. Deciden 3 de los 5.",
+        "sees": "El jurado solo ve el motivo de la denegación, las reglas aplicadas y la actividad que decidas incluir aquí abajo.",
+        "never": "El jurado nunca ve tu nombre, biografía, foto ni reputación.",
+        "deleted": "Los datos del caso, incluido lo que envíes y las conclusiones del jurado, se borran 30 días después de la decisión final. Solo se conserva el resultado.",
+        "person": "El jurado no concede ni deniega nada. Si concluye que la denegación debe revocarse, una persona de Oxy vuelve a mirar tu caso."
+      },
+      "activityTitle": "Actividad que quieres que vea el jurado",
+      "activityHint": "Opcional. No incluyas tu nombre, tu nombre de usuario ni el de nadie.",
+      "activityLabel": "Actividad {{number}}",
+      "addActivity": "Añadir actividad",
+      "removeActivityLabel": "Quitar la actividad {{number}}",
+      "accept": "Lo entiendo y quiero que un jurado revise esta denegación.",
+      "submit": "Enviar a revisión",
+      "status": {
+        "sending": "Tu solicitud está guardada, pero todavía no ha llegado al jurado. La enviaremos automáticamente.",
+        "in_review": "Un jurado está revisando tu caso.",
+        "appealInReview": "Un jurado nuevo está revisando tu apelación.",
+        "decided": "El jurado ha decidido."
+      },
+      "sendNow": "Enviar ahora",
+      "firstJury": "Exposición de motivos del jurado",
+      "appealJury": "Exposición de motivos del jurado de apelación",
+      "outcome": {
+        "denial_upheld": "El jurado concluyó que la denegación era correcta.",
+        "denial_overturned": "El jurado concluyó que la denegación debe revocarse.",
+        "insufficient_information": "El jurado concluyó que no había información suficiente para decidir.",
+        "inconclusive": "El jurado no se puso de acuerdo. La denegación no se confirmó ni se revocó."
+      },
+      "votes": "{{votes}} de {{panel}} personas del jurado coincidieron.",
+      "noMajority": "Ninguna respuesta obtuvo 3 de {{panel}} votos.",
+      "finding": {
+        "met": "El jurado concluyó que esta regla se cumplía.",
+        "not_met": "El jurado concluyó que esta regla no se cumplía.",
+        "unclear": "El jurado no pudo saber si esta regla se cumplía."
+      },
+      "overturnedNext": "Una persona de Oxy volverá a mirar tu caso. Nada cambia hasta que decida.",
+      "appealOffer": "Puedes apelar una vez ante un jurado nuevo, hasta el {{date}}.",
+      "appealStatement": "Qué debería tener en cuenta el nuevo jurado (opcional)",
+      "appeal": "Apelar ante un jurado nuevo",
+      "youIncluded": "Lo que incluiste",
+      "dataDeleted": "Los datos del caso se borraron el {{date}}.",
+      "errors": {
+        "names": "No incluyas tu nombre ni tu nombre de usuario: el jurado no debe saber quién eres.",
+        "closed": "Esta decisión ya no se puede revisar ni apelar.",
+        "notSent": "Tu solicitud está guardada, pero no llegó al jurado. Inténtalo más tarde.",
+        "generic": "Algo ha fallado. Comprueba tu conexión y vuelve a intentarlo."
+      }
     }
   }
 }
