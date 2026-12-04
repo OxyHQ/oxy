@@ -154,6 +154,55 @@ function principalActingAs(principal: McpPrincipal, accountId: string): McpPrinc
   return Object.freeze({ ...principal, activeAccountId: accountId });
 }
 
+/** How `tools/list` describes a catalogue tool, beside its name and schemas. */
+function catalogToolListing(catalog: AppCapabilityCatalog, tool: CatalogTool) {
+  return {
+    description: tool.description,
+    annotations: {
+      readOnlyHint: tool.effect === 'read',
+      destructiveHint: tool.effect !== 'read' && tool.rollback === 'none',
+      idempotentHint: tool.idempotency !== 'none',
+    },
+    _meta: {
+      'oxy/appId': catalog.appId,
+      'oxy/toolVersion': tool.version,
+      'oxy/requiredCapabilities': tool.requiredCapabilities,
+      'oxy/resourceTypes': tool.resourceTypes,
+    },
+  };
+}
+
+/** The same for a tool outside the catalogue. */
+function extraToolListing(catalog: AppCapabilityCatalog, tool: McpExtraTool) {
+  return {
+    description: tool.description,
+    ...(tool.annotations ? { annotations: tool.annotations } : {}),
+    _meta: { 'oxy/appId': catalog.appId },
+  };
+}
+
+/** Every tool a server registered from these inputs lists, as source data. */
+export function listedMcpTools(
+  catalog: AppCapabilityCatalog,
+  extraTools: readonly McpExtraTool[] = [],
+) {
+  return [
+    ...catalog.tools
+      .filter((tool) => tool.exposure.includes('mcp'))
+      .map((tool) => ({
+        name: tool.name,
+        inputSchema: tool.inputSchema,
+        outputSchema: tool.outputSchema,
+        ...catalogToolListing(catalog, tool),
+      })),
+    ...extraTools.map((tool) => ({
+      name: tool.name,
+      inputSchema: tool.inputSchema,
+      ...extraToolListing(catalog, tool),
+    })),
+  ];
+}
+
 export function registerCatalogWithMcp(
   server: McpServer,
   catalog: AppCapabilityCatalog,
@@ -164,20 +213,9 @@ export function registerCatalogWithMcp(
     server.registerTool(
       definition.tool.name,
       {
-        description: definition.tool.description,
+        ...catalogToolListing(catalog, definition.tool),
         inputSchema: definition.inputSchema,
         ...(definition.outputSchema ? { outputSchema: definition.outputSchema } : {}),
-        annotations: {
-          readOnlyHint: definition.tool.effect === 'read',
-          destructiveHint: definition.tool.effect !== 'read' && definition.tool.rollback === 'none',
-          idempotentHint: definition.tool.idempotency !== 'none',
-        },
-        _meta: {
-          'oxy/appId': catalog.appId,
-          'oxy/toolVersion': definition.tool.version,
-          'oxy/requiredCapabilities': definition.tool.requiredCapabilities,
-          'oxy/resourceTypes': definition.tool.resourceTypes,
-        },
       },
       async (untrustedInput, request): Promise<CallToolResult> => {
         const input = requireRecord(
@@ -218,12 +256,7 @@ export function registerCatalogWithMcp(
     const inputSchema = jsonObjectSchemaToZod(tool.inputSchema);
     server.registerTool(
       tool.name,
-      {
-        description: tool.description,
-        inputSchema,
-        ...(tool.annotations ? { annotations: tool.annotations } : {}),
-        _meta: { 'oxy/appId': catalog.appId },
-      },
+      { ...extraToolListing(catalog, tool), inputSchema },
       async (untrustedInput, request): Promise<CallToolResult> => {
         const input = requireRecord(inputSchema.parse(untrustedInput), `${tool.name} input`);
         const principal = mcpPrincipalFromAuthInfo(request.authInfo, options.authentication);

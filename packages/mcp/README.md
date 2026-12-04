@@ -45,3 +45,13 @@ follow the account actually used. `extraTools` registers the tools a person need
 to manage the set (list, link, switch) beside the catalogue, without adding them
 to it. A remote resource server builds them on `requestOxyMcpAccountLink` and
 `selectOxyMcpConnectionAccount`.
+
+## Clients that keep the tool list
+
+Some clients run `initialize` on every session and `tools/list` only when
+`initialize` answers differently. Both HTTP transports are stateless, so they
+declare `tools.listChanged: false`, and the public one reports
+`serverInfo.version` as `<catalog version>+<digest of the listed tools>`. A
+server that builds its own `McpServer` uses `toolSurfaceVersion` and
+`declareStaticToolList` for the same two things.
+

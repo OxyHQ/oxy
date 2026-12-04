@@ -9,6 +9,7 @@ import { BodyTooLargeError, closeServerAfterResponse, configureCors, readJsonBod
   sendJsonRpcError, singleHeader } from './httpTransport';
 import { jsonObjectSchemaToZod } from './jsonSchema';
 import type { InvocationContext, InvocationHandlers } from './invocationAdapter';
+import { declareStaticToolList } from './toolSurface';
 
 type InternalInvocationContext = Omit<InvocationContext, 'principal'> & {
   readonly principal: Extract<InvocationContext['principal'], { kind: 'capability' }>;
@@ -78,7 +79,8 @@ export function createInternalCatalogMcpHttpService(options: InternalCatalogMcpH
         const principal = await verify();
         const body = await readJsonBody(request, maxBodyBytes);
         const server = new McpServer({ name: `${catalog.appId}-internal-mcp`, version: catalog.version });
-        for (const tool of catalog.tools.filter((entry) => entry.name === principal.claims.tool && entry.exposure.includes('internal'))) {
+        const ticketTools = catalog.tools.filter((entry) => entry.name === principal.claims.tool && entry.exposure.includes('internal'));
+        for (const tool of ticketTools) {
           if (!tool.requiredCapabilities.every((capability) => principal.claims.capabilities.includes(capability))
             || !tool.resourceTypes.includes(principal.claims.resource.resourceType)) throw new Error('Capability tool binding mismatch');
           const handler = options.handlers[tool.name];
@@ -101,6 +103,7 @@ export function createInternalCatalogMcpHttpService(options: InternalCatalogMcpH
             return normalizeToolResult({ tool, outputSchema }, await handler(input, context));
           });
         }
+        if (ticketTools.length > 0) declareStaticToolList(server);
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
         closeServerAfterResponse(server, response);
         await server.connect(transport);

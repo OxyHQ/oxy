@@ -17,6 +17,7 @@ export type { JsonSchema } from './jsonSchema';
 export { extractBearerToken } from './http';
 export type { AuthorizationHeaders } from './http';
 export { createCatalogMcpHttpService } from './httpTransport';
+export { declareStaticToolList, toolSurfaceVersion } from './toolSurface';
 export { createInternalCatalogMcpHttpService } from './internalTransport';
 export type { InternalCatalogMcpHttpServiceOptions } from './internalTransport';
 export { createInternalCatalogMcpClient, InternalMcpRefusedError } from './internalClient';
