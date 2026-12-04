@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.77.0
+
+### Added
+
+- **`oxy.aid.review`, `requestReview`, `appealReview`**: the applicant's jury review of an aid denial (oxy ADR 0072).
+
 ## 7.76.0
 
 ### Added

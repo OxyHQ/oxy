@@ -164,6 +164,19 @@ const BANNED_NAME_PATTERNS = [
  * completions Oxy would be storing on its own initiative.
  */
 const DECLARED_FREE_SHAPED_COLUMNS = [
+  // ---- aid reviews (ADR 0072) ---------------------------------------------------
+  {
+    table: 'aid_reviews',
+    column: 'activity',
+    holds:
+      'the activity an applicant chose to show a review jury (at most 10 entries of 1000 characters they wrote), cleared 30 days after the final decision; no inference payload.',
+  },
+  {
+    table: 'aid_reviews',
+    column: 'jury',
+    holds:
+      'each jury round’s outcome, vote counts and per-rule finding (closed values and rule keys), no free text; no inference payload.',
+  },
   // ---- aid decisions (ADR 0071) -------------------------------------------------
   {
     table: 'aid_decisions',
