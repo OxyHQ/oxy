@@ -40,6 +40,7 @@ const denial: AidDecision = {
   criteriaVersion: '2026-1',
   rules: [{ id: 'income', text: 'Monthly income is at most 900 EUR.' }],
   reason: 'The declared income is above the limit.',
+  language: 'en',
   signedByStaff: true,
   decidedAt: '2026-12-01T10:00:00.000Z',
   supersedesDecisionId: null,
