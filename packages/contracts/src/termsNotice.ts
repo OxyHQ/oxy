@@ -1,9 +1,8 @@
 /**
  * The advance notice of a Terms & Privacy Policy change — the wire contract.
  *
- * One notice per account and version, shared by every Oxy app. An existing
- * account is told 30 days before the new version applies to it; an account
- * created after publication accepts it at sign-up and has nothing to be told.
+ * The API has retired the in-app notice and answers `notice: null`; the shapes
+ * stay because shipped apps and the published SDK use them.
  *
  * Platform-agnostic — zod only. ESM-safe (no `require()`).
  */
@@ -34,11 +33,7 @@ export const termsNoticeSchema = z.object({
 });
 export type TermsNotice = z.infer<typeof termsNoticeSchema>;
 
-/**
- * `GET /users/me/terms-notice`. `notice` is null for an account that takes no
- * notice: anything but a person's own account (organizations, bots, agents,
- * federated actors).
- */
+/** `GET /users/me/terms-notice`. `notice` is null when there is none to show. */
 export const termsNoticeStateSchema = z.object({
   notice: termsNoticeSchema.nullable(),
 });

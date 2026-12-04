@@ -7,8 +7,8 @@
 
 /**
  * The version of the unified Oxy Terms & Privacy Policy now published: their
- * "Last updated" date. Bump it when a change that matters is published, and
- * every existing account gets a new advance notice.
+ * "Last updated" date. Bump it when a change that matters is published; sign-up
+ * records acceptance of it.
  */
 export const OXY_TERMS_VERSION = '2026-12-02';
 

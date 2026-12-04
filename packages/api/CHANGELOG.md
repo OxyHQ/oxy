@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### The in-app Terms and Privacy Policy notice is retired
+
+- `GET /users/me/terms-notice` answers `{ "notice": null }` to every account, including one that already has a row, and records nothing. `POST /users/me/terms-notice/dismiss` checks the version (`409`, `400`) and records nothing. Both routes stay for shipped apps. No migration; existing rows and the sign-up acceptance are unchanged.
+- The notice email job now creates an account's row in the transaction that sends to it, so a failed send leaves no row behind.
+
 ### Existing accounts get a 30-day advance notice of the unified Terms and Privacy Policy
 
 - `GET /users/me/terms-notice` and `POST /users/me/terms-notice/dismiss`, over `account_terms_notices` (migration 0287, expand-only). The first read of an existing personal account starts its notice; an account created at sign-up records acceptance and is told nothing.
