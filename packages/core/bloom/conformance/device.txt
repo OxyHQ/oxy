@@ -30,6 +30,14 @@ device publish decision, same secret: skip already-current
 device publish decision, another device: skip owned-by-another-device
 device publish decision, slot unreadable: skip shared-unreadable
 device publish decision, no slot: skip shared-unsupported
+device mint read: mint t1 secret <2> device d1 active u2 session s-u2 of 2
+device mint read, no active account: none
+device mint read, active account not listed: none
+device mint read, no accounts: none
+device mint read, empty secret: none
+device mint read, no state: none
+device mint read, nothing: none
+device mint request: {deviceId:"d1",deviceSecret:<2>}
 identity describe with Commons not installed: none
 identity describe prod first: 04aa
 identity describe falls to dev when prod refuses: 04bb

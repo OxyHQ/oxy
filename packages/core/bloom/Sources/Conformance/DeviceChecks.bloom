@@ -660,11 +660,57 @@ func joinLines() async -> [String] {
   return lines
 }
 
+
+func mintBody(_ token: String, _ next: String, active: String?, listed: [String]) -> JSONValue {
+  var accounts: [JSONValue] = []
+  for id in listed {
+    accounts.append(jsonObject(["accountId": String.encode(id), "sessionId": String.encode("s-\(id)"), "authuser": Int.encode(0)]))
+  }
+  var state: [String: JSONValue] = [
+    "deviceId": String.encode("d1"),
+    "accounts": Array.encode(accounts, { $0 }),
+    "revision": Int.encode(3),
+  ]
+  if let a = active {
+    state["activeAccountId"] = String.encode(a)
+  }
+  return jsonObject([
+    "accessToken": String.encode(token),
+    "expiresAt": String.encode("2026-12-02T00:15:00.000Z"),
+    "nextDeviceSecret": String.encode(next),
+    "state": jsonObject(state),
+  ])
+}
+
+func shownMintRead(_ payload: JSONValue?) -> String {
+  guard let mint = readDeviceMint(payload) else {
+    return "none"
+  }
+  let active = mint.activeAccountId ?? ""
+  let bound = mint.accounts.first(where: { $0.accountId == active })
+  return "mint \(mint.accessToken) secret <\(mint.nextDeviceSecret.count)> device \(mint.deviceId) active \(mint.activeAccountId ?? "-") session \(bound?.sessionId ?? "-") of \(mint.accounts.count)"
+}
+
+func mintReadLines() -> [String] {
+  let noState = jsonObject(["accessToken": String.encode("t"), "expiresAt": String.encode("e"), "nextDeviceSecret": String.encode("n")])
+  return [
+    "device mint read: \(shownMintRead(mintBody("t1", "n1", active: "u2", listed: ["u1", "u2"])))",
+    "device mint read, no active account: \(shownMintRead(mintBody("t1", "n1", active: none, listed: ["u1"])))",
+    "device mint read, active account not listed: \(shownMintRead(mintBody("t1", "n1", active: "u9", listed: ["u1"])))",
+    "device mint read, no accounts: \(shownMintRead(mintBody("t1", "n1", active: "u1", listed: [])))",
+    "device mint read, empty secret: \(shownMintRead(mintBody("t1", "", active: "u1", listed: ["u1"])))",
+    "device mint read, no state: \(shownMintRead(noState))",
+    "device mint read, nothing: \(shownMintRead(none))",
+    "device mint request: \(shownJSON(deviceMintRequest(deviceId: "d1", deviceSecret: "k1"), ""))",
+  ]
+}
+
 /// Every device-session line, in order.
 public func deviceLines() async -> [String] {
   var lines = await sharedReadLines()
   lines.append(contentsOf: await sharedWriteLines())
   lines.append(contentsOf: decisionLines())
+  lines.append(contentsOf: mintReadLines())
   lines.append(contentsOf: await identityLines())
   lines.append(contentsOf: await mirrorLines())
   lines.append(contentsOf: await joinLines())
