@@ -23,13 +23,14 @@ installed dependencies):
 
 | Piece | Where | Verified |
 |---|---|---|
-| Shared device credential, join and publish decisions | `packages/core/bloom/Sources/OxyDeviceSession/SharedCredential.bloom` | 13 lines equal to core's TypeScript (`oxyDeviceSessionParity.test.ts`, run without jest through a TypeScript transpile shim) and equal on the TypeScript and Kotlin backends |
+| Shared device credential, join and publish decisions | `packages/core/bloom/Sources/OxyDeviceSession/SharedCredential.bloom` | 13 lines equal to core's TypeScript (`oxyDeviceSessionParity.test.ts`; jest is not installable in this worktree, so it was run through a local TypeScript-transpiling loader that is not in the repository) and equal on the TypeScript and Kotlin backends |
+| Sign-out (`POST /session/device/signout`, its four verdicts) | `SignOut.bloom` | 7 lines equal on both backends; 6 of them equal to what the real `SessionClient.signOut` does (same test), the 401 pinned to services' `isInvalidSessionError`; JVM run for the host's local state |
 | Sweep, publish and clear over the Commons and Accounts providers, as `OxyDeviceSessionModule.kt` does | `DeviceSessionBroker.bloom`, `ContentProviderPort.bloom` | 19 conformance lines (12 reads, 6 publishes, 1 clear) on both backends, and the real Kotlin chain on the JVM |
 | Client of Commons' identity provider and "Sign in with Oxy" on the device | `CommonsIdentity.bloom` | conformance lines (describe, prove, challenge, verify, refusals) on both backends; JVM run |
 | Mirroring `CredentialStore`, adoption and `bootJoiningDevice` | `SharedMirroringStore.bloom` | 9 join scenarios on both backends (new install, empty or unreadable slot, already signed in, signed out on purpose, revoked secrets, offline, no session) |
 | `readDeviceMint`, `tokenClaims(ofPayload:)` | `DeviceMint.bloom`, `TokenPayload.bloom` | conformance lines on both backends |
-| Android: `extern native "OxyPlatform"` (82 lines of Kotlin, 45 of code), `AndroidContentProviderPort`, HTTP `AuthTransport` and `DeviceTokenMinter`, Keystore `CredentialStore`, `OxyNativeHost`, `OxyHostAccount` | `packages/core/bloom-android` | `conformance/run.sh`: 50 lines on the JVM against a provider and a server that answer like the real ones; a services test pins the Bloom constants to the Kotlin providers |
-| `AccountFlow`, `AccountHost`, `readAccountProfile` | `packages/services/bloom/Sources/OxyAccountUI/AccountFlow.bloom` | 23 check lines, equal on the TypeScript and Kotlin backends |
+| Android: `extern native "OxyPlatform"` (82 lines of Kotlin, 45 of code), `AndroidContentProviderPort`, HTTP `AuthTransport` and `DeviceTokenMinter`, Keystore `CredentialStore`, `OxyNativeHost`, `OxyHostAccount` | `packages/core/bloom-android` | `conformance/run.sh`: 53 lines on the JVM against a provider and a server that answer like the real ones; a services test pins the Bloom constants to the Kotlin providers |
+| `AccountFlow`, `AccountHost`, `readAccountProfile` | `packages/services/bloom/Sources/OxyAccountUI/AccountFlow.bloom` | 24 account check lines (98 in all), equal on the TypeScript and Kotlin backends |
 | Not verified | everything that needs Android itself | no device: `ContentResolver` and Binder, the Keystore, the signature permission and certificate check, package visibility (`<queries>`), `BloomPlatform` and the app's Gradle wiring, the `Authorization` header |
 
 Nothing of the published TypeScript changed: `git diff fe407c8cf..HEAD` over `packages/core/src` and
@@ -269,21 +270,31 @@ signature unless a phase says so.
 ASSUMPTION: phases 4 to 6 order follows what Gemies imports most (profile, then billing); the owner may
 reorder by product need.
 
-Decisions for the owner (none changes a contract this branch touches):
-- Adopting a shared credential before `OxySession.boot` (write it into an empty local store, then boot)
-  is not the TS order (TS mints with the shared credential, then `saveIfCurrent`). The outcome is the
+Decisions taken (the owner said "what you think best, nothing tricky"; each is recorded with its reason):
+- **`FirstFactor.oxyIdentity`.** "Sign in with Oxy" is its own first factor; the host no longer passes
+  `.emailCode`. Measured before adding it: no consumer of `FirstFactor` outside OxyCore, OxyAccountUI and
+  their conformance programs (Mention, every Gemies worktree: none; api, contracts, commons, accounts:
+  only the unrelated server function `completeFirstFactor`); the one exhaustive match (the conformance's
+  `shownFactor`) got the case. The generated `@oxy.so/core/bloom` changes by one union member and
+  type-checks. It is additive; a TypeScript consumer with an exhaustive `switch` over the union would
+  need the new case, and none exists in the repositories read.
+- **Sign-out is what the TS does.** `logout()` (services `useAuthOperations`) goes through
+  `SessionClient.signOut`, `POST /session/device/signout {accountId}`, not `/session/logout/:id` (the
+  first version of the host called that one; wrong). One line: *the active account leaves the device's
+  one shared session for every official app; with none left the server revokes every holder's
+  credential and this app sets its marker and clears its own credential; the shared slot is never
+  cleared.* Details and the two places a native host cannot match (error text read as "invalid
+  session"; a 2xx that is no device state) are in `SignOut.bloom`. Parity: the test runs the real
+  `SessionClient.signOut`.
+- **Adoption after a deliberate sign-out differs from the TS, on purpose.** Verified: core's
+  `shared-device-adopt` lane never reads the sign-out marker (it relies on the server having revoked
+  the slot's credential). `bootJoiningDevice` does not adopt while the marker is set, except to replace
+  a credential the server just rejected (as TS's `rejectedLocalHolder`). They differ only when another
+  app signed in after the sign-out and published a live credential: TS joins it, the native app waits for
+  a sign-in here. Reason and the one-line change to match the TS are in `SharedMirroringStore.bloom`.
+- Adopting before `OxySession.boot` (write the slot's credential into an empty local store, then boot)
+  is not the TS order (TS mints with the shared credential, then `saveIfCurrent`); the outcome is the
   same to my reading of `refreshSharedDeviceArm` (`packages/core/src/session/refresh.ts:332`).
-- TS adopts again when the local holder was rejected. `bootJoiningDevice` does it from what the boot
-  leaves behind (the sign-in marker newly set, or the secret dropped), never after a transient failure,
-  and never the credential it just tried. Unlike the TS lane, it does not adopt while the person's
-  sign-in is withheld, so a deliberate sign-out is never undone by the slot.
-- "Sign in with Oxy" commits through `OxySession.commit(grant, firstFactor:)`, which needs a
-  `FirstFactor`; the enum has no case for the Oxy identity and adding one changes the published
-  `@oxy.so/core/bloom` union (a contract change: not done). The host passes `.emailCode`, which every
-  store shipped here ignores.
-- `OxyNativeHost.signOut` calls `POST /session/logout/:sessionId`, which ends the session for the
-  whole device (what `oxy.session.logout` does). Whether a Gemies sign-out should end it device-wide is a
-  product decision.
 
 ## 4. Android: permissions and queries from `Package.bloom`
 

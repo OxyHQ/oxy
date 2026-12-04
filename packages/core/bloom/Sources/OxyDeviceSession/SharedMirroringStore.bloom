@@ -125,6 +125,17 @@ public enum SharedAdoption: Equatable {
 /// It does not sign anyone back in who signed out of this device on purpose: with the sign-in
 /// withheld it adopts nothing, unless it replaces a credential the server has just rejected.
 ///
+/// DIFFERENCE FROM THE TYPESCRIPT, on purpose. Core's `shared-device-adopt` lane
+/// (`sessionColdBoot.ts`, `refreshSharedDeviceArm` in `refresh.ts`) never reads the sign-out marker:
+/// the marker gates only the warm token and the Commons-proof lane, and after a full sign-out the
+/// TS relies on the server having revoked every holder credential, so the slot's mints fail
+/// (`no_active_session`). The two agree in that usual case. They differ when another app has since
+/// signed in on this device and published a live credential: TS joins it at once, this app waits
+/// until the person signs in here (`OxySession.commit` releases the marker). The reason is that
+/// sign-out never clears the slot, so a withheld app that adopted whatever it holds could undo a
+/// deliberate sign-out from a credential nobody here chose. Dropping the guard makes it the TS
+/// behaviour; the owner decides (docs/auth/bloom-native-migration.md, "Decisions").
+///
 /// `rejected` is a credential this app held and the server judged (`invalid_device_secret`,
 /// `no_active_session`): the one case where an app that holds a credential adopts another
 /// (`rejectedLocalHolder`), as long as the slot's is not the very one rejected. The sign-in

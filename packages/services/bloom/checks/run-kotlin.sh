@@ -16,6 +16,7 @@ trap 'rm -rf "$OUT"' EXIT
 STD=$NATIVE/runtime/android/so/oxy/bloom/std
 mkdir -p "$OUT/shim"
 for f in TimeExterns LocalizationExterns; do
+  # G9 (docs/auth/bloom-native-gaps.md): the same ICU4J stand-in and `registerBundledCatalogs` cut as core's run.sh.
   sed 's/android\.icu\./com.ibm.icu./g; s/android\.os\.Build\.VERSION\.SDK_INT/34/g' "$STD/$f.kt" | sed '/^\/\*\* Where the Android project carries/,$d' > "$OUT/shim/$f.kt"
 done
 cat > "$OUT/Main.kt" <<'KT'

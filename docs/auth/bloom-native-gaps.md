@@ -153,7 +153,7 @@ absent; no Oxy token carries a null claim.
 
 ## Toolchain and test-harness drift
 
-### G9. `bloom/conformance/run.sh` does not run on a current toolchain
+### G9. `bloom/conformance/run.sh` did not run on a current toolchain
 
 On this machine (no `node_modules` in this worktree, the toolchain above):
 
@@ -163,9 +163,12 @@ On this machine (no `node_modules` in this worktree, the toolchain above):
   `Logger.kt`, whose externs live in `CharacterKinds.kt`, `HttpExterns.kt` and `LoggerExterns.kt`, and the
   `LocalizationExterns.kt` shim needs its `registerBundledCatalogs` (Android assets, `org.json`) cut.
 
-To check the conformance here, a copy of `run.sh` with those three differences was used (the TypeScript lines
-and the Kotlin lines are identical, and the four existing files and the new `device.txt` match). CI's
-toolchain is the pinned one and was not available; the committed `run.sh` only gained the `device.txt` step.
+`run.sh` now handles the second and third (it adds the externs of the modules the backend emitted, and cuts
+`registerBundledCatalogs` from the ICU4J stand-in; both are no-ops on a runtime without them) and runs to
+exit 0 here, with the same lines on both backends and the five line files matching. `bloom-android/conformance/run.sh`
+and `services/bloom/checks/run-kotlin.sh` carry the same two workarounds, each marked G9. What stays outside the
+repository is the first point: `@oxy.so/bloom` has to be resolvable from the temporary build, as it is in CI
+(`node_modules`); here it was a stub package in the parent of the temporary directory.
 
 ### G10. The HTTP intercept has no headers
 

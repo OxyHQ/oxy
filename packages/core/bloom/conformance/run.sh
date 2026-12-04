@@ -29,7 +29,9 @@ echo "== Kotlin backend"
 STD=$NATIVE/runtime/android/so/oxy/bloom/std
 mkdir -p "$OUT/shim"
 for f in TimeExterns LocalizationExterns; do
-  sed 's/android\.icu\./com.ibm.icu./g; s/android\.os\.Build\.VERSION\.SDK_INT/34/g' "$STD/$f.kt" > "$OUT/shim/$f.kt"
+  # G9 (docs/auth/bloom-native-gaps.md): `registerBundledCatalogs` reads Android assets with org.json, which the
+  # JVM has no stand-in for; it is cut (a runtime that has no such function is left as it is).
+  sed 's/android\.icu\./com.ibm.icu./g; s/android\.os\.Build\.VERSION\.SDK_INT/34/g' "$STD/$f.kt" | sed '/^\/\*\* Where the Android project carries/,$d' > "$OUT/shim/$f.kt"
 done
 G=${GRADLE_USER_HOME_DIR:-$HOME/.gradle}/caches/modules-2/files-2.1
 jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
@@ -40,6 +42,11 @@ RUNTIME=()
 for f in Std Builtins Externs InPlace KeyPaths Tuples ConcurrencyExterns MainActor; do
   [ -f "$STD/$f.kt" ] && RUNTIME+=("$STD/$f.kt")
 done
+# G9: the standard library modules the backend emitted bring their externs (Core.kt wants CharacterKinds,
+# HTTP.kt HttpExterns, Logger.kt LoggerExterns); an older backend emits fewer modules.
+[ -f "$OUT/kt/so/oxy/bloom/std/Core.kt" ] && RUNTIME+=("$STD/CharacterKinds.kt")
+[ -f "$OUT/kt/so/oxy/bloom/std/HTTP.kt" ] && RUNTIME+=("$STD/HttpExterns.kt")
+[ -f "$OUT/kt/so/oxy/bloom/std/Logger.kt" ] && RUNTIME+=("$STD/LoggerExterns.kt")
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
   $(find "$OUT/kt" -name '*.kt') "${RUNTIME[@]}" "$OUT"/shim/*.kt "$HERE/Conformance.kt" \
   "$NATIVE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$HERE/StateStubs.kt" 2>&1 | grep -v "^warning" || true
