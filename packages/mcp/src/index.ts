@@ -10,6 +10,7 @@ export type {
   CatalogToolHandler,
   CatalogToolHandlers,
   CatalogToolResult,
+  McpExtraTool,
 } from './catalogAdapter';
 export { jsonObjectSchemaToZod, jsonSchemaToZod } from './jsonSchema';
 export type { JsonSchema } from './jsonSchema';

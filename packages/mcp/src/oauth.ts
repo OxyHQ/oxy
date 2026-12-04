@@ -116,7 +116,9 @@ export interface McpPrincipal {
   readonly accountId: string;
   /**
    * The account this request must act as: the connection's selected member, or
-   * `accountId` when the connection was never widened. Serve THIS one.
+   * `accountId` when the connection was never widened. Serve THIS one. On a
+   * call that targets another member (`selectAccount`) it is that member, while
+   * `connection.active_account_id` stays the connection's selection.
    */
   readonly activeAccountId: string;
   readonly connection: McpConnectionState | null;

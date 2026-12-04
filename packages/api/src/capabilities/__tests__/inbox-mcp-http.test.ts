@@ -20,6 +20,13 @@ jest.mock('../inbox.handlers', () => ({
   },
   INBOX_MCP_HANDLERS: {},
 }));
+const mockAccounts = { tools: [], selectAccount: jest.fn() };
+const mockCreateInboxMcpAccounts = jest.fn((_applicationId: () => Promise<string>) => mockAccounts);
+// The account tools and per-call selection are `inbox-mcp-accounts.test.ts`.
+jest.mock('../inbox.accounts', () => ({
+  createInboxMcpAccounts: (applicationId: () => Promise<string>) =>
+    mockCreateInboxMcpAccounts(applicationId),
+}));
 jest.mock('../../utils/logger', () => ({
   logger: { error: (...args: unknown[]) => mockLoggerError(...args) },
 }));
@@ -76,6 +83,10 @@ describe('Inbox MCP HTTP service', () => {
       allowedOrigins: ['https://client.example.test'],
       serverName: 'inbox-mcp',
     });
+
+    expect(options.extraTools).toBe(mockAccounts.tools);
+    expect(options.selectAccount).toBe(mockAccounts.selectAccount);
+    await expect(mockCreateInboxMcpAccounts.mock.calls[0]![0]()).resolves.toBe('application-1');
 
     // The claims travel with the connection block so the transport can build a
     // principal that knows which member account to serve.

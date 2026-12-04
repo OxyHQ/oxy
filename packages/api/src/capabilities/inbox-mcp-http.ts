@@ -2,6 +2,7 @@ import { createCatalogMcpHttpService } from '@oxy.so/mcp';
 
 import { introspectMcpAccessToken, resolveMcpResource } from '../services/mcpOAuth.service';
 import { logger } from '../utils/logger';
+import { createInboxMcpAccounts } from './inbox.accounts';
 import { INBOX_MCP_CATALOG, INBOX_MCP_HANDLERS } from './inbox.handlers';
 
 /**
@@ -35,6 +36,8 @@ export function createInboxMcpHttpService() {
     return applicationId;
   };
 
+  const accounts = createInboxMcpAccounts(registeredApplicationId);
+
   return createCatalogMcpHttpService({
     catalog: INBOX_MCP_CATALOG,
     handlers: INBOX_MCP_HANDLERS,
@@ -46,6 +49,8 @@ export function createInboxMcpHttpService() {
       return result ? { ...result.claims, connection: result.connection } : null;
     },
     allowedOrigins: parseInboxMcpAllowedOrigins(process.env.INBOX_MCP_ALLOWED_ORIGINS),
+    extraTools: accounts.tools,
+    selectAccount: accounts.selectAccount,
     authorize: async (_input, context) => ({
       allowed: true,
       effectiveAccountId: context.principal.activeAccountId,

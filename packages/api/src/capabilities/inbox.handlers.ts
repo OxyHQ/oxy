@@ -18,7 +18,10 @@ import { INBOX_TOOLS, type InboxToolInput, type InboxToolResult } from './inbox.
  * The external Inbox MCP adapter: OAuth-bound MCP calls onto the same tool
  * functions Alia's capability tickets reach (`inbox.tools.ts`).
  *
- * The one thing MCP adds is the retry key. Over HTTP it is the
+ * MCP adds two arguments. `accountId` makes one call act as another account of
+ * the same connection (`inbox.accounts.ts` proves it may; by the time a handler
+ * runs, `principal.activeAccountId` is the account to serve). The other is the
+ * retry key. Over HTTP it is the
  * `Idempotency-Key` header, so the catalog no longer asks the model for it; an
  * MCP tool call has no per-call headers, so for every tool that requires one
  * the MCP view of the catalog declares a REQUIRED `idempotencyKey` argument —
@@ -27,6 +30,22 @@ import { INBOX_TOOLS, type InboxToolInput, type InboxToolResult } from './inbox.
  * second identical send forever, and a random one would protect nothing, so
  * only the client can say which calls are retries of the same action.
  */
+
+export const INBOX_ACCOUNT_ARGUMENT = 'accountId';
+export const inboxAccountReference = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 255,
+} as const;
+const accountArgument = {
+  ...inboxAccountReference,
+  description:
+    'Which connected email account THIS ONE call acts as: an account id or email address from ' +
+    "listAccounts. Omit it to use the connection's active account, the default. Change the " +
+    'default with switchAccount; connect another account with linkAccount. Ids of emails, ' +
+    'mailboxes and files belong to one account, so pass the same value on follow-up calls. ' +
+    '(`mailbox` is a folder, not an account.)',
+} as const;
 
 const IDEMPOTENCY_ARGUMENT = 'idempotencyKey';
 const idempotencyArgument = {
@@ -38,31 +57,39 @@ const idempotencyArgument = {
     'the SAME action. A key already used is refused instead of acting twice.',
 } as const;
 
-function withIdempotencyArgument(tool: CatalogTool): CatalogTool {
-  if (tool.idempotency !== 'required') return tool;
+function withTransportArguments(tool: CatalogTool): CatalogTool {
+  if (!tool.exposure.includes('mcp')) return tool;
   const properties = (tool.inputSchema.properties ?? {}) as Record<string, unknown>;
-  if (Object.prototype.hasOwnProperty.call(properties, IDEMPOTENCY_ARGUMENT)) {
-    throw new Error(
-      `Inbox tool ${tool.name} must not declare the reserved ${IDEMPOTENCY_ARGUMENT} argument`,
-    );
+  for (const reserved of [INBOX_ACCOUNT_ARGUMENT, IDEMPOTENCY_ARGUMENT]) {
+    if (Object.prototype.hasOwnProperty.call(properties, reserved)) {
+      throw new Error(`Inbox tool ${tool.name} must not declare the reserved ${reserved} argument`);
+    }
   }
   const required = Array.isArray(tool.inputSchema.required)
     ? (tool.inputSchema.required as string[])
     : [];
+  const retryable = tool.idempotency === 'required';
   return {
     ...tool,
     inputSchema: {
       ...tool.inputSchema,
-      properties: { ...properties, [IDEMPOTENCY_ARGUMENT]: idempotencyArgument },
-      required: [...required, IDEMPOTENCY_ARGUMENT],
+      properties: {
+        ...properties,
+        [INBOX_ACCOUNT_ARGUMENT]: accountArgument,
+        ...(retryable ? { [IDEMPOTENCY_ARGUMENT]: idempotencyArgument } : {}),
+      },
+      ...(retryable ? { required: [...required, IDEMPOTENCY_ARGUMENT] } : {}),
     },
   };
 }
 
-/** The catalog as MCP clients see it: the canonical one plus MCP's retry-key argument. */
+/**
+ * The catalog as MCP clients see it: the canonical one plus MCP's account and
+ * retry-key arguments.
+ */
 export const INBOX_MCP_CATALOG: AppCapabilityCatalog = Object.freeze({
   ...INBOX_CAPABILITY_CATALOG,
-  tools: INBOX_CAPABILITY_CATALOG.tools.map(withIdempotencyArgument),
+  tools: INBOX_CAPABILITY_CATALOG.tools.map(withTransportArguments),
 });
 
 async function executeEffect(
@@ -104,12 +131,19 @@ function handlerFor(tool: CatalogTool): CatalogToolHandler {
   // An MCP connection acts as one whole account; mailbox-scoped authority
   // exists only for capability tickets.
   if (tool.idempotency !== 'required') {
-    return async (input, context) => ({
-      structuredContent: await run(input, { accountId: context.principal.activeAccountId }),
-    });
+    return async (rawInput, context) => {
+      const { [INBOX_ACCOUNT_ARGUMENT]: _account, ...input } = rawInput;
+      return {
+        structuredContent: await run(input, { accountId: context.principal.activeAccountId }),
+      };
+    };
   }
   return async (rawInput, context) => {
-    const { [IDEMPOTENCY_ARGUMENT]: idempotencyKey, ...input } = rawInput;
+    const {
+      [INBOX_ACCOUNT_ARGUMENT]: _account,
+      [IDEMPOTENCY_ARGUMENT]: idempotencyKey,
+      ...input
+    } = rawInput;
     if (typeof idempotencyKey !== 'string' || idempotencyKey.length === 0) {
       throw new BadRequestError(`${IDEMPOTENCY_ARGUMENT} is required`);
     }

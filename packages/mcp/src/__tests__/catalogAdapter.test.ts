@@ -241,6 +241,93 @@ describe('@oxy.so/mcp catalog adapter', () => {
     }
   });
 
+  it('binds one call to the selected member and refuses an account outside the connection', async () => {
+    const served: string[] = [];
+    const authorized: string[] = [];
+    const server = new McpServer({ name: 'noted-accounts-test', version: '1.0.0' });
+    registerCatalogWithMcp(
+      server,
+      catalog,
+      {
+        searchNotes: async (_input, context) => {
+          served.push(context.principal.activeAccountId);
+          return { structuredContent: { count: 1 } };
+        },
+        reportSyncError: async () => ({ content: [], isError: true }),
+      },
+      {
+        authentication: {
+          issuer: tokenClaims.iss,
+          audience: tokenClaims.aud,
+          resource: tokenClaims.resource,
+          maxTokenTtlSeconds: 600,
+          now,
+        },
+        selectAccount: async (input, context) =>
+          input.query === 'default' ? context.principal.activeAccountId : String(input.query),
+        authorize: async (_input, context) => {
+          authorized.push(context.principal.activeAccountId);
+          return { allowed: true, effectiveAccountId: context.principal.activeAccountId };
+        },
+        extraTools: [
+          {
+            name: 'whoAmI',
+            description: 'The active account.',
+            inputSchema: { type: 'object', additionalProperties: false },
+            handler: async (_input, context) => ({
+              structuredContent: { account: context.principal.activeAccountId },
+            }),
+          },
+        ],
+      },
+    );
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'accounts-client', version: '1.0.0' });
+    await server.connect(serverTransport);
+    await client.connect(
+      new AuthenticatedTransport(
+        clientTransport,
+        createMcpAuthInfo('signed-token', {
+          ...tokenClaims,
+          connection: {
+            connection_id: 'connection-1',
+            origin_account_id: 'account-1',
+            active_account_id: 'account-1',
+            accounts: ['account-1', 'account-2'].map((account_id) => ({
+              account_id,
+              is_origin: account_id === 'account-1',
+              linked_at: now.toISOString(),
+            })),
+          },
+        }),
+      ),
+    );
+
+    try {
+      const search = (query: string) =>
+        client.callTool({ name: 'searchNotes', arguments: { query } });
+      expect((await search('default')).isError).toBeUndefined();
+      expect((await search('account-2')).isError).toBeUndefined();
+      const outside = await search('account-3');
+      expect(outside.isError).toBe(true);
+      expect(JSON.stringify(outside.content)).toContain('not part of this connection');
+      expect(authorized).toEqual(['account-1', 'account-2']);
+      expect(served).toEqual(['account-1', 'account-2']);
+
+      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([
+        'searchNotes',
+        'reportSyncError',
+        'whoAmI',
+      ]);
+      await expect(client.callTool({ name: 'whoAmI', arguments: {} })).resolves.toMatchObject({
+        structuredContent: { account: 'account-1' },
+      });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('fails closed before authorization and handlers when authInfo is absent', async () => {
     const handler = jest.fn(async () => ({ structuredContent: { count: 1 } }));
     const authorize = jest.fn(async () => ({
