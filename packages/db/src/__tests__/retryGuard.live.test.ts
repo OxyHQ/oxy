@@ -42,10 +42,16 @@ const WANTED = {
 
 type Runner = postgres.Sql | postgres.TransactionSql | postgres.ReservedSql;
 
+/** An array parameter on either major: 3.x wraps it with `sql.array`, which 4.x removed (a plain array binds). */
+function arrayParam(sql: Runner, values: string[]): unknown {
+  const wrap: unknown = Reflect.get(sql, 'array');
+  return typeof wrap === 'function' ? wrap.call(sql, values) : values;
+}
+
 /** One write binding every value whose serialiser is not idempotent, prepared by default. */
 const write = (sql: Runner, id: number) => sql`
   update flips set flag = ${true}, raw = ${Buffer.from('ab')}, day = ${'2026-11-30'},
-    at = ${new Date('2026-11-30T23:59:59.123Z')}, tags = ${sql.array(['a', 'b c'])},
+    at = ${new Date('2026-11-30T23:59:59.123Z')}, tags = ${arrayParam(sql, ['a', 'b c']) as string},
     doc = ${sql.json({ a: 1, b: [true, 'x'] })}
   where id = ${id} returning *`;
 
@@ -140,7 +146,7 @@ describeLive(
         Buffer.from('ab'),
         '2026-11-30',
         new Date('2026-11-30T23:59:59.123Z'),
-        sql.array(['a', 'b c']),
+        arrayParam(sql, ['a', 'b c']) as string,
         sql.json({ a: 1, b: [true, 'x'] }),
         3,
       ];

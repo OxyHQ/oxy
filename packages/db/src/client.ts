@@ -118,6 +118,14 @@ type ClientSettings = Omit<postgres.Options<Record<string, never>>, 'socket'> & 
   socket?: ReturnType<typeof deadlineSocketFactory>;
 };
 
+/** `caller` without the `socket` its 4.x declarations type for 4.x's own call shape. */
+function withoutSocket(options: postgres.Options<Record<string, never>>): ClientSettings {
+  const { socket: _caller, ...rest } = options as postgres.Options<Record<string, never>> & {
+    socket?: unknown;
+  };
+  return rest;
+}
+
 /**
  * Open a postgres.js client with this package's limits (see the module
  * header). Use it, not `postgres()` directly, for any connection to a shared
@@ -133,7 +141,7 @@ export function openPostgresClient(
   const settings: ClientSettings = {
     connect_timeout: DEFAULT_CONNECT_TIMEOUT_SECONDS,
     keep_alive: DEFAULT_KEEP_ALIVE_SECONDS,
-    ...caller,
+    ...withoutSocket(caller),
     ...(connection ? { connection: connection as ClientSettings['connection'] } : {}),
     ...(queryDeadlineMs > 0 ? { socket: deadlineSocketFactory(queryDeadlineMs) } : {}),
   };
