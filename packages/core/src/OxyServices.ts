@@ -50,6 +50,7 @@ import { AgencyApi } from './api/agency';
 import { StoreApi } from './api/store';
 import { BillingApi } from './api/billing';
 import { ReputationApi } from './api/reputation';
+import { AidApi } from './api/aid';
 import { CivicApi } from './api/civic';
 import { NodesApi } from './api/nodes';
 import { DevicesApi } from './api/devices';
@@ -108,6 +109,7 @@ export type OxyCallScopeNamespace =
   | 'billing'
   | 'reputation'
   | 'civic'
+  | 'aid'
   | 'nodes'
   | 'devices'
   | 'topics'
@@ -409,6 +411,10 @@ export class OxyServices {
   /** Oxy ID: cards, attestations, vouching, personhood, credentials. */
   get civic(): CivicApi {
     return this.namespace('civic', (context) => new CivicApi(context));
+  }
+  /** The person's aid decisions. Unconnected to reputation. */
+  get aid(): AidApi {
+    return this.namespace('aid', (context) => new AidApi(context));
   }
   /** The user's personal data node. */
   get nodes(): NodesApi {

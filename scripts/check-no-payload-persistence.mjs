@@ -164,6 +164,13 @@ const BANNED_NAME_PATTERNS = [
  * completions Oxy would be storing on its own initiative.
  */
 const DECLARED_FREE_SHAPED_COLUMNS = [
+  // ---- aid decisions (ADR 0071) -------------------------------------------------
+  {
+    table: 'aid_decisions',
+    column: 'rules',
+    holds:
+      'the need criteria an aid decision applied, as `{ id, text }` entries a staff person wrote (at most 20, 500 characters each), parsed with the strict contract schema; no inference payload.',
+  },
   // ---- the Oxy Keychain (ADR 0063) ----------------------------------------------
   {
     table: 'keychain_roster_entries',

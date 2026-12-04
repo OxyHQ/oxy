@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.76.0
+
+### Added
+
+- **`oxy.aid`**: `decisions()` and `decision(id)`, the signed-in person's aid decisions with their rules and reason (oxy ADR 0071).
+
 ## 7.75.0
 
 ### Added

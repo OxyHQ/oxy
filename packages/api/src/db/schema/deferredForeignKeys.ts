@@ -59,6 +59,7 @@ import {
  * the type rather than keeping a second copy that could drift from it.
  */
 
+import { aidDecisions } from './aidDecisions';
 import { appAssertionChallenges } from './appAssertionChallenges';
 import { applicationRecognition } from './applicationRecognition';
 import { accountEvents } from './accountEvents';
@@ -164,6 +165,12 @@ const PRICE_VERSION_LABEL_REASON =
   'table that resolves Kaana’s; the entries charged are copied beside it.';
 
 export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[] = [
+  {
+    table: aidDecisions,
+    column: aidDecisions.signedByAccountId,
+    reason:
+      'The Oxy staff person who signed an aid decision (ADR 0071 D2). The signature is part of the record and outlives the staff account: a cascade would drop the decision, `set null` would leave a denial unsigned.',
+  },
   {
     table: keychainMembers,
     column: keychainMembers.memberId,
