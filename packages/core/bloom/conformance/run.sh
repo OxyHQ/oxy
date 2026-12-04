@@ -62,3 +62,10 @@ if grep -E '^(boot|mint) ' "$OUT/ts.txt" | diff - "$HERE/session.txt"; then echo
 # to it by src/api/__tests__/oxyAuthParity.test.ts).
 echo "== Auth lines are auth.txt"
 if grep -E '^auth ' "$OUT/ts.txt" | diff - "$HERE/auth.txt"; then echo "yes"; else echo "NO: OxyAuth disagrees with oxy.auth"; exit 1; fi
+
+# The shared device session and "Sign in with Oxy" on the device (OxyDeviceSession, DeviceChecks.bloom)
+# on fake ContentProviders that answer as `OxyDeviceSessionProvider` and `OxyIdentityHostProvider` do.
+# Its join and publish decisions are what core's TypeScript `sharedDeviceCredential.ts` decides for
+# the same slots (device.txt, held to them by src/session/__tests__/oxyDeviceSessionParity.test.ts).
+echo "== Device lines are device.txt"
+if grep -E '^(device|identity|mirror|join) ' "$OUT/ts.txt" | diff - "$HERE/device.txt"; then echo "yes"; else echo "NO: OxyDeviceSession changed what it prints"; exit 1; fi

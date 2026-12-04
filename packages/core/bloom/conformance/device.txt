@@ -1,0 +1,62 @@
+device read no host installed: absent
+device read an empty host: absent
+device read the first host holding one: present d1/<2>
+device read a later host: present d3/<4>
+device read a host that refuses beside one that holds: unavailable NullProviderResponse
+device read a host that throws: unavailable SecurityException
+device read a host that cannot be resolved: unavailable DeadObjectException
+device read present without its secret: unavailable IncompleteProviderPayload
+device read a keystore that is locked: unavailable AEADBadTagException
+device read a peer that gives no reason: unavailable PeerUnavailable
+device read a status nobody knows: unavailable UnrecognisedProviderStatus
+device read an answer with no status: unavailable UnrecognisedProviderStatus
+device publish to every installed host: true; commons d1/<2>, commons.dev empty, accounts d1/<2>, accounts.dev empty
+device publish with no host: false
+device publish while a host keeps an older one it cannot clear: false; commons d1/<2>, commons.dev empty, accounts d9/<3>, accounts.dev empty
+device publish while a host refuses: false; calls write,clear
+device publish with a host that cannot be resolved: false; commons empty, commons.dev empty, accounts empty, accounts.dev empty; calls 0
+device publish an empty secret: false; calls 0
+device clear: commons empty, commons.dev empty, accounts empty, accounts.dev empty; calls on a host that cannot be resolved 0
+device join no local state, slot present: adopt d2/<2>
+device join local credential: skip local-credential-present
+device join local id without secret: adopt d2/<2>
+device join empty local state: adopt d2/<2>
+device join slot empty: skip shared-empty
+device join slot unreadable: skip shared-unreadable
+device join no slot: skip shared-unsupported
+device publish decision, slot empty: publish
+device publish decision, same device newer secret: publish
+device publish decision, same secret: skip already-current
+device publish decision, another device: skip owned-by-another-device
+device publish decision, slot unreadable: skip shared-unreadable
+device publish decision, no slot: skip shared-unsupported
+identity describe with Commons not installed: none
+identity describe prod first: 04aa
+identity describe falls to dev when prod refuses: 04bb
+identity describe an empty key: none
+identity prove: 04aa sig-04aa 1796169600000
+identity prove skips an answer with no timestamp: 04bb
+identity prove an answer with no signature: none
+identity sign in: session s9; POST /auth/challenge {publicKey:"04aa"} | POST /auth/verify {challenge:"c1",publicKey:"04aa",signature:"sig-04aa",timestamp:1796169600000}
+identity sign in with no Commons: none; requests 0
+identity sign in Commons declines to prove: none; POST /auth/challenge {publicKey:"04aa"}
+identity sign in rate limited: fail INTERNAL_ERROR 429 wait 7
+identity sign in offline: fail NETWORK_ERROR 0
+identity sign in with no challenge: fail - -1
+mirror save: true; local k2; commons d1/<2>, commons.dev empty, accounts d1/<2>, accounts.dev empty
+mirror save again: host calls 0
+mirror save, slot held by another device: commons d9/<2>, commons.dev empty, accounts empty, accounts.dev empty
+mirror save, same device newer secret: commons d1/<2>, commons.dev empty, accounts empty, accounts.dev empty
+mirror save, slot unreadable: true; calls read
+mirror saveIfCurrent that failed locally: false; commons empty, commons.dev empty, accounts empty, accounts.dev empty
+mirror save without a secret: host calls 0
+mirror signedIn: commons d1/<2>, commons.dev empty, accounts empty, accounts.dev empty
+join new install: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 1; bearer fresh; slot d1/<2>
+join empty slot: signed out no_session; store empty, marker false; mints 0; bearer -; slot empty
+join unreadable slot: signed out no_session; store empty, marker false; mints 0; bearer -; slot empty
+join already signed in: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 1; bearer fresh; slot d9/<2>
+join signed out on purpose: signed out no_session; store empty, marker true; mints 0; bearer -; slot d1/<2>
+join slot holds a revoked secret: signed out no_session; store / secret - token -, marker false; mints 1; bearer -; slot d1/<3>
+join local secret revoked: session device-secret-mint s1 u1; store s1/u1 secret k2 token fresh, marker false; mints 2; bearer fresh; slot d1/<2>
+join offline with another credential in the slot: signed out no_session; store s1/u1 secret k1 token -, marker false; mints 1; bearer -; slot d2/<2>
+join no session on the device: signed out no_session; store s1/u1 secret k1 token -, marker true; mints 1; bearer -; slot d1/<2>
