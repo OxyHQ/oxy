@@ -38,6 +38,12 @@ device mint read, empty secret: none
 device mint read, no state: none
 device mint read, nothing: none
 device mint request: {deviceId:"d1",deviceSecret:<2>}
+device claims a session token: exp 1796170500 user "u1" id - session "s1" device "d1" actor - context - type - aud - scopes -
+device claims an acting service: exp - user - id - session - device - actor "svc" context "ctx" type "service" aud composite scopes ["read"]
+device claims null (read as absent) and a flag: exp - user - id true session - device - actor - context - type - aud - scopes -
+device claims an act that is no object: exp - user - id - session - device - actor - context - type - aud - scopes -
+device claims a payload that is no object: none
+device claims nothing: none
 identity describe with Commons not installed: none
 identity describe prod first: 04aa
 identity describe falls to dev when prod refuses: 04bb

@@ -705,12 +705,55 @@ func mintReadLines() -> [String] {
   ]
 }
 
+
+func shownClaim(_ claim: Claim) -> String {
+  switch claim {
+  case .absent:
+    return "-"
+  case .text(let s):
+    return "\"\(s)\""
+  case .number(let n):
+    return "\(Int(n))"
+  case .flag(let b):
+    return b ? "true" : "false"
+  case .empty:
+    return "null"
+  case .composite:
+    return "composite"
+  }
+}
+
+func shownPayload(_ text: String) -> String {
+  var parsed: JSONValue? = none
+  do {
+    parsed = try JSON.parse(text)
+  } catch {
+    parsed = none
+  }
+  guard let c = tokenClaims(ofPayload: parsed) else {
+    return "none"
+  }
+  return "exp \(shownClaim(c.exp)) user \(shownClaim(c.userId)) id \(shownClaim(c.id)) session \(shownClaim(c.sessionId)) device \(shownClaim(c.deviceId)) actor \(shownClaim(c.actorSub)) context \(shownClaim(c.deviceContextId)) type \(shownClaim(c.type)) aud \(shownClaim(c.aud)) scopes \(c.scopesJSON ?? "-")"
+}
+
+func claimLines() -> [String] {
+  return [
+    "device claims a session token: \(shownPayload("{\"exp\":1796170500,\"userId\":\"u1\",\"sessionId\":\"s1\",\"deviceId\":\"d1\"}"))",
+    "device claims an acting service: \(shownPayload("{\"type\":\"service\",\"act\":{\"sub\":\"svc\"},\"aud\":[\"a\",\"b\"],\"scopes\":[\"read\"],\"device_context_id\":\"ctx\"}"))",
+    "device claims null (read as absent) and a flag: \(shownPayload("{\"userId\":null,\"id\":true}"))",
+    "device claims an act that is no object: \(shownPayload("{\"act\":\"x\"}"))",
+    "device claims a payload that is no object: \(shownPayload("[1]"))",
+    "device claims nothing: \(shownPayload("not json"))",
+  ]
+}
+
 /// Every device-session line, in order.
 public func deviceLines() async -> [String] {
   var lines = await sharedReadLines()
   lines.append(contentsOf: await sharedWriteLines())
   lines.append(contentsOf: decisionLines())
   lines.append(contentsOf: mintReadLines())
+  lines.append(contentsOf: claimLines())
   lines.append(contentsOf: await identityLines())
   lines.append(contentsOf: await mirrorLines())
   lines.append(contentsOf: await joinLines())
