@@ -16,6 +16,27 @@ Gemies means the read-only worktree
 `/Users/nate/Developer/OxyHQ/Gemies/.worktrees/ask-alia-integration`, `packages/app` and `packages/sdk`
 (the SDK is the shared chat UI the app consumes). Other Gemies worktrees may differ.
 
+## 0. Status of this branch
+
+What exists after this branch (each item says how it was verified; "not verified" means no device or no
+installed dependencies):
+
+| Piece | Where | Verified |
+|---|---|---|
+| Shared device credential, join and publish decisions | `packages/core/bloom/Sources/OxyDeviceSession/SharedCredential.bloom` | 13 lines equal to core's TypeScript (`oxyDeviceSessionParity.test.ts`, run without jest through a TypeScript transpile shim) and equal on the TypeScript and Kotlin backends |
+| Sweep, publish and clear over the Commons and Accounts providers, as `OxyDeviceSessionModule.kt` does | `DeviceSessionBroker.bloom`, `ContentProviderPort.bloom` | 35 conformance lines on both backends, and the real Kotlin chain on the JVM |
+| Client of Commons' identity provider and "Sign in with Oxy" on the device | `CommonsIdentity.bloom` | conformance lines (describe, prove, challenge, verify, refusals) on both backends; JVM run |
+| Mirroring `CredentialStore`, adoption and `bootJoiningDevice` | `SharedMirroringStore.bloom` | 9 join scenarios on both backends (new install, empty or unreadable slot, already signed in, signed out on purpose, revoked secrets, offline, no session) |
+| `readDeviceMint`, `tokenClaims(ofPayload:)` | `DeviceMint.bloom`, `TokenPayload.bloom` | conformance lines on both backends |
+| Android: `extern native "OxyPlatform"` (82 lines of Kotlin, 45 of code), `AndroidContentProviderPort`, HTTP `AuthTransport` and `DeviceTokenMinter`, Keystore `CredentialStore`, `OxyNativeHost`, `OxyHostAccount` | `packages/core/bloom-android` | `conformance/run.sh`: 50 lines on the JVM against a provider and a server that answer like the real ones; a services test pins the Bloom constants to the Kotlin providers |
+| `AccountFlow`, `AccountHost`, `readAccountProfile` | `packages/services/bloom/Sources/OxyAccountUI/AccountFlow.bloom` | 23 check lines, equal on the TypeScript and Kotlin backends |
+| Not verified | everything that needs Android itself | no device: `ContentResolver` and Binder, the Keystore, the signature permission and certificate check, package visibility (`<queries>`), `BloomPlatform` and the app's Gradle wiring, the `Authorization` header |
+
+Nothing of the published TypeScript changed: `git diff fe407c8cf..HEAD` over `packages/core/src` and
+`packages/services/src` is one new test file; `scripts/bloom.mjs --check` with the pinned 1.19.0 passes;
+`packages/core/package.json` gained only `bloom-android` in `files`. Bloom's gaps are in
+[`bloom-native-gaps.md`](./bloom-native-gaps.md).
+
 ## 1. What Gemies uses today
 
 ### 1.1 Imports
@@ -236,9 +257,9 @@ signature unless a phase says so.
 | # | Phase | Contents | Exit | Who |
 |---|---|---|---|---|
 | 0 | Contract freeze | provider protocol, TS surface of `@oxy.so/core/bloom` and `@oxy.so/services` recorded (this doc, section 5 of the plan) | `check:bloom` green with 1.19.0 | this branch |
-| 1 | Device session client | module `OxyDeviceSession` (pure Bloom: slot read/join/publish rules, sweep over a provider port, IDENTITY proof flow, mirroring `CredentialStore`) and `.native("OxyProviders")` Kotlin (`ContentResolver.call` only); fake provider in conformance | conformance lines for read/write/clear/sweep/adopt/proof on TS and JVM | this branch |
-| 2 | HTTP edge | module `OxyHost`: `AuthTransport` and `DeviceTokenMinter` over Bloom `HTTPClient`; `CredentialStore` over the stdlib secure store (Keystore on Android) | mint and commit run against a local fake server on the JVM | this branch if the stdlib secure store fits, else a documented gap |
-| 3 | Minimum account UI | in `OxyAccountUI`: signed-out/signed-in state, "Sign in with Oxy" (delegate to Commons, fall back to `SignInFlow`), basic profile, switch/sign out | state machines in `checks/` print the same lines on every backend | this branch (state, not pixels) |
+| 1 | Device session client | module `OxyDeviceSession` (pure Bloom: slot read/join/publish rules, sweep over a provider port, IDENTITY proof flow, mirroring `CredentialStore`) and `.native("OxyPlatform")` Kotlin (`ContentResolver.call` and a JWT's base64url only); fake provider in conformance | conformance lines for read/write/clear/sweep/adopt/proof on TS and JVM | DONE in this branch |
+| 2 | HTTP edge | module `OxyHost` in `packages/core/bloom-android`: `AuthTransport` and `DeviceTokenMinter` over Bloom `HTTPClient`; `CredentialStore` over the stdlib `SecureStore` (Keystore on Android, the same store a React Native build of the app writes) | mint, commit, 401 refresh and sign-out run against a fake server on the JVM | DONE in this branch (the stdlib secure store fits) |
+| 3 | Minimum account UI | in `OxyAccountUI`: signed-out/signed-in state, "Sign in with Oxy" (delegate to Commons, fall back to `SignInFlow`), basic profile, sign out; switching accounts is the seam only | state machines in `checks/` print the same lines on every backend | DONE as state, not pixels; switching and the device's account list wait for phase 5 |
 | 4 | Account data | `GET/PUT /users/me`, `GET /profiles/username/:u`, `getAccountDisplayName`, account colour, language | Gemies profile, settings and general screens read it | later |
 | 5 | Account switcher | `GET /session/device/state`, `/accounts`, switch, add account | `ProfileButton` parity | later |
 | 6 | Files, app data, billing, display currency | `assets.url/upload`, `appData`, `billing.*`, rates and `convertDisplayAmount` port | Gemies billing and attachment screens | later |
@@ -250,12 +271,19 @@ reorder by product need.
 
 Decisions for the owner (none changes a contract this branch touches):
 - Adopting a shared credential before `OxySession.boot` (write it into an empty local store, then boot)
-  is not the TS order (TS mints with the shared credential, then `saveIfCurrent`). The outcome is the same
-  to my reading of `refreshSharedDeviceArm` (`packages/core/src/session/refresh.ts:332`); say so if you
-  want byte-identical ordering.
-- Where the TS `shared-device-adopt` is "adopt only with no local credential, or the local holder was
-  rejected", `OxySession.boot` has no "local holder rejected" signal. ASSUMPTION: first cut adopts only
-  with no local credential.
+  is not the TS order (TS mints with the shared credential, then `saveIfCurrent`). The outcome is the
+  same to my reading of `refreshSharedDeviceArm` (`packages/core/src/session/refresh.ts:332`).
+- TS adopts again when the local holder was rejected. `bootJoiningDevice` does it from what the boot
+  leaves behind (the sign-in marker newly set, or the secret dropped), never after a transient failure,
+  and never the credential it just tried. Unlike the TS lane, it does not adopt while the person's
+  sign-in is withheld, so a deliberate sign-out is never undone by the slot.
+- "Sign in with Oxy" commits through `OxySession.commit(grant, firstFactor:)`, which needs a
+  `FirstFactor`; the enum has no case for the Oxy identity and adding one changes the published
+  `@oxy.so/core/bloom` union (a contract change: not done). The host passes `.emailCode`, which every
+  store shipped here ignores.
+- `OxyNativeHost.signOut` calls `POST /session/logout/:sessionId`, which ends the session for the
+  whole device (what `oxy.session.logout` does). Whether a Gemies sign-out should end it device-wide is a
+  product decision.
 
 ## 4. Android: permissions and queries from `Package.bloom`
 
@@ -359,9 +387,9 @@ Never (FACT, `AGENTS.md`): do not `pm clear` or uninstall Commons on a device ho
 
 ## 5. Public TypeScript surface
 
-Plan, and how I will check it (the result goes in the final report, not here):
+Plan, and what was done (the checks were run on this branch):
 
-1. Keep new code out of `Sources/OxyCore` (new modules `OxyDeviceSession`, `OxyHost`), so
+1. New code stays out of `Sources/OxyCore` (module `OxyDeviceSession`, and `bloom-android`), so
    `scripts/bloom.mjs` (which takes only `OxyCore` and what it imports) generates nothing new.
 2. Run `BLOOMC=<1.19.0> node packages/core/scripts/bloom.mjs --check` before and after; it must stay
    silent and `git status` of `packages/core/src` must stay clean.

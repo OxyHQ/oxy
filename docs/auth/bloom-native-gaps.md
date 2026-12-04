@@ -1,0 +1,174 @@
+# Bloom gaps found while moving the Oxy session to native Bloom
+
+- Status: findings of the branch `claude/oxy-bloom-native`. Bloom was **not edited**; each gap lists a
+  minimal reproduction and the smallest workaround this repository uses.
+- Date: 2026-12-04
+- Toolchain: `bloomc` and `bloom-native` built locally on 2026-12-04
+  (`/Users/nate/Developer/OxyHQ/.android-build/bloom-toolchain/standalone-product-target/debug`), with the
+  runtime sources of Bloom `97ace6e0` (`BLOOM_NATIVE_SRC`). `@oxy.so/core`'s TypeScript is generated with
+  the pinned `@oxy.so/bloom-language-compiler` 1.19.0 (from the bun cache); where a gap was seen only with
+  the local build it says so.
+
+Every reproduction below was run; the ones marked (source) were read in the Bloom source and not run.
+
+## Blockers for a 100 % native Gemies
+
+### G1. The native Android manifest ignores `App(permissions:)` and has no `<permission>` or `<queries>`  (source)
+
+`bloom-native emit --target kotlin-compose --android-project` writes a fixed manifest template
+(`crates/native/src/android.rs:689-707`): `INTERNET`, `ACCESS_NETWORK_STATE`, one activity and the
+`BloomPlatformInit` provider. `grep -n permission crates/native/src/android.rs` finds only the two
+`INTERNET`-class lines. So, in the native build:
+
+- `app: App(id: "ai.gemies.app", permissions: ["so.oxy.permission.IDENTITY", ...])` is not read;
+- a signature permission cannot be declared (`<permission android:protectionLevel="signature">`);
+- there is no `queries:` (providers, packages), so Android 11+ package visibility hides Commons' and
+  Accounts' providers and `ContentResolver.call` silently answers nothing.
+
+What the app must end up with, and what the Expo plugin emits today, is in
+[`bloom-native-migration.md` section 4.4](./bloom-native-migration.md#44-what-a-native-gemies-manifest-must-end-up-with).
+Smallest Bloom change: `App(permissions:, declaredPermissions:, queries:)` written by both manifests
+(the hybrid build already writes `<uses-permission>`, `crates/bloomc/src/android/mod.rs:741`), or a raw
+`manifestExtra`. Without it, the manifest has to be patched after generation.
+
+There is also no native equivalent of `withOxyReleaseSigning`, the guard that fails a release build unless
+it is signed with the Oxy ecosystem key. An app that declares the permissions under another key takes
+ownership of them and blocks every correctly signed Oxy app (`INSTALL_FAILED_DUPLICATE_PERMISSION`). It must
+exist before a native `ai.gemies.app` ships.
+
+### G2. A `.native` target stops the TypeScript library build
+
+`@oxy.so/core/bloom` is generated from `packages/core/bloom` by `bloomc build --lib --emit ts`
+(`scripts/bloom.mjs`, `check:bloom` in core's `test`). A `.native` target in that package's `Package.bloom`
+makes the build fail:
+
+```
+// Package.bloom
+.module("Host", dependencies: ["Platform"]),
+.native("Platform", kotlin: "Native/Platform/kt"),
+// Native/Platform/Platform.bloom
+extern native "Platform" { @extern("ask") public func ask(_ x: String) async throws -> String }
+
+$ bloomc build . --out out --lib --emit ts
+bloomc: .../Native/Platform/Platform.bloom: cannot find the module ./NativePlatformBridge
+        (a platform's alternative needs `--platform`)
+```
+
+(`bloomc check` only warns, B0602.) Workaround here: the Android sources live in `packages/core/bloom-android`,
+which is not a Bloom package; `bloom-android/conformance/run.sh` assembles one in a temporary directory.
+
+### G3. A package cannot import another package's modules by `path:`
+
+```
+// B/Package.bloom
+dependencies: [.package("A", path: "../A")], targets: [.module("B", dependencies: ["A"])]
+// B/Sources/B/File.bloom
+import A          // A is ../A/Sources/A
+$ bloomc check B
+error[B0801]: no module `A`  (not a target of this package or a package it depends on)
+```
+
+Also with `build --lib` and `bloom-native emit`. The docs say a package from npm is read from
+`node_modules/@oxy.so/core/bloom/Package.bloom` (`.package("OxyCore", npm: ...)`), "the React Native and web
+builds only: the native build does not read it yet" (`bloom-toolchain.mdx`). Consequences:
+
+- a native app cannot `import OxyCore`, `OxyDeviceSession` or `OxyAccountUI` from this repository;
+- `OxyAccountUI` cannot drop its copy of the sign-in types (`SignInService.bloom`, "moved verbatim" into
+  OxyCore's `SignIn.bloom`), and a file that reads both gets `B0807` (`AccountOption is declared in more than
+  one place`). `OxyHostAccount` is the first such file; `bloom-android/conformance/run.sh` assembles
+  `OxyAccountUI` the way it will be once it imports OxyCore (copy removed, `import OxyCore` added), and
+  `OxyHostAccount` compiles and runs that way.
+
+### G4. The native backend does not wire `.native` Kotlin
+
+With a `.native` target imported by a module, `bloom-native emit` writes a bare call and copies nothing:
+
+```
+// Native/OxyProbe/OxyProbe.bloom
+extern native "OxyProbe" { @extern("readSlot") public func readSlot(_ a: String) async throws -> [String: String] }
+// Sources/Proto/Probe.bloom
+import OxyProbe
+public func run() async -> String { let m = try await readSlot("a") ... }
+
+$ bloom-native emit --target kotlin-compose . --out out
+out/bloom/proto/proto/Probe.kt:   val m = readSlot("a")        // imports so.oxy.bloom.std.* only
+```
+
+So the Kotlin must be a top-level function in `so.oxy.bloom.std` (or the caller's package), as the standard
+library's own externs are, and the app's Gradle project must compile it: `--android-project` does not copy a
+`.native` target's `kotlin:` directory (no code for it in `crates/native/src`; the hybrid build does wire it,
+`crates/bloomc/src/android/mod.rs:364`). `Platform.kt`'s comment mentions `object Name : NameSpec` for an app's
+`extern native` objects; nothing in `kotlin.rs` emits calls that way (searched). This branch writes
+`Native/OxyPlatform/kt/so/oxy/bloom/std/OxyPlatform.kt` accordingly and compiles it with the generated code
+in `conformance/run.sh`; copying it into the Gradle project is the app's build step until Bloom does it.
+
+## Bugs in the compilers
+
+### G5. TypeScript backend: two optional-chained bindings in one `guard`
+
+```
+public func f(_ payload: JSONValue?) -> String? {
+  guard let o = payload?.object else { return none }
+  guard let token = o["a"]?.string, let e = o["b"]?.string else { return none }
+  return "\(token)\(e)"
+}
+$ bloomc build . --out out --lib --emit ts
+bloomc: out/Sources/B/A.ts: Unexpected token
+```
+
+One binding per `guard` works (and `guard let a = p.x, let b = p.y`). Seen with the local `bloomc`; the file is
+not written. `DeviceMint.bloom` uses one binding per `guard`.
+
+### G6. Kotlin backend: a fieldless struct with an explicit `init() {}`
+
+```
+public protocol Port { func ask() async -> String }
+public struct Empty: Port { public init() {}  public func ask() async -> String { "x" } }
+$ bloom-native emit --target kotlin-compose . --out out
+fun Empty__init(): Empty { var self: Empty; return self }     // kotlinc: variable 'self' must be initialized
+```
+
+Without the explicit `init`, the struct emits as `data object Empty` and is used as `Empty` (no call).
+`AndroidContentProviderPort` has no `init`.
+
+### G7. Kotlin backend: `error as? HTTPError` inside a `catch` never matches
+
+The standard library says `error as? HTTPError` reads one from any error. On Kotlin the thrown value is a
+`BloomError` that holds the `HTTPError`, and the emitted cast is `(error as? HTTPError)` with no unwrap:
+
+```
+do { _ = try await client.send(.post, "/x") }
+catch { if let failed = error as? HTTPError { return failed.status }  return -1 }    // Kotlin: always -1
+catch let failed as HTTPError { return failed.status }                                  // works on both
+```
+
+Found by the JVM run: every non-2xx of the first version of `HttpAuthTransport` read as "offline". The
+transports use `catch let failed as HTTPError`.
+
+### G8. A Bloom member lookup conflates JSON `null` and absent
+
+`o["userId"]` answers `none` for `{"userId": null}` and for `{}`. Core's TypeScript lane keeps them apart
+(`Claim.empty` and `Claim.absent`, `utils/tokenClaims.ts: claimOf`). `tokenClaims(ofPayload:)` reads both as
+absent; no Oxy token carries a null claim.
+
+## Toolchain and test-harness drift
+
+### G9. `bloom/conformance/run.sh` does not run on a current toolchain
+
+On this machine (no `node_modules` in this worktree, the toolchain above):
+
+- the TypeScript half needs `@oxy.so/bloom` resolvable from the temporary build (the standard library's
+  `system-dialogs.js` imports `@oxy.so/bloom/surfaces`);
+- the Kotlin half lists eight runtime files, but a current `bloom-native` also emits `Core.kt`, `HTTP.kt` and
+  `Logger.kt`, whose externs live in `CharacterKinds.kt`, `HttpExterns.kt` and `LoggerExterns.kt`, and the
+  `LocalizationExterns.kt` shim needs its `registerBundledCatalogs` (Android assets, `org.json`) cut.
+
+To check the conformance here, a copy of `run.sh` with those three differences was used (the TypeScript lines
+and the Kotlin lines are identical, and the four existing files and the new `device.txt` match). CI's
+toolchain is the pinned one and was not available; the committed `run.sh` only gained the `device.txt` step.
+
+### G10. The HTTP intercept has no headers
+
+`BloomHttp.intercept` is `(method, url, body) -> HTTPReply?`: a JVM run cannot assert that a request carried
+`Authorization: Bearer ...`. The JVM run therefore proves the 401 → refresh → retry path by the requests it
+sees, not by their header. A device is needed for the header (see the report).
