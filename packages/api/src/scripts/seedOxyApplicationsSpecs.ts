@@ -754,7 +754,7 @@ export const SEED_APPS: SeedAppSpec[] = [
     // by a person, so `adoptFromCreatorUsername` lets the seed take over that row, keeping the
     // client id Vibbr ships, instead of refusing it or minting a second one.
     id: VIBBR_APPLICATION_ID,
-    adoptFromCreatorUsername: 'nateus',
+    adoptFromCreatorUsername: 'nate',
     name: 'Vibbr',
     // ADR 0066: what Vibbr's backend does for the people who use it. Nothing is declared until
     // a feature needs it; federation (organizers as their Oxy accounts, ADR 0002 in OxyHQ/Vibbr)

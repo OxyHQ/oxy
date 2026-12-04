@@ -231,8 +231,11 @@ jobs:
             --query 'events[].message' --output text || echo "(no logs retrieved)"
           echo "───────────────────────────────"
 
+          # By name: the task also runs sidecars, and ECS lists a task's
+          # containers in no fixed order, so `containers[0]` can be a sidecar's
+          # 0 over a seed that failed.
           EXIT_CODE=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
-            --query 'tasks[0].containers[0].exitCode' --output text)
+            --query "tasks[0].containers[?name=='$CONTAINER'] | [0].exitCode" --output text)
           REASON=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
             --query 'tasks[0].stoppedReason' --output text)
 
