@@ -1766,3 +1766,32 @@ export type {
   StaffAidDecision,
   StaffAidDecisionList,
 } from './aid';
+
+// Applicant-requested aid review (ADR 0072).
+export {
+  AID_ACTIVITY_MAX,
+  AID_ACTIVITY_TEXT_MAX_LENGTH,
+  AID_APPEAL_TEXT_MAX_LENGTH,
+  AID_CASE_DATA_RETENTION_DAYS,
+  AID_CRITERION_FINDINGS,
+  AID_JURY_OUTCOMES,
+  AID_REVIEW_CONSENT_VERSION,
+  AID_REVIEW_STATUSES,
+  aidJuryDecisionSchema,
+  aidReviewSchema,
+  appealAidReviewSchema,
+  ownAidReviewSchema,
+  requestAidReviewSchema,
+  staffAidReviewListSchema,
+} from './aidReview';
+export type {
+  AidCriterionFinding,
+  AidJuryDecision,
+  AidJuryOutcome,
+  AidReview,
+  AidReviewStatus,
+  AppealAidReviewInput,
+  OwnAidReview,
+  RequestAidReviewInput,
+  StaffAidReviewList,
+} from './aidReview';

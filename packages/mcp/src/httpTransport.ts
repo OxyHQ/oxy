@@ -4,8 +4,10 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  listedMcpTools,
   registerCatalogWithMcp,
   type CatalogMcpAuthorizationDecision,
+  type CatalogMcpRegistrationOptions,
   type CatalogInvocationContext,
   type CatalogToolHandlers,
 } from './catalogAdapter';
@@ -18,6 +20,7 @@ import {
   type McpAccessTokenClaims,
   validateMcpAccessTokenClaims,
 } from './oauth';
+import { declareStaticToolList, toolSurfaceVersion } from './toolSurface';
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_MAX_TOKEN_TTL_SECONDS = 900;
@@ -30,7 +33,8 @@ export interface CatalogMcpHttpLogger {
   error(message: string, error: unknown): void;
 }
 
-interface CatalogMcpHttpServiceBaseOptions {
+interface CatalogMcpHttpServiceBaseOptions
+  extends Pick<CatalogMcpRegistrationOptions, 'selectAccount' | 'extraTools'> {
   catalog: AppCapabilityCatalog;
   handlers: CatalogToolHandlers;
   authorizationServer: string;
@@ -295,6 +299,8 @@ export function createCatalogMcpHttpService(
     throw new Error('MCP maximum token TTL must be between 1 and 3600 seconds');
   }
 
+  const listedTools = listedMcpTools(options.catalog, options.extraTools);
+  const serverVersion = toolSurfaceVersion(options.catalog.version, listedTools);
   const protectedResourceMetadataPath = metadataPath(resource);
   const resourceHost = new URL(resource).host.toLowerCase();
   const protectedResourceMetadataUrl = new URL(protectedResourceMetadataPath, resource).href;
@@ -409,7 +415,7 @@ export function createCatalogMcpHttpService(
 
     const server = new McpServer({
       name: options.serverName ?? `${options.catalog.appId}-mcp`,
-      version: options.catalog.version,
+      version: serverVersion,
     });
     registerCatalogWithMcp(server, options.catalog, options.handlers, {
       authentication: {
@@ -419,7 +425,10 @@ export function createCatalogMcpHttpService(
         maxTokenTtlSeconds,
       },
       authorize: options.authorize,
+      selectAccount: options.selectAccount,
+      extraTools: options.extraTools,
     });
+    if (listedTools.length > 0) declareStaticToolList(server);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

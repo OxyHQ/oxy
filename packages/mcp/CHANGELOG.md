@@ -1,5 +1,23 @@
 # Changelog: `@oxy.so/mcp`
 
+## 1.5.1
+
+### Fixed
+
+- A client that keeps its tool list can now tell that it changed. `createCatalogMcpHttpService` reports `serverInfo.version` as `<catalog version>+<digest of the listed tools>` (names, descriptions, schemas, annotations and `_meta`, `extraTools` included) instead of the catalogue version alone, which stayed the same when tools were added.
+- The stateless transports no longer advertise `tools.listChanged: true`: they have no stream to send the notification on.
+
+### Added
+
+- `toolSurfaceVersion` and `declareStaticToolList`, for a stateless server that builds its own `McpServer`.
+
+## 1.5.0
+
+### Added
+
+- `selectAccount` on `registerCatalogWithMcp` and `createCatalogMcpHttpService`: one catalogue call can act as another member of the same connection (ADR 0020). The app proves the member's live authority; the adapter refuses an account the connection does not report, and binds `principal.activeAccountId`, `authorize` and the handler to the selected one. Without it nothing changes.
+- `extraTools` (`McpExtraTool`): server tools outside the app catalogue, such as listing, linking and switching the connection's accounts. They require a live token and no catalogue capability.
+
 ## 1.4.3
 
 - Depends on `@oxy.so/contracts` 7.

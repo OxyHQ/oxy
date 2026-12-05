@@ -32,6 +32,12 @@
  *                      an undeclared one is deleted and its tokens stop working.
  *
  * Safety:
+ *   - A row at an exact `spec.id` that the platform owner did not create is
+ *                      refused, with one exception: a hand registration by the
+ *                      account the spec names in `adoptFromCreatorUsername` is
+ *                      adopted (`created_by_user_id` moves to the owner in the
+ *                      same update that reconciles the row; its public
+ *                      credential, and so its client id, is reused).
  *   - No deletes (except an undeclared trusted publisher, above), no drops, no
  *     modification of unrelated documents.
  *   - Application web origins (`spec.webOrigins`, ADR 0045) in
@@ -76,7 +82,7 @@
  * scope and type decisions in it can be held by a test.
  */
 
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 import { scopeSeedMain } from '../src/scripts/seedOxyApplicationScopes';
 import { and, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../src/config/postgres';
@@ -111,7 +117,9 @@ import {
 import {
   applySeedApplicationPlan,
   computeSeedApplicationPlan,
+  decideSeedExactIdOwnership,
   readSeedApplicationState,
+  seedExactIdRefusalMessage,
 } from '../src/scripts/seedOxyApplicationsPlan';
 import {
   SEED_APPS,
@@ -166,6 +174,41 @@ async function findUserByUsername(username: string): Promise<{ id: string } | nu
     .where(sql`lower(btrim(${users.username})) = lower(btrim(${username}))`)
     .limit(1);
   return owner ?? null;
+}
+
+/**
+ * The user the row at `spec.id` is adopted from, or null when the platform owner
+ * already created it. Throws on every other creator, in a dry run too.
+ */
+async function resolveAdoptedCreator(
+  application: ApplicationRow,
+  spec: SeedAppSpec,
+  platformOwnerId: string,
+): Promise<string | null> {
+  const { createdByUserId } = application;
+  if (createdByUserId === platformOwnerId) return null;
+
+  const username = spec.adoptFromCreatorUsername;
+  const adoptUserId =
+    username === undefined ? null : ((await findUserByUsername(username))?.id ?? null);
+  const ownership = decideSeedExactIdOwnership({ createdByUserId, platformOwnerId, adoptUserId });
+  if (ownership === 'adopt') return createdByUserId;
+
+  const [creator] =
+    createdByUserId === null
+      ? []
+      : await getDb()
+          .select({ username: users.username })
+          .from(users)
+          .where(eq(users.id, createdByUserId))
+          .limit(1);
+  throw new Error(
+    seedExactIdRefusalMessage({
+      applicationId: application.id,
+      creator: { userId: createdByUserId, username: creator?.username ?? null },
+      declared: username === undefined ? null : { username, userId: adoptUserId },
+    }),
+  );
 }
 
 /**
@@ -407,11 +450,10 @@ async function seed(seedApps: readonly SeedAppSpec[]): Promise<void> {
           .limit(1)
       )[0] ?? null;
 
-    if (application && spec.id !== undefined && application.createdByUserId !== oxyId) {
-      throw new Error(
-        `Exact application id ${spec.id} is already owned by another account; refusing to rebind it`,
-      );
-    }
+    const adoptedFromUserId =
+      application && spec.id !== undefined
+        ? await resolveAdoptedCreator(application, spec, oxyId)
+        : null;
     if (application && application.name !== spec.name) {
       throw new Error(
         `Exact application id ${spec.id} is named "${application.name}", not "${spec.name}"; ` +
@@ -488,6 +530,17 @@ async function seed(seedApps: readonly SeedAppSpec[]): Promise<void> {
       });
     }
 
+    if (adoptedFromUserId !== null) {
+      logger.info('Adopting hand-registered application', {
+        app: spec.name,
+        applicationId: spec.id,
+        fromUserId: adoptedFromUserId,
+        fromUsername: spec.adoptFromCreatorUsername,
+        toUserId: oxyId,
+        dryRun,
+      });
+    }
+
     if (plan.creates) {
       createdApplication = true;
       appsCreated += 1;
@@ -504,7 +557,7 @@ async function seed(seedApps: readonly SeedAppSpec[]): Promise<void> {
           .returning();
         application = created;
       }
-    } else if (plan.changes.length > 0) {
+    } else if (plan.changes.length > 0 || adoptedFromUserId !== null) {
       appsUpdated += 1;
       if (!dryRun && application) {
         const mutable = { ...readSeedApplicationState(application) };
@@ -516,7 +569,12 @@ async function seed(seedApps: readonly SeedAppSpec[]): Promise<void> {
           : {};
         const [updated] = await getDb()
           .update(applications)
-          .set({ ...mutable, ...webhookSecret })
+          // One statement, so a row is never adopted without being reconciled.
+          .set({
+            ...mutable,
+            ...webhookSecret,
+            ...(adoptedFromUserId === null ? {} : { createdByUserId: oxyId }),
+          })
           .where(eq(applications.id, application.id))
           .returning();
         application = updated;
@@ -739,7 +797,7 @@ async function seed(seedApps: readonly SeedAppSpec[]): Promise<void> {
     .where(eq(applications.createdByUserId, oxyId));
   logger.info('Read-back: applications owned by oxy', { count: ownedAppCount });
 
-  console.log('OXY_APP_MAPPING_JSON=' + JSON.stringify(mapping));
+  console.log(`OXY_APP_MAPPING_JSON=${JSON.stringify(mapping)}`);
 }
 
 async function main(): Promise<void> {

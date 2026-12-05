@@ -12,10 +12,14 @@ import { join, relative, resolve } from 'node:path';
 import { getTableColumns, getTableName } from 'drizzle-orm';
 import {
   aidDecisionSchema,
+  aidJuryDecisionSchema,
+  aidReviewSchema,
+  requestAidReviewSchema,
   recordAidDecisionSchema,
   staffAidDecisionSchema,
 } from '@oxy.so/contracts';
 import { aidDecisions } from '../db/schema/aidDecisions';
+import { aidReviews } from '../db/schema/aidReviews';
 
 const PACKAGES = resolve(__dirname, '../../..');
 
@@ -26,6 +30,7 @@ const FORBIDDEN =
 /** Every aid source file and what each may import. */
 const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
   'contracts/src/aid.ts': ['zod', './stringChecks'],
+  'contracts/src/aidReview.ts': ['zod', './stringChecks'],
   'core/src/api/aid.ts': ['@oxy.so/contracts', '../client/context'],
   'api/src/db/schema/aidDecisions.ts': [
     'drizzle-orm',
@@ -44,6 +49,47 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
     '../utils/error',
     '../utils/namesPerson',
   ],
+  'api/src/db/schema/aidReviews.ts': [
+    'drizzle-orm',
+    'drizzle-orm/pg-core',
+    '@oxy.so/contracts',
+    '@oxy.so/db',
+    './aidDecisions',
+    './users',
+  ],
+  'api/src/services/aidReviews.service.ts': [
+    'drizzle-orm',
+    'drizzle-orm/pg-core',
+    '@oxy.so/contracts',
+    '@oxy.so/db',
+    '../config/postgres',
+    '../db/schema/aidDecisions',
+    '../db/schema/aidReviews',
+    '../db/schema/users',
+    '../utils/error',
+    '../utils/logger',
+    '../utils/namesPerson',
+    './aidReviewGateway',
+  ],
+  // The jury service's client. Only its `aidReviews` calls are made: the term
+  // check below refuses any other namespace of it by name.
+  'api/src/services/aidReviewGateway.ts': [
+    '@crowdsource.you/core',
+    '@crowdsource.you/contracts',
+    '@oxy.so/contracts',
+    '@oxy.so/core/server',
+    '@oxy.so/core/server/aws',
+  ],
+  'api/src/services/aidReviewWorker.ts': [
+    '@oxy.so/core/server',
+    'drizzle-orm',
+    '../config/postgres',
+    '../db/schema/aidReviews',
+    '../utils/databaseReadOnly',
+    '../utils/logger',
+    './aidReviewGateway',
+    './aidReviews.service',
+  ],
   'api/src/routes/aid.ts': [
     'express',
     '@oxy.so/contracts',
@@ -54,12 +100,104 @@ const ALLOWED_IMPORTS: Record<string, readonly string[]> = {
     '../middleware/validate',
     '../schemas/aid.schemas',
     '../services/aidDecisions.service',
+    '../services/aidReviews.service',
     '../utils/asyncHandler',
     '../utils/error',
     '../utils/ipKey',
   ],
   'api/src/schemas/aid.schemas.ts': ['zod'],
   'api/src/utils/namesPerson.ts': [],
+  'commons/app/(tabs)/(aid)/_layout.tsx': ['react', 'expo-router', '@/components/error-fallback'],
+  'commons/app/(tabs)/(aid)/index.tsx': [
+    'react',
+    'react-native',
+    'expo-router',
+    '@oxy.so/bloom/empty-state',
+    '@oxy.so/bloom/typography',
+    '@/constants/icons',
+    '@/components/ui',
+    '@/components/aid/OutcomeBadge',
+    '@/hooks/aid/useAidDecisions',
+    '@/hooks/useColors',
+    '@/lib/aid/format',
+    '@/lib/i18n',
+  ],
+  'commons/app/(tabs)/(aid)/[decisionId].tsx': [
+    'react',
+    'react-native',
+    'expo-router',
+    '@oxy.so/bloom/button',
+    '@oxy.so/bloom/empty-state',
+    '@oxy.so/bloom/typography',
+    '@/constants/icons',
+    '@/components/ui',
+    '@/components/aid/OutcomeBadge',
+    '@/components/aid/ReviewSection',
+    '@/hooks/aid/useAidDecisions',
+    '@/hooks/useColors',
+    '@/lib/aid/format',
+    '@/lib/i18n',
+    '@oxy.so/contracts',
+  ],
+  'commons/app/(tabs)/(aid)/review/[decisionId].tsx': [
+    'react',
+    'react-native',
+    'expo-router',
+    '@oxy.so/bloom/button',
+    '@oxy.so/bloom/checkbox',
+    '@oxy.so/bloom/textarea',
+    '@oxy.so/bloom/typography',
+    '@oxy.so/contracts',
+    '@oxy.so/core',
+    '@/components/ui',
+    '@/hooks/aid/useAidReview',
+    '@/hooks/useColors',
+    '@/lib/aid/review-errors',
+    '@/lib/i18n',
+  ],
+  'commons/components/aid/ReviewSection.tsx': [
+    'react',
+    'react-native',
+    'expo-router',
+    '@oxy.so/bloom/button',
+    '@oxy.so/bloom/textarea',
+    '@oxy.so/bloom/typography',
+    '@oxy.so/contracts',
+    '@/components/ui',
+    '@/components/aid/JuryStatement',
+    '@/hooks/aid/useAidReview',
+    '@/hooks/useColors',
+    '@/lib/aid/format',
+    '@/lib/aid/review-errors',
+    '@/lib/i18n',
+  ],
+  'commons/components/aid/JuryStatement.tsx': [
+    'react',
+    'react-native',
+    '@oxy.so/bloom/typography',
+    '@oxy.so/contracts',
+    '@/hooks/useColors',
+    '@/lib/aid/format',
+    '@/lib/i18n',
+  ],
+  'commons/hooks/aid/useAidReview.ts': [
+    '@tanstack/react-query',
+    '@oxy.so/services',
+    '@oxy.so/contracts',
+  ],
+  'commons/lib/aid/review-errors.ts': ['@oxy.so/core'],
+  'commons/components/aid/OutcomeBadge.tsx': [
+    'react',
+    '@oxy.so/bloom/badge',
+    '@oxy.so/contracts',
+    '@/lib/i18n',
+  ],
+  'commons/hooks/aid/useAidDecisions.ts': [
+    '@tanstack/react-query',
+    '@oxy.so/services',
+    '@oxy.so/contracts',
+  ],
+  'commons/lib/aid/format.ts': [],
 };
 
 /** Comments may name the rule; code may not name the things. */
@@ -86,10 +224,16 @@ function aidFiles(directory: string, found: string[] = []): string[] {
   return found;
 }
 
-it('lists every aid file of the API, the contracts and the SDK', () => {
-  const found = ['api/src', 'contracts/src', 'core/src'].flatMap((root) =>
-    aidFiles(join(PACKAGES, root)),
-  );
+it('lists every aid file of the API, the contracts, the SDK and Commons', () => {
+  const found = [
+    'api/src',
+    'contracts/src',
+    'core/src',
+    'commons/app',
+    'commons/components',
+    'commons/hooks',
+    'commons/lib',
+  ].flatMap((root) => aidFiles(join(PACKAGES, root)));
   expect(found.sort()).toEqual(
     Object.keys(ALLOWED_IMPORTS)
       .filter((file) => file !== 'api/src/utils/namesPerson.ts')
@@ -109,34 +253,44 @@ it.each(Object.keys(ALLOWED_IMPORTS))('%s never names reputation, standing or vo
   expect(lines).toEqual([]);
 });
 
-it('reads nothing from the account but who it is, never a whole row', () => {
-  const service = code(
-    readFileSync(join(PACKAGES, 'api/src/services/aidDecisions.service.ts'), 'utf8'),
-  );
-  // Every read of `users` names its columns.
-  expect(service).not.toMatch(/\.select\(\)\s*\.from\(users\)/);
-  expect([...service.matchAll(/users\.(\w+)/g)].map((match) => match[1]).sort()).toEqual(
-    expect.arrayContaining(['id', 'username']),
-  );
-  for (const [, column] of service.matchAll(/users\.(\w+)/g)) {
-    expect([
-      'id',
-      'kind',
-      'type',
-      'accountStatus',
-      'username',
-      'nameFirst',
-      'nameLast',
-      'nameDisplay',
-    ]).toContain(column);
-  }
-});
+it.each(['api/src/services/aidDecisions.service.ts', 'api/src/services/aidReviews.service.ts'])(
+  '%s reads nothing from the account but who it is, never a whole row',
+  (file) => {
+    const service = code(readFileSync(join(PACKAGES, file), 'utf8'));
+    // Every read of `users` names its columns.
+    expect(service).not.toMatch(/\.select\(\)\s*\.from\(users\)/);
+    expect([...service.matchAll(/users\.(\w+)/g)].map((match) => match[1]).sort()).toEqual(
+      expect.arrayContaining(['id', 'username']),
+    );
+    for (const [, column] of service.matchAll(/users\.(\w+)/g)) {
+      expect([
+        'id',
+        'kind',
+        'type',
+        'accountStatus',
+        'username',
+        'nameFirst',
+        'nameLast',
+        'nameDisplay',
+      ]).toContain(column);
+    }
+  },
+);
 
 it('has no column and no wire field that could carry them', () => {
-  const columns = Object.keys(getTableColumns(aidDecisions));
-  expect(getTableName(aidDecisions)).toBe('aid_decisions');
+  expect([aidDecisions, aidReviews].map(getTableName)).toEqual(['aid_decisions', 'aid_reviews']);
+  const columns = [aidDecisions, aidReviews].flatMap((table) =>
+    Object.keys(getTableColumns(table)),
+  );
   expect(columns.filter((column) => FORBIDDEN.test(column))).toEqual([]);
-  for (const schema of [recordAidDecisionSchema, aidDecisionSchema, staffAidDecisionSchema]) {
+  for (const schema of [
+    recordAidDecisionSchema,
+    aidDecisionSchema,
+    staffAidDecisionSchema,
+    requestAidReviewSchema,
+    aidReviewSchema,
+    aidJuryDecisionSchema,
+  ]) {
     expect(Object.keys(schema.shape).filter((field) => FORBIDDEN.test(field))).toEqual([]);
   }
 });

@@ -33,6 +33,11 @@ function assertExactIdBoundary(workflowSource, seedSource) {
     'ECS override must carry exactly the selected boundary variable',
   );
   assert.match(
+    workflowSource,
+    /--query "tasks\[0\]\.containers\[\?name=='\$CONTAINER'\] \| \[0\]\.exitCode"/,
+    'the exit code must be the seed container’s, selected by name',
+  );
+  assert.match(
     seedSource,
     /if \(onlyApps !== undefined && onlyAppIds !== undefined\)/,
     'seeder must reject ambiguous direct invocations too',
@@ -112,6 +117,16 @@ assert.throws(
     ),
   /workflow must reject simultaneous name and exact-id boundaries/,
   'mutation control: removing the ambiguous-input refusal must fail',
+);
+
+assert.throws(
+  () =>
+    assertExactIdBoundary(
+      workflow.replace("containers[?name=='$CONTAINER'] | [0].exitCode", 'containers[0].exitCode'),
+      seedScript,
+    ),
+  /the exit code must be the seed container’s, selected by name/,
+  'mutation control: reading whichever container ECS lists first must fail',
 );
 
 process.stdout.write('Application seed workflow preserves the exact-id boundary through ECS.\n');

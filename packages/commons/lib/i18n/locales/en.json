@@ -1882,6 +1882,7 @@
   "tabs": {
     "id": "ID",
     "reputation": "Reputation",
+    "aid": "Aid",
     "settings": "Settings"
   },
   "settings": {
@@ -2067,5 +2068,95 @@
     "backupNotUpdated": "The key was added, but your encrypted backup couldn't be updated. Create it again in Backup so it carries this key too.",
     "noBackupTitle": "You have no encrypted backup",
     "noBackup": "Your previous keys are only on this phone. If you lose it, the FairCoin received under a previous key can be recovered only with that key's recovery phrase. Keep those phrases."
+  },
+  "aid": {
+    "title": "Aid",
+    "subtitle": "What Oxy's aid programs have decided about you.",
+    "separateNote": "Aid is separate from reputation. Your reputation never counts for or against you here.",
+    "loading": "Loading your aid decisions…",
+    "decisionTitle": "Aid decision",
+    "decidedOn": "Decided on {{date}}",
+    "signedByStaff": "Signed by a person at Oxy.",
+    "replaced": "A later decision replaced this one.",
+    "replacedRow": "{{date}} · Replaced by a later decision",
+    "seeNewDecision": "See the new decision",
+    "rulesTitle": "Rules applied",
+    "rulesVersion": "Version {{version}} of the program's criteria",
+    "outcome": {
+      "granted": "Granted",
+      "denied": "Denied"
+    },
+    "reasonTitle": {
+      "granted": "Why it was granted",
+      "denied": "Why it was denied"
+    },
+    "empty": {
+      "title": "No aid decisions",
+      "body": "When an Oxy aid program decides something about you, you'll see it here with the reason and the rules applied."
+    },
+    "error": {
+      "title": "Couldn't load your aid decisions",
+      "body": "Check your connection and try again."
+    },
+    "notFound": {
+      "title": "Decision not found",
+      "body": "This decision isn't on your account."
+    },
+    "review": {
+      "title": "Review by a jury",
+      "offer": "You can ask a blind jury of 5 people to look at this denial again.",
+      "request": "Request review",
+      "loading": "Loading the review…",
+      "loadError": "Couldn't load the review.",
+      "consentTitle": "Request a review",
+      "consent": {
+        "jury": "A blind jury of 5 people, from any country, will review this denial. 3 of the 5 decide.",
+        "sees": "The jury sees only the reason for the denial, the rules applied and the activity you choose to include below.",
+        "never": "The jury never sees your name, bio, photo or reputation.",
+        "deleted": "The case data, including what you send and the jury's findings, is deleted 30 days after the final decision. Only the outcome is kept.",
+        "person": "The jury doesn't grant or deny anything. If it says the denial should be overturned, a person at Oxy looks at your case again."
+      },
+      "activityTitle": "Activity you want the jury to see",
+      "activityHint": "Optional. Don't include your name, your username or anyone else's.",
+      "activityLabel": "Activity {{number}}",
+      "addActivity": "Add activity",
+      "removeActivityLabel": "Remove activity {{number}}",
+      "accept": "I understand and I want a jury to review this denial.",
+      "submit": "Send for review",
+      "status": {
+        "sending": "Your request is saved but hasn't reached the jury yet. We'll send it automatically.",
+        "in_review": "A jury is reviewing your case.",
+        "appealInReview": "A new jury is reviewing your appeal.",
+        "decided": "The jury has decided."
+      },
+      "sendNow": "Send now",
+      "firstJury": "Jury's statement",
+      "appealJury": "Appeal jury's statement",
+      "outcome": {
+        "denial_upheld": "The jury found that the denial was correct.",
+        "denial_overturned": "The jury found that the denial should be overturned.",
+        "insufficient_information": "The jury found there wasn't enough information to decide.",
+        "inconclusive": "The jury didn't agree. The denial was neither upheld nor overturned."
+      },
+      "votes": "{{votes}} of {{panel}} jurors agreed.",
+      "noMajority": "No answer got 3 of {{panel}} votes.",
+      "finding": {
+        "met": "The jury found this rule was met.",
+        "not_met": "The jury found this rule was not met.",
+        "unclear": "The jury couldn't tell whether this rule was met."
+      },
+      "overturnedNext": "A person at Oxy will look at your case again. Nothing changes until they decide.",
+      "appealOffer": "You can appeal to a new jury once, until {{date}}.",
+      "appealStatement": "What the new jury should consider (optional)",
+      "appeal": "Appeal to a new jury",
+      "youIncluded": "What you included",
+      "dataDeleted": "The case data was deleted on {{date}}.",
+      "errors": {
+        "names": "Leave your name and username out: the jury must not know who you are.",
+        "closed": "This decision can no longer be reviewed or appealed.",
+        "notSent": "Your request is saved but didn't reach the jury. Try again later.",
+        "generic": "Something went wrong. Check your connection and try again."
+      }
+    }
   }
 }

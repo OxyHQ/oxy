@@ -60,6 +60,7 @@ import {
  */
 
 import { aidDecisions } from './aidDecisions';
+import { aidReviews } from './aidReviews';
 import { appAssertionChallenges } from './appAssertionChallenges';
 import { applicationRecognition } from './applicationRecognition';
 import { accountEvents } from './accountEvents';
@@ -165,6 +166,12 @@ const PRICE_VERSION_LABEL_REASON =
   'table that resolves Kaana’s; the entries charged are copied beside it.';
 
 export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[] = [
+  {
+    table: aidReviews,
+    column: aidReviews.remoteReviewId,
+    reason:
+      'CrowdSource’s id of the aid review case (ADR 0072): another service’s row, in another database.',
+  },
   {
     table: aidDecisions,
     column: aidDecisions.signedByAccountId,

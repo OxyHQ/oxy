@@ -48,7 +48,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@atproto/oauth-client-node": "^0.5.13",
+    "@atproto/oauth-client-node": "^0.5.21",
     "@aws-sdk/credential-provider-node": "catalog:",
     "@aws-sdk/credential-provider-ini": "catalog:",
     "@aws-sdk/client-ecs": "^3.1161.0",
@@ -71,8 +71,8 @@
     "@oxy.so/bloom": "catalog:",
     "@oxy.so/contracts": "workspace:*",
     "@clarity.surf/sdk": "0.11.0",
-    "@crowdsource.you/contracts": "1.4.0",
-    "@crowdsource.you/core": "5.3.0",
+    "@crowdsource.you/contracts": "1.6.0",
+    "@crowdsource.you/core": "5.4.0",
     "@oxy.so/core": "workspace:*",
     "@oxy.so/db": "workspace:*",
     "@oxy.so/federation": "workspace:*",

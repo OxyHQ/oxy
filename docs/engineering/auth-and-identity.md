@@ -367,6 +367,12 @@ The flow, from inside an assistant:
    registered the token's resource, which must be the caller's. `@oxy.so/core` reads it through
    `oxy.appPermissionsFor(context.request)` (`docs/auth/application-roles.md`).
 
+**Inbox** (`https://mcp.inbox.oxy.so`) exposes `listAccounts`, `linkAccount`
+and `switchAccount`, and takes an optional `accountId` (account id or address)
+on every tool to act as one member for that call only
+(`capabilities/inbox.accounts.ts`). A person adds an account by asking the
+assistant to link one, never by reconnecting the connector.
+
 Revocation needs no special path: a member revokes its own grant, `revokeGrant`
 retires its memberships, and a selection that is no longer usable falls back to
 the origin account on the next introspection.

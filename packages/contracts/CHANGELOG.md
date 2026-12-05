@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.20.0
+
+Additive only: no export removed.
+
+- Aid review (oxy ADR 0072): `requestAidReviewSchema`, `appealAidReviewSchema`, `aidReviewSchema`, `ownAidReviewSchema`, `staffAidReviewListSchema`, types and limits.
+
 ## 7.19.0
 
 Additive only: no export removed.

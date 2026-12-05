@@ -25,8 +25,8 @@ resource, financial, numeric and strict-object limits remain in place.
 
 ## Unavoidable atproto runtime dependency
 
-Reviewed chain: API → `@atproto/oauth-client-node@0.5.13` →
-`@atproto/oauth-client@0.9.0` → `@atproto/oauth-types@0.7.7` → `zod@3.25.76`.
+Reviewed chain: API → `@atproto/oauth-client-node@0.5.23` →
+`@atproto/oauth-client@0.10.0` → `@atproto/oauth-types@0.8.1` → `zod@3.25.76`.
 The lock guard freezes all reviewed atproto parser/resolver versions, not just
 this abbreviated chain. The upstream replacement still depends on Zod 3; there
 is no supported patched v3 release. This is a bounded residual risk, not a claim
