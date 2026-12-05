@@ -8,7 +8,8 @@ import { encodeInventory, readInventory } from './read-internal-pilot-readiness.
 // The owned launcher supplies a fresh database; these schema fragments test the
 // actual SQL projection/receiver, not production catalogue eligibility or DDL.
 const require = createRequire(`${process.cwd()}/package.json`);
-const postgres = require('postgres');
+const postgresModule = require('postgres');
+const postgres = postgresModule.default ?? postgresModule; // postgres 4 is ESM: require() hands back the namespace
 const client = postgres(process.env.DATABASE_URL, { max: 1 });
 let passed = 0;
 const marker = 'NEVER_PROJECT_THIS';

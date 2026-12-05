@@ -71,13 +71,26 @@ export class QueryDeadlineError extends Error {
   }
 }
 
-/** Whether `error` is a {@link QueryDeadlineError}, by its code. */
+/**
+ * Depth ceiling on the `cause` walk in {@link isQueryDeadlineError}: no driver
+ * builds a cyclic chain, but an unbounded walk would hang a `catch` if one did.
+ */
+const MAX_CAUSE_DEPTH = 8;
+
+/**
+ * Whether `error` is a {@link QueryDeadlineError}, by its code, anywhere on its
+ * `cause` chain. postgres.js 3.x rejects the query with the destroying error
+ * itself; 4.x rejects with its own `CONNECTION_CLOSED` error and keeps the
+ * destroying error as `cause`, so the chain is what both versions share.
+ */
 export function isQueryDeadlineError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: unknown }).code === QUERY_DEADLINE_EXCEEDED
-  );
+  let current: unknown = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (typeof current !== 'object' || current === null) return false;
+    if ((current as { code?: unknown }).code === QUERY_DEADLINE_EXCEEDED) return true;
+    current = Reflect.get(current, 'cause');
+  }
+  return false;
 }
 
 /**
@@ -95,12 +108,28 @@ export interface SocketTarget {
 
 /**
  * The `socket` option for a postgres.js client: one {@link DeadlineSocket} per
- * connection. Multiple hosts are tried in turn, one per new connection, as
- * postgres.js does without the hook.
+ * connection.
+ *
+ * postgres.js 3.x calls the hook with its parsed options alone and leaves the
+ * connecting and keepalive to it, so the hook picks the host (several are
+ * tried in turn, one per new connection, as postgres.js does without the hook).
+ * postgres.js 4.x calls it as `(options, host, port)` with the target already
+ * chosen, and sets keepalive on what comes back (`setKeepAlive`).
  */
-export function deadlineSocketFactory(deadlineMs: number): (target: SocketTarget) => Duplex {
+export function deadlineSocketFactory(
+  deadlineMs: number,
+): (target: SocketTarget, host?: string, port?: number) => Duplex {
   let attempt = 0;
-  return (target) => {
+  return (target, chosenHost, chosenPort) => {
+    if (chosenHost !== undefined || chosenPort !== undefined) {
+      const inner = target.path
+        ? net.connect(target.path)
+        : net.connect(chosenPort as number, chosenHost as string);
+      // What postgres.js 4 does to the sockets it opens itself: requests are
+      // small and each waits on its answer, so Nagle would only add latency.
+      inner.setNoDelay(true);
+      return new DeadlineSocket(inner, deadlineMs, chosenHost);
+    }
     const index = attempt++ % Math.max(1, target.host.length);
     const host = target.host[index];
     const port = target.port[index] ?? target.port[0];

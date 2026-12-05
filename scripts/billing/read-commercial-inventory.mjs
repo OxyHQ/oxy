@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 const require = createRequire(`${process.cwd()}/package.json`);
-const postgres = require('postgres');
+const postgresModule = require('postgres');
+const postgres = postgresModule.default ?? postgresModule; // postgres 4 is ESM: require() hands back the namespace
 const MAX_ROWS = 1000;
 const MAX_BYTES = 1024 * 1024;
 const PROJECTIONS = {

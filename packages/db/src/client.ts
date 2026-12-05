@@ -109,10 +109,22 @@ export function withStatementTimeout<T extends Readonly<Record<string, unknown>>
   return { statement_timeout: statementTimeoutMs, ...connection };
 }
 
-/** postgres.js's options, plus the `socket` hook its type declarations omit. */
-type ClientSettings = postgres.Options<Record<string, never>> & {
+/**
+ * postgres.js's options with the `socket` hook typed as this package's own
+ * factory: 3.x's declarations omit the hook and 4.x types it for its own call
+ * shape, while one factory serves both (see `deadlineSocketFactory`).
+ */
+type ClientSettings = Omit<postgres.Options<Record<string, never>>, 'socket'> & {
   socket?: ReturnType<typeof deadlineSocketFactory>;
 };
+
+/** `caller` without the `socket` its 4.x declarations type for 4.x's own call shape. */
+function withoutSocket(options: postgres.Options<Record<string, never>>): ClientSettings {
+  const { socket: _caller, ...rest } = options as postgres.Options<Record<string, never>> & {
+    socket?: unknown;
+  };
+  return rest;
+}
 
 /**
  * Open a postgres.js client with this package's limits (see the module
@@ -129,11 +141,14 @@ export function openPostgresClient(
   const settings: ClientSettings = {
     connect_timeout: DEFAULT_CONNECT_TIMEOUT_SECONDS,
     keep_alive: DEFAULT_KEEP_ALIVE_SECONDS,
-    ...caller,
+    ...withoutSocket(caller),
     ...(connection ? { connection: connection as ClientSettings['connection'] } : {}),
     ...(queryDeadlineMs > 0 ? { socket: deadlineSocketFactory(queryDeadlineMs) } : {}),
   };
-  const client = postgres(databaseUrl, settings);
+  const client = postgres(
+    databaseUrl,
+    settings as unknown as postgres.Options<Record<string, never>>,
+  );
   guardRetriedParameters(client);
   return client;
 }

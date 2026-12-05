@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 const require = createRequire(`${process.cwd()}/package.json`);
-const postgres = require('postgres');
+const postgresModule = require('postgres');
+const postgres = postgresModule.default ?? postgresModule; // postgres 4 is ESM: require() hands back the namespace
 const MAX_ROWS = 20;
 const MAX_BYTES = 128 * 1024;
 const OXY_PROFILE_REGISTRAR_APPLICATION_ID = 'dce95bde-49ef-4f05-83b3-c4d390b322ea';

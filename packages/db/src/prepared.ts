@@ -257,6 +257,28 @@ export function assertPreparedStatementsAllowed(client: postgres.Sql): void {
         'statement unprepared. Drop one of the two.',
     );
   }
+  if (isPostgresJs4(client)) {
+    throw new Error(
+      '@oxy.so/db: preparedStatements is not supported on postgres.js 4.x yet. This mode is ' +
+        'built on postgres.js 3.x semantics (one query in flight per connection, the ' +
+        'error shapes of a refused or vanished statement) that 4.x changes. Leave ' +
+        'preparedStatements off, or install postgres.js 3.x.',
+    );
+  }
+}
+
+/**
+ * Whether `client` was built by postgres.js 4.x, from the settings it resolved:
+ * 4.x carries its clocks as `options.timers`, 3.x has no such setting.
+ */
+export function isPostgresJs4(client: postgres.Sql): boolean {
+  const settings = Reflect.get(client, 'options');
+  return (
+    typeof settings === 'object' &&
+    settings !== null &&
+    typeof Reflect.get(settings, 'timers') === 'object' &&
+    Reflect.get(settings, 'timers') !== null
+  );
 }
 
 /** The server runtime parameters a preparing pool starts every connection with. */

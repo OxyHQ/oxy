@@ -1,5 +1,30 @@
 # Changelog: `@oxy.so/db`
 
+## 1.8.0
+
+### postgres.js 4.x is supported
+
+The `postgres` peer range is now `^3.4.9 || ^4.0.0`. The query deadline's `socket`
+hook (`deadlineSocketFactory`) serves both: postgres.js 4.x calls it as
+`(options, host, port)` and sets keepalive on the socket it gets back; 3.x calls
+it with its parsed options alone. postgres.js 4.x rejects an in-flight query on a
+destroyed connection with its own `CONNECTION_CLOSED` error and keeps the cause
+as `cause`, so `isQueryDeadlineError` now walks the `cause` chain (3.x rejects
+with the `QueryDeadlineError` itself, still matched). Additive; nothing to change
+in apps. postgres 4 is published ESM only, so a Jest CommonJS suite loading it
+must transform it (this repo's `scripts/jest-esm-only.cjs`).
+
+`preparedStatements` is **not supported on postgres.js 4.x yet**: `createDatabase`
+refuses it there with a clear error (checked after the pooler and
+`prepare: false` refusals), and it stays as it was on 3.x. It is off by default,
+so no app changes behaviour. The mode rests on 3.x semantics that 4.x changes:
+one query in flight per connection (4.x pipelines, `max_pipeline` 100), the
+round-trip counts of a warm statement, and the error shape of a refused or
+vanished statement (`0A000`, `26000`). Porting it (pin `max_pipeline: 1`, read
+the 4.x error shape) is future work; until then its live suites
+(`prepared.live`, `retryGuard.live`) run on 3.x only. The retry guard needs no
+port: 4.x has the fix upstream and `guardRetriedParameters` is a no-op there.
+
 ## 1.7.0
 
 ### Retried prepared queries no longer corrupt their values (postgres.js 3.x)

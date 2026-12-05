@@ -9,7 +9,7 @@
  */
 
 import { openPostgresClient } from '../client';
-import { QUERY_DEADLINE_EXCEEDED } from '../socket';
+import { isQueryDeadlineError } from '../socket';
 
 const ADMIN_URL = process.env.OXYDB_TEST_ADMIN_URL;
 const describeLive = ADMIN_URL ? describe : describe.skip;
@@ -32,7 +32,9 @@ describeLive('query deadline', () => {
       );
       const elapsedMs = Date.now() - startedAt;
 
-      expect(error).toMatchObject({ code: QUERY_DEADLINE_EXCEEDED });
+      // postgres.js 3.x rejects with the QueryDeadlineError, 4.x with its own CONNECTION_CLOSED
+      // that carries it as `cause`.
+      expect(isQueryDeadlineError(error)).toBe(true);
       expect(elapsedMs).toBeGreaterThanOrEqual(deadlineMs);
       expect(elapsedMs).toBeLessThan(10_000);
 

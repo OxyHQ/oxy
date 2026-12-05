@@ -1,3 +1,11 @@
+const {
+  esmOnlyTransform,
+  esmOnlyTransformIgnorePattern,
+} = require('../../scripts/jest-esm-only.cjs');
+
+/** `postgres` 4 is published ESM only; Jest's CommonJS runtime cannot `require` it as is. */
+const DB_ESM_PACKAGES = ['postgres'];
+
 /** @type {import('jest').Config} */
 module.exports = {
   testEnvironment: 'node',
@@ -16,5 +24,7 @@ module.exports = {
   // globals, which the build configs (node only) do not load.
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: { isolatedModules: false, types: ['node', 'jest'] } }],
+    ...esmOnlyTransform(DB_ESM_PACKAGES),
   },
+  transformIgnorePatterns: [esmOnlyTransformIgnorePattern(DB_ESM_PACKAGES)],
 };

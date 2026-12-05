@@ -10,7 +10,9 @@
 
 import net from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { isPostgresJs4 } from '@oxy.so/db';
 import express from 'express';
+import postgres from 'postgres';
 import request from 'supertest';
 import { closePostgres, connectPostgres, getDb } from '../postgres';
 import { applications, users } from '../../db/schema';
@@ -111,51 +113,60 @@ afterEach(async () => {
   else process.env.PG_PREPARED_STATEMENTS = preparedSetting;
 });
 
-it('answers first-party introspection byte for byte the same in fewer round trips', async () => {
-  const counter = await roundTripCounter(new URL(databaseUrl));
-  try {
-    // The receiver and the caller, and the caller's token addressed to the receiver.
-    process.env.DATABASE_URL = databaseUrl;
-    await connectPostgres();
-    const receiver = await identity();
-    const caller = await identity();
-    const receiverToken = receiver.token;
-    const token = mintServiceToken(caller.claims, `oxy-service:${receiver.appId}`);
-    await closePostgres();
+/** preparedStatements is refused on postgres.js 4.x until ported (see @oxy.so/db's changelog). */
+const POSTGRES_JS_4 = isPostgresJs4(postgres('postgres://app@db.example.internal:5432/app'));
 
-    const measured: Record<string, { bodies: string[]; roundTrips: number[] }> = {};
-    for (const setting of ['false', 'true']) {
-      process.env.DATABASE_URL = counter.url;
-      process.env.PG_PREPARED_STATEMENTS = setting;
+(POSTGRES_JS_4 ? it.skip : it)(
+  'answers first-party introspection byte for byte the same in fewer round trips',
+  async () => {
+    const counter = await roundTripCounter(new URL(databaseUrl));
+    try {
+      // The receiver and the caller, and the caller's token addressed to the receiver.
+      process.env.DATABASE_URL = databaseUrl;
       await connectPostgres();
-      const introspect = () =>
-        request(server).post('/introspect').auth(receiverToken, { type: 'bearer' }).send({ token });
-      await introspect(); // warm: each statement prepared on its connection
-      await introspect();
-      const bodies: string[] = [];
-      const roundTrips: number[] = [];
-      for (let run = 0; run < 5; run += 1) {
-        counter.take();
-        const response = await introspect();
-        roundTrips.push(counter.take());
-        expect(response.status).toBe(200);
-        bodies.push(JSON.stringify(response.body));
-      }
-      measured[setting] = { bodies, roundTrips };
+      const receiver = await identity();
+      const caller = await identity();
+      const receiverToken = receiver.token;
+      const token = mintServiceToken(caller.claims, `oxy-service:${receiver.appId}`);
       await closePostgres();
-    }
 
-    const off = measured.false;
-    const on = measured.true;
-    expect(JSON.parse(off.bodies[0] as string)).toMatchObject({ active: true });
-    expect(on.bodies).toEqual(off.bodies);
-    // Measured 2026-12-01 on PostgreSQL 17: 20 round trips per request
-    // unprepared, 10 prepared. Held loosely, so a query added to the path does
-    // not fail this: at most 60% of the unprepared count, every run.
-    on.roundTrips.forEach((count, run) => {
-      expect(count).toBeLessThanOrEqual(Math.ceil((off.roundTrips[run] as number) * 0.6));
-    });
-  } finally {
-    await counter.close();
-  }
-});
+      const measured: Record<string, { bodies: string[]; roundTrips: number[] }> = {};
+      for (const setting of ['false', 'true']) {
+        process.env.DATABASE_URL = counter.url;
+        process.env.PG_PREPARED_STATEMENTS = setting;
+        await connectPostgres();
+        const introspect = () =>
+          request(server)
+            .post('/introspect')
+            .auth(receiverToken, { type: 'bearer' })
+            .send({ token });
+        await introspect(); // warm: each statement prepared on its connection
+        await introspect();
+        const bodies: string[] = [];
+        const roundTrips: number[] = [];
+        for (let run = 0; run < 5; run += 1) {
+          counter.take();
+          const response = await introspect();
+          roundTrips.push(counter.take());
+          expect(response.status).toBe(200);
+          bodies.push(JSON.stringify(response.body));
+        }
+        measured[setting] = { bodies, roundTrips };
+        await closePostgres();
+      }
+
+      const off = measured.false;
+      const on = measured.true;
+      expect(JSON.parse(off.bodies[0] as string)).toMatchObject({ active: true });
+      expect(on.bodies).toEqual(off.bodies);
+      // Measured 2026-12-01 on PostgreSQL 17: 20 round trips per request
+      // unprepared, 10 prepared. Held loosely, so a query added to the path does
+      // not fail this: at most 60% of the unprepared count, every run.
+      on.roundTrips.forEach((count, run) => {
+        expect(count).toBeLessThanOrEqual(Math.ceil((off.roundTrips[run] as number) * 0.6));
+      });
+    } finally {
+      await counter.close();
+    }
+  },
+);

@@ -29,9 +29,10 @@ const JSDOM_ESM_PACKAGES = [
   'parse5-parser-stream',
 ];
 
-/** The ESM-only packages the API's own code loads: `uuid` and the App Attest ASN.1 stack. */
+/** The ESM-only packages the API's own code loads: `uuid`, `postgres` 4, the App Attest ASN.1 stack. */
 const API_ESM_PACKAGES = [
   'uuid',
+  'postgres',
   'asn1js',
   '@peculiar/asn1-schema',
   '@peculiar/asn1-x509',

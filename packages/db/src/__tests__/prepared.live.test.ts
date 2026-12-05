@@ -44,9 +44,12 @@ import { sqlStateOf } from '../pgErrors';
 import type { PreparedStatementsSetting } from '../prepared';
 import { createTestDatabase, dropTestDatabase } from '../testing';
 import { TEST_DRIVER, openLiveClient } from './support/liveDriver';
+import { POSTGRES_JS_4 } from './support/postgresMajor';
 
 const ADMIN_URL = process.env.OXYDB_TEST_ADMIN_URL;
-const describeLive = ADMIN_URL && TEST_DRIVER === 'postgres-js' ? describe : describe.skip;
+// postgres.js 3.x only: preparedStatements and the retry guard are not supported on 4.x (yet).
+const describeLive =
+  ADMIN_URL && TEST_DRIVER === 'postgres-js' && !POSTGRES_JS_4 ? describe : describe.skip;
 
 const mood = pgEnum('mood', ['calm', 'busy', 'odd value']);
 

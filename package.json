@@ -104,7 +104,7 @@
       "nativewind": "5.0.0-rc.1",
       "react-native-css": "3.1.0-rc.1",
       "pino": "^10.4.0",
-      "postgres": "3.4.9",
+      "postgres": "4.2.0",
       "radix-ui": "^1.8.1",
       "react": "19.3.1",
       "react-dom": "19.3.1",
