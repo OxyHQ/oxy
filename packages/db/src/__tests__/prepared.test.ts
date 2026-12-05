@@ -42,12 +42,15 @@ describe('assertPreparedStatementsAllowed, on what postgres.js resolved', () => 
     expectAllowed(check('postgres://db.example.internal/app'));
   });
 
-  (POSTGRES_JS_4 ? it : it.skip)('refuses preparedStatements on postgres.js 4.x, saying why', () => {
-    expect(check(DIRECT)).toThrow(/not supported on postgres\.js 4\.x yet/);
-    expect(() => createDatabase({ databaseUrl: DIRECT, schema: {}, preparedStatements: true })).toThrow(
-      /not supported on postgres\.js 4\.x yet/,
-    );
-  });
+  (POSTGRES_JS_4 ? it : it.skip)(
+    'refuses preparedStatements on postgres.js 4.x, saying why',
+    () => {
+      expect(check(DIRECT)).toThrow(/not supported on postgres\.js 4\.x yet/);
+      expect(() =>
+        createDatabase({ databaseUrl: DIRECT, schema: {}, preparedStatements: true }),
+      ).toThrow(/not supported on postgres\.js 4\.x yet/);
+    },
+  );
 
   it.each([
     ['the URL', 'postgres://app:secret@db.example.internal:6432/app', {}],

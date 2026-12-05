@@ -7,8 +7,7 @@
 // `require` resolves the API's own `postgres` dependency (an `import` from /tmp
 // would not).
 // biome-ignore lint/style/noCommonJs: see above
-const postgresModule = require('postgres');
-const pg = postgresModule.default ?? postgresModule; // postgres 4 is ESM: require() hands back the namespace
+const pg = require('postgres');
 const postgres = pg.default ?? pg;
 const MODE = process.env.MODE === 'inverse' ? 'inverse' : 'forward';
 // Only requests made BEFORE the lane rule went live (oxy #2369, deployed 2026-11-29

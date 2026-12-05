@@ -53,6 +53,7 @@ export {
   POOLER_PORTS,
   type PreparedStatementsOptions,
   type PreparedStatementsSetting,
+  isPostgresJs4,
 } from './prepared';
 export {
   CHECK_VIOLATION,
