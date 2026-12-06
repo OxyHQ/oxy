@@ -124,11 +124,13 @@ describe('the canonical official-application registry', () => {
     expect(specNamed('Mention').webOrigins).toEqual([
       'https://mention.earth',
       'https://mention.org',
+      'https://beta.mention.org',
     ]);
     // mention.earth stays registered forever: it also authorises Mention's federation signing.
     expect(specNamed('Mention').redirectUris).toEqual([
       'https://mention.earth',
       'https://mention.org',
+      'https://beta.mention.org',
     ]);
   });
 
@@ -307,8 +309,8 @@ describe('the canonical official-application registry', () => {
     expect(gemies).toMatchObject({
       id: GEMIES_APPLICATION_ID,
       websiteUrl: 'https://gemies.ai',
-      webOrigins: ['https://gemies.ai'],
-      redirectUris: ['https://gemies.ai'],
+      webOrigins: ['https://gemies.ai', 'https://beta.gemies.ai'],
+      redirectUris: ['https://gemies.ai', 'https://beta.gemies.ai'],
       type: 'internal',
       ownerAccountUsername: ALIA_OWNER_ACCOUNT_USERNAME,
       operatorPermissions: [],
