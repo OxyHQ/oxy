@@ -18,6 +18,7 @@ import {
   getPersonalPlanCheckoutKey,
   clearPersonalPlanCheckoutKey,
 } from '@/lib/personal-plan-checkout';
+import { CountryPicker, deriveDefaultCountry } from './countryPicker';
 
 /** Remount confirmation state on every account/session change. */
 export function PersonalPlansCard() {
@@ -33,6 +34,7 @@ function PersonalPlansContent() {
   const sources = usePersonalPlanSubscriptions();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState(() => deriveDefaultCountry(locale));
   const actions = useRef(new Map<string, string>());
   const [message, setMessage] = useState('');
   const [refreshWarning, setRefreshWarning] = useState(false);
@@ -64,6 +66,7 @@ function PersonalPlansContent() {
           offerId,
           offerVersion,
           idempotencyKey,
+          ...(country ? { country: country.toUpperCase() } : {}),
         });
       });
       if (!isCurrent()) return;
@@ -192,13 +195,21 @@ function PersonalPlansContent() {
                   plan.purchasable !== false &&
                   catalogue.value?.purchase === 'available' &&
                   isAuthenticated && (
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={busy}
-                      onPress={() => purchase(plan.offerId, plan.offerVersion)}
-                    >
-                      <ThemedText>{t('payments.one.checkout')}</ThemedText>
-                    </Pressable>
+                    <>
+                      <CountryPicker
+                        value={country}
+                        onChange={setCountry}
+                        locale={locale}
+                        t={t}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={busy || !country}
+                        onPress={() => purchase(plan.offerId, plan.offerVersion)}
+                      >
+                        <ThemedText>{t('payments.one.checkout')}</ThemedText>
+                      </Pressable>
+                    </>
                   )}
                 {plan.benefits.map(({ displayName, benefit }) => (
                   <ThemedText key={`${benefit.productId}:${benefit.key}:${displayName}`}>
