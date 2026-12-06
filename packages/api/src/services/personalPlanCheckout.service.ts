@@ -158,6 +158,13 @@ export async function startPersonalPlanCheckout(
   const request = personalPlanCheckoutRequestSchema.parse(raw);
   if (request.expectedSubjectAccountId !== subjectAccountId)
     throw new ApiError(403, 'Signed-in subject changed', 'SUBJECT_CHANGED');
+  // Great Britain is blocked until Oxy has a UK VAT registration.
+  if (request.country === 'GB')
+    throw new ApiError(
+      403,
+      'Purchases are unavailable in your country yet',
+      'PURCHASES_UNAVAILABLE_IN_COUNTRY',
+    );
   // Creator and Business are published ahead of any sale (`oxyOneAudienceGate`).
   if (!isOneOfferPurchasable(request.offerId))
     return { state: 'unconfigured', reason: 'offer_unconfigured' };
@@ -411,6 +418,7 @@ export async function startPersonalPlanCheckout(
         switchFromSourceId,
         priceValidFrom: new Date(price.validFrom),
         priceValidUntil: price.validUntil === null ? null : new Date(price.validUntil),
+        declaredCountry: request.country ?? null,
         ...(review
           ? {
               immediateStartTermsVersion: review.termsVersion,

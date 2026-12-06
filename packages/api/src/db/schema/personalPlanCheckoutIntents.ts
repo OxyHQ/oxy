@@ -55,6 +55,8 @@ export const personalPlanCheckoutIntents = pgTable(
     }),
     switchFromSourceId: text(),
     switchCompletedAt: timestamptz(),
+    /** The billing country the payer declared at checkout (nullable for pre-existing intents). */
+    declaredCountry: text(),
     createdAt: createdAt(),
   },
   (t) => [

@@ -10,6 +10,7 @@ import {
   DisplayCurrencySelector,
   useDisplayPrice,
 } from '@oxy.so/services';
+import type { OxyApiError } from '@oxy.so/core';
 import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
 import { useTranslation } from '@/lib/i18n';
@@ -82,8 +83,15 @@ function PersonalPlansContent() {
         setMessage(
           t(`payments.one.${result.state === 'unconfigured' ? 'unconfigured' : 'pending'}`),
         );
-    } catch {
-      if (isCurrent()) setMessage(t('payments.one.checkoutFailed'));
+    } catch (error) {
+      if (isCurrent()) {
+        const code = (error as OxyApiError | undefined)?.code;
+        setMessage(
+          code === 'PURCHASES_UNAVAILABLE_IN_COUNTRY'
+            ? t('payments.one.unavailableInCountry')
+            : t('payments.one.checkoutFailed'),
+        );
+      }
     } finally {
       if (isCurrent()) setBusy(false);
     }

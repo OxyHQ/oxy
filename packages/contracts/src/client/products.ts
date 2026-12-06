@@ -188,6 +188,7 @@ const checkoutRequestShape = {
   offerId: identifier,
   offerVersion: version,
   idempotencyKey: actionKey,
+  country: optional(string(pattern(/^[A-Z]{2}$/))),
 };
 
 export const personalPlanCheckoutRequestCheck = exact<PersonalPlanCheckoutRequest>()(

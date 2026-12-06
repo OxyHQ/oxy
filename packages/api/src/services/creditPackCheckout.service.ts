@@ -10,6 +10,7 @@ import type { Peable } from '@peable.to/sdk';
 import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import { type BillingNamespace, assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { isEuVatCountry } from '../config/euVatArea';
+import { isUkVatCountry } from '../config/ukVatArea';
 import { type DatabaseOrTransaction, getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { creditPackCheckoutIntents as intents } from '../db/schema/creditPackCheckoutIntents';
@@ -263,9 +264,13 @@ export function createCreditPackCheckout(
     if (settlement === 'closed') change = { state: 'closed', closedReason: 'unpaid' };
     if (settlement === 'paid') {
       const billingCountry = session.customer_details?.address?.country;
-      if (intent.euConsumerChargesEnabled) change = { state: 'fulfilled', paidAt: clock() };
-      else {
-        if (!billingCountry) throw new Error('Peable credit pack billing country is missing');
+      if (!billingCountry) throw new Error('Peable credit pack billing country is missing');
+      if (isUkVatCountry(billingCountry)) {
+        change = await refundBlockedPayment(intent, session);
+        change = { state: 'closed', ...change };
+      } else if (intent.euConsumerChargesEnabled) {
+        change = { state: 'fulfilled', paidAt: clock() };
+      } else {
         change = isEuVatCountry(billingCountry)
           ? { state: 'closed', ...(await refundBlockedPayment(intent, session)) }
           : { state: 'fulfilled', paidAt: clock() };
@@ -427,6 +432,12 @@ export function createCreditPackCheckout(
       if (!intent) {
         const entry = await saleEntry(productId);
         if (!entry) throw checkoutUnavailable();
+        if (isUkVatCountry(request.country))
+          throw new ApiError(
+            403,
+            'Purchases are unavailable in your country yet',
+            'PURCHASES_UNAVAILABLE_IN_COUNTRY',
+          );
         if (!entry.euConsumerChargesEnabled && isEuVatCountry(request.country))
           throw new ApiError(
             403,
