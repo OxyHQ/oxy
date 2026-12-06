@@ -85,7 +85,11 @@ try {
     readFileSync(join(pkg, 'Resources', 'Localizable', 'en-US.json'), 'utf8'),
   );
   for (const key of new Set(
-    lines.join(' ').match(/\b(?:signin|signup|emailCode|usernamePolicy|accountSwitcher|accountMenu|common)\.[\w.]+\w/g) ?? [],
+    lines
+      .join(' ')
+      .match(
+        /\b(?:signin|signup|emailCode|usernamePolicy|accountSwitcher|accountMenu|common)\.[\w.]+\w/g,
+      ) ?? [],
   )) {
     if (!(key in english)) {
       console.error(`${key} is not in the en-US catalog`);
