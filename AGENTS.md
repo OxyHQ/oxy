@@ -87,10 +87,4 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 
 - [SDK usage, i18n, publishing](docs/engineering/oxy-sdk-usage.md) · [npm releases](docs/npm-releases.md) · [lint and format](docs/engineering/lint-and-format.md) · [application roles](docs/auth/application-roles.md) · [Postgres and Drizzle](docs/postgres-and-drizzle.md) · [agent team](docs/engineering/agent-team-workflow.md)
 
-## The owner's Mac
-
-- Never install or start emulators, AVDs, Android system images or iOS Simulator runtimes, nor downloaded automation browsers (Playwright, Puppeteer, chrome-headless-shell), nor SDKs, toolchains, caches or global tools a task does not need and the owner has not approved. CI is where emulators, simulators and automated browsers run.
-- To try an app on a device use the owner's Pixel 10 Pro over wireless adb (`adb devices`; if it is not listed, ask the owner to connect it, never fall back to an emulator). Test the web in the Pixel's Chrome over the same adb (remote debugging) or ask the owner to look. With no device, say what could not be verified.
-- What a task creates (worktrees, dev servers, build dirs, scratch copies, logs) is named, removed when the task ends and reported.
-
 Owner: Oxy platform team. Last reviewed 2026-11-14.
