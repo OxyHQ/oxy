@@ -10,6 +10,7 @@ import type { Peable } from '@peable.to/sdk';
 import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 import { type BillingNamespace, assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import { isEuVatCountry } from '../config/euVatArea';
+import { isUkVatCountry } from '../config/ukVatArea';
 import { type DatabaseOrTransaction, getDb } from '../config/postgres';
 import { applications } from '../db/schema/applications';
 import { creditPackCheckoutIntents as intents } from '../db/schema/creditPackCheckoutIntents';
@@ -263,8 +264,12 @@ export function createCreditPackCheckout(
     if (settlement === 'closed') change = { state: 'closed', closedReason: 'unpaid' };
     if (settlement === 'paid') {
       const billingCountry = session.customer_details?.address?.country;
-      if (intent.euConsumerChargesEnabled) change = { state: 'fulfilled', paidAt: clock() };
-      else {
+      if (billingCountry && isUkVatCountry(billingCountry)) {
+        change = await refundBlockedPayment(intent, session);
+        change = { state: 'closed', ...change };
+      } else if (intent.euConsumerChargesEnabled) {
+        change = { state: 'fulfilled', paidAt: clock() };
+      } else {
         if (!billingCountry) throw new Error('Peable credit pack billing country is missing');
         change = isEuVatCountry(billingCountry)
           ? { state: 'closed', ...(await refundBlockedPayment(intent, session)) }
@@ -422,6 +427,13 @@ export function createCreditPackCheckout(
     },
     async start(accountId: string, productId: string, request: CreditPackCheckoutRequest) {
       await assertBillingDatabaseNamespace(getDb(), namespace);
+      // GB blocks at all times, before any intent creation or resumption.
+      if (isUkVatCountry(request.country))
+        throw new ApiError(
+          403,
+          'Purchases are unavailable in your country yet',
+          'PURCHASES_UNAVAILABLE_IN_COUNTRY',
+        );
       const key = request.idempotencyKey;
       let intent = await findOperation(accountId, productId, key);
       if (!intent) {

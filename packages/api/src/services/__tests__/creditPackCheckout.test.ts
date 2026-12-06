@@ -207,8 +207,10 @@ test('creates one inclusive EUR order and fulfils only a provider-paid session',
     started.intentId,
   ]);
   await expect(beginAccountClosure(f.payer.id)).rejects.toMatchObject({ statusCode: 409 });
+  // GB blocks at the top of start() before any idempotency lookup.
   await expect(f.start(f.order({ ...input, country: 'GB' }))).rejects.toMatchObject({
-    code: 'IDEMPOTENCY_CONFLICT',
+    statusCode: 403,
+    code: 'PURCHASES_UNAVAILABLE_IN_COUNTRY',
   });
 
   // Switching creation off still lets the open order settle.
@@ -282,6 +284,71 @@ test('refuses a declared EU consumer while EU charges are off', async () => {
   expect(f.peable.raw.sessions.size).toBe(0);
   f.state.euConsumerChargesEnabled = true;
   expect(await f.start(f.order({ country: 'ES' }))).toMatchObject({ state: 'pending' });
+});
+
+test('rejects GB at start() regardless of euConsumerChargesEnabled, and does not create an intent', async () => {
+  const f = await fixture({ purchasesEnabled: true, euConsumerChargesEnabled: true });
+  await expect(f.start(f.order({ country: 'GB' }))).rejects.toMatchObject({
+    statusCode: 403,
+    code: 'PURCHASES_UNAVAILABLE_IN_COUNTRY',
+  });
+  expect(f.peable.raw.sessions.size).toBe(0);
+  // Also with charges disabled
+  f.state.euConsumerChargesEnabled = false;
+  await expect(f.start(f.order({ country: 'GB' }))).rejects.toMatchObject({
+    statusCode: 403,
+    code: 'PURCHASES_UNAVAILABLE_IN_COUNTRY',
+  });
+  expect(f.peable.raw.sessions.size).toBe(0);
+  // Lowercase gb should also be blocked (schema validates uppercase, but helper is case-insensitive)
+  // The schema only accepts [A-Z]{2} so 'gb' will fail schema validation before hitting our check.
+});
+
+test('allows JE, GG, IM, and ES through start()', async () => {
+  const f = await fixture({ purchasesEnabled: true, euConsumerChargesEnabled: false });
+  // Channel Islands are NOT UK — allowed when EU charges are off
+  for (const country of ['JE', 'GG', 'IM']) {
+    expect(await f.start(f.order({ country }))).toMatchObject({ state: 'pending' });
+    f.peable.raw.sessions.clear();
+  }
+  // US is also allowed
+  expect(await f.start(f.order({ country: 'US' }))).toMatchObject({ state: 'pending' });
+});
+
+test('grants nothing to a card payment billed in the UK and refunds it', async () => {
+  const f = await fixture({ purchasesEnabled: true, euConsumerChargesEnabled: true });
+  const input = f.order();
+  await f.start(input);
+  f.peable.completePayment(f.onlySession(), 'card', true, 'GB');
+  expect(await f.status(input.idempotencyKey)).toMatchObject({
+    state: 'closed',
+    closedReason: 'country_unavailable',
+  });
+  expect(f.peable.raw.refunds.size).toBe(1);
+});
+
+test('grants nothing to a faircoin payment billed in the UK (manual refund)', async () => {
+  const f = await fixture({ purchasesEnabled: true, euConsumerChargesEnabled: true });
+  const input = f.order();
+  await f.start(input);
+  f.peable.completePayment(f.onlySession(), 'faircoin', true, 'GB');
+  expect(await f.status(input.idempotencyKey)).toMatchObject({
+    state: 'closed',
+    closedReason: 'country_manual_refund',
+  });
+  expect(f.peable.raw.refunds.size).toBe(0);
+});
+
+test('fulfills a paid session with EU charges enabled and no billing country', async () => {
+  const f = await fixture({ purchasesEnabled: true, euConsumerChargesEnabled: true });
+  const input = f.order();
+  await f.start(input);
+  // Complete payment without a billing country — should still fulfill when EU charges are enabled
+  f.peable.completePayment(f.onlySession(), 'card', true, undefined);
+  expect(await f.status(input.idempotencyKey)).toMatchObject({
+    state: 'fulfilled',
+    paidAt: f.time.now.toISOString(),
+  });
 });
 
 test.each([

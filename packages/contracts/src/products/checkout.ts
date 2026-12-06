@@ -12,6 +12,11 @@ export const personalPlanCheckoutRequestSchema = z
       .check(utf16MinLength(8))
       .check(utf16MaxLength(160))
       .regex(/^[a-zA-Z0-9_-]+$/),
+    /** The billing country the payer declares (ISO 3166-1 alpha-2). */
+    country: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
   })
   .strict();
 /** No grant or subscription is created by checkout completion in the browser. */

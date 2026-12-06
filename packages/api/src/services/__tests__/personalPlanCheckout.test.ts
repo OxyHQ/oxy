@@ -624,3 +624,31 @@ it('does not admit a different Oxy One price through the generic provider', asyn
   ).resolves.toEqual({ state: 'unconfigured', reason: 'price_unconfigured' });
   expect(f.create).not.toHaveBeenCalled();
 });
+
+it('rejects a declared GB country with 403 before any Checkout Session', async () => {
+  const f = await fixture();
+  await expect(
+    startPersonalPlanCheckout(
+      f.payer,
+      { ...f.request, country: 'GB' },
+      { catalogue: f.catalogue, provider: f.provider },
+    ),
+  ).rejects.toMatchObject({ statusCode: 403, code: 'PURCHASES_UNAVAILABLE_IN_COUNTRY' });
+  expect(f.create).not.toHaveBeenCalled();
+  // Without country -> unchanged (backwards compatible)
+  await expect(
+    startPersonalPlanCheckout(
+      f.payer,
+      { ...f.request, country: undefined },
+      { catalogue: f.catalogue, provider: f.provider },
+    ),
+  ).resolves.toMatchObject({ state: 'pending' });
+  // JE is allowed
+  await expect(
+    startPersonalPlanCheckout(
+      f.payer,
+      { ...f.request, country: 'JE' },
+      { catalogue: f.catalogue, provider: f.provider },
+    ),
+  ).resolves.toMatchObject({ state: 'pending' });
+});
