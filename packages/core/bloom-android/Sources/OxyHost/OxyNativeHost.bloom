@@ -10,6 +10,7 @@
 
 import OxyCore
 import OxyDeviceSession
+import OxyHostKit
 
 @MainActor
 public final class OxyNativeHost {
@@ -58,56 +59,11 @@ public final class OxyNativeHost {
     return false
   }
 
-  /// Signs out, as the Oxy apps do (`SignOut.bloom` says what that is and where it differs from
-  /// the TypeScript): the active account leaves the device's one session, for every official app
-  /// on it. True once this app is signed out of it, or is signed in as the account the server
-  /// elected in its place; false when nothing was revoked and the session stays installed.
+  /// Signs out, as the Oxy apps do (`signOutOfDevice`, `OxyHostKit`; `SignOut.bloom` says what that is
+  /// and where it differs from the TypeScript): the active account leaves the device's one session, for
+  /// every official app on it. True once this app is signed out of it, or is signed in as the account
+  /// the server elected in its place; false when nothing was revoked and the session stays installed.
   public func signOut() async -> Bool {
-    guard let account = self.session.userId else {
-      return true
-    }
-    var decision = SignOutDecision.invalidSession
-    // No bearer cannot ask the server for anything: it reads as an invalid session, as a
-    // request without one is answered 401.
-    if await self.session.authorization() != none {
-      let reply = await authenticatedSend(.post, SIGN_OUT_PATH, json: signOutRequest(accountId: account), session: self.session, baseURL: self.apiURL)
-      decision = decideSignOut(reply)
-    }
-    switch decision {
-    case .failed:
-      return false
-    case .stillSignedIn:
-      // The server elected another active account: mint its token from the device secret.
-      _ = await self.session.boot(requireServerVerdict: true)
-      return true
-    case .ended:
-      // The sign-out intent is persisted first, and a store that cannot keep it ends nothing.
-      if !(await self.suppressSignIn()) {
-        return false
-      }
-      await self.endHere()
-      return true
-    case .invalidSession:
-      // The session is gone already: end it here whether or not the intent was kept, and say
-      // so when it was not.
-      let kept = await self.suppressSignIn()
-      await self.endHere()
-      return kept
-    }
-  }
-
-  /// Withholds automatic sign-in while the stored credential is the one it names.
-  func suppressSignIn() async -> Bool {
-    guard let held = await self.secure.load() else {
-      return true
-    }
-    return await self.secure.suppressSignIn(expected: held)
-  }
-
-  /// The local half of a full sign-out: the credential goes and the session ends. The shared slot
-  /// is left as it is.
-  func endHere() async {
-    self.secure.clear()
-    await self.session.signOut()
+    await signOutOfDevice(session: self.session, secure: self.secure, apiURL: self.apiURL)
   }
 }

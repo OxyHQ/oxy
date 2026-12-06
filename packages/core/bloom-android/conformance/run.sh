@@ -18,6 +18,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ANDROID=$(cd "$HERE/.." && pwd)
 CORE=$(cd "$ANDROID/../bloom" && pwd)
+HOSTKIT=$(cd "$ANDROID/../bloom-host" && pwd)
 SERVICES=$(cd "$ANDROID/../../services/bloom" && pwd)
 ACCOUNT=$(cd "$ANDROID/../../services/bloom-android" && pwd)
 NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
@@ -26,7 +27,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 PKG=$OUT/pkg
 mkdir -p "$PKG/Sources" "$PKG/Native"
-cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$ANDROID/Sources/OxyHost" "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
+cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$HOSTKIT/Sources/OxyHostKit" "$ANDROID/Sources/OxyHost" "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
 # OxyAccountUI as it will be once it imports OxyCore: its copy of the sign-in types (SignInService.bloom,
 # "moved verbatim" into OxyCore's SignIn.bloom) goes, and each file reads OxyCore's.
 rm "$PKG/Sources/OxyAccountUI/SignInService.bloom"
@@ -42,9 +43,10 @@ let package = Package(
   targets: [
     .module("OxyCore"),
     .module("OxyDeviceSession", dependencies: ["OxyCore"]),
+    .module("OxyHostKit", dependencies: ["OxyCore", "OxyDeviceSession"]),
     .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
     .module("OxyAccountUI", dependencies: ["OxyCore"]),
-    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyPlatform"]),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyHostKit", "OxyPlatform"]),
     .module("OxyHostAccount", dependencies: ["OxyCore", "OxyDeviceSession", "OxyHost", "OxyAccountUI"]),
   ]
 )

@@ -4,9 +4,10 @@ let package = Package(
   dependencies: [
     .package("Bloom", from: "23.9.1"),
     .package("OxyCore", path: "../bloom"),
+    .package("OxyHostKit", path: "../bloom-host"),
   ],
   targets: [
     .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
-    .module("OxyHost", dependencies: ["OxyCore", "OxyPlatform"]),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyHostKit", "OxyPlatform"]),
   ]
 )
