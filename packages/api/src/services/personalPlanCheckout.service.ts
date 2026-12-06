@@ -19,6 +19,7 @@ import {
   accessOfferSegments,
   personalPlanCheckoutIntents,
 } from '../db/schema';
+import { isUkVatCountry } from '../config/ukVatArea';
 import { ApiError, ConflictError } from '../utils/error';
 import {
   loadProductBillingCatalogue,
@@ -159,7 +160,7 @@ export async function startPersonalPlanCheckout(
   if (request.expectedSubjectAccountId !== subjectAccountId)
     throw new ApiError(403, 'Signed-in subject changed', 'SUBJECT_CHANGED');
   // Great Britain is blocked until Oxy has a UK VAT registration.
-  if (request.country === 'GB')
+  if (request.country && isUkVatCountry(request.country))
     throw new ApiError(
       403,
       'Purchases are unavailable in your country yet',
@@ -418,7 +419,6 @@ export async function startPersonalPlanCheckout(
         switchFromSourceId,
         priceValidFrom: new Date(price.validFrom),
         priceValidUntil: price.validUntil === null ? null : new Date(price.validUntil),
-        declaredCountry: request.country ?? null,
         ...(review
           ? {
               immediateStartTermsVersion: review.termsVersion,
