@@ -200,6 +200,7 @@ export function createPeablePersonalCheckoutProvider(
           customer: snapshot.customerId,
           line_items: [{ price: snapshot.priceId, quantity: 1 }],
           automatic_tax: { enabled: true },
+          billing_address_collection: 'required',
           success_url: snapshot.returnUrl,
           cancel_url: snapshot.returnUrl,
           client_reference_id: input.intentId,
