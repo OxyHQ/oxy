@@ -396,7 +396,9 @@
       "checkoutComplete": "Payment confirmed. Your access is refreshed.",
       "checkoutClosed": "This checkout is closed. If funds were sent, check its status before requesting another payment.",
       "checkoutFailed": "Checkout could not be confirmed. Retry to recover the same payment; if funds were sent, check its status before paying again.",
-      "unavailableInCountry": "We can't sell to the United Kingdom yet. We'll open it as soon as our UK tax registration is done."
+      "unavailableInCountry": "We can't sell to the United Kingdom yet. We'll open it as soon as our UK tax registration is done.",
+      "billingCountry": "Billing country",
+      "selectCountry": "Select country"
     },
     "title": "Payments & subscriptions",
     "subtitle": "Manage your payment methods, subscriptions, and wallets.",

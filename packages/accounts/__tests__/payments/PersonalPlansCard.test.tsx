@@ -43,7 +43,9 @@ const mockSource = {
 };
 jest.mock('react-native', () => ({
   Linking: { openURL: (...args: unknown[]) => mockOpenURL(...args) },
-  View: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  View: ({ children, style }: { children: React.ReactNode; style?: unknown }) => (
+    <div style={style}>{children}</div>
+  ),
   Pressable: ({
     children,
     onPress,
@@ -51,11 +53,25 @@ jest.mock('react-native', () => ({
   }: {
     children: React.ReactNode;
     onPress: () => void;
-    disabled: boolean;
+    disabled?: boolean;
   }) => (
-    <button disabled={disabled} onClick={onPress}>
+    <button type="button" disabled={disabled} onClick={onPress}>
       {children}
     </button>
+  ),
+  Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  ScrollView: ({
+    children,
+    style,
+    nestedScrollEnabled,
+  }: {
+    children: React.ReactNode;
+    style?: unknown;
+    nestedScrollEnabled?: boolean;
+  }) => (
+    <div style={style} data-nested-scroll={nestedScrollEnabled}>
+      {children}
+    </div>
   ),
 }));
 jest.mock('@/components/section', () => ({
@@ -67,12 +83,14 @@ jest.mock('@/components/themed-text', () => ({
 jest.mock('@/lib/i18n', () => ({
   useTranslation: () => ({
     locale: mockLocale,
-    t: (key: string, vars?: { price?: string }) =>
-      key === 'payments.one.monthlyPrice'
-        ? `${vars?.price}/${mockLocale === 'es-ES' ? 'mes' : 'month'}`
-        : key === 'payments.one.annualPrice'
-          ? `${vars?.price}/year`
-          : key,
+    t: (key: string, vars?: { price?: string }) => {
+      if (key === 'payments.one.monthlyPrice')
+        return `${vars?.price}/${mockLocale === 'es-ES' ? 'mes' : 'month'}`;
+      if (key === 'payments.one.annualPrice') return `${vars?.price}/year`;
+      if (key === 'payments.one.selectCountry') return 'Select country';
+      if (key === 'payments.one.billingCountry') return 'Billing country';
+      return key;
+    },
   }),
 }));
 jest.mock('@oxy.so/core', () => ({
@@ -84,7 +102,10 @@ jest.mock('@oxy.so/services', () => ({
   useDisplayPrice: () => ({
     currency: 'USD',
     formatUsd: (cents: number) =>
-      new Intl.NumberFormat(mockLocale, { style: 'currency', currency: 'USD' }).format(cents / 100),
+      new Intl.NumberFormat(mockLocale, {
+        style: 'currency',
+        currency: 'USD',
+      }).format(cents / 100),
   }),
   useOxy: () => ({
     user: mockUser,
@@ -101,8 +122,36 @@ jest.mock('@oxy.so/services', () => ({
   usePersonalPlans: () => ({
     value: { state: 'unconfigured', plans: mockPlans, purchase: mockPurchase },
   }),
-  usePersonalPlanSubscriptions: () => ({ value: [mockSource], refresh: mockRefetch }),
+  usePersonalPlanSubscriptions: () => ({
+    value: [mockSource],
+    refresh: mockRefetch,
+  }),
 }));
+
+// --- mock @oxy.so/bloom (Text, useTheme) so the real CountryPicker works ---
+jest.mock('@oxy.so/bloom', () => ({
+  Text: ({
+    children,
+    style,
+  }: {
+    children: React.ReactNode;
+    style?: Record<string, string | number>;
+  }) => <span data-bloom-text={JSON.stringify(style)}>{children}</span>,
+  useTheme: () => ({
+    mode: 'light',
+    colors: {
+      background: '#fff',
+      text: '#000',
+      border: '#ccc',
+      primary: '#007aff',
+      primaryWithTint: '#e0e8ff',
+    },
+    gradients: {},
+    isDark: false,
+    isLight: true,
+  }),
+}));
+
 import { PersonalPlansCard } from '@/components/payments/PersonalPlansCard';
 beforeEach(() => {
   mockSource.status = 'active';
@@ -261,7 +310,141 @@ it('opens the actual configured checkout with display-only preference and an acc
     offerId: 'one',
     offerVersion: 1,
     idempotencyKey: 'stable-checkout-key',
+    country: 'US',
   });
+});
+
+it('sends GB (server blocks it, client still sends it)', async () => {
+  mockPurchase = 'available';
+  mockPlans = [mockPaidPlan];
+  mockCheckout.mockResolvedValue({
+    state: 'pending',
+    intentId: 'ci1',
+    checkoutUrl: 'https://checkout.peable.to/c/cs1',
+  });
+  render(<PersonalPlansCard />);
+  // Default is US from en-US locale.
+  expect(screen.getByText('United States')).toBeTruthy();
+  // Open the picker and click GB.
+  const pickerRow = screen.getByText('United States');
+  fireEvent.click(pickerRow);
+  await waitFor(() => expect(screen.getByText('United Kingdom')).toBeTruthy());
+  fireEvent.click(screen.getByText('United Kingdom'));
+  // Picker should now show GB as selected.
+  await waitFor(() => expect(screen.getByText('United Kingdom')).toBeTruthy());
+  fireEvent.click(screen.getByText('payments.one.checkout'));
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        country: 'GB',
+      }),
+    ),
+  );
+});
+
+it('sends JE', async () => {
+  mockPurchase = 'available';
+  mockPlans = [mockPaidPlan];
+  mockCheckout.mockResolvedValue({
+    state: 'pending',
+    intentId: 'ci1',
+    checkoutUrl: 'https://checkout.peable.to/c/cs1',
+  });
+  render(<PersonalPlansCard />);
+  const pickerRow = screen.getByText('United States');
+  fireEvent.click(pickerRow);
+  await waitFor(() => expect(screen.getByText('Jersey')).toBeTruthy());
+  fireEvent.click(screen.getByText('Jersey'));
+  await waitFor(() => expect(screen.getByText('Jersey')).toBeTruthy());
+  fireEvent.click(screen.getByText('payments.one.checkout'));
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        country: 'JE',
+      }),
+    ),
+  );
+});
+
+it('sends GG', async () => {
+  mockPurchase = 'available';
+  mockPlans = [mockPaidPlan];
+  mockCheckout.mockResolvedValue({
+    state: 'pending',
+    intentId: 'ci1',
+    checkoutUrl: 'https://checkout.peable.to/c/cs1',
+  });
+  render(<PersonalPlansCard />);
+  const pickerRow = screen.getByText('United States');
+  fireEvent.click(pickerRow);
+  await waitFor(() => expect(screen.getByText('Guernsey')).toBeTruthy());
+  fireEvent.click(screen.getByText('Guernsey'));
+  await waitFor(() => expect(screen.getByText('Guernsey')).toBeTruthy());
+  fireEvent.click(screen.getByText('payments.one.checkout'));
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        country: 'GG',
+      }),
+    ),
+  );
+});
+
+it('sends IM', async () => {
+  mockPurchase = 'available';
+  mockPlans = [mockPaidPlan];
+  mockCheckout.mockResolvedValue({
+    state: 'pending',
+    intentId: 'ci1',
+    checkoutUrl: 'https://checkout.peable.to/c/cs1',
+  });
+  render(<PersonalPlansCard />);
+  const pickerRow = screen.getByText('United States');
+  fireEvent.click(pickerRow);
+  await waitFor(() => expect(screen.getByText('Isle of Man')).toBeTruthy());
+  fireEvent.click(screen.getByText('Isle of Man'));
+  await waitFor(() => expect(screen.getByText('Isle of Man')).toBeTruthy());
+  fireEvent.click(screen.getByText('payments.one.checkout'));
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        country: 'IM',
+      }),
+    ),
+  );
+});
+
+it('disables the buy button when locale has no valid country default, enables after selecting', async () => {
+  mockPurchase = 'available';
+  mockPlans = [mockPaidPlan];
+  mockCheckout.mockResolvedValue({
+    state: 'pending',
+    intentId: 'ci1',
+    checkoutUrl: 'https://checkout.peable.to/c/cs1',
+  });
+  // Locale 'en' has no region segment → deriveDefaultCountry returns null → button disabled.
+  mockLocale = 'en';
+  render(<PersonalPlansCard />);
+  const btn = screen.getByRole('button', { name: /checkout/i });
+  expect(btn.disabled).toBe(true);
+  // Select a country via the picker.
+  const selectBtn = screen.getByText('Select country');
+  fireEvent.click(selectBtn);
+  await waitFor(() => expect(screen.getByText('United States')).toBeTruthy());
+  fireEvent.click(screen.getByText('United States'));
+  // Button should now be enabled.
+  await waitFor(() => {
+    const updatedBtn = screen.getByRole('button', { name: /checkout/i });
+    expect(updatedBtn.disabled).toBe(false);
+  });
+  fireEvent.click(screen.getByText('payments.one.checkout'));
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        country: 'US',
+      }),
+    ),
+  );
 });
 
 it('offers no checkout for a published plan marked not purchasable', () => {
