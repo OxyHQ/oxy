@@ -196,12 +196,7 @@ function PersonalPlansContent() {
                   catalogue.value?.purchase === 'available' &&
                   isAuthenticated && (
                     <>
-                      <CountryPicker
-                        value={country}
-                        onChange={setCountry}
-                        locale={locale}
-                        t={t}
-                      />
+                      <CountryPicker value={country} onChange={setCountry} locale={locale} t={t} />
                       <Pressable
                         accessibilityRole="button"
                         disabled={busy || !country}

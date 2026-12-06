@@ -1,34 +1,23 @@
 /**
  * Country picker for the personal-plan checkout flow.
  *
- * Curated list of common billing countries with `Intl.DisplayNames` for
- * localized labels.  The default is derived from the device/browser locale
- * (second segment of `en-US` → `US`); if valid it is auto-selected, otherwise
- * the user must pick before the buy button is enabled.  JE, GG, IM are
- * included (only GB is blocked server-side).
+ * Full ISO 3166-1 alpha-2 list (249 codes) with
+ * `Intl.DisplayNames` for localized labels.  The default is derived from
+ * the device/browser locale (second segment of `en-US` → `US`); if valid
+ * it is auto-selected, otherwise the user must pick before the buy button
+ * is enabled.  JE, GG, IM are included (only GB is blocked server-side).
+ *
+ * Uses Bloom primitives (View, Text) and the package theme; no colour
+ * literals.  A simple scrollable list is rendered.
  */
 
-import { useMemo } from 'react';
-import { Text, Pressable, View } from 'react-native';
+import { useState, useCallback, useMemo } from 'react';
+import { View, Pressable } from 'react-native';
+import { Text, useTheme } from '@oxy.so/bloom';
+import { ALL_COUNTRY_CODES, deriveDefaultCountry } from './countryList';
 
-/** Common billing countries (deduplicated). */
-const COUNTRIES = [
-  'US', 'GB', 'IE', 'FR', 'DE', 'ES', 'IT', 'PT', 'NL', 'BE',
-  'AT', 'CH', 'DK', 'SE', 'NO', 'FI', 'PL', 'CZ', 'HU', 'RO',
-  'JP', 'AU', 'NZ', 'CA', 'MX', 'BR', 'AE', 'ZA', 'IN', 'SG',
-  'IL', 'IS', 'JE', 'GG', 'IM', 'UA', 'TR',
-];
-
-/** Derive a default country code from the locale (e.g. `en-US` → `US`). */
-export function deriveDefaultCountry(locale: string | null | undefined): string | null {
-  if (!locale) return null;
-  const parts = locale.split('-');
-  if (parts.length >= 2) {
-    const code = parts[1].toUpperCase();
-    if (/^[A-Z]{2}$/.test(code)) return code;
-  }
-  return null;
-}
+/** @deprecated import from `./countryList` instead — kept for existing callers. */
+export { deriveDefaultCountry };
 
 export function CountryPicker({
   value,
@@ -43,9 +32,16 @@ export function CountryPicker({
   t: (key: string, vars?: Record<string, string>) => string;
   style?: { [key: string]: unknown };
 }) {
-  const displayNames = useMemo(
-    () => new Intl.DisplayNames([locale], { type: 'region' }),
-    [locale],
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const displayNames = useMemo(() => new Intl.DisplayNames([locale], { type: 'region' }), [locale]);
+
+  const onSelect = useCallback(
+    (code: string) => {
+      onChange(code);
+      setOpen(false);
+    },
+    [onChange],
   );
 
   return (
@@ -61,42 +57,66 @@ export function CountryPicker({
       </Text>
       <View
         style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          gap: 6,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          borderRadius: 8,
+          overflow: 'hidden',
         }}
       >
-        {COUNTRIES.map((code) => {
-          const selected = code === value;
-          const label = displayNames
-            .of(code)
-            ?.replace(/^The /, '')
-            .replace(/\bUnited States\b/g, 'US');
-          return (
-            <Pressable
-              key={code}
-              onPress={() => onChange(code)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: selected ? '#007aff' : '#d1d1d6',
-                backgroundColor: selected ? '#007aff' : 'transparent',
-              }}
-            >
-              <Text
-                style={{
-                  color: selected ? '#fff' : '#000',
-                  fontSize: 13,
-                  fontWeight: selected ? 600 : 400,
-                }}
-              >
-                {label || code}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {/* Selected value row */}
+        <Pressable
+          onPress={() => setOpen((o) => !o)}
+          style={{
+            paddingVertical: 10,
+            paddingHorizontal: 12,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 14,
+              color: theme.colors.text,
+            }}
+          >
+            {displayNames.of(value)?.replace(/^The /, '') || value}
+          </Text>
+        </Pressable>
+
+        {/* Dropdown list */}
+        {open && (
+          <View
+            style={{
+              maxHeight: 200,
+              overflow: 'scroll',
+              borderTopWidth: 1,
+              borderColor: theme.colors.border,
+            }}
+          >
+            {ALL_COUNTRY_CODES.map((code) => {
+              const selected = code === value;
+              const label = displayNames.of(code)?.replace(/^The /, '');
+              return (
+                <Pressable
+                  key={code}
+                  onPress={() => onSelect(code)}
+                  style={{
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
+                    backgroundColor: selected ? theme.colors.primaryWithTint : undefined,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      color: selected ? theme.colors.primary : theme.colors.text,
+                    }}
+                  >
+                    {label || code}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </View>
     </View>
   );

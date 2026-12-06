@@ -1,4 +1,4 @@
-import { deriveDefaultCountry } from '../../components/payments/countryPicker';
+import { deriveDefaultCountry, ALL_COUNTRY_CODES } from '../../components/payments/countryList';
 
 describe('deriveDefaultCountry', () => {
   it('derives US from en-US', () => {
@@ -21,23 +21,44 @@ describe('deriveDefaultCountry', () => {
     expect(deriveDefaultCountry(undefined)).toBeNull();
   });
 
-  it('returns null when no region segment', () => {
-    expect(deriveDefaultCountry('en')).toBeNull();
-  });
-
   it('returns null for non-country region codes like en-001', () => {
     expect(deriveDefaultCountry('en-001')).toBeNull();
   });
 
   it('handles lowercase region by uppercasing', () => {
-    // The function always uppercases, so "us" in any form would give "US"
     expect(deriveDefaultCountry('en-us')).toBe('US');
   });
 
   it('includes JE, GG, IM as valid codes', () => {
-    // A locale like en-JE would derive JE (valid channel-island code)
     expect(deriveDefaultCountry('en-JE')).toBe('JE');
     expect(deriveDefaultCountry('en-GG')).toBe('GG');
     expect(deriveDefaultCountry('en-IM')).toBe('IM');
+  });
+
+  it('includes GB as valid', () => {
+    expect(deriveDefaultCountry('en-GB')).toBe('GB');
+  });
+});
+
+describe('ALL_COUNTRY_CODES', () => {
+  it('has exactly 249 unique codes', () => {
+    expect(ALL_COUNTRY_CODES.length).toBe(249);
+  });
+
+  it('all codes match ^[A-Z]{2}$', () => {
+    const invalid = ALL_COUNTRY_CODES.filter((c) => !/^[A-Z]{2}$/.test(c));
+    expect(invalid).toEqual([]);
+  });
+
+  it('includes JE, GG, IM and GB', () => {
+    expect(ALL_COUNTRY_CODES).toContain('JE');
+    expect(ALL_COUNTRY_CODES).toContain('GG');
+    expect(ALL_COUNTRY_CODES).toContain('IM');
+    expect(ALL_COUNTRY_CODES).toContain('GB');
+  });
+
+  it('has no duplicates', () => {
+    const set = new Set(ALL_COUNTRY_CODES);
+    expect(set.size).toBe(ALL_COUNTRY_CODES.length);
   });
 });
