@@ -7,17 +7,15 @@
  * it is auto-selected, otherwise the user must pick before the buy button
  * is enabled.  JE, GG, IM are included (only GB is blocked server-side).
  *
- * Uses Bloom primitives (View, Text) and the package theme; no colour
- * literals.  A simple scrollable list is rendered.
+ * Uses Bloom primitives and the package theme; no colour literals.  A
+ * ScrollView renders the 249-row list on all platforms.
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView } from 'react-native';
 import { Text, useTheme } from '@oxy.so/bloom';
-import { ALL_COUNTRY_CODES, deriveDefaultCountry } from './countryList';
-
-/** @deprecated import from `./countryList` instead — kept for existing callers. */
-export { deriveDefaultCountry };
+import { ALL_COUNTRY_CODES } from './countryList';
 
 export function CountryPicker({
   value,
@@ -26,11 +24,11 @@ export function CountryPicker({
   t,
   style,
 }: {
-  value: string;
+  value: string | null;
   onChange: (code: string) => void;
   locale: string;
   t: (key: string, vars?: Record<string, string>) => string;
-  style?: { [key: string]: unknown };
+  style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
@@ -44,12 +42,18 @@ export function CountryPicker({
     [onChange],
   );
 
+  /** Safe label: never call `.of()` on a non-code. */
+  const labelFor = (code: string | null) => {
+    if (!code) return null;
+    return displayNames.of(code)?.replace(/^The /, '') || code;
+  };
+
   return (
     <View style={style}>
       <Text
         style={{
           fontSize: 14,
-          fontWeight: 600,
+          fontWeight: '600',
           marginBottom: 6,
         }}
       >
@@ -77,23 +81,24 @@ export function CountryPicker({
               color: theme.colors.text,
             }}
           >
-            {displayNames.of(value)?.replace(/^The /, '') || value}
+            {value
+              ? (labelFor(value) ?? t('payments.one.selectCountry'))
+              : t('payments.one.selectCountry')}
           </Text>
         </Pressable>
 
         {/* Dropdown list */}
         {open && (
-          <View
+          <ScrollView
+            nestedScrollEnabled
             style={{
               maxHeight: 200,
-              overflow: 'scroll',
               borderTopWidth: 1,
               borderColor: theme.colors.border,
             }}
           >
             {ALL_COUNTRY_CODES.map((code) => {
               const selected = code === value;
-              const label = displayNames.of(code)?.replace(/^The /, '');
               return (
                 <Pressable
                   key={code}
@@ -110,12 +115,12 @@ export function CountryPicker({
                       color: selected ? theme.colors.primary : theme.colors.text,
                     }}
                   >
-                    {label || code}
+                    {labelFor(code) || code}
                   </Text>
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         )}
       </View>
     </View>

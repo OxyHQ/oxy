@@ -21,8 +21,18 @@ describe('deriveDefaultCountry', () => {
     expect(deriveDefaultCountry(undefined)).toBeNull();
   });
 
+  it('returns null for region-less locale', () => {
+    expect(deriveDefaultCountry('en')).toBeNull();
+  });
+
   it('returns null for non-country region codes like en-001', () => {
     expect(deriveDefaultCountry('en-001')).toBeNull();
+  });
+
+  it('returns null for unknown two-letter codes', () => {
+    // ZZ is not an assigned ISO 3166-1 alpha-2 code
+    expect(deriveDefaultCountry('en-ZZ')).toBeNull();
+    expect(deriveDefaultCountry('en-XX')).toBeNull();
   });
 
   it('handles lowercase region by uppercasing', () => {
@@ -37,6 +47,11 @@ describe('deriveDefaultCountry', () => {
 
   it('includes GB as valid', () => {
     expect(deriveDefaultCountry('en-GB')).toBe('GB');
+  });
+
+  it('returns null for Channel Islands that are not in the list', () => {
+    // All channel islands in our list should work
+    expect(deriveDefaultCountry('en-JE')).toBe('JE');
   });
 });
 

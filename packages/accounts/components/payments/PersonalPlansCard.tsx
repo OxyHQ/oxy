@@ -18,7 +18,8 @@ import {
   getPersonalPlanCheckoutKey,
   clearPersonalPlanCheckoutKey,
 } from '@/lib/personal-plan-checkout';
-import { CountryPicker, deriveDefaultCountry } from './countryPicker';
+import { CountryPicker } from './countryPicker';
+import { deriveDefaultCountry } from './countryList';
 
 /** Remount confirmation state on every account/session change. */
 export function PersonalPlansCard() {

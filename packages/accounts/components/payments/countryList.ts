@@ -257,13 +257,20 @@ export const ALL_COUNTRY_CODES: readonly string[] = [
   'ZW',
 ];
 
-/** Derive a default country code from the locale (e.g. `en-US` → `US`). */
+/** Set for O(1) lookup in `deriveDefaultCountry`. */
+const ALL_CODES_SET: ReadonlySet<string> = new Set(ALL_COUNTRY_CODES);
+
+/** Derive a default country code from the locale (e.g. `en-US` → `US`).
+ *
+ * Only returns codes that actually exist in the ISO list; e.g. `en-ZZ`
+ * returns `null` rather than an invalid code.
+ */
 export function deriveDefaultCountry(locale: string | null | undefined): string | null {
   if (!locale) return null;
   const parts = locale.split('-');
   if (parts.length >= 2) {
     const code = parts[1].toUpperCase();
-    if (/^[A-Z]{2}$/.test(code)) return code;
+    if (ALL_CODES_SET.has(code)) return code;
   }
   return null;
 }
