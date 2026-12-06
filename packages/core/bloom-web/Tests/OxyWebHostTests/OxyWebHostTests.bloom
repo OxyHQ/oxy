@@ -1,0 +1,34 @@
+import OxyCore
+import OxyHostKit
+import OxyWebHost
+
+test("a page that holds no credential boots signed out, never signs in by itself and asks the network for nothing") {
+  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let outcome = await host.boot()
+  #expect(outcome == BootOutcome.signedOut("no_session"))
+  #expect(await host.session.isAuthenticated == false)
+  #expect(await host.session.isAuthResolved == true)
+}
+
+test("a warm token this origin kept signs the page in at once, with no network") {
+  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z")
+  _ = await host.store.save(state)
+  let outcome = await host.boot()
+  #expect(outcome == BootOutcome.session("warm-token-plant", "s1", "u1"))
+  #expect(await host.session.userId == "u1")
+}
+
+test("signing out with nobody signed in is done") {
+  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  _ = await host.boot()
+  #expect(await host.signOut() == true)
+}
+
+test("without a session on the device the sign-in carries no proof, and a signed-in page's carries its device") {
+  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  #expect(await host.session.deviceProof() == none)
+  let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: none, expiresAt: none)
+  _ = await host.store.save(state)
+  #expect(await host.session.deviceProof() == DeviceProof(deviceId: "d1", deviceSecret: "secret"))
+}

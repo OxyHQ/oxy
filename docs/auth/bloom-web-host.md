@@ -45,6 +45,26 @@ lane (`resolveApplicationSessionLane`, `GET` of the application's public record 
 is used). OxySession in Bloom does not run it, on Android either; for a first-party app (always the
 `device` lane) the result is the same.
 
+## One host for every Bloom web app (Gemies, Mention)
+
+Nothing in `OxyWebHost` is an app's: `OxyWebHost(apiURL:clock:)` takes the API (default `https://api.oxy.so`) and
+the clock, and the credential lives in the page's own origin. The application id (`clientId`), the origins and the
+redirect are not parameters because nothing here uses them: the registry admits the origin through
+`webOrigins` (CORS) and the device session needs no redirect. If `OxySession` ever runs the registry
+classification (the `clientId` check of `createWebSession`) it will take `clientId` there, once, for every app.
+
+What an app wires (Mention's `SessionBackend`, Gemies' already is):
+
+1. Depend on `OxyCore`, `OxyHostKit` and `OxyWebHost` by path (`packages/core/bloom`, `bloom-host`, `bloom-web`).
+2. `let host = OxyWebHost(clock: { Date.now.millisecondsSince1970 })`; at launch `await host.boot()` (the
+   account id, or signed out), never earlier than the first draw (draw the skeleton while it resolves).
+3. Every API call of the app goes through `authenticatedSend` / `authenticatedGet` (`OxyHostKit`) with
+   `session: host.session` and the app's own base URL: bearer, one refresh and one retry after a 401, the
+   answer as `AuthReply`. Gemies' `OxySessionCalls` is a 60-line wrapper of exactly that.
+4. Sign-in: the screens call `host.auth` (`SignInService`); a success is `host.auth.commit` (done by `OxyAuth`).
+   The screens are `OxyAccountUI` (PR #2489, once it imports OxyCore: see below).
+5. Sign-out: `host.signOut()`.
+
 ## What it does not do
 
 - **Not the sign-in screens.** `OxyAccountUI`'s `SignInScreen` is PR #2489 (open). It declares its own
@@ -55,11 +75,16 @@ is used). OxySession in Bloom does not run it, on Android either; for a first-pa
 - **Not interoperable with the React app's `localStorage` keys** (`oxy.auth.v1`, `oxy.auth.token.v1`): Bloom's
   `SecureStore` keeps its own prefix. A person signed in to the React app on the same origin signs in once
   more when the origin moves to the Bloom page. Reading those keys needs a raw `localStorage` in Bloom's std.
-- Not iOS, not account switching, not the device socket.
+- **No cross-tab sync and no proactive refresh.** The TypeScript web session follows an account switched or signed
+  out in another tab (the device socket) and refreshes the token before it expires (`startTokenRefreshScheduler`).
+  Here the token is refreshed when a request gets a 401 and at the next boot, which is correct but not eager;
+  a second tab learns of a sign-out at its next 401. Both need Bloom std (a `storage` event, a WebSocket for the
+  device socket: Bloom gap) and are the rows B0-01 of Mention asks for.
+- Not iOS, not account switching (`OxySession` has none yet), not the device socket.
 
 ## Checks
 
 `cd packages/core/bloom-host && bloom check && bloom test` (6 tests: the base64url decoder, the claims),
-`bloom check` in `bloom-web` and `bloom-android`, `bloomc build packages/core/bloom --lib` (TypeScript lane
+`bloom check` and `bloom test` in `bloom-web` (4 tests over the real session: signed-out boot, warm-token boot, sign-out, the device proof), `bloom check` in `bloom-android`, `bloomc build packages/core/bloom --lib` (TypeScript lane
 unchanged: `OxyHostKit` is not part of it). Not run: `bloom-android/conformance/run.sh` (needs bloom-native
 and a Gradle cache; its package list was updated for the moved files), a browser, the network.

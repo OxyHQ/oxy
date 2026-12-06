@@ -8,5 +8,6 @@ let package = Package(
   ],
   targets: [
     .module("OxyWebHost", dependencies: ["OxyCore", "OxyHostKit"]),
+    .tests("OxyWebHostTests", dependencies: ["OxyWebHost", "OxyCore", "OxyHostKit"]),
   ]
 )
