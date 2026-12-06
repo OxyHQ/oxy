@@ -78,6 +78,7 @@ it('prepares one native customer per account and replays only the frozen binding
     customer: snapshot.customerId,
     line_items: [{ price: f.price.id, quantity: 1 }],
     automatic_tax: { enabled: true },
+    billing_address_collection: 'required',
     success_url: 'https://accounts.oxy.so/payments',
     cancel_url: 'https://accounts.oxy.so/payments',
     client_reference_id: 'intent_1',
