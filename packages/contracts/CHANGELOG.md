@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.21.0
+
+Additive only: no export removed.
+
+- `country` (`^[A-Z]{2}$`) on `personalPlanCheckoutRequestSchema` / `productPlanCheckoutRequestCheck` and the checkout request check: the billing country for a plan checkout, from oxy PR #2547.
+
 ## 7.20.0
 
 Additive only: no export removed.
