@@ -19567,6 +19567,10 @@
                     "pattern": "^[a-zA-Z0-9_-]+$",
                     "minLength": 8,
                     "maxLength": 160
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
                   }
                 },
                 "required": [
@@ -19658,6 +19662,10 @@
                     "pattern": "^[a-zA-Z0-9_-]+$",
                     "minLength": 8,
                     "maxLength": 160
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
                   },
                   "productId": {
                     "type": "string",
@@ -21893,6 +21901,10 @@
                     "pattern": "^[a-zA-Z0-9_-]+$",
                     "minLength": 8,
                     "maxLength": 160
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
                   },
                   "review": {
                     "type": "object",
