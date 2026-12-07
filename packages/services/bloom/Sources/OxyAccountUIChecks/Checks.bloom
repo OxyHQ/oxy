@@ -2,6 +2,7 @@
 // through bloom-native), printing the same lines, compared with `checks/expected.txt`.
 
 import OxyAccountUI
+import OxyCore
 
 func stageName(_ stage: SignInStage) -> String {
   switch stage {

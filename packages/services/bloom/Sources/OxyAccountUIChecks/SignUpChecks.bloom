@@ -1,6 +1,7 @@
 // The sign-up model's checks, printed after the sign-in's by `runChecks`.
 
 import OxyAccountUI
+import OxyCore
 
 func signUpStage(_ stage: SignUpStage) -> String {
   switch stage {
