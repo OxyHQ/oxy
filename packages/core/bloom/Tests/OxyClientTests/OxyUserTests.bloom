@@ -1,0 +1,45 @@
+import OxyCore
+import OxyClient
+
+func user(_ json: String) -> OxyUser? {
+  readUser(try! JSON.parse(json))
+}
+
+test("the account of /users/me, typed") {
+  guard let u = user("{\"id\":\"u1\",\"username\":\"ana\",\"publicKey\":\"0xabc\",\"avatar\":\"file 1\",\"color\":\"teal\",\"name\":{\"displayName\":\"Ana R.\",\"first\":\"Ana\"},\"languages\":[\"es-ES\",\"en-US\"],\"updatedAt\":\"2026-12-01T00:00:00.000Z\"}") else {
+    #expect(false)
+    return
+  }
+  #expect(u.id == "u1")
+  #expect(u.username == "ana")
+  #expect(u.color == "teal")
+  #expect(u.languages == ["es-ES", "en-US"])
+  #expect(u.updatedAt == "2026-12-01T00:00:00.000Z")
+  #expect(accountDisplayName(u) == "Ana R.")
+  #expect(avatarURL(u) == "https://cloud.oxy.so/file%201?variant=thumb")
+}
+
+test("a record with no id names no account; _id is read as the id") {
+  #expect(user("{\"username\":\"ana\"}") == none)
+  #expect(user("{\"id\":\"  \"}") == none)
+  #expect(user("{\"_id\":\"u2\"}")?.id == "u2")
+  #expect(user("{\"data\":{\"id\":\"u3\"}}")?.id == "u3")
+}
+
+test("the name falls back to full, then first and last, then the handle") {
+  #expect(accountDisplayName(user("{\"id\":\"u\",\"name\":{\"full\":\" Ana Ruiz \"}}")) == "Ana Ruiz")
+  #expect(accountDisplayName(user("{\"id\":\"u\",\"name\":{\"first\":\"Ana\",\"last\":\"Ruiz\"}}")) == "Ana Ruiz")
+  #expect(accountDisplayName(user("{\"id\":\"u\",\"name\":\"Ana\"}")) == "Ana")
+  #expect(accountDisplayName(user("{\"id\":\"u\",\"username\":\"@ana\",\"name\":{}}")) == "ana")
+  #expect(accountDisplayName(user("{\"id\":\"u\"}")) == none)
+}
+
+test("a federated account's handle carries its instance") {
+  let u = user("{\"id\":\"u\",\"username\":\"ana\",\"type\":\"federated\",\"federation\":{\"domain\":\"mastodon.social\"}}")
+  #expect(userHandle(u) == "ana@mastodon.social")
+}
+
+test("an absolute avatar passes through, and no avatar is none") {
+  #expect(avatarURL(user("{\"id\":\"u\",\"avatar\":\"https://cdn.example/a.png\"}")) == "https://cdn.example/a.png")
+  #expect(avatarURL(user("{\"id\":\"u\"}")) == none)
+}
