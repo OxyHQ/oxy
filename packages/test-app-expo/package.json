@@ -32,7 +32,7 @@
     "expo-blur": "catalog:",
     "expo-build-properties": "catalog:",
     "expo-constants": "catalog:",
-    "expo-crypto": "~58.0.7",
+    "expo-crypto": "~58.0.9",
     "expo-document-picker": "catalog:",
     "expo-font": "catalog:",
     "expo-glass-effect": "catalog:",
@@ -68,7 +68,7 @@
     "expo-video": "catalog:"
   },
   "devDependencies": {
-    "@types/react": "~19.3.0",
+    "@types/react": "~19.3.3",
     "@typescript-eslint/parser": "catalog:",
     "babel-preset-expo": "catalog:",
     "eslint": "catalog:",
