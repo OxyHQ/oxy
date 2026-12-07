@@ -7,7 +7,7 @@
  * host's `SurfaceScreen` root-frame back), which the AccountDialog sets; a dialog that does not
  * set it keeps refusing Back exactly as before.
  */
-import React from 'react';
+import type React from 'react';
 import { act, render } from '@testing-library/react';
 import { surfaces } from '@oxy.so/bloom/surfaces';
 import { presentDetached } from '../surfaces';
