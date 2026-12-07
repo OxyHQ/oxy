@@ -82,8 +82,15 @@ it('prepares one native customer per account and replays only the frozen binding
     success_url: 'https://accounts.oxy.so/payments',
     cancel_url: 'https://accounts.oxy.so/payments',
     client_reference_id: 'intent_1',
-    metadata: { oxy_checkout_intent: 'intent_1', oxy_account_id: 'account_1', oxy_product_id: 'mention', oxy_offer_id: 'mention_plus_monthly' },
-    payment_intent_data: { metadata: { oxy_product_id: 'mention', oxy_offer_id: 'mention_plus_monthly' } },
+    metadata: {
+      oxy_checkout_intent: 'intent_1',
+      oxy_account_id: 'account_1',
+      oxy_product_id: 'mention',
+      oxy_offer_id: 'mention_plus_monthly',
+    },
+    payment_intent_data: {
+      metadata: { oxy_product_id: 'mention', oxy_offer_id: 'mention_plus_monthly' },
+    },
   });
   expect(sessionCreate.mock.calls[0][1]).toEqual({ idempotencyKey: 'personal-checkout:intent_1' });
   expect(await f.provider.create({ ...f.input, snapshot })).toEqual(session);
