@@ -1,0 +1,89 @@
+// The registry's lane for an app (`session/applicationSessionLane.ts`): the app's public record,
+// `GET /auth/oauth/client/:clientId` (`apps.getPublic`, no bearer), says how it signs in. A
+// third-party app that is neither official nor internal signs in through OAuth; every other app
+// joins the device session. Names and origins confer no trust; only the registry does. A boot that
+// cannot classify uses no stored secret (`webSessionColdBoot.ts`).
+
+import OxyCore
+
+/// The lane the registry puts an app in (`SessionLane`).
+public enum SessionLane: Equatable {
+  /// The device session: every official, internal or first-party app.
+  case device
+  /// OAuth: a third-party app. Bloom hosts have no OAuth lane; such an app stays signed out.
+  case oauth
+}
+
+/// What the registry said, or why it said nothing.
+public enum LaneVerdict: Equatable {
+  case lane(SessionLane)
+  /// No answer to trust: `no_client_id`, `unreachable`, `status_<n>` or `unrecognised`.
+  case unavailable(String)
+}
+
+let APPLICATION_TYPES: [String] = ["first_party", "third_party", "internal", "system"]
+
+/// The lane of a public application record (`classifyApplicationSessionLane` over
+/// `publicApplicationCheck`), out of the `{ data }` envelope and the `application` key; none when the
+/// record is not one (a field missing or of the wrong type).
+public func classifyApplicationLane(_ payload: JSONValue?) -> SessionLane? {
+  var answer = payload?.object
+  if let wrapped = answer?["data"]?.object {
+    answer = wrapped
+  }
+  guard let record = answer?["application"]?.object else {
+    return none
+  }
+  // One optional binding per `guard`: two in one stop the pinned TypeScript backend (G5).
+  guard let id = record["id"]?.string else {
+    return none
+  }
+  guard let name = record["name"]?.string else {
+    return none
+  }
+  guard let type = record["type"]?.string else {
+    return none
+  }
+  guard let official = record["isOfficial"]?.bool else {
+    return none
+  }
+  guard let internal = record["isInternal"]?.bool else {
+    return none
+  }
+  guard let scopes = record["scopes"]?.array else {
+    return none
+  }
+  if id.isEmpty || name.isEmpty || !APPLICATION_TYPES.contains(type) {
+    return none
+  }
+  for scope in scopes {
+    if scope.string == none {
+      return none
+    }
+  }
+  if type == "third_party" && !official && !internal {
+    return .oauth
+  }
+  return .device
+}
+
+/// Asks the registry which lane `clientId` is in, over a bearer-less transport (its 5 s request
+/// timeout is the TypeScript's classification deadline).
+public func resolveApplicationLane(clientId: String, registry: AuthTransport) async -> LaneVerdict {
+  if clientId.trimmed().isEmpty {
+    return .unavailable("no_client_id")
+  }
+  let reply = await registry.send("GET", "/auth/oauth/client/\(percentEncoded(clientId))", none)
+  switch reply {
+  case .unreachable:
+    return .unavailable("unreachable")
+  case .answered(let status, let json, _):
+    if status < 200 || status > 299 {
+      return .unavailable("status_\(status)")
+    }
+    if let lane = classifyApplicationLane(json) {
+      return .lane(lane)
+    }
+    return .unavailable("unrecognised")
+  }
+}

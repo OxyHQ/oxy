@@ -1,0 +1,101 @@
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+
+/// A registry that answers one record, or nothing.
+final class FakeRegistry: AuthTransport {
+  var reply: AuthReply
+  var paths: [String] = []
+
+  init(_ reply: AuthReply) {
+    self.reply = reply
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    self.paths.append("\(method) \(path)")
+    return self.reply
+  }
+}
+
+/// A mint that counts its calls and always answers a 503.
+final class CountingMinter: DeviceTokenMinter {
+  var calls = 0
+
+  init() {}
+
+  func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
+    self.calls += 1
+    return .failed(503, "")
+  }
+}
+
+func application(_ type: String, official: Bool, internal: Bool) -> JSONValue {
+  try! JSON.parse("{\"application\":{\"id\":\"app1\",\"name\":\"Gemies\",\"type\":\"\(type)\",\"isOfficial\":\(official),\"isInternal\":\(internal),\"scopes\":[]}}")
+}
+
+let WARM = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z")
+
+@MainActor
+func bootWith(_ registry: FakeRegistry, store: String, clientId: String = "client-1") async -> (BootOutcome, OxySession, CountingMinter) {
+  let secure = SecureCredentialStore(name: store)
+  _ = await secure.save(WARM)
+  let minter = CountingMinter()
+  let session = OxySession(store: secure, minter: minter, claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  let outcome = await bootApplicationSession(clientId: clientId, registry: registry, session: session, restore: { await session.boot() })
+  return (outcome, session, minter)
+}
+
+test("a first-party app is in the device lane, and its warm token is planted after the registry answered") {
+  let registry = FakeRegistry(.answered(status: 200, json: application("first_party", official: true, internal: false), retryAfterSeconds: none))
+  let (outcome, session, _) = await bootWith(registry, store: "boot.first")
+  #expect(registry.paths == ["GET /auth/oauth/client/client-1"])
+  #expect(outcome == BootOutcome.session("warm-token-plant", "s1", "u1"))
+  #expect(await session.isAuthenticated == true)
+}
+
+test("the record is read out of the data envelope too") {
+  let wrapped = try! JSON.parse("{\"data\":{\"application\":{\"id\":\"a\",\"name\":\"n\",\"type\":\"internal\",\"isOfficial\":false,\"isInternal\":true,\"scopes\":[\"x\"]}}}")
+  #expect(classifyApplicationLane(wrapped) == SessionLane.device)
+}
+
+test("a third-party app that is neither official nor internal is in the OAuth lane, and stays signed out without reading its secret") {
+  let registry = FakeRegistry(.answered(status: 200, json: application("third_party", official: false, internal: false), retryAfterSeconds: none))
+  let (outcome, session, minter) = await bootWith(registry, store: "boot.oauth")
+  #expect(outcome == BootOutcome.signedOut(BOOT_OAUTH_LANE))
+  #expect(await session.isAuthenticated == false)
+  #expect(await session.isAuthResolved == true)
+  #expect(minter.calls == 0)
+}
+
+test("an official third-party app joins the device session") {
+  #expect(classifyApplicationLane(application("third_party", official: true, internal: false)) == SessionLane.device)
+}
+
+test("an unreachable registry signs nobody in and uses no stored secret") {
+  let registry = FakeRegistry(.unreachable)
+  let (outcome, session, minter) = await bootWith(registry, store: "boot.offline")
+  #expect(outcome == BootOutcome.signedOut(BOOT_UNCLASSIFIED))
+  #expect(await session.hasAccessToken == false)
+  #expect(minter.calls == 0)
+}
+
+test("an unknown client id or a record that is not one is no verdict") {
+  let missing = FakeRegistry(.answered(status: 404, json: none, retryAfterSeconds: none))
+  #expect(await resolveApplicationLane(clientId: "nope", registry: missing) == LaneVerdict.unavailable("status_404"))
+  let odd = FakeRegistry(.answered(status: 200, json: try! JSON.parse("{\"application\":{\"id\":\"a\",\"name\":\"n\",\"type\":\"first_party\",\"scopes\":[]}}"), retryAfterSeconds: none))
+  #expect(await resolveApplicationLane(clientId: "a", registry: odd) == LaneVerdict.unavailable("unrecognised"))
+}
+
+test("an app with no client id asks nobody and stays signed out") {
+  let registry = FakeRegistry(.unreachable)
+  let (outcome, _, minter) = await bootWith(registry, store: "boot.noclient", clientId: " ")
+  #expect(outcome == BootOutcome.signedOut(BOOT_UNCLASSIFIED))
+  #expect(registry.paths.isEmpty)
+  #expect(minter.calls == 0)
+}
+
+test("the client id is one path segment") {
+  let registry = FakeRegistry(.unreachable)
+  _ = await resolveApplicationLane(clientId: "a/b c", registry: registry)
+  #expect(registry.paths == ["GET /auth/oauth/client/a%2Fb%20c"])
+}

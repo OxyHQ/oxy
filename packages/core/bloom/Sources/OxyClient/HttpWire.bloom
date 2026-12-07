@@ -9,6 +9,15 @@ import OxyDeviceSession
 /// The Oxy API's base URL, the one every Oxy app signs in on.
 public let OXY_API_URL = "https://api.oxy.so"
 
+/// Each request's timeout (`HttpService`'s `DEFAULT_REQUEST_TIMEOUT_MS`, 5 s): a stalled endpoint
+/// surfaces quickly, and the cold boot's network steps stay under its 12 s limit.
+public let OXY_REQUEST_TIMEOUT_SECONDS = 5.0
+
+/// A client of `baseURL` (the Oxy API when it does not parse), with the request timeout.
+func oxyHTTPClient(_ baseURL: String) -> HTTPClient {
+  HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
+}
+
 func httpMethod(_ name: String) -> HTTPMethod {
   switch name {
   case "POST":
@@ -49,7 +58,7 @@ public struct HttpAuthTransport: AuthTransport {
   let client: HTTPClient
 
   public init(baseURL: String = OXY_API_URL) {
-    self.client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+    self.client = oxyHTTPClient(baseURL)
   }
 
   public func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
@@ -71,7 +80,7 @@ public struct HttpDeviceTokenMinter: DeviceTokenMinter {
   let client: HTTPClient
 
   public init(baseURL: String = OXY_API_URL) {
-    self.client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+    self.client = oxyHTTPClient(baseURL)
   }
 
   public func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
@@ -98,7 +107,7 @@ public struct HttpDeviceTokenMinter: DeviceTokenMinter {
 /// One request with the session's bearer, as it stands now.
 @MainActor
 func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String) async -> AuthReply {
-  var client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+  var client = oxyHTTPClient(baseURL)
   if let header = await session.authorization() {
     client = client.adding(header: "authorization", value: header)
   }

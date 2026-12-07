@@ -1,0 +1,40 @@
+// The order of an app's cold boot (`boot/webSessionColdBoot.ts`, `runWebSessionColdBoot`): the
+// registry's classification first, before any stored secret is used (the warm token, the device
+// secret, the device's shared credential); then the host's restore (`OxySession.boot`: the warm token,
+// then the mint at `POST /session/device/token`); else signed out. It never navigates and never signs
+// in by itself.
+//
+// Not here, and why: the paint of a cached session before the network (the screens draw their skeleton
+// instead), the OAuth return leg (no OAuth lane in Bloom), the offline probe (Bloom has no
+// connectivity API). The 12 s limit is held by construction: the classification and the mint are each
+// one request with a 5 s timeout (`OXY_REQUEST_TIMEOUT_SECONDS`), with no retry. Bloom has no way to
+// abandon a running `async` call at a deadline (no `Task` race), which the TypeScript's
+// `Promise.race` does.
+
+import OxyCore
+
+/// The cold boot's overall limit (`COLD_BOOT_OVERALL_DEADLINE_MS`).
+public let COLD_BOOT_DEADLINE_MS: Double = 12000.0
+
+/// Why a boot that ran no restore ended signed out.
+public let BOOT_UNCLASSIFIED = "unclassified"
+public let BOOT_OAUTH_LANE = "oauth_lane"
+
+/// The cold boot of `session`: the registry's verdict on `clientId`, then `restore` (the host's lanes)
+/// only for an app in the device lane. Without a verdict, or in the OAuth lane, it ends signed out and
+/// `restore` never runs, so no stored secret is read or sent.
+@MainActor
+public func bootApplicationSession(clientId: String, registry: AuthTransport, session: OxySession, restore: () async -> BootOutcome) async -> BootOutcome {
+  let verdict = await resolveApplicationLane(clientId: clientId, registry: registry)
+  switch verdict {
+  case .unavailable(_):
+    await session.signOut()
+    return .signedOut(BOOT_UNCLASSIFIED)
+  case .lane(let lane):
+    if lane == .oauth {
+      await session.signOut()
+      return .signedOut(BOOT_OAUTH_LANE)
+    }
+    return await restore()
+  }
+}
