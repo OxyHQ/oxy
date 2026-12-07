@@ -68,6 +68,7 @@ const dict = {
         'Jika ada akun yang cocok dengan {{identifier}}, kami telah mengirimkan kode dan tautan masuk ke akun tersebut.',
       codeLabel: 'Kode',
       codeHint: 'Ketik kode dari email, atau buka tautannya di browser ini.',
+      codeHintApp: 'Ketik kode dari email.',
       codeHasLetters: 'Kode Anda mengandung huruf?',
       codeDigitsOnly: 'Kode Anda hanya berisi angka?',
       resend: 'Kirim email baru',

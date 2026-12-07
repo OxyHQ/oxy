@@ -6,8 +6,13 @@
  *
  * Taken: every key under the sign-in and sign-up slices (`SLICES`) and the few others the screens
  * name (`KEYS`). i18next's `{{name}}` becomes the catalog's `{name}`; a `_one` / `_other` pair
- * becomes a plural entry. A key a locale lacks is left out of that locale's catalog, and the
- * lookup falls back to English, as core's translator does.
+ * becomes a plural entry. A key a locale lacks is left out of that locale's catalog.
+ *
+ * A catalog is named by its language (`es.json` for core's `es-ES`), as core ships one dictionary
+ * per language: Bloom's lookup tries the exact tag, then its language, then `en`, so `es-MX`
+ * reads `es` and a missing key reads English, as core's translator does. A region-named file
+ * would be reached by its exact tag only (an `es-MX` reader would see raw keys), and with no
+ * `en` the compiler would check keys against whichever catalog sorts first.
  *
  *   bun bloom/strings.mjs           write the catalogs
  *   bun bloom/strings.mjs --check   fail when a catalog is not what the dictionaries give
@@ -33,6 +38,7 @@ const KEYS = [
   'common.actions.signOut',
   'common.errors.signOutFailed',
   'common.status.loading',
+  'common.stepOf',
 ];
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 
@@ -53,8 +59,17 @@ const toCatalog = (text) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, '{$1}');
 
 let stale = false;
 const names = readdirSync(locales).filter((name) => /^[a-z]{2}-[A-Z]{2}\.ts$/.test(name));
+const languages = new Set();
 for (const name of names.sort()) {
   const locale = name.replace(/\.ts$/, '');
+  const language = locale.split('-')[0];
+  if (languages.has(language)) {
+    console.error(
+      `${locale}: a second dictionary for "${language}"; catalogs are one per language`,
+    );
+    process.exit(1);
+  }
+  languages.add(language);
   const dict = (await import(join(locales, name))).default;
   const catalog = {};
   for (const [key, text] of flatten(dict, '', [])) {
@@ -72,7 +87,7 @@ for (const name of names.sort()) {
   }
   const sorted = Object.fromEntries(Object.entries(catalog).sort(([a], [b]) => (a < b ? -1 : 1)));
   const json = `${JSON.stringify(sorted, null, 2)}\n`;
-  const file = join(target, `${locale}.json`);
+  const file = join(target, `${language}.json`);
   if (check) {
     if (!existsSync(file) || readFileSync(file, 'utf8') !== json) {
       console.error(`${file} is stale: run bun bloom/strings.mjs`);
@@ -82,8 +97,15 @@ for (const name of names.sort()) {
     writeFileSync(file, json);
   }
 }
+// Only the catalogs this writes: a region-named one left from before would be a second base.
+for (const name of readdirSync(target)) {
+  if (!languages.has(name.replace(/\.json$/, ''))) {
+    console.error(`${join(target, name)} is no catalog of this generator: delete it`);
+    stale = true;
+  }
+}
 for (const key of KEYS) {
-  const english = JSON.parse(readFileSync(join(target, 'en-US.json'), 'utf8'));
+  const english = JSON.parse(readFileSync(join(target, 'en.json'), 'utf8'));
   if (!(key in english)) {
     console.error(`${key} is not in core's en-US dictionary`);
     stale = true;

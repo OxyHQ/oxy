@@ -1,0 +1,105 @@
+// The pieces every sign-in and sign-up step shares, as `accountFlowParts.tsx` draws them: the one
+// primary action, a subtle link, a notice, a note and a one-time-code field. The steps' text
+// fields are written where they are, since each asks for its own keyboard and autofill.
+
+/// A flow's message in the catalog's words.
+public func localized(_ message: FlowMessage) -> String {
+  String(localized: message.key, args: message.args)
+}
+
+/// The screen's one primary action: busy while its call runs.
+public struct FlowAction: View {
+  let label: String
+  let pending: Bool
+  var disabled: Bool = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .style(.solid)
+      .tint(.action)
+      .size(.lg)
+      .loading(pending)
+      .disabled(pending || disabled)
+      .frame(width: .full)
+  }
+}
+
+/// Another way to go on ("Create account", "Continue with Oxy"): outlined, as wide as the column.
+public struct FlowSecondaryAction: View {
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .style(.outline)
+      .tint(.neutral)
+      .size(.lg)
+      .frame(width: .full)
+  }
+}
+
+/// A quiet way out of a step ("Use a different account"): a plain link in the secondary ink.
+public struct SubtleLink: View {
+  let label: String
+  var disabled: Bool = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .style(.plain)
+      .tint(.neutral)
+      .size(.sm)
+      .disabled(disabled)
+  }
+}
+
+/// Something the person should know before acting, above the action it is about: a wait before
+/// trying again, a code that was just sent. Nothing they typed is wrong, so it is no field error.
+public struct FlowNotice: View {
+  let text: String
+  var warning: Bool = false
+
+  var body: some View {
+    if warning {
+      Admonition(Text(text)).style(.warning)
+    } else {
+      Admonition(Text(text)).style(.info)
+    }
+  }
+}
+
+/// A line of body copy under the header.
+public struct FlowNote: View {
+  let text: String
+
+  var body: some View {
+    Text(text).font(.md).leading("24px").foregroundStyle(.muted)
+  }
+}
+
+/// A one-time code: one box per character, named by the field's label. Digits for the email's
+/// code and the authenticator's; letters too for the long sign-in code and a backup code, both
+/// `XXXXX-XXXXX` in two groups of five.
+public struct CodeField: View {
+  let label: String
+  @Binding var code: String
+  let length: Int
+  var letters: Bool = false
+  var hint: String? = none
+  let error: String?
+  var disabled: Bool = false
+  let complete: (String) -> Void
+
+  var body: some View {
+    if letters {
+      Field(label) {
+        InputOtp($code).length(length).characters(.alphanumeric).groupSize(length / 2).onComplete { typed in complete(typed) }.invalid(error != none).disabled(disabled).autoFocus()
+      }.description(hint ?? "").error(error).multiple()
+    } else {
+      Field(label) {
+        InputOtp($code).length(length).characters(.numeric).onComplete { typed in complete(typed) }.invalid(error != none).disabled(disabled).autoFocus()
+      }.description(hint ?? "").error(error).multiple()
+    }
+  }
+}

@@ -68,6 +68,7 @@ const dict = {
         'Wenn es ein Konto zu {{identifier}} gibt, haben wir ihm einen Code und einen Anmeldelink geschickt.',
       codeLabel: 'Code',
       codeHint: 'Gib den Code aus der E-Mail ein oder öffne ihren Link in diesem Browser.',
+      codeHintApp: 'Gib den Code aus der E-Mail ein.',
       codeHasLetters: 'Enthält dein Code Buchstaben?',
       codeDigitsOnly: 'Besteht dein Code nur aus Ziffern?',
       resend: 'Neue E-Mail senden',

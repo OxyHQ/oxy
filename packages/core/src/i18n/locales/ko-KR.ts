@@ -66,6 +66,7 @@ const dict = {
       description: '{{identifier}}와(과) 일치하는 계정이 있다면 코드와 로그인 링크를 보냈습니다.',
       codeLabel: '코드',
       codeHint: '이메일의 코드를 입력하거나 이 브라우저에서 이메일의 링크를 여세요.',
+      codeHintApp: '이메일의 코드를 입력하세요.',
       codeHasLetters: '코드에 문자가 포함되어 있나요?',
       codeDigitsOnly: '코드가 숫자로만 되어 있나요?',
       resend: '새 이메일 보내기',
