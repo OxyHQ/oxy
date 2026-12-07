@@ -1262,7 +1262,14 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       const instance = presentDetached(
         'AccountDialog',
         { initialView: nextView },
-        { placement: { base: 'bottom', md: 'center' }, dismissOnBackdrop: false, maxWidth: 420 },
+        // A stray tap outside or a swipe must not lose a half-done sign-in, but Android Back and
+        // Escape close it like the ✕ (after stepping back inside it first).
+        {
+          placement: { base: 'bottom', md: 'center' },
+          dismissOnBackdrop: false,
+          dismissOnBack: true,
+          maxWidth: 420,
+        },
       );
       accountDialogSurfaceRef.current = instance;
       // The surface settling is the ONE place `accountDialogOpen` flips false for
