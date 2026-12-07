@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import bloom.oxyandroid.oxycore.*
+import bloom.oxyandroid.oxyclient.*
 import bloom.oxyandroid.oxydevicesession.*
 import bloom.oxyandroid.oxyhost.*
 import bloom.oxyandroid.oxyhostaccount.*
@@ -234,12 +235,12 @@ fun main() {
     out += "mint 200 nobody can use: ${mint(200 to """{"accessToken":"t"}""")}"
     out += "mint offline: ${mint(null)}"
 
-    // The claims of an access token, decoded by the platform and read by Bloom.
+    // The claims of an access token, decoded and read in Bloom (OxyClient).
     val token = "eyJhbGciOiJub25lIn0.eyJleHAiOjE3OTYxNzA1MDAsInVzZXJJZCI6InUxIiwic2Vzc2lvbklkIjoiczEiLCJkZXZpY2VJZCI6ImQxIn0.sig"
-    out += "token claims: ${decodeAccessToken(token)?.let { "exp ${it.exp} user ${it.userId} session ${it.sessionId} device ${it.deviceId}" }}"
-    out += "token opaque: ${decodeAccessToken("opaque")}"
-    out += "token not base64url: ${decodeAccessToken("a.!!!.c")}"
-    out += "token payload not JSON: ${decodeAccessToken("a.${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("nope".toByteArray())}.c")}"
+    out += "token claims: ${decodeAccessTokenClaims(token)?.let { "exp ${it.exp} user ${it.userId} session ${it.sessionId} device ${it.deviceId}" }}"
+    out += "token opaque: ${decodeAccessTokenClaims("opaque")}"
+    out += "token not base64url: ${decodeAccessTokenClaims("a.!!!.c")}"
+    out += "token payload not JSON: ${decodeAccessTokenClaims("a.${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("nope".toByteArray())}.c")}"
 
     // The app's own credential, in the Keystore's place.
     val store = SecureCredentialStore()
@@ -268,7 +269,7 @@ fun main() {
       server.requests.clear()
       server.once.clear()
       server.answers["/session/device/token"] = 200 to MINT
-      val signedIn = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+      val signedIn = OxyNativeHost("https://api.test", ::decodeAccessTokenClaims, { 1796169600000.0 })
       signedIn.boot()
       return signedIn to device
     }
@@ -306,7 +307,7 @@ fun main() {
     so.oxy.bloom.storage.resetStores()
     install(World())
     server.requests.clear()
-    val nobody = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    val nobody = OxyNativeHost("https://api.test", ::decodeAccessTokenClaims, { 1796169600000.0 })
     out += "host sign out, nobody signed in: ${nobody.signOut()}; requests ${server.requests.size}"
 
     // The account model on the whole stack: a sibling's session joined at the cold boot, the profile
@@ -323,7 +324,7 @@ fun main() {
     server.once["/users/me"] = ArrayDeque(listOf(401 to "{}"))
     server.answers["/users/me"] = 200 to """{"id":"u1","username":"ana","name":{"first":"Ana","last":"Díaz"},"avatar":"f1"}"""
     server.answers["/session/device/signout"] = 200 to noAccounts
-    val newHost = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    val newHost = OxyNativeHost("https://api.test", ::decodeAccessTokenClaims, { 1796169600000.0 })
     val journey = AccountFlow(OxyHostAccount(newHost))
     out += "account before the boot: ${shownFlow(journey)}"
     journey.start()
@@ -341,7 +342,7 @@ fun main() {
     server.answers["/auth/challenge"] = 200 to """{"challenge":"c1","expiresAt":"2026-12-02T00:05:00.000Z"}"""
     server.answers["/auth/verify"] = 200 to SESSION
     server.answers["/users/me"] = 200 to """{"id":"u9","username":"ana"}"""
-    val coldHost = OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })
+    val coldHost = OxyNativeHost("https://api.test", ::decodeAccessTokenClaims, { 1796169600000.0 })
     val signedOut = AccountFlow(OxyHostAccount(coldHost))
     signedOut.start()
     out += "account cold boot, nobody on the device: ${shownFlow(signedOut)}"
@@ -352,7 +353,7 @@ fun main() {
     so.oxy.bloom.storage.resetStores()
     val none = install(World())
     server.requests.clear()
-    val lonely = AccountFlow(OxyHostAccount(OxyNativeHost("https://api.test", ::decodeAccessToken, { 1796169600000.0 })))
+    val lonely = AccountFlow(OxyHostAccount(OxyNativeHost("https://api.test", ::decodeAccessTokenClaims, { 1796169600000.0 })))
     lonely.start()
     lonely.signInWithOxy()
     out += "account sign in without Commons: ${shownFlow(lonely)}; requests ${server.requests.size}"

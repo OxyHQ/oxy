@@ -13,6 +13,12 @@ let package = Package(
     // `ContentProviderPort` the platform supplies (`../bloom-android`). Not part of
     // `@oxy.so/core/bloom`: `scripts/bloom.mjs` takes `OxyCore` only.
     .module("OxyDeviceSession", dependencies: ["OxyCore"]),
+    // What every app host shares, with no platform call: the HTTP wire (sign-in, device mint,
+    // authenticated calls), the credential store over Bloom's `SecureStore`, the access token's
+    // claims, the registry check and the boot order, the refresh scheduler, the signed-in user and
+    // the sign-out. Not part of `@oxy.so/core/bloom` either.
+    .module("OxyClient", dependencies: ["OxyCore", "OxyDeviceSession"]),
     .module("Conformance", dependencies: ["OxyCore", "OxyDeviceSession"]),
+    .tests("OxyClientTests", dependencies: ["OxyClient", "OxyCore", "OxyDeviceSession"]),
   ]
 )

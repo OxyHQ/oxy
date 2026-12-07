@@ -16,7 +16,7 @@
 
 import OxyCore
 import OxyDeviceSession
-import OxyHostKit
+import OxyClient
 
 @MainActor
 public final class OxyWebHost {
@@ -42,7 +42,7 @@ public final class OxyWebHost {
     return await self.session.boot()
   }
 
-  /// Signs out, as the Oxy apps do (`signOutOfDevice`, `OxyHostKit`): the active account leaves this
+  /// Signs out, as the Oxy apps do (`signOutOfDevice`, `OxyClient`): the active account leaves this
   /// origin's device session. True once this page is signed out, or signed in as the account the server
   /// elected in its place; false when nothing was revoked and the session stays installed.
   public func signOut() async -> Bool {

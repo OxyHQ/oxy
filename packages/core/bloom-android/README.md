@@ -53,7 +53,7 @@ let ended = await host.signOut()              // the active account leaves the d
 [`docs/auth/examples/oxy-host-app`](../../../docs/auth/examples/oxy-host-app); it is the acceptance test of
 Bloom's path dependencies (`conformance/check-package.sh`).
 
-`OxyNativeHost` is `@MainActor`. Pass `claims:` to read tokens another way than `decodeAccessToken`, and
+`OxyNativeHost` is `@MainActor`. Pass `claims:` to read tokens another way than `decodeAccessTokenClaims` (OxyClient), and
 `apiURL:` for another API (a development server).
 
 ### What the app's manifest must say

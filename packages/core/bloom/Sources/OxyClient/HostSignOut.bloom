@@ -17,7 +17,7 @@ public func signOutOfDevice(session: OxySession, secure: SecureCredentialStore, 
   // No bearer cannot ask the server for anything: it reads as an invalid session, as a
   // request without one is answered 401.
   if await session.authorization() != none {
-    let reply = await authenticatedSend(.post, SIGN_OUT_PATH, json: signOutRequest(accountId: account), session: session, baseURL: apiURL)
+    let reply = await authenticatedSend(.post, SIGN_OUT_PATH, session: session, json: signOutRequest(accountId: account), baseURL: apiURL)
     decision = decideSignOut(reply)
   }
   switch decision {

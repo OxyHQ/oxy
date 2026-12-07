@@ -16,11 +16,11 @@ and the two bearer-less HTTP calls. Android's host (`OxyHost`) supplies them ove
 ## What it is
 
 ```
-packages/core/bloom-host/   OxyHostKit  the platform-free half of a host (moved out of OxyHost):
+packages/core/bloom/        OxyClient   (a module of the OxyCore package) the platform-free half of a host:
                                          HttpAuthTransport, HttpDeviceTokenMinter, authenticatedSend/Get,
                                          SecureCredentialStore, signOutOfDevice, the access token's claims
 packages/core/bloom-web/    OxyWebHost  OxyWebHost: session + auth + boot() + signOut()
-packages/core/bloom-android/ OxyHost    now imports OxyHostKit; its signOut is OxyHostKit's
+packages/core/bloom-android/ OxyHost    imports OxyClient; its signOut is OxyClient's
 ```
 
 - **Same rules as the web session of TypeScript**: this origin is its own device (no shared slot, no OAuth
@@ -32,8 +32,8 @@ packages/core/bloom-android/ OxyHost    now imports OxyHostKit; its signOut is O
   (the rules of oxy's `AGENTS.md`): the person signs in inside the app, by email code, link, password and
   authenticator (ADR 0029, 0030), through `host.auth` (`OxyAuth`, the `SignInService` the screens use) and
   `OxySession.commit`.
-- **Claims** are read in Bloom (`decodeAccessTokenClaims`, base64url, printable ASCII only); Android keeps
-  its Kotlin decoder (`OxyPlatform.tokenPayload`) until someone moves it.
+- **Claims** are read in Bloom (`decodeAccessTokenClaims`, base64url, UTF-8), on Android too: the Kotlin
+  decoder (`OxyPlatform.tokenPayload`) is gone.
 
 ## Contract points touched
 
@@ -55,10 +55,10 @@ classification (the `clientId` check of `createWebSession`) it will take `client
 
 What an app wires (Mention's `SessionBackend`, Gemies' already is):
 
-1. Depend on `OxyCore`, `OxyHostKit` and `OxyWebHost` by path (`packages/core/bloom`, `bloom-host`, `bloom-web`).
+1. Depend on `OxyCore` and `OxyWebHost` by path (`packages/core/bloom`, `bloom-web`); `import OxyClient` comes with `OxyCore`.
 2. `let host = OxyWebHost(clock: { Date.now.millisecondsSince1970 })`; at launch `await host.boot()` (the
    account id, or signed out), never earlier than the first draw (draw the skeleton while it resolves).
-3. Every API call of the app goes through `authenticatedSend` / `authenticatedGet` (`OxyHostKit`) with
+3. Every API call of the app goes through `authenticatedSend` / `authenticatedGet` (`OxyClient`) with
    `session: host.session` and the app's own base URL: bearer, one refresh and one retry after a 401, the
    answer as `AuthReply`. Gemies' `OxySessionCalls` is a 60-line wrapper of exactly that.
 4. Sign-in: the screens call `host.auth` (`SignInService`); a success is `host.auth.commit` (done by `OxyAuth`).
@@ -84,7 +84,7 @@ What an app wires (Mention's `SessionBackend`, Gemies' already is):
 
 ## Checks
 
-`cd packages/core/bloom-host && bloom check && bloom test` (6 tests: the base64url decoder, the claims),
+`cd packages/core/bloom && bloom check && bloom test` (the OxyClient tests: the base64url decoder, the claims),
 `bloom check` and `bloom test` in `bloom-web` (4 tests over the real session: signed-out boot, warm-token boot, sign-out, the device proof), `bloom check` in `bloom-android`, `bloomc build packages/core/bloom --lib` (TypeScript lane
-unchanged: `OxyHostKit` is not part of it). Not run: `bloom-android/conformance/run.sh` (needs bloom-native
+unchanged: `OxyClient` is not part of it). Not run: `bloom-android/conformance/run.sh` (needs bloom-native
 and a Gradle cache; its package list was updated for the moved files), a browser, the network.

@@ -114,9 +114,10 @@ func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValu
 
 /// One authenticated request on the Oxy API: the session's bearer, and after a 401 one refresh and
 /// one retry (the credential lane's `response-401`). The answer as the sign-in calls read it; it
-/// never throws.
+/// never throws. `session` comes before the optional `json`: a TypeScript declaration takes no
+/// required parameter after an optional one.
 @MainActor
-public func authenticatedSend(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, session: OxySession, baseURL: String = OXY_API_URL) async -> AuthReply {
+public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: OxySession, json: JSONValue? = none, baseURL: String = OXY_API_URL) async -> AuthReply {
   let first = await authenticatedAttempt(method, path, json, session, baseURL)
   if case .answered(let status, _, _) = first {
     if status == 401 {

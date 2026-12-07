@@ -1,6 +1,6 @@
 import OxyCore
 import OxyDeviceSession
-import OxyHostKit
+import OxyClient
 
 // `{"userId":"u1","sessionId":"s1","exp":1900000000,"type":"access"}`, as a JWT's payload.
 let PAYLOAD = "eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0"
@@ -42,4 +42,15 @@ test("the claims are the ones the credential lane reads") {
 test("an opaque token has no claims") {
   #expect(decodeAccessTokenClaims("opaque") == none)
   #expect(decodeAccessTokenClaims("a.!!.c") == none)
+}
+
+test("a payload's UTF-8 reads as the text it is") {
+  // `{"name":"Núria 🌸"}`
+  #expect(base64URLText("eyJuYW1lIjoiTsO6cmlhIPCfjLgifQ") == "{\"name\":\"Núria 🌸\"}")
+}
+
+test("bytes that are not text are no payload") {
+  // A NUL byte, and a length no base64 has.
+  #expect(base64URLText("AA") == none)
+  #expect(base64URLText("YWJjZ") == none)
 }

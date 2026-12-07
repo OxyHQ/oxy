@@ -25,7 +25,7 @@ cp "$HERE/run.mjs" "$OUT/lib/"
 node "$OUT/lib/run.mjs" | tee "$OUT/ts.txt"
 
 echo "== Kotlin backend"
-"$BLOOM_NATIVE" emit --target kotlin-compose "$PKG" --std Concurrency,Core,Time,JSON,URL --out "$OUT/kt" 2>&1 | tail -1
+"$BLOOM_NATIVE" emit --target kotlin-compose "$PKG" --std Concurrency,Core,Time,JSON,URL,HTTP,Storage --out "$OUT/kt" 2>&1 | tail -1
 STD=$NATIVE/runtime/android/so/oxy/bloom/std
 mkdir -p "$OUT/shim"
 for f in TimeExterns LocalizationExterns; do
@@ -47,6 +47,8 @@ done
 [ -f "$OUT/kt/so/oxy/bloom/std/Core.kt" ] && RUNTIME+=("$STD/CharacterKinds.kt")
 [ -f "$OUT/kt/so/oxy/bloom/std/HTTP.kt" ] && RUNTIME+=("$STD/HttpExterns.kt")
 [ -f "$OUT/kt/so/oxy/bloom/std/Logger.kt" ] && RUNTIME+=("$STD/LoggerExterns.kt")
+# OxyClient (the HTTP wire, the credential store) brings HTTP and Storage.
+[ -f "$OUT/kt/so/oxy/bloom/std/Storage.kt" ] && RUNTIME+=("$STD/StorageExterns.kt")
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
   $(find "$OUT/kt" -name '*.kt') "${RUNTIME[@]}" "$OUT"/shim/*.kt "$HERE/Conformance.kt" \
   "$NATIVE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$HERE/StateStubs.kt" 2>&1 | grep -v "^warning" || true

@@ -1,5 +1,5 @@
 // The Kotlin of `extern native "OxyPlatform"` (Native/OxyPlatform/OxyPlatform.bloom): the two
-// calls the shared device session and the Oxy identity need of Android, and a JWT payload. What the
+// calls the shared device session and the Oxy identity need of Android. What the
 // answers mean (which host wins, which failure is an empty slot, what a refusal is) is Bloom's, in
 // `OxyDeviceSession`; this file only crosses the process boundary and turns the Bundle into text.
 //
@@ -65,18 +65,3 @@ internal suspend fun providerCall(authority: String, method: String, extras: Map
       mapOf(OUTCOME to "failed", REASON to error.javaClass.simpleName)
     }
   }
-
-/**
- * The JSON text of [token]'s payload: its second `.`-separated segment, base64url without padding
- * (RFC 7515). Decoded, never verified; null for anything that is not three segments of base64url
- * UTF-8, so an opaque token has no claims (`jwt-decode` throws for the same tokens).
- */
-internal fun tokenPayload(token: String): String? {
-  val parts = token.split('.')
-  if (parts.size != 3) return null
-  return try {
-    String(java.util.Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
-  } catch (error: IllegalArgumentException) {
-    null
-  }
-}

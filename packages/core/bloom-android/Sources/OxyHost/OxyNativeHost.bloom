@@ -10,7 +10,7 @@
 
 import OxyCore
 import OxyDeviceSession
-import OxyHostKit
+import OxyClient
 
 @MainActor
 public final class OxyNativeHost {
@@ -26,7 +26,7 @@ public final class OxyNativeHost {
   public let auth: OxyAuth
   public let apiURL: String
 
-  public init(apiURL: String = OXY_API_URL, claims: ClaimsDecoder = decodeAccessToken, clock: () -> Double) {
+  public init(apiURL: String = OXY_API_URL, claims: ClaimsDecoder = decodeAccessTokenClaims, clock: () -> Double) {
     self.apiURL = apiURL
     let port = AndroidContentProviderPort()
     self.broker = OxyDeviceSessionBroker(port: port)
@@ -59,7 +59,7 @@ public final class OxyNativeHost {
     return false
   }
 
-  /// Signs out, as the Oxy apps do (`signOutOfDevice`, `OxyHostKit`; `SignOut.bloom` says what that is
+  /// Signs out, as the Oxy apps do (`signOutOfDevice`, `OxyClient`; `SignOut.bloom` says what that is
   /// and where it differs from the TypeScript): the active account leaves the device's one session, for
   /// every official app on it. True once this app is signed out of it, or is signed in as the account
   /// the server elected in its place; false when nothing was revoked and the session stays installed.

@@ -4,10 +4,9 @@ let package = Package(
   dependencies: [
     .package("Bloom", from: "23.9.1"),
     .package("OxyCore", path: "../bloom"),
-    .package("OxyHostKit", path: "../bloom-host"),
   ],
   targets: [
-    .module("OxyWebHost", dependencies: ["OxyCore", "OxyHostKit"]),
-    .tests("OxyWebHostTests", dependencies: ["OxyWebHost", "OxyCore", "OxyHostKit"]),
+    .module("OxyWebHost", dependencies: ["OxyCore"]),
+    .tests("OxyWebHostTests", dependencies: ["OxyWebHost", "OxyCore"]),
   ]
 )

@@ -9,6 +9,7 @@
 
 import OxyCore
 import OxyDeviceSession
+import OxyClient
 import OxyHost
 import OxyAccountUI
 
