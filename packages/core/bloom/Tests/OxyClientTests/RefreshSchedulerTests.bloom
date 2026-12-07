@@ -1,0 +1,62 @@
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+
+// A token whose `exp` is 1900000000 (`{"userId":"u1","sessionId":"s1","exp":1900000000,"type":"access"}`).
+let EXPIRING_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
+let EXP_MS: Double = 1900000000000.0
+
+test("the timer fires 60 s before exp") {
+  #expect(refreshDelayMs(expSeconds: 1900000000.0, nowMs: EXP_MS - 600000.0, awaitingExpiry: false) == 540000.0)
+}
+
+test("a token already in the lead window or expired re-mints after the 1 s floor, never at zero") {
+  #expect(refreshDelayMs(expSeconds: 1900000000.0, nowMs: EXP_MS - 30000.0, awaitingExpiry: false) == 1000.0)
+  #expect(refreshDelayMs(expSeconds: 1900000000.0, nowMs: EXP_MS + 5000.0, awaitingExpiry: false) == 1000.0)
+}
+
+test("when the server already answered with this token, it asks again just past exp") {
+  #expect(refreshDelayMs(expSeconds: 1900000000.0, nowMs: EXP_MS - 30000.0, awaitingExpiry: true) == 32000.0)
+}
+
+test("no exp, no timer") {
+  #expect(refreshDelayMs(expSeconds: none, nowMs: 0.0, awaitingExpiry: false) == none)
+}
+
+test("a far expiry is capped at what a timer holds") {
+  #expect(refreshDelayMs(expSeconds: 1900000000.0, nowMs: 0.0, awaitingExpiry: false) == MAX_SCHEDULE_DELAY_MS)
+}
+
+test("a failing re-mint backs off from 5 s, doubling up to 5 min") {
+  #expect(nextFailureBackoffMs(0.0) == 5000.0)
+  #expect(nextFailureBackoffMs(5000.0) == 10000.0)
+  #expect(nextFailureBackoffMs(240000.0) == 300000.0)
+  #expect(nextFailureBackoffMs(300000.0) == 300000.0)
+}
+
+test("a signed-in session arms the timer from its token, and signing out ends it") {
+  let store = SecureCredentialStore(name: "refresh.armed")
+  let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: EXPIRING_TOKEN, expiresAt: "2030-03-17T17:46:40.000Z")
+  _ = await store.save(state)
+  let clock = { EXP_MS - 600000.0 }
+  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: "http://127.0.0.1:1"), claims: decodeAccessTokenClaims, clock: clock, native: false)
+  _ = await session.boot()
+  let scheduler = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: clock)
+  await scheduler.schedule()
+  #expect(await scheduler.armedDelayMs == 540000.0)
+  await session.signOut()
+  await scheduler.schedule()
+  #expect(await scheduler.armedDelayMs == none)
+}
+
+test("an opaque token arms nothing") {
+  let store = SecureCredentialStore(name: "refresh.opaque")
+  let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "opaque", expiresAt: "2099-01-01T00:00:00.000Z")
+  _ = await store.save(state)
+  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: "http://127.0.0.1:1"), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  _ = await session.boot()
+  let scheduler = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: { 1000.0 })
+  await scheduler.schedule()
+  #expect(await scheduler.armedDelayMs == none)
+  await scheduler.stop()
+}

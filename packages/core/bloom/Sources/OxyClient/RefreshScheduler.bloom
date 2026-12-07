@@ -1,0 +1,135 @@
+// The proactive re-mint (`session/refresh.ts`, `startTokenRefreshScheduler`): one timer that fires
+// 60 s before the access token's `exp` and refreshes through the credential lane, so a request
+// rarely finds the token expired. The lane already runs one refresh at a time and holds off after a
+// failure (`OxyCredentials`); a request that still gets a 401 refreshes once and is sent once more
+// (`authenticatedSend`, `HTTPClient.whenUnauthorized`). This only decides when to ask.
+//
+// Not here: re-minting when a hidden tab or a backgrounded app comes back (`visibilitychange`), as
+// Bloom has no foreground event yet; the host calls `schedule()` after every boot, sign-in and
+// sign-out instead of listening for token changes.
+
+import OxyCore
+
+/// The lead before `exp` at which the timer fires (`TOKEN_REFRESH_LEAD_MS`).
+public let TOKEN_REFRESH_LEAD_MS: Double = 60000.0
+/// No delay is shorter (`MIN_SCHEDULE_DELAY_MS`): a failing re-mint never loops at zero.
+public let MIN_SCHEDULE_DELAY_MS: Double = 1000.0
+/// Nor longer than a JS timer holds (`MAX_TIMEOUT_DELAY_MS`, 2^31 - 1 ms).
+public let MAX_SCHEDULE_DELAY_MS: Double = 2147483647.0
+/// The backoff after a failed scheduled re-mint: 5 s, doubling up to 5 min.
+public let MIN_FAILURE_BACKOFF_MS: Double = 5000.0
+public let MAX_FAILURE_BACKOFF_MS: Double = 300000.0
+/// How long past `exp` to ask again when the server already answered with this same token
+/// (`REMINT_AFTER_EXPIRY_MS`): the mint only rotates a token once it has expired.
+public let REMINT_AFTER_EXPIRY_MS: Double = 2000.0
+
+/// The delay floored and capped as every timer is.
+public func clampedScheduleDelay(_ ms: Double) -> Double {
+  min(max(ms, MIN_SCHEDULE_DELAY_MS), MAX_SCHEDULE_DELAY_MS)
+}
+
+/// When to re-mint, in ms from `nowMs` (`scheduleFromExpiry`), or none: no `exp` to schedule from
+/// (no token, an opaque one), and the 401 lane stays the only trigger.
+public func refreshDelayMs(expSeconds: Double?, nowMs: Double, awaitingExpiry: Bool) -> Double? {
+  guard let exp = expSeconds else {
+    return none
+  }
+  let untilExpiry = exp * 1000.0 - nowMs
+  if untilExpiry > 0 && awaitingExpiry {
+    return clampedScheduleDelay(untilExpiry + REMINT_AFTER_EXPIRY_MS)
+  }
+  return clampedScheduleDelay(untilExpiry - TOKEN_REFRESH_LEAD_MS)
+}
+
+/// The next backoff after a failed re-mint: 5 s first, then doubled, at most 5 min.
+public func nextFailureBackoffMs(_ current: Double) -> Double {
+  if current <= 0 {
+    return MIN_FAILURE_BACKOFF_MS
+  }
+  return min(current * 2.0, MAX_FAILURE_BACKOFF_MS)
+}
+
+/// The `exp` claim of `token`, in seconds, or none.
+func expirySeconds(_ token: String?, _ claims: ClaimsDecoder) -> Double? {
+  guard let t = token else {
+    return none
+  }
+  guard let decoded = claims(t) else {
+    return none
+  }
+  if case .number(let exp) = decoded.exp {
+    return exp
+  }
+  return none
+}
+
+/// The timer of one session. `schedule()` arms it from the current token; `stop()` ends it.
+@MainActor
+public final class TokenRefreshScheduler {
+  let session: OxySession
+  let claims: ClaimsDecoder
+  let clock: () -> Double
+  var timer: Task<Bool>? = none
+  var backoffMs: Double = 0.0
+  /// The delay the timer is armed with, or none when it is not armed.
+  public private(set) var armedDelayMs: Double? = none
+
+  public init(session: OxySession, claims: ClaimsDecoder, clock: () -> Double) {
+    self.session = session
+    self.claims = claims
+    self.clock = clock
+  }
+
+  /// A fresh token, a boot, a sign-in or a sign-out: the backoff is dropped and the timer armed from
+  /// the token's expiry (none, no timer).
+  public func schedule() async {
+    self.backoffMs = 0.0
+    await self.armFromExpiry()
+  }
+
+  /// Ends the timer.
+  public func stop() {
+    self.timer?.cancel()
+    self.timer = none
+    self.armedDelayMs = none
+  }
+
+  func armFromExpiry() async {
+    let token = await self.session.credentials.accessToken()
+    let awaiting = await self.session.credentials.isAwaitingCurrentTokenExpiry()
+    if let delay = refreshDelayMs(expSeconds: expirySeconds(token, self.claims), nowMs: self.clock(), awaitingExpiry: awaiting) {
+      self.arm(delay)
+    } else {
+      self.stop()
+    }
+  }
+
+  func arm(_ delayMs: Double) {
+    self.stop()
+    self.armedDelayMs = delayMs
+    self.timer = Task.run { signal in
+      try await sleep(for: .milliseconds(delayMs), cancellation: signal)
+      await self.fire()
+      return true
+    }
+  }
+
+  /// The timer fired: refresh, then arm from the new token, or back off.
+  func fire() async {
+    self.armedDelayMs = none
+    self.timer = none
+    // Another lane already asked and got this same token back: ask again just past `exp`.
+    if await self.session.credentials.isAwaitingCurrentTokenExpiry() {
+      await self.armFromExpiry()
+      return
+    }
+    let refreshed = await self.session.credentials.refreshAccessToken("preflight")
+    if refreshed != none {
+      self.backoffMs = 0.0
+      await self.armFromExpiry()
+      return
+    }
+    self.backoffMs = nextFailureBackoffMs(self.backoffMs)
+    self.arm(self.backoffMs)
+  }
+}
