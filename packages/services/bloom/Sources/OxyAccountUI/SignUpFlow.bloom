@@ -9,8 +9,6 @@
 // notice by mail, never an answer here (ADR 0030 D2). A password and an authenticator are added
 // later, in the account's security settings.
 
-import OxyCore
-
 /// From this age an account needs no guardian (`MINIMUM_UNSUPERVISED_AGE_YEARS`).
 public let MINIMUM_UNSUPERVISED_AGE_YEARS = 13
 /// The earliest year a date of birth may be in (`MIN_BIRTH_YEAR`).

@@ -3,7 +3,6 @@
 // the one the start handed out.
 
 import OxyAccountUI
-import OxyCore
 
 /// What one call answers.
 public enum Answer {

@@ -39,8 +39,6 @@ func secondsUntil(_ end: Double, now: Double) -> Int {
   return Int(left.ceil())
 }
 
-import OxyCore
-
 /// A step of the sign-in screen.
 public enum SignInStage: Equatable {
   case start

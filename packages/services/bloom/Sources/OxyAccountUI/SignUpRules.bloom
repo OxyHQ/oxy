@@ -3,8 +3,6 @@
 // words (`usernamePolicy.ts`). Reserved names are the server's call: it answers them with a 400
 // whose message is the policy's, matched here to name the rule.
 
-import OxyCore
-
 public let USERNAME_MIN_LENGTH = 3
 public let USERNAME_MAX_LENGTH = 30
 public let USERNAME_INVALID_MESSAGE = "Username must be 3-30 characters, use only letters, numbers, hyphens and underscores, start and end with a letter or number, and never repeat a separator"
@@ -143,7 +141,7 @@ public final class UsernameLookupBudget {
   public static let limit = 10
   public static let windowMs = 60000.0
   var sentAt: [Double] = []
-  var answers: [String: Bool] = [:]
+  var settled: [String: Bool] = [:]
   var settledAt: [String: Double] = [:]
   let clock: () -> Double
 
@@ -178,13 +176,13 @@ public final class UsernameLookupBudget {
     let now = clock()
     prune(now)
     if settledAt[key] != none {
-      if let known = answers[key] { return known }
+      if let known = settled[key] { return known }
     }
     let room = background ? UsernameLookupBudget.limit - 1 : UsernameLookupBudget.limit
     if sentAt.count >= room { return none }
     sentAt.append(now)
     let available = try await check(username)
-    answers[key] = available
+    settled[key] = available
     settledAt[key] = clock()
     return available
   }
