@@ -194,6 +194,10 @@ test('creates one inclusive EUR order and fulfils only a provider-paid session',
           },
         },
       ],
+      metadata: { oxy_product_id: 'gemies_credits', oxy_offer_id: 'credits_1000' },
+      payment_intent_data: {
+        metadata: { oxy_product_id: 'gemies_credits', oxy_offer_id: 'credits_1000' },
+      },
     }),
     { idempotencyKey: `credit-pack-checkout:${started.intentId}` },
   );
