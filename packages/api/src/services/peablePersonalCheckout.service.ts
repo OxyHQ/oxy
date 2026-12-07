@@ -207,6 +207,14 @@ export function createPeablePersonalCheckoutProvider(
           metadata: {
             oxy_checkout_intent: input.intentId,
             [PEABLE_CUSTOMER_ACCOUNT_KEY]: input.subjectAccountId,
+            oxy_product_id: 'mention',
+            oxy_offer_id: snapshot.offerId,
+          },
+          payment_intent_data: {
+            metadata: {
+              oxy_product_id: 'mention',
+              oxy_offer_id: snapshot.offerId,
+            },
           },
         },
         { idempotencyKey: input.idempotencyKey },

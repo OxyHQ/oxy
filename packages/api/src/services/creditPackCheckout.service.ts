@@ -352,6 +352,16 @@ export function createCreditPackCheckout(
           success_url: intent.returnUrl,
           cancel_url: intent.returnUrl,
           expires_at: expiresAt,
+          metadata: {
+            oxy_product_id: 'gemies_credits',
+            oxy_offer_id: intent.packId,
+          },
+          payment_intent_data: {
+            metadata: {
+              oxy_product_id: 'gemies_credits',
+              oxy_offer_id: intent.packId,
+            },
+          },
         },
         { idempotencyKey: `credit-pack-checkout:${intent.id}` },
       );
