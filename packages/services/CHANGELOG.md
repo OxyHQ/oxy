@@ -6,6 +6,7 @@
 
 - **`<TermsNoticeBanner />` and `useTermsNotice()`**: the advance notice of the unified Terms & Privacy Policy change, in the app's language (English and Spanish), with links to both documents and a close button recorded for the account on the server. Mount the banner once inside `OxyProvider`; it draws nothing unless the signed-in personal account has a notice to see. Needs `@oxy.so/core` 7.74.0, now the floor of the peer.
 - The sign-in screens and the legal documents screen link the unified Terms (`OXY_TERMS_URL`) and Privacy Policy (`OXY_PRIVACY_URL`).
+- **`loadAccountSettings()` in `@oxy.so/services/ui/client`** loads the `AccountSettings` body (the one `@oxy.so/services/screens` exports) on demand, through the screen registry's own chunk: the same `import('./screenComponents')` that the account dialog's `loadScreens()` makes. An app that lazy-loads its settings screen with it keeps one async chunk for both, instead of the bundler hoisting the settings, the organization sections and their icon fonts into the app's boot. Nothing new is imported eagerly, and no existing caller changes. A packaging test pins the shared specifier.
 
 ## 15.1.6
 
