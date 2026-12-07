@@ -1,0 +1,211 @@
+// How an app joins the device's session, and how what it proves reaches the other apps.
+//
+// Two halves of core's `sharedDeviceCredential.ts`, over any app-local `CredentialStore`:
+//
+// - MIRRORING (`createSharedMirroringAuthStateStore`): every durable credential the local store
+//   writes is ALSO published to the shared slot. Writes mirror automatically; reads do not adopt.
+//   `save` is where a proven credential lands, on every lane there is (an interactive sign-in, the
+//   cold boot's mint, the 401 re-mint), so there is one seam and no lane left out.
+// - ADOPTION (the cold boot's `shared-device-adopt` lane): an app with no credential of its own
+//   takes the one a sibling app published, so a newly installed official app lands signed in
+//   with no QR and never touches the Commons identity key.
+//
+// `clear` is not here on purpose: this app signing out is not authority over the device-wide join
+// point. Other apps may still be signed in on that credential, and once the server session is
+// gone the credential mints `no_active_session` for everyone anyway.
+
+import OxyCore
+
+/// What publishing a proven credential did (`SharedDevicePublishOutcome`).
+public enum SharedPublishOutcome: Equatable {
+  case published
+  case publishFailed
+  case skipped(String)
+}
+
+/// Reads the slot, applies `decideSharedDevicePublish`, and writes when it says so
+/// (`publishProvenDeviceCredential`). Best-effort by contract: the caller's own durable
+/// credential is already persisted, so a failure here only means a later install signs in
+/// interactively.
+public func publishProvenCredential(_ credential: SharedDeviceCredential, to broker: OxyDeviceSessionBroker) async -> SharedPublishOutcome {
+  let read = await broker.read()
+  switch decideSharedDevicePublish(proven: credential, shared: read) {
+  case .skip(let reason):
+    return .skipped(reason)
+  case .publish:
+    return await broker.publish(credential) ? .published : .publishFailed
+  }
+}
+
+/// A `CredentialStore` whose every durable credential is also published to the shared slot.
+public final class SharedMirroringStore: CredentialStore {
+  let local: CredentialStore
+  let broker: OxyDeviceSessionBroker
+  /// The credential last observed in the slot: it keeps a refresh loop from reading the slot at
+  /// every mint. A slot wiped from under us is re-seeded at the next launch, not mid-process.
+  var mirrored: SharedDeviceCredential? = none
+
+  public init(local: CredentialStore, broker: OxyDeviceSessionBroker) {
+    self.local = local
+    self.broker = broker
+  }
+
+  /// Mirrors the credential `state` carries, once, after the local write that already succeeded.
+  func mirror(_ state: PersistedAuthState) async {
+    guard let credential = localDeviceCredential(state) else {
+      return
+    }
+    if self.mirrored == credential {
+      return
+    }
+    let outcome = await publishProvenCredential(credential, to: self.broker)
+    if outcome == .published || outcome == .skipped("already-current") {
+      self.mirrored = credential
+    }
+  }
+
+  public func load() async -> PersistedAuthState? {
+    await self.local.load()
+  }
+
+  /// The durable local write is the contract this store owes its caller: it runs first and its
+  /// result is reported unchanged. The mirror is additive.
+  public func save(_ state: PersistedAuthState) async -> Bool {
+    let stored = await self.local.save(state)
+    await self.mirror(state)
+    return stored
+  }
+
+  public func saveIfCurrent(_ next: PersistedAuthState, expected: PersistedAuthState) async -> Bool {
+    let stored = await self.local.saveIfCurrent(next, expected: expected)
+    if !stored {
+      return false
+    }
+    await self.mirror(next)
+    return true
+  }
+
+  public func isSignInSuppressed() async -> Bool {
+    await self.local.isSignInSuppressed()
+  }
+
+  public func suppressSignIn(expected: PersistedAuthState) async -> Bool {
+    await self.local.suppressSignIn(expected: expected)
+  }
+
+  /// A sign-in just committed: the local store keeps it as it does any, and the proven device
+  /// credential reaches the slot.
+  public func signedIn(_ state: PersistedAuthState, firstFactor: FirstFactor) async -> Bool {
+    let stored = await self.local.signedIn(state, firstFactor: firstFactor)
+    await self.mirror(state)
+    return stored
+  }
+
+  public func allowSignIn() async -> Bool {
+    await self.local.allowSignIn()
+  }
+}
+
+/// What a cold boot's adoption did.
+public enum SharedAdoption: Equatable {
+  /// The shared credential is now this app's own, to mint from.
+  case adopted
+  /// Nothing changed, for this reason: `sign-in-withheld`, `slot-credential-rejected`,
+  /// `persist-failed`, or one of `decideSharedDeviceJoin`'s.
+  case skipped(String)
+}
+
+/// The cold boot's `shared-device-adopt` lane, without the mint: when this app holds no device
+/// credential and the slot holds one, writes it into `store` as the credential of a session not
+/// yet minted (`sessionId`, `userId` empty, as the no-session retention does), so the next
+/// `OxySession.boot` mints from it. The mint is the proof: a secret the server rejects is dropped
+/// from `store` by the boot, never from the slot (no app has the authority to clear what another
+/// has since published).
+///
+/// It does not sign anyone back in who signed out of this device on purpose: with the sign-in
+/// withheld it adopts nothing, unless it replaces a credential the server has just rejected.
+///
+/// DIFFERENCE FROM THE TYPESCRIPT, on purpose. Core's `shared-device-adopt` lane
+/// (`sessionColdBoot.ts`, `refreshSharedDeviceArm` in `refresh.ts`) never reads the sign-out marker:
+/// the marker gates only the warm token and the Commons-proof lane, and after a full sign-out the
+/// TS relies on the server having revoked every holder credential, so the slot's mints fail
+/// (`no_active_session`). The two agree in that usual case. They differ when another app has since
+/// signed in on this device and published a live credential: TS joins it at once, this app waits
+/// until the person signs in here (`OxySession.commit` releases the marker). The reason is that
+/// sign-out never clears the slot, so a withheld app that adopted whatever it holds could undo a
+/// deliberate sign-out from a credential nobody here chose. Dropping the guard makes it the TS
+/// behaviour; the owner decides (docs/auth/bloom-native-migration.md, "Decisions").
+///
+/// `rejected` is a credential this app held and the server judged (`invalid_device_secret`,
+/// `no_active_session`): the one case where an app that holds a credential adopts another
+/// (`rejectedLocalHolder`), as long as the slot's is not the very one rejected. The sign-in
+/// marker that rejection left is released when the new credential is stored.
+public func adoptSharedDevice(into store: CredentialStore, from broker: OxyDeviceSessionBroker, replacing rejected: SharedDeviceCredential? = none) async -> SharedAdoption {
+  if rejected == none {
+    if await store.isSignInSuppressed() {
+      return .skipped("sign-in-withheld")
+    }
+  }
+  var local = await store.load()
+  let held = localDeviceCredential(local)
+  if held != none && held != rejected {
+    return .skipped("local-credential-present")
+  }
+  if held != none {
+    // The rejected holder counts as none: it is what the slot's credential replaces.
+    local = none
+  }
+  let read = await broker.read()
+  if case .present(let slot) = read {
+    if slot == rejected {
+      return .skipped("slot-credential-rejected")
+    }
+  }
+  switch decideSharedDeviceJoin(local: local, shared: read) {
+  case .skip(let reason):
+    return .skipped(reason)
+  case .adopt(let credential):
+    var next = PersistedAuthState(sessionId: "", userId: "")
+    next.deviceId = credential.deviceId
+    next.deviceSecret = credential.deviceSecret
+    if !(await store.save(next)) {
+      return .skipped("persist-failed")
+    }
+    if rejected != none {
+      _ = await store.allowSignIn()
+    }
+    return .adopted
+  }
+}
+
+/// The cold boot of an app that joins the device session: adopt, then `OxySession.boot`. When
+/// that boot ended signed out because the server judged this app's own credential (the sign-in
+/// marker is newly set, or the boot dropped the secret), the slot may hold a newer one a sibling
+/// published after a sign-in: adopt it once and boot again. A failure of the network is not a
+/// judgment: an offline boot never moves an app onto another credential. Never signs in by
+/// itself past that: an unresolved boot ends signed out, for the host to show "Sign in with Oxy".
+@MainActor
+public func bootJoiningDevice(session: OxySession, store: CredentialStore, broker: OxyDeviceSessionBroker) async -> BootOutcome {
+  let withheldBefore = await store.isSignInSuppressed()
+  _ = await adoptSharedDevice(into: store, from: broker)
+  let tried = localDeviceCredential(await store.load())
+  let first = await session.boot()
+  if case .session(_, _, _) = first {
+    return first
+  }
+  guard let rejected = tried else {
+    return first
+  }
+  if withheldBefore {
+    return first
+  }
+  let marked = await store.isSignInSuppressed()
+  let dropped = localDeviceCredential(await store.load()) == none
+  if !marked && !dropped {
+    return first
+  }
+  if await adoptSharedDevice(into: store, from: broker, replacing: rejected) == .adopted {
+    return await session.boot()
+  }
+  return first
+}

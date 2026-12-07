@@ -1,0 +1,17 @@
+// What an Oxy app's Bloom code needs of Android that is not Bloom's to decide: the two calls
+// `ContentResolver` makes of the other Oxy apps (`so.oxy.permission.DEVICE_SESSION`, `IDENTITY`),
+// and a JWT's base64url. Everything decided from their answers is Bloom (`OxyDeviceSession`).
+//
+// Every value crosses as text, so the interface stays the platform's own and carries no policy:
+//
+//   providerPresence(authority)            "installed" | "absent" | "failed:<ExceptionClass>"
+//   providerCall(authority, method, extras)  the provider's Bundle, each extra as text, plus
+//     "@outcome": "answered" | "refused" (the provider answered null) | "failed", and for
+//     "failed", "@reason": the exception's class name. The `@` keys cannot be a Bundle key.
+
+extern native "OxyPlatform" {
+  @extern("providerPresence") public func providerPresence(_ authority: String) async throws -> String
+  @extern("providerCall") public func providerCall(_ authority: String, _ method: String, _ extras: [String: String]) async throws -> [String: String]
+  /// The JSON text of an access token's payload (its second base64url segment), or none.
+  @extern("tokenPayload") public func tokenPayload(_ token: String) -> String?
+}

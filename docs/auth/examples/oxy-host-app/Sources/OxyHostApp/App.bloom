@@ -1,0 +1,46 @@
+// Start the Oxy session, sign in with Commons and sign out: the three things an app asks of
+// `OxyNativeHost`. Nothing here decides anything about the session; it only shows its state.
+
+import OxyCore
+import OxyHost
+
+@Observable
+final class Account {
+  static let shared = Account()
+
+  let host = OxyNativeHost(clock: { Date.now.millisecondsSince1970 })
+  var status: String = "starting"
+
+  /// The cold boot: the app's own credential, else the one the device holds. It never signs in by itself.
+  func start() async {
+    switch await host.boot() {
+    case let .session(_, _, user):
+      status = "signed in as \(user)"
+    case .signedOut(_):
+      status = "signed out"
+    }
+  }
+
+  /// "Sign in with Oxy": false when Commons is not installed, holds no identity or refuses this app.
+  func signIn() async {
+    do {
+      status = try await host.signInWithOxy() ? "signed in" : "Commons cannot sign this device in"
+    } catch { status = "sign-in failed" }
+  }
+
+  func signOut() async { status = await host.signOut() ? "signed out" : "sign-out failed" }
+}
+
+public struct App: View {
+  private let account = Account.shared
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text(account.status)
+      Button("Sign in with Oxy").onPress { Task { await account.signIn() } }
+      Button("Sign out").onPress { Task { await account.signOut() } }
+    }
+    .padding(.md)
+    .task { await account.start() }
+  }
+}

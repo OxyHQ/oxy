@@ -55,6 +55,8 @@ func shownFactor(_ store: FakeStore) -> String {
     return "password"
   case .signup:
     return "signup"
+  case .oxyIdentity:
+    return "oxyIdentity"
   }
 }
 
@@ -108,6 +110,10 @@ public func oxySessionCommitLines() async -> [String] {
   // No device credential in the grant: signed in for now, and the stored one is left alone.
   let kept = storeWith(held("k1"))
   lines.append(await commitLine("password without the device credential", claimedSession(kept, FakeMinter()), kept, grant(device: false), .password))
+
+  // The Oxy identity Commons proved: its own first factor, stored like the others.
+  let proved = storeWith(none)
+  lines.append(await commitLine("Oxy identity with the device credential", claimedSession(proved, FakeMinter()), proved, grant(device: true), .oxyIdentity))
 
   // A sign-up over a signed-in session: the new account replaces it.
   let replaced = warmWith(bearerFor("u1"))

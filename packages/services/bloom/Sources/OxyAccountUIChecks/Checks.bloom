@@ -250,5 +250,8 @@ public func runChecks() async -> [String] {
   for line in await runSignUpChecks() {
     out.append(line)
   }
+  for line in await runAccountChecks() {
+    out.append(line)
+  }
   return out
 }

@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "अकाउंट बदलें",
   "accountSwitcher.commonsNotInstalled": "Commons नहीं है? अपनी Oxy ID से साइन इन करने के लिए ऐप डाउनलोड करें।",
   "accountSwitcher.continueWithOxy": "Oxy से जारी रखें",
   "accountSwitcher.getCommons": "Commons पाएं",

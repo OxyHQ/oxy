@@ -1,0 +1,136 @@
+// The two bearer-less calls OxyCore asks of its host, over Bloom's own `HTTPClient` (OkHttp-free:
+// `HttpURLConnection` on Android, `fetch` on the web): `AuthTransport` for the sign-in calls and
+// `DeviceTokenMinter` for `POST /session/device/token`. Neither carries an `Authorization` header,
+// a cache or a retry: the session layer owns every one of those decisions.
+
+import OxyCore
+import OxyDeviceSession
+
+/// The Oxy API's base URL, the one every Oxy app signs in on.
+public let OXY_API_URL = "https://api.oxy.so"
+
+func httpMethod(_ name: String) -> HTTPMethod {
+  switch name {
+  case "POST":
+    return .post
+  case "PUT":
+    return .put
+  case "PATCH":
+    return .patch
+  case "DELETE":
+    return .delete
+  default:
+    return .get
+  }
+}
+
+/// `Retry-After` as delta-seconds (an HTTP-date is not read: it carries no wait here), or none.
+func retryAfterSeconds(_ headers: [String: String]) -> Double? {
+  guard let raw = headers["retry-after"] else {
+    return none
+  }
+  return Double(raw.trimmed())
+}
+
+/// A body as JSON, or none when it is empty or not JSON.
+func jsonBody(_ text: String) -> JSONValue? {
+  if text.trimmed().isEmpty {
+    return none
+  }
+  do {
+    return try JSON.parse(text)
+  } catch {
+    return none
+  }
+}
+
+/// One anonymous request of `OxyAuth` (`AuthTransport`).
+public struct HttpAuthTransport: AuthTransport {
+  let client: HTTPClient
+
+  public init(baseURL: String = OXY_API_URL) {
+    self.client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+  }
+
+  public func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    do {
+      let response = try await self.client.send(httpMethod(method), path, json: json)
+      return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
+    } catch let failed as HTTPError {
+      // `catch let … as`, not `error as? HTTPError` in the body: on Kotlin the second never sees
+      // through the `BloomError` an `HTTPError` is thrown in (docs/auth/bloom-native-gaps.md).
+      return .answered(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
+    } catch {
+      return .unreachable
+    }
+  }
+}
+
+/// The mint that turns the device's credential into an access token (`DeviceTokenMinter`).
+public struct HttpDeviceTokenMinter: DeviceTokenMinter {
+  let client: HTTPClient
+
+  public init(baseURL: String = OXY_API_URL) {
+    self.client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+  }
+
+  public func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
+    do {
+      let response = try await self.client.send(.post, "/session/device/token", json: deviceMintRequest(deviceId: deviceId, deviceSecret: deviceSecret))
+      // The `{ data }` envelope, when the server wraps its answer.
+      var payload = jsonBody(response.text)
+      if let wrapped = payload?.object?["data"] {
+        payload = wrapped
+      }
+      if let mint = readDeviceMint(payload) {
+        return .minted(mint)
+      }
+      // A 2xx the app cannot use: never judged, so the secret is kept.
+      return .failed(response.status, response.text)
+    } catch let failed as HTTPError {
+      return .failed(failed.status, failed.body)
+    } catch {
+      return .unreachable
+    }
+  }
+}
+
+/// One request with the session's bearer, as it stands now.
+@MainActor
+func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String) async -> AuthReply {
+  var client = HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL"))
+  if let header = await session.authorization() {
+    client = client.adding(header: "authorization", value: header)
+  }
+  do {
+    let response = try await client.send(method, path, json: json)
+    return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
+  } catch let failed as HTTPError {
+    return .answered(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
+  } catch {
+    return .unreachable
+  }
+}
+
+/// One authenticated request on the Oxy API: the session's bearer, and after a 401 one refresh and
+/// one retry (the credential lane's `response-401`). The answer as the sign-in calls read it; it
+/// never throws.
+@MainActor
+public func authenticatedSend(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, session: OxySession, baseURL: String = OXY_API_URL) async -> AuthReply {
+  let first = await authenticatedAttempt(method, path, json, session, baseURL)
+  if case .answered(let status, _, _) = first {
+    if status == 401 {
+      if await session.credentials.refreshAccessToken("response-401") != none {
+        return await authenticatedAttempt(method, path, json, session, baseURL)
+      }
+    }
+  }
+  return first
+}
+
+/// An authenticated `GET path`: its payload, out of the `{ data }` envelope; a failure throws its
+/// `SignInFailure`.
+@MainActor
+public func authenticatedGet(_ path: String, session: OxySession, baseURL: String = OXY_API_URL) async throws -> JSONValue? {
+  try authPayload(await authenticatedSend(.get, path, session: session, baseURL: baseURL))
+}

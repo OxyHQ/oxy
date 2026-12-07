@@ -1,0 +1,12 @@
+let package = Package(
+  name: "OxyHost",
+  platforms: [.android(26)],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+    .package("OxyCore", path: "../bloom"),
+  ],
+  targets: [
+    .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyPlatform"]),
+  ]
+)

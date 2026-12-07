@@ -1,0 +1,188 @@
+// The account model's checks (`checks/run.mjs`, and Kotlin through bloom-native): the screen around
+// the sign-in on a scripted host, each case printing what the person sees.
+
+import OxyAccountUI
+
+/// A host that answers what it is told and keeps the calls it was asked.
+final class ScriptedHost: AccountHost {
+  var signedIn: String? = none
+  var signInOutcome: AccountOutcome = .done
+  var signInSetsAccount: String? = none
+  var profileAnswer: AccountProfile? = none
+  var others: [AccountOption] = []
+  var switchOutcome: AccountOutcome = .done
+  var switchSetsAccount: String? = none
+  var signOutEnds = true
+  /// The account the device elects when this one leaves (none: nobody is left).
+  var signOutLeaves: String? = none
+  var log: [String] = []
+
+  func resume() async -> String? {
+    log.append("resume")
+    return signedIn
+  }
+
+  func signInWithOxy() async -> AccountOutcome {
+    log.append("signInWithOxy")
+    if signInOutcome == .done {
+      signedIn = signInSetsAccount
+    }
+    return signInOutcome
+  }
+
+  func profile() async -> AccountProfile? {
+    log.append("profile")
+    return profileAnswer
+  }
+
+  func accounts() async -> [AccountOption] {
+    log.append("accounts")
+    return others
+  }
+
+  func switchTo(_ accountId: String) async -> AccountOutcome {
+    log.append("switchTo \(accountId)")
+    if switchOutcome == .done {
+      signedIn = switchSetsAccount
+    }
+    return switchOutcome
+  }
+
+  func signOut() async -> Bool {
+    log.append("signOut")
+    if signOutEnds {
+      signedIn = signOutLeaves
+    }
+    return signOutEnds
+  }
+}
+
+func phaseName(_ phase: AccountPhase) -> String {
+  switch phase {
+  case .resolving:
+    return "resolving"
+  case .signedOut:
+    return "signed-out"
+  case .signedIn(let id):
+    return "signed-in \(id)"
+  }
+}
+
+func shownAccount(_ flow: AccountFlow) -> String {
+  "\(phaseName(flow.phase)) profile=\(flow.profile?.displayName ?? flow.profile?.username ?? "-") accounts=\(flow.accounts.count) error=\(flow.error?.key ?? "-") commonsMissing=\(flow.commonsMissing) wait=\(flow.rateLimitSeconds) pending=\(flow.pending)"
+}
+
+func ana() -> AccountProfile {
+  AccountProfile(id: "u1", username: "ana", displayName: "Ana Díaz", avatarUrl: "https://cloud.oxy.so/f1?variant=thumb")
+}
+
+func profileLine(_ text: String) -> String {
+  var payload: JSONValue? = none
+  do {
+    payload = try JSON.parse(text)
+  } catch {
+    payload = none
+  }
+  guard let p = readAccountProfile(payload, cloudURL: "https://cloud.oxy.so") else {
+    return "none"
+  }
+  return "\(p.id) @\(p.username ?? "-") name \(p.displayName ?? "-") avatar \(p.avatarUrl ?? "-")"
+}
+
+func runAccountChecks() async -> [String] {
+  var out: [String] = []
+
+  // The cold boot, signed in and signed out: the skeleton until it decides.
+  let signedIn = ScriptedHost()
+  signedIn.signedIn = "u1"
+  signedIn.profileAnswer = ana()
+  signedIn.others = [AccountOption(id: "u2", username: "ana.work", displayName: none, avatarUrl: none)]
+  let flow = AccountFlow(host: signedIn)
+  out.append("account before the boot: \(shownAccount(flow))")
+  await flow.start()
+  out.append("account boot, signed in: \(shownAccount(flow)) | \(signedIn.log.joined(separator: ", "))")
+
+  let nobody = ScriptedHost()
+  let anonymous = AccountFlow(host: nobody)
+  await anonymous.start()
+  out.append("account boot, signed out: \(shownAccount(anonymous)) | \(nobody.log.joined(separator: ", "))")
+
+  // "Sign in with Oxy" delegates to Commons.
+  nobody.signInSetsAccount = "u1"
+  nobody.profileAnswer = ana()
+  await anonymous.signInWithOxy()
+  out.append("account sign in with Oxy: \(shownAccount(anonymous))")
+
+  // No Commons on the device: not an error, the other ways in are offered.
+  let bare = ScriptedHost()
+  bare.signInOutcome = .unavailable
+  let nothing = AccountFlow(host: bare)
+  await nothing.start()
+  await nothing.signInWithOxy()
+  out.append("account sign in without Commons: \(shownAccount(nothing))")
+  bare.signInOutcome = .done
+  bare.signInSetsAccount = "u1"
+  await nothing.signInWithOxy()
+  out.append("account sign in after getting Commons: \(shownAccount(nothing))")
+
+  // The server's refusals, in the person's language; a 429 is a wait.
+  let refused = ScriptedHost()
+  refused.signInOutcome = .failed("RATE_LIMITED", 429, 12.0)
+  let limited = AccountFlow(host: refused)
+  await limited.start()
+  await limited.signInWithOxy()
+  out.append("account sign in rate limited: \(shownAccount(limited))")
+  await limited.signInWithOxy()
+  out.append("account sign in during the wait: \(shownAccount(limited)) | \(refused.log.filter({ $0 == "signInWithOxy" }).count) call")
+  for _ in 0..<12 {
+    limited.tick()
+  }
+  out.append("account wait over: \(shownAccount(limited))")
+  refused.signInOutcome = .failed(none, 0, none)
+  await limited.signInWithOxy()
+  out.append("account sign in offline: \(shownAccount(limited))")
+  refused.signInOutcome = .failed("SERVER", 503, none)
+  await limited.signInWithOxy()
+  out.append("account sign in server error: \(shownAccount(limited))")
+  refused.signInOutcome = .done
+  await limited.signInWithOxy()
+  out.append("account sign in that left nobody signed in: \(shownAccount(limited))")
+
+  // Switching accounts.
+  signedIn.switchSetsAccount = "u2"
+  signedIn.profileAnswer = AccountProfile(id: "u2", username: "ana.work", displayName: none, avatarUrl: none)
+  await flow.switchTo("u2")
+  out.append("account switch: \(shownAccount(flow))")
+  signedIn.switchOutcome = .failed("ACCOUNT_NOT_ON_DEVICE", 401, none)
+  await flow.switchTo("u3")
+  out.append("account switch refused: \(shownAccount(flow))")
+
+  // Signing out ends the session first; a refusal leaves the person signed in.
+  signedIn.signOutEnds = false
+  await flow.signOut()
+  out.append("account sign out failed: \(shownAccount(flow))")
+  signedIn.signOutEnds = true
+  await flow.signOut()
+  out.append("account sign out: \(shownAccount(flow)) | \(signedIn.log.suffix(2).joined(separator: ", "))")
+
+  // Another account of the device remains: the screen shows it, not the signed-out state.
+  let two = ScriptedHost()
+  two.signedIn = "u1"
+  two.profileAnswer = ana()
+  two.signOutLeaves = "u2"
+  let shared = AccountFlow(host: two)
+  await shared.start()
+  two.profileAnswer = AccountProfile(id: "u2", username: "ana.work", displayName: none, avatarUrl: none)
+  await shared.signOut()
+  out.append("account sign out, another account remains: \(shownAccount(shared)) | \(two.log.suffix(4).joined(separator: ", "))")
+
+  // The profile `GET /users/me` answers.
+  out.append("account profile: \(profileLine("{\"id\":\"u1\",\"username\":\"ana\",\"name\":{\"first\":\"Ana\",\"last\":\"Díaz\"},\"avatar\":\"f 1\"}"))")
+  out.append("account profile, full name: \(profileLine("{\"id\":\"u1\",\"username\":\" ana \",\"name\":{\"full\":\"Ana Maria\"}}"))")
+  out.append("account profile, no name: \(profileLine("{\"id\":\"u1\",\"username\":\"ana\",\"name\":{\"first\":\"\",\"last\":\"\"}}"))")
+  out.append("account profile, name as text: \(profileLine("{\"id\":\"u1\",\"name\":\"Ana\"}"))")
+  out.append("account profile, no avatar: \(profileLine("{\"id\":\"u1\",\"avatar\":\"\"}"))")
+  out.append("account profile, no id: \(profileLine("{\"username\":\"ana\"}"))")
+  out.append("account profile, not an object: \(profileLine("[]"))")
+  return out
+}

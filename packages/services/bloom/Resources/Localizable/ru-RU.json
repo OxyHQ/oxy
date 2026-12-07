@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "Сменить аккаунт",
   "accountSwitcher.commonsNotInstalled": "Нет Commons? Установите приложение, чтобы войти с Oxy ID.",
   "accountSwitcher.continueWithOxy": "Продолжить с Oxy",
   "accountSwitcher.getCommons": "Скачать Commons",

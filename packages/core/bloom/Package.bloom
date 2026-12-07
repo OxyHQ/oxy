@@ -9,6 +9,10 @@ let package = Package(
   ],
   targets: [
     .module("OxyCore"),
-    .module("Conformance", dependencies: ["OxyCore"]),
+    // The shared device session and "Sign in with Oxy" on the device: pure Bloom over the
+    // `ContentProviderPort` the platform supplies (`../bloom-android`). Not part of
+    // `@oxy.so/core/bloom`: `scripts/bloom.mjs` takes `OxyCore` only.
+    .module("OxyDeviceSession", dependencies: ["OxyCore"]),
+    .module("Conformance", dependencies: ["OxyCore", "OxyDeviceSession"]),
   ]
 )

@@ -72,3 +72,27 @@ budget submit: birthdate error=- notice=- available=false taken=false pending=fa
 budget spent: username error=signin.errors.rateLimited seconds=40 notice=- available=false taken=false pending=false
 budget again: birthdate error=- notice=- available=false taken=false pending=false
 back: birthdate then username
+account before the boot: resolving profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false
+account boot, signed in: signed-in u1 profile=Ana Díaz accounts=1 error=- commonsMissing=false wait=0 pending=false | resume, profile, accounts
+account boot, signed out: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false | resume
+account sign in with Oxy: signed-in u1 profile=Ana Díaz accounts=0 error=- commonsMissing=false wait=0 pending=false
+account sign in without Commons: signed-out profile=- accounts=0 error=- commonsMissing=true wait=0 pending=false
+account sign in after getting Commons: signed-in u1 profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false
+account sign in rate limited: signed-out profile=- accounts=0 error=- commonsMissing=false wait=12 pending=false
+account sign in during the wait: signed-out profile=- accounts=0 error=- commonsMissing=false wait=12 pending=false | 1 call
+account wait over: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false
+account sign in offline: signed-out profile=- accounts=0 error=signin.errors.network commonsMissing=false wait=0 pending=false
+account sign in server error: signed-out profile=- accounts=0 error=signin.errors.server commonsMissing=false wait=0 pending=false
+account sign in that left nobody signed in: signed-out profile=- accounts=0 error=signin.errors.generic commonsMissing=false wait=0 pending=false
+account switch: signed-in u2 profile=ana.work accounts=1 error=- commonsMissing=false wait=0 pending=false
+account switch refused: signed-in u2 profile=ana.work accounts=1 error=accountSwitcher.toasts.activateFailed commonsMissing=false wait=0 pending=false
+account sign out failed: signed-in u2 profile=ana.work accounts=1 error=common.errors.signOutFailed commonsMissing=false wait=0 pending=false
+account sign out: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, resume
+account sign out, another account remains: signed-in u2 profile=ana.work accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, resume, profile, accounts
+account profile: u1 @ana name Ana Díaz avatar https://cloud.oxy.so/f%201?variant=thumb
+account profile, full name: u1 @ana name Ana Maria avatar -
+account profile, no name: u1 @ana name - avatar -
+account profile, name as text: u1 @- name Ana avatar -
+account profile, no avatar: u1 @- name - avatar -
+account profile, no id: none
+account profile, not an object: none

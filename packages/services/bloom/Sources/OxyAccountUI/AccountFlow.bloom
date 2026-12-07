@@ -1,0 +1,239 @@
+// The account of a native app, as the screen around the sign-in sees it: whether someone is signed
+// in, who, the way in that delegates to Commons ("Sign in with Oxy"), the accounts of the device
+// and the way out. The screen draws `AccountFlow` and calls its methods; the model asks its host
+// for everything that is the session's (`AccountHost`: OxyCore's `OxySession` and the device
+// session on a native host) and decides what the person sees.
+//
+// First-party: nothing here asks for scopes, consent or `actingFor` (ADR 0066). "Sign in with Oxy"
+// is the Oxy identity the device already holds, proven by Commons; where the device has none (no
+// Commons, no identity, or Commons refuses this app) the model says so (`commonsMissing`) and the
+// screen offers the other ways in: "Get Commons", or the email sign-in (`SignInFlow`).
+//
+// The copy is the catalog's: `accountSwitcher.signInWithOxy`, `.continueWithOxy`, `.getCommons`,
+// `.commonsNotInstalled`, `.toasts.activateFailed`, `accountMenu.switchAccount`,
+// `common.actions.signOut`, `common.errors.signOutFailed`, and `describeFailure`'s keys for a
+// failed call. Nothing here says whether an account exists (ADR 0030 D2).
+
+/// Who the signed-in account is, as the screen shows it.
+public struct AccountProfile: Equatable {
+  public let id: String
+  public let username: String?
+  /// The account's name when it has one; the screen falls back to the handle.
+  public let displayName: String?
+  /// The avatar's thumbnail URL.
+  public let avatarUrl: String?
+
+  public init(id: String, username: String?, displayName: String?, avatarUrl: String?) {
+    self.id = id
+    self.username = username
+    self.displayName = displayName
+    self.avatarUrl = avatarUrl
+  }
+}
+
+/// How a host call ended.
+public enum AccountOutcome: Equatable {
+  case done
+  /// There is no way to do it here: Commons is not installed, holds no identity or refuses this
+  /// app. Not a failure: the screen offers another way in.
+  case unavailable
+  /// The server or the network refused: the API's code, the HTTP status (0: no answer) and the
+  /// wait a 429 names.
+  case failed(String?, Int, Double?)
+}
+
+/// What the account model asks of the session (OxyCore's `OxySession`, over the device session).
+public protocol AccountHost {
+  /// The cold boot: the signed-in account's id, or none. It never signs in by itself.
+  func resume() async -> String?
+  /// "Sign in with Oxy": Commons proves the device's identity and the server mints the session.
+  func signInWithOxy() async -> AccountOutcome
+  /// The signed-in account's profile, or none (offline, or the call failed).
+  func profile() async -> AccountProfile?
+  /// The other accounts of the device.
+  func accounts() async -> [AccountOption]
+  /// Makes `accountId` the account this app is signed in as.
+  func switchTo(_ accountId: String) async -> AccountOutcome
+  /// Signs the account out of the device, on the server too. False when it could not. Another
+  /// account of the device may remain: `resume()` says whose session this is afterwards.
+  func signOut() async -> Bool
+}
+
+/// Where the screen is.
+public enum AccountPhase: Equatable {
+  /// The boot has not decided: draw the skeleton, never a spinner.
+  case resolving
+  case signedOut
+  /// Signed in as this account (its profile follows when the host has it).
+  case signedIn(String)
+}
+
+@Observable
+public final class AccountFlow {
+  public private(set) var phase: AccountPhase = .resolving
+  public private(set) var profile: AccountProfile? = none
+  /// The other accounts of the device, for the switcher; empty hides it.
+  public private(set) var accounts: [AccountOption] = []
+  public private(set) var pending = false
+  /// What went wrong, for the screen's one error line.
+  public private(set) var error: FlowMessage? = none
+  /// The device has no way into "Sign in with Oxy": offer "Get Commons" or the email sign-in.
+  public private(set) var commonsMissing = false
+  /// Seconds left of a 429's wait, counted down by `tick()`.
+  public private(set) var rateLimitSeconds = 0
+
+  let host: AccountHost
+
+  public init(host: AccountHost) {
+    self.host = host
+  }
+
+  /// Nothing may be sent: a call is running, or a 429's wait is not over.
+  public var blocked: Bool {
+    pending || rateLimitSeconds > 0
+  }
+
+  /// Whether someone is signed in.
+  public var isSignedIn: Bool {
+    if case .signedIn(_) = phase {
+      return true
+    }
+    return false
+  }
+
+  /// One second passed: the wait counts down.
+  public func tick() {
+    if rateLimitSeconds > 0 { rateLimitSeconds -= 1 }
+  }
+
+  /// The cold boot: signed in as the account the session names, or signed out.
+  public func start() async {
+    if let id = await host.resume() {
+      await signedInAs(id)
+    } else {
+      phase = .signedOut
+    }
+  }
+
+  /// "Sign in with Oxy".
+  public func signInWithOxy() async {
+    if blocked { return }
+    pending = true
+    error = none
+    commonsMissing = false
+    let outcome = await host.signInWithOxy()
+    pending = false
+    switch outcome {
+    case .done:
+      if let id = await host.resume() {
+        await signedInAs(id)
+      } else {
+        error = message("signin.errors.generic")
+      }
+    case .unavailable:
+      commonsMissing = true
+    case .failed(let code, let status, let wait):
+      fail(SignInFailure(code: code, status: status, retryAfterSeconds: wait, field: none, detail: none))
+    }
+  }
+
+  /// Switches to another account of the device.
+  public func switchTo(_ accountId: String) async {
+    if blocked { return }
+    pending = true
+    error = none
+    let outcome = await host.switchTo(accountId)
+    pending = false
+    switch outcome {
+    case .done:
+      if let id = await host.resume() {
+        await signedInAs(id)
+      }
+    case .unavailable:
+      error = message("accountSwitcher.toasts.activateFailed")
+    case .failed(_, _, _):
+      error = message("accountSwitcher.toasts.activateFailed")
+    }
+  }
+
+  /// Signs out. The screen changes only once the host has ended the session: it shows the account
+  /// that remains on the device, if one does, and the signed-out state otherwise.
+  public func signOut() async {
+    if blocked { return }
+    pending = true
+    error = none
+    let ended = await host.signOut()
+    pending = false
+    if ended {
+      // The device may hold another account, which the server elects to take its place.
+      if let id = await host.resume() {
+        await signedInAs(id)
+      } else {
+        phase = .signedOut
+        profile = none
+        accounts = []
+      }
+    } else {
+      error = message("common.errors.signOutFailed")
+    }
+  }
+
+  func signedInAs(_ id: String) async {
+    phase = .signedIn(id)
+    profile = await host.profile()
+    accounts = await host.accounts()
+  }
+
+  func fail(_ failure: SignInFailure) {
+    if isRateLimited(failure) {
+      rateLimitSeconds = retryAfter(failure)
+    } else {
+      error = message(describeFailure(failure))
+    }
+  }
+}
+
+/// `GET /users/me` as the screen's profile: the account's id, its handle, its name when it has one
+/// (`name.full`, else `name.first` and `name.last`) and its avatar's thumbnail on Oxy Cloud
+/// (`cloudURL`). None when the answer names no account. The handle is the one place a name falls
+/// back to (`displayName` is optional, ADR in AGENTS.md: `getNormalizedUserHandle`).
+public func readAccountProfile(_ payload: JSONValue?, cloudURL: String) -> AccountProfile? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let id = o["id"]?.string else {
+    return none
+  }
+  if id.isEmpty {
+    return none
+  }
+  var name: String? = none
+  if let parts = o["name"]?.object {
+    if let full = parts["full"]?.string {
+      name = full.trimmed()
+    } else {
+      let first = parts["first"]?.string ?? ""
+      let last = parts["last"]?.string ?? ""
+      name = "\(first) \(last)".trimmed()
+    }
+    if name == "" {
+      name = none
+    }
+  } else if let plain = o["name"]?.string {
+    name = plain.trimmed()
+    if name == "" {
+      name = none
+    }
+  }
+  var avatarUrl: String? = none
+  if let avatar = o["avatar"]?.string {
+    if !avatar.isEmpty {
+      avatarUrl = "\(cloudURL)/\(percentEncoded(avatar))?variant=thumb"
+    }
+  }
+  var username: String? = none
+  if let handle = o["username"]?.string {
+    username = handle.trimmed().isEmpty ? none : handle.trimmed()
+  }
+  return AccountProfile(id: id, username: username, displayName: name, avatarUrl: avatarUrl)
+}

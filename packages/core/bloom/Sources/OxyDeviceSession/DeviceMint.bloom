@@ -1,0 +1,74 @@
+// What `POST /session/device/token` answers, read as OxyCore's `DeviceMint`: the mint the session
+// layer plants and persists from (`deviceTokenMintResponseCheck` and `refreshSharedDeviceArm`).
+//
+// A mint that names no active account of the device, or one the device does not list, is no mint:
+// a session needs the account and session it signs in as, and a token planted for nobody would
+// sign the person in as "". It is read as an answer the app cannot use (a transient failure), as
+// core's shared-device arm does.
+
+import OxyCore
+
+/// The mint `payload` is (the `{ data }` envelope already taken off), or none when it lacks what
+/// the session layer needs: the token, its expiry, the secret to keep, the device, and the bound
+/// active account.
+public func readDeviceMint(_ payload: JSONValue?) -> DeviceMint? {
+  guard let o = payload?.object else {
+    return none
+  }
+  // One binding to a `guard`: bloomc's TypeScript backend does not parse two `?.` bindings in one.
+  guard let token = o["accessToken"]?.string else {
+    return none
+  }
+  guard let expiresAt = o["expiresAt"]?.string else {
+    return none
+  }
+  guard let next = o["nextDeviceSecret"]?.string else {
+    return none
+  }
+  if token.isEmpty || expiresAt.isEmpty || next.isEmpty {
+    return none
+  }
+  guard let state = o["state"]?.object else {
+    return none
+  }
+  guard let deviceId = state["deviceId"]?.string else {
+    return none
+  }
+  guard let items = state["accounts"]?.array else {
+    return none
+  }
+  if deviceId.isEmpty {
+    return none
+  }
+  var accounts: [SessionAccount] = []
+  for item in items {
+    guard let entry = item.object else {
+      return none
+    }
+    guard let account = entry["accountId"]?.string else {
+      return none
+    }
+    guard let session = entry["sessionId"]?.string else {
+      return none
+    }
+    accounts.append(SessionAccount(accountId: account, sessionId: session))
+  }
+  guard let active = state["activeAccountId"]?.string else {
+    return none
+  }
+  var listed = false
+  for account in accounts {
+    if account.accountId == active {
+      listed = true
+    }
+  }
+  if !listed {
+    return none
+  }
+  return DeviceMint(accessToken: token, expiresAt: expiresAt, nextDeviceSecret: next, deviceId: deviceId, activeAccountId: active, accounts: accounts)
+}
+
+/// The request body of the mint (`devices.mintToken`): the pair, and nothing else.
+public func deviceMintRequest(deviceId: String, deviceSecret: String) -> JSONValue {
+  jsonObject(["deviceId": String.encode(deviceId), "deviceSecret": String.encode(deviceSecret)])
+}

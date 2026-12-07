@@ -29,6 +29,9 @@ const KEYS = [
   'accountSwitcher.linkOpenFailed',
   'accountSwitcher.signInWithOxy',
   'accountSwitcher.toasts.activateFailed',
+  'accountMenu.switchAccount',
+  'common.actions.signOut',
+  'common.errors.signOutFailed',
   'common.status.loading',
 ];
 const PLURAL = /_(zero|one|two|few|many|other)$/;

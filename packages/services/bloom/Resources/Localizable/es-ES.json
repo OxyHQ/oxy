@@ -1,10 +1,13 @@
 {
+  "accountMenu.switchAccount": "Cambiar de cuenta",
   "accountSwitcher.commonsNotInstalled": "¿No tienes Commons? Descarga la app para iniciar sesión con tu Oxy ID.",
   "accountSwitcher.continueWithOxy": "Continuar con Oxy",
   "accountSwitcher.getCommons": "Descargar Commons",
   "accountSwitcher.linkOpenFailed": "No se pudo abrir el enlace. Inténtalo de nuevo.",
   "accountSwitcher.signInWithOxy": "Inicia sesión con Oxy",
   "accountSwitcher.toasts.activateFailed": "Hubo un problema al cambiar de cuenta. Inténtalo de nuevo.",
+  "common.actions.signOut": "Cerrar sesión",
+  "common.errors.signOutFailed": "Hubo un problema al cerrar sesión. Inténtalo de nuevo.",
   "common.status.loading": "Cargando...",
   "emailCode.changeEmail": "Usar otro email",
   "emailCode.errors.codeInvalid": "Ese código no es correcto o ha caducado.",

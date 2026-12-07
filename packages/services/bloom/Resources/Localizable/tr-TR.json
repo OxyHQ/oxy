@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "Hesap değiştir",
   "accountSwitcher.commonsNotInstalled": "Commons yok mu? Oxy kimliğinizle giriş yapmak için uygulamayı indirin.",
   "accountSwitcher.continueWithOxy": "Oxy ile devam et",
   "accountSwitcher.getCommons": "Commons'ı indir",

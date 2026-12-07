@@ -3,6 +3,7 @@
 // (`user=a|session=s1|exp=1030`), so each line is the same on every machine.
 
 import OxyCore
+import OxyDeviceSession
 
 /// The time the lane reads.
 public final class FakeClock {
@@ -272,5 +273,6 @@ public func conformance() async -> [String] {
   lines.append(contentsOf: await oxySessionLines())
   lines.append(contentsOf: await oxySessionCommitLines())
   lines.append(contentsOf: await oxyAuthLines())
+  lines.append(contentsOf: await deviceLines())
   return lines
 }

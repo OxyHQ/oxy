@@ -1,0 +1,120 @@
+// The client of the shared device session for an app that does not host it (every Oxy app but
+// Commons and Accounts): `OxyDeviceSessionModule.kt`'s `read`, `write` and `clear`, with the
+// same sweep, the same order and the same refusals, over a `ContentProviderPort`.
+//
+// The credential lives ONCE per host, in the host's own store; this app keeps no copy of it
+// here. With no host installed there is no shared credential, which reads as `absent`.
+
+/// Reads and writes the credential the hosts keep.
+public final class OxyDeviceSessionBroker {
+  let port: ContentProviderPort
+  let authorities: [String]
+
+  public init(port: ContentProviderPort, authorities: [String] = DEVICE_SESSION_AUTHORITIES) {
+    self.port = port
+    self.authorities = authorities
+  }
+
+  /// One host's read: an uninstalled host holds nothing; a null answer, a throw or a resolution
+  /// error means its content is unknown, never empty (`readVisibleHost`, `callProvider`).
+  func readHost(_ authority: String) async -> SharedDeviceRead {
+    switch await self.port.presence(authority) {
+    case .failed(let reason):
+      return .unavailable(reason)
+    case .absent:
+      return .absent
+    case .installed:
+      switch await self.port.call(authority, DEVICE_SESSION_METHOD_READ, [:]) {
+      case .refused:
+        return .unavailable("NullProviderResponse")
+      case .failed(let reason):
+        return .unavailable(reason)
+      case .answered(let answer):
+        return sharedRead(ofHostAnswer: answer)
+      }
+    }
+  }
+
+  /// Every visible host is read before one is chosen (`readSharedDeviceSessions`): a host that
+  /// could not be read cannot say which holder is safe to adopt or replace, so the first
+  /// `unavailable` wins; otherwise the first `present` in host order; otherwise `absent`.
+  public func read() async -> SharedDeviceRead {
+    var first: SharedDeviceRead? = none
+    var unavailable: SharedDeviceRead? = none
+    for authority in self.authorities {
+      let read = await self.readHost(authority)
+      switch read {
+      case .present(_):
+        if first == none {
+          first = read
+        }
+      case .unavailable(_):
+        if unavailable == none {
+          unavailable = read
+        }
+      case .absent, .unsupported:
+        continue
+      }
+    }
+    return unavailable ?? first ?? .absent
+  }
+
+  /// Whether a provider answered `ok` (`getBoolean(KEY_OK)`).
+  func confirmed(_ answer: ProviderAnswer) -> Bool {
+    if case .answered(let bundle) = answer {
+      return bundle[DEVICE_SESSION_KEY_OK] == "true"
+    }
+    return false
+  }
+
+  /// Empties one host; true once it confirmed the store is empty (`clearHost`).
+  func clearHost(_ authority: String) async -> Bool {
+    self.confirmed(await self.port.call(authority, DEVICE_SESSION_METHOD_CLEAR, [:]))
+  }
+
+  /// Publishes `credential` to EVERY installed host, true when at least one visible host
+  /// confirmed it and every other resolved host confirmed a write or a clear
+  /// (`publishSharedDeviceSessions`). The sweep adopts the first host holding a credential, so a
+  /// host that kept an older one would shadow this write for every app: they would adopt the
+  /// stale secret, get a 401, sign in again, publish again, and loop. A host that did not confirm
+  /// the write is therefore cleared. Every host is resolved before any is written; a resolution
+  /// error writes nothing. Nothing here freezes the host set or makes the writes atomic.
+  public func publish(_ credential: SharedDeviceCredential) async -> Bool {
+    if credential.deviceId.isEmpty || credential.deviceSecret.isEmpty {
+      return false
+    }
+    var installed: [String] = []
+    for authority in self.authorities {
+      switch await self.port.presence(authority) {
+      case .failed(_):
+        return false
+      case .installed:
+        installed.append(authority)
+      case .absent:
+        continue
+      }
+    }
+    var written = 0
+    var stale = false
+    var extras: [String: String] = [:]
+    extras[DEVICE_SESSION_KEY_DEVICE_ID] = credential.deviceId
+    extras[DEVICE_SESSION_KEY_DEVICE_SECRET] = credential.deviceSecret
+    for authority in installed {
+      if self.confirmed(await self.port.call(authority, DEVICE_SESSION_METHOD_WRITE, extras)) {
+        written += 1
+      } else if !(await self.clearHost(authority)) {
+        stale = true
+      }
+    }
+    return written > 0 && !stale
+  }
+
+  /// Drops the credential from every installed host. Best-effort.
+  public func clear() async {
+    for authority in self.authorities {
+      if case .installed = await self.port.presence(authority) {
+        _ = await self.clearHost(authority)
+      }
+    }
+  }
+}

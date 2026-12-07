@@ -1,0 +1,66 @@
+// An access token's claims, as the credential lane reads them (`laneClaimsOf` in core's
+// `utils/tokenClaims.ts`), from the JSON of its payload. Decoded, never verified: a claim here
+// fences local work and never authorizes anything. The platform's half is only the JWT's
+// base64url (`OxyHost`'s `decodeAccessToken`); what each claim means is here, once.
+
+import OxyCore
+
+/// One decoded value as the lane reads it: JSON's kinds, `===` kept for primitives. A member that
+/// holds JSON `null` reads as absent here (a Bloom member lookup answers none for both), where
+/// core's TypeScript keeps it as `.empty`: no Oxy token carries a null claim.
+func claimOfValue(_ value: JSONValue?) -> Claim {
+  guard let v = value else {
+    return .absent
+  }
+  if let text = v.string {
+    return .text(text)
+  }
+  if let number = v.number {
+    return .number(number)
+  }
+  if let flag = v.bool {
+    return .flag(flag)
+  }
+  if v.object != none || v.array != none {
+    return .composite
+  }
+  return .empty
+}
+
+/// The claims of a token whose payload is `payload`, or none when the payload is no object.
+public func tokenClaims(ofPayload payload: JSONValue?) -> TokenClaims? {
+  guard let raw = payload?.object else {
+    return none
+  }
+  var actor: JSONValue? = none
+  if let act = raw["act"]?.object {
+    actor = act["sub"]
+  }
+  var scopes: String? = none
+  if let listed = raw["scopes"] {
+    scopes = JSON.stringify(listed)
+  }
+  return TokenClaims(
+    exp: claimOfValue(raw["exp"]),
+    type: claimOfValue(raw["type"]),
+    userId: claimOfValue(raw["userId"]),
+    id: claimOfValue(raw["id"]),
+    sub: claimOfValue(raw["sub"]),
+    sessionId: claimOfValue(raw["sessionId"]),
+    operatorId: claimOfValue(raw["operatorId"]),
+    clientId: claimOfValue(raw["clientId"]),
+    appId: claimOfValue(raw["appId"]),
+    authMethodId: claimOfValue(raw["authMethodId"]),
+    deviceId: claimOfValue(raw["deviceId"]),
+    actorSub: claimOfValue(actor),
+    deviceContextId: claimOfValue(raw["device_context_id"]),
+    deviceSessionId: claimOfValue(raw["device_session_id"]),
+    credentialId: claimOfValue(raw["credentialId"]),
+    ownerAccountId: claimOfValue(raw["ownerAccountId"]),
+    environment: claimOfValue(raw["environment"]),
+    aud: claimOfValue(raw["aud"]),
+    iss: claimOfValue(raw["iss"]),
+    authority: claimOfValue(raw["authority"]),
+    scopesJSON: scopes,
+  )
+}

@@ -1,4 +1,5 @@
 {
+  "accountMenu.switchAccount": "アカウントを切り替え",
   "accountSwitcher.commonsNotInstalled": "Commonsがありませんか？アプリを入手してOxy IDでサインインしましょう。",
   "accountSwitcher.continueWithOxy": "Oxyで続ける",
   "accountSwitcher.getCommons": "Commonsを入手",

@@ -1,10 +1,13 @@
 {
+  "accountMenu.switchAccount": "Switch account",
   "accountSwitcher.commonsNotInstalled": "Don't have Commons? Get the app to sign in with your Oxy ID.",
   "accountSwitcher.continueWithOxy": "Continue with Oxy",
   "accountSwitcher.getCommons": "Get Commons",
   "accountSwitcher.linkOpenFailed": "Couldn't open that link. Please try again.",
   "accountSwitcher.signInWithOxy": "Sign in with Oxy",
   "accountSwitcher.toasts.activateFailed": "There was a problem switching accounts. Please try again.",
+  "common.actions.signOut": "Sign Out",
+  "common.errors.signOutFailed": "There was a problem signing you out. Please try again.",
   "common.status.loading": "Loading...",
   "emailCode.changeEmail": "Use another email",
   "emailCode.errors.codeInvalid": "That code isn't right, or it has expired.",
