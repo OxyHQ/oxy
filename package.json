@@ -101,7 +101,7 @@
       "jest-environment-jsdom": "^30.5.2",
       "jsdom": "^31.0.1",
       "jszip": "^3.10.2",
-      "nativewind": "5.0.0-rc.1",
+      "nativewind": "5.0.0-rc.2",
       "react-native-css": "3.1.0-rc.1",
       "pino": "^10.4.0",
       "postgres": "4.2.0",
