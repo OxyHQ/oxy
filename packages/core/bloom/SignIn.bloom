@@ -1,4 +1,4 @@
-// Moved verbatim from @oxy.so/services' bloom/Sources/OxyAccountUI/SignInService.bloom, whose copy goes
+// Moved verbatim from @oxy.so/services' bloom/SignInService.bloom, whose copy goes
 // once that package imports OxyCore.
 //
 // The calls the sign-in and sign-up screens make, and the answers they branch on.

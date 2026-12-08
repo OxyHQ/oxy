@@ -147,8 +147,8 @@
     "ios/OxyIdentity.podspec",
     "plugins",
     "expo-module.config.json",
-    "bloom/Package.bloom",
-    "bloom/Sources",
+    "bloom/bloom.json",
+    "bloom/*.bloom",
     "bloom/Resources"
   ],
   "keywords": [

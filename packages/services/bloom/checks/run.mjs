@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runs the sign-in model's checks (`Sources/OxyAccountUIChecks`) on the TypeScript backend and
+ * Runs the sign-in model's checks (`OxyAccountUIChecks/`) on the TypeScript backend and
  * compares the lines with `expected.txt`, which every backend must print (Kotlin through
  * bloom-native). Also holds `SignInRules.bloom`'s numbers equal to `@oxy.so/contracts/client`.
  *
@@ -12,9 +12,22 @@
  *
  * BLOOMC names the compiler; by default the one core pins (1.18.0 or later: `--lib` writes its own
  * `@Observable` store, #1297, and a member may be named `error`, #1295).
+ *
+ * `bloom/` is a `bloom.json` package laid out by its folders (Bloom ADR 0012), which the pinned compiler
+ * predates: the build reads its two modules staged as a `Package.bloom` package in a temporary directory
+ * (`Sources/OxyAccountUI`, `Sources/OxyAccountUIChecks`, `Resources/`), the form every compiler reads.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -33,15 +46,56 @@ const bloomc =
     .resolve('@oxy.so/bloom-language-compiler/package.json')
     .replace(/package\.json$/, 'js/bloomc.js');
 
+/** The `.bloom` files of `from` (not its folders, not its tests) copied into `to`. */
+function copyModule(from, to) {
+  mkdirSync(to, { recursive: true });
+  for (const name of readdirSync(from)) {
+    const file = join(from, name);
+    if (
+      /^\w.*\.bloom$/.test(name) &&
+      !/\.test(\.\w+)?\.bloom$/.test(name) &&
+      statSync(file).isFile()
+    ) {
+      cpSync(file, join(to, name));
+    }
+  }
+}
+
+/** OxyAccountUI and its checks as a `Package.bloom` package in `dir`. */
+function stage(dir) {
+  copyModule(pkg, join(dir, 'Sources', 'OxyAccountUI'));
+  copyModule(join(here, 'OxyAccountUIChecks'), join(dir, 'Sources', 'OxyAccountUIChecks'));
+  cpSync(join(pkg, 'Resources'), join(dir, 'Resources'), { recursive: true });
+  const bloom = JSON.parse(
+    readFileSync(join(pkg, 'bloom.json'), 'utf8')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/,(\s*[}\]])/g, '$1'),
+  ).dependencies.Bloom;
+  writeFileSync(
+    join(dir, 'Package.bloom'),
+    `let package = Package(
+  name: "OxyAccountUI",
+  dependencies: [.package("Bloom", from: "${bloom}")],
+  targets: [
+    .module("OxyAccountUI"),
+    .module("OxyAccountUIChecks", dependencies: ["OxyAccountUI"]),
+  ]
+)
+`,
+  );
+}
+
+const staged = mkdtempSync(join(tmpdir(), 'oxy-account-ui-src-'));
 const out = mkdtempSync(join(tmpdir(), 'oxy-account-ui-checks-'));
 try {
+  stage(staged);
   const command = bloomc.endsWith('.js') ? [process.execPath, bloomc] : [bloomc];
   const built = spawnSync(
     command[0],
     [
       ...command.slice(1),
       'build',
-      pkg,
+      staged,
       '--out',
       out,
       '--lib',
@@ -133,4 +187,5 @@ try {
   if (failed) process.exit(1);
 } finally {
   rmSync(out, { recursive: true, force: true });
+  rmSync(staged, { recursive: true, force: true });
 }

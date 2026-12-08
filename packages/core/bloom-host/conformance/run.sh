@@ -29,14 +29,15 @@ mkdir -p "$PKG/Sources" "$PKG/Native"
 # A module's own files: the `.bloom` files of its folder (not its subfolders, other modules) without its tests.
 module() {
   mkdir -p "$PKG/Sources/$2"
-  find "$1" -maxdepth 1 -name '*.bloom' ! -name '*.test.bloom' ! -name '*.test.*.bloom' -exec cp {} "$PKG/Sources/$2/" \;
+  find "$1" -maxdepth 1 -type f -name '*.bloom' ! -name '*.test.bloom' ! -name '*.test.*.bloom' -exec cp {} "$PKG/Sources/$2/" \;
 }
 module "$CORE" OxyCore
 module "$CORE/lib/OxyDeviceSession" OxyDeviceSession
 module "$CORE/lib/OxyClient" OxyClient
 module "$ANDROID/lib/OxyAndroidHost" OxyAndroidHost
 module "$ANDROID" OxyHost
-cp -R "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
+module "$ACCOUNT" OxyHostAccount
+module "$SERVICES" OxyAccountUI
 # OxyAccountUI as it will be once it imports OxyCore: its copy of the sign-in types (SignInService.bloom,
 # "moved verbatim" into OxyCore's SignIn.bloom) goes, and each file reads OxyCore's.
 rm "$PKG/Sources/OxyAccountUI/SignInService.bloom"
