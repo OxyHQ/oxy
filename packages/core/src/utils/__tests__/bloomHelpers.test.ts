@@ -29,7 +29,7 @@ import { getNormalizedUserHandle } from '../userHandle';
 
 /**
  * The Bloom helpers (`lib/OxyCore/`, module OxyCore, compiled into `src/bloom`) against the TypeScript
- * ones, on the case table of `conformance/Conformance/Helpers.bloom`. Both print the lines of
+ * ones, on the case table of `conformance/Helpers.bloom`. Both print the lines of
  * `conformance/helpers.txt`; `conformance/run.sh` holds the Kotlin backend to the same
  * file, so all three agree.
  */

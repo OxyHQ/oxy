@@ -1,7 +1,7 @@
 /**
  * OxySession (`lib/OxyCore/Session.bloom`) against core's TypeScript cold boot.
  *
- * The scenarios of `conformance/Conformance/SessionChecks.bloom`, run here through the real
+ * The scenarios of `conformance/SessionChecks.bloom`, run here through the real
  * `runSessionColdBoot` and `refreshDeviceSecretArm` on a real `OxyServices` (its HttpService
  * single-flight and session epoch), with only the network call (`devices.mintToken`) scripted.
  * Both print the lines of `conformance/session.txt`; `conformance/run.sh` holds the

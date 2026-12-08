@@ -17,8 +17,8 @@
   //   the ContentProvider port), `AccountBackend.bloom` / `.native.bloom` the backend each platform picks.
   // - `modules/OxyPlatform`: the `extern native` module whose Kotlin is `android/` (the Keystore, Commons' identity
   //   and the shared device session).
-  // - `conformance/Conformance`: the program every backend runs and must print the same lines (`conformance/run.sh`;
-  //   Android's host: `conformance/android/run.sh`). It never ships (package.json `files`).
+  // - `conformance/`: module `Conformance`, the program every backend runs and must print the same lines
+  //   (`conformance/run.sh`; Android's host: `conformance/android/run.sh`). It never ships (package.json `files`).
   //
   // Tests (`*.test.bloom`) sit beside each module.
   "name": "OxyCore",

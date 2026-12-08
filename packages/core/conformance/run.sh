@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The credential lane's conformance program (module Conformance, ./Conformance), compiled by the TypeScript
+# The credential lane's conformance program (module Conformance, the `.bloom` files beside this script), compiled by the TypeScript
 # backend (`bloomc build --lib`, run on plain Node) and by the Kotlin backend (bloom-native, run on
 # the JVM); both must print the same lines.
 #
@@ -27,7 +27,7 @@ PKG=$OUT/pkg
 mkdir -p "$PKG/lib" "$PKG/conformance"
 cp "$CORE/bloom.json" "$PKG/"
 for module in OxyCore OxyDeviceSession OxyClient; do cp -R "$CORE/lib/$module" "$PKG/lib/"; done
-cp -R "$HERE/Conformance" "$PKG/conformance/"
+cp "$HERE"/*.bloom "$PKG/conformance/"
 
 echo "== TypeScript backend"
 BLOOMC=${BLOOMC:?set BLOOMC to a bloom that reads bloom.json (Bloom ADR 0012)}
