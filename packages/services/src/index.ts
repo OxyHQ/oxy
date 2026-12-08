@@ -302,12 +302,6 @@ export type { TermsNoticeBannerProps } from './ui/components/TermsNoticeBanner';
 export { useTermsNotice } from './ui/hooks/queries/useTermsNotice';
 export type { UseTermsNoticeResult } from './ui/hooks/queries/useTermsNotice';
 
-export { default as FollowButton } from './ui/components/FollowButton';
-export type {
-  FollowButtonProps,
-  SingleFollowButtonProps,
-  MultiFollowButtonProps,
-} from './ui/components/FollowButton';
 // The follow graph (#809): follows anything registered, not just users.
 export { FollowTargetButton } from './ui/components/FollowTargetButton';
 export {

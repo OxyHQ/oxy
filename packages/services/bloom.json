@@ -12,6 +12,7 @@
   //   account control (`ProfileButton`, its menu).
   // - `ui/OxyAccountCenter`: "Manage your Oxy account" and its screens (the React package's bottom-sheet router), over core's
   //   `OxyAccount.screens`. What is ported and what is left: docs/bloom-migration.md.
+  // - `ui/OxyFollow`: the people follow buttons (`OxyFollowButton`, `OxyFollowAllButton`) and the app's follow store.
   // - `checks/OxyAccountUIChecks`: the program every backend runs and must print the same lines
   //   (`checks/run.mjs`, `checks/run-kotlin.sh`). It never ships (package.json `files`).
   // - `Resources/Localizable`: the strings, which `scripts/bloom-strings.mjs` writes from core's dictionaries.

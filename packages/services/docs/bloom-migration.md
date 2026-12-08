@@ -13,7 +13,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | | total | done or twin | left |
 | --- | --- | --- | --- |
 | Screens (`screens/`, routes) | 46 | 12 | 34 |
-| Components (`components/`, top level and folders) | 57 | 6 | 51 |
+| Components (`components/`, top level and folders) | 57 | 7 | 50 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -23,6 +23,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
 | `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton` |
 | `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`) and its screens |
+| `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes) |
 
 Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`) and the
 account's calls the screens make (`send`, `updateProfile`, `reloadUser`). Strings come from core's dictionaries
@@ -47,7 +48,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | EditProfile, EditProfileField, ProfileLinksEditor | M O | web | next: Mention's edit-profile rows open `EditProfileField` |
 | FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | web | next: Mention's media pickers (`selectMode`) |
 | ChangeAvatar, AvatarCrop | O | web | with the file picker |
-| Profile, FollowersList, FollowingList, UserList | M O | web | with `FollowButton` |
+| Profile, FollowersList, FollowingList, UserList | M O | web | next, over `OxyFollowButton` (the React ones lost their follow button with the React `FollowButton`) |
 | SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | web | sessions and devices (`SessionsSection`) |
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | web | |
 | PrivacySettings | O | none | |
@@ -69,7 +70,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | ProfileSummaryCard, SettingsIcon, AvatarCameraBadge | | twin | `AccountSummaryCard`, `AccountRowIcon` (React kept while React screens use them) |
 | DisplayCurrencySelector | G | done | in `PreferencesScreen` |
 | QRCode, InlineCommonsQr | O | twin | `InlineCommonsQR` |
-| FollowButton, FollowTargetButton, follow helpers | M | none | next |
+| FollowButton (one person, Follow all), followButtonAccessibility, `useFollowForButton` | M | done | `OxyFollowButton`, `OxyFollowAllButton` over `OxyFollows` (`ui/OxyFollow`); Bloom's `FollowButton` node now draws on the DOM too |
+| FollowTargetButton, followRules, followLabels (targets, timed follows, per-app mode) | M | none | next |
 | TermsNoticeBanner | M | none | |
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
 | SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
@@ -88,3 +90,4 @@ employer field) is a pure helper to port with it.
 | App | Where | Bloom |
 | --- | --- | --- |
 | Mention, Gemies | sidebar account | `ProfileButton` → `OxyAccountMenu` → the center's screens |
+| Mention | settings: Account's Manage, About's Oxy SDK | `ManageAccount`, `AppInfo` |

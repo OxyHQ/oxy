@@ -45,6 +45,8 @@ const SLICES = [
   'accountCenter',
   'accountOverview',
   'common',
+  // The follow buttons (`ui/OxyFollow`).
+  'follow',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

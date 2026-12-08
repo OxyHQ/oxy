@@ -1,0 +1,79 @@
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyFollow
+
+let NOWHERE = "http://127.0.0.1:1"
+
+func signedIn(_ id: String) async -> OxyAccount {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s-\(id)\",\"accessToken\":\"tok\",\"user\":{\"id\":\"\(id)\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.didSignIn()
+  return account
+}
+
+test("a failure's code is offline, signed out, forbidden, not found, rate limited, else the action's") {
+  #expect(followErrorCode(signInFailure("NETWORK_ERROR", 0), action: "update_failed") == "offline")
+  #expect(followErrorCode(signInFailure(none, 401), action: "update_failed") == "signed_out")
+  #expect(followErrorCode(signInFailure(none, 403), action: "read_failed") == "forbidden")
+  #expect(followErrorCode(signInFailure(none, 404), action: "update_failed") == "not_found")
+  #expect(followErrorCode(signInFailure(none, 429), action: "update_failed") == "rate_limited")
+  #expect(followErrorCode(signInFailure(none, 500), action: "read_failed") == "read_failed")
+  #expect(followErrorKey("offline") == "follow.errors.offline")
+  #expect(followErrorKey(none) == "follow.errors.update")
+}
+
+test("Follow all's ids are trimmed, once each, never the account's own") {
+  #expect(followTargets([" a ", "b", "a", "", "me"], me: "me") == ["a", "b"])
+}
+
+test("a status answer names every id asked, and a bulk answer's refused ids are the ones neither done nor already") {
+  let statuses = readFollowStatuses(try! JSON.parse("{\"statuses\":{\"a\":true}}"), asked: ["a", "b"])
+  #expect(statuses == ["a": true, "b": false])
+  let refused = refusedFollowTargets(try! JSON.parse("{\"results\":[{\"userId\":\"a\",\"success\":true},{\"userId\":\"b\",\"success\":false,\"alreadyFollowing\":true},{\"userId\":\"c\",\"success\":false}]}"))
+  #expect(refused == ["c"])
+}
+
+test("the handle is said with one @, and the name says the state and who") {
+  #expect(followHandle("@@nate ") == "@nate")
+  #expect(followHandle("  ") == none)
+  let checking = followAccessibility(known: false, following: false, pending: false, username: "nate", verb: "follow", idle: "Follow", active: "Following")
+  #expect(checking == FollowAccessibility(label: "Checking whether you follow @nate", hint: none))
+  let following = followAccessibility(known: true, following: true, pending: false, username: "nate", verb: "follow", idle: "Follow", active: "Following")
+  #expect(following == FollowAccessibility(label: "Following @nate", hint: "Unfollows @nate"))
+  let joining = followAccessibility(known: true, following: false, pending: false, username: none, verb: "join", idle: "Join", active: "Joined")
+  #expect(joining == FollowAccessibility(label: "Join", hint: none))
+  let busy = followAccessibility(known: true, following: true, pending: true, username: none, verb: "follow", idle: "Follow", active: "Following")
+  #expect(busy.hint == none)
+}
+
+test("Follow all's hint carries the count, one or many") {
+  #expect(followAllAccessibility(allFollowing: false, pending: false, count: 1, idle: "Follow all", active: "Following").hint == "Follows 1 account")
+  #expect(followAllAccessibility(allFollowing: true, pending: false, count: 3, idle: "Follow all", active: "Following").hint == "Unfollows all 3 accounts")
+  #expect(followAllAccessibility(allFollowing: true, pending: true, count: 3, idle: "Follow all", active: "Following").hint == none)
+}
+
+test("a seed writes only unknown statuses, and another account finds the store empty") {
+  let follows = OxyFollows()
+  let me = await signedIn("u1")
+  await follows.seed(me, ["a": true])
+  await follows.seed(me, ["a": false, "b": false])
+  #expect(await follows.isFollowing(me, "a") == true)
+  #expect(await follows.isFollowing(me, "b") == false)
+  #expect(await follows.isFollowing(me, "c") == none)
+  let other = await signedIn("u2")
+  #expect(await follows.isFollowing(other, "a") == none)
+}
+
+test("a follow Oxy cannot take flips back and keeps why") {
+  let follows = OxyFollows()
+  let me = await signedIn("u3")
+  await follows.seed(me, ["a": false])
+  let accepted = await follows.toggle(me, "a")
+  #expect(accepted == false)
+  #expect(await follows.isFollowing(me, "a") == false)
+  #expect(await follows.pending["a"] == none)
+  #expect(await follows.errors["a"] != none)
+}

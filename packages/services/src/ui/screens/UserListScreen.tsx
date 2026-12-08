@@ -9,7 +9,6 @@ import { useTheme } from '@oxy.so/bloom/theme';
 import { H6, Text } from '@oxy.so/bloom/typography';
 import { Button } from '@oxy.so/bloom/button';
 import { ListItem } from '@oxy.so/bloom/list';
-import FollowButton from '../components/FollowButton';
 import Ionicons from '../icons/Ionicons';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
@@ -42,7 +41,7 @@ const resolveUserId = (user: User): string =>
 
 const UserListScreen: React.FC<UserListScreenProps> = ({ userId, mode, sort, navigate }) => {
   const themed = useThemedStyles();
-  const { oxyServices, user: currentUser } = useOxy();
+  const { oxyServices } = useOxy();
   const [users, setUsers] = useState<User[]>([]);
   const fetching = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -56,7 +55,6 @@ const UserListScreen: React.FC<UserListScreenProps> = ({ userId, mode, sort, nav
   const bloomTheme = useTheme();
   const { t } = useI18n();
 
-  const currentUserId = currentUser ? resolveUserId(currentUser) : '';
 
   const fetchUsers = useCallback(
     async (offset = 0, isRefresh = false) => {
@@ -151,8 +149,6 @@ const UserListScreen: React.FC<UserListScreenProps> = ({ userId, mode, sort, nav
 
   const renderUser = useCallback(
     ({ item }: { item: User }) => {
-      const itemUserId = resolveUserId(item);
-      const isCurrentUser = itemUserId === currentUserId;
       const description =
         item.bio || (typeof item.description === 'string' ? item.description : '');
       const displayName = item.name?.displayName ?? getNormalizedUserHandle(item) ?? '';
@@ -168,11 +164,10 @@ const UserListScreen: React.FC<UserListScreenProps> = ({ userId, mode, sort, nav
           supporting={description || undefined}
           supportingLines={2}
           onPress={() => handleUserPress(item)}
-          trailing={!isCurrentUser && itemUserId ? <FollowButton userId={itemUserId} /> : null}
         />
       );
     },
-    [handleUserPress, currentUserId, oxyServices],
+    [handleUserPress, oxyServices],
   );
 
   const normalizedSearch = search.trim().toLocaleLowerCase();

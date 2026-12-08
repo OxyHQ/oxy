@@ -1,0 +1,315 @@
+// Who the signed-in account follows (the React package's follow store: `data/follow.ts`, `useFollowForButton`, `useFollow`): one
+// store for every follow button of the app, so a person followed on a profile reads as followed in every row at once.
+//
+// - A status is known (seeded by the caller, read, or written) or unknown. Every button that asks for an unknown one in the same
+//   turn shares one read (`POST /users/follow-status/bulk`, 200 ids a request); known, queued and in-flight ids are not asked again.
+// - A follow flips at once and flips back if Oxy refuses (`POST` / `DELETE /users/:id/follow`); the refusal's code is kept for
+//   the toast (`followErrorCode`). Many at once is `POST /users/follow/bulk` / `unfollow/bulk`, each refused one put back.
+// - The statuses are the account's: another account signed in finds the store empty, and an answer for the one before is dropped.
+
+import OxyCore
+import OxyClient
+import OxyHost
+
+/// What a follow failure is (`FollowErrorCode`): its `follow.errors.*` words are `followErrorKey`'s.
+public func followErrorCode(_ failure: SignInFailure?, action: String) -> String {
+  guard let f = failure else {
+    return action
+  }
+  if f.status == 0 || f.code == "NETWORK_ERROR" {
+    return "offline"
+  }
+  switch f.status {
+  case 401:
+    return "signed_out"
+  case 403:
+    return "forbidden"
+  case 404:
+    return "not_found"
+  case 429:
+    return "rate_limited"
+  default:
+    return action
+  }
+}
+
+/// The `follow.errors.*` key of a code (`FOLLOW_ERROR_KEYS`); none reads as the generic "could not update".
+public func followErrorKey(_ code: String?) -> String {
+  switch code ?? "update_failed" {
+  case "read_failed":
+    return "follow.errors.read"
+  case "mode_failed":
+    return "follow.errors.mode"
+  case "offline":
+    return "follow.errors.offline"
+  case "signed_out":
+    return "follow.errors.signedOut"
+  case "forbidden":
+    return "follow.errors.forbidden"
+  case "not_found":
+    return "follow.errors.notFound"
+  case "rate_limited":
+    return "follow.errors.rateLimited"
+  default:
+    return "follow.errors.update"
+  }
+}
+
+/// The ids of a "Follow all" (`FollowButton`'s multi mode): trimmed, once each, never the signed-in account's own.
+public func followTargets(_ ids: [String], me: String?) -> [String] {
+  var out: [String] = []
+  for raw in ids {
+    let id = raw.trimmed()
+    if id.isEmpty || id == me || out.contains(id) {
+      continue
+    }
+    out.append(id)
+  }
+  return out
+}
+
+/// The statuses of a `/users/follow-status/bulk` answer (`{ statuses: { id: bool } }`): every id asked, false when unnamed.
+public func readFollowStatuses(_ payload: JSONValue?, asked: [String]) -> [String: Bool] {
+  let named = payload?.object?["statuses"]?.object
+  var out: [String: Bool] = [:]
+  for id in asked {
+    out[id] = named?[id]?.bool ?? false
+  }
+  return out
+}
+
+/// The ids a bulk write's answer (`{ results: [{ userId, success, alreadyFollowing | wasFollowing }] }`) refused.
+public func refusedFollowTargets(_ payload: JSONValue?) -> [String] {
+  var out: [String] = []
+  for row in payload?.object?["results"]?.array ?? [] {
+    guard let o = row.object, let id = o["userId"]?.string else {
+      continue
+    }
+    let accepted = o["success"]?.bool == true || o["alreadyFollowing"]?.bool == true
+    if !accepted {
+      out.append(id)
+    }
+  }
+  return out
+}
+
+/// Ids a status request carries at most (the server's `MAX_BULK_FOLLOW`).
+let FOLLOW_STATUS_CHUNK = 200
+
+@Observable
+@MainActor
+public final class OxyFollows {
+  /// The app's one store.
+  public static let shared = OxyFollows()
+
+  /// Each known status: true when the account follows the person.
+  public private(set) var statuses: [String: Bool] = [:]
+  /// The people whose follow or unfollow is on its way.
+  public private(set) var pending: [String: Bool] = [:]
+  /// Why the last follow of a person failed (`followErrorCode`).
+  public private(set) var errors: [String: String] = [:]
+  /// The account the statuses are of.
+  var owner: String? = none
+  var queued: [String] = []
+  var inFlight: [String] = []
+  var scheduled = false
+
+  public init() {}
+
+  /// The store of `account` as it stands: another account's statuses go.
+  func align(_ account: OxyAccount) {
+    let me = account.session.userId
+    if me == self.owner {
+      return
+    }
+    self.owner = me
+    self.statuses = [:]
+    self.pending = [:]
+    self.errors = [:]
+    self.queued = []
+  }
+
+  /// A status written, or forgotten (`none`: unknown again).
+  func write(_ id: String, _ following: Bool?) {
+    var next: [String: Bool] = [:]
+    for (key, value) in self.statuses {
+      if key != id {
+        next[key] = value
+      }
+    }
+    if let value = following {
+      next[id] = value
+    }
+    self.statuses = next
+  }
+
+  func mark(_ id: String, pending: Bool) {
+    var next: [String: Bool] = [:]
+    for (key, value) in self.pending {
+      if key != id {
+        next[key] = value
+      }
+    }
+    if pending {
+      next[id] = true
+    }
+    self.pending = next
+  }
+
+  func fail(_ id: String, _ code: String?) {
+    var next: [String: String] = [:]
+    for (key, value) in self.errors {
+      if key != id {
+        next[key] = value
+      }
+    }
+    if let value = code {
+      next[id] = value
+    }
+    self.errors = next
+  }
+
+  /// The status of `id`, or none while unknown.
+  public func isFollowing(_ account: OxyAccount, _ id: String) -> Bool? {
+    if account.session.userId != self.owner {
+      return none
+    }
+    return self.statuses[id]
+  }
+
+  /// Statuses the caller knows (`initiallyFollowing`, the viewer's graph), written only where none is known
+  /// (`seedFollowStatuses`).
+  public func seed(_ account: OxyAccount, _ known: [String: Bool]) {
+    self.align(account)
+    var next = self.statuses
+    for (id, following) in known {
+      if next[id] == none {
+        next[id] = following
+      }
+    }
+    self.statuses = next
+  }
+
+  /// Asks for the unknown statuses among `ids`, in one read with every other ask of this turn (`resolveFollowStatuses`).
+  public func resolve(_ account: OxyAccount, _ ids: [String]) {
+    self.align(account)
+    var added = false
+    for raw in ids {
+      let id = raw.trimmed()
+      if id.isEmpty || self.statuses[id] != none || self.queued.contains(id) || self.inFlight.contains(id) {
+        continue
+      }
+      self.queued.append(id)
+      added = true
+    }
+    if !added || self.scheduled {
+      return
+    }
+    self.scheduled = true
+    _ = Task.run { _ in await self.readQueued(account) }
+  }
+
+  func readQueued(_ account: OxyAccount) async {
+    // One turn later, so every button drawn in this one is in the read.
+    try? await sleep(for: .milliseconds(0))
+    self.scheduled = false
+    let ids = self.queued
+    self.queued = []
+    let owner = self.owner
+    if ids.isEmpty {
+      return
+    }
+    self.inFlight = self.inFlight + ids
+    var start = 0
+    while start < ids.count {
+      let chunk = Array(ids.prefix(start + FOLLOW_STATUS_CHUNK).dropFirst(start))
+      start += FOLLOW_STATUS_CHUNK
+      do {
+        let payload = try authPayload(await account.send(.post, "/users/follow-status/bulk", json: jsonObject(["userIds": Array.encode(chunk, { String.encode($0) })])))
+        if owner == self.owner {
+          for (id, following) in readFollowStatuses(payload, asked: chunk) {
+            // A follow that raced ahead of this read wrote a definite value: it stays.
+            if self.statuses[id] == none {
+              self.write(id, following)
+            }
+          }
+        }
+      } catch let failure as SignInFailure {
+        for id in chunk {
+          self.fail(id, followErrorCode(failure, action: "read_failed"))
+        }
+      } catch {
+        for id in chunk {
+          self.fail(id, "read_failed")
+        }
+      }
+    }
+    self.inFlight = self.inFlight.filter { !ids.contains($0) }
+  }
+
+  /// Follows `id`, or unfollows it when followed (`toggleFollow`): flipped at once, flipped back when refused. True when Oxy
+  /// took it; false when it refused (its code in `errors`) or the account changed meanwhile.
+  public func toggle(_ account: OxyAccount, _ id: String) async -> Bool {
+    self.align(account)
+    let owner = self.owner
+    let was = self.statuses[id] ?? false
+    self.mark(id, pending: true)
+    self.fail(id, none)
+    self.write(id, !was)
+    let path = "/users/\(percentEncoded(id))/follow"
+    var accepted = false
+    do {
+      _ = try authPayload(await account.send(was ? .delete : .post, path))
+      accepted = owner == self.owner
+    } catch let failure as SignInFailure {
+      if owner == self.owner {
+        self.write(id, was)
+        self.fail(id, followErrorCode(failure, action: "update_failed"))
+      }
+    } catch {
+      if owner == self.owner {
+        self.write(id, was)
+        self.fail(id, "update_failed")
+      }
+    }
+    if owner == self.owner {
+      self.mark(id, pending: false)
+    }
+    return accepted
+  }
+
+  /// Follows every one of `ids` (`followManyUsers`), or unfollows them (`following: false`): each flipped at once, each refused
+  /// one put back as it was. A failure of the whole request puts all back and throws.
+  public func setMany(_ account: OxyAccount, _ ids: [String], following: Bool) async throws {
+    self.align(account)
+    let owner = self.owner
+    var prior: [String: Bool] = [:]
+    for id in ids {
+      prior[id] = self.statuses[id] ?? !following
+      self.write(id, following)
+      self.mark(id, pending: true)
+    }
+    let path = following ? "/users/follow/bulk" : "/users/unfollow/bulk"
+    do {
+      let payload = try authPayload(await account.send(.post, path, json: jsonObject(["userIds": Array.encode(ids, { String.encode($0) })])))
+      if owner == self.owner {
+        for id in refusedFollowTargets(payload) {
+          self.write(id, prior[id])
+        }
+      }
+    } catch {
+      if owner == self.owner {
+        for id in ids {
+          self.write(id, prior[id])
+          self.mark(id, pending: false)
+        }
+      }
+      throw error
+    }
+    if owner == self.owner {
+      for id in ids {
+        self.mark(id, pending: false)
+      }
+    }
+  }
+}

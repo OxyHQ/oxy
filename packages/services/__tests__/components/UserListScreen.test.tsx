@@ -13,10 +13,6 @@ jest.mock('../../src/ui/hooks/useI18n', () => ({ useI18n: () => ({ t: (key: stri
 jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
   useOxy: () => ({ oxyServices: service, user: null }),
 }));
-jest.mock('../../src/ui/components/FollowButton', () => ({
-  __esModule: true,
-  default: ({ userId }: { userId: string }) => <button type="button">Follow {userId}</button>,
-}));
 jest.mock('react-native', () => ({
   ...jest.requireActual('react-native'),
   RefreshControl: () => null,
@@ -59,8 +55,6 @@ test('searches subsequent follower pages, clears the search and opens a profile'
   expect(screen.queryByText('First Person')).toBeNull();
   fireEvent.click(screen.getByText('Last Match'));
   expect(navigate).toHaveBeenCalledWith('Profile', { userId: 'last' });
-  fireEvent.click(screen.getByRole('button', { name: 'Follow last' }));
-  expect(navigate).toHaveBeenCalledTimes(1);
   fireEvent.change(screen.getByLabelText('userList.search'), { target: { value: 'absent' } });
   expect(screen.getByText('userList.noSearchResults')).toBeTruthy();
   act(() => header.mock.lastCall[0].actions[0].onPress());

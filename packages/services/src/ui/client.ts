@@ -25,12 +25,6 @@ export { default as OxyAuthPrompt } from './components/OxyAuthPrompt';
 export type { OxyAuthPromptProps } from './components/OxyAuthPrompt';
 export { LogoIcon } from './components/logo/LogoIcon';
 export { LogoText } from './components/logo/LogoText';
-export { default as FollowButton } from './components/FollowButton';
-export type {
-  FollowButtonProps,
-  SingleFollowButtonProps,
-  MultiFollowButtonProps,
-} from './components/FollowButton';
 export { FollowTargetButton } from './components/FollowTargetButton';
 export type { FollowTargetButtonProps } from './components/FollowTargetButton';
 export type { FollowVerb, FollowLabels } from './components/followLabels';

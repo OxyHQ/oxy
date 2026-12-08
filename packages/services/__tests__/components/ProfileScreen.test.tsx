@@ -17,10 +17,6 @@ jest.mock('../../src/ui/hooks/useSurfaceHeader', () => ({
 jest.mock('../../src/ui/hooks/useFollow', () => ({
   useFollow: () => ({ followerCount: 3, followingCount: 2, isLoadingCounts: false }),
 }));
-jest.mock('../../src/ui/components/FollowButton', () => ({
-  __esModule: true,
-  default: () => null,
-}));
 jest.mock('../../src/ui/hooks/useI18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
   useOxy: () => ({

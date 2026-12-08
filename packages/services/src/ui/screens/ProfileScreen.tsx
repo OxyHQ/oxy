@@ -12,13 +12,12 @@ import { H2, Text } from '@oxy.so/bloom/typography';
 import { Avatar } from '@oxy.so/bloom/avatar';
 import * as Skeleton from '@oxy.so/bloom/skeleton';
 import { CoverHeader } from '@oxy.so/bloom/cover-header';
-import FollowButton from '../components/FollowButton';
 import { useFollow } from '../hooks/useFollow';
 import Ionicons from '../icons/Ionicons';
 import { useI18n } from '../hooks/useI18n';
 import { useSurfaceHeader } from '../hooks/useSurfaceHeader';
 import { useOxy } from '../context/oxyRuntimeContext';
-import { getNormalizedUserHandle, logger } from '@oxy.so/core';
+import { getNormalizedUserHandle } from '@oxy.so/core';
 import { extractErrorMessage } from '../utils/errorHandlers';
 import { profileCard } from '../data/account';
 import { createTokenStyles } from '@oxy.so/bloom/theme';
@@ -254,19 +253,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ userId, username, navigat
                   {t('editProfile.title') || 'Edit Profile'}
                 </Button>
               </View>
-            ) : (
-              <FollowButton
-                userId={userId}
-                onFollowChange={(isFollowing) => {
-                  // The follow writes the counts onto `User`, which this screen reads
-                  if (__DEV__) {
-                    logger.debug(`Follow status changed: ${isFollowing}`, {
-                      component: 'ProfileScreen',
-                    });
-                  }
-                }}
-              />
-            )}
+            ) : null}
           </View>
         </View>
         {/* Profile Info */}
