@@ -20,8 +20,10 @@
   // - `conformance/`: module `Conformance`, the program every backend runs and must print the same lines
   //   (`conformance/run.sh`; Android's host: `conformance/android/run.sh`). It never ships (package.json `files`).
   //
-  // Tests (`*.test.bloom`) sit beside each module.
+  // Tests (`*.test.bloom`) sit beside each module. A library for Android and the web: OxyHost has a host for each
+  // (no iOS host yet), and an app that depends on OxyCore builds for those two.
   "name": "OxyCore",
+  "platforms": ["android", "web"],
   "dependencies": {
     "Bloom": "23.9.1",
   },
