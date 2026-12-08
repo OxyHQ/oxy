@@ -10,12 +10,24 @@
 # as such a package, for that reason). ICU4J stands in for android.icu on the JVM
 # (the Time and Localization externs format with it). The Kotlin runtime is BLOOM_NATIVE_SRC's
 # crates/native.
+#
+# The program reads OxyCore and OxyDeviceSession; it is built with them and OxyClient (lib/), staged as
+# a package of their own (core's bloom.json and those folders). The rest of the package is the app
+# host: `bloomc build --lib` of all of it stops at modules/OxyPlatform, Android's `extern native`
+# module, which has no TypeScript bridge (docs/auth/bloom-native-gaps.md, G2), and its Kotlin would
+# need the Android stand-ins of android/run.sh, which runs it.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-PKG=$(cd "$HERE/.." && pwd)
+CORE=$(cd "$HERE/.." && pwd)
 NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
+
+PKG=$OUT/pkg
+mkdir -p "$PKG/lib" "$PKG/conformance"
+cp "$CORE/bloom.json" "$PKG/"
+for module in OxyCore OxyDeviceSession OxyClient; do cp -R "$CORE/lib/$module" "$PKG/lib/"; done
+cp -R "$HERE/Conformance" "$PKG/conformance/"
 
 echo "== TypeScript backend"
 BLOOMC=${BLOOMC:?set BLOOMC to a bloom that reads bloom.json (Bloom ADR 0012)}

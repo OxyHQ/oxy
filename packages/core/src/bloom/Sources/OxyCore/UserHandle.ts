@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { String$droppingPrefix } from "../../std/Bloom/Core.js";
 export const UserHandleInput$$UserHandleSource: UserHandleSource$Witness<UserHandleInput> = { userHandleInput: UserHandleInput$userHandleInput };
 export interface UserHandleInput {

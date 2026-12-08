@@ -1,12 +1,12 @@
 /**
- * OxyAuth (`bloom/Auth.bloom`), as the TypeScript build ships it (`src/bloom`),
+ * OxyAuth (`lib/OxyCore/Auth.bloom`), as the TypeScript build ships it (`src/bloom`),
  * against what it ports: `oxy.auth`'s email, password, second-factor, username and sign-up calls
  * on a real `OxyServices`, over a scripted `fetch`, read the way services' screens read them
  * (`describeApiError`: the code, the status and `retryAfterSecondsOf`; `describeUsernameRefusal`:
  * `details.field` and the message).
  *
  * Both print one line per case: the request sent (keys sorted, secrets as their length) and what
- * came back. Both must print `bloom/conformance/auth.txt`, which `bloom/conformance/run.sh` also
+ * came back. Both must print `conformance/auth.txt`, which `conformance/run.sh` also
  * holds the Kotlin build to (`AuthChecks.bloom` is the same table).
  */
 import { readFileSync } from 'node:fs';
@@ -539,7 +539,7 @@ async function bloomLine(c: Case): Promise<string> {
   return `auth ${c.name}: ${sent} -> ${outcome}`;
 }
 
-const EXPECTED = readFileSync(join(__dirname, '../../../bloom/conformance/auth.txt'), 'utf8')
+const EXPECTED = readFileSync(join(__dirname, '../../../conformance/auth.txt'), 'utf8')
   .trimEnd()
   .split('\n');
 

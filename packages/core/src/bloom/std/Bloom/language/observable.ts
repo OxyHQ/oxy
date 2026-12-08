@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 // The store under a Bloom `@Observable final class`, React-free: the one class the React path
 // (`@oxy.so/bloom-language`, `/core`) and the DOM runtime (`/dom`) both export, never a copy, so
 // `instanceof` and a model shared by a React screen and a DOM screen keep working. It imports

@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { characterCount as $characterCount, characters as $characters } from "../../std/Bloom/language/text.js";
 import { type JSONValue, jsonObject, Array$$encode, JSONValue$array, JSONValue$bool, JSONValue$int, JSONValue$number, JSONValue$object, JSONValue$string, String$$encode } from "../../std/Bloom/JSON.js";
 import { percentEncoded } from "../../std/Bloom/URL.js";

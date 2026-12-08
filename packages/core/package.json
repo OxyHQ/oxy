@@ -172,12 +172,9 @@
     "!dist/**/*.tsbuildinfo",
     "src",
     "!src/**/__tests__",
-    "bloom",
-    "!bloom/.bloom",
-    "!bloom/conformance",
-    "bloom-host",
-    "!bloom-host/.bloom",
-    "!bloom-host/conformance",
+    "bloom.json",
+    "lib",
+    "modules",
     "!dist/.oxy-source-digest"
   ],
   "oxySourceStamp": "dist",
@@ -215,7 +212,6 @@
     "generate:compact-locales": "bun scripts/generateCompactLocales.ts",
     "generate:bloom": "node scripts/bloom.mjs",
     "check:bloom": "node scripts/bloom.mjs --check",
-    "check:web-session-dom": "node scripts/web-session-dom.mjs",
     "generate:display-name-policy": "node scripts/generateDisplayNamePolicyRanges.mjs",
     "test:bun": "cd bun-tests && bun test"
   },

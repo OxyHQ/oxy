@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  // @oxy.so/core's Bloom package: the client of Oxy written once in Bloom (Bloom ADR 0004, D2 and D5) and compiled
+  // to TypeScript, Kotlin and Swift. It shares this folder with the TypeScript package (package.json, src/), which
+  // backends and React apps still take from npm. A library laid out by its folders (Bloom ADR 0012); each module
+  // depends on what its files import:
+  //
+  // - `lib/OxyCore`: the session (`OxySession`), the sign-in calls (`OxyAuth`), the tokens' claims and lane, the
+  //   request policy and the small helpers; no platform call. It also ships as `@oxy.so/core/bloom`, the
+  //   TypeScript `scripts/bloom.mjs` writes into `src/bloom`.
+  // - `lib/OxyDeviceSession`: the shared device session and "Sign in with Oxy" on the device, over the
+  //   `ContentProviderPort` the platform supplies.
+  // - `lib/OxyClient`: what every app host shares, with no platform call: the HTTP wire, the credential store,
+  //   the registry check and the boot order, the refresh scheduler, the signed-in user, the bridge's pure parts.
+  // - `lib/OxyHost`: `OxyAccount`, the account of a Bloom app, and its platform files: `*.web.bloom` the web's host
+  //   (`OxyWebHost`, its credential store, the browser bridge's run), `*.android.bloom` Android's (`OxyNativeHost`,
+  //   the ContentProvider port), `AccountBackend.bloom` / `.native.bloom` the backend each platform picks.
+  // - `modules/OxyPlatform`: the `extern native` module whose Kotlin is `android/` (the Keystore, Commons' identity
+  //   and the shared device session).
+  // - `conformance/Conformance`: the program every backend runs and must print the same lines (`conformance/run.sh`;
+  //   Android's host: `conformance/android/run.sh`). It never ships (package.json `files`).
+  //
+  // Tests (`*.test.bloom`) sit beside each module.
+  "name": "OxyCore",
+  "dependencies": {
+    "Bloom": "23.9.1",
+  },
+}

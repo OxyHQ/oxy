@@ -62,7 +62,7 @@ import { trimLeadingSlashes, trimTrailingSlashes } from './utils/slashes';
 /**
  * Secret proofs that must remain within the configured API origin. Retiring
  * (ADR 0066), so they stay TypeScript's: the request policy
- * (`bloom/RequestPolicy.bloom`) is told only that a request
+ * (`lib/OxyCore/RequestPolicy.bloom`) is told only that a request
  * carries one.
  */
 const REQUESTER_PROOF_HEADERS = new Set([
@@ -111,7 +111,7 @@ function newCredentialGeneration(): CredentialGeneration {
 
 /**
  * Whether two bearers are one session of one account (the credential lane's
- * `sameTokenSession`, `bloom/TokenClaims.bloom`). Comparison only
+ * `sameTokenSession`, `lib/OxyCore/TokenClaims.bloom`). Comparison only
  * fences local async work; it never validates token authority.
  */
 function sameTokenSession(left: string | null, right: string | null): boolean {
@@ -318,7 +318,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 // The refresh's cooldowns (`TOKEN_REFRESH_COOLDOWN_MS` 15s for a still-valid token,
 // `EXPIRED_TOKEN_REFRESH_COOLDOWN_MS` 1s for an expired one, `RATE_LIMITED_REFRESH_COOLDOWN_MS`
 // 60s after a 429) and the refresh lead window (`TOKEN_REFRESH_LEAD_SECONDS`, 60s) are the
-// credential lane's, in `bloom/TokenLane.bloom` and `TokenClaims.bloom`, with
+// credential lane's, in `lib/OxyCore/TokenLane.bloom` and `TokenClaims.bloom`, with
 // the reasons for each.
 
 /**
@@ -342,7 +342,7 @@ const CACHE_SIZE_WARNING_THROTTLE_MS = 60000;
 
 /**
  * The bearer's installation identity. The bearer itself, the session epoch and the
- * refresh's state are the credential lane's (`bloom/TokenLane.bloom`);
+ * refresh's state are the credential lane's (`lib/OxyCore/TokenLane.bloom`);
  * a generation is TypeScript's own (an object compared by identity).
  */
 class CredentialGenerations {
@@ -434,7 +434,7 @@ export class HttpService {
   private tokenRefreshPromise: Promise<string | null> | null = null;
   /**
    * The bearer, the session epoch, the session's known context and the refresh's
-   * cooldown state: the credential lane, `bloom/TokenLane.bloom`
+   * cooldown state: the credential lane, `lib/OxyCore/TokenLane.bloom`
    * (each field's reasons are there). A value this class owns; each transition
    * returns the next one.
    */
@@ -616,7 +616,7 @@ export class HttpService {
    */
   async request<T = unknown>(config: RequestConfig): Promise<ResponsePayload<T>> {
     if (config.signal?.aborted) throw createCancelledError('Request cancelled before it was sent');
-    // The request policy's plan (`bloom/RequestPolicy.bloom`): a pinned
+    // The request policy's plan (`lib/OxyCore/RequestPolicy.bloom`): a pinned
     // credential generation sends an implicitly authenticated write once, uncached and
     // unshared; per-call authority (explicit `Authorization`, `x-oxy-user-id`, a requester
     // proof) is never shared or kept, since the session cache key does not represent it.

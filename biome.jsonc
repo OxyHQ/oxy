@@ -13,7 +13,7 @@
       "!**/.next",
       "!**/drizzle/meta",
       "!**/*.generated.*",
-      // Compiled from packages/core/bloom by bloomc (`bun run generate:bloom`), checked by core's tests.
+      // Compiled from packages/core/lib/OxyCore by bloomc (`bun run generate:bloom`), checked by core's tests.
       "!packages/core/src/bloom",
       // Committed evidence, audit records and ADRs: byte-for-byte records, not source.
       "!docs",

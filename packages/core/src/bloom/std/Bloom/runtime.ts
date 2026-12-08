@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 // The standard library's JS primitives (ADR 0002, section 3). Only the standard
 // library's `.bloom` files see these, through their `extern module "./runtime"`;
 // app code never does. Each export is small and typed: the Bloom declaration of

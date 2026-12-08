@@ -1,5 +1,5 @@
 /**
- * OxySession's sign-in commit and its private-API gates (`bloom/Session.bloom`),
+ * OxySession's sign-in commit and its private-API gates (`lib/OxyCore/Session.bloom`),
  * as the TypeScript build ships them (`src/bloom`), against the rules they port:
  *
  * - services' `handleWebSession` → `commitSession` (device lane, account mode): the grant must
@@ -9,7 +9,7 @@
  * - `useOxy()`'s `canUsePrivateApi` / `isPrivateApiPending`, with the bearer's subject read as a
  *   real `OxyServices` reads it (`oxy.session.userId`) and `hasKnownSubjectMismatch`.
  *
- * `bloom/conformance/run.sh` holds the Kotlin build to the same lines as this one
+ * `conformance/run.sh` holds the Kotlin build to the same lines as this one
  * (`CommitChecks.bloom`).
  */
 import { OxyServices } from '../../OxyServices';

@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { Observable } from "../../std/Bloom/language/observable.js";
 import type { TokenClaims } from "./TokenClaims.js";
 import { type Task, Task$$run, Task$value } from "../../std/Bloom/Concurrency.js";

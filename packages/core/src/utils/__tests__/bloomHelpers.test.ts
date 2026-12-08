@@ -28,9 +28,9 @@ import {
 import { getNormalizedUserHandle } from '../userHandle';
 
 /**
- * The Bloom helpers (`bloom/`, module OxyCore, compiled into `src/bloom`) against the TypeScript
- * ones, on the case table of `bloom/conformance/Conformance/Helpers.bloom`. Both print the lines of
- * `bloom/conformance/helpers.txt`; `bloom/conformance/run.sh` holds the Kotlin backend to the same
+ * The Bloom helpers (`lib/OxyCore/`, module OxyCore, compiled into `src/bloom`) against the TypeScript
+ * ones, on the case table of `conformance/Conformance/Helpers.bloom`. Both print the lines of
+ * `conformance/helpers.txt`; `conformance/run.sh` holds the Kotlin backend to the same
  * file, so all three agree.
  */
 
@@ -202,7 +202,7 @@ function lines(impl: Helpers): string[] {
 }
 
 const expected = readFileSync(
-  join(__dirname, '../../../bloom/conformance/helpers.txt'),
+  join(__dirname, '../../../conformance/helpers.txt'),
   'utf8',
 ).trimEnd();
 

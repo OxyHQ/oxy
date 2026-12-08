@@ -1,11 +1,11 @@
 /**
- * The shared device credential decisions of `bloom/lib/OxyDeviceSession/SharedCredential.bloom`
+ * The shared device credential decisions of `lib/OxyDeviceSession/SharedCredential.bloom`
  * against core's TypeScript ones (`sharedDeviceCredential.ts`).
  *
- * The table is the one of `bloom/conformance/Conformance/DeviceChecks.bloom` (`decisionLines`), run here
+ * The table is the one of `conformance/Conformance/DeviceChecks.bloom` (`decisionLines`), run here
  * through the real `decideSharedDeviceJoin`, `decideSharedDevicePublish` and
  * `normalizeSharedDeviceSessionRead`. Both print the `device join` and `device publish decision`
- * lines of `bloom/conformance/device.txt`; `bloom/conformance/run.sh` holds the Bloom program to the
+ * lines of `conformance/device.txt`; `conformance/run.sh` holds the Bloom program to the
  * same file on TypeScript and on the JVM, so all three agree. A secret is printed as its length.
  *
  * The `device signout` lines are run through the real `SessionClient.signOut` (the request it sends
@@ -162,10 +162,9 @@ async function signOutLines(): Promise<string[]> {
   ];
 }
 
-const deviceLines = readFileSync(
-  join(__dirname, '../../../bloom/conformance/device.txt'),
-  'utf8',
-).split('\n');
+const deviceLines = readFileSync(join(__dirname, '../../../conformance/device.txt'), 'utf8').split(
+  '\n',
+);
 const expected = deviceLines.filter((line) => /^device (join|publish decision)/.test(line));
 const expectedSignOut = deviceLines.filter(
   (line) =>

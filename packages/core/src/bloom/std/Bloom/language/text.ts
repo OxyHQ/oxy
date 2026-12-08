@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 /**
 * Bloom's strings count user-perceived characters (extended grapheme clusters), as Swift's do:
 * `String.count`, `slice`, `firstIndex(of:)`, padding and a regex match's `start` are in

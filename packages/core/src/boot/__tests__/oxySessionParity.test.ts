@@ -1,10 +1,10 @@
 /**
- * OxySession (`bloom/Session.bloom`) against core's TypeScript cold boot.
+ * OxySession (`lib/OxyCore/Session.bloom`) against core's TypeScript cold boot.
  *
- * The scenarios of `bloom/conformance/Conformance/SessionChecks.bloom`, run here through the real
+ * The scenarios of `conformance/Conformance/SessionChecks.bloom`, run here through the real
  * `runSessionColdBoot` and `refreshDeviceSecretArm` on a real `OxyServices` (its HttpService
  * single-flight and session epoch), with only the network call (`devices.mintToken`) scripted.
- * Both print the lines of `bloom/conformance/session.txt`; `bloom/conformance/run.sh` holds the
+ * Both print the lines of `conformance/session.txt`; `conformance/run.sh` holds the
  * Bloom program to the same file on TypeScript and on the JVM, so all three agree.
  */
 import { readFileSync } from 'node:fs';
@@ -282,7 +282,7 @@ describe('OxySession boots as core’s TypeScript cold boot does', () => {
 
   it('prints session.txt', async () => {
     const expected = readFileSync(
-      join(__dirname, '../../../bloom/conformance/session.txt'),
+      join(__dirname, '../../../conformance/session.txt'),
       'utf8',
     ).trimEnd();
     expect((await lines()).join('\n')).toBe(expected);

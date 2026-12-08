@@ -12,8 +12,7 @@ import android.os.Bundle
 import bloom.oxyandroid.oxycore.*
 import bloom.oxyandroid.oxyclient.*
 import bloom.oxyandroid.oxydevicesession.*
-import bloom.oxyandroid.oxyandroidhost.*
-import bloom.oxyandroid.oxyhostaccount.*
+import bloom.oxyandroid.oxyhost.*
 import bloom.oxyandroid.oxyaccountui.*
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher

@@ -1,11 +1,11 @@
 // `OxyAccount`'s session on Android: `OxyNativeHost`. Its credential is the Keystore's, mirrored to the
 // device session the other Oxy apps share; its restore joins that session; "Sign in with Oxy" is Commons
-// proving the device's identity over its ContentProvider.
+// proving the device's identity over its ContentProvider. `OxyNativeHost` is this module's Android file
+// (`OxyNativeHost.android.bloom`), which a web build leaves out.
 
 import OxyCore
 import OxyDeviceSession
 import OxyClient
-import OxyAndroidHost
 
 @MainActor
 final class AccountBackend {
