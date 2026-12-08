@@ -103,6 +103,14 @@
   },
   "overrides": [
     {
+      // Bloom's manifest is JSONC (comments and trailing commas), as its schema says (Bloom ADR 0012).
+      "includes": ["**/bloom.json"],
+      "json": {
+        "parser": { "allowComments": true, "allowTrailingCommas": true },
+        "formatter": { "trailingCommas": "all" }
+      }
+    },
+    {
       // Tests define probe components inside each test so they close over that
       // test's state; each is created once per test, not on every parent render.
       "includes": ["**/__tests__/**", "**/__mocks__/**", "**/*.test.*"],

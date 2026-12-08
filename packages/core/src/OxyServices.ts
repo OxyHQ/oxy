@@ -210,7 +210,7 @@ export class OxyServices {
     );
 
     // The linked client follows its parent's bearer (`linkedSync`,
-    // `bloom/Sources/OxyCore/LinkedClient.bloom`) and refreshes through it.
+    // `bloom/LinkedClient.bloom`) and refreshes through it.
     const syncToken = (accessToken: string | null): void => {
       const sync = linkedSync(accessToken ?? undefined, client.getAccessToken() ?? undefined);
       if (sync.kind === 'install') client.setTokens(sync._0);

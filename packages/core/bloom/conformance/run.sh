@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# The credential lane's conformance program (Sources/Conformance), compiled by the TypeScript
+# The credential lane's conformance program (module Conformance, ./Conformance), compiled by the TypeScript
 # backend (`bloomc build --lib`, run on plain Node) and by the Kotlin backend (bloom-native, run on
 # the JVM); both must print the same lines.
 #
 #   BLOOMC=<bloomc> BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run.sh
 #
-# BLOOMC defaults to the package's own devDependency. ICU4J stands in for android.icu on the JVM
+# BLOOMC is a compiler that reads bloom.json (Bloom ADR 0012: the toolchain's `bloom`); the one
+# core pins predates it and reads only Package.bloom (scripts/bloom.mjs builds OxyCore alone, staged
+# as such a package, for that reason). ICU4J stands in for android.icu on the JVM
 # (the Time and Localization externs format with it). The Kotlin runtime is BLOOM_NATIVE_SRC's
 # crates/native.
 set -euo pipefail
@@ -16,9 +18,7 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
 echo "== TypeScript backend"
-# The package's own compiler, found as scripts/bloom.mjs finds it: its `exports` give package.json,
-# not js/bloomc.js.
-BLOOMC=${BLOOMC:-$(cd "$PKG/.." && node -p "require.resolve('@oxy.so/bloom-language-compiler/package.json').replace(/package\\.json\$/, 'js/bloomc.js')")}
+BLOOMC=${BLOOMC:?set BLOOMC to a bloom that reads bloom.json (Bloom ADR 0012)}
 case "$BLOOMC" in *.js) RUN_BLOOMC=(node "$BLOOMC") ;; *) RUN_BLOOMC=("$BLOOMC") ;; esac
 "${RUN_BLOOMC[@]}" build "$PKG" --out "$OUT/lib" --lib --no-cache > /dev/null
 cp "$HERE/run.mjs" "$OUT/lib/"

@@ -1,5 +1,5 @@
 /**
- * OxyAuth (`bloom/Sources/OxyCore/Auth.bloom`), as the TypeScript build ships it (`src/bloom`),
+ * OxyAuth (`bloom/Auth.bloom`), as the TypeScript build ships it (`src/bloom`),
  * against what it ports: `oxy.auth`'s email, password, second-factor, username and sign-up calls
  * on a real `OxyServices`, over a scripted `fetch`, read the way services' screens read them
  * (`describeApiError`: the code, the status and `retryAfterSecondsOf`; `describeUsernameRefusal`:

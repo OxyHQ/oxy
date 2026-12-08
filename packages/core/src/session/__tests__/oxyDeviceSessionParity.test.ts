@@ -1,8 +1,8 @@
 /**
- * The shared device credential decisions of `bloom/Sources/OxyDeviceSession/SharedCredential.bloom`
+ * The shared device credential decisions of `bloom/lib/OxyDeviceSession/SharedCredential.bloom`
  * against core's TypeScript ones (`sharedDeviceCredential.ts`).
  *
- * The table is the one of `bloom/Sources/Conformance/DeviceChecks.bloom` (`decisionLines`), run here
+ * The table is the one of `bloom/conformance/Conformance/DeviceChecks.bloom` (`decisionLines`), run here
  * through the real `decideSharedDeviceJoin`, `decideSharedDevicePublish` and
  * `normalizeSharedDeviceSessionRead`. Both print the `device join` and `device publish decision`
  * lines of `bloom/conformance/device.txt`; `bloom/conformance/run.sh` holds the Bloom program to the

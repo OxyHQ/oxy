@@ -1,5 +1,5 @@
 /**
- * OxySession's sign-in commit and its private-API gates (`bloom/Sources/OxyCore/Session.bloom`),
+ * OxySession's sign-in commit and its private-API gates (`bloom/Session.bloom`),
  * as the TypeScript build ships them (`src/bloom`), against the rules they port:
  *
  * - services' `handleWebSession` → `commitSession` (device lane, account mode): the grant must

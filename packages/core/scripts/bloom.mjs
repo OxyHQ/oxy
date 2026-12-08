@@ -1,19 +1,27 @@
 #!/usr/bin/env node
 /**
- * Compiles core's Bloom source (`bloom/Sources/OxyCore`, Bloom ADR 0004 D5) into `src/bloom/`
- * with `bloomc build --lib --emit ts`: TypeScript sources with `.js` specifiers, plus the parts of
+ * Compiles core's Bloom source (module `OxyCore`, the loose files of `bloom/`, Bloom ADR 0004 D5)
+ * into `src/bloom/` with `bloomc build --lib --emit ts`: TypeScript sources with `.js` specifiers, plus the parts of
  * the Bloom standard library they reach (`src/bloom/std/Bloom`, free of React and Expo). The
  * package's own tsc builds them into its ESM, CJS and types like any other source.
  *
  *   node scripts/bloom.mjs           write the generated files
  *   node scripts/bloom.mjs --check   fail when a generated file is not what the source compiles to
  *
- * Only `OxyCore` and what it imports are taken; the `Conformance` module is the cross-backend
- * program (`bloom/conformance/run.sh`) and never ships. `src/bloom/index.ts` re-exports every
- * OxyCore file: it is the `@oxy.so/core/bloom` entry a Bloom app's `import OxyCore` compiles to.
+ * Only `OxyCore` and what it imports are taken; `OxyClient`, `OxyDeviceSession` and the
+ * `Conformance` program (`bloom/conformance/run.sh`) never ship here. `src/bloom/index.ts`
+ * re-exports every OxyCore file: it is the `@oxy.so/core/bloom` entry a Bloom app's
+ * `import OxyCore` compiles to.
+ *
+ * `bloom/` is a `bloom.json` package laid out by its folders (Bloom ADR 0012). OxyCore imports
+ * nothing of its own package, so its files are built as a one-module `Package.bloom` package in a
+ * temporary directory (`Sources/OxyCore`): the compiler this package pins reads that form (it
+ * predates bloom.json), the build reads nothing but OxyCore, and the generated paths
+ * (`src/bloom/Sources/OxyCore`) stay what they were.
  */
 import { spawnSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -50,12 +58,39 @@ function walk(dir, base = dir) {
   });
 }
 
+/** Module OxyCore as a package of its own: its files (not its tests) under `Sources/OxyCore`. */
+function stageOxyCore(dir) {
+  const sources = join(dir, 'Sources', 'OxyCore');
+  mkdirSync(sources, { recursive: true });
+  for (const name of readdirSync(pkg)) {
+    const file = join(pkg, name);
+    if (
+      /^\w.*\.bloom$/.test(name) &&
+      !/\.test(\.\w+)?\.bloom$/.test(name) &&
+      statSync(file).isFile()
+    ) {
+      copyFileSync(file, join(sources, name));
+    }
+  }
+  const bloom = JSON.parse(
+    readFileSync(join(pkg, 'bloom.json'), 'utf8')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/,(\s*[}\]])/g, '$1'),
+  ).dependencies.Bloom;
+  writeFileSync(
+    join(dir, 'Package.bloom'),
+    `let package = Package(\n  name: "OxyCore",\n  dependencies: [.package("Bloom", from: "${bloom}")],\n  targets: [.module("OxyCore")]\n)\n`,
+  );
+}
+
+const staged = mkdtempSync(join(tmpdir(), 'oxy-core-bloom-src-'));
 const out = mkdtempSync(join(tmpdir(), 'oxy-core-bloom-'));
 try {
+  stageOxyCore(staged);
   const command = bloomc.endsWith('.js') ? [process.execPath, bloomc] : [bloomc];
   const built = spawnSync(
     command[0],
-    [...command.slice(1), 'build', pkg, '--out', out, '--lib', '--emit', 'ts', '--no-cache'],
+    [...command.slice(1), 'build', staged, '--out', out, '--lib', '--emit', 'ts', '--no-cache'],
     { stdio: ['ignore', 'inherit', 'inherit'] },
   );
   if (built.status !== 0) process.exit(built.status ?? 1);
@@ -109,10 +144,11 @@ try {
   }
   if (stale.length > 0) {
     console.error(
-      `Out of date with bloom/Sources (run \`bun run generate:bloom\`):\n  ${stale.join('\n  ')}`,
+      `Out of date with bloom/ (run \`bun run generate:bloom\`):\n  ${stale.join('\n  ')}`,
     );
     process.exit(1);
   }
 } finally {
   rmSync(out, { recursive: true, force: true });
+  rmSync(staged, { recursive: true, force: true });
 }

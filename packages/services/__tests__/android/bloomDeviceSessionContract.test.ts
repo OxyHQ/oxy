@@ -1,6 +1,6 @@
 /**
  * The Bloom client of the shared device session and the Oxy identity
- * (`@oxy.so/core`'s `bloom/Sources/OxyDeviceSession/ContentProviderPort.bloom`) speaks the protocol
+ * (`@oxy.so/core`'s `bloom/lib/OxyDeviceSession/ContentProviderPort.bloom`) speaks the protocol
  * of the Kotlin providers this package hosts, and nothing else.
  *
  * The Bloom side is a second client of the same wire, so it must not drift from the first: the
@@ -16,7 +16,7 @@ import { isInvalidSessionError } from '../../src/ui/utils/errorHandlers';
 const PKG_ROOT = resolve(__dirname, '../..');
 const read = (path: string): string => readFileSync(resolve(PKG_ROOT, path), 'utf8');
 
-const BLOOM = read('../core/bloom/Sources/OxyDeviceSession/ContentProviderPort.bloom');
+const BLOOM = read('../core/bloom/lib/OxyDeviceSession/ContentProviderPort.bloom');
 const PROVIDER = read('android/src/main/java/so/oxy/devicesession/OxyDeviceSessionProvider.kt');
 const STORE = read('android/src/main/java/so/oxy/devicesession/OxyDeviceSessionStore.kt');
 const MODULE = read('android/src/main/java/so/oxy/devicesession/OxyDeviceSessionModule.kt');
