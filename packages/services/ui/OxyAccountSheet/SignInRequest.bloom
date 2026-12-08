@@ -1,0 +1,74 @@
+// The request "Continue with Oxy" started, as `SignInRequestView` over `OxySignInRequestSurface` draws it for
+// its one route here, the QR: "Sign in with your Oxy identity" over the fixed-contrast plate, the status line
+// under it, the way out for someone with no account, and the alternatives behind "Having trouble?". While the
+// request is being made, Bloom's spinner and "Preparing request"; once it failed, "Try again" (its reason was
+// a toast). The plate encodes the request's public payload and shows nothing derived from it.
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+
+/// Where "Get Commons" leads (`getCommonsAcquisitionUrl`).
+public let OXY_COMMONS_URL = "https://oxy.so/commons"
+/// The request view's QR plate, 196 wide (`QR_SIZE`).
+let REQUEST_QR_SIZE = 196.0
+
+/// The module size that draws `code` with its quiet zone `side` points wide.
+func qrModule(_ code: QRCode, side: Double) -> Double {
+  side / Double(code.size + 8)
+}
+
+/// "Get Commons": a link in the secondary ink, out to the Commons page.
+struct CommonsLink: View {
+  var body: some View {
+    Text(String(localized: "accountSwitcher.getCommons", defaultValue: englishText("accountSwitcher.getCommons")))
+      .link(OXY_COMMONS_URL)
+      .font(.sm)
+      .weight(.medium)
+      .foregroundStyle(.muted)
+  }
+}
+
+struct SignInRequest: View {
+  let account: OxyAccount
+  let retry: () -> Void
+  let createAccount: () -> Void
+  /// "Having trouble?" was opened.
+  @State private var trouble = false
+
+  /// The request ended without a session, or could not be made: "Try again" is the way forward.
+  func failed() -> Bool {
+    account.qr == none && !account.pending
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      VStack(alignment: .center, spacing: .lg) {
+        if let qr = account.qr {
+          Text(String(localized: "accountSwitcher.qrHeadline", defaultValue: englishText("accountSwitcher.qrHeadline"))).font(.lg).weight(.semibold).textAlign(.center)
+          QRCodeView(code: qr.code, moduleSize: qrModule(qr.code, side: REQUEST_QR_SIZE))
+            .corner(.lg)
+            .clipped()
+          Text(String(localized: "accountSwitcher.progress.scanWithCommons", defaultValue: englishText("accountSwitcher.progress.scanWithCommons"))).font(.sm).foregroundStyle(.muted).textAlign(.center).liveRegion(.polite)
+        } else if failed() {
+          Button(String(localized: "common.actions.tryAgain", defaultValue: englishText("common.actions.tryAgain")))
+            .onPress { retry() }
+            .style(.solid)
+            .tint(.accent)
+            .size(.lg)
+            .frame(width: .full)
+        } else {
+          ProgressView().label(String(localized: "common.status.loading", defaultValue: englishText("common.status.loading")))
+          Text(String(localized: "accountSwitcher.progress.preparing", defaultValue: englishText("accountSwitcher.progress.preparing"))).font(.sm).foregroundStyle(.muted).textAlign(.center).liveRegion(.polite)
+        }
+        SubtleLink(label: String(localized: "signin.createAccountLink", defaultValue: englishText("signin.createAccountLink"))) { createAccount() }
+        if failed() || trouble {
+          CommonsLink()
+        } else {
+          SubtleLink(label: String(localized: "accountSwitcher.havingTrouble", defaultValue: englishText("accountSwitcher.havingTrouble"))) { trouble = true }
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

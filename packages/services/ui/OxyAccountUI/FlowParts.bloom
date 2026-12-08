@@ -4,7 +4,58 @@
 
 /// A flow's message in the catalog's words.
 public func localized(_ message: FlowMessage) -> String {
-  String(localized: message.key, args: message.args)
+  String(localized: message.key, args: message.args, defaultValue: englishText(message.key))
+}
+
+/// A rule's thickness.
+let HAIRLINE = 1.0
+
+/// A rule with a word in its middle ("or continue with", Bloom's `Divider` with children): two hairlines and
+/// the muted label between them, in one row.
+public struct LabeledDivider: View {
+  let label: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      VStack {}.frame(height: HAIRLINE).flex("1").background(.border)
+      Text(label).font(.sm).weight(.medium).foregroundStyle(.muted).lines(1)
+      VStack {}.frame(height: HAIRLINE).flex("1").background(.border)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A field (`AccountFlowField`): its label above the control, its description and its error below, in one
+/// column.
+public struct FlowField: View {
+  let label: String
+  var description: String? = none
+  let error: String?
+  let content: View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text(label).font(.sm).leading("20px").weight(.semibold).foregroundStyle(.foreground)
+      content
+      if let text = description {
+        Text(text).font(.sm).leading("20px").foregroundStyle(.muted)
+      }
+      FieldError(text: error)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A field's error, under it (`AccountFlowErrorLine`): the destructive ink, announced when it appears. The
+/// control itself says it is invalid (`.invalid`); nothing is drawn when there is no error.
+public struct FieldError: View {
+  let text: String?
+
+  var body: some View {
+    if let message = text {
+      Text(message).font(.sm).leading("20px").foregroundStyle(.destructive).liveRegion(.polite)
+    }
+  }
 }
 
 /// The screen's one primary action: busy while its call runs.
@@ -92,14 +143,8 @@ public struct CodeField: View {
   let complete: (String) -> Void
 
   var body: some View {
-    if letters {
-      Field(label) {
-        InputOtp($code).length(length).characters(.alphanumeric).groupSize(length / 2).onComplete { typed in complete(typed) }.invalid(error != none).disabled(disabled).autoFocus()
-      }.description(hint ?? "").error(error).multiple()
-    } else {
-      Field(label) {
-        InputOtp($code).length(length).characters(.numeric).onComplete { typed in complete(typed) }.invalid(error != none).disabled(disabled).autoFocus()
-      }.description(hint ?? "").error(error).multiple()
+    FlowField(label: label, description: hint, error: error) {
+      CodeInput(code: $code, label: label, length: length, letters: letters, invalid: error != none, disabled: disabled, complete: complete)
     }
   }
 }

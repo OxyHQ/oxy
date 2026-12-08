@@ -153,3 +153,44 @@ test("a request the phone denies ends the QR and says so; cancelling ends it wit
   #expect(await account.qr == none)
   #expect(await account.error == none)
 }
+
+test("the account dialog opens from a press, closes with its QR, and a sign-in closes it") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
+  await account.start()
+  // No window opens off a browser: the dialog still opens, and no bridge runs.
+  await account.openSignIn()
+  #expect(await account.signInOpen == true)
+  #expect(await account.bridging == false)
+  await account.closeSignIn()
+  #expect(await account.signInOpen == false)
+  #expect(await account.qr == none)
+  await account.openSignIn()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s5\",\"accessToken\":\"tok5\",\"user\":{\"id\":\"u5\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.didSignIn()
+  #expect(await account.signInOpen == false)
+  await account.signOut()
+}
+
+test("the QR alone shows the request with no other route, and a failed request leaves the dialog open") {
+  let wire = Wire([
+    "/auth/session/create": [reply(201, CREATED)],
+  ])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport)
+  account.qrPollMs = 60000.0
+  await account.start()
+  await account.openSignIn()
+  await account.requestQR()
+  #expect(await account.qr?.authorizeCode == "ABCD-1234")
+  #expect(await account.commonsMissing == false)
+  #expect(await account.pending == false)
+  await account.closeSignIn()
+  #expect(await account.qr == none)
+  // Offline: no request, no error, no session pretended.
+  await account.openSignIn()
+  await account.requestQR()
+  #expect(await account.qr == none)
+  #expect(await account.signInOpen == true)
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+}

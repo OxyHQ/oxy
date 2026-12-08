@@ -34,7 +34,9 @@ final class AccountBackend {
   }
 
   /// Android has no bridge: the device session is shared through Commons and the providers.
-  func openBridge(redirectUri: String?) {}
+  func openBridge(redirectUri: String?) -> Bool {
+    false
+  }
 
   func joinBrowser(clientId: String, redirectUri: String?) async -> Bool {
     false

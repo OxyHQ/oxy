@@ -3,5 +3,5 @@
 
 /// The code field's hint (`SignInScreen`'s "Check your email").
 func codeHint() -> String {
-  String(localized: "signin.checkEmail.codeHint")
+  String(localized: "signin.checkEmail.codeHint", defaultValue: englishText("signin.checkEmail.codeHint"))
 }

@@ -79,8 +79,16 @@ public final class OxyAccount {
   /// app names none it is the page's origin on the web (`Browser.origin`), and `none` off the web. Without
   /// it the web never opens the bridge, and the app signs in on a device of its own.
   public let redirectUri: String?
+  /// The account dialog is open (`useOxy().openAccountDialog('signin')`): the app's one sheet
+  /// (OxyServices' `OxyAccountSheet`) draws it while this holds, and a sign-in closes it.
+  public private(set) var signInOpen: Bool = false
+  /// The browser bridge the dialog's opening started is running (the web).
+  public private(set) var bridging: Bool = false
   var loaded: OxyUser? = none
   var started = false
+  /// The dialog's opening ran the bridge: its "Sign in with Oxy" goes straight to the QR, as the
+  /// controller's does, and never opens a second bridge window.
+  var dialogBridged = false
   var listening = false
   var qrAttempt: Int = 0
   var qrTask: Task<Bool>? = none
@@ -176,6 +184,44 @@ public final class OxyAccount {
     _ = Task.run { _ in await self.signInWithOxy() }
   }
 
+  /// Opens the account dialog on its sign-in view, from a press (`openAccountDialog('signin')`): the browser
+  /// bridge starts in the press itself (`startBrowserBridge`), so a browser already signed in to Oxy signs
+  /// this page in and the dialog closes by itself; otherwise the dialog offers the ways in.
+  public func openSignIn() {
+    if !self.signInOpen {
+      self.dialogBridged = self.startBrowserBridge()
+    }
+    self.signInOpen = true
+  }
+
+  /// Closes the account dialog (its close button, Back, Escape): a QR waiting for approval ends with it.
+  public func closeSignIn() {
+    self.cancelSignIn()
+    self.signInOpen = false
+    self.dialogBridged = false
+  }
+
+  /// The browser bridge alone (`OxyContext.startBrowserBridge`), from a press: a window opened now, before
+  /// anything is awaited, then run; signed in at once when the browser already is. True when a window
+  /// opened. It sets neither `pending` nor `error`: a bridge that fails only means the person signs in
+  /// another way.
+  public func startBrowserBridge() -> Bool {
+    if self.bridging || self.pending {
+      return false
+    }
+    if !self.backend.openBridge(redirectUri: self.redirectUri) {
+      return false
+    }
+    self.bridging = true
+    _ = Task.run { _ in
+      if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
+        await self.signedIn()
+      }
+      self.bridging = false
+    }
+    return true
+  }
+
   /// "Sign in with Oxy": the browser bridge (the web, a window opened in this call's first, synchronous
   /// part, so call it in the press's own turn), Commons' identity (Android), then the QR (`qr`), which
   /// Commons on another device approves. `commonsMissing` turns on when this device cannot prove an
@@ -184,19 +230,21 @@ public final class OxyAccount {
     if self.pending {
       return
     }
-    self.backend.openBridge(redirectUri: self.redirectUri)
+    if !self.dialogBridged {
+      _ = self.backend.openBridge(redirectUri: self.redirectUri)
+    }
     self.pending = true
     self.error = none
     self.commonsMissing = false
     self.cancelSignIn()
     if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
-      await self.settle()
+      await self.signedIn()
       self.pending = false
       return
     }
     do {
       if try await self.backend.signInWithOxy() {
-        await self.settle()
+        await self.signedIn()
         self.pending = false
         return
       }
@@ -210,6 +258,19 @@ public final class OxyAccount {
       self.pending = false
       return
     }
+    await self.startQR()
+    self.pending = false
+  }
+
+  /// The QR alone, with no other route (`startInlineQr`): the request the account dialog's split card shows
+  /// beside the form on a wide screen. Any other sign-in the person chooses supersedes it.
+  public func requestQR() async {
+    if self.pending {
+      return
+    }
+    self.pending = true
+    self.error = none
+    self.cancelSignIn()
     await self.startQR()
     self.pending = false
   }
@@ -300,7 +361,7 @@ public final class OxyAccount {
     self.qr = none
     self.qrTask = none
     self.commonsMissing = false
-    await self.settle()
+    await self.signedIn()
     return true
   }
 
@@ -319,6 +380,15 @@ public final class OxyAccount {
     self.cancelSignIn()
     self.error = none
     self.commonsMissing = false
+    await self.signedIn()
+  }
+
+  /// A sign-in ended in a session: the account dialog closes (`onSignedIn`), and the account loads.
+  func signedIn() async {
+    if self.session.userId != none {
+      self.signInOpen = false
+      self.dialogBridged = false
+    }
     await self.settle()
   }
 

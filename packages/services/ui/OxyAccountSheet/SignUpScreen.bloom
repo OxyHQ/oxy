@@ -1,0 +1,171 @@
+// The account dialog's sign-up view, as `OxySignUpPanel` draws it: one step of OxyAccountUI's `SignUpFlow` at a
+// time, each under the screen's header and the four-step bar (username, date of birth, email, the code).
+//
+//   username   "Create your account": the username, checked live once the typing settles (`checkAvailability`,
+//              its budget shared with the submit), "Available" when it is; Commons instead; back to the sign-in
+//   birthdate  "When were you born?": Bloom's date picker, and the guardian note below 13 (ADR 0067)
+//   email      "What's your email?": the address, and the note that a password comes later
+//   code       "Check your email": the 6 digits, a new code, another email
+//
+// The account is created and signed in by the flow (`SignUpFlow.submitCode`, committed on the account's session);
+// the dialog then loads it (`account.didSignIn()`) and closes. Nothing here says whether an address is taken
+// (ADR 0030 D2). It lives beside the dialog, not in OxyAccountUI, for the date picker the pinned compiler lacks.
+
+import OxyCore
+import OxyAccountUI
+
+/// How long the typing settles before the live username check (`useUsernameAvailability`'s debounce).
+let USERNAME_CHECK_DELAY_MS = 400.0
+/// The step bar's thickness.
+let STEP_BAR_HEIGHT = 4.0
+
+/// Today in UTC, `YYYY-MM-DD` (the flow's `today`).
+func utcToday() -> String {
+  calendarDay(Date(), utc: true)
+}
+
+/// `date` as `YYYY-MM-DD`, in UTC or in the device's zone.
+func calendarDay(_ date: Date, utc: Bool) -> String {
+  let parts = date.components(utc: utc)
+  let month = parts.month < 10 ? "0\(parts.month)" : "\(parts.month)"
+  let day = parts.day < 10 ? "0\(parts.day)" : "\(parts.day)"
+  return "\(parts.year)-\(month)-\(day)"
+}
+
+/// The four steps' bar: the done ones and the current one filled, the rest muted.
+struct SignUpProgress: View {
+  let current: Int
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      for step in range(4) {
+        VStack {}
+          .frame(height: STEP_BAR_HEIGHT)
+          .flex("1")
+          .background(step <= current ? .primary : .muted)
+          .corner(.full)
+          .id("step-\(step)")
+      }
+    }
+    .frame(width: .full)
+    .label(String(localized: "common.stepOf", args: ["current": String(current + 1), "total": "4"], defaultValue: englishText("common.stepOf")))
+  }
+}
+
+struct SignUpScreen: View {
+  let flow: SignUpFlow
+  /// "Already have an account? Sign in".
+  let signIn: () -> Void
+  let signedIn: () -> Void
+
+  var body: some View {
+    AuthScreen(bare: true) {
+      switch flow.stage {
+      case .username:
+        AuthHeader(title: String(localized: "signup.title", defaultValue: englishText("signup.title")), description: String(localized: "signup.subtitle", defaultValue: englishText("signup.subtitle")))
+        SignUpProgress(current: 0)
+        VStack(alignment: .leading, spacing: .xs) {
+          FlowField(label: String(localized: "signup.username.label", defaultValue: englishText("signup.username.label")), description: String(localized: "usernamePolicy.hint", defaultValue: englishText("usernamePolicy.hint")), error: flow.liveTaken ? String(localized: "signup.username.taken", defaultValue: englishText("signup.username.taken")) : errorText(flow.error)) {
+            TextField(Binding(get: flow.username, set: { value in flow.setUsername(value) }), String(localized: "signup.username.label", defaultValue: englishText("signup.username.label")))
+              .placeholder(String(localized: "signup.username.placeholder", defaultValue: englishText("signup.username.placeholder")))
+              .contentType(.username)
+              .autocapitalize(.none)
+              .autocorrect(false)
+              .submitLabel(.go)
+              .onSubmit { task { await flow.submitUsername() } }
+              .maxLength(USERNAME_MAX_LENGTH)
+              .invalid(flow.error != none || flow.liveTaken)
+              .disabled(flow.pending)
+          }
+          if flow.showsAvailable {
+            Text(String(localized: "signup.username.available", defaultValue: englishText("signup.username.available"))).font(.sm).foregroundStyle(.success).liveRegion(.polite)
+          }
+        }
+        FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending) {
+          task { await flow.submitUsername() }
+        }
+        VStack(alignment: .leading, spacing: .xs) {
+          FlowNote(text: String(localized: "signup.commonsSubtitle", defaultValue: englishText("signup.commonsSubtitle")))
+          Text(String(localized: "signup.createInCommons", defaultValue: englishText("signup.createInCommons"))).link(OXY_COMMONS_URL).font(.sm).weight(.medium).foregroundStyle(.muted)
+        }
+        SubtleLink(label: String(localized: "signup.backToSignInLink", defaultValue: englishText("signup.backToSignInLink"))) { signIn() }
+        AuthTerms()
+      case .birthdate:
+        AuthHeader(title: String(localized: "signup.birthdate.title", defaultValue: englishText("signup.birthdate.title")), description: String(localized: "signup.birthdate.subtitle", defaultValue: englishText("signup.birthdate.subtitle")))
+        SignUpProgress(current: 1)
+        FlowField(label: String(localized: "signup.birthdate.label", defaultValue: englishText("signup.birthdate.label")), error: errorText(flow.error)) {
+          BirthdatePicker(value: Binding(get: flow.dateOfBirth, set: { value in flow.setDateOfBirth(value) }), label: String(localized: "signup.birthdate.label", defaultValue: englishText("signup.birthdate.label")))
+        }
+        if flow.needsGuardian {
+          FlowNote(text: String(localized: "signup.birthdate.guardianNote", defaultValue: englishText("signup.birthdate.guardianNote")))
+        }
+        FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: false) {
+          flow.submitBirthdate()
+        }
+        SubtleLink(label: String(localized: "signin.actions.back", defaultValue: englishText("signin.actions.back"))) { flow.back() }
+        AuthTerms()
+      case .email:
+        AuthHeader(title: String(localized: "signup.email.title", defaultValue: englishText("signup.email.title")), description: String(localized: "signup.email.subtitle", defaultValue: englishText("signup.email.subtitle")))
+        SignUpProgress(current: 2)
+        FlowField(label: String(localized: "signup.email.label", defaultValue: englishText("signup.email.label")), error: errorText(flow.error)) {
+          TextField(Binding(get: flow.email, set: { value in flow.setEmail(value) }), String(localized: "signup.email.label", defaultValue: englishText("signup.email.label")))
+            .placeholder(String(localized: "signup.email.placeholder", defaultValue: englishText("signup.email.placeholder")))
+            .contentType(.email)
+            .keyboard(.emailAddress)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .submitLabel(.go)
+            .onSubmit { task { await flow.submitEmail() } }
+            .invalid(flow.error != none)
+            .disabled(flow.pending)
+        }
+        FlowNote(text: String(localized: "signup.laterNote", defaultValue: englishText("signup.laterNote")))
+        FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending) {
+          task { await flow.submitEmail() }
+        }
+        SubtleLink(label: String(localized: "signin.actions.back", defaultValue: englishText("signin.actions.back")), disabled: flow.pending) { flow.back() }
+        AuthTerms()
+      case .code(_):
+        AuthHeader(title: String(localized: "emailCode.title", defaultValue: englishText("emailCode.title")), description: String(localized: "emailCode.sentTo", args: ["email": flow.email], defaultValue: englishText("emailCode.sentTo")))
+        SignUpProgress(current: 3)
+        CodeField(
+          label: String(localized: "emailCode.label", defaultValue: englishText("emailCode.label")),
+          code: Binding(get: flow.code, set: { value in flow.setCode(value) }),
+          length: EMAIL_CODE_LENGTH,
+          error: errorText(flow.error),
+          disabled: flow.pending,
+          complete: { _ in task { await flow.submitCode() } }
+        )
+        if let notice = flow.noticeKey {
+          FlowNotice(text: String(localized: notice, defaultValue: englishText(notice)))
+        }
+        FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending) {
+          task { await flow.submitCode() }
+        }
+        VStack(alignment: .leading, spacing: .xs) {
+          SubtleLink(label: String(localized: "emailCode.resend", defaultValue: englishText("emailCode.resend")), disabled: flow.pending) {
+            task { await flow.resendCode() }
+          }
+          SubtleLink(label: String(localized: "emailCode.changeEmail", defaultValue: englishText("emailCode.changeEmail")), disabled: flow.pending) { flow.back() }
+        }
+      }
+    }
+    // The live check, once the typing has settled.
+    .task(id: flow.username) {
+      if flow.stage != .username || flow.username.trimmed().isEmpty {
+        return
+      }
+      do {
+        try await sleep(for: .milliseconds(USERNAME_CHECK_DELAY_MS))
+      } catch {
+        return
+      }
+      await flow.checkAvailability()
+    }
+    .onChange(of: flow.signedIn) { _, now in
+      if now {
+        signedIn()
+      }
+    }
+  }
+}

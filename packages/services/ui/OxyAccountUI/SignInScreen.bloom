@@ -9,8 +9,9 @@
 // reaches the same "Check your email", whose copy says "if an account matches", and every failure
 // is the model's one sentence. First-party: no scope, consent or "allow" step (ADR 0066).
 //
-// Not yet here (phase 2): the device's account picker and the Commons QR. A host that can hand
-// the sign-in to Commons passes `continueWithOxy`, and the start step draws its button.
+// Not here: the device's account picker. A host that can hand the sign-in to Commons passes
+// `continueWithOxy`, and the start step draws its button; the account dialog around this screen
+// (OxyServices' `OxyAccountSheet`) draws the Commons QR and the request it starts.
 
 import OxyCore
 
@@ -23,7 +24,7 @@ func pollingRequest(_ stage: SignInStage) -> String {
 }
 
 /// A flow's error in the catalog's words, or none.
-func errorText(_ error: FlowMessage?) -> String? {
+public func errorText(_ error: FlowMessage?) -> String? {
   guard let message = error else {
     return none
   }
@@ -32,7 +33,7 @@ func errorText(_ error: FlowMessage?) -> String? {
 
 /// "Too many attempts. Try again in 42s."
 func rateLimitText(_ seconds: Int) -> String {
-  String(localized: "signin.errors.rateLimited", args: ["seconds": String(seconds)])
+  String(localized: "signin.errors.rateLimited", args: ["seconds": String(seconds)], defaultValue: englishText("signin.errors.rateLimited"))
 }
 
 public struct SignInScreen: View {
@@ -47,7 +48,27 @@ public struct SignInScreen: View {
   let signedIn: () -> Void
 
   var body: some View {
-    AuthScreen {
+    SignInSteps(flow: flow, appName: appName, adding: adding, continueWithOxy: continueWithOxy, createAccount: createAccount, signedIn: signedIn)
+      // The platform's BACK steps back inside the sign-in; at "Email or username" none is set, so
+      // BACK leaves the sign-in as the host's navigation does.
+      .onBack(flow.canGoBack ? { flow.back() } : none)
+  }
+}
+
+/// The sign-in's steps and their clocks, with no BACK of their own: `SignInScreen` as a screen of its own,
+/// or inside the account dialog (`bare`), whose bar steps back (`flow.back()`) and closes.
+public struct SignInSteps: View {
+  let flow: SignInFlow
+  var appName: String? = none
+  var adding: Bool = false
+  var continueWithOxy: (() -> Void)? = none
+  let createAccount: () -> Void
+  let signedIn: () -> Void
+  /// Drawn inside the account dialog, which scrolls, pads and paints it (`AuthScreen`'s `bare`).
+  var bare: Bool = false
+
+  var body: some View {
+    AuthScreen(bare: bare) {
       switch flow.stage {
       case .start:
         SignInStartStep(flow: flow, appName: appName, adding: adding, continueWithOxy: continueWithOxy, createAccount: createAccount)
@@ -90,9 +111,6 @@ public struct SignInScreen: View {
         signedIn()
       }
     }
-    // The platform's BACK steps back inside the sign-in; at "Email or username" none is set, so
-    // BACK leaves the sign-in as the host's navigation does.
-    .onBack(flow.canGoBack ? { flow.back() } : none)
   }
 }
 
@@ -107,26 +125,26 @@ struct SignInStartStep: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .xxl) {
       if adding {
-        AuthHeader(title: String(localized: "signin.addAccountTitle"), description: String(localized: "signin.addAccountSubtitle"))
+        AuthHeader(title: String(localized: "signin.addAccountTitle", defaultValue: englishText("signin.addAccountTitle")), description: String(localized: "signin.addAccountSubtitle", defaultValue: englishText("signin.addAccountSubtitle")))
       } else if let app = appName {
         AuthHeader(
-          title: String(localized: "signin.title"),
-          description: String(localized: "signin.subtitleToApp", args: ["app": app]),
-          detail: String(localized: "signin.oneAccountInApp", args: ["app": app])
+          title: String(localized: "signin.title", defaultValue: englishText("signin.title")),
+          description: String(localized: "signin.subtitleToApp", args: ["app": app], defaultValue: englishText("signin.subtitleToApp")),
+          detail: String(localized: "signin.oneAccountInApp", args: ["app": app], defaultValue: englishText("signin.oneAccountInApp"))
         )
       } else {
-        AuthHeader(title: String(localized: "signin.title"), description: String(localized: "signin.subtitle"), detail: String(localized: "signin.oneAccount"))
+        AuthHeader(title: String(localized: "signin.title", defaultValue: englishText("signin.title")), description: String(localized: "signin.subtitle", defaultValue: englishText("signin.subtitle")), detail: String(localized: "signin.oneAccount", defaultValue: englishText("signin.oneAccount")))
       }
       if let handOff = continueWithOxy {
         VStack(alignment: .leading, spacing: .md) {
-          FlowSecondaryAction(label: String(localized: "accountSwitcher.continueWithOxy"), action: handOff)
-          Divider(Text(String(localized: "signin.orContinueWith")))
+          FlowSecondaryAction(label: String(localized: "accountSwitcher.continueWithOxy", defaultValue: englishText("accountSwitcher.continueWithOxy")), action: handOff)
+          LabeledDivider(label: String(localized: "signin.orContinueWith", defaultValue: englishText("signin.orContinueWith")))
         }
       }
       VStack(alignment: .leading, spacing: .md) {
-        Field(String(localized: "signin.identifier.label")) {
-          TextField(Binding(get: flow.identifier, set: { value in flow.setIdentifier(value) }), String(localized: "signin.identifier.label"))
-            .placeholder(String(localized: "signin.identifier.placeholder"))
+        FlowField(label: String(localized: "signin.identifier.label", defaultValue: englishText("signin.identifier.label")), error: errorText(flow.error)) {
+          TextField(Binding(get: flow.identifier, set: { value in flow.setIdentifier(value) }), String(localized: "signin.identifier.label", defaultValue: englishText("signin.identifier.label")))
+            .placeholder(String(localized: "signin.identifier.placeholder", defaultValue: englishText("signin.identifier.placeholder")))
             .contentType(.username)
             .keyboard(.emailAddress)
             .autocapitalize(.none)
@@ -137,16 +155,15 @@ struct SignInStartStep: View {
             .invalid(flow.error != none)
             .disabled(flow.blocked)
         }
-        .error(errorText(flow.error))
         if flow.rateLimitSeconds > 0 {
           FlowNotice(text: rateLimitText(flow.rateLimitSeconds), warning: true)
         }
-        FlowAction(label: String(localized: "signin.actions.continue"), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
+        FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
           task { await flow.submitIdentifier() }
         }
         VStack(alignment: .center, spacing: .sm) {
-          Text(String(localized: "signin.noAccount")).font("16").leading("22px").foregroundStyle(.muted).textAlign(.center)
-          FlowSecondaryAction(label: String(localized: "signin.createAccount"), action: createAccount)
+          Text(String(localized: "signin.noAccount", defaultValue: englishText("signin.noAccount"))).font("16").leading("22px").foregroundStyle(.muted).textAlign(.center)
+          FlowSecondaryAction(label: String(localized: "signin.createAccount", defaultValue: englishText("signin.createAccount")), action: createAccount)
         }
       }
       AuthTerms()
@@ -163,12 +180,12 @@ struct SignInCheckEmailStep: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .xxl) {
       AuthHeader(
-        title: String(localized: "signin.checkEmail.title"),
-        description: String(localized: "signin.checkEmail.description", args: ["identifier": identifier])
+        title: String(localized: "signin.checkEmail.title", defaultValue: englishText("signin.checkEmail.title")),
+        description: String(localized: "signin.checkEmail.description", args: ["identifier": identifier], defaultValue: englishText("signin.checkEmail.description"))
       )
       if flow.longCode {
         CodeField(
-          label: String(localized: "signin.checkEmail.codeLabel"),
+          label: String(localized: "signin.checkEmail.codeLabel", defaultValue: englishText("signin.checkEmail.codeLabel")),
           code: Binding(get: flow.code, set: { value in flow.setCode(value) }),
           length: EMAIL_SIGNIN_LONG_CODE_LENGTH,
           letters: true,
@@ -179,7 +196,7 @@ struct SignInCheckEmailStep: View {
         )
       } else {
         CodeField(
-          label: String(localized: "signin.checkEmail.codeLabel"),
+          label: String(localized: "signin.checkEmail.codeLabel", defaultValue: englishText("signin.checkEmail.codeLabel")),
           code: Binding(get: flow.code, set: { value in flow.setCode(value) }),
           length: EMAIL_CODE_LENGTH,
           hint: codeHint(),
@@ -189,32 +206,32 @@ struct SignInCheckEmailStep: View {
         )
       }
       SubtleLink(
-        label: flow.longCode ? String(localized: "signin.checkEmail.codeDigitsOnly") : String(localized: "signin.checkEmail.codeHasLetters"),
+        label: flow.longCode ? String(localized: "signin.checkEmail.codeDigitsOnly", defaultValue: englishText("signin.checkEmail.codeDigitsOnly")) : String(localized: "signin.checkEmail.codeHasLetters", defaultValue: englishText("signin.checkEmail.codeHasLetters")),
         disabled: flow.pending
       ) {
         flow.toggleLongCode()
       }
       if let notice = flow.noticeKey {
-        FlowNotice(text: String(localized: notice))
+        FlowNotice(text: String(localized: notice, defaultValue: englishText(notice)))
       }
       if flow.rateLimitSeconds > 0 {
         FlowNotice(text: rateLimitText(flow.rateLimitSeconds), warning: true)
       }
-      FlowAction(label: String(localized: "signin.actions.continue"), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
+      FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
         task { await flow.submitCode() }
       }
       VStack(alignment: .leading, spacing: .xs) {
         if flow.resendSeconds > 0 {
-          SubtleLink(label: String(localized: "signin.checkEmail.resendIn", args: ["seconds": String(flow.resendSeconds)]), disabled: true) {}
+          SubtleLink(label: String(localized: "signin.checkEmail.resendIn", args: ["seconds": String(flow.resendSeconds)], defaultValue: englishText("signin.checkEmail.resendIn")), disabled: true) {}
         } else {
-          SubtleLink(label: String(localized: "signin.checkEmail.resend"), disabled: flow.blocked) {
+          SubtleLink(label: String(localized: "signin.checkEmail.resend", defaultValue: englishText("signin.checkEmail.resend")), disabled: flow.blocked) {
             task { await flow.startEmail(identifier) }
           }
         }
-        SubtleLink(label: String(localized: "signin.checkEmail.usePassword"), disabled: flow.pending) {
+        SubtleLink(label: String(localized: "signin.checkEmail.usePassword", defaultValue: englishText("signin.checkEmail.usePassword")), disabled: flow.pending) {
           flow.toPassword()
         }
-        SubtleLink(label: String(localized: "signin.checkEmail.differentAccount"), disabled: flow.pending) {
+        SubtleLink(label: String(localized: "signin.checkEmail.differentAccount", defaultValue: englishText("signin.checkEmail.differentAccount")), disabled: flow.pending) {
           flow.backToIdentifier()
         }
       }
@@ -231,8 +248,8 @@ struct SignInChooseStep: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .xxl) {
       AuthHeader(
-        title: String(localized: "signin.emailAccounts.title"),
-        description: String(localized: "signin.emailAccounts.description", args: ["identifier": identifier])
+        title: String(localized: "signin.emailAccounts.title", defaultValue: englishText("signin.emailAccounts.title")),
+        description: String(localized: "signin.emailAccounts.description", args: ["identifier": identifier], defaultValue: englishText("signin.emailAccounts.description"))
       )
       VStack(alignment: .leading, spacing: .none) {
         for account in accounts {
@@ -251,7 +268,7 @@ struct SignInChooseStep: View {
       if flow.rateLimitSeconds > 0 {
         FlowNotice(text: rateLimitText(flow.rateLimitSeconds), warning: true)
       }
-      SubtleLink(label: String(localized: "signin.checkEmail.differentAccount"), disabled: flow.pending) {
+      SubtleLink(label: String(localized: "signin.checkEmail.differentAccount", defaultValue: englishText("signin.checkEmail.differentAccount")), disabled: flow.pending) {
         flow.backToIdentifier()
       }
     }
@@ -273,13 +290,13 @@ struct AccountChoiceRow: View {
           Text(handle).foregroundStyle(.muted).lines(1)
         }
       }
-      Spacer()
       if busy {
         ProgressView()
       } else if let avatar = account.avatarUrl {
         Avatar(avatar)
       }
     }
+    .justify(.between)
     .padding(.sm)
     .opacity(disabled && !busy ? .half : .opaque)
     .role(.button)
@@ -320,9 +337,9 @@ struct SignInPasswordStep: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: .xxl) {
-      AuthHeader(title: String(localized: "signin.password.title"), description: identifier)
-      Field(String(localized: "signin.password.label")) {
-        SecureField(Binding(get: flow.password, set: { value in flow.setPassword(value) }), String(localized: "signin.password.label"))
+      AuthHeader(title: String(localized: "signin.password.title", defaultValue: englishText("signin.password.title")), description: identifier)
+      FlowField(label: String(localized: "signin.password.label", defaultValue: englishText("signin.password.label")), error: errorText(flow.error)) {
+        SecureField(Binding(get: flow.password, set: { value in flow.setPassword(value) }), String(localized: "signin.password.label", defaultValue: englishText("signin.password.label")))
           .contentType(.currentPassword)
           .revealable()
           .autocapitalize(.none)
@@ -334,18 +351,17 @@ struct SignInPasswordStep: View {
           .invalid(flow.error != none)
           .disabled(flow.blocked)
       }
-      .error(errorText(flow.error))
       if flow.rateLimitSeconds > 0 {
         FlowNotice(text: rateLimitText(flow.rateLimitSeconds), warning: true)
       }
-      FlowAction(label: String(localized: "signin.actions.continue"), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
+      FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
         task { await flow.submitPassword() }
       }
       VStack(alignment: .leading, spacing: .xs) {
-        SubtleLink(label: String(localized: "signin.password.forgot"), disabled: flow.blocked) {
+        SubtleLink(label: String(localized: "signin.password.forgot", defaultValue: englishText("signin.password.forgot")), disabled: flow.blocked) {
           task { await flow.forgotPassword() }
         }
-        SubtleLink(label: String(localized: "signin.checkEmail.differentAccount"), disabled: flow.pending) {
+        SubtleLink(label: String(localized: "signin.checkEmail.differentAccount", defaultValue: englishText("signin.checkEmail.differentAccount")), disabled: flow.pending) {
           flow.backToIdentifier()
         }
       }
@@ -360,9 +376,9 @@ struct SignInSecondFactorStep: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .xxl) {
       if flow.useBackupCode {
-        AuthHeader(title: String(localized: "signin.secondFactor.title"), description: String(localized: "signin.secondFactor.backupDescription"))
+        AuthHeader(title: String(localized: "signin.secondFactor.title", defaultValue: englishText("signin.secondFactor.title")), description: String(localized: "signin.secondFactor.backupDescription", defaultValue: englishText("signin.secondFactor.backupDescription")))
         CodeField(
-          label: String(localized: "signin.secondFactor.backupLabel"),
+          label: String(localized: "signin.secondFactor.backupLabel", defaultValue: englishText("signin.secondFactor.backupLabel")),
           code: Binding(get: flow.secondFactorCode, set: { value in flow.setSecondFactorCode(value) }),
           length: BACKUP_CODE_LENGTH,
           letters: true,
@@ -371,9 +387,9 @@ struct SignInSecondFactorStep: View {
           complete: { _ in task { await flow.submitSecondFactor() } }
         )
       } else {
-        AuthHeader(title: String(localized: "signin.secondFactor.title"), description: String(localized: "signin.secondFactor.description"))
+        AuthHeader(title: String(localized: "signin.secondFactor.title", defaultValue: englishText("signin.secondFactor.title")), description: String(localized: "signin.secondFactor.description", defaultValue: englishText("signin.secondFactor.description")))
         CodeField(
-          label: String(localized: "signin.secondFactor.label"),
+          label: String(localized: "signin.secondFactor.label", defaultValue: englishText("signin.secondFactor.label")),
           code: Binding(get: flow.secondFactorCode, set: { value in flow.setSecondFactorCode(value) }),
           length: TOTP_DIGITS,
           error: errorText(flow.error),
@@ -384,17 +400,17 @@ struct SignInSecondFactorStep: View {
       if flow.rateLimitSeconds > 0 {
         FlowNotice(text: rateLimitText(flow.rateLimitSeconds), warning: true)
       }
-      FlowAction(label: String(localized: "signin.actions.continue"), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
+      FlowAction(label: String(localized: "signin.actions.continue", defaultValue: englishText("signin.actions.continue")), pending: flow.pending, disabled: flow.rateLimitSeconds > 0) {
         task { await flow.submitSecondFactor() }
       }
       VStack(alignment: .leading, spacing: .xs) {
         SubtleLink(
-          label: flow.useBackupCode ? String(localized: "signin.secondFactor.useAuthenticator") : String(localized: "signin.secondFactor.useBackup"),
+          label: flow.useBackupCode ? String(localized: "signin.secondFactor.useAuthenticator", defaultValue: englishText("signin.secondFactor.useAuthenticator")) : String(localized: "signin.secondFactor.useBackup", defaultValue: englishText("signin.secondFactor.useBackup")),
           disabled: flow.pending
         ) {
           flow.toggleBackupCode()
         }
-        SubtleLink(label: String(localized: "signin.checkEmail.differentAccount"), disabled: flow.pending) {
+        SubtleLink(label: String(localized: "signin.checkEmail.differentAccount", defaultValue: englishText("signin.checkEmail.differentAccount")), disabled: flow.pending) {
           flow.backToIdentifier()
         }
       }

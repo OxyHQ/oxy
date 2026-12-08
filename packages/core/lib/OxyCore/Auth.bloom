@@ -299,6 +299,13 @@ public final class OxyAuth: SignInService {
     self.cloudURL = cloudURL
   }
 
+  /// These calls as the screens' `SignInService` (`SignInFlow(service:)`), made here, beside the conformance:
+  /// the TypeScript backend does not import a conformance's witness into a file that only passes the value
+  /// on (docs/auth/bloom-client-sign-in.md, B11), so a screen in another module takes this.
+  public var signInService: SignInService {
+    self
+  }
+
   /// One POST: the payload of its 2xx answer, or its `SignInFailure`.
   func post(_ path: String, _ fields: [String: JSONValue]) async throws -> JSONValue? {
     let reply = await self.transport.send("POST", path, jsonObject(fields))

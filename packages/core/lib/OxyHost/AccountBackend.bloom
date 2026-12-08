@@ -39,18 +39,21 @@ final class AccountBackend {
 
   /// In the press, before anything is awaited (a browser blocks a window opened later): the bridge window,
   /// empty, when the app named its exact redirect URI, is not on the bridge's own origin, and holds no device
-  /// credential. A blocked window opens nothing, and the app signs in on a device of its own.
-  func openBridge(redirectUri: String?) {
+  /// credential. A blocked window opens nothing, and the app signs in on a device of its own. True when a
+  /// window opened.
+  func openBridge(redirectUri: String?) -> Bool {
     guard let uri = redirectUri else {
-      return
+      return false
     }
     if self.bridgeOpen || uri.hasPrefix(OXY_AUTH_WEB_ORIGIN) || self.host.store.heldDeviceProof() != none {
-      return
+      return false
     }
     if let popup = PopupWindow.open(name: OXY_BRIDGE_WINDOW_NAME, width: 1, height: 1) {
       self.bridge = popup
       self.bridgeOpen = true
+      return true
     }
+    return false
   }
 
   /// Runs the bridge window the press opened: true once this page is signed in (the browser was); false when

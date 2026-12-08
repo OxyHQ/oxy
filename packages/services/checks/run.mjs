@@ -71,10 +71,29 @@ function copyModule(from, to) {
   }
 }
 
+/**
+ * OxyAccountUI's files that need a Bloom newer than the pin, staged as a stand-in of the same shape: the
+ * Oxy mark is a Bloom `Illustration`, which 1.19.0 predates, so this lane draws an empty square of its size.
+ * The checks read the models, never the mark.
+ */
+const PINNED_STAND_INS = {
+  'OxyMark.bloom': `public struct OxyMark: View {
+  var size: Double = 56.0
+
+  var body: some View {
+    Spacer().frame(width: size, height: size)
+  }
+}
+`,
+};
+
 /** OxyCore, OxyAccountUI and its checks as a `Package.bloom` package in `dir`. */
 function stage(dir) {
   copyModule(join(core, 'lib', 'OxyCore'), join(dir, 'Sources', 'OxyCore'));
   copyModule(join(pkg, 'ui', 'OxyAccountUI'), join(dir, 'Sources', 'OxyAccountUI'));
+  for (const [name, text] of Object.entries(PINNED_STAND_INS)) {
+    writeFileSync(join(dir, 'Sources', 'OxyAccountUI', name), text);
+  }
   copyModule(join(here, 'OxyAccountUIChecks'), join(dir, 'Sources', 'OxyAccountUIChecks'));
   cpSync(join(pkg, 'Resources'), join(dir, 'Resources'), { recursive: true });
   const bloom = JSON.parse(

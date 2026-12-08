@@ -1,0 +1,7 @@
+// Whether the account dialog is the split card (`resolveSignInMethods`' `qr`, from `md`): never on a phone,
+// where "Continue with Oxy" is the Commons way in. The web's answer is `Splits.web.bloom`.
+
+/// The dialog draws the split card, the form beside the embedded QR.
+func accountDialogSplits() -> Bool {
+  false
+}

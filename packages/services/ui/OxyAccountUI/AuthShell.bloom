@@ -10,20 +10,24 @@
 public let OXY_TERMS_URL = "https://oxy.so/company/transparency/policies/terms-of-service"
 public let OXY_PRIVACY_URL = "https://oxy.so/company/transparency/policies/privacy"
 
-/// The screen's title over its description, and a second line when the screen has one.
+/// The Oxy mark over the screen's title and its description, and a second line when the screen has one
+/// (`OxyAuthScreenHeader`: the mark 56 tall, 24 above the title block).
 public struct AuthHeader: View {
   let title: String
   var description: String? = none
   var detail: String? = none
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .sm) {
-      Text(title).font(.display2).weight(.extrabold).leading(.tight).foregroundStyle(.foreground).role(.header)
-      if let text = description {
-        Text(text).font("18").leading("28px").foregroundStyle(.muted)
-      }
-      if let text = detail {
-        Text(text).font("16").leading("24px").foregroundStyle(.muted)
+    VStack(alignment: .leading, spacing: .xxl) {
+      OxyMark()
+      VStack(alignment: .leading, spacing: .sm) {
+        Text(title).font(.display2).weight(.extrabold).leading(.tight).foregroundStyle(.foreground).role(.header)
+        if let text = description {
+          Text(text).font("18").leading("28px").foregroundStyle(.muted)
+        }
+        if let text = detail {
+          Text(text).font("16").leading("24px").foregroundStyle(.muted)
+        }
       }
     }
     .frame(width: .full)
@@ -32,20 +36,29 @@ public struct AuthHeader: View {
 
 /// A sign-in screen's column: its blocks 24 apart, at most 448 wide, scrolled when the keyboard
 /// or a small phone leaves it no room. It paints the theme's background over all the room it has,
-/// so its ink reads in light and dark whatever the host draws behind it.
+/// so its ink reads in light and dark whatever the host draws behind it. `bare` inside a surface that
+/// already scrolls, pads and paints (the account dialog): the column alone, as wide as its room.
 public struct AuthScreen: View {
+  var bare: Bool = false
   let content: View
 
   var body: some View {
-    ScrollView {
+    if bare {
       VStack(alignment: .leading, spacing: .xxl) {
         content
       }
-      .frame(maxWidth: "448")
-      .padding(.xxl)
+      .frame(width: .full)
+    } else {
+      ScrollView {
+        VStack(alignment: .leading, spacing: .xxl) {
+          content
+        }
+        .frame(maxWidth: "448")
+        .padding(.xxl)
+      }
+      .frame(width: .full, height: .full)
+      .background(.background)
     }
-    .frame(width: .full, height: .full)
-    .background(.background)
   }
 }
 
@@ -53,13 +66,13 @@ public struct AuthScreen: View {
 public struct AuthTerms: View {
   var body: some View {
     Text(
-      Text(String(localized: "signin.terms.before")),
+      Text(String(localized: "signin.terms.before", defaultValue: englishText("signin.terms.before"))),
       Text(" "),
-      Text(String(localized: "signin.terms.termsLink")).link(OXY_TERMS_URL).foregroundStyle(.foreground),
+      Text(String(localized: "signin.terms.termsLink", defaultValue: englishText("signin.terms.termsLink"))).link(OXY_TERMS_URL).foregroundStyle(.foreground),
       Text(" "),
-      Text(String(localized: "signin.terms.and")),
+      Text(String(localized: "signin.terms.and", defaultValue: englishText("signin.terms.and"))),
       Text(" "),
-      Text(String(localized: "signin.terms.privacyLink")).link(OXY_PRIVACY_URL).foregroundStyle(.foreground),
+      Text(String(localized: "signin.terms.privacyLink", defaultValue: englishText("signin.terms.privacyLink"))).link(OXY_PRIVACY_URL).foregroundStyle(.foreground),
       Text(".")
     )
     .font(.sm)
