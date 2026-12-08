@@ -23,8 +23,8 @@ import OxyCore
 import OxyClient
 import OxyHost
 
-@State private var account = OxyAccount(clientId: "<the app's Oxy application id>",
-                                        redirectUri: "<the app's exact registered redirect URI, its web origin>")
+// redirectUri: the app's exact registered redirect URI; by default the page's origin on the web (Browser.origin)
+@State private var account = OxyAccount(clientId: "<the app's Oxy application id>")
 .task { await account.start() }       // draw the skeleton while account.phase == .resolving
 Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // in the press: the web's bridge window
 if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR while Commons on a phone approves
@@ -42,8 +42,9 @@ request's `qrPayload`, its `approvalUrl`, `authorizeCode` and expiry), `error` (
 
 "Sign in with Oxy", in order, as `OxyContext` and the account dialog do it:
 
-1. **The browser bridge (web).** In the press, before anything is awaited, when the app named its
-   `redirectUri`, is not on `auth.oxy.so` and this origin holds no device credential: an empty 1×1 window
+1. **The browser bridge (web).** In the press, before anything is awaited, when there is a `redirectUri`
+   (the app's, else the page's origin, `Browser.origin`), it is not on `auth.oxy.so` and this origin holds
+   no device credential: an empty 1×1 window
    named `oxy-bridge`, centred (`PopupWindow.open`). Then `runBrowserBridge` sends it to
    `auth.oxy.so/bridge?client_id&redirect_uri&state&code_challenge&code_challenge_method=S256` (verifier
    64 random bytes, `state` 32, base64url), waits 15 s for the one `oxy:bridge:code` / `oxy:bridge:error`

@@ -25,6 +25,14 @@ test("a stored warm token is never planted without the registry's verdict") {
   store.clear()
 }
 
+test("the bridge's redirect is the one the app names, else the page's origin: none where there is no page") {
+  let named = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
+  #expect(named.redirectUri == "https://app.example")
+  let unnamed = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  #expect(Browser.origin == none)
+  #expect(unnamed.redirectUri == none)
+}
+
 test("on the web, with no window and no network, Sign in with Oxy says Commons is missing, and changes nothing else") {
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
   await account.start()

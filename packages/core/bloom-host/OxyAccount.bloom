@@ -1,7 +1,7 @@
 // The Oxy account of a Bloom app, on Android and on the web: what an app creates once and its screens
 // read, in place of a session backend of its own (`OxyProvider` + `useOxy()` of `@oxy.so/services`).
 //
-//     let account = OxyAccount(clientId: "<the app's Oxy client id>", redirectUri: "https://<the app's origin>")
+//     let account = OxyAccount(clientId: "<the app's Oxy client id>")   // on the web the bridge redirects to this page's origin
 //     .task { await account.start() }          // draw the skeleton while `phase` is `.resolving`
 //     Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // from the press: the web's bridge window
 //     if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR, when the device cannot prove an identity
@@ -13,8 +13,8 @@
 // out); it never signs in by itself and never leaves the page. The token is re-minted before it expires
 // (`TokenRefreshScheduler`), and at once when the app comes back to the front inside that lead
 // (`AppLifecycle`). "Sign in with Oxy" is, in order: the browser bridge on the web (a window opened from
-// the press to `auth.oxy.so/bridge`, only when this origin holds no device credential and the app named
-// its `redirectUri`), Commons proving the device's identity on Android, then the cross-device QR, which
+// the press to `auth.oxy.so/bridge`, only when this origin holds no device credential; its redirect is
+// `redirectUri`, by default the page's origin), Commons proving the device's identity on Android, then the cross-device QR, which
 // Commons on the person's phone approves (`qr`, polled until approved, then claimed with this device's
 // proof). What answers is `AccountBackend`:
 // `OxyNativeHost` on Android (`AccountBackend.native.bloom`) and `OxyWebHost` on the web
@@ -75,7 +75,8 @@ public final class OxyAccount {
   public private(set) var signedOutReason: String? = none
   /// The QR of a "Sign in with Oxy" waiting for approval on another device, or none.
   public private(set) var qr: OxyQRSignIn? = none
-  /// The app's exact registered redirect URI (its web origin): where the bridge posts its code. Without
+  /// The app's exact registered redirect URI (its web origin): where the bridge posts its code. When the
+  /// app names none it is the page's origin on the web (`Browser.origin`), and `none` off the web. Without
   /// it the web never opens the bridge, and the app signs in on a device of its own.
   public let redirectUri: String?
   var loaded: OxyUser? = none
@@ -90,11 +91,12 @@ public final class OxyAccount {
   let scheduler: TokenRefreshScheduler
 
   /// `transport`: the bearer-less transport the registry, the bridge's join and the QR are asked over (a
-  /// test's, a proxy's); by default `HttpAuthTransport(baseURL: apiURL)`.
+  /// test's, a proxy's); by default `HttpAuthTransport(baseURL: apiURL)`. `redirectUri`: the bridge's
+  /// redirect; by default the page's origin on the web (`Browser.origin`), and none elsewhere.
   public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none) {
     self.clientId = clientId
     self.apiURL = apiURL
-    self.redirectUri = redirectUri
+    self.redirectUri = redirectUri ?? Browser.origin
     self.clock = clock
     self.backend = AccountBackend(apiURL: apiURL, clock: clock, transport: transport)
     self.scheduler = TokenRefreshScheduler(session: self.backend.session, claims: decodeAccessTokenClaims, clock: clock)
