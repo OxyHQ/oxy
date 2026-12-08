@@ -56,6 +56,21 @@ const KEYS = [
   'common.errors.signOutFailed',
   'common.status.loading',
   'common.stepOf',
+  // The account control and its menu (`ProfileButton`, `OxyAccountMenu`).
+  'common.actions.signIn',
+  'accountSwitcher.switchWhileSignedInAs',
+  'accountMenu.label',
+  'accountMenu.manage',
+  'accountMenu.addAnother',
+  'accountMenu.signOut',
+  'accountMenu.data',
+  'accountMenu.dataDescription',
+  'accountMenu.settings',
+  'accountMenu.settingsDescription',
+  'accountMenu.help',
+  'accountMenu.privacy',
+  'accountMenu.terms',
+  'accountOverview.items.help.subtitle',
 ];
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 

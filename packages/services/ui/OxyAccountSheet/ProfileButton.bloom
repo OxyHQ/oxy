@@ -1,0 +1,124 @@
+// The account control of an app's sidebar (the React package's `ProfileButton`, `src/ui/components/ProfileButton.tsx`): Bloom's plain
+// button over the account. Expanded, a row as wide as its column: the avatar, the name over the muted `@handle`, the more mark. Collapsed,
+// the avatar alone in a round button. While the session is said, the avatar's skeleton circle and no press. Signed out, the sign-in
+// glyph (and "Sign in", expanded), which opens Oxy's sign-in dialog; signed in, the press opens the account menu (`openAccountDialog('accounts')`,
+// `OxyAccountMenu`).
+//
+//     ProfileButton(account: session.account, expanded: !collapsed, menuItems: [...], onNavigateProfile: { ... })
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The avatar of each form (`avatarSize ?? (expanded ? 40 : 32)`) and the row's height (the avatar and 8 above and below).
+private let profileButtonSizes = defineTokens({
+  avatarSize: { expanded: 40, collapsed: 32 },
+  space: { expandedRow: 56, collapsedRow: 48, glyphExpanded: 20, glyphCollapsed: 16, more: 18 },
+})
+
+public struct ProfileButton: View {
+  let account: OxyAccount
+  /// The row (avatar, name, handle, more mark); else the avatar alone (a collapsed sidebar).
+  var expanded: Bool = true
+  /// The app's own actions in the account menu (`menuItems`), each closing the menu first.
+  var menuItems: [OxyAccountMenuItem] = []
+  /// The signed-in reader's own profile in the app (`onNavigateProfile`).
+  var onNavigateProfile: (() -> Void)? = none
+  /// Called before the shared add-account view (`onBeforeAddAccount`: a drawer closes first).
+  var onBeforeAddAccount: (() -> Void)? = none
+  @State private var menuOpen = false
+
+  func displayName(_ user: OxyUser) -> String {
+    accountDisplayName(user) ?? userHandle(user) ?? ""
+  }
+
+  /// The skeleton while the session is said (`!isAuthResolved`): the avatar's circle, nothing to press.
+  func undetermined() -> View {
+    SkeletonGroup {
+      if expanded {
+        Skeleton("circle").frame(width: profileButtonSizes.avatarSize.expanded, height: profileButtonSizes.avatarSize.expanded)
+      } else {
+        Skeleton("circle").frame(width: profileButtonSizes.avatarSize.collapsed, height: profileButtonSizes.avatarSize.collapsed)
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  /// What the button holds (`trailing`): the avatar or the sign-in glyph, then (expanded) the name, the handle and the more mark, 12 apart.
+  func content(_ user: OxyUser?) -> View {
+    HStack(alignment: .center, spacing: .md) {
+      if let user {
+        if expanded {
+          Avatar(avatarURL(user) ?? "", { name: displayName(user) }).size(profileButtonSizes.avatarSize.expanded)
+        } else {
+          Avatar(avatarURL(user) ?? "", { name: displayName(user) }).size(profileButtonSizes.avatarSize.collapsed)
+        }
+      } else if expanded {
+        Icon(.loginBox).frame(width: profileButtonSizes.space.glyphExpanded, height: profileButtonSizes.space.glyphExpanded).foregroundStyle(.muted)
+      } else {
+        Icon(.loginBox).frame(width: profileButtonSizes.space.glyphCollapsed, height: profileButtonSizes.space.glyphCollapsed).foregroundStyle(.muted)
+      }
+      if expanded {
+        VStack(alignment: .leading, spacing: .none) {
+          if let user {
+            Text(displayName(user)).font(.md).weight(.semibold).lineLimit(1)
+            if let handle = userHandle(user) {
+              Text("@\(handle)").font(.xs).foregroundStyle(.muted).lineLimit(1)
+            }
+          } else {
+            Text(String(localized: "common.actions.signIn", defaultValue: englishText("common.actions.signIn"))).font(.md).weight(.semibold).lineLimit(1)
+          }
+        }
+        .flex("1")
+        if user != none {
+          Icon(.more).frame(width: profileButtonSizes.space.more, height: profileButtonSizes.space.more).foregroundStyle(.muted)
+        }
+      }
+    }
+    .frame(width: expanded ? .full : .auto)
+  }
+
+  var body: some View {
+    if account.phase == OxyAccountPhase.resolving {
+      undetermined()
+    } else {
+      let user = account.isSignedIn ? account.user : none
+      let name = user.map { displayName($0) } ?? String(localized: "common.actions.signIn", defaultValue: englishText("common.actions.signIn"))
+      Group {
+        if expanded {
+          Button(content(user))
+          .style(.plain)
+          .tint(.neutral)
+          .shape(.pill)
+          .padding(.horizontal, .sm)
+          .frame(width: .full, height: profileButtonSizes.space.expandedRow)
+          .label(user == none ? name : String(localized: "accountSwitcher.switchWhileSignedInAs", args: ["name": name], defaultValue: englishText("accountSwitcher.switchWhileSignedInAs")))
+          .onPress { if user == none { account.openSignIn() } else { menuOpen = true } }
+        } else {
+          Button(content(user))
+          .style(.plain)
+          .tint(.neutral)
+          .shape(.circle)
+          .frame(width: profileButtonSizes.space.collapsedRow, height: profileButtonSizes.space.collapsedRow)
+          .label(user == none ? name : String(localized: "accountSwitcher.switchWhileSignedInAs", args: ["name": name], defaultValue: englishText("accountSwitcher.switchWhileSignedInAs")))
+          .onPress { if user == none { account.openSignIn() } else { menuOpen = true } }
+        }
+        Dialog(
+          OxyAccountMenu(
+            account: account,
+            menuItems: menuItems,
+            onNavigateProfile: onNavigateProfile,
+            onBeforeAddAccount: onBeforeAddAccount,
+            close: { menuOpen = false },
+          ),
+        )
+        .label(String(localized: "accountMenu.label", defaultValue: englishText("accountMenu.label")))
+        .scrollable()
+        .padding(.xl)
+        .frame(maxWidth: OXY_ACCOUNT_MENU_WIDTH)
+        .presented(Binding(get: menuOpen && account.isSignedIn, set: { on in menuOpen = on }))
+      }
+    }
+  }
+}

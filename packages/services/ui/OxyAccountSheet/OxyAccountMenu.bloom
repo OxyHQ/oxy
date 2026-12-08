@@ -1,0 +1,152 @@
+// The signed-in account menu (`AccountsMenuView` of `OxyAuthChooser`, the account dialog's `accounts` view), which `ProfileButton` opens: the
+// account's card (its 56 avatar, the name over the address, the switch disclosure) with "Add another account" and "Sign out" under the
+// disclosure and "Manage your Oxy account" at its foot; the app's own actions; the account's data, settings and help; Privacy and Terms.
+//
+// The React menu's other parts need what this package does not read yet, and are left out until it does: the device's other accounts in the
+// disclosure (core's switcher rows), the storage card and the plan row (the account's storage read). Its in-dialog pages (preferences, data,
+// help, the legal documents) are Oxy's web pages here.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The menu dialog's width (the account dialog's 420).
+public let OXY_ACCOUNT_MENU_WIDTH = 420.0
+
+/// Where the menu's rows lead on the web (`ACCOUNTS_APP_URL` and Oxy's legal pages).
+let OXY_ACCOUNTS_URL = "https://accounts.oxy.so"
+let OXY_PRIVACY_URL = "https://oxy.so/transparency/legal/privacy"
+let OXY_TERMS_URL = "https://oxy.so/transparency/legal/terms"
+let OXY_HELP_URL = "https://oxy.so/help"
+
+private let accountMenuSizes = defineTokens({ avatarSize: { hero: 56 }, space: { chevron: 32, heroRow: 88, logo: 22 } })
+
+/// An app's own action in the account menu (`AccountDialogMenuItem`): its label, its glyph and what a press does (the menu closes first).
+public struct OxyAccountMenuItem {
+  public let key: String
+  public let label: String
+  public var icon: Glyph? = none
+  public var description: String? = none
+  public let onPress: () -> Void
+}
+
+public struct OxyAccountMenu: View {
+  let account: OxyAccount
+  var menuItems: [OxyAccountMenuItem] = []
+  var onNavigateProfile: (() -> Void)? = none
+  var onBeforeAddAccount: (() -> Void)? = none
+  let close: () -> Void
+  @State private var expanded = false
+  @Environment(\.openURL) private var openURL
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+
+  func open(_ href: String) {
+    if let url = URL(string: href) { openURL(url) }
+  }
+
+  /// "Add another account" (`handleAdd`): the host's drawer closes first, then the sign-in view for one more account.
+  func addAccount() {
+    close()
+    if let before = onBeforeAddAccount { before() }
+    account.openSignIn()
+  }
+
+  func signOut() {
+    close()
+    Task { await account.signOut() }
+  }
+
+  /// A row's glyph in Bloom's grouped-section icon.
+  func glyph(_ icon: Glyph) -> View {
+    Icon(icon).size(.md).foregroundStyle(.muted)
+  }
+
+  /// The account's card (`account-summary`): the avatar, the name (20, medium) over the address (14, muted), and the disclosure's chevron in its
+  /// filled circle, turned while open.
+  func summary(_ user: OxyUser) -> View {
+    let name = accountDisplayName(user) ?? userHandle(user) ?? ""
+    HStack(alignment: .center, spacing: .lg) {
+      Avatar(avatarURL(user) ?? "", { name: name }).size(accountMenuSizes.avatarSize.hero)
+      HStack(alignment: .center, spacing: .md) {
+        VStack(alignment: .leading, spacing: "3") {
+          Text(name).font(.xl).weight(.medium).lineLimit(1)
+          if let handle = userHandle(user) {
+            Text("@\(handle)").font("14").foregroundStyle(.muted).lineLimit(1)
+          }
+        }
+        .flex("1")
+        ZStack { Icon(expanded ? .arrowUpS : .arrowDownS).size(.md) }
+        .frame(width: accountMenuSizes.space.chevron, height: accountMenuSizes.space.chevron)
+        .background(.mutedFill)
+        .corner(.full)
+      }
+      .flex("1")
+      .role(.button)
+      .label(text("accountMenu.switchAccount"))
+      .onPress { expanded = !expanded }
+    }
+    .padding(.horizontal, .lg)
+    .frame(width: .full, minHeight: accountMenuSizes.space.heroRow)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      DialogBar(title: none, back: none, close: { close() })
+      if let user = account.user {
+        GroupedSection {
+          summary(user)
+          if expanded {
+            GroupedSectionItem(text("accountMenu.addAnother")).leadingView(glyph(.add)).chevron(false).onPress { addAccount() }
+            GroupedSectionItem(text("accountMenu.signOut")).leadingView(glyph(.logoutBoxR)).chevron(false).onPress { signOut() }
+          }
+          GroupedSectionItem(text("accountMenu.manage"))
+            .leadingView(OxyMark().frame(width: accountMenuSizes.space.logo, height: accountMenuSizes.space.logo))
+            .chevron(false)
+            .onPress { open(OXY_ACCOUNTS_URL) }
+        }
+      }
+      if !menuItems.isEmpty {
+        GroupedSection {
+          for item in menuItems {
+            GroupedSectionItem(item.label)
+              .leadingView(glyph(item.icon ?? .moreFill))
+              .description(item.description ?? "")
+              .chevron(false)
+              .onPress {
+                close()
+                item.onPress()
+              }
+              .id(item.key)
+          }
+        }
+      }
+      GroupedSection {
+        GroupedSectionItem(text("accountMenu.data"))
+          .leadingView(glyph(.download))
+          .description(text("accountMenu.dataDescription"))
+          .chevron(false)
+          .onPress { open("\(OXY_ACCOUNTS_URL)/data") }
+        GroupedSectionItem(text("accountMenu.settings"))
+          .leadingView(glyph(.settings3))
+          .description(text("accountMenu.settingsDescription"))
+          .chevron(false)
+          .onPress { open("\(OXY_ACCOUNTS_URL)/settings") }
+        GroupedSectionItem(text("accountMenu.help"))
+          .leadingView(glyph(.question))
+          .description(text("accountOverview.items.help.subtitle"))
+          .chevron(false)
+          .onPress { open(OXY_HELP_URL) }
+      }
+      HStack(alignment: .center, spacing: .xs) {
+        Button(text("accountMenu.privacy")).style(.plain).tint(.neutral).size(.sm).onPress { open(OXY_PRIVACY_URL) }
+        Text("·").foregroundStyle(.muted)
+        Button(text("accountMenu.terms")).style(.plain).tint(.neutral).size(.sm).onPress { open(OXY_TERMS_URL) }
+      }
+      .justify(.center)
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+}
