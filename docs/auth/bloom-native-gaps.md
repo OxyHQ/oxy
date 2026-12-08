@@ -119,9 +119,14 @@ bloomc: .../Native/Platform/Platform.bloom: cannot find the module ./NativePlatf
 their own (`OxyHost`, `packages/core/bloom-android`, then `bloom-host`), which imported `OxyCore` by path (G3).
 Since then they are in core's one Bloom package (`modules/OxyPlatform`, `lib/OxyHost/*.android.bloom`), and each
 build that needs TypeScript stages only the modules it builds: `scripts/bloom.mjs` takes `lib/OxyCore`,
-`conformance/run.sh` `lib/OxyCore`, `OxyDeviceSession` and `OxyClient`. Still open with the 2026-12-08 toolchain:
-`bloomc build packages/core --lib` stops at `modules/OxyPlatform` (`cannot find the module
-./NativeOxyPlatformBridge`), with or without `--platform web`.
+`conformance/run.sh` `lib/OxyCore`, `OxyDeviceSession` and `OxyClient`.
+
+**Closed in Bloom's `bloom` branch (2026-12-08, not yet in a release):** `--lib` writes a package's `extern native`
+module's bridge as a stub (`isAvailable()` false, every call throws or rejects naming the module), takes one file
+of a module's platform alternatives, leaves the tests out and declares a default before a required parameter as
+TS accepts it. `bloomc build packages/core --lib --platform web` (or `android`) builds the whole package, and
+`conformance/run.sh` builds core as it stands. `scripts/bloom.mjs` and services' `checks/run.mjs` keep staging
+until core pins a compiler release that reads `bloom.json`.
 
 ### G3. A package cannot import another package's modules by `path:`  (closed in Bloom, see the update above)
 
