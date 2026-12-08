@@ -55,7 +55,6 @@ const UserListScreen: React.FC<UserListScreenProps> = ({ userId, mode, sort, nav
   const bloomTheme = useTheme();
   const { t } = useI18n();
 
-
   const fetchUsers = useCallback(
     async (offset = 0, isRefresh = false) => {
       if (!userId) {
