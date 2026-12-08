@@ -594,7 +594,7 @@ describe('useAuthOperations.logout', () => {
 
   it('clears local state and the store on a 401 when called with NO target (the real sign-out call shape)', async () => {
     // Every in-app sign-out affordance calls `logout()` with no argument (see
-    // `ManageAccountScreen.handleSignOut`), so the invalid-session fast-path has
+    // the account center's Sign out), so the invalid-session fast-path has
     // to key on the RESOLVED session id, not on the raw optional parameter.
     const sessionClient = buildFakeSessionClient([
       { accountId: 'acc-1', sessionId: 'session-1', authuser: 0 },

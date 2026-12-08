@@ -13,9 +13,9 @@ describe('getSurfaceConfig presentation', () => {
   };
 
   it('defaults every route to the responsive sheet', () => {
-    expect(getSurfaceConfig('ManageAccount', {}).presentation).toBe('sheet');
+    expect(getSurfaceConfig('EditProfile', {}).presentation).toBe('sheet');
     expect(getSurfaceConfig('AvatarCrop', {}).presentation).toBe('sheet');
-    expect(getSurfacePresentation('ManageAccount', {})).toBe('sheet');
+    expect(getSurfacePresentation('EditProfile', {})).toBe('sheet');
   });
 
   it('renders the FileManagement image-only picker as a morphing own-scroller sheet', () => {
@@ -44,7 +44,7 @@ describe('getSurfaceConfig presentation', () => {
   it('morphs the surface for every route, the picker included', () => {
     // NAV-WITHIN: drilling into these swaps the content inside ONE surface,
     // which reshapes the panel instead of hard-cutting.
-    expect(getSurfaceConfig('ManageAccount', {}).morph).toBe(true);
+    expect(getSurfaceConfig('EditProfile', {}).morph).toBe(true);
     expect(getSurfaceConfig('TrustFAQ', {}).morph).toBe(true);
     expect(getSurfaceConfig('FollowersList', {}).morph).toBe(true);
     expect(getSurfaceConfig('FileManagement', imageOnlyPickerProps).morph).toBe(true);
@@ -54,7 +54,7 @@ describe('getSurfaceConfig presentation', () => {
     // `stacks` is the DECLARATIVE morph-vs-stack signal, and it is FALSE for
     // every route: overlays (action sheets / confirm / prompt) are Bloom-raw
     // `surfaces.present`/`confirm` calls outside this registry.
-    expect(getSurfaceConfig('ManageAccount', {}).stacks).toBe(false);
+    expect(getSurfaceConfig('EditProfile', {}).stacks).toBe(false);
     expect(getSurfaceConfig('AvatarCrop', {}).stacks).toBe(false);
     expect(getSurfaceConfig('ChangeAvatar', {}).stacks).toBe(false);
     expect(getSurfaceConfig('AccountDialog', {}).stacks).toBe(false);
@@ -92,7 +92,7 @@ describe('getSurfaceConfig presentation', () => {
     expect(getSurfaceConfig('Profile', {}).header).toBe(true);
     expect(getSurfaceConfig('PaymentGateway', {}).header).toBe(true);
     expect(getSurfaceConfig('WelcomeNewUser', {}).header).toBe(true);
-    expect(getSurfaceConfig('ManageAccount', {}).header).toBe(true);
+    expect(getSurfaceConfig('EditProfile', {}).header).toBe(true);
     expect(getSurfaceConfig('FileManagement', imageOnlyPickerProps).header).toBe(true);
   });
 

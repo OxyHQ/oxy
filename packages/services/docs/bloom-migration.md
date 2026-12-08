@@ -1,0 +1,90 @@
+# Services UI: migration to Bloom
+
+`@oxy.so/services`' React UI (`src/ui/`) moves into the package's Bloom modules (`ui/`, `bloom.json`), ported from the React code.
+On the `bloom` branch each React piece is deleted in the commit that lands its Bloom twin with its tests; the published npm
+versions are untouched until `bloom` merges into `main`. At the end `packages/services` has no React, Expo or React Native left.
+
+Who uses a piece on `main` today: **M** Mention (`packages/frontend`), **G** Gemies (`packages/app`, `packages/sdk`), **O** oxy's
+own apps (`accounts`, `commons`, `console`, `auth`). Status: **done** (Bloom twin with tests, React deleted), **twin** (Bloom twin,
+React not deleted yet), **partial**, **web** (the center opens its page of `accounts.oxy.so` until it is ported), **none**.
+
+## Count
+
+| | total | done or twin | left |
+| --- | --- | --- | --- |
+| Screens (`screens/`, routes) | 46 | 12 | 34 |
+| Components (`components/`, top level and folders) | 57 | 6 | 51 |
+| Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
+
+## Bloom modules
+
+| Module | What |
+| --- | --- |
+| `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
+| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton` |
+| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`) and its screens |
+
+Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`) and the
+account's calls the screens make (`send`, `updateProfile`, `reloadUser`). Strings come from core's dictionaries
+(`scripts/bloom-strings.mjs` → `Resources/Localizable`).
+
+## Screens
+
+| React screen | Users | Status | Bloom |
+| --- | --- | --- | --- |
+| ManageAccount | M O | done | `ManageAccountScreen` (organization claims, the subscription read and Switch account not yet) |
+| Preferences | M | done | `PreferencesScreen` (with the display currency select, `DisplayCurrencySelector`) |
+| Notifications | M O | done | `NotificationsScreen` |
+| LanguageSelector | M G | done | `LanguageSelectorScreen` |
+| ConnectedApps | | done | `ConnectedAppsScreen` |
+| HelpSupport | | done | `HelpSupportScreen` (Ask Alia when the app passes it) |
+| ReportBug | | done | `ReportBugScreen` |
+| LegalDocuments | | done | `LegalDocumentsScreen` |
+| SearchSettings | | done | `SearchSettingsScreen` |
+| AppInfo | M | done | `AppInfoScreen` (no npm entry rows, no window size: Bloom reads none) |
+| AccountDialog (`OxyAccountDialogScreen`) | M G O | twin | `OxyAccountDialog`, `OxyAccountMenu` |
+| SignIn/SignUp panels | M G O | twin | `OxyAccountUI` |
+| EditProfile, EditProfileField, ProfileLinksEditor | M O | web | next: Mention's edit-profile rows open `EditProfileField` |
+| FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | web | next: Mention's media pickers (`selectMode`) |
+| ChangeAvatar, AvatarCrop | O | web | with the file picker |
+| Profile, FollowersList, FollowingList, UserList | M O | web | with `FollowButton` |
+| SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | web | sessions and devices (`SessionsSection`) |
+| DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | web | |
+| PrivacySettings | O | none | |
+| HistoryView | | web | |
+| Domains, AccountVerification | | web | |
+| CreateAccount, AccountMembers, AccountSettings (+ `components/accountSettings`, `organizations`) | M O | web | Mention's operated-account settings use `AccountSettings` |
+| Supervision (+ `components/supervision`) | M | web | |
+| OxyOne, PaymentGateway (+ `components/payment`) | | web | |
+| TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ | | none | |
+| WelcomeNewUser, LearnMoreUsernames | | none | |
+
+## Components
+
+| React component | Users | Status | Bloom |
+| --- | --- | --- | --- |
+| ProfileButton | M G | twin | `ProfileButton` |
+| OxySignInButton | O | twin | `OxySignInButton` |
+| OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu`, `SignInRequest` (other accounts, storage card, plan row not yet) |
+| ProfileSummaryCard, SettingsIcon, AvatarCameraBadge | | twin | `AccountSummaryCard`, `AccountRowIcon` (React kept while React screens use them) |
+| DisplayCurrencySelector | G | done | in `PreferencesScreen` |
+| QRCode, InlineCommonsQr | O | twin | `InlineCommonsQR` |
+| FollowButton, FollowTargetButton, follow helpers | M | none | next |
+| TermsNoticeBanner | M | none | |
+| OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
+| SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
+| OxyConsentScreen, OxyOAuthCallback, OxyDeviceSignIn, OxySignInRequestSurface, OxyAuthPrompt, setupFlow | O | none | |
+| AccountInvitationAcceptance, PeableButton, OxyPayButton, BenefitList, logo, icon, feedback | O | none | |
+
+## What stays in TypeScript
+
+Nothing in `packages/services` is needed by a backend: no Bun or Node service imports `@oxy.so/services` (checked: Gemies' API,
+Mention's backend and MCP, oxy's API, node and MCP packages). Every consumer is a React app or the Gemies SDK's React runtime, which
+move to Bloom (Mention, Gemies) or keep the published npm versions. So the React UI goes entirely; `organizationDraft` (Mention's
+employer field) is a pure helper to port with it.
+
+## Wired in the apps
+
+| App | Where | Bloom |
+| --- | --- | --- |
+| Mention, Gemies | sidebar account | `ProfileButton` → `OxyAccountMenu` → the center's screens |

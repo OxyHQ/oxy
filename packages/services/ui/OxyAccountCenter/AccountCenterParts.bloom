@@ -1,0 +1,92 @@
+// What every screen of the account center shares (the React package's `SettingsIcon`, `ProfileSummaryCard`, the screens'
+// `section` padding and their `t(key) || fallback`): one piece each, so no screen draws its own.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The screen's words: the catalog's, else core's English.
+func centerText(_ key: String) -> String {
+  String(localized: key, defaultValue: englishText(key))
+}
+
+/// The screen's words with their values (`t(key, { name })`).
+func centerText(_ key: String, _ args: [String: String]) -> String {
+  String(localized: key, args: args, defaultValue: englishText(key))
+}
+
+/// A row's glyph (`SettingsIcon`, Bloom's `GroupedSectionIcon`): the glyph, 16, in its tint's colour darkened 60% toward
+/// black, on a 28 circle of the tint.
+private let rowIconSizes = defineTokens({ space: { circle: 28, glyph: 16 } })
+
+/// The account card's avatar (`avatarSize = 56`).
+private let summarySizes = defineTokens({ avatarSize: { card: 56 } })
+
+public struct AccountRowIcon: View {
+  let glyph: Glyph
+  var tint: ColorRole = .primary
+
+  public var body: some View {
+    ZStack {
+      Icon(glyph).frame(width: rowIconSizes.space.glyph, height: rowIconSizes.space.glyph).foregroundStyle("black/60")
+    }
+    .frame(width: rowIconSizes.space.circle, height: rowIconSizes.space.circle)
+    .background(tint)
+    .corner(.full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A screen's content (`styles.section`: 20 at the sides, 24 below), its sections 16 apart.
+public struct AccountScreenBody: View {
+  let content: View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      content
+    }
+    .padding(.horizontal, .xl)
+    .padding(.bottom, .xxl)
+    .frame(width: .full)
+  }
+}
+
+/// The skeleton of a screen whose rows are still being read: `rows` row-high boxes in one card, never a spinner.
+public struct AccountRowsSkeleton: View {
+  var rows: Int = 3
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .sm) {
+        for index in 0..<rows {
+          Skeleton("box").frame(width: .full, height: "56").id(index)
+        }
+      }
+    }
+    .accessibilityHidden(true)
+    .frame(width: .full)
+  }
+}
+
+/// The account's card (`ProfileSummaryCard`): the 56 avatar, the name and the lines under it, the whole row pressable when
+/// `onPress` is given (the avatar picker).
+public struct AccountSummaryCard: View {
+  let name: String
+  let avatar: String?
+  var lines: [String] = []
+  var onPress: (() -> Void)? = none
+  var pressLabel: String? = none
+
+  public var body: some View {
+    GroupedSection {
+      GroupedSectionItem(name)
+        .leadingView(Avatar(avatar ?? "", { name: name }).size(summarySizes.avatarSize.card))
+        .description(lines.joined(separator: "\n"))
+        .descriptionLines(0)
+        .chevron(false)
+        .label(onPress == none ? none : pressLabel)
+        .onPress(onPress)
+    }
+  }
+}

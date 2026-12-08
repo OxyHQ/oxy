@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DataProvider, Store } from '@oxy.so/bloom-data';
 import { toast } from '@oxy.so/bloom/toast';
 import PrivacySettingsScreen from '../../src/ui/screens/PrivacySettingsScreen';
-import SearchSettingsScreen from '../../src/ui/screens/SearchSettingsScreen';
 
 let saved: Record<string, boolean>;
 const privacy = {
@@ -66,18 +65,4 @@ test('failed saves roll back and display a toast', async () => {
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('actionErrors.updatePrivacy'));
   expect(toast.error).not.toHaveBeenCalledWith('Save failed');
   await waitFor(() => expect(checked(0)).toBe(false));
-});
-test('search uses the privacy endpoint and retains both changes', async () => {
-  mount(SearchSettingsScreen);
-  await ready();
-  fireEvent.click(screen.getAllByRole('switch')[0]);
-  await waitFor(() =>
-    expect(privacy.updateSettings).toHaveBeenCalledWith({ autoFilter: false }, 'owner'),
-  );
-  await waitFor(() => expect(checked(0)).toBe(false));
-  fireEvent.click(screen.getAllByRole('switch')[1]);
-  await waitFor(() =>
-    expect(privacy.updateSettings).toHaveBeenCalledWith({ dataSharing: false }, 'owner'),
-  );
-  expect(saved).toEqual({ isPrivateAccount: false, autoFilter: false, dataSharing: false });
 });

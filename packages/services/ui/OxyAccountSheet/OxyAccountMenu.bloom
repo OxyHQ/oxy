@@ -3,8 +3,8 @@
 // disclosure and "Manage your Oxy account" at its foot; the app's own actions; the account's data, settings and help; Privacy and Terms.
 //
 // The React menu's other parts need what this package does not read yet, and are left out until it does: the device's other accounts in the
-// disclosure (core's switcher rows), the storage card and the plan row (the account's storage read). Its in-dialog pages (preferences, data,
-// help, the legal documents) are Oxy's web pages here.
+// disclosure (core's switcher rows), the storage card and the plan row (the account's storage read). Its rows open the account center's
+// screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows of Manage, Preferences, Help and the legal documents.
 
 import OxyCore
 import OxyClient
@@ -13,12 +13,6 @@ import OxyAccountUI
 
 /// The menu dialog's width (the account dialog's 420).
 public let OXY_ACCOUNT_MENU_WIDTH = 420.0
-
-/// Where the menu's rows lead on the web (`ACCOUNTS_APP_URL` and Oxy's legal pages).
-let OXY_ACCOUNTS_URL = "https://accounts.oxy.so"
-let OXY_PRIVACY_URL = "https://oxy.so/transparency/legal/privacy"
-let OXY_TERMS_URL = "https://oxy.so/transparency/legal/terms"
-let OXY_HELP_URL = "https://oxy.so/help"
 
 private let accountMenuSizes = defineTokens({ avatarSize: { hero: 56 }, space: { chevron: 32, heroRow: 88, logo: 22 } })
 
@@ -38,12 +32,13 @@ public struct OxyAccountMenu: View {
   var onBeforeAddAccount: (() -> Void)? = none
   let close: () -> Void
   @State private var expanded = false
-  @Environment(\.openURL) private var openURL
 
   func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
 
-  func open(_ href: String) {
-    if let url = URL(string: href) { openURL(url) }
+  /// A screen of the account center, the menu closed first (`openSheet`).
+  func open(_ screen: String, props: [String: String] = [:]) {
+    close()
+    account.showScreen(screen, props: props)
   }
 
   /// "Add another account" (`handleAdd`): the host's drawer closes first, then the sign-in view for one more account.
@@ -104,7 +99,7 @@ public struct OxyAccountMenu: View {
           GroupedSectionItem(text("accountMenu.manage"))
             .leadingView(OxyMark().frame(width: accountMenuSizes.space.logo, height: accountMenuSizes.space.logo))
             .chevron(false)
-            .onPress { open(OXY_ACCOUNTS_URL) }
+            .onPress { open("ManageAccount") }
         }
       }
       if !menuItems.isEmpty {
@@ -127,22 +122,22 @@ public struct OxyAccountMenu: View {
           .leadingView(glyph(.download))
           .description(text("accountMenu.dataDescription"))
           .chevron(false)
-          .onPress { open("\(OXY_ACCOUNTS_URL)/data") }
+          .onPress { open("ManageAccount", props: ["section": "data"]) }
         GroupedSectionItem(text("accountMenu.settings"))
           .leadingView(glyph(.settings3))
           .description(text("accountMenu.settingsDescription"))
           .chevron(false)
-          .onPress { open("\(OXY_ACCOUNTS_URL)/settings") }
+          .onPress { open("Preferences") }
         GroupedSectionItem(text("accountMenu.help"))
           .leadingView(glyph(.question))
           .description(text("accountOverview.items.help.subtitle"))
           .chevron(false)
-          .onPress { open(OXY_HELP_URL) }
+          .onPress { open("HelpSupport") }
       }
       HStack(alignment: .center, spacing: .xs) {
-        Button(text("accountMenu.privacy")).style(.plain).tint(.neutral).size(.sm).onPress { open(OXY_PRIVACY_URL) }
+        Button(text("accountMenu.privacy")).style(.plain).tint(.neutral).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "1"]) }
         Text("·").foregroundStyle(.muted)
-        Button(text("accountMenu.terms")).style(.plain).tint(.neutral).size(.sm).onPress { open(OXY_TERMS_URL) }
+        Button(text("accountMenu.terms")).style(.plain).tint(.neutral).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "2"]) }
       }
       .justify(.center)
       .frame(width: .full)

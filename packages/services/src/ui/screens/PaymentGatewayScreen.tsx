@@ -162,8 +162,8 @@ const PaymentGatewayScreen: React.FC<PaymentGatewayScreenProps> = (props) => {
     if (onPaymentResult) {
       onPaymentResult({ success: true });
     }
-    navigate?.('ManageAccount');
-  }, [onPaymentResult, navigate]);
+    goBack?.();
+  }, [onPaymentResult, goBack]);
 
   const handleClose = useCallback(() => {
     if (onPaymentResult) {

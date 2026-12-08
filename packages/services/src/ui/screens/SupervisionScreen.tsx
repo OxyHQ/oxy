@@ -1,6 +1,9 @@
 import { OxyEmptyState } from '../illustrations/OxyEmptyState';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, StyleSheet } from 'react-native';
+import { Linking, ScrollView, View, StyleSheet } from 'react-native';
+
+/** Oxy's help pages: Help & support is the Bloom account center's now. */
+const OXY_HELP_URL = 'https://oxy.so/help';
 import { skip } from '@oxy.so/bloom-data';
 import { Button } from '@oxy.so/bloom/button';
 import { Text } from '@oxy.so/bloom/typography';
@@ -179,7 +182,7 @@ function SupervisionBody({
         <View style={styles.section}>
           <AccountFlowNote>{t('supervision.reauthSetup')}</AccountFlowNote>
           <Button onPress={() => setConfirmation(null)}>{t('common.back')}</Button>
-          <Button onPress={() => navigate?.('ManageAccount')}>
+          <Button onPress={() => navigate?.('SignInSecurity')}>
             {t('supervision.accountSettings')}
           </Button>
         </View>
@@ -254,7 +257,7 @@ function SupervisionBody({
                 </Button>
               </>
             )}
-            <Button appearance="plain" onPress={() => navigate?.('HelpSupport')}>
+            <Button appearance="plain" onPress={() => void Linking.openURL(OXY_HELP_URL)}>
               {t('supervision.transitionHelp')}
             </Button>
           </>

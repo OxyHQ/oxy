@@ -54,7 +54,7 @@ it('automatically adds Back for route history and removes it at the root without
     />,
   );
   expect(mockHeader?.onBack).toBeUndefined();
-  act(() => stack.navigate('ManageAccount'));
+  act(() => stack.navigate('EditProfile'));
   expect(mockHeader?.onBack).toEqual(expect.any(Function));
   act(() => mockHeader?.onBack?.());
   expect(stack.getTop().route).toBe('AccountDialog');
@@ -93,7 +93,7 @@ it('backs through history even when a route owns its own header', () => {
   mockLocalBack = undefined;
   mockHeaderMode = false;
   const stack = createSurfaceNavStack('AccountDialog');
-  stack.navigate('ManageAccount');
+  stack.navigate('EditProfile');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen
@@ -112,7 +112,7 @@ it('backs through history even when a route owns its own header', () => {
 it('explicit close dismisses the current host even when it is detached', () => {
   mockLocalBack = undefined;
   const stack = createSurfaceNavStack('AccountDialog');
-  stack.navigate('ManageAccount');
+  stack.navigate('EditProfile');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen
@@ -129,7 +129,7 @@ it('explicit close dismisses the current host even when it is detached', () => {
 it('leaves Escape to a sheet above the SDK dialog without changing its history', () => {
   mockLocalBack = undefined;
   const stack = createSurfaceNavStack('AccountDialog');
-  stack.navigate('HelpSupport');
+  stack.navigate('HistoryView');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen
@@ -142,7 +142,7 @@ it('leaves Escape to a sheet above the SDK dialog without changing its history',
   const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
   window.dispatchEvent(escapeEvent);
   expect(escapeEvent.defaultPrevented).toBe(false);
-  expect(stack.getTop().route).toBe('HelpSupport');
+  expect(stack.getTop().route).toBe('HistoryView');
   expect(dismiss).not.toHaveBeenCalled();
   jest.mocked(isTopmostOverlayLayer).mockReturnValue(true);
 });

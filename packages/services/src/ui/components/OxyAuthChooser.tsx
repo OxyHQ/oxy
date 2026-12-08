@@ -290,9 +290,11 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
     [t],
   );
 
+  // Manage, its data, the preferences, help and the legal pages are the Bloom account center's
+  // (`ui/OxyAccountCenter`); this React menu opens their pages on the web.
   const handleManage = useCallback(() => {
-    showBottomSheet?.('ManageAccount');
-  }, [showBottomSheet]);
+    openExternal(ACCOUNTS_APP_URL);
+  }, [openExternal]);
 
   const handleAdd = useCallback(() => {
     if (consumerHooks?.onAddAccount) {
@@ -391,13 +393,13 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
     };
     return {
       onOpenPlan: () => openSheet('OxyOne'),
-      onOpenSettings: () => openSheet('Preferences'),
-      onOpenData: () => openSheet({ screen: 'ManageAccount', props: { section: 'data' } }),
+      onOpenSettings: () => openUrl(ACCOUNTS_APP_URL),
+      onOpenData: () => openUrl(`${ACCOUNTS_APP_URL}/data`),
       onManageStorage: () => openUrl(`${ACCOUNTS_APP_URL}/storage`),
       onUpgradeStorage: () => openSheet('OxyOne'),
-      onHelp: () => openSheet('HelpSupport'),
-      onPrivacy: () => openSheet({ screen: 'LegalDocuments', props: { initialStep: 1 } }),
-      onTerms: () => openSheet({ screen: 'LegalDocuments', props: { initialStep: 2 } }),
+      onHelp: () => openUrl('https://oxy.so/help'),
+      onPrivacy: () => openUrl('https://oxy.so/transparency/legal/privacy'),
+      onTerms: () => openUrl('https://oxy.so/transparency/legal/terms'),
       onSignOut: () => {
         void handleSignOut();
       },

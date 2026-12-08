@@ -6,7 +6,6 @@ import type { BaseScreenProps } from '../types/navigation';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { Button } from '@oxy.so/bloom/button';
 
-import { RiSettings3Line } from '@oxy.so/bloom/icons/RiSettings3Line';
 import { PressableScale } from '@oxy.so/bloom/pressable-scale';
 import { useSurfaceFill } from '@oxy.so/bloom/styles';
 import { H2, Text } from '@oxy.so/bloom/typography';
@@ -254,13 +253,6 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ userId, username, navigat
                 >
                   {t('editProfile.title') || 'Edit Profile'}
                 </Button>
-                <Button
-                  appearance="outline"
-                  tone="neutral"
-                  icon={RiSettings3Line}
-                  accessibilityLabel={t('accountMenu.settings') || 'Settings'}
-                  onPress={() => navigate?.('Preferences')}
-                />
               </View>
             ) : (
               <FollowButton

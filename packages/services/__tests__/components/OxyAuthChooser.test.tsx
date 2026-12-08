@@ -385,20 +385,25 @@ describe('OxyAuthChooser', () => {
     expect(screen.getByTestId('continue-with-oxy')).toBeTruthy();
   });
 
+  // Manage, data, preferences, help and the legal pages are the Bloom account center's
+  // (`ui/OxyAccountCenter`); this React menu opens their pages on the web.
   it.each([
-    ['Manage your Oxy account', 'ManageAccount'],
-    ['Help & feedback', 'HelpSupport'],
-    ['Oxy settings', 'Preferences'],
-    ['Your data in Oxy', { screen: 'ManageAccount', props: { section: 'data' } }],
-    ['Privacy Policy', { screen: 'LegalDocuments', props: { initialStep: 1 } }],
-    ['Terms of Service', { screen: 'LegalDocuments', props: { initialStep: 2 } }],
-  ])('keeps the menu mounted when opening %s inside its history', (label, route) => {
+    ['Manage your Oxy account', 'https://accounts.oxy.so'],
+    ['Help & feedback', 'https://oxy.so/help'],
+    ['Oxy settings', 'https://accounts.oxy.so'],
+    ['Your data in Oxy', 'https://accounts.oxy.so/data'],
+    ['Privacy Policy', 'https://oxy.so/transparency/legal/privacy'],
+    ['Terms of Service', 'https://oxy.so/transparency/legal/terms'],
+  ])('keeps the menu mounted when opening %s on the web', async (label, url) => {
     snapshot = makeSnapshot({ directory: soloDirectory() });
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const onComplete = jest.fn();
     render(<OxyAuthChooser onComplete={onComplete} />);
     fireEvent.click(screen.getByRole('button', { name: label as string }));
-    expect(showBottomSheet).toHaveBeenCalledWith(route);
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith(url));
+    expect(showBottomSheet).not.toHaveBeenCalled();
     expect(onComplete).not.toHaveBeenCalled();
+    openURL.mockRestore();
   });
 
   it.each([
@@ -436,7 +441,8 @@ describe('OxyAuthChooser', () => {
     },
   );
 
-  it('keeps manage on the SDK screen while add-account goes to the consumer hook', () => {
+  it('keeps manage on the web while add-account goes to the consumer hook', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const onAddAccount = jest.fn();
     registerAccountDialogConsumerHooks({ onAddAccount });
 
@@ -463,7 +469,8 @@ describe('OxyAuthChooser', () => {
     render(<OxyAuthChooser />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage your Oxy account' }));
-    expect(showBottomSheet).toHaveBeenCalledWith('ManageAccount');
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith('https://accounts.oxy.so'));
+    openURL.mockRestore();
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
     fireEvent.click(screen.getByText('Add another account'));

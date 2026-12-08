@@ -26,13 +26,10 @@ type SurfaceRoute<Props = Record<string, unknown>, Result = void> = {
 
 export interface SurfaceRegistry {
   Supervision: SurfaceRoute<{ approvalId?: string; childAccountId?: string }>;
-  ManageAccount: SurfaceRoute;
   AccountVerification: SurfaceRoute;
   PaymentGateway: SurfaceRoute;
   Profile: SurfaceRoute;
-  LanguageSelector: SurfaceRoute;
   PrivacySettings: SurfaceRoute;
-  SearchSettings: SurfaceRoute;
   /**
    * File picker / manager. In single-select picker mode the surface is
    * dismissed with the picked {@link FileMetadata} (the avatar-picker promise
@@ -42,11 +39,7 @@ export interface SurfaceRegistry {
   FileManagement: SurfaceRoute<Record<string, unknown>, FileMetadata>;
   /** The person's trash (ADR 0043 D5), opened from the file manager. */
   FileTrash: SurfaceRoute;
-  HelpSupport: SurfaceRoute;
-  ReportBug: SurfaceRoute;
   OxyOne: SurfaceRoute;
-  LegalDocuments: SurfaceRoute;
-  AppInfo: SurfaceRoute;
   WelcomeNewUser: SurfaceRoute;
   HistoryView: SurfaceRoute;
   EditProfile: SurfaceRoute;
@@ -76,9 +69,6 @@ export interface SurfaceRegistry {
    * Reached only by navigating within a `ChangeAvatar` surface.
    */
   AvatarCrop: SurfaceRoute<Record<string, unknown>, AvatarCropResult>;
-  Notifications: SurfaceRoute;
-  ConnectedApps: SurfaceRoute;
-  Preferences: SurfaceRoute;
   DeleteAccount: SurfaceRoute;
   LinkCommons: SurfaceRoute;
   SignInSecurity: SurfaceRoute;
@@ -240,7 +230,7 @@ const isFileManagementImageOnlyPicker = (props: Record<string, unknown>): boolea
 
 /**
  * Routes whose screen owns its OWN scroll container — a FlatList /
- * VirtualizedList (`ConnectedApps`, `TrustLeaderboard`, `FollowersList` /
+ * VirtualizedList (`TrustLeaderboard`, `FollowersList` /
  * `FollowingList` via `UserListScreen`) or its own vertical `ScrollView`
  * (`FileManagement`, `FileTrash`). These MUST opt out of the Dialog's internal ScrollView
  * (`scrollable: false`) so there is exactly ONE scroll container — otherwise a
@@ -252,7 +242,6 @@ const isFileManagementImageOnlyPicker = (props: Record<string, unknown>): boolea
 const OWN_SCROLL_CONTAINER_ROUTES: ReadonlySet<RouteName> = new Set<RouteName>([
   'FileManagement',
   'FileTrash',
-  'ConnectedApps',
   'TrustLeaderboard',
   'FollowersList',
   'FollowingList',

@@ -3,20 +3,13 @@ import type { BaseScreenProps } from '../types/navigation';
 
 export type RouteName =
   | 'Supervision'
-  | 'ManageAccount' // Unified "Manage your Oxy Account" surface
   | 'AccountVerification'
   | 'PaymentGateway'
   | 'Profile'
-  | 'LanguageSelector'
   | 'PrivacySettings'
-  | 'SearchSettings'
   | 'FileManagement'
   | 'FileTrash' // The person's trash: restore, or delete permanently (ADR 0043 D5)
-  | 'HelpSupport'
-  | 'ReportBug'
   | 'OxyOne'
-  | 'LegalDocuments'
-  | 'AppInfo'
   | 'WelcomeNewUser'
   | 'HistoryView'
   | 'EditProfile' // Profile-editing hub: one row per editable field
@@ -35,10 +28,7 @@ export type RouteName =
   | 'AccountSettings' // Per-account profile edit + members + danger zone
   | 'ChangeAvatar' // Profile-picture source list — the ONE entry into changing an avatar
   | 'AvatarCrop' // Square-crop editor, reached by navigating within the ChangeAvatar surface
-  | 'Notifications' // Per-channel notification preferences
-  | 'ConnectedApps' // OAuth-authorized third-party apps the user can revoke
   | 'Domains' // Web domains the identity has proven it controls
-  | 'Preferences' // General user preferences (theme, reduce-motion, etc.)
   | 'DeleteAccount' // Delete an account without a key, with a code by email
   | 'LinkCommons' // Link Commons: the account becomes self-custodied
   | 'SignInSecurity' // How the account signs in, and where it is signed in
@@ -79,19 +69,12 @@ export const getScreenComponent = (route: RouteName): ComponentType<BaseScreenPr
 const ROUTES: ReadonlySet<string> = new Set([
   'Supervision',
   'FileTrash',
-  'ManageAccount',
   'AccountVerification',
   'PaymentGateway',
   'Profile',
-  'LanguageSelector',
   'PrivacySettings',
-  'SearchSettings',
   'FileManagement',
-  'HelpSupport',
-  'ReportBug',
   'OxyOne',
-  'LegalDocuments',
-  'AppInfo',
   'WelcomeNewUser',
   'HistoryView',
   'EditProfile',
@@ -110,10 +93,7 @@ const ROUTES: ReadonlySet<string> = new Set([
   'AccountSettings',
   'ChangeAvatar',
   'AvatarCrop',
-  'Notifications',
   'Domains',
-  'ConnectedApps',
-  'Preferences',
   'DeleteAccount',
   'LinkCommons',
   'SignInSecurity',

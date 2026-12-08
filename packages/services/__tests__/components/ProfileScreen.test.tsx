@@ -41,8 +41,6 @@ test('shows the known owner immediately with standard dialog chrome and routes E
   expect(header).toHaveBeenLastCalledWith({ title: 'Sample Person', largeTitle: false });
   fireEvent.click(screen.getByRole('button', { name: 'editProfile.title' }));
   expect(navigate).toHaveBeenCalledWith('EditProfile');
-  fireEvent.click(screen.getByRole('button', { name: 'accountMenu.settings' }));
-  expect(navigate).toHaveBeenCalledWith('Preferences');
   fireEvent.click(screen.getByRole('button', { name: '3 profile.followers' }));
   expect(navigate).toHaveBeenCalledWith('FollowersList', { userId: 'owner', initialCount: 3 });
   fireEvent.click(screen.getByRole('button', { name: '2 profile.following' }));

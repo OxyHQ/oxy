@@ -7,29 +7,29 @@ import {
 
 describe('createSurfaceNavStack', () => {
   it('starts with a single root frame', () => {
-    const stack = createSurfaceNavStack('ManageAccount', { foo: 1 });
-    expect(stack.getTop().route).toBe('ManageAccount');
+    const stack = createSurfaceNavStack('EditProfile', { foo: 1 });
+    expect(stack.getTop().route).toBe('EditProfile');
     expect(stack.getTop().props).toEqual({ foo: 1 });
     expect(stack.canGoBack()).toBe(false);
   });
 
   it('navigate pushes frames and goBack pops them', () => {
-    const stack = createSurfaceNavStack('ManageAccount');
+    const stack = createSurfaceNavStack('EditProfile');
     stack.navigate('EditProfile', { userId: 'u1' });
     expect(stack.getTop().route).toBe('EditProfile');
     expect(stack.canGoBack()).toBe(true);
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop().route).toBe('ManageAccount');
+    expect(stack.getTop().route).toBe('EditProfile');
     expect(stack.goBack()).toBe(false);
   });
 
   it('replace swaps the top frame without growing history', () => {
-    const stack = createSurfaceNavStack('ManageAccount');
+    const stack = createSurfaceNavStack('EditProfile');
     stack.navigate('EditProfile');
     stack.replace('PrivacySettings');
     expect(stack.getTop().route).toBe('PrivacySettings');
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop().route).toBe('ManageAccount');
+    expect(stack.getTop().route).toBe('EditProfile');
   });
 
   it('tracks wizard steps on the current frame', () => {
@@ -42,11 +42,11 @@ describe('createSurfaceNavStack', () => {
 
   it('backs through wizard history before leaving a drilled-in route', () => {
     const stack = createSurfaceNavStack('AccountDialog');
-    stack.navigate('LegalDocuments', { initialStep: 2 });
+    stack.navigate('AccountVerification', { initialStep: 2 });
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop()).toMatchObject({ route: 'LegalDocuments', step: 1 });
+    expect(stack.getTop()).toMatchObject({ route: 'AccountVerification', step: 1 });
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop()).toMatchObject({ route: 'LegalDocuments', step: 0 });
+    expect(stack.getTop()).toMatchObject({ route: 'AccountVerification', step: 0 });
     expect(stack.goBack()).toBe(true);
     expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.canGoBack()).toBe(false);
@@ -55,7 +55,7 @@ describe('createSurfaceNavStack', () => {
   });
 
   it('requestDismiss flips closing once', () => {
-    const stack = createSurfaceNavStack('ManageAccount');
+    const stack = createSurfaceNavStack('EditProfile');
     stack.requestDismiss('done');
     expect(stack.getState().closing).toBe(true);
     expect(stack.getState().closeResult).toBe('done');
@@ -201,7 +201,7 @@ describe('pushSurfaceBackHandler', () => {
 });
 
 it('reports forward and backward content transitions without changing root navigation', () => {
-  const stack = createSurfaceNavStack('ManageAccount');
+  const stack = createSurfaceNavStack('EditProfile');
   expect(stack.getState().direction).toBe('none');
   stack.navigate('EditProfile');
   expect(stack.getState().direction).toBe('forward');

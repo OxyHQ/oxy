@@ -125,35 +125,3 @@ public struct OxyAccountDialog: View {
     }
   }
 }
-
-/// The dialog's bar (`useSurfaceHeader`): the way back on the left when there is one, the request's title
-/// beside it, and the close button on the right, each a round glass button.
-struct DialogBar: View {
-  var title: String? = none
-  var back: (() -> Void)? = none
-  let close: () -> Void
-
-  var body: some View {
-    HStack(alignment: .center, spacing: .sm) {
-      HStack(alignment: .center, spacing: .sm) {
-        if let goBack = back {
-          Button(Icon(.arrowLeft))
-            .onPress { goBack() }
-            .style(.glass)
-            .tint(.neutral)
-            .label(String(localized: "signin.actions.back", defaultValue: englishText("signin.actions.back")))
-        }
-        if let text = title {
-          Text(text).font(.headline).weight(.semibold).lines(1).role(.header)
-        }
-      }
-      Button(Icon(.close))
-        .onPress { close() }
-        .style(.glass)
-        .tint(.neutral)
-        .label(String(localized: "common.actions.close", defaultValue: englishText("common.actions.close")))
-    }
-    .justify(.between)
-    .frame(width: .full)
-  }
-}

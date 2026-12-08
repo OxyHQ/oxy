@@ -1,0 +1,144 @@
+// The account center (the React package's bottom-sheet router: `showBottomSheet`, `surfaceNavStack`, `SurfaceScreen`): the screens
+// of "Manage your Oxy account", stacked on `account.screens` (core's `OxyAccount.showScreen` / `pushScreen` / `popScreen`). Each
+// screen is drawn in one frame: the bar (Back from a screen gone into, the screen's title, the close button) over its content.
+//
+//     account.showScreen("ManageAccount")                          // from the app: settings, the account menu
+//     account.showScreen("LegalDocuments", props: ["initialStep": "1"])
+//
+// Where it opens is the sign-in dialog's rule (`OxyAccountSheet`): Bloom's sheet from the bottom on a phone and a narrow window,
+// the centred dialog from `md` on the web. A screen this package has not drawn yet opens its page of Oxy's accounts app
+// (`accounts.oxy.so`) instead, so no row leads nowhere.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The screens drawn here, by their React route name (`RouteName`).
+public let ACCOUNT_CENTER_SCREENS: [String] = [
+  "ManageAccount",
+  "Preferences",
+  "Notifications",
+  "LanguageSelector",
+  "ConnectedApps",
+  "HelpSupport",
+  "ReportBug",
+  "LegalDocuments",
+  "SearchSettings",
+  "AppInfo",
+]
+
+/// The page of Oxy's accounts app for a screen not drawn here yet.
+public func accountsAppURL(_ screen: String) -> String {
+  switch screen {
+  case "EditProfile", "EditProfileField", "AccountVerification", "Domains", "ChangeAvatar":
+    return "\(OXY_ACCOUNTS_APP_URL)/personal-info"
+  case "SignInSecurity", "SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons":
+    return "\(OXY_ACCOUNTS_APP_URL)/security"
+  case "PaymentGateway", "OxyOne":
+    return "\(OXY_ACCOUNTS_APP_URL)/payments"
+  case "HistoryView":
+    return "\(OXY_ACCOUNTS_APP_URL)/activity"
+  case "FileManagement", "FileTrash":
+    return "\(OXY_ACCOUNTS_APP_URL)/storage"
+  case "CreateAccount", "AccountSettings", "AccountMembers":
+    return "\(OXY_ACCOUNTS_APP_URL)/managed-accounts"
+  case "Supervision":
+    return "\(OXY_ACCOUNTS_APP_URL)/family"
+  case "DeleteAccount":
+    return "\(OXY_ACCOUNTS_APP_URL)/data"
+  default:
+    return OXY_ACCOUNTS_APP_URL
+  }
+}
+
+/// A screen's title in the bar (`useSurfaceHeader`).
+public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
+  switch screen.name {
+  case "ManageAccount":
+    return screen.props["section"] == "data" ? centerText("accountMenu.data") : centerText("manageAccount.title")
+  case "Preferences":
+    return centerText("preferences.title")
+  case "Notifications":
+    return centerText("notifications.title")
+  case "LanguageSelector":
+    return centerText("language.title")
+  case "ConnectedApps":
+    return centerText("connectedApps.title")
+  case "HelpSupport":
+    return centerText("help.title")
+  case "ReportBug":
+    return centerText("help.reportBug.title")
+  case "LegalDocuments":
+    if let policy = legalPolicy(forStep: screen.props["initialStep"]) {
+      return centerText("legal.\(policy.key).title")
+    }
+    return centerText("legal.title")
+  case "SearchSettings":
+    return centerText("searchSettings.title")
+  case "AppInfo":
+    return centerText("appInfo.title")
+  default:
+    return centerText("manageAccount.title")
+  }
+}
+
+/// Where a screen's row leads (`navigate(name, props)`): into the screen when it is drawn here, else its page of the accounts app.
+@MainActor
+public func openAccountScreen(_ account: OxyAccount, _ name: String, props: [String: String] = [:], openURL: (URL) -> Void) {
+  if ACCOUNT_CENTER_SCREENS.contains(name) {
+    account.pushScreen(name, props: props)
+    return
+  }
+  if let url = URL(string: accountsAppURL(name)) {
+    openURL(url)
+  }
+}
+
+/// The screen in front: its bar and its content.
+public struct OxyAccountCenter: View {
+  let account: OxyAccount
+
+  func content(_ screen: OxyAccountScreen) -> View {
+    switch screen.name {
+    case "ManageAccount":
+      ManageAccountScreen(account: account, section: screen.props["section"])
+    case "Preferences":
+      PreferencesScreen(account: account)
+    case "Notifications":
+      NotificationsScreen(account: account)
+    case "LanguageSelector":
+      LanguageSelectorScreen(account: account)
+    case "ConnectedApps":
+      ConnectedAppsScreen(account: account)
+    case "HelpSupport":
+      HelpSupportScreen(account: account)
+    case "ReportBug":
+      ReportBugScreen()
+    case "LegalDocuments":
+      LegalDocumentsScreen(initialStep: screen.props["initialStep"])
+    case "SearchSettings":
+      SearchSettingsScreen(account: account)
+    case "AppInfo":
+      AppInfoScreen(account: account)
+    default:
+      EmptyView()
+    }
+  }
+
+  public var body: some View {
+    if let screen = account.screens.last {
+      VStack(alignment: .leading, spacing: .md) {
+        DialogBar(
+          title: accountScreenTitle(screen),
+          back: account.screens.count > 1 ? { account.popScreen() } : none,
+          close: { account.closeScreens() },
+        )
+        .padding(.horizontal, .xl)
+        AccountScreenBody(content: content(screen))
+      }
+      .frame(width: .full)
+      .id("\(account.screens.count):\(screen.name)")
+    }
+  }
+}

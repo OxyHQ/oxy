@@ -1,0 +1,123 @@
+// Preferences (`PreferencesScreen.tsx`): what every Oxy app shares, saved on the account (`PUT /users/me`'s `userPreferences`):
+// the theme (a press moves system, light, dark), reduce motion, the language (its own screen), the display currency
+// (`DisplayCurrencySelector`) and the timezone (a press goes back to the device's). Off the web, a note that they sync.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// A choice of a settings select: its value and its label.
+public struct CenterChoice {
+  let value: String
+  let label: String
+}
+
+/// The currencies prices are shown in (`DISPLAY_CURRENCIES`), USD when the account chose none.
+public let DISPLAY_CURRENCIES: [String] = ["USD", "EUR", "FAIR"]
+
+public func displayCurrency(_ user: OxyUser?) -> String {
+  let chosen = user?.raw.object?["userPreferences"]?.object?["displayCurrency"]?.string ?? "USD"
+  return DISPLAY_CURRENCIES.contains(chosen) ? chosen : "USD"
+}
+
+public struct PreferencesScreen: View {
+  let account: OxyAccount
+  @State private var saving = false
+  @State private var currencyFailed = false
+
+  /// One preference saved (`useUpdateUserPreferences`); a refusal is said once (`actionErrors.updatePreferences`).
+  func save(_ field: String, _ value: JSONValue, onFailure: (() -> Void)? = none) {
+    if saving {
+      return
+    }
+    saving = true
+    Task {
+      do {
+        _ = try await account.updateProfile(jsonObject(["userPreferences": jsonObject([field: value])]))
+      } catch {
+        if let failed = onFailure {
+          failed()
+        } else {
+          toast.error(centerText("actionErrors.updatePreferences"))
+        }
+      }
+      saving = false
+    }
+  }
+
+  func themeText(_ theme: String) -> String {
+    switch theme {
+    case "light":
+      return centerText("preferences.theme.light")
+    case "dark":
+      return centerText("preferences.theme.dark")
+    default:
+      return centerText("preferences.theme.system")
+    }
+  }
+
+  public var body: some View {
+    Group {
+      let user = account.user
+      let theme = themePreference(user)
+      let zone = timezonePreference(user)
+      GroupedSection {
+        GroupedSectionItem(centerText("preferences.items.theme.title"))
+          .leadingView(AccountRowIcon(glyph: .moon, tint: .primary))
+          .description(themeText(theme))
+          .disabled(saving || user == none)
+          .onPress { save("theme", String.encode(nextThemePreference(theme))) }
+        GroupedSectionItem(centerText("preferences.items.reduceMotion.title"))
+          .leadingView(AccountRowIcon(glyph: .speedUp, tint: .success))
+          .description(centerText("preferences.items.reduceMotion.subtitle"))
+          .chevron(false)
+          .trailing(
+            Toggle(Binding(get: reduceMotionPreference(user), set: { on in save("reduceMotion", Bool.encode(on)) }))
+              .disabled(saving || user == none),
+          )
+      }
+      .title(centerText("preferences.sections.appearance"))
+      GroupedSection {
+        GroupedSectionItem(centerText("preferences.items.language.title"))
+          .leadingView(AccountRowIcon(glyph: .translate2, tint: .success))
+          .description(nativeLanguageName(Locale.current.identifier))
+          .onPress { account.pushScreen("LanguageSelector") }
+      }
+      .title(centerText("preferences.sections.language"))
+      GroupedSection {
+        GroupedSectionItem(centerText("preferences.displayCurrency.label"))
+          .leadingView(AccountRowIcon(glyph: .moneyDollarCircle, tint: .warning))
+          .description(currencyFailed ? centerText("preferences.displayCurrency.saveFailed") : "")
+          .wrapControl()
+          .trailing(
+            SettingsSelect(
+              centerText("preferences.displayCurrency.label"),
+              Binding(get: displayCurrency(user), set: { value in
+                currencyFailed = false
+                save("displayCurrency", String.encode(value), onFailure: { currencyFailed = true })
+              }),
+              DISPLAY_CURRENCIES.map { CenterChoice(value: $0, label: $0) },
+            )
+            .disabled(saving || user == none),
+          )
+        GroupedSectionItem(centerText("preferences.items.timezone.title"))
+          .leadingView(AccountRowIcon(glyph: .time, tint: .info))
+          .description(zone ?? Calendar.timeZone)
+          .chevron(false)
+          .disabled(saving || zone == none)
+          .onPress { save("timezone", String.encode("")) }
+      }
+      .title(centerText("preferences.sections.region"))
+      if centerPlatform() != "web" {
+        GroupedSection {
+          GroupedSectionItem(centerText("preferences.items.about.title"))
+            .leadingView(AccountRowIcon(glyph: .information, tint: .secondary))
+            .description(centerText("preferences.items.about.subtitle"))
+            .chevron(false)
+            .disabled(true)
+        }
+      }
+    }
+  }
+}

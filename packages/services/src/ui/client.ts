@@ -98,7 +98,6 @@ export type { MutationStatus } from './hooks/useMutationStatus';
 export { useOnlineStatus } from './hooks/useOnlineStatus';
 export { useDisplayCurrency } from './hooks/useDisplayCurrency';
 export { useDisplayPrice } from './hooks/useDisplayPrice';
-export { DisplayCurrencySelector } from './components/DisplayCurrencySelector';
 export type { UseStorageOptions, UseStorageResult } from './hooks/useStorage';
 
 // Route screens live at `@oxy.so/services/screens` so client imports preserve

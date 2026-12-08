@@ -1,0 +1,71 @@
+// Search Settings (`SearchSettingsScreen.tsx`): SafeSearch and personalized search, the account's privacy settings `autoFilter`
+// and `dataSharing` (`GET` / `PATCH /privacy/:id/privacy`), each a switch saved at once and put back when Oxy refuses. A read that
+// fails is said once (`privacySettings.loadError`); the switches wait for it.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct SearchSettingsScreen: View {
+  let account: OxyAccount
+  @State private var settings: SearchPreferences? = none
+  @State private var saving = false
+
+  func load() async {
+    guard let id = account.session.userId else {
+      return
+    }
+    do {
+      settings = readSearchPreferences(try authPayload(await account.send(.get, privacySettingsPath(id))))
+    } catch {
+      toast.error(centerText("privacySettings.loadError"))
+    }
+  }
+
+  func save(_ field: String, _ on: Bool, failure: String) {
+    guard let id = account.session.userId, let before = settings else {
+      return
+    }
+    if saving {
+      return
+    }
+    saving = true
+    settings = field == "autoFilter" ? SearchPreferences(safeSearch: on, personalization: before.personalization) : SearchPreferences(safeSearch: before.safeSearch, personalization: on)
+    Task {
+      do {
+        _ = try authPayload(await account.send(.patch, privacySettingsPath(id), json: jsonObject([field: Bool.encode(on)])))
+      } catch {
+        settings = before
+        toast.error(centerText(failure))
+      }
+      saving = false
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if let current = settings {
+        GroupedSection {
+          GroupedSectionItem(centerText("searchSettings.safeSearch.label"))
+            .leadingView(AccountRowIcon(glyph: .shieldCheck, tint: .success))
+            .description(centerText("searchSettings.safeSearch.description"))
+            .chevron(false)
+            .trailing(Toggle(Binding(get: current.safeSearch, set: { on in save("autoFilter", on, failure: "searchSettings.safeSearch.error") })).disabled(saving))
+        }
+        .title(centerText("searchSettings.safeSearch.title"))
+        GroupedSection {
+          GroupedSectionItem(centerText("searchSettings.personalization.label"))
+            .leadingView(AccountRowIcon(glyph: .userSearch, tint: .primary))
+            .description(centerText("searchSettings.personalization.description"))
+            .chevron(false)
+            .trailing(Toggle(Binding(get: current.personalization, set: { on in save("dataSharing", on, failure: "searchSettings.personalization.error") })).disabled(saving))
+        }
+        .title(centerText("searchSettings.personalization.title"))
+      } else {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+    .task { await load() }
+  }
+}

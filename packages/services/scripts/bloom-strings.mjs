@@ -27,7 +27,25 @@ const locales = join(here, '..', '..', 'core', 'src', 'i18n', 'locales');
 const target = join(here, '..', 'Resources', 'Localizable');
 const check = process.argv.includes('--check');
 
-const SLICES = ['signin', 'signup', 'emailCode', 'usernamePolicy'];
+// The account center's screens (`ui/OxyAccountCenter`) take their slices whole.
+const SLICES = [
+  'signin',
+  'signup',
+  'emailCode',
+  'usernamePolicy',
+  'manageAccount',
+  'preferences',
+  'notifications',
+  'language',
+  'connectedApps',
+  'help',
+  'legal',
+  'searchSettings',
+  'appInfo',
+  'accountCenter',
+  'accountOverview',
+  'common',
+];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
   'accountSwitcher.getCommons',
@@ -71,6 +89,28 @@ const KEYS = [
   'accountMenu.privacy',
   'accountMenu.terms',
   'accountOverview.items.help.subtitle',
+  // The account center's hub (`ManageAccountScreen`): the rows that lead out of it.
+  'editProfile.changeAvatar',
+  'editProfile.items.previewProfile.title',
+  'editProfile.items.previewProfile.subtitle',
+  'editProfile.items.verifyAccount.title',
+  'editProfile.items.verifyAccount.subtitle',
+  'signInSecurity.title',
+  'signInSecurity.subtitle',
+  'domains.title',
+  'domains.subtitle',
+  'supervision.title',
+  'supervision.entryDescription',
+  'accounts.create.title',
+  'accounts.manage.create.subtitle',
+  'accounts.manage.switch.title',
+  'accounts.manage.switch.count',
+  'accounts.manage.switch.countOne',
+  'accounts.manage.switch.empty',
+  'organizationDirectory.title',
+  'organizationDirectory.view',
+  'privacySettings.loadError',
+  'actionErrors.updatePreferences',
 ];
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 

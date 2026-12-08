@@ -74,8 +74,8 @@ describe('screen entry-point isolation', () => {
   it.each(FULL_ENTRIES)('%s registers the real screen components before navigation', (entry) => {
     const source = readFileSync(entry, 'utf8');
     expect(source).toContain('registerScreens(screenComponents)');
-    expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'ManageAccountScreen.tsx'))).toBe(true);
-    expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'PreferencesScreen.tsx'))).toBe(true);
+    expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'EditProfileScreen.tsx'))).toBe(true);
+    expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'ProfileScreen.tsx'))).toBe(true);
   });
 
   it('keeps screens explicitly available from their own subpath', () => {

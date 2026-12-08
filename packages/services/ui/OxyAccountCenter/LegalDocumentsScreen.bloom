@@ -1,0 +1,36 @@
+// Legal Documents (`LegalDocumentsScreen.tsx`): the Transparency Center's policies, each opened in the browser. A deep link
+// (`initialStep` 1 to 7: privacy, terms, community, data retention, moderation, child safety, cookies) opens its policy at once.
+
+import OxyCore
+import OxyAccountUI
+
+public struct LegalDocumentsScreen: View {
+  var initialStep: String? = none
+  @Environment(\.openURL) private var openURL
+
+  func open(_ policy: LegalPolicy) {
+    guard let url = URL(string: policy.url) else {
+      toast.error(centerText("legal.openError"))
+      return
+    }
+    openURL(url)
+  }
+
+  public var body: some View {
+    GroupedSection {
+      for policy in LEGAL_POLICIES {
+        GroupedSectionItem(centerText("legal.\(policy.key).title"))
+          .leadingView(AccountRowIcon(glyph: policy.glyph, tint: policy.tint))
+          .description(centerText("legal.\(policy.key).subtitle"))
+          .onPress { open(policy) }
+          .id(policy.key)
+      }
+    }
+    .title(centerText("legal.policies"))
+    .task {
+      if let policy = legalPolicy(forStep: initialStep) {
+        open(policy)
+      }
+    }
+  }
+}
