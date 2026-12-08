@@ -1,15 +1,22 @@
 // The Oxy account of a Bloom app, on Android and on the web: what an app creates once and its screens
 // read, in place of a session backend of its own (`OxyProvider` + `useOxy()` of `@oxy.so/services`).
 //
-//     let account = OxyAccount(clientId: "<the app's Oxy client id>")
+//     let account = OxyAccount(clientId: "<the app's Oxy client id>", redirectUri: "https://<the app's origin>")
 //     .task { await account.start() }          // draw the skeleton while `phase` is `.resolving`
-//     account.signInWithOxy()                  // Commons on Android; on the web, `commonsMissing`
+//     Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // from the press: the web's bridge window
+//     if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR, when the device cannot prove an identity
 //     account.auth.emailStart(...)             // the email screens, then `account.didSignIn()`
 //     let api = account.client(myAPI)          // the bearer on every request, one refresh after a 401
 //
 // The boot asks the registry about `clientId` before any stored secret is used, then restores the
-// session (`bootApplicationSession`); it never signs in by itself and never leaves the page. The token
-// is re-minted before it expires (`TokenRefreshScheduler`). What answers is `AccountBackend`:
+// session (`bootApplicationSession`), within 12 s (`COLD_BOOT_DEADLINE_MS`, past which it ends signed
+// out); it never signs in by itself and never leaves the page. The token is re-minted before it expires
+// (`TokenRefreshScheduler`), and at once when the app comes back to the front inside that lead
+// (`AppLifecycle`). "Sign in with Oxy" is, in order: the browser bridge on the web (a window opened from
+// the press to `auth.oxy.so/bridge`, only when this origin holds no device credential and the app named
+// its `redirectUri`), Commons proving the device's identity on Android, then the cross-device QR, which
+// Commons on the person's phone approves (`qr`, polled until approved, then claimed with this device's
+// proof). What answers is `AccountBackend`:
 // `OxyNativeHost` on Android (`AccountBackend.native.bloom`) and `OxyWebHost` on the web
 // (`AccountBackend.bloom`). The names are those of OxyAccountUI's `AccountFlow`.
 
@@ -25,6 +32,31 @@ public enum OxyAccountPhase: Equatable {
 
 /// The code of `error` when a sign-out could not end the session.
 public let SIGN_OUT_FAILED = "SIGN_OUT_FAILED"
+/// Why a boot ended signed out when it passed `COLD_BOOT_DEADLINE_MS` (it was abandoned, as
+/// `runSessionColdBoot`'s overall deadline abandons its step).
+public let BOOT_DEADLINE = "deadline"
+/// The codes of `error` when the QR's request ended unapproved (`failSignIn`'s reasons).
+public let SIGN_IN_DENIED = "denied"
+public let SIGN_IN_EXPIRED = "expired"
+public let SIGN_IN_UNSUPPORTED_FLOW = "unsupported-flow"
+public let SIGN_IN_CLAIM_FAILED = "claim-failed"
+/// How often the QR's request is polled. The React dialog wakes on the `/auth-session` socket and polls
+/// every 12 s behind it; with no socket here, the poll is the only wake.
+public let OXY_QR_POLL_MS: Double = 4000.0
+
+/// The QR of a request waiting for Commons on another device (`signIn.qrPayload`, `approvalUrl`).
+public struct OxyQRSignIn: Equatable {
+  /// The QR of `payload`, for `QRCodeView`.
+  public let code: QRCode
+  /// What the QR encodes (`qrPayload`).
+  public let payload: String
+  /// The https approval page, for a device with no camera (`approvalUrl`).
+  public let approvalUrl: String
+  /// The public code the person may read and type (`authorizeCode`).
+  public let authorizeCode: String
+  /// When the request expires, in epoch milliseconds.
+  public let expiresAt: Double
+}
 
 @Observable
 @MainActor
@@ -39,17 +71,32 @@ public final class OxyAccount {
   public private(set) var commonsMissing: Bool = false
   /// What went wrong: the API's code, the status and the wait a 429 names (`describeFailure`).
   public private(set) var error: SignInFailure? = none
-  /// Why the last boot ended signed out (`no_session`, `unclassified`, `oauth_lane`), or none.
+  /// Why the last boot ended signed out (`no_session`, `unclassified`, `oauth_lane`, `deadline`), or none.
   public private(set) var signedOutReason: String? = none
+  /// The QR of a "Sign in with Oxy" waiting for approval on another device, or none.
+  public private(set) var qr: OxyQRSignIn? = none
+  /// The app's exact registered redirect URI (its web origin): where the bridge posts its code. Without
+  /// it the web never opens the bridge, and the app signs in on a device of its own.
+  public let redirectUri: String?
   var loaded: OxyUser? = none
   var started = false
+  var listening = false
+  var qrAttempt: Int = 0
+  var qrTask: Task<Bool>? = none
+  /// How often the QR's request is polled (`OXY_QR_POLL_MS`).
+  public var qrPollMs: Double = OXY_QR_POLL_MS
+  let clock: () -> Double
   let backend: AccountBackend
   let scheduler: TokenRefreshScheduler
 
-  public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }) {
+  /// `transport`: the bearer-less transport the registry, the bridge's join and the QR are asked over (a
+  /// test's, a proxy's); by default `HttpAuthTransport(baseURL: apiURL)`.
+  public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none) {
     self.clientId = clientId
     self.apiURL = apiURL
-    self.backend = AccountBackend(apiURL: apiURL, clock: clock)
+    self.redirectUri = redirectUri
+    self.clock = clock
+    self.backend = AccountBackend(apiURL: apiURL, clock: clock, transport: transport)
     self.scheduler = TokenRefreshScheduler(session: self.backend.session, claims: decodeAccessTokenClaims, clock: clock)
   }
 
@@ -86,44 +133,188 @@ public final class OxyAccount {
     return u.id == self.session.userId ? u : none
   }
 
-  /// The cold boot, once: the registry, then the session this app or the device holds, or nobody.
+  /// The cold boot, once: the registry, then the session this app or the device holds, or nobody, within
+  /// `COLD_BOOT_DEADLINE_MS`. Past it the boot is abandoned and the account is signed out (`deadline`): a
+  /// boot that answers later never overwrites what came after it.
   public func start() async {
     if self.started {
       return
     }
     self.started = true
-    let outcome = await bootApplicationSession(clientId: self.clientId, registry: self.backend.registry, session: self.session, restore: { await self.backend.restore() })
+    var outcome = BootOutcome.signedOut(BOOT_DEADLINE)
+    do {
+      outcome = try await withTimeout(.milliseconds(COLD_BOOT_DEADLINE_MS)) { _ in
+        await bootApplicationSession(clientId: self.clientId, registry: self.backend.registry, session: self.session, restore: { await self.backend.restore() })
+      }
+    } catch {
+      await self.session.signOut()
+    }
     if case .signedOut(let reason) = outcome {
       self.signedOutReason = reason
     }
+    self.listenForForeground()
     await self.settle()
   }
 
-  /// "Sign in with Oxy": Commons proves the device's identity (Android). Where it cannot, or on the
-  /// web, `commonsMissing` turns on and nothing else changes.
+  /// Back in front (a tab shown again, the app returned to): the token is refreshed now when its timer
+  /// slept past the lead, else armed afresh (`onFocus`).
+  func listenForForeground() {
+    if self.listening {
+      return
+    }
+    self.listening = true
+    _ = AppLifecycle.onForeground {
+      _ = Task.run { _ in await self.scheduler.onForeground() }
+    }
+  }
+
+  /// "Sign in with Oxy" from a press, synchronously: the web's bridge window opens in the press, and the
+  /// rest runs on (`signInWithOxy`).
+  public func pressSignInWithOxy() {
+    _ = Task.run { _ in await self.signInWithOxy() }
+  }
+
+  /// "Sign in with Oxy": the browser bridge (the web, a window opened in this call's first, synchronous
+  /// part, so call it in the press's own turn), Commons' identity (Android), then the QR (`qr`), which
+  /// Commons on another device approves. `commonsMissing` turns on when this device cannot prove an
+  /// identity; when the QR cannot be requested either (offline), nothing else changes.
   public func signInWithOxy() async {
     if self.pending {
       return
     }
+    self.backend.openBridge(redirectUri: self.redirectUri)
     self.pending = true
     self.error = none
     self.commonsMissing = false
+    self.cancelSignIn()
+    if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
+      await self.settle()
+      self.pending = false
+      return
+    }
     do {
       if try await self.backend.signInWithOxy() {
         await self.settle()
-      } else {
-        self.commonsMissing = true
+        self.pending = false
+        return
       }
+      self.commonsMissing = true
     } catch let failure as SignInFailure {
       self.error = failure
+      self.pending = false
+      return
     } catch {
       self.error = signInFailure(none, 0)
+      self.pending = false
+      return
     }
+    await self.startQR()
     self.pending = false
+  }
+
+  /// Ends a QR waiting for approval (the person chose another way, or closed the sheet).
+  public func cancelSignIn() {
+    self.qrAttempt += 1
+    self.qrTask?.cancel()
+    self.qrTask = none
+    self.qr = none
+  }
+
+  /// The QR's request (`/auth/session/create`, with a secret token drawn here), shown, then polled.
+  func startQR() async {
+    self.qrAttempt += 1
+    let attempt = self.qrAttempt
+    let token = SecureRandom.hex(byteCount: 32)
+    guard let handle = await startCommonsSignIn(clientId: self.clientId, sessionToken: token, nowMs: self.clock(), transport: self.backend.registry) else {
+      return
+    }
+    if attempt != self.qrAttempt {
+      return
+    }
+    guard let code = QRCode.encode(handle.qrPayload, correction: .medium) else {
+      return
+    }
+    self.qr = OxyQRSignIn(code: code, payload: handle.qrPayload, approvalUrl: handle.approvalUrl, authorizeCode: handle.authorizeCode, expiresAt: handle.expiresAt)
+    self.qrTask = Task.run { signal in await self.pollQR(handle, attempt: attempt, signal: signal) }
+  }
+
+  /// Polls the request until it is approved (claimed with this device's proof and committed: true), denied,
+  /// expired or superseded.
+  func pollQR(_ handle: CommonsSignInHandle, attempt: Int, signal: TaskSignal) async -> Bool {
+    while attempt == self.qrAttempt {
+      do {
+        try await sleep(for: .milliseconds(self.qrPollMs), cancellation: signal)
+      } catch {
+        return false
+      }
+      if attempt != self.qrAttempt {
+        return false
+      }
+      if self.clock() > handle.expiresAt {
+        self.endQR(attempt, signInFailure(SIGN_IN_EXPIRED, 0))
+        return false
+      }
+      guard let state = await pollCommonsSignIn(sessionToken: handle.sessionToken, transport: self.backend.registry) else {
+        continue
+      }
+      if attempt != self.qrAttempt {
+        return false
+      }
+      switch state {
+      case .pending:
+        continue
+      case .cancelled:
+        self.endQR(attempt, signInFailure(SIGN_IN_DENIED, 0))
+        return false
+      case .expired:
+        self.endQR(attempt, signInFailure(SIGN_IN_EXPIRED, 0))
+        return false
+      case .oauthOnly:
+        self.endQR(attempt, signInFailure(SIGN_IN_UNSUPPORTED_FLOW, 0))
+        return false
+      case .authorized(let sessionId):
+        return await self.claimQR(handle, sessionId: sessionId, attempt: attempt)
+      }
+    }
+    return false
+  }
+
+  /// The approved request claimed once and committed, unless another attempt took its place meanwhile.
+  func claimQR(_ handle: CommonsSignInHandle, sessionId: String, attempt: Int) async -> Bool {
+    let proof = await self.session.deviceProof()
+    do {
+      let grant = try await claimCommonsSession(sessionToken: handle.sessionToken, sessionId: sessionId, device: proof, transport: self.backend.registry)
+      if attempt != self.qrAttempt {
+        return false
+      }
+      try await self.session.commit(grant, firstFactor: .oxyIdentity)
+    } catch let failure as SignInFailure {
+      self.endQR(attempt, failure.code == "invalid_session_grant" ? signInFailure(SIGN_IN_CLAIM_FAILED, 0) : failure)
+      return false
+    } catch {
+      self.endQR(attempt, signInFailure(SIGN_IN_CLAIM_FAILED, 0))
+      return false
+    }
+    self.qr = none
+    self.qrTask = none
+    self.commonsMissing = false
+    await self.settle()
+    return true
+  }
+
+  /// The QR of `attempt` ended without a sign-in: it goes, and says why.
+  func endQR(_ attempt: Int, _ failure: SignInFailure) {
+    if attempt != self.qrAttempt {
+      return
+    }
+    self.qr = none
+    self.qrTask = none
+    self.error = failure
   }
 
   /// The email screens committed a sign-in through `auth`: load the account and arm the refresh.
   public func didSignIn() async {
+    self.cancelSignIn()
     self.error = none
     self.commonsMissing = false
     await self.settle()
@@ -137,6 +328,7 @@ public final class OxyAccount {
     }
     self.pending = true
     self.error = none
+    self.cancelSignIn()
     let ended = await self.backend.signOut()
     if !ended {
       self.error = signInFailure(SIGN_OUT_FAILED, 0)

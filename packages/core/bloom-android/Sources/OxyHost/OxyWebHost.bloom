@@ -5,8 +5,10 @@
 //     try await host.auth.emailStart("ana@example.com")     // the sign-in calls, committed on `host.session`
 //
 // A web origin is its own device (core's `createWebSession`: no shared slot between origins and no
-// OAuth return leg): the credential is this origin's, kept in Bloom's `SecureStore` (`localStorage` on
-// the web), and the person signs in inside the app (email code, password, second factor), as the account
+// OAuth return leg): the credential is this origin's, kept where the React app keeps it
+// (`WebCredentialStore`: `localStorage["oxy.auth.v1"]` and `["oxy.auth.token.v1"]`), so one origin moving
+// from React to Bloom keeps its session. The person signs in with "Sign in with Oxy" (the browser bridge,
+// then the QR, `OxyAccount`) or inside the app (email code, password, second factor), as the account
 // dialog of every Oxy app does it (ADR 0029, 0030). Nothing here navigates, opens a window, reads a cookie
 // or asks for a permission: the session is first-party (ADR 0066).
 //
@@ -21,7 +23,7 @@ import OxyClient
 @MainActor
 public final class OxyWebHost {
   /// This origin's durable credential.
-  public let store: SecureCredentialStore
+  public let store: WebCredentialStore
   public let transport: HttpAuthTransport
   public let session: OxySession
   /// The sign-in and sign-up calls, committed through `session`.
@@ -30,7 +32,7 @@ public final class OxyWebHost {
 
   public init(apiURL: String = OXY_API_URL, clock: () -> Double) {
     self.apiURL = apiURL
-    self.store = SecureCredentialStore()
+    self.store = WebCredentialStore()
     self.transport = HttpAuthTransport(baseURL: apiURL)
     self.session = OxySession(store: self.store, minter: HttpDeviceTokenMinter(baseURL: apiURL), claims: decodeAccessTokenClaims, clock: clock, native: false)
     self.auth = OxyAuth(session: self.session, transport: self.transport)
@@ -42,10 +44,29 @@ public final class OxyWebHost {
     return await self.session.boot()
   }
 
+  /// The browser bridge's credential (`startBrowserBridge`, after `runBrowserBridge` joined): kept unless a
+  /// sign-in finished meanwhile with a credential of its own, then the mint follows it. True once the page is
+  /// signed in (the browser already was); false when the device holds no session yet (the person signs in
+  /// next, with this device's proof) or the credential could not be kept.
+  public func adoptBrowserDevice(_ proof: DeviceProof) async -> Bool {
+    if self.store.heldDeviceProof() == none {
+      let joined = PersistedAuthState(sessionId: "", userId: "", deviceId: proof.deviceId, deviceSecret: proof.deviceSecret)
+      if !(await self.store.save(joined)) {
+        return false
+      }
+    }
+    let outcome = await self.session.boot(requireServerVerdict: true)
+    if case .session(_, _, _) = outcome {
+      _ = await self.store.allowSignIn()
+      return true
+    }
+    return false
+  }
+
   /// Signs out, as the Oxy apps do (`signOutOfDevice`, `OxyClient`): the active account leaves this
   /// origin's device session. True once this page is signed out, or signed in as the account the server
   /// elected in its place; false when nothing was revoked and the session stays installed.
   public func signOut() async -> Bool {
-    await signOutOfDevice(session: self.session, secure: self.store, apiURL: self.apiURL)
+    await signOutOfDevice(session: self.session, store: self.store, clear: { self.store.clear() }, apiURL: self.apiURL)
   }
 }

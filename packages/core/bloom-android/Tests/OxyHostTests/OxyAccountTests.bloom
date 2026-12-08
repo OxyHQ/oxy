@@ -15,7 +15,7 @@ test("before start the account is resolving, and a boot with no registry verdict
 }
 
 test("a stored warm token is never planted without the registry's verdict") {
-  let store = SecureCredentialStore()
+  let store = WebCredentialStore()
   store.clear()
   _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z"))
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
@@ -25,13 +25,14 @@ test("a stored warm token is never planted without the registry's verdict") {
   store.clear()
 }
 
-test("on the web Sign in with Oxy says Commons is missing, and changes nothing else") {
-  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+test("on the web, with no window and no network, Sign in with Oxy says Commons is missing, and changes nothing else") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
   await account.start()
   await account.signInWithOxy()
   #expect(await account.commonsMissing == true)
   #expect(await account.pending == false)
   #expect(await account.error == none)
+  #expect(await account.qr == none)
   #expect(await account.phase == OxyAccountPhase.signedOut)
 }
 
@@ -55,4 +56,92 @@ test("start runs once") {
   await account.start()
   await account.start()
   #expect(await account.signedOutReason == BOOT_UNCLASSIFIED)
+}
+
+/// A transport that answers by path, in turn per path, and keeps what it was sent.
+final class Wire: AuthTransport {
+  var answers: [String: [AuthReply]]
+  var sent: [String] = []
+
+  init(_ answers: [String: [AuthReply]]) {
+    self.answers = answers
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    self.sent.append("\(method) \(path)")
+    let key = path.hasPrefix("/auth/session/status/") ? "status" : path
+    var queue = self.answers[key] ?? []
+    if queue.isEmpty {
+      return .unreachable
+    }
+    let next = queue.removeFirst()
+    if !queue.isEmpty {
+      self.answers[key] = queue
+    } else if key != "status" {
+      self.answers[key] = []
+    }
+    return next
+  }
+}
+
+func reply(_ status: Int, _ text: String) -> AuthReply {
+  .answered(status: status, json: try! JSON.parse(text), retryAfterSeconds: none)
+}
+
+let REGISTRY = "{\"data\":{\"clientId\":\"client-1\",\"lane\":\"device\",\"kind\":\"first-party\"}}"
+let CREATED = "{\"data\":{\"authorizeCode\":\"ABCD-1234\",\"qrPayload\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"approvalUrl\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"status\":\"pending\",\"expiresAt\":2000000}}"
+
+test("with no Commons, Sign in with Oxy shows the QR, and an approval on the phone signs the page in") {
+  let wire = Wire([
+    "/auth/session/create": [reply(201, CREATED)],
+    "status": [reply(200, "{\"authorized\":false,\"status\":\"pending\"}"), reply(200, "{\"authorized\":true,\"sessionId\":\"s7\",\"status\":\"authorized\"}")],
+    "/auth/session/claim": [reply(200, "{\"accessToken\":\"tok7\",\"sessionId\":\"s7\",\"deviceId\":\"d7\",\"deviceSecret\":\"k7\",\"expiresAt\":\"2099-01-01T00:00:00.000Z\",\"user\":{\"id\":\"u7\"}}")],
+  ])
+  WebCredentialStore().clear()
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport)
+  account.qrPollMs = 5.0
+  await account.start()
+  await account.signInWithOxy()
+  #expect(await account.commonsMissing == true)
+  #expect(await account.qr?.authorizeCode == "ABCD-1234")
+  #expect(await account.qr?.code.size == 33)
+  var waited = 0
+  while await account.phase != OxyAccountPhase.signedIn("u7") && waited < 200 {
+    try? await sleep(for: .milliseconds(5))
+    waited += 1
+  }
+  #expect(await account.phase == OxyAccountPhase.signedIn("u7"))
+  #expect(await account.qr == none)
+  #expect(await account.commonsMissing == false)
+  // The session lands where the React app keeps it: oxy.auth.v1 and oxy.auth.token.v1.
+  #expect(RawLocalStorage.string("oxy.auth.v1") == "{\"sessionId\":\"s7\",\"userId\":\"u7\",\"deviceId\":\"d7\",\"deviceSecret\":\"k7\"}")
+  #expect(RawLocalStorage.string("oxy.auth.token.v1") == "{\"accessToken\":\"tok7\",\"expiresAt\":\"2099-01-01T00:00:00.000Z\"}")
+  #expect(wire.sent.contains("POST /auth/session/claim"))
+  WebCredentialStore().clear()
+}
+
+test("a request the phone denies ends the QR and says so; cancelling ends it with no error") {
+  let wire = Wire([
+    "/auth/session/create": [reply(201, CREATED), reply(201, CREATED)],
+    "status": [reply(200, "{\"authorized\":false,\"status\":\"cancelled\"}")],
+  ])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport)
+  account.qrPollMs = 5.0
+  await account.start()
+  await account.signInWithOxy()
+  var waited = 0
+  while await account.qr != none && waited < 200 {
+    try? await sleep(for: .milliseconds(5))
+    waited += 1
+  }
+  #expect(await account.error?.code == SIGN_IN_DENIED)
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  account.qrPollMs = 60000.0
+  await account.signInWithOxy()
+  #expect(await account.qr != none)
+  await account.cancelSignIn()
+  #expect(await account.qr == none)
+  #expect(await account.error == none)
 }

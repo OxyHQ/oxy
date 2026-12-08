@@ -2,7 +2,8 @@
 
 > Update 2026-12-08: an app uses `OxyAccount(clientId:)` (`Sources/OxyHost/OxyAccount.bloom`) on both
 > platforms: the registry check, the boot, "Sign in with Oxy", the email calls, the refresh, the user and
-> `client(_:)`. `OxyNativeHost` and the ContentProvider port are module `OxyAndroidHost`; the web's
+> `client(_:)`. On the web "Sign in with Oxy" is the browser bridge then the QR, and the credential is the
+> React app's own `localStorage` keys (`WebCredentialStore`). `OxyNativeHost` and the ContentProvider port are module `OxyAndroidHost`; the web's
 > `OxyWebHost` is in `OxyHost`; the shared wire is `OxyClient` (in `../bloom`). Guide:
 > [`docs/auth/bloom-client-sign-in.md`](../../../docs/auth/bloom-client-sign-in.md). The text below
 > predates it where it says Android-only.
