@@ -17,6 +17,8 @@ import OxyAccountUI
 /// The screens drawn here, by their React route name (`RouteName`).
 public let ACCOUNT_CENTER_SCREENS: [String] = [
   "ManageAccount",
+  "EditProfile",
+  "EditProfileField",
   "Preferences",
   "Notifications",
   "LanguageSelector",
@@ -31,7 +33,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
 /// The page of Oxy's accounts app for a screen not drawn here yet.
 public func accountsAppURL(_ screen: String) -> String {
   switch screen {
-  case "EditProfile", "EditProfileField", "AccountVerification", "Domains", "ChangeAvatar":
+  case "AccountVerification", "Domains", "ChangeAvatar":
     return "\(OXY_ACCOUNTS_APP_URL)/personal-info"
   case "SignInSecurity", "SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons":
     return "\(OXY_ACCOUNTS_APP_URL)/security"
@@ -57,6 +59,10 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
   switch screen.name {
   case "ManageAccount":
     return screen.props["section"] == "data" ? centerText("accountMenu.data") : centerText("manageAccount.title")
+  case "EditProfile":
+    return centerText("editProfile.title")
+  case "EditProfileField":
+    return centerText(profileFieldConfig(profileField(screen.props["fieldType"])).title)
   case "Preferences":
     return centerText("preferences.title")
   case "Notifications":
@@ -103,6 +109,8 @@ public struct OxyAccountCenter: View {
     switch screen.name {
     case "ManageAccount":
       ManageAccountScreen(account: account, section: screen.props["section"])
+    case "EditProfile":
+      EditProfileScreen(account: account)
     case "Preferences":
       PreferencesScreen(account: account)
     case "Notifications":
@@ -128,14 +136,13 @@ public struct OxyAccountCenter: View {
 
   public var body: some View {
     if let screen = account.screens.last {
-      VStack(alignment: .leading, spacing: .md) {
-        DialogBar(
-          title: accountScreenTitle(screen),
-          back: account.screens.count > 1 ? { account.popScreen() } : none,
-          close: { account.closeScreens() },
-        )
-        .padding(.horizontal, .xl)
-        AccountScreenBody(content: content(screen))
+      VStack(alignment: .leading) {
+        // A field being edited draws its frame itself: its bar holds Save.
+        if screen.name == "EditProfileField" {
+          EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
+        } else {
+          AccountScreenFrame(account: account, title: accountScreenTitle(screen), content: content(screen))
+        }
       }
       .frame(width: .full)
       .id("\(account.screens.count):\(screen.name)")

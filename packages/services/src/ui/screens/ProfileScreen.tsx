@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { Linking, View, StyleSheet } from 'react-native';
 import { skip, useRecord } from '@oxy.so/bloom-data';
 import type { BaseScreenProps } from '../types/navigation';
 import { useTheme } from '@oxy.so/bloom/theme';
@@ -248,7 +248,9 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ userId, username, navigat
                   appearance="subtle"
                   tone="neutral"
                   size="sm"
-                  onPress={() => navigate?.('EditProfile')}
+                  // The profile editor is the Bloom account center's (`ui/OxyAccountCenter`); this React
+                  // screen opens its page on the web.
+                  onPress={() => void Linking.openURL('https://accounts.oxy.so/personal-info')}
                 >
                   {t('editProfile.title') || 'Edit Profile'}
                 </Button>

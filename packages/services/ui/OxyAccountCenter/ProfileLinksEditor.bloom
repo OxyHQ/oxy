@@ -1,0 +1,72 @@
+// The profile's links as chips, in the order the profile shows them (`ProfileLinksEditor.tsx`): a press on one edits it in the
+// link form, "Add link" adds one until the profile holds the most it may. Changes stay in the editor until the field is saved.
+// Bloom draws its `SortableChipRow` on neither Compose nor the DOM yet, so the chips wrap in a row and keep their order; moving
+// one by dragging comes with it.
+
+import OxyCore
+import OxyAccountUI
+
+/// The link form's card (the React surface's 420).
+let LINK_FORM_WIDTH = 420.0
+
+struct ProfileLinksEditor: View {
+  let editor: ProfileFieldEditor
+  @State private var formOpen = false
+  /// The link the form edits, or none while it adds one.
+  @State private var editing: Int? = none
+  /// Bumped at each opening, so the form starts from the link it is given.
+  @State private var opened = 0
+
+  func open(_ index: Int?) {
+    editing = index
+    opened += 1
+    formOpen = true
+  }
+
+  func finish(_ result: LinkFormResult?) {
+    formOpen = false
+    if let answer = result {
+      editor.applyLinkForm(editing, answer, now: Date.now.millisecondsSince1970)
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading) {
+      HStack(alignment: .center, spacing: .sm) {
+        for (index, link) in editor.links.enumerated() {
+          Chip(Text(linkChipLabel(link)))
+            .size(.md)
+            .style(.subtle)
+            .label(centerText("editProfile.items.links.editLink", ["label": linkChipLabel(link)]))
+            .disabled(editor.saving)
+            .onPress { open(index) }
+            .id(link.id)
+        }
+        if editor.links.count < PROFILE_LINKS_MAX {
+          Button(centerText("editProfile.items.links.form.add"))
+            .style(.outline)
+            .tint(.neutral)
+            .size(.sm)
+            .disabled(editor.saving)
+            .onPress { open(none) }
+        }
+      }
+      .wrap()
+      .label(centerText("editProfile.items.links.title"))
+      .frame(width: .full)
+      Dialog(
+        ProfileLinkForm(
+          link: editing == none ? none : editor.links[editing!],
+          existingURLs: editor.otherLinkURLs(editing),
+          done: { result in finish(result) },
+        )
+        .id(opened),
+      )
+      .label(centerText("editProfile.items.links.title"))
+      .padding(.lg)
+      .frame(maxWidth: LINK_FORM_WIDTH)
+      .presented(Binding(get: formOpen, set: { on in formOpen = on }))
+    }
+    .frame(width: .full)
+  }
+}

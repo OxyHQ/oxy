@@ -1,11 +1,20 @@
 // The bar of every Oxy dialog and account screen (`useSurfaceHeader`): the way back, the title, the close button. One
 // piece for the sign-in dialog, the account menu and the account center's screens.
 
+/// A screen's one key action in the bar (`useSurfaceHeader`'s `primaryAction`: Save, Upload).
+public struct DialogBarAction {
+  public let label: String
+  public var disabled: Bool = false
+  public var loading: Bool = false
+  public let onPress: () -> Void
+}
+
 /// The dialog's bar (`useSurfaceHeader`): the way back on the left when there is one, the request's title
-/// beside it, and the close button on the right, each a round glass button.
+/// beside it, and on the right the screen's key action when it has one and the close button, each a round glass button.
 public struct DialogBar: View {
   var title: String? = none
   var back: (() -> Void)? = none
+  var action: DialogBarAction? = none
   let close: () -> Void
 
   var body: some View {
@@ -22,11 +31,20 @@ public struct DialogBar: View {
           Text(text).font(.headline).weight(.semibold).lines(1).role(.header)
         }
       }
-      Button(Icon(.close))
-        .onPress { close() }
-        .style(.glass)
-        .tint(.neutral)
-        .label(String(localized: "common.actions.close", defaultValue: englishText("common.actions.close")))
+      HStack(alignment: .center, spacing: .sm) {
+        if let primary = action {
+          Button(primary.label)
+            .onPress { primary.onPress() }
+            .style(.glassProminent)
+            .disabled(primary.disabled)
+            .loading(primary.loading)
+        }
+        Button(Icon(.close))
+          .onPress { close() }
+          .style(.glass)
+          .tint(.neutral)
+          .label(String(localized: "common.actions.close", defaultValue: englishText("common.actions.close")))
+      }
     }
     .justify(.between)
     .frame(width: .full)

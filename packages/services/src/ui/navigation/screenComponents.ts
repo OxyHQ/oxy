@@ -10,8 +10,6 @@ import FileManagementScreenComponent from '../screens/FileManagementScreen';
 import OxyOneScreenComponent from '../screens/OxyOneScreen';
 import WelcomeNewUserScreenComponent from '../screens/WelcomeNewUserScreen';
 import HistoryViewScreenComponent from '../screens/HistoryViewScreen';
-import EditProfileScreenComponent from '../screens/EditProfileScreen';
-import EditProfileFieldScreenComponent from '../screens/EditProfileFieldScreen';
 import LearnMoreUsernamesScreenComponent from '../screens/LearnMoreUsernamesScreen';
 import TrustCenterScreenComponent from '../screens/trust/TrustCenterScreen';
 import TrustLeaderboardScreenComponent from '../screens/trust/TrustLeaderboardScreen';
@@ -46,8 +44,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   OxyOne: OxyOneScreenComponent,
   WelcomeNewUser: WelcomeNewUserScreenComponent,
   HistoryView: HistoryViewScreenComponent,
-  EditProfile: EditProfileScreenComponent,
-  EditProfileField: EditProfileFieldScreenComponent,
   // Informational screens
   LearnMoreUsernames: LearnMoreUsernamesScreenComponent,
   // Oxy Trust screens

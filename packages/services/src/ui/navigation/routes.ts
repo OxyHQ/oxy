@@ -12,8 +12,6 @@ export type RouteName =
   | 'OxyOne'
   | 'WelcomeNewUser'
   | 'HistoryView'
-  | 'EditProfile' // Profile-editing hub: one row per editable field
-  | 'EditProfileField' // Dedicated screen for editing a single profile field
   | 'LearnMoreUsernames' // Informational screen about usernames
   | 'TrustCenter'
   | 'TrustLeaderboard'
@@ -77,8 +75,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'OxyOne',
   'WelcomeNewUser',
   'HistoryView',
-  'EditProfile',
-  'EditProfileField',
   'LearnMoreUsernames',
   'TrustCenter',
   'TrustLeaderboard',

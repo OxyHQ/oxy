@@ -47,6 +47,8 @@ const SLICES = [
   'common',
   // The follow buttons (`ui/OxyFollow`).
   'follow',
+  // The profile editor (`EditProfileScreen`, `EditProfileFieldScreen`).
+  'editProfile',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
@@ -113,6 +115,11 @@ const KEYS = [
   'organizationDirectory.view',
   'privacySettings.loadError',
   'actionErrors.updatePreferences',
+  // The profile editor's username check and its refusals.
+  'actionErrors.updateProfile',
+  'accounts.create.username.taken',
+  'accounts.create.username.available',
+  'accounts.create.username.checkFailed',
 ];
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 

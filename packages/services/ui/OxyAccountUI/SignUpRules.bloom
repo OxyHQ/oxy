@@ -57,15 +57,29 @@ func matchesUsernamePattern(_ name: String) -> Bool {
   return !afterSeparator
 }
 
-/// `checkUsernameDraft`: the policy's shape, with the rule named.
-public func checkUsernameDraft(_ value: String) -> UsernameDraft {
+/// `checkUsernameDraft`: the policy's shape, with the rule named; a bot's handle ends in `bot`
+/// (`usernameFormatCheckForAccountKind`).
+public func checkUsernameDraft(_ value: String, kind: String? = none) -> UsernameDraft {
   let username = value.trimmed()
   if username.isEmpty { return .invalid(message("usernamePolicy.required")) }
   if username.count < USERNAME_MIN_LENGTH || username.count > USERNAME_MAX_LENGTH || !matchesUsernamePattern(username) {
     return .invalid(describeUsernameIssue(username, USERNAME_INVALID_MESSAGE))
   }
   if allDigits(username) { return .invalid(describeUsernameIssue(username, NUMERIC_USERNAME_MESSAGE)) }
+  if kind == "bot" && !username.lowercased().hasSuffix("bot") {
+    return .invalid(describeUsernameIssue(username, BOT_USERNAME_INVALID_MESSAGE))
+  }
   return .ok(username)
+}
+
+/// `stripDisallowedUsernameCharacters`: only the letters, digits, hyphens and underscores a handle may hold.
+public func stripDisallowedUsernameCharacters(_ value: String) -> String {
+  var kept = ""
+  for ch in value {
+    let c = String(ch)
+    if ALNUM.contains(c) || c == "-" || c == "_" { kept += c }
+  }
+  return kept
 }
 
 /// The server's refusal of `username` (a 400 naming the `username` field), in the same words;

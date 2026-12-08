@@ -1,0 +1,230 @@
+// One profile field (`EditProfileFieldScreen.tsx`), opened with its `fieldType` from the hub or straight from an app (Mention's
+// settings rows): its title in the bar with Save, its subtitle, then what it edits. The display name's two parts held to the
+// account's kind's policy; the username checked live once the typing settles, with what the check says under it and the change's
+// warning; the bio and the address as several lines; the pronouns' select; the phone with its country; the birthday's day; the
+// places as a list typed one by one; the links as chips. Saved, it says so and goes back (or closes, opened alone).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The username field's longest handle (`USERNAME_MAX_LENGTH`).
+let PROFILE_USERNAME_MAX = 30
+
+public struct EditProfileFieldScreen: View {
+  let account: OxyAccount
+  var fieldType: String? = none
+  @State private var editor = ProfileFieldEditor(field: fieldType ?? "", user: account.user)
+
+  func save() {
+    Task {
+      if await editor.save(account) {
+        toast.success(centerText("common.saved"))
+        account.popScreen()
+      }
+    }
+  }
+
+  func binding(_ key: String) -> Binding<String> {
+    Binding(get: editor.value(key), set: { value in editor.setValue(key, value) })
+  }
+
+  /// The username's line under its field (`description`): checking, free, else the policy's hint.
+  func usernameHint() -> String {
+    switch editor.usernameStatus {
+    case .checking:
+      return centerText("editProfile.items.username.checking")
+    case .available:
+      return centerText("accounts.create.username.available")
+    default:
+      return centerText("usernamePolicy.hint")
+    }
+  }
+
+  /// An input's error: its own (the name's policy), else what the username's check refuses.
+  func errorOf(_ key: String) -> String? {
+    if let own = editor.errors[key] {
+      return centerText(own)
+    }
+    if key != "username" {
+      return none
+    }
+    switch editor.usernameStatus {
+    case .invalid(let rule):
+      return localized(rule)
+    case .taken:
+      return centerText("accounts.create.username.taken")
+    case .error:
+      return centerText("accounts.create.username.checkFailed")
+    default:
+      return none
+    }
+  }
+
+  func textInput(_ input: ProfileInput, first: Bool) -> View {
+    let label = centerText(input.label)
+    let error = errorOf(input.key)
+    if input.key == "username" {
+      FlowField(label: label, description: usernameHint(), error: error) {
+        TextField(binding("username"), label)
+          .placeholder(centerText(input.placeholder))
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .contentType(.username)
+          .maxLength(PROFILE_USERNAME_MAX)
+          .invalid(error != none)
+          .disabled(editor.saving)
+          .autoFocus()
+      }
+    } else if first {
+      FlowField(label: label, error: error) {
+        TextField(binding(input.key), label)
+          .placeholder(centerText(input.placeholder))
+          .invalid(error != none)
+          .disabled(editor.saving)
+          .autoFocus()
+      }
+    } else {
+      FlowField(label: label, error: error) {
+        TextField(binding(input.key), label)
+          .placeholder(centerText(input.placeholder))
+          .invalid(error != none)
+          .disabled(editor.saving)
+      }
+    }
+  }
+
+  func input(_ input: ProfileInput, first: Bool) -> View {
+    if input.key == "pronouns" {
+      let label = centerText(input.label)
+      FlowField(label: label, error: none) {
+        SettingsSelect(label, binding("pronouns"), PRONOUNS.map { CenterChoice(value: $0, label: centerText("editProfile.items.pronouns.options.\($0)")) })
+          .disabled(editor.saving)
+      }
+    } else if input.key == "phone" {
+      PhoneField(editor: editor, label: centerText(input.label), placeholder: centerText(input.placeholder), error: errorOf("phone"))
+    } else if input.lines > 1 {
+      VStack(alignment: .leading, spacing: .xs) {
+        TextEditor(binding(input.key), centerText(input.label))
+          .placeholder(centerText(input.placeholder))
+          .rows(input.lines)
+          .invalid(errorOf(input.key) != none)
+          .disabled(editor.saving)
+          .autoFocus()
+        FieldError(text: errorOf(input.key))
+      }
+      .frame(width: .full)
+    } else {
+      textInput(input, first: first)
+    }
+  }
+
+  /// The places: the name typed with its add button, then the list, each with its remove button.
+  func locations() -> View {
+    let addLabel = centerText("editProfile.items.locations.add")
+    Group {
+      FlowField(label: addLabel, error: none) {
+        HStack(alignment: .center, spacing: .sm) {
+          TextField(Binding(get: editor.newLocation, set: { value in editor.newLocation = value }), addLabel)
+            .placeholder(centerText("editProfile.items.locations.placeholder"))
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .submitLabel(.done)
+            .onSubmit { editor.addLocation(now: Date.now.millisecondsSince1970) }
+            .disabled(editor.saving)
+            .flex("1")
+          Button(Icon(.add))
+            .iconOnly()
+            .style(.outline)
+            .tint(.neutral)
+            .label(addLabel)
+            .disabled(editor.saving || editor.newLocation.trimmed().isEmpty)
+            .onPress { editor.addLocation(now: Date.now.millisecondsSince1970) }
+        }
+        .frame(width: .full)
+      }
+      if !editor.locations.isEmpty {
+        GroupedSection {
+          for place in editor.locations {
+            GroupedSectionItem(place.name)
+              .chevron(false)
+              .trailing(
+                Button(Icon(.deleteBin))
+                  .iconOnly()
+                  .style(.plain)
+                  .tint(.danger)
+                  .label("\(centerText("common.remove")) \(place.name)")
+                  .disabled(editor.saving)
+                  .onPress { editor.removeLocation(place.id) },
+              )
+              .id(place.id)
+          }
+        }
+        .title("\(centerText("editProfile.items.locations.yourLocations")) (\(editor.locations.count))")
+      }
+    }
+  }
+
+  func links() -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text("\(centerText("editProfile.items.links.yourLinks")) (\(editor.links.count))")
+        .font(.sm)
+        .weight(.semibold)
+        .foregroundStyle(.muted)
+        .role(.header)
+      ProfileLinksEditor(editor: editor)
+    }
+    .frame(width: .full)
+  }
+
+  func content() -> View {
+    let config = editor.config
+    VStack(alignment: .leading, spacing: .xl) {
+      Text(centerText(config.subtitle)).font(.sm).foregroundStyle(.muted)
+      if editor.field == "links" {
+        links()
+      } else if editor.field == "locations" {
+        locations()
+      } else if config.isDatePicker {
+        FlowField(label: centerText(config.title), error: none) {
+          BirthdatePicker(value: binding("dateOfBirth"), label: centerText(config.title))
+        }
+      } else {
+        for (index, field) in config.inputs.enumerated() {
+          input(field, first: index == 0).id(field.key)
+        }
+      }
+      if editor.field == "username" {
+        VStack(alignment: .leading, spacing: .md) {
+          if editor.usernameStatus == ProfileUsernameStatus.error {
+            Button(centerText("common.retry")).style(.plain).tint(.neutral).onPress { editor.retryUsername() }
+          }
+          Text(centerText("editProfile.items.username.changeHint")).font(.sm).foregroundStyle(.muted)
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    AccountScreenFrame(
+      account: account,
+      title: centerText(editor.config.title),
+      action: DialogBarAction(label: centerText("common.save"), disabled: !editor.canSave, loading: editor.saving, onPress: { save() }),
+      content: content(),
+    )
+    // The username looked up once the typing has settled, again on Retry.
+    .task(id: "\(editor.usernameCandidate)#\(editor.usernameAttempt)") {
+      if !editor.needsUsernameLookup {
+        return
+      }
+      do {
+        try await sleep(for: .milliseconds(PROFILE_USERNAME_CHECK_MS))
+      } catch {
+        return
+      }
+      await editor.checkUsername { name in try await account.auth.usernameAvailable(name) }
+    }
+  }
+}

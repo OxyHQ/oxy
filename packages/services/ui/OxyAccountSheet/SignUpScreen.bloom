@@ -24,14 +24,6 @@ func utcToday() -> String {
   calendarDay(Date(), utc: true)
 }
 
-/// `date` as `YYYY-MM-DD`, in UTC or in the device's zone.
-func calendarDay(_ date: Date, utc: Bool) -> String {
-  let parts = date.components(utc: utc)
-  let month = parts.month < 10 ? "0\(parts.month)" : "\(parts.month)"
-  let day = parts.day < 10 ? "0\(parts.day)" : "\(parts.day)"
-  return "\(parts.year)-\(month)-\(day)"
-}
-
 /// The four steps' bar: the done ones and the current one filled, the rest muted.
 struct SignUpProgress: View {
   let current: Int

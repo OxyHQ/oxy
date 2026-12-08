@@ -83,12 +83,16 @@ public func withoutWhitespace(_ text: String) -> String {
   return out
 }
 
-/// A failed call in the person's language: the catalog key of `describeApiError`'s sentence.
-/// Never says whether an account exists: every "no" is the same key.
-public func describeFailure(_ failure: SignInFailure) -> String {
+/// A failed call in the person's language: the catalog key of `describeApiError`'s sentence, `fallback` naming what the
+/// caller was doing when nothing more specific is known. Never says whether an account exists: every "no" is the same key.
+public func describeFailure(_ failure: SignInFailure, fallback: String = "signin.errors.generic") -> String {
   if let code = failure.code {
     if SignInCode.offline.contains(code) { return "signin.errors.network" }
     switch code {
+    case "DATE_OF_BIRTH_LOCKED":
+      return "editProfile.items.birthday.locked"
+    case "DATE_OF_BIRTH_SUPERVISION_REQUIRED":
+      return "editProfile.items.birthday.supervisionRequired"
     case "SIGNIN_INVALID_CREDENTIALS":
       return "signin.errors.invalidCredentials"
     case "SIGNIN_REQUEST_INVALID", "SIGNIN_LINK_INVALID":
@@ -117,7 +121,7 @@ public func describeFailure(_ failure: SignInFailure) -> String {
   }
   if failure.status == 0 { return "signin.errors.network" }
   if failure.status >= 500 && failure.status < 600 { return "signin.errors.server" }
-  return "signin.errors.generic"
+  return fallback
 }
 
 /// Whether the failure is a 429: a wait, not a mistake.

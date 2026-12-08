@@ -16,6 +16,14 @@ public let MINIMUM_UNSUPERVISED_AGE_YEARS = 13
 /// The earliest year a date of birth may be in (`MIN_BIRTH_YEAR`).
 public let MIN_BIRTH_YEAR = 1900
 
+/// `date` as `YYYY-MM-DD`, in UTC or in the device's zone.
+public func calendarDay(_ date: Date, utc: Bool) -> String {
+  let parts = date.components(utc: utc)
+  let month = parts.month < 10 ? "0\(parts.month)" : "\(parts.month)"
+  let day = parts.day < 10 ? "0\(parts.day)" : "\(parts.day)"
+  return "\(parts.year)-\(month)-\(day)"
+}
+
 /// Whole years from a `YYYY-MM-DD` date of birth to `today` (`YYYY-MM-DD`), both in UTC
 /// (`ageInYears`). A 29 February birthday counts on 1 March in a year without one.
 public func ageInYears(_ dateOfBirth: String, today: String) -> Int {
@@ -99,12 +107,7 @@ public final class SignUpFlow {
 
   /// Only the characters the policy allows reach the field (`stripDisallowedUsernameCharacters`).
   public func setUsername(_ value: String) {
-    var kept = ""
-    for ch in value {
-      let c = String(ch)
-      if ALNUM.contains(c) || c == "-" || c == "_" { kept += c }
-    }
-    username = kept
+    username = stripDisallowedUsernameCharacters(value)
     error = none
   }
 

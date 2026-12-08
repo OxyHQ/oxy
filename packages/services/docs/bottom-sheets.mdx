@@ -22,7 +22,7 @@ import { showBottomSheet, closeBottomSheet } from '@oxy.so/services';
 showBottomSheet('ManageAccount');
 
 // Pass props that the screen reads from its `BaseScreenProps`:
-showBottomSheet('EditProfileField', { field: 'username', initialValue: user?.username });
+showBottomSheet('Profile', { userId: user?.id });
 
 closeBottomSheet(); // close the active sheet
 ```
@@ -41,7 +41,6 @@ The full `RouteName` union, sourced from `ui/navigation/routes.ts`:
 | `AccountVerification` | Identity verification flow |
 | `CreateManagedAccount` | Create a managed sub-account |
 | `Profile` | View/edit profile fields |
-| `EditProfileField` | Dedicated single-field editor |
 | `AvatarCrop` | Square-crop editor before avatar upload |
 | `LearnMoreUsernames` | Informational screen about usernames |
 | `LanguageSelector` | Pick locale |

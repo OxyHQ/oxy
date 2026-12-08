@@ -1,0 +1,43 @@
+// The phone number's field (Bloom's `PhoneInput` as `EditProfileFieldScreen` draws it): the country's code chosen beside the
+// number, an international number typed with its `+` choosing its country. Bloom draws `PhoneInput` on neither Compose nor the
+// DOM yet, so here it is the settings select of the countries (`PHONE_COUNTRIES`) and a phone-pad text field.
+
+import OxyCore
+import OxyAccountUI
+
+/// A country as the select lists it: its flag, its name and its code.
+func phoneCountryLabel(_ country: PhoneCountry) -> String {
+  "\(regionFlag(country.iso2) ?? country.iso2) \(country.name) +\(country.dial)"
+}
+
+let PHONE_COUNTRY_CHOICES: [CenterChoice] = PHONE_COUNTRIES.map { CenterChoice(value: $0.iso2, label: phoneCountryLabel($0)) }
+
+struct PhoneField: View {
+  let editor: ProfileFieldEditor
+  let label: String
+  let placeholder: String
+  var error: String? = none
+
+  var body: some View {
+    FlowField(label: label, error: error) {
+      HStack(alignment: .center, spacing: .sm) {
+        SettingsSelect(
+          centerText("editProfile.items.phone.label"),
+          Binding(get: editor.phoneCountry, set: { iso2 in editor.setPhoneCountry(iso2) }),
+          PHONE_COUNTRY_CHOICES,
+        )
+        .disabled(editor.saving)
+        TextField(Binding(get: editor.phoneNumber, set: { typed in editor.setPhoneNumber(typed) }), label)
+          .placeholder(placeholder)
+          .keyboard(.phonePad)
+          .contentType(.tel)
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .invalid(error != none)
+          .disabled(editor.saving)
+          .flex("1")
+      }
+      .frame(width: .full)
+    }
+  }
+}

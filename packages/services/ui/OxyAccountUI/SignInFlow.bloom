@@ -378,7 +378,7 @@ public final class SignInFlow {
 }
 
 /// Any error as the screens read it: a `SignInFailure`, or a generic one.
-func asFailure(_ reason: Error) -> SignInFailure {
+public func asFailure(_ reason: Error) -> SignInFailure {
   do {
     throw reason
   } catch let failure as SignInFailure {

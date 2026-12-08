@@ -42,8 +42,6 @@ export interface SurfaceRegistry {
   OxyOne: SurfaceRoute;
   WelcomeNewUser: SurfaceRoute;
   HistoryView: SurfaceRoute;
-  EditProfile: SurfaceRoute;
-  EditProfileField: SurfaceRoute;
   LearnMoreUsernames: SurfaceRoute;
   TrustCenter: SurfaceRoute;
   TrustLeaderboard: SurfaceRoute;

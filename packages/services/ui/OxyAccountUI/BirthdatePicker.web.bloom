@@ -1,8 +1,6 @@
 // The date of birth on the web, whose DOM has no date picker yet: the browser's own date field, typed or picked,
 // as `YYYY-MM-DD` (`bday`). A partial or impossible date is no date (the step then asks for one).
 
-import OxyAccountUI
-
 /// `typed` when it is a whole `YYYY-MM-DD` day from `MIN_BIRTH_YEAR`, else "".
 func birthdateDay(_ typed: String) -> String {
   let parts = typed.trimmed().components(separatedBy: "-")
@@ -18,13 +16,14 @@ func birthdateDay(_ typed: String) -> String {
   return typed.trimmed()
 }
 
-struct BirthdatePicker: View {
+public struct BirthdatePicker: View {
   /// `YYYY-MM-DD`, or empty until a whole day is typed.
   @Binding var value: String
   let label: String
-  @State private var typed = ""
+  /// A day already held is the field's text when it appears.
+  @State private var typed = value
 
-  var body: some View {
+  public var body: some View {
     TextField($typed, label)
       .placeholder("YYYY-MM-DD")
       .inputMode(.numeric)

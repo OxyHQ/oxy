@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 12 | 34 |
+| Screens (`screens/`, routes) | 46 | 14 | 32 |
 | Components (`components/`, top level and folders) | 57 | 7 | 50 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
@@ -22,7 +22,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | --- | --- |
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
 | `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton` |
-| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`) and its screens |
+| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens and the profile editor (`ProfileFieldEditor`) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes) |
 
 Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`) and the
@@ -45,7 +45,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | AppInfo | M | done | `AppInfoScreen` (no npm entry rows, no window size: Bloom reads none) |
 | AccountDialog (`OxyAccountDialogScreen`) | M G O | twin | `OxyAccountDialog`, `OxyAccountMenu` |
 | SignIn/SignUp panels | M G O | twin | `OxyAccountUI` |
-| EditProfile, EditProfileField, ProfileLinksEditor | M O | web | next: Mention's edit-profile rows open `EditProfileField` |
+| EditProfile, EditProfileField, ProfileLinksEditor, ProfileLinkForm, `useProfileEditing`, `linkFormat` | M O | done | `EditProfileScreen`, `EditProfileFieldScreen` over `ProfileFieldEditor` (the phone's country is a settings select and the links' chips keep their order: Bloom draws neither `PhoneInput` nor `SortableChipRow` on Compose and the DOM yet; a person's name admits Bloom's letters of any script, the server holds the scripts' allowlist) |
 | FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | web | next: Mention's media pickers (`selectMode`) |
 | ChangeAvatar, AvatarCrop | O | web | with the file picker |
 | Profile, FollowersList, FollowingList, UserList | M O | web | next, over `OxyFollowButton` (the React ones lost their follow button with the React `FollowButton`) |
@@ -91,3 +91,4 @@ employer field) is a pure helper to port with it.
 | --- | --- | --- |
 | Mention, Gemies | sidebar account | `ProfileButton` → `OxyAccountMenu` → the center's screens |
 | Mention | settings: Account's Manage, About's Oxy SDK | `ManageAccount`, `AppInfo` |
+| Mention | settings: Account's name and username rows | `EditProfileField` (`displayName`, `username`) |
