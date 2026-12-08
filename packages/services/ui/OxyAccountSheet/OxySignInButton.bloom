@@ -1,0 +1,30 @@
+// "Sign in with Oxy" (the React package's `OxySignInButton`): Bloom's `SocialButton` with Oxy's mark, so it matches every other
+// sign-in button of the app. `contained` is the filled button in the theme's accent (`variant="contained"`), else the outlined one
+// with the mark in the accent; `fullWidth` fills the container instead of its 300. The press is the app's: it opens Oxy's sign-in
+// dialog (`account.openSignIn()`, the session's `signIn()`).
+//
+//     OxySignInButton(contained: true) { session.signIn() }
+
+import OxyAccountUI
+
+public struct OxySignInButton: View {
+  /// The filled button in the theme's accent; else the outlined one.
+  var contained: Bool = false
+  /// As wide as its container instead of 300.
+  var fullWidth: Bool = false
+  /// The label in place of "Sign in with Oxy" (an app's own copy, "Signing in…" while it waits).
+  var title: String? = none
+  let onPress: () -> Void
+
+  func label() -> String {
+    title ?? String(localized: "accountSwitcher.signInWithOxy", defaultValue: englishText("accountSwitcher.signInWithOxy"))
+  }
+
+  var body: some View {
+    if contained {
+      SocialButton("oxy", label()).style(.colorful).intent(.signIn).fullWidth(fullWidth).onPress { onPress() }
+    } else {
+      SocialButton("oxy", label()).style(.white).intent(.signIn).fullWidth(fullWidth).onPress { onPress() }
+    }
+  }
+}
