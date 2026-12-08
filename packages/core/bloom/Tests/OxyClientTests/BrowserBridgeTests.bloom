@@ -1,0 +1,63 @@
+import OxyCore
+import OxyClient
+
+/// A transport that answers one reply and keeps what it was sent.
+final class OneReply: AuthTransport {
+  let reply: AuthReply
+  var sent: [String] = []
+
+  init(_ reply: AuthReply) {
+    self.reply = reply
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    self.sent.append("\(method) \(path) \(json.map { JSON.stringify($0) } ?? "-")")
+    return self.reply
+  }
+}
+
+test("SHA-256 is FIPS 180-4's") {
+  // "abc": ba7816bf...15ad; the empty input; a two-block input (100 bytes).
+  #expect(base64URLEncode(sha256(utf8Bytes("abc"))) == "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0")
+  #expect(base64URLEncode(sha256([])) == "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU")
+  #expect(base64URLEncode(sha256(utf8Bytes(String.repeating("a", count: 100)))) == "KBZZeIjkoNOja4K4MxarMmgOuPAPjNO5BNaBJG0oWg4")
+}
+
+test("the S256 challenge of a verifier") {
+  #expect(pkceChallenge("dBjftJeZ4CVP-mB92K9uhvdw2NoZKoHzuH4PS4Xh3g-cM") == "O3dsCLiaZgGdNiXQ49oxOOOCyXPlVcZ9yFomxm3oJ2g")
+}
+
+test("UTF-8 and base64url round trip through the decoder") {
+  #expect(base64URLEncode(utf8Bytes("é€😀")) == "w6nigqzwn5iA")
+  #expect(base64URLText(base64URLEncode(utf8Bytes("{\"a\":\"é€😀\"}"))) == "{\"a\":\"é€😀\"}")
+}
+
+test("a verifier is 43 to 128 unreserved characters") {
+  #expect(isPkceVerifier("dBjftJeZ4CVP-mB92K9uhvdw2NoZKoHzuH4PS4Xh3g-cM") == true)
+  #expect(isPkceVerifier("short") == false)
+  #expect(isPkceVerifier(String.repeating("a", count: 42) + "+") == false)
+}
+
+test("the bridge URL carries the five parameters, encoded") {
+  #expect(bridgeURL(clientId: "oxy_dk_1", redirectUri: "https://beta.mention.org/", state: "s t", codeChallenge: "abc") == "https://auth.oxy.so/bridge?client_id=oxy_dk_1&redirect_uri=https%3A%2F%2Fbeta.mention.org%2F&state=s%20t&code_challenge=abc&code_challenge_method=S256")
+}
+
+test("only the bridge's own window, origin and state are heard") {
+  let code = try! JSON.parse("{\"type\":\"oxy:bridge:code\",\"code\":\"c1\",\"state\":\"st\"}")
+  let origin = OXY_AUTH_WEB_ORIGIN
+  #expect(readBridgeMessage(origin: origin, fromPopup: true, data: code, expectedOrigin: origin, expectedState: "st") == BridgeMessage.code("c1"))
+  #expect(readBridgeMessage(origin: "https://evil.example", fromPopup: true, data: code, expectedOrigin: origin, expectedState: "st") == BridgeMessage.ignore)
+  #expect(readBridgeMessage(origin: origin, fromPopup: false, data: code, expectedOrigin: origin, expectedState: "st") == BridgeMessage.ignore)
+  #expect(readBridgeMessage(origin: origin, fromPopup: true, data: code, expectedOrigin: origin, expectedState: "other") == BridgeMessage.ignore)
+  let failed = try! JSON.parse("{\"type\":\"oxy:bridge:error\",\"error\":\"denied\",\"state\":\"st\"}")
+  #expect(readBridgeMessage(origin: origin, fromPopup: true, data: failed, expectedOrigin: origin, expectedState: "st") == BridgeMessage.error("denied"))
+}
+
+test("the join redeems the code for this app's device credential") {
+  let ok = OneReply(.answered(status: 200, json: try! JSON.parse("{\"data\":{\"deviceId\":\"d1\",\"deviceSecret\":\"k1\"}}"), retryAfterSeconds: none))
+  let proof = await joinBrowserDevice(code: "c1", codeVerifier: "v", clientId: "app", redirectUri: "https://a.example/", transport: ok)
+  #expect(proof == DeviceProof(deviceId: "d1", deviceSecret: "k1"))
+  #expect(ok.sent == ["POST /session/device/join {\"code\":\"c1\",\"codeVerifier\":\"v\",\"clientId\":\"app\",\"redirectUri\":\"https://a.example/\"}"])
+  let refused = OneReply(.answered(status: 400, json: none, retryAfterSeconds: none))
+  #expect(await joinBrowserDevice(code: "c1", codeVerifier: "v", clientId: "app", redirectUri: "https://a.example/", transport: refused) == none)
+}

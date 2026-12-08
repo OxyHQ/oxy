@@ -1,0 +1,166 @@
+// SHA-256 (FIPS 180-4) and base64url, in Bloom: what a PKCE challenge needs (`utils/oauthPkce.ts`,
+// `BASE64URL(SHA-256(verifier))`), with no platform crypto. Every word is a whole number in 0..<2^32,
+// kept there with arithmetic: a JS bitwise operator reads a signed 32-bit number and Kotlin's a 64-bit
+// one, so the shifts and the rotations are divisions and products, and `&` and `^` are normalised
+// back to unsigned. It hashes what a verifier is (a few dozen bytes); it is not meant for files.
+
+let TWO_32 = 4294967296
+let BASE64_URL_DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+let SHA256_K: [Int] = [
+  1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221,
+  3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580,
+  3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986,
+  2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895,
+  666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037,
+  2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344,
+  430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779,
+  1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298,
+]
+
+let SHA256_H0: [Int] = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
+
+/// `x` in 0..<2^32 (a JS bitwise result is signed).
+func u32(_ x: Int) -> Int {
+  ((x % TWO_32) + TWO_32) % TWO_32
+}
+
+/// 2^n.
+func pow2(_ n: Int) -> Int {
+  var out = 1
+  for _ in 0..<n {
+    out *= 2
+  }
+  return out
+}
+
+/// `x` rotated right by `n` bits.
+func rotr(_ x: Int, _ n: Int) -> Int {
+  let low = x % pow2(n)
+  return x / pow2(n) + low * pow2(32 - n)
+}
+
+/// `x` shifted right by `n` bits.
+func shr(_ x: Int, _ n: Int) -> Int {
+  x / pow2(n)
+}
+
+func xor3(_ a: Int, _ b: Int, _ c: Int) -> Int {
+  u32(u32(a ^ b) ^ c)
+}
+
+/// The SHA-256 digest of `bytes` (each 0...255), as 32 bytes.
+public func sha256(_ bytes: [Int]) -> [Int] {
+  var message = bytes
+  let bitLength = bytes.count * 8
+  message.append(128)
+  while message.count % 64 != 56 {
+    message.append(0)
+  }
+  // The length as 64 bits, big-endian (the high word is 0 for anything below 512 MB).
+  let high = bitLength / TWO_32
+  let low = bitLength % TWO_32
+  for word in [high, low] {
+    message.append(shr(word, 24) % 256)
+    message.append(shr(word, 16) % 256)
+    message.append(shr(word, 8) % 256)
+    message.append(word % 256)
+  }
+  var h = SHA256_H0
+  var chunk = 0
+  while chunk < message.count {
+    var w: [Int] = []
+    for i in 0..<16 {
+      let at = chunk + i * 4
+      w.append(((message[at] * 256 + message[at + 1]) * 256 + message[at + 2]) * 256 + message[at + 3])
+    }
+    for i in 16..<64 {
+      let s0 = xor3(rotr(w[i - 15], 7), rotr(w[i - 15], 18), shr(w[i - 15], 3))
+      let s1 = xor3(rotr(w[i - 2], 17), rotr(w[i - 2], 19), shr(w[i - 2], 10))
+      w.append((w[i - 16] + s0 + w[i - 7] + s1) % TWO_32)
+    }
+    var a = h[0]
+    var b = h[1]
+    var c = h[2]
+    var d = h[3]
+    var e = h[4]
+    var f = h[5]
+    var g = h[6]
+    var hh = h[7]
+    for i in 0..<64 {
+      let sum1 = xor3(rotr(e, 6), rotr(e, 11), rotr(e, 25))
+      // ch = (e & f) ^ (~e & g); ~e is 2^32 - 1 - e.
+      let ch = u32(u32(e & f) ^ u32((TWO_32 - 1 - e) & g))
+      let t1 = (hh + sum1 + ch + SHA256_K[i] + w[i]) % TWO_32
+      let sum0 = xor3(rotr(a, 2), rotr(a, 13), rotr(a, 22))
+      let maj = xor3(u32(a & b), u32(a & c), u32(b & c))
+      let t2 = (sum0 + maj) % TWO_32
+      hh = g
+      g = f
+      f = e
+      e = (d + t1) % TWO_32
+      d = c
+      c = b
+      b = a
+      a = (t1 + t2) % TWO_32
+    }
+    h = [(h[0] + a) % TWO_32, (h[1] + b) % TWO_32, (h[2] + c) % TWO_32, (h[3] + d) % TWO_32, (h[4] + e) % TWO_32, (h[5] + f) % TWO_32, (h[6] + g) % TWO_32, (h[7] + hh) % TWO_32]
+    chunk += 64
+  }
+  var digest: [Int] = []
+  for word in h {
+    digest.append(shr(word, 24) % 256)
+    digest.append(shr(word, 16) % 256)
+    digest.append(shr(word, 8) % 256)
+    digest.append(word % 256)
+  }
+  return digest
+}
+
+/// Printable ASCII from the space (byte 32) to the tilde (byte 126), in order.
+let PRINTABLE_ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+
+/// The UTF-8 bytes of `text`. `percentEncoded` writes every byte that is not a plain ASCII character as
+/// `%XX` (the UTF-8 of `encodeURIComponent`), so the bytes are read back from it: each `%XX`, and each
+/// other character as its ASCII code.
+public func utf8Bytes(_ text: String) -> [Int] {
+  var out: [Int] = []
+  var pending: [Int] = []
+  var escape = false
+  for ch in percentEncoded(text) {
+    let c = String(ch)
+    if escape {
+      pending.append(HEX_DIGITS.firstIndex(of: c.uppercased()) ?? 0)
+      if pending.count == 2 {
+        out.append(pending[0] * 16 + pending[1])
+        pending = []
+        escape = false
+      }
+    } else if c == "%" {
+      escape = true
+    } else {
+      out.append(32 + (PRINTABLE_ASCII.firstIndex(of: c) ?? 0))
+    }
+  }
+  return out
+}
+
+/// `bytes` as base64url with no padding (RFC 4648 section 5).
+public func base64URLEncode(_ bytes: [Int]) -> String {
+  var out = ""
+  var i = 0
+  while i < bytes.count {
+    let left = bytes.count - i
+    let b0 = bytes[i]
+    let b1 = left > 1 ? bytes[i + 1] : 0
+    let b2 = left > 2 ? bytes[i + 2] : 0
+    let triple = (b0 * 256 + b1) * 256 + b2
+    let digits = left > 2 ? 4 : left + 1
+    for k in 0..<digits {
+      let index = (triple / pow2(18 - 6 * k)) % 64
+      out += String(BASE64_URL_DIGITS.dropFirst(index).prefix(1))
+    }
+    i += 3
+  }
+  return out
+}

@@ -1,0 +1,120 @@
+// The parts of the browser bridge (`services/src/ui/oauth/browserBridge.ts`, ADR 0029 D2) that are
+// pure Bloom: the PKCE challenge, the bridge's URL, which `message` event to trust, and the redeem
+// call (`POST /session/device/join`). The bridge gives a web app a credential on the browser's one
+// shared device, on auth.oxy.so, from the person's press.
+//
+// What is not here, because Bloom cannot do it yet (docs/auth/bloom-client-sign-in.md): drawing the
+// verifier and the `state` (a secure random), opening the window synchronously from the press, reading
+// its `postMessage` and polling `closed`. A web app with none of that signs in on a device of its own,
+// as the TypeScript does when the window is blocked.
+
+import OxyCore
+
+/// `postMessage` discriminators of the bridge (`OXY_BRIDGE_CODE_MESSAGE_TYPE`, `..._ERROR_...`).
+public let OXY_BRIDGE_CODE_MESSAGE_TYPE = "oxy:bridge:code"
+public let OXY_BRIDGE_ERROR_MESSAGE_TYPE = "oxy:bridge:error"
+/// The bridge's window name, so it never reuses the sign-in popup (`OXY_BRIDGE_WINDOW_NAME`).
+public let OXY_BRIDGE_WINDOW_NAME = "oxy-bridge"
+/// The bridge's origin (`AUTH_WEB_ORIGIN`).
+public let OXY_AUTH_WEB_ORIGIN = "https://auth.oxy.so"
+/// How long the bridge may take (`DEFAULT_BRIDGE_TIMEOUT_MS`).
+public let OXY_BRIDGE_TIMEOUT_MS: Double = 15000.0
+
+/// `BASE64URL(SHA-256(verifier))`, the S256 challenge (RFC 7636).
+public func pkceChallenge(_ verifier: String) -> String {
+  base64URLEncode(sha256(utf8Bytes(verifier)))
+}
+
+/// Whether `verifier` is one RFC 7636 accepts (43 to 128 of `A-Z a-z 0-9 . _ ~ -`), as
+/// `deviceJoinRequestSchema` checks it.
+public func isPkceVerifier(_ verifier: String) -> Bool {
+  if verifier.count < 43 || verifier.count > 128 {
+    return false
+  }
+  let allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-"
+  for ch in verifier {
+    if !allowed.contains(String(ch)) {
+      return false
+    }
+  }
+  return true
+}
+
+/// `<origin>/bridge?client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`,
+/// the parameters `runBrowserBridge` sets, in its order.
+public func bridgeURL(clientId: String, redirectUri: String, state: String, codeChallenge: String, bridgeOrigin: String = OXY_AUTH_WEB_ORIGIN) -> String {
+  let query = [
+    "client_id=\(percentEncoded(clientId))",
+    "redirect_uri=\(percentEncoded(redirectUri))",
+    "state=\(percentEncoded(state))",
+    "code_challenge=\(percentEncoded(codeChallenge))",
+    "code_challenge_method=S256",
+  ]
+  return "\(bridgeOrigin)/bridge?\(query.joined(separator: "&"))"
+}
+
+/// What one `message` event says (`BridgeMessageVerdict`).
+public enum BridgeMessage: Equatable {
+  /// Page noise: another origin, another window, another attempt or another shape.
+  case ignore
+  case code(String)
+  case error(String)
+}
+
+/// One `message` event, read as `readBridgeMessage` does: only from the bridge origin AND the window
+/// this attempt opened (`fromPopup`), with this attempt's `state`, in one of the two shapes.
+public func readBridgeMessage(origin: String, fromPopup: Bool, data: JSONValue?, expectedOrigin: String, expectedState: String) -> BridgeMessage {
+  if origin != expectedOrigin || !fromPopup {
+    return .ignore
+  }
+  guard let o = data?.object else {
+    return .ignore
+  }
+  if o["state"]?.string != expectedState {
+    return .ignore
+  }
+  let type = o["type"]?.string ?? ""
+  if type == OXY_BRIDGE_CODE_MESSAGE_TYPE {
+    if let code = o["code"]?.string {
+      if !code.isEmpty {
+        return .code(code)
+      }
+    }
+  }
+  if type == OXY_BRIDGE_ERROR_MESSAGE_TYPE {
+    if let error = o["error"]?.string {
+      return .error(error)
+    }
+  }
+  return .ignore
+}
+
+/// Redeems the bridge's one-use code with the verifier only this app holds (`devices.joinBrowser`,
+/// `POST /session/device/join`, no bearer): this app's credential on the browser's shared device, or
+/// none when the server refused or never answered (the app then signs in on a device of its own).
+public func joinBrowserDevice(code: String, codeVerifier: String, clientId: String, redirectUri: String, transport: AuthTransport) async -> DeviceProof? {
+  let request = jsonObject([
+    "code": String.encode(code),
+    "codeVerifier": String.encode(codeVerifier),
+    "clientId": String.encode(clientId),
+    "redirectUri": String.encode(redirectUri),
+  ])
+  let reply = await transport.send("POST", "/session/device/join", request)
+  do {
+    guard let o = try authPayload(reply)?.object else {
+      return none
+    }
+    guard let deviceId = o["deviceId"]?.string else {
+      return none
+    }
+    guard let deviceSecret = o["deviceSecret"]?.string else {
+      return none
+    }
+    if deviceId.isEmpty || deviceSecret.isEmpty {
+      return none
+    }
+    return DeviceProof(deviceId: deviceId, deviceSecret: deviceSecret)
+  } catch {
+    return none
+  }
+}
