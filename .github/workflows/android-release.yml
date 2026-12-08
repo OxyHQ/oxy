@@ -29,9 +29,10 @@ name: Android release
 #
 # `builder: bloom-native` releases an app with no React Native at all: Bloom's
 # own Kotlin/Compose host compiled from `.bloom` (`bloomc build android --target
-# native --store`, Bloom ADR 0004). Its identity is Package.bloom's
-# `app: App(id:, version:, build:)` (no Expo config, eas.json, OTA runtime or iOS
-# prebuild), its `build` must be the version's derived number, and Play must
+# native --store`, Bloom ADR 0004). Its identity is its manifest's app id, version
+# and build: bloom.json's `app` (`"id"`, `"version"`, `"build"`, Bloom ADR 0012), or
+# Package.bloom's `app: App(id:, version:, build:)` (no Expo config, eas.json, OTA
+# runtime or iOS prebuild); its `build` must be the version's derived number, and Play must
 # hold no higher versionCode for the package: a new binary is always above every
 # earlier upload, whichever line made it.
 #
@@ -155,7 +156,7 @@ jobs:
 
       # The build environment is the one EAS would use: the profile's `env`,
       # following `extends`. Values are public build-time config (EXPO_PUBLIC_*).
-      # A bloom-native app has no Expo build and takes its config from Package.bloom.
+      # A bloom-native app has no Expo build and takes its config from bloom.json or Package.bloom.
       - name: Build environment from eas.json
         if: inputs.builder != 'bloom-native'
         run: |
@@ -186,41 +187,73 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BUILDER" = bloom-native ]; then
-            # Package.bloom's `app: App(id: "…", version: "…", build: N, …)`, read past its
-            # comments and strings; the build number must be the version's derived one.
+            # The manifest's app id, version and build: bloom.json's `app` (JSON with `//` and
+            # `/* */` comments and trailing commas, Bloom ADR 0012), else Package.bloom's
+            # `app: App(id: "…", version: "…", build: N, …)`, each read past its comments and
+            # strings; the build number must be the version's derived one.
             config="$(node - <<'EOF'
-          const src = require('node:fs').readFileSync('Package.bloom', 'utf8');
-          let code = '';
-          for (let i = 0, str = false; i < src.length; i++) {
-            const c = src[i];
-            if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
-            if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
-            if (c === '"') str = true;
-            code += c;
-          }
-          const at = code.search(/\bapp:\s*App\(/);
-          if (at < 0) throw new Error('Package.bloom has no `app: App(…)`');
-          let depth = 0, end = -1;
-          for (let i = code.indexOf('(', at), str = false; i < code.length; i++) {
-            const c = code[i];
-            if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
-            if (c === '"') str = true;
-            else if (c === '(' || c === '[') depth++;
-            else if ((c === ')' || c === ']') && --depth === 0) { end = i; break; }
-          }
-          const app = code.slice(at, end);
-          const field = (re, what) => {
-            const m = app.match(re);
-            if (!m) throw new Error(`Package.bloom's App(…) names no ${what}`);
-            return m[1];
+          const fs = require('node:fs');
+          // `src` without its comments (`//`, and `/* */` where `block`), strings kept as they are.
+          const uncommented = (src, block) => {
+            let code = '';
+            for (let i = 0, str = false; i < src.length; i++) {
+              const c = src[i];
+              if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
+              if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
+              if (block && c === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++; i++; continue; }
+              if (c === '"') str = true;
+              code += c;
+            }
+            return code;
           };
-          const version = field(/\bversion:\s*"([^"]+)"/, 'version');
-          const build = Number(field(/\bbuild:\s*(\d+)/, 'build'));
-          const id = field(/\bid:\s*"([^"]+)"/, 'id');
+          let manifest, version, build, id;
+          if (fs.existsSync('bloom.json')) {
+            manifest = 'bloom.json';
+            const code = uncommented(fs.readFileSync(manifest, 'utf8'), true);
+            // Trailing commas, outside strings.
+            let json = '';
+            for (let i = 0, str = false; i < code.length; i++) {
+              const c = code[i];
+              if (str) { json += c; if (c === '\\') json += code[++i] ?? ''; else if (c === '"') str = false; continue; }
+              if (c === '"') str = true;
+              if (c === ',' && /^\s*[}\]]/.test(code.slice(i + 1))) continue;
+              json += c;
+            }
+            const app = JSON.parse(json).app;
+            if (!app || typeof app !== 'object') throw new Error('bloom.json has no `app`');
+            for (const key of ['id', 'version', 'build']) {
+              if (app[key] === undefined) throw new Error(`bloom.json's app names no ${key}`);
+            }
+            ({ version, build, id } = app);
+            version = String(version);
+            build = Number(build);
+          } else {
+            manifest = 'Package.bloom';
+            const code = uncommented(fs.readFileSync(manifest, 'utf8'), false);
+            const at = code.search(/\bapp:\s*App\(/);
+            if (at < 0) throw new Error('Package.bloom has no `app: App(…)`');
+            let depth = 0, end = -1;
+            for (let i = code.indexOf('(', at), str = false; i < code.length; i++) {
+              const c = code[i];
+              if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
+              if (c === '"') str = true;
+              else if (c === '(' || c === '[') depth++;
+              else if ((c === ')' || c === ']') && --depth === 0) { end = i; break; }
+            }
+            const app = code.slice(at, end);
+            const field = (re, what) => {
+              const m = app.match(re);
+              if (!m) throw new Error(`Package.bloom's App(…) names no ${what}`);
+              return m[1];
+            };
+            version = field(/\bversion:\s*"([^"]+)"/, 'version');
+            build = Number(field(/\bbuild:\s*(\d+)/, 'build'));
+            id = field(/\bid:\s*"([^"]+)"/, 'id');
+          }
           const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
           if (!parts || +parts[2] > 999 || +parts[3] > 999) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
           const derived = +parts[1] * 1000000 + +parts[2] * 1000 + +parts[3];
-          if (build !== derived) throw new Error(`Package.bloom's build is ${build}; version ${version} is build ${derived}`);
+          if (build !== derived) throw new Error(`${manifest}'s build is ${build}; version ${version} is build ${derived}`);
           console.log(JSON.stringify({ version, android: { versionCode: build, package: id } }));
           EOF
             )"
@@ -523,7 +556,7 @@ jobs:
               const highest = Math.max(0, ...codes);
               if (code <= highest) {
                 throw new Error(
-                  `versionCode ${code} is not above ${highest}, the highest Play holds for ${env.PACKAGE}: bump \`version\` and \`build\` in Package.bloom`,
+                  `versionCode ${code} is not above ${highest}, the highest Play holds for ${env.PACKAGE}: bump \`version\` and \`build\` in bloom.json (or Package.bloom)`,
                 );
               }
               console.log(`versionCode ${code} is above every versionCode Play holds for ${env.PACKAGE} (highest ${highest}).`);
