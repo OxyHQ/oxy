@@ -5,7 +5,7 @@
  *   bun run build && node scripts/web-session-dom.mjs
  *
  * `web-session-dom/` is a Bloom package whose page imports the session through a
- * binding module (`Bindings/OxySession`, `extern module "@oxy.so/core/session"`).
+ * binding module (`bindings/OxySession`, `extern module "@oxy.so/core/session"`).
  * This builds it with `bloom build web --renderer dom` (the package's built
  * `dist/`, as an app would get it from npm) and fails unless:
  *
@@ -17,6 +17,9 @@
  *    only the `getRandomValues` shim, not the global `Buffer` (~10 KiB gzip).
  *
  * Then it builds the release bundle and prints what the page loads up front.
+ *
+ * The page is a `bloom.json` package (Bloom ADR 0012), so BLOOMC must name a compiler that reads
+ * it (the toolchain's `bloom`, or a `bloomc.js`); the one this package pins predates bloom.json.
  */
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -27,7 +30,8 @@ import { gzipSync } from 'node:zlib';
 const CORE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = join(CORE, 'web-session-dom');
 const DIST = join(PAGE, '.bloom/dist/web');
-const BLOOMC = join(CORE, 'node_modules/@oxy.so/bloom-language-compiler/js/bloomc.js');
+const BLOOMC =
+  process.env.BLOOMC ?? join(CORE, 'node_modules/@oxy.so/bloom-language-compiler/js/bloomc.js');
 const VIEW = 'SessionPage/SessionPage';
 
 const REACT = /node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(react|react-dom|react-native)\//;
@@ -37,9 +41,10 @@ const SOCKET =
 const BUFFER = /^node:buffer$|node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?buffer\//;
 
 function build(development) {
-  const args = [BLOOMC, 'build', 'web', '--renderer', 'dom', '--view', VIEW];
+  const command = BLOOMC.endsWith('.js') ? [process.execPath, BLOOMC] : [BLOOMC];
+  const args = [...command.slice(1), 'build', 'web', '--renderer', 'dom', '--view', VIEW];
   if (development) args.push('--dev');
-  const result = spawnSync(process.execPath, args, { cwd: PAGE, stdio: 'inherit' });
+  const result = spawnSync(command[0], args, { cwd: PAGE, stdio: 'inherit' });
   if (result.status !== 0) throw new Error('bloom build web --renderer dom failed');
 }
 

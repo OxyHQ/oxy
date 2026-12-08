@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  // The proof that a page with no React runs the Oxy session: `createWebSession` (`@oxy.so/core/session`)
+  // through the binding module `OxySession` (`bindings/OxySession`), drawn by module `SessionPage`
+  // (`pages/SessionPage`) and built by `bloom build web --renderer dom` (`bun run check:web-session-dom`
+  // checks the bundle). Laid out by its folders (Bloom ADR 0012).
+  "name": "OxyWebSessionDom",
+  "bindings": {
+    "OxySession": "@oxy.so/core@7.68.0",
+  },
+}
