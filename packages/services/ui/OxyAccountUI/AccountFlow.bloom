@@ -14,6 +14,8 @@
 // `common.actions.signOut`, `common.errors.signOutFailed`, and `describeFailure`'s keys for a
 // failed call. Nothing here says whether an account exists (ADR 0030 D2).
 
+import OxyCore
+
 /// Who the signed-in account is, as the screen shows it.
 public struct AccountProfile: Equatable {
   public let id: String

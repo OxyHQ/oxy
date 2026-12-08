@@ -1,6 +1,7 @@
 // The account model's checks (`checks/run.mjs`, and Kotlin through bloom-native): the screen around
 // the sign-in on a scripted host, each case printing what the person sees.
 
+import OxyCore
 import OxyAccountUI
 
 /// A host that answers what it is told and keeps the calls it was asked.

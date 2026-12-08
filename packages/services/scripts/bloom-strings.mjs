@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * The Bloom screens' string catalogs (`bloom/Resources/Localizable/<locale>.json`), generated from
+ * The Bloom screens' string catalogs (`Resources/Localizable/<locale>.json` of services' Bloom
+ * package, `bloom.json` beside package.json), generated from
  * core's dictionaries (`packages/core/src/i18n/locales/*.ts`), which stay the one source of the
  * account copy: the React dialog and the Bloom screens read the same sentences.
  *
@@ -14,8 +15,8 @@
  * would be reached by its exact tag only (an `es-MX` reader would see raw keys), and with no
  * `en` the compiler would check keys against whichever catalog sorts first.
  *
- *   bun bloom/strings.mjs           write the catalogs
- *   bun bloom/strings.mjs --check   fail when a catalog is not what the dictionaries give
+ *   bun scripts/bloom-strings.mjs           write the catalogs
+ *   bun scripts/bloom-strings.mjs --check   fail when a catalog is not what the dictionaries give
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const locales = join(here, '..', '..', 'core', 'src', 'i18n', 'locales');
-const target = join(here, 'Resources', 'Localizable');
+const target = join(here, '..', 'Resources', 'Localizable');
 const check = process.argv.includes('--check');
 
 const SLICES = ['signin', 'signup', 'emailCode', 'usernamePolicy'];
@@ -90,7 +91,7 @@ for (const name of names.sort()) {
   const file = join(target, `${language}.json`);
   if (check) {
     if (!existsSync(file) || readFileSync(file, 'utf8') !== json) {
-      console.error(`${file} is stale: run bun bloom/strings.mjs`);
+      console.error(`${file} is stale: run bun scripts/bloom-strings.mjs`);
       stale = true;
     }
   } else {

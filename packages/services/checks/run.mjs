@@ -4,8 +4,8 @@
  * compares the lines with `expected.txt`, which every backend must print (Kotlin through
  * bloom-native). Also holds `SignInRules.bloom`'s numbers equal to `@oxy.so/contracts/client`.
  *
- *   bun bloom/checks/run.mjs            check
- *   bun bloom/checks/run.mjs --update   rewrite expected.txt
+ *   bun checks/run.mjs            check
+ *   bun checks/run.mjs --update   rewrite expected.txt
  *
  * The package is built for the web (`--platform web`): the screens choose their copy with
  * `#if os(web)`, and a build that names no platform refuses them.
@@ -13,9 +13,13 @@
  * BLOOMC names the compiler; by default the one core pins (1.18.0 or later: `--lib` writes its own
  * `@Observable` store, #1297, and a member may be named `error`, #1295).
  *
- * `bloom/` is a `bloom.json` package laid out by its folders (Bloom ADR 0012), which the pinned compiler
- * predates: the build reads its two modules staged as a `Package.bloom` package in a temporary directory
- * (`Sources/OxyAccountUI`, `Sources/OxyAccountUIChecks`, `Resources/`), the form every compiler reads.
+ * Services' Bloom package (`bloom.json` beside package.json) is laid out by its folders (Bloom ADR 0012),
+ * which the pinned compiler predates: the build reads its two modules and the one they import from core's
+ * package, staged as a `Package.bloom` package in a temporary directory (`Sources/OxyCore` from
+ * `../core/lib/OxyCore`, `Sources/OxyAccountUI` from `ui/OxyAccountUI`, `Sources/OxyAccountUIChecks`,
+ * `Resources/`), the form every compiler reads. OxyCore is staged as a module of the package because that
+ * compiler builds a library only from its own modules. Each module's web files are taken: `X.web.bloom` for
+ * `X.bloom`, and no `.native`, `.android` or `.ios` file.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -35,6 +39,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = join(here, '..');
+const core = join(pkg, '..', 'core');
 const expectedFile = join(here, 'expected.txt');
 const update = process.argv.includes('--update');
 
@@ -42,28 +47,34 @@ const update = process.argv.includes('--update');
 // both Bloom lanes of this repository.
 const bloomc =
   process.env.BLOOMC ??
-  createRequire(join(pkg, '..', '..', 'core', 'package.json'))
+  createRequire(join(core, 'package.json'))
     .resolve('@oxy.so/bloom-language-compiler/package.json')
     .replace(/package\.json$/, 'js/bloomc.js');
 
-/** The `.bloom` files of `from` (not its folders, not its tests) copied into `to`. */
+/**
+ * The web build's `.bloom` files of `from` (not its folders, not its tests) copied into `to`: a file's
+ * `.web.bloom` alternative under the plain name, and no other platform's file.
+ */
 function copyModule(from, to) {
   mkdirSync(to, { recursive: true });
-  for (const name of readdirSync(from)) {
-    const file = join(from, name);
-    if (
+  const names = readdirSync(from).filter(
+    (name) =>
       /^\w.*\.bloom$/.test(name) &&
       !/\.test(\.\w+)?\.bloom$/.test(name) &&
-      statSync(file).isFile()
-    ) {
-      cpSync(file, join(to, name));
-    }
+      !/\.(native|android|ios)\.bloom$/.test(name) &&
+      statSync(join(from, name)).isFile(),
+  );
+  for (const name of names) {
+    const web = name.replace(/\.bloom$/, '.web.bloom');
+    if (!name.endsWith('.web.bloom') && names.includes(web)) continue;
+    cpSync(join(from, name), join(to, name.replace(/\.web\.bloom$/, '.bloom')));
   }
 }
 
-/** OxyAccountUI and its checks as a `Package.bloom` package in `dir`. */
+/** OxyCore, OxyAccountUI and its checks as a `Package.bloom` package in `dir`. */
 function stage(dir) {
-  copyModule(pkg, join(dir, 'Sources', 'OxyAccountUI'));
+  copyModule(join(core, 'lib', 'OxyCore'), join(dir, 'Sources', 'OxyCore'));
+  copyModule(join(pkg, 'ui', 'OxyAccountUI'), join(dir, 'Sources', 'OxyAccountUI'));
   copyModule(join(here, 'OxyAccountUIChecks'), join(dir, 'Sources', 'OxyAccountUIChecks'));
   cpSync(join(pkg, 'Resources'), join(dir, 'Resources'), { recursive: true });
   const bloom = JSON.parse(
@@ -77,8 +88,9 @@ function stage(dir) {
   name: "OxyAccountUI",
   dependencies: [.package("Bloom", from: "${bloom}")],
   targets: [
-    .module("OxyAccountUI"),
-    .module("OxyAccountUIChecks", dependencies: ["OxyAccountUI"]),
+    .module("OxyCore"),
+    .module("OxyAccountUI", dependencies: ["OxyCore"]),
+    .module("OxyAccountUIChecks", dependencies: ["OxyCore", "OxyAccountUI"]),
   ]
 )
 `,
@@ -124,8 +136,8 @@ try {
   let failed = false;
   // The contract's numbers, from its source in this repository (run with bun, which reads TS).
   const contracts = {
-    ...(await import(join(pkg, '..', '..', 'contracts', 'src', 'client', 'index.ts'))),
-    ...(await import(join(pkg, '..', '..', 'contracts', 'src', 'client', 'age.ts'))),
+    ...(await import(join(pkg, '..', 'contracts', 'src', 'client', 'index.ts'))),
+    ...(await import(join(pkg, '..', 'contracts', 'src', 'client', 'age.ts'))),
   };
   for (const name of [
     'EMAIL_CODE_LENGTH',

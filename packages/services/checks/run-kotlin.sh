@@ -5,12 +5,23 @@
 #   BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run-kotlin.sh
 #
 # ICU4J stands in for android.icu on the JVM (the Time and Localization externs format with it).
+#
+# The checks are the models', not Android's host: services' Bloom package is staged without its Android
+# files (`OxyHostAccount.android.bloom`, which core's conformance/android/run.sh runs with the Android
+# stand-ins it needs), its OxyCore dependency pointed at this checkout's packages/core.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-PKG=$(cd "$HERE/.." && pwd)
+SERVICES=$(cd "$HERE/.." && pwd)
+CORE=$(cd "$SERVICES/../core" && pwd)
 NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
+
+PKG=$OUT/pkg
+mkdir -p "$PKG"
+cp -R "$SERVICES/ui" "$SERVICES/checks" "$SERVICES/Resources" "$PKG/"
+find "$PKG" -name '*.android.bloom' -delete
+sed "s#\"path\": \"../core\"#\"path\": \"$CORE\"#" "$SERVICES/bloom.json" > "$PKG/bloom.json"
 
 "$BLOOM_NATIVE" emit --target kotlin-compose "$PKG" --std Concurrency,Core,Time,JSON,URL --out "$OUT/kt" 2>&1 | tail -1
 STD=$NATIVE/runtime/android/so/oxy/bloom/std
@@ -20,7 +31,7 @@ for f in TimeExterns LocalizationExterns; do
   sed 's/android\.icu\./com.ibm.icu./g; s/android\.os\.Build\.VERSION\.SDK_INT/34/g' "$STD/$f.kt" | sed '/^\/\*\* Where the Android project carries/,$d' > "$OUT/shim/$f.kt"
 done
 cat > "$OUT/Main.kt" <<'KT'
-import bloom.oxyaccountui.oxyaccountuichecks.runChecks
+import bloom.oxyservices.oxyaccountuichecks.runChecks
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -48,7 +59,7 @@ done
 [ -f "$OUT/kt/so/oxy/bloom/std/Logger.kt" ] && RUNTIME+=("$STD/LoggerExterns.kt")
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
   $(find "$OUT/kt" -name '*.kt') "${RUNTIME[@]}" "$OUT"/shim/*.kt "$OUT/Main.kt" \
-  "$NATIVE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$PKG/../../core/bloom/conformance/StateStubs.kt" 2>&1 | grep -v "^warning" || true
+  "$NATIVE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$CORE/conformance/StateStubs.kt" 2>&1 | grep -v "^warning" || true
 java -cp "$OUT/classes:$STDLIB:$COROUTINES:$ICU4J" MainKt > "$OUT/kt.txt"
 
 echo "== The Kotlin backend prints expected.txt"

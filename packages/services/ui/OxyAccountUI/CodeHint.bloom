@@ -1,0 +1,7 @@
+// The code field's hint in an app: it takes the code only, as the email's link opens in a browser, not
+// in the app. The web's is `CodeHint.web.bloom`.
+
+/// The code field's hint (`SignInScreen`'s "Check your email").
+func codeHint() -> String {
+  String(localized: "signin.checkEmail.codeHintApp")
+}

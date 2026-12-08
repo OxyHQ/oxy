@@ -12,6 +12,8 @@
 // Not yet here (phase 2): the device's account picker and the Commons QR. A host that can hand
 // the sign-in to Commons passes `continueWithOxy`, and the start step draws its button.
 
+import OxyCore
+
 /// The request "Check your email" polls for, or "" on any other step.
 func pollingRequest(_ stage: SignInStage) -> String {
   if case .checkEmail(let request) = stage {
@@ -26,16 +28,6 @@ func errorText(_ error: FlowMessage?) -> String? {
     return none
   }
   return localized(message)
-}
-
-/// The code field's hint. On the web the email's link, opened in this browser, signs it in too;
-/// an app takes the code only, as the link opens in a browser, not in the app.
-func codeHint() -> String {
-  #if os(web)
-  return String(localized: "signin.checkEmail.codeHint")
-  #else
-  return String(localized: "signin.checkEmail.codeHintApp")
-  #endif
 }
 
 /// "Too many attempts. Try again in 42s."

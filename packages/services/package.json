@@ -147,9 +147,9 @@
     "ios/OxyIdentity.podspec",
     "plugins",
     "expo-module.config.json",
-    "bloom/bloom.json",
-    "bloom/*.bloom",
-    "bloom/Resources"
+    "bloom.json",
+    "ui",
+    "Resources"
   ],
   "keywords": [
     "react-native",
@@ -181,8 +181,8 @@
     "generate:icon-fonts": "node scripts/generate-icon-font-subsets.mjs",
     "check:icon-fonts": "node scripts/check-icon-font-subsets.mjs",
     "check:compat-expo-58": "bun compat/expo-58/check.mjs",
-    "check:bloom": "bun bloom/checks/run.mjs && bun bloom/strings.mjs --check",
-    "generate:bloom-strings": "bun bloom/strings.mjs",
+    "check:bloom": "bun checks/run.mjs && bun scripts/bloom-strings.mjs --check",
+    "generate:bloom-strings": "bun scripts/bloom-strings.mjs",
     "build:js": "bun x react-native-builder-bob build --target commonjs && bun x react-native-builder-bob build --target module && bun run copy-assets",
     "test": "bun run check:bloom && jest --passWithNoTests",
     "test:watch": "jest --watch",

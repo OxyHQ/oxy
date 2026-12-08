@@ -1,17 +1,12 @@
-// `AccountFlow`'s host (OxyAccountUI) on an Android `OxyNativeHost`: the account model asks, the
-// session answers. Nothing here is decided: the cold boot, Commons' identity and the sign-out are
-// `OxyNativeHost`'s, and what the person sees is `AccountFlow`'s.
-//
-// OxyCore and OxyAccountUI each declare the sign-in types (`SignInFailure`, `AccountOption`...) and
-// Bloom refuses a name declared twice, so a file that reads both needs OxyAccountUI's copy gone:
-// it goes when that package imports OxyCore (docs/auth/bloom-native-gaps.md, G11).
-// `../../../core/bloom-host/conformance/run.sh` assembles OxyAccountUI that way and runs this file.
+// `AccountFlow`'s host on an Android `OxyNativeHost` (core's `OxyHost`, its Android file): the account
+// model asks, the session answers. Nothing here is decided: the cold boot, Commons' identity and the
+// sign-out are `OxyNativeHost`'s, and what the person sees is `AccountFlow`'s. Android's file of
+// OxyAccountUI, which a web build leaves out; core's `conformance/android/run.sh` runs it on the JVM.
 
 import OxyCore
 import OxyDeviceSession
 import OxyClient
-import OxyAndroidHost
-import OxyAccountUI
+import OxyHost
 
 /// The account model's session: OxyCore's, over the device.
 @MainActor

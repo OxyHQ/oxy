@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  // @oxy.so/services' Bloom package: the sign-in and account UI written once in Bloom (Bloom ADR 0004, D2 and D5),
+  // drawn on the DOM (the web without React), on Kotlin + Compose and on Swift + SwiftUI. It shares this folder
+  // with the React Native package (package.json, src/), which apps still take from npm. A library laid out by its
+  // folders (Bloom ADR 0012):
+  //
+  // - `ui/OxyAccountUI`: the screens and their models (`SignInFlow`, `SignUpFlow`, `AccountFlow`), over OxyCore's
+  //   sign-in types and calls. Its platform files: `CodeHint.web.bloom` (the web's copy) and
+  //   `OxyHostAccount.android.bloom`, `AccountFlow`'s host over Android's `OxyNativeHost` (core's `OxyHost`).
+  // - `checks/OxyAccountUIChecks`: the program every backend runs and must print the same lines
+  //   (`checks/run.mjs`, `checks/run-kotlin.sh`). It never ships (package.json `files`).
+  // - `Resources/Localizable`: the strings, which `scripts/bloom-strings.mjs` writes from core's dictionaries.
+  //
+  // Plan: docs/auth/proposals/bloom-sign-in-screens.md.
+  "name": "OxyServices",
+  "dependencies": {
+    "Bloom": "23.9.1",
+    // Core's Bloom package (`packages/core/bloom.json`). From npm, `node_modules/@oxy.so/services/../core` is
+    // `@oxy.so/core`, which ships it.
+    "OxyCore": { "path": "../core" },
+  },
+}

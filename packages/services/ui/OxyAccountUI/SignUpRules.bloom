@@ -3,6 +3,8 @@
 // words (`usernamePolicy.ts`). Reserved names are the server's call: it answers them with a 400
 // whose message is the policy's, matched here to name the rule.
 
+import OxyCore
+
 public let USERNAME_MIN_LENGTH = 3
 public let USERNAME_MAX_LENGTH = 30
 public let USERNAME_INVALID_MESSAGE = "Username must be 3-30 characters, use only letters, numbers, hyphens and underscores, start and end with a letter or number, and never repeat a separator"

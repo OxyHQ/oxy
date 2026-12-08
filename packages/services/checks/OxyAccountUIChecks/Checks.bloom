@@ -1,6 +1,7 @@
 // The sign-in model's checks: one program every backend runs (`checks/run.mjs` on TS; Kotlin
 // through bloom-native), printing the same lines, compared with `checks/expected.txt`.
 
+import OxyCore
 import OxyAccountUI
 
 func stageName(_ stage: SignInStage) -> String {
