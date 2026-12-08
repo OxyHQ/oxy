@@ -13,11 +13,14 @@ Every reproduction below was run; the ones marked (source) were read in the Bloo
 
 ## Update 2026-12-05: the host is a package an app imports by path
 
-`packages/core/bloom-host` (`packages/core/bloom-android` until 2026-12-08, when every package here moved to
-`bloom.json` and folder modules, Bloom ADR 0012) is package `OxyHost`, depending on `OxyCore` by path; the
-account adapter is `packages/services/bloom-android` (package `OxyHostAccount`), and
-`docs/auth/examples/oxy-host-app` is an app that imports both. How an app uses it:
-[`packages/core/bloom-host/README.md`](../../packages/core/bloom-host/README.md).
+Update 2026-12-08: there is one Bloom package per npm package, in that package's own folder. Core's
+(`packages/core/bloom.json`, package `OxyCore`) holds `lib/OxyCore`, `lib/OxyClient`, `lib/OxyDeviceSession`,
+`lib/OxyHost` (the host, which was the package `OxyHost` in `packages/core/bloom-host`, before that
+`bloom-android`, with Android's host, module `OxyAndroidHost`, now its `*.android.bloom` files) and the native
+module `modules/OxyPlatform`. Services' (`packages/services/bloom.json`, package `OxyServices`) holds
+`ui/OxyAccountUI`, which imports OxyCore by path; the account adapter (`OxyHostAccount`, the package
+`packages/services/bloom-android` before) is its Android file. `docs/auth/examples/oxy-host-app` is an app that
+imports core's package. How an app uses it: [`packages/core/lib/OxyHost/README.md`](../../packages/core/lib/OxyHost/README.md).
 
 | Gap | State |
 |---|---|
@@ -25,7 +28,7 @@ account adapter is `packages/services/bloom-android` (package `OxyHostAccount`),
 | G3 path dependencies | Closed in Bloom (`27779661c`, same branch). Verified here: `bloomc check` of `OxyHost` (0 errors), of the example app (0 errors), `bloom-native emit` of it (31 files) and a real `bloom build android --target native` of it (Gradle `BUILD SUCCESSFUL`, an APK). Depends on Bloom: **a Bloom that has not shipped that commit stops at B0801 on `import OxyCore`**. |
 | G4 `.native` Kotlin | Closed in Bloom (`79c92b001`): `OxyPlatform.kt` is copied into the generated project (`so/oxy/bloom/std/OxyPlatform.kt`, seen in the build above). |
 | `Concurrency` not linked (`Task` of OxyCore) | The build above links it: Bloom `be8491abb` (same branch; the snapshot below had it as an uncommitted change). Depends on Bloom. |
-| G11 (new) | Open, ours: see below. |
+| G11 (new) | Closed 2026-12-08: OxyAccountUI imports OxyCore, see below. |
 
 The toolchain of the checks above is a copy of `target-bloom2/debug` (`bloomc`, `bloom-native`, `bloom`) taken
 on 2026-12-05 00:00: Bloom's worktree `sheet-optical-scope` at `27779661c` plus the uncommitted Concurrency
@@ -33,7 +36,14 @@ change that became `be8491abb`. The
 toolchains `standalone-product-target` and `a60bf349-target` do not read path dependencies (the same
 `check-package.sh` fails there with B0801). `conformance/run.sh` still runs on `standalone-product-target`.
 
-### G11. `OxyHostAccount` cannot be imported until OxyAccountUI imports OxyCore
+### G11. `OxyHostAccount` cannot be imported until OxyAccountUI imports OxyCore  (closed 2026-12-08)
+
+Closed: `OxyAccountUI` (now `packages/services/ui/OxyAccountUI`) imports OxyCore and its `SignInService.bloom`
+is gone; services' bloom.json depends on `OxyCore` by path (`../core`), and `OxyHostAccount` is
+`OxyHostAccount.android.bloom` of that module. `bloom check` of `packages/services` has 0 errors. The pinned
+1.19.0 lane (`check:bloom`, `checks/run.mjs`) still cannot build another package's module, so it stages
+OxyCore's files as a module of the staged package, as `conformance/run.sh` did. What follows is the gap as it
+was found.
 
 `OxyHostAccount` reads `OxyCore` (`SignInFailure`, ...) and `OxyAccountUI` (`AccountHost`, ...), and both declare
 the sign-in types (`SignInService.bloom` is "moved verbatim" into OxyCore's `SignIn.bloom`):
@@ -105,8 +115,13 @@ bloomc: .../Native/Platform/Platform.bloom: cannot find the module ./NativePlatf
         (a platform's alternative needs `--platform`)
 ```
 
-(`bloomc check` only warns, B0602.) Workaround here: the Android sources live in `packages/core/bloom-android`,
-its own package (`OxyHost`), which imports `OxyCore` by path (G3).
+(`bloomc check` only warns, B0602.) Workaround here: until 2026-12-08 the Android sources lived in a package of
+their own (`OxyHost`, `packages/core/bloom-android`, then `bloom-host`), which imported `OxyCore` by path (G3).
+Since then they are in core's one Bloom package (`modules/OxyPlatform`, `lib/OxyHost/*.android.bloom`), and each
+build that needs TypeScript stages only the modules it builds: `scripts/bloom.mjs` takes `lib/OxyCore`,
+`conformance/run.sh` `lib/OxyCore`, `OxyDeviceSession` and `OxyClient`. Still open with the 2026-12-08 toolchain:
+`bloomc build packages/core --lib` stops at `modules/OxyPlatform` (`cannot find the module
+./NativeOxyPlatformBridge`), with or without `--platform web`.
 
 ### G3. A package cannot import another package's modules by `path:`  (closed in Bloom, see the update above)
 
@@ -126,9 +141,8 @@ builds only: the native build does not read it yet" (`bloom-toolchain.mdx`). Con
 - a native app cannot `import OxyCore`, `OxyDeviceSession` or `OxyAccountUI` from this repository;
 - `OxyAccountUI` cannot drop its copy of the sign-in types (`SignInService.bloom`, "moved verbatim" into
   OxyCore's `SignIn.bloom`), and a file that reads both gets `B0807` (`AccountOption is declared in more than
-  one place`). `OxyHostAccount` is the first such file; `bloom-android/conformance/run.sh` assembles
-  `OxyAccountUI` the way it will be once it imports OxyCore (copy removed, `import OxyCore` added), and
-  `OxyHostAccount` compiles and runs that way.
+  one place`). `OxyHostAccount` was the first such file; the Android conformance run assembled
+  `OxyAccountUI` the way it would be once it imported OxyCore, which it now does (G11).
 
 ### G4. The native backend does not wire `.native` Kotlin  (closed in Bloom, see the update above)
 
@@ -204,7 +218,7 @@ absent; no Oxy token carries a null claim.
 
 ## Toolchain and test-harness drift
 
-### G9. `bloom/conformance/run.sh` did not run on a current toolchain
+### G9. `conformance/run.sh` (then `packages/core/bloom/conformance/run.sh`) did not run on a current toolchain
 
 On this machine (no `node_modules` in this worktree, the toolchain above):
 
@@ -216,10 +230,15 @@ On this machine (no `node_modules` in this worktree, the toolchain above):
 
 `run.sh` now handles the second and third (it adds the externs of the modules the backend emitted, and cuts
 `registerBundledCatalogs` from the ICU4J stand-in; both are no-ops on a runtime without them) and runs to
-exit 0 here, with the same lines on both backends and the five line files matching. `bloom-android/conformance/run.sh`
-and `services/bloom/checks/run-kotlin.sh` carry the same two workarounds, each marked G9. What stays outside the
+exit 0 here, with the same lines on both backends and the five line files matching. `packages/core/conformance/android/run.sh`
+and `packages/services/checks/run-kotlin.sh` carry the same two workarounds, each marked G9. What stays outside the
 repository is the first point: `@oxy.so/bloom` has to be resolvable from the temporary build, as it is in CI
 (`node_modules`); here it was a stub package in the parent of the temporary directory.
+
+2026-12-08, with the toolchain `dev-dots-target` (Bloom's `bloom` branch): the TypeScript half stops again,
+before and after core's packages were merged, at the build's own type check of the standard library
+(`std/Bloom/HTTP.d.ts: A required parameter cannot follow an optional parameter`), with `--emit ts` and
+`--emit js`. A Bloom bug, not fixed here.
 
 ### G10. The HTTP intercept has no headers
 

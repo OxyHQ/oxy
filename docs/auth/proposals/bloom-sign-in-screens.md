@@ -85,6 +85,10 @@ These stay on React until their own phase, below:
 The packaging follows ADR 0004 D5: the source is written in Bloom in this repo, and the TypeScript
 package is generated from it.
 
+> Update 2026-12-08: as built, the package is services' own folder (`packages/services/bloom.json`, package
+> `OxyServices`, depending on core's Bloom package at `../core`), and the module is `ui/OxyAccountUI`. The tree
+> below is the original plan.
+
 ```
 packages/services/bloom/
   Package.bloom                    name "OxyAccountUI"; depends on Bloom and on OxyCore (path: ../../core/bloom)

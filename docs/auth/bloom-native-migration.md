@@ -18,20 +18,27 @@ Gemies means the read-only worktree
 
 ## 0. Status of this branch
 
+> Update 2026-12-08: the paths below are those of the time. Since that day each npm package holds one Bloom
+> package in its own folder: `packages/core` (`bloom.json`: `lib/OxyCore`, `lib/OxyClient`,
+> `lib/OxyDeviceSession`, `lib/OxyHost` with Android's host as `*.android.bloom`, `modules/OxyPlatform`,
+> `conformance/`) and `packages/services` (`bloom.json`: `ui/OxyAccountUI`, with `OxyHostAccount.android.bloom`,
+> and `checks/`). `packages/core/bloom`, `bloom-host` (once `bloom-android`) and `web-session-dom`, and
+> `packages/services/bloom` and `bloom-android`, are gone. The table's paths are updated.
+
 What exists after this branch (each item says how it was verified; "not verified" means no device or no
 installed dependencies):
 
 | Piece | Where | Verified |
 |---|---|---|
-| Shared device credential, join and publish decisions | `packages/core/bloom/lib/OxyDeviceSession/SharedCredential.bloom` | 13 lines equal to core's TypeScript (`oxyDeviceSessionParity.test.ts`; jest is not installable in this worktree, so it was run through a local TypeScript-transpiling loader that is not in the repository) and equal on the TypeScript and Kotlin backends |
+| Shared device credential, join and publish decisions | `packages/core/lib/OxyDeviceSession/SharedCredential.bloom` | 13 lines equal to core's TypeScript (`oxyDeviceSessionParity.test.ts`; jest is not installable in this worktree, so it was run through a local TypeScript-transpiling loader that is not in the repository) and equal on the TypeScript and Kotlin backends |
 | Sign-out (`POST /session/device/signout`, its four verdicts) | `SignOut.bloom` | 7 lines equal on both backends; 6 of them equal to what the real `SessionClient.signOut` does (same test), the 401 pinned to services' `isInvalidSessionError`; JVM run for the host's local state |
 | Sweep, publish and clear over the Commons and Accounts providers, as `OxyDeviceSessionModule.kt` does | `DeviceSessionBroker.bloom`, `ContentProviderPort.bloom` | 19 conformance lines (12 reads, 6 publishes, 1 clear) on both backends, and the real Kotlin chain on the JVM |
 | Client of Commons' identity provider and "Sign in with Oxy" on the device | `CommonsIdentity.bloom` | conformance lines (describe, prove, challenge, verify, refusals) on both backends; JVM run |
 | Mirroring `CredentialStore`, adoption and `bootJoiningDevice` | `SharedMirroringStore.bloom` | 9 join scenarios on both backends (new install, empty or unreadable slot, already signed in, signed out on purpose, revoked secrets, offline, no session) |
 | `readDeviceMint`, `tokenClaims(ofPayload:)` | `DeviceMint.bloom`, `TokenPayload.bloom` | conformance lines on both backends |
-| Android: `extern native "OxyPlatform"` (82 lines of Kotlin, 45 of code), `AndroidContentProviderPort`, HTTP `AuthTransport` and `DeviceTokenMinter`, Keystore `CredentialStore`, `OxyNativeHost`; since 2026-12-05 the package `OxyHost` an app imports by path (README there) | `packages/core/bloom-host` (`bloom-android` until 2026-12-08) | `conformance/check-package.sh` (the package and an app that imports it by path check; Gradle built that app into an APK); the JVM run below |
-| `OxyHostAccount`, the `AccountHost` of `AccountFlow` over `OxyNativeHost` (its own package until OxyAccountUI imports OxyCore: `bloom-native-gaps.md`, G11) | `packages/services/bloom-android` | `conformance/run.sh`: 53 lines on the JVM against a provider and a server that answer like the real ones; a services test pins the Bloom constants to the Kotlin providers |
-| `AccountFlow`, `AccountHost`, `readAccountProfile` | `packages/services/bloom/AccountFlow.bloom` | 24 account check lines (98 in all), equal on the TypeScript and Kotlin backends |
+| Android: `extern native "OxyPlatform"` (82 lines of Kotlin, 45 of code), `AndroidContentProviderPort`, HTTP `AuthTransport` and `DeviceTokenMinter`, Keystore `CredentialStore`, `OxyNativeHost`; since 2026-12-05 the package `OxyHost` an app imports by path (README there) | `packages/core/lib/OxyHost` (`*.android.bloom`), `packages/core/modules/OxyPlatform` | `conformance/android/check-package.sh` (the package and an app that imports it by path check; Gradle built that app into an APK); the JVM run below |
+| `OxyHostAccount`, the `AccountHost` of `AccountFlow` over `OxyNativeHost` (its own package until OxyAccountUI imported OxyCore on 2026-12-08: `bloom-native-gaps.md`, G11) | `packages/services/ui/OxyAccountUI/OxyHostAccount.android.bloom` | `packages/core/conformance/android/run.sh`: 53 lines on the JVM against a provider and a server that answer like the real ones; a services test pins the Bloom constants to the Kotlin providers |
+| `AccountFlow`, `AccountHost`, `readAccountProfile` | `packages/services/ui/OxyAccountUI/AccountFlow.bloom` | 24 account check lines (98 in all), equal on the TypeScript and Kotlin backends |
 | Not verified | everything that needs Android itself | no device: `ContentResolver` and Binder, the Keystore, the signature permission and certificate check, package visibility (`<queries>`), `BloomPlatform` and the app's Gradle wiring, the `Authorization` header |
 
 Nothing of the published TypeScript changed: `git diff fe407c8cf..HEAD` over `packages/core/src` and
@@ -175,7 +182,7 @@ FACT (read in `packages/services/src/ui` and `packages/core/src`):
 `TokenClaims`, `RequestPolicy`, `LinkedClient` (`linkedSync`), `Auth` (`OxyAuth: SignInService` over an
 `AuthTransport`; email, password, second factor, sign-up, username check), `SignIn` (`SignInService`
 protocol and its types), `UserHandle`, `ProfileLinks`, `Languages`.
-Conformance: `packages/core/bloom/conformance/run.sh` runs the TypeScript backend on Node and the Kotlin
+Conformance: `packages/core/conformance/run.sh` (then `packages/core/bloom/conformance/run.sh`) runs the TypeScript backend on Node and the Kotlin
 backend on the JVM and diffs the lines, then checks them against `helpers.txt`, `session.txt`, `auth.txt`.
 
 `packages/services/bloom` (module `OxyAccountUI`): `SignInFlow`, `SignInRules`, `SignUpFlow`,
