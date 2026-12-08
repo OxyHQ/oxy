@@ -12,10 +12,10 @@ session backend of their own.
 
 ## What an app writes
 
-```swift
-// Package.bloom
-.package("OxyCore", path: "<oxy>/packages/core/bloom"),          // OxyCore, OxyDeviceSession, OxyClient
-.package("OxyHost", path: "<oxy>/packages/core/bloom-android"),  // OxyAccount (Android and web)
+```jsonc
+// bloom.json's "dependencies" (Package.bloom: `.package("OxyHost", path: "<oxy>/packages/core/bloom-host")`)
+"OxyCore": { "path": "<oxy>/packages/core/bloom" },       // OxyCore, OxyDeviceSession, OxyClient
+"OxyHost": { "path": "<oxy>/packages/core/bloom-host" },  // OxyAccount (Android and web); bloom-android until 2026-12-08
 ```
 
 ```swift
@@ -66,11 +66,11 @@ it; the names follow `AccountFlow`.
 
 | Piece | Bloom | Ported from |
 |---|---|---|
-| HTTP wire: `HttpAuthTransport`, `HttpDeviceTokenMinter`, `authenticatedSend/Get`, `OXY_API_URL`, 5 s request timeout | `packages/core/bloom/Sources/OxyClient/HttpWire.bloom` | `HttpService.ts` (`DEFAULT_REQUEST_TIMEOUT_MS`), `authenticatedFetch.ts`, `api/devices.ts` (`mintToken`) |
+| HTTP wire: `HttpAuthTransport`, `HttpDeviceTokenMinter`, `authenticatedSend/Get`, `OXY_API_URL`, 5 s request timeout | `packages/core/bloom/lib/OxyClient/HttpWire.bloom` | `HttpService.ts` (`DEFAULT_REQUEST_TIMEOUT_MS`), `authenticatedFetch.ts`, `api/devices.ts` (`mintToken`) |
 | Credential store over `SecureStore` (`oxy.auth.v1`), Android | `SecureCredentialStore.bloom` | `session/authStateStore.ts` |
-| The web's credential, the React app's two keys read raw (`oxy.auth.v1`, `oxy.auth.token.v1`) | `bloom-android/Sources/OxyHost/WebCredentialStore.bloom` | `session/authStateStore.ts` (`createWebAuthStateStore`) |
+| The web's credential, the React app's two keys read raw (`oxy.auth.v1`, `oxy.auth.token.v1`) | `bloom-host/WebCredentialStore.web.bloom` | `session/authStateStore.ts` (`createWebAuthStateStore`) |
 | Cross-device QR: `/auth/session/create`, `status/:token`, `claim` | `CommonsSignIn.bloom` | `api/auth.ts` (`AuthCommonsApi`, `claimSession`), `accountDialogController.ts` |
-| The bridge's run (popup, PKCE pair, `state`, the message, the deadline) | `bloom-android/Sources/OxyHost/BrowserBridgeRun.bloom` | `services/src/ui/oauth/browserBridge.ts` (`runBrowserBridge`) |
+| The bridge's run (popup, PKCE pair, `state`, the message, the deadline) | `bloom-host/BrowserBridgeRun.web.bloom` | `services/src/ui/oauth/browserBridge.ts` (`runBrowserBridge`) |
 | JWT claims, decoded in Bloom (base64url, UTF-8); Android's Kotlin decoder is gone | `TokenDecoder.bloom` | `utils/tokenClaims.ts` |
 | Registry check, `GET /auth/oauth/client/:clientId` | `ApplicationLane.bloom` | `session/applicationSessionLane.ts` |
 | Boot order: registry first, then the host's restore (warm token, mint), else signed out | `ColdBoot.bloom` | `boot/webSessionColdBoot.ts` |
@@ -78,9 +78,9 @@ it; the names follow `AccountFlow`.
 | Typed user, display name, handle, avatar URL | `OxyUser.bloom` | `models/interfaces.ts`, `api/users.ts`, `utils/accountUtils.ts`, `api/assets.ts` (`url`) |
 | Browser bridge, pure parts: S256 challenge (SHA-256, base64url), bridge URL, message verdict, `POST /session/device/join` | `BrowserBridge.bloom`, `Sha256.bloom` | `services/src/ui/oauth/browserBridge.ts`, `utils/oauthPkce.ts` |
 | Sign-out of the device | `HostSignOut.bloom` | `SessionClient.signOut` |
-| The account | `packages/core/bloom-android/Sources/OxyHost/OxyAccount.bloom` | `OxyProvider` + `useOxy()` |
+| The account | `packages/core/bloom-host/OxyAccount.bloom` | `OxyProvider` + `useOxy()` |
 | Web backend (`OxyWebHost`, the bridge) | `AccountBackend.bloom`, `OxyWebHost.bloom` | `session/webSession.ts`, `OxyContext.tsx` (`startBrowserBridge`) |
-| Android backend (`OxyNativeHost`, Keystore, providers) | `AccountBackend.native.bloom`, `Sources/OxyAndroidHost/` | the Expo modules of `@oxy.so/services/android` |
+| Android backend (`OxyNativeHost`, Keystore, providers) | `AccountBackend.native.bloom`, `lib/OxyAndroidHost/` | the Expo modules of `@oxy.so/services/android` |
 
 `OxyClient` is a module of the OxyCore package, outside `@oxy.so/core/bloom`: `scripts/bloom.mjs` still takes
 `OxyCore` only, and `check:bloom` is unchanged. Because that script builds the whole package with the pinned
@@ -138,4 +138,4 @@ same-named method of another file's type (`QRGrid.set` broke `KeyValueStore.set`
 
 Not verified: a DOM build of the example app (it would fetch npm packages), a browser (the popup, the
 `postMessage`s, `localStorage` shared with a React page), the network (`api.oxy.so`, `auth.oxy.so/bridge`),
-the JVM run (`bloom-android/conformance/run.sh`: no JVM here, so no Kotlin was compiled), a device, iOS.
+the JVM run (`bloom-host/conformance/run.sh`: no JVM here, so no Kotlin was compiled), a device, iOS.

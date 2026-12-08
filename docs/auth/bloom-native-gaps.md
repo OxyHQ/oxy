@@ -13,10 +13,11 @@ Every reproduction below was run; the ones marked (source) were read in the Bloo
 
 ## Update 2026-12-05: the host is a package an app imports by path
 
-`packages/core/bloom-android` has a `Package.bloom` (package `OxyHost`, depending on `OxyCore` by path), the
+`packages/core/bloom-host` (`packages/core/bloom-android` until 2026-12-08, when every package here moved to
+`bloom.json` and folder modules, Bloom ADR 0012) is package `OxyHost`, depending on `OxyCore` by path; the
 account adapter is `packages/services/bloom-android` (package `OxyHostAccount`), and
 `docs/auth/examples/oxy-host-app` is an app that imports both. How an app uses it:
-[`packages/core/bloom-android/README.md`](../../packages/core/bloom-android/README.md).
+[`packages/core/bloom-host/README.md`](../../packages/core/bloom-host/README.md).
 
 | Gap | State |
 |---|---|
