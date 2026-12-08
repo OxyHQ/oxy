@@ -9,7 +9,7 @@
 #   BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run.sh
 #
 # The sources are assembled into one package in a temporary directory, from `../bloom` (OxyCore,
-# OxyDeviceSession, OxyClient), `../Sources/OxyHost`, `../../../services/bloom-android` (OxyHostAccount) and
+# OxyDeviceSession, OxyClient), `../Sources/OxyAndroidHost`, `../Sources/OxyHost`, `../../../services/bloom-android` (OxyHostAccount) and
 # `../../../services/bloom` (OxyAccountUI). Bloom can import a package by path now (`../Package.bloom`
 # is checked that way by `check-package.sh`), but OxyHostAccount reads OxyCore and OxyAccountUI, which
 # both declare the sign-in types (docs/auth/bloom-native-gaps.md, G11): the assembly gives OxyAccountUI
@@ -26,7 +26,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 PKG=$OUT/pkg
 mkdir -p "$PKG/Sources" "$PKG/Native"
-cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$CORE/Sources/OxyClient" "$ANDROID/Sources/OxyHost" "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
+cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$CORE/Sources/OxyClient" "$ANDROID/Sources/OxyAndroidHost" "$ANDROID/Sources/OxyHost" "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
 # OxyAccountUI as it will be once it imports OxyCore: its copy of the sign-in types (SignInService.bloom,
 # "moved verbatim" into OxyCore's SignIn.bloom) goes, and each file reads OxyCore's.
 rm "$PKG/Sources/OxyAccountUI/SignInService.bloom"
@@ -45,8 +45,9 @@ let package = Package(
     .module("OxyClient", dependencies: ["OxyCore", "OxyDeviceSession"]),
     .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
     .module("OxyAccountUI", dependencies: ["OxyCore"]),
-    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyPlatform"]),
-    .module("OxyHostAccount", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyHost", "OxyAccountUI"]),
+    .module("OxyAndroidHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyPlatform"]),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyAndroidHost"], nativeExclude: ["AccountBackend.bloom", "OxyWebHost.bloom"]),
+    .module("OxyHostAccount", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyAndroidHost", "OxyAccountUI"]),
   ]
 )
 BLOOM

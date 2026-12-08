@@ -5,12 +5,12 @@
 //   bloomc check docs/auth/examples/oxy-host-app
 //   bloom-native emit --target kotlin-compose docs/auth/examples/oxy-host-app --out <dir>
 //
-// `OxyHost` is the Android host (`packages/core/bloom-android`); `OxyCore` is the package that holds
-// the session (`OxyCore`, `OxyDeviceSession`), listed too because an app names every package whose
-// modules it imports.
+// `OxyHost` is the account of a Bloom app on Android and the web (`packages/core/bloom-android`:
+// `OxyAccount`); `OxyCore` is the package that holds the session (`OxyCore`, `OxyDeviceSession`,
+// `OxyClient`), listed too because an app names every package whose modules it imports.
 let package = Package(
   name: "OxyHostApp",
-  platforms: [.android(26)],
+  platforms: [.android(26), .web],
   dependencies: [
     .package("Bloom", from: "23.9.1"),
     .package("OxyCore", path: "../../../../packages/core/bloom"),

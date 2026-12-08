@@ -1,6 +1,6 @@
 import OxyCore
 import OxyClient
-import OxyWebHost
+import OxyHost
 
 test("a page that holds no credential boots signed out, never signs in by itself and asks the network for nothing") {
   let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })

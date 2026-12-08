@@ -1,0 +1,58 @@
+import OxyCore
+import OxyClient
+import OxyHost
+
+// No server answers here: the registry is unreachable, so every boot has no verdict.
+let NOWHERE = "http://127.0.0.1:1"
+
+test("before start the account is resolving, and a boot with no registry verdict ends signed out") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  #expect(await account.phase == OxyAccountPhase.resolving)
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.signedOutReason == BOOT_UNCLASSIFIED)
+  #expect(await account.user == none)
+}
+
+test("a stored warm token is never planted without the registry's verdict") {
+  let store = SecureCredentialStore()
+  store.clear()
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z"))
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.session.hasAccessToken == false)
+  store.clear()
+}
+
+test("on the web Sign in with Oxy says Commons is missing, and changes nothing else") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  await account.signInWithOxy()
+  #expect(await account.commonsMissing == true)
+  #expect(await account.pending == false)
+  #expect(await account.error == none)
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+}
+
+test("a sign-in the email screens committed shows as signed in, and a session with no usable bearer signs out here") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s9\",\"accessToken\":\"tok9\",\"user\":{\"id\":\"u9\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.didSignIn()
+  #expect(await account.phase == OxyAccountPhase.signedIn("u9"))
+  // GET /users/me found no server: the account stays signed in, its profile follows later.
+  #expect(await account.user == none)
+  // An opaque bearer cannot ask the server: it reads as an invalid session, ended on this device.
+  await account.signOut()
+  #expect(await account.error == none)
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+}
+
+test("start runs once") {
+  let account = OxyAccount(clientId: "", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  await account.start()
+  #expect(await account.signedOutReason == BOOT_UNCLASSIFIED)
+}

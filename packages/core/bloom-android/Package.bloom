@@ -1,12 +1,22 @@
+// The Oxy account of a Bloom app on Android and on the web: `OxyAccount` (one observable for every app)
+// over `OxyNativeHost` (Android: the Keystore, Commons' identity and the shared device session) and
+// `OxyWebHost` (the web: this origin's `localStorage`). `AccountBackend.bloom` is the web's and what
+// `bloom test` runs; `AccountBackend.native.bloom` is Android's, over module `OxyAndroidHost`
+// (`OxyNativeHost` and the ContentProvider port, which import the Kotlin `OxyPlatform`), so a web build
+// never reaches it. `nativeExclude` keeps the web files out of the Kotlin build, whose backend emits
+// every alternative (docs/auth/bloom-client-sign-in.md, what Bloom must add).
 let package = Package(
   name: "OxyHost",
-  platforms: [.android(26)],
+  platforms: [.android(26), .web],
   dependencies: [
     .package("Bloom", from: "23.9.1"),
     .package("OxyCore", path: "../bloom"),
   ],
   targets: [
     .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
-    .module("OxyHost", dependencies: ["OxyCore", "OxyPlatform"]),
+    // Android's host, imported only by `AccountBackend.native.bloom`.
+    .module("OxyAndroidHost", dependencies: ["OxyCore", "OxyPlatform"]),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyAndroidHost"], nativeExclude: ["AccountBackend.bloom", "OxyWebHost.bloom"]),
+    .tests("OxyHostTests", dependencies: ["OxyHost", "OxyCore"]),
   ]
 )

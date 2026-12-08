@@ -1,0 +1,40 @@
+// `OxyAccount`'s session on Android: `OxyNativeHost`. Its credential is the Keystore's, mirrored to the
+// device session the other Oxy apps share; its restore joins that session; "Sign in with Oxy" is Commons
+// proving the device's identity over its ContentProvider.
+
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+import OxyAndroidHost
+
+@MainActor
+final class AccountBackend {
+  let host: OxyNativeHost
+
+  /// The bearer-less transport the registry is asked over. Built here, where `HttpAuthTransport`'s file
+  /// is imported: the TypeScript backend misses a conformance's witness in a file that only passes a
+  /// value of the type along (docs/auth/bloom-client-sign-in.md).
+  let registry: AuthTransport
+
+  init(apiURL: String, clock: () -> Double) {
+    self.registry = HttpAuthTransport(baseURL: apiURL)
+    self.host = OxyNativeHost(apiURL: apiURL, clock: clock)
+  }
+
+  var session: OxySession { self.host.session }
+  var auth: OxyAuth { self.host.auth }
+
+  /// The device lanes: this app's credential, else the device's (`bootJoiningDevice`).
+  func restore() async -> BootOutcome {
+    await self.host.boot()
+  }
+
+  /// True once signed in; false when Commons is absent, holds no identity or refuses this app.
+  func signInWithOxy() async throws -> Bool {
+    try await self.host.signInWithOxy()
+  }
+
+  func signOut() async -> Bool {
+    await self.host.signOut()
+  }
+}

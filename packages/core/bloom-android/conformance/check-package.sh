@@ -27,7 +27,7 @@ grep -q "(0 errors" "$OUT/app.txt" || { echo "NO: the example app does not check
 
 echo "== Kotlin backend: the same app"
 "$BLOOM_NATIVE" emit --target kotlin-compose "$EXAMPLE" --out "$OUT/kt" 2>&1 | tail -1
-for f in oxyhost/OxyNativeHost oxycore/Session oxydevicesession/CommonsIdentity oxyhostapp/App; do
+for f in oxyandroidhost/OxyNativeHost oxyhost/OxyAccount oxyclient/HttpWire oxycore/Session oxydevicesession/CommonsIdentity oxyhostapp/App; do
   [ -f "$OUT/kt/bloom/oxyhostapp/$f.kt" ] || { echo "NO: $f.kt was not emitted"; exit 1; }
 done
 echo "yes"

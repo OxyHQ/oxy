@@ -1,0 +1,39 @@
+// `OxyAccount`'s session on the web: `OxyWebHost`. This origin is its own device; its credential is in
+// `localStorage` (Bloom's `SecureStore`). There is no "Sign in with Oxy" here yet: the browser bridge
+// needs a popup, `postMessage` and a secure random from pure Bloom (docs/auth/bloom-client-sign-in.md),
+// so the person signs in by email inside the app (`OxyAccount.auth`).
+
+import OxyCore
+import OxyClient
+
+@MainActor
+final class AccountBackend {
+  let host: OxyWebHost
+
+  /// The bearer-less transport the registry is asked over. Built here, where `HttpAuthTransport`'s file
+  /// is imported: the TypeScript backend misses a conformance's witness in a file that only passes a
+  /// value of the type along (docs/auth/bloom-client-sign-in.md).
+  let registry: AuthTransport
+
+  init(apiURL: String, clock: () -> Double) {
+    self.registry = HttpAuthTransport(baseURL: apiURL)
+    self.host = OxyWebHost(apiURL: apiURL, clock: clock)
+  }
+
+  var session: OxySession { self.host.session }
+  var auth: OxyAuth { self.host.auth }
+
+  /// This origin's credential: the warm token, else the mint.
+  func restore() async -> BootOutcome {
+    await self.host.boot()
+  }
+
+  /// Always false: the screen offers the email sign-in.
+  func signInWithOxy() async throws -> Bool {
+    false
+  }
+
+  func signOut() async -> Bool {
+    await self.host.signOut()
+  }
+}
