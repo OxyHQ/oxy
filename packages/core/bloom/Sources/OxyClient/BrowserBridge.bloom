@@ -3,10 +3,10 @@
 // call (`POST /session/device/join`). The bridge gives a web app a credential on the browser's one
 // shared device, on auth.oxy.so, from the person's press.
 //
-// What is not here, because Bloom cannot do it yet (docs/auth/bloom-client-sign-in.md): drawing the
-// verifier and the `state` (a secure random), opening the window synchronously from the press, reading
-// its `postMessage` and polling `closed`. A web app with none of that signs in on a device of its own,
-// as the TypeScript does when the window is blocked.
+// The run itself (drawing the verifier and the `state`, the window opened from the press, its
+// `postMessage` and its closing, the 15 s deadline) needs Bloom's `SecureRandom`, `PopupWindow` and
+// `withTimeout`, which the pinned 1.19.0 this package is built with does not have: it is OxyHost's
+// `runBrowserBridge` (`bloom-android/Sources/OxyHost/BrowserBridgeRun.bloom`).
 
 import OxyCore
 

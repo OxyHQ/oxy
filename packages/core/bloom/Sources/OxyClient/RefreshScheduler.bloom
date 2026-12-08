@@ -4,9 +4,10 @@
 // failure (`OxyCredentials`); a request that still gets a 401 refreshes once and is sent once more
 // (`authenticatedSend`, `HTTPClient.whenUnauthorized`). This only decides when to ask.
 //
-// Not here: re-minting when a hidden tab or a backgrounded app comes back (`visibilitychange`), as
-// Bloom has no foreground event yet; the host calls `schedule()` after every boot, sign-in and
-// sign-out instead of listening for token changes.
+// The return to the front (`onFocus`, a tab shown again or the app brought back) is `onForeground()`,
+// which the host calls from Bloom's `AppLifecycle` (`OxyAccount`): this package, built by the pinned
+// 1.19.0 compiler, cannot reach that event itself. The host calls `schedule()` after every boot,
+// sign-in and sign-out instead of listening for token changes.
 
 import OxyCore
 
@@ -85,6 +86,21 @@ public final class TokenRefreshScheduler {
   public func schedule() async {
     self.backoffMs = 0.0
     await self.armFromExpiry()
+  }
+
+  /// The app came back to the front (`onFocus`): a token already inside the lead before its `exp` (a timer
+  /// that slept with the tab) is refreshed now, any other is armed afresh; no token, nothing.
+  public func onForeground() async {
+    let token = await self.session.credentials.accessToken()
+    guard let exp = expirySeconds(token, self.claims) else {
+      return
+    }
+    if exp * 1000.0 - self.clock() <= TOKEN_REFRESH_LEAD_MS {
+      self.stop()
+      await self.fire()
+    } else {
+      await self.schedule()
+    }
   }
 
   /// Ends the timer.

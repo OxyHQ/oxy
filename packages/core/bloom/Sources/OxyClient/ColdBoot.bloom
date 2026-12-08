@@ -6,10 +6,9 @@
 //
 // Not here, and why: the paint of a cached session before the network (the screens draw their skeleton
 // instead), the OAuth return leg (no OAuth lane in Bloom), the offline probe (Bloom has no
-// connectivity API). The 12 s limit is held by construction: the classification and the mint are each
-// one request with a 5 s timeout (`OXY_REQUEST_TIMEOUT_SECONDS`), with no retry. Bloom has no way to
-// abandon a running `async` call at a deadline (no `Task` race), which the TypeScript's
-// `Promise.race` does.
+// connectivity API). The 12 s limit (`COLD_BOOT_DEADLINE_MS`) is the host's deadline around this call
+// (`OxyAccount.start`, Bloom's `withTimeout`, which this package, built by the pinned 1.19.0, cannot
+// reach); each of its two requests also has a 5 s timeout (`OXY_REQUEST_TIMEOUT_SECONDS`), with no retry.
 
 import OxyCore
 

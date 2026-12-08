@@ -10,6 +10,13 @@ import OxyDeviceSession
 /// elected in its place; false when nothing was revoked and the session stays installed.
 @MainActor
 public func signOutOfDevice(session: OxySession, secure: SecureCredentialStore, apiURL: String) async -> Bool {
+  await signOutOfDevice(session: session, store: secure, clear: { secure.clear() }, apiURL: apiURL)
+}
+
+/// `signOutOfDevice` over any credential store, `clear` removing its credential (the web's, kept where
+/// the React app keeps it: `WebCredentialStore` of OxyHost).
+@MainActor
+public func signOutOfDevice(session: OxySession, store: CredentialStore, clear: () -> Void, apiURL: String) async -> Bool {
   guard let account = session.userId else {
     return true
   }
@@ -29,31 +36,31 @@ public func signOutOfDevice(session: OxySession, secure: SecureCredentialStore, 
     return true
   case .ended:
     // The sign-out intent is persisted first, and a store that cannot keep it ends nothing.
-    if !(await suppressSignIn(secure)) {
+    if !(await suppressSignIn(store)) {
       return false
     }
-    await endHere(session, secure)
+    await endHere(session, clear)
     return true
   case .invalidSession:
     // The session is gone already: end it here whether or not the intent was kept, and say
     // so when it was not.
-    let kept = await suppressSignIn(secure)
-    await endHere(session, secure)
+    let kept = await suppressSignIn(store)
+    await endHere(session, clear)
     return kept
   }
 }
 
 /// Withholds automatic sign-in while the stored credential is the one it names.
-func suppressSignIn(_ secure: SecureCredentialStore) async -> Bool {
-  guard let held = await secure.load() else {
+func suppressSignIn(_ store: CredentialStore) async -> Bool {
+  guard let held = await store.load() else {
     return true
   }
-  return await secure.suppressSignIn(expected: held)
+  return await store.suppressSignIn(expected: held)
 }
 
 /// The local half of a full sign-out: the credential goes and the session ends.
 @MainActor
-func endHere(_ session: OxySession, _ secure: SecureCredentialStore) async {
-  secure.clear()
+func endHere(_ session: OxySession, _ clear: () -> Void) async {
+  clear()
   await session.signOut()
 }

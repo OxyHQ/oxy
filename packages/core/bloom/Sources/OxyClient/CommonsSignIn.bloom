@@ -1,0 +1,137 @@
+// The cross-device "Sign in with Oxy" of a relying party (`AuthCommonsApi.start`, `.poll` and
+// `auth.claimSession`, `api/auth.ts`; the account dialog's QR, `accountDialogController.ts`): the app
+// registers a secret session token it drew itself (`POST /auth/session/create`), shows the QR of the
+// `qrPayload` the server answers, polls `GET /auth/session/status/:token` until Commons on the person's
+// phone approves, and claims the session once (`POST /auth/session/claim`), with this client's device
+// proof so the session lands on the device it already is. Every call is public (no bearer).
+//
+// The secret token is the caller's: drawing it needs a secure random, which this package (built by the
+// pinned 1.19.0 compiler) cannot reach; `OxyHost` draws it (`SecureRandom.hex(byteCount: 32)`, the
+// 256-bit hex of `SignatureService.generateChallenge`).
+
+import OxyCore
+
+/// How long a sign-in request lives when the server names no expiry (`COMMONS_SIGN_IN_EXPIRY_MS`).
+public let COMMONS_SIGN_IN_EXPIRY_MS: Double = 300000.0
+
+/// A request the server registered (`CommonsSignInHandle`).
+public struct CommonsSignInHandle: Equatable {
+  /// The secret token: polled and claimed with, never shown.
+  public let sessionToken: String
+  /// The public code the approver resolves.
+  public let authorizeCode: String
+  /// What the QR encodes (the web's inline QR, `InlineCommonsQr`).
+  public let qrPayload: String
+  /// The IdP's https approval page (`auth.oxy.so/device?user_code=…`), for a device with no keyboard.
+  public let approvalUrl: String
+  /// The server's expiry, else the one proposed, in epoch milliseconds.
+  public let expiresAt: Double
+
+  public init(sessionToken: String, authorizeCode: String, qrPayload: String, approvalUrl: String, expiresAt: Double) {
+    self.sessionToken = sessionToken
+    self.authorizeCode = authorizeCode
+    self.qrPayload = qrPayload
+    self.approvalUrl = approvalUrl
+    self.expiresAt = expiresAt
+  }
+}
+
+/// Where a request stands (`CommonsSignInStatus`, read fail-safe: `authorized` only as a literal `true`).
+public enum CommonsSignInState: Equatable {
+  case pending
+  /// Approved: claim it. The session id, when the server named one.
+  case authorized(String)
+  /// Approved for an OAuth authorization, which this client does not finalize.
+  case oauthOnly
+  case cancelled
+  case expired
+}
+
+/// `POST /auth/session/create`: registers `sessionToken` for `clientId`; none when the server refused or
+/// never answered, or the answer lacks the code or the QR.
+public func startCommonsSignIn(clientId: String, sessionToken: String, nowMs: Double, transport: AuthTransport) async -> CommonsSignInHandle? {
+  let proposed = nowMs + COMMONS_SIGN_IN_EXPIRY_MS
+  let request = jsonObject([
+    "sessionToken": String.encode(sessionToken),
+    "expiresAt": Double.encode(proposed),
+    "clientId": String.encode(clientId),
+  ])
+  let reply = await transport.send("POST", "/auth/session/create", request)
+  do {
+    guard let o = try authPayload(reply)?.object else {
+      return none
+    }
+    let code = o["authorizeCode"]?.string ?? ""
+    let qr = o["qrPayload"]?.string ?? ""
+    if code.isEmpty || qr.isEmpty {
+      return none
+    }
+    return CommonsSignInHandle(
+      sessionToken: sessionToken,
+      authorizeCode: code,
+      qrPayload: qr,
+      approvalUrl: o["approvalUrl"]?.string ?? "",
+      expiresAt: o["expiresAt"]?.number ?? proposed,
+    )
+  } catch {
+    return none
+  }
+}
+
+/// `GET /auth/session/status/:token`: where the request stands, or none when this poll failed (the next
+/// one tries again).
+public func pollCommonsSignIn(sessionToken: String, transport: AuthTransport) async -> CommonsSignInState? {
+  let reply = await transport.send("GET", "/auth/session/status/\(percentEncoded(sessionToken))", none)
+  do {
+    guard let o = try authPayload(reply)?.object else {
+      return none
+    }
+    let authorized = o["authorized"]?.bool ?? false
+    let status = o["status"]?.string ?? ""
+    if authorized {
+      if o["purpose"]?.string == "oauth_authorization" {
+        return .oauthOnly
+      }
+      let session = o["sessionId"]?.string ?? ""
+      if !session.isEmpty {
+        return .authorized(session)
+      }
+    }
+    if status == "cancelled" {
+      return .cancelled
+    }
+    if status == "expired" {
+      return .expired
+    }
+    return .pending
+  } catch {
+    return none
+  }
+}
+
+/// `POST /auth/session/claim`: the approved session, once, with `device` (this client's proof) so it
+/// joins that device. The grant `OxySession.commit` installs (its `sessionId` the status's `sessionId`
+/// when the claim names none); throws the server's `SignInFailure`, or `invalid_session_grant` when the
+/// answer lacks the bearer or the account.
+public func claimCommonsSession(sessionToken: String, sessionId: String, device: DeviceProof?, transport: AuthTransport) async throws -> SessionGrant {
+  var fields: [String: JSONValue] = ["sessionToken": String.encode(sessionToken)]
+  if let proof = device {
+    fields["device"] = jsonObject(["deviceId": String.encode(proof.deviceId), "deviceSecret": String.encode(proof.deviceSecret)])
+  }
+  let reply = await transport.send("POST", "/auth/session/claim", jsonObject(fields))
+  guard let payload = try authPayload(reply) else {
+    throw signInFailure("invalid_session_grant", 0)
+  }
+  let o = payload.object ?? [:]
+  let token = o["accessToken"]?.string ?? ""
+  let user = o["user"]?.object?["id"]?.string ?? ""
+  if token.isEmpty || user.isEmpty {
+    throw signInFailure("invalid_session_grant", 0)
+  }
+  if !(o["sessionId"]?.string ?? "").isEmpty {
+    return SessionGrant(raw: payload)
+  }
+  var named = o
+  named["sessionId"] = String.encode(sessionId)
+  return SessionGrant(raw: jsonObject(named))
+}

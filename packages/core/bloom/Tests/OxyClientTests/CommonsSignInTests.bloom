@@ -1,0 +1,64 @@
+import OxyCore
+import OxyClient
+
+/// A transport that answers in turn and keeps what it was sent.
+final class Replies: AuthTransport {
+  var replies: [AuthReply]
+  var sent: [String] = []
+
+  init(_ replies: [AuthReply]) {
+    self.replies = replies
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    self.sent.append("\(method) \(path) \(json.map { JSON.stringify($0) } ?? "-")")
+    if self.replies.isEmpty {
+      return .unreachable
+    }
+    return self.replies.removeFirst()
+  }
+}
+
+func answered(_ status: Int, _ text: String) -> AuthReply {
+  .answered(status: status, json: try! JSON.parse(text), retryAfterSeconds: none)
+}
+
+test("the request registers the app's own secret token and reads the QR") {
+  let t = Replies([answered(201, "{\"data\":{\"authorizeCode\":\"ABCD-1234\",\"qrPayload\":\"oxycommons://approve?code=ABCD-1234\",\"approvalUrl\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"status\":\"pending\",\"expiresAt\":1000300000}}")])
+  let handle = await startCommonsSignIn(clientId: "oxy_dk_1", sessionToken: "tok", nowMs: 1000000000.0, transport: t)
+  #expect(handle == CommonsSignInHandle(sessionToken: "tok", authorizeCode: "ABCD-1234", qrPayload: "oxycommons://approve?code=ABCD-1234", approvalUrl: "https://auth.oxy.so/device?user_code=ABCD-1234", expiresAt: 1000300000.0))
+  #expect(t.sent == ["POST /auth/session/create {\"sessionToken\":\"tok\",\"expiresAt\":1000300000,\"clientId\":\"oxy_dk_1\"}"])
+}
+
+test("a refused or incomplete request is none") {
+  #expect(await startCommonsSignIn(clientId: "c", sessionToken: "t", nowMs: 0.0, transport: Replies([answered(400, "{\"error\":\"bad\"}")])) == none)
+  #expect(await startCommonsSignIn(clientId: "c", sessionToken: "t", nowMs: 0.0, transport: Replies([answered(200, "{\"authorizeCode\":\"A\"}")])) == none)
+  #expect(await startCommonsSignIn(clientId: "c", sessionToken: "t", nowMs: 0.0, transport: Replies([])) == none)
+}
+
+test("the poll reads the state fail-safe") {
+  let pending = Replies([answered(200, "{\"authorized\":false,\"status\":\"pending\"}")])
+  #expect(await pollCommonsSignIn(sessionToken: "a/b", transport: pending) == CommonsSignInState.pending)
+  #expect(pending.sent == ["GET /auth/session/status/a%2Fb -"])
+  #expect(await pollCommonsSignIn(sessionToken: "t", transport: Replies([answered(200, "{\"authorized\":true,\"sessionId\":\"s9\",\"status\":\"authorized\"}")])) == CommonsSignInState.authorized("s9"))
+  #expect(await pollCommonsSignIn(sessionToken: "t", transport: Replies([answered(200, "{\"authorized\":\"true\",\"sessionId\":\"s9\"}")])) == CommonsSignInState.pending)
+  #expect(await pollCommonsSignIn(sessionToken: "t", transport: Replies([answered(200, "{\"authorized\":true,\"purpose\":\"oauth_authorization\"}")])) == CommonsSignInState.oauthOnly)
+  #expect(await pollCommonsSignIn(sessionToken: "t", transport: Replies([answered(200, "{\"authorized\":false,\"status\":\"cancelled\"}")])) == CommonsSignInState.cancelled)
+  #expect(await pollCommonsSignIn(sessionToken: "t", transport: Replies([answered(200, "{\"authorized\":false,\"status\":\"expired\"}")])) == CommonsSignInState.expired)
+  #expect(await pollCommonsSignIn(sessionToken: "t", transport: Replies([])) == none)
+}
+
+test("the claim sends the device proof and gives the grant, with the status's session id when it names none") {
+  let t = Replies([answered(200, "{\"accessToken\":\"jwt\",\"deviceId\":\"d1\",\"deviceSecret\":\"k1\",\"expiresAt\":\"2030-01-01T00:00:00.000Z\",\"user\":{\"id\":\"u1\",\"username\":\"ana\"}}")])
+  let grant = try! await claimCommonsSession(sessionToken: "tok", sessionId: "s9", device: DeviceProof(deviceId: "d0", deviceSecret: "k0"), transport: t)
+  #expect(t.sent == ["POST /auth/session/claim {\"sessionToken\":\"tok\",\"device\":{\"deviceId\":\"d0\",\"deviceSecret\":\"k0\"}}"])
+  #expect(grant.raw.object?["sessionId"]?.string == "s9")
+  #expect(grant.raw.object?["accessToken"]?.string == "jwt")
+  var refused = "none"
+  do {
+    _ = try await claimCommonsSession(sessionToken: "tok", sessionId: "s9", device: none, transport: Replies([answered(200, "{\"user\":{\"id\":\"u1\"}}")]))
+  } catch let failure as SignInFailure {
+    refused = failure.code ?? "?"
+  }
+  #expect(refused == "invalid_session_grant")
+}

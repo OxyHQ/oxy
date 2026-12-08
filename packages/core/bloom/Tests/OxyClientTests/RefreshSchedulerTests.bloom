@@ -60,3 +60,19 @@ test("an opaque token arms nothing") {
   #expect(await scheduler.armedDelayMs == none)
   await scheduler.stop()
 }
+
+test("back in front, a token far from exp is armed afresh, and one inside the lead is refreshed now") {
+  let store = SecureCredentialStore(name: "refresh.foreground")
+  let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: EXPIRING_TOKEN, expiresAt: "2030-03-17T17:46:40.000Z")
+  _ = await store.save(state)
+  let far = { EXP_MS - 600000.0 }
+  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: "http://127.0.0.1:1"), claims: decodeAccessTokenClaims, clock: far, native: false)
+  _ = await session.boot()
+  let scheduler = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: far)
+  await scheduler.onForeground()
+  #expect(await scheduler.armedDelayMs == 540000.0)
+  // Inside the lead (the tab slept past the timer): refreshed at once; the mint is unreachable, so it backs off 5 s.
+  let late = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: { EXP_MS - 30000.0 })
+  await late.onForeground()
+  #expect(await late.armedDelayMs == 5000.0)
+}
