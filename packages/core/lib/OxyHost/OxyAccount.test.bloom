@@ -194,3 +194,44 @@ test("the QR alone shows the request with no other route, and a failed request l
   #expect(await account.signInOpen == true)
   #expect(await account.phase == OxyAccountPhase.signedOut)
 }
+
+test("the account center opens on a screen, goes into another, comes back, and closes from its first one") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  #expect(await account.screens.isEmpty)
+  await account.showScreen("ManageAccount")
+  await account.pushScreen("LegalDocuments", props: ["initialStep": "1"])
+  #expect(await account.screens.count == 2)
+  #expect(await account.screens.last == OxyAccountScreen(name: "LegalDocuments", props: ["initialStep": "1"]))
+  await account.popScreen()
+  #expect(await account.screens == [OxyAccountScreen(name: "ManageAccount")])
+  await account.showScreen("AppInfo")
+  #expect(await account.screens == [OxyAccountScreen(name: "AppInfo")])
+  await account.popScreen()
+  #expect(await account.screens.isEmpty)
+  await account.showScreen("Preferences")
+  await account.closeScreens()
+  #expect(await account.screens.isEmpty)
+}
+
+test("signing out closes the account center") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s8\",\"accessToken\":\"tok8\",\"user\":{\"id\":\"u8\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.didSignIn()
+  await account.showScreen("ManageAccount")
+  await account.signOut()
+  #expect(await account.screens.isEmpty)
+}
+
+test("a profile change that cannot reach Oxy throws, and the account stays as it was") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  var failed = false
+  do {
+    _ = try await account.updateProfile(try! JSON.parse("{\"languages\":[\"es-ES\"]}"))
+  } catch {
+    failed = true
+  }
+  #expect(failed)
+  #expect(await account.user == none)
+}

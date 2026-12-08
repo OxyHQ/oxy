@@ -58,6 +58,13 @@ public struct OxyQRSignIn: Equatable {
   public let expiresAt: Double
 }
 
+/// A screen of the account center (`showBottomSheet({ screen, props })`): its route (`ManageAccount`,
+/// `LanguageSelector`...) and what it is opened with (`initialStep: "1"`, `section: "data"`).
+public struct OxyAccountScreen: Equatable {
+  public let name: String
+  public var props: [String: String] = [:]
+}
+
 @Observable
 @MainActor
 public final class OxyAccount {
@@ -84,6 +91,9 @@ public final class OxyAccount {
   public private(set) var signInOpen: Bool = false
   /// The browser bridge the dialog's opening started is running (the web).
   public private(set) var bridging: Bool = false
+  /// The account center's screens, the one in front last (`showBottomSheet`, the surface's stack): the app's
+  /// one sheet (OxyServices' `OxyAccountSheet`) draws them while there is one.
+  public private(set) var screens: [OxyAccountScreen] = []
   var loaded: OxyUser? = none
   var started = false
   /// The dialog's opening ran the bridge: its "Sign in with Oxy" goes straight to the QR, as the
@@ -406,7 +416,58 @@ public final class OxyAccount {
       self.error = signInFailure(SIGN_OUT_FAILED, 0)
     }
     await self.settle()
+    // Signed out, the account center has no account to show.
+    if self.session.userId == none {
+      self.screens = []
+    }
     self.pending = false
+  }
+
+  /// Opens the account center on `name` (`showBottomSheet(name)`): a stack of that screen alone.
+  public func showScreen(_ name: String, props: [String: String] = [:]) {
+    self.screens = [OxyAccountScreen(name: name, props: props)]
+  }
+
+  /// Goes into `name` from the screen in front (`navigate(name)`), which Back returns to.
+  public func pushScreen(_ name: String, props: [String: String] = [:]) {
+    self.screens.append(OxyAccountScreen(name: name, props: props))
+  }
+
+  /// Back to the screen under the one in front (`goBack`); from the first one, the center closes.
+  public func popScreen() {
+    if self.screens.count <= 1 {
+      self.screens = []
+      return
+    }
+    self.screens = Array(self.screens.prefix(self.screens.count - 1))
+  }
+
+  /// Closes the account center (its close button, Escape, a drag down).
+  public func closeScreens() {
+    self.screens = []
+  }
+
+  /// One request on the Oxy API as this account (`authenticatedSend`): the session's bearer, one refresh
+  /// and one retry after a 401. It never throws; `authPayload` reads the answer.
+  public func send(_ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> AuthReply {
+    await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL)
+  }
+
+  /// `PUT /users/me` (`users.updateMe`): the profile and settings fields of `updates` saved, and the account
+  /// as the server now holds it shown at once. A refusal throws its `SignInFailure`.
+  public func updateProfile(_ updates: JSONValue) async throws -> OxyUser? {
+    let saved = readUser(try authPayload(await self.send(.put, "/users/me", json: updates)))
+    if let user = saved {
+      if user.id == self.session.userId {
+        self.loaded = user
+      }
+    }
+    return saved
+  }
+
+  /// The account read again (`GET /users/me`), after a change made elsewhere.
+  public func reloadUser() async {
+    await self.settle()
   }
 
   /// `base` (the app's API, or Oxy's) with the session's bearer on every request, read anew each time,
