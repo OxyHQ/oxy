@@ -8,10 +8,10 @@
 #
 #   BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run.sh
 #
-# The sources are assembled into one package in a temporary directory, from `../bloom` (OxyCore,
-# OxyDeviceSession, OxyClient), `../Sources/OxyAndroidHost`, `../Sources/OxyHost`, `../../../services/bloom-android` (OxyHostAccount) and
-# `../../../services/bloom` (OxyAccountUI). Bloom can import a package by path now (`../Package.bloom`
-# is checked that way by `check-package.sh`), but OxyHostAccount reads OxyCore and OxyAccountUI, which
+# The sources are assembled into one package in a temporary directory, from `../../bloom` (OxyCore,
+# OxyDeviceSession, OxyClient), `..` (OxyHost, `lib/OxyAndroidHost`, `modules/OxyPlatform`), `../../../services/bloom-android` (OxyHostAccount) and
+# `../../../services/bloom` (OxyAccountUI), each module's files without its tests (`*.test.bloom`). Bloom can import a package by path now
+# (`../bloom.json` is checked that way by `check-package.sh`), but OxyHostAccount reads OxyCore and OxyAccountUI, which
 # both declare the sign-in types (docs/auth/bloom-native-gaps.md, G11): the assembly gives OxyAccountUI
 # the shape it will have once it imports OxyCore, which is the only reason it is still assembled here.
 set -euo pipefail
@@ -26,14 +26,24 @@ trap 'rm -rf "$OUT"' EXIT
 
 PKG=$OUT/pkg
 mkdir -p "$PKG/Sources" "$PKG/Native"
-cp -R "$CORE/Sources/OxyCore" "$CORE/Sources/OxyDeviceSession" "$CORE/Sources/OxyClient" "$ANDROID/Sources/OxyAndroidHost" "$ANDROID/Sources/OxyHost" "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
+# A module's own files: the `.bloom` files of its folder (not its subfolders, other modules) without its tests.
+module() {
+  mkdir -p "$PKG/Sources/$2"
+  find "$1" -maxdepth 1 -name '*.bloom' ! -name '*.test.bloom' ! -name '*.test.*.bloom' -exec cp {} "$PKG/Sources/$2/" \;
+}
+module "$CORE" OxyCore
+module "$CORE/lib/OxyDeviceSession" OxyDeviceSession
+module "$CORE/lib/OxyClient" OxyClient
+module "$ANDROID/lib/OxyAndroidHost" OxyAndroidHost
+module "$ANDROID" OxyHost
+cp -R "$ACCOUNT/Sources/OxyHostAccount" "$SERVICES/Sources/OxyAccountUI" "$PKG/Sources/"
 # OxyAccountUI as it will be once it imports OxyCore: its copy of the sign-in types (SignInService.bloom,
 # "moved verbatim" into OxyCore's SignIn.bloom) goes, and each file reads OxyCore's.
 rm "$PKG/Sources/OxyAccountUI/SignInService.bloom"
 for f in "$PKG"/Sources/OxyAccountUI/*.bloom; do
   { echo "import OxyCore"; cat "$f"; } > "$f.tmp" && mv "$f.tmp" "$f"
 done
-cp -R "$ANDROID/Native/OxyPlatform" "$PKG/Native/"
+cp -R "$ANDROID/modules/OxyPlatform" "$PKG/Native/"
 cat > "$PKG/Package.bloom" <<'BLOOM'
 let package = Package(
   name: "OxyAndroid",
@@ -43,10 +53,10 @@ let package = Package(
     .module("OxyCore"),
     .module("OxyDeviceSession", dependencies: ["OxyCore"]),
     .module("OxyClient", dependencies: ["OxyCore", "OxyDeviceSession"]),
-    .native("OxyPlatform", kotlin: "Native/OxyPlatform/kt"),
+    .native("OxyPlatform", kotlin: "Native/OxyPlatform/android"),
     .module("OxyAccountUI", dependencies: ["OxyCore"]),
     .module("OxyAndroidHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyPlatform"]),
-    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyAndroidHost"], nativeExclude: ["AccountBackend.bloom", "OxyWebHost.bloom"]),
+    .module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyAndroidHost"]),
     .module("OxyHostAccount", dependencies: ["OxyCore", "OxyDeviceSession", "OxyClient", "OxyAndroidHost", "OxyAccountUI"]),
   ]
 )
@@ -74,7 +84,7 @@ for f in Std Builtins Externs InPlace KeyPaths Tuples ConcurrencyExterns MainAct
 done
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
   $(find "$OUT/kt" -name '*.kt') "${RUNTIME[@]}" "$OUT"/shim/*.kt \
-  "$PKG/Native/OxyPlatform/kt/so/oxy/bloom/std/OxyPlatform.kt" "$HERE"/stubs/*.kt "$HERE"/AndroidHost.kt \
+  "$PKG/Native/OxyPlatform/android/so/oxy/bloom/std/OxyPlatform.kt" "$HERE"/stubs/*.kt "$HERE"/AndroidHost.kt \
   "$NATIVE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$ANDROID/../bloom/conformance/StateStubs.kt" 2>&1 | grep -v "^warning" || true
 java -cp "$OUT/classes:$STDLIB:$COROUTINES:$ICU4J" AndroidHostKt | tee "$OUT/android.txt"
 

@@ -4,7 +4,7 @@
 // and the Oxy identity (`so.oxy.permission.IDENTITY`) are asked of the apps that hold them, over
 // `ContentResolver.call(uri, method, arg, extras)`: the way an app asks `AccountManager`. Everything
 // decided from the answers is written in Bloom (this module); the platform supplies only the call
-// (`OxyPlatform`, the `extern native` module in `bloom-android/Native/OxyPlatform`, whose Kotlin is the one
+// (`OxyPlatform`, the `extern native` module in `bloom-host/modules/OxyPlatform`, whose Kotlin is the one
 // place `ContentResolver` appears), and a conformance run supplies a fake.
 //
 // The wire format is the one the providers already speak and this module never changes it:

@@ -1,4 +1,4 @@
-// The Kotlin of `extern native "OxyPlatform"` (Native/OxyPlatform/OxyPlatform.bloom): the two
+// The Kotlin of `extern native "OxyPlatform"` (modules/OxyPlatform/OxyPlatform.bloom): the two
 // calls the shared device session and the Oxy identity need of Android. What the
 // answers mean (which host wins, which failure is an empty slot, what a refusal is) is Bloom's, in
 // `OxyDeviceSession`; this file only crosses the process boundary and turns the Bundle into text.

@@ -175,9 +175,9 @@
     "bloom",
     "!bloom/.bloom",
     "!bloom/conformance",
-    "bloom-android",
-    "!bloom-android/.bloom",
-    "!bloom-android/conformance",
+    "bloom-host",
+    "!bloom-host/.bloom",
+    "!bloom-host/conformance",
     "!dist/.oxy-source-digest"
   ],
   "oxySourceStamp": "dist",

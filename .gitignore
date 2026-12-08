@@ -28,6 +28,11 @@ build/
 # which the broad `lib/` build-output rule above would otherwise swallow.
 !packages/test-app-vite/src/lib/
 !packages/test-app-vite/src/lib/**
+# A Bloom package's `lib/<Module>/` folders are its modules' SOURCE (Bloom ADR 0012).
+!packages/core/bloom/lib/
+!packages/core/bloom/lib/**
+!packages/core/bloom-host/lib/
+!packages/core/bloom-host/lib/**
 
 # Environment files — real secrets must NEVER be committed.
 # Patterns cover the repo root AND every workspace package

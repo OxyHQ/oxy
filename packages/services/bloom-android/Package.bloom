@@ -1,9 +1,9 @@
-// `OxyAccountUI`'s host on an Android `OxyNativeHost` (`../../core/bloom-android`): the adapter
+// `OxyAccountUI`'s host on an Android `OxyNativeHost` (`../../core/bloom-host`): the adapter
 // that lets `AccountFlow` ask the device session for everything that is the session's. It is its
 // own package because it reads two packages that both declare the sign-in types (OxyCore's
 // `SignIn.bloom` and OxyAccountUI's copy, `SignInService.bloom`), and Bloom refuses a name declared
 // twice (B0807): `bloom check` here reports exactly that until OxyAccountUI imports OxyCore and
-// drops its copy (docs/auth/bloom-native-gaps.md, G11). `../../core/bloom-android/conformance/run.sh`
+// drops its copy (docs/auth/bloom-native-gaps.md, G11). `../../core/bloom-host/conformance/run.sh`
 // assembles OxyAccountUI that way and runs this adapter.
 let package = Package(
   name: "OxyHostAccount",
@@ -11,7 +11,7 @@ let package = Package(
   dependencies: [
     .package("Bloom", from: "23.9.1"),
     .package("OxyCore", path: "../../core/bloom"),
-    .package("OxyHost", path: "../../core/bloom-android"),
+    .package("OxyHost", path: "../../core/bloom-host"),
     .package("OxyAccountUI", path: "../bloom"),
   ],
   targets: [

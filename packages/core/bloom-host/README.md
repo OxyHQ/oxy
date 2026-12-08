@@ -1,6 +1,6 @@
 # OxyHost: the Oxy account of a Bloom app, on Android and the web
 
-> Update 2026-12-08: an app uses `OxyAccount(clientId:)` (`Sources/OxyHost/OxyAccount.bloom`) on both
+> Update 2026-12-08: an app uses `OxyAccount(clientId:)` (`OxyAccount.bloom`) on both
 > platforms: the registry check, the boot, "Sign in with Oxy", the email calls, the refresh, the user and
 > `client(_:)`. On the web "Sign in with Oxy" is the browser bridge then the QR, and the credential is the
 > React app's own `localStorage` keys (`WebCredentialStore`). `OxyNativeHost` and the ContentProvider port are module `OxyAndroidHost`; the web's
@@ -14,36 +14,38 @@ A Bloom app with no React Native and no JavaScript imports it and gets the whole
 Commons, the calls to the Oxy API with the 401 refresh, and the sign-out every official app shares.
 
 ```
-Package.bloom                    package "OxyHost"
-Sources/OxyHost/                 module OxyHost: OxyNativeHost, the ContentProvider port, the HTTP wire,
-                                 the Keystore credential store, the access-token decoder
-Native/OxyPlatform/              .native "OxyPlatform": `extern native` and the 82 lines of Kotlin behind it
+bloom.json                       package "OxyHost", laid out by its folders (Bloom ADR 0012)
+*.bloom                          module OxyHost: OxyAccount, AccountBackend (the web's; .native: Android's),
+                                 the web host and its store (*.web.bloom, which the Kotlin build leaves out)
+*.test.bloom                     OxyHostTests, beside the module (`bloom test`)
+lib/OxyAndroidHost/              module OxyAndroidHost: OxyNativeHost and the ContentProvider port
+modules/OxyPlatform/             native module "OxyPlatform": `extern native` and, in android/, the 82 lines of Kotlin behind it
 conformance/                     run.sh (JVM run), check-package.sh (the package by path), android.txt
 ```
 
-Nothing here changes `@oxy.so/core`'s TypeScript: `Package.bloom` is read by the native build only, and
+This folder was `packages/core/bloom-android` until 2026-12-08: it holds the web host too, so it is named for
+the host. Nothing here changes `@oxy.so/core`'s TypeScript: this package is read by the Bloom builds only, and
 `scripts/bloom.mjs` takes `bloom/` (`OxyCore`) as before. The account adapter, `OxyHostAccount`, is a
-package of `@oxy.so/services`: [`../../services/bloom-android`](../../services/bloom-android/Package.bloom).
+package of `@oxy.so/services`: [`../../services/bloom-android`](../../services/bloom-android/bloom.json).
 
 ## Using it from an app
 
-An app lists every package whose modules it imports, `OxyCore` too, and its target depends on them:
+An app lists every package whose modules it imports, `OxyCore` too; its modules depend on what they import:
 
-```swift
-let package = Package(
-  name: "MyApp",
-  platforms: [.android(26)],
-  dependencies: [
-    .package("Bloom", from: "24.5.0"),
-    .package("OxyCore", path: "<oxy>/packages/core/bloom"),
-    .package("OxyHost", path: "<oxy>/packages/core/bloom-android"),
-  ],
-  app: App(id: "ai.gemies.app", /* ... */, permissions: [...], declaredPermissions: [...], queries: [...]),
-  targets: [
-    .app("MyApp", dependencies: ["OxyCore", "OxyHost"]),
-  ]
-)
+```jsonc
+// bloom.json
+{
+  "name": "MyApp",
+  "app": { "id": "ai.gemies.app", /* ... */ "permissions": [...], "queries": [...], "platforms": { "android": 26, "web": true } },
+  "dependencies": {
+    "Bloom": "24.5.0",
+    "OxyCore": { "path": "<oxy>/packages/core/bloom" },
+    "OxyHost": { "path": "<oxy>/packages/core/bloom-host" },
+  },
+}
 ```
+
+A `Package.bloom` app names the same paths: `.package("OxyHost", path: "<oxy>/packages/core/bloom-host")`.
 
 ```swift
 import OxyCore          // OxySession, BootOutcome, SignInFailure ...
@@ -57,7 +59,7 @@ let ended = await host.signOut()              // the active account leaves the d
 ```
 
 `import OxyDeviceSession` needs no package of its own: it is a module of `OxyCore`
-(`../bloom/Package.bloom`). A working manifest and screen are in
+(`../bloom/lib/OxyDeviceSession`). A working manifest and screen are in
 [`docs/auth/examples/oxy-host-app`](../../../docs/auth/examples/oxy-host-app); it is the acceptance test of
 Bloom's path dependencies (`conformance/check-package.sh`).
 
@@ -97,7 +99,7 @@ key"). The Oxy API needs `INTERNET`, which every native app already has.
 ### What the build does with it
 
 `bloom build android --target native` compiles the modules the app imports (and the ones they import)
-into the app's Kotlin package and copies the `.native` target's Kotlin (`OxyPlatform.kt`, in
+into the app's Kotlin package and copies the native module's Kotlin (`OxyPlatform.kt`, in
 `so.oxy.bloom.std`) into the Gradle project. An app that also builds for the web or iOS cannot import this package there: `OxyPlatform` is Android's
 (`platforms: [.android(26)]`). It keeps the code that uses `OxyHost` in the native alternative of a file
 (`X.native.bloom` replaces `X.bloom` in the native build, `bloom-toolchain.mdx`, "platform alternatives"), as

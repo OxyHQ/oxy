@@ -6,7 +6,7 @@
 // The run itself (drawing the verifier and the `state`, the window opened from the press, its
 // `postMessage` and its closing, the 15 s deadline) needs Bloom's `SecureRandom`, `PopupWindow` and
 // `withTimeout`, which the pinned 1.19.0 this package is built with does not have: it is OxyHost's
-// `runBrowserBridge` (`bloom-android/Sources/OxyHost/BrowserBridgeRun.bloom`).
+// `runBrowserBridge` (`bloom-host/BrowserBridgeRun.web.bloom`).
 
 import OxyCore
 

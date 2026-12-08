@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The host as a package an app imports by path: `../Package.bloom` is checked as it stands, and the
+# The host as a package an app imports by path: `../bloom.json` is checked as it stands, and the
 # app in docs/auth/examples/oxy-host-app (the manifest an app writes) is checked and compiled by the
 # Kotlin backend against it. It needs a Bloom that reads `.package(_, path:)` (docs/auth/bloom-native-gaps.md,
 # G3); an older one stops at B0801 on the first `import OxyCore`.
