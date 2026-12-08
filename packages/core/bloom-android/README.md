@@ -1,4 +1,11 @@
-# OxyHost: the Oxy session of a native Android app, as a Bloom package
+# OxyHost: the Oxy account of a Bloom app, on Android and the web
+
+> Update 2026-12-08: an app uses `OxyAccount(clientId:)` (`Sources/OxyHost/OxyAccount.bloom`) on both
+> platforms: the registry check, the boot, "Sign in with Oxy", the email calls, the refresh, the user and
+> `client(_:)`. `OxyNativeHost` and the ContentProvider port are module `OxyAndroidHost`; the web's
+> `OxyWebHost` is in `OxyHost`; the shared wire is `OxyClient` (in `../bloom`). Guide:
+> [`docs/auth/bloom-client-sign-in.md`](../../../docs/auth/bloom-client-sign-in.md). The text below
+> predates it where it says Android-only.
 
 `OxyHost` is the Android host of `@oxy.so/core`'s Bloom lane (`../bloom`: `OxyCore`, `OxyDeviceSession`).
 A Bloom app with no React Native and no JavaScript imports it and gets the whole session: the cold boot
@@ -40,7 +47,7 @@ let package = Package(
 ```swift
 import OxyCore          // OxySession, BootOutcome, SignInFailure ...
 import OxyDeviceSession // the device session: the broker, SharedMirroringStore, bootJoiningDevice ...
-import OxyHost          // OxyNativeHost
+import OxyAndroidHost   // OxyNativeHost (a module of this package)
 
 let host = OxyNativeHost(clock: { Date.now.millisecondsSince1970 })   // apiURL defaults to https://api.oxy.so
 let outcome = await host.boot()               // .session(_, _, user) | .signedOut(_); never signs in by itself

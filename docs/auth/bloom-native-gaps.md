@@ -225,3 +225,9 @@ repository is the first point: `@oxy.so/bloom` has to be resolvable from the tem
 `BloomHttp.intercept` is `(method, url, body) -> HTTPReply?`: a JVM run cannot assert that a request carried
 `Authorization: Bearer ...`. The JVM run therefore proves the 401 → refresh → retry path by the requests it
 sees, not by their header. A device is needed for the header (see the report).
+
+## Update 2026-12-08: the client sign-in port
+
+New gaps met while porting the sign-in to pure Bloom (B9 to B14, and what the 1.19.0 pin keeps out) are listed
+with what each blocks in [`bloom-client-sign-in.md`](./bloom-client-sign-in.md#what-bloom-must-add). G5 is
+still met with the pinned 1.19.0 (`ApplicationLane.bloom` uses one binding per `guard`).

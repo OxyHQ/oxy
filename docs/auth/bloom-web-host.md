@@ -1,5 +1,10 @@
 # The Oxy session of a Bloom web app (`OxyWebHost`)
 
+> Update 2026-12-08: `OxyWebHost` now lives in the `OxyHost` package (`packages/core/bloom-android`) and an
+> app uses it through `OxyAccount`, the same account on Android and the web, with the registry check, the
+> proactive refresh and the typed user. `bloom-web` is gone. See [`bloom-client-sign-in.md`](./bloom-client-sign-in.md);
+> what follows is the history of the first web host.
+
 Status: built on the branch `feat/g-web-session` (over `claude/oxy-bloom-native`), checked with `bloom check` and
 `bloom test`; **never run against `api.oxy.so` from a browser**. Lane: Gemies web (`beta.gemies.ai`), then
 Mention (`beta.mention.org`).
