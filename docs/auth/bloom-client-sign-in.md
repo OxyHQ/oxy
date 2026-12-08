@@ -1,9 +1,11 @@
 # Oxy sign-in in pure Bloom (`OxyClient`, `OxyAccount`)
 
-Status: branch `bloom`, 2026-12-08. Checked with `bloom check` and `bloom test` (Bun) on a local Bloom
-toolchain, `check:bloom` with the pinned compiler 1.19.0, the TypeScript half of
-`packages/core/bloom/conformance/run.sh`, and `bloom-native emit` (Kotlin generated, not compiled: no JVM on
-the machine). **Never run against `api.oxy.so`, in a browser or on a device.**
+Status: branch `bloom`, 2026-12-08 (web sign-in finished the same day over Bloom `0cb629be2`). Checked with
+`bloom check` and `bloom test` (Bun) on a local Bloom toolchain built from Bloom's `bloom` branch,
+`check:bloom` with the pinned compiler 1.19.0, and `bloom-native emit` (Kotlin generated, not compiled: no
+JVM on the machine). **Never run against `api.oxy.so`, in a browser or on a device.** The web half needs a
+Bloom with `SecureRandom`, `RawLocalStorage`, `withTimeout`, `AppLifecycle`, `Browser`/`PopupWindow` and
+`QRCode` (Bloom `96e75d92d`, not yet in a release).
 
 Goal: Mention, then Gemies, sign in on the web (DOM) and on Android with one shared Bloom module, with no
 session backend of their own.
@@ -21,17 +23,43 @@ import OxyCore
 import OxyClient
 import OxyHost
 
-@State private var account = OxyAccount(clientId: "<the app's Oxy application id>")
+@State private var account = OxyAccount(clientId: "<the app's Oxy application id>",
+                                        redirectUri: "<the app's exact registered redirect URI, its web origin>")
 .task { await account.start() }       // draw the skeleton while account.phase == .resolving
-account.signInWithOxy()               // Android: Commons. Web: commonsMissing = true (see blockers)
+Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // in the press: the web's bridge window
+if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR while Commons on a phone approves
+account.cancelSignIn()                // the person chose another way
 account.auth.emailStart(...)          // the email screens' calls (SignInService), then account.didSignIn()
 account.signOut()
 let api = account.client(HTTPClient(baseURL: myAPI))   // bearer on every request, one refresh after a 401
 ```
 
 `OxyAccount` exposes `phase` (`resolving`, `signedOut`, `signedIn(id)`, read from the session), `user`
-(`OxyUser` from `GET /users/me`), `pending`, `commonsMissing`, `error` (`SignInFailure`), `signedOutReason`,
-`session` and `auth`. Mention's `MentionSession`/`SessionBackend` and Gemies' `Session` can hand their work to
+(`OxyUser` from `GET /users/me`), `pending`, `commonsMissing`, `qr` (`OxyQRSignIn`: the `QRCode` of the
+request's `qrPayload`, its `approvalUrl`, `authorizeCode` and expiry), `error` (`SignInFailure`; the QR's
+`denied`, `expired`, `unsupported-flow`, `claim-failed`), `signedOutReason` (`deadline` when the boot passed
+12 s), `session` and `auth`.
+
+"Sign in with Oxy", in order, as `OxyContext` and the account dialog do it:
+
+1. **The browser bridge (web).** In the press, before anything is awaited, when the app named its
+   `redirectUri`, is not on `auth.oxy.so` and this origin holds no device credential: an empty 1×1 window
+   named `oxy-bridge`, centred (`PopupWindow.open`). Then `runBrowserBridge` sends it to
+   `auth.oxy.so/bridge?client_id&redirect_uri&state&code_challenge&code_challenge_method=S256` (verifier
+   64 random bytes, `state` 32, base64url), waits 15 s for the one `oxy:bridge:code` / `oxy:bridge:error`
+   message from that window and origin with that `state` (a window that closes first is `closed`, after the
+   messages it posted), closes it, and redeems the code at `POST /session/device/join`. The credential is
+   kept unless a sign-in wrote one meanwhile, and the mint follows (`adoptBrowserDevice`): signed in at
+   once when the browser already is. A blocked window or any failure only means the app goes on.
+2. **Commons' identity (Android).** As before.
+3. **The QR (both).** A secret token drawn here (`SecureRandom.hex(byteCount: 32)`), registered at
+   `POST /auth/session/create` with `clientId` and a 5 min expiry; `qr` is shown; `GET
+   /auth/session/status/:token` every 4 s (`OXY_QR_POLL_MS`; the React dialog wakes on the `/auth-session`
+   socket and polls every 12 s behind it, and Bloom has no socket client for it here); on approval one
+   `POST /auth/session/claim` with this device's proof, committed as `.oxyIdentity`. Denied, expired or
+   OAuth-only requests end with that `error`; a request that cannot be created leaves only
+   `commonsMissing`. Not done: the push delivery (`/auth/session/deliver`, it needs a bearer) and withdrawing
+   an abandoned request. Mention's `MentionSession`/`SessionBackend` and Gemies' `Session` can hand their work to
 it; the names follow `AccountFlow`.
 
 ## Where each piece is, and its TypeScript source
@@ -39,16 +67,19 @@ it; the names follow `AccountFlow`.
 | Piece | Bloom | Ported from |
 |---|---|---|
 | HTTP wire: `HttpAuthTransport`, `HttpDeviceTokenMinter`, `authenticatedSend/Get`, `OXY_API_URL`, 5 s request timeout | `packages/core/bloom/Sources/OxyClient/HttpWire.bloom` | `HttpService.ts` (`DEFAULT_REQUEST_TIMEOUT_MS`), `authenticatedFetch.ts`, `api/devices.ts` (`mintToken`) |
-| Credential store over `SecureStore` (`oxy.auth.v1`) | `SecureCredentialStore.bloom` | `session/authStateStore.ts` |
+| Credential store over `SecureStore` (`oxy.auth.v1`), Android | `SecureCredentialStore.bloom` | `session/authStateStore.ts` |
+| The web's credential, the React app's two keys read raw (`oxy.auth.v1`, `oxy.auth.token.v1`) | `bloom-android/Sources/OxyHost/WebCredentialStore.bloom` | `session/authStateStore.ts` (`createWebAuthStateStore`) |
+| Cross-device QR: `/auth/session/create`, `status/:token`, `claim` | `CommonsSignIn.bloom` | `api/auth.ts` (`AuthCommonsApi`, `claimSession`), `accountDialogController.ts` |
+| The bridge's run (popup, PKCE pair, `state`, the message, the deadline) | `bloom-android/Sources/OxyHost/BrowserBridgeRun.bloom` | `services/src/ui/oauth/browserBridge.ts` (`runBrowserBridge`) |
 | JWT claims, decoded in Bloom (base64url, UTF-8); Android's Kotlin decoder is gone | `TokenDecoder.bloom` | `utils/tokenClaims.ts` |
 | Registry check, `GET /auth/oauth/client/:clientId` | `ApplicationLane.bloom` | `session/applicationSessionLane.ts` |
 | Boot order: registry first, then the host's restore (warm token, mint), else signed out | `ColdBoot.bloom` | `boot/webSessionColdBoot.ts` |
-| Proactive refresh: 60 s before `exp`, 1 s floor, 5 s to 5 min backoff | `RefreshScheduler.bloom` | `session/refresh.ts` (`startTokenRefreshScheduler`) |
+| Proactive refresh: 60 s before `exp`, 1 s floor, 5 s to 5 min backoff, and on return to the front (`onForeground`, from `AppLifecycle` in `OxyAccount`) | `RefreshScheduler.bloom` | `session/refresh.ts` (`startTokenRefreshScheduler`, `onFocus`) |
 | Typed user, display name, handle, avatar URL | `OxyUser.bloom` | `models/interfaces.ts`, `api/users.ts`, `utils/accountUtils.ts`, `api/assets.ts` (`url`) |
 | Browser bridge, pure parts: S256 challenge (SHA-256, base64url), bridge URL, message verdict, `POST /session/device/join` | `BrowserBridge.bloom`, `Sha256.bloom` | `services/src/ui/oauth/browserBridge.ts`, `utils/oauthPkce.ts` |
 | Sign-out of the device | `HostSignOut.bloom` | `SessionClient.signOut` |
 | The account | `packages/core/bloom-android/Sources/OxyHost/OxyAccount.bloom` | `OxyProvider` + `useOxy()` |
-| Web backend (`OxyWebHost`, localStorage) | `AccountBackend.bloom`, `OxyWebHost.bloom` | `session/webSession.ts` |
+| Web backend (`OxyWebHost`, the bridge) | `AccountBackend.bloom`, `OxyWebHost.bloom` | `session/webSession.ts`, `OxyContext.tsx` (`startBrowserBridge`) |
 | Android backend (`OxyNativeHost`, Keystore, providers) | `AccountBackend.native.bloom`, `Sources/OxyAndroidHost/` | the Expo modules of `@oxy.so/services/android` |
 
 `OxyClient` is a module of the OxyCore package, outside `@oxy.so/core/bloom`: `scripts/bloom.mjs` still takes
@@ -57,36 +88,54 @@ it; the names follow `AccountFlow`.
 optional binding per `guard`, no required parameter after a defaulted one); `OxyAccount.client(_:)`, which
 needs `authorizing`, lives in `OxyHost`.
 
-Contracts: none changed. Endpoints, the `{data}` envelope, the storage names and the Android provider
-contract are as before.
+Contracts: none changed. Endpoints and their shapes, the `{data}` envelope, the storage keys and
+`PersistedAuthState`, the bridge's parameters and messages, and the Android provider contract are as
+before. The web now keeps the credential in the React app's own keys (it was `bloom.secure:oxy.auth.v1:state`
+before, which is still read once and moved); the sign-out marker stays Bloom's (`bloom.secure:oxy.auth.v1:signed-out`),
+as the React web store keeps none. Nothing navigates the page, signs in by itself or uses `prompt=none`; the
+registry's verdict still comes before any stored secret is read.
 
 ## Step status
 
 1. Cross-platform transport: done (`OxyClient`; the `OxyHostKit` package is gone).
 2. Registry check and boot order: done. Without a verdict (offline, 4xx, a record that does not parse, no
    client id) or in the OAuth lane, the boot ends signed out and no stored secret is read. The 12 s limit is
-   held by the 5 s timeout of each of its two requests (no Task race in Bloom). Not ported: painting a cached
-   session before the network, the OAuth return leg, the offline probe.
-3. Refresh scheduler: done, without the re-arm on tab focus (no foreground event in Bloom).
+   now a real deadline (`withTimeout` around `bootApplicationSession` in `OxyAccount.start`): past it the
+   boot is abandoned and the account is signed out (`deadline`), and a boot that answers later never
+   overwrites what came after it. Not ported: painting a cached session before the network, the OAuth
+   return leg, the offline probe.
+3. Refresh scheduler: done, with the re-mint on return to the front (`TokenRefreshScheduler.onForeground`,
+   called from Bloom's `AppLifecycle`: page visibility on the web, started activities on Android).
 4. One host: done (`OxyAccount`); `bloom-web` merged into `OxyHost`.
 5. Typed user: done.
-6. Web "Sign in with Oxy" and email screens: partial, stopped at the blockers below.
+6. Web "Sign in with Oxy": done by code (the bridge, the React app's session keys, the QR, the deadline,
+   the foreground refresh), tested with Bun over stand-in transports; not run in a browser or against the
+   API. The email screens' wiring (G11, `OxyAccountUI` importing OxyCore) still waits on a release: Bloom
+   can now build that library (B8), but `@oxy.so/services`' lane is pinned to 1.19.0.
 
 ## What Bloom must add
 
-| # | Need | Blocks |
-|---|---|---|
-| B1/B4 | Open a window synchronously from a press (`window.open('', name, features)`, then navigate it), read `message` events (origin, source window, data) and poll `closed`, from pure Bloom on the DOM renderer | the browser bridge and the OAuth popup |
-| B2 | A secure random (`crypto.getRandomValues` / `SecureRandom`) in the stdlib | the PKCE verifier and `state` (bridge), the QR flow's `sessionToken` (`/auth/session/create`) |
-| B3 | A raw `localStorage` read and write (no `bloom.secure:` prefix) | reading `oxy.auth.v1` / `oxy.auth.token.v1` of the React app on the same origin: a person signs in once more when the origin moves to Bloom |
-| B8 | A `--lib` build that reads another package's module (Bloom #1509), and a pin newer than 1.19.0 | `OxyAccountUI` importing OxyCore and dropping its copy of the sign-in types, so an app can draw `SignInScreen` over `account.auth` (G11): the email screens' wiring |
-| B9 | `bloom-native` resolving platform alternatives (`X.native.bloom` / `X.android.bloom` over `X.bloom`); today it emits every one, so a Kotlin build declares a type twice | `OxyHost` works around it with `nativeExclude:` |
-| B10 | `bloom test` resolving a file that exists only as `X.native.bloom` or `X.web.bloom` (it looks for `X.bloom`) | `OxyHost` keeps Android's files in their own module, `OxyAndroidHost` |
-| B11 | TS backend: a conformance's witness (`HttpAuthTransport$$AuthTransport`) is not imported into a file that only passes a value of the type on to a protocol parameter (`ReferenceError` at run time; `bloom check` passes) | `AccountBackend` builds its own `HttpAuthTransport` |
-| B12 | A `Task` race or deadline (`withTimeout`, first of several) | a real 12 s overall boot limit |
-| B13 | An app-foreground / tab-visible event | the refresh scheduler's re-mint on return |
-| B14 | A QR code renderer (or a pure-Bloom encoder in the stdlib) | the cross-device QR sign-in on the web |
-| (pin) | 1.19.0 lacks `HTTPClient.authorizing`, `utf16.codeUnits`; its TS backend stops on two optional bindings in one `guard` (G5) and on a required parameter after a defaulted one in a `.d.ts` | what `OxyClient` may use |
+State on Bloom's `bloom` branch (2026-12-08). "Done" means in Bloom's sources with tests, not yet released;
+the packages here that use it are checked with a toolchain built from that branch.
 
-Not verified: a DOM build of the example app (it would fetch npm packages), a browser, the network, the JVM
-run (`bloom-android/conformance/run.sh`: no JVM here), a device.
+| # | Need | Blocks | State |
+|---|---|---|---|
+| B1/B4 | Open a window synchronously from a press, read its `message` events and its `closed` | the browser bridge and the OAuth popup | Done: `PopupWindow.open(name:width:height:)`, `navigate(to:)`, `next(cancellation:)` (`PopupEvent.message(origin:data:)`, `.closed`), `close()`, and `Browser.open(_:)` (a Custom Tab on Android). Used by `BrowserBridgeRun.bloom`. iOS pending |
+| B2 | A secure random in the stdlib | the PKCE verifier and `state`, the QR's `sessionToken` | Done: `SecureRandom.bytes`, `string(length:alphabet:)`, `hex(byteCount:)`, `base64URL(byteCount:)` (`crypto.getRandomValues`, `SecureRandom`, `SecRandomCopyBytes`) |
+| B3 | A raw `localStorage` read and write | sharing `oxy.auth.v1` / `oxy.auth.token.v1` with the React app | Done: `RawLocalStorage.string/set/remove`; used by `WebCredentialStore` |
+| B8 | A `--lib` build that reads another package's module, and a pin newer than 1.19.0 | `OxyAccountUI` importing OxyCore (G11) | Done in Bloom (`--lib` compiles a `path:` dependency into `deps/`, or imports `<npm>/bloom`); the pin and the services change are still to do |
+| B9 | `bloom-native` resolving platform alternatives | `OxyHost`'s `nativeExclude` workaround | Done (Bloom `9f149d384`): `AccountBackend.bloom` left `nativeExclude` |
+| B10 | `bloom test` resolving a file that exists only as `X.native.bloom` / `X.web.bloom` | `OxyAndroidHost` as its own module | Done (Bloom `b5c8af1e2`); the module split is kept, nothing needs it now |
+| B11 | TS backend: a conformance's witness not imported into a file that only passes a value on | `AccountBackend` builds its own `HttpAuthTransport` | Open (not in this round) |
+| B12 | A `Task` race or deadline | a real 12 s boot limit | Done: `withTimeout(_:_:)`, `TimeoutError`; used by `OxyAccount.start` and the bridge |
+| B13 | An app-foreground / tab-visible event | the refresh on return | Done: `AppLifecycle.onForeground/onChange/isForeground`; iOS pending |
+| B14 | A QR renderer or encoder | the cross-device QR on the web | Done: `QRCode.encode(_:correction:)` (pure Bloom) and `QRCodeView` (flow layout) |
+| (pin) | 1.19.0 lacks `HTTPClient.authorizing`, `utf16.codeUnits`, the primitives above; G5 | what `OxyClient` may use | Open: `OxyClient` still keeps to 1.19.0; everything that needs the primitives is in `OxyHost` |
+
+Found on the way (Bloom, not fixed here): a private class's method in one standard library file shadowed a
+same-named method of another file's type (`QRGrid.set` broke `KeyValueStore.set` in `Appearance.bloom`), so
+`QRCode.bloom`'s helpers carry a `grid` prefix.
+
+Not verified: a DOM build of the example app (it would fetch npm packages), a browser (the popup, the
+`postMessage`s, `localStorage` shared with a React page), the network (`api.oxy.so`, `auth.oxy.so/bridge`),
+the JVM run (`bloom-android/conformance/run.sh`: no JVM here, so no Kotlin was compiled), a device, iOS.

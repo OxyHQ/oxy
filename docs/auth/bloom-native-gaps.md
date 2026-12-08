@@ -231,3 +231,11 @@ sees, not by their header. A device is needed for the header (see the report).
 New gaps met while porting the sign-in to pure Bloom (B9 to B14, and what the 1.19.0 pin keeps out) are listed
 with what each blocks in [`bloom-client-sign-in.md`](./bloom-client-sign-in.md#what-bloom-must-add). G5 is
 still met with the pinned 1.19.0 (`ApplicationLane.bloom` uses one binding per `guard`).
+
+## Update 2026-12-08 (later): what Bloom added for the web sign-in
+
+Bloom's `bloom` branch now has the secure random, the raw `localStorage`, the deadline, the foreground event,
+the popup and the QR the client sign-in needed, plus B9 (Kotlin takes one platform alternative), B10
+(`bloom test` finds a file that is only alternatives) and B8 (`--lib` builds over a `path:` dependency).
+`OxyHost` uses them; the table, with what is still open, is in
+[`bloom-client-sign-in.md`](./bloom-client-sign-in.md#what-bloom-must-add).
