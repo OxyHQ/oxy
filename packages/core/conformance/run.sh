@@ -1,21 +1,18 @@
 #!/usr/bin/env bash
-# The credential lane's conformance program (module Conformance, the `.bloom` files beside this script), compiled by the TypeScript
-# backend (`bloomc build --lib`, run on plain Node) and by the Kotlin backend (bloom-native, run on
-# the JVM); both must print the same lines.
+# The credential lane's conformance program (module Conformance, the `.bloom` files beside this script), compiled
+# by the TypeScript backend (`bloomc build --lib`, run on plain Node) and by the Kotlin backend (bloom-native, run
+# on the JVM); both must print the same lines.
 #
 #   BLOOMC=<bloomc> BLOOM_NATIVE=<bloom-native> BLOOM_NATIVE_SRC=<Bloom checkout> ICU4J=<icu4j.jar> run.sh
 #
-# BLOOMC is a compiler that reads bloom.json (Bloom ADR 0012: the toolchain's `bloom`); the one
-# core pins predates it and reads only Package.bloom (scripts/bloom.mjs builds OxyCore alone, staged
-# as such a package, for that reason). ICU4J stands in for android.icu on the JVM
-# (the Time and Localization externs format with it). The Kotlin runtime is BLOOM_NATIVE_SRC's
-# crates/native.
-#
-# The program reads OxyCore and OxyDeviceSession; it is built with them and OxyClient (lib/), staged as
-# a package of their own (core's bloom.json and those folders). The rest of the package is the app
-# host: `bloomc build --lib` of all of it stops at modules/OxyPlatform, Android's `extern native`
-# module, which has no TypeScript bridge (docs/auth/bloom-native-gaps.md, G2), and its Kotlin would
-# need the Android stand-ins of android/run.sh, which runs it.
+# Both read core's Bloom package as it stands (`../bloom.json`, Bloom ADR 0012). BLOOMC is a compiler that reads
+# bloom.json and builds a whole package with an Android `extern native` module (OxyPlatform: its TypeScript bridge
+# is a stub) as a library; the one core pins predates both (scripts/bloom.mjs builds OxyCore alone, staged as a
+# Package.bloom package, for that reason). The library is the web's (`--platform web`): OxyHost's default files
+# are the web's host. bloom-native emits Conformance and the modules it imports (`--module Conformance`), not
+# OxyHost, whose Kotlin needs the Android stand-ins of android/run.sh, which runs it. ICU4J stands in for
+# android.icu on the JVM (the Time and Localization externs format with it). The Kotlin runtime is
+# BLOOM_NATIVE_SRC's crates/native.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 CORE=$(cd "$HERE/.." && pwd)
@@ -23,21 +20,15 @@ NATIVE=$BLOOM_NATIVE_SRC/packages/bloom-language-compiler/crates/native
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
-PKG=$OUT/pkg
-mkdir -p "$PKG/lib" "$PKG/conformance"
-cp "$CORE/bloom.json" "$PKG/"
-for module in OxyCore OxyDeviceSession OxyClient; do cp -R "$CORE/lib/$module" "$PKG/lib/"; done
-cp "$HERE"/*.bloom "$PKG/conformance/"
-
 echo "== TypeScript backend"
 BLOOMC=${BLOOMC:?set BLOOMC to a bloom that reads bloom.json (Bloom ADR 0012)}
 case "$BLOOMC" in *.js) RUN_BLOOMC=(node "$BLOOMC") ;; *) RUN_BLOOMC=("$BLOOMC") ;; esac
-"${RUN_BLOOMC[@]}" build "$PKG" --out "$OUT/lib" --lib --no-cache > /dev/null
+"${RUN_BLOOMC[@]}" build "$CORE" --out "$OUT/lib" --lib --platform web --no-cache > /dev/null
 cp "$HERE/run.mjs" "$OUT/lib/"
 node "$OUT/lib/run.mjs" | tee "$OUT/ts.txt"
 
 echo "== Kotlin backend"
-"$BLOOM_NATIVE" emit --target kotlin-compose "$PKG" --std Concurrency,Core,Time,JSON,URL,HTTP,Storage --out "$OUT/kt" 2>&1 | tail -1
+"$BLOOM_NATIVE" emit --target kotlin-compose "$CORE" --module Conformance --std Concurrency,Core,Time,JSON,URL,HTTP,Storage --out "$OUT/kt" 2>&1 | tail -1
 STD=$NATIVE/runtime/android/so/oxy/bloom/std
 mkdir -p "$OUT/shim"
 for f in TimeExterns LocalizationExterns; do
@@ -59,7 +50,7 @@ done
 [ -f "$OUT/kt/so/oxy/bloom/std/Core.kt" ] && RUNTIME+=("$STD/CharacterKinds.kt")
 [ -f "$OUT/kt/so/oxy/bloom/std/HTTP.kt" ] && RUNTIME+=("$STD/HttpExterns.kt")
 [ -f "$OUT/kt/so/oxy/bloom/std/Logger.kt" ] && RUNTIME+=("$STD/LoggerExterns.kt")
-# OxyClient (the HTTP wire, the credential store) brings HTTP and Storage.
+# Storage, which `--std` names.
 [ -f "$OUT/kt/so/oxy/bloom/std/Storage.kt" ] && RUNTIME+=("$STD/StorageExterns.kt")
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
   $(find "$OUT/kt" -name '*.kt') "${RUNTIME[@]}" "$OUT"/shim/*.kt "$HERE/Conformance.kt" \
