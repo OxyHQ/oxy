@@ -20,6 +20,9 @@ public struct DialogScreen: View {
   var subtitle: String? = none
   var back: (() -> Void)? = none
   var action: ScreenAction? = none
+  /// The title is the bar's alone, with no large title under it (`useSurfaceHeader`'s `largeTitle: false`: a profile, whose name is its own
+  /// heading).
+  var inlineTitle: Bool = false
   let content: View
 
   var body: some View {
@@ -27,7 +30,7 @@ public struct DialogScreen: View {
     .frame(width: .full)
     .topToolbar(
       TopToolbar(title ?? "")
-        .titleDisplay(.large)
+        .titleDisplay(inlineTitle ? .inline : .large)
         .titleAlign(.center)
         .subtitle(subtitle)
         .onBack(back)

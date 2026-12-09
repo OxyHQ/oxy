@@ -72,6 +72,8 @@ public struct AccountScreenFrame: View {
   var action: ScreenAction? = none
   /// The content reaches the frame's sides (a profile's cover band): it pads its own rows.
   var bleeds: Bool = false
+  /// The title in the bar only, with no large title (`largeTitle: false`).
+  var inlineTitle: Bool = false
   let content: View
 
   public var body: some View {
@@ -80,9 +82,11 @@ public struct AccountScreenFrame: View {
       subtitle: subtitle,
       back: account.screens.count > 1 || account.screensFromMenu ? { account.popScreen() } : none,
       action: action,
+      inlineTitle: inlineTitle,
       content: Group {
+        // A profile's content ends 40 above the frame's foot (`scrollContainer`'s `paddingBottom`).
         if bleeds {
-          VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxl).frame(width: .full)
+          VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxxxl).frame(width: .full)
         } else {
           AccountScreenBody(content: content)
         }

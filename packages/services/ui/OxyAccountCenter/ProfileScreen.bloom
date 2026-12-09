@@ -75,8 +75,8 @@ public struct ProfileScreen: View {
   /// A count that goes into its list (`FollowingList`, `FollowersList`).
   func count(_ value: Int, _ key: String, to screen: String) -> View {
     HStack(alignment: .center, spacing: .xs) {
-      Text("\(value)").font(.md).weight(.bold)
-      Text(centerText(key)).font(.md).foregroundStyle(.muted)
+      Text("\(value)").font(.md).leading("20px").weight(.bold)
+      Text(centerText(key)).font(.md).leading("20px").foregroundStyle(.muted)
     }
     .onPress { account.pushScreen(screen, props: ["userId": userId ?? ""]) }
     .role(.button)
@@ -91,9 +91,10 @@ public struct ProfileScreen: View {
       if !facts.isEmpty {
         HStack(alignment: .center, spacing: .lg) {
           for fact in facts {
+            // `metadataEntry`: the 16 glyph 4 before its 15 on 20 line.
             HStack(alignment: .center, spacing: .xs) {
-              Icon(fact.glyph).foregroundStyle(.muted).accessibilityHidden(true)
-              Text(fact.text).font(.md).foregroundStyle(.muted)
+              Icon(fact.glyph).size(.sm).foregroundStyle(.muted).accessibilityHidden(true)
+              Text(fact.text).font(.md).leading("20px").foregroundStyle(.muted)
             }
             .id(fact.key)
           }
@@ -107,7 +108,8 @@ public struct ProfileScreen: View {
           .size(.sm)
           .link(site)
       }
-      HStack(alignment: .center, spacing: .md) {
+      // `statsRow`: the counts 10 apart.
+      HStack(alignment: .center, spacing: "10") {
         if let following = shown.following {
           count(following, "profile.following", to: "FollowingList")
         }
@@ -116,8 +118,8 @@ public struct ProfileScreen: View {
         }
         if let reputation = shown.reputation {
           HStack(alignment: .center, spacing: .xs) {
-            Text("\(reputation)").font(.md).weight(.bold)
-            Text(centerText("profile.reputation")).font(.md).foregroundStyle(.muted)
+            Text("\(reputation)").font(.md).leading("20px").weight(.bold)
+            Text(centerText("profile.reputation")).font(.md).leading("20px").foregroundStyle(.muted)
           }
         }
       }
@@ -131,33 +133,45 @@ public struct ProfileScreen: View {
     let name = user.name?.displayName ?? userHandle(user) ?? ""
     VStack(alignment: .leading, spacing: .md) {
       CoverHeader {
-        VStack(alignment: .leading, spacing: .md) {
+        // The profile's info 10 under the avatar row (`header`'s `marginTop`).
+        VStack(alignment: .leading, spacing: "10") {
           HStack(alignment: .end, spacing: .sm) {
             ZStack { Avatar(avatarURL(user) ?? "", { name: name }).size(profileSizes.avatarSize.profile) }
               .padding(profileSizes.space.ring)
               .background(.background)
               .corner(.full)
-            if own() {
-              Button(centerText("editProfile.title"))
-                .style(.subtle)
-                .tint(.neutral)
-                .size(.sm)
-                .onPress { account.pushScreen("EditProfile") }
-                .padding(.bottom, .sm)
-            } else {
-              OxyFollowButton(account: account, userId: user.id, username: user.username).padding(.bottom, .sm)
+            // `actionButtonWrapper`: the actions at the row's end, 8 above its foot; on the account's own profile Edit Profile and the
+            // settings (Preferences), 8 apart.
+            HStack(alignment: .center, spacing: .sm) {
+              if own() {
+                Button(centerText("editProfile.title"))
+                  .style(.subtle)
+                  .tint(.neutral)
+                  .size(.sm)
+                  .onPress { account.pushScreen("EditProfile") }
+                Button(Icon(.settings3))
+                  .style(.outline)
+                  .tint(.neutral)
+                  .label(centerText("accountMenu.settings"))
+                  .onPress { account.pushScreen("Preferences") }
+              } else {
+                OxyFollowButton(account: account, userId: user.id, username: user.username)
+              }
             }
+            .padding(.bottom, .sm)
           }
           .justify(.between)
           .frame(width: .full)
-          VStack(alignment: .leading, spacing: .xs) {
-            Text(name).font(.title2).weight(.semibold).role(.header)
+          // `header`: the name (a 24 heading, the display face) and the handle (16), each on its natural line and 2 under it, the bio
+          // (15 on 20) 10 under them.
+          VStack(alignment: .leading, spacing: .xxs) {
+            Text(name).font(.title1).weight(.regular).leading(.close).role(.header)
             if let handle = user.username {
-              Text("@\(handle)").font(.md).foregroundStyle(.muted)
+              Text("@\(handle)").font("16").leading(.tight).foregroundStyle(.muted).padding(.bottom, .xxs)
             }
             if let bio = user.bio {
               if !bio.isEmpty {
-                Text(bio).font(.md)
+                Text(bio).font(.md).leading("20px").padding(.top, .sm)
               }
             }
           }
@@ -195,7 +209,23 @@ public struct ProfileScreen: View {
     .accessibilityHidden(true)
   }
 
+  /// The bar's title: the person's name once read (`displayName || t('profile.title')`), with no large title under it.
+  func title() -> String {
+    if let shown = card {
+      let name = shown.user.name?.displayName ?? userHandle(shown.user) ?? ""
+      if !name.isEmpty {
+        return name
+      }
+    }
+    return centerText("profile.title")
+  }
+
   public var body: some View {
+    AccountScreenFrame(account: account, title: title(), bleeds: true, inlineTitle: true, content: content())
+      .task { await load() }
+  }
+
+  func content() -> View {
     Group {
       if let message = failure {
         EmptyState(centerText("profile.errorTitle"))
@@ -209,6 +239,5 @@ public struct ProfileScreen: View {
         skeleton()
       }
     }
-    .task { await load() }
   }
 }
