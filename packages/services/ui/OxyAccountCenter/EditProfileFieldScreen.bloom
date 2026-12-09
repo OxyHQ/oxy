@@ -211,7 +211,7 @@ public struct EditProfileFieldScreen: View {
     AccountScreenFrame(
       account: account,
       title: centerText(editor.config.title),
-      action: DialogBarAction(label: centerText("common.save"), disabled: !editor.canSave, loading: editor.saving, onPress: { save() }),
+      action: ScreenAction(label: centerText("common.save"), disabled: !editor.canSave, loading: editor.saving, onPress: { save() }),
       content: content(),
     )
     // The username looked up once the typing has settled, again on Retry.

@@ -20,7 +20,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | Module | What |
 | --- | --- |
-| `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
+| `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogScreen` (every Oxy dialog and account screen under Bloom's header: the top toolbar the dialog or sheet ends with its close, Back, the screen's action and the large title that collapses into the bar) |
 | `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu` (with `StorageCard`), `OxySignInButton`, `TermsNoticeBanner`, `OxyFilePicker` (an app's route that picks the person's files: `await present(Route.x)`, completed with `[OxyFile]`) |
 | `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`), sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries), supervision (`Supervision`, `SupervisionStore`) and the person's files (`OxyFiles`: the library, trash, picks, uploads and apps with access, with no view) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
@@ -84,7 +84,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | `modals/DeleteAccountModal` | | done | deleted with DeleteAccount |
 | TermsNoticeBanner, `useTermsNotice`, `data/termsNotice` | M O | done | `TermsNoticeBanner` (`ui/OxyAccountSheet`): the app places it, Mention floating over the top of every screen |
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
-| SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
+| SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogScreen` (Bloom's `TopToolbar` with `.titleDisplay(.large)` in the dialog) |
 | OxyConsentScreen, OxyOAuthCallback, OxyDeviceSignIn, OxySignInRequestSurface, OxyAuthPrompt, setupFlow | O | none | |
 | AccountInvitationAcceptance, logo, icon, feedback | O | none | |
 | BenefitList | | done | `BenefitRows` (`AccountCenterParts`) |

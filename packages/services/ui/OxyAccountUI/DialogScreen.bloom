@@ -1,0 +1,55 @@
+// A screen of an Oxy dialog (`useSurfaceHeader`: the sign-in dialog, the account menu, the account center's screens) under Bloom's header: the
+// top toolbar the dialog or the sheet it is in ends with its close, Back on its left when there is a way back, the screen's key action, and the
+// large title with its second line, whose small title appears in the bar as it scrolls under it. Bloom draws it; the screen only says what it is.
+
+/// A screen's one action in the bar (`useSurfaceHeader`'s `primaryAction`: Save, Upload), or, with a glyph, its icon action
+/// (`actions`: the people lists' search), the label then what a screen reader says.
+public struct ScreenAction {
+  public let label: String
+  public var icon: Glyph? = none
+  public var disabled: Bool = false
+  public var loading: Bool = false
+  public let onPress: () -> Void
+}
+
+/// The screen's content under its top toolbar (the dialog's nav header and large title, `DialogNavHeader` and `DialogLargeTitle`). The
+/// content reaches the dialog's sides: it pads its own rows (20).
+public struct DialogScreen: View {
+  var title: String? = none
+  /// The line under the large title (`DialogLargeTitle`'s `largeSubtitle`).
+  var subtitle: String? = none
+  var back: (() -> Void)? = none
+  var action: ScreenAction? = none
+  let content: View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) { content }
+    .frame(width: .full)
+    .topToolbar(
+      TopToolbar(title ?? "")
+        .titleDisplay(.large)
+        .titleAlign(.center)
+        .subtitle(subtitle)
+        .onBack(back)
+        .backLabel(String(localized: "signin.actions.back", defaultValue: englishText("signin.actions.back")))
+        .toolbar {
+          if let primary = action {
+            if let glyph = primary.icon {
+              Button(Icon(glyph))
+                .onPress { primary.onPress() }
+                .style(.glass)
+                .tint(.neutral)
+                .disabled(primary.disabled)
+                .label(primary.label)
+            } else {
+              Button(primary.label)
+                .onPress { primary.onPress() }
+                .style(.glassProminent)
+                .disabled(primary.disabled)
+                .loading(primary.loading)
+            }
+          }
+        },
+    )
+  }
+}

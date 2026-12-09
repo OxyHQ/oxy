@@ -223,13 +223,13 @@ public struct WelcomeNewUserScreen: View {
   public var body: some View {
     let list = steps()
     let index = min(current, list.count - 1)
-    VStack(alignment: .leading, spacing: .none) {
-      DialogBar(title: text("navTitle"), back: index > 0 ? { go(index - 1) } : none, close: { account.closeScreens() })
-      AccountScreenBody(content: Group {
+    DialogScreen(
+      title: text("navTitle"),
+      back: index > 0 ? { go(index - 1) } : none,
+      content: AccountScreenBody(content: Group {
         FlowProgress(count: list.count, current: index)
         step(list[index], index, list.count)
-      })
-    }
-    .frame(width: .full)
+      }),
+    )
   }
 }

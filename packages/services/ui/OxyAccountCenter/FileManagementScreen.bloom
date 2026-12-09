@@ -462,19 +462,19 @@ public struct FileManagementScreen: View {
     return mode == .photos ? text("photos") : text("title")
   }
 
-  func barAction() -> DialogBarAction? {
+  func barAction() -> ScreenAction? {
     if !pending.isEmpty {
       return none
     }
     if selectMode() && options.multiSelect {
-      return DialogBarAction(
+      return ScreenAction(
         label: imageOnly() ? text("doneWithCount", ["count": "\(selected.count)"]) : text("confirm"),
         disabled: selected.isEmpty,
         onPress: { confirmSelection() },
       )
     }
     if imageOnly() && options.allowUpload {
-      return DialogBarAction(label: text("upload"), loading: uploading || choosingDocuments, onPress: { chooseDocuments() })
+      return ScreenAction(label: text("upload"), loading: uploading || choosingDocuments, onPress: { chooseDocuments() })
     }
     return none
   }
@@ -913,11 +913,7 @@ public struct FileManagementScreen: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      DialogBar(title: barTitle(), back: goBack(), action: barAction(), close: { (close ?? { account.closeScreens() })() })
-      AccountScreenBody(content: content())
-    }
-    .frame(width: .full)
+    DialogScreen(title: barTitle(), back: goBack(), action: barAction(), content: AccountScreenBody(content: content()))
     .task { await load(more: false) }
   }
 }

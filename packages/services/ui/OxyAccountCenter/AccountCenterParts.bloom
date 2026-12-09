@@ -62,34 +62,32 @@ public struct AccountRowIcon: View {
   }
 }
 
-/// A screen of the center in its frame: the bar (Back from a screen gone into or to the menu it was opened from, the title, the screen's key action, the close
-/// button) over its content. The router draws every screen in it; a screen with an action of its own (Save) draws it itself.
+/// A screen of the center in its frame: Bloom's header (Back from a screen gone into or to the menu it was opened from, the title, the screen's key action, the
+/// close button) over its content. The router draws every screen in it; a screen with an action of its own (Save) draws it itself.
 public struct AccountScreenFrame: View {
   let account: OxyAccount
   var title: String? = none
   /// The line under the title (`useSurfaceHeader`'s `subtitle`).
   var subtitle: String? = none
-  var action: DialogBarAction? = none
+  var action: ScreenAction? = none
   /// The content reaches the frame's sides (a profile's cover band): it pads its own rows.
   var bleeds: Bool = false
   let content: View
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      DialogBar(
-        title: title,
-        subtitle: subtitle,
-        back: account.screens.count > 1 || account.screensFromMenu ? { account.popScreen() } : none,
-        action: action,
-        close: { account.closeScreens() },
-      )
-      if bleeds {
-        VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxl).frame(width: .full)
-      } else {
-        AccountScreenBody(content: content)
-      }
-    }
-    .frame(width: .full)
+    DialogScreen(
+      title: title,
+      subtitle: subtitle,
+      back: account.screens.count > 1 || account.screensFromMenu ? { account.popScreen() } : none,
+      action: action,
+      content: Group {
+        if bleeds {
+          VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxl).frame(width: .full)
+        } else {
+          AccountScreenBody(content: content)
+        }
+      },
+    )
   }
 }
 

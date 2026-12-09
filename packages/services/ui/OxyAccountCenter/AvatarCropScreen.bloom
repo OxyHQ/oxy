@@ -161,7 +161,7 @@ public struct AvatarCropScreen: View {
     AccountScreenFrame(
       account: account,
       title: centerText("editProfile.crop.title"),
-      action: DialogBarAction(label: centerText("editProfile.crop.confirm"), disabled: processing || natural == none, loading: processing, onPress: { confirm() }),
+      action: ScreenAction(label: centerText("editProfile.crop.confirm"), disabled: processing || natural == none, loading: processing, onPress: { confirm() }),
       content: content(),
     )
     .task { await load() }

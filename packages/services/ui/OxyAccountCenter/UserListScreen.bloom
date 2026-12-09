@@ -136,7 +136,7 @@ public struct UserListScreen: View {
     AccountScreenFrame(
       account: account,
       title: centerText(mode == "followers" ? "userList.followers" : "userList.following"),
-      action: DialogBarAction(label: centerText("userList.search"), icon: .search, onPress: {
+      action: ScreenAction(label: centerText("userList.search"), icon: .search, onPress: {
         searchOpen = !searchOpen
         search = ""
       }),

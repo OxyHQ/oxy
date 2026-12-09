@@ -349,11 +349,7 @@ public struct OxyAccountMenu: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      DialogBar(title: none, back: none, close: { close() })
-      content()
-    }
-    .frame(width: .full)
+    DialogScreen(content: content())
     // The menu opens on the directory as the device now holds it (`controller.refresh()` on open).
     .task { await account.refreshDirectory() }
     .task(id: account.user?.id ?? "") { await loadStorage() }

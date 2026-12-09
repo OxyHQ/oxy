@@ -85,15 +85,11 @@ public struct OxyAccountDialog: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      DialogBar(
-        title: state.requesting && !state.signingUp ? String(localized: "accountSwitcher.signInWithOxy", defaultValue: englishText("accountSwitcher.signInWithOxy")) : none,
-        back: backAction(),
-        close: { account.closeSignIn() },
-      )
-      steps()
-    }
-    .frame(width: .full)
+    DialogScreen(
+      title: state.requesting && !state.signingUp ? String(localized: "accountSwitcher.signInWithOxy", defaultValue: englishText("accountSwitcher.signInWithOxy")) : none,
+      back: backAction(),
+      content: steps(),
+    )
     // The embedded QR's failures are its own (it renews itself); every other request's is said once.
     .onChange(of: account.error) { _, failure in
       if accountDialogSplits() && !state.requesting && !state.signingUp {
