@@ -81648,32 +81648,12 @@
         "tags": [
           "Users"
         ],
-        "summary": "Request account verification",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/users.ts` to fill in summary, description, request/response examples.",
+        "summary": "Retired: asking for the verified badge.",
+        "description": "Verification comes from an account's reputation; it cannot be requested or\nbought. The route only ever logged the request, so nothing is lost. It\nanswers 410 Gone, so a pre-7.78.0 `@oxy.so/core` (`users.requestVerification`)\nor a pre-15.4.0 `@oxy.so/services` (the account verification screen) learns\nwhy. The answer is static and reads nothing, so it needs no authentication.",
         "parameters": [],
         "responses": {
           "200": {
             "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/users.ts`, naming a Zod schema the file imports."
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           },
           "5XX": {
             "description": "Server error",
@@ -81687,32 +81667,8 @@
           }
         },
         "security": [
-          {
-            "bearerAuth": []
-          }
+          {}
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "reason": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "evidence": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "reason"
-                ]
-              }
-            }
-          }
-        },
         "operationId": "postUsersVerifyRequest"
       }
     },

@@ -51,7 +51,6 @@ import {
 } from '../middleware/optionalAuth';
 import {
   searchUsersBodySchema,
-  verifyRequestSchema,
   deleteAccountSchema,
   type DeleteAccountBody,
   identityExportQuerySchema,
@@ -1233,47 +1232,21 @@ router.post(
 );
 
 /**
- * POST /users/verify/request
+ * Retired: asking for the verified badge.
  *
- * Request account verification
- *
- * @body {string} reason - Reason for verification request
- * @body {string} [evidence] - Optional evidence/documentation
- * @returns {object} Confirmation with request ID
+ * Verification comes from an account's reputation; it cannot be requested or
+ * bought. The route only ever logged the request, so nothing is lost. It
+ * answers 410 Gone, so a pre-7.78.0 `@oxy.so/core` (`users.requestVerification`)
+ * or a pre-15.4.0 `@oxy.so/services` (the account verification screen) learns
+ * why. The answer is static and reads nothing, so it needs no authentication.
  */
-router.post(
-  '/verify/request',
-  authMiddleware,
-  validate({ body: verifyRequestSchema }),
-  asyncHandler(async (req: AuthRequest, res: Response) => {
-    const userId = req.user?.id;
-    if (!userId) {
-      throw new UnauthorizedError('Authentication required');
-    }
-
-    const { reason, evidence } = req.body;
-    if (!reason || typeof reason !== 'string') {
-      throw new BadRequestError('Reason is required for verification request');
-    }
-
-    // Create verification request (in a real app, you'd save this to a database)
-    const requestId = `VERIFY-${Date.now()}-${userId}`;
-
-    // For now, we'll just log it. In production, you'd save this to a VerificationRequest model
-    logger.info('Account verification requested', {
-      userId,
-      requestId,
-      reason,
-      hasEvidence: !!evidence,
-    });
-
-    sendSuccess(res, {
-      message: 'Verification request submitted successfully',
-      requestId,
-      status: 'pending',
-    });
-  }),
-);
+router.post('/verify/request', () => {
+  throw new ApiError(
+    410,
+    'Verification cannot be requested. Oxy verifies accounts from their reputation.',
+    'VERIFICATION_REQUEST_RETIRED',
+  );
+});
 
 /**
  * Per-user rate limiter for the signed identity export (5/hour). The export

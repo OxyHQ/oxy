@@ -3,7 +3,6 @@ import type { RouteName } from './routes';
 import SupervisionScreenComponent from '../screens/SupervisionScreen';
 import FileTrashScreenComponent from '../screens/FileTrashScreen';
 import ManageAccountScreenComponent from '../screens/ManageAccountScreen';
-import AccountVerificationScreenComponent from '../screens/AccountVerificationScreen';
 import PaymentGatewayScreenComponent from '../screens/PaymentGatewayScreen';
 import ProfileScreenComponent from '../screens/ProfileScreen';
 import LanguageSelectorScreenComponent from '../screens/LanguageSelectorScreen';
@@ -49,7 +48,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   Supervision: SupervisionScreenComponent,
   FileTrash: FileTrashScreenComponent,
   ManageAccount: ManageAccountScreenComponent,
-  AccountVerification: AccountVerificationScreenComponent,
   PaymentGateway: PaymentGatewayScreenComponent,
   Profile: ProfileScreenComponent,
   LanguageSelector: LanguageSelectorScreenComponent,

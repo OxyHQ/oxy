@@ -409,19 +409,6 @@ export class UsersApi {
     return result;
   }
 
-  /** Ask for the verified badge. */
-  async requestVerification(
-    reason: string,
-    evidence?: string,
-  ): Promise<{ message: string; requestId: string }> {
-    return this.ctx.request(
-      'POST',
-      '/users/verify/request',
-      { reason, evidence },
-      { cache: false },
-    );
-  }
-
   /**
    * Delete the signed-in account permanently. `confirmText` must equal the
    * username. See {@link DeleteAccountProof} for what confirms it.
