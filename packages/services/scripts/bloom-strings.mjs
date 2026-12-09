@@ -59,6 +59,11 @@ const SLICES = [
   'deleteAccount',
   // The terms-change notice (`TermsNoticeBanner`).
   'termsNotice',
+  // The account menu's switcher: a person's and an account's rows, their confirms and toasts (`OxyAccountMenu`).
+  'accountSwitcher.context',
+  'accountSwitcher.principal',
+  'accountSwitcher.confirms',
+  'accountSwitcher.toasts',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
@@ -66,7 +71,6 @@ const KEYS = [
   'accountSwitcher.commonsNotInstalled',
   'accountSwitcher.linkOpenFailed',
   'accountSwitcher.signInWithOxy',
-  'accountSwitcher.toasts.activateFailed',
   'accountSwitcher.scanQr',
   'accountSwitcher.qrHeadline',
   'accountSwitcher.havingTrouble',

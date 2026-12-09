@@ -1,10 +1,14 @@
 // The signed-in account menu (`AccountsMenuView` of `OxyAuthChooser`, the account dialog's `accounts` view), which `ProfileButton` opens: the
-// account's card (its 56 avatar, the name over the address, the switch disclosure) with "Add another account" and "Sign out" under the
-// disclosure and "Manage your Oxy account" at its foot; the app's own actions; the account's data, settings and help; Privacy and Terms.
+// account's card (its 56 avatar, the name over the address, the switch disclosure) with the device's other accounts, "Add another account"
+// and "Sign out" under the disclosure and "Manage your Oxy account" at its foot; the app's own actions; the account's data, settings and
+// help; Privacy and Terms.
 //
-// The React menu's other parts need what this package does not read yet, and are left out until it does: the device's other accounts in the
-// disclosure (core's switcher rows), the storage card and the plan row (the account's storage read). Its rows open the account center's
-// screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows of Manage, Preferences, Help and the legal documents.
+// The disclosure's accounts are core's device directory (`account.directory`, `switcherRows`): each person on the device (named above their
+// block once anyone holds more than one account here, with Sign out for that person alone) and the accounts they may act as, the active one
+// left out. A row's press switches to it (`activateContext`) and closes the menu; its X removes that pair alone (`signOutContext`), confirmed.
+// One device change at a time: every row waits while one runs. The storage card and the plan row (the account's storage read) are not
+// ported yet. Its rows open the account center's screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows of
+// Manage, Preferences, Help and the legal documents.
 
 import OxyCore
 import OxyClient
@@ -14,7 +18,7 @@ import OxyAccountUI
 /// The menu dialog's width (the account dialog's 420).
 public let OXY_ACCOUNT_MENU_WIDTH = 420.0
 
-private let accountMenuSizes = defineTokens({ avatarSize: { hero: 56 }, space: { chevron: 32, heroRow: 88, logo: 22 } })
+private let accountMenuSizes = defineTokens({ avatarSize: { hero: 56, row: 36, principal: 24 }, space: { chevron: 32, heroRow: 88, logo: 22 } })
 
 /// An app's own action in the account menu (`AccountDialogMenuItem`): its label, its glyph and what a press does (the menu closes first).
 public struct OxyAccountMenuItem {
@@ -34,6 +38,155 @@ public struct OxyAccountMenu: View {
   @State private var expanded = false
 
   func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+  func phrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
+
+  /// A directory row's name, or the sentinel for none (`getAccountDisplayName(null)`).
+  func shown(_ name: String?) -> String { name ?? text("common.unnamed") }
+
+  /// A row of the switcher was chosen (`handleActivate`): a switch, then the menu closes; a failed one says so. A press while another device
+  /// change runs is dropped, not queued.
+  func activate(_ row: SwitcherContextRow) {
+    if account.deviceBusy {
+      return
+    }
+    Task {
+      if await account.activateContext(row.contextId) {
+        close()
+      } else if !account.deviceBusy {
+        toast.error(text("accountSwitcher.toasts.activateFailed"))
+      }
+    }
+  }
+
+  /// Removes one pair (`handleRemoveContext`), confirmed with whose route goes: the same account reached through someone else stays.
+  func removeContext(_ row: SwitcherContextRow, of person: SwitcherPrincipalRow) {
+    if account.deviceBusy {
+      return
+    }
+    Task {
+      let confirmed = await confirm(
+        title: text("accountSwitcher.confirms.removeContextTitle"),
+        message: phrase("accountSwitcher.confirms.removeContext", ["person": shown(person.displayName), "account": shown(row.displayName)]),
+        confirmLabel: text("common.remove"),
+        cancelLabel: text("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      if await account.signOutContext(row.contextId) {
+        toast.success(phrase("accountSwitcher.toasts.contextRemoved", ["account": shown(row.displayName)]))
+      } else {
+        toast.error(text("accountSwitcher.toasts.contextRemoveFailed"))
+      }
+    }
+  }
+
+  /// Signs one person out of this device and every account they reach here (`handleRemovePrincipal`), confirmed; nobody else is affected.
+  func removePrincipal(_ person: SwitcherPrincipalRow) {
+    if account.deviceBusy {
+      return
+    }
+    Task {
+      let confirmed = await confirm(
+        title: text("accountSwitcher.confirms.removePrincipalTitle"),
+        message: phrase("accountSwitcher.confirms.removePrincipal", ["name": shown(person.displayName)]),
+        confirmLabel: text("common.actions.signOut"),
+        cancelLabel: text("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      if await account.signOutPrincipal(person.principalId) {
+        toast.success(phrase("accountSwitcher.toasts.principalRemoved", ["name": shown(person.displayName)]))
+      } else {
+        toast.error(text("accountSwitcher.toasts.principalRemoveFailed"))
+      }
+    }
+  }
+
+  /// The person above their block (`PrincipalHeaderRow`): their 24 avatar, name and handle, and Sign out for them alone.
+  func principalHeader(_ person: SwitcherPrincipalRow) -> View {
+    HStack(alignment: .center, spacing: .md) {
+      Avatar(person.avatarURL ?? "", { name: shown(person.displayName) }).size(accountMenuSizes.avatarSize.principal)
+      VStack(alignment: .leading, spacing: "3") {
+        Text(shown(person.displayName)).font(.sm).weight(.semibold).lineLimit(1)
+        if let handle = person.handle {
+          Text("@\(handle)").font(.xs).foregroundStyle(.muted).lineLimit(1)
+        }
+      }
+      .flex("1")
+      Button(text("accountMenu.signOut"))
+        .style(.plain)
+        .tint(.neutral)
+        .size(.sm)
+        .loading(account.removingPrincipalId == person.principalId)
+        .disabled(account.deviceBusy)
+        .label(phrase("accountSwitcher.principal.signOut", ["name": shown(person.displayName)]))
+        .onPress { removePrincipal(person) }
+    }
+    .padding(.horizontal, .md)
+    .padding(.top, .md)
+    .padding(.bottom, .sm)
+    .frame(width: .full)
+  }
+
+  /// A row's second line: why it cannot be used now, else its handle.
+  func contextLine(_ row: SwitcherContextRow) -> String {
+    if !row.canActivate {
+      return text("accountSwitcher.context.unavailable")
+    }
+    guard let handle = row.handle else {
+      return ""
+    }
+    return "@\(handle)"
+  }
+
+  /// One account a person may act as (`ContextRow`): its 36 avatar, its name over its handle (or why it cannot be used now), a press that
+  /// switches to it, and its X. A row the server marks unavailable is drawn, disabled, so a membership going away is seen.
+  func contextRow(_ row: SwitcherContextRow, of person: SwitcherPrincipalRow) -> View {
+    let name = shown(row.displayName)
+    GroupedSectionItem(name)
+      .leadingView(Avatar(row.avatarURL ?? "", { name: name }).size(accountMenuSizes.avatarSize.row))
+      .description(contextLine(row))
+      .chevron(false)
+      .disabled(account.deviceBusy || !row.canActivate)
+      .label(name)
+      .onPress { activate(row) }
+      .trailing(
+        Group {
+          if account.activatingContextId == row.contextId {
+            ProgressView().label(text("common.status.loading"))
+          } else {
+            Button(Icon(.close))
+              .style(.plain)
+              .tint(.neutral)
+              .size(.sm)
+              .loading(account.removingContextId == row.contextId)
+              .disabled(account.deviceBusy)
+              .label(phrase("accountSwitcher.context.remove", ["account": name, "person": shown(person.displayName)]))
+              .onPress { removeContext(row, of: person) }
+          }
+        }
+      )
+  }
+
+  /// The disclosure's accounts: each person's block, the active pair left out.
+  func switcher() -> View {
+    let rows = switcherRows(account.directory)
+    let headers = showsPrincipalHeaders(rows)
+    Group {
+      for person in rows {
+        if headers {
+          principalHeader(person).id("principal:\(person.principalId)")
+        }
+        for row in person.contexts.filter({ !$0.isActive }) {
+          contextRow(row, of: person).id(row.contextId)
+        }
+      }
+    }
+  }
 
   /// A screen of the account center, the menu closed first (`openSheet`).
   func open(_ screen: String, props: [String: String] = [:]) {
@@ -80,6 +233,7 @@ public struct OxyAccountMenu: View {
       .flex("1")
       .role(.button)
       .label(text("accountMenu.switchAccount"))
+      .disabled(account.deviceBusy)
       .onPress { expanded = !expanded }
     }
     .padding(.horizontal, .lg)
@@ -93,8 +247,9 @@ public struct OxyAccountMenu: View {
         GroupedSection {
           summary(user)
           if expanded {
-            GroupedSectionItem(text("accountMenu.addAnother")).leadingView(glyph(.add)).chevron(false).onPress { addAccount() }
-            GroupedSectionItem(text("accountMenu.signOut")).leadingView(glyph(.logoutBoxR)).chevron(false).onPress { signOut() }
+            switcher()
+            GroupedSectionItem(text("accountMenu.addAnother")).leadingView(glyph(.add)).chevron(false).disabled(account.deviceBusy).onPress { addAccount() }
+            GroupedSectionItem(text("accountMenu.signOut")).leadingView(glyph(.logoutBoxR)).chevron(false).disabled(account.deviceBusy).onPress { signOut() }
           }
           GroupedSectionItem(text("accountMenu.manage"))
             .leadingView(OxyMark().frame(width: accountMenuSizes.space.logo, height: accountMenuSizes.space.logo))
@@ -143,5 +298,7 @@ public struct OxyAccountMenu: View {
       .frame(width: .full)
     }
     .frame(width: .full)
+    // The menu opens on the directory as the device now holds it (`controller.refresh()` on open).
+    .task { await account.refreshDirectory() }
   }
 }

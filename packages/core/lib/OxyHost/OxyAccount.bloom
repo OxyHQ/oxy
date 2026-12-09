@@ -19,8 +19,13 @@
 // proof). What answers is `AccountBackend`:
 // `OxyNativeHost` on Android (`AccountBackend.native.bloom`) and `OxyWebHost` on the web
 // (`AccountBackend.bloom`). The names are those of OxyAccountUI's `AccountFlow`.
+//
+// The device's other accounts are core's device directory (ADR 0002, `DeviceDirectory.bloom` of OxyClient): `refreshDirectory`,
+// `activateContext` (switch), `signOutContext` and `signOutPrincipal`, over the endpoints and the session model
+// `SessionClient` uses, and a deliberate sign-in becomes the device's active account (`registerAndActivate`).
 
 import OxyCore
+import OxyDeviceSession
 import OxyClient
 
 /// Where the account is. `resolving` is the cold boot: screens draw their skeleton, never a spinner.
@@ -94,6 +99,17 @@ public final class OxyAccount {
   /// The account center's screens, the one in front last (`showBottomSheet`, the surface's stack): the app's
   /// one sheet (OxyServices' `OxyAccountSheet`) draws them while there is one.
   public private(set) var screens: [OxyAccountScreen] = []
+  /// The device's people and the accounts each may act as (`GET /session/device/directory`), once read: what the account menu's
+  /// switcher draws (`switcherRows`). None until `refreshDirectory` first answers, and again once signed out.
+  public private(set) var directory: DeviceDirectory? = none
+  /// The last directory read failed (not a 401): the switcher keeps what it held.
+  public private(set) var directoryFailed: Bool = false
+  /// The context being activated, the context and the person being removed: one device mutation at a time
+  /// (`isDeviceMutationInFlight`), every row disabled while one runs.
+  public private(set) var activatingContextId: String? = none
+  public private(set) var removingContextId: String? = none
+  public private(set) var removingPrincipalId: String? = none
+  var directorySeq: Int = 0
   var loaded: OxyUser? = none
   var started = false
   /// The dialog's opening ran the bridge: its "Sign in with Oxy" goes straight to the QR, as the
@@ -225,7 +241,7 @@ public final class OxyAccount {
     self.bridging = true
     _ = Task.run { _ in
       if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
-        await self.signedIn()
+        await self.signedIn(activate: false)
       }
       self.bridging = false
     }
@@ -248,7 +264,7 @@ public final class OxyAccount {
     self.commonsMissing = false
     self.cancelSignIn()
     if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
-      await self.signedIn()
+      await self.signedIn(activate: false)
       self.pending = false
       return
     }
@@ -393,13 +409,64 @@ public final class OxyAccount {
     await self.signedIn()
   }
 
-  /// A sign-in ended in a session: the account dialog closes (`onSignedIn`), and the account loads.
-  func signedIn() async {
+  /// A sign-in ended in a session: the account dialog closes (`onSignedIn`), a deliberate one becomes the device's active account
+  /// (`activate`, `commitSession`'s `registerAndActivate`; joining the browser's device takes the device as it is), and the account
+  /// loads.
+  func signedIn(activate: Bool = true) async {
     if self.session.userId != none {
       self.signInOpen = false
       self.dialogBridged = false
+      if activate {
+        await self.registerAndActivate()
+      }
     }
     await self.settle()
+    if self.directory != none {
+      await self.refreshDirectory()
+    }
+  }
+
+  /// The account just signed in joins the device's set and becomes its active account (`SessionClient.registerAndActivate`):
+  /// `POST /session/device/add` alone keeps another active account active (`activate: if-empty`), right for a silent add and wrong
+  /// after a deliberate sign-in, so `POST /session/device/switch` follows when the device's active account is another. Best effort:
+  /// a failure never fails the sign-in.
+  func registerAndActivate() async {
+    guard let target = self.session.userId else {
+      return
+    }
+    guard let added = readDeviceSessionSync(self.payload(await self.send(.post, DEVICE_ADD_PATH))) else {
+      return
+    }
+    if added.activeAccountId == target {
+      return
+    }
+    guard let switched = readDeviceSessionSync(self.payload(await self.send(.post, DEVICE_SWITCH_PATH, json: jsonObject(["accountId": String.encode(target)])))) else {
+      return
+    }
+    if self.session.userId != target {
+      return
+    }
+    await self.adoptSync(switched, fallbackToken: none)
+  }
+
+  /// A device answer's payload, or none when it was refused or never came.
+  func payload(_ reply: AuthReply) -> JSONValue? {
+    do {
+      return try authPayload(reply)
+    } catch {
+      return none
+    }
+  }
+
+  /// The session follows a device state the server answered (`commitSync`): its active account and that account's session, with the
+  /// bearer it handed over (or `fallbackToken`, an activation's). False when the state names no active account.
+  func adoptSync(_ sync: DeviceSessionSync, fallbackToken: ActiveToken?) async -> Bool {
+    guard let active = activeSessionAccount(sync) else {
+      return false
+    }
+    let token = sync.activeToken ?? fallbackToken
+    await self.session.adoptDeviceAccount(accountId: active.accountId, sessionId: active.sessionId, accessToken: token?.accessToken, expiresAt: token?.expiresAt)
+    return true
   }
 
   /// Signs the account out of the device (and, on Android, out of every official app on it). The
@@ -419,6 +486,9 @@ public final class OxyAccount {
     // Signed out, the account center has no account to show.
     if self.session.userId == none {
       self.screens = []
+      self.directory = none
+    } else if self.directory != none {
+      await self.refreshDirectory()
     }
     self.pending = false
   }
@@ -468,6 +538,155 @@ public final class OxyAccount {
   /// The account read again (`GET /users/me`), after a change made elsewhere.
   public func reloadUser() async {
     await self.settle()
+  }
+
+  /// Whether a device mutation runs (`isDeviceMutationInFlight`): an activation, a removal of a context or of a person, a sign-out.
+  /// One gate for all of them, since they change the same device: a refused press is refused, never queued.
+  public var deviceBusy: Bool {
+    self.activatingContextId != none || self.removingContextId != none || self.removingPrincipalId != none || self.pending
+  }
+
+  /// Reads the device directory (`AccountDialogController.refresh` over `SessionClient.refreshDirectory`), never while signed out
+  /// (the bearer may not be planted yet). A read behind one already shown refreshes in place; a failure keeps what was held and
+  /// sets `directoryFailed`, a 401 being the signed-out edge rather than a failure; an older read never overwrites a newer one.
+  public func refreshDirectory() async {
+    self.directorySeq += 1
+    let seq = self.directorySeq
+    if self.session.userId == none {
+      self.directory = none
+      self.directoryFailed = false
+      return
+    }
+    let reply = await self.send(.get, DEVICE_DIRECTORY_PATH)
+    if seq != self.directorySeq {
+      return
+    }
+    var failed = false
+    do {
+      if let next = readDeviceDirectory(try authPayload(reply)) {
+        if acceptsDirectory(self.directory, next) {
+          self.directory = next
+        }
+      }
+    } catch let failure as SignInFailure {
+      failed = failure.status != 401
+    } catch {
+      failed = true
+    }
+    self.directoryFailed = failed
+  }
+
+  /// "Use this account" from the switcher (`AccountDialogController.activateContext`): the pair becomes the device's active context
+  /// (`POST /session/device/activate { contextId }`, which reuses or mints its session server-side), checked to have landed on that
+  /// context (`activationLanded`), its bearer planted with the account and session the device state then names
+  /// (`GET /session/device/state`, `reconcileFlatState`), and the account and the directory read again. True once the switch
+  /// happened, even when a read after it failed; false when it failed or another device mutation was running.
+  public func activateContext(_ contextId: String) async -> Bool {
+    if self.deviceBusy || self.session.userId == none {
+      return false
+    }
+    if activeDeviceContext(self.directory)?.contextId == contextId {
+      return true
+    }
+    self.activatingContextId = contextId
+    let switched = await self.activate(contextId)
+    self.activatingContextId = none
+    if switched {
+      await self.settle()
+    }
+    await self.refreshDirectory()
+    return switched
+  }
+
+  func activate(_ contextId: String) async -> Bool {
+    let reply = await self.send(.post, DEVICE_ACTIVATE_PATH, json: jsonObject(["contextId": String.encode(contextId)]))
+    guard let activation = readDeviceActivation(self.payload(reply)) else {
+      return false
+    }
+    if !activationLanded(activation, contextId: contextId, claims: decodeAccessTokenClaims) {
+      return false
+    }
+    if let held = self.directory {
+      if held.deviceId == activation.directory.deviceId && activation.directory.revision < held.revision {
+        return false
+      }
+    }
+    guard let active = activeDeviceContext(activation.directory) else {
+      return false
+    }
+    self.directory = activation.directory
+    let state = readDeviceSessionSync(self.payload(await self.send(.get, DEVICE_STATE_PATH)))
+    if let sync = state {
+      if sync.activeAccountId == active.context.accountId {
+        if await self.adoptSync(sync, fallbackToken: activation.activeToken) {
+          return true
+        }
+      }
+    }
+    // The state could not be read: the account follows the activation's bearer, and the next mint names its session.
+    await self.session.adoptDeviceAccount(accountId: active.context.accountId, sessionId: none, accessToken: activation.activeToken?.accessToken, expiresAt: activation.activeToken?.expiresAt)
+    return true
+  }
+
+  /// Removes one pair from this device and only that one (`signOutContext`, `POST /session/device/signout { contextId }`): the same
+  /// organization reached through another person stays.
+  public func signOutContext(_ contextId: String) async -> Bool {
+    if self.deviceBusy || self.session.userId == none {
+      return false
+    }
+    self.removingContextId = contextId
+    let removed = await self.removeFromDevice(jsonObject(["contextId": String.encode(contextId)]))
+    self.removingContextId = none
+    await self.afterRemoval()
+    return removed
+  }
+
+  /// Removes one person and every context they reach, and nobody else's (`signOutPrincipal`,
+  /// `POST /session/device/signout { principalId }`).
+  public func signOutPrincipal(_ principalId: String) async -> Bool {
+    if self.deviceBusy || self.session.userId == none {
+      return false
+    }
+    self.removingPrincipalId = principalId
+    let removed = await self.removeFromDevice(jsonObject(["principalId": String.encode(principalId)]))
+    self.removingPrincipalId = none
+    await self.afterRemoval()
+    return removed
+  }
+
+  /// A context-aware removal (`removeFromDevice`): its answer carries the directory and the device state, both applied. The server
+  /// elects another active context in the same transition, so the session follows it; with no account left on the device this app
+  /// signs out (`persistFullSignOut`).
+  func removeFromDevice(_ target: JSONValue) async -> Bool {
+    guard let removal = readDeviceRemoval(self.payload(await self.send(.post, SIGN_OUT_PATH, json: target))) else {
+      return false
+    }
+    if acceptsDirectory(self.directory, removal.directory) {
+      self.directory = removal.directory
+    }
+    if removal.sync.accounts.isEmpty {
+      _ = await self.backend.endEmptied()
+      return true
+    }
+    guard let active = activeSessionAccount(removal.sync) else {
+      return true
+    }
+    if active.accountId != self.session.userId || removal.sync.activeToken != none {
+      _ = await self.adoptSync(removal.sync, fallbackToken: none)
+    }
+    return true
+  }
+
+  /// After a removal: signed out, the center and the directory go; else the account and the directory are read again.
+  func afterRemoval() async {
+    if self.session.userId == none {
+      self.screens = []
+      self.directory = none
+      await self.settle()
+      return
+    }
+    await self.settle()
+    await self.refreshDirectory()
   }
 
   /// `base` (the app's API, or Oxy's) with the session's bearer on every request, read anew each time,

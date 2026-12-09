@@ -50,4 +50,10 @@ final class AccountBackend {
   func signOut() async -> Bool {
     await self.host.signOut()
   }
+
+  /// A removal left the device with no account: this app's own credential goes, the shared slot stays (`endEmptiedDevice`, as
+  /// `signOutOfDevice` does).
+  func endEmptied() async -> Bool {
+    await endEmptiedDevice(session: self.host.session, store: self.host.secure, clear: { self.host.secure.clear() })
+  }
 }

@@ -438,7 +438,8 @@ public final class OxySession {
   /// changes nothing then.
   ///
   /// The server's sign-in already added the account to the device set (`activate: if-empty`);
-  /// activating it over another active account, the device socket and the profile are later work.
+  /// OxyHost's `OxyAccount` then activates it over another active account (`registerAndActivate`).
+  /// The device socket is later work.
   public func commit(_ grant: SessionGrant, firstFactor: FirstFactor) async throws {
     // Read through `object` (a member lookup on a bare `JSONValue` does not reach Kotlin).
     let raw = grant.raw.object ?? [:]
@@ -468,6 +469,30 @@ public final class OxySession {
     self.userId = user
     self.isAuthResolved = true
     _ = await self.store.allowSignIn()
+  }
+
+  /// The device's active account moved on the server (`POST /session/device/activate`, `switch`, a removal that elected another
+  /// account): the bearer the answer handed over is planted first, then the account and its session follow it (`SessionClient`'s
+  /// `commitSync`: the token before the subject). The durable credential keeps its device and secret and takes the new account,
+  /// session and warm token, only while the store still holds what was read. With no `sessionId` (the device state could not be
+  /// read) the credential keeps none, so the next boot mints rather than plants. A boot or a mint in flight from before is fenced
+  /// off, as a sign-in fences it.
+  public func adoptDeviceAccount(accountId: String, sessionId: String?, accessToken: String?, expiresAt: String?) async {
+    self.transitions += 1
+    if let token = accessToken {
+      await self.plant(token)
+    }
+    if let held = await self.store.load() {
+      var next = held
+      next.userId = accountId
+      next.sessionId = sessionId ?? ""
+      next.accessToken = accessToken
+      next.expiresAt = accessToken == none ? none : expiresAt
+      _ = await self.store.saveIfCurrent(next, expected: held)
+    }
+    self.sessionId = sessionId
+    self.userId = accountId
+    self.isAuthResolved = true
   }
 
   /// The device proof a sign-in carries (ADR 0029 D2), or none: the stored device id and secret

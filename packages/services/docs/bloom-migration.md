@@ -25,15 +25,17 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`) and sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
 
-Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`) and the
-account's calls the screens make (`send`, `updateProfile`, `reloadUser`). Strings come from core's dictionaries
+Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`), the
+account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the device's accounts (`OxyClient/DeviceDirectory`:
+`refreshDirectory`, `activateContext`, `signOutContext`, `signOutPrincipal`, and `registerAndActivate` after a deliberate sign-in), over
+`SessionClient`'s endpoints (`/session/device/directory`, `activate`, `state`, `add`, `switch`, `signout`) and session model. Strings come from core's dictionaries
 (`scripts/bloom-strings.mjs` → `Resources/Localizable`).
 
 ## Screens
 
 | React screen | Users | Status | Bloom |
 | --- | --- | --- | --- |
-| ManageAccount | M O | done | `ManageAccountScreen`, Billing for a premium account or an active subscription (organization claims and Switch account not yet; Download your data opens `accounts.oxy.so/data`: Bloom saves no file yet) |
+| ManageAccount | M O | done | `ManageAccountScreen`, Billing for a premium account or an active subscription (organization claims not yet; its Switch account row not yet: the menu opens from `ProfileButton` only; Download your data opens `accounts.oxy.so/data`: Bloom saves no file yet) |
 | Preferences | M | done | `PreferencesScreen` (with the display currency select, `DisplayCurrencySelector`) |
 | Notifications | M O | done | `NotificationsScreen` |
 | LanguageSelector | M G | done | `LanguageSelectorScreen` |
@@ -66,7 +68,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | --- | --- | --- | --- |
 | ProfileButton | M G | twin | `ProfileButton` |
 | OxySignInButton | O | twin | `OxySignInButton` |
-| OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu`, `SignInRequest` (other accounts, storage card, plan row not yet) |
+| OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu` with the device's other accounts (core's `DeviceDirectory`: switch, remove a pair, sign a person out), `SignInRequest` (storage card and plan row not yet: Bloom draws no usage card) |
 | ProfileSummaryCard, SettingsIcon, AvatarCameraBadge | | twin | `AccountSummaryCard`, `AccountRowIcon` (React kept while React screens use them) |
 | DisplayCurrencySelector | G | done | in `PreferencesScreen` |
 | QRCode, InlineCommonsQr | O | twin | `InlineCommonsQR` |

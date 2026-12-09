@@ -83,4 +83,9 @@ final class AccountBackend {
   func signOut() async -> Bool {
     await self.host.signOut()
   }
+
+  /// A removal left the device with no account: this origin's credential goes (`endEmptiedDevice`).
+  func endEmptied() async -> Bool {
+    await endEmptiedDevice(session: self.host.session, store: self.host.store, clear: { self.host.store.clear() })
+  }
 }

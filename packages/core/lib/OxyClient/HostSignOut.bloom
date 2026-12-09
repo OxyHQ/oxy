@@ -50,6 +50,16 @@ public func signOutOfDevice(session: OxySession, store: CredentialStore, clear: 
   }
 }
 
+/// A removal left the device with no account (`SessionClient.persistFullSignOut`, after a context or a person was signed out): the
+/// server already revoked every holder's credential, so this app keeps its sign-out intent, clears its credential and ends the
+/// session, as `signOutOfDevice`'s `ended` does. False when the store could not keep the intent; the session ends either way.
+@MainActor
+public func endEmptiedDevice(session: OxySession, store: CredentialStore, clear: () -> Void) async -> Bool {
+  let kept = await suppressSignIn(store)
+  await endHere(session, clear)
+  return kept
+}
+
 /// Withholds automatic sign-in while the stored credential is the one it names.
 func suppressSignIn(_ store: CredentialStore) async -> Bool {
   guard let held = await store.load() else {
