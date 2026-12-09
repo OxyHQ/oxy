@@ -1,4 +1,4 @@
-// An organization's directory entry in its account settings (`OrganizationSettings.tsx`, with `OrganizationTypePicker`): read from the
+// An organization's directory entry in its account settings (`OrganizationSettings.tsx`, its type in `OrganizationTypePicker`): read from the
 // directory (`GET /organizations/:id`); to a member who may update it, its legal name, website, country and type to edit and save
 // (`PATCH /organizations/:id`, held to the contract before it is sent), and to anyone else its type, read only.
 
@@ -67,21 +67,7 @@ public struct OrganizationSettings: View {
         FlowField(label: centerText("organizationDirectory.legalName"), error: none, content: TextField($legalName, centerText("organizationDirectory.legalName")).maxLength(300))
         FlowField(label: centerText("organizationDirectory.website"), error: none, content: TextField($website, centerText("organizationDirectory.website")).contentType(.url).autocorrect(false).maxLength(2048))
         FlowField(label: centerText("organizationDirectory.country"), error: none, content: TextField($country, centerText("organizationDirectory.country")).autocorrect(false).maxLength(2))
-        GroupedSection {
-          for each in ORGANIZATION_TYPES {
-            GroupedSectionItem(centerText("organizationDirectory.types.\(each)"))
-              .chevron(false)
-              .disabled(saving)
-              .trailing(Group {
-                if type == each {
-                  Icon(.check).foregroundStyle(.primary)
-                }
-              })
-              .onPress { type = each }
-              .id(each)
-          }
-        }
-        .title(centerText("organizationDirectory.type"))
+        OrganizationTypePicker(value: type, onChange: { each in type = each }, disabled: saving)
         if invalid {
           Text(centerText("organizationDirectory.invalid")).foregroundStyle(.destructive).role(.alert)
         }

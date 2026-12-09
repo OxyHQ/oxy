@@ -1,0 +1,48 @@
+import OxyCore
+import OxyClient
+import OxyAccountUI
+import OxyAccountCenter
+
+test("a bot's handle is labelled, cut to leave room, never twice") {
+  #expect(applyBotUsernameSuffix("helper") == "helperbot")
+  #expect(applyBotUsernameSuffix("HelperBot") == "HelperBot")
+  #expect(applyBotUsernameSuffix(" newsbot ") == "newsbot")
+  #expect(applyBotUsernameSuffix("abcdefghijklmnopqrstuvwxyz0123").count == USERNAME_MAX_LENGTH)
+  #expect(CREATABLE_ACCOUNT_KINDS == ["project", "organization", "bot"])
+}
+
+test("a new account is sent with its kind, its type only as an organization, and what was given") {
+  let project = createAccountBody(kind: "project", organizationType: "business", username: "acme", displayName: " Acme ", bio: "", categories: [], parentId: none)
+  #expect(project.object?.keys.sorted() == ["kind", "name", "username"])
+  #expect(project.object?["name"]?.object?["displayName"]?.string == "Acme")
+  let organization = createAccountBody(kind: "organization", organizationType: "nonprofit", username: "acme", displayName: "Acme", bio: " Hi ", categories: ["news", "art"], parentId: "p1")
+  #expect(organization.object?["organizationType"]?.string == "nonprofit")
+  #expect(organization.object?["bio"]?.string == "Hi")
+  #expect(organization.object?["accountCategories"]?.array?.map { $0.string ?? "" } == ["news", "art"])
+  #expect(organization.object?["parentAccountId"]?.string == "p1")
+  #expect(createdAccountId(try! JSON.parse("{\"account\":{\"accountId\":\"a9\"}}")) == "a9")
+}
+
+test("the directory reads its organizations, and a new entry checks its name and type") {
+  let page = readDirectoryPage(try! JSON.parse("{\"items\":[{\"accountId\":\"o1\",\"name\":\"Acme\",\"websiteUrl\":\"https://acme.test\",\"countryCode\":\"ES\",\"claimStatus\":\"claimed\",\"status\":\"active\",\"avatar\":null}],\"nextCursor\":\"c2\"}"))
+  #expect(page?.items.first?.name == "Acme")
+  #expect(page?.nextCursor == "c2")
+  #expect(directoryOrganizationLine(page!.items[0], status: "Claimed") == "https://acme.test · ES · Claimed")
+  #expect(directorySearchPath("a b", cursor: "c2") == "/organizations?query=a%20b&limit=20&cursor=c2")
+  #expect(createOrganizationBody("  ", type: "business") == none)
+  #expect(createOrganizationBody("Acme", type: "guild") == none)
+  #expect(createOrganizationBody(" Acme ", type: "business")?.object?["name"]?.string == "Acme")
+}
+
+test("a member's actions follow the caller's permissions, the row's source and the last owner") {
+  let members = readAccountMembers(try! JSON.parse("{\"members\":[{\"_id\":\"m1\",\"memberUserId\":\"u1\",\"role\":\"owner\",\"status\":\"active\"},{\"_id\":\"m2\",\"memberUserId\":\"u2\",\"role\":\"editor\",\"status\":\"active\",\"source\":\"direct\"},{\"_id\":\"m3\",\"memberUserId\":\"u3\",\"role\":\"owner\",\"status\":\"active\",\"source\":\"inherited\"}]}"))
+  #expect(directOwnerCount(members) == 1)
+  let owner = memberActions(members[0], directOwners: 1, canUpdate: true, canRemove: true, canTransfer: true)
+  #expect(owner == MemberActions(editRole: false, remove: false, transfer: false))
+  let editor = memberActions(members[1], directOwners: 1, canUpdate: true, canRemove: true, canTransfer: true)
+  #expect(editor == MemberActions(editRole: true, remove: true, transfer: true))
+  let inherited = memberActions(members[2], directOwners: 1, canUpdate: true, canRemove: true, canTransfer: true)
+  #expect(inherited == MemberActions(editRole: false, remove: false, transfer: false))
+  #expect(memberActions(members[1], directOwners: 1, canUpdate: false, canRemove: false, canTransfer: false) == MemberActions(editRole: false, remove: false, transfer: false))
+  #expect(readAccountInvitations(try! JSON.parse("{\"invitations\":[{\"id\":\"i1\",\"email\":\"a@b.co\",\"role\":\"viewer\",\"status\":\"pending\",\"expiresAt\":\"2026-12-10T00:00:00.000Z\"}]}")).first?.email == "a@b.co")
+}

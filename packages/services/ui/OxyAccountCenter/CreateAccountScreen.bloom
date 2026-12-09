@@ -1,0 +1,307 @@
+// Create an account (`CreateAccountScreen.tsx`): a project, an organization or a bot in the account graph, owned by the caller and
+// nested under `parentAccountId` when one is given; then the app switches into it. A personal account is first offered supervision
+// of its own. An organization is looked for in Oxy's directory first (`OrganizationDirectorySearch`) and made only from there,
+// with its type. Then the categories (`AccountCategoriesSection`, in the order chosen, the first the primary), the username (the
+// policy for the kind, then `GET /auth/check-username/:name` once the typing settles), the display name and the bio, and Create
+// (`POST /accounts`). Only kinds an operator can switch into are offered (`isOperatorSwitchTargetKind`): no channel, which nobody
+// occupies.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The kinds this screen creates and enters (`CreatableAccountKind`), the most common first, each with its glyph.
+public let CREATABLE_ACCOUNT_KINDS: [String] = ["project", "organization", "bot"]
+/// How long the username's typing settles before its lookup (`DEBOUNCE_MS`).
+public let CREATE_USERNAME_CHECK_MS = 400.0
+/// A handle a bot account ends in (`BOT_USERNAME_SUFFIX`).
+public let BOT_USERNAME_SUFFIX = "bot"
+
+func creatableKindGlyph(_ kind: String) -> Glyph {
+  switch kind {
+  case "organization":
+    return .building
+  case "bot":
+    return .robot2
+  default:
+    return .box3
+  }
+}
+
+/// Labels what is typed as a bot's handle (`applyBotUsernameSuffix`): kept when it already ends in `bot`, else cut to leave room
+/// and `bot` added.
+public func applyBotUsernameSuffix(_ candidate: String) -> String {
+  let trimmed = candidate.trimmed()
+  if trimmed.lowercased().hasSuffix(BOT_USERNAME_SUFFIX) {
+    return trimmed
+  }
+  return String(trimmed.prefix(USERNAME_MAX_LENGTH - BOT_USERNAME_SUFFIX.count)) + BOT_USERNAME_SUFFIX
+}
+
+/// The username's state beside its field (`UsernameStatus`).
+public enum CreateUsernameStatus: Equatable {
+  case idle
+  case checking
+  case available
+  case taken
+  case invalid(String)
+  case failed
+}
+
+/// The new account (`CreateAccountInput`): the kind, an organization's type, the username, the name, the bio when there is one,
+/// the categories in their order when any were chosen (absent is "not stated"), the parent when there is one.
+public func createAccountBody(kind: String, organizationType: String, username: String, displayName: String, bio: String, categories: [String], parentId: String?) -> JSONValue {
+  var fields: [String: JSONValue] = [
+    "kind": String.encode(kind),
+    "username": String.encode(username),
+    "name": jsonObject(["displayName": String.encode(displayName.trimmed())]),
+  ]
+  if kind == "organization" {
+    fields["organizationType"] = String.encode(organizationType)
+  }
+  if !bio.trimmed().isEmpty {
+    fields["bio"] = String.encode(bio.trimmed())
+  }
+  if !categories.isEmpty {
+    fields["accountCategories"] = Array.encode(categories, String.encode)
+  }
+  if let parent = parentId {
+    fields["parentAccountId"] = String.encode(parent)
+  }
+  return jsonObject(fields)
+}
+
+/// The id of the account `POST /accounts` made (`{ account: AccountNode }`).
+public func createdAccountId(_ payload: JSONValue?) -> String? {
+  payload?.object?["account"]?.object?["accountId"]?.string ?? payload?.object?["accountId"]?.string
+}
+
+public struct CreateAccountScreen: View {
+  let account: OxyAccount
+  var parentAccountId: String? = none
+  @State private var kind = "project"
+  @State private var organizationType = "business"
+  @State private var newOrganization = false
+  @State private var categories: [String] = []
+  @State private var username = ""
+  @State private var displayName = ""
+  @State private var bio = ""
+  @State private var status = CreateUsernameStatus.idle
+  @State private var creating = false
+
+  func text(_ key: String) -> String {
+    centerText("accounts.create.\(key)")
+  }
+
+  /// The username held to the kind's policy: `checking` when it may be looked up, the rule it broke, or idle when empty.
+  func judge(_ value: String, _ forKind: String) {
+    if value.isEmpty {
+      status = .idle
+      return
+    }
+    switch checkUsernameDraft(value, kind: forKind) {
+    case .invalid(let rule):
+      status = .invalid(localized(rule))
+    case .ok(_):
+      status = .checking
+    }
+  }
+
+  /// Only the characters the policy allows reach the field; the handle is never lower-cased nor labelled while it is typed.
+  func setUsername(_ value: String) {
+    let cleaned = stripDisallowedUsernameCharacters(value)
+    username = cleaned
+    judge(cleaned, kind)
+  }
+
+  /// Choosing the kind re-decides the handle: moving to Bot labels what is typed, visibly and still editable.
+  func setKind(_ next: String) {
+    kind = next
+    newOrganization = false
+    if username.isEmpty {
+      return
+    }
+    let proposed = next == "bot" ? applyBotUsernameSuffix(username) : username
+    username = proposed
+    judge(proposed, next)
+  }
+
+  func nameError() -> String? {
+    let trimmed = displayName.trimmed()
+    if trimmed.isEmpty || isValidAccountName(trimmed, kind: kind) {
+      return none
+    }
+    return text("displayName.\(accountNameInvalidKey(kind))")
+  }
+
+  func canCreate() -> Bool {
+    account.isSignedIn && status == .available && !displayName.trimmed().isEmpty && nameError() == none && !creating && (kind != "organization" || newOrganization)
+  }
+
+  /// One lookup for the handle as typed; an answer for a handle since changed is dropped.
+  func lookUp() async {
+    let candidate = username
+    do {
+      let free = try await account.auth.usernameAvailable(candidate)
+      if candidate == username {
+        status = free ? .available : .taken
+      }
+    } catch {
+      if candidate == username {
+        if let rule = describeUsernameRefusal(asFailure(error), candidate) {
+          status = .invalid(localized(rule))
+        } else {
+          status = .failed
+        }
+      }
+    }
+  }
+
+  /// Created, then the app switches into it (best effort: the account exists either way), and the center closes.
+  func create() {
+    if !canCreate() {
+      return
+    }
+    creating = true
+    let body = createAccountBody(kind: kind, organizationType: organizationType, username: username, displayName: displayName, bio: bio, categories: categories, parentId: parentAccountId)
+    Task {
+      do {
+        let made = createdAccountId(try authPayload(await account.send(.post, "/accounts", json: body)))
+        toast.success(text("toasts.success"))
+        if let id = made {
+          await account.refreshDirectory()
+          for principal in account.directory?.principals ?? [] {
+            for context in principal.contexts where context.accountId == id {
+              _ = await account.activateContext(context.id)
+            }
+          }
+        }
+        creating = false
+        account.closeScreens()
+      } catch let failure as SignInFailure {
+        if let rule = describeUsernameRefusal(failure, username) {
+          toast.error(localized(rule))
+        } else {
+          toast.error(text("toasts.failed"))
+        }
+        creating = false
+      } catch {
+        toast.error(text("toasts.failed"))
+        creating = false
+      }
+    }
+  }
+
+  func usernameLine() -> View {
+    Group {
+      switch status {
+      case .checking:
+        Text(centerText("common.status.loading")).font(.sm).foregroundStyle(.muted)
+      case .available:
+        Text(text("username.available")).font(.sm).foregroundStyle(.success).liveRegion(.polite)
+      case .taken:
+        FieldError(text: text("username.taken"))
+      case .invalid(let rule):
+        FieldError(text: rule)
+      case .failed:
+        Text(text("username.checkFailed")).font(.sm).foregroundStyle(.muted)
+      case .idle:
+        EmptyView()
+      }
+    }
+  }
+
+  func details() -> View {
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .lg) {
+        FlowField(label: text("username.label"), error: none) {
+          TextField(Binding(get: username, set: { value in setUsername(value) }), text("username.label"))
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .maxLength(USERNAME_MAX_LENGTH)
+            .disabled(creating)
+          usernameLine()
+        }
+        FlowField(label: text("displayName.label"), error: nameError()) {
+          TextField(Binding(get: displayName, set: { value in displayName = value }), text("displayName.label"))
+            .maxLength(managedNameMaxLength(kind))
+            .invalid(nameError() != none)
+            .disabled(creating)
+        }
+        FlowField(label: text("bio.label"), description: "\(bio.count)/\(MANAGED_BIO_MAX)", error: none) {
+          TextEditor(Binding(get: bio, set: { value in bio = value }))
+            .maxLength(MANAGED_BIO_MAX)
+            .disabled(creating)
+        }
+      }
+      .padding(.lg)
+    }
+    .title(text("detailsSection"))
+  }
+
+  public var body: some View {
+    Group {
+      if account.user?.kind == "personal" && parentAccountId == none {
+        GroupedSection {
+          GroupedSectionItem(centerText("supervision.setupOwn"))
+            .description(centerText("supervision.setupOwnDescription"))
+            .descriptionLines(0)
+            .onPress { account.pushScreen("Supervision") }
+        }
+        .title(centerText("supervision.title"))
+      }
+      GroupedSection {
+        for each in CREATABLE_ACCOUNT_KINDS {
+          GroupedSectionItem(centerText("accounts.kinds.\(each).label"))
+            .leadingView(AccountRowIcon(glyph: creatableKindGlyph(each), tint: each == kind ? .primary : .textTertiary))
+            .description(centerText("accounts.kinds.\(each).description"))
+            .chevron(false)
+            .trailing(Group {
+              if each == kind {
+                Icon(.checkboxCircle).foregroundStyle(.primary)
+              }
+            })
+            .onPress { setKind(each) }
+            .id(each)
+        }
+      }
+      .title(text("typeSection"))
+      if kind == "organization" && !newOrganization {
+        OrganizationDirectorySearch(account: account, onCreateAccount: { name, chosen in
+          displayName = name
+          organizationType = chosen
+          newOrganization = true
+        })
+        .id(account.user?.id ?? "")
+      } else {
+        if kind == "organization" {
+          Button(centerText("organizationDirectory.back")).style(.outline).frame(width: .full).onPress { newOrganization = false }
+          OrganizationTypePicker(value: organizationType, onChange: { each in organizationType = each }, disabled: creating)
+        }
+        AccountCategoriesSection(value: categories, onChange: { next in categories = next }, disabled: creating)
+        details()
+        Button(text("title"))
+          .style(.solid)
+          .tint(.action)
+          .size(.lg)
+          .loading(creating)
+          .disabled(!canCreate())
+          .frame(width: .full)
+          .onPress { create() }
+      }
+    }
+    // The username looked up once the typing has settled.
+    .task(id: "\(username)#\(kind)") {
+      if status != .checking {
+        return
+      }
+      do {
+        try await sleep(for: .milliseconds(CREATE_USERNAME_CHECK_MS))
+      } catch {
+        return
+      }
+      await lookUp()
+    }
+  }
+}

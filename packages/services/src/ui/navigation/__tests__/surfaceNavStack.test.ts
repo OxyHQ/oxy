@@ -66,10 +66,10 @@ describe('createSurfaceNavStack', () => {
   describe('result-bearing sub-flow', () => {
     it('resolves with the descendant dismiss result and pops back to the caller frame', async () => {
       const stack = createSurfaceNavStack('OxyOne');
-      const flow = stack.beginFlow('CreateAccount');
-      expect(stack.getTop().route).toBe('CreateAccount');
+      const flow = stack.beginFlow('OxyOne');
+      expect(stack.getTop().route).toBe('OxyOne');
       // Drill into a forward frame within the flow, then confirm.
-      stack.navigate('AccountMembers', { accountId: 'a1' });
+      stack.navigate('PaymentGateway', { accountId: 'a1' });
       stack.resolveFlowOrDismiss({ accountId: 'a1' });
       await expect(flow).resolves.toEqual({ accountId: 'a1' });
       // Popped back to the frame that started the flow — surface NOT dismissed.
@@ -79,8 +79,8 @@ describe('createSurfaceNavStack', () => {
 
     it('resolves undefined when the flow entry frame is backed out of', async () => {
       const stack = createSurfaceNavStack('OxyOne');
-      const flow = stack.beginFlow('CreateAccount');
-      stack.navigate('AccountMembers');
+      const flow = stack.beginFlow('OxyOne');
+      stack.navigate('PaymentGateway');
       expect(stack.goBack()).toBe(true); // forward frame -> entry (still in flow)
       expect(stack.goBack()).toBe(true); // entry -> PrivacySettings (cancels flow)
       await expect(flow).resolves.toBeUndefined();
@@ -89,7 +89,7 @@ describe('createSurfaceNavStack', () => {
     });
 
     it('resolveFlowOrDismiss with NO active flow dismisses the surface (cold present)', () => {
-      const stack = createSurfaceNavStack('CreateAccount');
+      const stack = createSurfaceNavStack('OxyOne');
       stack.resolveFlowOrDismiss({ created: true });
       expect(stack.getState().closing).toBe(true);
       expect(stack.getState().closeResult).toEqual({ created: true });
@@ -97,21 +97,21 @@ describe('createSurfaceNavStack', () => {
 
     it('abandons a pending flow (undefined) when the surface is torn down', async () => {
       const stack = createSurfaceNavStack('OxyOne');
-      const flow = stack.beginFlow('CreateAccount');
+      const flow = stack.beginFlow('OxyOne');
       stack.abandonActiveFlow();
       await expect(flow).resolves.toBeUndefined();
     });
 
     it('supports NESTED flows: the inner flow resolves first, then the outer one', async () => {
       const stack = createSurfaceNavStack('OxyOne');
-      const outer = stack.beginFlow('CreateAccount');
+      const outer = stack.beginFlow('OxyOne');
       const inner = stack.beginFlow('AccountDialog');
       expect(stack.getTop().route).toBe('AccountDialog');
       stack.resolveFlowOrDismiss({ id: 'd1' });
       await expect(inner).resolves.toEqual({ id: 'd1' });
-      expect(stack.getTop().route).toBe('CreateAccount');
+      expect(stack.getTop().route).toBe('OxyOne');
       expect(stack.getState().closing).toBe(false);
-      stack.navigate('AccountMembers');
+      stack.navigate('PaymentGateway');
       stack.resolveFlowOrDismiss({ accountId: 'a1' });
       await expect(outer).resolves.toEqual({ accountId: 'a1' });
       expect(stack.getTop().route).toBe('OxyOne');
@@ -119,11 +119,11 @@ describe('createSurfaceNavStack', () => {
 
     it('backing out of a NESTED inner flow leaves the outer flow pending', async () => {
       const stack = createSurfaceNavStack('OxyOne');
-      const outer = stack.beginFlow('CreateAccount');
+      const outer = stack.beginFlow('OxyOne');
       const inner = stack.beginFlow('AccountDialog');
       expect(stack.goBack()).toBe(true); // inner entry backed out -> cancels inner only
       await expect(inner).resolves.toBeUndefined();
-      expect(stack.getTop().route).toBe('CreateAccount');
+      expect(stack.getTop().route).toBe('OxyOne');
       let outerSettled = false;
       void outer.then(() => {
         outerSettled = true;
@@ -134,7 +134,7 @@ describe('createSurfaceNavStack', () => {
 
     it('tearing down the surface abandons ALL pending flows (undefined)', async () => {
       const stack = createSurfaceNavStack('OxyOne');
-      const outer = stack.beginFlow('CreateAccount');
+      const outer = stack.beginFlow('OxyOne');
       const inner = stack.beginFlow('AccountDialog');
       stack.abandonActiveFlow();
       await expect(inner).resolves.toBeUndefined();

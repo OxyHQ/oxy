@@ -12,8 +12,8 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 42 | 4 |
-| Components (`components/`, top level and folders) | 57 | 19 | 38 |
+| Screens (`screens/`, routes) | 46 | 44 | 2 |
+| Components (`components/`, top level and folders) | 57 | 21 | 36 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -56,8 +56,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | PrivacySettings | O | done | `PrivacySettingsScreen` (the four sections of switches, saved at once and put back on a refusal; the blocked and restricted people with Unblock and Unrestrict). It is drawn in the center; no row of the center leads to it yet, as none did in the React hub |
 | HistoryView | | done | `HistoryViewScreen` (the device's own list, `history_<id>` in its key-value store: Delete Last 15 Minutes, Clear All History) |
 | Domains, AccountVerification | | done | `DomainsScreen` (a domain held to the domain rule, its DNS record or `.well-known` file, Verify, the verified ones listed and removed), `AccountVerificationScreen` (what the badge gives, the reason and evidence sent, the request's id said) |
-| AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
-| CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`) | M O | web | |
+| AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with `OrganizationTypePicker`. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
+| CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`, `data/organizations`, `data/account`'s roster, invitations and member changes) | M O | done | `CreateAccountScreen` (a personal account offered its own supervision; the kind, an organization found first in the directory, `OrganizationDirectorySearch`: searched once the typing settles, a page at a time, claimed with evidence, added with its type; the categories, the username held to the kind's policy and looked up, a bot's handle labelled; `POST /accounts`, then the app switches into it through the device directory), `AccountMembersScreen` (gated by the caller's membership: invite by email and role, the invitations resent or cancelled, each member's role, removal and ownership transfer, confirmed; an inherited row is changed on its ancestor, the last direct owner stays) |
 | `organizations/OrganizationClaims`, `OrganizationClaimReview` | O | done | `OrganizationClaims`, `OrganizationClaimReview` in `ManageAccountScreen` (a person's requests; the staff queue opened on demand, a review with the reviewer's evidence, never one's own) |
 | Supervision (+ `components/supervision`, `data/supervision`, `useSupervision`) | M | done | `SupervisionScreen` over `Supervision` (the account's own supervision and inviting a guardian, the pending invitations accepted or cancelled, the children, a child's contacts approved through `SupervisionPersonPicker` or removed, the purchases a page at a time and one's whole evidence approved or rejected while its merchants can be named), each change confirmed with `ReauthStep` (`supervision`, `supervision_purchase`); `SupervisionStore` is the session's state an app reads (`supervised`, Mention's `useSupervisionState`). Not yet: the `supervision_changed` socket signal refreshing it (core's Bloom host opens no user socket) |
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
@@ -72,7 +72,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | ProfileButton | M G | twin | `ProfileButton` |
 | OxySignInButton | O | twin | `OxySignInButton` |
 | OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu` with the device's other accounts (core's `DeviceDirectory`: switch, remove a pair, sign a person out), the storage card and plan row (`StorageCard`, `GET /storage/usage`; Bloom's `UsageCard` is drawn by neither the DOM nor Android, so the card is composed here), `SignInRequest`. The React `AccountsMenuView` and `storageUsage` are deleted: the React chooser's `accounts` view is its sign-in panel; its sign-in request views stay while the React sign-in panel does |
-| AccountCategoriesSection | | twin | `AccountCategoriesSection` (React kept while the React CreateAccount uses it) |
+| AccountCategoriesSection | | done | `AccountCategoriesSection` |
 | ProfileSummaryCard, SettingsIcon, AvatarCameraBadge | | twin | `AccountSummaryCard`, `AccountRowIcon` (React kept while React screens use them) |
 | DisplayCurrencySelector | G | done | in `PreferencesScreen` |
 | QRCode, InlineCommonsQr | O | twin | `InlineCommonsQR` |

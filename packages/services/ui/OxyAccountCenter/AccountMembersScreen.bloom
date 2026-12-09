@@ -1,0 +1,420 @@
+// An account's members (`AccountMembersScreen.tsx`, `data/account.ts`' roster, invitations and member changes): what the caller holds
+// over the account (`GET /accounts/:id`, its `callerMembership`, or an owner's implicit everything) decides what shows. Inviting
+// someone by email with a role (`POST /accounts/:id/invitations`, the address held to `emailAddressCheck`); the pending
+// invitations (`GET .../invitations`), each resent or cancelled; the members (`GET .../members`, named by their handles,
+// `POST /users/by-ids` a hundred at a time), each with its role chosen (`PATCH .../members/:id`), removed (`DELETE`) or made the
+// owner (`POST .../transfer-ownership`), each confirmed. An inherited member's row lives on an ancestor and is changed there; the
+// last direct owner is never removed.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The roles a member can be given (`ASSIGNABLE_ROLES`): every role but owner, which only a transfer gives.
+public let ASSIGNABLE_ROLES: [String] = ["admin", "editor", "developer", "billing", "viewer"]
+/// The profiles `POST /users/by-ids` reads a request (`USERS_BY_IDS_CHUNK_SIZE`).
+public let MEMBER_PROFILES_PER_REQUEST = 100
+
+/// A member of the account (`AccountMember`): its row's id, the person, the role, `active` or not, and whether its row is this
+/// account's (`direct`) or an ancestor's (`inherited`).
+public struct AccountMember: Equatable {
+  public let id: String
+  public let userId: String
+  public let role: String
+  public let status: String
+  public let direct: Bool
+}
+
+public func readAccountMembers(_ payload: JSONValue?) -> [AccountMember] {
+  var members: [AccountMember] = []
+  for raw in payload?.object?["members"]?.array ?? [] {
+    if let m = raw.object, let id = m["_id"]?.string ?? m["id"]?.string {
+      members.append(AccountMember(
+        id: id,
+        userId: m["memberUserId"]?.string ?? "",
+        role: m["role"]?.string ?? "viewer",
+        status: m["status"]?.string ?? "active",
+        direct: (m["source"]?.string ?? "direct") == "direct",
+      ))
+    }
+  }
+  return members
+}
+
+/// A pending invitation (`AccountInvitation`).
+public struct AccountInvitation: Equatable {
+  public let id: String
+  public let email: String
+  public let role: String
+  public let status: String
+  public let expiresAt: String
+}
+
+public func readAccountInvitations(_ payload: JSONValue?) -> [AccountInvitation] {
+  var invitations: [AccountInvitation] = []
+  for raw in payload?.object?["invitations"]?.array ?? [] {
+    if let i = raw.object, let id = i["id"]?.string {
+      invitations.append(AccountInvitation(id: id, email: i["email"]?.string ?? "", role: i["role"]?.string ?? "", status: i["status"]?.string ?? "", expiresAt: i["expiresAt"]?.string ?? ""))
+    }
+  }
+  return invitations
+}
+
+/// What the caller may do with one member (`canEditThisRole`, `canRemoveThisMember`, `canTransferToThis`).
+public struct MemberActions: Equatable {
+  public let editRole: Bool
+  public let remove: Bool
+  public let transfer: Bool
+}
+
+/// The member's actions: only a direct row is changed here; an owner's role is never chosen; the last direct owner is never
+/// removed, and an owner only by someone who may transfer; ownership goes to an active member.
+public func memberActions(_ member: AccountMember, directOwners: Int, canUpdate: Bool, canRemove: Bool, canTransfer: Bool) -> MemberActions {
+  let owner = member.role == "owner"
+  let lastOwner = owner && directOwners <= 1
+  return MemberActions(
+    editRole: canUpdate && member.direct && !owner,
+    remove: canRemove && member.direct && !lastOwner && (!owner || canTransfer),
+    transfer: canTransfer && member.direct && !owner && member.status == "active",
+  )
+}
+
+/// The account's direct owners (the last-owner rule counts the rows on THIS account, as the server's guard does).
+public func directOwnerCount(_ members: [AccountMember]) -> Int {
+  members.filter { $0.role == "owner" && $0.direct }.count
+}
+
+public struct AccountMembersScreen: View {
+  let account: OxyAccount
+  let accountId: String?
+  @State private var node: ManagedAccountNode? = none
+  @State private var nodeRead = false
+  @State private var members: [AccountMember]? = none
+  @State private var invitations: [AccountInvitation]? = none
+  @State private var invitationsFailed = false
+  @State private var handles: [String: String] = [:]
+  @State private var email = ""
+  @State private var role = "editor"
+  @State private var emailInvalid = false
+  @State private var inviting = false
+  @State private var busy = false
+
+  func text(_ key: String) -> String {
+    centerText("accounts.members.\(key)")
+  }
+
+  func roleLabel(_ value: String) -> String {
+    centerText("accounts.roles.\(value).label")
+  }
+
+  func target() -> String {
+    accountId ?? ""
+  }
+
+  /// The caller may (`can`): an owner of the account (`self` or `owner`) holds every permission, a member those of its membership.
+  func can(_ permission: String) -> Bool {
+    guard let held = node else {
+      return false
+    }
+    return held.relationship != "member" || held.permissions.contains(permission)
+  }
+
+  func loadNode() async {
+    switch await securitySend(account, .get, "/accounts/\(percentEncoded(target()))") {
+    case .done(let payload):
+      node = readManagedAccountNode(payload)
+    case .refused(_):
+      node = none
+    }
+    nodeRead = true
+  }
+
+  /// The members' handles (`memberProfiles`), a hundred at a time; a member whose profile is not read shows its id.
+  func loadHandles() async {
+    var ids: [String] = []
+    for member in members ?? [] {
+      if !member.userId.isEmpty && !ids.contains(member.userId) {
+        ids.append(member.userId)
+      }
+    }
+    var found = handles
+    var offset = 0
+    while offset < ids.count {
+      let end = offset + MEMBER_PROFILES_PER_REQUEST < ids.count ? offset + MEMBER_PROFILES_PER_REQUEST : ids.count
+      let body = jsonObject(["ids": Array.encode(Array(ids[offset..<end]), String.encode)])
+      if let payload = try? authPayload(await account.send(.post, "/users/by-ids", json: body)) {
+        for raw in payload?.array ?? [] {
+          if let user = readUser(raw), let handle = userHandle(user) {
+            found[user.id] = handle
+          }
+        }
+      }
+      offset = end
+    }
+    handles = found
+  }
+
+  func loadMembers() async {
+    if !can("members:read") {
+      return
+    }
+    let id = percentEncoded(target())
+    if let payload = try? authPayload(await account.send(.get, "/accounts/\(id)/members")) {
+      members = readAccountMembers(payload)
+    }
+    do {
+      invitations = readAccountInvitations(try authPayload(await account.send(.get, "/accounts/\(id)/invitations")))
+      invitationsFailed = false
+    } catch {
+      invitationsFailed = true
+    }
+    await loadHandles()
+  }
+
+  func load() async {
+    await loadNode()
+    await loadMembers()
+  }
+
+  /// A member change; done, the roster, the invitations and the node are read again (`refreshMembership`).
+  func change(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, done: String, failed: String) {
+    if busy {
+      return
+    }
+    busy = true
+    Task {
+      do {
+        _ = try authPayload(await account.send(method, path, json: json))
+        toast.success(text(done))
+      } catch {
+        toast.error(text(failed))
+      }
+      await load()
+      busy = false
+    }
+  }
+
+  func invite() {
+    guard let address = checkEmailAddress(email) else {
+      emailInvalid = true
+      return
+    }
+    emailInvalid = false
+    inviting = true
+    Task {
+      do {
+        _ = try authPayload(await account.send(.post, "/accounts/\(percentEncoded(target()))/invitations", json: jsonObject(["email": String.encode(address), "role": String.encode(role)])))
+        email = ""
+        role = "editor"
+        toast.success(text("toasts.invited"))
+      } catch {
+        toast.error(text("toasts.inviteFailed"))
+      }
+      await loadMembers()
+      inviting = false
+    }
+  }
+
+  func changeInvitation(_ invitation: AccountInvitation, resend: Bool) {
+    let base = "/accounts/\(percentEncoded(target()))/invitations/\(percentEncoded(invitation.id))"
+    if busy {
+      return
+    }
+    busy = true
+    Task {
+      do {
+        _ = try authPayload(await account.send(resend ? .post : .delete, resend ? "\(base)/resend" : base))
+      } catch {
+        toast.error(text("toasts.invitationUpdateFailed"))
+      }
+      await loadMembers()
+      busy = false
+    }
+  }
+
+  func setRole(_ member: AccountMember, _ next: String) {
+    if next == member.role || next == "owner" {
+      return
+    }
+    change(.patch, "/accounts/\(percentEncoded(target()))/members/\(percentEncoded(member.id))", json: jsonObject(["role": String.encode(next)]), done: "toasts.roleUpdated", failed: "toasts.roleFailed")
+  }
+
+  func remove(_ member: AccountMember) {
+    Task {
+      let confirmed = await confirm(
+        title: text("removeConfirm.title"),
+        message: text("removeConfirm.description"),
+        confirmLabel: text("actions.remove"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if confirmed {
+        change(.delete, "/accounts/\(percentEncoded(target()))/members/\(percentEncoded(member.id))", done: "toasts.removed", failed: "toasts.removeFailed")
+      }
+    }
+  }
+
+  func transfer(_ member: AccountMember) {
+    Task {
+      let confirmed = await confirm(
+        title: text("transferConfirm.title"),
+        message: text("transferConfirm.description"),
+        confirmLabel: text("actions.transfer"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if confirmed {
+        change(.post, "/accounts/\(percentEncoded(target()))/transfer-ownership", json: jsonObject(["userId": String.encode(member.userId)]), done: "toasts.transferred", failed: "toasts.transferFailed")
+      }
+    }
+  }
+
+  /// The roles as one segmented control (`SegmentedControl type="radio"`), named Role.
+  func rolePicker(_ value: String, disabled: Bool, set: (String) -> Void) -> View {
+    Segmented(
+      Binding(get: value, set: { next in set(next) }),
+      Option("admin", roleLabel("admin")),
+      Option("editor", roleLabel("editor")),
+      Option("developer", roleLabel("developer")),
+      Option("billing", roleLabel("billing")),
+      Option("viewer", roleLabel("viewer")),
+    )
+    .size(.sm)
+    .disabled(disabled)
+    .label(text("invite.roleLabel"))
+  }
+
+  func inviteForm() -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text(text("invite.title")).font(.md).weight(.semibold).role(.header)
+      FlowField(label: text("invite.emailLabel"), error: emailInvalid ? text("errors.emailInvalid") : none) {
+        TextField(Binding(get: email, set: { value in
+          email = withoutWhitespace(value)
+          emailInvalid = false
+        }), text("invite.emailLabel"))
+          .keyboard(.emailAddress)
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .invalid(emailInvalid)
+          .disabled(inviting)
+      }
+      FlowField(label: text("invite.roleLabel"), error: none) {
+        rolePicker(role, disabled: inviting, set: { next in role = next })
+      }
+      Button(text("invite.submit")).style(.solid).tint(.action).loading(inviting).disabled(inviting || email.isEmpty).frame(width: .full).onPress { invite() }
+    }
+    .padding(.md)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  func invitationRows(_ list: [AccountInvitation]) -> View {
+    GroupedSection {
+      if invitationsFailed {
+        GroupedSectionItem(text("toasts.invitationUpdateFailed")).chevron(false).disabled(true)
+      }
+      for invitation in list {
+        GroupedSectionItem(invitation.email)
+          .description("\(roleLabel(invitation.role)) · \(invitation.status) · \(Date.parse(iso8601: invitation.expiresAt).map { $0.formatted(date: .numeric) } ?? invitation.expiresAt)")
+          .chevron(false)
+          .trailing(HStack(alignment: .center, spacing: .xs) {
+            if can("members:invite") {
+              Button(Icon(.mail)).style(.subtle).size(.sm).disabled(busy).label(centerText("emailCode.resend")).onPress { changeInvitation(invitation, resend: true) }
+            }
+            if can("members:remove") {
+              Button(Icon(.close)).style(.subtle).size(.sm).disabled(busy).label(centerText("common.cancel")).onPress { changeInvitation(invitation, resend: false) }
+            }
+          })
+          .id(invitation.id)
+      }
+    }
+  }
+
+  func memberRow(_ member: AccountMember, _ actions: MemberActions) -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .center, spacing: .sm) {
+        Text(handles[member.userId] ?? member.userId).lines(1).flex("1")
+        if member.role == "owner" {
+          Badge(roleLabel("owner")).tint(.accent).style(.subtle)
+        }
+        if !member.direct {
+          Badge(text("inherited")).style(.subtle)
+        }
+        if member.status != "active" {
+          Badge(member.status).style(.subtle)
+        }
+      }
+      if actions.editRole {
+        rolePicker(member.role, disabled: busy, set: { next in setRole(member, next) })
+      } else if member.role != "owner" {
+        Text(roleLabel(member.role)).font(.sm).foregroundStyle(.muted)
+      }
+      if actions.transfer || actions.remove {
+        HStack(alignment: .center, spacing: .lg) {
+          if actions.transfer {
+            Button(text("actions.transfer")).style(.plain).tint(.neutral).size(.sm).disabled(busy).onPress { transfer(member) }
+          }
+          if actions.remove {
+            Button(text("actions.remove")).style(.plain).tint(.danger).size(.sm).disabled(busy).onPress { remove(member) }
+          }
+        }
+      }
+    }
+    .padding(.md)
+    .frame(width: .full)
+  }
+
+  func memberRows(_ list: [AccountMember]) -> View {
+    let owners = directOwnerCount(list)
+    Group {
+      if list.isEmpty {
+        EmptyState(text("empty")).icon(.group).style(.compact).frame(width: .full)
+      } else {
+        VStack(alignment: .leading, spacing: .none) {
+          for (index, member) in list.enumerated() {
+            if index > 0 {
+              Divider()
+            }
+            memberRow(member, memberActions(member, directOwners: owners, canUpdate: can("members:update"), canRemove: can("members:remove"), canTransfer: can("ownership:transfer")))
+              .id(member.id)
+          }
+        }
+        .background(.card)
+        .corner(.xl)
+        .frame(width: .full)
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if target().isEmpty {
+        FlowNote(text: text("errors.missingAccount"))
+      } else if !nodeRead {
+        AccountRowsSkeleton(rows: 3)
+      } else {
+        if !can("members:read") {
+          FlowNote(text: text("errors.noPermission"))
+        }
+        if can("members:invite") {
+          inviteForm()
+        }
+        if can("members:read") {
+          if let list = invitations {
+            if !list.isEmpty || invitationsFailed {
+              invitationRows(list)
+            }
+          }
+          if let list = members {
+            memberRows(list)
+          } else {
+            AccountRowsSkeleton(rows: 3)
+          }
+        }
+      }
+    }
+    .task(id: target()) { await load() }
+  }
+}

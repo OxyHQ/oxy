@@ -71,6 +71,11 @@ const SLICES = [
   'accounts.settings',
   'accounts.accountCategory',
   'organizationDirectory',
+  // Creating an account (its kinds, its form) and an account's members (their roles, invitations and changes).
+  'accounts.create',
+  'accounts.kinds',
+  'accounts.members',
+  'accounts.roles',
   // Changing a profile picture (`ChangeAvatarScreen`, `AvatarCropScreen`).
   'changeAvatar',
   // Oxy Trust: the center, its leaderboard, rules, rewards, about and FAQ, the tiers' and categories' names.

@@ -24,8 +24,6 @@ type SurfaceRoute<Props = Record<string, unknown>, Result = void> = {
 export interface SurfaceRegistry {
   PaymentGateway: SurfaceRoute;
   OxyOne: SurfaceRoute;
-  CreateAccount: SurfaceRoute;
-  AccountMembers: SurfaceRoute;
   /** Unified account switcher + sign-in surface (folded `OxyAccountDialogScreen` body). */
   AccountDialog: SurfaceRoute<{ initialView?: AccountDialogView }>;
 }

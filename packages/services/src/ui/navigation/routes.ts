@@ -1,12 +1,7 @@
 import type { ComponentType } from 'react';
 import type { BaseScreenProps } from '../types/navigation';
 
-export type RouteName =
-  | 'PaymentGateway'
-  | 'OxyOne'
-  | 'CreateAccount' // Create a new account (organization / project / bot)
-  | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
-  | 'AccountDialog'; // Unified account switcher + sign-in surface (OxyAccountDialogScreen body)
+export type RouteName = 'PaymentGateway' | 'OxyOne' | 'AccountDialog'; // Unified account switcher + sign-in surface (OxyAccountDialogScreen body)
 
 type ScreenComponents = Record<RouteName, ComponentType<never>>;
 let components: ScreenComponents | undefined;
@@ -37,11 +32,5 @@ export function loadScreens(): Promise<void> {
 export const getScreenComponent = (route: RouteName): ComponentType<BaseScreenProps> | undefined =>
   components?.[route] as ComponentType<BaseScreenProps> | undefined;
 
-const ROUTES: ReadonlySet<string> = new Set([
-  'PaymentGateway',
-  'OxyOne',
-  'CreateAccount',
-  'AccountMembers',
-  'AccountDialog',
-]);
+const ROUTES: ReadonlySet<string> = new Set(['PaymentGateway', 'OxyOne', 'AccountDialog']);
 export const isValidRoute = (name: string): name is RouteName => ROUTES.has(name);
