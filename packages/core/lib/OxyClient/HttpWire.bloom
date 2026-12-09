@@ -62,8 +62,9 @@ public struct HttpAuthTransport: AuthTransport {
   }
 
   public func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    let target = pathAndQuery(path)
     do {
-      let response = try await self.client.send(httpMethod(method), path, json: json)
+      let response = try await self.client.send(httpMethod(method), target.path, query: target.query, json: json)
       return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
     } catch let failed as HTTPError {
       // `catch let … as`, not `error as? HTTPError` in the body: on Kotlin the second never sees
@@ -104,6 +105,30 @@ public struct HttpDeviceTokenMinter: DeviceTokenMinter {
   }
 }
 
+/// A request's path and its query, apart: `HTTPClient.send` encodes each path segment, so a `?` left in the path would be sent
+/// as `%3F` and miss the route; its items go to `query:`, decoded, which encodes them once.
+public struct PathAndQuery: Equatable {
+  public let path: String
+  public let query: [String: String]
+}
+
+/// `/a/b?limit=20&cursor=x%2Fy` as `/a/b` and `["limit": "20", "cursor": "x/y"]`; a path without a query as it is.
+public func pathAndQuery(_ full: String) -> PathAndQuery {
+  let pieces = full.components(separatedBy: "?")
+  if pieces.count < 2 {
+    return PathAndQuery(path: full, query: [:])
+  }
+  var query: [String: String] = [:]
+  for pair in pieces.dropFirst(1).joined("?").components(separatedBy: "&") {
+    if pair.isEmpty {
+      continue
+    }
+    let parts = pair.components(separatedBy: "=")
+    query[percentDecoded(parts.first ?? "")] = percentDecoded(parts.dropFirst(1).joined("="))
+  }
+  return PathAndQuery(path: pieces.first ?? "", query: query)
+}
+
 /// One request with the session's bearer, as it stands now.
 @MainActor
 func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String) async -> AuthReply {
@@ -111,8 +136,9 @@ func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValu
   if let header = await session.authorization() {
     client = client.adding(header: "authorization", value: header)
   }
+  let target = pathAndQuery(path)
   do {
-    let response = try await client.send(method, path, json: json)
+    let response = try await client.send(method, target.path, query: target.query, json: json)
     return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
   } catch let failed as HTTPError {
     return .answered(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))

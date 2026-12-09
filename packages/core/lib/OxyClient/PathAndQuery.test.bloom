@@ -1,0 +1,17 @@
+import OxyClient
+
+test("a path's query goes apart from it, decoded") {
+  let target = pathAndQuery("/organizations/claims/mine?status=pending&limit=20&cursor=a%2Fb")
+  #expect(target.path == "/organizations/claims/mine")
+  #expect(target.query == ["status": "pending", "limit": "20", "cursor": "a/b"])
+}
+
+test("a path without a query is kept as it is") {
+  let target = pathAndQuery("/users/me")
+  #expect(target.path == "/users/me")
+  #expect(target.query == [:])
+}
+
+test("a value holding '=' keeps it") {
+  #expect(pathAndQuery("/a?token=x=y").query == ["token": "x=y"])
+}
