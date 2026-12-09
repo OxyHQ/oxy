@@ -54,7 +54,7 @@ public struct TrustLeaderboardScreen: View {
   }
 
   public var body: some View {
-    Group {
+    VStack(alignment: .leading, spacing: .none) {
       if failed {
         EmptyState(centerText("trust.leaderboard.error"))
           .icon(.errorWarning)
@@ -76,6 +76,12 @@ public struct TrustLeaderboardScreen: View {
         AccountRowsSkeleton(rows: 5)
       }
     }
+      // The list on the page's background (`themed.surface`), 8 at the sides and 12 above (`styles.section`), 40 under its last row
+      // (`listContent`).
+      .padding(.horizontal, .sm)
+      .padding(.top, .md)
+      .padding(.bottom, .xxxxl)
+      .frame(width: .full)
       .task { await load() }
   }
 }

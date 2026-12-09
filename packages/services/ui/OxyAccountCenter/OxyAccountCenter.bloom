@@ -65,7 +65,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
 let SECTION_END_SCREENS: [String] = ["HistoryView", "Notifications", "SignInSecurity", "Domains", "LanguageSelector"]
 
 /// The screens that are a list on the page's background (`themed.surface`), padding their own rows.
-let SURFACE_SCREENS: [String] = ["ConnectedApps"]
+let SURFACE_SCREENS: [String] = ["ConnectedApps", "TrustLeaderboard"]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
 /// back and the close button.
