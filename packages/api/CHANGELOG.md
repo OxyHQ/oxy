@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Verification cannot be requested (`POST /users/verify/request` answers 410)
+### `POST /users/verify/request` is removed
 
-- Verification comes from an account's reputation; it cannot be requested or bought. The route only logged the request and stored nothing, so no data or job goes with it. It now answers `410 VERIFICATION_REQUEST_RETIRED` to every caller, signed in or not, and reads nothing. Its body schema (`verifyRequestSchema`) is gone. Reputation-based verification is unchanged.
+- Verification comes from an account's reputation; the route is gone and the path answers the router's 404.
 
 ### The in-app Terms and Privacy Policy notice is retired
 
