@@ -129,7 +129,7 @@ it('explicit close dismisses the current host even when it is detached', () => {
 it('leaves Escape to a sheet above the SDK dialog without changing its history', () => {
   mockLocalBack = undefined;
   const stack = createSurfaceNavStack('AccountDialog');
-  stack.navigate('HistoryView');
+  stack.navigate('Domains');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen
@@ -142,7 +142,7 @@ it('leaves Escape to a sheet above the SDK dialog without changing its history',
   const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
   window.dispatchEvent(escapeEvent);
   expect(escapeEvent.defaultPrevented).toBe(false);
-  expect(stack.getTop().route).toBe('HistoryView');
+  expect(stack.getTop().route).toBe('Domains');
   expect(dismiss).not.toHaveBeenCalled();
   jest.mocked(isTopmostOverlayLayer).mockReturnValue(true);
 });

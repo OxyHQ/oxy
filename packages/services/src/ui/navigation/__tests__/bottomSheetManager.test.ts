@@ -30,8 +30,8 @@ describe('imperative navigation preserves the visible surface history', () => {
 
   it('opens a root only when there is no existing surface', () => {
     jest.mocked(topMorphableSurface).mockReturnValue(undefined);
-    showBottomSheet('HistoryView');
-    expect(presentRoute).toHaveBeenCalledWith('HistoryView', {});
+    showBottomSheet('Domains');
+    expect(presentRoute).toHaveBeenCalledWith('Domains', {});
     expect(goBack()).toBe(false);
   });
 });

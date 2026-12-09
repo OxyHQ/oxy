@@ -1,0 +1,175 @@
+// History (`HistoryViewScreen.tsx`): the searches and pages the account left on this device (`history_<id>`, `guest` signed out),
+// the latest first, each with how long ago; Delete Last 15 Minutes and Clear All History, each confirmed, then said. The list is the
+// device's own (never the server's): it lives in the device's key-value store, read when the screen opens.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// One entry (`HistoryItem`): what was searched or visited, which, and when.
+public struct HistoryItem: Equatable {
+  public let id: String
+  public let query: String
+  /// `search` or `browse`.
+  public let type: String
+  public let timestamp: String
+}
+
+/// The device's history (`createPlatformStorage`).
+let HISTORY_STORE = KeyValueStore(name: "oxy.history")
+
+/// The account's key (`history_${user?.id || 'guest'}`).
+public func historyKey(_ userId: String?) -> String {
+  "history_\(userId ?? "guest")"
+}
+
+/// The entries a stored list holds, an unreadable one left out.
+public func readHistory(_ stored: String?) -> [HistoryItem] {
+  guard let text = stored, let parsed = try? JSON.parse(text) else {
+    return []
+  }
+  var entries: [HistoryItem] = []
+  for raw in parsed.array ?? [] {
+    guard let o = raw.object, let id = o["id"]?.string, let query = o["query"]?.string else {
+      continue
+    }
+    entries.append(HistoryItem(id: id, query: query, type: o["type"]?.string ?? "search", timestamp: o["timestamp"]?.string ?? ""))
+  }
+  return entries
+}
+
+public func writeHistory(_ entries: [HistoryItem]) -> String {
+  JSON.stringify(Array.encode(entries, { entry in
+    jsonObject([
+      "id": String.encode(entry.id),
+      "query": String.encode(entry.query),
+      "type": String.encode(entry.type),
+      "timestamp": String.encode(entry.timestamp),
+    ])
+  }))
+}
+
+/// What is left after Delete Last 15 Minutes (`handleDeleteLast15Minutes`): the entries older than a quarter of an hour.
+public func historyBefore(_ entries: [HistoryItem], now: Date, minutes: Double = 15.0) -> [HistoryItem] {
+  let cutoff = now.millisecondsSince1970 - minutes * 60000.0
+  return entries.filter { entry in (Date.parse(iso8601: entry.timestamp)?.millisecondsSince1970 ?? 0.0) < cutoff }
+}
+
+/// How long ago (`formatTime`): just now, minutes, hours, days, else the day.
+public func historyAgo(_ timestamp: String, now: Date, justNow: String, minutesAgo: String, hoursAgo: String, daysAgo: String) -> String {
+  guard let date = Date.parse(iso8601: timestamp) else {
+    return ""
+  }
+  let minutes = Int(((now.millisecondsSince1970 - date.millisecondsSince1970) / 60000.0).floor())
+  let hours = minutes / 60
+  let days = hours / 24
+  if minutes < 1 {
+    return justNow
+  }
+  if minutes < 60 {
+    return "\(minutes) \(minutesAgo)"
+  }
+  if hours < 24 {
+    return "\(hours) \(hoursAgo)"
+  }
+  if days < 7 {
+    return "\(days) \(daysAgo)"
+  }
+  return date.formatted(date: .numeric)
+}
+
+public struct HistoryViewScreen: View {
+  let account: OxyAccount
+  @State private var entries: [HistoryItem]? = none
+  @State private var deleting = false
+
+  func text(_ key: String) -> String {
+    centerText("history.\(key)")
+  }
+
+  func key() -> String {
+    historyKey(account.user?.id)
+  }
+
+  func load() async {
+    entries = readHistory(HISTORY_STORE.string(key()))
+  }
+
+  func deleteRecent() {
+    Task {
+      let confirmed = await confirm(
+        title: text("deleteLast15Minutes.title"),
+        message: text("deleteLast15Minutes.confirm"),
+        confirmLabel: centerText("common.actions.delete"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      deleting = true
+      let kept = historyBefore(entries ?? [], now: Date.now)
+      entries = kept
+      HISTORY_STORE.set(writeHistory(kept), for: key())
+      toast.success(text("deleteLast15Minutes.success"))
+      deleting = false
+    }
+  }
+
+  func clearAll() {
+    Task {
+      let confirmed = await confirm(
+        title: text("clearAll.title"),
+        message: text("clearAll.confirm"),
+        confirmLabel: text("clearAll.title"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      deleting = true
+      entries = []
+      HISTORY_STORE.remove(key())
+      toast.success(text("clearAll.success"))
+      deleting = false
+    }
+  }
+
+  public var body: some View {
+    let held = entries ?? []
+    Group {
+      GroupedSection {
+        GroupedSectionItem(text("deleteLast15Minutes.title"))
+          .leadingView(AccountRowIcon(glyph: .time, tint: .warning))
+          .description(text("deleteLast15Minutes.subtitle"))
+          .disabled(deleting || held.isEmpty)
+          .onPress { deleteRecent() }
+        GroupedSectionItem(text("clearAll.title"))
+          .leadingView(AccountRowIcon(glyph: .deleteBin, tint: .error))
+          .description(text("clearAll.subtitle"))
+          .disabled(deleting || held.isEmpty)
+          .onPress { clearAll() }
+      }
+      .title(text("actions"))
+      if let list = entries {
+        if list.isEmpty {
+          EmptyState(text("empty")).icon(.time).frame(width: .full)
+        } else {
+          GroupedSection {
+            for entry in list {
+              GroupedSectionItem(entry.query)
+                .leadingView(AccountRowIcon(glyph: entry.type == "search" ? .search : .earth, tint: entry.type == "search" ? .info : .primary))
+                .description(historyAgo(entry.timestamp, now: Date.now, justNow: text("justNow"), minutesAgo: text("minutesAgo"), hoursAgo: text("hoursAgo"), daysAgo: text("daysAgo")))
+                .chevron(false)
+                .id(entry.id)
+            }
+          }
+          .title(text("recent"))
+        }
+      }
+    }
+    .task { await load() }
+  }
+}

@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 37 | 9 |
+| Screens (`screens/`, routes) | 46 | 39 | 7 |
 | Components (`components/`, top level and folders) | 57 | 17 | 40 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
@@ -54,7 +54,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | done | `SignInSecurityScreen` with `SessionsSection`, `SignInEmailScreen`, `SignInPasswordScreen`, `SignInAuthenticatorScreen`, `LinkCommonsScreen` (core's `identityLinkCode`), each confirmed with `ReauthStep`; the panels under a bar with no title (`ACCOUNT_PANEL_SCREENS`). The TS has no passkeys |
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | done | `DeleteAccountScreen`; a keyed account is told to delete in Commons (the native key handoff and its modal had no user left) |
 | PrivacySettings | O | none | |
-| HistoryView | | web | |
+| HistoryView | | done | `HistoryViewScreen` (the device's own list, `history_<id>` in its key-value store: Delete Last 15 Minutes, Clear All History) |
 | Domains, AccountVerification | | web | |
 | AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
 | CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`) | M O | web | |
@@ -63,7 +63,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
 | TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ (+ `data/trust`) | | done | `TrustCenterScreen`, `TrustLeaderboardScreen`, `TrustRulesScreen`, `TrustRewardsScreen`, `TrustAboutScreen`, `TrustFAQScreen` over `Trust` (the balance, ledger, rules, leaderboard, achievements); the FAQ's answers open as their row's description (Bloom's `Accordion` is not drawn on the DOM yet), the leaderboard does not mark the account's own row (a row takes no selected state) |
 | WelcomeNewUser | | done | `WelcomeNewUserScreen` (the steps under `FlowProgress`, the name written when the account has none, the picture through `ChangeAvatar`) |
-| LearnMoreUsernames | | none | |
+| LearnMoreUsernames | | done | `LearnMoreUsernamesScreen` (the five questions, each answer opening as its row's description: Bloom's `Accordion` is not drawn on the DOM yet) |
 
 ## Components
 

@@ -50,6 +50,8 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "FileTrash",
   "FileViewer",
   "WelcomeNewUser",
+  "HistoryView",
+  "LearnMoreUsernames",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -63,8 +65,6 @@ public func accountsAppURL(_ screen: String) -> String {
     return "\(OXY_ACCOUNTS_APP_URL)/personal-info"
   case "PaymentGateway", "OxyOne":
     return "\(OXY_ACCOUNTS_APP_URL)/payments"
-  case "HistoryView":
-    return "\(OXY_ACCOUNTS_APP_URL)/activity"
   case "CreateAccount", "AccountMembers":
     return "\(OXY_ACCOUNTS_APP_URL)/managed-accounts"
   case "Supervision":
@@ -133,6 +133,10 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("changeAvatar.title")
   case "FileTrash":
     return centerText("fileManagement.trashView.title")
+  case "HistoryView":
+    return centerText("history.title")
+  case "LearnMoreUsernames":
+    return centerText("learnMoreUsernames.introTitle")
   case "FileViewer":
     return screen.props["filename"] ?? centerText("fileManagement.details.title")
   default:
@@ -212,6 +216,10 @@ public struct OxyAccountCenter: View {
       ChangeAvatarScreen(account: account, props: screen.props)
     case "FileTrash":
       FileTrashScreen(account: account)
+    case "HistoryView":
+      HistoryViewScreen(account: account)
+    case "LearnMoreUsernames":
+      LearnMoreUsernamesScreen()
     case "FileViewer":
       FileViewerScreen(account: account, props: screen.props)
     default:

@@ -5,8 +5,6 @@ import AccountVerificationScreenComponent from '../screens/AccountVerificationSc
 import PaymentGatewayScreenComponent from '../screens/PaymentGatewayScreen';
 import PrivacySettingsScreenComponent from '../screens/PrivacySettingsScreen';
 import OxyOneScreenComponent from '../screens/OxyOneScreen';
-import HistoryViewScreenComponent from '../screens/HistoryViewScreen';
-import LearnMoreUsernamesScreenComponent from '../screens/LearnMoreUsernamesScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
 import AccountMembersScreenComponent from '../screens/AccountMembersScreen';
 import DomainsScreenComponent from '../screens/DomainsScreen';
@@ -18,9 +16,7 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   PaymentGateway: PaymentGatewayScreenComponent,
   PrivacySettings: PrivacySettingsScreenComponent,
   OxyOne: OxyOneScreenComponent,
-  HistoryView: HistoryViewScreenComponent,
   // Informational screens
-  LearnMoreUsernames: LearnMoreUsernamesScreenComponent,
   // User list screens (followers/following)
   CreateAccount: CreateAccountScreenComponent,
   AccountMembers: AccountMembersScreenComponent,

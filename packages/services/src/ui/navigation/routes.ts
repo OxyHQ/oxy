@@ -7,8 +7,6 @@ export type RouteName =
   | 'PaymentGateway'
   | 'PrivacySettings'
   | 'OxyOne'
-  | 'HistoryView'
-  | 'LearnMoreUsernames' // Informational screen about usernames
   | 'CreateAccount' // Create a new account (organization / project / bot)
   | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
   | 'Domains' // Web domains the identity has proven it controls
@@ -49,8 +47,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'PaymentGateway',
   'PrivacySettings',
   'OxyOne',
-  'HistoryView',
-  'LearnMoreUsernames',
   'CreateAccount',
   'AccountMembers',
   'Domains',

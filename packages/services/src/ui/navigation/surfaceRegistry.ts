@@ -27,8 +27,6 @@ export interface SurfaceRegistry {
   PaymentGateway: SurfaceRoute;
   PrivacySettings: SurfaceRoute;
   OxyOne: SurfaceRoute;
-  HistoryView: SurfaceRoute;
-  LearnMoreUsernames: SurfaceRoute;
   Domains: SurfaceRoute;
   CreateAccount: SurfaceRoute;
   AccountMembers: SurfaceRoute;

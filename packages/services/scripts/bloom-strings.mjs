@@ -79,6 +79,9 @@ const SLICES = [
   'fileManagement',
   // The welcome after a sign-up (`WelcomeNewUserScreen`).
   'welcomeNew',
+  // The device's history and usernames explained (`HistoryViewScreen`, `LearnMoreUsernamesScreen`).
+  'history',
+  'learnMoreUsernames',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
