@@ -60,7 +60,8 @@ public struct ConnectedAppsScreen: View {
     Group {
       if let list = apps {
         if list.isEmpty {
-          EmptyState(centerText("connectedApps.empty.title"))
+          // The art and its line, with no title (`OxyEmptyState art="connected"` with a description alone).
+          EmptyState("")
             .illustration(ConnectedAppsIllustration(size: OXY_EMPTY_ART))
             .description(centerText("connectedApps.empty.subtitle"))
             .frame(width: .full)
