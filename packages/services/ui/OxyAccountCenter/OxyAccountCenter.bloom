@@ -62,7 +62,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
 ]
 
 /// The screens whose content ends with a grouped section (its 16 under it, then the screen's 24).
-let SECTION_END_SCREENS: [String] = ["HistoryView", "Notifications", "SignInSecurity"]
+let SECTION_END_SCREENS: [String] = ["HistoryView", "Notifications", "SignInSecurity", "Domains"]
 
 /// The screens that are a list on the page's background (`themed.surface`), padding their own rows.
 let SURFACE_SCREENS: [String] = ["ConnectedApps"]

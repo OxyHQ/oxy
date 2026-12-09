@@ -166,47 +166,51 @@ public struct DomainsScreen: View {
     }
   }
 
+  /// The record or file to publish (`pending`): a section titled with the domain, its lines 8 apart, 16 and 12 in (`section2`).
   func instructions(_ held: DomainInstructions) -> View {
-    VStack(alignment: .leading, spacing: .sm) {
-      Text(text("instructions.title", ["domain": held.domain])).font(.md).weight(.semibold).role(.header)
-      Text(text("instructions.dns")).font(.sm).foregroundStyle(.muted)
-      Text(held.dnsName).font(.mono).selectable()
-      Text(held.dnsValue).font(.mono).selectable()
-      Text(text("instructions.wellKnown")).font(.sm).foregroundStyle(.muted)
-      Text(held.wellKnownURL).font(.mono).selectable()
-      Text(held.wellKnownBody).font(.mono).selectable()
-      Button(text("instructions.verify")).loading(verifying).disabled(verifying).frame(width: .full).onPress { verify(held.domain) }
-      Button(centerText("common.cancel")).style(.plain).frame(width: .full).onPress { pending = none }
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .sm) {
+        Text(text("instructions.dns")).font(.sm).foregroundStyle(.muted)
+        Text(held.dnsName).font(.mono).selectable()
+        Text(held.dnsValue).font(.mono).selectable()
+        Text(text("instructions.wellKnown")).font(.sm).foregroundStyle(.muted)
+        Text(held.wellKnownURL).font(.mono).selectable()
+        Text(held.wellKnownBody).font(.mono).selectable()
+        Button(text("instructions.verify")).loading(verifying).disabled(verifying).frame(width: .full).onPress { verify(held.domain) }
+        Button(centerText("common.cancel")).style(.plain).frame(width: .full).onPress { pending = none }
+      }
+      .padding(.horizontal, .lg)
+      .padding(.vertical, .md)
+      .frame(width: .full)
     }
-    .padding(.md)
-    .background(.card)
-    .corner(.xl)
-    .frame(width: .full)
+    .title(text("instructions.title", ["domain": held.domain]))
   }
 
+  /// Adding a domain: a section titled "Add a domain", its label, field, hint and button 8 apart, 16 and 12 in (`section2`).
   func add() -> View {
-    VStack(alignment: .leading, spacing: .sm) {
-      Text(text("add.title")).font(.md).weight(.semibold).role(.header)
-      FlowField(
-        label: text("add.label"),
-        error: invalid ? text("errors.invalid") : none,
-        content: TextField(Binding(get: domain, set: { value in
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .sm) {
+        // The field's title (`TextFieldLabel`): body-medium, 4 over the field.
+        Text(text("add.label")).font("14").leading("20px").weight(.medium).foregroundStyle(.foreground).padding(.bottom, .xs)
+        TextField(Binding(get: domain, set: { value in
           domain = value
           invalid = false
         }), "example.com")
+          .label(text("add.label"))
           .keyboard(.url)
           .autocapitalize(.none)
           .maxLength(DOMAIN_NAME_MAX_LENGTH)
           .invalid(invalid)
           .disabled(requesting)
-          .onSubmit { submit() },
-      )
-      Button(text("add.action")).loading(requesting).disabled(requesting || domain.trimmed().isEmpty).frame(width: .full).onPress { submit() }
+          .onSubmit { submit() }
+        FieldError(text: invalid ? text("errors.invalid") : none)
+        Button(text("add.action")).loading(requesting).disabled(requesting || domain.trimmed().isEmpty).frame(width: .full).onPress { submit() }
+      }
+      .padding(.horizontal, .lg)
+      .padding(.vertical, .md)
+      .frame(width: .full)
     }
-    .padding(.md)
-    .background(.card)
-    .corner(.xl)
-    .frame(width: .full)
+    .title(text("add.title"))
   }
 
   public var body: some View {
@@ -216,11 +220,12 @@ public struct DomainsScreen: View {
       } else {
         add()
       }
+      // "Verified domains": its card holds the domains, or the compact empty state while there are none.
       if let list = domains {
-        if list.isEmpty {
-          EmptyState(text("list.empty")).illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
-        } else {
-          GroupedSection {
+        GroupedSection {
+          if list.isEmpty {
+            EmptyState(text("list.empty")).illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+          } else {
             for item in list {
               GroupedSectionItem(item.domain)
                 .leadingView(AccountRowIcon(glyph: .global, tint: .success))
@@ -232,8 +237,8 @@ public struct DomainsScreen: View {
                 .id(item.domain)
             }
           }
-          .title(text("list.title"))
         }
+        .title(text("list.title"))
       } else {
         AccountRowsSkeleton(rows: 2)
       }
