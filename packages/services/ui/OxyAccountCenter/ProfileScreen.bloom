@@ -4,20 +4,21 @@
 // person and their counts are one read (`GET /users/:id`), the reputation another that may fail on its own; the account's own
 // profile falls back to the account when its read fails. While it is read, its skeleton; unread, the error.
 //
-// The React screen's cover band behind the avatar (BloomUI's `CoverHeader`) is not drawn yet: BloomUI is a path package only, and
-// a path from this package to it cannot hold for both oxy's checkout and an app that reaches oxy through a link of its own
-// (Mention's `.worktrees/oxy`); the avatar sits at the top of the screen. The website is a link (`.link`), as the React `href`.
+// The avatar row, name, handle and bio sit over the lower edge of the cover band (BloomUI's `CoverHeader`, the popover fill: a
+// profile carries no cover photo), the avatar ringed 5 in the page's fill (`avatarWrapper`); the screen reaches its frame's sides
+// for the band and pads its own rows. The website is a link (`.link`), as the React `href`.
 
 import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
 import OxyFollow
+import CoverHeader
 
 /// The avatar's size (`AVATAR_SIZE = 96`) and the skeleton's boxes, as the React skeleton draws them.
 private let profileSizes = defineTokens({
   avatarSize: { profile: 96 },
-  space: { avatar: 96, action: 88, actionHeight: 32, name: 180, nameHeight: 28, handle: 110, line: 18, shortLine: 260 },
+  space: { ring: 5, avatar: 96, action: 88, actionHeight: 32, name: 180, nameHeight: 28, handle: 110, line: 18, shortLine: 260 },
 })
 
 public struct ProfileScreen: View {
@@ -82,35 +83,10 @@ public struct ProfileScreen: View {
     .label("\(value) \(centerText(key))")
   }
 
-  func profile(_ shown: ProfileCard) -> View {
+  /// The lines under the bio, the website and the counts.
+  func profileDetails(_ shown: ProfileCard) -> View {
     let user = shown.user
-    let name = user.name?.displayName ?? userHandle(user) ?? ""
     VStack(alignment: .leading, spacing: .md) {
-      HStack(alignment: .end, spacing: .sm) {
-        Avatar(avatarURL(user) ?? "", { name: name }).size(profileSizes.avatarSize.profile)
-        if own() {
-          Button(centerText("editProfile.title"))
-            .style(.subtle)
-            .tint(.neutral)
-            .size(.sm)
-            .onPress { account.pushScreen("EditProfile") }
-        } else {
-          OxyFollowButton(account: account, userId: user.id, username: user.username)
-        }
-      }
-      .justify(.between)
-      .frame(width: .full)
-      VStack(alignment: .leading, spacing: .xs) {
-        Text(name).font(.title2).weight(.semibold).role(.header)
-        if let handle = user.username {
-          Text("@\(handle)").font(.md).foregroundStyle(.muted)
-        }
-        if let bio = user.bio {
-          if !bio.isEmpty {
-            Text(bio).font(.md)
-          }
-        }
-      }
       let facts = profileFacts(user, joined: { joined($0) }, born: { born($0) })
       if !facts.isEmpty {
         HStack(alignment: .center, spacing: .lg) {
@@ -150,21 +126,71 @@ public struct ProfileScreen: View {
     .frame(width: .full)
   }
 
+  func profile(_ shown: ProfileCard) -> View {
+    let user = shown.user
+    let name = user.name?.displayName ?? userHandle(user) ?? ""
+    VStack(alignment: .leading, spacing: .md) {
+      CoverHeader {
+        VStack(alignment: .leading, spacing: .md) {
+          HStack(alignment: .end, spacing: .sm) {
+            ZStack { Avatar(avatarURL(user) ?? "", { name: name }).size(profileSizes.avatarSize.profile) }
+              .padding(profileSizes.space.ring)
+              .background(.background)
+              .corner(.full)
+            if own() {
+              Button(centerText("editProfile.title"))
+                .style(.subtle)
+                .tint(.neutral)
+                .size(.sm)
+                .onPress { account.pushScreen("EditProfile") }
+                .padding(.bottom, .sm)
+            } else {
+              OxyFollowButton(account: account, userId: user.id, username: user.username).padding(.bottom, .sm)
+            }
+          }
+          .justify(.between)
+          .frame(width: .full)
+          VStack(alignment: .leading, spacing: .xs) {
+            Text(name).font(.title2).weight(.semibold).role(.header)
+            if let handle = user.username {
+              Text("@\(handle)").font(.md).foregroundStyle(.muted)
+            }
+            if let bio = user.bio {
+              if !bio.isEmpty {
+                Text(bio).font(.md)
+              }
+            }
+          }
+        }
+        .padding(.horizontal, .xl)
+        .frame(width: .full)
+      }
+      profileDetails(shown).padding(.horizontal, .xl)
+    }
+    .frame(width: .full)
+  }
+
   func skeleton() -> View {
     SkeletonGroup {
-      VStack(alignment: .leading, spacing: .md) {
-        HStack(alignment: .end, spacing: .sm) {
-          Skeleton("circle").frame(width: profileSizes.space.avatar, height: profileSizes.space.avatar)
-          Skeleton("box").frame(width: profileSizes.space.action, height: profileSizes.space.actionHeight)
+      CoverHeader {
+        VStack(alignment: .leading, spacing: .md) {
+          HStack(alignment: .end, spacing: .sm) {
+            ZStack { Skeleton("circle").frame(width: profileSizes.space.avatar, height: profileSizes.space.avatar) }
+              .padding(profileSizes.space.ring)
+              .background(.background)
+              .corner(.full)
+            Skeleton("box").frame(width: profileSizes.space.action, height: profileSizes.space.actionHeight).padding(.bottom, .sm)
+          }
+          .justify(.between)
+          .frame(width: .full)
+          Skeleton("box").frame(width: profileSizes.space.name, height: profileSizes.space.nameHeight)
+          Skeleton("box").frame(width: profileSizes.space.handle, height: profileSizes.space.line)
+          Skeleton("box").frame(width: .full, height: profileSizes.space.line)
+          Skeleton("box").frame(width: profileSizes.space.shortLine, height: profileSizes.space.line)
         }
-        .justify(.between)
+        .padding(.horizontal, .xl)
         .frame(width: .full)
-        Skeleton("box").frame(width: profileSizes.space.name, height: profileSizes.space.nameHeight)
-        Skeleton("box").frame(width: profileSizes.space.handle, height: profileSizes.space.line)
-        Skeleton("box").frame(width: .full, height: profileSizes.space.line)
-        Skeleton("box").frame(width: profileSizes.space.shortLine, height: profileSizes.space.line)
       }
-      .frame(width: .full)
     }
     .accessibilityHidden(true)
   }
@@ -175,6 +201,7 @@ public struct ProfileScreen: View {
         EmptyState(centerText("profile.errorTitle"))
           .icon(.errorWarning)
           .description("\(message)\n\(centerText("profile.errorSubtext"))")
+          .padding(.horizontal, .xl)
           .frame(width: .full)
       } else if let shown = card {
         profile(shown)

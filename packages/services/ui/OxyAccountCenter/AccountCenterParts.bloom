@@ -44,6 +44,8 @@ public struct AccountScreenFrame: View {
   let account: OxyAccount
   var title: String? = none
   var action: DialogBarAction? = none
+  /// The content reaches the frame's sides (a profile's cover band): it pads its own rows.
+  var bleeds: Bool = false
   let content: View
 
   public var body: some View {
@@ -55,7 +57,11 @@ public struct AccountScreenFrame: View {
         close: { account.closeScreens() },
       )
       .padding(.horizontal, .xl)
-      AccountScreenBody(content: content)
+      if bleeds {
+        VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxl).frame(width: .full)
+      } else {
+        AccountScreenBody(content: content)
+      }
     }
     .frame(width: .full)
   }

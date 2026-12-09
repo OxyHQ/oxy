@@ -25,5 +25,8 @@
     // Core's Bloom package (`packages/core/bloom.json`). From npm, `node_modules/@oxy.so/services/../core` is
     // `@oxy.so/core`, which ships it.
     "OxyCore": { "path": "../core" },
+    // BloomUI (`CoverHeader`) from the Bloom checkout beside oxy's (`OxyHQ/Bloom/ui`); an app that reaches this package through a
+    // link of its own (Mention's `.worktrees/oxy`) resolves it through that link.
+    "BloomUI": { "path": "../../../Bloom/ui" },
   },
 }

@@ -211,6 +211,8 @@ public struct OxyAccountCenter: View {
           EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
         } else if screen.name == "FollowersList" || screen.name == "FollowingList" {
           UserListScreen(account: account, userId: screen.props["userId"], mode: screen.name == "FollowersList" ? "followers" : "following")
+        } else if screen.name == "Profile" {
+          AccountScreenFrame(account: account, title: accountScreenTitle(screen), bleeds: true, content: content(screen))
         } else if ACCOUNT_PANEL_SCREENS.contains(screen.name) {
           AccountScreenFrame(account: account, content: content(screen))
         } else {
