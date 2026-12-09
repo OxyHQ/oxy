@@ -132,6 +132,7 @@ public struct UserListScreen: View {
           .label(centerText("userList.search"))
           .placeholder(centerText("userList.searchPlaceholder"))
           .autoFocus()
+          .frame(width: .full)
           .padding(.horizontal, .xl)
           .padding(.bottom, .md)
       }
