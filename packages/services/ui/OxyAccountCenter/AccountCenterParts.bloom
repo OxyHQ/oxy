@@ -20,8 +20,32 @@ func centerText(_ key: String, _ args: [String: String]) -> String {
 /// black, on a 28 circle of the tint.
 private let rowIconSizes = defineTokens({ space: { circle: 28, glyph: 16 } })
 
-/// The account card's avatar (`avatarSize = 56`).
-private let summarySizes = defineTokens({ avatarSize: { card: 56 } })
+/// The account card's avatar (`avatarSize = 56`) and the camera badge on it (`AvatarCameraBadge`: a 28 circle, the camera 14).
+private let summarySizes = defineTokens({ avatarSize: { card: 56 }, space: { badge: 28, badgeGlyph: 14 } })
+
+/// The camera on an avatar a press changes (`AvatarCameraBadge`): a 28 circle of the accent at the avatar's bottom right, ringed 2 in the
+/// border's colour, the camera 14 in the accent's ink. The account menu's card and the account card draw it.
+public struct AvatarCameraBadge: View {
+  public var body: some View {
+    ZStack {
+      Icon(.cameraFill).frame(width: summarySizes.space.badgeGlyph, height: summarySizes.space.badgeGlyph).foregroundStyle(.onPrimary)
+    }
+    .frame(width: summarySizes.space.badge, height: summarySizes.space.badge)
+    .background(.primary)
+    .border(.border, .thick)
+    .corner(.full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// An avatar a press changes: the avatar with the camera badge over its bottom right corner.
+public func editableAvatar(_ source: String?, name: String, size: AvatarSize) -> View {
+  ZStack {
+    Avatar(source ?? "", { name: name }).size(size)
+    AvatarCameraBadge()
+  }
+  .alignment(.bottomTrailing)
+}
 
 public struct AccountRowIcon: View {
   let glyph: Glyph
@@ -109,7 +133,7 @@ public struct AccountSummaryCard: View {
   public var body: some View {
     GroupedSection {
       GroupedSectionItem(name)
-        .leadingView(Avatar(avatar ?? "", { name: name }).size(summarySizes.avatarSize.card))
+        .leadingView(onPress == none ? Avatar(avatar ?? "", { name: name }).size(summarySizes.avatarSize.card) : editableAvatar(avatar, name: name, size: summarySizes.avatarSize.card))
         .description(lines.joined(separator: "\n"))
         .descriptionLines(0)
         .chevron(false)

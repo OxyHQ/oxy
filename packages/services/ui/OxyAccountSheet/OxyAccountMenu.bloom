@@ -238,12 +238,15 @@ public struct OxyAccountMenu: View {
     AccountRowIcon(glyph: icon, tint: tint)
   }
 
-  /// The account's card (`account-summary`): the avatar, the name (20, medium) over the address (14, muted), and the disclosure's chevron in its
-  /// filled circle, turned while open.
+  /// The account's card (`account-summary`): the avatar with its camera badge, a press of which changes it (`onEditAvatar`, a sibling of the
+  /// disclosure), the name (20, medium) over the address (14, muted), and the disclosure's chevron in its filled circle, turned while open.
   func summary(_ user: OxyUser) -> View {
     let name = accountDisplayName(user) ?? userHandle(user) ?? ""
     HStack(alignment: .center, spacing: .lg) {
-      Avatar(avatarURL(user) ?? "", { name: name }).size(accountMenuSizes.avatarSize.hero)
+      editableAvatar(avatarURL(user), name: name, size: accountMenuSizes.avatarSize.hero)
+        .role(.button)
+        .label(text("editProfile.changeAvatar"))
+        .onPress { open("ChangeAvatar") }
       HStack(alignment: .center, spacing: .md) {
         VStack(alignment: .leading, spacing: "3") {
           Text(name).font(.xl).weight(.medium).lineLimit(1)

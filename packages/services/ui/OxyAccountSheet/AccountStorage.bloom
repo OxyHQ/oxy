@@ -184,7 +184,11 @@ public struct StorageCard: View {
       HStack(alignment: .center, spacing: .md) {
         Text(text("accountMenu.storage.title")).font(.body).weight(.medium).foregroundStyle(.muted).lineLimit(1).shrink(.first)
         HStack(alignment: .center, spacing: .sm) {
-          Text("\(readout) \(percent)").font(.body).weight(.medium).monospacedDigit().foregroundStyle(.muted).lineLimit(1)
+          // The readout in the secondary text, its share in the reading colour (`{readout} <Text color={text}>{percent}</Text>`).
+          HStack(alignment: .center, spacing: .xs) {
+            Text(readout).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.muted).lineLimit(1)
+            Text(percent).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.foreground).lineLimit(1)
+          }
           Icon(expanded ? .arrowUpS : .arrowDownS).size(.sm).foregroundStyle(.textTertiary).accessibilityHidden(true)
         }
       }
@@ -226,30 +230,31 @@ public struct StorageCard: View {
     .frame(width: .full)
   }
 
+  // The kit's `Card`: the same surface as a grouped section's (one step above what it is on, its 28 corner), so the card is one.
   public var body: some View {
-    VStack(alignment: .leading, spacing: .md) {
-      if let s = storage, let segments = accountStorageSegments(storage) {
-        usage(s, segments)
-      } else {
-        VStack(alignment: .leading, spacing: "6") {
-          Text(text("accountMenu.storage.title")).font(.sm).weight(.medium).foregroundStyle(.muted)
-          Text(text("accountMenu.storage.unavailable")).font(.sm).foregroundStyle(.muted)
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .md) {
+        if let s = storage, let segments = accountStorageSegments(storage) {
+          usage(s, segments)
+        } else {
+          VStack(alignment: .leading, spacing: "6") {
+            Text(text("accountMenu.storage.title")).font(.sm).weight(.medium).foregroundStyle(.muted)
+            Text(text("accountMenu.storage.unavailable")).font(.sm).foregroundStyle(.muted)
+          }
+        }
+        if showsStorageActions(storage) {
+          HStack(alignment: .center, spacing: .sm) {
+            Button(text("accountMenu.storage.getStorage")).style(.plain).size(.sm).onPress { onGetStorage() }
+            Button(text("accountMenu.storage.cleanUp")).style(.plain).size(.sm).onPress { onCleanUp() }
+          }
+          .justify(.end)
+          .frame(width: .full)
         }
       }
-      if showsStorageActions(storage) {
-        HStack(alignment: .center, spacing: .sm) {
-          Button(text("accountMenu.storage.getStorage")).style(.plain).size(.sm).onPress { onGetStorage() }
-          Button(text("accountMenu.storage.cleanUp")).style(.plain).size(.sm).onPress { onCleanUp() }
-        }
-        .justify(.end)
-        .frame(width: .full)
-      }
+      .padding(.horizontal, .lg)
+      .padding(.top, "10")
+      .padding(.bottom, .lg)
+      .frame(width: .full)
     }
-    .padding(.horizontal, .lg)
-    .padding(.top, "10")
-    .padding(.bottom, .lg)
-    .background(.card)
-    .corner(.xxxl)
-    .frame(width: .full)
   }
 }
