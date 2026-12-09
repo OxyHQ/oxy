@@ -28,8 +28,23 @@ public enum OxyFilesUse: Equatable {
 }
 
 /// A row's thumbnail (36) and a reviewed file's (60); a photo tile's narrowest cell in the picker's grid (three to a phone's row,
-/// four from a wide sheet, `computePhotoGridLayout`).
-private let fileSizes = defineTokens({ space: { thumb: 36, preview: 60, pickerCell: 110, cell: 90 } })
+/// four from a wide sheet, `computePhotoGridLayout`); the file type's glyphs (18), the sort's (16) and its order's (14), the trash's (20)
+/// and the upload's (22), a row's actions' glyphs (18) and a document's (20).
+private let fileSizes = defineTokens({
+  space: {
+    thumb: 36,
+    preview: 60,
+    pickerCell: 110,
+    cell: 90,
+    modeGlyph: 18,
+    sortGlyph: 16,
+    orderGlyph: 14,
+    trashGlyph: 20,
+    addGlyph: 22,
+    actionGlyph: 18,
+    docGlyph: 20,
+  },
+})
 
 public struct FileManagementScreen: View {
   let account: OxyAccount
@@ -462,6 +477,22 @@ public struct FileManagementScreen: View {
     return mode == .photos ? text("photos") : text("title")
   }
 
+  /// The line under the bar's title (`useSurfaceHeader`'s `subtitle`): the files reviewed, what a pick may choose, else how many are
+  /// shown.
+  func barSubtitle() -> String? {
+    if !pending.isEmpty {
+      return text("readyToUpload", ["count": "\(pending.count)"])
+    }
+    if imageOnly() {
+      return none
+    }
+    if selectMode() {
+      return options.multiSelect ? text("available", ["count": "\(shown().count)"]) : text("tapToSelect")
+    }
+    let count = shown().count
+    return text(count == 1 ? "itemCount" : "itemCount_plural", ["count": "\(count)"])
+  }
+
   func barAction() -> ScreenAction? {
     if !pending.isEmpty {
       return none
@@ -515,40 +546,50 @@ public struct FileManagementScreen: View {
       .background(.black)
       .corner(.full)
       .clipped()
+    } else if file.contentType.contains("pdf") {
+      // A PDF's mark (`isPDF`): the document glyph in the accent on a 36 disc of a faint red (`#FF6B6B20`).
+      ZStack {
+        Icon(.fileText).foregroundStyle(.primary).frame(width: fileSizes.space.docGlyph, height: fileSizes.space.docGlyph)
+      }
+      .frame(width: fileSizes.space.thumb, height: fileSizes.space.thumb)
+      .background(.errorSubtle)
+      .corner(.full)
     } else {
       AccountRowIcon(glyph: oxyFileGlyph(file.contentType), tint: .primary)
     }
   }
 
-  /// A row's actions while browsing: preview, download, and move to trash (delete for a blocked or lost file).
+  /// A row's actions while browsing (`styles.row`: 12 after the title, 6 apart): preview, download, and move to trash (delete for a
+  /// blocked or lost file), each the kit's small subtle round button with its 18 glyph.
   func actions(_ file: OxyFile) -> View {
     let previewable = file.status != "lost" && (isImageFile(file) || file.contentType.hasPrefix("video/") || file.contentType.contains("pdf"))
-    HStack(alignment: .center, spacing: .xxs) {
+    HStack(alignment: .center, spacing: "6") {
       if previewable {
-        Button(Icon(.eye))
+        Button(Icon(.eye).frame(width: fileSizes.space.actionGlyph, height: fileSizes.space.actionGlyph))
           .iconOnly()
-          .style(.plain)
+          .style(.subtle)
           .size(.sm)
           .label(text("a11y.preview", ["name": file.filename]))
           .onPress { open(file) }
       }
       if file.status != "lost" {
-        Button(Icon(.download))
+        Button(Icon(.download).frame(width: fileSizes.space.actionGlyph, height: fileSizes.space.actionGlyph))
           .iconOnly()
-          .style(.plain)
+          .style(.subtle)
           .size(.sm)
           .label(text("a11y.download", ["name": file.filename]))
           .onPress { download(file) }
       }
-      Button(Icon(.deleteBin))
+      Button(Icon(.deleteBin).frame(width: fileSizes.space.actionGlyph, height: fileSizes.space.actionGlyph))
         .iconOnly()
-        .style(.plain)
+        .style(.subtle)
         .tint(.danger)
         .size(.sm)
         .loading(busyId == file.id)
         .label(text(oxyFileRemoval(file) == .delete ? "a11y.deleteFile" : "a11y.moveToTrash", ["name": file.filename]))
         .onPress { remove(file) }
     }
+    .padding(.leading, .md)
   }
 
   func row(_ file: OxyFile) -> View {
@@ -704,55 +745,69 @@ public struct FileManagementScreen: View {
     .frame(width: .full)
   }
 
-  /// The browse toolbar (`row2`): the file type, the sort, the trash and the upload.
-  func toolbar() -> View {
-    VStack(alignment: .leading, spacing: .sm) {
-      Segmented(
-        Binding(get: mode, set: { next in mode = next }),
-        Option(OxyFilesMode.all, text("modes.all")),
-        Option(OxyFilesMode.photos, text("modes.photos")),
-        Option(OxyFilesMode.videos, text("modes.videos")),
-        Option(OxyFilesMode.documents, text("modes.documents")),
-        Option(OxyFilesMode.audio, text("modes.audio")),
-      )
-      .size(.sm)
-      .label(text("viewMode"))
-      .frame(width: .full)
-      HStack(alignment: .center, spacing: .sm) {
-        Button(Icon(oxyFilesSortGlyph(order.by)), Icon(order.ascending ? .arrowUp : .arrowDown))
-          .style(.subtle)
-          .size(.sm)
-          .label(text("a11y.sortBy", ["field": oxyFilesSortKey(order.by), "order": order.ascending ? "ascending" : "descending"]))
-          .onPress { order = nextOxyFilesOrder(order) }
-        HStack(alignment: .center, spacing: .sm) {
-          if !selectMode() {
-            Button(Icon(.deleteBin))
-              .iconOnly()
-              .style(.subtle)
-              .size(.sm)
-              .label(text("a11y.openTrash"))
-              .onPress { account.pushScreen("FileTrash") }
-          }
-          if uploads() {
-            Button(Icon(.add))
-              .iconOnly()
-              .size(.sm)
-              .loading(uploading || choosingDocuments)
-              .label(text("a11y.uploadFile"))
-              .onPress { chooseDocuments() }
-          }
-        }
-      }
-      .justify(.between)
-      .frame(width: .full)
-    }
+  /// A file type's segment: its glyph alone, the type its name (`SegmentedControlItem` holding an 18 glyph in the text's colour).
+  func modeOption(_ value: OxyFilesMode, _ glyph: Glyph, _ key: String) -> View {
+    Option(value, text(key))
+      .leadingView(Icon(glyph).foregroundStyle(.foreground).frame(width: fileSizes.space.modeGlyph, height: fileSizes.space.modeGlyph))
+      .iconOnly()
   }
 
+  /// The browse toolbar (`row2`: 12 around it and between): the file type's glyphs in the room left, then the sort, the trash and the
+  /// upload.
+  func toolbar() -> View {
+    HStack(alignment: .center, spacing: .md) {
+      HStack(alignment: .center, spacing: .none) {
+        Segmented(
+          Binding(get: mode, set: { next in mode = next }),
+          modeOption(.all, .folder, "modes.all"),
+          modeOption(.photos, .image, "modes.photos"),
+          modeOption(.videos, .film, "modes.videos"),
+          modeOption(.documents, .fileText, "modes.documents"),
+          modeOption(.audio, .music2, "modes.audio"),
+        )
+        .size(.sm)
+        .label(text("viewMode"))
+      }
+      .flex("1")
+      // The sort's glyph and its order's, 4 apart (`row3`).
+      Button(
+        HStack(alignment: .center, spacing: .xs) {
+          Icon(oxyFilesSortGlyph(order.by)).frame(width: fileSizes.space.sortGlyph, height: fileSizes.space.sortGlyph)
+          Icon(order.ascending ? .arrowUp : .arrowDown).foregroundStyle(.muted).frame(width: fileSizes.space.orderGlyph, height: fileSizes.space.orderGlyph)
+        },
+      )
+        .style(.subtle)
+        .size(.sm)
+        .label(text("a11y.sortBy", ["field": oxyFilesSortKey(order.by), "order": order.ascending ? "ascending" : "descending"]))
+        .onPress { order = nextOxyFilesOrder(order) }
+      if !selectMode() {
+        Button(Icon(.deleteBin).frame(width: fileSizes.space.trashGlyph, height: fileSizes.space.trashGlyph))
+          .iconOnly()
+          .style(.subtle)
+          .size(.sm)
+          .label(text("a11y.openTrash"))
+          .onPress { account.pushScreen("FileTrash") }
+      }
+      if uploads() {
+        Button(Icon(.add).frame(width: fileSizes.space.addGlyph, height: fileSizes.space.addGlyph))
+          .iconOnly()
+          .size(.sm)
+          .loading(uploading || choosingDocuments)
+          .label(text("a11y.uploadFile"))
+          .onPress { chooseDocuments() }
+      }
+    }
+    .padding(.md)
+    .frame(width: .full)
+  }
+
+  /// One figure (`container4`, 4 above and below): the 20 on 24 number in extra bold, 2 over its 12 label.
   func stat(_ value: String, _ label: String) -> View {
     VStack(alignment: .center, spacing: .xxs) {
-      Text(value).font(.lg).weight(.bold)
-      Text(label).font(.xs).foregroundStyle(.muted)
+      Text(value).font(.xl).leading("24px").weight(.extrabold)
+      Text(label).font(.xs).weight(.medium).foregroundStyle(.muted)
     }
+    .padding(.vertical, .xs)
     .flex("1")
   }
 
@@ -769,10 +824,10 @@ public struct FileManagementScreen: View {
         stat("\((files ?? []).count)", text("total"))
       }
     }
-    .padding(.horizontal, .md)
-    .padding(.vertical, .sm)
+    .padding(.horizontal, "14")
+    .padding(.vertical, "10")
     .background(.card)
-    .corner(.xl)
+    .corner("18")
     .frame(width: .full)
   }
 
@@ -861,59 +916,68 @@ public struct FileManagementScreen: View {
   func library() -> View {
     let list = shown()
     let all = files ?? []
-    VStack(alignment: .leading, spacing: .md) {
+    // The toolbar, then the search, the figures and the list, 12 in from the sides with 12 under each (`styles.section`, `row4`,
+    // `FileListSection`'s `content`).
+    VStack(alignment: .leading, spacing: .none) {
       toolbar()
-      if selectMode() {
-        Text(options.multiSelect ? text("available", ["count": "\(list.count)"]) : text("tapToSelect")).font(.sm).foregroundStyle(.muted)
-      }
-      if uploading {
-        uploadBar()
-      }
-      if !all.isEmpty && (mode == .all || all.contains(where: { isImageFile($0) })) {
-        TextField(Binding(get: query, set: { value in query = value }), mode == .photos ? text("searchPhotos") : text("searchFiles")).icon(.search)
-      }
-      if !all.isEmpty {
-        stats(list)
-      }
-      if files == none {
-        AccountRowsSkeleton(rows: 5)
-      } else if list.isEmpty && !query.isEmpty {
-        EmptyState(text("noResults.title"))
-          .icon(.search)
-          .description(text("noResults.description", ["query": query]))
-          .action(Button(text("clearSearch")).style(.subtle).onPress { query = "" })
-          .frame(width: .full)
-      } else if list.isEmpty {
-        empty()
-      } else if mode == .photos {
-        photoDays(list)
-      } else {
-        GroupedSection {
-          for file in list {
-            row(file).id(file.id)
+      VStack(alignment: .leading, spacing: .md) {
+        if uploading {
+          uploadBar()
+        }
+        if !all.isEmpty && (mode == .all || all.contains(where: { isImageFile($0) })) {
+          // Bloom's `Search` (the kit's, as the languages' search), labelled with what it searches.
+          Search(Binding(get: query, set: { value in query = value }))
+            .placeholder(mode == .photos ? text("searchPhotos") : text("searchFiles"))
+            .label(mode == .photos ? text("searchPhotos") : text("searchFiles"))
+            .frame(width: .full)
+        }
+        if !all.isEmpty {
+          stats(list)
+        }
+        if files == none {
+          AccountRowsSkeleton(rows: 5)
+        } else if list.isEmpty && !query.isEmpty {
+          EmptyState(text("noResults.title"))
+            .icon(.search)
+            .description(text("noResults.description", ["query": query]))
+            .action(Button(text("clearSearch")).style(.subtle).onPress { query = "" })
+            .frame(width: .full)
+        } else if list.isEmpty {
+          empty()
+        } else if mode == .photos {
+          photoDays(list)
+        } else {
+          GroupedSection {
+            for file in list {
+              row(file).id(file.id)
+            }
           }
         }
+        if hasMore && !list.isEmpty {
+          ListEnd(reached: { more() }).id(all.count)
+        }
       }
-      if hasMore && !list.isEmpty {
-        ListEnd(reached: { more() }).id(all.count)
-      }
+      .padding(.horizontal, .md)
+      .padding(.bottom, .md)
+      .frame(width: .full)
     }
   }
 
   func content() -> View {
     Group {
       if !pending.isEmpty {
-        reviewList()
+        AccountScreenBody(content: reviewList())
       } else if imageOnly() {
-        picker()
+        AccountScreenBody(content: picker())
       } else {
         library()
       }
     }
   }
 
+  /// The title in the bar with its line under it, no large title (`largeTitle: false`).
   public var body: some View {
-    DialogScreen(title: barTitle(), back: goBack(), action: barAction(), content: AccountScreenBody(content: content()))
+    DialogScreen(title: barTitle(), subtitle: barSubtitle(), back: goBack(), action: barAction(), inlineTitle: true, content: content())
     .task { await load(more: false) }
   }
 }
