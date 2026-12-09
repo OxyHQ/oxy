@@ -49,10 +49,9 @@ function renderWithLoopingHost(Screen: () => null): {
 
 describe('useSurfaceHeader — update-loop containment', () => {
   it('settles when a screen rebuilds its primaryAction object every render', () => {
-    // Verbatim shape of the profile-banner picker: FileManagementScreen's
-    // `pickerPrimaryAction` is a `useMemo` keyed on `handleFileUpload`, which
-    // `useFileUploadState` re-created on every render — so the memo yielded a
-    // FRESH `primaryAction` object with identical contents every render.
+    // A screen whose `primaryAction` is a `useMemo` keyed on a handler it
+    // re-creates on every render yields a FRESH `primaryAction` object with
+    // identical contents every render.
     const Screen = (): null => {
       const onPress = () => undefined;
       useSurfaceHeader({

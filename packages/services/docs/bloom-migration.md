@@ -12,8 +12,8 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 35 | 11 |
-| Components (`components/`, top level and folders) | 57 | 14 | 43 |
+| Screens (`screens/`, routes) | 46 | 37 | 9 |
+| Components (`components/`, top level and folders) | 57 | 17 | 40 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -21,8 +21,8 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | Module | What |
 | --- | --- |
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
-| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu` (with `StorageCard`), `OxySignInButton`, `TermsNoticeBanner` |
-| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`) and sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries) |
+| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu` (with `StorageCard`), `OxySignInButton`, `TermsNoticeBanner`, `OxyFilePicker` (an app's route that picks the person's files: `await present(Route.x)`, completed with `[OxyFile]`) |
+| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`), sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries) and the person's files (`OxyFiles`: the library, trash, picks, uploads and apps with access, with no view) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
 
 Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`), the
@@ -48,8 +48,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | AccountDialog (`OxyAccountDialogScreen`) | M G O | twin | `OxyAccountDialog`, `OxyAccountMenu` |
 | SignIn/SignUp panels | M G O | twin | `OxyAccountUI` |
 | EditProfile, EditProfileField, ProfileLinksEditor, ProfileLinkForm, `useProfileEditing`, `linkFormat` | M O | done | `EditProfileScreen`, `EditProfileFieldScreen` over `ProfileFieldEditor` (the phone is Bloom's `PhoneInput`, the links' chips move by drag, arrow keys or a screen reader's actions in Bloom's `SortableChipRow`; a person's name admits Bloom's letters of any script, the server holds the scripts' allowlist) |
-| FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | web | next: Mention's media pickers (`selectMode`) |
-| ChangeAvatar, AvatarCrop | O | twin | `ChangeAvatarScreen` (the device's photos through `PhotoPicker`, the Oxy files through `FileManagement` while it is web, Remove) and `AvatarCropScreen` (the circle, Zoom out/in, Reset to center, Use photo: `ImageManipulator` crops and writes the 512 JPEG, `POST /assets/upload`, the picture written for the account or an operated account from its settings) over `AvatarCrop`. Not yet: dragging and pinching the image (Bloom's `.drag`/`.pinch` are not drawn by the DOM or Android) and Take a picture (Bloom opens no system camera). The React screens stay while the React providers' `openAvatarPicker` uses them |
+| FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | done | `FileManagementScreen` (the library a page at a time, its tiles in one batch, the file type, sort, search, count and size; rows, or the photos by day three to a row; the system's document picker, the review and the multipart upload; in a picker a press picks, or several are chosen and confirmed, given the picker's visibility and link; an image-only picker's square grid on black), `FileTrashScreen` (restore, delete permanently, asked again while an app uses the file), `FileViewerScreen` (an image, a text, else its download; the details, the apps with access and their revoke; Download, Move to trash) over `OxyFiles`; `OxyFilePicker` for an app's route (Mention's media pickers when it wires them). The photos' rows are not justified by their shapes (Bloom's `.flex` takes no weight); a download opens the file's URL (Bloom saves no file); the React browse selection (bulk trash and visibility) had no way to start and is not drawn |
+| ChangeAvatar, AvatarCrop | O | done | `ChangeAvatarScreen` (the device's photos through `PhotoPicker`, the Oxy files through `FileManagementScreen`'s image-only picker, a pick going on to the crop, Remove) and `AvatarCropScreen` (the circle, Zoom out/in, Reset to center, Use photo: `ImageManipulator` crops and writes the 512 JPEG, `POST /assets/upload`, the picture written for the account or an operated account from its settings) over `AvatarCrop`. Not yet: dragging and pinching the image (Bloom's `.drag`/`.pinch` are not drawn by the DOM or Android) and Take a picture (Bloom opens no system camera). The React screens, `useAvatarPicker` and the providers' `openAvatarPicker` are deleted |
 | Profile, FollowersList, FollowingList, UserList | M O | done | `ProfileScreen`, `UserListScreen` (`ProfileReads`), with `OxyFollowButton` on another's profile and each row; the avatar, name and bio over BloomUI's `CoverHeader` band (the package depends on BloomUI by path, resolved through an app's link to oxy) |
 | SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | done | `SignInSecurityScreen` with `SessionsSection`, `SignInEmailScreen`, `SignInPasswordScreen`, `SignInAuthenticatorScreen`, `LinkCommonsScreen` (core's `identityLinkCode`), each confirmed with `ReauthStep`; the panels under a bar with no title (`ACCOUNT_PANEL_SCREENS`). The TS has no passkeys |
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | done | `DeleteAccountScreen`; a keyed account is told to delete in Commons (the native key handoff and its modal had no user left) |
@@ -86,6 +86,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
 | OxyConsentScreen, OxyOAuthCallback, OxyDeviceSignIn, OxySignInRequestSurface, OxyAuthPrompt, setupFlow | O | none | |
 | AccountInvitationAcceptance, PeableButton, OxyPayButton, BenefitList, logo, icon, feedback | O | none | |
+| `fileManagement/*` (FileViewer, FileDetailsModal, FileAppAccessSection, UploadPreview), `photogrid/*` | M | done | in `FileManagementScreen` and `FileViewerScreen` |
+| `surfaces/ActionSheetSurface` | | done | its one use (a file's visibility) went with the React file manager; Bloom's `Menu` takes its place |
 
 ## What stays in TypeScript
 

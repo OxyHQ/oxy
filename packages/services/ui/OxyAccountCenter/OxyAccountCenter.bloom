@@ -46,6 +46,9 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "TrustFAQ",
   "ChangeAvatar",
   "AvatarCrop",
+  "FileManagement",
+  "FileTrash",
+  "FileViewer",
   "WelcomeNewUser",
 ]
 
@@ -62,8 +65,6 @@ public func accountsAppURL(_ screen: String) -> String {
     return "\(OXY_ACCOUNTS_APP_URL)/payments"
   case "HistoryView":
     return "\(OXY_ACCOUNTS_APP_URL)/activity"
-  case "FileManagement", "FileTrash":
-    return "\(OXY_ACCOUNTS_APP_URL)/storage"
   case "CreateAccount", "AccountMembers":
     return "\(OXY_ACCOUNTS_APP_URL)/managed-accounts"
   case "Supervision":
@@ -130,6 +131,10 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("trust.faq.title")
   case "ChangeAvatar":
     return centerText("changeAvatar.title")
+  case "FileTrash":
+    return centerText("fileManagement.trashView.title")
+  case "FileViewer":
+    return screen.props["filename"] ?? centerText("fileManagement.details.title")
   default:
     return centerText("manageAccount.title")
   }
@@ -205,6 +210,10 @@ public struct OxyAccountCenter: View {
       TrustFAQScreen()
     case "ChangeAvatar":
       ChangeAvatarScreen(account: account, props: screen.props)
+    case "FileTrash":
+      FileTrashScreen(account: account)
+    case "FileViewer":
+      FileViewerScreen(account: account, props: screen.props)
     default:
       EmptyView()
     }
@@ -213,14 +222,21 @@ public struct OxyAccountCenter: View {
   public var body: some View {
     if let screen = account.screens.last {
       VStack(alignment: .leading) {
-        // A field being edited, the people lists and the welcome draw their frame themselves: their bar holds Save, the search,
-        // the welcome's way back through its steps.
+        // A field being edited, the people lists, the welcome and the files draw their frame themselves: their bar holds Save, the
+        // search, the welcome's way back through its steps, a pick's confirmation.
         if screen.name == "EditProfileField" {
           EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
         } else if screen.name == "FollowersList" || screen.name == "FollowingList" {
           UserListScreen(account: account, userId: screen.props["userId"], mode: screen.name == "FollowersList" ? "followers" : "following")
         } else if screen.name == "WelcomeNewUser" {
           WelcomeNewUserScreen(account: account)
+        } else if screen.name == "FileManagement" {
+          FileManagementScreen(
+            account: account,
+            use: screen.props["selectMode"] == "avatar" ? .avatar : .browse,
+            options: screen.props["selectMode"] == "avatar" ? OXY_AVATAR_PICK : OxyFilePickOptions(),
+            props: screen.props,
+          )
         } else if screen.name == "AvatarCrop" {
           AvatarCropScreen(account: account, props: screen.props)
         } else if screen.name == "Profile" {

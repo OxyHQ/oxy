@@ -1,0 +1,29 @@
+// Picking the person's Oxy files from an app (the React `showBottomSheet({ screen: 'FileManagement', props: { selectMode, onSelect,
+// onConfirmSelection } })`): the library in its picker (`FileManagementScreen`'s `pick`), as the screen of one of the app's routes.
+// The app presents the route and awaits what it completes with; closing it another way gives none.
+//
+//     case oxyFiles                                   // the app's `Route`, listed in its stack's `sheets:`
+//     Route.oxyFiles: OxyFilePicker(account: session.account, options: OxyFilePickOptions(multiSelect: true, disabledMimeTypes: ["audio/"]))
+//     let files: [OxyFile]? = await present(Route.oxyFiles)
+//
+// A picked file has already taken the picker's visibility and link (`defaultVisibility`, `link`).
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+import OxyAccountCenter
+
+public struct OxyFilePicker: View {
+  let account: OxyAccount
+  var options: OxyFilePickOptions = OxyFilePickOptions()
+
+  public var body: some View {
+    FileManagementScreen(
+      account: account,
+      use: .pick,
+      options: options,
+      close: { dismiss() },
+      picked: { files in complete(files) },
+    )
+  }
+}

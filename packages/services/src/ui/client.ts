@@ -73,13 +73,9 @@ export { useStorage } from './hooks/useStorage';
 // Realtime events and the profile mutation, which startup code (a socket hook,
 // a locale provider) needs without the root barrel's account screens.
 export { useOxyEvent } from './hooks/useOxyEvent';
-// Data hooks a product screen needs (a review's photo upload, a price in the
-// viewer's currency, a "Syncing..." badge) without the root barrel's screens:
-// mercaria.co shipped ~225 KB gzip of account screens on first paint because
-// its review upload could only get `useUploadFile` from the root.
+// Data hooks a product screen needs (a price in the viewer's currency, a
+// "Syncing..." badge) without the root barrel's screens.
 export { useUpdateProfile, useUploadAvatar } from './hooks/mutations/useAccountMutations';
-export { useUploadFile } from './hooks/queries/useFileQueries';
-export { useFileDownloadUrl } from './hooks/useFileDownloadUrl';
 export { useMutationStatus } from './hooks/useMutationStatus';
 export type { MutationStatus } from './hooks/useMutationStatus';
 export { useOnlineStatus } from './hooks/useOnlineStatus';

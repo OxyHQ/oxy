@@ -1588,6 +1588,8 @@ const dict = {
       type: 'Type',
       uploaded: 'Uploaded',
       description: 'Description',
+      fileName: 'File Name',
+      fileId: 'File ID',
     },
     a11y: {
       viewAll: 'Show all files',
@@ -1607,6 +1609,8 @@ const dict = {
       moveToTrash: 'Move {{name}} to trash',
       deleteFile: 'Delete {{name}}',
       openTrash: 'Open Trash',
+      preview: 'Preview {{name}}',
+      download: 'Download {{name}}',
     },
     emptyPhotos: {
       title: 'No Photos Yet',
@@ -1679,6 +1683,28 @@ const dict = {
       deleteForever: 'Delete "{{filename}}" permanently? This cannot be undone.',
       deleteForeverInUse:
         '"{{filename}}" is still used in {{count}} place(s) in your apps. Deleting it removes it there too. Delete it permanently?',
+    },
+    modes: {
+      all: 'All',
+      photos: 'Photos',
+      videos: 'Videos',
+      documents: 'Documents',
+      audio: 'Audio',
+    },
+    viewer: {
+      loading: 'Loading file content...',
+      pdfTitle: 'PDF Preview Not Available',
+      videoTitle: 'Video Playback Not Available',
+      audioTitle: 'Audio Playback Not Available',
+      fileTitle: 'Preview Not Available',
+      pdfDescription:
+        'PDF files cannot be previewed in this viewer. Download the file to view its contents.',
+      videoDescription:
+        'Video playback is not supported in this viewer. Download the file to view it.',
+      audioDescription:
+        'Audio playback is not supported in this viewer. Download the file to listen to it.',
+      fileDescription:
+        'This file type cannot be previewed. Download the file to view its contents.',
     },
     viewMode: 'File type',
   },

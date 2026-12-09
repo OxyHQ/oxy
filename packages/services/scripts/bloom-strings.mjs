@@ -75,6 +75,8 @@ const SLICES = [
   'changeAvatar',
   // Oxy Trust: the center, its leaderboard, rules, rewards, about and FAQ, the tiers' and categories' names.
   'trust',
+  // The person's files: the library, the picker, the trash, a file's viewer and the apps with access (`FileManagementScreen`).
+  'fileManagement',
   // The welcome after a sign-up (`WelcomeNewUserScreen`).
   'welcomeNew',
 ];

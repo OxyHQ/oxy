@@ -6,15 +6,11 @@ export type RouteName =
   | 'AccountVerification'
   | 'PaymentGateway'
   | 'PrivacySettings'
-  | 'FileManagement'
-  | 'FileTrash' // The person's trash: restore, or delete permanently (ADR 0043 D5)
   | 'OxyOne'
   | 'HistoryView'
   | 'LearnMoreUsernames' // Informational screen about usernames
   | 'CreateAccount' // Create a new account (organization / project / bot)
   | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
-  | 'ChangeAvatar' // Profile-picture source list — the ONE entry into changing an avatar
-  | 'AvatarCrop' // Square-crop editor, reached by navigating within the ChangeAvatar surface
   | 'Domains' // Web domains the identity has proven it controls
   | 'AccountDialog'; // Unified account switcher + sign-in surface (OxyAccountDialogScreen body)
 
@@ -49,18 +45,14 @@ export const getScreenComponent = (route: RouteName): ComponentType<BaseScreenPr
 
 const ROUTES: ReadonlySet<string> = new Set([
   'Supervision',
-  'FileTrash',
   'AccountVerification',
   'PaymentGateway',
   'PrivacySettings',
-  'FileManagement',
   'OxyOne',
   'HistoryView',
   'LearnMoreUsernames',
   'CreateAccount',
   'AccountMembers',
-  'ChangeAvatar',
-  'AvatarCrop',
   'Domains',
   'AccountDialog',
 ]);

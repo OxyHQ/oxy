@@ -1,0 +1,723 @@
+// The person's Oxy files, with no view (`data/files.ts`, `screens/fileManagement/trashActions.ts`, `utils/fileManagement.ts`, the
+// React screen's filters): a file as the screens read it (`GET /assets`, `mapRawFileToMetadata`), a page of the library or the
+// trash, the filters, the sort, the size as the screens write it, and the calls (ADR 0043 D5): removing a file from the library
+// moves it to trash (`POST /assets/:id/trash`), except a blocked or lost one, which is deleted; deleting for good asks again when an
+// application still uses the file (409 with `details.summary.remainingLinks`, then `DELETE /assets/:id?force=true`); restoring
+// (`POST /assets/:id/restore`) reports a file no longer in trash instead of failing. A picked file takes the picker's visibility
+// (`PATCH /assets/:id/visibility`) and its link (`POST /assets/:id/links`), a failure of either never failing the pick. An upload
+// is the multipart `POST /assets/upload` with the file's visibility. `OxyFiles.test.bloom` holds them to the React rules.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Files read per page (`FILES_PAGE_SIZE`).
+public let OXY_FILES_PAGE_SIZE = 40
+
+/// The largest file a selection takes (`MAX_FILE_SIZE`, 100 MB) and the largest an upload sends (`maxSize`, 50 MB).
+public let OXY_FILE_PICK_MAX_BYTES = 104857600
+public let OXY_FILE_UPLOAD_MAX_BYTES = 52428800
+
+/// One of the person's files (`FileMetadata`): its record, and while it uploads, the local copy its tile shows.
+public struct OxyFile: Equatable {
+  public let id: String
+  public let filename: String
+  public let contentType: String
+  public let length: Int
+  public let uploadDate: String
+  /// Whether an application uses it (ADR 0043 D5); none when the server does not say.
+  public var inUse: Bool? = none
+  /// `active`, `trash`, `blocked` (taken down after a content claim, D10) or `lost` (its bytes are gone, D13).
+  public var status: String? = none
+  public var trashedAt: String? = none
+  /// `private`, `public` or `unlisted` (`metadata.visibility`, private when it says none).
+  public var visibility: String = "private"
+  public var description: String? = none
+  /// An upload in flight: its id is the client's, never an asset's, and its tile shows `localPreview`.
+  public var uploading: Bool = false
+  public var localPreview: String? = none
+}
+
+/// A raw file record (`mapRawFileToMetadata`): its name the original's or its hash, its type and size, none without an id.
+public func readOxyFile(_ raw: JSONValue?) -> OxyFile? {
+  guard let o = raw?.object, let id = o["id"]?.string else {
+    return none
+  }
+  let metadata = o["metadata"]?.object
+  let status = o["status"]?.string
+  let known = status == "active" || status == "trash" || status == "blocked" || status == "lost"
+  return OxyFile(
+    id: id,
+    filename: o["originalName"]?.string ?? o["sha256"]?.string ?? "",
+    contentType: o["mime"]?.string ?? "",
+    length: o["size"]?.int ?? 0,
+    uploadDate: o["createdAt"]?.string ?? "",
+    inUse: o["inUse"]?.bool,
+    status: known ? status : none,
+    trashedAt: o["trashedAt"]?.string,
+    visibility: metadata?["visibility"]?.string ?? o["visibility"]?.string ?? "private",
+    description: metadata?["description"]?.string,
+  )
+}
+
+/// One page of a listing (`toUserFilesPage`).
+public struct OxyFilesPage: Equatable {
+  public let files: [OxyFile]
+  public let hasMore: Bool
+  public let nextOffset: Int
+}
+
+public func readOxyFilesPage(_ payload: JSONValue?, offset: Int) -> OxyFilesPage {
+  var files: [OxyFile] = []
+  for raw in payload?.object?["files"]?.array ?? [] {
+    if let file = readOxyFile(raw) {
+      files.append(file)
+    }
+  }
+  return OxyFilesPage(files: files, hasMore: payload?.object?["hasMore"]?.bool ?? false, nextOffset: offset + OXY_FILES_PAGE_SIZE)
+}
+
+/// The library (active files, and blocked ones shown as removed after a claim) or the trash, most recently trashed first.
+public enum OxyFilesListing: Equatable {
+  case library
+  case trash
+}
+
+/// A page's request (`oxy.assets.list`).
+public func oxyFilesPath(_ listing: OxyFilesListing, offset: Int) -> String {
+  var query = "limit=\(OXY_FILES_PAGE_SIZE)"
+  if offset > 0 {
+    query = "\(query)&offset=\(offset)"
+  }
+  if listing == .trash {
+    query = "\(query)&status=trash"
+  }
+  return "/assets?\(query)"
+}
+
+/// Reads a page of the account's files.
+@MainActor
+public func readOxyFiles(_ account: OxyAccount, _ listing: OxyFilesListing, offset: Int) async throws -> OxyFilesPage {
+  readOxyFilesPage(try authPayload(await account.send(.get, oxyFilesPath(listing, offset: offset))), offset: offset)
+}
+
+// ── What the screens show ───────────────────────────────────────────────
+
+/// The file type the library shows (`viewMode`).
+public enum OxyFilesMode: Equatable {
+  case all
+  case photos
+  case videos
+  case documents
+  case audio
+}
+
+public let OXY_FILES_MODES: [OxyFilesMode] = [.all, .photos, .videos, .documents, .audio]
+
+/// A mode's key in the catalog (`fileManagement.a11y.view…`, `fileManagement.modes.…`).
+public func oxyFilesModeKey(_ mode: OxyFilesMode) -> String {
+  switch mode {
+  case .all:
+    return "all"
+  case .photos:
+    return "photos"
+  case .videos:
+    return "videos"
+  case .documents:
+    return "documents"
+  case .audio:
+    return "audio"
+  }
+}
+
+public func isImageFile(_ file: OxyFile) -> Bool {
+  file.contentType.hasPrefix("image/")
+}
+
+/// A document (`viewMode === 'documents'`): a PDF, a text, an office file.
+public func isDocumentFile(_ file: OxyFile) -> Bool {
+  let type = file.contentType
+  for part in ["pdf", "document", "text", "msword", "excel", "spreadsheet", "presentation", "powerpoint"] {
+    if type.contains(part) {
+      return true
+    }
+  }
+  return false
+}
+
+/// The files a mode shows: a lost file (ADR 0043 D13) has no media, so it is listed under all and documents only.
+public func oxyFilesOfMode(_ files: [OxyFile], _ mode: OxyFilesMode) -> [OxyFile] {
+  switch mode {
+  case .all:
+    return files
+  case .documents:
+    return files.filter { isDocumentFile($0) }
+  case .photos:
+    return files.filter { $0.status != "lost" && isImageFile($0) }
+  case .videos:
+    return files.filter { $0.status != "lost" && $0.contentType.hasPrefix("video/") }
+  case .audio:
+    return files.filter { $0.status != "lost" && $0.contentType.hasPrefix("audio/") }
+  }
+}
+
+/// The files a search matches: by name, type or description, any case.
+public func oxyFilesMatching(_ files: [OxyFile], _ query: String) -> [OxyFile] {
+  let needle = query.trimmed().lowercased()
+  if needle.isEmpty {
+    return files
+  }
+  return files.filter { file in
+    file.filename.lowercased().contains(needle) || file.contentType.lowercased().contains(needle) || (file.description ?? "").lowercased().contains(needle)
+  }
+}
+
+/// What the list is sorted by, cycled by the sort button (date, size, name, type, and the order turned back at date).
+public enum OxyFilesSort: Equatable {
+  case date
+  case size
+  case name
+  case kind
+}
+
+public struct OxyFilesOrder: Equatable {
+  public let by: OxyFilesSort
+  public let ascending: Bool
+}
+
+public let OXY_FILES_DEFAULT_ORDER = OxyFilesOrder(by: .date, ascending: false)
+
+public func nextOxyFilesOrder(_ order: OxyFilesOrder) -> OxyFilesOrder {
+  switch order.by {
+  case .date:
+    return OxyFilesOrder(by: .size, ascending: order.ascending)
+  case .size:
+    return OxyFilesOrder(by: .name, ascending: order.ascending)
+  case .name:
+    return OxyFilesOrder(by: .kind, ascending: order.ascending)
+  case .kind:
+    return OxyFilesOrder(by: .date, ascending: !order.ascending)
+  }
+}
+
+public func oxyFilesSortKey(_ sort: OxyFilesSort) -> String {
+  switch sort {
+  case .date:
+    return "date"
+  case .size:
+    return "size"
+  case .name:
+    return "name"
+  case .kind:
+    return "type"
+  }
+}
+
+/// The sort button's glyph: the calendar, the size's, the name's, the type's.
+public func oxyFilesSortGlyph(_ sort: OxyFilesSort) -> Glyph {
+  switch sort {
+  case .date:
+    return .calendar
+  case .size:
+    return .server
+  case .name:
+    return .text
+  case .kind:
+    return .fileText
+  }
+}
+
+func uploadMillis(_ file: OxyFile) -> Double {
+  Date.parse(iso8601: file.uploadDate)?.millisecondsSince1970 ?? 0.0
+}
+
+/// `-1`, `0` or `1`: `a` before, with or after `b`, ascending.
+func compareOxyFiles(_ a: OxyFile, _ b: OxyFile, _ by: OxyFilesSort) -> Int {
+  switch by {
+  case .date:
+    let x = uploadMillis(a)
+    let y = uploadMillis(b)
+    return x < y ? -1 : (x > y ? 1 : 0)
+  case .size:
+    return a.length < b.length ? -1 : (a.length > b.length ? 1 : 0)
+  case .name:
+    let x = a.filename.lowercased()
+    let y = b.filename.lowercased()
+    return x < y ? -1 : (x > y ? 1 : 0)
+  case .kind:
+    return a.contentType < b.contentType ? -1 : (a.contentType > b.contentType ? 1 : 0)
+  }
+}
+
+public func sortOxyFiles(_ files: [OxyFile], _ order: OxyFilesOrder) -> [OxyFile] {
+  files.sorted { a, b in
+    let c = compareOxyFiles(a, b, order.by)
+    return order.ascending ? c < 0 : c > 0
+  }
+}
+
+/// What the library shows: its mode's files that match the search, in the chosen order.
+public func oxyFilesShown(_ files: [OxyFile], mode: OxyFilesMode, query: String, order: OxyFilesOrder) -> [OxyFile] {
+  sortOxyFiles(oxyFilesMatching(oxyFilesOfMode(files, mode), query), order)
+}
+
+/// A size as the screens write it (`formatFileSize`): `0 Bytes`, `1.5 KB`, `12.34 MB`, at most two decimals, none trailing.
+public func oxyFileSize(_ bytes: Int) -> String {
+  if bytes <= 0 {
+    return "0 Bytes"
+  }
+  let units = ["Bytes", "KB", "MB", "GB"]
+  var value = Double(bytes)
+  var unit = 0
+  while value >= 1024.0 && unit < 3 {
+    value = value / 1024.0
+    unit += 1
+  }
+  let hundredths = Int(value * 100.0 + 0.5)
+  let whole = hundredths / 100
+  let fraction = hundredths % 100
+  var text = "\(whole)"
+  if fraction != 0 {
+    text = fraction % 10 == 0 ? "\(text).\(fraction / 10)" : (fraction < 10 ? "\(text).0\(fraction)" : "\(text).\(fraction)")
+  }
+  return "\(text) \(units[unit])"
+}
+
+/// A file's glyph by its type (`getFileIcon`).
+public func oxyFileGlyph(_ contentType: String) -> Glyph {
+  if contentType.hasPrefix("image/") {
+    return .image
+  }
+  if contentType.hasPrefix("video/") {
+    return .film
+  }
+  if contentType.hasPrefix("audio/") {
+    return .music2
+  }
+  if contentType.contains("pdf") || contentType.contains("word") || contentType.contains("doc") || contentType.contains("text") {
+    return .fileText
+  }
+  if contentType.contains("excel") || contentType.contains("sheet") {
+    return .layoutGrid
+  }
+  if contentType.contains("zip") || contentType.contains("archive") {
+    return .archive
+  }
+  return .fileText
+}
+
+/// A row's line under its name: the size, the day it was uploaded, and why it is marked (removed after a claim, lost, not in use).
+public func oxyFileLine(_ file: OxyFile, removedAfterClaim: String, contentLost: String, notInUse: String) -> String {
+  var parts = [oxyFileSize(file.length)]
+  if let date = Date.parse(iso8601: file.uploadDate) {
+    parts.append(date.formatted(date: .numeric))
+  }
+  if file.status == "blocked" {
+    parts.append(removedAfterClaim)
+  } else if file.status == "lost" {
+    parts.append(contentLost)
+  } else if file.inUse == false {
+    parts.append(notInUse)
+  }
+  return parts.joined(separator: " • ")
+}
+
+/// The library's photos by the day they were uploaded (`photosByDate`), the latest day first, each day's in the list's order.
+public struct OxyPhotoDay: Equatable {
+  public let key: String
+  public let date: Date?
+  public let photos: [OxyFile]
+}
+
+public func oxyPhotoDays(_ photos: [OxyFile]) -> [OxyPhotoDay] {
+  var keys: [String] = []
+  var dates: [String: Date] = [:]
+  var groups: [String: [OxyFile]] = [:]
+  for photo in photos {
+    let date = Date.parse(iso8601: photo.uploadDate)
+    let key = date.map { $0.formatted(DateFormat.dateTime.year().month(.defaultDigits).day()) } ?? ""
+    if groups[key] == none {
+      keys.append(key)
+      groups[key] = []
+      if let held = date {
+        dates[key] = held
+      }
+    }
+    groups[key] = (groups[key] ?? []) + [photo]
+  }
+  let days = keys.map { key in OxyPhotoDay(key: key, date: dates[key], photos: groups[key] ?? []) }
+  return days.sorted { a, b in (a.date?.millisecondsSince1970 ?? 0.0) > (b.date?.millisecondsSince1970 ?? 0.0) }
+}
+
+/// A day's photos in rows of three (`chunkPhotos`), each row justified by its photos' shapes.
+public let OXY_PHOTOS_PER_ROW = 3
+
+public func oxyPhotoRows(_ photos: [OxyFile]) -> [[OxyFile]] {
+  var rows: [[OxyFile]] = []
+  var row: [OxyFile] = []
+  for photo in photos {
+    row.append(photo)
+    if row.count == OXY_PHOTOS_PER_ROW {
+      rows.append(row)
+      row = []
+    }
+  }
+  if !row.isEmpty {
+    rows.append(row)
+  }
+  return rows
+}
+
+// ── Picking ──────────────────────────────────────────────────────────────
+
+/// An entity a picked file is attached to (`linkContext`): the application, what it is, which one, and where it is told.
+public struct OxyFileLink: Equatable {
+  public let app: String
+  public let entityType: String
+  public let entityId: String
+  public var webhookUrl: String? = none
+}
+
+/// What a picker takes (`FileManagementScreenProps`' select props): one file or several (up to `maxSelection`), the types it
+/// refuses (`image/`, `application/pdf`), the visibility a picked file takes, whether it uploads, and what a pick attaches to.
+public struct OxyFilePickOptions: Equatable {
+  public var multiSelect: Bool = false
+  public var maxSelection: Int? = none
+  public var disabledMimeTypes: [String] = []
+  public var defaultVisibility: String = "private"
+  public var allowUpload: Bool = true
+  public var link: OxyFileLink? = none
+}
+
+/// The avatar's picker (`ChangeAvatarScreen`'s `pickFromOxyFiles`): one image, public once picked.
+public let OXY_AVATAR_PICK = OxyFilePickOptions(disabledMimeTypes: ["video/", "audio/", "application/"], defaultVisibility: "public")
+
+/// A type the picker refuses: the type itself, or one under a refused family (`image/` and `image` both refuse `image/png`).
+public func isOxyFileTypeBlocked(_ contentType: String, _ disabled: [String]) -> Bool {
+  for mime in disabled {
+    let family = mime.hasSuffix("/") ? mime : "\(mime)/"
+    if contentType == mime || contentType.hasPrefix(family) {
+      return true
+    }
+  }
+  return false
+}
+
+/// A picker that refuses videos, audio and documents (`isImageOnlyPicker`): its photos show as a grid.
+public func isImageOnlyPick(_ options: OxyFilePickOptions) -> Bool {
+  let disabled = options.disabledMimeTypes
+  if disabled.isEmpty {
+    return false
+  }
+  let videos = disabled.contains(where: { $0.hasPrefix("video/") })
+  let audio = disabled.contains(where: { $0.hasPrefix("audio/") })
+  let documents = disabled.contains(where: { $0 == "application/pdf" || $0.hasPrefix("application/") })
+  return videos && audio && documents
+}
+
+/// What pressing a file does to a selection of several: chosen, unchosen, or refused at the limit (`toggleSelect`). The order
+/// is the order of choosing (the badge's number).
+public struct OxyFileSelection: Equatable {
+  public let ids: [String]
+  public let refused: Bool
+}
+
+public func toggledOxyFileSelection(_ ids: [String], _ id: String, max: Int?) -> OxyFileSelection {
+  if ids.contains(id) {
+    return OxyFileSelection(ids: ids.filter { $0 != id }, refused: false)
+  }
+  if let limit = max {
+    if ids.count >= limit {
+      return OxyFileSelection(ids: ids, refused: true)
+    }
+  }
+  return OxyFileSelection(ids: ids + [id], refused: false)
+}
+
+/// A picked file given the picker's visibility and attached to its entity, a failure of either left behind.
+@MainActor
+public func applyOxyFilePick(_ account: OxyAccount, _ file: OxyFile, _ options: OxyFilePickOptions) async {
+  if file.visibility != options.defaultVisibility {
+    _ = await account.send(.patch, "/assets/\(percentEncoded(file.id))/visibility", json: jsonObject(["visibility": String.encode(options.defaultVisibility)]))
+  }
+  if let link = options.link {
+    var fields: [String: JSONValue] = [
+      "app": String.encode(link.app),
+      "entityType": String.encode(link.entityType),
+      "entityId": String.encode(link.entityId),
+      "visibility": String.encode(options.defaultVisibility),
+    ]
+    if let hook = link.webhookUrl {
+      fields["webhookUrl"] = String.encode(hook)
+    }
+    _ = await account.send(.post, "/assets/\(percentEncoded(file.id))/links", json: jsonObject(fields))
+  }
+}
+
+// ── Removing, restoring, deleting (ADR 0043 D5) ─────────────────────────
+
+/// What removing a file from the library does (`libraryRemovalFor`): a blocked or lost file is deleted, every other trashed.
+public enum OxyFileRemoval: Equatable {
+  case trash
+  case delete
+}
+
+public func oxyFileRemoval(_ file: OxyFile) -> OxyFileRemoval {
+  file.status == "blocked" || file.status == "lost" ? .delete : .trash
+}
+
+/// How many uses an application still has of a file the API refused to delete (409, `details.summary.remainingLinks`), or none
+/// when the refusal is not that one (`remainingUses`).
+public func oxyFileRemainingUses(_ reply: AuthReply) -> Int? {
+  guard case .answered(let status, let json, _) = reply else {
+    return none
+  }
+  if status != 409 {
+    return none
+  }
+  let top = json?.object
+  let details = top?["details"]?.object ?? top?["error"]?.object?["details"]?.object
+  guard let remaining = details?["summary"]?.object?["remainingLinks"]?.int else {
+    return none
+  }
+  return remaining > 0 ? remaining : none
+}
+
+/// A permanent delete's outcome (`PermanentDeleteOutcome`).
+public enum OxyFileDeleteOutcome: Equatable {
+  case deleted
+  case cancelled
+  case gone
+}
+
+/// Deletes a file for good (`deletePermanently`): when applications still use it the API refuses and `confirmStillUsed(count)`
+/// asks; only a yes forces it. One already gone (404) is `gone`; any other failure throws.
+@MainActor
+public func deleteOxyFile(_ account: OxyAccount, _ fileId: String, confirmStillUsed: (Int) async -> Bool) async throws -> OxyFileDeleteOutcome {
+  let path = "/assets/\(percentEncoded(fileId))"
+  let reply = await account.send(.delete, path)
+  if case .answered(let status, _, _) = reply {
+    if status >= 200 && status <= 299 {
+      return .deleted
+    }
+    if status == 404 {
+      return .gone
+    }
+  }
+  guard let uses = oxyFileRemainingUses(reply) else {
+    _ = try authPayload(reply)
+    return .deleted
+  }
+  if !(await confirmStillUsed(uses)) {
+    return .cancelled
+  }
+  _ = try authPayload(await account.send(.delete, "\(path)?force=true"))
+  return .deleted
+}
+
+/// Moves a file to trash: it stops being served and can be restored.
+@MainActor
+public func trashOxyFile(_ account: OxyAccount, _ fileId: String) async throws {
+  _ = try authPayload(await account.send(.post, "/assets/\(percentEncoded(fileId))/trash"))
+}
+
+/// A restore's outcome (`RestoreOutcome`).
+public enum OxyFileRestoreOutcome: Equatable {
+  case restored
+  case notInTrash
+  case gone
+}
+
+/// Brings a file back from trash (`restoreFromTrash`): one no longer in trash (409 `FILE_NOT_IN_TRASH`) or gone (404) is reported.
+@MainActor
+public func restoreOxyFile(_ account: OxyAccount, _ fileId: String) async throws -> OxyFileRestoreOutcome {
+  let reply = await account.send(.post, "/assets/\(percentEncoded(fileId))/restore")
+  if case .answered(let status, let json, let wait) = reply {
+    if status == 404 {
+      return .gone
+    }
+    if status == 409 && authFailure(status: status, json: json, retryAfterSeconds: wait).code == "FILE_NOT_IN_TRASH" {
+      return .notInTrash
+    }
+  }
+  _ = try authPayload(reply)
+  return .restored
+}
+
+// ── URLs, content, uploads ──────────────────────────────────────────────
+
+/// A URL valid for the caller whatever the file's visibility (`GET /assets/:id/url`), or none.
+@MainActor
+public func oxyFileURL(_ account: OxyAccount, _ fileId: String) async -> String? {
+  guard let payload = try? authPayload(await account.send(.get, "/assets/\(percentEncoded(fileId))/url")) else {
+    return none
+  }
+  return payload?.object?["url"]?.string ?? payload?.string
+}
+
+/// The thumbnails' URLs of files, a hundred at a time (`POST /assets/batch-access`, the server's cap), each signed ten minutes;
+/// a file the caller cannot read is left out, never given the public address.
+public let OXY_FILE_URL_BATCH = 100
+
+/// The variant a file's tile is drawn at (`thumbVariantFor`): a video's poster, an image's thumbnail; none for anything else.
+public func oxyThumbVariant(_ contentType: String) -> String? {
+  if contentType.hasPrefix("video/") {
+    return "poster"
+  }
+  if contentType.hasPrefix("image/") {
+    return "thumb"
+  }
+  return none
+}
+
+/// The tiles' URLs of `files` (each at its variant), an upload in flight or a file with no tile left out.
+@MainActor
+public func oxyFileURLs(_ account: OxyAccount, _ files: [OxyFile]) async -> [String: String] {
+  let shown = files.filter { !$0.uploading && oxyThumbVariant($0.contentType) != none }
+  var urls: [String: String] = [:]
+  var start = 0
+  while start < shown.count {
+    let chunk = Array(shown.prefix(start + OXY_FILE_URL_BATCH).dropFirst(start))
+    start += OXY_FILE_URL_BATCH
+    let request = jsonObject([
+      "files": Array.encode(chunk, { file in jsonObject(["fileId": String.encode(file.id), "variant": String.encode(oxyThumbVariant(file.contentType) ?? "")]) }),
+      "expiresIn": Int.encode(600),
+    ])
+    guard let payload = try? authPayload(await account.send(.post, "/assets/batch-access", json: request)) else {
+      continue
+    }
+    for (id, url) in readOxyFileURLs(payload) {
+      urls[id] = url
+    }
+  }
+  return urls
+}
+
+/// The URLs a batch answer allows (`results`: `allowed` and `url` per file), a refused or empty one left out.
+public func readOxyFileURLs(_ payload: JSONValue?) -> [String: String] {
+  let results: [String: JSONValue] = payload?.object?["results"]?.object ?? [:]
+  var urls: [String: String] = [:]
+  for id in results.keys {
+    let entry = results[id]?.object
+    let url: String = entry?["url"]?.string ?? ""
+    if entry?["allowed"]?.bool == true && url.count > 0 {
+      urls[id] = url
+    }
+  }
+  return urls
+}
+
+/// The text of a file the viewer shows as text, read from its URL, which carries its own authority.
+public func oxyFileText(_ url: String) async -> String? {
+  guard let parsed = URL.parse(url) else {
+    return none
+  }
+  return try? await HTTPClient(baseURL: parsed).send(.get, "").text
+}
+
+/// A file the viewer reads as text.
+public func isTextFile(_ contentType: String) -> Bool {
+  contentType.hasPrefix("text/") || contentType.contains("json") || contentType.contains("xml") || contentType.contains("javascript") || contentType.contains("typescript")
+}
+
+/// The uploaded file of an answer (`{ file }` or `{ files: [first] }`, in the envelope or not), or none.
+public func uploadedOxyFile(_ payload: JSONValue?) -> OxyFile? {
+  let o = payload?.object?["data"]?.object ?? payload?.object
+  return readOxyFile(o?["file"]) ?? readOxyFile(o?["files"]?.array?.first)
+}
+
+/// Uploads a picked document with `visibility` (`oxy.assets.upload`'s multipart), reporting the share sent; the stored file, or
+/// none when the answer names none. A refusal throws.
+@MainActor
+public func uploadOxyFile(_ account: OxyAccount, _ document: PickedDocument, visibility: String, onProgress: (Double) -> Void) async throws -> OxyFile? {
+  guard let base = URL.parse(account.apiURL) else {
+    throw unexpectedAnswer()
+  }
+  let client = account.client(HTTPClient(baseURL: base))
+  let response = try await client.upload(
+    .post,
+    "/assets/upload",
+    file: document.url,
+    name: document.name,
+    mimeType: document.mimeType ?? "application/octet-stream",
+    fields: ["visibility": visibility],
+    onProgress: onProgress,
+  )
+  return uploadedOxyFile(try? JSON.parse(response.text))
+}
+
+/// The props a file's viewer is opened with (`FileViewer` on the center's stack), and the file they carry.
+public func oxyFileProps(_ file: OxyFile) -> [String: String] {
+  var props: [String: String] = [
+    "fileId": file.id,
+    "filename": file.filename,
+    "contentType": file.contentType,
+    "length": "\(file.length)",
+    "uploadDate": file.uploadDate,
+    "visibility": file.visibility,
+  ]
+  if let status = file.status {
+    props["status"] = status
+  }
+  if let text = file.description {
+    props["description"] = text
+  }
+  return props
+}
+
+public func oxyFileOfProps(_ props: [String: String]) -> OxyFile? {
+  guard let id = props["fileId"] else {
+    return none
+  }
+  return OxyFile(
+    id: id,
+    filename: props["filename"] ?? "",
+    contentType: props["contentType"] ?? "",
+    length: Int(props["length"] ?? "0") ?? 0,
+    uploadDate: props["uploadDate"] ?? "",
+    status: props["status"],
+    visibility: props["visibility"] ?? "private",
+    description: props["description"],
+  )
+}
+
+// ── Applications with access (ADR 0043 stage 4c) ────────────────────────
+
+/// An application that can open one of the person's files with its own token (`FileApplicationAccess`): one that stored it
+/// for the person (`upload`) or one the person attached it to (`link`).
+public struct OxyFileAppAccess: Equatable {
+  public let applicationId: String
+  public let name: String
+  public let icon: String?
+  public let via: [String]
+}
+
+public func readOxyFileAppAccess(_ payload: JSONValue?) -> [OxyFileAppAccess] {
+  var apps: [OxyFileAppAccess] = []
+  for raw in payload?.object?["applications"]?.array ?? [] {
+    guard let o = raw.object, let id = o["applicationId"]?.string else {
+      continue
+    }
+    var via: [String] = []
+    for each in o["via"]?.array ?? [] {
+      if let way = each.string {
+        via.append(way)
+      }
+    }
+    apps.append(OxyFileAppAccess(applicationId: id, name: o["name"]?.string ?? id, icon: o["icon"]?.string, via: via))
+  }
+  return apps
+}
+
+/// The applications with access to one of the account's files (`GET /assets/:id/access`); a refusal throws.
+@MainActor
+public func readOxyFileAccess(_ account: OxyAccount, _ fileId: String) async throws -> [OxyFileAppAccess] {
+  readOxyFileAppAccess(try authPayload(await account.send(.get, "/assets/\(percentEncoded(fileId))/access")))
+}
+
+/// Takes an application's access away (`DELETE /assets/:id/access/:applicationId`); a refusal throws.
+@MainActor
+public func revokeOxyFileAccess(_ account: OxyAccount, _ fileId: String, _ applicationId: String) async throws {
+  _ = try authPayload(await account.send(.delete, "/assets/\(percentEncoded(fileId))/access/\(percentEncoded(applicationId))"))
+}

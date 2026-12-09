@@ -1,0 +1,168 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+func file(_ id: String, _ type: String, length: Int = 10, date: String = "2026-12-01T10:00:00Z", name: String? = none, status: String? = none) -> OxyFile {
+  OxyFile(id: id, filename: name ?? id, contentType: type, length: length, uploadDate: date, status: status)
+}
+
+test("a raw record reads as the React mapping reads it: the original name, else the hash, the type, size and marks") {
+  let raw = try! JSON.parse("{\"id\":\"f1\",\"originalName\":\"cat.png\",\"mime\":\"image/png\",\"size\":2048,\"createdAt\":\"2026-12-01T10:00:00Z\",\"inUse\":false,\"status\":\"blocked\",\"metadata\":{\"visibility\":\"public\",\"description\":\"A cat\"}}")
+  let read = readOxyFile(raw)!
+  #expect(read.filename == "cat.png")
+  #expect(read.contentType == "image/png")
+  #expect(read.length == 2048)
+  #expect(read.inUse == false)
+  #expect(read.status == "blocked")
+  #expect(read.visibility == "public")
+  #expect(read.description == "A cat")
+  let bare = readOxyFile(try! JSON.parse("{\"id\":\"f2\",\"sha256\":\"abc\",\"status\":\"weird\"}"))!
+  #expect(bare.filename == "abc")
+  #expect(bare.status == none)
+  #expect(bare.visibility == "private")
+  #expect(readOxyFile(try! JSON.parse("{\"name\":\"x\"}")) == none)
+}
+
+test("a page says whether more follow and where the next starts; the trash asks for its status") {
+  let page = readOxyFilesPage(try! JSON.parse("{\"files\":[{\"id\":\"a\"},{\"id\":\"b\"}],\"total\":90,\"hasMore\":true}"), offset: 40)
+  #expect(page.files.count == 2)
+  #expect(page.hasMore)
+  #expect(page.nextOffset == 80)
+  #expect(oxyFilesPath(.library, offset: 0) == "/assets?limit=40")
+  #expect(oxyFilesPath(.trash, offset: 40) == "/assets?limit=40&offset=40&status=trash")
+}
+
+test("each mode shows its files, a lost file only under all and documents") {
+  let files = [
+    file("p", "image/png"),
+    file("v", "video/mp4"),
+    file("a", "audio/mpeg"),
+    file("d", "application/pdf"),
+    file("lost", "image/jpeg", status: "lost"),
+  ]
+  #expect(oxyFilesOfMode(files, .all).count == 5)
+  #expect(oxyFilesOfMode(files, .photos).map { $0.id } == ["p"])
+  #expect(oxyFilesOfMode(files, .videos).map { $0.id } == ["v"])
+  #expect(oxyFilesOfMode(files, .audio).map { $0.id } == ["a"])
+  #expect(oxyFilesOfMode(files, .documents).map { $0.id } == ["d"])
+}
+
+test("a search matches the name, the type or the description, in any case") {
+  let files = [file("Report.PDF", "application/pdf"), file("photo", "image/png")]
+  #expect(oxyFilesMatching(files, "report").map { $0.id } == ["Report.PDF"])
+  #expect(oxyFilesMatching(files, " IMAGE ").map { $0.id } == ["photo"])
+  #expect(oxyFilesMatching(files, "").count == 2)
+}
+
+test("the sort cycles date, size, name, type, and turns the order back at date") {
+  var order = OXY_FILES_DEFAULT_ORDER
+  #expect(!order.ascending)
+  order = nextOxyFilesOrder(order)
+  #expect(order.by == OxyFilesSort.size)
+  order = nextOxyFilesOrder(nextOxyFilesOrder(order))
+  #expect(order.by == OxyFilesSort.kind)
+  order = nextOxyFilesOrder(order)
+  #expect(order.by == OxyFilesSort.date)
+  #expect(order.ascending)
+  let files = [file("old", "a/b", length: 5, date: "2026-01-01T00:00:00Z"), file("new", "a/a", length: 1, date: "2026-12-01T00:00:00Z")]
+  #expect(sortOxyFiles(files, OXY_FILES_DEFAULT_ORDER).map { $0.id } == ["new", "old"])
+  #expect(sortOxyFiles(files, OxyFilesOrder(by: .size, ascending: true)).map { $0.id } == ["new", "old"])
+  #expect(sortOxyFiles(files, OxyFilesOrder(by: .kind, ascending: true)).map { $0.id } == ["new", "old"])
+}
+
+test("a size reads as formatFileSize writes it") {
+  #expect(oxyFileSize(0) == "0 Bytes")
+  #expect(oxyFileSize(1000) == "1000 Bytes")
+  #expect(oxyFileSize(1536) == "1.5 KB")
+  #expect(oxyFileSize(1048576) == "1 MB")
+  #expect(oxyFileSize(1234567) == "1.18 MB")
+  #expect(oxyFileSize(1024 * 1024 * 1024 * 3) == "3 GB")
+}
+
+test("the picker refuses a type or its family, and an avatar's picker is image-only") {
+  #expect(isOxyFileTypeBlocked("video/mp4", ["video/"]))
+  #expect(isOxyFileTypeBlocked("image/png", ["image"]))
+  #expect(isOxyFileTypeBlocked("application/pdf", ["application/pdf"]))
+  #expect(!isOxyFileTypeBlocked("image/png", ["video/", "audio/"]))
+  #expect(isImageOnlyPick(OXY_AVATAR_PICK))
+  #expect(!isImageOnlyPick(OxyFilePickOptions(disabledMimeTypes: ["audio/", "application/pdf"])))
+  #expect(!isImageOnlyPick(OxyFilePickOptions()))
+}
+
+test("a selection of several keeps the order of choosing and refuses past its limit") {
+  let one = toggledOxyFileSelection([], "a", max: 2)
+  #expect(one.ids == ["a"])
+  let two = toggledOxyFileSelection(one.ids, "b", max: 2)
+  #expect(two.ids == ["a", "b"])
+  let refused = toggledOxyFileSelection(two.ids, "c", max: 2)
+  #expect(refused.refused)
+  #expect(refused.ids == ["a", "b"])
+  #expect(toggledOxyFileSelection(two.ids, "a", max: 2).ids == ["b"])
+}
+
+test("removing trashes a file, deletes a blocked or lost one") {
+  #expect(oxyFileRemoval(file("a", "image/png")) == OxyFileRemoval.trash)
+  #expect(oxyFileRemoval(file("b", "image/png", status: "blocked")) == OxyFileRemoval.delete)
+  #expect(oxyFileRemoval(file("c", "image/png", status: "lost")) == OxyFileRemoval.delete)
+}
+
+test("a refused delete says how many uses remain, only on a 409 that names them") {
+  let refusal = AuthReply.answered(status: 409, json: try! JSON.parse("{\"details\":{\"summary\":{\"remainingLinks\":3}}}"), retryAfterSeconds: none)
+  #expect(oxyFileRemainingUses(refusal) == 3)
+  let nested = AuthReply.answered(status: 409, json: try! JSON.parse("{\"error\":{\"code\":\"X\",\"details\":{\"summary\":{\"remainingLinks\":1}}}}"), retryAfterSeconds: none)
+  #expect(oxyFileRemainingUses(nested) == 1)
+  #expect(oxyFileRemainingUses(AuthReply.answered(status: 409, json: try! JSON.parse("{\"details\":{\"summary\":{\"remainingLinks\":0}}}"), retryAfterSeconds: none)) == none)
+  #expect(oxyFileRemainingUses(AuthReply.answered(status: 500, json: none, retryAfterSeconds: none)) == none)
+  #expect(oxyFileRemainingUses(AuthReply.unreachable) == none)
+}
+
+test("an upload's answer names its file in the envelope or out of it") {
+  #expect(uploadedOxyFile(try! JSON.parse("{\"file\":{\"id\":\"u1\"}}"))?.id == "u1")
+  #expect(uploadedOxyFile(try! JSON.parse("{\"data\":{\"files\":[{\"id\":\"u2\"}]}}"))?.id == "u2")
+  #expect(uploadedOxyFile(try! JSON.parse("{\"ok\":true}")) == none)
+}
+
+test("photos group by day, the latest first, in rows of three") {
+  let photos = [
+    file("a", "image/png", date: "2026-12-01T10:00:00Z"),
+    file("b", "image/png", date: "2026-12-03T10:00:00Z"),
+    file("c", "image/png", date: "2026-12-01T11:00:00Z"),
+  ]
+  let days = oxyPhotoDays(photos)
+  #expect(days.count == 2)
+  #expect(days[0].photos.map { $0.id } == ["b"])
+  #expect(days[1].photos.map { $0.id } == ["a", "c"])
+  let rows = oxyPhotoRows([photos[0], photos[1], photos[2], file("d", "image/png")])
+  #expect(rows.count == 2)
+  #expect(rows[1].map { $0.id } == ["d"])
+}
+
+test("a file's viewer props carry it whole") {
+  let held = OxyFile(id: "f", filename: "notes.txt", contentType: "text/plain", length: 12, uploadDate: "2026-12-01T10:00:00Z", status: "blocked", visibility: "public", description: "d")
+  #expect(oxyFileOfProps(oxyFileProps(held)) == held)
+  #expect(oxyFileOfProps([:]) == none)
+}
+
+test("a row's line is the size, the day and its mark") {
+  let line = oxyFileLine(file("a", "image/png", length: 1536, status: "blocked"), removedAfterClaim: "R", contentLost: "L", notInUse: "N")
+  #expect(line.hasPrefix("1.5 KB • "))
+  #expect(line.hasSuffix(" • R"))
+  var unused = file("b", "image/png")
+  unused.inUse = false
+  #expect(oxyFileLine(unused, removedAfterClaim: "R", contentLost: "L", notInUse: "N").hasSuffix(" • N"))
+}
+
+test("a batch of URLs keeps only the allowed ones that name a URL") {
+  let urls = readOxyFileURLs(try! JSON.parse("{\"results\":{\"a\":{\"allowed\":true,\"url\":\"https://x/a\"},\"b\":{\"allowed\":false,\"url\":\"https://x/b\"},\"c\":{\"allowed\":true,\"url\":\"\"}}}"))
+  #expect(urls["a"] == "https://x/a")
+  #expect(urls["b"] == none)
+  #expect(urls["c"] == none)
+}
+
+test("the apps with access read their name, logo and how they got it") {
+  let apps = readOxyFileAppAccess(try! JSON.parse("{\"fileId\":\"f\",\"applications\":[{\"applicationId\":\"a1\",\"name\":\"Mention\",\"icon\":null,\"via\":[\"upload\",\"link\"]},{\"name\":\"no id\"}]}"))
+  #expect(apps.count == 1)
+  #expect(apps[0].name == "Mention")
+  #expect(apps[0].icon == none)
+  #expect(apps[0].via == ["upload", "link"])
+}

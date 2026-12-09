@@ -113,10 +113,8 @@ export interface UseAuthReturn extends AuthState, AuthActions {
   oxyServices: ReturnType<typeof useOxyAuthActions>['oxyServices'];
   /** Switch the device session to another account on this device */
   switchToAccount: ReturnType<typeof useOxyAuthActions>['switchToAccount'];
-  /** Open a bottom sheet screen (e.g. 'ManageAccount', 'FileManagement') */
+  /** Open a bottom sheet screen (e.g. 'ManageAccount') */
   showBottomSheet: ReturnType<typeof useOxyAuthActions>['showBottomSheet'];
-  /** Open the avatar picker bottom sheet */
-  openAvatarPicker: ReturnType<typeof useOxyAuthActions>['openAvatarPicker'];
 }
 
 export type SignInOutcome = { status: 'authenticated'; user: User } | { status: 'dialog-opened' };
@@ -183,7 +181,6 @@ export function useAuth(): UseAuthReturn {
     hasIdentity,
     getPublicKey,
     showBottomSheet,
-    openAvatarPicker,
     openAccountDialog,
     ensureDeviceSessionLane,
     hostRequest,
@@ -265,6 +262,5 @@ export function useAuth(): UseAuthReturn {
     oxyServices,
     switchToAccount,
     showBottomSheet,
-    openAvatarPicker,
   };
 }

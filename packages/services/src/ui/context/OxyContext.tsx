@@ -95,7 +95,6 @@ import {
   type SurfaceInstance,
   type TrackedSurface,
 } from '../navigation/surfaces';
-import { useAvatarPicker } from '../hooks/useAvatarPicker';
 import {
   createOxyRuntime,
   OxyRuntimeHandleProvider,
@@ -1697,12 +1696,6 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
     [],
   );
 
-  const { openAvatarPicker } = useAvatarPicker({
-    oxyServices,
-    currentLanguage,
-    activeSessionId,
-  });
-
   const {
     accounts,
     refreshAccounts,
@@ -1815,7 +1808,6 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       sessionClient,
       useFollow,
       showBottomSheet: showBottomSheetForContext,
-      openAvatarPicker,
       accountDialogController,
       isAccountDialogOpen: accountDialogOpen,
       openAccountDialog,
@@ -1872,7 +1864,6 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       oxyServices,
       sessionClient,
       showBottomSheetForContext,
-      openAvatarPicker,
       accountDialogController,
       accountDialogOpen,
       openAccountDialog,
@@ -1896,7 +1887,6 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       hasIdentity,
       getPublicKey,
       showBottomSheet: showBottomSheetForContext,
-      openAvatarPicker,
       openAccountDialog,
     }),
     [
@@ -1910,7 +1900,6 @@ export const OxyRuntimeProvider: React.FC<OxyRuntimeProviderProps> = ({
       hasIdentity,
       getPublicKey,
       showBottomSheetForContext,
-      openAvatarPicker,
       openAccountDialog,
     ],
   );

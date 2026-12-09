@@ -4,30 +4,24 @@
  * react-native's `Image` (and `Image.getSize`, `ImageBackground`,
  * Reanimated's `Animated.Image`) decode on Android through Fresco, whose GIF
  * and animated-WebP support exists only while `expo-build-properties` keeps
- * `android.gifEnabled`/`webpEnabled` on. The file viewer, the photo grid, the
- * avatar crop stage and profile link previews show ARBITRARY user images, so
+ * `android.gifEnabled`/`webpEnabled` on. The screens show ARBITRARY user images, so
  * one react-native `Image` among them would stop an app that turns the
- * decoders off from rendering (or measuring) a user's GIF or WebP. Every one
- * of them draws with expo-image and measures with `ui/utils/imageSize`, whose
- * web fork alone keeps react-native-web's `getSize` (an `<img>` probe, no CORS).
+ * decoders off from rendering a user's GIF or WebP. Every one of them draws
+ * with expo-image.
  *
- * The react-native-macos forks are the other exception: expo-image has no macOS
+ * The react-native-macos fork is the exception: expo-image has no macOS
  * implementation and throws on import there, and Fresco is Android-only, so
- * `ExpoImage.macos.tsx` and `imageSize.macos.ts` draw and measure through
- * react-native's `Image` (`macosBoundary.test.ts`). Metro picks a `.macos` file
- * only for the macOS platform, so no Android bundle can reach them.
+ * `ExpoImage.macos.tsx` draws through react-native's `Image`
+ * (`macosBoundary.test.ts`). Metro picks a `.macos` file only for the macOS
+ * platform, so no Android bundle can reach it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const srcRoot = path.resolve(__dirname, '../../src');
 
-/** The files allowed to name react-native's `Image`: the web measurement fork and the macOS forks. */
-const REACT_NATIVE_IMAGE_FORKS = [
-  path.join('ui', 'utils', 'imageSize.ts'),
-  path.join('ui', 'utils', 'imageSize.macos.ts'),
-  path.join('ui', 'components', 'ExpoImage.macos.tsx'),
-];
+/** The files allowed to name react-native's `Image`: the macOS fork. */
+const REACT_NATIVE_IMAGE_FORKS = [path.join('ui', 'components', 'ExpoImage.macos.tsx')];
 
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -76,7 +70,7 @@ describe("react-native's Image boundary", () => {
     );
   });
 
-  it('names it only in the web measurement fork and the macOS forks', () => {
+  it('names it only in the macOS fork', () => {
     for (const fork of REACT_NATIVE_IMAGE_FORKS) {
       expect(namesReactNativeImage(code(path.join(srcRoot, fork)))).toBe(true);
     }
@@ -85,25 +79,5 @@ describe("react-native's Image boundary", () => {
       .filter((rel) => !REACT_NATIVE_IMAGE_FORKS.includes(rel))
       .filter((rel) => namesReactNativeImage(code(path.join(srcRoot, rel))));
     expect(offenders).toEqual([]);
-  });
-
-  // The photo grid and the avatar crop stage measure through `data/files.ts`
-  // (`photoSizes`, `imageSize`), so that is where the import must be.
-  it.each(['ui/components/fileManagement/FileViewer.tsx', 'ui/data/files.ts'])(
-    '%s measures through getImageSize',
-    (rel) => {
-      const source = code(path.join(srcRoot, rel));
-      expect(namesReactNativeImage(source)).toBe(false);
-      expect(source).toMatch(
-        /import\s*\{\s*getImageSize\s*\}\s*from\s*['"][./]+\/utils\/imageSize['"]/,
-      );
-      expect(source).not.toMatch(/\bgetSize\(/);
-    },
-  );
-
-  it('the native measurement fork goes through expo-image', () => {
-    const native = code(path.join(srcRoot, 'ui/utils/imageSize.native.ts'));
-    expect(native).toMatch(/from\s*['"]expo-image['"]/);
-    expect(native).not.toMatch(/['"]react-native['"]/);
   });
 });

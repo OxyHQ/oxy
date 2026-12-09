@@ -138,8 +138,8 @@ const activeRouteSurfaces: TrackedSurface[] = [];
  * The frontmost DETACHED surface (the AccountDialog), while open. Detached
  * surfaces are kept OUT of `activeRouteSurfaces` so `closeAllRouteSurfaces` never
  * touches them — but the AccountDialog IS a valid morph target: a result-bearing
- * flow opened from within it (the account-menu hero avatar → `ChangeAvatar`) must
- * morph INTO it, not stack a new surface behind it. Invariant: whenever set, this
+ * flow opened from within it must morph INTO it, not stack a new surface behind
+ * it. Invariant: whenever set, this
  * surface is frontmost — every account-menu action that opens a tracked surface
  * (Manage, Help, …) dismisses the dialog FIRST, so the two never overlap.
  */
@@ -257,8 +257,8 @@ export function topRouteSurface(): TrackedSurface | undefined {
 /**
  * The frontmost surface a result-bearing flow should morph INTO: the detached
  * AccountDialog if open (it sits on top of everything), else the top tracked
- * route surface. Used by {@link openWithinOrPresent} so the account-menu hero
- * avatar morphs the dialog into `ChangeAvatar` instead of stacking a new surface.
+ * route surface. Used by {@link openWithinOrPresent} so a flow opened from the
+ * account menu morphs the dialog instead of stacking a new surface.
  */
 export function topMorphableSurface(): TrackedSurface | undefined {
   return detachedFrontSurface ?? topRouteSurface();

@@ -1,10 +1,7 @@
 import type { AppColorName } from '@oxy.so/bloom/theme';
 import type { ReactNode } from 'react';
 import type { AccountDialogView } from '@oxy.so/core/session';
-import type { FileMetadata } from '@oxy.so/core';
 import type { RouteName } from './routes';
-import type { AvatarCropResult } from '../screens/AvatarCropScreen';
-import type { AvatarRemovalResult } from '../screens/ChangeAvatarScreen';
 
 /**
  * The SDK's typed surface registry — the contract layer the SDK stacks on top of
@@ -29,33 +26,12 @@ export interface SurfaceRegistry {
   AccountVerification: SurfaceRoute;
   PaymentGateway: SurfaceRoute;
   PrivacySettings: SurfaceRoute;
-  /**
-   * File picker / manager. In single-select picker mode the surface is
-   * dismissed with the picked {@link FileMetadata} (the avatar-picker promise
-   * flow); legacy callers that pass an `onSelect`/`onConfirmSelection` callback
-   * keep their callback behaviour and this result goes unread.
-   */
-  FileManagement: SurfaceRoute<Record<string, unknown>, FileMetadata>;
-  /** The person's trash (ADR 0043 D5), opened from the file manager. */
-  FileTrash: SurfaceRoute;
   OxyOne: SurfaceRoute;
   HistoryView: SurfaceRoute;
   LearnMoreUsernames: SurfaceRoute;
   Domains: SurfaceRoute;
   CreateAccount: SurfaceRoute;
   AccountMembers: SurfaceRoute;
-  /**
-   * Profile-picture source list — the ONE entry into changing an avatar. Every
-   * source that yields an image navigates WITHIN this surface to `AvatarCrop`
-   * (so the panel morphs), and the crop's own dismissal resolves this surface.
-   * Hence the union: a confirmed crop, or the user removing their photo.
-   */
-  ChangeAvatar: SurfaceRoute<Record<string, unknown>, AvatarCropResult | AvatarRemovalResult>;
-  /**
-   * Square-crop editor. Dismissed with the cropped {@link AvatarCropResult}.
-   * Reached only by navigating within a `ChangeAvatar` surface.
-   */
-  AvatarCrop: SurfaceRoute<Record<string, unknown>, AvatarCropResult>;
   /** Unified account switcher + sign-in surface (folded `OxyAccountDialogScreen` body). */
   AccountDialog: SurfaceRoute<{ initialView?: AccountDialogView }>;
 }
@@ -189,72 +165,16 @@ const DEFAULT_SURFACE_CONFIG: SurfaceRouteConfig = {
 };
 
 /**
- * Predicate matching `FileManagementScreen`'s internal `isImageOnlyPicker`
- * derivation. When the consumer restricts to image MIME types (no videos, no
- * audio, no documents), FileManagement renders the flagship `PhotoPickerView`,
- * which owns its own FlatList and reads best as a full-bleed picker. Kept in sync
- * with `FileManagementScreen` — both check the same disabled MIME type families.
- */
-const isFileManagementImageOnlyPicker = (props: Record<string, unknown>): boolean => {
-  if (!props.selectMode) return false;
-  const disabled = props.disabledMimeTypes;
-  if (!Array.isArray(disabled) || disabled.length === 0) return false;
-  const has = (predicate: (mt: string) => boolean): boolean =>
-    disabled.some((mt) => typeof mt === 'string' && predicate(mt));
-  const blocksVideos = has((mt) => mt === 'video/' || mt.startsWith('video/'));
-  const blocksAudio = has((mt) => mt === 'audio/' || mt.startsWith('audio/'));
-  const blocksDocs = has(
-    (mt) => mt === 'application/pdf' || mt === 'application/' || mt.startsWith('application/'),
-  );
-  return blocksVideos && blocksAudio && blocksDocs;
-};
-
-/**
- * Routes whose screen owns its OWN scroll container — its own vertical
- * `ScrollView` (`FileManagement`, `FileTrash`). These MUST opt out of the Dialog's internal ScrollView
- * (`scrollable: false`) so there is exactly ONE scroll container — otherwise a
- * VirtualizedList nests inside a plain ScrollView (RN warning) or a nested
- * vertical scroll-in-scroll breaks windowing. Screens with only a HORIZONTAL
- * ScrollView are NOT listed — a
- * horizontal scroller does not conflict with the Dialog's vertical scroll.
- */
-const OWN_SCROLL_CONTAINER_ROUTES: ReadonlySet<RouteName> = new Set<RouteName>([
-  'FileManagement',
-  'FileTrash',
-]);
-
-/**
  * Resolve the surface configuration for a route + props. Every route defaults to
  * the responsive sheet, renders the SHARED Dialog nav header, and MORPHS in place
  * when navigated to from within a surface (no route stacks — genuine overlays are
- * Bloom-raw `surfaces.present`/`confirm` calls, outside this registry). The
- * image-only FileManagement picker is a normal sheet that owns its own scroll and
- * grows to a large morph target; every other own-scroller is `scrollable: false`.
+ * Bloom-raw `surfaces.present`/`confirm` calls, outside this registry).
  */
 export const getSurfaceConfig = (
   route: RouteName,
-  props: Record<string, unknown>,
+  _props: Record<string, unknown>,
 ): SurfaceRouteConfig => {
   if (route === 'OxyOne') return { ...DEFAULT_SURFACE_CONFIG, colorPreset: 'blue' };
-  if (route === 'FileManagement' && isFileManagementImageOnlyPicker(props)) {
-    // The flagship photo picker MORPHS in place like every other screen. It is an
-    // own-scroller (`PhotoPickerView`'s FlatList) that paints its full-bleed black
-    // photo canvas as CONTENT under the SHARED Dialog nav header (Cancel / title /
-    // Upload), exactly like the crop stage under the same bar. It needs ROOM for
-    // the photo grid, so it declares an explicit LARGE morph target — the panel
-    // grows UP to a near-full-height, wider card on entry (and back down on
-    // pick→crop), the grid scrolling within.
-    return {
-      ...DEFAULT_SURFACE_CONFIG,
-      scrollable: false,
-      frameSize: { heightRatio: 0.9, maxWidth: 640 },
-    };
-  }
-  if (OWN_SCROLL_CONTAINER_ROUTES.has(route)) {
-    // Own-scroller list screens keep the nav header (static, non-collapsing —
-    // there is no Dialog scroll offset to drive the large-title collapse).
-    return { ...DEFAULT_SURFACE_CONFIG, scrollable: false };
-  }
   return DEFAULT_SURFACE_CONFIG;
 };
 

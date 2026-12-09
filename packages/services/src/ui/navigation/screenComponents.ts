@@ -1,28 +1,22 @@
 import type { ComponentType } from 'react';
 import type { RouteName } from './routes';
 import SupervisionScreenComponent from '../screens/SupervisionScreen';
-import FileTrashScreenComponent from '../screens/FileTrashScreen';
 import AccountVerificationScreenComponent from '../screens/AccountVerificationScreen';
 import PaymentGatewayScreenComponent from '../screens/PaymentGatewayScreen';
 import PrivacySettingsScreenComponent from '../screens/PrivacySettingsScreen';
-import FileManagementScreenComponent from '../screens/FileManagementScreen';
 import OxyOneScreenComponent from '../screens/OxyOneScreen';
 import HistoryViewScreenComponent from '../screens/HistoryViewScreen';
 import LearnMoreUsernamesScreenComponent from '../screens/LearnMoreUsernamesScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
 import AccountMembersScreenComponent from '../screens/AccountMembersScreen';
-import ChangeAvatarScreenComponent from '../screens/ChangeAvatarScreen';
-import AvatarCropScreenComponent from '../screens/AvatarCropScreen';
 import DomainsScreenComponent from '../screens/DomainsScreen';
 import AccountDialogScreenComponent from '../components/OxyAccountDialogScreen';
 
 export const screenComponents: Record<RouteName, ComponentType<never>> = {
   Supervision: SupervisionScreenComponent,
-  FileTrash: FileTrashScreenComponent,
   AccountVerification: AccountVerificationScreenComponent,
   PaymentGateway: PaymentGatewayScreenComponent,
   PrivacySettings: PrivacySettingsScreenComponent,
-  FileManagement: FileManagementScreenComponent,
   OxyOne: OxyOneScreenComponent,
   HistoryView: HistoryViewScreenComponent,
   // Informational screens
@@ -30,8 +24,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   // User list screens (followers/following)
   CreateAccount: CreateAccountScreenComponent,
   AccountMembers: AccountMembersScreenComponent,
-  ChangeAvatar: ChangeAvatarScreenComponent,
-  AvatarCrop: AvatarCropScreenComponent,
   Domains: DomainsScreenComponent,
   // The account's own sign-in security, in its settings.
   // Unified account switcher + sign-in surface. Its body lives in the

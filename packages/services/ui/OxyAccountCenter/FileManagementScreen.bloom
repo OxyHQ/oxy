@@ -1,0 +1,925 @@
+// The person's Oxy files (`FileManagementScreen.tsx` with its `PhotoPickerSection`, `FileListSection`, `UploadPreview`, `UploadBar`
+// and `useFileUploadState`): the active account's library, a page at a time (`GET /assets`), each file's tile resolved in one batch
+// (`POST /assets/batch-access`, an image's thumbnail, a video's poster).
+//
+// - Browsing: the file type (all, photos, videos, documents, audio), the sort (date, size, name, type, the order turned back at date),
+//   the search, the count and total size, the files as rows (a press opens the file's viewer; preview, download and move to trash
+//   beside it) or the photos by day in justified rows of three. A long press starts a selection, moved to trash or given a visibility
+//   together. The trash and the upload sit in the toolbar.
+// - Picking (`OxyFilePicker` for an app, the avatar's from `ChangeAvatarScreen`): a press picks a file (given the picker's visibility
+//   and link), or with several chooses up to the limit, confirmed in the bar; a type the picker refuses is said. A picker that refuses
+//   videos, audio and documents shows its photos as a square grid on black (`PhotoPickerView`), the order of choosing on each tile.
+// - Uploading: the system's document picker (several at once, images only for an image picker), the picked files checked (a name, a
+//   size, at most 100 MB) and reviewed before they go, each uploaded as `POST /assets/upload` with the picker's visibility (at most
+//   50 MB), its tile at the top of the library while it goes, with the count sent; a picker picks what it uploaded.
+//
+// Removing a file moves it to trash, a blocked or lost one is deleted, asked again while an application uses it (`OxyFiles`).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// What the library is open for: browsing, the account's new picture (a pick goes on to the crop), or an app's pick.
+public enum OxyFilesUse: Equatable {
+  case browse
+  case avatar
+  case pick
+}
+
+/// A row's thumbnail (36) and a reviewed file's (60); a photo tile's narrowest cell in the picker's grid (three to a phone's row,
+/// four from a wide sheet, `computePhotoGridLayout`).
+private let fileSizes = defineTokens({ space: { thumb: 36, preview: 60, pickerCell: 110, cell: 90 } })
+
+public struct FileManagementScreen: View {
+  let account: OxyAccount
+  var use: OxyFilesUse = .browse
+  var options: OxyFilePickOptions = OxyFilePickOptions()
+  /// The avatar's subject (`avatarSubjectProps`), carried on to the crop.
+  var props: [String: String] = [:]
+  /// The bar's way back and close: the center's stack when none is given.
+  var back: (() -> Void)? = none
+  var close: (() -> Void)? = none
+  /// An app's pick: the files chosen (`OxyFilePicker` completes its presentation with them).
+  var picked: ([OxyFile]) -> Void = { files in }
+
+  @State private var files: [OxyFile]? = none
+  @State private var hasMore = false
+  @State private var nextOffset = 0
+  @State private var loading = false
+  @State private var failed = false
+  @State private var urls: [String: String] = [:]
+  @State private var mode: OxyFilesMode = .all
+  @State private var query = ""
+  @State private var order = OXY_FILES_DEFAULT_ORDER
+  @State private var selected: [String] = []
+  @State private var busyId: String? = none
+  @State private var pending: [PickedDocument] = []
+  @State private var choosingDocuments = false
+  @State private var uploading = false
+  @State private var uploadCurrent = 0
+  @State private var uploadTotal = 0
+  @Environment(\.openURL) private var openURL
+
+  func selectMode() -> Bool {
+    use != .browse
+  }
+
+  func imageOnly() -> Bool {
+    selectMode() && isImageOnlyPick(options)
+  }
+
+  func uploads() -> Bool {
+    !selectMode() || options.allowUpload
+  }
+
+  func text(_ key: String, _ args: [String: String] = [:]) -> String {
+    args.isEmpty ? centerText("fileManagement.\(key)") : centerText("fileManagement.\(key)", args)
+  }
+
+  /// A file's tile: the local copy of an upload in flight, else its resolved URL (`fileThumbSource`).
+  func tile(_ file: OxyFile) -> String? {
+    file.uploading ? file.localPreview : urls[file.id]
+  }
+
+  func shown() -> [OxyFile] {
+    oxyFilesShown(files ?? [], mode: imageOnly() ? .photos : mode, query: query, order: order)
+  }
+
+  /// The library without one file.
+  func dropFile(_ id: String) {
+    files = (files ?? []).filter { $0.id != id }
+  }
+
+  /// An upload in flight swapped for what the server stored, or dropped when it names none.
+  func settleUpload(_ temporary: String, _ stored: OxyFile?) {
+    guard let held = stored else {
+      dropFile(temporary)
+      return
+    }
+    files = (files ?? []).map { $0.id == temporary ? held : $0 }
+  }
+
+  /// An upload's tile on top of the library while it goes.
+  func addUpload(_ placeholder: OxyFile) {
+    files = [placeholder] + (files ?? [])
+  }
+
+  // ── Reading ──
+
+  /// A page of the library (`useUserFilesInfinite`): the first again, or the next; uploads in flight stay on top.
+  func load(more: Bool) async {
+    if loading {
+      return
+    }
+    loading = true
+    failed = false
+    do {
+      let page = try await readOxyFiles(account, .library, offset: more ? nextOffset : 0)
+      let inFlight = (files ?? []).filter { $0.uploading }
+      files = more ? (files ?? []) + page.files : inFlight + page.files
+      hasMore = page.hasMore
+      nextOffset = page.nextOffset
+      let found = await oxyFileURLs(account, page.files)
+      var merged = urls
+      for (id, url) in found {
+        merged[id] = url
+      }
+      urls = merged
+    } catch {
+      failed = true
+    }
+    loading = false
+  }
+
+  func more() {
+    if hasMore && !loading && !failed {
+      Task { await load(more: true) }
+    }
+  }
+
+  // ── Choosing ──
+
+  /// A pick handed on: the avatar's goes to the crop with the file (`goToCrop({ imageFileId })`), an app's to its presenter.
+  func finish(_ chosen: [OxyFile]) {
+    if use == .avatar {
+      guard let file = chosen.first else {
+        return
+      }
+      if !isImageFile(file) {
+        toast.error(centerText("editProfile.toasts.selectImage"))
+        return
+      }
+      var next = props
+      next["imageFileId"] = file.id
+      next.removeValue(forKey: "selectMode")
+      account.pushScreen("AvatarCrop", props: next)
+      return
+    }
+    picked(chosen)
+  }
+
+  /// A press in a picker or a selection (`toggleSelect`): a refused type is said; one file is picked at once; several are chosen
+  /// up to the limit.
+  func choose(_ file: OxyFile) {
+    if file.uploading {
+      return
+    }
+    if isOxyFileTypeBlocked(file.contentType, options.disabledMimeTypes) {
+      toast.error(text("toasts.fileTypeBlocked"))
+      return
+    }
+    if !options.multiSelect {
+      Task {
+        await applyOxyFilePick(account, file, options)
+        finish([file])
+      }
+      return
+    }
+    let next = toggledOxyFileSelection(selected, file.id, max: options.maxSelection)
+    if next.refused {
+      toast.error(text("toasts.maxSelection", ["max": "\(options.maxSelection ?? 0)"]))
+      return
+    }
+    selected = next.ids
+  }
+
+  /// Done with several (`confirmMultiSelection`): each given the picker's visibility and link, then handed on.
+  func confirmSelection() {
+    let held = files ?? []
+    let chosen = selected.compactMap { id in held.first(where: { $0.id == id }) }
+    if chosen.isEmpty {
+      return
+    }
+    Task {
+      for file in chosen {
+        await applyOxyFilePick(account, file, options)
+      }
+      finish(chosen)
+    }
+  }
+
+  func open(_ file: OxyFile) {
+    if selectMode() {
+      choose(file)
+      return
+    }
+    // A lost file has no contents to open (ADR 0043 D13): its row says so.
+    if file.status == "lost" || file.uploading {
+      return
+    }
+    account.pushScreen("FileViewer", props: oxyFileProps(file))
+  }
+
+  // ── Removing ──
+
+  func confirmStillUsed(_ filename: String, _ uses: Int) async -> Bool {
+    await confirm(
+      title: text("deleteFile"),
+      message: text("confirms.deleteForeverInUse", ["filename": filename, "count": "\(uses)"]),
+      confirmLabel: text("trashView.deleteForever"),
+      cancelLabel: centerText("common.cancel"),
+      destructive: true,
+    )
+  }
+
+  /// One file out of the library (`confirmFileDelete`): to trash, confirmed; a blocked or lost one deleted for good.
+  func remove(_ file: OxyFile) {
+    Task {
+      let removal = oxyFileRemoval(file)
+      let confirmed = removal == .trash
+        ? await confirm(
+          title: text("moveToTrash"),
+          message: text("confirms.moveToTrash", ["filename": file.filename]),
+          confirmLabel: text("moveToTrash"),
+          cancelLabel: centerText("common.cancel"),
+        )
+        : await confirm(
+          title: text("deleteFile"),
+          message: text("confirms.deleteFile", ["filename": file.filename]),
+          confirmLabel: text("confirm"),
+          cancelLabel: centerText("common.cancel"),
+          destructive: true,
+        )
+      if !confirmed {
+        return
+      }
+      busyId = file.id
+      do {
+        if removal == .trash {
+          try await trashOxyFile(account, file.id)
+          toast.success(text("toasts.movedToTrash"))
+        } else {
+          let outcome = try await deleteOxyFile(account, file.id, confirmStillUsed: { uses in await confirmStillUsed(file.filename, uses) })
+          if outcome == .cancelled {
+            busyId = none
+            return
+          }
+          if outcome == .deleted {
+            toast.success(text("toasts.deleteSuccess"))
+          }
+        }
+        dropFile(file.id)
+      } catch let failure as SignInFailure {
+        if failure.status == 404 {
+          toast.error(text("toasts.fileNotFound"))
+          dropFile(file.id)
+        } else if failure.status == 403 {
+          toast.error(text("toasts.noPermission"))
+        } else {
+          toast.error(text(removal == .trash ? "toasts.moveToTrashFailed" : "toasts.deleteFailed"))
+        }
+      } catch {
+        toast.error(text(removal == .trash ? "toasts.moveToTrashFailed" : "toasts.deleteFailed"))
+      }
+      busyId = none
+    }
+  }
+
+  /// A file's download (`handleFileDownload`): its URL for the caller, opened for the system to save.
+  func download(_ file: OxyFile) {
+    Task {
+      guard let held = await oxyFileURL(account, file.id), let url = URL.parse(held) else {
+        toast.error(text("toasts.downloadFailed"))
+        return
+      }
+      openURL(url)
+      toast.success(text("toasts.downloadStarted"))
+    }
+  }
+
+  // ── Uploading ──
+
+  /// The picked files checked before review (`handleFileSelection`): a name, a known size above zero, at most 100 MB, an image for
+  /// an image picker; each refused one said.
+  func review(_ picked: [PickedDocument]) {
+    if picked.isEmpty {
+      return
+    }
+    var kept: [PickedDocument] = []
+    for document in picked {
+      let type = document.mimeType ?? "application/octet-stream"
+      var refusal: String? = none
+      if document.name.isEmpty {
+        refusal = text("toasts.invalidFileName")
+      } else if let size = document.size {
+        if size <= 0 {
+          refusal = text("toasts.fileEmpty", ["name": document.name])
+        } else if size > OXY_FILE_PICK_MAX_BYTES {
+          refusal = text("toasts.fileTooLarge", ["name": document.name, "maxSize": oxyFileSize(OXY_FILE_PICK_MAX_BYTES)])
+        } else if imageOnly() && !type.hasPrefix("image/") {
+          refusal = text("toasts.imagesOnlyRequired")
+        }
+      } else {
+        refusal = text("toasts.invalidFileSize", ["name": document.name])
+      }
+      if let said = refusal {
+        toast.error(said)
+        document.release()
+      } else {
+        kept.append(document)
+      }
+    }
+    if kept.isEmpty {
+      toast.error(text("toasts.noValidFiles"))
+      return
+    }
+    pending = kept
+  }
+
+  /// The system's document picker (`handleFileUpload`): several files, images only for an image picker; what it gives is reviewed.
+  func chooseDocuments() {
+    if choosingDocuments {
+      toast.error(text("toasts.waitForSelection"))
+      return
+    }
+    choosingDocuments = true
+    Task {
+      do {
+        let picked = try await DocumentPicker.pick(imageOnly() ? [UTType.image] : [UTType.item], allowsMultiple: true)
+        choosingDocuments = false
+        review(picked)
+      } catch {
+        choosingDocuments = false
+        toast.error(text("toasts.selectFilesFailed"))
+      }
+    }
+  }
+
+  func cancelReview() {
+    for document in pending {
+      document.release()
+    }
+    pending = []
+  }
+
+  func removePending(_ index: Int) {
+    var next = pending
+    if index < next.count {
+      next[index].release()
+      next.remove(at: index)
+    }
+    pending = next
+  }
+
+  /// The reviewed files uploaded one after another (`handleConfirmUpload`, `processFileUploads`): each on top of the library while
+  /// it goes, swapped for the stored file; then said, read again, and a picker picks what it uploaded.
+  func upload() {
+    let documents = pending
+    pending = []
+    if documents.isEmpty {
+      return
+    }
+    let oversized = documents.filter { ($0.size ?? 0) > OXY_FILE_UPLOAD_MAX_BYTES }
+    if !oversized.isEmpty {
+      toast.error(text("toasts.filesTooLarge", ["files": oversized.map { $0.name }.joined(separator: ", ")]))
+      for document in documents {
+        document.release()
+      }
+      return
+    }
+    uploading = true
+    uploadTotal = documents.count
+    uploadCurrent = 0
+    Task {
+      var stored: [OxyFile] = []
+      var failures = 0
+      var successes = 0
+      for (index, document) in documents.enumerated() {
+        uploadCurrent = index + 1
+        let temporary = "temp-\(Int(Date.now.millisecondsSince1970))-\(index)"
+        let type = document.mimeType ?? "application/octet-stream"
+        let placeholder = OxyFile(
+          id: temporary,
+          filename: document.name,
+          contentType: type,
+          length: document.size ?? 0,
+          uploadDate: Date.now.iso8601,
+          uploading: true,
+          localPreview: type.hasPrefix("image/") ? document.url.absoluteString : none,
+        )
+        addUpload(placeholder)
+        do {
+          let file = try await uploadOxyFile(account, document, visibility: options.defaultVisibility, onProgress: { share in })
+          successes += 1
+          if let held = file {
+            stored.append(held)
+          }
+          settleUpload(temporary, file)
+        } catch {
+          failures += 1
+          dropFile(temporary)
+        }
+      }
+      if successes > 0 {
+        toast.success(text("toasts.uploadSuccess", ["count": "\(successes)"]))
+      }
+      if failures > 0 {
+        toast.error(text("toasts.uploadFailed", ["count": "\(failures)"]))
+      }
+      if successes > 0 {
+        await load(more: false)
+      }
+      for document in documents {
+        document.release()
+      }
+      uploading = false
+      if selectMode() && !stored.isEmpty {
+        if !options.multiSelect {
+          await applyOxyFilePick(account, stored[0], options)
+          finish([stored[0]])
+        } else {
+          var next = selected
+          for file in stored {
+            if !next.contains(file.id) {
+              next.append(file.id)
+            }
+          }
+          selected = next
+        }
+      }
+    }
+  }
+
+  // ── The bar ──
+
+  func barTitle() -> String {
+    if !pending.isEmpty {
+      return text("reviewFiles")
+    }
+    if imageOnly() {
+      return text("choosePhoto")
+    }
+    if selectMode() {
+      if !options.multiSelect {
+        return text("selectFile")
+      }
+      if let max = options.maxSelection {
+        return text("selectedWithMax", ["count": "\(selected.count)", "max": "\(max)"])
+      }
+      return text("selected", ["count": "\(selected.count)"])
+    }
+    return mode == .photos ? text("photos") : text("title")
+  }
+
+  func barAction() -> DialogBarAction? {
+    if !pending.isEmpty {
+      return none
+    }
+    if selectMode() && options.multiSelect {
+      return DialogBarAction(
+        label: imageOnly() ? text("doneWithCount", ["count": "\(selected.count)"]) : text("confirm"),
+        disabled: selected.isEmpty,
+        onPress: { confirmSelection() },
+      )
+    }
+    if imageOnly() && options.allowUpload {
+      return DialogBarAction(label: text("upload"), loading: uploading || choosingDocuments, onPress: { chooseDocuments() })
+    }
+    return none
+  }
+
+  func goBack() -> (() -> Void)? {
+    if !pending.isEmpty {
+      return { cancelReview() }
+    }
+    if let given = back {
+      return given
+    }
+    if close != none {
+      return none
+    }
+    return account.screens.count > 1 ? { account.popScreen() } : none
+  }
+
+  // ── The parts ──
+
+  /// A row's leading view: the image's thumbnail, the video's poster under a play mark, else its type's glyph (a lost file's is
+  /// the offline cloud, in the error's tint).
+  func leading(_ file: OxyFile) -> View {
+    let url = tile(file) ?? ""
+    if file.status == "lost" {
+      AccountRowIcon(glyph: .wifiOff, tint: .error)
+    } else if isImageFile(file) && !url.isEmpty {
+      Image(url, file.filename)
+        .contentFit(.cover)
+        .frame(width: fileSizes.space.thumb, height: fileSizes.space.thumb)
+        .corner(.full)
+        .clipped()
+    } else if file.contentType.hasPrefix("video/") && !url.isEmpty {
+      ZStack {
+        Image(url, file.filename).contentFit(.cover).frame(width: fileSizes.space.thumb, height: fileSizes.space.thumb)
+        Icon(.play).foregroundStyle(.white)
+      }
+      .frame(width: fileSizes.space.thumb, height: fileSizes.space.thumb)
+      .background(.black)
+      .corner(.full)
+      .clipped()
+    } else {
+      AccountRowIcon(glyph: oxyFileGlyph(file.contentType), tint: .primary)
+    }
+  }
+
+  /// A row's actions while browsing: preview, download, and move to trash (delete for a blocked or lost file).
+  func actions(_ file: OxyFile) -> View {
+    let previewable = file.status != "lost" && (isImageFile(file) || file.contentType.hasPrefix("video/") || file.contentType.contains("pdf"))
+    HStack(alignment: .center, spacing: .xxs) {
+      if previewable {
+        Button(Icon(.eye))
+          .iconOnly()
+          .style(.plain)
+          .size(.sm)
+          .label(text("a11y.preview", ["name": file.filename]))
+          .onPress { open(file) }
+      }
+      if file.status != "lost" {
+        Button(Icon(.download))
+          .iconOnly()
+          .style(.plain)
+          .size(.sm)
+          .label(text("a11y.download", ["name": file.filename]))
+          .onPress { download(file) }
+      }
+      Button(Icon(.deleteBin))
+        .iconOnly()
+        .style(.plain)
+        .tint(.danger)
+        .size(.sm)
+        .loading(busyId == file.id)
+        .label(text(oxyFileRemoval(file) == .delete ? "a11y.deleteFile" : "a11y.moveToTrash", ["name": file.filename]))
+        .onPress { remove(file) }
+    }
+  }
+
+  func row(_ file: OxyFile) -> View {
+    let line = oxyFileLine(file, removedAfterClaim: text("removedAfterClaim"), contentLost: text("contentLost"), notInUse: text("notInUse"))
+    if selectMode() && options.multiSelect {
+      GroupedSectionItem(file.filename)
+        .leadingView(leading(file))
+        .description(line)
+        .chevron(false)
+        .trailing(Icon(selected.contains(file.id) ? .checkboxCircle : .checkboxBlankCircle).foregroundStyle(selected.contains(file.id) ? .primary : .muted))
+        .disabled(file.uploading)
+        .onPress { open(file) }
+    } else if selectMode() {
+      GroupedSectionItem(file.filename)
+        .leadingView(leading(file))
+        .description(line)
+        .chevron(false)
+        .disabled(file.uploading)
+        .onPress { open(file) }
+    } else {
+      GroupedSectionItem(file.filename)
+        .leadingView(leading(file))
+        .description(line)
+        .chevron(false)
+        .trailing(actions(file))
+        .disabled(file.uploading)
+        .onPress { open(file) }
+    }
+  }
+
+  /// A photo of the browse grid (`renderJustifiedPhotoItem`): the chosen ringed, the others faded while several are chosen.
+  func photo(_ file: OxyFile) -> View {
+    let isChosen = selected.contains(file.id)
+    let several = selectMode() && options.multiSelect
+    ZStack {
+      Image(tile(file) ?? "", file.filename).contentFit(.cover).frame(width: .full, height: .full)
+      if selectMode() {
+        Icon(isChosen ? .checkboxCircle : .checkboxBlankCircle).foregroundStyle(isChosen ? .primary : .white).padding(.xs)
+      }
+    }
+    .alignment(.topTrailing)
+    .aspectRatio(1.0)
+    .background(.mutedFill)
+    .corner(.sm)
+    .clipped()
+    .border(isChosen ? .primary : .transparent, "thick")
+    .opacity(several && !selected.isEmpty && !isChosen ? .half : .opaque)
+    .role(.button)
+    .label(file.filename)
+    .onPress { open(file) }
+  }
+
+  /// The photos by day (`JustifiedPhotoGrid`): the day's heading, then its photos three to a row.
+  func photoDays(_ photos: [OxyFile]) -> View {
+    VStack(alignment: .leading, spacing: .xl) {
+      for day in oxyPhotoDays(photos) {
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(day.date.map { $0.formatted(DateFormat.dateTime.weekday(.wide).year().month(.wide).day()) } ?? "")
+            .font(.sm)
+            .weight(.semibold)
+            .role(.header)
+          Grid {
+            for file in day.photos {
+              photo(file).id(file.id)
+            }
+          }
+          .columns(OXY_PHOTOS_PER_ROW)
+          .minCellWidth(fileSizes.space.cell)
+          .spacing(.xs)
+        }
+        .id(day.key)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  /// A tile of the image picker's grid (`PhotoPickerCell`): the photo square, the chosen ringed in the accent with their order,
+  /// the others faded while any is chosen.
+  func pickerCell(_ file: OxyFile) -> View {
+    let order = selected.firstIndex(of: file.id).map { $0 + 1 }
+    let isChosen = order != none
+    ZStack {
+      Image(tile(file) ?? "", file.filename).contentFit(.cover).frame(width: .full, height: .full)
+      if let number = order {
+        Text(options.multiSelect ? "\(number)" : " ")
+          .font(.xs)
+          .weight(.bold)
+          .foregroundStyle(.white)
+          .padding(.horizontal, .xs)
+          .padding(.vertical, .xxs)
+          .background(.primary)
+          .corner(.full)
+          .padding(.xs)
+      }
+    }
+    .alignment(.topTrailing)
+    .aspectRatio(1.0)
+    .background(Color(hex: "#111111"))
+    .corner(.md)
+    .clipped()
+    .border(isChosen ? .primary : .transparent, "thick")
+    .opacity(!selected.isEmpty && !isChosen ? .half : .opaque)
+    .role(.button)
+    .label(text(isChosen ? "a11y.photoCellSelected" : "a11y.photoCellUnselected", ["name": file.filename]))
+    .onPress { choose(file) }
+    .onLongPress {
+      if use == .avatar {
+        account.pushScreen("FileViewer", props: oxyFileProps(file))
+      }
+    }
+  }
+
+  /// The image picker (`PhotoPickerView`): the photos as a square grid on black, its empty state with the upload, its error.
+  func picker() -> View {
+    let photos = shown()
+    VStack(alignment: .leading, spacing: .md) {
+      if photos.isEmpty && failed {
+        EmptyState(text("loadError.title"))
+          .icon(.wifiOff)
+          .description(text("loadError.description"))
+          .action(Button(text("retry")).onPress { Task { await load(more: false) } })
+          .frame(width: .full)
+      } else if photos.isEmpty && files != none && !loading {
+        if options.allowUpload {
+          EmptyState(text("photoPicker.emptyTitle"))
+            .icon(.image)
+            .description(text("photoPicker.emptySubtitle"))
+            .action(Button(Icon(.upload2), Text(text("uploadPhoto"))).loading(uploading || choosingDocuments).onPress { chooseDocuments() })
+            .frame(width: .full)
+        } else {
+          EmptyState(text("photoPicker.emptyTitle")).icon(.image).description(text("photoPicker.emptySubtitle")).frame(width: .full)
+        }
+      } else if files == none {
+        SkeletonGroup { Skeleton("box").frame(width: .full, height: "240") }.accessibilityHidden(true)
+      } else {
+        Grid {
+          for file in photos {
+            pickerCell(file).id(file.id)
+          }
+        }
+        .columns(4)
+        .minCellWidth(fileSizes.space.pickerCell)
+        .spacing(.xxs)
+        if hasMore {
+          ListEnd(reached: { more() }).id(photos.count)
+        }
+      }
+    }
+    .padding(.xs)
+    .background(.black)
+    .colorScope(.dark)
+    .corner(.xxl)
+    .frame(width: .full)
+  }
+
+  /// The browse toolbar (`row2`): the file type, the sort, the trash and the upload.
+  func toolbar() -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Segmented(
+        Binding(get: mode, set: { next in mode = next }),
+        Option(OxyFilesMode.all, text("modes.all")),
+        Option(OxyFilesMode.photos, text("modes.photos")),
+        Option(OxyFilesMode.videos, text("modes.videos")),
+        Option(OxyFilesMode.documents, text("modes.documents")),
+        Option(OxyFilesMode.audio, text("modes.audio")),
+      )
+      .size(.sm)
+      .label(text("viewMode"))
+      .frame(width: .full)
+      HStack(alignment: .center, spacing: .sm) {
+        Button(Icon(oxyFilesSortGlyph(order.by)), Icon(order.ascending ? .arrowUp : .arrowDown))
+          .style(.subtle)
+          .size(.sm)
+          .label(text("a11y.sortBy", ["field": oxyFilesSortKey(order.by), "order": order.ascending ? "ascending" : "descending"]))
+          .onPress { order = nextOxyFilesOrder(order) }
+        HStack(alignment: .center, spacing: .sm) {
+          if !selectMode() {
+            Button(Icon(.deleteBin))
+              .iconOnly()
+              .style(.subtle)
+              .size(.sm)
+              .label(text("a11y.openTrash"))
+              .onPress { account.pushScreen("FileTrash") }
+          }
+          if uploads() {
+            Button(Icon(.add))
+              .iconOnly()
+              .size(.sm)
+              .loading(uploading || choosingDocuments)
+              .label(text("a11y.uploadFile"))
+              .onPress { chooseDocuments() }
+          }
+        }
+      }
+      .justify(.between)
+      .frame(width: .full)
+    }
+  }
+
+  func stat(_ value: String, _ label: String) -> View {
+    VStack(alignment: .center, spacing: .xxs) {
+      Text(value).font(.lg).weight(.bold)
+      Text(label).font(.xs).foregroundStyle(.muted)
+    }
+    .flex("1")
+  }
+
+  /// The count and size of what is shown (`row4`), with the library's total while searching.
+  func stats(_ list: [OxyFile]) -> View {
+    let searching = !query.isEmpty
+    let label = searching
+      ? text("found")
+      : (list.count == 1 ? (mode == .photos ? text("photo") : text("file")) : (mode == .photos ? text("photos_stat") : text("files")))
+    HStack(alignment: .center, spacing: .none) {
+      stat("\(list.count)", label)
+      stat(oxyFileSize(list.reduce(0) { total, file in total + file.length }), searching ? text("size") : text("totalSize"))
+      if searching {
+        stat("\((files ?? []).count)", text("total"))
+      }
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .sm)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  /// No files at all (`renderEmptyState`), or none of a type (`renderPhotoGrid`'s), with the upload; a failed read instead.
+  func empty() -> View {
+    if failed {
+      EmptyState(text("loadError.title"))
+        .icon(.wifiOff)
+        .description(text("loadError.description"))
+        .action(Button(text("retry")).onPress { Task { await load(more: false) } })
+        .frame(width: .full)
+    } else if mode == .photos {
+      EmptyState(text("emptyPhotos.title"))
+        .icon(.image)
+        .description(text("emptyPhotos.ownDescription"))
+        .action(Button(text("uploadPhotos")).loading(uploading || choosingDocuments).onPress { chooseDocuments() })
+        .frame(width: .full)
+    } else {
+      EmptyState(text("emptyFiles.title"))
+        .icon(.folder)
+        .description(text("emptyFiles.ownDescription"))
+        .action(Button(text("uploadFiles")).loading(uploading || choosingDocuments).onPress { chooseDocuments() })
+        .frame(width: .full)
+    }
+  }
+
+  func reviewThumb(_ document: PickedDocument) -> View {
+    if (document.mimeType ?? "").hasPrefix("image/") {
+      Image(document.url.absoluteString, document.name)
+        .contentFit(.cover)
+        .frame(width: fileSizes.space.preview, height: fileSizes.space.preview)
+        .corner(.md)
+        .clipped()
+    } else {
+      AccountRowIcon(glyph: oxyFileGlyph(document.mimeType ?? ""), tint: .primary)
+    }
+  }
+
+  /// The files reviewed before they go (`UploadPreview`): each with its thumbnail or glyph, name, size and type, removable; the
+  /// count and total; Cancel and Upload.
+  func reviewList() -> View {
+    VStack(alignment: .leading, spacing: .lg) {
+      Text(text("readyToUpload", ["count": "\(pending.count)"])).font(.sm).foregroundStyle(.muted)
+      GroupedSection {
+        for (index, document) in pending.enumerated() {
+          GroupedSectionItem(document.name)
+            .leadingView(reviewThumb(document))
+            .description("\(oxyFileSize(document.size ?? 0)) • \(document.mimeType ?? "application/octet-stream")")
+            .chevron(false)
+            .trailing(
+            Button(Icon(.closeCircle))
+              .iconOnly()
+              .style(.plain)
+              .tint(.danger)
+              .label("\(centerText("common.remove")) \(document.name)")
+              .onPress { removePending(index) },
+          )
+            .id("\(index):\(document.name)")
+        }
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        Text(text("readyToUpload", ["count": "\(pending.count)"])).font(.sm).weight(.semibold).flex("1")
+        Text(oxyFileSize(pending.reduce(0) { total, document in total + (document.size ?? 0) })).font(.sm).weight(.semibold)
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        Button(centerText("common.cancel")).style(.subtle).flex("1").onPress { cancelReview() }
+        Button(text("upload")).flex("1").onPress { upload() }
+      }
+      .frame(width: .full)
+    }
+  }
+
+  /// What is being uploaded (`UploadBar`): the count sent of all, and its meter.
+  func uploadBar() -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text("\(text("uploading")) \(uploadCurrent)/\(uploadTotal)").font(.xs).weight(.medium)
+      ProgressBar(Double(uploadCurrent), Double(max(uploadTotal, 1))).thickness(.sm).frame(width: .full)
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .sm)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  func library() -> View {
+    let list = shown()
+    let all = files ?? []
+    VStack(alignment: .leading, spacing: .md) {
+      toolbar()
+      if selectMode() {
+        Text(options.multiSelect ? text("available", ["count": "\(list.count)"]) : text("tapToSelect")).font(.sm).foregroundStyle(.muted)
+      }
+      if uploading {
+        uploadBar()
+      }
+      // The search's label and placeholder (`searchFiles`, `searchPhotos`) wait for Compose's `Search` to draw them.
+      if !all.isEmpty && (mode == .all || all.contains(where: { isImageFile($0) })) {
+        Search(Binding(get: query, set: { value in query = value }))
+      }
+      if !all.isEmpty {
+        stats(list)
+      }
+      if files == none {
+        AccountRowsSkeleton(rows: 5)
+      } else if list.isEmpty && !query.isEmpty {
+        EmptyState(text("noResults.title"))
+          .icon(.search)
+          .description(text("noResults.description", ["query": query]))
+          .action(Button(text("clearSearch")).style(.subtle).onPress { query = "" })
+          .frame(width: .full)
+      } else if list.isEmpty {
+        empty()
+      } else if mode == .photos {
+        photoDays(list)
+      } else {
+        GroupedSection {
+          for file in list {
+            row(file).id(file.id)
+          }
+        }
+      }
+      if hasMore && !list.isEmpty {
+        ListEnd(reached: { more() }).id(all.count)
+      }
+    }
+  }
+
+  func content() -> View {
+    Group {
+      if !pending.isEmpty {
+        reviewList()
+      } else if imageOnly() {
+        picker()
+      } else {
+        library()
+      }
+    }
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      DialogBar(title: barTitle(), back: goBack(), action: barAction(), close: { (close ?? { account.closeScreens() })() })
+        .padding(.horizontal, .xl)
+      AccountScreenBody(content: content())
+    }
+    .frame(width: .full)
+    .task { await load(more: false) }
+  }
+}

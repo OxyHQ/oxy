@@ -93,7 +93,6 @@ export type {
 // Session / asset hooks
 // ---------------------------------------------------------------------------
 export { useAssets, setOxyAssetInstance } from './ui/hooks/useAssets';
-export { useFileDownloadUrl } from './ui/hooks/useFileDownloadUrl';
 export { useFollow, useFollowerCounts, useSeedFollowStatuses } from './ui/hooks/useFollow';
 export { useStorage } from './ui/hooks/useStorage';
 export type { UseStorageOptions, UseStorageResult } from './ui/hooks/useStorage';
@@ -158,7 +157,6 @@ export {
   useUpdateUserPreferences,
   useRevokeConnectedApp,
 } from './ui/hooks/mutations/useAccountMutations';
-export { useUploadFile } from './ui/hooks/queries/useFileQueries';
 export {
   useSwitchSession,
   useLogoutSession,
@@ -217,8 +215,6 @@ export type { HandleAuthErrorOptions } from './ui/utils/errorHandlers';
 // ---------------------------------------------------------------------------
 // File filtering
 // ---------------------------------------------------------------------------
-export { useFileFiltering } from './ui/hooks/useFileFiltering';
-export type { ViewMode, SortBy, SortOrder } from './ui/hooks/useFileFiltering';
 
 // ---------------------------------------------------------------------------
 // Device notifications — DELIBERATELY NOT EXPORTED HERE

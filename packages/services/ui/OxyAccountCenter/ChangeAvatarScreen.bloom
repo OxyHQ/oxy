@@ -1,8 +1,8 @@
 // Change profile picture (`ChangeAvatarScreen.tsx`): the current picture, 132, then where a new one comes from: the device's photos
-// (`PhotoPicker`, the system's picker, which needs no permission), the person's Oxy files (`FileManagement`), and removing the
-// current one, confirmed and written at once (`writeAvatar`). A picked photo goes into the crop (`AvatarCrop`) with whose picture
-// it is. "Take a picture" is not offered: the React screen opened the system camera, which Bloom does not open (its camera is
-// the in-app preview).
+// (`PhotoPicker`, the system's picker, which needs no permission), the person's Oxy files (`FileManagementScreen`, image-only: a pick
+// goes on to the crop), and removing the current one, confirmed and written at once (`writeAvatar`). A picked photo goes into the
+// crop (`AvatarCrop`) with whose picture it is. "Take a picture" is not offered: the React screen opened the system camera, which
+// Bloom does not open (its camera is the in-app preview).
 
 import OxyCore
 import OxyClient
@@ -16,7 +16,6 @@ public struct ChangeAvatarScreen: View {
   let account: OxyAccount
   var props: [String: String] = [:]
   @State private var busy = false
-  @Environment(\.openURL) private var openURL
 
   func subject() -> AvatarSubject {
     avatarSubject(account, props)
@@ -53,7 +52,7 @@ public struct ChangeAvatarScreen: View {
   func pickFromOxyFiles() {
     var next = avatarSubjectProps(subject())
     next["selectMode"] = "avatar"
-    openAccountScreen(account, "FileManagement", props: next, openURL: { url in openURL(url) })
+    account.pushScreen("FileManagement", props: next)
   }
 
   /// Removes the current picture (`removeCurrentPhoto`), confirmed, then written and said as a toast; the screen closes.

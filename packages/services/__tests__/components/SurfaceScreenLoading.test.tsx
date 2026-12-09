@@ -207,7 +207,7 @@ it('handles system back while the screen code is still loading', () => {
 
 it('respects a surface that cannot be dismissed by system back while loading', () => {
   mockLoadScreens.mockImplementation(() => new Promise<void>(() => {}));
-  const stack = createSurfaceNavStack('AvatarCrop');
+  const stack = createSurfaceNavStack('PrivacySettings');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen

@@ -65,14 +65,11 @@ export interface SurfaceNavStack {
    * and return a promise that settles when the flow finishes — a descendant's
    * `dismiss(result)` resolves it with `result`, backing out of the flow's entry
    * frame resolves it with `undefined` (cancelled) — popping the surface back to
-   * the frame that started the flow WITHOUT dismissing it. This is how a screen
-   * already living inside a surface (EditProfile, ManageAccount) opens the avatar
-   * flow as a MORPH instead of a stacked surface while still awaiting its result.
-   * The avatar flow is ONE flow (`ChangeAvatar`) with plain forward frames pushed
-   * on top (the "My Oxy files" `FileManagement` picker, then `AvatarCrop`); the
-   * cropper's `dismiss(result)` resolves THIS flow. Flows are kept as a STACK so
-   * they can nest generically, even though no current caller opens a flow inside
-   * another.
+   * the frame that started the flow WITHOUT dismissing it: a screen already
+   * living inside a surface opens a flow as a MORPH instead of a stacked surface
+   * while still awaiting its result. Forward frames pushed on top of the flow's
+   * entry stay in the flow, and a descendant's `dismiss(result)` resolves it.
+   * Flows are kept as a STACK so they can nest generically.
    */
   beginFlow(route: RouteName, props?: Record<string, unknown>): Promise<unknown>;
   /**
@@ -123,9 +120,8 @@ export function createSurfaceNavStack(
     return frames[frames.length - 1];
   };
 
-  // Result-bearing sub-flows currently running in this surface (e.g. the morphed-
-  // in avatar flow, whose `ChangeAvatar → FileManagement picker → AvatarCrop`
-  // frames are plain forward pushes ON TOP of the ONE flow entry frame). Held as a
+  // Result-bearing sub-flows currently running in this surface (forward frames
+  // are plain pushes ON TOP of a flow's entry frame). Held as a
   // STACK so flows can nest generically, and OUTSIDE the store (resolvers are
   // functions; flow presence must not re-render frames). Each flow's `returnLength`
   // is the frame count BEFORE its entry frame was pushed, so settling pops back to

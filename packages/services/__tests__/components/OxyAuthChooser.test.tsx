@@ -214,7 +214,6 @@ const controller = {
   cancelSignIn: jest.fn(),
 };
 
-const openAvatarPicker = jest.fn();
 const closeAccountDialog = jest.fn();
 const showBottomSheet = jest.fn();
 const logout = jest.fn(
@@ -243,7 +242,6 @@ jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
     showBottomSheet,
     logout,
     logoutAll: jest.fn(async () => undefined),
-    openAvatarPicker,
     user: mockUser,
     oxyServices: { assets: { publicUrl: (id: string) => `https://cdn/${id}` } },
   }),

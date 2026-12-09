@@ -1598,6 +1598,8 @@ const dict = {
       type: 'Tipo',
       uploaded: 'Subido',
       description: 'Descripción',
+      fileName: 'Nombre del archivo',
+      fileId: 'ID del archivo',
     },
     a11y: {
       viewAll: 'Mostrar todos los archivos',
@@ -1617,6 +1619,8 @@ const dict = {
       moveToTrash: 'Mover {{name}} a la papelera',
       deleteFile: 'Eliminar {{name}}',
       openTrash: 'Abrir la papelera',
+      preview: 'Ver {{name}}',
+      download: 'Descargar {{name}}',
     },
     emptyPhotos: {
       title: 'Aún no hay fotos',
@@ -1689,6 +1693,27 @@ const dict = {
       deleteForever: '¿Eliminar "{{filename}}" definitivamente? Esta acción no se puede deshacer.',
       deleteForeverInUse:
         '"{{filename}}" todavía se usa en {{count}} lugar(es) de tus aplicaciones. Al eliminarlo, también desaparecerá de ellos. ¿Eliminarlo definitivamente?',
+    },
+    modes: {
+      all: 'Todo',
+      photos: 'Fotos',
+      videos: 'Vídeos',
+      documents: 'Documentos',
+      audio: 'Audio',
+    },
+    viewer: {
+      loading: 'Cargando el contenido del archivo...',
+      pdfTitle: 'Vista previa de PDF no disponible',
+      videoTitle: 'Reproducción de vídeo no disponible',
+      audioTitle: 'Reproducción de audio no disponible',
+      fileTitle: 'Vista previa no disponible',
+      pdfDescription:
+        'Los archivos PDF no se pueden previsualizar aquí. Descarga el archivo para ver su contenido.',
+      videoDescription: 'Los vídeos no se pueden reproducir aquí. Descarga el archivo para verlo.',
+      audioDescription:
+        'El audio no se puede reproducir aquí. Descarga el archivo para escucharlo.',
+      fileDescription:
+        'Este tipo de archivo no se puede previsualizar. Descarga el archivo para ver su contenido.',
     },
     viewMode: 'Tipo de archivo',
   },
