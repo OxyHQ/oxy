@@ -64,6 +64,9 @@ const SLICES = [
   'accountSwitcher.principal',
   'accountSwitcher.confirms',
   'accountSwitcher.toasts',
+  // The account menu's storage card and plan row (`StorageCard`, `accountPlanRow`).
+  'accountMenu.storage',
+  'accountMenu.plan',
   // A member-operated account's settings, its categories and its organization entry (`AccountSettingsScreen`).
   'accounts.settings',
   'accounts.accountCategory',

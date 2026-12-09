@@ -14,8 +14,7 @@
  * which view module renders. Every view lives in `./authChooser/`, one
  * responsibility each:
  *
- *  - `accounts` → `AccountsMenuView` — the signed-in Oxy account menu.
- *  - `add` / `signin` → `OxySignInPanel` — THE sign-in screen, the one
+ *  - `accounts`, `add` / `signin` → `OxySignInPanel` — THE sign-in screen, the one
  *    auth.oxy.so renders too: the device's accounts, then the Commons way in
  *    (the embedded QR, or "Continue with Oxy"), then an email or username —
  *    a code or link by email, a password, the authenticator — all in place.
@@ -27,46 +26,24 @@
  *  - `signup` → `OxySignUpPanel` — account creation, in place: a username, an
  *    email and its code (Commons stays the recommended way to hold a key).
  *
- * Per-account color re-theming uses Bloom's `APP_COLOR_PRESETS` + `BloomColorScope`
- * (same visual language auth.oxy.so uses). Base theming is `useTheme()` + a
- * `StyleSheet`, so this renders correctly in EVERY consumer — including apps
- * that do not use NativeWind (e.g. the accounts app).
+ * The signed-in account menu (the `accounts` view) is the services' Bloom package's
+ * `OxyAccountMenu` (`ui/OxyAccountSheet`): here that view falls back to the
+ * sign-in panel, which lists the device's accounts first.
  */
 
 import type React from 'react';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { Linking } from 'react-native';
 import { toast } from '@oxy.so/bloom/toast';
-import { surfaces } from '@oxy.so/bloom/surfaces';
-import { useTheme } from '@oxy.so/bloom/theme';
-import { getNormalizedUserHandle, type User } from '@oxy.so/core';
-import type { LogoutResult } from '../context/oxyContextTypes';
 import { useOxy } from '../context/oxyRuntimeContext';
-import { useDeviceSwitcher } from '../hooks/useDeviceSwitcher';
 import { useI18n } from '../hooks/useI18n';
-import {
-  getAccountDialogConsumerHooks,
-  subscribeToAccountDialogConsumerHooks,
-} from '../navigation/accountDialogManager';
 import { getCommonsAcquisitionUrl } from '../utils/commonsStoreLinks';
-import { useAccountStorageUsage } from '../hooks/queries/useServicesQueries';
-import AccountsMenuView from './authChooser/AccountsMenuView';
 import SignInRequestView from './authChooser/SignInRequestView';
 import { signInFailureMessage } from './authChooser/signInFailureMessage';
-import {
-  resolveAccentHex,
-  type AccountHeroModel,
-  type AccountStorageModel,
-  type AccountsMenuActions,
-  type OxyAuthChooserHandlers,
-  type SignInAlternatives,
-} from './authChooser/types';
+import type { SignInAlternatives } from './authChooser/types';
 import { EMPTY_ACCOUNT_DIALOG_SNAPSHOT } from '../hooks/accountDialogSnapshot';
 import { OxySignInPanel } from './signIn/OxySignInPanel';
 import { OxySignUpPanel } from './signIn/OxySignUpPanel';
-
-/** Hosted billing and storage-management destinations. */
-const ACCOUNTS_APP_URL = 'https://accounts.oxy.so';
 
 /**
  * The last sign-in attempt whose failure was toasted, per controller.
@@ -92,20 +69,8 @@ export interface OxyAuthChooserProps {
  * the provider, so a bare host follows the signed-in account.
  */
 const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
-  const {
-    accountDialogController: controller,
-    showBottomSheet,
-    oxyServices,
-    logout,
-    openAvatarPicker,
-    user,
-  } = useOxy();
-  const theme = useTheme();
+  const { accountDialogController: controller } = useOxy();
   const { t } = useI18n();
-  // The device's people and what each may act as, resolved for rendering — the
-  // SAME hook (and the same one builder) the auth.oxy.so chooser renders from,
-  // so the two switchers cannot drift.
-  const { principals } = useDeviceSwitcher();
 
   // Bind the headless controller. `getSnapshot` returns a stable reference
   // between changes, so it is `useSyncExternalStore`-safe. Guard the no-provider
@@ -141,138 +106,6 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
   );
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const { view } = snapshot;
-  const consumerHooks = useSyncExternalStore(
-    subscribeToAccountDialogConsumerHooks,
-    getAccountDialogConsumerHooks,
-    () => null,
-  );
-
-  const handleActivate = useCallback(
-    async (contextId: string) => {
-      if (!controller) return;
-      // The controller decides what choosing a row MEANS. Signed in it is a
-      // switch; signed out it is "Continue as @handle" — the same sign-in
-      // "Continue with Oxy" runs. The signed-out case is why this is not a
-      // host-side "already active → close": the device can list an identity
-      // (Commons') as active while THIS app holds no session, and closing on it
-      // left the app signed out behind a sheet that looked done (#1375 item 20).
-      const outcome = await controller.chooseContext(contextId).catch(() => 'failed' as const);
-      switch (outcome) {
-        // Another switch or removal is already changing this device: the press
-        // is dropped, not queued — and it is not a failure to report.
-        case 'busy':
-          return;
-        // The sign-in flow owns the rest: its own view while it runs, and the
-        // dialog's close (through `onSignedIn`) when it completes.
-        case 'signing-in':
-          return;
-        // Already live: activating it again bumps nothing server-side, so treat
-        // the press as "yes, this one" and close.
-        case 'current':
-          onComplete?.();
-          return;
-        // The controller's own verdict on the SWITCH — never `snapshot.error`,
-        // which the directory re-read after a successful switch can also set.
-        case 'failed':
-          toast.error(t('accountSwitcher.toasts.activateFailed'));
-          return;
-        // The subject changed: the runtime opened the new account's store
-        // between the bearer commit and the notify, so nothing is left to clear.
-        case 'switched':
-          onComplete?.();
-          return;
-      }
-    },
-    [controller, onComplete, t],
-  );
-
-  /**
-   * Remove ONE `principal → account` pair.
-   *
-   * Confirmed, and the confirmation says whose route is going: on a shared
-   * device the same organization is reachable through somebody else, and their
-   * access is untouched. That is the fact a single "remove account" control
-   * would get wrong.
-   */
-  const handleRemoveContext = useCallback(
-    async (contextId: string) => {
-      if (!controller || controller.isDeviceMutationInFlight()) return;
-      const group = principals.find((principal) =>
-        principal.contexts.some((context) => context.contextId === contextId),
-      );
-      const context = group?.contexts.find((row) => row.contextId === contextId);
-      if (!group || !context) return;
-      const confirmed = await surfaces.confirm({
-        title: t('accountSwitcher.confirms.removeContextTitle'),
-        description: t('accountSwitcher.confirms.removeContext', {
-          person: group.displayName,
-          account: context.displayName,
-        }),
-        confirmLabel: t('common.remove'),
-        cancelLabel: t('common.cancel'),
-        destructive: true,
-      });
-      if (!confirmed) return;
-      const removed = await controller.signOutContext(contextId);
-      if (!removed) {
-        toast.error(t('accountSwitcher.toasts.contextRemoveFailed'));
-        return;
-      }
-      toast.success(t('accountSwitcher.toasts.contextRemoved', { account: context.displayName }));
-    },
-    [controller, principals, t],
-  );
-
-  /** Remove ONE PERSON and every account they reach here, and nobody else's. */
-  const handleRemovePrincipal = useCallback(
-    async (principalId: string) => {
-      if (!controller || controller.isDeviceMutationInFlight()) return;
-      const group = principals.find((principal) => principal.principalId === principalId);
-      if (!group) return;
-      const confirmed = await surfaces.confirm({
-        title: t('accountSwitcher.confirms.removePrincipalTitle'),
-        description: t('accountSwitcher.confirms.removePrincipal', { name: group.displayName }),
-        confirmLabel: t('common.actions.signOut'),
-        cancelLabel: t('common.cancel'),
-        destructive: true,
-      });
-      if (!confirmed) return;
-      const removed = await controller.signOutPrincipal(principalId);
-      if (!removed) {
-        toast.error(t('accountSwitcher.toasts.principalRemoveFailed'));
-        return;
-      }
-      toast.success(t('accountSwitcher.toasts.principalRemoved', { name: group.displayName }));
-    },
-    [controller, principals, t],
-  );
-
-  /**
-   * Sign out of the current account, and close only once that is TRUE.
-   *
-   * Runs under the controller's device-mutation gate, so it can neither race a
-   * switch or removal nor be issued twice by a double press. A failed
-   * revocation keeps the dialog open and says so: closing it would read as
-   * "signed out" while this device still holds the session.
-   */
-  const handleSignOut = useCallback(async () => {
-    if (!controller) return;
-    let outcome: { ran: true; value: LogoutResult } | { ran: false };
-    try {
-      outcome = await controller.runDeviceMutation(() => logout());
-    } catch {
-      // `runDeviceMutation` rethrows; the caller is `void handleSignOut()`.
-      toast.error(t('common.errors.signOutFailed'));
-      return;
-    }
-    if (!outcome.ran) return;
-    if (outcome.value.status === 'failed') {
-      toast.error(t('common.errors.signOutFailed'));
-      return;
-    }
-    onComplete?.();
-  }, [controller, logout, onComplete, t]);
-
   /**
    * Hand a URL to the OS. `Linking.openURL` REJECTS when nothing can open it
    * (no browser, an unregistered scheme, a blocked navigation) — a press that
@@ -290,65 +123,6 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
     [t],
   );
 
-  // Manage, its data, the preferences, help and the legal pages are the Bloom account center's
-  // (`ui/OxyAccountCenter`); this React menu opens their pages on the web.
-  const handleManage = useCallback(() => {
-    openExternal(ACCOUNTS_APP_URL);
-  }, [openExternal]);
-
-  const handleAdd = useCallback(() => {
-    if (consumerHooks?.onAddAccount) {
-      onComplete?.();
-      consumerHooks.onAddAccount();
-      return;
-    }
-    // No consumer override: let the host close its drawer before the shared view.
-    consumerHooks?.onBeforeAddAccount?.();
-    controller?.add();
-  }, [consumerHooks, controller, onComplete]);
-
-  const handlers = useMemo<OxyAuthChooserHandlers>(
-    () => ({
-      onActivate: (contextId) => {
-        void handleActivate(contextId);
-      },
-      onRemoveContext: (contextId) => {
-        void handleRemoveContext(contextId);
-      },
-      onRemovePrincipal: (principalId) => {
-        void handleRemovePrincipal(principalId);
-      },
-      onAdd: handleAdd,
-      onManage: handleManage,
-      // Morphs the AccountDialog surface into `ChangeAvatar` (and back), then
-      // uploads / clears the picked photo — the single shared avatar write path.
-      onEditAvatar: () => openAvatarPicker(),
-    }),
-    [
-      handleActivate,
-      handleRemoveContext,
-      handleRemovePrincipal,
-      handleAdd,
-      handleManage,
-      openAvatarPicker,
-    ],
-  );
-
-  /**
-   * The hero block — the account this client is signed in as, from its FULL
-   * profile rather than from a directory row.
-   *
-   * The directory carries the minimum that renders a row for every person on
-   * the device; this is the one account we legitimately hold everything for, so
-   * the hero keeps its real EMAIL, which the rows below do not pretend to have.
-   * The accent is not in that category — every row is drawn in its own account's
-   * (issue #961), this one included, from the same field.
-   */
-  const hero = useMemo<AccountHeroModel | null>(
-    () => (user ? buildHero(user, theme.colors.primary, oxyServices) : null),
-    [user, theme.colors.primary, oxyServices],
-  );
-
   // Everything that is NOT the surface's one primary action. Wired once here;
   // each view picks the subset that is a genuine alternative to ITS primary
   // surface and hides them behind "Having trouble?" (issue #691).
@@ -362,85 +136,8 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
     [controller, openExternal],
   );
 
-  // Real storage usage for the account menu's "Oxy storage" block. Disabled
-  // (no fetch) until a private-API session exists, so it is inert on the
-  // sign-in/request/sign-up views; when present the block shows live used/total.
-  // The account MENU describes the signed-in account — its hero, its storage,
-  // its sign-out. The controller already refuses `accounts` without a session;
-  // this is the render-side half of the same rule, so no controller state (or
-  // an older core) can ever put "Sign out" in front of someone who is not
-  // signed in. Without an account the sign-in entry renders in its place.
-  const showsAccountMenu = view === 'accounts' && user !== null && user !== undefined;
-  const storageQuery = useAccountStorageUsage({ enabled: showsAccountMenu });
-  const storage = useMemo<AccountStorageModel | null>(
-    () =>
-      storageQuery.value
-        ? {
-            usedBytes: storageQuery.value.totalUsedBytes,
-            limitBytes: storageQuery.value.totalLimitBytes,
-            categories: storageQuery.value.categories,
-            plan: storageQuery.value.plan,
-          }
-        : null,
-    [storageQuery.value],
-  );
-
-  // Account settings, data and help navigate within the current dialog.
-  const accountMenu = useMemo<AccountsMenuActions>(() => {
-    const openUrl = openExternal;
-    const openSheet = (config: Parameters<NonNullable<typeof showBottomSheet>>[0]) => {
-      showBottomSheet?.(config);
-    };
-    return {
-      onOpenPlan: () => openSheet('OxyOne'),
-      onOpenSettings: () => openUrl(ACCOUNTS_APP_URL),
-      onOpenData: () => openUrl(`${ACCOUNTS_APP_URL}/data`),
-      onManageStorage: () => openUrl(`${ACCOUNTS_APP_URL}/storage`),
-      onUpgradeStorage: () => openSheet('OxyOne'),
-      onHelp: () => openUrl('https://oxy.so/help'),
-      onPrivacy: () => openUrl('https://oxy.so/transparency/legal/privacy'),
-      onTerms: () => openUrl('https://oxy.so/transparency/legal/terms'),
-      onSignOut: () => {
-        void handleSignOut();
-      },
-      sections: [
-        ...(consumerHooks?.menuItems?.length
-          ? [{ key: 'app-items', items: consumerHooks.menuItems }]
-          : []),
-        ...(consumerHooks?.menuSections ?? []),
-      ]
-        .filter((section) => section.items.length > 0)
-        .map((section) => ({
-          ...section,
-          items: section.items.map((item) => ({
-            ...item,
-            onPress: () => {
-              if (item.disabled) return;
-              if (!item.keepOpen) onComplete?.();
-              item.onPress();
-            },
-          })),
-        })),
-    };
-  }, [consumerHooks, onComplete, showBottomSheet, handleSignOut, openExternal]);
-
   if (!controller) {
     return null;
-  }
-
-  if (showsAccountMenu) {
-    return (
-      <AccountsMenuView
-        snapshot={snapshot}
-        principals={principals}
-        hero={hero}
-        theme={theme}
-        t={t}
-        handlers={handlers}
-        storage={storage}
-        menu={accountMenu}
-      />
-    );
   }
 
   if (view === 'qr') {
@@ -472,33 +169,5 @@ const OxyAuthChooser: React.FC<OxyAuthChooserProps> = ({ onComplete }) => {
     />
   );
 };
-
-/**
- * The hero model for the signed-in account.
- *
- * The address line is the account's canonical `@oxy.so` email when it has one,
- * else its normalized `@handle`. It never synthesizes a `username@oxy.so`
- * address — the identity contract forbids it, and a non-Oxy or missing email
- * falls through to the handle.
- */
-function buildHero(
-  user: User,
-  fallbackAccent: string,
-  oxyServices: ReturnType<typeof useOxy>['oxyServices'],
-): AccountHeroModel {
-  const handle = getNormalizedUserHandle(user);
-  const displayName = user.name?.displayName?.trim() || handle || '';
-  const addressLine = user.email?.toLowerCase().endsWith('@oxy.so')
-    ? user.email
-    : handle
-      ? `@${handle}`
-      : null;
-  return {
-    displayName,
-    addressLine,
-    avatarUrl: user.avatar ? oxyServices.assets.publicUrl(user.avatar, 'thumb') : undefined,
-    accentHex: resolveAccentHex(user.color ?? null, fallbackAccent),
-  };
-}
 
 export default OxyAuthChooser;

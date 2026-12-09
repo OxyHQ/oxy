@@ -6,14 +6,16 @@
 // The disclosure's accounts are core's device directory (`account.directory`, `switcherRows`): each person on the device (named above their
 // block once anyone holds more than one account here, with Sign out for that person alone) and the accounts they may act as, the active one
 // left out. A row's press switches to it (`activateContext`) and closes the menu; its X removes that pair alone (`signOutContext`), confirmed.
-// One device change at a time: every row waits while one runs. The storage card and the plan row (the account's storage read) are not
-// ported yet. Its rows open the account center's screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows of
-// Manage, Preferences, Help and the legal documents.
+// One device change at a time: every row waits while one runs. Under the card, the account's storage (`StorageCard`, `GET /storage/usage`)
+// and its plan row, which open Oxy One (its page of the accounts app until the center draws it), the storage's clean-up page of the
+// accounts app. Its rows open the account center's screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows
+// of Manage, Preferences, Help and the legal documents.
 
 import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyAccountCenter
 
 /// The menu dialog's width (the account dialog's 420).
 public let OXY_ACCOUNT_MENU_WIDTH = 420.0
@@ -36,6 +38,8 @@ public struct OxyAccountMenu: View {
   var onBeforeAddAccount: (() -> Void)? = none
   let close: () -> Void
   @State private var expanded = false
+  @State private var storage: AccountStorage? = none
+  @Environment(\.openURL) private var openURL
 
   func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
   func phrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
@@ -201,6 +205,29 @@ public struct OxyAccountMenu: View {
     account.openSignIn()
   }
 
+  /// Oxy One (`openSheet('OxyOne')`): the center's screen, or its page of the accounts app until the center draws it.
+  func openPlan() {
+    close()
+    openAccountScreen(account, "OxyOne", openURL: { url in openURL(url) })
+  }
+
+  /// The storage's clean-up (`onManageStorage`): its page of the accounts app.
+  func manageStorage() {
+    close()
+    if let url = URL(string: "\(OXY_ACCOUNTS_APP_URL)/storage") {
+      openURL(url)
+    }
+  }
+
+  /// The account's storage (`useAccountStorageUsage`), read each time the menu opens; a failed read shows the card's fallback.
+  func loadStorage() async {
+    do {
+      storage = readAccountStorage(try authPayload(await account.send(.get, "/storage/usage")))
+    } catch {
+      storage = none
+    }
+  }
+
   func signOut() {
     close()
     Task { await account.signOut() }
@@ -220,8 +247,8 @@ public struct OxyAccountMenu: View {
       HStack(alignment: .center, spacing: .md) {
         VStack(alignment: .leading, spacing: "3") {
           Text(name).font(.xl).weight(.medium).lineLimit(1)
-          if let handle = userHandle(user) {
-            Text("@\(handle)").font("14").foregroundStyle(.muted).lineLimit(1)
+          if let address = accountAddressLine(user) {
+            Text(address).font("14").foregroundStyle(.muted).lineLimit(1)
           }
         }
         .flex("1")
@@ -255,6 +282,17 @@ public struct OxyAccountMenu: View {
             .leadingView(OxyMark().frame(width: accountMenuSizes.space.logo, height: accountMenuSizes.space.logo))
             .chevron(false)
             .onPress { open("ManageAccount") }
+        }
+      }
+      if account.user != none {
+        StorageCard(storage: storage, onGetStorage: { openPlan() }, onCleanUp: { manageStorage() })
+        let plan = accountPlanRow(storage?.plan, text: { text($0) }, phrase: { phrase($0, $1) })
+        GroupedSection {
+          GroupedSectionItem(plan.title)
+            .leadingView(glyph(.sparklingFill))
+            .description(plan.description ?? "")
+            .chevron(false)
+            .onPress { openPlan() }
         }
       }
       if !menuItems.isEmpty {
@@ -300,5 +338,19 @@ public struct OxyAccountMenu: View {
     .frame(width: .full)
     // The menu opens on the directory as the device now holds it (`controller.refresh()` on open).
     .task { await account.refreshDirectory() }
+    .task(id: account.user?.id ?? "") { await loadStorage() }
   }
+}
+
+/// The card's second line (`buildHero`'s address): the account's own `@oxy.so` email, else its `@handle`; never a made-up address.
+public func accountAddressLine(_ user: OxyUser) -> String? {
+  if let email = user.email {
+    if email.lowercased().hasSuffix("@oxy.so") {
+      return email
+    }
+  }
+  guard let handle = userHandle(user) else {
+    return none
+  }
+  return "@\(handle)"
 }

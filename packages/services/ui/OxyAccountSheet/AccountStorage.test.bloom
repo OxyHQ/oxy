@@ -1,0 +1,67 @@
+import OxyCore
+import OxyClient
+import OxyAccountSheet
+
+func storage(_ json: String) -> AccountStorage {
+  readAccountStorage(try! JSON.parse(json))!
+}
+
+test("a usage answer reads its totals, plan and categories; none without both totals") {
+  let read = storage("{\"plan\":\"pro\",\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"categories\":{\"documents\":{\"bytes\":25,\"count\":1}}}")
+  #expect(read.plan == "pro")
+  #expect(read.categories?["documents"] == 25.0)
+  #expect(readAccountStorage(try! JSON.parse("{\"totalUsedBytes\":1}")) == none)
+  #expect(storage("{\"totalUsedBytes\":1,\"totalLimitBytes\":2}").categories == none)
+}
+
+test("the breakdown keeps each category's bytes and colour, leaves out empty ones and counts the unattributed bytes as Other") {
+  let segments = accountStorageSegments(storage("{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"categories\":{\"photosVideos\":{\"bytes\":40},\"documents\":{\"bytes\":25},\"recordings\":{\"bytes\":10},\"mail\":{\"bytes\":5},\"family\":{\"bytes\":0},\"other\":{\"bytes\":10}}}"))!
+  #expect(segments.map { $0.key } == ["accountMenu.storage.categories.photosVideos", "accountMenu.storage.categories.documents", "accountMenu.storage.categories.recordings", "accountMenu.storage.categories.mail", "accountMenu.storage.categories.other"])
+  #expect(segments.map { $0.bytes } == [40.0, 25.0, 10.0, 5.0, 20.0])
+  #expect(segments[1].tint == STORAGE_CATEGORIES[1].tint)
+  #expect(segments.reduce(0.0) { $0 + $1.bytes } == 100.0)
+}
+
+test("the server's total stands alone when the breakdown is missing or does not add up; an unknown quota draws none") {
+  for json in ["{\"totalUsedBytes\":100,\"totalLimitBytes\":200}", "{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"categories\":{\"documents\":{\"bytes\":101}}}", "{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"categories\":{\"recordings\":{\"bytes\":-1}}}"] {
+    let segments = accountStorageSegments(storage(json))!
+    #expect(segments.map { $0.key } == ["accountMenu.storage.used"])
+    #expect(segments[0].bytes == 100.0)
+  }
+  #expect(accountStorageSegments(storage("{\"totalUsedBytes\":200,\"totalLimitBytes\":100,\"categories\":{\"documents\":{\"bytes\":200}}}"))![0].bytes == 200.0)
+  #expect(accountStorageSegments(storage("{\"totalUsedBytes\":100,\"totalLimitBytes\":0}")) == none)
+  #expect(accountStorageSegments(none) == none)
+  #expect(accountStorageSegments(storage("{\"totalUsedBytes\":0,\"totalLimitBytes\":100,\"categories\":{}}"))!.isEmpty)
+}
+
+test("sizes read in readable units, shares with one decimal") {
+  #expect([0.0, 32.0, 1024.0, 2.5 * 1024.0 * 1024.0, 15.0 * 1024.0 * 1024.0 * 1024.0, 2.0 * 1024.0 * 1024.0 * 1024.0 * 1024.0].map { formatStorageSize($0) } == ["0 B", "32 B", "1 KB", "2.5 MB", "15 GB", "2 TB"])
+  #expect(storageShareText(storageShare(25.0, of: 200.0)) == "12.5%")
+  #expect(storageShareText(0.0) == "0.0%")
+}
+
+test("the capacity actions show strictly above 85% of a known quota") {
+  for used in [0.0, 84.0, 85.0] {
+    #expect(!showsStorageActions(AccountStorage(usedBytes: used, limitBytes: 100.0, plan: none, categories: none)))
+  }
+  for used in [85.01, 100.0, 120.0] {
+    #expect(showsStorageActions(AccountStorage(usedBytes: used, limitBytes: 100.0, plan: none, categories: none)))
+  }
+  #expect(!showsStorageActions(none))
+  #expect(!showsStorageActions(AccountStorage(usedBytes: 100.0, limitBytes: 0.0, plan: none, categories: none)))
+}
+
+test("the plan row names a paid plan with Manage, Get for basic, Explore before the read") {
+  let pro = accountPlanRow("pro", text: { $0 }, phrase: { key, args in "\(key):\(args["plan"] ?? "")" })
+  #expect(pro.title == "accountMenu.plan.current:Pro")
+  #expect(pro.description == "accountMenu.plan.manage")
+  #expect(accountPlanRow("business", text: { $0 }, phrase: { key, args in args["plan"] ?? "" }).title == "Business")
+  #expect(accountPlanRow("basic", text: { $0 }, phrase: { key, _ in key }).title == "accountMenu.plan.get")
+  #expect(accountPlanRow(none, text: { $0 }, phrase: { key, _ in key }).description == none)
+}
+
+test("the card's address is the account's own oxy.so email, else its handle") {
+  #expect(accountAddressLine(readUser(try! JSON.parse("{\"id\":\"u1\",\"username\":\"nate\",\"email\":\"Nate@oxy.so\"}"))!) == "Nate@oxy.so")
+  #expect(accountAddressLine(readUser(try! JSON.parse("{\"id\":\"u1\",\"username\":\"nate\",\"email\":\"n@gmail.com\"}"))!) == "@nate")
+  #expect(accountAddressLine(readUser(try! JSON.parse("{\"id\":\"u1\"}"))!) == none)
+}

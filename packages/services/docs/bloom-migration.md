@@ -21,7 +21,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | Module | What |
 | --- | --- |
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
-| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton`, `TermsNoticeBanner` |
+| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu` (with `StorageCard`), `OxySignInButton`, `TermsNoticeBanner` |
 | `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`) and sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
 
@@ -70,7 +70,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | --- | --- | --- | --- |
 | ProfileButton | M G | twin | `ProfileButton` |
 | OxySignInButton | O | twin | `OxySignInButton` |
-| OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu` with the device's other accounts (core's `DeviceDirectory`: switch, remove a pair, sign a person out), `SignInRequest` (storage card and plan row not yet: Bloom draws no usage card) |
+| OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu` with the device's other accounts (core's `DeviceDirectory`: switch, remove a pair, sign a person out), the storage card and plan row (`StorageCard`, `GET /storage/usage`; Bloom's `UsageCard` is drawn by neither the DOM nor Android, so the card is composed here), `SignInRequest`. The React `AccountsMenuView` and `storageUsage` are deleted: the React chooser's `accounts` view is its sign-in panel; its sign-in request views stay while the React sign-in panel does |
 | AccountCategoriesSection | | twin | `AccountCategoriesSection` (React kept while the React CreateAccount uses it) |
 | ProfileSummaryCard, SettingsIcon, AvatarCameraBadge | | twin | `AccountSummaryCard`, `AccountRowIcon` (React kept while React screens use them) |
 | DisplayCurrencySelector | G | done | in `PreferencesScreen` |
