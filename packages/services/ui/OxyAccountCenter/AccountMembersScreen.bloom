@@ -178,7 +178,7 @@ public struct AccountMembersScreen: View {
   }
 
   /// A member change; done, the roster, the invitations and the node are read again (`refreshMembership`).
-  func change(_ method: HTTPMethod, _ path: String, json: JSONValue? = none, done: String, failed: String) {
+  func change(_ method: HTTPMethod, _ path: String, done: String, failed: String, json: JSONValue? = none) {
     if busy {
       return
     }
@@ -237,7 +237,7 @@ public struct AccountMembersScreen: View {
     if next == member.role || next == "owner" {
       return
     }
-    change(.patch, "/accounts/\(percentEncoded(target()))/members/\(percentEncoded(member.id))", json: jsonObject(["role": String.encode(next)]), done: "toasts.roleUpdated", failed: "toasts.roleFailed")
+    change(.patch, "/accounts/\(percentEncoded(target()))/members/\(percentEncoded(member.id))", done: "toasts.roleUpdated", failed: "toasts.roleFailed", json: jsonObject(["role": String.encode(next)]))
   }
 
   func remove(_ member: AccountMember) {
@@ -265,7 +265,7 @@ public struct AccountMembersScreen: View {
         destructive: true,
       )
       if confirmed {
-        change(.post, "/accounts/\(percentEncoded(target()))/transfer-ownership", json: jsonObject(["userId": String.encode(member.userId)]), done: "toasts.transferred", failed: "toasts.transferFailed")
+        change(.post, "/accounts/\(percentEncoded(target()))/transfer-ownership", done: "toasts.transferred", failed: "toasts.transferFailed", json: jsonObject(["userId": String.encode(member.userId)]))
       }
     }
   }
