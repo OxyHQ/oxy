@@ -64,3 +64,17 @@ test("an organization's write is held to the contract before it is sent") {
   #expect(record?.organizationType == "business")
   #expect(record?.legalName == none)
 }
+
+test("claims: a page reads whole, the paths carry the cursor and the reviewer's pending filter, a review needs evidence") {
+  let page = readOrganizationClaimPage(try! JSON.parse("{\"items\":[{\"id\":\"c1\",\"accountId\":\"o1\",\"claimantUserId\":\"u1\",\"status\":\"pending\",\"createdAt\":\"t\",\"evidenceReference\":\"case:1\",\"reviewEvidenceReference\":null,\"reviewedAt\":null}],\"nextCursor\":\"n1\"}"))
+  #expect(page?.items.count == 1)
+  #expect(page?.items[0].evidenceReference == "case:1")
+  #expect(page?.nextCursor == "n1")
+  #expect(readOrganizationClaimPage(try! JSON.parse("{\"items\":[{\"id\":\"c1\"}],\"nextCursor\":null}")) == none)
+  #expect(claimsPagePath("/organizations/claims/mine", cursor: none, pendingOnly: false) == "/organizations/claims/mine?limit=20")
+  #expect(claimsPagePath("/organizations/claims/review", cursor: "a b", pendingOnly: true) == "/organizations/claims/review?status=pending&limit=20&cursor=a%20b")
+  #expect(readOrganizationNames(try! JSON.parse("{\"items\":[{\"requestedAccountId\":\"o1\",\"organization\":{\"name\":\"Acme\"}}],\"missingIds\":[]}"))["o1"] == "Acme")
+  #expect(claimReviewBody("approved", evidence: "  ") == none)
+  #expect(claimReviewBody("maybe", evidence: "x") == none)
+  #expect(claimReviewBody("rejected", evidence: " case:2 ")?.object?["evidenceReference"]?.string == "case:2")
+}

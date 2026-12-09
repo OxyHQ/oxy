@@ -170,3 +170,107 @@ public func personalContextId(_ directory: DeviceDirectory?) -> String? {
   }
   return active.principal.contexts.first(where: { $0.relationship == "self" })?.id
 }
+
+/// How many claims a page reads (`PAGE_SIZE`), and how many organizations one batch looks up (`BATCH_SIZE`).
+public let CLAIMS_PAGE_SIZE = 20
+public let ORGANIZATIONS_BATCH_SIZE = 100
+
+/// A request for an organization's access (`organizationClaimDetailSchema`): whose, for which account, and where it stands.
+public struct OrganizationClaimItem: Equatable {
+  public let id: String
+  public let accountId: String
+  public let claimantUserId: String
+  /// `pending`, `approved` or `rejected`.
+  public let status: String
+  public let evidenceReference: String
+}
+
+/// A page of claims (`organizationClaimListSchema`): its items and the cursor of the next, none at the end.
+public struct OrganizationClaimPage: Equatable {
+  public let items: [OrganizationClaimItem]
+  public let nextCursor: String?
+}
+
+func readOrganizationClaim(_ value: JSONValue?) -> OrganizationClaimItem? {
+  guard let o = value?.object else {
+    return none
+  }
+  guard let id = o["id"]?.string else {
+    return none
+  }
+  guard let accountId = o["accountId"]?.string else {
+    return none
+  }
+  guard let claimant = o["claimantUserId"]?.string else {
+    return none
+  }
+  guard let status = o["status"]?.string else {
+    return none
+  }
+  return OrganizationClaimItem(id: id, accountId: accountId, claimantUserId: claimant, status: status, evidenceReference: o["evidenceReference"]?.string ?? "")
+}
+
+/// A claim's detail (`GET /organizations/claims/review/:id`), or none.
+public func readOrganizationClaimDetail(_ payload: JSONValue?) -> OrganizationClaimItem? {
+  readOrganizationClaim(payload)
+}
+
+/// A page of claims (`GET /organizations/claims/mine`, `/organizations/claims/review`), or none when it is not one.
+public func readOrganizationClaimPage(_ payload: JSONValue?) -> OrganizationClaimPage? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let list = o["items"]?.array else {
+    return none
+  }
+  var items: [OrganizationClaimItem] = []
+  for each in list {
+    guard let claim = readOrganizationClaim(each) else {
+      return none
+    }
+    items.append(claim)
+  }
+  return OrganizationClaimPage(items: items, nextCursor: o["nextCursor"]?.string)
+}
+
+/// The path of a page of claims (`myClaims`, `reviewClaims`): its limit, the cursor after the first page, and the reviewer's
+/// `status=pending`.
+public func claimsPagePath(_ base: String, cursor: String?, pendingOnly: Bool) -> String {
+  var query = "limit=\(CLAIMS_PAGE_SIZE)"
+  if pendingOnly {
+    query = "status=pending&\(query)"
+  }
+  if let after = cursor {
+    query = "\(query)&cursor=\(percentEncoded(after))"
+  }
+  return "\(base)?\(query)"
+}
+
+/// The organizations' names by the account ids asked for (`POST /organizations/batch`'s `requestedAccountId` → its name).
+public func readOrganizationNames(_ payload: JSONValue?) -> [String: String] {
+  var names: [String: String] = [:]
+  guard let items = payload?.object?["items"]?.array else {
+    return names
+  }
+  for item in items {
+    guard let requested = item.object?["requestedAccountId"]?.string else {
+      continue
+    }
+    if let name = item.object?["organization"]?.object?["name"]?.string {
+      names[requested] = name
+    }
+  }
+  return names
+}
+
+/// The review's body (`organizationClaimReviewCheck`): the decision and the reviewer's evidence, trimmed, 1 to 1000; none otherwise.
+public func claimReviewBody(_ decision: String, evidence: String) -> JSONValue? {
+  let reference = evidence.trimmed()
+  if reference.isEmpty || reference.utf16.count > 1000 {
+    return none
+  }
+  if decision != "approved" && decision != "rejected" {
+    return none
+  }
+  return jsonObject(["decision": String.encode(decision), "evidenceReference": String.encode(reference)])
+}

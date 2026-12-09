@@ -35,7 +35,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 
 | React screen | Users | Status | Bloom |
 | --- | --- | --- | --- |
-| ManageAccount | M O | done | `ManageAccountScreen`, Billing for a premium account or an active subscription (organization claims not yet; its Switch account row not yet: the menu opens from `ProfileButton` only; Download your data opens `accounts.oxy.so/data`: Bloom saves no file yet) |
+| ManageAccount | M O | done | `ManageAccountScreen`, Billing for a premium account or an active subscription (with the organization access requests and the staff review, `OrganizationClaims`; its Switch account row not yet: the menu opens from `ProfileButton` only; Download your data opens `accounts.oxy.so/data`: Bloom saves no file yet) |
 | Preferences | M | done | `PreferencesScreen` (with the display currency select, `DisplayCurrencySelector`) |
 | Notifications | M O | done | `NotificationsScreen` |
 | LanguageSelector | M G | done | `LanguageSelectorScreen` |
@@ -57,7 +57,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | HistoryView | | web | |
 | Domains, AccountVerification | | web | |
 | AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
-| CreateAccount, AccountMembers (+ `organizations` but OrganizationSettings) | M O | web | |
+| CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`) | M O | web | |
+| `organizations/OrganizationClaims`, `OrganizationClaimReview` | O | done | `OrganizationClaims`, `OrganizationClaimReview` in `ManageAccountScreen` (a person's requests; the staff queue opened on demand, a review with the reviewer's evidence, never one's own) |
 | Supervision (+ `components/supervision`) | M | web | |
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
 | TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ | | none | |

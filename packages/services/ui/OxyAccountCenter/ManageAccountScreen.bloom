@@ -3,9 +3,9 @@
 // `section: "data"` (the account menu's "Your data in Oxy") it is the account-and-data rows alone.
 //
 // Each row goes into its screen (`openAccountScreen`): one drawn here, or, until this package draws it, its page of Oxy's
-// accounts app. Billing shows to a premium account and to one whose subscription is active (`GET /subscription/:id`). Left
-// out until this package reads them: the organization claims (`OrganizationClaims`, `OrganizationClaimReview`) and "Switch
-// account" (the device's other accounts, which the account menu does not read yet either).
+// accounts app. Billing shows to a premium account and to one whose subscription is active (`GET /subscription/:id`). A person
+// sees their organization access requests and the staff review (`OrganizationClaims`). Left out: "Switch account", which opens the
+// account menu (`openAccountDialog('accounts')`), drawn by `ProfileButton` alone here.
 
 import OxyCore
 import OxyClient
@@ -103,6 +103,10 @@ public struct ManageAccountScreen: View {
           GroupedSectionItem(centerText("organizationDirectory.view")).onPress { go("AccountSettings", props: ["accountId": user.id]) }
         }
         .title(centerText("organizationDirectory.title"))
+      }
+      if user.kind == "personal" {
+        OrganizationClaims(account: account).id("claims:\(user.id)")
+        OrganizationClaimReview(account: account).id("review:\(user.id)")
       }
       if user.kind == "personal" {
         GroupedSection {
