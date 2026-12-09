@@ -54,24 +54,25 @@ public struct UserListScreen: View {
     }
   }
 
-  /// A person's row (`ListItem`'s person): the avatar, the name, the handle over the bio, and the follow button beside anyone
-  /// but the account itself.
+  /// A person's row (`ListItem`'s person): the 36 avatar, the name, the handle on its line, the bio in two lines under them, and the
+  /// follow button beside anyone but the account itself.
   func row(_ user: OxyUser) -> View {
     let name = user.name?.displayName ?? userHandle(user) ?? ""
     let handle = userHandle(user).map { user.username == none ? $0 : "@\($0)" }
     let bio = user.bio ?? user.raw.object?["description"]?.string ?? ""
-    let lines = [handle ?? "", bio].filter { !$0.isEmpty }.joined(separator: "\n")
     if user.id == account.user?.id {
       ListItem(name)
-        .prefix(Avatar(avatarURL(user) ?? "", { name: name }).size(.md))
-        .supporting(lines)
-        .supportingLines(3)
+        .prefix(Avatar(avatarURL(user) ?? "", { name: name }).size(.lg))
+        .subtitle(handle)
+        .supporting(bio)
+        .supportingLines(2)
         .onPress { account.pushScreen("Profile", props: ["userId": user.id]) }
     } else {
       ListItem(name)
-        .prefix(Avatar(avatarURL(user) ?? "", { name: name }).size(.md))
-        .supporting(lines)
-        .supportingLines(3)
+        .prefix(Avatar(avatarURL(user) ?? "", { name: name }).size(.lg))
+        .subtitle(handle)
+        .supporting(bio)
+        .supportingLines(2)
         .trailing(OxyFollowButton(account: account, userId: user.id, username: user.username, size: .sm))
         .onPress { account.pushScreen("Profile", props: ["userId": user.id]) }
     }
@@ -88,30 +89,22 @@ public struct UserListScreen: View {
     }
   }
 
-  func content() -> View {
-    VStack(alignment: .leading, spacing: .md) {
-      Text(centerText(mode == "followers" ? "userList.followersDescription" : "userList.followingDescription"))
-        .font(.sm)
-        .foregroundStyle(.muted)
-      if searchOpen {
-        Search(Binding(get: search, set: { value in search = value }))
-          .label(centerText("userList.search"))
-          .placeholder(centerText("userList.searchPlaceholder"))
-          .autoFocus()
-      }
+  func listBody() -> View {
+    Group {
       if failed && (users ?? []).isEmpty {
         EmptyState(centerText(mode == "followers" ? "userList.followers" : "userList.following"))
           .icon(.errorWarning)
           .description("Failed to load \(mode). Please try again.")
           .action(Button(centerText("common.retry")).onPress { Task { await fetch(from: 0) } })
           .frame(width: .full)
+          .padding(.horizontal, .xl)
       } else if let list = users {
         let visible = matchingUsers(list, search)
         if visible.isEmpty {
           if !search.trimmed().isEmpty && hasMore {
-            AccountRowsSkeleton(rows: 2)
+            AccountRowsSkeleton(rows: 2).padding(.horizontal, .xl)
           } else if !loading {
-            empty(searching: !search.trimmed().isEmpty)
+            empty(searching: !search.trimmed().isEmpty).padding(.horizontal, .xl)
           }
         } else {
           VStack(alignment: .leading, spacing: .xxs) {
@@ -126,8 +119,23 @@ public struct UserListScreen: View {
           .frame(width: .full)
         }
       } else {
-        AccountRowsSkeleton(rows: 4)
+        AccountRowsSkeleton(rows: 4).padding(.horizontal, .xl)
       }
+    }
+  }
+
+  /// The list reaches the frame's sides (its rows pad themselves, 10); the search and the states are 20 in.
+  func content() -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      if searchOpen {
+        Search(Binding(get: search, set: { value in search = value }))
+          .label(centerText("userList.search"))
+          .placeholder(centerText("userList.searchPlaceholder"))
+          .autoFocus()
+          .padding(.horizontal, .xl)
+          .padding(.bottom, .md)
+      }
+      listBody()
     }
     .frame(width: .full)
   }
@@ -136,10 +144,12 @@ public struct UserListScreen: View {
     AccountScreenFrame(
       account: account,
       title: centerText(mode == "followers" ? "userList.followers" : "userList.following"),
+      subtitle: centerText(mode == "followers" ? "userList.followersDescription" : "userList.followingDescription"),
       action: ScreenAction(label: centerText("userList.search"), icon: .search, onPress: {
         searchOpen = !searchOpen
         search = ""
       }),
+      bleeds: true,
       content: content(),
     )
     .task { await fetch(from: 0) }
