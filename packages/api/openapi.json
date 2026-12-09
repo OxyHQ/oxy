@@ -81643,35 +81643,6 @@
         "operationId": "postUsersUnfollowBulk"
       }
     },
-    "/users/verify/request": {
-      "post": {
-        "tags": [
-          "Users"
-        ],
-        "summary": "Retired: asking for the verified badge.",
-        "description": "Verification comes from an account's reputation; it cannot be requested or\nbought. The route only ever logged the request, so nothing is lost. It\nanswers 410 Gone, so a pre-7.78.0 `@oxy.so/core` (`users.requestVerification`)\nor a pre-15.4.0 `@oxy.so/services` (the account verification screen) learns\nwhy. The answer is static and reads nothing, so it needs no authentication.",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/users.ts`, naming a Zod schema the file imports."
-          },
-          "5XX": {
-            "description": "Server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {}
-        ],
-        "operationId": "postUsersVerifyRequest"
-      }
-    },
     "/users/{userId}": {
       "get": {
         "tags": [
