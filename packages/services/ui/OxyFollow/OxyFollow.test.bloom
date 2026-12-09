@@ -77,3 +77,10 @@ test("a follow Oxy cannot take flips back and keeps why") {
   #expect(await follows.pending["a"] == none)
   #expect(await follows.errors["a"] != none)
 }
+
+test("the badge shows once the status is known and while the account is not followed, and stays through a press in flight") {
+  #expect(!followBadgeVisible(known: false, following: false, pending: false))
+  #expect(followBadgeVisible(known: true, following: false, pending: false))
+  #expect(!followBadgeVisible(known: true, following: true, pending: false))
+  #expect(followBadgeVisible(known: true, following: true, pending: true))
+}

@@ -2,8 +2,11 @@
 // sliding between the verb's two words, over the app's one follow store (`OxyFollows`).
 //
 //     OxyFollowButton(account: session.account, userId: user.id, username: user.username)
+//     OxyFollowButton(account: session.account, userId: user.id, username: user.username, presentation: .badge)
 //     OxyFollowAllButton(account: session.account, userIds: pack.memberIds)
 //
+// - `.badge` is the compact form a short video draws under its author's avatar (TikTok's "+"): a small round button that follows on a
+//   press and is gone once the account is followed; it never unfollows, and draws nothing while the status is unknown.
 // - Nothing is drawn signed out (`canUsePrivateApi`), for no id, or for the account's own.
 // - While the status is unknown it is read (with every other button of the turn) and the button is inert: no label, the
 //   spinner when `showLoadingState`, and a name that says it is checking.
@@ -57,6 +60,18 @@ public func followAccessibility(known: Bool, following: Bool, pending: Bool, use
   return FollowAccessibility(label: label, hint: hint)
 }
 
+/// How one person's button is drawn: the labelled button, or the compact badge (a round "+", gone once followed).
+public enum OxyFollowPresentation: String {
+  case button
+  case badge
+}
+
+/// Whether the badge shows (`.badge`): once the status is known, while the account is not followed; a press in flight keeps it until
+/// the follow lands.
+public func followBadgeVisible(known: Bool, following: Bool, pending: Bool) -> Bool {
+  known && (!following || pending)
+}
+
 /// What a screen reader hears for "Follow all" (`describeFollowAllButton`): the caller's label, the count in the hint.
 public func followAllAccessibility(allFollowing: Bool, pending: Bool, count: Int, idle: String, active: String) -> FollowAccessibility {
   let label = allFollowing ? active : idle
@@ -84,6 +99,8 @@ public struct OxyFollowButton: View {
   var disabled: Bool = false
   var showLoadingState: Bool = true
   var onFollowChange: ((Bool) -> Void)? = none
+  /// The labelled button, or the compact badge.
+  var presentation: OxyFollowPresentation = .button
   private let follows = OxyFollows.shared
 
   func target() -> String {
@@ -116,6 +133,20 @@ public struct OxyFollowButton: View {
       let idle = idleLabel ?? followText("follow.verbs.\(verb).idle")
       let active = activeLabel ?? followText("follow.verbs.\(verb).active")
       let said = followAccessibility(known: known, following: following, pending: pending, username: username, verb: verb, idle: idle, active: active)
+      if presentation == .badge {
+        if followBadgeVisible(known: known, following: following, pending: pending) {
+          Button(Icon(.add))
+          .iconOnly()
+          .shape(.circle)
+          .style(.solid)
+          .tint(.accent)
+          .size(.xs)
+          .loading(pending)
+          .disabled(disabled || pending)
+          .label(said.label)
+          .onPress { if !(disabled || busy || following) { press(following) } }
+        }
+      } else {
       FollowButton(
         Binding(get: following, set: { _ in if !(disabled || busy) { press(following) } }),
         {
@@ -128,6 +159,7 @@ public struct OxyFollowButton: View {
       )
       .size(size)
       .loading(spinner)
+      }
       }
     }
     .task(id: id) {
