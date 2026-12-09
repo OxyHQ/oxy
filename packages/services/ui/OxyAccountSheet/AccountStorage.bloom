@@ -182,9 +182,9 @@ public struct StorageCard: View {
     let percent = "(\(Int(storageShare(used, of: s.limitBytes) + 0.5))%)"
     VStack(alignment: .leading, spacing: .none) {
       HStack(alignment: .center, spacing: .md) {
-        Text(text("accountMenu.storage.title")).font(.sm).weight(.medium).foregroundStyle(.muted).lineLimit(1).shrink(.first)
+        Text(text("accountMenu.storage.title")).font(.body).weight(.medium).foregroundStyle(.muted).lineLimit(1).shrink(.first)
         HStack(alignment: .center, spacing: .sm) {
-          Text("\(readout) \(percent)").font(.sm).weight(.medium).foregroundStyle(.muted).lineLimit(1)
+          Text("\(readout) \(percent)").font(.body).weight(.medium).monospacedDigit().foregroundStyle(.muted).lineLimit(1)
           Icon(expanded ? .arrowUpS : .arrowDownS).size(.sm).foregroundStyle(.textTertiary).accessibilityHidden(true)
         }
       }

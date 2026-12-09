@@ -279,7 +279,7 @@ public struct OxyAccountMenu: View {
             GroupedSectionItem(text("accountMenu.signOut")).leadingView(glyph(.logoutBoxR)).chevron(false).disabled(account.deviceBusy).onPress { signOut() }
           }
           GroupedSectionItem(text("accountMenu.manage"))
-            .leadingView(OxyMark().frame(width: accountMenuSizes.space.logo, height: accountMenuSizes.space.logo))
+            .leadingView(OxyMark(size: accountMenuSizes.space.logo))
             .chevron(false)
             .onPress { open("ManageAccount") }
         }
@@ -327,12 +327,16 @@ public struct OxyAccountMenu: View {
           .chevron(false)
           .onPress { open("HelpSupport") }
       }
-      HStack(alignment: .center, spacing: .xs) {
-        Button(text("accountMenu.privacy")).style(.plain).tint(.neutral).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "1"]) }
-        Text("·").foregroundStyle(.muted)
-        Button(text("accountMenu.terms")).style(.plain).tint(.neutral).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "2"]) }
+      // The footer (`row2`): the two documents as secondary links, 12 apart, padded 12 above and at the sides and 8 below.
+      HStack(alignment: .center, spacing: .md) {
+        Button(text("accountMenu.privacy")).style(.plain).linkTone(.secondary).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "1"]) }
+        Text("·").font(.sm).foregroundStyle(.muted)
+        Button(text("accountMenu.terms")).style(.plain).linkTone(.secondary).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "2"]) }
       }
       .justify(.center)
+      .padding(.horizontal, .md)
+      .padding(.top, .md)
+      .padding(.bottom, .sm)
       .frame(width: .full)
     }
     .frame(width: .full)

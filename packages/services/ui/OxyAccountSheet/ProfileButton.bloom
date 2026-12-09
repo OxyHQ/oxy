@@ -61,12 +61,12 @@ public struct ProfileButton: View {
       if expanded {
         VStack(alignment: .leading, spacing: .none) {
           if let user {
-            Text(displayName(user)).font(.md).weight(.semibold).lineLimit(1)
+            Text(displayName(user)).font(.body).weight(.semibold).foregroundStyle(.foreground).lineLimit(1)
             if let handle = userHandle(user) {
-              Text("@\(handle)").font(.xs).foregroundStyle(.muted).lineLimit(1)
+              Text("@\(handle)").font(.caption1).weight(.regular).foregroundStyle(.muted).lineLimit(1)
             }
           } else {
-            Text(String(localized: "common.actions.signIn", defaultValue: englishText("common.actions.signIn"))).font(.md).weight(.semibold).lineLimit(1)
+            Text(String(localized: "common.actions.signIn", defaultValue: englishText("common.actions.signIn"))).font(.body).weight(.semibold).foregroundStyle(.foreground).lineLimit(1)
           }
         }
         .flex("1")
