@@ -54,6 +54,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "LearnMoreUsernames",
   "Domains",
   "AccountVerification",
+  "PrivacySettings",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -137,6 +138,8 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("history.title")
   case "Domains":
     return centerText("domains.title")
+  case "PrivacySettings":
+    return centerText("privacySettings.title")
   case "AccountVerification":
     return centerText("accountVerification.title")
   case "LearnMoreUsernames":
@@ -224,6 +227,8 @@ public struct OxyAccountCenter: View {
       HistoryViewScreen(account: account)
     case "Domains":
       DomainsScreen(account: account)
+    case "PrivacySettings":
+      PrivacySettingsScreen(account: account)
     case "AccountVerification":
       AccountVerificationScreen(account: account)
     case "LearnMoreUsernames":

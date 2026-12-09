@@ -85,6 +85,8 @@ const SLICES = [
   // Proving a domain and asking for the verified badge (`DomainsScreen`, `AccountVerificationScreen`).
   'domains',
   'accountVerification',
+  // The privacy switches and the blocked and restricted people (`PrivacySettingsScreen`).
+  'privacySettings',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

@@ -24,7 +24,6 @@ type SurfaceRoute<Props = Record<string, unknown>, Result = void> = {
 export interface SurfaceRegistry {
   Supervision: SurfaceRoute<{ approvalId?: string; childAccountId?: string }>;
   PaymentGateway: SurfaceRoute;
-  PrivacySettings: SurfaceRoute;
   OxyOne: SurfaceRoute;
   CreateAccount: SurfaceRoute;
   AccountMembers: SurfaceRoute;

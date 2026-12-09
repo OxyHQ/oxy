@@ -7,15 +7,15 @@ import { getSurfaceConfig, getSurfacePresentation } from '../surfaceRegistry';
  */
 describe('getSurfaceConfig presentation', () => {
   it('defaults every route to the responsive sheet', () => {
-    expect(getSurfaceConfig('PrivacySettings', {}).presentation).toBe('sheet');
     expect(getSurfaceConfig('Supervision', {}).presentation).toBe('sheet');
-    expect(getSurfacePresentation('PrivacySettings', {})).toBe('sheet');
+    expect(getSurfaceConfig('Supervision', {}).presentation).toBe('sheet');
+    expect(getSurfacePresentation('Supervision', {})).toBe('sheet');
   });
 
   it('morphs the surface for every route', () => {
     // NAV-WITHIN: drilling into these swaps the content inside ONE surface,
     // which reshapes the panel instead of hard-cutting.
-    expect(getSurfaceConfig('PrivacySettings', {}).morph).toBe(true);
+    expect(getSurfaceConfig('Supervision', {}).morph).toBe(true);
     expect(getSurfaceConfig('Supervision', {}).morph).toBe(true);
   });
 
@@ -23,12 +23,12 @@ describe('getSurfaceConfig presentation', () => {
     // `stacks` is the DECLARATIVE morph-vs-stack signal, and it is FALSE for
     // every route: overlays (action sheets / confirm / prompt) are Bloom-raw
     // `surfaces.present`/`confirm` calls outside this registry.
-    expect(getSurfaceConfig('PrivacySettings', {}).stacks).toBe(false);
+    expect(getSurfaceConfig('Supervision', {}).stacks).toBe(false);
     expect(getSurfaceConfig('AccountDialog', {}).stacks).toBe(false);
   });
 
   it('renders the shared nav header on every route — nothing is headerless', () => {
-    expect(getSurfaceConfig('PrivacySettings', {}).header).toBe(true);
+    expect(getSurfaceConfig('Supervision', {}).header).toBe(true);
     expect(getSurfaceConfig('PaymentGateway', {}).header).toBe(true);
     // The Dialog owns the scroll of every remaining route.
     expect(getSurfaceConfig('Supervision', {}).scrollable).toBe(true);

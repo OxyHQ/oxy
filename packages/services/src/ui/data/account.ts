@@ -24,12 +24,10 @@ import {
   type AccountMember,
   type AccountNode,
   type AccountRole,
-  type BlockedUser,
   type ConnectedApp,
   type NotificationPreferences,
   type OxyServices,
   type PrivacySettings,
-  type RestrictedUser,
   type UpdateAccountInput,
   type User as OxyUser,
   type UserPreferences,
@@ -158,34 +156,6 @@ export const privacySettings = source(PrivacySettingsOf, {
     id: userId,
   }),
 });
-
-/** Who the signed-in account blocked and restricted, by its user id. */
-export interface PrivacyListsRecord {
-  readonly id: string;
-  readonly blocked: readonly BlockedUser[];
-  readonly restricted: readonly RestrictedUser[];
-}
-
-export const PrivacyLists = entity<PrivacyListsRecord>('oxy.privacy-lists', {
-  id: (record) => record.id,
-});
-
-export const privacyLists = source(PrivacyLists, {
-  ...PROFILE_READ,
-  key: (_oxy: OxyServices, userId: string) => userId,
-  load: async (_request, oxy, userId) => {
-    const [blocked, restricted] = await Promise.all([
-      oxy.privacy.blocked(),
-      oxy.privacy.restricted(),
-    ]);
-    return { id: userId, blocked, restricted };
-  },
-});
-
-/** The id a blocked or restricted entry names, embedded or not. */
-function listedUserId(target: string | { _id: string }): string {
-  return typeof target === 'string' ? target : target._id;
-}
 
 /** The third-party applications the account connected (`GET /auth/grants`), as one record. */
 export interface ConnectedAppsRecord {
@@ -510,26 +480,6 @@ export const revokeConnectedApp = action({
     authenticatedApiCall<void>(oxy, sessionId, () => oxy.apps.connected.revoke(applicationId)),
   settle: (_result, oxy, sessionId) => {
     void connectedApps.refresh(oxy, sessionId);
-  },
-});
-
-/** Takes a blocked person off the account's list. */
-export const unblockUser = action({
-  run: (oxy: OxyServices, _ownerId: string, userId: string) => oxy.privacy.unblock(userId),
-  settle: (_result, _oxy, ownerId, userId) => {
-    PrivacyLists.patch(ownerId, (lists) => ({
-      blocked: lists.blocked.filter((entry) => listedUserId(entry.blockedId) !== userId),
-    }));
-  },
-});
-
-/** Takes a restricted person off the account's list. */
-export const unrestrictUser = action({
-  run: (oxy: OxyServices, _ownerId: string, userId: string) => oxy.privacy.unrestrict(userId),
-  settle: (_result, _oxy, ownerId, userId) => {
-    PrivacyLists.patch(ownerId, (lists) => ({
-      restricted: lists.restricted.filter((entry) => listedUserId(entry.restrictedId) !== userId),
-    }));
   },
 });
 

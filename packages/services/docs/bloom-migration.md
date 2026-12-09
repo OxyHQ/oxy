@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 41 | 5 |
+| Screens (`screens/`, routes) | 46 | 42 | 4 |
 | Components (`components/`, top level and folders) | 57 | 18 | 39 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
@@ -53,7 +53,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | Profile, FollowersList, FollowingList, UserList | M O | done | `ProfileScreen`, `UserListScreen` (`ProfileReads`), with `OxyFollowButton` on another's profile and each row; the avatar, name and bio over BloomUI's `CoverHeader` band (the package depends on BloomUI by path, resolved through an app's link to oxy) |
 | SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | done | `SignInSecurityScreen` with `SessionsSection`, `SignInEmailScreen`, `SignInPasswordScreen`, `SignInAuthenticatorScreen`, `LinkCommonsScreen` (core's `identityLinkCode`), each confirmed with `ReauthStep`; the panels under a bar with no title (`ACCOUNT_PANEL_SCREENS`). The TS has no passkeys |
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | done | `DeleteAccountScreen`; a keyed account is told to delete in Commons (the native key handoff and its modal had no user left) |
-| PrivacySettings | O | none | |
+| PrivacySettings | O | done | `PrivacySettingsScreen` (the four sections of switches, saved at once and put back on a refusal; the blocked and restricted people with Unblock and Unrestrict). It is drawn in the center; no row of the center leads to it yet, as none did in the React hub |
 | HistoryView | | done | `HistoryViewScreen` (the device's own list, `history_<id>` in its key-value store: Delete Last 15 Minutes, Clear All History) |
 | Domains, AccountVerification | | done | `DomainsScreen` (a domain held to the domain rule, its DNS record or `.well-known` file, Verify, the verified ones listed and removed), `AccountVerificationScreen` (what the badge gives, the reason and evidence sent, the request's id said) |
 | AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |

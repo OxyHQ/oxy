@@ -1,0 +1,20 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+test("each switch reads the server's value, else its default") {
+  let values = readPrivacySwitches(try! JSON.parse("{\"isPrivateAccount\":true,\"allowMentions\":false}"))
+  #expect(values["isPrivateAccount"] == true)
+  #expect(values["allowMentions"] == false)
+  #expect(values["profileVisibility"] == true)
+  #expect(values["locationSharing"] == false)
+  #expect(values.count == 16)
+  #expect(PRIVACY_SECTIONS.map { $0.key } == ["account", "interactions", "activity", "content"])
+}
+
+test("a blocked or restricted person reads from a bare id or the person embedded") {
+  let blocked = readListedPeople(try! JSON.parse("[{\"blockedId\":\"u1\",\"username\":\"ana\",\"avatar\":\"a1\"},{\"blockedId\":{\"_id\":\"u2\",\"username\":\"bo\",\"name\":{\"displayName\":\"Bo B\"}}},{\"other\":1}]"), field: "blockedId")
+  #expect(blocked == [ListedPerson(userId: "u1", name: "ana", avatar: "a1"), ListedPerson(userId: "u2", name: "Bo B", avatar: none)])
+  #expect(readListedPeople(try! JSON.parse("[{\"restrictedId\":{\"_id\":\"u3\",\"username\":\"cy\"}}]"), field: "restrictedId").first?.name == "cy")
+  #expect(readListedPeople(none, field: "blockedId").isEmpty)
+}

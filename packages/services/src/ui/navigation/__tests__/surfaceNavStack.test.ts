@@ -7,33 +7,33 @@ import {
 
 describe('createSurfaceNavStack', () => {
   it('starts with a single root frame', () => {
-    const stack = createSurfaceNavStack('PrivacySettings', { foo: 1 });
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    const stack = createSurfaceNavStack('OxyOne', { foo: 1 });
+    expect(stack.getTop().route).toBe('OxyOne');
     expect(stack.getTop().props).toEqual({ foo: 1 });
     expect(stack.canGoBack()).toBe(false);
   });
 
   it('navigate pushes frames and goBack pops them', () => {
-    const stack = createSurfaceNavStack('PrivacySettings');
-    stack.navigate('PrivacySettings', { userId: 'u1' });
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    const stack = createSurfaceNavStack('OxyOne');
+    stack.navigate('OxyOne', { userId: 'u1' });
+    expect(stack.getTop().route).toBe('OxyOne');
     expect(stack.canGoBack()).toBe(true);
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    expect(stack.getTop().route).toBe('OxyOne');
     expect(stack.goBack()).toBe(false);
   });
 
   it('replace swaps the top frame without growing history', () => {
-    const stack = createSurfaceNavStack('PrivacySettings');
-    stack.navigate('PrivacySettings');
-    stack.replace('PrivacySettings');
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    const stack = createSurfaceNavStack('OxyOne');
+    stack.navigate('OxyOne');
+    stack.replace('OxyOne');
+    expect(stack.getTop().route).toBe('OxyOne');
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    expect(stack.getTop().route).toBe('OxyOne');
   });
 
   it('tracks wizard steps on the current frame', () => {
-    const stack = createSurfaceNavStack('PrivacySettings', { initialStep: 2 });
+    const stack = createSurfaceNavStack('OxyOne', { initialStep: 2 });
     expect(stack.getTop().step).toBe(2);
     expect(stack.canGoBack()).toBe(true);
     stack.setStep(1);
@@ -55,7 +55,7 @@ describe('createSurfaceNavStack', () => {
   });
 
   it('requestDismiss flips closing once', () => {
-    const stack = createSurfaceNavStack('PrivacySettings');
+    const stack = createSurfaceNavStack('OxyOne');
     stack.requestDismiss('done');
     expect(stack.getState().closing).toBe(true);
     expect(stack.getState().closeResult).toBe('done');
@@ -65,7 +65,7 @@ describe('createSurfaceNavStack', () => {
 
   describe('result-bearing sub-flow', () => {
     it('resolves with the descendant dismiss result and pops back to the caller frame', async () => {
-      const stack = createSurfaceNavStack('PrivacySettings');
+      const stack = createSurfaceNavStack('OxyOne');
       const flow = stack.beginFlow('CreateAccount');
       expect(stack.getTop().route).toBe('CreateAccount');
       // Drill into a forward frame within the flow, then confirm.
@@ -73,18 +73,18 @@ describe('createSurfaceNavStack', () => {
       stack.resolveFlowOrDismiss({ accountId: 'a1' });
       await expect(flow).resolves.toEqual({ accountId: 'a1' });
       // Popped back to the frame that started the flow — surface NOT dismissed.
-      expect(stack.getTop().route).toBe('PrivacySettings');
+      expect(stack.getTop().route).toBe('OxyOne');
       expect(stack.getState().closing).toBe(false);
     });
 
     it('resolves undefined when the flow entry frame is backed out of', async () => {
-      const stack = createSurfaceNavStack('PrivacySettings');
+      const stack = createSurfaceNavStack('OxyOne');
       const flow = stack.beginFlow('CreateAccount');
       stack.navigate('AccountMembers');
       expect(stack.goBack()).toBe(true); // forward frame -> entry (still in flow)
       expect(stack.goBack()).toBe(true); // entry -> PrivacySettings (cancels flow)
       await expect(flow).resolves.toBeUndefined();
-      expect(stack.getTop().route).toBe('PrivacySettings');
+      expect(stack.getTop().route).toBe('OxyOne');
       expect(stack.getState().closing).toBe(false);
     });
 
@@ -96,14 +96,14 @@ describe('createSurfaceNavStack', () => {
     });
 
     it('abandons a pending flow (undefined) when the surface is torn down', async () => {
-      const stack = createSurfaceNavStack('PrivacySettings');
+      const stack = createSurfaceNavStack('OxyOne');
       const flow = stack.beginFlow('CreateAccount');
       stack.abandonActiveFlow();
       await expect(flow).resolves.toBeUndefined();
     });
 
     it('supports NESTED flows: the inner flow resolves first, then the outer one', async () => {
-      const stack = createSurfaceNavStack('PrivacySettings');
+      const stack = createSurfaceNavStack('OxyOne');
       const outer = stack.beginFlow('CreateAccount');
       const inner = stack.beginFlow('Supervision');
       expect(stack.getTop().route).toBe('Supervision');
@@ -114,11 +114,11 @@ describe('createSurfaceNavStack', () => {
       stack.navigate('AccountMembers');
       stack.resolveFlowOrDismiss({ accountId: 'a1' });
       await expect(outer).resolves.toEqual({ accountId: 'a1' });
-      expect(stack.getTop().route).toBe('PrivacySettings');
+      expect(stack.getTop().route).toBe('OxyOne');
     });
 
     it('backing out of a NESTED inner flow leaves the outer flow pending', async () => {
-      const stack = createSurfaceNavStack('PrivacySettings');
+      const stack = createSurfaceNavStack('OxyOne');
       const outer = stack.beginFlow('CreateAccount');
       const inner = stack.beginFlow('Supervision');
       expect(stack.goBack()).toBe(true); // inner entry backed out -> cancels inner only
@@ -133,7 +133,7 @@ describe('createSurfaceNavStack', () => {
     });
 
     it('tearing down the surface abandons ALL pending flows (undefined)', async () => {
-      const stack = createSurfaceNavStack('PrivacySettings');
+      const stack = createSurfaceNavStack('OxyOne');
       const outer = stack.beginFlow('CreateAccount');
       const inner = stack.beginFlow('Supervision');
       stack.abandonActiveFlow();
@@ -165,9 +165,9 @@ describe('pushSurfaceBackHandler', () => {
 });
 
 it('reports forward and backward content transitions without changing root navigation', () => {
-  const stack = createSurfaceNavStack('PrivacySettings');
+  const stack = createSurfaceNavStack('OxyOne');
   expect(stack.getState().direction).toBe('none');
-  stack.navigate('PrivacySettings');
+  stack.navigate('OxyOne');
   expect(stack.getState().direction).toBe('forward');
   stack.goBack();
   expect(stack.getState().direction).toBe('backward');

@@ -18,9 +18,9 @@ describe('imperative navigation preserves the visible surface history', () => {
       .mockReturnValue({ navigate: stack.navigate, goBack: stack.goBack } as ReturnType<
         typeof topMorphableSurface
       >);
-    showBottomSheet('PrivacySettings');
+    showBottomSheet('OxyOne');
     expect(presentRoute).not.toHaveBeenCalled();
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    expect(stack.getTop().route).toBe('OxyOne');
     expect(stack.canGoBack()).toBe(true);
     expect(goBack()).toBe(true);
     expect(stack.getTop().route).toBe('AccountDialog');
