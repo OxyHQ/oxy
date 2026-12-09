@@ -87,7 +87,9 @@ public struct OxyAccountSheet: View {
         .scrollable()
         .padding(.none)
         .maxHeightRatio(CENTER_HEIGHT_RATIO)
-        .frame(maxWidth: CENTER_CARD_WIDTH)
+        // Opened from the account menu, a screen is a page of the account dialog, 420 wide as the menu (`AccountsMenuView` navigating in
+        // place); opened by the app (`showBottomSheet`), the center's own 480.
+        .frame(maxWidth: account.screensFromMenu ? DIALOG_WIDTH : CENTER_CARD_WIDTH)
         .presented(Binding(get: !account.screens.isEmpty && accountDialogSplits(), set: { on in if !on { account.closeScreens() } }))
     }
     .onChange(of: account.signInOpen) { _, open in
