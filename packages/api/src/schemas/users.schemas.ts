@@ -34,12 +34,6 @@ export const usersByIdsBodySchema = z.object({
   include: z.array(z.enum(USERS_BY_IDS_INCLUDES)).optional(),
 });
 
-// POST /users/verify/request
-export const verifyRequestSchema = z.object({
-  reason: z.string().trim().check(utf16MinLength(1)),
-  evidence: z.string().trim().optional(),
-});
-
 // DELETE /users/me
 // An account with a Commons key signs the deletion with it; an account without
 // one confirms with a code emailed for this deletion (its password when it has
