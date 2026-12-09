@@ -1,0 +1,58 @@
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+
+test("a session reads as the API answers it, in its envelope or not") {
+  let raw = try! JSON.parse(
+    "{\"data\":{\"uploadId\":\"u1\",\"status\":\"uploading\",\"size\":20,\"partSize\":8,\"partCount\":3,\"parts\":[{\"partNumber\":1,\"url\":\"https://s3/p1\",\"size\":8},{\"partNumber\":3,\"url\":\"https://s3/p3\",\"size\":4}],\"uploadedParts\":[{\"partNumber\":2,\"size\":8}]}}",
+  )
+  let session = readOxyUploadSession(raw)!
+  #expect(session.uploadId == "u1")
+  #expect(session.status == "uploading")
+  #expect(session.partSize == 8)
+  #expect(session.partCount == 3)
+  #expect(
+    session.parts ==
+      [
+        OxyUploadPart(partNumber: 1, url: "https://s3/p1", size: 8),
+        OxyUploadPart(partNumber: 3, url: "https://s3/p3", size: 4),
+      ],
+  )
+  #expect(session.uploadedParts == [2])
+  #expect(oxyPendingParts(session) == [1, 3])
+  #expect(oxyUploadedBytes(session, total: 20) == 8)
+  let known = readOxyUploadSession(
+    try! JSON.parse(
+      "{\"uploadId\":null,\"status\":\"completed\",\"file\":{\"id\":\"f9\"},\"deduplicated\":true}",
+    ),
+  )!
+  #expect(known.uploadId == none)
+  #expect(known.fileId == "f9")
+  let failed = readOxyUploadSession(
+    try! JSON.parse(
+      "{\"uploadId\":\"u2\",\"status\":\"failed\",\"error\":{\"code\":\"CHECKSUM_MISMATCH\",\"message\":\"no\"}}",
+    ),
+  )!
+  #expect(failed.errorCode == "CHECKSUM_MISMATCH")
+  #expect(readOxyUploadSession(try! JSON.parse("{\"files\":[]}")) == none)
+}
+
+test("a part covers its share of the file, the last one shorter") {
+  let (s1, e1) = oxyPartRange(1, partSize: 8, total: 20)
+  let (s3, e3) = oxyPartRange(3, partSize: 8, total: 20)
+  #expect(s1 == 0)
+  #expect(e1 == 8)
+  #expect(s3 == 16)
+  #expect(e3 == 20)
+  let (s, e) = oxyPartRange(1, partSize: 0, total: 5)
+  #expect(s == 0)
+  #expect(e == 5)
+}
+
+test("a failing part waits a second, doubled each attempt, at most thirty") {
+  #expect(oxyUploadBackoff(1) == 1000.0)
+  #expect(oxyUploadBackoff(3) == 4000.0)
+  #expect(oxyUploadBackoff(9) == 30000.0)
+  #expect(OxyUploadProgress(phase: .upload, done: 5, total: 20).fraction == 0.25)
+  #expect(OxyUploadProgress(phase: .hash, done: 0, total: 0).fraction == 0.0)
+}

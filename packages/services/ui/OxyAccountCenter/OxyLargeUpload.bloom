@@ -1,0 +1,345 @@
+// A signed-in person's upload straight to storage (the SDK's `assets.uploadLarge` and `runDirectUpload`, ADR 0043 stage 4b, ADR 0047):
+// a presigned multipart upload through the Oxy API's upload sessions, every byte going from the device to the bucket and none through
+// the API, so no proxy's body limit sees the file (a video of gigabytes, up to 8 GiB).
+//
+//   hash      the bytes' SHA-256, read a slice at a time (`FileDigest`, never whole)
+//   open      POST /assets/uploads              → the session and its first part URLs (100 at most)
+//   parts     PUT each part to its URL (`HTTPClient.putFileRange`), each retried with backoff; URLs asked for 100 at a time, just in
+//             time, and again when one expires (a 403) or is about to
+//   complete  POST /assets/uploads/:id/complete  → the file, or 202 `verifying`
+//   poll      GET  /assets/uploads/:id           until `completed` or `failed`
+//
+// Resuming: opening the same bytes again answers the open session with the parts storage already holds, so after a dropped connection
+// the next call sends only what is missing. Cancelling discards the session (`DELETE /assets/uploads/:id`), releasing what it reserved.
+
+import OxyClient
+import OxyCore
+import OxyHost
+
+/// Where a large upload is: hashing the file, sending its parts, or waiting for Oxy to verify them.
+public enum OxyUploadPhase: String, Equatable {
+  case hash
+  case upload
+  case verify
+}
+
+/// A large upload's progress: its phase and how many of the file's bytes it has done (read, or sent) of the total.
+public struct OxyUploadProgress: Equatable {
+  public let phase: OxyUploadPhase
+  public let done: Int
+  public let total: Int
+}
+
+extension OxyUploadProgress {
+  /// The share done, 0 to 1.
+  public var fraction: Double {
+    self.total > 0 ? min(1.0, Double(self.done) / Double(self.total)) : 0.0
+  }
+}
+
+/// One part's presigned URL: PUT exactly `size` bytes to it.
+public struct OxyUploadPart: Equatable {
+  public let partNumber: Int
+  public let url: String
+  public let size: Int
+}
+
+/// An upload session as the API answers it (`/assets/uploads`).
+public struct OxyUploadSession: Equatable {
+  /// None when the bytes were already the person's (`deduplicated`): nothing is sent.
+  public let uploadId: String?
+  /// `uploading`, `verifying`, `completed`, `failed` or `aborted`.
+  public let status: String
+  public let partSize: Int
+  public let partCount: Int
+  public let parts: [OxyUploadPart]
+  /// The parts storage already holds (a resumed session): their numbers.
+  public let uploadedParts: [Int]
+  /// The stored file's id, once completed.
+  public let fileId: String?
+  /// A failed session's reason (`CHECKSUM_MISMATCH`, `STORAGE_QUOTA_EXCEEDED`…).
+  public let errorCode: String?
+}
+
+/// A session out of an answer (in the `{ data }` envelope or not); none when it is not one.
+public func readOxyUploadSession(_ payload: JSONValue?) -> OxyUploadSession? {
+  guard let o = payload?.object?["data"]?.object ??
+    payload?.object, let status = o["status"]?.string else { return none }
+  var parts: [OxyUploadPart] = []
+  for raw in o["parts"]?.array ?? [] {
+    if let number = raw["partNumber"]?.int, let url = raw["url"]?.string {
+      parts.append(OxyUploadPart(partNumber: number, url: url, size: raw["size"]?.int ?? 0))
+    }
+  }
+  var uploaded: [Int] = []
+  for raw in o["uploadedParts"]?.array ?? [] {
+    if let number = raw["partNumber"]?.int { uploaded.append(number) }
+  }
+  return OxyUploadSession(
+    uploadId: o["uploadId"]?.string,
+    status: status,
+    partSize: o["partSize"]?.int ?? 0,
+    partCount: o["partCount"]?.int ?? 1,
+    parts: parts,
+    uploadedParts: uploaded,
+    fileId: o["file"]?["id"]?.string,
+    errorCode: o["error"]?["code"]?.string,
+  )
+}
+
+/// The parts still to send, in order: every part storage does not hold.
+public func oxyPendingParts(_ session: OxyUploadSession) -> [Int] {
+  var out: [Int] = []
+  var part = 1
+  while part <= session.partCount {
+    if !session.uploadedParts.contains(part) { out.append(part) }
+    part += 1
+  }
+  return out
+}
+
+/// The bytes a part covers, `start..<end` of a file of `total` bytes cut in parts of `partSize` (the last one shorter).
+public func oxyPartRange(_ partNumber: Int, partSize: Int, total: Int) -> (Int, Int) {
+  let size = partSize > 0 ? partSize : total
+  let start = (partNumber - 1) * size
+  return (start, min(total, start + size))
+}
+
+/// The bytes of the parts storage already holds, counted as sent.
+public func oxyUploadedBytes(_ session: OxyUploadSession, total: Int) -> Int {
+  var done = 0
+  for part in session.uploadedParts {
+    let (start, end) = oxyPartRange(part, partSize: session.partSize, total: total)
+    done += max(0, end - start)
+  }
+  return done
+}
+
+/// How many times a part is tried before the upload stops (resumable), and the URLs asked for at once (the API's ceiling).
+public let OXY_UPLOAD_PART_ATTEMPTS = 6
+public let OXY_UPLOAD_PART_URL_BATCH = 100
+/// A part's URL is asked for again this long after it was handed out (URLs live an hour), in seconds.
+let OXY_UPLOAD_PART_URL_REFRESH = 3000.0
+/// How long Oxy may take to verify the assembled file, and how often it is asked, in seconds.
+let OXY_UPLOAD_VERIFY_TIMEOUT = 1800.0
+let OXY_UPLOAD_VERIFY_POLL = 2.0
+
+/// The wait before a part's next attempt, in milliseconds: a second, doubled each attempt, at most thirty.
+public func oxyUploadBackoff(_ attempt: Int) -> Double {
+  var wait = 1000.0
+  var n = 1
+  while n < attempt {
+    wait *= 2.0
+    n += 1
+  }
+  return min(30000.0, wait)
+}
+
+/// A large upload that could not finish: `code` names why (`CHECKSUM_MISMATCH`, `STORAGE_QUOTA_EXCEEDED`, `PART_FAILED`, `NO_SIZE`…),
+/// `uploadId` the session a later call with the same bytes resumes, when one is still open.
+public struct OxyUploadFailure: Error, Equatable {
+  public let code: String
+  public let status: Int
+  public let uploadId: String?
+}
+
+/// The SDK's `isCancelled`: the caller's signal fired.
+func cancelled(_ signal: TaskSignal?) -> Bool { signal?.aborted ?? false }
+
+/// The payload of a session call, or its failure as an `OxyUploadFailure` (the API's code, else the status's).
+@MainActor
+func sessionCall(
+  _ account: OxyAccount,
+  _ method: HTTPMethod,
+  _ path: String,
+  json: JSONValue? = none,
+  uploadId: String? = none,
+) async throws -> OxyUploadSession {
+  do {
+    let payload = try authPayload(await account.send(method, path, json: json))
+    guard let session = readOxyUploadSession(payload) else {
+      throw OxyUploadFailure(code: "UNEXPECTED_ANSWER", status: 0, uploadId: uploadId)
+    }
+    return session
+  } catch let failure as SignInFailure {
+    throw OxyUploadFailure(
+      code: failure.code ?? "HTTP_\(failure.status)",
+      status: failure.status,
+      uploadId: uploadId,
+    )
+  }
+}
+
+/// Uploads a picked document straight to storage with `visibility` (`private` for something not yet published), resuming a session
+/// already open for the same bytes; the stored file. `onProgress` hears each phase: the hash read, the bytes sent, the verification.
+/// `cancellation` stops it and discards the session; a part that keeps failing throws an `OxyUploadFailure` whose session a later call
+/// resumes; any refusal of the API throws one with its code.
+@MainActor
+public func uploadLargeOxyFile(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  visibility: String,
+  cancellation: TaskSignal? = none,
+  onProgress: (OxyUploadProgress) -> Void,
+) async throws -> OxyFile {
+  guard let total = document.size, total > 0 else {
+    throw OxyUploadFailure(code: "NO_SIZE", status: 0, uploadId: none)
+  }
+  let mime = document.mimeType ?? "application/octet-stream"
+  onProgress(OxyUploadProgress(phase: .hash, done: 0, total: total))
+  let sha = try await FileDigest.sha256(
+    of: document.url,
+    cancellation: cancellation,
+    onProgress: { read in onProgress(OxyUploadProgress(phase: .hash, done: read, total: total)) },
+  )
+  let opened = try await sessionCall(
+    account,
+    .post,
+    "/assets/uploads",
+    json: jsonObject(
+      [
+        "sha256": String.encode(sha),
+        "size": Int.encode(total),
+        "mime": String.encode(mime),
+        "filename": String.encode(document.name),
+        "visibility": String.encode(visibility),
+      ],
+    ),
+  )
+  var finished = opened
+  if let uploadId = opened.uploadId {
+    do {
+      finished = try await sendOxyUploadParts(
+        account,
+        document,
+        opened,
+        uploadId: uploadId,
+        total: total,
+        cancellation: cancellation,
+        onProgress: onProgress,
+      )
+    } catch {
+      if cancelled(cancellation) {
+        _ = await account.send(.delete, "/assets/uploads/\(percentEncoded(uploadId))")
+      }
+      throw error
+    }
+  } else {
+    onProgress(OxyUploadProgress(phase: .upload, done: total, total: total))
+  }
+  guard let fileId = finished.fileId else {
+    throw OxyUploadFailure(
+      code: finished.errorCode ?? "UPLOAD_\(finished.status.uppercased())",
+      status: 0,
+      uploadId: finished.uploadId,
+    )
+  }
+  return OxyFile(
+    id: fileId,
+    filename: document.name,
+    contentType: mime,
+    length: total,
+    uploadDate: Date.now.iso8601,
+    visibility: visibility,
+  )
+}
+
+/// The parts of an open session sent one after another, then the session completed and its verification waited for (`runDirectUpload`).
+@MainActor
+func sendOxyUploadParts(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  _ opened: OxyUploadSession,
+  uploadId: String,
+  total: Int,
+  cancellation: TaskSignal?,
+  onProgress: (OxyUploadProgress) -> Void,
+) async throws -> OxyUploadSession {
+  let path = "/assets/uploads/\(percentEncoded(uploadId))"
+  let pending = oxyPendingParts(opened)
+  var urls: [Int: String] = [:]
+  var handedOut: [Int: Double] = [:]
+  func remember(_ session: OxyUploadSession) {
+    let now = Date.now.millisecondsSince1970 / 1000.0
+    for part in session.parts {
+      urls[part.partNumber] = part.url
+      handedOut[part.partNumber] = now
+    }
+  }
+  remember(opened)
+  var done = oxyUploadedBytes(opened, total: total)
+  onProgress(OxyUploadProgress(phase: .upload, done: done, total: total))
+  for (index, partNumber) in pending.enumerated() {
+    let (start, end) = oxyPartRange(partNumber, partSize: opened.partSize, total: total)
+    var sent = false
+    var lastStatus = 0
+    var attempt = 1
+    while attempt <= OXY_UPLOAD_PART_ATTEMPTS && !sent {
+      if cancelled(cancellation) {
+        throw OxyUploadFailure(code: "CANCELLED", status: 0, uploadId: uploadId)
+      }
+      // A 403 is an expired (or refused) URL, and one handed out long ago is about to be: this part and the next ones still waiting
+      // are asked for in one call.
+      let age = Date.now.millisecondsSince1970 / 1000.0 - (handedOut[partNumber] ?? 0.0)
+      if urls[partNumber] == none || lastStatus == 403 || age > OXY_UPLOAD_PART_URL_REFRESH {
+        let batch = Array(pending.dropFirst(index).prefix(OXY_UPLOAD_PART_URL_BATCH))
+        remember(
+          try await sessionCall(
+            account,
+            .post,
+            "\(path)/parts",
+            json: jsonObject(["partNumbers": Array.encode(batch, { Int.encode($0) })]),
+            uploadId: uploadId,
+          ),
+        )
+      }
+      guard let raw = urls[partNumber], let target = URL.parse(raw) else {
+        throw OxyUploadFailure(code: "NO_PART_URL", status: 0, uploadId: uploadId)
+      }
+      do {
+        let reply = try await HTTPClient.putFileRange(
+          target,
+          file: document.url,
+          start: start,
+          end: end,
+          cancellation: cancellation,
+          onProgress: {
+            bytes in
+            onProgress(OxyUploadProgress(phase: .upload, done: done + bytes, total: total))
+          },
+        )
+        if reply.isSuccess { sent = true } else { lastStatus = reply.status }
+      } catch {
+        if cancelled(cancellation) {
+          throw OxyUploadFailure(code: "CANCELLED", status: 0, uploadId: uploadId)
+        }
+        lastStatus = 0
+      }
+      if !sent && attempt < OXY_UPLOAD_PART_ATTEMPTS {
+        try await sleep(for: .milliseconds(oxyUploadBackoff(attempt)), cancellation: cancellation)
+      }
+      attempt += 1
+    }
+    if !sent { throw OxyUploadFailure(code: "PART_FAILED", status: lastStatus, uploadId: uploadId) }
+    done += end - start
+    onProgress(OxyUploadProgress(phase: .upload, done: done, total: total))
+  }
+  onProgress(OxyUploadProgress(phase: .verify, done: total, total: total))
+  var session = try await sessionCall(account, .post, "\(path)/complete", uploadId: uploadId)
+  let deadline = Date.now.millisecondsSince1970 / 1000.0 + OXY_UPLOAD_VERIFY_TIMEOUT
+  while session.status == "verifying" || session.status == "uploading" {
+    if Date.now.millisecondsSince1970 / 1000.0 > deadline {
+      throw OxyUploadFailure(code: "VERIFY_TIMEOUT", status: 0, uploadId: uploadId)
+    }
+    try await sleep(for: .milliseconds(OXY_UPLOAD_VERIFY_POLL * 1000.0), cancellation: cancellation)
+    session = try await sessionCall(account, .get, path, uploadId: uploadId)
+  }
+  if session.status != "completed" {
+    throw OxyUploadFailure(
+      code: session.errorCode ?? "UPLOAD_\(session.status.uppercased())",
+      status: 0,
+      uploadId: uploadId,
+    )
+  }
+  return session
+}
