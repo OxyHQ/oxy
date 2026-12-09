@@ -7,7 +7,6 @@ import PaymentGatewayScreenComponent from '../screens/PaymentGatewayScreen';
 import PrivacySettingsScreenComponent from '../screens/PrivacySettingsScreen';
 import FileManagementScreenComponent from '../screens/FileManagementScreen';
 import OxyOneScreenComponent from '../screens/OxyOneScreen';
-import WelcomeNewUserScreenComponent from '../screens/WelcomeNewUserScreen';
 import HistoryViewScreenComponent from '../screens/HistoryViewScreen';
 import LearnMoreUsernamesScreenComponent from '../screens/LearnMoreUsernamesScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
@@ -25,7 +24,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   PrivacySettings: PrivacySettingsScreenComponent,
   FileManagement: FileManagementScreenComponent,
   OxyOne: OxyOneScreenComponent,
-  WelcomeNewUser: WelcomeNewUserScreenComponent,
   HistoryView: HistoryViewScreenComponent,
   // Informational screens
   LearnMoreUsernames: LearnMoreUsernamesScreenComponent,

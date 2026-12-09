@@ -1,0 +1,16 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+test("the welcome's steps, the name's before the picture when the account has no first name") {
+  #expect(welcomeSteps(needsName: false).map { $0.key } == ["welcome", "account", "principles", "trust", "avatar", "ready"])
+  #expect(welcomeSteps(needsName: true).map { $0.key } == ["welcome", "account", "principles", "trust", "name", "avatar", "ready"])
+  #expect(welcomeSteps(needsName: false)[1].bullets == 3)
+  #expect(welcomeSteps(needsName: false)[2].bullets == 4)
+}
+
+test("Skip on the first step goes to the name, else to the picture") {
+  #expect(welcomeSkipTarget(welcomeSteps(needsName: true)) == 4)
+  #expect(welcomeSkipTarget(welcomeSteps(needsName: false)) == 4)
+  #expect(welcomeSkipTarget([WelcomeStep(key: "welcome")]) == none)
+}

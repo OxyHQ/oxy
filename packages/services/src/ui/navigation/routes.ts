@@ -9,7 +9,6 @@ export type RouteName =
   | 'FileManagement'
   | 'FileTrash' // The person's trash: restore, or delete permanently (ADR 0043 D5)
   | 'OxyOne'
-  | 'WelcomeNewUser'
   | 'HistoryView'
   | 'LearnMoreUsernames' // Informational screen about usernames
   | 'CreateAccount' // Create a new account (organization / project / bot)
@@ -56,7 +55,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'PrivacySettings',
   'FileManagement',
   'OxyOne',
-  'WelcomeNewUser',
   'HistoryView',
   'LearnMoreUsernames',
   'CreateAccount',

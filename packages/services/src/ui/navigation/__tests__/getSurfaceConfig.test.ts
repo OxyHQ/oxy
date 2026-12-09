@@ -86,12 +86,11 @@ describe('getSurfaceConfig presentation', () => {
   });
 
   it('renders the shared nav header on every route — nothing is headerless', () => {
-    // The whole SDK UI is unified on the Dialog nav header. The last four
-    // holdouts (Profile / PaymentGateway / WelcomeNewUser + the image picker)
+    // The whole SDK UI is unified on the Dialog nav header. The last
+    // holdouts (Profile / PaymentGateway + the image picker)
     // now declare their chrome through `useSurfaceHeader` like every screen.
     expect(getSurfaceConfig('PrivacySettings', {}).header).toBe(true);
     expect(getSurfaceConfig('PaymentGateway', {}).header).toBe(true);
-    expect(getSurfaceConfig('WelcomeNewUser', {}).header).toBe(true);
     expect(getSurfaceConfig('PrivacySettings', {}).header).toBe(true);
     expect(getSurfaceConfig('FileManagement', imageOnlyPickerProps).header).toBe(true);
   });

@@ -75,6 +75,8 @@ const SLICES = [
   'changeAvatar',
   // Oxy Trust: the center, its leaderboard, rules, rewards, about and FAQ, the tiers' and categories' names.
   'trust',
+  // The welcome after a sign-up (`WelcomeNewUserScreen`).
+  'welcomeNew',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

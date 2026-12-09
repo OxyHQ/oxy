@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 34 | 12 |
+| Screens (`screens/`, routes) | 46 | 35 | 11 |
 | Components (`components/`, top level and folders) | 57 | 14 | 43 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
@@ -49,7 +49,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | SignIn/SignUp panels | M G O | twin | `OxyAccountUI` |
 | EditProfile, EditProfileField, ProfileLinksEditor, ProfileLinkForm, `useProfileEditing`, `linkFormat` | M O | done | `EditProfileScreen`, `EditProfileFieldScreen` over `ProfileFieldEditor` (the phone is Bloom's `PhoneInput`, the links' chips move by drag, arrow keys or a screen reader's actions in Bloom's `SortableChipRow`; a person's name admits Bloom's letters of any script, the server holds the scripts' allowlist) |
 | FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | web | next: Mention's media pickers (`selectMode`) |
-| ChangeAvatar, AvatarCrop | O | twin | `ChangeAvatarScreen` (the device's photos through `PhotoPicker`, the Oxy files through `FileManagement` while it is web, Remove) and `AvatarCropScreen` (the circle, Zoom out/in, Reset to center, Use photo: `ImageManipulator` crops and writes the 512 JPEG, `POST /assets/upload`, the picture written for the account or an operated account from its settings) over `AvatarCrop`. Not yet: dragging and pinching the image (Bloom's `.drag`/`.pinch` are not drawn by the DOM or Android) and Take a picture (Bloom opens no system camera). The React screens stay while the React providers' `openAvatarPicker` and the React WelcomeNewUser use them |
+| ChangeAvatar, AvatarCrop | O | twin | `ChangeAvatarScreen` (the device's photos through `PhotoPicker`, the Oxy files through `FileManagement` while it is web, Remove) and `AvatarCropScreen` (the circle, Zoom out/in, Reset to center, Use photo: `ImageManipulator` crops and writes the 512 JPEG, `POST /assets/upload`, the picture written for the account or an operated account from its settings) over `AvatarCrop`. Not yet: dragging and pinching the image (Bloom's `.drag`/`.pinch` are not drawn by the DOM or Android) and Take a picture (Bloom opens no system camera). The React screens stay while the React providers' `openAvatarPicker` uses them |
 | Profile, FollowersList, FollowingList, UserList | M O | done | `ProfileScreen`, `UserListScreen` (`ProfileReads`), with `OxyFollowButton` on another's profile and each row; the avatar, name and bio over BloomUI's `CoverHeader` band (the package depends on BloomUI by path, resolved through an app's link to oxy) |
 | SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | done | `SignInSecurityScreen` with `SessionsSection`, `SignInEmailScreen`, `SignInPasswordScreen`, `SignInAuthenticatorScreen`, `LinkCommonsScreen` (core's `identityLinkCode`), each confirmed with `ReauthStep`; the panels under a bar with no title (`ACCOUNT_PANEL_SCREENS`). The TS has no passkeys |
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | done | `DeleteAccountScreen`; a keyed account is told to delete in Commons (the native key handoff and its modal had no user left) |
@@ -62,7 +62,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | Supervision (+ `components/supervision`) | M | web | |
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
 | TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ (+ `data/trust`) | | done | `TrustCenterScreen`, `TrustLeaderboardScreen`, `TrustRulesScreen`, `TrustRewardsScreen`, `TrustAboutScreen`, `TrustFAQScreen` over `Trust` (the balance, ledger, rules, leaderboard, achievements); the FAQ's answers open as their row's description (Bloom's `Accordion` is not drawn on the DOM yet), the leaderboard does not mark the account's own row (a row takes no selected state) |
-| WelcomeNewUser, LearnMoreUsernames | | none | |
+| WelcomeNewUser | | done | `WelcomeNewUserScreen` (the steps under `FlowProgress`, the name written when the account has none, the picture through `ChangeAvatar`) |
+| LearnMoreUsernames | | none | |
 
 ## Components
 

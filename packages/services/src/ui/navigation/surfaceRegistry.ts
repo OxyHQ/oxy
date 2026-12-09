@@ -39,7 +39,6 @@ export interface SurfaceRegistry {
   /** The person's trash (ADR 0043 D5), opened from the file manager. */
   FileTrash: SurfaceRoute;
   OxyOne: SurfaceRoute;
-  WelcomeNewUser: SurfaceRoute;
   HistoryView: SurfaceRoute;
   LearnMoreUsernames: SurfaceRoute;
   Domains: SurfaceRoute;

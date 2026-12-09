@@ -46,6 +46,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "TrustFAQ",
   "ChangeAvatar",
   "AvatarCrop",
+  "WelcomeNewUser",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -212,11 +213,14 @@ public struct OxyAccountCenter: View {
   public var body: some View {
     if let screen = account.screens.last {
       VStack(alignment: .leading) {
-        // A field being edited and the people lists draw their frame themselves: their bar holds Save, the search.
+        // A field being edited, the people lists and the welcome draw their frame themselves: their bar holds Save, the search,
+        // the welcome's way back through its steps.
         if screen.name == "EditProfileField" {
           EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
         } else if screen.name == "FollowersList" || screen.name == "FollowingList" {
           UserListScreen(account: account, userId: screen.props["userId"], mode: screen.name == "FollowersList" ? "followers" : "following")
+        } else if screen.name == "WelcomeNewUser" {
+          WelcomeNewUserScreen(account: account)
         } else if screen.name == "AvatarCrop" {
           AvatarCropScreen(account: account, props: screen.props)
         } else if screen.name == "Profile" {
