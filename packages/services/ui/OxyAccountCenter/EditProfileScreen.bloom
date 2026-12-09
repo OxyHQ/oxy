@@ -43,11 +43,13 @@ public struct EditProfileScreen: View {
         onPress: { changeAvatar() },
         pressLabel: centerText("editProfile.changeAvatar"),
       )
+      // The screen's section is 16 down from the title (`styles.section`'s `paddingTop`), as Manage's is not.
+      .padding(.top, .lg)
       GroupedSection {
         GroupedSectionItem(centerText("editProfile.changeAvatar"))
           .leadingView(AccountRowIcon(glyph: .camera, tint: .primary))
           .description(centerText("editProfile.items.avatar.subtitle"))
-          .trailing(Avatar(avatar ?? "", { name: name }).size(.sm))
+          .trailing(Avatar(avatar ?? "", { name: name }).size(.md))
           .onPress { changeAvatar() }
       }
       .title(centerText("editProfile.sections.profilePicture"))

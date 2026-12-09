@@ -86,21 +86,26 @@ public struct PreferencesScreen: View {
       }
       .title(centerText("preferences.sections.language"))
       GroupedSection {
-        GroupedSectionItem(centerText("preferences.displayCurrency.label"))
-          .leadingView(AccountRowIcon(glyph: .moneyDollarCircle, tint: .warning))
-          .description(currencyFailed ? centerText("preferences.displayCurrency.saveFailed") : "")
-          .wrapControl()
-          .trailing(
-            SettingsSelect(
-              centerText("preferences.displayCurrency.label"),
-              Binding(get: displayCurrency(user), set: { value in
-                currencyFailed = false
-                save("displayCurrency", String.encode(value), onFailure: { currencyFailed = true })
-              }),
-              DISPLAY_CURRENCIES.map { CenterChoice(value: $0, label: $0) },
-            )
-            .disabled(saving || user == none),
+        // The display currency (`DisplayCurrencySelector`): its label over the segmented control of the currencies, a failed save under it,
+        // a row of the section that is no item, drawn as the original drew it.
+        VStack(alignment: .leading, spacing: .none) {
+          Text(centerText("preferences.displayCurrency.label"))
+          Segmented(
+            Binding(get: displayCurrency(user), set: { value in
+              currencyFailed = false
+              save("displayCurrency", String.encode(value), onFailure: { currencyFailed = true })
+            }),
+            Option("USD", "USD"),
+            Option("EUR", "EUR"),
+            Option("FAIR", "FAIR"),
           )
+          .disabled(saving || user == none)
+          .label(centerText("preferences.displayCurrency.label"))
+          if currencyFailed {
+            Text(centerText("preferences.displayCurrency.saveFailed")).liveRegion(.polite)
+          }
+        }
+        .frame(width: .full)
         GroupedSectionItem(centerText("preferences.items.timezone.title"))
           .leadingView(AccountRowIcon(glyph: .time, tint: .info))
           .description(zone ?? Calendar.timeZone)

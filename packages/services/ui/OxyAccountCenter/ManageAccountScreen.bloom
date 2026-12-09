@@ -209,11 +209,15 @@ public struct ManageAccountScreen: View {
           .disabled(signingOut || account.pending)
           .onPress { signOut() }
       }
+      // The version (`container2`: 12 above the last section, 8 below, then the 24 of `footerSpacer`), 12 on a 16 line.
       Text(centerText("accountCenter.version", ["version": Bundle.main.version]))
         .font(.xs)
+        .leading("16px")
         .foregroundStyle(.muted)
         .frame(width: .full)
         .textAlign(.center)
+        .padding(.top, .md)
+        .padding(.bottom, .xxxl)
     }
   }
 

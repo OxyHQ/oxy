@@ -27,8 +27,8 @@ public struct LabeledDivider: View {
   }
 }
 
-/// A field (`AccountFlowField`): its label above the control, its description and its error below, in one
-/// column.
+/// A field (`AccountFlowField`): its label above the control (`TextFieldLabel`, 14 medium), its description and its error below,
+/// in one column 6 apart (`styles.field`).
 public struct FlowField: View {
   let label: String
   var description: String? = none
@@ -36,8 +36,8 @@ public struct FlowField: View {
   let content: View
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .xs) {
-      Text(label).font(.sm).leading("20px").weight(.semibold).foregroundStyle(.foreground)
+    VStack(alignment: .leading, spacing: "6") {
+      Text(label).font(.sm).leading("20px").weight(.medium).foregroundStyle(.foreground)
       content
       if let text = description {
         Text(text).font(.sm).leading("20px").foregroundStyle(.muted)
