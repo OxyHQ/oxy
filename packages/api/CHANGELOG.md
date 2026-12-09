@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Video captions and custom posters (`/assets/:id/captions`, `/assets/:id/poster`)
+
+- `GET /assets/:id/captions`, `PUT` and `DELETE /assets/:id/captions/:lang`: the owner uploads a WebVTT or SubRip file (converted to WebVTT, at most 512 KiB, 50 languages) per BCP 47 language. A track is a `captions_<lang>` rendition in a directory of the row's own, so `cloud.oxy.so/<id>?variant=captions_<lang>&revision=<readyAt>` serves it like any other.
+- `PUT /assets/:id/poster` (`{ timeSec }` or `{ imageFileId }`) and `DELETE /assets/:id/poster`: the owner picks a frame (decoded with ffmpeg) or one of their images as the poster; the video's image sizes are rendered from it and carry its ready time as their revision. The automatic frame stays the default and comes back on reset.
+- Captions and custom posters belong to one row, not to its bytes: a content twin never receives them (and never overwrites its own), the owner split leaves them behind, and a re-encode keeps the custom poster.
+- `POST /assets/service/by-ids` adds `captions`, `posterRevision` and `posterUrl` for a video, each absent when there is nothing to say: every other response is unchanged.
+- Automatic captions: the asset worker has a speech-to-text step after the ladder (`services/autoCaptions.ts`), off while `AUTO_CAPTION_TRANSCRIBER` is `null`. Kaana's transcription answers without cue timings and only Alia's relationship admits it, so turning it on needs both. No migration.
+
 ### `POST /users/verify/request` is removed
 
 - Verification comes from an account's reputation; the route is gone and the path answers the router's 404.

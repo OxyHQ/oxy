@@ -100,7 +100,21 @@ import {
   userMediaRecordingTargetBodySchema,
   recordingTargetParams,
   ingestImportParams,
+  captionParams,
+  putCaptionBodySchema,
+  putPosterBodySchema,
 } from '../schemas/assets.schemas';
+import {
+  canonicalCaptionLanguage,
+  captionTracksForWire,
+  customPosterForWire,
+  MAX_CAPTION_TRACKS,
+  MediaInputError,
+  normalizeCaptionFile,
+  normalizeCaptionLabel,
+  videoExtrasForWire,
+  type CaptionFormat,
+} from '../services/videoCaptions';
 import type { FileIngestRow } from '../db/schema/fileIngests';
 import {
   RECORDING_BUCKET,
@@ -3582,6 +3596,28 @@ router.post(
  *                           replacement. Older revision URLs resolve the current
  *                           generation, not historical bytes. Unknown source
  *                           codecs or geometry do not produce a rejection.
+ *                       captions:
+ *                         type: array
+ *                         description: >
+ *                           A video's caption tracks, one per language. ABSENT
+ *                           when it has none.
+ *                         items:
+ *                           $ref: '#/components/schemas/AssetCaptionTrack'
+ *                       posterRevision:
+ *                         type: string
+ *                         format: date-time
+ *                         description: >
+ *                           Present when the owner chose the video's poster: the
+ *                           `revision` of its URL and of every image size rendered
+ *                           from it (`?variant=w1280&revision=<posterRevision>`).
+ *                           ABSENT for the automatic poster, whose URLs carry no
+ *                           revision.
+ *                       posterUrl:
+ *                         type: string
+ *                         description: >
+ *                           The chosen poster's CDN URL at that revision, present
+ *                           with `posterRevision` while the file is public and
+ *                           active.
  *                       ownerUserId:
  *                         type: [string, "null"]
  *                         description: >
@@ -3660,6 +3696,8 @@ router.post(
           ...(media.durationSec !== undefined ? { durationSec: media.durationSec } : {}),
           ...(media.orientation !== undefined ? { orientation: media.orientation } : {}),
           ...(media.aspectRatio !== undefined ? { aspectRatio: media.aspectRatio } : {}),
+          // Captions and a custom poster: each absent unless there is one.
+          ...videoExtrasForWire(file),
           ...(revealOwner ? { ownerUserId: file.ownerUserId ?? null } : {}),
           ...(revealOwner && file.ownerApplicationId
             ? { ownerApplicationId: file.ownerApplicationId }
@@ -5367,6 +5405,271 @@ router.post(
         usageCount: file.links.length,
       },
     });
+  }),
+);
+
+/**
+ * The caller's own active video, or the error a caption/poster route answers:
+ * 404 for a file that is not theirs (an answer at all would say the id
+ * exists), 400 for one that is not a video, 409 for one in trash, blocked or lost.
+ */
+async function ownActiveVideo(req: AuthenticatedRequest, fileId: string): Promise<FileRecord> {
+  if (!req.user?._id) throw new UnauthorizedError('Authentication required');
+  const file = await assetService.getFile(fileId);
+  if (!file || file.status === 'deleted' || !(await sessionOwnsFile(req, file))) {
+    throw new NotFoundError('File not found');
+  }
+  if (!file.mime.startsWith('video/')) {
+    throw new BadRequestError('Captions and posters belong to videos');
+  }
+  if (file.status !== 'active') {
+    throw new ConflictError('The file is not active', { status: file.status });
+  }
+  return file;
+}
+
+function mediaInputError(error: unknown): never {
+  if (error instanceof MediaInputError) throw new BadRequestError(error.message);
+  throw error;
+}
+
+/**
+ * @openapi
+ * /assets/{id}/captions:
+ *   get:
+ *     tags: [Files]
+ *     summary: A video's caption tracks
+ *     description: >
+ *       The owner's video's caption tracks, one per language: uploaded by the
+ *       owner (`auto: false`) or written by speech-to-text (`auto: true`).
+ *       `url` (the public CDN URL at the track's revision) is present while the
+ *       file is public and active.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *     responses:
+ *       200:
+ *         description: The tracks, ordered by language.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     captions:
+ *                       type: array
+ *                       items: { $ref: '#/components/schemas/AssetCaptionTrack' }
+ *       404: { description: Not the caller's file. }
+ */
+router.get(
+  '/:id/captions',
+  ownAssetAuth,
+  validate({ params: assetIdParams }),
+  asyncHandler(async (req: AuthenticatedRequest, res: express.Response) => {
+    const file = await assetService.getFile(req.params.id);
+    if (!file || file.status === 'deleted' || !(await sessionOwnsFile(req, file))) {
+      throw new NotFoundError('File not found');
+    }
+    sendSuccess(res, { captions: captionTracksForWire(file) });
+  }),
+);
+
+/**
+ * @openapi
+ * /assets/{id}/captions/{lang}:
+ *   put:
+ *     tags: [Files]
+ *     summary: Upload a video's caption track for one language
+ *     description: >
+ *       Stores a WebVTT (`format: vtt`, the default) or SubRip (`format: srt`,
+ *       converted to WebVTT) file as the video's track for `lang`, a BCP 47
+ *       tag stored in its canonical spelling. Replaces the language's previous
+ *       track, automatic or not; an automatic track never replaces an uploaded
+ *       one. At most 512 KiB of text and 50 languages per video. `label`
+ *       defaults to the language's own name.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *       - { in: path, name: lang, required: true, schema: { type: string, example: es } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [content]
+ *             properties:
+ *               content: { type: string, description: The caption file's text. }
+ *               format: { type: string, enum: [vtt, srt] }
+ *               label: { type: string, maxLength: 80 }
+ *     responses:
+ *       200:
+ *         description: The stored track.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     caption: { $ref: '#/components/schemas/AssetCaptionTrack' }
+ *       400: { description: Not a video, not a language tag, or not a caption file. }
+ *       404: { description: Not the caller's file. }
+ *       409: { description: The file is not active. }
+ *   delete:
+ *     tags: [Files]
+ *     summary: Remove a video's caption track
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *       - { in: path, name: lang, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: Removed. }
+ *       404: { description: Not the caller's file, or no track in that language. }
+ */
+router.put(
+  '/:id/captions/:lang',
+  ownAssetAuth,
+  validate({ params: captionParams, body: putCaptionBodySchema }),
+  asyncHandler(async (req: AuthenticatedRequest, res: express.Response) => {
+    const file = await ownActiveVideo(req, req.params.id);
+    const lang = canonicalCaptionLanguage(req.params.lang);
+    if (!lang) throw new BadRequestError('The language must be a BCP 47 tag, such as "es"');
+    const body = req.body as { content: string; format?: CaptionFormat; label?: string };
+    let vtt: string;
+    let label: string | undefined;
+    try {
+      vtt = normalizeCaptionFile(body.content, body.format ?? 'vtt');
+      label = normalizeCaptionLabel(body.label);
+    } catch (error) {
+      mediaInputError(error);
+    }
+    const languages = new Set(captionTracksForWire(file).map((track) => track.lang));
+    if (!languages.has(lang) && languages.size >= MAX_CAPTION_TRACKS) {
+      throw new BadRequestError(`A video has at most ${MAX_CAPTION_TRACKS} caption tracks`);
+    }
+    await assetService.setCaption(file, { lang, label, vtt, auto: false });
+    const caption = captionTracksForWire(file).find((track) => track.lang === lang);
+    logger.info('Caption track stored', { fileId: file.id, lang });
+    sendSuccess(res, { caption });
+  }),
+);
+
+router.delete(
+  '/:id/captions/:lang',
+  ownAssetAuth,
+  validate({ params: captionParams }),
+  asyncHandler(async (req: AuthenticatedRequest, res: express.Response) => {
+    const file = await ownActiveVideo(req, req.params.id);
+    const lang = canonicalCaptionLanguage(req.params.lang);
+    if (!lang || !(await assetService.deleteCaption(file, lang))) {
+      throw new NotFoundError('No caption track in that language');
+    }
+    logger.info('Caption track removed', { fileId: file.id, lang });
+    sendSuccess(res, { deleted: true });
+  }),
+);
+
+/**
+ * @openapi
+ * /assets/{id}/poster:
+ *   put:
+ *     tags: [Files]
+ *     summary: Choose a video's poster
+ *     description: >
+ *       Either the frame at `timeSec` seconds, decoded from the original, or
+ *       `imageFileId`, another image the caller owns (re-encoded as a JPEG of at
+ *       most 1920 px; the image file is not referenced afterwards). The image
+ *       sizes of the video (`?variant=w320`, `w1280`, …) are rendered from the
+ *       chosen poster and share its `posterRevision`. Without a choice the
+ *       automatic frame is the poster.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             oneOf:
+ *               - type: object
+ *                 required: [timeSec]
+ *                 properties: { timeSec: { type: number, minimum: 0 } }
+ *               - type: object
+ *                 required: [imageFileId]
+ *                 properties: { imageFileId: { type: string } }
+ *     responses:
+ *       200:
+ *         description: The chosen poster.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     poster:
+ *                       type: object
+ *                       properties:
+ *                         custom: { type: boolean }
+ *                         posterRevision: { type: string, format: date-time }
+ *                         posterUrl: { type: string }
+ *       400: { description: Not a video, a time past its end, or not a readable image. }
+ *       404: { description: Not the caller's file (or image). }
+ *       409: { description: The file is not active. }
+ *   delete:
+ *     tags: [Files]
+ *     summary: Go back to a video's automatic poster
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: The automatic poster is back. }
+ *       404: { description: Not the caller's file. }
+ */
+router.put(
+  '/:id/poster',
+  ownAssetAuth,
+  validate({ params: assetIdParams, body: putPosterBodySchema }),
+  asyncHandler(async (req: AuthenticatedRequest, res: express.Response) => {
+    const file = await ownActiveVideo(req, req.params.id);
+    const choice = req.body as { timeSec: number } | { imageFileId: string };
+    try {
+      if ('timeSec' in choice) {
+        await assetService.setPosterFromFrame(file, choice.timeSec);
+      } else {
+        const image = await assetService.getFile(choice.imageFileId);
+        if (
+          !image ||
+          image.status !== 'active' ||
+          !(await sessionOwnsFile(req, image)) ||
+          !image.mime.startsWith('image/')
+        ) {
+          throw new NotFoundError('Image not found');
+        }
+        await assetService.setPosterFromImage(file, image);
+      }
+    } catch (error) {
+      mediaInputError(error);
+    }
+    logger.info('Custom poster stored', { fileId: file.id });
+    sendSuccess(res, { poster: { custom: true, ...customPosterForWire(file) } });
+  }),
+);
+
+router.delete(
+  '/:id/poster',
+  ownAssetAuth,
+  validate({ params: assetIdParams }),
+  asyncHandler(async (req: AuthenticatedRequest, res: express.Response) => {
+    const file = await ownActiveVideo(req, req.params.id);
+    await assetService.resetPoster(file);
+    logger.info('Automatic poster restored', { fileId: file.id });
+    sendSuccess(res, { poster: { custom: false } });
   }),
 );
 

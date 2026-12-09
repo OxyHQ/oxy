@@ -163,8 +163,11 @@ const DIRECT_DELETES: Record<string, number> = {
   // A fetch that never completed; an empty recording; the guarded store, and
   // an unverified ingest's keys (no row can name them).
   'services/fileIngest.service.ts': 4,
-  // An admitted rendition's own random-suffixed key whose row never committed.
-  'services/variantService.ts': 2,
+  // An admitted rendition's own random-suffixed key whose row never committed
+  // (an image size, a caption track); a replaced caption track's or custom
+  // poster's object, in a directory of its row's own (`videoCaptions.ts`) that
+  // twin copies and the owner split never name.
+  'services/variantService.ts': 4,
 };
 
 function sourceFiles(dir: string): string[] {

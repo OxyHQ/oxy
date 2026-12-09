@@ -518,3 +518,26 @@ export const recordingTargetParams = z.object({
 export const ingestImportParams = z.object({
   importId: z.string().trim().guid(),
 });
+
+// PUT/DELETE /assets/:id/captions/:lang — a video's caption track. The tag is
+// canonicalized (`canonicalCaptionLanguage`) by the route, not here.
+export const captionParams = z.object({
+  id: z.string().trim().check(utf16MinLength(1)),
+  lang: z.string().trim().check(utf16MinLength(1)).check(utf16MaxLength(35)),
+});
+
+// PUT /assets/:id/captions/:lang — the WebVTT or SubRip text itself. Its size
+// and shape are checked by `normalizeCaptionFile` (512 KiB, under the 1 MB body).
+export const putCaptionBodySchema = z
+  .object({
+    content: z.string().check(utf16MinLength(1)),
+    format: z.enum(['vtt', 'srt']).optional(),
+    label: z.string().check(utf16MaxLength(200)).optional(),
+  })
+  .strict();
+
+// PUT /assets/:id/poster — a frame of the video, or another of the owner's images.
+export const putPosterBodySchema = z.union([
+  z.object({ timeSec: z.number().finite().nonnegative() }).strict(),
+  z.object({ imageFileId: z.string().trim().check(utf16MinLength(1)) }).strict(),
+]);

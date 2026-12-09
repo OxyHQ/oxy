@@ -1786,6 +1786,18 @@ export async function deleteVariant(fileId: string, type: string, key: string): 
     );
 }
 
+/**
+ * Drop several renditions of one file in one statement — a caption track, or a
+ * custom poster and the sizes rendered from it — and drop the cached record.
+ */
+export async function deleteVariantsByIds(fileId: string, variantIds: string[]): Promise<void> {
+  if (variantIds.length === 0) return;
+  await getDb()
+    .delete(fileVariants)
+    .where(and(eq(fileVariants.fileId, fileId), inArray(fileVariants.id, variantIds)));
+  fileCache.invalidate(fileId);
+}
+
 /** Point one rendition at a new object key (a visibility relocation). */
 export async function updateVariantKey(
   variantId: string,

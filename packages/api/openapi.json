@@ -95,6 +95,41 @@
           }
         }
       },
+      "AssetCaptionTrack": {
+        "type": "object",
+        "description": "One caption track of a video: a WebVTT file for one language, uploaded by the owner or written by speech-to-text.",
+        "required": [
+          "lang",
+          "label",
+          "auto",
+          "readyAt"
+        ],
+        "properties": {
+          "lang": {
+            "type": "string",
+            "description": "Canonical BCP 47 tag.",
+            "example": "es"
+          },
+          "label": {
+            "type": "string",
+            "description": "Human label; the language's own name unless the owner named it.",
+            "example": "Español"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "True when speech-to-text wrote it."
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this version was stored. The `revision` of its CDN URL: `cloud.oxy.so/<id>?variant=captions_<lang>&revision=<readyAt>`."
+          },
+          "url": {
+            "type": "string",
+            "description": "That CDN URL, present while the file is public and active."
+          }
+        }
+      },
       "PaginatedResponse": {
         "type": "object",
         "properties": {
@@ -11944,6 +11979,22 @@
                             "format": "date-time",
                             "description": "Exact ready generation rejected for incorrect legacy HLS geometry when the owned original is known H.264 MP4 with AAC audio. Mutually exclusive with hlsReadyAt. Play the original URL; clear a persisted observed readiness stamp only when it is no newer than this timestamp, with file/row identity and observed-stamp equality guards against concurrent replacement. Older revision URLs resolve the current generation, not historical bytes. Unknown source codecs or geometry do not produce a rejection.\n"
                           },
+                          "captions": {
+                            "type": "array",
+                            "description": "A video's caption tracks, one per language. ABSENT when it has none.\n",
+                            "items": {
+                              "$ref": "#/components/schemas/AssetCaptionTrack"
+                            }
+                          },
+                          "posterRevision": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Present when the owner chose the video's poster: the `revision` of its URL and of every image size rendered from it (`?variant=w1280&revision=<posterRevision>`). ABSENT for the automatic poster, whose URLs carry no revision.\n"
+                          },
+                          "posterUrl": {
+                            "type": "string",
+                            "description": "The chosen poster's CDN URL at that revision, present with `posterRevision` while the file is public and active.\n"
+                          },
                           "ownerUserId": {
                             "type": [
                               "string",
@@ -15963,6 +16014,195 @@
         "operationId": "deleteAssetsIdAccessApplicationId"
       }
     },
+    "/assets/{id}/captions": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "A video's caption tracks",
+        "description": "The owner's video's caption tracks, one per language: uploaded by the owner (`auto: false`) or written by speech-to-text (`auto: true`). `url` (the public CDN URL at the track's revision) is present while the file is public and active.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tracks, ordered by language.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "captions": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AssetCaptionTrack"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not the caller's file."
+          }
+        },
+        "operationId": "getAssetsIdCaptions"
+      }
+    },
+    "/assets/{id}/captions/{lang}": {
+      "put": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Upload a video's caption track for one language",
+        "description": "Stores a WebVTT (`format: vtt`, the default) or SubRip (`format: srt`, converted to WebVTT) file as the video's track for `lang`, a BCP 47 tag stored in its canonical spelling. Replaces the language's previous track, automatic or not; an automatic track never replaces an uploaded one. At most 512 KiB of text and 50 languages per video. `label` defaults to the language's own name.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "es"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "content"
+                ],
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "description": "The caption file's text."
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "vtt",
+                      "srt"
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored track.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "caption": {
+                          "$ref": "#/components/schemas/AssetCaptionTrack"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a video",
+            "not a language tag": null,
+            "or not a caption file.": null
+          },
+          "404": {
+            "description": "Not the caller's file."
+          },
+          "409": {
+            "description": "The file is not active."
+          }
+        },
+        "operationId": "putAssetsIdCaptionsLang"
+      },
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Remove a video's caption track",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed."
+          },
+          "404": {
+            "description": "Not the caller's file",
+            "or no track in that language.": null
+          }
+        },
+        "operationId": "deleteAssetsIdCaptionsLang"
+      }
+    },
     "/assets/{id}/download": {
       "get": {
         "tags": [
@@ -16304,6 +16544,140 @@
           }
         },
         "operationId": "deleteAssetsIdLinks"
+      }
+    },
+    "/assets/{id}/poster": {
+      "put": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Choose a video's poster",
+        "description": "Either the frame at `timeSec` seconds, decoded from the original, or `imageFileId`, another image the caller owns (re-encoded as a JPEG of at most 1920 px; the image file is not referenced afterwards). The image sizes of the video (`?variant=w320`, `w1280`, …) are rendered from the chosen poster and share its `posterRevision`. Without a choice the automatic frame is the poster.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "timeSec"
+                    ],
+                    "properties": {
+                      "timeSec": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "imageFileId"
+                    ],
+                    "properties": {
+                      "imageFileId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The chosen poster.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "poster": {
+                          "type": "object",
+                          "properties": {
+                            "custom": {
+                              "type": "boolean"
+                            },
+                            "posterRevision": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "posterUrl": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a video",
+            "a time past its end": null,
+            "or not a readable image.": null
+          },
+          "404": {
+            "description": "Not the caller's file (or image)."
+          },
+          "409": {
+            "description": "The file is not active."
+          }
+        },
+        "operationId": "putAssetsIdPoster"
+      },
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Go back to a video's automatic poster",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automatic poster is back."
+          },
+          "404": {
+            "description": "Not the caller's file."
+          }
+        },
+        "operationId": "deleteAssetsIdPoster"
       }
     },
     "/assets/{id}/restore": {
