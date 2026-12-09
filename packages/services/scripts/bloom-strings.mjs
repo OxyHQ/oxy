@@ -82,6 +82,9 @@ const SLICES = [
   // The device's history and usernames explained (`HistoryViewScreen`, `LearnMoreUsernamesScreen`).
   'history',
   'learnMoreUsernames',
+  // Proving a domain and asking for the verified badge (`DomainsScreen`, `AccountVerificationScreen`).
+  'domains',
+  'accountVerification',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

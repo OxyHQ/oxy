@@ -12,8 +12,8 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 39 | 7 |
-| Components (`components/`, top level and folders) | 57 | 17 | 40 |
+| Screens (`screens/`, routes) | 46 | 41 | 5 |
+| Components (`components/`, top level and folders) | 57 | 18 | 39 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -55,7 +55,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | done | `DeleteAccountScreen`; a keyed account is told to delete in Commons (the native key handoff and its modal had no user left) |
 | PrivacySettings | O | none | |
 | HistoryView | | done | `HistoryViewScreen` (the device's own list, `history_<id>` in its key-value store: Delete Last 15 Minutes, Clear All History) |
-| Domains, AccountVerification | | web | |
+| Domains, AccountVerification | | done | `DomainsScreen` (a domain held to the domain rule, its DNS record or `.well-known` file, Verify, the verified ones listed and removed), `AccountVerificationScreen` (what the badge gives, the reason and evidence sent, the request's id said) |
 | AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
 | CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`) | M O | web | |
 | `organizations/OrganizationClaims`, `OrganizationClaimReview` | O | done | `OrganizationClaims`, `OrganizationClaimReview` in `ManageAccountScreen` (a person's requests; the staff queue opened on demand, a review with the reviewer's evidence, never one's own) |
@@ -85,7 +85,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
 | SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
 | OxyConsentScreen, OxyOAuthCallback, OxyDeviceSignIn, OxySignInRequestSurface, OxyAuthPrompt, setupFlow | O | none | |
-| AccountInvitationAcceptance, PeableButton, OxyPayButton, BenefitList, logo, icon, feedback | O | none | |
+| AccountInvitationAcceptance, PeableButton, OxyPayButton, logo, icon, feedback | O | none | |
+| BenefitList | | done | `BenefitRows` (`AccountCenterParts`) |
 | `fileManagement/*` (FileViewer, FileDetailsModal, FileAppAccessSection, UploadPreview), `photogrid/*` | M | done | in `FileManagementScreen` and `FileViewerScreen` |
 | `surfaces/ActionSheetSurface` | | done | its one use (a file's visibility) went with the React file manager; Bloom's `Menu` takes its place |
 

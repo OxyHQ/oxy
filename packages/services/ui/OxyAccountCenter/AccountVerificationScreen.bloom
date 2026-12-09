@@ -1,0 +1,88 @@
+// Account verification (`AccountVerificationScreen.tsx`): asking for a verified badge. The badge's mark over what it is, what
+// verification gives (authenticity, the badge, credibility), then the request: the reason (needed) and the evidence (optional),
+// sent as `POST /users/verify/request`; its answer names the request, said in a dialog before the screen goes back. The note says
+// requests are reviewed by hand.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct AccountVerificationScreen: View {
+  let account: OxyAccount
+  @State private var reason = ""
+  @State private var evidence = ""
+  @State private var submitting = false
+
+  func text(_ key: String, _ args: [String: String] = [:]) -> String {
+    args.isEmpty ? centerText("accountVerification.\(key)") : centerText("accountVerification.\(key)", args)
+  }
+
+  /// Submit Request (`handleSubmit`): a reason is needed; the request's id is said, then the screen goes back.
+  func submit() {
+    let why = reason.trimmed()
+    if why.isEmpty {
+      toast.error(text("reasonRequired"))
+      return
+    }
+    let proof = evidence.trimmed()
+    submitting = true
+    Task {
+      do {
+        var fields: [String: JSONValue] = ["reason": String.encode(why)]
+        if !proof.isEmpty {
+          fields["evidence"] = String.encode(proof)
+        }
+        let payload = try authPayload(await account.send(.post, "/users/verify/request", json: jsonObject(fields)))
+        submitting = false
+        await alert(title: text("successTitle"), message: text("successMessage", ["requestId": payload?.object?["requestId"]?.string ?? ""]))
+        reason = ""
+        evidence = ""
+        account.popScreen()
+      } catch {
+        submitting = false
+        toast.error(text("submitError"))
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      VStack(alignment: .center, spacing: .md) {
+        AccountRowIcon(glyph: .verifiedBadgeLine, tint: .primary)
+        Text(text("heroTitle")).font(.title2).weight(.bold).textAlign(.center).role(.header)
+        Text(text("description")).font(.md).foregroundStyle(.muted).textAlign(.center)
+      }
+      .padding(.vertical, .xl)
+      .frame(width: .full)
+      BenefitRows(label: text("sections.benefits"), rows: [
+        BenefitRow(glyph: .shieldCheck, text: text("benefits.authenticity")),
+        BenefitRow(glyph: .verifiedBadgeLine, text: text("benefits.badge")),
+        BenefitRow(glyph: .sparkling, text: text("benefits.credibility")),
+      ])
+      Text(text("sections.request")).font(.lg).weight(.semibold).foregroundStyle(.muted).role(.header)
+      VStack(alignment: .leading, spacing: .lg) {
+        FlowField(
+          label: text("reasonLabel"),
+          error: none,
+          content: TextEditor($reason).placeholder(text("reasonPlaceholder")).label(text("reasonLabel")).disabled(submitting),
+        )
+        FlowField(
+          label: text("evidenceLabel"),
+          error: none,
+          content: TextEditor($evidence).placeholder(text("evidencePlaceholder")).label(text("evidenceLabel")).disabled(submitting),
+        )
+      }
+      .padding(.md)
+      .background(.card)
+      .corner(.xl)
+      .frame(width: .full)
+      Button(text("submit")).size(.lg).loading(submitting).disabled(reason.trimmed().isEmpty || submitting).frame(width: .full).onPress { submit() }
+      HStack(alignment: .top, spacing: .sm) {
+        Icon(.information).foregroundStyle(.textTertiary)
+        Text(text("note")).font(.xs).foregroundStyle(.muted).flex("1")
+      }
+      .frame(width: .full)
+    }
+  }
+}

@@ -1,0 +1,242 @@
+// Domains (`DomainsScreen.tsx`, `oxy.identity.domains`): proving that the signed-in identity controls a web domain. A typed domain
+// is held to the domain rule (`normalizeDomainName`), then its verification is requested (`POST /identity/domains`), which answers
+// the DNS TXT record and the `.well-known` file to publish, either one; Verify checks it (`POST /identity/domains/:domain/verify`),
+// "not yet" said until the proof shows. The verified domains are listed (`GET /identity/domains`), each removed after a confirmation
+// (`DELETE /identity/domains/:domain`). A refusal is said in the person's language (`describeFailure`).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The longest domain (`DOMAIN_NAME_MAX_LENGTH`).
+public let DOMAIN_NAME_MAX_LENGTH = 253
+
+/// An RFC 1035 hostname: dot-separated labels of 1 to 63 letters, digits and hyphens, never starting or ending in a hyphen, at
+/// least two labels (`DOMAIN_NAME_PATTERN`).
+let DOMAIN_NAME_PATTERN = try! Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+
+/// The stored, lower-cased form of a typed domain, or none when it is not one (`normalizeDomainName`).
+public func normalizeDomainName(_ raw: String) -> String? {
+  let domain = raw.trimmed().lowercased()
+  if domain.isEmpty || domain.utf16.count > DOMAIN_NAME_MAX_LENGTH {
+    return none
+  }
+  return DOMAIN_NAME_PATTERN.isMatch(domain) ? domain : none
+}
+
+/// A verified domain (`VerifiedDomain`): its name and how it was proven (`dns-txt` or `well-known`).
+public struct VerifiedDomain: Equatable {
+  public let domain: String
+  public let method: String
+}
+
+public func readVerifiedDomains(_ payload: JSONValue?) -> [VerifiedDomain] {
+  var domains: [VerifiedDomain] = []
+  for raw in payload?.object?["domains"]?.array ?? [] {
+    if let name = raw.object?["domain"]?.string {
+      domains.append(VerifiedDomain(domain: name, method: raw.object?["method"]?.string ?? "dns-txt"))
+    }
+  }
+  return domains
+}
+
+/// What to publish to prove a domain (`DomainVerificationInstructions`): the DNS record, or the file at its URL.
+public struct DomainInstructions: Equatable {
+  public let domain: String
+  public let dnsName: String
+  public let dnsValue: String
+  public let wellKnownURL: String
+  public let wellKnownBody: String
+}
+
+public func readDomainInstructions(_ payload: JSONValue?) -> DomainInstructions? {
+  guard let o = payload?.object, let domain = o["domain"]?.string else {
+    return none
+  }
+  let dns = o["dns"]?.object
+  let file = o["wellKnown"]?.object
+  return DomainInstructions(
+    domain: domain,
+    dnsName: dns?["name"]?.string ?? "",
+    dnsValue: dns?["value"]?.string ?? "",
+    wellKnownURL: file?["url"]?.string ?? "",
+    wellKnownBody: file?["body"]?.string ?? "",
+  )
+}
+
+public struct DomainsScreen: View {
+  let account: OxyAccount
+  @State private var domain = ""
+  @State private var invalid = false
+  @State private var pending: DomainInstructions? = none
+  @State private var domains: [VerifiedDomain]? = none
+  @State private var requesting = false
+  @State private var verifying = false
+  @State private var removing = false
+
+  func text(_ key: String, _ args: [String: String] = [:]) -> String {
+    args.isEmpty ? centerText("domains.\(key)") : centerText("domains.\(key)", args)
+  }
+
+  /// A refusal said in the person's language (`showApiError`), `fallback` when nothing more specific is known.
+  func failed(_ failure: SignInFailure?, _ fallback: String) {
+    toast.error(centerText(failure.map { describeFailure($0, fallback: fallback) } ?? fallback))
+  }
+
+  func load() async {
+    var next = domains ?? []
+    if let payload = try? authPayload(await account.send(.get, "/identity/domains")) {
+      next = readVerifiedDomains(payload)
+    }
+    domains = next
+  }
+
+  /// Get verification code (`submit`): a domain the rule refuses is said under the field.
+  func submit() {
+    if requesting || domain.trimmed().isEmpty {
+      return
+    }
+    guard let name = normalizeDomainName(domain) else {
+      invalid = true
+      return
+    }
+    requesting = true
+    Task {
+      do {
+        let payload = try authPayload(await account.send(.post, "/identity/domains", json: jsonObject(["domain": String.encode(name)])))
+        if let instructions = readDomainInstructions(payload) {
+          pending = instructions
+          domain = ""
+        }
+      } catch let failure as SignInFailure {
+        failed(failure, "domains.errors.request")
+      } catch {
+        failed(none, "domains.errors.request")
+      }
+      requesting = false
+    }
+  }
+
+  /// Verify (`confirmVerified`): not yet is said; a verified domain joins the list.
+  func verify(_ name: String) {
+    verifying = true
+    Task {
+      do {
+        let payload = try authPayload(await account.send(.post, "/identity/domains/\(percentEncoded(name))/verify"))
+        if payload?.object?["verified"]?.bool == true {
+          pending = none
+          toast.success(text("verified", ["domain": payload?.object?["domain"]?.object?["domain"]?.string ?? name]))
+          await load()
+        } else {
+          toast.error(text("errors.notYet"))
+        }
+      } catch let failure as SignInFailure {
+        failed(failure, "domains.errors.notYet")
+      } catch {
+        failed(none, "domains.errors.notYet")
+      }
+      verifying = false
+    }
+  }
+
+  func remove(_ item: VerifiedDomain) {
+    Task {
+      let confirmed = await confirm(
+        title: text("remove.title"),
+        message: text("remove.message", ["domain": item.domain]),
+        confirmLabel: text("remove.confirm"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      removing = true
+      do {
+        _ = try authPayload(await account.send(.delete, "/identity/domains/\(percentEncoded(item.domain))"))
+      } catch let failure as SignInFailure {
+        failed(failure, "domains.errors.remove")
+      } catch {
+        failed(none, "domains.errors.remove")
+      }
+      await load()
+      removing = false
+    }
+  }
+
+  func instructions(_ held: DomainInstructions) -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(text("instructions.title", ["domain": held.domain])).font(.md).weight(.semibold).role(.header)
+      Text(text("instructions.dns")).font(.sm).foregroundStyle(.muted)
+      Text(held.dnsName).font(.mono).selectable()
+      Text(held.dnsValue).font(.mono).selectable()
+      Text(text("instructions.wellKnown")).font(.sm).foregroundStyle(.muted)
+      Text(held.wellKnownURL).font(.mono).selectable()
+      Text(held.wellKnownBody).font(.mono).selectable()
+      Button(text("instructions.verify")).loading(verifying).disabled(verifying).frame(width: .full).onPress { verify(held.domain) }
+      Button(centerText("common.cancel")).style(.plain).frame(width: .full).onPress { pending = none }
+    }
+    .padding(.md)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  func add() -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(text("add.title")).font(.md).weight(.semibold).role(.header)
+      FlowField(
+        label: text("add.label"),
+        error: invalid ? text("errors.invalid") : none,
+        content: TextField(Binding(get: domain, set: { value in
+          domain = value
+          invalid = false
+        }), "example.com")
+          .keyboard(.url)
+          .autocapitalize(.none)
+          .maxLength(DOMAIN_NAME_MAX_LENGTH)
+          .invalid(invalid)
+          .disabled(requesting)
+          .onSubmit { submit() },
+      )
+      Button(text("add.action")).loading(requesting).disabled(requesting || domain.trimmed().isEmpty).frame(width: .full).onPress { submit() }
+    }
+    .padding(.md)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Group {
+      if let held = pending {
+        instructions(held)
+      } else {
+        add()
+      }
+      if let list = domains {
+        if list.isEmpty {
+          EmptyState(text("list.empty")).icon(.global).style(.compact).frame(width: .full)
+        } else {
+          GroupedSection {
+            for item in list {
+              GroupedSectionItem(item.domain)
+                .leadingView(AccountRowIcon(glyph: .global, tint: .success))
+                .description(item.method == "dns-txt" ? text("method.dns") : text("method.wellKnown"))
+                .destructive()
+                .chevron(false)
+                .disabled(removing)
+                .onPress { remove(item) }
+                .id(item.domain)
+            }
+          }
+          .title(text("list.title"))
+        }
+      } else {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+    .task { await load() }
+  }
+}

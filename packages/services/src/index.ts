@@ -192,7 +192,6 @@ export { Session, DeviceSession, Device } from './ui/data/sessions';
 export type { DeviceSessionsExtra } from './ui/data/sessions';
 export { SecurityEvent } from './ui/data/security';
 export type { SecurityActivityPageExtra } from './ui/data/security';
-export { Domain } from './ui/data/domains';
 export type { AuthMethodsView } from './ui/hooks/queries/useAuthMethods';
 
 // Mutation status aggregator (for "Syncing..." indicators)

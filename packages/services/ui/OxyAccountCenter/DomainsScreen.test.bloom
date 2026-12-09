@@ -1,0 +1,23 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+test("a typed domain is stored lower-cased, or refused as the domain rule refuses it") {
+  #expect(normalizeDomainName("  Example.COM ") == "example.com")
+  #expect(normalizeDomainName("sub.nate-dev.io") == "sub.nate-dev.io")
+  #expect(normalizeDomainName("https://example.com") == none)
+  #expect(normalizeDomainName("example") == none)
+  #expect(normalizeDomainName("-bad.com") == none)
+  #expect(normalizeDomainName("bad-.com") == none)
+  #expect(normalizeDomainName("exa mple.com") == none)
+  #expect(normalizeDomainName("") == none)
+}
+
+test("the verified domains and the proof to publish read from their answers") {
+  let domains = readVerifiedDomains(try! JSON.parse("{\"domains\":[{\"domain\":\"nate.com\",\"method\":\"well-known\",\"verifiedAt\":\"2026-12-01T00:00:00Z\"},{\"method\":\"dns-txt\"}]}"))
+  #expect(domains == [VerifiedDomain(domain: "nate.com", method: "well-known")])
+  let held = readDomainInstructions(try! JSON.parse("{\"domain\":\"nate.com\",\"dns\":{\"name\":\"_oxy.nate.com\",\"value\":\"oxy=abc\"},\"wellKnown\":{\"url\":\"https://nate.com/.well-known/oxy-domain\",\"body\":\"abc\"}}"))!
+  #expect(held.dnsName == "_oxy.nate.com")
+  #expect(held.wellKnownBody == "abc")
+  #expect(readDomainInstructions(try! JSON.parse("{}")) == none)
+}

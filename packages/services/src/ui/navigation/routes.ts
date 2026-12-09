@@ -3,13 +3,11 @@ import type { BaseScreenProps } from '../types/navigation';
 
 export type RouteName =
   | 'Supervision'
-  | 'AccountVerification'
   | 'PaymentGateway'
   | 'PrivacySettings'
   | 'OxyOne'
   | 'CreateAccount' // Create a new account (organization / project / bot)
   | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
-  | 'Domains' // Web domains the identity has proven it controls
   | 'AccountDialog'; // Unified account switcher + sign-in surface (OxyAccountDialogScreen body)
 
 type ScreenComponents = Record<RouteName, ComponentType<never>>;
@@ -43,13 +41,11 @@ export const getScreenComponent = (route: RouteName): ComponentType<BaseScreenPr
 
 const ROUTES: ReadonlySet<string> = new Set([
   'Supervision',
-  'AccountVerification',
   'PaymentGateway',
   'PrivacySettings',
   'OxyOne',
   'CreateAccount',
   'AccountMembers',
-  'Domains',
   'AccountDialog',
 ]);
 export const isValidRoute = (name: string): name is RouteName => ROUTES.has(name);

@@ -8,7 +8,7 @@ import { getSurfaceConfig, getSurfacePresentation } from '../surfaceRegistry';
 describe('getSurfaceConfig presentation', () => {
   it('defaults every route to the responsive sheet', () => {
     expect(getSurfaceConfig('PrivacySettings', {}).presentation).toBe('sheet');
-    expect(getSurfaceConfig('Domains', {}).presentation).toBe('sheet');
+    expect(getSurfaceConfig('Supervision', {}).presentation).toBe('sheet');
     expect(getSurfacePresentation('PrivacySettings', {})).toBe('sheet');
   });
 
@@ -16,7 +16,7 @@ describe('getSurfaceConfig presentation', () => {
     // NAV-WITHIN: drilling into these swaps the content inside ONE surface,
     // which reshapes the panel instead of hard-cutting.
     expect(getSurfaceConfig('PrivacySettings', {}).morph).toBe(true);
-    expect(getSurfaceConfig('Domains', {}).morph).toBe(true);
+    expect(getSurfaceConfig('Supervision', {}).morph).toBe(true);
   });
 
   it('never stacks any route — every screen morphs in place', () => {

@@ -52,6 +52,8 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "WelcomeNewUser",
   "HistoryView",
   "LearnMoreUsernames",
+  "Domains",
+  "AccountVerification",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -61,8 +63,6 @@ public let ACCOUNT_PANEL_SCREENS: [String] = ["SignInEmail", "SignInPassword", "
 /// The page of Oxy's accounts app for a screen not drawn here yet.
 public func accountsAppURL(_ screen: String) -> String {
   switch screen {
-  case "AccountVerification", "Domains":
-    return "\(OXY_ACCOUNTS_APP_URL)/personal-info"
   case "PaymentGateway", "OxyOne":
     return "\(OXY_ACCOUNTS_APP_URL)/payments"
   case "CreateAccount", "AccountMembers":
@@ -135,6 +135,10 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("fileManagement.trashView.title")
   case "HistoryView":
     return centerText("history.title")
+  case "Domains":
+    return centerText("domains.title")
+  case "AccountVerification":
+    return centerText("accountVerification.title")
   case "LearnMoreUsernames":
     return centerText("learnMoreUsernames.introTitle")
   case "FileViewer":
@@ -218,6 +222,10 @@ public struct OxyAccountCenter: View {
       FileTrashScreen(account: account)
     case "HistoryView":
       HistoryViewScreen(account: account)
+    case "Domains":
+      DomainsScreen(account: account)
+    case "AccountVerification":
+      AccountVerificationScreen(account: account)
     case "LearnMoreUsernames":
       LearnMoreUsernamesScreen()
     case "FileViewer":

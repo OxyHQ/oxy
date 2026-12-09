@@ -143,3 +143,32 @@ public struct QRPlate: View {
 public func qrModuleSize(_ code: QRCode, side: Double) -> Double {
   side / Double(code.size + 8)
 }
+
+/// One line of what something gives (`BenefitRow`): its glyph in the accent and what it says.
+public struct BenefitRow: Equatable {
+  public let glyph: Glyph
+  public let text: String
+}
+
+/// What something gives (`BenefitList`): its lines one under another, named as a list for a screen reader.
+public struct BenefitRows: View {
+  let label: String
+  let rows: [BenefitRow]
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      for (index, row) in rows.enumerated() {
+        HStack(alignment: .center, spacing: .sm) {
+          Icon(row.glyph).foregroundStyle(.primary).accessibilityHidden(true)
+          Text(row.text).font(.sm).flex("1")
+        }
+        .id(index)
+      }
+    }
+    .padding(.md)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+    .label(label)
+  }
+}

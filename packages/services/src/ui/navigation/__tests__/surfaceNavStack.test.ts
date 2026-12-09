@@ -42,11 +42,11 @@ describe('createSurfaceNavStack', () => {
 
   it('backs through wizard history before leaving a drilled-in route', () => {
     const stack = createSurfaceNavStack('AccountDialog');
-    stack.navigate('AccountVerification', { initialStep: 2 });
+    stack.navigate('PaymentGateway', { initialStep: 2 });
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop()).toMatchObject({ route: 'AccountVerification', step: 1 });
+    expect(stack.getTop()).toMatchObject({ route: 'PaymentGateway', step: 1 });
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop()).toMatchObject({ route: 'AccountVerification', step: 0 });
+    expect(stack.getTop()).toMatchObject({ route: 'PaymentGateway', step: 0 });
     expect(stack.goBack()).toBe(true);
     expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.canGoBack()).toBe(false);
@@ -105,8 +105,8 @@ describe('createSurfaceNavStack', () => {
     it('supports NESTED flows: the inner flow resolves first, then the outer one', async () => {
       const stack = createSurfaceNavStack('PrivacySettings');
       const outer = stack.beginFlow('CreateAccount');
-      const inner = stack.beginFlow('Domains');
-      expect(stack.getTop().route).toBe('Domains');
+      const inner = stack.beginFlow('Supervision');
+      expect(stack.getTop().route).toBe('Supervision');
       stack.resolveFlowOrDismiss({ id: 'd1' });
       await expect(inner).resolves.toEqual({ id: 'd1' });
       expect(stack.getTop().route).toBe('CreateAccount');
@@ -120,7 +120,7 @@ describe('createSurfaceNavStack', () => {
     it('backing out of a NESTED inner flow leaves the outer flow pending', async () => {
       const stack = createSurfaceNavStack('PrivacySettings');
       const outer = stack.beginFlow('CreateAccount');
-      const inner = stack.beginFlow('Domains');
+      const inner = stack.beginFlow('Supervision');
       expect(stack.goBack()).toBe(true); // inner entry backed out -> cancels inner only
       await expect(inner).resolves.toBeUndefined();
       expect(stack.getTop().route).toBe('CreateAccount');
@@ -135,7 +135,7 @@ describe('createSurfaceNavStack', () => {
     it('tearing down the surface abandons ALL pending flows (undefined)', async () => {
       const stack = createSurfaceNavStack('PrivacySettings');
       const outer = stack.beginFlow('CreateAccount');
-      const inner = stack.beginFlow('Domains');
+      const inner = stack.beginFlow('Supervision');
       stack.abandonActiveFlow();
       await expect(inner).resolves.toBeUndefined();
       await expect(outer).resolves.toBeUndefined();
