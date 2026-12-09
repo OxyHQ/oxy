@@ -146,6 +146,8 @@ public struct SignInEmailScreen: View {
           address = withoutWhitespace(value)
           error = none
         }), centerText("signInSecurity.email.newLabel"))
+          .shape(.pill)
+          .frame(height: FLOW_FIELD_HEIGHT)
           .keyboard(.emailAddress)
           .contentType(.email)
           .autocapitalize(.none)

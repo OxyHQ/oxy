@@ -157,6 +157,8 @@ public struct ReauthStep: View {
       if form.input.mode == .password {
         FlowField(label: centerText("reauth.passwordLabel"), error: none) {
           SecureField(Binding(get: form.input.password, set: { value in form.setPassword(value) }), centerText("reauth.passwordLabel"))
+            .shape(.pill)
+            .frame(height: FLOW_FIELD_HEIGHT)
             .contentType(.currentPassword)
             .maxLength(PASSWORD_MAX_LENGTH)
             .disabled(form.pending)

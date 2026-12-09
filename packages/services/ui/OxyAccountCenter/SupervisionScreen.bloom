@@ -640,6 +640,8 @@ struct SupervisionPersonPicker: View {
       FlowNote(text: text("exactHandleHint"))
       FlowField(label: text("searchLabel"), error: none) {
         TextField(Binding(get: typed, set: { value in typed = value }), text("searchLabel"))
+          .shape(.pill)
+          .frame(height: FLOW_FIELD_HEIGHT)
           .autocapitalize(.none)
           .disabled(searching)
           .onSubmit { search() }

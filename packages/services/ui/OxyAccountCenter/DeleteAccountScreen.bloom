@@ -90,6 +90,8 @@ public struct DeleteAccountScreen: View {
           FlowNotice(text: centerText("deleteAccount.warning"), warning: true)
           FlowField(label: centerText("deleteAccount.confirmLabel", ["username": username()]), error: none) {
             TextField(Binding(get: confirmText, set: { value in confirmText = value }), centerText("deleteAccount.confirmLabel", ["username": username()]))
+              .shape(.pill)
+              .frame(height: FLOW_FIELD_HEIGHT)
               .placeholder(username())
               .autocapitalize(.none)
               .autocorrect(false)

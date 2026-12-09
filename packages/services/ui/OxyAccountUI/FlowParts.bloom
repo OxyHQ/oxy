@@ -27,6 +27,10 @@ public struct LabeledDivider: View {
   }
 }
 
+/// The height of a sign-in or security step's text field (`AccountFlowField`'s `TextField radius={999}` in `styles.input`): the
+/// steps draw it `.shape(.pill).frame(height: FLOW_FIELD_HEIGHT)`.
+public let FLOW_FIELD_HEIGHT = 40.0
+
 /// A field (`AccountFlowField`): its label above the control (`TextFieldLabel`, 14 medium), its description and its error below,
 /// in one column 6 apart (`styles.field`).
 public struct FlowField: View {

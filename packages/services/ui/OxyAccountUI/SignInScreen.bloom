@@ -144,6 +144,8 @@ struct SignInStartStep: View {
       VStack(alignment: .leading, spacing: .md) {
         FlowField(label: String(localized: "signin.identifier.label", defaultValue: englishText("signin.identifier.label")), error: errorText(flow.error)) {
           TextField(Binding(get: flow.identifier, set: { value in flow.setIdentifier(value) }), String(localized: "signin.identifier.label", defaultValue: englishText("signin.identifier.label")))
+            .shape(.pill)
+            .frame(height: FLOW_FIELD_HEIGHT)
             .placeholder(String(localized: "signin.identifier.placeholder", defaultValue: englishText("signin.identifier.placeholder")))
             .contentType(.username)
             .keyboard(.emailAddress)
@@ -340,6 +342,8 @@ struct SignInPasswordStep: View {
       AuthHeader(title: String(localized: "signin.password.title", defaultValue: englishText("signin.password.title")), description: identifier)
       FlowField(label: String(localized: "signin.password.label", defaultValue: englishText("signin.password.label")), error: errorText(flow.error)) {
         SecureField(Binding(get: flow.password, set: { value in flow.setPassword(value) }), String(localized: "signin.password.label", defaultValue: englishText("signin.password.label")))
+          .shape(.pill)
+          .frame(height: FLOW_FIELD_HEIGHT)
           .contentType(.currentPassword)
           .revealable()
           .autocapitalize(.none)

@@ -37,6 +37,8 @@ struct SignUpScreen: View {
         VStack(alignment: .leading, spacing: .xs) {
           FlowField(label: String(localized: "signup.username.label", defaultValue: englishText("signup.username.label")), description: String(localized: "usernamePolicy.hint", defaultValue: englishText("usernamePolicy.hint")), error: flow.liveTaken ? String(localized: "signup.username.taken", defaultValue: englishText("signup.username.taken")) : errorText(flow.error)) {
             TextField(Binding(get: flow.username, set: { value in flow.setUsername(value) }), String(localized: "signup.username.label", defaultValue: englishText("signup.username.label")))
+              .shape(.pill)
+              .frame(height: FLOW_FIELD_HEIGHT)
               .placeholder(String(localized: "signup.username.placeholder", defaultValue: englishText("signup.username.placeholder")))
               .contentType(.username)
               .autocapitalize(.none)
@@ -79,6 +81,8 @@ struct SignUpScreen: View {
         FlowProgress(count: 4, current: 2)
         FlowField(label: String(localized: "signup.email.label", defaultValue: englishText("signup.email.label")), error: errorText(flow.error)) {
           TextField(Binding(get: flow.email, set: { value in flow.setEmail(value) }), String(localized: "signup.email.label", defaultValue: englishText("signup.email.label")))
+            .shape(.pill)
+            .frame(height: FLOW_FIELD_HEIGHT)
             .placeholder(String(localized: "signup.email.placeholder", defaultValue: englishText("signup.email.placeholder")))
             .contentType(.email)
             .keyboard(.emailAddress)
