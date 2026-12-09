@@ -94,6 +94,9 @@ const SLICES = [
   'privacySettings',
   // Supervision: the account's own, the invitations, the children, their contacts and the purchases (`SupervisionScreen`).
   'supervision',
+  // Oxy One's plans preview and the payment wizard (`OxyOneScreen`, `PaymentGatewayScreen`).
+  'oxyOne',
+  'payment',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

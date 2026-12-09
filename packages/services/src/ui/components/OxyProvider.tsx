@@ -90,7 +90,6 @@ const OxyProvider: FC<OxyProviderProps> = ({
   onAskAlia,
   documentationUrl,
   aliaAvatar,
-  oxyOneArtwork,
   productAnalytics,
   storageKeyPrefix,
   clientId,
@@ -121,8 +120,8 @@ const OxyProvider: FC<OxyProviderProps> = ({
     }
   }, [sessionHost, authStateStore]);
   const support = useMemo(
-    () => ({ onAskAlia, documentationUrl, aliaAvatar, oxyOneArtwork }),
-    [onAskAlia, documentationUrl, aliaAvatar, oxyOneArtwork],
+    () => ({ onAskAlia, documentationUrl, aliaAvatar }),
+    [onAskAlia, documentationUrl, aliaAvatar],
   );
   const [platformStorage, setPlatformStorage] = useState<StorageInterface | null>(null);
 

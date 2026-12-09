@@ -71,8 +71,6 @@ export interface OxyProviderProps {
   documentationUrl?: string;
   /** Official `GemieAvatar` (Alia) supplied by hosts that integrate Alia. */
   aliaAvatar?: ReactNode;
-  /** Optional animated Oxy One artwork, e.g. OxyOneVideo from /ui/one-video. */
-  oxyOneArtwork?: ReactNode;
   /** Optional, non-blocking product analytics sink. Receives no profile data. */
   productAnalytics?: ProductAnalytics;
   storageKeyPrefix?: string;

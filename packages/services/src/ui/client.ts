@@ -29,12 +29,6 @@ export type { FollowErrorCode } from './utils/followErrors';
 export { default as ProfileButton } from './components/ProfileButton';
 export type { ProfileButtonProps } from './components/ProfileButton';
 // The account settings body on demand, in the screen registry's chunk (no new async boundary).
-export { default as PeableButton } from './components/PeableButton';
-export type { PeableButtonProps } from './components/PeableButton';
-/** @deprecated Use `PeableButton` instead. */
-export { default as OxyPayButton } from './components/OxyPayButton';
-/** @deprecated Use `PeableButtonProps` instead. */
-export type { OxyPayButtonProps } from './components/OxyPayButton';
 
 // Context
 export { useOxy, useOptionalOxy, OxyProviderMissingError } from './context/OxyContext';

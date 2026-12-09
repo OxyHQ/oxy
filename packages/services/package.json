@@ -83,18 +83,6 @@
       },
       "default": "./lib/module/ui/server.js"
     },
-    "./screens": {
-      "react-native": "./src/ui/screens/index.ts",
-      "import": {
-        "types": "./lib/typescript/module/ui/screens/index.d.ts",
-        "default": "./lib/module/ui/screens/index.js"
-      },
-      "require": {
-        "types": "./lib/typescript/commonjs/ui/screens/index.d.ts",
-        "default": "./lib/commonjs/ui/screens/index.js"
-      },
-      "default": "./lib/module/ui/screens/index.js"
-    },
     "./notifications": {
       "react-native": "./src/notifications/deviceNotifications.ts",
       "import": {
@@ -121,18 +109,6 @@
         "default": "./lib/commonjs/ui/illustrations/OxyEmptyState.js"
       },
       "default": "./lib/module/ui/illustrations/OxyEmptyState.js"
-    },
-    "./ui/one-video": {
-      "react-native": "./src/ui/one-video.tsx",
-      "import": {
-        "types": "./lib/typescript/module/ui/one-video.d.ts",
-        "default": "./lib/module/ui/one-video.js"
-      },
-      "require": {
-        "types": "./lib/typescript/commonjs/ui/one-video.d.ts",
-        "default": "./lib/commonjs/ui/one-video.js"
-      },
-      "default": "./lib/module/ui/one-video.js"
     }
   },
   "files": [

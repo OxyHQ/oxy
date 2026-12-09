@@ -5,5 +5,4 @@ export const OxySupportContext = createContext<{
   onAskAlia?: () => void | Promise<void>;
   documentationUrl?: string;
   aliaAvatar?: ReactNode;
-  oxyOneArtwork?: ReactNode;
 }>({});

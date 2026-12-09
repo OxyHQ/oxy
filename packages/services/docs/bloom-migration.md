@@ -12,9 +12,9 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 44 | 2 |
-| Components (`components/`, top level and folders) | 57 | 21 | 36 |
-| Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
+| Screens (`screens/`, routes) | 46 | 46 | 0 |
+| Components (`components/`, top level and folders) | 57 | 24 | 33 |
+| Navigation (sheet router, routes, surfaces) | 1 | partial | the React router holds only the React `AccountDialog` surface now; it goes with the React provider |
 
 ## Bloom modules
 
@@ -60,7 +60,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`, `data/organizations`, `data/account`'s roster, invitations and member changes) | M O | done | `CreateAccountScreen` (a personal account offered its own supervision; the kind, an organization found first in the directory, `OrganizationDirectorySearch`: searched once the typing settles, a page at a time, claimed with evidence, added with its type; the categories, the username held to the kind's policy and looked up, a bot's handle labelled; `POST /accounts`, then the app switches into it through the device directory), `AccountMembersScreen` (gated by the caller's membership: invite by email and role, the invitations resent or cancelled, each member's role, removal and ownership transfer, confirmed; an inherited row is changed on its ancestor, the last direct owner stays) |
 | `organizations/OrganizationClaims`, `OrganizationClaimReview` | O | done | `OrganizationClaims`, `OrganizationClaimReview` in `ManageAccountScreen` (a person's requests; the staff queue opened on demand, a review with the reviewer's evidence, never one's own) |
 | Supervision (+ `components/supervision`, `data/supervision`, `useSupervision`) | M | done | `SupervisionScreen` over `Supervision` (the account's own supervision and inviting a guardian, the pending invitations accepted or cancelled, the children, a child's contacts approved through `SupervisionPersonPicker` or removed, the purchases a page at a time and one's whole evidence approved or rejected while its merchants can be named), each change confirmed with `ReauthStep` (`supervision`, `supervision_purchase`); `SupervisionStore` is the session's state an app reads (`supervised`, Mention's `useSupervisionState`). Not yet: the `supervision_changed` socket signal refreshing it (core's Bloom host opens no user socket) |
-| OxyOne, PaymentGateway (+ `components/payment`) | | web | |
+| OxyOne, PaymentGateway (+ `components/payment`, `one-video`, `PeableButton`, `OxyPayButton`) | | done | `OxyOneScreen` over `OxyOne` (contracts' Oxy One catalogue as the screen read it: each audience's plans, the annual discount per line, a quote for a period and team size, the apps a level bundles): the audience, membership, billing period and team size, the plans and the chosen one's benefits, a preview that buys nothing. Bloom's `SubscriptionPlans` is drawn by neither the DOM nor Android, so the screen is composed of rows and cards and draws no floral artwork (`OxyOneVideo` and the provider's `oxyOneArtwork` are deleted); the team size is typed, as the DOM draws no `Stepper`. `PaymentGatewayScreen` (the summary, method, details, review and success steps from the screen's props, `items` the items' JSON; paying is the React placeholder, nothing is sent; no result goes back to a caller: the center's routes take no callback). `PeableButton`/`OxyPayButton` only warned that the payment sheet was gone and are deleted |
 | TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ (+ `data/trust`) | | done | `TrustCenterScreen`, `TrustLeaderboardScreen`, `TrustRulesScreen`, `TrustRewardsScreen`, `TrustAboutScreen`, `TrustFAQScreen` over `Trust` (the balance, ledger, rules, leaderboard, achievements); the FAQ's answers open as their row's description (Bloom's `Accordion` is not drawn on the DOM yet), the leaderboard does not mark the account's own row (a row takes no selected state) |
 | WelcomeNewUser | | done | `WelcomeNewUserScreen` (the steps under `FlowProgress`, the name written when the account has none, the picture through `ChangeAvatar`) |
 | LearnMoreUsernames | | done | `LearnMoreUsernamesScreen` (the five questions, each answer opening as its row's description: Bloom's `Accordion` is not drawn on the DOM yet) |
@@ -85,7 +85,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
 | SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
 | OxyConsentScreen, OxyOAuthCallback, OxyDeviceSignIn, OxySignInRequestSurface, OxyAuthPrompt, setupFlow | O | none | |
-| AccountInvitationAcceptance, PeableButton, OxyPayButton, logo, icon, feedback | O | none | |
+| AccountInvitationAcceptance, logo, icon, feedback | O | none | |
 | BenefitList | | done | `BenefitRows` (`AccountCenterParts`) |
 | `fileManagement/*` (FileViewer, FileDetailsModal, FileAppAccessSection, UploadPreview), `photogrid/*` | M | done | in `FileManagementScreen` and `FileViewerScreen` |
 | `surfaces/ActionSheetSurface` | | done | its one use (a file's visibility) went with the React file manager; Bloom's `Menu` takes its place |

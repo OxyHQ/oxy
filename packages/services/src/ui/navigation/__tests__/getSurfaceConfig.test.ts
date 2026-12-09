@@ -29,7 +29,7 @@ describe('getSurfaceConfig presentation', () => {
 
   it('renders the shared nav header on every route — nothing is headerless', () => {
     expect(getSurfaceConfig('AccountDialog', {}).header).toBe(true);
-    expect(getSurfaceConfig('PaymentGateway', {}).header).toBe(true);
+    expect(getSurfaceConfig('AccountDialog', {}).header).toBe(true);
     // The Dialog owns the scroll of every remaining route.
     expect(getSurfaceConfig('AccountDialog', {}).scrollable).toBe(true);
   });

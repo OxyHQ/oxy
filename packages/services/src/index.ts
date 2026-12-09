@@ -291,12 +291,6 @@ export { RequireOxyAuth } from './ui/components/RequireOxyAuth';
 export type { RequireOxyAuthProps, RequireOxyAuthPrompt } from './ui/components/RequireOxyAuth';
 
 export type { FollowErrorCode } from './ui/utils/followErrors';
-export { default as PeableButton } from './ui/components/PeableButton';
-export type { PeableButtonProps } from './ui/components/PeableButton';
-/** @deprecated Use `PeableButton` instead. */
-export { default as OxyPayButton } from './ui/components/OxyPayButton';
-/** @deprecated Use `PeableButtonProps` instead. */
-export type { OxyPayButtonProps } from './ui/components/OxyPayButton';
 export { LogoIcon } from './ui/components/logo/LogoIcon';
 export { LogoText } from './ui/components/logo/LogoText';
 

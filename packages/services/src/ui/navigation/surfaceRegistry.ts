@@ -22,8 +22,6 @@ type SurfaceRoute<Props = Record<string, unknown>, Result = void> = {
 };
 
 export interface SurfaceRegistry {
-  PaymentGateway: SurfaceRoute;
-  OxyOne: SurfaceRoute;
   /** Unified account switcher + sign-in surface (folded `OxyAccountDialogScreen` body). */
   AccountDialog: SurfaceRoute<{ initialView?: AccountDialogView }>;
 }
@@ -166,7 +164,6 @@ export const getSurfaceConfig = (
   route: RouteName,
   _props: Record<string, unknown>,
 ): SurfaceRouteConfig => {
-  if (route === 'OxyOne') return { ...DEFAULT_SURFACE_CONFIG, colorPreset: 'blue' };
   return DEFAULT_SURFACE_CONFIG;
 };
 

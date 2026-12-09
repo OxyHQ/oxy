@@ -1,0 +1,363 @@
+// The payment wizard (`PaymentGatewayScreen.tsx`, `components/payment`): the summary (the items, or the amount and what it is for),
+// the method (a card, the Peable balance, FAIRWallet; no FAIRWallet for a subscription), its details (the card's number, expiry and
+// CVV as typed; the balance; FairCoin's QR, Open in FAIRWallet and Copy address), the review and the success. The amount, currency,
+// description and items come from the screen's props (`items` the items' JSON); a missing or non-positive amount is refused. As in the
+// React package, paying is the integration's placeholder: Pay Now waits and goes on; no payment is made and nothing is sent.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The FairCoin address of the placeholder (`faircoinAddress`), until the integration is wired up.
+public let PAYMENT_FAIRCOIN_ADDRESS = "f1abc1234FAIRCOINADDRESS"
+/// How long the placeholder payment takes (`setTimeout(…, 1500)`).
+public let PAYMENT_PLACEHOLDER_MS = 1500.0
+/// The QR's side.
+public let PAYMENT_QR_SIDE = 220.0
+/// The wizard's steps: summary, method, details, review, success.
+public let PAYMENT_STEPS = 5
+
+/// One item paid for (`PaymentItem`).
+public struct PaymentItem: Equatable {
+  public let type: String
+  public let name: String
+  public let description: String?
+  public let quantity: Int?
+  public let period: String?
+  public let price: Double
+  public let currency: String?
+}
+
+/// The items of the `items` prop (a JSON array), none when it holds none.
+public func readPaymentItems(_ json: String?) -> [PaymentItem] {
+  guard let text = json, let parsed = try? JSON.parse(text) else {
+    return []
+  }
+  var items: [PaymentItem] = []
+  for raw in parsed.array ?? [] {
+    if let o = raw.object, let name = o["name"]?.string, let price = o["price"]?.number {
+      items.append(PaymentItem(type: o["type"]?.string ?? "product", name: name, description: o["description"]?.string, quantity: o["quantity"]?.int, period: o["period"]?.string, price: price, currency: o["currency"]?.string))
+    }
+  }
+  return items
+}
+
+/// The amount, when it is a positive number (`!amount || isNaN(amount) || amount <= 0` is refused).
+public func paymentAmount(_ value: String?) -> Double? {
+  guard let text = value, let amount = Double(text.trimmed()) else {
+    return none
+  }
+  return amount > 0 ? amount : none
+}
+
+/// A currency's symbol (`CURRENCY_SYMBOLS`), else its code.
+public func paymentCurrencySymbol(_ currency: String) -> String {
+  switch currency.uppercased() {
+  case "FAIR":
+    return "⊜"
+  case "INR":
+    return "₹"
+  case "USD":
+    return "$"
+  case "EUR":
+    return "€"
+  case "GBP":
+    return "£"
+  case "JPY", "CNY":
+    return "¥"
+  case "AUD":
+    return "A$"
+  case "CAD":
+    return "C$"
+  default:
+    return currency
+  }
+}
+
+/// The methods offered (`PAYMENT_METHODS`), with no FAIRWallet for a recurring payment (a subscription's).
+public func paymentMethods(recurring: Bool) -> [String] {
+  recurring ? ["card", "oxy"] : ["card", "oxy", "faircoin"]
+}
+
+func paymentMethodGlyph(_ method: String) -> Glyph {
+  switch method {
+  case "oxy":
+    return .wallet3
+  case "faircoin":
+    return .qrCode
+  default:
+    return .bankCard
+  }
+}
+
+func paymentItemGlyph(_ type: String) -> Glyph {
+  switch type {
+  case "product":
+    return .shoppingCart
+  case "subscription":
+    return .repeat
+  case "service":
+    return .tools
+  case "fee":
+    return .moneyDollarCircle
+  default:
+    return .priceTag3
+  }
+}
+
+/// The card's number as typed (`replace(/\s/g, '').replace(/(\d{4})/g, '$1 ').trim()`): groups of four.
+public func formatCardNumber(_ typed: String) -> String {
+  var out = ""
+  var run = 0
+  for ch in typed {
+    let c = String(ch)
+    if c == " " {
+      continue
+    }
+    out += c
+    if "0123456789".contains(c) {
+      run += 1
+      if run == 4 {
+        out += " "
+        run = 0
+      }
+    } else {
+      run = 0
+    }
+  }
+  return out.trimmed()
+}
+
+/// The expiry as typed (`replace(/\D/g, '').replace(/(\d{2})(\d)/, '$1/$2')`): `MM/YY`.
+public func formatCardExpiry(_ typed: String) -> String {
+  let digits = digitsOf(typed)
+  if digits.count <= 2 {
+    return digits
+  }
+  return "\(digits.prefix(2))/\(digits.dropFirst(2))"
+}
+
+/// The card's number with all but its last four hidden (`replace(/.(?=.{4})/g, '*')`).
+public func maskedCardNumber(_ number: String) -> String {
+  let count = number.count
+  var out = ""
+  var index = 0
+  for ch in number {
+    out += index < count - 4 ? "*" : String(ch)
+    index += 1
+  }
+  return out
+}
+
+/// An item's line: its quantity as a product, its name, its period as a subscription.
+public func paymentItemTitle(_ item: PaymentItem) -> String {
+  let quantity = item.type == "product" ? (item.quantity.map { "\($0) × " } ?? "") : ""
+  let period = item.type == "subscription" ? (item.period.map { " (\($0))" } ?? "") : ""
+  return "\(quantity)\(item.name)\(period)"
+}
+
+public struct PaymentGatewayScreen: View {
+  let account: OxyAccount
+  let props: [String: String]
+  @Environment(\.openURL) private var openURL
+  @State private var step = 0
+  @State private var method = "card"
+  @State private var number = ""
+  @State private var expiry = ""
+  @State private var cvv = ""
+  @State private var paying = false
+
+  func text(_ key: String) -> String {
+    centerText("payment.\(key)")
+  }
+
+  func currency() -> String {
+    props["currency"] ?? "FAIR"
+  }
+
+  func amountText() -> String {
+    "\(paymentCurrencySymbol(currency())) \(props["amount"] ?? "")"
+  }
+
+  func items() -> [PaymentItem] {
+    readPaymentItems(props["items"])
+  }
+
+  func leave() {
+    if account.screens.count > 1 {
+      account.popScreen()
+    } else {
+      account.closeScreens()
+    }
+  }
+
+  func pay() {
+    paying = true
+    Task {
+      try? await sleep(for: .milliseconds(PAYMENT_PLACEHOLDER_MS))
+      paying = false
+      step = 4
+    }
+  }
+
+  func copyAddress() {
+    Task {
+      await Pasteboard.general.setString(PAYMENT_FAIRCOIN_ADDRESS)
+      toast.success(text("details.addressCopied"))
+    }
+  }
+
+  func actions(back: String, next: String, onBack: () -> Void, onNext: () -> Void, disabled: Bool = false, loading: Bool = false) -> View {
+    HStack(alignment: .center, spacing: .md) {
+      Button(back).style(.subtle).tint(.neutral).onPress { onBack() }
+      Button(next).style(.solid).tint(.action).loading(loading).disabled(disabled || loading).flex("1").onPress { onNext() }
+    }
+    .frame(width: .full)
+  }
+
+  func header(_ glyph: Glyph, _ title: String, _ line: String?) -> View {
+    VStack(alignment: .center, spacing: .sm) {
+      Icon(glyph).frame(width: "64", height: "64").foregroundStyle(.primary).accessibilityHidden(true)
+      Text(title).font(.lg).weight(.semibold).role(.header).textAlign(.center)
+      if let said = line {
+        Text(said).font(.sm).foregroundStyle(.muted).textAlign(.center)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func summary() -> View {
+    let list = items()
+    Group {
+      header(.fileList3, text(list.isEmpty ? "summary.payment" : "summary.orderSummary"), text(list.isEmpty ? "summary.completePayment" : "summary.reviewDetails"))
+      GroupedSection {
+        for item in list {
+          let price = "\(item.currency.map { paymentCurrencySymbol($0) } ?? paymentCurrencySymbol(currency())) \((item.price * Double(item.quantity ?? 1)).formatted(fractionDigits: 0...2))"
+          GroupedSectionItem(paymentItemTitle(item))
+            .leadingView(AccountRowIcon(glyph: paymentItemGlyph(item.type), tint: .primary))
+            .description(item.description ?? price)
+            .chevron(false)
+            .trailing(Text(price).font(.sm).weight(.semibold))
+            .id("\(item.type)-\(item.name)-\(item.price)")
+        }
+        if list.isEmpty {
+          GroupedSectionItem(text("summary.amountToPay")).description(props["description"] ?? "").chevron(false).trailing(Text(amountText()).font(.sm).weight(.semibold))
+        } else {
+          GroupedSectionItem(text("summary.subtotal")).chevron(false).trailing(Text(amountText()).font(.sm))
+        }
+        GroupedSectionItem(text("summary.total")).chevron(false).trailing(Text(amountText()).font(.md).weight(.semibold))
+      }
+      actions(back: text("actions.close"), next: text("actions.continue"), onBack: { leave() }, onNext: { step = 1 })
+    }
+  }
+
+  func methods() -> View {
+    let recurring = items().first?.type == "subscription"
+    Group {
+      header(.bankCard, text("method.title"), none)
+      GroupedSection {
+        for each in paymentMethods(recurring: recurring) {
+          GroupedSectionItem(text("methods.\(each).label"))
+            .leadingView(AccountRowIcon(glyph: paymentMethodGlyph(each), tint: each == method ? .primary : .textTertiary))
+            .description(text("methods.\(each).description"))
+            .chevron(false)
+            .trailing(Group {
+              if each == method {
+                Icon(.checkboxCircle).foregroundStyle(.primary)
+              }
+            })
+            .onPress { method = each }
+            .id(each)
+        }
+      }
+      actions(back: text("actions.back"), next: text("actions.continue"), onBack: { step = 0 }, onNext: { step = 2 })
+    }
+  }
+
+  func details() -> View {
+    Group {
+      if method == "card" {
+        header(.bankCard, text("details.cardDetails"), text("details.enterCardSecurely"))
+        FlowField(label: text("details.cardNumber"), error: none) {
+          TextField(Binding(get: number, set: { value in number = formatCardNumber(value) }), "1234 5678 9012 3456").keyboard(.numeric).maxLength(19)
+        }
+        HStack(alignment: .top, spacing: .md) {
+          FlowField(label: text("details.expiry"), error: none) {
+            TextField(Binding(get: expiry, set: { value in expiry = formatCardExpiry(value) }), "MM/YY").keyboard(.numeric).maxLength(5)
+          }
+          .flex("1")
+          FlowField(label: "CVV", error: none) {
+            TextField(Binding(get: cvv, set: { value in cvv = digitsOf(value) }), "123").keyboard(.numeric).maxLength(4)
+          }
+          .flex("1")
+        }
+        .frame(width: .full)
+      } else if method == "oxy" {
+        header(.wallet3, text("details.peable"), centerText("payment.details.balance", ["balance": "⊜ 123.45"]))
+      } else {
+        header(.qrCode, text("details.faircoinPayment"), text("details.fairWalletInstructions"))
+        VStack(alignment: .center, spacing: .md) {
+          QRPlate(payload: PAYMENT_FAIRCOIN_ADDRESS, side: PAYMENT_QR_SIDE)
+          Text(PAYMENT_FAIRCOIN_ADDRESS).font(.mono).selectable()
+        }
+        .frame(width: .full)
+        Button(text("details.openInFairWallet")).style(.solid).frame(width: .full).onPress {
+          if let url = URL(string: "fairwallet://pay?address=\(PAYMENT_FAIRCOIN_ADDRESS)") {
+            openURL(url)
+          }
+        }
+        Button(text("details.copyAddress")).style(.subtle).tint(.neutral).frame(width: .full).onPress { copyAddress() }
+      }
+      actions(back: text("actions.back"), next: text("actions.continue"), onBack: { step = 1 }, onNext: { step = 3 }, disabled: method == "card" && (number.isEmpty || expiry.isEmpty || cvv.isEmpty))
+    }
+  }
+
+  func review() -> View {
+    Group {
+      header(.shieldCheck, text("review.title"), none)
+      GroupedSection {
+        GroupedSectionItem(text("review.securePayment")).leadingView(AccountRowIcon(glyph: .shieldCheck, tint: .success)).description(text("review.securePaymentDesc")).chevron(false)
+        GroupedSectionItem(text("review.amount")).leadingView(AccountRowIcon(glyph: .moneyDollarCircle, tint: .primary)).chevron(false).trailing(Text(amountText()).font(.sm).weight(.semibold))
+        GroupedSectionItem(text("review.paymentMethod")).leadingView(AccountRowIcon(glyph: paymentMethodGlyph(method), tint: .primary)).description(text("methods.\(method).label")).chevron(false)
+        if method == "card" {
+          GroupedSectionItem(text("review.card")).leadingView(AccountRowIcon(glyph: .bankCard, tint: .primary)).description(maskedCardNumber(number)).chevron(false)
+        } else if method == "oxy" {
+          GroupedSectionItem(text("review.peableAccount")).leadingView(AccountRowIcon(glyph: .wallet3, tint: .primary)).description(centerText("payment.details.balance", ["balance": "⊜ 123.45"])).chevron(false)
+        } else {
+          GroupedSectionItem(text("review.faircoinWallet")).leadingView(AccountRowIcon(glyph: .qrCode, tint: .primary)).description(text("review.paidViaQR")).chevron(false)
+        }
+      }
+      actions(back: text("actions.back"), next: text(paying ? "review.processing" : "review.payNow"), onBack: { step = 2 }, onNext: { pay() }, loading: paying)
+    }
+  }
+
+  func success() -> View {
+    Group {
+      header(.checkboxCircle, text("success.heading"), "\(text("success.thanks")) \(text("success.processed"))")
+      Button(text("actions.done")).style(.solid).tint(.action).size(.lg).frame(width: .full).onPress { leave() }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if paymentAmount(props["amount"]) == none {
+        header(.errorWarning, text("errors.invalidAmount"), none)
+        Button(text("actions.close")).style(.solid).frame(width: .full).onPress { leave() }
+      } else {
+        FlowProgress(count: PAYMENT_STEPS, current: step)
+        if step == 0 {
+          summary()
+        } else if step == 1 {
+          methods()
+        } else if step == 2 {
+          details()
+        } else if step == 3 {
+          review()
+        } else {
+          success()
+        }
+      }
+    }
+  }
+}
