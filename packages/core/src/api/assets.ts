@@ -24,6 +24,10 @@ import type { OxyContext } from '../client/context';
 import { logger } from '../logger';
 import type {
   AccountStorageUsageResponse,
+  AssetCaptionFormat,
+  AssetCaptionTrack,
+  AssetPosterChoice,
+  AssetPosterState,
   AssetCompleteRequest,
   AssetInitRequest,
   AssetInitResponse,
@@ -1061,6 +1065,72 @@ export class AssetsApi {
     // Visibility changes the record AND the resolved URL (CDN vs signed).
     this.evict(fileId);
     return res;
+  }
+
+  /** Your video's caption tracks, one per language. */
+  async captions(fileId: string): Promise<AssetCaptionTrack[]> {
+    const res = await this.ctx.request<{ captions: AssetCaptionTrack[] }>(
+      'GET',
+      `/assets/${enc(fileId)}/captions`,
+      undefined,
+      { cache: false },
+    );
+    return res.captions;
+  }
+
+  /**
+   * Upload your video's caption track for `lang` (a BCP 47 tag, stored in its
+   * canonical spelling): WebVTT, or SubRip with `format: 'srt'`. Replaces the
+   * language's previous track. At most 512 KiB of text.
+   */
+  async setCaption(
+    fileId: string,
+    lang: string,
+    caption: { content: string; format?: AssetCaptionFormat; label?: string },
+  ): Promise<AssetCaptionTrack> {
+    const res = await this.ctx.request<{ caption: AssetCaptionTrack }>(
+      'PUT',
+      `/assets/${enc(fileId)}/captions/${enc(lang)}`,
+      caption,
+      { cache: false },
+    );
+    return res.caption;
+  }
+
+  /** Remove your video's caption track for `lang`. */
+  async deleteCaption(fileId: string, lang: string): Promise<void> {
+    await this.ctx.request('DELETE', `/assets/${enc(fileId)}/captions/${enc(lang)}`, undefined, {
+      cache: false,
+    });
+  }
+
+  /**
+   * Choose your video's poster: the frame at `timeSec` seconds, or another
+   * image you own (`imageFileId`). The video's image sizes (`w320`, `w1280`, …)
+   * follow it, at the returned `posterRevision`.
+   */
+  async setPoster(fileId: string, choice: AssetPosterChoice): Promise<AssetPosterState> {
+    const res = await this.ctx.request<{ poster: AssetPosterState }>(
+      'PUT',
+      `/assets/${enc(fileId)}/poster`,
+      choice,
+      { cache: false },
+    );
+    // The poster is what an image variant of the video resolves to.
+    this.evict(fileId);
+    return res.poster;
+  }
+
+  /** Go back to your video's automatic poster. */
+  async resetPoster(fileId: string): Promise<AssetPosterState> {
+    const res = await this.ctx.request<{ poster: AssetPosterState }>(
+      'DELETE',
+      `/assets/${enc(fileId)}/poster`,
+      undefined,
+      { cache: false },
+    );
+    this.evict(fileId);
+    return res.poster;
   }
 
   // ── Internals ────────────────────────────────────────────────────────────

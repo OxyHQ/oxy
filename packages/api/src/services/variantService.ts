@@ -31,6 +31,7 @@ import type {
 import { applyCanonicalMediaMetadata, resolveFileMediaMetadata } from '../utils/fileMediaMetadata';
 import {
   deleteVariant,
+  deleteVariantsByIds,
   findFileById,
   findSameSpellingTwins,
   findVariantTwin,
@@ -48,6 +49,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { variantStorageRoot, videoStorageRoots } from '../utils/variant-storage-roots';
 import { getCdnInvalidationQueue } from './cdnInvalidation';
+import fileCache from '../utils/fileCache';
 import { NotFoundError } from '../utils/error';
 import {
   hasCurrentVideoRenditions,
@@ -58,6 +60,21 @@ import {
   VIDEO_SEGMENT_SECONDS,
   type VideoRung,
 } from './video-renditions';
+import {
+  buildWebVtt,
+  captionVariantType,
+  customPosterVariant,
+  fileCaptionTracks,
+  isFileOwnedVariant,
+  MediaInputError,
+} from './videoCaptions';
+import {
+  AUTO_CAPTION_AUDIO_ARGS,
+  AUTO_CAPTION_TRANSCRIBER,
+  planAutoCaptions,
+  shouldTranscribe,
+  type SpeechTranscriber,
+} from './autoCaptions';
 import {
   audioFfmpegTimeoutMs,
   audioMasterPlaylist,
@@ -92,6 +109,21 @@ const INTRINSIC_METADATA_KEYS: ReadonlySet<string> = new Set(['media', 'image', 
 /** Cap on a preview clip's bytes buffered from ffmpeg (30 s of AAC is ~0.5 MiB). */
 const AUDIO_PREVIEW_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const VIDEO_TRANSCODE_TIMEOUT_MS = 60 * 60_000;
+
+/**
+ * The directory and ready time a size rendered from `poster` takes when the
+ * poster is the owner's own (`videoCaptions.ts`), so the size is stored apart
+ * from the shared content key and carries the poster's CDN revision.
+ */
+function customPosterOwnership(
+  poster: Pick<FileVariantRecord, 'metadata' | 'readyAt'>,
+): { profile: string; readyAt: Date } | undefined {
+  const profile = poster.metadata?.profile;
+  if (poster.metadata?.fileOwned !== true || typeof profile !== 'string' || !poster.readyAt) {
+    return undefined;
+  }
+  return { profile, readyAt: new Date(poster.readyAt) };
+}
 
 /** Reuse only the current video encoder profile, or the same requested audio profile. */
 function sameRenditionProfile(file: FileRecord, twin: FileRecord): boolean {
@@ -833,17 +865,25 @@ export class VariantService {
           storageRoots,
         };
     }
+    // A caption track or a custom poster is what the source's OWNER said
+    // about their row (`videoCaptions.ts`): it never travels to a twin, and the
+    // target's own never gives way to the source's automatic rendition.
+    const targetOwnedTypes = new Set(
+      target.variants.filter(isFileOwnedVariant).map((variant) => variant.type),
+    );
     await this.commitVariants(
       target,
-      source.variants.map((variant) => ({
-        type: variant.type,
-        key: variant.key,
-        width: variant.width,
-        height: variant.height,
-        readyAt: variant.readyAt,
-        size: variant.size,
-        metadata: variant.metadata,
-      })),
+      source.variants
+        .filter((variant) => !isFileOwnedVariant(variant) && !targetOwnedTypes.has(variant.type))
+        .map((variant) => ({
+          type: variant.type,
+          key: variant.key,
+          width: variant.width,
+          height: variant.height,
+          readyAt: variant.readyAt,
+          size: variant.size,
+          metadata: variant.metadata,
+        })),
       source.mime.startsWith('video/') && hasCurrentVideoRenditions(source),
     );
   }
@@ -1220,18 +1260,22 @@ export class VariantService {
       }
       const variants: NewFileVariant[] = [];
       const posterTime = Math.min(1, (metadata.duration || 60) * 0.1);
-      variants.push(
-        await this.generatePosterFrame(
-          file.storageKey,
-          file.sha256,
-          posterTime,
-          spellingOf(file),
-          metadata,
-          profile,
-          root,
-          source,
-        ),
-      );
+      // A poster the owner chose survives a re-encode: the automatic frame is
+      // only the default.
+      if (!customPosterVariant(file)) {
+        variants.push(
+          await this.generatePosterFrame(
+            file.storageKey,
+            file.sha256,
+            posterTime,
+            spellingOf(file),
+            metadata,
+            profile,
+            root,
+            source,
+          ),
+        );
+      }
       variants.push(
         ...(await this.generateVideoRenditions(
           source,
@@ -1264,6 +1308,7 @@ export class VariantService {
         profile,
         variantCount: variants.length,
       });
+      await this.generateAutoCaptions(file, source, metadata.duration);
     } finally {
       await fs.promises.rm(sourceDirectory, { recursive: true, force: true });
     }
@@ -2371,6 +2416,7 @@ export class VariantService {
     file: FileRecord,
     config: VariantConfigWithType,
     sourceBuffer: Buffer,
+    owned?: { profile: string; readyAt: Date },
   ): Promise<NewFileVariant> {
     const format = config.format || 'webp';
     // A vector source is rendered AT the rendition's size, not scaled up from
@@ -2398,7 +2444,15 @@ export class VariantService {
     // its own `format` and the upload sets `contentType` explicitly, which is
     // what lets a `video/*` file own an `image/webp` variant (the `poster`
     // variant has always relied on the same property).
-    const key = this.generateVariantKey(file.sha256, config.type, format, spellingOf(file));
+    // A size rendered from a custom poster belongs to this row alone
+    // (`videoCaptions.ts`): its own directory, never the shared content key.
+    const key = this.generateVariantKey(
+      file.sha256,
+      config.type,
+      format,
+      spellingOf(file),
+      owned?.profile,
+    );
     const imgMeta = await sharp(out).metadata();
     return uploadAdmittedVariant(
       file,
@@ -2407,9 +2461,13 @@ export class VariantService {
         key,
         width: imgMeta.width || config.width || 0,
         height: imgMeta.height || config.height || 0,
-        readyAt: new Date(),
+        readyAt: owned?.readyAt ?? new Date(),
         size: out.length,
-        metadata: { format, quality: config.quality },
+        metadata: {
+          format,
+          quality: config.quality,
+          ...(owned ? { fileOwned: true, profile: owned.profile } : {}),
+        },
       },
       (admittedKey) =>
         this.s3Service.uploadBuffer(admittedKey, out, {
@@ -2479,7 +2537,289 @@ export class VariantService {
 
     const poster = await this.ensureVideoPoster(file);
     const sourceBuffer = await this.s3Service.downloadBuffer(poster.key);
-    const variant = await this.renderAndUploadImageVariant(file, config, sourceBuffer);
+    const owned = customPosterOwnership(poster);
+    const variant = await this.renderAndUploadImageVariant(file, config, sourceBuffer, owned);
     return await this.storeVariant(file, variant);
+  }
+
+  /**
+   * Store a caption track for `file` (`videoCaptions.ts`): one WebVTT object in
+   * a directory of its own, replacing the track of the same language. An
+   * owner's upload replaces an automatic track; the reverse is decided by the
+   * caller (`planAutoCaptions`).
+   */
+  async setCaption(
+    file: FileRecord,
+    track: { lang: string; label?: string; vtt: string; auto: boolean },
+  ): Promise<FileVariantRecord> {
+    const type = captionVariantType(track.lang);
+    const previous = file.variants.filter((variant) => variant.type === type);
+    const body = Buffer.from(track.vtt, 'utf8');
+    const profile = `captions/${randomUUID()}`;
+    const variant = await uploadAdmittedVariant(
+      file,
+      {
+        type,
+        key: this.generateVariantKey(file.sha256, type, 'vtt', spellingOf(file), profile),
+        readyAt: new Date(),
+        size: body.length,
+        metadata: {
+          format: 'vtt',
+          auto: track.auto,
+          ...(track.label ? { label: track.label } : {}),
+          fileOwned: true,
+          profile,
+        },
+      },
+      (admittedKey) =>
+        this.s3Service.uploadBuffer(admittedKey, body, {
+          contentType: 'text/vtt; charset=utf-8',
+          cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+        }),
+      (admittedKey) => this.s3Service.deleteFile(admittedKey),
+    );
+    const row = await this.storeVariant(file, variant);
+    fileCache.invalidate(file.id);
+    this.invalidatePublicResolver(file);
+    await this.deleteOwnedObjects(
+      file,
+      previous.filter((old) => old.key !== row.key),
+    );
+    return row;
+  }
+
+  /** Remove the caption track for `lang`. False when there was none. */
+  async deleteCaption(file: FileRecord, lang: string): Promise<boolean> {
+    const type = captionVariantType(lang);
+    const rows = file.variants.filter((variant) => variant.type === type);
+    if (rows.length === 0) return false;
+    await deleteVariantsByIds(
+      file.id,
+      rows.map((row) => row.id),
+    );
+    file.variants = file.variants.filter((variant) => variant.type !== type);
+    this.invalidatePublicResolver(file);
+    await this.deleteOwnedObjects(file, rows);
+    return true;
+  }
+
+  /**
+   * Make the frame at `timeSec` the video's poster. The frame is decoded from
+   * the original, like the automatic one, and stored in a directory of this
+   * row's own; the image sizes (`w320`, `w1280`, …) are rendered from it on
+   * demand and carry its ready time as their CDN revision.
+   */
+  async setPosterFromFrame(file: FileRecord, timeSec: number): Promise<FileVariantRecord> {
+    if (!Number.isFinite(timeSec) || timeSec < 0) {
+      throw new MediaInputError('The poster time must be a number of seconds from 0');
+    }
+    await assertPhysicalStoragePathSupported(await meteredOwnerId(file), 'video poster');
+    const source = await this.s3Service.getPresignedDownloadUrl(
+      file.storageKey,
+      MEDIA_SOURCE_URL_TTL_SECONDS,
+    );
+    const metadata = await this.probeVideoMetadata(source);
+    if (metadata.duration !== undefined && timeSec > metadata.duration) {
+      throw new MediaInputError(`The video is ${metadata.duration} seconds long`);
+    }
+    const profile = `poster/${randomUUID()}`;
+    const frame = await this.generatePosterFrame(
+      file.storageKey,
+      file.sha256,
+      timeSec,
+      spellingOf(file),
+      metadata,
+      profile,
+    );
+    return this.commitCustomPoster(file, {
+      ...frame,
+      metadata: { ...frame.metadata, source: 'frame', fileOwned: true, profile },
+    });
+  }
+
+  /**
+   * Make an image the video's poster: `image` is another of the owner's files,
+   * re-encoded here as a JPEG of at most 1920 px, in a directory of this
+   * video's own (the image file itself is not referenced afterwards).
+   */
+  async setPosterFromImage(file: FileRecord, image: FileRecord): Promise<FileVariantRecord> {
+    if (!image.mime.startsWith('image/')) {
+      throw new MediaInputError('The poster must be an image');
+    }
+    if (image.size > IMAGE_VARIANT_MAX_SOURCE_BYTES) {
+      throw new MediaInputError('The poster image is too large');
+    }
+    let rendered: Buffer;
+    try {
+      const { source } = await renderableImageSource(
+        image,
+        await this.s3Service.downloadBuffer(image.storageKey),
+      );
+      rendered = await sharp(source, imageInputOptions(image.mime))
+        .rotate()
+        .resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+    } catch (error) {
+      if (error instanceof ImageNotRenderableError) {
+        throw new MediaInputError('The poster image cannot be read');
+      }
+      throw error;
+    }
+    const size = await sharp(rendered).metadata();
+    const profile = `poster/${randomUUID()}`;
+    const key = this.generateVariantKey(file.sha256, 'poster', 'jpg', spellingOf(file), profile);
+    await this.s3Service.uploadBuffer(key, rendered, {
+      contentType: 'image/jpeg',
+      cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+    });
+    return this.commitCustomPoster(file, {
+      type: 'poster',
+      key,
+      width: size.width ?? null,
+      height: size.height ?? null,
+      readyAt: new Date(),
+      size: rendered.length,
+      metadata: { type: 'poster', format: 'jpg', source: 'image', fileOwned: true, profile },
+    });
+  }
+
+  /**
+   * Go back to the automatic poster: drop the owner's poster and every size
+   * rendered from it, then decode the default frame again.
+   */
+  async resetPoster(file: FileRecord): Promise<FileVariantRecord> {
+    const owned = file.variants.filter(
+      (variant) =>
+        variant.metadata?.fileOwned === true &&
+        (variant.type === 'poster' || this.isImageSizeName(variant.type)),
+    );
+    if (owned.length > 0) {
+      await deleteVariantsByIds(
+        file.id,
+        owned.map((variant) => variant.id),
+      );
+      const dropped = new Set(owned.map((variant) => variant.id));
+      file.variants = file.variants.filter((variant) => !dropped.has(variant.id));
+      await this.deleteOwnedObjects(file, owned);
+    }
+    const poster = await this.ensureVideoPoster(file);
+    if (owned.length > 0) this.invalidatePublicResolver(file);
+    return poster;
+  }
+
+  private isImageSizeName(type: string): boolean {
+    return this.imageVariants.some((config) => config.type === type);
+  }
+
+  /**
+   * Commit a custom poster, then drop every image size the previous poster
+   * rendered, so each is rendered again from this one on its next request.
+   */
+  private async commitCustomPoster(
+    file: FileRecord,
+    poster: NewFileVariant,
+  ): Promise<FileVariantRecord> {
+    const previous = file.variants.filter(
+      (variant) =>
+        variant.type === 'poster' || (this.isImageSizeName(variant.type) && variant.readyAt),
+    );
+    await this.commitVariants(file, [poster]);
+    const sizes = previous.filter((variant) => variant.type !== 'poster');
+    if (sizes.length > 0) {
+      await deleteVariantsByIds(
+        file.id,
+        sizes.map((variant) => variant.id),
+      );
+      const dropped = new Set(sizes.map((variant) => variant.id));
+      file.variants = file.variants.filter((variant) => !dropped.has(variant.id));
+    }
+    this.invalidatePublicResolver(file);
+    await this.deleteOwnedObjects(file, previous);
+    const row = file.variants.find((variant) => variant.type === 'poster');
+    if (!row) throw new Error(`Custom poster for ${file.id} was not stored`);
+    return row;
+  }
+
+  /**
+   * Drop the CDN's cached resolver redirects of a public file
+   * (`cloud.oxy.so/<id>?variant=…`), so an unrevisioned URL of a replaced
+   * track or poster stops naming the old object before its redirect expires.
+   */
+  private invalidatePublicResolver(file: FileRecord): void {
+    if (isServedPublicly(file)) getCdnInvalidationQueue().enqueuePath(`/${file.id}`);
+  }
+
+  /**
+   * Delete the objects of renditions that belonged to this row alone (their
+   * keys are in a directory of the row's own, never shared with a twin).
+   * Best-effort: a failure leaves an unreferenced object inside the file's
+   * variant root, which the file's deletion sweeps.
+   */
+  private async deleteOwnedObjects(file: FileRecord, rows: FileVariantRecord[]): Promise<void> {
+    for (const row of rows) {
+      if (!isFileOwnedVariant(row)) continue;
+      try {
+        await this.s3Service.deleteFile(row.key);
+      } catch (error) {
+        logger.warn('Could not delete a replaced rendition object', {
+          fileId: file.id,
+          variantType: row.type,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+
+  /**
+   * Automatic captions for a freshly encoded video (`autoCaptions.ts`): extract
+   * the speech, transcribe it, store a track for the language heard. A no-op
+   * while no transcriber is configured. Never fails the rendition job: the
+   * video plays without captions.
+   */
+  async generateAutoCaptions(
+    file: FileRecord,
+    source: string,
+    durationSec: number | undefined,
+    transcriber: SpeechTranscriber | null = AUTO_CAPTION_TRANSCRIBER,
+  ): Promise<void> {
+    if (shouldTranscribe(transcriber, durationSec) || !transcriber) return;
+    const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'oxy-captions-'));
+    try {
+      const audioPath = path.join(directory, 'speech.ogg');
+      const input = videoInput(source);
+      const run = await runFfmpeg(
+        ffmpegPath,
+        [
+          '-loglevel',
+          'error',
+          '-nostdin',
+          ...input.args,
+          ...AUTO_CAPTION_AUDIO_ARGS,
+          '-y',
+          audioPath,
+        ],
+        { timeoutMs: VIDEO_TRANSCODE_TIMEOUT_MS, inputFilePath: input.inputFilePath },
+      );
+      if (run.code !== 0) {
+        logger.info('No speech extracted for automatic captions', { fileId: file.id });
+        return;
+      }
+      const speech = await transcriber.transcribe({ audioPath, durationSec });
+      const plan = planAutoCaptions(speech, fileCaptionTracks(file));
+      if (plan.kind === 'skip') {
+        logger.info('Automatic captions skipped', { fileId: file.id, reason: plan.reason });
+        return;
+      }
+      await this.setCaption(file, { lang: plan.lang, vtt: buildWebVtt(plan.cues), auto: true });
+      logger.info('Automatic captions stored', { fileId: file.id, lang: plan.lang });
+    } catch (error) {
+      logger.warn('Automatic captions failed', {
+        fileId: file.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      await fs.promises.rm(directory, { recursive: true, force: true });
+    }
   }
 }

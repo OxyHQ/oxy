@@ -1,5 +1,15 @@
 # Changelog — `@oxy.so/core`
 
+## 7.79.0
+
+Same `@oxy.so/contracts`.
+
+### Added
+
+- **`oxy.assets.captions`, `setCaption`, `deleteCaption`**: a video's caption tracks, one WebVTT file per language (SubRip is converted). `AssetCaptionTrack` says whether speech-to-text wrote it (`auto`) and carries the `readyAt` revision of its CDN URL.
+- **`oxy.assets.setPoster`, `resetPoster`**: choose a video's poster (a frame by `timeSec`, or another image you own by `imageFileId`) or go back to the automatic one.
+- **`ServiceAssetMetadata.captions`, `posterRevision`, `posterUrl`**: what `OxyServer`'s `assets.metadataByIds` now reports for a video. Each is absent when there is nothing to say, so other files keep their shape. Pass `posterRevision` as the `revision` of the video's image sizes (`publicUrl(id, 'w1280', undefined, { revision })`) to show the chosen poster through every cache.
+
 ## 7.78.0
 
 Same `@oxy.so/contracts`.

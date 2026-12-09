@@ -828,6 +828,40 @@ export interface AssetPublicUrlOptions {
   revision?: string;
 }
 
+/**
+ * One caption track of a video: a WebVTT file for one language, uploaded by
+ * the owner (`auto: false`) or written by speech-to-text (`auto: true`).
+ */
+export interface AssetCaptionTrack {
+  /** Canonical BCP 47 tag (`es`, `pt-BR`). */
+  lang: string;
+  /** Human label; the language's own name unless the owner named it. */
+  label: string;
+  auto: boolean;
+  /**
+   * When this version was stored: the `revision` of its CDN URL,
+   * `assets.publicUrl(id, 'captions_<lang>', undefined, { revision: readyAt })`.
+   */
+  readyAt: string;
+  /** That URL, present while the file is public and active. */
+  url?: string;
+}
+
+/** The format of an uploaded caption file; SubRip is converted to WebVTT. */
+export type AssetCaptionFormat = 'vtt' | 'srt';
+
+/** A video's poster choice: a frame of the video, or another image the caller owns. */
+export type AssetPosterChoice = { timeSec: number } | { imageFileId: string };
+
+/** A video's poster after a choice or a reset. */
+export interface AssetPosterState {
+  custom: boolean;
+  /** The custom poster's revision, shared by every image size rendered from it. */
+  posterRevision?: string;
+  /** The custom poster's CDN URL, present while the file is public and active. */
+  posterUrl?: string;
+}
+
 export interface ServiceAssetMetadata {
   id: string;
   sha256: string;
@@ -876,6 +910,18 @@ export interface ServiceAssetMetadata {
    * their existing behavior. No variant storage details are disclosed.
    */
   hlsRejectedReadyAt?: string;
+  /** A video's caption tracks, one per language. ABSENT when it has none. */
+  captions?: AssetCaptionTrack[];
+  /**
+   * Present when the owner chose the video's poster: the `revision` of the
+   * poster's URL and of every image size rendered from it, so
+   * `assets.publicUrl(id, 'w1280', undefined, { revision: posterRevision })`
+   * shows the chosen poster through every cache. ABSENT for the automatic
+   * poster, whose URLs carry no revision.
+   */
+  posterRevision?: string;
+  /** The chosen poster's CDN URL, present with `posterRevision` while the file is public. */
+  posterUrl?: string;
   /**
    * The Oxy user who owns the file (`null` for a system-owned file such as the
    * federated media cache). PRESENT ONLY for Oxy's own applications (service
