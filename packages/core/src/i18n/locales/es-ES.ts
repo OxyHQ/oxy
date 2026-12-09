@@ -469,10 +469,6 @@ const dict = {
         title: 'Ajustes de privacidad',
         subtitle: 'Controla quién puede ver tu perfil',
       },
-      verifyAccount: {
-        title: 'Verificar cuenta',
-        subtitle: 'Obtén una insignia verificada',
-      },
     },
     confirms: {
       removeAvatar: '¿Eliminar tu foto de perfil?',
@@ -1145,35 +1141,6 @@ const dict = {
     muteKeywordsDesc: 'Ocultar publicaciones que contengan palabras clave silenciadas',
     blockScreenshots: 'Bloquear capturas de pantalla',
     blockScreenshotsDesc: 'Evitar capturas de pantalla de tu contenido',
-  },
-  accountVerification: {
-    title: 'Verificación de cuenta',
-    description:
-      'Solicita una insignia verificada para tu cuenta. Las cuentas verificadas ayudan a establecer autenticidad y credibilidad.',
-    sections: {
-      request: 'SOLICITUD DE VERIFICACIÓN',
-      benefits: 'Qué te aporta la verificación',
-    },
-    reasonLabel: 'Motivo de la verificación *',
-    reasonPlaceholder:
-      'Explica por qué necesitas una insignia verificada (p. ej., figura pública, marca, organización)',
-    reasonRequired: 'Por favor, proporciona un motivo para la verificación',
-    evidenceLabel: 'Evidencia (Opcional)',
-    evidencePlaceholder:
-      'Proporciona documentación de respaldo o enlaces (p. ej., sitio web oficial, perfiles de redes sociales)',
-    submit: 'Enviar solicitud',
-    submitError: 'Error al enviar la solicitud de verificación',
-    successTitle: 'Solicitud enviada',
-    successMessage: 'Tu solicitud de verificación ha sido enviada. ID de solicitud: {{requestId}}',
-    ok: 'OK',
-    error: 'Servicio no disponible',
-    note: 'Nota: Las solicitudes de verificación se revisan manualmente y pueden tardar varios días. Te notificaremos cuando tu solicitud haya sido revisada.',
-    heroTitle: 'Consigue una insignia de verificación',
-    benefits: {
-      authenticity: 'Confirma que tu identidad es auténtica y de confianza',
-      badge: 'Muestra una insignia de verificación en toda la plataforma',
-      credibility: 'Genera credibilidad ante quienes te siguen',
-    },
   },
   help: {
     title: 'Ayuda y soporte',

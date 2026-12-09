@@ -766,10 +766,6 @@ const dict = {
         title: 'Privacy Settings',
         subtitle: 'Control who can see your profile',
       },
-      verifyAccount: {
-        title: 'Verify Account',
-        subtitle: 'Get a verified badge',
-      },
     },
     confirms: {
       removeAvatar: 'Remove your profile picture?',
@@ -1080,35 +1076,6 @@ const dict = {
     muteKeywordsDesc: 'Hide posts containing muted keywords',
     blockScreenshots: 'Block Screenshots',
     blockScreenshotsDesc: 'Prevent screenshots of your content',
-  },
-  accountVerification: {
-    title: 'Account Verification',
-    description:
-      'Request a verified badge for your account. Verified accounts help establish authenticity and credibility.',
-    sections: {
-      request: 'VERIFICATION REQUEST',
-      benefits: 'What verification gives you',
-    },
-    reasonLabel: 'Reason for Verification *',
-    reasonPlaceholder:
-      'Explain why you need a verified badge (e.g., public figure, brand, organization)',
-    reasonRequired: 'Please provide a reason for verification',
-    evidenceLabel: 'Evidence (Optional)',
-    evidencePlaceholder:
-      'Provide any supporting documentation or links (e.g., official website, social media profiles)',
-    submit: 'Submit Request',
-    submitError: 'Failed to submit verification request',
-    successTitle: 'Request Submitted',
-    successMessage: 'Your verification request has been submitted. Request ID: {{requestId}}',
-    ok: 'OK',
-    error: 'Service not available',
-    note: 'Note: Verification requests are reviewed manually and may take several days. We will notify you once your request has been reviewed.',
-    heroTitle: 'Get a verified badge',
-    benefits: {
-      authenticity: 'Confirms your identity is authentic and trusted',
-      badge: 'Displays a verified badge across the platform',
-      credibility: 'Builds credibility with people who follow you',
-    },
   },
   help: {
     title: 'Help & Support',

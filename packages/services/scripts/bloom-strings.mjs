@@ -87,9 +87,8 @@ const SLICES = [
   // The device's history and usernames explained (`HistoryViewScreen`, `LearnMoreUsernamesScreen`).
   'history',
   'learnMoreUsernames',
-  // Proving a domain and asking for the verified badge (`DomainsScreen`, `AccountVerificationScreen`).
+  // Proving a domain (`DomainsScreen`).
   'domains',
-  'accountVerification',
   // The privacy switches and the blocked and restricted people (`PrivacySettingsScreen`).
   'privacySettings',
   // Supervision: the account's own, the invitations, the children, their contacts and the purchases (`SupervisionScreen`).
@@ -144,8 +143,6 @@ const KEYS = [
   'editProfile.changeAvatar',
   'editProfile.items.previewProfile.title',
   'editProfile.items.previewProfile.subtitle',
-  'editProfile.items.verifyAccount.title',
-  'editProfile.items.verifyAccount.subtitle',
   'domains.title',
   'domains.subtitle',
   'supervision.title',

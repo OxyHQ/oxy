@@ -53,7 +53,6 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "HistoryView",
   "LearnMoreUsernames",
   "Domains",
-  "AccountVerification",
   "PrivacySettings",
   "Supervision",
   "CreateAccount",
@@ -149,8 +148,6 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("accounts.create.title")
   case "AccountMembers":
     return centerText("accounts.members.title")
-  case "AccountVerification":
-    return centerText("accountVerification.title")
   case "LearnMoreUsernames":
     return centerText("learnMoreUsernames.introTitle")
   case "FileViewer":
@@ -248,8 +245,6 @@ public struct OxyAccountCenter: View {
       AccountMembersScreen(account: account, accountId: screen.props["accountId"])
     case "Supervision":
       SupervisionScreen(account: account, approvalId: screen.props["approvalId"], childAccountId: screen.props["childAccountId"])
-    case "AccountVerification":
-      AccountVerificationScreen(account: account)
     case "LearnMoreUsernames":
       LearnMoreUsernamesScreen()
     case "FileViewer":

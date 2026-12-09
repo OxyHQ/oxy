@@ -206,23 +206,6 @@ export default function HomeScreen() {
               />
             </Section>
 
-            {/* Account Management */}
-            <Section title="Account Management">
-              <GroupedSection
-                items={[
-                  {
-                    id: 'account-verification',
-                    icon: 'checkmark-circle-outline',
-                    iconColor: colors.iconSuccess,
-                    title: 'Verification',
-                    subtitle: 'Account verification',
-                    onPress: () => handleOpenScreen('AccountVerification'),
-                    showChevron: true,
-                  },
-                ]}
-              />
-            </Section>
-
             {/* Profile & Settings */}
             <Section title="Profile & Settings">
               <GroupedSection

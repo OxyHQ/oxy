@@ -110,7 +110,6 @@ public struct ManageAccountScreen: View {
         row("manageAccount.items.editProfile", .accountCircle, .primary, to: "EditProfile")
         row("manageAccount.items.theme", .palette, .info, to: "Preferences")
         row("editProfile.items.previewProfile", .eye, .success, to: "Profile", props: ["userId": user.id])
-        row("editProfile.items.verifyAccount", .checkboxCircle, .primary, to: "AccountVerification")
       }
       .title(centerText("manageAccount.sections.profile"))
       if user.kind == "organization" {

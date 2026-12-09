@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## Unreleased
+
+### Removed
+
+- **`oxy.users.requestVerification`** and the `accountVerification` / `editProfile.items.verifyAccount` strings: verification is based on reputation and can no longer be requested, applied for or bought.
+
 ## 7.77.0
 
 ### Added
