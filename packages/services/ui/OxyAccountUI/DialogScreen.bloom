@@ -51,5 +51,8 @@ public struct DialogScreen: View {
           }
         },
     )
+    // The screen is the dialog's width whatever its rows are: a column that aligns its views to the leading edge would draw it as
+    // wide as its widest row, and its bar with it.
+    .frame(width: .full)
   }
 }
