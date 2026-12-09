@@ -62,7 +62,7 @@ public struct AccountRowIcon: View {
   }
 }
 
-/// A screen of the center in its frame: the bar (Back from a screen gone into, the title, the screen's key action, the close
+/// A screen of the center in its frame: the bar (Back from a screen gone into or to the menu it was opened from, the title, the screen's key action, the close
 /// button) over its content. The router draws every screen in it; a screen with an action of its own (Save) draws it itself.
 public struct AccountScreenFrame: View {
   let account: OxyAccount
@@ -76,7 +76,7 @@ public struct AccountScreenFrame: View {
     VStack(alignment: .leading, spacing: .none) {
       DialogBar(
         title: title,
-        back: account.screens.count > 1 ? { account.popScreen() } : none,
+        back: account.screens.count > 1 || account.screensFromMenu ? { account.popScreen() } : none,
         action: action,
         close: { account.closeScreens() },
       )

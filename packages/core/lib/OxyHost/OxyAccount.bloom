@@ -102,6 +102,9 @@ public final class OxyAccount {
   /// The account menu is open (`openAccountDialog('accounts')`): the switcher, the storage card, the app's actions. The app's account
   /// control (OxyServices' `ProfileButton`) presents it; anything else of the app opens it here (Manage's "Switch account").
   public private(set) var menuOpen: Bool = false
+  /// The account center was opened from the account menu (its rows, `AccountsMenuView` navigating in the same dialog): Back on its first
+  /// screen returns to the menu, as the dialog's back did.
+  public private(set) var screensFromMenu: Bool = false
   /// The device's people and the accounts each may act as (`GET /session/device/directory`), once read: what the account menu's
   /// switcher draws (`switcherRows`). None until `refreshDirectory` first answers, and again once signed out.
   public private(set) var directory: DeviceDirectory? = none
@@ -496,9 +499,11 @@ public final class OxyAccount {
     self.pending = false
   }
 
-  /// Opens the account center on `name` (`showBottomSheet(name)`): a stack of that screen alone.
-  public func showScreen(_ name: String, props: [String: String] = [:]) {
+  /// Opens the account center on `name` (`showBottomSheet(name)`): a stack of that screen alone; `fromMenu` when the account menu
+  /// opens it, so its Back leads back there.
+  public func showScreen(_ name: String, props: [String: String] = [:], fromMenu: Bool = false) {
     self.screens = [OxyAccountScreen(name: name, props: props)]
+    self.screensFromMenu = fromMenu
   }
 
   /// Goes into `name` from the screen in front (`navigate(name)`), which Back returns to.
@@ -506,9 +511,13 @@ public final class OxyAccount {
     self.screens.append(OxyAccountScreen(name: name, props: props))
   }
 
-  /// Back to the screen under the one in front (`goBack`); from the first one, the center closes.
+  /// Back to the screen under the one in front (`goBack`); from the first one, the center closes, or the menu it was opened from opens.
   public func popScreen() {
     if self.screens.count <= 1 {
+      if self.screensFromMenu {
+        self.openMenu()
+        return
+      }
       self.screens = []
       return
     }
@@ -518,6 +527,7 @@ public final class OxyAccount {
   /// Closes the account center (its close button, Escape, a drag down).
   public func closeScreens() {
     self.screens = []
+    self.screensFromMenu = false
   }
 
   /// Opens the account menu (`openAccountDialog('accounts')`) for a signed-in account, closing the account center it is opened from.
@@ -526,6 +536,7 @@ public final class OxyAccount {
       return
     }
     self.screens = []
+    self.screensFromMenu = false
     self.menuOpen = true
   }
 

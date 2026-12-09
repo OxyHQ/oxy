@@ -192,10 +192,10 @@ public struct OxyAccountMenu: View {
     }
   }
 
-  /// A screen of the account center, the menu closed first (`openSheet`).
+  /// A screen of the account center, the menu closed first (`openSheet`); its Back returns here, as the dialog's did.
   func open(_ screen: String, props: [String: String] = [:]) {
     close()
-    account.showScreen(screen, props: props)
+    account.showScreen(screen, props: props, fromMenu: true)
   }
 
   /// "Add another account" (`handleAdd`): the host's drawer closes first, then the sign-in view for one more account.

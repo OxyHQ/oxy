@@ -213,6 +213,22 @@ test("the account center opens on a screen, goes into another, comes back, and c
   #expect(await account.screens.isEmpty)
 }
 
+test("the account center opened from the menu goes back to the menu from its first screen") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s9\",\"accessToken\":\"tok9\",\"user\":{\"id\":\"u9\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.showScreen("ManageAccount", fromMenu: true)
+  #expect(await account.screensFromMenu)
+  await account.pushScreen("AppInfo")
+  await account.popScreen()
+  #expect(await account.screens == [OxyAccountScreen(name: "ManageAccount")])
+  await account.popScreen()
+  #expect(await account.screens.isEmpty)
+  #expect(await account.menuOpen == true)
+  #expect(await account.screensFromMenu == false)
+}
+
 test("signing out closes the account center") {
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
   await account.start()
