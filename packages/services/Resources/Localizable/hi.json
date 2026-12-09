@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "अपना अकाउंट वापस पाएं",
   "common.links.signUp": "साइन अप करें",
   "common.revoke": "रद्द करें",
+  "common.status.loading": "लोड हो रहा है…",
   "common.stepOf": "चरण {step}/{total}",
   "connectedApps.confirm.message": "आपके Oxy अकाउंट तक {name} की पहुंच रद्द करें?",
   "connectedApps.confirm.title": "पहुंच रद्द करें",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "अपनी कुंजी खुद रखें: Commons लिंक करें और यह अकाउंट सिर्फ़ आपका होगा। इसका ईमेल मिटा दिया जाएगा, और Commons में आपका रिकवरी फ़्रेज़ ही वापस आने का तरीका होगा।",
   "linkCommons.title": "Commons लिंक करें",
   "linkCommons.waiting": "Commons का इंतज़ार है…",
+  "manageAccount.title": "अपना Oxy अकाउंट प्रबंधित करें",
   "notifications.items.emailDigest.subtitle": "आपके अकाउंट की गतिविधि का समय-समय पर सारांश",
   "notifications.items.emailDigest.title": "ईमेल सारांश",
   "notifications.items.marketingEmails.subtitle": "प्रोडक्ट से जुड़ी खबरें और कभी-कभार ऑफ़र",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "यह लिंक सिर्फ़ उसी ब्राउज़र में काम करता है जहां आपने साइन इन का अनुरोध किया था। उसे वहीं खोलें या ईमेल में मिला कोड ऐप में डालें।",
   "signin.link.otherDeviceTitle": "लिंक उसी ब्राउज़र में खोलें",
   "signin.noAccount": "अकाउंट नहीं है?",
+  "signin.oneAccount": "एक Oxy अकाउंट सभी Oxy ऐप्स में काम करता है",
+  "signin.oneAccountInApp": "एक Oxy अकाउंट {app} और दूसरे Oxy ऐप्स में काम करता है",
   "signin.orContinueWith": "या इससे जारी रखें",
   "signin.password.forgot": "भूल गए? ईमेल से कोड पाएं",
   "signin.password.label": "पासवर्ड",
@@ -477,8 +481,10 @@
   "signup.laterNote": "आप बाद में अपने अकाउंट की सुरक्षा सेटिंग में पासवर्ड या ऑथेंटिकेटर ऐप जोड़ सकते हैं।",
   "signup.subtitle": "अपना यूज़रनेम चुनें। फिर हम आपके ईमेल की पुष्टि करेंगे।",
   "signup.title": "अपना अकाउंट बनाएं",
+  "signup.username.available": "यह यूज़रनेम उपलब्ध है।",
   "signup.username.label": "यूज़रनेम",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "यूज़रनेम चुनें।",
-  "signup.username.taken": "यह यूज़रनेम पहले से लिया जा चुका है।"
+  "signup.username.taken": "यह यूज़रनेम पहले से लिया जा चुका है।",
+  "usernamePolicy.hint": "अक्षर, अंक, - और _। स्पेस नहीं।"
 }

@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "계정 복구",
   "common.links.signUp": "가입하기",
   "common.revoke": "Revoke",
+  "common.status.loading": "불러오는 중…",
   "common.stepOf": "{total}단계 중 {step}단계",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "직접 키를 보관하세요. Commons를 연결하면 이 계정은 오직 당신의 것이 됩니다. 이메일은 삭제되고, Commons의 복구 문구로 다시 들어올 수 있습니다.",
   "linkCommons.title": "Commons 연결",
   "linkCommons.waiting": "Commons를 기다리는 중…",
+  "manageAccount.title": "Oxy 계정 관리",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "이 링크는 로그인을 요청한 브라우저에서만 작동합니다. 그 브라우저에서 열거나, 이메일의 코드를 앱에 입력하세요.",
   "signin.link.otherDeviceTitle": "같은 브라우저에서 링크를 여세요",
   "signin.noAccount": "계정이 없으신가요?",
+  "signin.oneAccount": "하나의 Oxy 계정으로 모든 Oxy 앱을 사용할 수 있습니다",
+  "signin.oneAccountInApp": "하나의 Oxy 계정으로 {app} 및 다른 Oxy 앱을 사용할 수 있습니다",
   "signin.orContinueWith": "또는 다음으로 계속",
   "signin.password.forgot": "잊으셨나요? 이메일로 코드 받기",
   "signin.password.label": "비밀번호",
@@ -477,8 +481,10 @@
   "signup.laterNote": "비밀번호나 인증 앱은 나중에 계정의 보안 설정에서 추가할 수 있습니다.",
   "signup.subtitle": "사용자 이름을 정하세요. 그다음 이메일을 확인합니다.",
   "signup.title": "계정 만들기",
+  "signup.username.available": "사용할 수 있는 사용자 이름입니다.",
   "signup.username.label": "사용자 이름",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "사용자 이름을 정하세요.",
-  "signup.username.taken": "이미 사용 중인 사용자 이름입니다."
+  "signup.username.taken": "이미 사용 중인 사용자 이름입니다.",
+  "usernamePolicy.hint": "문자, 숫자, - 및 _만 사용할 수 있습니다. 공백은 사용할 수 없습니다."
 }

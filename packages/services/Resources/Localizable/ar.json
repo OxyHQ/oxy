@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "استعادة حسابك",
   "common.links.signUp": "التسجيل",
   "common.revoke": "Revoke",
+  "common.status.loading": "جارٍ التحميل…",
   "common.stepOf": "الخطوة {step} من {total}",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "احتفظ بمفتاحك: اربط Commons ليصبح هذا الحساب لك وحدك. يُحذف بريده الإلكتروني، وتصبح عبارة الاسترداد في Commons طريقك للعودة.",
   "linkCommons.title": "اربط Commons",
   "linkCommons.waiting": "بانتظار Commons…",
+  "manageAccount.title": "إدارة حساب Oxy الخاص بك",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "يعمل هذا الرابط فقط في المتصفح الذي طلبت منه تسجيل الدخول. افتحه هناك، أو اكتب الرمز الوارد في الرسالة داخل التطبيق.",
   "signin.link.otherDeviceTitle": "افتح الرابط في المتصفح نفسه",
   "signin.noAccount": "ليس لديك حساب؟",
+  "signin.oneAccount": "حساب Oxy واحد يعمل في جميع تطبيقات Oxy",
+  "signin.oneAccountInApp": "حساب Oxy واحد يعمل في {app} وتطبيقات Oxy الأخرى",
   "signin.orContinueWith": "أو تابع باستخدام",
   "signin.password.forgot": "نسيتها؟ احصل على رمز عبر البريد",
   "signin.password.label": "كلمة المرور",
@@ -477,8 +481,10 @@
   "signup.laterNote": "يمكنك لاحقًا إضافة كلمة مرور أو تطبيق مصادقة من إعدادات الأمان في حسابك.",
   "signup.subtitle": "اختر اسم المستخدم. ثم نؤكد بريدك الإلكتروني.",
   "signup.title": "أنشئ حسابك",
+  "signup.username.available": "اسم المستخدم هذا متاح.",
   "signup.username.label": "اسم المستخدم",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "اختر اسم مستخدم.",
-  "signup.username.taken": "اسم المستخدم هذا مستخدم بالفعل."
+  "signup.username.taken": "اسم المستخدم هذا مستخدم بالفعل.",
+  "usernamePolicy.hint": "أحرف وأرقام و- و_. بدون مسافات."
 }

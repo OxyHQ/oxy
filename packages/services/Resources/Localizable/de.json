@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "Ihr Konto wiederherstellen",
   "common.links.signUp": "Registrieren",
   "common.revoke": "Revoke",
+  "common.status.loading": "Wird geladen…",
   "common.stepOf": "Schritt {step} von {total}",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "Behalte deinen eigenen Schlüssel: Verknüpfe Commons, und dieses Konto gehört nur dir. Seine E-Mail-Adresse wird gelöscht, und deine Wiederherstellungsphrase in Commons bringt dich zurück.",
   "linkCommons.title": "Commons verknüpfen",
   "linkCommons.waiting": "Warte auf Commons…",
+  "manageAccount.title": "Dein Oxy-Konto verwalten",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "Dieser Link funktioniert nur in dem Browser, in dem du die Anmeldung angefordert hast. Öffne ihn dort oder gib den Code aus der E-Mail in der App ein.",
   "signin.link.otherDeviceTitle": "Öffne den Link im selben Browser",
   "signin.noAccount": "Noch kein Konto?",
+  "signin.oneAccount": "Ein Oxy-Konto für alle Oxy-Apps",
+  "signin.oneAccountInApp": "Ein Oxy-Konto für {app} und alle anderen Oxy-Apps",
   "signin.orContinueWith": "oder weiter mit",
   "signin.password.forgot": "Vergessen? Code per E-Mail anfordern",
   "signin.password.label": "Passwort",
@@ -477,8 +481,10 @@
   "signup.laterNote": "Ein Passwort oder eine Authenticator-App kannst du später in den Sicherheitseinstellungen deines Kontos hinzufügen.",
   "signup.subtitle": "Wähle deinen Benutzernamen. Danach bestätigen wir deine E-Mail.",
   "signup.title": "Erstelle dein Konto",
+  "signup.username.available": "Dieser Benutzername ist verfügbar.",
   "signup.username.label": "Benutzername",
   "signup.username.placeholder": "deinname",
   "signup.username.required": "Wähle einen Benutzernamen.",
-  "signup.username.taken": "Dieser Benutzername ist vergeben."
+  "signup.username.taken": "Dieser Benutzername ist vergeben.",
+  "usernamePolicy.hint": "Buchstaben, Ziffern, - und _. Keine Leerzeichen."
 }

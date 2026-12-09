@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "恢复您的账户",
   "common.links.signUp": "注册",
   "common.revoke": "Revoke",
+  "common.status.loading": "正在加载…",
   "common.stepOf": "第 {step} 步，共 {total} 步",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "自己保管密钥：关联 Commons 后，此账户只属于你。它的邮箱会被删除，今后用 Commons 中的恢复短语找回账户。",
   "linkCommons.title": "关联 Commons",
   "linkCommons.waiting": "正在等待 Commons…",
+  "manageAccount.title": "管理您的 Oxy 账户",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "此链接只能在你请求登录的浏览器中使用。请在那里打开，或在应用中输入邮件里的验证码。",
   "signin.link.otherDeviceTitle": "请在同一浏览器中打开链接",
   "signin.noAccount": "还没有账号？",
+  "signin.oneAccount": "一个 Oxy 账户即可使用所有 Oxy 应用",
+  "signin.oneAccountInApp": "一个 Oxy 账户即可使用 {app} 及其他 Oxy 应用",
   "signin.orContinueWith": "或使用以下方式继续",
   "signin.password.forgot": "忘记密码？通过邮件获取验证码",
   "signin.password.label": "密码",
@@ -477,8 +481,10 @@
   "signup.laterNote": "你之后可以在账户的安全设置中添加密码或身份验证器应用。",
   "signup.subtitle": "选择你的用户名，然后我们确认你的邮箱。",
   "signup.title": "创建你的账户",
+  "signup.username.available": "此用户名可用。",
   "signup.username.label": "用户名",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "请选择用户名。",
-  "signup.username.taken": "该用户名已被占用。"
+  "signup.username.taken": "该用户名已被占用。",
+  "usernamePolicy.hint": "字母、数字、- 和 _，不能包含空格。"
 }

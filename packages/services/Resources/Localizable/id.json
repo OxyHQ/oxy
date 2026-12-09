@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "Pulihkan akun Anda",
   "common.links.signUp": "Daftar",
   "common.revoke": "Cabut",
+  "common.status.loading": "Memuat…",
   "common.stepOf": "Langkah {step} dari {total}",
   "connectedApps.confirm.message": "Cabut akses {name} ke akun Oxy Anda?",
   "connectedApps.confirm.title": "Cabut akses",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "Pegang kunci Anda sendiri: tautkan Commons dan akun ini sepenuhnya menjadi milik Anda. Emailnya akan dihapus, dan frasa pemulihan Anda di Commons menjadi cara untuk masuk kembali.",
   "linkCommons.title": "Tautkan Commons",
   "linkCommons.waiting": "Menunggu Commons…",
+  "manageAccount.title": "Kelola Akun Oxy Anda",
   "notifications.items.emailDigest.subtitle": "Ringkasan berkala aktivitas akun Anda",
   "notifications.items.emailDigest.title": "Ringkasan email",
   "notifications.items.marketingEmails.subtitle": "Kabar produk dan penawaran sesekali",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "Tautan ini hanya berfungsi di browser tempat Anda meminta masuk. Buka di sana, atau ketik kode dari email di aplikasi.",
   "signin.link.otherDeviceTitle": "Buka tautan di browser yang sama",
   "signin.noAccount": "Belum punya akun?",
+  "signin.oneAccount": "Satu akun Oxy untuk semua aplikasi Oxy",
+  "signin.oneAccountInApp": "Satu akun Oxy untuk {app} dan aplikasi Oxy lainnya",
   "signin.orContinueWith": "atau lanjutkan dengan",
   "signin.password.forgot": "Lupa sandi? Dapatkan kode lewat email",
   "signin.password.label": "Sandi",
@@ -477,8 +481,10 @@
   "signup.laterNote": "Anda dapat menambahkan sandi atau aplikasi autentikator nanti, di setelan keamanan akun Anda.",
   "signup.subtitle": "Pilih nama pengguna Anda. Setelah itu, kami akan mengonfirmasi email Anda.",
   "signup.title": "Buat akun Anda",
+  "signup.username.available": "Nama pengguna ini tersedia.",
   "signup.username.label": "Nama pengguna",
   "signup.username.placeholder": "namaanda",
   "signup.username.required": "Pilih nama pengguna.",
-  "signup.username.taken": "Nama pengguna itu sudah dipakai."
+  "signup.username.taken": "Nama pengguna itu sudah dipakai.",
+  "usernamePolicy.hint": "Huruf, angka, - dan _. Tanpa spasi."
 }

@@ -129,6 +129,7 @@
   "common.links.recoverAccount": "Recupera il tuo account",
   "common.links.signUp": "Registrati",
   "common.revoke": "Revoke",
+  "common.status.loading": "Caricamento…",
   "common.stepOf": "Passaggio {step} di {total}",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -278,6 +279,7 @@
   "linkCommons.subtitle": "Tieni la tua chiave: collega Commons e questo account sarà solo tuo. La sua email viene eliminata e la frase di recupero in Commons è il modo per rientrare.",
   "linkCommons.title": "Collega Commons",
   "linkCommons.waiting": "In attesa di Commons…",
+  "manageAccount.title": "Gestisci il tuo account Oxy",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -439,6 +441,8 @@
   "signin.link.otherDeviceDescription": "Questo link funziona solo nel browser in cui hai chiesto di accedere. Aprilo lì, oppure inserisci nell'app il codice dell'email.",
   "signin.link.otherDeviceTitle": "Apri il link nello stesso browser",
   "signin.noAccount": "Non hai un account?",
+  "signin.oneAccount": "Un solo account Oxy per tutte le app Oxy",
+  "signin.oneAccountInApp": "Un solo account Oxy per {app} e le altre app Oxy",
   "signin.orContinueWith": "o continua con",
   "signin.password.forgot": "L'hai dimenticata? Ricevi un codice via email",
   "signin.password.label": "Password",
@@ -477,8 +481,10 @@
   "signup.laterNote": "Più avanti puoi aggiungere una password o un'app di autenticazione nelle impostazioni di sicurezza del tuo account.",
   "signup.subtitle": "Scegli il tuo nome utente. Poi confermiamo la tua email.",
   "signup.title": "Crea il tuo account",
+  "signup.username.available": "Questo nome utente è disponibile.",
   "signup.username.label": "Nome utente",
   "signup.username.placeholder": "iltuonome",
   "signup.username.required": "Scegli un nome utente.",
-  "signup.username.taken": "Questo nome utente è già in uso."
+  "signup.username.taken": "Questo nome utente è già in uso.",
+  "usernamePolicy.hint": "Lettere, numeri, - e _. Niente spazi."
 }
