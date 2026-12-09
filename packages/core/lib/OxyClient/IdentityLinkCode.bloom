@@ -1,0 +1,18 @@
+// The code both screens show while Commons is being linked to an account (ADR 0029 D3, `crypto/identityLink.ts`): 6
+// digits derived from the link request and the key Commons signed with. The linking screen derives it from the key the API
+// relayed, Commons from its own; the person checks they match before the link is confirmed, so a photographed QR cannot slip
+// another key in.
+
+let IDENTITY_LINK_CODE_DOMAIN = "oxy-identity-link-code/v1"
+
+/// `deriveIdentityLinkCode`: the first 4 bytes of SHA-256(`domain|linkId|key`), the key trimmed and lower-cased, as a
+/// big-endian number modulo a million, written with 6 digits.
+public func identityLinkCode(linkId: String, publicKey: String) -> String {
+  let digest = sha256(utf8Bytes("\(IDENTITY_LINK_CODE_DOMAIN)|\(linkId)|\(publicKey.trimmed().lowercased())"))
+  let value = ((digest[0] * 256 + digest[1]) * 256 + digest[2]) * 256 + digest[3]
+  var code = String(value % 1000000)
+  while code.count < 6 {
+    code = "0" + code
+  }
+  return code
+}

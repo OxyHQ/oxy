@@ -7,6 +7,7 @@
 import OxyCore
 import OxyHost
 import OxyAccountUI
+import OxyAccountCenter
 
 let INLINE_QR_SIZE = 112.0
 
@@ -48,7 +49,7 @@ struct InlineQRPlate: View {
     VStack(alignment: .center, spacing: .md) {
       VStack(alignment: .center, spacing: .none) {
         if let qr = account.qr {
-          QRCodeView(code: qr.code, moduleSize: qrModule(qr.code, side: INLINE_QR_SIZE))
+          QRCodeView(code: qr.code, moduleSize: qrModuleSize(qr.code, side: INLINE_QR_SIZE))
         } else if account.pending {
           ProgressView().label(String(localized: "common.status.loading", defaultValue: englishText("common.status.loading")))
         } else {

@@ -9,6 +9,8 @@ public func localized(_ message: FlowMessage) -> String {
 
 /// A rule's thickness.
 let HAIRLINE = 1.0
+/// A step bar's thickness.
+let FLOW_STEP_BAR_HEIGHT = 4.0
 
 /// A rule with a word in its middle ("or continue with", Bloom's `Divider` with children): two hairlines and
 /// the muted label between them, in one row.
@@ -55,6 +57,28 @@ public struct FieldError: View {
     if let message = text {
       Text(message).font(.sm).leading("20px").foregroundStyle(.destructive).liveRegion(.polite)
     }
+  }
+}
+
+/// A flow's steps as one bar each (`WizardProgress`): the done ones and the current one filled, the rest muted, named
+/// "Step 2 of 4".
+public struct FlowProgress: View {
+  let count: Int
+  let current: Int
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      for step in range(count) {
+        VStack {}
+          .frame(height: FLOW_STEP_BAR_HEIGHT)
+          .flex("1")
+          .background(step <= current ? .primary : .muted)
+          .corner(.full)
+          .id("step-\(step)")
+      }
+    }
+    .frame(width: .full)
+    .label(String(localized: "common.stepOf", args: ["step": String(current + 1), "total": String(count)], defaultValue: englishText("common.stepOf")))
   }
 }
 

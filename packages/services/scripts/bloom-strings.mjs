@@ -52,6 +52,11 @@ const SLICES = [
   // A person's profile and their people lists (`ProfileScreen`, `UserListScreen`).
   'profile',
   'userList',
+  // Sign-in & security, its methods, the proof a change carries, linking Commons and deleting the account.
+  'signInSecurity',
+  'reauth',
+  'linkCommons',
+  'deleteAccount',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
@@ -102,8 +107,6 @@ const KEYS = [
   'editProfile.items.previewProfile.subtitle',
   'editProfile.items.verifyAccount.title',
   'editProfile.items.verifyAccount.subtitle',
-  'signInSecurity.title',
-  'signInSecurity.subtitle',
   'domains.title',
   'domains.subtitle',
   'supervision.title',

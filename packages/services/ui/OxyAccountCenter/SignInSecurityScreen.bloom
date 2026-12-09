@@ -1,0 +1,79 @@
+// "Sign-in & security" (`OxySignInSecurityPanel.tsx`, the `SignInSecurity` screen): every way the signed-in account signs in,
+// each with its state, and every place it is signed in. Each method opens its own screen: the email (`SignInEmail`), the
+// password (`SignInPassword`), the authenticator app (`SignInAuthenticator`) and linking Commons (`LinkCommons`). An account with
+// a Commons key signs in with Commons, so it sees only that; an organization, project or bot has no methods of its own, only its
+// sessions.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct SignInSecurityScreen: View {
+  let account: OxyAccount
+  @State private var security = AccountSecurityState()
+
+  func methodRows() -> View {
+    if isKeyedAccount(account.user) {
+      GroupedSectionItem(centerText("signInSecurity.commons.title"))
+        .leadingView(AccountRowIcon(glyph: .key2, tint: .success))
+        .description(centerText("linkCommons.already"))
+        .chevron(false)
+        .disabled(true)
+    } else if !isPersonalAccount(account.user) {
+      GroupedSectionItem(centerText("signInSecurity.notPersonal"))
+        .leadingView(AccountRowIcon(glyph: .information, tint: .textTertiary))
+        .chevron(false)
+        .disabled(true)
+    } else if let methods = security.methods {
+      Group {
+        GroupedSectionItem(centerText("signInSecurity.email.title"))
+          .leadingView(AccountRowIcon(glyph: .mail, tint: methods.hasEmail ? .success : .textTertiary))
+          .description(methods.hasEmail ? (account.user?.email ?? centerText("signInSecurity.status.on")) : centerText("signInSecurity.email.none"))
+          .onPress { account.pushScreen("SignInEmail") }
+        GroupedSectionItem(centerText("signInSecurity.password.title"))
+          .leadingView(AccountRowIcon(glyph: .key2, tint: methods.hasPassword ? .success : .textTertiary))
+          .description(centerText(methods.hasPassword ? "signInSecurity.status.on" : "signInSecurity.password.row"))
+          .onPress { account.pushScreen("SignInPassword") }
+        GroupedSectionItem(centerText("signInSecurity.totp.title"))
+          .leadingView(AccountRowIcon(glyph: .shieldCheck, tint: methods.totpEnabled ? .success : .textTertiary))
+          .description(methods.totpEnabled ? centerText("signInSecurity.totp.onWithCodes", ["count": String(methods.backupCodesRemaining)]) : centerText("signInSecurity.totp.row"))
+          .onPress { account.pushScreen("SignInAuthenticator") }
+        GroupedSectionItem(centerText("linkCommons.title"))
+          .leadingView(AccountRowIcon(glyph: .link, tint: .primary))
+          .description(centerText("linkCommons.row"))
+          .onPress { account.pushScreen("LinkCommons") }
+      }
+    } else if security.failed {
+      GroupedSectionItem(centerText("signInSecurity.loadFailed"))
+        .leadingView(AccountRowIcon(glyph: .errorWarning, tint: .error))
+        .description(centerText("signInSecurity.retry"))
+        .onPress { Task { await security.load(account) } }
+    } else {
+      EmptyView()
+    }
+  }
+
+  /// The methods are still being read: their skeleton in the section's place.
+  func reading() -> Bool {
+    isPersonalAccount(account.user) && !isKeyedAccount(account.user) && security.methods == none && !security.failed
+  }
+
+  public var body: some View {
+    Group {
+      if reading() {
+        AccountRowsSkeleton(rows: 4)
+      } else {
+        GroupedSection {
+          methodRows()
+        }
+        .title(centerText("signInSecurity.methodsTitle"))
+      }
+      if isPersonalAccount(account.user) && !isKeyedAccount(account.user) && security.methods?.hasEmail == false {
+        FlowNotice(text: centerText("signInSecurity.noEmailWarning"), warning: true)
+      }
+      SessionsSection(account: account)
+    }
+    .task { await security.load(account) }
+  }
+}

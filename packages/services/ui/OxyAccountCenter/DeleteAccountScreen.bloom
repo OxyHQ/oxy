@@ -1,0 +1,110 @@
+// Deleting an account that has no key of its own (`OxyDeleteAccountPanel.tsx`, the `DeleteAccount` screen):
+//
+//   type the username → a code sent to the account's email, or its password when it has no email (+ the authenticator's code
+//   when it has one) → the last word, confirmed → deleted (`DELETE /users/me`), and signed out
+//
+// An account with a Commons key is deleted with that key, in Oxy Commons; this screen says so instead.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The typed confirmation's own check (`validate`): the username exactly, else what to type.
+public func deleteConfirmationError(_ typed: String, username: String) -> String? {
+  let text = typed.trimmed()
+  if text == username {
+    return none
+  }
+  return text.isEmpty ? "deleteAccount.confirmLabel" : "deleteAccount.confirmMismatch"
+}
+
+public struct DeleteAccountScreen: View {
+  let account: OxyAccount
+  @State private var security = AccountSecurityState()
+  @State private var form = ReauthForm()
+  @State private var prepared = false
+  @State private var confirmText = ""
+  @State private var deleted = false
+
+  func username() -> String {
+    account.user?.username ?? ""
+  }
+
+  /// The proof: the mailbox when there is one, the password only without.
+  func prepare(_ methods: SignInMethods) {
+    form.reset(.deleteAccount, allowPassword: !methods.hasEmail, allowEmail: methods.hasEmail, totpEnabled: methods.totpEnabled)
+    prepared = true
+  }
+
+  /// The last word before it is gone: the proof is ready and nothing is sent yet; cancelling keeps the screen as it is.
+  func submit() {
+    Task {
+      let name = username()
+      let invalid = deleteConfirmationError(confirmText, username: name).map { centerText($0, ["username": name]) }
+      guard let proof = await form.proof(account, invalid: invalid) else {
+        return
+      }
+      let confirmed = await confirm(
+        title: centerText("deleteAccount.title"),
+        message: centerText("deleteAccount.warning"),
+        confirmLabel: centerText("deleteAccount.confirm"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      if case .done(_) = await form.send(account, .delete, "/users/me", body: ["confirmText": String.encode(confirmText.trimmed())], proof: proof) {
+        deleted = true
+        // Signed out, the center closes with the session: what happened is said as it goes.
+        toast.success(centerText("deleteAccount.keyless.done"))
+        await account.signOut()
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if deleted {
+        AuthScreen(bare: true) {
+          AuthHeader(title: centerText("deleteAccount.keyless.done"), description: centerText("deleteAccount.keyless.doneDescription"))
+        }
+      } else if isKeyedAccount(account.user) {
+        AuthScreen(bare: true) {
+          AuthHeader(title: centerText("deleteAccount.handoff.commonsTitle"))
+          FlowNotice(text: centerText("deleteAccount.keyless.keyed"))
+        }
+      } else if prepared {
+        ReauthStep(
+          account: account,
+          form: form,
+          title: centerText("deleteAccount.title"),
+          description: centerText("deleteAccount.keyless.subtitle", ["username": username()]),
+          submitLabel: centerText("deleteAccount.keyless.action"),
+          destructive: true,
+          secondary: centerText("common.cancel"),
+          onSecondary: { account.popScreen() },
+          submit: { submit() },
+        ) {
+          FlowNotice(text: centerText("deleteAccount.warning"), warning: true)
+          FlowField(label: centerText("deleteAccount.confirmLabel", ["username": username()]), error: none) {
+            TextField(Binding(get: confirmText, set: { value in confirmText = value }), centerText("deleteAccount.confirmLabel", ["username": username()]))
+              .placeholder(username())
+              .autocapitalize(.none)
+              .autocorrect(false)
+              .contentType(.off)
+          }
+        }
+      } else {
+        SecurityFallback(account: account, security: security, title: centerText("deleteAccount.title"))
+      }
+    }
+    .task {
+      await security.load(account)
+      if let methods = security.methods {
+        prepare(methods)
+      }
+    }
+  }
+}

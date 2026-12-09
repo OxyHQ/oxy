@@ -110,8 +110,9 @@ test("a screen drawn here is gone into; any other opens its page of the accounts
   await account.showScreen("ManageAccount")
   openAccountScreen(account, "LanguageSelector", openURL: { url in opened.append(url.absoluteString) })
   openAccountScreen(account, "SignInSecurity", openURL: { url in opened.append(url.absoluteString) })
-  #expect(await account.screens.map { $0.name } == ["ManageAccount", "LanguageSelector"])
-  #expect(opened == ["https://accounts.oxy.so/security"])
+  openAccountScreen(account, "HistoryView", openURL: { url in opened.append(url.absoluteString) })
+  #expect(await account.screens.map { $0.name } == ["ManageAccount", "LanguageSelector", "SignInSecurity"])
+  #expect(opened == ["https://accounts.oxy.so/activity"])
   #expect(accountsAppURL("FileManagement") == "https://accounts.oxy.so/storage")
 }
 

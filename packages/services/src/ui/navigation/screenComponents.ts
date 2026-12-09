@@ -22,12 +22,6 @@ import AccountSettingsScreenComponent from '../screens/AccountSettingsScreen';
 import ChangeAvatarScreenComponent from '../screens/ChangeAvatarScreen';
 import AvatarCropScreenComponent from '../screens/AvatarCropScreen';
 import DomainsScreenComponent from '../screens/DomainsScreen';
-import DeleteAccountScreenComponent from '../screens/DeleteAccountScreen';
-import LinkCommonsScreenComponent from '../screens/LinkCommonsScreen';
-import SignInSecurityScreenComponent from '../screens/SignInSecurityScreen';
-import SignInEmailScreenComponent from '../screens/SignInEmailScreen';
-import SignInPasswordScreenComponent from '../screens/SignInPasswordScreen';
-import SignInAuthenticatorScreenComponent from '../screens/SignInAuthenticatorScreen';
 import AccountDialogScreenComponent from '../components/OxyAccountDialogScreen';
 
 export const screenComponents: Record<RouteName, ComponentType<never>> = {
@@ -57,12 +51,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   AvatarCrop: AvatarCropScreenComponent,
   Domains: DomainsScreenComponent,
   // The account's own sign-in security, in its settings.
-  DeleteAccount: DeleteAccountScreenComponent,
-  LinkCommons: LinkCommonsScreenComponent,
-  SignInSecurity: SignInSecurityScreenComponent,
-  SignInEmail: SignInEmailScreenComponent,
-  SignInPassword: SignInPasswordScreenComponent,
-  SignInAuthenticator: SignInAuthenticatorScreenComponent,
   // Unified account switcher + sign-in surface. Its body lives in the
   // `OxyAccountDialogScreen` component (folded from the standalone dialog); the
   // surface stack provides the Dialog chrome around it.

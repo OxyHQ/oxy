@@ -1,0 +1,151 @@
+// "Sessions & devices" (`SessionsSection.tsx`): the signed-in account's sessions on this device, from the server
+// (`GET /session/device/sessions/:sessionId`). Pressing another one ends it (`POST /session/logout/:sessionId/:target`), confirmed
+// first; "Sign out of all other devices" ends every session but this one (`POST /session/device/logout-all/:sessionId`): it never
+// signs this device out.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct SessionsSection: View {
+  let account: OxyAccount
+  @State private var sessions: [DeviceSessionInfo]? = none
+  @State private var removing: String? = none
+  @State private var signingOutAll = false
+
+  func load() async {
+    let shown = sessions
+    guard let active = account.session.sessionId else {
+      sessions = []
+      return
+    }
+    if case .done(let payload) = await securitySend(account, .get, "/session/device/sessions/\(percentEncoded(active))") {
+      sessions = readDeviceSessions(payload)
+    } else {
+      sessions = shown ?? []
+    }
+  }
+
+  func title(_ session: DeviceSessionInfo) -> String {
+    deviceSessionTitle(session, thisDevice: centerText("manageAccount.sessions.thisDevice"), other: centerText("manageAccount.sessions.otherSession"))
+  }
+
+  func others() -> [DeviceSessionInfo] {
+    (sessions ?? []).filter { !$0.isCurrent }
+  }
+
+  /// Remove one (`confirmRemoveDevice`): confirmed, its row gone at once and back if the server refuses, then said.
+  func remove(_ session: DeviceSessionInfo) {
+    guard let active = account.session.sessionId else {
+      return
+    }
+    Task {
+      let name = title(session)
+      let confirmed = await confirm(
+        title: centerText("manageAccount.confirms.removeDeviceTitle"),
+        message: centerText("manageAccount.confirms.removeDevice", ["name": name]),
+        confirmLabel: centerText("common.remove"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      removing = session.sessionId
+      let shown = sessions
+      sessions = (sessions ?? []).filter { $0.sessionId != session.sessionId }
+      switch await securitySend(account, .post, "/session/logout/\(percentEncoded(active))/\(percentEncoded(session.sessionId))") {
+      case .done(_):
+        toast.success(centerText("manageAccount.toasts.deviceRemoved", ["name": name]))
+        await load()
+      case .refused(_):
+        sessions = shown
+        toast.error(centerText("manageAccount.toasts.deviceRemoveFailed"))
+      }
+      removing = none
+    }
+  }
+
+  /// Sign out of all other devices (`handleSignOutAllDevices`): confirmed with how many, then read again.
+  func signOutOthers() {
+    guard let active = account.session.sessionId else {
+      return
+    }
+    if signingOutAll {
+      return
+    }
+    let count = String(others().count)
+    Task {
+      let confirmed = await confirm(
+        title: centerText("manageAccount.confirms.signOutAllDevicesTitle"),
+        message: centerText("manageAccount.confirms.signOutAllDevices", ["count": count]),
+        confirmLabel: centerText("common.actions.signOut"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      signingOutAll = true
+      switch await securitySend(account, .post, "/session/device/logout-all/\(percentEncoded(active))", json: jsonObject([:])) {
+      case .done(_):
+        await load()
+        toast.success(centerText("manageAccount.toasts.allDevicesSignedOut"))
+      case .refused(_):
+        toast.error(centerText("manageAccount.toasts.allDevicesFailed"))
+      }
+      signingOutAll = false
+    }
+  }
+
+  func row(_ session: DeviceSessionInfo) -> View {
+    let description = centerText("manageAccount.sessions.lastActive", ["relative": lastActiveText(session.lastActive, now: Date.now)])
+    if session.isCurrent {
+      GroupedSectionItem(title(session))
+        .leadingView(AccountRowIcon(glyph: .smartphone, tint: .success))
+        .description(description)
+        .chevron(false)
+        .disabled(true)
+    } else {
+      GroupedSectionItem(title(session))
+        .leadingView(AccountRowIcon(glyph: .smartphone, tint: .primary))
+        .description(description)
+        .chevron(false)
+        .trailing(Icon(.logoutBoxR).foregroundStyle(.destructive))
+        .disabled(removing == session.sessionId)
+        .onPress { remove(session) }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if let list = sessions {
+        GroupedSection {
+          if list.isEmpty {
+            GroupedSectionItem(centerText("manageAccount.sessions.empty"))
+              .leadingView(AccountRowIcon(glyph: .smartphone, tint: .textTertiary))
+              .chevron(false)
+              .disabled(true)
+          }
+          for session in list {
+            row(session).id(session.sessionId)
+          }
+          if !others().isEmpty {
+            GroupedSectionItem(centerText("manageAccount.sessions.signOutAllOnThisDevice"))
+              .leadingView(AccountRowIcon(glyph: .logoutBoxR, tint: .error))
+              .description(centerText("manageAccount.sessions.signOutAllSubtitle", ["count": String(others().count)]))
+              .destructive()
+              .chevron(false)
+              .disabled(signingOutAll)
+              .onPress { signOutOthers() }
+          }
+        }
+        .title(centerText("manageAccount.sections.sessions"))
+      } else {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+    .task { await load() }
+  }
+}

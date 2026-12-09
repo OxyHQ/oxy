@@ -1,0 +1,259 @@
+// "Confirm it's you" (`ReauthStep.tsx`): the fresh proof a sensitive change carries (`reauth`): a code sent to the account's
+// email for THIS change, or the current password where the change accepts one (the only proof of an account without an email),
+// plus the authenticator's code (or a backup code) when the account has one. The screen that needs it puts its own fields above
+// and names its own action; `ReauthForm` owns the proof, and the screen sends its change with it (`form.send`).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The proof being given for one change: its mode, the code sent for it, what is typed, whether it is being sent, and why the
+/// last press failed.
+@Observable
+@MainActor
+public final class ReauthForm {
+  public private(set) var action: ReauthAction = .changeEmail
+  public private(set) var allowPassword = false
+  public private(set) var allowEmail = true
+  public private(set) var totpEnabled = false
+  public private(set) var input = ReauthInput(mode: .email)
+  public private(set) var pending = false
+  public private(set) var error: String? = none
+
+  public init() {}
+
+  /// A fresh proof for `action` (a step entered): nothing typed, no code sent.
+  public func reset(_ action: ReauthAction, allowPassword: Bool, allowEmail: Bool = true, totpEnabled: Bool) {
+    self.action = action
+    self.allowPassword = allowPassword
+    self.allowEmail = allowEmail
+    self.totpEnabled = totpEnabled
+    self.input = ReauthInput(mode: initialReauthMode(allowPassword: allowPassword, allowEmail: allowEmail))
+    self.pending = false
+    self.error = none
+  }
+
+  /// No proof this account can give for the change: no email to send a code to, and no password it accepts.
+  public var impossible: Bool {
+    !allowPassword && !allowEmail
+  }
+
+  /// The press sends a code first.
+  public var needsCode: Bool {
+    input.mode == .email && input.verificationId == none
+  }
+
+  public func setPassword(_ value: String) {
+    input.password = value
+  }
+
+  public func setEmailCode(_ value: String) {
+    input.emailCode = value
+  }
+
+  public func setTotpCode(_ value: String) {
+    input.totpCode = value
+  }
+
+  /// The authenticator's code or a backup code: the other one, empty.
+  public func toggleBackupCode() {
+    input.useBackupCode = !input.useBackupCode
+    input.totpCode = ""
+    error = none
+  }
+
+  /// The password or a code by email: the other one.
+  public func switchMode() {
+    error = none
+    input.mode = input.mode == .password ? .email : .password
+  }
+
+  /// Says why the press failed (the screen's own check).
+  public func fail(_ message: String) {
+    error = message
+  }
+
+  /// A code sent to the account's email for this change (`requestReauthCode`), or sent again.
+  public func sendCode(_ account: OxyAccount) async {
+    if pending {
+      return
+    }
+    error = none
+    pending = true
+    switch await securitySend(account, .post, "/users/me/reauth/email", json: jsonObject(["action": String.encode(reauthActionName(action))])) {
+    case .done(let payload):
+      if let id = readVerificationId(payload) {
+        input.emailCode = ""
+        input.verificationId = id
+      } else {
+        error = centerText("signin.errors.generic")
+      }
+    case .refused(let why):
+      error = why
+    }
+    pending = false
+  }
+
+  /// The proof once the press may go on: none when the screen's own check refused (`invalid`), a code had to be sent first, or
+  /// something is missing (each said under the fields).
+  public func proof(_ account: OxyAccount, invalid: String? = none) async -> JSONValue? {
+    if pending {
+      return none
+    }
+    if let message = invalid {
+      error = message
+      return none
+    }
+    switch reauthOutcome(input, totpEnabled: totpEnabled) {
+    case .sendCode:
+      await sendCode(account)
+      return none
+    case .invalid(let key):
+      error = centerText(key)
+      return none
+    case .proof(let proof):
+      error = none
+      return proof
+    }
+  }
+
+  /// The change itself, `body` with the proof as its `reauth`; a refusal is said under the fields.
+  public func send(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, body: [String: JSONValue] = [:], proof: JSONValue) async -> SecurityAnswer {
+    pending = true
+    var json = body
+    json["reauth"] = proof
+    let answer = await securitySend(account, method, path, json: jsonObject(json))
+    if case .refused(let why) = answer {
+      error = why
+    }
+    pending = false
+    return answer
+  }
+}
+
+/// The step on screen: the header, the screen's own fields, the proof's fields, what failed, the way out beside the action,
+/// then sending the code again and the other proof.
+public struct ReauthStep: View {
+  let account: OxyAccount
+  let form: ReauthForm
+  let title: String
+  var description: String? = none
+  let submitLabel: String
+  var destructive: Bool = false
+  var secondary: String? = none
+  var onSecondary: (() -> Void)? = none
+  let submit: () -> Void
+  let content: View
+
+  func leave() {
+    if let go = onSecondary {
+      go()
+    }
+  }
+
+  func proofFields() -> View {
+    Group {
+      if form.input.mode == .password {
+        FlowField(label: centerText("reauth.passwordLabel"), error: none) {
+          SecureField(Binding(get: form.input.password, set: { value in form.setPassword(value) }), centerText("reauth.passwordLabel"))
+            .contentType(.currentPassword)
+            .maxLength(PASSWORD_MAX_LENGTH)
+            .disabled(form.pending)
+            .onSubmit { submit() }
+        }
+      } else if form.input.verificationId != none {
+        FlowNotice(text: centerText("reauth.codeSent"))
+        CodeField(label: centerText("reauth.codeLabel"), code: Binding(get: form.input.emailCode, set: { value in form.setEmailCode(value) }), length: EMAIL_CODE_LENGTH, error: none, disabled: form.pending, complete: { _ in })
+      } else {
+        FlowNote(text: centerText("reauth.emailDescription"))
+      }
+      if form.totpEnabled && !form.needsCode {
+        if form.input.useBackupCode {
+          CodeField(label: centerText("signin.secondFactor.backupLabel"), code: Binding(get: form.input.totpCode, set: { value in form.setTotpCode(value) }), length: BACKUP_CODE_LENGTH, letters: true, error: none, disabled: form.pending, complete: { _ in })
+            .id("backup")
+        } else {
+          CodeField(label: centerText("signin.secondFactor.label"), code: Binding(get: form.input.totpCode, set: { value in form.setTotpCode(value) }), length: TOTP_DIGITS, error: none, disabled: form.pending, complete: { _ in })
+            .id("totp")
+        }
+        SubtleLink(label: centerText(form.input.useBackupCode ? "signin.secondFactor.useAuthenticator" : "signin.secondFactor.useBackup"), disabled: form.pending) { form.toggleBackupCode() }
+      }
+    }
+  }
+
+  func actions() -> View {
+    HStack(alignment: .center, spacing: .md) {
+      if let label = secondary {
+        Button(label) { leave() }
+          .style(.plain)
+          .tint(.neutral)
+          .size(.lg)
+          .disabled(form.pending)
+      }
+      VStack(alignment: .leading, spacing: .none) {
+        if destructive && !form.needsCode {
+          Button(submitLabel) { submit() }
+            .style(.solid)
+            .tint(.danger)
+            .size(.lg)
+            .loading(form.pending)
+            .disabled(form.pending)
+            .frame(width: .full)
+        } else {
+          FlowAction(label: form.needsCode ? centerText("reauth.sendCode") : submitLabel, pending: form.pending) { submit() }
+        }
+      }
+      .flex("1")
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    AuthScreen(bare: true) {
+      AuthHeader(title: title, description: form.impossible ? none : description)
+      if form.impossible {
+        FlowNote(text: centerText("signInSecurity.email.noneDescription"))
+        if let label = secondary {
+          Button(label) { leave() }
+            .style(.plain)
+            .tint(.neutral)
+            .size(.lg)
+        }
+      } else {
+        content
+        proofFields()
+        FieldError(text: form.error)
+        actions()
+        if form.input.mode == .email && form.input.verificationId != none {
+          SubtleLink(label: centerText("emailCode.resend"), disabled: form.pending) { Task { await form.sendCode(account) } }
+        }
+        if form.allowPassword && form.allowEmail {
+          SubtleLink(label: centerText(form.input.mode == .password ? "reauth.useEmail" : "reauth.usePassword"), disabled: form.pending) { form.switchMode() }
+        }
+      }
+    }
+  }
+}
+
+/// A security screen while its methods are not there to act on (`accountSecurityFallback`): not a personal account, the read
+/// failed (with Try again), or still being read (its skeleton, never a spinner).
+public struct SecurityFallback: View {
+  let account: OxyAccount
+  let security: AccountSecurityState
+  let title: String
+
+  public var body: some View {
+    AuthScreen(bare: true) {
+      if !isPersonalAccount(account.user) {
+        AuthHeader(title: title)
+        FlowNotice(text: centerText("signInSecurity.notPersonal"))
+      } else if security.failed {
+        AuthHeader(title: title)
+        Admonition(Text(centerText("signInSecurity.loadFailed"))).style(.error)
+        FlowSecondaryAction(label: centerText("signInSecurity.retry")) { Task { await security.load(account) } }
+      } else {
+        AccountRowsSkeleton(rows: 3)
+      }
+    }
+  }
+}

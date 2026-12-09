@@ -182,7 +182,9 @@ function SupervisionBody({
         <View style={styles.section}>
           <AccountFlowNote>{t('supervision.reauthSetup')}</AccountFlowNote>
           <Button onPress={() => setConfirmation(null)}>{t('common.back')}</Button>
-          <Button onPress={() => navigate?.('SignInSecurity')}>
+          {/* Sign-in & security is the Bloom account center's (`ui/OxyAccountCenter`); this React
+              screen opens its page on the web. */}
+          <Button onPress={() => void Linking.openURL('https://accounts.oxy.so/security')}>
             {t('supervision.accountSettings')}
           </Button>
         </View>

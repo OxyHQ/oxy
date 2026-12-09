@@ -1,0 +1,233 @@
+// The account's authenticator app (`OxyAuthenticatorPanel.tsx`, the `SignInAuthenticator` screen):
+//
+//   off   "Set up" → the QR (`otpauth://`) and its setup key → the app's first code, confirmed like any sensitive change → the
+//         backup codes, shown once
+//   on    new backup codes, or turn it off: each confirmed like any sensitive change (with the authenticator's code too)
+//
+// Once on, every sign-in (email code, link or password) asks for the app's code as a second step, or a backup code.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Where the authenticator screen is; `codes`' flag: the last step of turning it on, rather than new codes for one that is on.
+public enum AuthenticatorStep: Equatable {
+  case status
+  case enroll(TotpEnrollment)
+  case regenerate
+  case disable
+  case codes([String], Bool)
+}
+
+public struct SignInAuthenticatorScreen: View {
+  let account: OxyAccount
+  @State private var security = AccountSecurityState()
+  @State private var form = ReauthForm()
+  @State private var step = AuthenticatorStep.status
+  @State private var code = ""
+  @State private var pending = false
+  @State private var error: String? = none
+
+  /// "Set up" (`totp.enroll`): the secret and its QR.
+  func setUp(_ methods: SignInMethods) {
+    if pending {
+      return
+    }
+    error = none
+    pending = true
+    Task {
+      switch await securitySend(account, .post, "/users/me/totp/enroll") {
+      case .done(let payload):
+        if let enrollment = readTotpEnrollment(payload) {
+          code = ""
+          form.reset(.totp, allowPassword: methods.hasPassword, allowEmail: methods.hasEmail, totpEnabled: false)
+          step = .enroll(enrollment)
+        } else {
+          error = centerText("signin.errors.generic")
+        }
+      case .refused(let why):
+        error = why
+      }
+      pending = false
+    }
+  }
+
+  /// The app's first code with the proof (`totp.confirm`): on, and its backup codes shown.
+  func enable() {
+    Task {
+      let invalid = isTotpCode(code) ? none : centerText("signin.errors.secondFactorInvalid")
+      guard let proof = await form.proof(account, invalid: invalid) else {
+        return
+      }
+      if case .done(let payload) = await form.send(account, .post, "/users/me/totp/confirm", body: ["code": String.encode(code.trimmed())], proof: proof) {
+        await security.load(account)
+        toast.success(centerText("signInSecurity.totp.enabled"))
+        step = .codes(readBackupCodes(payload) ?? [], true)
+      }
+    }
+  }
+
+  /// New backup codes (`totp.regenerateBackupCodes`): the old ones stop working.
+  func regenerate() {
+    Task {
+      guard let proof = await form.proof(account) else {
+        return
+      }
+      if case .done(let payload) = await form.send(account, .post, "/users/me/totp/backup-codes", proof: proof) {
+        await security.load(account)
+        step = .codes(readBackupCodes(payload) ?? [], false)
+      }
+    }
+  }
+
+  /// Off (`totp.disable`).
+  func disable() {
+    Task {
+      guard let proof = await form.proof(account) else {
+        return
+      }
+      if case .done(_) = await form.send(account, .post, "/users/me/totp/disable", proof: proof) {
+        await security.load(account)
+        toast.success(centerText("signInSecurity.totp.disabled"))
+        step = .status
+        account.popScreen()
+      }
+    }
+  }
+
+  func copy(_ codes: [String]) {
+    Task {
+      await Pasteboard.general.setString(codes.joined(separator: "\n"))
+      toast.success(centerText("signInSecurity.totp.copied"))
+    }
+  }
+
+  /// The backup codes, one per line in a card, with how many there are and the card's copy button.
+  func codesCard(_ codes: [String]) -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .center, spacing: .sm) {
+        Text(centerText("signInSecurity.totp.remaining", ["count": String(codes.count)])).font(.sm).foregroundStyle(.muted).flex("1")
+        Button(Icon(.fileCopy))
+          .onPress { copy(codes) }
+          .style(.plain)
+          .tint(.neutral)
+          .size(.sm)
+          .label(centerText("signInSecurity.totp.copy"))
+      }
+      VStack(alignment: .leading, spacing: .xxs) {
+        for line in codes {
+          Text(line).font("16").font(.mono).selectable().id(line)
+        }
+      }
+    }
+    .padding(.lg)
+    .background(.muted)
+    .corner(.lg)
+    .frame(width: .full)
+  }
+
+  func back() {
+    step = .status
+  }
+
+  func content(_ methods: SignInMethods) -> View {
+    switch step {
+    case .codes(let codes, let enrolling):
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("signInSecurity.totp.backupTitle"), description: centerText("signInSecurity.totp.backupDescription"))
+        if enrolling {
+          FlowProgress(count: 2, current: 1)
+        }
+        codesCard(codes)
+        FlowAction(label: centerText("signInSecurity.totp.savedThem"), pending: false) {
+          step = .status
+          account.popScreen()
+        }
+      }
+    case .enroll(let enrollment):
+      ReauthStep(
+        account: account,
+        form: form,
+        title: centerText("signInSecurity.totp.title"),
+        description: centerText("signInSecurity.totp.scan"),
+        submitLabel: centerText("signInSecurity.totp.enable"),
+        secondary: centerText("common.cancel"),
+        onSecondary: { back() },
+        submit: { enable() },
+      ) {
+        FlowProgress(count: 2, current: 0)
+        VStack(alignment: .center, spacing: .none) {
+          QRPlate(payload: enrollment.otpauthUri, side: TOTP_QR_SIDE)
+        }
+        .frame(width: .full)
+        VStack(alignment: .center, spacing: .xs) {
+          Text(centerText("signInSecurity.totp.secretLabel")).font(.sm).foregroundStyle(.muted)
+          Text(groupedSetupKey(enrollment.secret)).font(.md).weight(.semibold).tracking(.wider).textAlign(.center).selectable()
+        }
+        .frame(width: .full)
+        CodeField(label: centerText("signInSecurity.totp.codeLabel"), code: Binding(get: code, set: { value in code = value }), length: TOTP_DIGITS, error: none, complete: { _ in })
+      }
+    case .regenerate:
+      ReauthStep(
+        account: account,
+        form: form,
+        title: centerText("signInSecurity.totp.regenerate"),
+        description: centerText("signInSecurity.totp.regenerateDescription"),
+        submitLabel: centerText("signInSecurity.totp.regenerate"),
+        secondary: centerText("common.cancel"),
+        onSecondary: { back() },
+        submit: { regenerate() },
+      ) {
+        EmptyView()
+      }
+    case .disable:
+      ReauthStep(
+        account: account,
+        form: form,
+        title: centerText("signInSecurity.totp.disable"),
+        description: centerText("signInSecurity.totp.description"),
+        submitLabel: centerText("signInSecurity.totp.disable"),
+        destructive: true,
+        secondary: centerText("common.cancel"),
+        onSecondary: { back() },
+        submit: { disable() },
+      ) {
+        EmptyView()
+      }
+    case .status:
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("signInSecurity.totp.title"), description: centerText(methods.totpEnabled ? "signInSecurity.totp.enabled" : "signInSecurity.totp.description"))
+        if methods.totpEnabled {
+          FlowNote(text: centerText("signInSecurity.totp.remaining", ["count": String(methods.backupCodesRemaining)]))
+          FlowAction(label: centerText("signInSecurity.totp.regenerate"), pending: false) {
+            form.reset(.totp, allowPassword: methods.hasPassword, allowEmail: methods.hasEmail, totpEnabled: true)
+            step = .regenerate
+          }
+          SubtleLink(label: centerText("signInSecurity.totp.disable")) {
+            form.reset(.totp, allowPassword: methods.hasPassword, allowEmail: methods.hasEmail, totpEnabled: true)
+            step = .disable
+          }
+        } else {
+          FieldError(text: error)
+          FlowAction(label: centerText("signInSecurity.totp.setUp"), pending: pending) { setUp(methods) }
+        }
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if isKeyedAccount(account.user) {
+        AuthScreen(bare: true) {
+          AuthHeader(title: centerText("signInSecurity.totp.title"), description: centerText("linkCommons.already"))
+        }
+      } else if let methods = security.methods {
+        content(methods)
+      } else {
+        SecurityFallback(account: account, security: security, title: centerText("signInSecurity.totp.title"))
+      }
+    }
+    .task { await security.load(account) }
+  }
+}

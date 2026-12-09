@@ -31,15 +31,23 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "LegalDocuments",
   "SearchSettings",
   "AppInfo",
+  "SignInSecurity",
+  "SignInEmail",
+  "SignInPassword",
+  "SignInAuthenticator",
+  "LinkCommons",
+  "DeleteAccount",
 ]
+
+/// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
+/// back and the close button.
+public let ACCOUNT_PANEL_SCREENS: [String] = ["SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons", "DeleteAccount"]
 
 /// The page of Oxy's accounts app for a screen not drawn here yet.
 public func accountsAppURL(_ screen: String) -> String {
   switch screen {
   case "AccountVerification", "Domains", "ChangeAvatar":
     return "\(OXY_ACCOUNTS_APP_URL)/personal-info"
-  case "SignInSecurity", "SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons":
-    return "\(OXY_ACCOUNTS_APP_URL)/security"
   case "PaymentGateway", "OxyOne":
     return "\(OXY_ACCOUNTS_APP_URL)/payments"
   case "HistoryView":
@@ -50,7 +58,8 @@ public func accountsAppURL(_ screen: String) -> String {
     return "\(OXY_ACCOUNTS_APP_URL)/managed-accounts"
   case "Supervision":
     return "\(OXY_ACCOUNTS_APP_URL)/family"
-  case "DeleteAccount":
+  // The signed export (`GET /users/me/export`) is saved as a file: Bloom saves none yet.
+  case "DownloadData":
     return "\(OXY_ACCOUNTS_APP_URL)/data"
   default:
     return OXY_ACCOUNTS_APP_URL
@@ -93,6 +102,8 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("searchSettings.title")
   case "AppInfo":
     return centerText("appInfo.title")
+  case "SignInSecurity":
+    return centerText("signInSecurity.title")
   default:
     return centerText("manageAccount.title")
   }
@@ -140,6 +151,18 @@ public struct OxyAccountCenter: View {
       SearchSettingsScreen(account: account)
     case "AppInfo":
       AppInfoScreen(account: account)
+    case "SignInSecurity":
+      SignInSecurityScreen(account: account)
+    case "SignInEmail":
+      SignInEmailScreen(account: account)
+    case "SignInPassword":
+      SignInPasswordScreen(account: account)
+    case "SignInAuthenticator":
+      SignInAuthenticatorScreen(account: account)
+    case "LinkCommons":
+      LinkCommonsScreen(account: account)
+    case "DeleteAccount":
+      DeleteAccountScreen(account: account)
     default:
       EmptyView()
     }
@@ -153,6 +176,8 @@ public struct OxyAccountCenter: View {
           EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
         } else if screen.name == "FollowersList" || screen.name == "FollowingList" {
           UserListScreen(account: account, userId: screen.props["userId"], mode: screen.name == "FollowersList" ? "followers" : "following")
+        } else if ACCOUNT_PANEL_SCREENS.contains(screen.name) {
+          AccountScreenFrame(account: account, content: content(screen))
         } else {
           AccountScreenFrame(account: account, title: accountScreenTitle(screen), content: content(screen))
         }

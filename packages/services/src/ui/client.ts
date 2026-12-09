@@ -2,8 +2,8 @@
  * Client-only UI exports — the lean entry.
  *
  * Import from this module in an app's startup path. The root barrel also
- * re-exports the sign-in panels (`OxySignInPanel`, `OxyLinkCommonsPanel` and
- * its QR code, `OxyConsentScreen`, …) for apps that embed them, and Metro does
+ * re-exports the sign-in panels (`OxySignInPanel`, the QR code,
+ * `OxyConsentScreen`, …) for apps that embed them, and Metro does
  * not tree-shake, so importing ANY symbol from `@oxy.so/services` ships all of
  * them — even though the account dialog normally loads them only when opened.
  * Nothing exported here reaches those panels; the packaging test `clientEntryIsolation` pins it.

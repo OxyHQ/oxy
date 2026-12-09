@@ -24,12 +24,6 @@ export type RouteName =
   | 'ChangeAvatar' // Profile-picture source list — the ONE entry into changing an avatar
   | 'AvatarCrop' // Square-crop editor, reached by navigating within the ChangeAvatar surface
   | 'Domains' // Web domains the identity has proven it controls
-  | 'DeleteAccount' // Delete an account without a key, with a code by email
-  | 'LinkCommons' // Link Commons: the account becomes self-custodied
-  | 'SignInSecurity' // How the account signs in, and where it is signed in
-  | 'SignInEmail' // Add, change or remove the account's email
-  | 'SignInPassword' // Set, change or remove the account's password
-  | 'SignInAuthenticator' // The account's authenticator app and backup codes
   | 'AccountDialog'; // Unified account switcher + sign-in surface (OxyAccountDialogScreen body)
 
 type ScreenComponents = Record<RouteName, ComponentType<never>>;
@@ -84,12 +78,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'ChangeAvatar',
   'AvatarCrop',
   'Domains',
-  'DeleteAccount',
-  'LinkCommons',
-  'SignInSecurity',
-  'SignInEmail',
-  'SignInPassword',
-  'SignInAuthenticator',
   'AccountDialog',
 ]);
 export const isValidRoute = (name: string): name is RouteName => ROUTES.has(name);

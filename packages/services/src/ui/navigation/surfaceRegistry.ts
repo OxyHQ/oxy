@@ -64,12 +64,6 @@ export interface SurfaceRegistry {
    * Reached only by navigating within a `ChangeAvatar` surface.
    */
   AvatarCrop: SurfaceRoute<Record<string, unknown>, AvatarCropResult>;
-  DeleteAccount: SurfaceRoute;
-  LinkCommons: SurfaceRoute;
-  SignInSecurity: SurfaceRoute;
-  SignInEmail: SurfaceRoute;
-  SignInPassword: SurfaceRoute;
-  SignInAuthenticator: SurfaceRoute;
   /** Unified account switcher + sign-in surface (folded `OxyAccountDialogScreen` body). */
   AccountDialog: SurfaceRoute<{ initialView?: AccountDialogView }>;
 }

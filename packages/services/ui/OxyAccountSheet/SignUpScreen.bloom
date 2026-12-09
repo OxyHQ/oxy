@@ -16,32 +16,10 @@ import OxyAccountUI
 
 /// How long the typing settles before the live username check (`useUsernameAvailability`'s debounce).
 let USERNAME_CHECK_DELAY_MS = 400.0
-/// The step bar's thickness.
-let STEP_BAR_HEIGHT = 4.0
 
 /// Today in UTC, `YYYY-MM-DD` (the flow's `today`).
 func utcToday() -> String {
   calendarDay(Date(), utc: true)
-}
-
-/// The four steps' bar: the done ones and the current one filled, the rest muted.
-struct SignUpProgress: View {
-  let current: Int
-
-  var body: some View {
-    HStack(alignment: .center, spacing: .xs) {
-      for step in range(4) {
-        VStack {}
-          .frame(height: STEP_BAR_HEIGHT)
-          .flex("1")
-          .background(step <= current ? .primary : .muted)
-          .corner(.full)
-          .id("step-\(step)")
-      }
-    }
-    .frame(width: .full)
-    .label(String(localized: "common.stepOf", args: ["current": String(current + 1), "total": "4"], defaultValue: englishText("common.stepOf")))
-  }
 }
 
 struct SignUpScreen: View {
@@ -55,7 +33,7 @@ struct SignUpScreen: View {
       switch flow.stage {
       case .username:
         AuthHeader(title: String(localized: "signup.title", defaultValue: englishText("signup.title")), description: String(localized: "signup.subtitle", defaultValue: englishText("signup.subtitle")))
-        SignUpProgress(current: 0)
+        FlowProgress(count: 4, current: 0)
         VStack(alignment: .leading, spacing: .xs) {
           FlowField(label: String(localized: "signup.username.label", defaultValue: englishText("signup.username.label")), description: String(localized: "usernamePolicy.hint", defaultValue: englishText("usernamePolicy.hint")), error: flow.liveTaken ? String(localized: "signup.username.taken", defaultValue: englishText("signup.username.taken")) : errorText(flow.error)) {
             TextField(Binding(get: flow.username, set: { value in flow.setUsername(value) }), String(localized: "signup.username.label", defaultValue: englishText("signup.username.label")))
@@ -84,7 +62,7 @@ struct SignUpScreen: View {
         AuthTerms()
       case .birthdate:
         AuthHeader(title: String(localized: "signup.birthdate.title", defaultValue: englishText("signup.birthdate.title")), description: String(localized: "signup.birthdate.subtitle", defaultValue: englishText("signup.birthdate.subtitle")))
-        SignUpProgress(current: 1)
+        FlowProgress(count: 4, current: 1)
         FlowField(label: String(localized: "signup.birthdate.label", defaultValue: englishText("signup.birthdate.label")), error: errorText(flow.error)) {
           BirthdatePicker(value: Binding(get: flow.dateOfBirth, set: { value in flow.setDateOfBirth(value) }), label: String(localized: "signup.birthdate.label", defaultValue: englishText("signup.birthdate.label")))
         }
@@ -98,7 +76,7 @@ struct SignUpScreen: View {
         AuthTerms()
       case .email:
         AuthHeader(title: String(localized: "signup.email.title", defaultValue: englishText("signup.email.title")), description: String(localized: "signup.email.subtitle", defaultValue: englishText("signup.email.subtitle")))
-        SignUpProgress(current: 2)
+        FlowProgress(count: 4, current: 2)
         FlowField(label: String(localized: "signup.email.label", defaultValue: englishText("signup.email.label")), error: errorText(flow.error)) {
           TextField(Binding(get: flow.email, set: { value in flow.setEmail(value) }), String(localized: "signup.email.label", defaultValue: englishText("signup.email.label")))
             .placeholder(String(localized: "signup.email.placeholder", defaultValue: englishText("signup.email.placeholder")))
@@ -119,7 +97,7 @@ struct SignUpScreen: View {
         AuthTerms()
       case .code(_):
         AuthHeader(title: String(localized: "emailCode.title", defaultValue: englishText("emailCode.title")), description: String(localized: "emailCode.sentTo", args: ["email": flow.email], defaultValue: englishText("emailCode.sentTo")))
-        SignUpProgress(current: 3)
+        FlowProgress(count: 4, current: 3)
         CodeField(
           label: String(localized: "emailCode.label", defaultValue: englishText("emailCode.label")),
           code: Binding(get: flow.code, set: { value in flow.setCode(value) }),

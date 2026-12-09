@@ -1,0 +1,391 @@
+// The plain parts of the account's sign-in and security screens (`accountSecurityState.tsx`, `ReauthStep`, `SessionsSection`,
+// `deviceSessionTitle`, the auth API's `users/me` security calls): what an account is (keyed, personal), how it signs in
+// (`GET /users/me/sign-in-methods`), the proof a sensitive change carries (`reauth`), its sessions on this device, the
+// authenticator's enrolment and the Commons link's request. `AccountSecurity.test.bloom` holds them to the React rules.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// How often the Commons link screen asks whether Commons has signed (`IDENTITY_LINK_POLL_MS`).
+public let IDENTITY_LINK_POLL_MS = 2000.0
+/// The QR plates' sides (`QR_SIZE`): the authenticator's and the Commons link's.
+public let TOTP_QR_SIDE = 184.0
+public let LINK_QR_SIDE = 200.0
+
+/// The account holds a Commons key: it signs in with Commons, and nothing on these screens applies to it.
+public func isKeyedAccount(_ user: OxyUser?) -> Bool {
+  !(user?.publicKey ?? "").isEmpty
+}
+
+/// A personal account: only those sign in with an email, a password or an authenticator (the API refuses the rest).
+public func isPersonalAccount(_ user: OxyUser?) -> Bool {
+  let kind = user?.kind ?? ""
+  return kind.isEmpty || kind == "personal"
+}
+
+/// How the account signs in (`SignInMethods`).
+public struct SignInMethods: Equatable {
+  public let hasEmail: Bool
+  public let hasPassword: Bool
+  public let totpEnabled: Bool
+  public let backupCodesRemaining: Int
+}
+
+/// The methods of a `/users/me/sign-in-methods` answer, none when it is not one (`signInMethodsCheck`).
+public func readSignInMethods(_ payload: JSONValue?) -> SignInMethods? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let email = o["hasEmail"]?.bool, let password = o["hasPassword"]?.bool, let totp = o["totpEnabled"]?.bool else {
+    return none
+  }
+  return SignInMethods(hasEmail: email, hasPassword: password, totpEnabled: totp, backupCodesRemaining: o["backupCodesRemaining"]?.int ?? 0)
+}
+
+/// The change an emailed confirmation code is for (`ReauthAction`): it works for nothing else.
+public enum ReauthAction: Equatable {
+  case changeEmail
+  case changePassword
+  case totp
+  case linkCommons
+  case deleteAccount
+}
+
+public func reauthActionName(_ action: ReauthAction) -> String {
+  switch action {
+  case .changeEmail:
+    return "change_email"
+  case .changePassword:
+    return "change_password"
+  case .totp:
+    return "totp"
+  case .linkCommons:
+    return "link_commons"
+  case .deleteAccount:
+    return "delete_account"
+  }
+}
+
+/// Which proof the person gives (`mode`): a code sent to the account's email, or the current password.
+public enum ReauthMode: Equatable {
+  case email
+  case password
+}
+
+/// The mode a confirmation opens in: the password where the change takes it, or where there is no email to send a code to.
+public func initialReauthMode(allowPassword: Bool, allowEmail: Bool) -> ReauthMode {
+  allowPassword || !allowEmail ? .password : .email
+}
+
+/// What the proof fields hold when the person presses the action (`ReauthStep`'s `submit`).
+public struct ReauthInput: Equatable {
+  public var mode: ReauthMode
+  public var verificationId: String? = none
+  public var emailCode: String = ""
+  public var password: String = ""
+  public var totpCode: String = ""
+  public var useBackupCode: Bool = false
+}
+
+/// What a press makes of them: the proof, a code to send first, or the catalog key of what is missing.
+public enum ReauthOutcome: Equatable {
+  case proof(JSONValue)
+  case sendCode
+  case invalid(String)
+}
+
+/// The characters of `text` that are digits (`replace(/\D/g, '')`).
+public func digitsOf(_ text: String) -> String {
+  var out = ""
+  for ch in text {
+    if "0123456789".contains(String(ch)) {
+      out += String(ch)
+    }
+  }
+  return out
+}
+
+/// `ReauthStep`'s `submit`, after the screen's own check: a code is sent first when none was; the authenticator's code is
+/// required when the account has one and must be whole; then the password, or the emailed code's 6 digits.
+public func reauthOutcome(_ input: ReauthInput, totpEnabled: Bool) -> ReauthOutcome {
+  if input.mode == .email && input.verificationId == none {
+    return .sendCode
+  }
+  let totp = input.totpCode.trimmed()
+  if totpEnabled && totp.isEmpty {
+    return .invalid("reauth.errors.totpRequired")
+  }
+  if !totp.isEmpty && !isCompleteSecondFactorCode(totp, backup: input.useBackupCode) {
+    return .invalid("signin.errors.secondFactorInvalid")
+  }
+  var proof: [String: JSONValue] = [:]
+  if input.mode == .password {
+    if input.password.isEmpty {
+      return .invalid("signin.password.required")
+    }
+    proof["password"] = String.encode(input.password)
+  } else {
+    let code = digitsOf(input.emailCode)
+    guard let verification = input.verificationId else {
+      return .invalid("emailCode.errors.codeInvalid")
+    }
+    if code.count != EMAIL_CODE_LENGTH {
+      return .invalid("emailCode.errors.codeInvalid")
+    }
+    proof["emailCode"] = jsonObject(["verificationId": String.encode(verification), "code": String.encode(code)])
+  }
+  if !totp.isEmpty {
+    proof["totpCode"] = String.encode(totp)
+  }
+  return .proof(jsonObject(proof))
+}
+
+/// The catalog key of a refused security call (`describeApiError`): the reauth and sign-in-method refusals, else the sign-in
+/// screens' words.
+public func securityFailureKey(_ failure: SignInFailure) -> String {
+  switch failure.code ?? "" {
+  case "REAUTH_INVALID", "REAUTH_REQUIRED":
+    return "reauth.errors.invalid"
+  case "TOTP_REQUIRED":
+    return "reauth.errors.totpRequired"
+  case "LAST_SIGN_IN_METHOD":
+    return "signInSecurity.errors.lastSignInMethod"
+  case "PASSWORD_REQUIRED":
+    return "signInSecurity.errors.passwordRequired"
+  case "EMAIL_UNCHANGED":
+    return "signInSecurity.errors.emailUnchanged"
+  default:
+    return describeFailure(failure)
+  }
+}
+
+/// A refused security call in the person's words, a 429 with its wait.
+public func securityFailureText(_ failure: SignInFailure) -> String {
+  if isRateLimited(failure) {
+    return centerText("signin.errors.rateLimited", ["seconds": String(retryAfter(failure))])
+  }
+  return centerText(securityFailureKey(failure))
+}
+
+/// A security call's answer: done with what it sent back, or refused with why, in the person's words.
+public enum SecurityAnswer {
+  case done(JSONValue?)
+  case refused(String)
+}
+
+/// One security call as the account (`account.send`), never thrown: its answer out of the envelope, or its refusal worded.
+@MainActor
+public func securitySend(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> SecurityAnswer {
+  do {
+    return .done(try authPayload(await account.send(method, path, json: json)))
+  } catch let failure as SignInFailure {
+    return .refused(securityFailureText(failure))
+  } catch {
+    return .refused(centerText("signin.errors.generic"))
+  }
+}
+
+/// The verification a code was sent for (`EmailVerificationStartResponse.verificationId`).
+public func readVerificationId(_ payload: JSONValue?) -> String? {
+  guard let id = payload?.object?["verificationId"]?.string else {
+    return none
+  }
+  return id.isEmpty ? none : id
+}
+
+/// The authenticator's enrolment (`TotpEnrollResponse`): the base32 secret and its `otpauth://totp/` link.
+public struct TotpEnrollment: Equatable {
+  public let secret: String
+  public let otpauthUri: String
+}
+
+public func readTotpEnrollment(_ payload: JSONValue?) -> TotpEnrollment? {
+  guard let secret = payload?.object?["secret"]?.string, let uri = payload?.object?["otpauthUri"]?.string else {
+    return none
+  }
+  if secret.isEmpty || !uri.hasPrefix("otpauth://totp/") {
+    return none
+  }
+  return TotpEnrollment(secret: secret, otpauthUri: uri)
+}
+
+/// The backup codes of `/users/me/totp/confirm` and `/users/me/totp/backup-codes` (`backupCodes`).
+public func readBackupCodes(_ payload: JSONValue?) -> [String]? {
+  guard let rows = payload?.object?["backupCodes"]?.array else {
+    return none
+  }
+  var codes: [String] = []
+  for row in rows {
+    if let code = row.string {
+      codes.append(code)
+    }
+  }
+  return codes
+}
+
+/// The setup key in groups of four, for reading it off the screen (`replace(/(.{4})/g, '$1 ')`).
+public func groupedSetupKey(_ secret: String) -> String {
+  var out = ""
+  var count = 0
+  for ch in secret {
+    if count > 0 && count % 4 == 0 {
+      out += " "
+    }
+    out += String(ch)
+    count += 1
+  }
+  return out
+}
+
+/// An authenticator's code is its 6 digits (`^\d{6}$`).
+public func isTotpCode(_ typed: String) -> Bool {
+  let code = typed.trimmed()
+  return code.count == TOTP_DIGITS && digitsOf(code) == code
+}
+
+/// A request to link Commons (`IdentityLinkCreateResponse`): its id, when it expires (epoch ms) and what its QR encodes.
+public struct IdentityLinkRequest: Equatable {
+  public let linkId: String
+  public let expiresAt: Double
+  public let qrPayload: String
+}
+
+public func readIdentityLinkRequest(_ payload: JSONValue?) -> IdentityLinkRequest? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let id = o["linkId"]?.string, let qr = o["qrPayload"]?.string, let expires = o["expiresAt"]?.number else {
+    return none
+  }
+  return IdentityLinkRequest(linkId: id.trimmed(), expiresAt: expires, qrPayload: qr)
+}
+
+/// Where a link request stands (`IdentityLinkState`): Commons signed it with a key, it was cancelled, or neither yet.
+public enum IdentityLinkProgress: Equatable {
+  case waiting
+  case signed(String)
+  case cancelled
+}
+
+public func readIdentityLinkProgress(_ payload: JSONValue?) -> IdentityLinkProgress {
+  let o = payload?.object
+  let status = o?["status"]?.string ?? ""
+  if status == "signed" {
+    if let key = o?["publicKey"]?.string {
+      return .signed(key)
+    }
+  }
+  if status == "cancelled" {
+    return .cancelled
+  }
+  return .waiting
+}
+
+/// The link code as both screens write it ("123 456"), and as a screen reader spells it ("1 2 3 4 5 6").
+public func spacedLinkCode(_ code: String) -> String {
+  "\(code.prefix(3)) \(code.suffix(code.count - 3))"
+}
+
+public func spelledLinkCode(_ code: String) -> String {
+  var digits: [String] = []
+  for ch in code {
+    digits.append(String(ch))
+  }
+  return digits.joined(separator: " ")
+}
+
+/// One session on this device (`DeviceLinkedSession` of `GET /session/device/sessions/:sessionId`): one per account signed in
+/// here.
+public struct DeviceSessionInfo: Equatable {
+  public let sessionId: String
+  public let deviceName: String?
+  public let isCurrent: Bool
+  public let lastActive: String?
+  public let user: OxyUser?
+}
+
+public func readDeviceSessions(_ payload: JSONValue?) -> [DeviceSessionInfo] {
+  var rows: [DeviceSessionInfo] = []
+  for row in payload?.array ?? [] {
+    guard let o = row.object, let id = o["sessionId"]?.string else {
+      continue
+    }
+    rows.append(DeviceSessionInfo(sessionId: id, deviceName: o["deviceName"]?.string, isCurrent: o["isCurrent"]?.bool ?? false, lastActive: o["lastActive"]?.string, user: readUser(o["user"])))
+  }
+  return rows
+}
+
+/// A session's row title (`deviceSessionTitle`): a name the server sends, "This device" for the current one, else the account it
+/// belongs to; never "undefined".
+public func deviceSessionTitle(_ session: DeviceSessionInfo, thisDevice: String, other: String) -> String {
+  let name = (session.deviceName ?? "").trimmed()
+  if !name.isEmpty {
+    return session.isCurrent ? "\(name) (\(thisDevice))" : name
+  }
+  if session.isCurrent {
+    return thisDevice
+  }
+  if let display = session.user?.name?.displayName?.trimmed() {
+    if !display.isEmpty {
+      return display
+    }
+  }
+  return userHandle(session.user) ?? other
+}
+
+/// When a session was last active (`formatRelative`): just now, minutes, hours or days ago, the date past a week.
+public func lastActiveText(_ iso: String?, now: Date) -> String {
+  guard let raw = iso, let date = Date.parse(iso8601: raw) else {
+    return "—"
+  }
+  let diff = date.millisecondsSince1970 - now.millisecondsSince1970
+  let future = diff > 0
+  let minutes = (diff < 0 ? -diff : diff) / 60000.0
+  if minutes < 1 {
+    return future ? "in moments" : "just now"
+  }
+  if minutes < 60 {
+    let v = Int(minutes.floor())
+    return future ? "in \(v)m" : "\(v)m ago"
+  }
+  let hours = minutes / 60.0
+  if hours < 24 {
+    let v = Int(hours.floor())
+    return future ? "in \(v)h" : "\(v)h ago"
+  }
+  let days = hours / 24.0
+  if days < 7 {
+    let v = Int(days.floor())
+    return future ? "in \(v)d" : "\(v)d ago"
+  }
+  return date.formatted(date: .numeric)
+}
+
+/// The account's sign-in methods read once a screen opens (`useAccountSecurityState`): unread, read, or failed with Retry.
+/// A keyed or non-personal account is never asked.
+@Observable
+@MainActor
+public final class AccountSecurityState {
+  public private(set) var methods: SignInMethods? = none
+  public private(set) var failed = false
+
+  public init() {}
+
+  public func load(_ account: OxyAccount) async {
+    if isKeyedAccount(account.user) || !isPersonalAccount(account.user) {
+      return
+    }
+    failed = false
+    do {
+      if let read = readSignInMethods(try authPayload(await account.send(.get, "/users/me/sign-in-methods"))) {
+        methods = read
+      } else {
+        failed = methods == none
+      }
+    } catch {
+      failed = methods == none
+    }
+  }
+}

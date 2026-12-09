@@ -3,7 +3,7 @@
  *
  * The root barrel re-exports every sign-in panel for apps that embed one, and
  * Metro does not tree-shake: importing any symbol from `@oxy.so/services` ships
- * `OxySignInPanel`, `OxyLinkCommonsPanel` with its QR encoder, Bloom's auth card
+ * `OxySignInPanel`, the QR encoder, Bloom's auth card
  * and the rest, even though the account dialog that shows them is loaded on
  * demand. Mention measured ~140 KB of that on its home route (OxyHQ/Mention#1216).
  * `ui/client` is the entry an app's startup path imports instead, so what it

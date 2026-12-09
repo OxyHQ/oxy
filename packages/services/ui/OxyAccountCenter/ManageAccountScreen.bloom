@@ -113,7 +113,7 @@ public struct ManageAccountScreen: View {
       GroupedSection {
         row("accountOverview.items.history", .time, .primary, to: "HistoryView")
         row("accountCenter.items.fileManagement", .folder, .info, to: "FileManagement")
-        row("accountOverview.items.downloadData", .download, .primary, to: "DeleteAccount")
+        row("accountOverview.items.downloadData", .download, .primary, to: "DownloadData")
       }
       .title(centerText("accountOverview.sections.quickActions"))
     }
