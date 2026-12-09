@@ -6,6 +6,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// One entry (`HistoryItem`): what was searched or visited, which, and when.
 public struct HistoryItem: Equatable {
@@ -155,7 +156,7 @@ public struct HistoryViewScreen: View {
       .title(text("actions"))
       if let list = entries {
         if list.isEmpty {
-          EmptyState(text("empty")).icon(.time).frame(width: .full)
+          EmptyState(text("empty")).illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
         } else {
           GroupedSection {
             for entry in list {

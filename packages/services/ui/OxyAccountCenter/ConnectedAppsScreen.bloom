@@ -6,6 +6,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 public struct ConnectedAppsScreen: View {
   let account: OxyAccount
@@ -60,7 +61,7 @@ public struct ConnectedAppsScreen: View {
       if let list = apps {
         if list.isEmpty {
           EmptyState(centerText("connectedApps.empty.title"))
-            .icon(.layoutGrid)
+            .illustration(ConnectedAppsIllustration(size: OXY_EMPTY_ART))
             .description(centerText("connectedApps.empty.subtitle"))
             .frame(width: .full)
         } else {

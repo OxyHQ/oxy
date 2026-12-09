@@ -8,6 +8,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// The tier's caption keeps the React card's measure (`infoText.maxWidth`).
 private let trustCenterSizes = defineTokens({ space: { caption: 320 } })
@@ -78,8 +79,7 @@ public struct TrustCenterScreen: View {
     GroupedSection {
       if entries.isEmpty {
         EmptyState(centerText("trust.center.noHistory"))
-          .icon(.shieldCheck)
-          .style(.compact)
+          .illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact)
           .frame(width: .full)
       } else {
         for entry in entries {

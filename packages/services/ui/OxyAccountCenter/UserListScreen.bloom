@@ -9,6 +9,7 @@ import OxyClient
 import OxyHost
 import OxyAccountUI
 import OxyFollow
+import OxyIllustrations
 
 public struct UserListScreen: View {
   let account: OxyAccount
@@ -78,10 +79,10 @@ public struct UserListScreen: View {
 
   func empty(searching: Bool) -> View {
     if searching {
-      EmptyState(centerText("userList.noSearchResults")).icon(.group).frame(width: .full)
+      EmptyState(centerText("userList.noSearchResults")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
     } else {
       EmptyState(centerText(mode == "followers" ? "userList.noFollowers" : "userList.noFollowing"))
-        .icon(.group)
+        .illustration(PeopleIllustration(size: OXY_EMPTY_ART))
         .description(centerText(mode == "followers" ? "userList.noFollowersDesc" : "userList.noFollowingDesc"))
         .frame(width: .full)
     }

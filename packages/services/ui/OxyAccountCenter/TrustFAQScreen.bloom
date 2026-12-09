@@ -6,6 +6,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 public struct TrustFAQScreen: View {
   @State private var query = ""
@@ -31,8 +32,7 @@ public struct TrustFAQScreen: View {
       let shown = matchingTrustFAQ(entries(), query)
       if shown.isEmpty {
         EmptyState(centerText("trust.faq.noResults", ["query": query]))
-          .icon(.shieldCheck)
-          .style(.compact)
+          .illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact)
           .frame(width: .full)
       } else {
         GroupedSection {

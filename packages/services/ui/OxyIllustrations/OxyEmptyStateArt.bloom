@@ -1,0 +1,7 @@
+// Oxy's empty-state art (`src/ui/illustrations`, `OxyEmptyState`): every other file here is
+// `bloom gen illustrations Resources/Illustrations --out ui/OxyIllustrations`, one view per SVG, so a page carries only the art it
+// draws. An empty state draws one above its title (`EmptyState(…).illustration(…)`), in the theme of the place it is in.
+
+/// The art's square (`OxyEmptyState`'s `IllustrationSlot`): 120, or 76 in a compact empty state.
+public let OXY_EMPTY_ART = 120.0
+public let OXY_EMPTY_ART_COMPACT = 76.0

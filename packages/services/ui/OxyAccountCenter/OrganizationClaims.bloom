@@ -10,6 +10,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// A call's status and payload: the status 0 when it never reached the server.
 struct ClaimAnswer {
@@ -170,7 +171,7 @@ struct ClaimReviewQueue: View {
         Button(centerText("organizationDirectory.retry")).style(.subtle).onPress { Task { await load(more: false) } }
       } else if let list = claims {
         if list.isEmpty {
-          EmptyState(centerText("organizationDirectory.review.empty")).icon(.group).frame(width: .full)
+          EmptyState(centerText("organizationDirectory.review.empty")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
         }
         for claim in list {
           GroupedSectionItem(names[claim.accountId] ?? centerText("organizationDirectory.view"))

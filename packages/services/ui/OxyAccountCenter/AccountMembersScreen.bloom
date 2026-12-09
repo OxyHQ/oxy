@@ -10,6 +10,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// The roles a member can be given (`ASSIGNABLE_ROLES`): every role but owner, which only a transfer gives.
 public let ASSIGNABLE_ROLES: [String] = ["admin", "editor", "developer", "billing", "viewer"]
@@ -370,7 +371,7 @@ public struct AccountMembersScreen: View {
     let owners = directOwnerCount(list)
     Group {
       if list.isEmpty {
-        EmptyState(text("empty")).icon(.group).style(.compact).frame(width: .full)
+        EmptyState(text("empty")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
       } else {
         VStack(alignment: .leading, spacing: .none) {
           for (index, member) in list.enumerated() {

@@ -9,6 +9,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// The directory's page size (`PAGE_SIZE`).
 public let ORGANIZATION_SEARCH_PAGE = 20
@@ -249,7 +250,7 @@ public struct OrganizationDirectorySearch: View {
         }
       } else if let held = page {
         if held.items.isEmpty {
-          EmptyState(text("empty")).icon(.group).style(.compact).frame(width: .full)
+          EmptyState(text("empty")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
         } else {
           GroupedSection {
             for organization in held.items {

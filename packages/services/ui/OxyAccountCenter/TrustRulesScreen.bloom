@@ -5,6 +5,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 public struct TrustRulesScreen: View {
   let account: OxyAccount
@@ -42,8 +43,7 @@ public struct TrustRulesScreen: View {
       } else if let held = rules {
         if held.isEmpty {
           EmptyState(centerText("trust.rules.empty"))
-            .icon(.shieldCheck)
-            .style(.compact)
+            .illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact)
             .frame(width: .full)
         } else {
           for section in trustRuleSections(held) {

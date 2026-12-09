@@ -9,6 +9,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// Oxy's help pages (`OXY_HELP_URL`): changing or ending supervision is asked there.
 public let OXY_HELP_URL = "https://oxy.so/help"
@@ -656,7 +657,7 @@ struct SupervisionPersonPicker: View {
         FlowNote(text: text("loadError"))
       } else if let found = results {
         if found.isEmpty {
-          EmptyState(text("noPeople")).icon(.group).style(.compact).frame(width: .full)
+          EmptyState(text("noPeople")).illustration(FamilyIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
         } else {
           GroupedSection {
             for person in found.filter({ !exclude.contains($0.accountId) }) {

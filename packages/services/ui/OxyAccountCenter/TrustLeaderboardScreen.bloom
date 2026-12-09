@@ -6,6 +6,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// The rank's column (`styles.rank.width`) and the row's avatar (`AVATAR_SIZE`).
 private let leaderboardSizes = defineTokens({ space: { rank: 28 }, avatarSize: { row: 40 } })
@@ -62,7 +63,7 @@ public struct TrustLeaderboardScreen: View {
       } else if let list = leaders {
         if list.isEmpty {
           EmptyState(centerText("trust.leaderboard.empty"))
-            .icon(.group)
+            .illustration(PeopleIllustration(size: OXY_EMPTY_ART))
             .description(centerText("trust.leaderboard.emptyDesc"))
             .frame(width: .full)
         } else {

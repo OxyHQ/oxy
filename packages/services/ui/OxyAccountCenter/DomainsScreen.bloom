@@ -8,6 +8,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import OxyIllustrations
 
 /// The longest domain (`DOMAIN_NAME_MAX_LENGTH`).
 public let DOMAIN_NAME_MAX_LENGTH = 253
@@ -217,7 +218,7 @@ public struct DomainsScreen: View {
       }
       if let list = domains {
         if list.isEmpty {
-          EmptyState(text("list.empty")).icon(.global).style(.compact).frame(width: .full)
+          EmptyState(text("list.empty")).illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
         } else {
           GroupedSection {
             for item in list {
