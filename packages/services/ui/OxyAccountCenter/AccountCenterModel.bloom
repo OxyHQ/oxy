@@ -201,6 +201,11 @@ public func readSearchPreferences(_ payload: JSONValue?) -> SearchPreferences {
   return SearchPreferences(safeSearch: o?["autoFilter"]?.bool ?? true, personalization: o?["dataSharing"]?.bool ?? true)
 }
 
+/// Whether a `/subscription/:id` answer is an active subscription (`subscription.status === 'active'`).
+public func subscriptionIsActive(_ payload: JSONValue?) -> Bool {
+  payload?.object?["status"]?.string == "active"
+}
+
 /// The privacy settings' path of an account (`privacy.get`), its id percent-encoded.
 public func privacySettingsPath(_ userId: String) -> String {
   "/privacy/\(percentEncoded(userId))/privacy"

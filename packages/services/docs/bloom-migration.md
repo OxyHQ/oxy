@@ -33,7 +33,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 
 | React screen | Users | Status | Bloom |
 | --- | --- | --- | --- |
-| ManageAccount | M O | done | `ManageAccountScreen` (organization claims, the subscription read and Switch account not yet; Download your data opens `accounts.oxy.so/data`: Bloom saves no file yet) |
+| ManageAccount | M O | done | `ManageAccountScreen`, Billing for a premium account or an active subscription (organization claims and Switch account not yet; Download your data opens `accounts.oxy.so/data`: Bloom saves no file yet) |
 | Preferences | M | done | `PreferencesScreen` (with the display currency select, `DisplayCurrencySelector`) |
 | Notifications | M O | done | `NotificationsScreen` |
 | LanguageSelector | M G | done | `LanguageSelectorScreen` |

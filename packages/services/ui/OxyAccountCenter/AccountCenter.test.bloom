@@ -129,3 +129,9 @@ test("the full report carries the app, the platform, the account and the API") {
   #expect(report.object?["user"]?.object?["username"]?.string == "nate")
   #expect(report.object?["connection"]?.string == "connected")
 }
+
+test("Billing shows to an active subscription only") {
+  #expect(subscriptionIsActive(try! JSON.parse("{\"status\":\"active\",\"plan\":\"pro\"}")))
+  #expect(!subscriptionIsActive(try! JSON.parse("{\"status\":\"canceled\"}")))
+  #expect(!subscriptionIsActive(none))
+}

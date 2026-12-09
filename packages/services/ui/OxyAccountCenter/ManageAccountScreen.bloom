@@ -3,9 +3,9 @@
 // `section: "data"` (the account menu's "Your data in Oxy") it is the account-and-data rows alone.
 //
 // Each row goes into its screen (`openAccountScreen`): one drawn here, or, until this package draws it, its page of Oxy's
-// accounts app. Left out until this package reads them: the organization claims (`OrganizationClaims`,
-// `OrganizationClaimReview`), the subscription read that also shows Billing to a paying account that is not premium, and
-// "Switch account" (the device's other accounts, which the account menu does not read yet either).
+// accounts app. Billing shows to a premium account and to one whose subscription is active (`GET /subscription/:id`). Left
+// out until this package reads them: the organization claims (`OrganizationClaims`, `OrganizationClaimReview`) and "Switch
+// account" (the device's other accounts, which the account menu does not read yet either).
 
 import OxyCore
 import OxyClient
@@ -16,6 +16,8 @@ public struct ManageAccountScreen: View {
   let account: OxyAccount
   var section: String? = none
   @State private var signingOut = false
+  /// The account's subscription is active (`useUserSubscription`): Billing shows to a paying account that is not premium.
+  @State private var subscribed = false
   @Environment(\.openURL) private var openURL
 
   func go(_ name: String, props: [String: String] = [:]) {
@@ -35,6 +37,19 @@ public struct ManageAccountScreen: View {
         .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
         .description(centerText(subtitle ?? "\(key).subtitle"))
         .onPress { go(screen, props: props) }
+    }
+  }
+
+  /// The subscription read (`subscription`); a failed read shows no Billing it cannot back.
+  func loadSubscription() async {
+    guard let id = account.user?.id else {
+      subscribed = false
+      return
+    }
+    do {
+      subscribed = subscriptionIsActive(try authPayload(await account.send(.get, "/subscription/\(percentEncoded(id))")))
+    } catch {
+      subscribed = false
     }
   }
 
@@ -100,7 +115,7 @@ public struct ManageAccountScreen: View {
           .leadingView(AccountRowIcon(glyph: .shieldCheck, tint: .primary))
           .description(centerText("signInSecurity.subtitle"))
           .onPress { go("SignInSecurity") }
-        if user.raw.object?["isPremium"]?.bool == true {
+        if user.raw.object?["isPremium"]?.bool == true || subscribed {
           row("manageAccount.items.billing", .bankCard, .success, to: "PaymentGateway")
         }
       }
@@ -202,5 +217,6 @@ public struct ManageAccountScreen: View {
         AccountRowsSkeleton(rows: 4)
       }
     }
+    .task(id: account.user?.id ?? "") { await loadSubscription() }
   }
 }
