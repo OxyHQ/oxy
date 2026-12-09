@@ -42,12 +42,6 @@ export interface SurfaceRegistry {
   WelcomeNewUser: SurfaceRoute;
   HistoryView: SurfaceRoute;
   LearnMoreUsernames: SurfaceRoute;
-  TrustCenter: SurfaceRoute;
-  TrustLeaderboard: SurfaceRoute;
-  TrustRewards: SurfaceRoute;
-  TrustRules: SurfaceRoute;
-  AboutTrust: SurfaceRoute;
-  TrustFAQ: SurfaceRoute;
   Domains: SurfaceRoute;
   CreateAccount: SurfaceRoute;
   AccountMembers: SurfaceRoute;
@@ -217,9 +211,8 @@ const isFileManagementImageOnlyPicker = (props: Record<string, unknown>): boolea
 };
 
 /**
- * Routes whose screen owns its OWN scroll container — a FlatList /
- * VirtualizedList (`TrustLeaderboard`) or its own vertical `ScrollView`
- * (`FileManagement`, `FileTrash`). These MUST opt out of the Dialog's internal ScrollView
+ * Routes whose screen owns its OWN scroll container — its own vertical
+ * `ScrollView` (`FileManagement`, `FileTrash`). These MUST opt out of the Dialog's internal ScrollView
  * (`scrollable: false`) so there is exactly ONE scroll container — otherwise a
  * VirtualizedList nests inside a plain ScrollView (RN warning) or a nested
  * vertical scroll-in-scroll breaks windowing. Screens with only a HORIZONTAL
@@ -229,7 +222,6 @@ const isFileManagementImageOnlyPicker = (props: Record<string, unknown>): boolea
 const OWN_SCROLL_CONTAINER_ROUTES: ReadonlySet<RouteName> = new Set<RouteName>([
   'FileManagement',
   'FileTrash',
-  'TrustLeaderboard',
 ]);
 
 /**

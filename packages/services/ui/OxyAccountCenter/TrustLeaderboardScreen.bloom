@@ -1,0 +1,80 @@
+// The Trust Leaderboard (`TrustLeaderboardScreen.tsx`): the top contributors by lifetime reputation (`GET /reputation/leaderboard`),
+// each row its rank, avatar, name and tier with its total, the podium's totals in the accent (a row takes no selected state in
+// Bloom, so the account's own row is not marked). Empty, the empty state; unread, the error with Retry; while it is read, its skeleton.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The rank's column (`styles.rank.width`) and the row's avatar (`AVATAR_SIZE`).
+private let leaderboardSizes = defineTokens({ space: { rank: 28 }, avatarSize: { row: 40 } })
+
+public struct TrustLeaderboardScreen: View {
+  let account: OxyAccount
+  @State private var leaders: [TrustLeader]? = none
+  @State private var failed = false
+
+  func load() async {
+    failed = false
+    do {
+      leaders = readTrustLeaderboard(
+        try authPayload(await account.send(.get, "/reputation/leaderboard")),
+      )
+    } catch {
+      failed = true
+    }
+  }
+
+  func row(_ leader: TrustLeader) -> View {
+    let name = leader.user.name?.displayName ?? userHandle(leader.user) ?? ""
+    GroupedSection {
+      GroupedSectionItem(name)
+        .leadingView(
+        HStack(alignment: .center, spacing: .none) {
+          Text("\(leader.rank)")
+            .font(.md)
+            .weight(.bold)
+            .foregroundStyle(.muted)
+            .frame(width: leaderboardSizes.space.rank)
+          Avatar(avatarURL(leader.user) ?? "", { name: name }).size(leaderboardSizes.avatarSize.row)
+        },
+      )
+        .description(centerText("trust.tiers.\(leader.tier)"))
+        .trailing(
+        Chip(Text("\(leader.total)"))
+          .style(.subtle)
+          .size(.sm)
+          .tint(leader.rank <= TRUST_PODIUM_RANK ? .accent : .neutral),
+      )
+        .chevron(false)
+        .label("\(name), \(centerText("trust.leaderboard.rankLabel", ["rank": "\(leader.rank)"]))")
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if failed {
+        EmptyState(centerText("trust.leaderboard.error"))
+          .icon(.errorWarning)
+          .action(Button(centerText("common.retry")).onPress { Task { await load() } })
+          .frame(width: .full)
+      } else if let list = leaders {
+        if list.isEmpty {
+          EmptyState(centerText("trust.leaderboard.empty"))
+            .icon(.group)
+            .description(centerText("trust.leaderboard.emptyDesc"))
+            .frame(width: .full)
+        } else {
+          VStack(alignment: .leading, spacing: .xxs) {
+            for leader in list { row(leader).id(leader.user.id) }
+          }
+            .frame(width: .full)
+        }
+      } else {
+        AccountRowsSkeleton(rows: 5)
+      }
+    }
+      .task { await load() }
+  }
+}

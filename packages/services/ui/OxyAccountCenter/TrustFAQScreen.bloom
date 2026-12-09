@@ -1,0 +1,62 @@
+// The Trust FAQ (`TrustFAQScreen.tsx`): the questions about Oxy Trust, filtered by what is typed (question or answer, any case),
+// one open at a time (Bloom's `Accordion` is not drawn on the DOM yet, so each question is a row whose answer opens as its
+// description); a press on a question opens its answer and closes the one open. None matching, the empty state.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct TrustFAQScreen: View {
+  @State private var query = ""
+  @State private var expanded: String? = none
+
+  func entries() -> [TrustFAQEntry] {
+    TRUST_FAQ_KEYS
+      .map {
+      key in
+      TrustFAQEntry(
+        key: key,
+        question: centerText("trust.faq.items.\(key).q"),
+        answer: centerText("trust.faq.items.\(key).a"),
+      )
+    }
+  }
+
+  func toggle(_ key: String) { expanded = expanded == key ? none : key }
+
+  public var body: some View {
+    Group {
+      TextField($query, centerText("trust.faq.search")).icon(.search)
+      let shown = matchingTrustFAQ(entries(), query)
+      if shown.isEmpty {
+        EmptyState(centerText("trust.faq.noResults", ["query": query]))
+          .icon(.shieldCheck)
+          .style(.compact)
+          .frame(width: .full)
+      } else {
+        GroupedSection {
+          for entry in shown {
+            if expanded == entry.key {
+              GroupedSectionItem(entry.question)
+                .lines(0)
+                .description(entry.answer)
+                .descriptionLines(0)
+                .trailing(Icon(.arrowUpS).foregroundStyle(.muted).accessibilityHidden(true))
+                .chevron(false)
+                .onPress { toggle(entry.key) }
+                .id(entry.key)
+            } else {
+              GroupedSectionItem(entry.question)
+                .lines(0)
+                .trailing(Icon(.arrowDownS).foregroundStyle(.muted).accessibilityHidden(true))
+                .chevron(false)
+                .onPress { toggle(entry.key) }
+                .id(entry.key)
+            }
+          }
+        }
+      }
+    }
+  }
+}

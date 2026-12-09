@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 26 | 20 |
+| Screens (`screens/`, routes) | 46 | 32 | 14 |
 | Components (`components/`, top level and folders) | 57 | 14 | 43 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
@@ -61,7 +61,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | `organizations/OrganizationClaims`, `OrganizationClaimReview` | O | done | `OrganizationClaims`, `OrganizationClaimReview` in `ManageAccountScreen` (a person's requests; the staff queue opened on demand, a review with the reviewer's evidence, never one's own) |
 | Supervision (+ `components/supervision`) | M | web | |
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
-| TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ | | none | |
+| TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ (+ `data/trust`) | | done | `TrustCenterScreen`, `TrustLeaderboardScreen`, `TrustRulesScreen`, `TrustRewardsScreen`, `TrustAboutScreen`, `TrustFAQScreen` over `Trust` (the balance, ledger, rules, leaderboard, achievements); the FAQ's answers open as their row's description (Bloom's `Accordion` is not drawn on the DOM yet), the leaderboard does not mark the account's own row (a row takes no selected state) |
 | WelcomeNewUser, LearnMoreUsernames | | none | |
 
 ## Components

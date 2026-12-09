@@ -12,12 +12,6 @@ export type RouteName =
   | 'WelcomeNewUser'
   | 'HistoryView'
   | 'LearnMoreUsernames' // Informational screen about usernames
-  | 'TrustCenter'
-  | 'TrustLeaderboard'
-  | 'TrustRewards'
-  | 'TrustRules'
-  | 'AboutTrust'
-  | 'TrustFAQ'
   | 'CreateAccount' // Create a new account (organization / project / bot)
   | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
   | 'ChangeAvatar' // Profile-picture source list — the ONE entry into changing an avatar
@@ -65,12 +59,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'WelcomeNewUser',
   'HistoryView',
   'LearnMoreUsernames',
-  'TrustCenter',
-  'TrustLeaderboard',
-  'TrustRewards',
-  'TrustRules',
-  'AboutTrust',
-  'TrustFAQ',
   'CreateAccount',
   'AccountMembers',
   'ChangeAvatar',

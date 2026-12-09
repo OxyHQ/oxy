@@ -68,6 +68,8 @@ const SLICES = [
   'accounts.settings',
   'accounts.accountCategory',
   'organizationDirectory',
+  // Oxy Trust: the center, its leaderboard, rules, rewards, about and FAQ, the tiers' and categories' names.
+  'trust',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

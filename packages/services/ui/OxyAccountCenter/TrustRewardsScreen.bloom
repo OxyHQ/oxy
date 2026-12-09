@@ -1,0 +1,154 @@
+// Trust Rewards (`TrustRewardsScreen.tsx`): the active account's reputation (`GET /reputation/:id/balance`) and the achievements it
+// unlocks (`trustAchievements`): the points and the count of unlocked ones over the share unlocked, then the unlocked badges and the
+// locked ones, two to a row. An unlocked badge is its identity tint ringed in that tint darkened, its glyph in white and its threshold
+// in the tint lightened, with its rarity's letter at the corner; a locked one is the border's grey with a lock, its words dimmed.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The badge (`badgeOrganic`: 120, its ring 5, its glyph 40, the rarity's mark 32) and a card's narrowest width
+/// (`achievementCard.minWidth`).
+private let rewardSizes = defineTokens({ space: { badge: 120, badgeInner: 110, ring: 5, glyph: 40, mark: 32, card: 140 } })
+
+/// The two tones of a badge (`BADGE_DARKEN`, `BADGE_LIGHTEN`) and the rarity mark's ring (`RARITY_DARKEN`).
+let BADGE_DARKEN = 0.45
+let BADGE_LIGHTEN = 0.25
+let RARITY_DARKEN = 0.4
+
+public struct TrustRewardsScreen: View {
+  let account: OxyAccount
+  @State private var total = 0
+
+  func load() async {
+    guard let id = account.user?.id else {
+      return
+    }
+    do {
+      total = readTrustBalance(try authPayload(await account.send(.get, trustBalancePath(id))))?.total ?? 0
+    } catch {
+      total = 0
+    }
+  }
+
+  func badge(_ achievement: TrustAchievement) -> View {
+    let base = Color(hex: achievement.tint)
+    ZStack {
+      if achievement.unlocked {
+        VStack(alignment: .center, spacing: .none) {
+          VStack(alignment: .center, spacing: .xs) {
+            Icon(achievement.glyph).frame(width: rewardSizes.space.glyph, height: rewardSizes.space.glyph).foregroundStyle(.white)
+            if let value = achievement.value {
+              Text("\(value)").font("30").weight(.bold).foregroundStyle(Color(mix: base, with: .white, by: BADGE_LIGHTEN))
+            }
+          }
+          .justify(.center)
+          .frame(width: rewardSizes.space.badgeInner, height: rewardSizes.space.badgeInner)
+          .background(base)
+          .corner(.full)
+        }
+        .padding(rewardSizes.space.ring)
+        .background(Color(mix: base, with: .black, by: BADGE_DARKEN))
+        .corner(.full)
+        if let rarity = trustRarityTint(achievement.rarity) {
+          VStack(alignment: .center, spacing: .none) {
+            Text(achievement.rarity.prefix(1).uppercased()).font(.sm).weight(.bold).foregroundStyle(.white)
+          }
+          .justify(.center)
+          .frame(width: rewardSizes.space.mark, height: rewardSizes.space.mark)
+          .background(Color(hex: rarity))
+          .border(Color(mix: Color(hex: rarity), with: .black, by: RARITY_DARKEN), "thick")
+          .corner(.full)
+        }
+      } else {
+        VStack(alignment: .center, spacing: .none) {
+          Icon(.lock).frame(width: rewardSizes.space.glyph, height: rewardSizes.space.glyph).foregroundStyle(.textTertiary)
+        }
+        .justify(.center)
+        .frame(width: rewardSizes.space.badgeInner, height: rewardSizes.space.badgeInner)
+        .background(.border)
+        .corner(.full)
+        .padding(rewardSizes.space.ring)
+        .background(Color(mix: .textTertiary, with: .black, by: BADGE_DARKEN))
+        .corner(.full)
+      }
+    }
+    .alignment(.topTrailing)
+    .frame(width: rewardSizes.space.badge, height: rewardSizes.space.badge)
+    .accessibilityHidden(true)
+  }
+
+  func card(_ achievement: TrustAchievement) -> View {
+    VStack(alignment: .center, spacing: .sm) {
+      badge(achievement)
+      if achievement.unlocked {
+        Text(centerText("trust.achievements.\(achievement.key)")).font(.md).weight(.semibold).textAlign(.center).lineLimit(2).headingLevel(5)
+        Text(centerText("trust.achievements.\(achievement.key)Desc")).font(.xs).foregroundStyle(.muted).textAlign(.center)
+      } else {
+        Text(centerText("trust.achievements.\(achievement.key)")).font(.md).weight(.semibold).textAlign(.center).lineLimit(2).headingLevel(5).opacity(.half)
+        Text(centerText("trust.achievements.\(achievement.key)Desc")).font(.xs).foregroundStyle(.muted).textAlign(.center).opacity(.half)
+      }
+    }
+    .padding(.xl)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+
+  func grid(_ achievements: [TrustAchievement]) -> View {
+    Grid {
+      for achievement in achievements {
+        card(achievement).id(achievement.id)
+      }
+    }
+    .columns(2)
+    .minCellWidth(rewardSizes.space.card)
+    .spacing(.xl)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Group {
+      if !account.isSignedIn {
+        Text(centerText("common.status.notSignedIn")).font(.md).textAlign(.center).frame(width: .full).padding(.vertical, .xxxxl)
+      } else {
+        let achievements = trustAchievements(total)
+        let unlocked = achievements.filter { $0.unlocked }
+        let locked = achievements.filter { !$0.unlocked }
+        VStack(alignment: .leading, spacing: .lg) {
+          HStack(alignment: .center, spacing: .md) {
+            VStack(alignment: .leading, spacing: .none) {
+              Text("\(total)").font(.md).foregroundStyle(.primary).headingLevel(1)
+              Text(centerText("trust.center.balance")).font(.sm).foregroundStyle(.muted)
+            }
+            VStack(alignment: .trailing, spacing: .none) {
+              Text("\(unlocked.count)").font(.md).foregroundStyle(.primary).headingLevel(1)
+              Text(centerText("trust.achievements.unlocked")).font(.sm).foregroundStyle(.muted)
+            }
+          }
+          .justify(.between)
+          .frame(width: .full)
+          VStack(alignment: .trailing, spacing: .sm) {
+            ProgressBar(Double(unlocked.count), Double(achievements.count)).thickness(.sm).frame(width: .full)
+            Text("\(unlocked.count) / \(achievements.count)").font(.xs).foregroundStyle(.muted)
+          }
+          .frame(width: .full)
+        }
+        .padding(.xl)
+        .background(.card)
+        .corner(.xl)
+        .frame(width: .full)
+        if !unlocked.isEmpty {
+          Text(centerText("trust.achievements.unlocked")).font(.lg).weight(.semibold).headingLevel(4)
+          grid(unlocked)
+        }
+        if !locked.isEmpty {
+          Text(centerText("trust.achievements.locked")).font(.lg).weight(.semibold).headingLevel(4)
+          grid(locked)
+        }
+      }
+    }
+    .task(id: account.user?.id ?? "") { await load() }
+  }
+}

@@ -38,6 +38,12 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "LinkCommons",
   "DeleteAccount",
   "AccountSettings",
+  "TrustCenter",
+  "TrustLeaderboard",
+  "TrustRules",
+  "TrustRewards",
+  "AboutTrust",
+  "TrustFAQ",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -107,6 +113,18 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("signInSecurity.title")
   case "AccountSettings":
     return centerText("accounts.settings.title")
+  case "TrustCenter":
+    return centerText("trust.center.title")
+  case "TrustLeaderboard":
+    return centerText("trust.leaderboard.title")
+  case "TrustRules":
+    return centerText("trust.rules.title")
+  case "TrustRewards":
+    return centerText("trust.rewards.title")
+  case "AboutTrust":
+    return centerText("trust.about.title")
+  case "TrustFAQ":
+    return centerText("trust.faq.title")
   default:
     return centerText("manageAccount.title")
   }
@@ -168,6 +186,18 @@ public struct OxyAccountCenter: View {
       DeleteAccountScreen(account: account)
     case "AccountSettings":
       AccountSettingsScreen(account: account, accountId: screen.props["accountId"])
+    case "TrustCenter":
+      TrustCenterScreen(account: account)
+    case "TrustLeaderboard":
+      TrustLeaderboardScreen(account: account)
+    case "TrustRules":
+      TrustRulesScreen(account: account)
+    case "TrustRewards":
+      TrustRewardsScreen(account: account)
+    case "AboutTrust":
+      TrustAboutScreen()
+    case "TrustFAQ":
+      TrustFAQScreen()
     default:
       EmptyView()
     }

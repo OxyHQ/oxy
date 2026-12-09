@@ -10,12 +10,6 @@ import OxyOneScreenComponent from '../screens/OxyOneScreen';
 import WelcomeNewUserScreenComponent from '../screens/WelcomeNewUserScreen';
 import HistoryViewScreenComponent from '../screens/HistoryViewScreen';
 import LearnMoreUsernamesScreenComponent from '../screens/LearnMoreUsernamesScreen';
-import TrustCenterScreenComponent from '../screens/trust/TrustCenterScreen';
-import TrustLeaderboardScreenComponent from '../screens/trust/TrustLeaderboardScreen';
-import TrustRewardsScreenComponent from '../screens/trust/TrustRewardsScreen';
-import TrustRulesScreenComponent from '../screens/trust/TrustRulesScreen';
-import AboutTrustScreenComponent from '../screens/trust/TrustAboutScreen';
-import TrustFAQScreenComponent from '../screens/trust/TrustFAQScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
 import AccountMembersScreenComponent from '../screens/AccountMembersScreen';
 import ChangeAvatarScreenComponent from '../screens/ChangeAvatarScreen';
@@ -35,13 +29,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   HistoryView: HistoryViewScreenComponent,
   // Informational screens
   LearnMoreUsernames: LearnMoreUsernamesScreenComponent,
-  // Oxy Trust screens
-  TrustCenter: TrustCenterScreenComponent,
-  TrustLeaderboard: TrustLeaderboardScreenComponent,
-  TrustRewards: TrustRewardsScreenComponent,
-  TrustRules: TrustRulesScreenComponent,
-  AboutTrust: AboutTrustScreenComponent,
-  TrustFAQ: TrustFAQScreenComponent,
   // User list screens (followers/following)
   CreateAccount: CreateAccountScreenComponent,
   AccountMembers: AccountMembersScreenComponent,

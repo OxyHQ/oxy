@@ -1,0 +1,60 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+test("the balance reads its total and tier, none without a total; the ledger reads its page, an entry with no id left out") {
+  let balance = readTrustBalance(try! JSON.parse("{\"userId\":\"u1\",\"total\":42,\"trustTier\":\"trusted\"}"))
+  #expect(balance?.total == 42)
+  #expect(balance?.tier == "trusted")
+  #expect(readTrustBalance(try! JSON.parse("{\"userId\":\"u1\"}")) == none)
+  let ledger = readTrustLedger(try! JSON.parse("{\"data\":[{\"id\":\"t1\",\"points\":5,\"actionType\":\"post\",\"category\":\"content\",\"createdAt\":\"2026-01-01T00:00:00Z\"},{\"points\":1}],\"pagination\":{\"total\":2}}"))
+  #expect(ledger.map { $0.id } == ["t1"])
+  #expect(ledger[0].points == 5)
+  #expect(trustBalancePath("a b") == "/reputation/a%20b/balance")
+  #expect(trustLedgerPath("u1") == "/reputation/u1/transactions?limit=20&offset=0")
+}
+
+test("an entry's title is its reason, else its action, else none; points carry their sign") {
+  let entry = TrustLedgerEntry(id: "t1", points: -3, actionType: "spam", category: "penalty", reason: "", createdAt: none)
+  #expect(trustEntryTitle(entry) == "spam")
+  #expect(trustEntryTitle(TrustLedgerEntry(id: "t2", points: 1, actionType: "", category: "x", reason: "Helped", createdAt: none)) == "Helped")
+  #expect(trustEntryTitle(TrustLedgerEntry(id: "t3", points: 1, actionType: "", category: "x", reason: none, createdAt: none)) == none)
+  #expect(trustSignedPoints(5) == "+5")
+  #expect(trustSignedPoints(-3) == "-3")
+  #expect(trustSignedPoints(0) == "0")
+}
+
+test("rules come in the category order, an unknown category as other, an empty one left out") {
+  let rules = readTrustRules(try! JSON.parse("{\"rules\":[{\"actionType\":\"a\",\"points\":-5,\"category\":\"penalty\",\"description\":\"Spam\"},{\"actionType\":\"b\",\"points\":2,\"category\":\"content\",\"description\":\"Post\"},{\"actionType\":\"c\",\"points\":1,\"category\":\"weird\",\"description\":\"Odd\"},{\"points\":1}]}"))
+  #expect(rules.count == 3)
+  let sections = trustRuleSections(rules)
+  #expect(sections.map { $0.category } == ["content", "penalty", "other"])
+  #expect(sections[2].rules[0].actionType == "c")
+}
+
+test("the leaderboard reads its rows with their person, a row with no person left out") {
+  let leaders = readTrustLeaderboard(try! JSON.parse("{\"data\":[{\"user\":{\"id\":\"u1\",\"username\":\"nate\",\"name\":{\"displayName\":\"Nate\"}},\"total\":900,\"trustTier\":\"high_trust\",\"rank\":1},{\"total\":3,\"rank\":2}],\"pagination\":{}}"))
+  #expect(leaders.count == 1)
+  #expect(leaders[0].user.id == "u1")
+  #expect(leaders[0].tier == "high_trust")
+  #expect(leaders[0].rank <= TRUST_PODIUM_RANK)
+}
+
+test("achievements unlock by the total; those the server does not count stay locked; rarity has its tint") {
+  #expect(trustAchievements(0).filter { $0.unlocked }.count == 0)
+  #expect(trustAchievements(1).filter { $0.unlocked }.map { $0.id } == ["first-step"])
+  #expect(trustAchievements(100).filter { $0.unlocked }.count == 4)
+  #expect(trustAchievements(100000).filter { !$0.unlocked }.map { $0.id } == ["bug-hunter", "helper", "streak-master"])
+  #expect(trustAchievements(0).count == 12)
+  #expect(trustRarityTint("legendary") == "#FFD700")
+  #expect(trustRarityTint("common") == none)
+}
+
+test("the FAQ matches a question or an answer, any case, and shows all for an empty search") {
+  let entries = [TrustFAQEntry(key: "what", question: "What is Oxy Trust?", answer: "A reputation system"), TrustFAQEntry(key: "lose", question: "Can I lose it?", answer: "Yes, harmful actions")]
+  #expect(matchingTrustFAQ(entries, " REPUTATION ").map { $0.key } == ["what"])
+  #expect(matchingTrustFAQ(entries, "harmful").map { $0.key } == ["lose"])
+  #expect(matchingTrustFAQ(entries, "").count == 2)
+  #expect(matchingTrustFAQ(entries, "zzz").isEmpty)
+  #expect(TRUST_FAQ_KEYS.count == 6)
+}

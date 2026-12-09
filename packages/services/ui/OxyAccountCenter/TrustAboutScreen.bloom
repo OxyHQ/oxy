@@ -1,0 +1,56 @@
+// About Oxy Trust (`TrustAboutScreen.tsx`): what Oxy Trust is under its shield, how reputation is earned (`BenefitList`: a glyph and
+// a line each) and why it matters.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// How reputation is earned: each line's glyph and its key under `trust.about.how`.
+let TRUST_EARN_WAYS: [(glyph: Glyph, key: String)] = [
+  (glyph: .accountCircle, key: "help"),
+  (glyph: .flag, key: "report"),
+  (glyph: .edit, key: "contribute"),
+  (glyph: .calendar, key: "participate"),
+  (glyph: .sparkling, key: "other"),
+]
+
+public struct TrustAboutScreen: View {
+  public var body: some View {
+    Group {
+      VStack(alignment: .center, spacing: .md) {
+        IconCircle(.shieldCheck)
+        Text(centerText("trust.about.intro")).font(.md).foregroundStyle(.muted).textAlign(.center)
+      }
+        .padding(.vertical, .xxl)
+        .frame(width: .full)
+      VStack(alignment: .leading, spacing: .md) {
+        Text(centerText("trust.about.how.title"))
+          .font(.title3)
+          .weight(.semibold)
+          .foregroundStyle(.muted)
+          .headingLevel(4)
+        VStack(alignment: .leading, spacing: .md) {
+          for way in TRUST_EARN_WAYS {
+            HStack(alignment: .center, spacing: .md) {
+              Icon(way.glyph).foregroundStyle(.primary).accessibilityHidden(true)
+              Text(centerText("trust.about.how.\(way.key)")).font(.md)
+            }
+              .id(way.key)
+          }
+        }
+          .label(centerText("trust.about.how.title"))
+      }
+        .frame(width: .full)
+      VStack(alignment: .leading, spacing: .md) {
+        Text(centerText("trust.about.why.title"))
+          .font(.title3)
+          .weight(.semibold)
+          .foregroundStyle(.muted)
+          .headingLevel(4)
+        Text(centerText("trust.about.why.text")).font(.md).foregroundStyle(.muted)
+      }
+        .frame(width: .full)
+    }
+  }
+}
