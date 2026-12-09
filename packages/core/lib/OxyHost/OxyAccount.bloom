@@ -117,6 +117,8 @@ public final class OxyAccount {
   public private(set) var removingPrincipalId: String? = none
   var directorySeq: Int = 0
   var loaded: OxyUser? = none
+  /// The cold boot, once something started it (`start()`, or a request sent before it).
+  var boot: Task<Bool>? = none
   var started = false
   /// The dialog's opening ran the bridge: its "Sign in with Oxy" goes straight to the QR, as the
   /// controller's does, and never opens a second bridge window.
@@ -177,12 +179,26 @@ public final class OxyAccount {
 
   /// The cold boot, once: the registry, then the session this app or the device holds, or nobody, within
   /// `COLD_BOOT_DEADLINE_MS`. Past it the boot is abandoned and the account is signed out (`deadline`): a
-  /// boot that answers later never overwrites what came after it.
+  /// boot that answers later never overwrites what came after it. A boot a request already started
+  /// (`authorization()`) is the one this waits for; a second call only waits for it.
   public func start() async {
+    await self.booted()
     if self.started {
       return
     }
     self.started = true
+    self.listenForForeground()
+    await self.settle()
+  }
+
+  /// The end of the cold boot, which starts here when nothing has started it: one boot, every caller sharing it.
+  func booted() async {
+    let running = self.boot ?? Task.run { _ in await self.coldBoot() }
+    self.boot = running
+    _ = try? await running.value()
+  }
+
+  func coldBoot() async -> Bool {
     var outcome = BootOutcome.signedOut(BOOT_DEADLINE)
     do {
       outcome = try await withTimeout(.milliseconds(COLD_BOOT_DEADLINE_MS)) { _ in
@@ -194,8 +210,7 @@ public final class OxyAccount {
     if case .signedOut(let reason) = outcome {
       self.signedOutReason = reason
     }
-    self.listenForForeground()
-    await self.settle()
+    return true
   }
 
   /// Back in front (a tab shown again, the app returned to): the token is refreshed now when its timer
@@ -722,8 +737,18 @@ public final class OxyAccount {
   /// signed in the requests carry no bearer.
   public func client(_ base: HTTPClient) -> HTTPClient {
     base
-      .authorizing { _ in await self.session.authorization() }
+      .authorizing { _ in await self.authorization() }
       .whenUnauthorized { await self.session.credentials.refreshAccessToken("response-401") != none }
+  }
+
+  /// The bearer a request carries now. One sent while the account still resolves waits for the cold boot and
+  /// carries what it restored: sent at once it would go out as nobody's, and the answer would draw a signed-in
+  /// reader as signed out (a post they liked with an empty heart), as the React app's reads wait for the session.
+  public func authorization() async -> String? {
+    if !self.session.isAuthResolved {
+      await self.booted()
+    }
+    return await self.session.authorization()
   }
 
   /// The account and the refresh timer, from the session as it now stands.

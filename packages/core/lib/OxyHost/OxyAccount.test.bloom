@@ -154,6 +154,26 @@ test("a request the phone denies ends the QR and says so; cancelling ends it wit
   #expect(await account.error == none)
 }
 
+test("a request sent before the cold boot ended waits for it and carries the bearer it restored, and start joins that boot") {
+  let store = WebCredentialStore()
+  store.clear()
+  // A bearer whose claims read (u1, s1, valid until 2030).
+  let token = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: token, expiresAt: "2099-01-01T00:00:00.000Z"))
+  let wire = Wire([
+    "/auth/oauth/client/client-1": [reply(200, "{\"application\":{\"id\":\"app1\",\"name\":\"App\",\"type\":\"first_party\",\"isOfficial\":true,\"isInternal\":false,\"scopes\":[]}}")],
+  ])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport)
+  #expect(await account.phase == OxyAccountPhase.resolving)
+  // Sent at once it would go out as nobody's: it waits for the boot, which it starts.
+  #expect(await account.authorization() == "Bearer \(token)")
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  await account.start()
+  #expect(wire.sent == ["GET /auth/oauth/client/client-1"])
+  store.clear()
+}
+
 test("the account dialog opens from a press, closes with its QR, and a sign-in closes it") {
   let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }, redirectUri: "https://app.example")
   await account.start()
