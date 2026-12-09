@@ -697,6 +697,34 @@ export class AssetService {
     throw new NotFoundError(`Variant ${variantType} not supported for mime ${fileObj.mime}`);
   }
 
+  /** Store a caption track on a video (`videoCaptions.ts`). */
+  setCaption(
+    file: FileRecord,
+    track: { lang: string; label?: string; vtt: string; auto: boolean },
+  ): Promise<FileVariantRecord> {
+    return this.variantService.setCaption(file, track);
+  }
+
+  /** Remove a video's caption track. False when there was none. */
+  deleteCaption(file: FileRecord, lang: string): Promise<boolean> {
+    return this.variantService.deleteCaption(file, lang);
+  }
+
+  /** Make the frame at `timeSec` the video's poster. */
+  setPosterFromFrame(file: FileRecord, timeSec: number): Promise<FileVariantRecord> {
+    return this.variantService.setPosterFromFrame(file, timeSec);
+  }
+
+  /** Make another of the owner's images the video's poster. */
+  setPosterFromImage(file: FileRecord, image: FileRecord): Promise<FileVariantRecord> {
+    return this.variantService.setPosterFromImage(file, image);
+  }
+
+  /** Go back to the video's automatic poster. */
+  resetPoster(file: FileRecord): Promise<FileVariantRecord> {
+    return this.variantService.resetPoster(file);
+  }
+
   /**
    * List files owned by a user (excluding deleted)
    */

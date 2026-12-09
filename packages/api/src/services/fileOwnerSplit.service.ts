@@ -42,6 +42,7 @@ import { getDb } from '../config/postgres';
 import { fileReferences, files, fileVariants, messageAttachments, messages } from '../db/schema';
 import type { FileRecord } from '../types/file.types';
 import { withContentHashLock } from './contentHashLock';
+import { isFileOwnedVariant } from './videoCaptions';
 import {
   findFileById,
   findLiveFileBySha256ForOwner,
@@ -167,9 +168,12 @@ export async function ensureOwnerRowFor(
         },
         tx,
       );
-      if (source.variants.length > 0) {
+      // A caption track or custom poster is the original owner's word about
+      // their row (`videoCaptions.ts`); the new row shares only the bytes'.
+      const shared = source.variants.filter((variant) => !isFileOwnedVariant(variant));
+      if (shared.length > 0) {
         await tx.insert(fileVariants).values(
-          source.variants.map((variant) => ({
+          shared.map((variant) => ({
             fileId: file.id,
             type: variant.type,
             key: variant.key,

@@ -69,6 +69,14 @@ review of #1441 found this.
   route authorizes by. Two owners' first uploads that race can still both
   encode. They write identical outputs to the same keys, so the cost is CPU,
   not correctness.
+- **Captions and a custom poster belong to the row, not to the bytes.** A
+  video's caption tracks (`captions_<lang>`) and a poster its owner chose
+  (with the image sizes rendered from it) are stored in a directory of the
+  row's own (`<sha>/captions/<uuid>/`, `<sha>/poster/<uuid>/`) and marked
+  `metadata.fileOwned` (`services/videoCaptions.ts`). A twin copy never takes
+  them and never overwrites the target's own, the split script leaves them
+  behind, and a re-encode keeps the custom poster. A replaced track or poster
+  deletes its old object directly: no other row names it.
 - **The content-hash lock guards every path that makes a live row use a key**:
   inserting a new row (including choosing which key to share), the
   copy-and-repoint of a relocation, and the split script. The purge re-checks

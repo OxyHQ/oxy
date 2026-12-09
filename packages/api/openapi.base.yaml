@@ -192,6 +192,37 @@ components:
         error_description:
           type: string
           description: Human-readable detail. Never discloses which internal check failed.
+    AssetCaptionTrack:
+      type: object
+      description: >
+        One caption track of a video: a WebVTT file for one language, uploaded
+        by the owner or written by speech-to-text.
+      required:
+        - lang
+        - label
+        - auto
+        - readyAt
+      properties:
+        lang:
+          type: string
+          description: Canonical BCP 47 tag.
+          example: es
+        label:
+          type: string
+          description: Human label; the language's own name unless the owner named it.
+          example: Español
+        auto:
+          type: boolean
+          description: True when speech-to-text wrote it.
+        readyAt:
+          type: string
+          format: date-time
+          description: >
+            When this version was stored. The `revision` of its CDN URL:
+            `cloud.oxy.so/<id>?variant=captions_<lang>&revision=<readyAt>`.
+        url:
+          type: string
+          description: That CDN URL, present while the file is public and active.
     PaginatedResponse:
       type: object
       properties:
