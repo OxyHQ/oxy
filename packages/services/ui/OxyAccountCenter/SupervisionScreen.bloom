@@ -11,8 +11,6 @@ import OxyHost
 import OxyAccountUI
 import OxyIllustrations
 
-/// Oxy's help pages (`OXY_HELP_URL`): changing or ending supervision is asked there.
-public let OXY_HELP_URL = "https://oxy.so/help"
 
 /// A change waiting for its proof (`Confirmation`): its words, the purchase it decides (shown under the proof), and the call it
 /// makes with the proof as its `reauth`.
@@ -42,7 +40,6 @@ public struct SupervisionScreen: View {
   let account: OxyAccount
   var approvalId: String? = none
   var childAccountId: String? = none
-  @Environment(\.openURL) private var openURL
   @State private var store = SupervisionStore()
   @State private var security = AccountSecurityState()
   @State private var form = ReauthForm()
@@ -322,80 +319,83 @@ public struct SupervisionScreen: View {
     }
   }
 
+  /// A section of the screen (`styles.section`: 12 apart, 12 above and below) under its heading (`styles.heading`: 18, semibold).
+  func section(_ heading: String, _ rows: View) -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text(heading).font("18").weight(.semibold).foregroundStyle(.foreground).role(.header)
+      rows
+    }
+    .padding(.vertical, .md)
+    .frame(width: .full)
+  }
+
+  /// A row of a section (`styles.row`: 6 apart, 8 above and below).
+  func row(_ content: View) -> View {
+    VStack(alignment: .leading, spacing: "6") { content }.padding(.vertical, .sm).frame(width: .full)
+  }
+
+  /// The original's compact empty state (`OxyEmptyState art="family" variant="compact"`).
+  func empty(_ key: String) -> View {
+    EmptyState(text(key)).illustration(FamilyIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+  }
+
   func own(_ state: SupervisionState) -> View {
-    GroupedSection {
+    section(text("yourAccount"), Group {
       if let link = state.own, link.status != "ended" {
-        GroupedSectionItem(textWith(link.status == "orphaned" || link.guardianAccountId == none ? "orphaned" : "active", ["name": label(link.guardianAccountId)]))
-          .leadingView(AccountRowIcon(glyph: .shieldCheck, tint: .primary))
-          .description(text("activeDescription"))
-          .descriptionLines(0)
-          .chevron(false)
+        Text(textWith(link.status == "orphaned" || link.guardianAccountId == none ? "orphaned" : "active", ["name": label(link.guardianAccountId)]))
+        FlowNote(text: text("activeDescription"))
         // No guardian holds this account: one created under supervision awaiting its first (ADR 0067), or one whose guardian is
         // gone. The same invitation serves both; the server decides its effect.
         if link.guardianAccountId == none {
-          GroupedSectionItem(text("invite"))
-            .leadingView(AccountRowIcon(glyph: .userAdd, tint: .info))
-            .description(text("guardianNeeded"))
-            .descriptionLines(0)
-            .onPress { addingGuardian = !addingGuardian }
+          FlowNote(text: text("guardianNeeded"))
+          Button(text("invite")).frame(width: .full).onPress { addingGuardian = !addingGuardian }
         }
-        GroupedSectionItem(text("transitionHelp"))
-          .leadingView(AccountRowIcon(glyph: .question, tint: .primary))
-          .onPress {
-            if let url = URL(string: OXY_HELP_URL) {
-              openURL(url)
-            }
-          }
+        Button(text("transitionHelp")).style(.plain).frame(width: .full).onPress { account.pushScreen("HelpSupport") }
       } else {
-        GroupedSectionItem(text("notActive"))
-          .leadingView(AccountRowIcon(glyph: .group, tint: .textTertiary))
-          .chevron(false)
-          .disabled(true)
+        empty("notActive")
         if state.children.isEmpty {
-          GroupedSectionItem(text("invite"))
-            .leadingView(AccountRowIcon(glyph: .userAdd, tint: .info))
-            .onPress { addingGuardian = !addingGuardian }
+          Button(text("invite")).frame(width: .full).onPress { addingGuardian = !addingGuardian }
         }
       }
-    }
-    .title(text("yourAccount"))
+      if addingGuardian {
+        SupervisionPersonPicker(account: account, exclude: [accountId()], onSelect: { person in inviteGuardian(person) })
+      }
+    })
   }
 
   func invitations(_ state: SupervisionState) -> View {
-    GroupedSection {
+    section(text("pending"), Group {
+      FlowNote(text: text("pendingDescription"))
       for invitation in state.invitations {
-        GroupedSectionItem("\(label(invitation.childAccountId)) → \(label(invitation.guardianAccountId))")
-          .description(textWith("expires", ["date": when(invitation.expiresAt)]))
-          .chevron(false)
-          .trailing(HStack(alignment: .center, spacing: .xs) {
-            if invitation.guardianAccountId == accountId() {
-              Button(text("accept")).size(.sm).onPress {
-                confirmChange(SupervisionChange(
-                  title: text("accept"),
-                  description: textWith("acceptConsent", ["name": label(invitation.childAccountId)]),
-                  method: .post,
-                  path: "/safety/supervision/invitations/\(percentEncoded(invitation.id))/accept",
-                  body: ["consentVersion": String.encode(SUPERVISION_CONSENT_VERSION)],
-                ))
-              }
+        row(Group {
+          Text("\(label(invitation.childAccountId)) → \(label(invitation.guardianAccountId))")
+          Text(textWith("expires", ["date": when(invitation.expiresAt)]))
+          if invitation.guardianAccountId == accountId() {
+            Button(text("accept")).frame(width: .full).onPress {
+              confirmChange(SupervisionChange(
+                title: text("accept"),
+                description: textWith("acceptConsent", ["name": label(invitation.childAccountId)]),
+                method: .post,
+                path: "/safety/supervision/invitations/\(percentEncoded(invitation.id))/accept",
+                body: ["consentVersion": String.encode(SUPERVISION_CONSENT_VERSION)],
+              ))
             }
-            Button(text("cancelInvitation")).style(.subtle).size(.sm).disabled(busy).onPress {
-              run(.delete, "/safety/supervision/invitations/\(percentEncoded(invitation.id))")
-            }
-          })
-          .id(invitation.id)
+          }
+          Button(text("cancelInvitation")).style(.plain).frame(width: .full).disabled(busy).onPress {
+            run(.delete, "/safety/supervision/invitations/\(percentEncoded(invitation.id))")
+          }
+        })
+        .id(invitation.id)
       }
-    }
-    .title(text("pending"))
-    .caption(text("pendingDescription"))
+    })
   }
 
   func children(_ state: SupervisionState) -> View {
-    GroupedSection {
+    section(text("children"), Group {
       for child in state.children {
-        GroupedSectionItem(label(child.childAccountId))
-          .leadingView(AccountRowIcon(glyph: child.childAccountId == childId() ? .checkboxCircle : .user, tint: child.childAccountId == childId() ? .primary : .textTertiary))
-          .chevron(false)
+        Button(label(child.childAccountId))
+          .style(child.childAccountId == childId() ? .solid : .plain)
+          .frame(width: .full)
           .onPress {
             selectedChild = child.childAccountId
             addingContact = false
@@ -406,21 +406,20 @@ public struct SupervisionScreen: View {
           }
           .id(child.childAccountId)
       }
-    }
-    .title(text("children"))
+    })
   }
 
   func contactRows(_ child: String) -> View {
-    Group {
-      GroupedSection {
-        if contactsFailed {
-          GroupedSectionItem(text("loadError")).chevron(false).disabled(true)
-        } else if let list = contacts {
-          for contact in list {
-            GroupedSectionItem(label(contact))
-              .chevron(false)
-              .trailing(
-              Button(text("removeContact")).style(.subtle).size(.sm).onPress {
+    section(textWith("contacts", ["name": label(child)]), Group {
+      FlowNote(text: text("contactsDescription"))
+      if contactsFailed {
+        FlowNotice(text: text("loadError"), warning: true)
+      } else if let list = contacts {
+        for contact in list {
+          row(Group {
+            Text(label(contact))
+            if guardianForChild() {
+              Button(text("removeContact")).style(.plain).frame(width: .full).onPress {
                 confirmChange(SupervisionChange(
                   title: text("removeContact"),
                   description: textWith("removeConsent", ["name": label(contact)]),
@@ -429,51 +428,44 @@ public struct SupervisionScreen: View {
                   body: ["childAccountId": String.encode(child), "contactAccountId": String.encode(contact)],
                 ))
               }
-              .hidden(!guardianForChild()),
-            )
-              .id(contact)
-          }
-          if list.isEmpty {
-            GroupedSectionItem(text("noContacts")).leadingView(AccountRowIcon(glyph: .group, tint: .textTertiary)).chevron(false).disabled(true)
-          }
+            }
+          })
+          .id(contact)
         }
-        if guardianForChild() {
-          GroupedSectionItem(text("addContact"))
-            .leadingView(AccountRowIcon(glyph: .userAdd, tint: .info))
-            .onPress { addingContact = !addingContact }
+        if list.isEmpty {
+          empty("noContacts")
         }
       }
-      .title(textWith("contacts", ["name": label(child)]))
-      .caption(text("contactsDescription"))
-      if addingContact && guardianForChild() {
-        SupervisionPersonPicker(account: account, exclude: [child], onSelect: { person in approveContact(child, person) })
+      if guardianForChild() {
+        Button(text("addContact")).frame(width: .full).onPress { addingContact = !addingContact }
+        if addingContact {
+          SupervisionPersonPicker(account: account, exclude: [child], onSelect: { person in approveContact(child, person) })
+        }
       }
-    }
+    })
   }
 
   func purchaseRows(_ state: SupervisionState) -> View {
-    Group {
-      GroupedSection {
-        if purchasesFailed {
-          GroupedSectionItem(text("loadError")).chevron(false).disabled(true)
-        } else if let page = purchases {
-          for purchase in page.items {
-            GroupedSectionItem(purchase.summary)
-              .description("\(formatApprovalAmount(purchase.amountMinor, purchase.currency)) · \(text("status.\(purchase.status)"))")
-              .onPress {
-                purchaseId = purchase.id
-                Task { await loadDetail() }
-              }
-              .id(purchase.id)
-          }
-          if page.items.isEmpty {
-            GroupedSectionItem(text("noPurchases")).leadingView(AccountRowIcon(glyph: .moneyDollarCircle, tint: .textTertiary)).chevron(false).disabled(true)
-          }
+    section(text("purchases"), Group {
+      if purchasesFailed {
+        FlowNotice(text: text("loadError"), warning: true)
+      } else if let page = purchases {
+        for purchase in page.items {
+          Button("\(purchase.summary) · \(formatApprovalAmount(purchase.amountMinor, purchase.currency)) · \(text("status.\(purchase.status)"))")
+            .style(.plain)
+            .frame(width: .full)
+            .onPress {
+              purchaseId = purchase.id
+              Task { await loadDetail() }
+            }
+            .id(purchase.id)
+        }
+        if page.items.isEmpty {
+          empty("noPurchases")
         }
       }
-      .title(text("purchases"))
       if let next = purchases?.nextCursor {
-        Button(text("more")).style(.outline).frame(width: .full).onPress {
+        Button(text("more")).frame(width: .full).onPress {
           cursor = next
           Task { await loadPurchases() }
         }
@@ -490,21 +482,21 @@ public struct SupervisionScreen: View {
         } else if let held = detail {
           PurchaseEvidence(purchase: held, merchants: merchants)
           if held.status == "pending" && supervises(state, held.childAccountId) {
-            HStack(alignment: .center, spacing: .md) {
-              Button(text("rejectPurchase")).style(.plain).tint(.neutral).onPress { reviewPurchase(held, approved: false) }
-              Button(text("approvePurchase")).disabled(!merchantsReady()).flex("1").onPress { reviewPurchase(held, approved: true) }
-            }
-            .frame(width: .full)
+            row(Group {
+              Button(text("approvePurchase")).disabled(!merchantsReady()).frame(width: .full).onPress { reviewPurchase(held, approved: true) }
+              Button(text("rejectPurchase")).style(.plain).frame(width: .full).onPress { reviewPurchase(held, approved: false) }
+            })
           }
         } else {
           AccountRowsSkeleton(rows: 2)
         }
       }
-    }
+    })
   }
 
+  /// The screen (`styles.screen`: 20 in from its edges, its parts 20 apart), the original's order, and its Back at the end.
   func content(_ state: SupervisionState) -> View {
-    Group {
+    VStack(alignment: .leading, spacing: .xl) {
       FlowNote(text: text("description"))
       if let said = notice {
         FlowNotice(text: said)
@@ -513,9 +505,6 @@ public struct SupervisionScreen: View {
         Admonition(Text(failed)).style(.error)
       }
       own(state)
-      if addingGuardian {
-        SupervisionPersonPicker(account: account, exclude: [accountId()], onSelect: { person in inviteGuardian(person) })
-      }
       if !state.invitations.isEmpty {
         invitations(state)
       }
@@ -526,7 +515,10 @@ public struct SupervisionScreen: View {
         contactRows(child)
       }
       purchaseRows(state)
+      Button(centerText("common.back")).style(.plain).frame(width: .full).onPress { account.popScreen() }
     }
+    .padding(.top, .xl)
+    .frame(width: .full)
   }
 
   public var body: some View {

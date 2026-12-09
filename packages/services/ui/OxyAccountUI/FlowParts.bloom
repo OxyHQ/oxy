@@ -144,12 +144,12 @@ public struct FlowNotice: View {
   }
 }
 
-/// A line of body copy under the header.
+/// A line of body copy under the header (`AccountFlowNote`: 16 on 24, the secondary text colour).
 public struct FlowNote: View {
   let text: String
 
   var body: some View {
-    Text(text).font(.md).leading("24px").foregroundStyle(.muted)
+    Text(text).font("16").leading("24px").foregroundStyle(.muted)
   }
 }
 
