@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 42 | 4 |
+| Screens (`screens/`, routes) | 46 | 41 | 5 |
 | Components (`components/`, top level and folders) | 57 | 18 | 39 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
