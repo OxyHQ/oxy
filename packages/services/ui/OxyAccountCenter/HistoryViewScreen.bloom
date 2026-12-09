@@ -154,11 +154,12 @@ public struct HistoryViewScreen: View {
           .onPress { clearAll() }
       }
       .title(text("actions"))
+      // "Recent History": its card holds the entries, or the empty state while there are none.
       if let list = entries {
-        if list.isEmpty {
-          EmptyState(text("empty")).illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
-        } else {
-          GroupedSection {
+        GroupedSection {
+          if list.isEmpty {
+            EmptyState(text("empty")).illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+          } else {
             for entry in list {
               GroupedSectionItem(entry.query)
                 .leadingView(AccountRowIcon(glyph: entry.type == "search" ? .search : .earth, tint: entry.type == "search" ? .info : .primary))
@@ -167,8 +168,8 @@ public struct HistoryViewScreen: View {
                 .id(entry.id)
             }
           }
-          .title(text("recent"))
         }
+        .title(text("recent"))
       }
     }
     .task { await load() }
