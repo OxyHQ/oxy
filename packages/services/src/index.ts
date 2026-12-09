@@ -302,38 +302,7 @@ export type { TermsNoticeBannerProps } from './ui/components/TermsNoticeBanner';
 export { useTermsNotice } from './ui/hooks/queries/useTermsNotice';
 export type { UseTermsNoticeResult } from './ui/hooks/queries/useTermsNotice';
 
-// The follow graph (#809): follows anything registered, not just users.
-export { FollowTargetButton } from './ui/components/FollowTargetButton';
-export {
-  // The product rules the button encodes, for an application drawing its own
-  // affordance instead of using it — a chip grid, a compact row control.
-  // Unexported, they get duplicated, and the duplicate is where the "off here"
-  // rule goes wrong: pressing a follow that is switched off here must re-enable
-  // it here, not unfollow everywhere.
-  buildFollowMenuItems,
-  resolveFollowPrimaryAction,
-  FOLLOW_ACTION_LEAVES_ACTIVE,
-} from './ui/components/followRules';
-export type { FollowDuration, FollowMenuItem } from './ui/components/followRules';
-export type { FollowTargetButtonProps } from './ui/components/FollowTargetButton';
-export type { FollowVerb, FollowLabels } from './ui/components/followLabels';
-export { useFollowErrorMessage } from './ui/components/followLabels';
 export type { FollowErrorCode } from './ui/utils/followErrors';
-export { useFollowTarget, useSeedFollowTargets } from './ui/hooks/useFollowTarget';
-export type { UseFollowTargetResult } from './ui/hooks/useFollowTarget';
-export {
-  UNKNOWN_FOLLOW_STATUS,
-  // The answer to "does the user follow this at all". Documented in
-  // docs/FOLLOWS.md and, until now, not exported — so the one line of that
-  // guide most likely to be reached for did not resolve.
-  isFollowedGlobally,
-  withApplicationMode,
-  // Whether a held status is safe to act on without a round trip — list rows
-  // often carry globalState without relationshipId.
-  isCompleteFollowStatus,
-  followRecordToStatus,
-  followRecordsToStatusMap,
-} from './ui/data/follow';
 export { default as PeableButton } from './ui/components/PeableButton';
 export type { PeableButtonProps } from './ui/components/PeableButton';
 /** @deprecated Use `PeableButton` instead. */

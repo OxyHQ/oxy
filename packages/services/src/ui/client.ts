@@ -25,10 +25,6 @@ export { default as OxyAuthPrompt } from './components/OxyAuthPrompt';
 export type { OxyAuthPromptProps } from './components/OxyAuthPrompt';
 export { LogoIcon } from './components/logo/LogoIcon';
 export { LogoText } from './components/logo/LogoText';
-export { FollowTargetButton } from './components/FollowTargetButton';
-export type { FollowTargetButtonProps } from './components/FollowTargetButton';
-export type { FollowVerb, FollowLabels } from './components/followLabels';
-export { useFollowErrorMessage } from './components/followLabels';
 export type { FollowErrorCode } from './utils/followErrors';
 export { default as ProfileButton } from './components/ProfileButton';
 export type { ProfileButtonProps } from './components/ProfileButton';
@@ -66,10 +62,8 @@ export type { AuthState, AuthActions, SignInOutcome, UseAuthReturn } from './hoo
 export { createDeferredProductAnalytics } from './analytics/productAnalytics';
 export type { OxyProductEvent, ProductAnalytics } from './analytics/productAnalytics';
 export { useFollow, useFollowerCounts, useSeedFollowStatuses } from './hooks/useFollow';
-export { useFollowTarget, useSeedFollowTargets } from './hooks/useFollowTarget';
 export { useSupervision } from './hooks/queries/useSupervision';
 export { supervisionState } from './data/supervision';
-export type { UseFollowTargetResult } from './hooks/useFollowTarget';
 export {
   useUserProfile,
   useCurrentUser,
@@ -96,14 +90,6 @@ export type { UseStorageOptions, UseStorageResult } from './hooks/useStorage';
 
 // Route screens live at `@oxy.so/services/screens` so client imports preserve
 // the lean startup bundle; the provider warms their shared chunk before navigation.
-
-// Follow rules, for an app drawing its own follow affordance
-export {
-  buildFollowMenuItems,
-  resolveFollowPrimaryAction,
-  FOLLOW_ACTION_LEAVES_ACTIVE,
-} from './components/followRules';
-export type { FollowDuration, FollowMenuItem } from './components/followRules';
 
 // The user merge rules
 export {

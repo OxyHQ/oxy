@@ -1,0 +1,176 @@
+// What the signed-in account follows of anything followable (`/v2/follows`; the React package's `useFollowTarget` and
+// `data/follow.ts`'s targets): one store for every target button of the app, by target id, nothing in it knowing what kind of
+// thing a target is.
+//
+// - A status is unknown until seeded (a list's payload), read (`GET /v2/follows/:id/status`) or written. A failed read keeps the
+//   button usable, its code kept; an incomplete seed (followed, no relationship id) is read again.
+// - Every write shows its result at once and is put back when Oxy refuses (`PUT /v2/follows/:id`, `DELETE /v2/follows/:rel`,
+//   `PUT` / `DELETE /v2/follows/:rel/context`), resolving to whether the server accepted it, the refusal's code kept for the toast.
+//   An unfollow and a mode change name the relationship, so they wait for one.
+// - The statuses are the account's: another account signed in finds the store empty.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+@Observable
+@MainActor
+public final class OxyFollowTargets {
+  /// The app's one store.
+  public static let shared = OxyFollowTargets()
+
+  public private(set) var statuses: [String: FollowStatus] = [:]
+  public private(set) var pending: [String: Bool] = [:]
+  /// Why the last read or write of a target failed (`followErrorCode`).
+  public private(set) var errors: [String: String] = [:]
+  var owner: String? = none
+  var reading: [String] = []
+
+  public init() {}
+
+  func align(_ account: OxyAccount) {
+    let me = account.session.userId
+    if me == owner {
+      return
+    }
+    owner = me
+    statuses = [:]
+    pending = [:]
+    errors = [:]
+    reading = []
+  }
+
+  func put(_ id: String, _ status: FollowStatus) {
+    var next = statuses
+    next[id] = status
+    statuses = next
+  }
+
+  func mark(_ id: String, _ busy: Bool) {
+    var next = pending
+    next[id] = busy
+    pending = next
+  }
+
+  func fail(_ id: String, _ code: String?) {
+    var next = errors
+    if let c = code {
+      next[id] = c
+    } else {
+      next.removeValue(forKey: id)
+    }
+    errors = next
+  }
+
+  /// The status of `id` for `account`, none while unknown.
+  public func status(_ account: OxyAccount, _ id: String) -> FollowStatus? {
+    align(account)
+    return statuses[id]
+  }
+
+  /// Statuses already known (`seedFollowTargets`): a seed never replaces one held.
+  public func seed(_ account: OxyAccount, _ known: [String: FollowStatus]) {
+    align(account)
+    for (id, status) in known {
+      if statuses[id] == none {
+        put(id, status)
+      }
+    }
+  }
+
+  /// Reads `id` unless what is held can be acted on; signed out, nothing is asked.
+  public func resolve(_ account: OxyAccount, _ id: String) async {
+    align(account)
+    if !account.session.canUsePrivateApi || id.isEmpty || reading.contains(id) {
+      return
+    }
+    if let held = statuses[id] {
+      if isCompleteFollowStatus(held) {
+        return
+      }
+    }
+    await read(account, id)
+  }
+
+  /// `GET /v2/follows/:id/status`.
+  public func read(_ account: OxyAccount, _ id: String) async {
+    let me = account.session.userId
+    reading = reading + [id]
+    do {
+      let payload = try authPayload(await account.send(.get, "/v2/follows/\(percentEncoded(id))/status"))
+      if me == owner {
+        put(id, readFollowStatus(payload) ?? UNKNOWN_FOLLOW_STATUS)
+        fail(id, none)
+      }
+    } catch {
+      if me == owner {
+        put(id, statuses[id] ?? UNKNOWN_FOLLOW_STATUS)
+        fail(id, followErrorCode(asFailure(error), action: "read_failed"))
+      }
+    }
+    reading = reading.filter { $0 != id }
+  }
+
+  /// One write (`writeFollowTarget`): `shown` at once, `settled` from the answer, the status before put back on a refusal.
+  func write(_ account: OxyAccount, _ id: String, shown: FollowStatus, failure: String, send: () async -> AuthReply, settled: (JSONValue?) -> FollowStatus) async -> Bool {
+    let me = account.session.userId
+    let before = statuses[id]
+    put(id, shown)
+    mark(id, true)
+    fail(id, none)
+    do {
+      let payload = try authPayload(await send())
+      mark(id, false)
+      if me != owner {
+        return false
+      }
+      put(id, settled(payload))
+      return true
+    } catch {
+      mark(id, false)
+      if me != owner {
+        return false
+      }
+      put(id, before ?? UNKNOWN_FOLLOW_STATUS)
+      fail(id, followErrorCode(asFailure(error), action: failure))
+      return false
+    }
+  }
+
+  /// Follow (`PUT /v2/follows/:id`), for `expiresIn` seconds when timed; the server's answer carries the whole status.
+  public func follow(_ account: OxyAccount, _ id: String, expiresIn: Int? = none) async -> Bool {
+    align(account)
+    let current = statuses[id] ?? UNKNOWN_FOLLOW_STATUS
+    let body = expiresIn.map { jsonObject(["expiresIn": Int.encode($0)]) } ?? jsonObject([:])
+    return await write(account, id, shown: followedStatus(current, expiresIn: expiresIn, now: Date.now), failure: "update_failed", send: {
+      await account.send(.put, "/v2/follows/\(percentEncoded(id))", json: body)
+    }, settled: { payload in
+      readFollowStatus(payload?.object?["status"]) ?? followedStatus(current, expiresIn: expiresIn, now: Date.now)
+    })
+  }
+
+  /// Unfollow everywhere (`DELETE /v2/follows/:relationshipId`).
+  public func unfollow(_ account: OxyAccount, _ id: String) async -> Bool {
+    align(account)
+    guard let relationship = statuses[id]?.relationshipId else {
+      return false
+    }
+    return await write(account, id, shown: UNKNOWN_FOLLOW_STATUS, failure: "update_failed", send: {
+      await account.send(.delete, "/v2/follows/\(percentEncoded(relationship))")
+    }, settled: { _ in UNKNOWN_FOLLOW_STATUS })
+  }
+
+  /// Off in this application (`disabled`: `PUT …/context`), or following the global follow again (`inherit`: `DELETE …/context`).
+  public func setMode(_ account: OxyAccount, _ id: String, _ mode: String) async -> Bool {
+    align(account)
+    guard let current = statuses[id], let relationship = current.relationshipId else {
+      return false
+    }
+    let path = "/v2/follows/\(percentEncoded(relationship))/context"
+    let shown = withApplicationMode(current, mode)
+    return await write(account, id, shown: shown, failure: "mode_failed", send: {
+      mode == "disabled" ? await account.send(.put, path, json: jsonObject(["mode": String.encode("disabled")])) : await account.send(.delete, path)
+    }, settled: { _ in shown })
+  }
+}

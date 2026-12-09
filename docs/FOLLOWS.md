@@ -74,22 +74,22 @@ const { id } = await oxyServices.follows.ensureTarget({
 });
 ```
 
-Then render:
+Then draw the services' Bloom button (`ui/OxyFollow`):
 
-```tsx
-<FollowTargetButton targetId={id} verb="subscribe" applicationName="Mercaria" />
+```swift
+OxyFollowTargetButton(account: session.account, targetId: id, verb: "subscribe", applicationName: "Mercaria")
 ```
 
 `verb` is `follow`, `subscribe`, `join` or `watch`, translated from core's
-`follow.*` strings; `labels` overrides the words for a verb outside that list.
-The user-graph `FollowButton` takes the same two props, so a fediverse community
-reads "Join"/"Joined": `<FollowButton userId={id} username={handle} verb="join" />`.
+`follow.*` strings; `idleLabel` and `activeLabel` override the words for a verb outside that list.
+The people button takes the same verb, so a fediverse community
+reads "Join"/"Joined": `OxyFollowButton(account: account, userId: id, username: handle, verb: "join")`.
 
 Keeping something else in step with the follow — a local shelf, a ranking
 signal — goes through `onChange`, which fires only on an accepted write:
 
-```tsx
-<FollowTargetButton targetId={id} onChange={(following) => mirror(following)} />
+```swift
+OxyFollowTargetButton(account: session.account, targetId: id, onChange: { activeHere in mirror(activeHere) })
 ```
 
 ## Things that will surprise you

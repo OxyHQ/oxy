@@ -1,0 +1,188 @@
+// What anything followable is followed with (`/v2/follows`), without the button (the React package's `followRules.ts`,
+// `followLabels.ts` and `data/follow.ts`'s status helpers): a target's three-part status, what the main press does, the menu's
+// choices and the words of each verb. `OxyFollowTargetButton` draws them; an app drawing its own control reads them here.
+
+import OxyCore
+
+/// A target's status (`FollowStatus`): globally (`none`, `active`, `requested`), in this application (`inherit`, `enabled`,
+/// `disabled`) and in effect (`following` only when followed globally and not off here); the relationship's id, which every other
+/// call names, absent until something was followed.
+public struct FollowStatus: Equatable {
+  public var relationshipId: String? = none
+  public var globalState: String = "none"
+  public var applicationMode: String = "inherit"
+  public var effectiveState: String = "not_following"
+  public var expiresAt: String? = none
+}
+
+/// The status before the server is asked (`UNKNOWN_FOLLOW_STATUS`): a button reads it as unknown, never as "not following".
+public let UNKNOWN_FOLLOW_STATUS = FollowStatus()
+
+/// A status out of `GET /v2/follows/:id/status`, or `PUT`'s `status`; none when it is not one.
+public func readFollowStatus(_ payload: JSONValue?) -> FollowStatus? {
+  guard let o = payload?.object, let global = o["globalState"]?.string else {
+    return none
+  }
+  return FollowStatus(
+    relationshipId: o["relationshipId"]?.string,
+    globalState: global,
+    applicationMode: o["applicationMode"]?.string ?? "inherit",
+    effectiveState: o["effectiveState"]?.string ?? "not_following",
+    expiresAt: o["expiresAt"]?.string,
+  )
+}
+
+/// Whether the account follows the target at all (`isFollowedGlobally`): active or asked, whatever this application says.
+public func isFollowedGlobally(_ status: FollowStatus) -> Bool {
+  status.globalState == "active" || status.globalState == "requested"
+}
+
+/// Whether a held status can be acted on without a read (`isCompleteFollowStatus`): a follow with its relationship's id.
+public func isCompleteFollowStatus(_ status: FollowStatus) -> Bool {
+  isFollowedGlobally(status) ? status.relationshipId != none : true
+}
+
+/// The status with this application's `mode`, its effect derived again (`withApplicationMode`).
+public func withApplicationMode(_ status: FollowStatus, _ mode: String) -> FollowStatus {
+  var next = status
+  next.applicationMode = mode
+  if mode == "disabled" {
+    next.effectiveState = "not_following"
+  } else if status.globalState == "active" {
+    next.effectiveState = "following"
+  } else if status.globalState == "requested" {
+    next.effectiveState = "requested"
+  } else {
+    next.effectiveState = "not_following"
+  }
+  return next
+}
+
+/// What a follow shows before the server answers: active, its expiry `expiresIn` seconds from `now` when timed.
+public func followedStatus(_ current: FollowStatus, expiresIn: Int?, now: Date) -> FollowStatus {
+  var next = current
+  next.globalState = "active"
+  next = withApplicationMode(next, current.applicationMode)
+  if let seconds = expiresIn {
+    next.expiresAt = now.addingTimeInterval(Double(seconds)).iso8601
+  }
+  return next
+}
+
+/// Whether an action leaves the target active in this application (`FOLLOW_ACTION_LEAVES_ACTIVE`): what `onChange` says, the same
+/// from the main press and from the menu.
+public func followActionLeavesActive(_ action: String) -> Bool {
+  action == "follow" || action == "follow-timed" || action == "enable-here"
+}
+
+/// What the main press does (`resolveFollowPrimaryAction`): follow; a follow switched off here is shown here again, never
+/// unfollowed everywhere; else unfollow.
+public func resolveFollowPrimaryAction(following: Bool, applicationMode: String) -> String {
+  if !following {
+    return "follow"
+  }
+  return applicationMode == "disabled" ? "enable-here" : "unfollow"
+}
+
+/// A timed follow the menu offers: its words inside a sentence ("24 hours") and its length.
+public struct FollowDuration: Equatable {
+  public let label: String
+  public let seconds: Int
+}
+
+/// The timed follows offered by default (`DEFAULT_DURATIONS`), each `label` the key of its words: a day, three days, a week.
+public let DEFAULT_FOLLOW_DURATIONS: [FollowDuration] = [
+  FollowDuration(label: "follow.durations.day", seconds: 86400),
+  FollowDuration(label: "follow.durations.threeDays", seconds: 259200),
+  FollowDuration(label: "follow.durations.week", seconds: 604800),
+]
+
+/// One line of the menu: its key, its words and what it does (`follow-timed` with its seconds, `enable-here`, `disable-here`,
+/// `unfollow`).
+public struct FollowMenuItem: Equatable {
+  public let key: String
+  public let label: String
+  public let action: String
+  public var seconds: Int = 0
+  public var durationLabel: String = ""
+}
+
+/// The menu's choices (`buildFollowMenuItems`): before following, the timed follows; while following, once the server has
+/// answered with the relationship, show or hide it here and leave it everywhere. Nothing mid-write: every choice names the
+/// relationship, which a guessed id would not.
+public func buildFollowMenuItems(
+  following: Bool,
+  applicationMode: String,
+  hasRelationship: Bool,
+  isPending: Bool,
+  durations: [FollowDuration]?,
+  idleVerb: String,
+  applicationName: String,
+  verb: String,
+  text: (String, [String: String]) -> String,
+) -> [FollowMenuItem] {
+  var items: [FollowMenuItem] = []
+  if !following {
+    guard let offered = durations else {
+      return items
+    }
+    for d in offered {
+      items.append(FollowMenuItem(key: "for-\(d.seconds)", label: text("follow.menu.forDuration", ["label": idleVerb, "duration": d.label]), action: "follow-timed", seconds: d.seconds, durationLabel: d.label))
+    }
+    return items
+  }
+  if !hasRelationship || isPending {
+    return items
+  }
+  if applicationMode == "disabled" {
+    items.append(FollowMenuItem(key: "enable-here", label: text("follow.menu.showIn", ["app": applicationName]), action: "enable-here"))
+  } else {
+    items.append(FollowMenuItem(key: "disable-here", label: text("follow.menu.hideIn", ["app": applicationName]), action: "disable-here"))
+  }
+  items.append(FollowMenuItem(key: "unfollow-everywhere", label: text("follow.verbs.\(verb).everywhere", [:]), action: "unfollow"))
+  return items
+}
+
+/// The words on a follow button (`FollowLabels`): not following yet, following, asked, and off in this application.
+public struct FollowLabels: Equatable {
+  public var idle: String
+  public var active: String
+  public var pending: String
+  public var disabled: String
+}
+
+/// The button's words for a status (`label`): asked, else idle, else off here or active.
+public func followTargetLabel(_ status: FollowStatus, _ labels: FollowLabels) -> String {
+  if status.globalState == "requested" {
+    return labels.pending
+  }
+  if !isFollowedGlobally(status) {
+    return labels.idle
+  }
+  return status.applicationMode == "disabled" ? labels.disabled : labels.active
+}
+
+/// One row of a follow list (`followRecordToStatus`): its status, as a button can be seeded with it.
+public func followRecordStatus(_ record: JSONValue) -> FollowStatus? {
+  guard let o = record.object, let global = o["globalState"]?.string else {
+    return none
+  }
+  return FollowStatus(
+    relationshipId: o["relationshipId"]?.string,
+    globalState: global,
+    applicationMode: o["applicationMode"]?.string ?? "inherit",
+    effectiveState: o["effectiveState"]?.string ?? "not_following",
+    expiresAt: o["expiresAt"]?.string,
+  )
+}
+
+/// A follow list's page as statuses by target id (`followRecordsToStatusMap`), what `OxyFollowTargets.seed` takes.
+public func followRecordsToStatusMap(_ records: [JSONValue]) -> [String: FollowStatus] {
+  var out: [String: FollowStatus] = [:]
+  for record in records {
+    if let id = record.object?["target"]?.object?["id"]?.string, let status = followRecordStatus(record) {
+      out[id] = status
+    }
+  }
+  return out
+}

@@ -13,7 +13,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | | total | done or twin | left |
 | --- | --- | --- | --- |
 | Screens (`screens/`, routes) | 46 | 18 | 28 |
-| Components (`components/`, top level and folders) | 57 | 7 | 50 |
+| Components (`components/`, top level and folders) | 57 | 10 | 47 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -23,7 +23,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
 | `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton` |
 | `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens and the profile editor (`ProfileFieldEditor`) |
-| `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes) |
+| `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
 
 Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`) and the
 account's calls the screens make (`send`, `updateProfile`, `reloadUser`). Strings come from core's dictionaries
@@ -71,7 +71,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | DisplayCurrencySelector | G | done | in `PreferencesScreen` |
 | QRCode, InlineCommonsQr | O | twin | `InlineCommonsQR` |
 | FollowButton (one person, Follow all), followButtonAccessibility, `useFollowForButton` | M | done | `OxyFollowButton`, `OxyFollowAllButton` over `OxyFollows` (`ui/OxyFollow`); Bloom's `FollowButton` node now draws on the DOM too |
-| FollowTargetButton, followRules, followLabels (targets, timed follows, per-app mode) | M | none | next |
+| FollowTargetButton, followRules, followLabels, `useFollowTarget` (targets, timed follows, per-app mode) | M | done | `OxyFollowTargetButton` over `OxyFollowTargets` (`/v2/follows`), its rules in `FollowRules` (`followRecordsToStatusMap` seeds a list's rows) |
 | TermsNoticeBanner | M | none | |
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
 | SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |

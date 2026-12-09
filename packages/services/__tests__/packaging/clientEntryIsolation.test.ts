@@ -138,8 +138,6 @@ describe('ui/client entry isolation', () => {
       'useUserById',
       'useUserByUsername',
       'useSeedFollowStatuses',
-      'useFollowTarget',
-      'resolveFollowPrimaryAction',
       'ProfileButton',
       'useAppAssertion',
       'useUploadFile',
