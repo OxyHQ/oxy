@@ -67,8 +67,4 @@ export {
 export type { HandleAuthErrorOptions } from './utils/errorHandlers';
 
 export { useSupervision } from './hooks/queries/useSupervision';
-export { TermsNoticeBanner, formatTermsEffectiveDate } from './components/TermsNoticeBanner';
-export type { TermsNoticeBannerProps } from './components/TermsNoticeBanner';
-export { useTermsNotice } from './hooks/queries/useTermsNotice';
-export type { UseTermsNoticeResult } from './hooks/queries/useTermsNotice';
 export { supervisionState } from './data/supervision';

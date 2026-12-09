@@ -57,6 +57,8 @@ const SLICES = [
   'reauth',
   'linkCommons',
   'deleteAccount',
+  // The terms-change notice (`TermsNoticeBanner`).
+  'termsNotice',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

@@ -295,12 +295,6 @@ export type {
 export { RequireOxyAuth } from './ui/components/RequireOxyAuth';
 export type { RequireOxyAuthProps, RequireOxyAuthPrompt } from './ui/components/RequireOxyAuth';
 
-// The advance notice of a Terms & Privacy Policy change. Draws nothing unless
-// the signed-in account has one to see.
-export { TermsNoticeBanner, formatTermsEffectiveDate } from './ui/components/TermsNoticeBanner';
-export type { TermsNoticeBannerProps } from './ui/components/TermsNoticeBanner';
-export { useTermsNotice } from './ui/hooks/queries/useTermsNotice';
-export type { UseTermsNoticeResult } from './ui/hooks/queries/useTermsNotice';
 
 export type { FollowErrorCode } from './ui/utils/followErrors';
 export { default as PeableButton } from './ui/components/PeableButton';

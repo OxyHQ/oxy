@@ -1,0 +1,25 @@
+import OxyCore
+import OxyClient
+import OxyAccountSheet
+
+test("a terms notice is read from its answer, none when the account takes none") {
+  let notice = readTermsNotice(try! JSON.parse("{\"notice\":{\"version\":\"2027-01-01\",\"termsUrl\":\"https://oxy.so/terms\",\"privacyUrl\":\"https://oxy.so/privacy\",\"noticedAt\":\"2026-12-01T00:00:00Z\",\"effectiveAt\":\"2027-01-01T00:00:00Z\",\"dismissedAt\":null,\"acceptedAt\":null}}"))
+  #expect(notice?.version == "2027-01-01")
+  #expect(notice?.dismissedAt == none)
+  #expect(readTermsNotice(try! JSON.parse("{\"notice\":null}")) == none)
+}
+
+test("the notice shows until it is closed, accepted or in effect") {
+  let open = TermsNotice(version: "v", termsUrl: "t", privacyUrl: "p", effectiveAt: "2027-01-01T00:00:00Z", dismissedAt: none, acceptedAt: none)
+  let before = Date(millisecondsSince1970: 1798761600000.0 - 86400000.0)
+  let after = Date(millisecondsSince1970: 1798761600000.0 + 1.0)
+  #expect(termsNoticeShown(open, now: before))
+  #expect(!termsNoticeShown(open, now: after))
+  #expect(!termsNoticeShown(TermsNotice(version: "v", termsUrl: "t", privacyUrl: "p", effectiveAt: "2027-01-01T00:00:00Z", dismissedAt: "2026-12-02T00:00:00Z", acceptedAt: none), now: before))
+  #expect(!termsNoticeShown(TermsNotice(version: "v", termsUrl: "t", privacyUrl: "p", effectiveAt: "2027-01-01T00:00:00Z", dismissedAt: none, acceptedAt: "2026-12-02T00:00:00Z"), now: before))
+}
+
+test("the day it takes effect is the UTC day, in the reader's words") {
+  #expect(termsEffectiveDate("2027-01-01T00:30:00Z", locale: "en-US") == "January 1, 2027")
+  #expect(termsEffectiveDate("not a date", locale: "en-US") == "not a date")
+}

@@ -2,7 +2,7 @@
  * `oxy.termsNotice` — the advance notice of a Terms & Privacy Policy change.
  *
  * Wire types live in `@oxy.so/contracts` (`termsNotice.ts`).
- * `@oxy.so/services` renders a notice as `<TermsNoticeBanner />`. The API has
+ * `@oxy.so/services` renders a notice as its Bloom `TermsNoticeBanner`. The API has
  * retired the in-app notice and answers `notice: null`, so nothing is drawn.
  */
 import type { TermsNoticeState } from '@oxy.so/contracts';

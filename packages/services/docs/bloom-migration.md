@@ -13,7 +13,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | | total | done or twin | left |
 | --- | --- | --- | --- |
 | Screens (`screens/`, routes) | 46 | 25 | 21 |
-| Components (`components/`, top level and folders) | 57 | 12 | 45 |
+| Components (`components/`, top level and folders) | 57 | 13 | 44 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -21,7 +21,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | Module | What |
 | --- | --- |
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
-| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton` |
+| `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu`, `OxySignInButton`, `TermsNoticeBanner` |
 | `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`) and sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
 
@@ -75,7 +75,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | OxySignInSecurityPanel, SessionsSection, OxyEmailPanel, OxyPasswordPanel, OxyAuthenticatorPanel, OxyLinkCommonsPanel, OxyDeleteAccountPanel, accountSecurityState, `deviceSessionTitle` | O | done | the security screens above (`AccountSecurity`) |
 | ReauthStep | O | twin | `ReauthStep` + `ReauthForm` (React kept while the React SupervisionScreen uses it) |
 | `modals/DeleteAccountModal` | | done | deleted with DeleteAccount |
-| TermsNoticeBanner | M | none | |
+| TermsNoticeBanner, `useTermsNotice`, `data/termsNotice` | M O | done | `TermsNoticeBanner` (`ui/OxyAccountSheet`): the app places it, Mention floating over the top of every screen |
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
 | SurfaceScreen, OxySurfaceFrame, SurfaceHeaderAction, surfaces, `navigation/*` | M G O | partial | `OxyAccountCenter` + `DialogBar` |
 | OxyConsentScreen, OxyOAuthCallback, OxyDeviceSignIn, OxySignInRequestSurface, OxyAuthPrompt, setupFlow | O | none | |
