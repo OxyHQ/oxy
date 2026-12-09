@@ -7,3 +7,9 @@
 func accountDialogSplits() -> Bool {
   Viewport.shared.regular || Viewport.shared.wide
 }
+
+/// The account surfaces' bottom sheet (`{ base: 'bottom' }` in nav-header mode): no padding of its own and no handle, the
+/// content pads its bar and body, at most 0.9 of the window's height (`maxHeightRatio`).
+func accountSheet(_ content: View) -> View {
+  BottomSheet { content }.bleed().dragIndicator(.hidden).maxHeightRatio(0.9)
+}

@@ -85,12 +85,29 @@ public struct OxyAccountDialog: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .md) {
+    VStack(alignment: .leading, spacing: .none) {
       DialogBar(
         title: state.requesting && !state.signingUp ? String(localized: "accountSwitcher.signInWithOxy", defaultValue: englishText("accountSwitcher.signInWithOxy")) : none,
         back: backAction(),
         close: { account.closeSignIn() },
       )
+      steps()
+    }
+    .frame(width: .full)
+    // The embedded QR's failures are its own (it renews itself); every other request's is said once.
+    .onChange(of: account.error) { _, failure in
+      if accountDialogSplits() && !state.requesting && !state.signingUp {
+        return
+      }
+      if let failure, let text = signInFailureText(failure) {
+        toast.error(text)
+      }
+    }
+  }
+
+  /// The view under the bar (`bodyContent`: 4 above, 20 at the sides and below).
+  func steps() -> View {
+    VStack(alignment: .leading, spacing: .md) {
       if state.signingUp {
         SignUpScreen(flow: signUp, signIn: { state.signingUp = false }, signedIn: { Task { await account.didSignIn() } })
       } else if state.requesting {
@@ -113,15 +130,9 @@ public struct OxyAccountDialog: View {
         )
       }
     }
+    .padding(.top, .xs)
+    .padding(.horizontal, .xl)
+    .padding(.bottom, .xl)
     .frame(width: .full)
-    // The embedded QR's failures are its own (it renews itself); every other request's is said once.
-    .onChange(of: account.error) { _, failure in
-      if accountDialogSplits() && !state.requesting && !state.signingUp {
-        return
-      }
-      if let failure, let text = signInFailureText(failure) {
-        toast.error(text)
-      }
-    }
   }
 }

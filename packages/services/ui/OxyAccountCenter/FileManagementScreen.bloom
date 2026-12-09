@@ -913,9 +913,8 @@ public struct FileManagementScreen: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: .md) {
+    VStack(alignment: .leading, spacing: .none) {
       DialogBar(title: barTitle(), back: goBack(), action: barAction(), close: { (close ?? { account.closeScreens() })() })
-        .padding(.horizontal, .xl)
       AccountScreenBody(content: content())
     }
     .frame(width: .full)

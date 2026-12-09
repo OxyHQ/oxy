@@ -49,14 +49,13 @@ public struct AccountScreenFrame: View {
   let content: View
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: .md) {
+    VStack(alignment: .leading, spacing: .none) {
       DialogBar(
         title: title,
         back: account.screens.count > 1 ? { account.popScreen() } : none,
         action: action,
         close: { account.closeScreens() },
       )
-      .padding(.horizontal, .xl)
       if bleeds {
         VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxl).frame(width: .full)
       } else {

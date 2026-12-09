@@ -11,8 +11,14 @@ public struct DialogBarAction {
   public let onPress: () -> Void
 }
 
-/// The dialog's bar (`useSurfaceHeader`): the way back on the left when there is one, the request's title
-/// beside it, and on the right the screen's key action when it has one and the close button, each a round glass button.
+/// The bar's row and the large title's block (Bloom's `DialogHeader`: `DIALOG_NAV_BAR_HEIGHT` 56, the page header's outer inset 12, the
+/// 20 of the bar's gradient tail before the large title, the title 32 bold in the display face, its 38 line the tight leading (36.8), 20 at its sides and 4 below).
+private let dialogBarSizes = defineTokens({ space: { row: 56, tail: 20 } })
+
+/// The dialog's nav header (`useSurfaceHeader` through the surface's `DialogNavHeader` and `DialogLargeTitle`): the row, 56 tall
+/// and 12 in from the sides, with the way back on the left when there is one and on the right the screen's key action when it has
+/// one and the close button, each a round glass button; under it, when there is a title, the large title, leading-aligned, as the
+/// React dialog drew it at rest. It reaches the dialog's sides: the content under it pads its own rows (20).
 public struct DialogBar: View {
   var title: String? = none
   var back: (() -> Void)? = none
@@ -20,44 +26,56 @@ public struct DialogBar: View {
   let close: () -> Void
 
   var body: some View {
-    HStack(alignment: .center, spacing: .sm) {
+    VStack(alignment: .leading, spacing: .none) {
       HStack(alignment: .center, spacing: .sm) {
-        if let goBack = back {
-          Button(Icon(.arrowLeft))
-            .onPress { goBack() }
-            .style(.glass)
-            .tint(.neutral)
-            .label(String(localized: "signin.actions.back", defaultValue: englishText("signin.actions.back")))
-        }
-        if let text = title {
-          Text(text).font(.headline).weight(.semibold).lines(1).role(.header)
-        }
-      }
-      HStack(alignment: .center, spacing: .sm) {
-        if let primary = action {
-          if let glyph = primary.icon {
-            Button(Icon(glyph))
-              .onPress { primary.onPress() }
+        HStack(alignment: .center, spacing: .sm) {
+          if let goBack = back {
+            Button(Icon(.arrowLeft))
+              .onPress { goBack() }
               .style(.glass)
               .tint(.neutral)
-              .disabled(primary.disabled)
-              .label(primary.label)
-          } else {
-            Button(primary.label)
-              .onPress { primary.onPress() }
-              .style(.glassProminent)
-              .disabled(primary.disabled)
-              .loading(primary.loading)
+              .label(String(localized: "signin.actions.back", defaultValue: englishText("signin.actions.back")))
           }
         }
-        Button(Icon(.close))
-          .onPress { close() }
-          .style(.glass)
-          .tint(.neutral)
-          .label(String(localized: "common.actions.close", defaultValue: englishText("common.actions.close")))
+        HStack(alignment: .center, spacing: .sm) {
+          if let primary = action {
+            if let glyph = primary.icon {
+              Button(Icon(glyph))
+                .onPress { primary.onPress() }
+                .style(.glass)
+                .tint(.neutral)
+                .disabled(primary.disabled)
+                .label(primary.label)
+            } else {
+              Button(primary.label)
+                .onPress { primary.onPress() }
+                .style(.glassProminent)
+                .disabled(primary.disabled)
+                .loading(primary.loading)
+            }
+          }
+          Button(Icon(.close))
+            .onPress { close() }
+            .style(.glass)
+            .tint(.neutral)
+            .label(String(localized: "common.actions.close", defaultValue: englishText("common.actions.close")))
+        }
+      }
+      .justify(.between)
+      .padding(.horizontal, .md)
+      .frame(width: .full, height: dialogBarSizes.space.row)
+      if let text = title {
+        Text(text)
+          .font(.display4)
+          .leading(.tight)
+          .weight(.bold)
+          .foregroundStyle(.foreground)
+          .role(.header)
+          .padding(.horizontal, .xl)
+          .padding(.top, dialogBarSizes.space.tail)
+          .padding(.bottom, .xs)
       }
     }
-    .justify(.between)
     .frame(width: .full)
   }
 }

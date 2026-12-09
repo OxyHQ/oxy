@@ -65,19 +65,20 @@ public struct OxyAccountSheet: View {
     Group {
       content.sheet(
         account.signInOpen && !accountDialogSplits(),
-        { OxyAccountDialog(account: account, appName: appName, state: state) },
+        { accountSheet(OxyAccountDialog(account: account, appName: appName, state: state)) },
         { title: String(localized: "signin.title", defaultValue: englishText("signin.title")), onDismiss: { account.closeSignIn() } },
       )
       .sheet(
         !account.screens.isEmpty && !accountDialogSplits(),
-        { OxyAccountCenter(account: account) },
+        { accountSheet(OxyAccountCenter(account: account)) },
         { title: String(localized: "manageAccount.title", defaultValue: englishText("manageAccount.title")), onDismiss: { account.closeScreens() } },
       )
       Dialog(OxyAccountDialog(account: account, appName: appName, state: state))
         .label(String(localized: "signin.title", defaultValue: englishText("signin.title")))
         .dismissOnBackdrop(false)
         .scrollable()
-        .padding(.xl)
+        .padding(.none)
+        .maxHeightRatio(CENTER_HEIGHT_RATIO)
         .frame(maxWidth: state.split ? SPLIT_CARD_WIDTH : DIALOG_WIDTH)
         // Open as the centred card (from `md`), its binding written here, where the account is observed.
         .presented(Binding(get: account.signInOpen && accountDialogSplits(), set: { on in if !on { account.closeSignIn() } }))

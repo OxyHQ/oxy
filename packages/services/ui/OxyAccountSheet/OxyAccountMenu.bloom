@@ -233,9 +233,9 @@ public struct OxyAccountMenu: View {
     Task { await account.signOut() }
   }
 
-  /// A row's glyph in Bloom's grouped-section icon.
-  func glyph(_ icon: Glyph) -> View {
-    Icon(icon).size(.md).foregroundStyle(.muted)
+  /// A row's glyph in the grouped section's icon (`MenuIcon`, `GroupedSectionIcon`): its 28 circle in the tone, the glyph 16 over it.
+  func glyph(_ icon: Glyph, tint: ColorRole = .primary) -> View {
+    AccountRowIcon(glyph: icon, tint: tint)
   }
 
   /// The account's card (`account-summary`): the avatar, the name (20, medium) over the address (14, muted), and the disclosure's chevron in its
@@ -267,9 +267,9 @@ public struct OxyAccountMenu: View {
     .frame(width: .full, minHeight: accountMenuSizes.space.heroRow)
   }
 
-  var body: some View {
+  /// The menu under the bar (`bodyContent`: 4 above, 20 at the sides and below), its groups 12 apart (`menuGroup`).
+  func content() -> View {
     VStack(alignment: .leading, spacing: .md) {
-      DialogBar(title: none, back: none, close: { close() })
       if let user = account.user {
         GroupedSection {
           summary(user)
@@ -317,7 +317,7 @@ public struct OxyAccountMenu: View {
           .chevron(false)
           .onPress { open("ManageAccount", props: ["section": "data"]) }
         GroupedSectionItem(text("accountMenu.settings"))
-          .leadingView(glyph(.settings3))
+          .leadingView(glyph(.settings3, tint: .info))
           .description(text("accountMenu.settingsDescription"))
           .chevron(false)
           .onPress { open("Preferences") }
@@ -338,6 +338,17 @@ public struct OxyAccountMenu: View {
       .padding(.top, .md)
       .padding(.bottom, .sm)
       .frame(width: .full)
+    }
+    .padding(.top, .xs)
+    .padding(.horizontal, .xl)
+    .padding(.bottom, .xl)
+    .frame(width: .full)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      DialogBar(title: none, back: none, close: { close() })
+      content()
     }
     .frame(width: .full)
     // The menu opens on the directory as the device now holds it (`controller.refresh()` on open).

@@ -103,21 +103,32 @@ public struct ProfileButton: View {
           .label(user == none ? name : String(localized: "accountSwitcher.switchWhileSignedInAs", args: ["name": name], defaultValue: englishText("accountSwitcher.switchWhileSignedInAs")))
           .onPress { if user == none { account.openSignIn() } else { account.openMenu() } }
         }
-        Dialog(
-          OxyAccountMenu(
-            account: account,
-            menuItems: menuItems,
-            onNavigateProfile: onNavigateProfile,
-            onBeforeAddAccount: onBeforeAddAccount,
-            close: { account.closeMenu() },
-          ),
-        )
+        // From `md` the centred card (420), below it from the bottom (Bloom's sheet), as the React surface's
+        // `{ base: 'bottom', md: 'center' }`; neither pads the menu, which pads its bar and its body.
+        Dialog(menu())
         .label(String(localized: "accountMenu.label", defaultValue: englishText("accountMenu.label")))
         .scrollable()
-        .padding(.xl)
+        .padding(.none)
+        .maxHeightRatio(CENTER_HEIGHT_RATIO)
         .frame(maxWidth: OXY_ACCOUNT_MENU_WIDTH)
-        .presented(Binding(get: account.menuOpen && account.isSignedIn, set: { on in if !on { account.closeMenu() } }))
+        .presented(Binding(get: account.menuOpen && account.isSignedIn && accountDialogSplits(), set: { on in if !on { account.closeMenu() } }))
       }
+      .sheet(
+        account.menuOpen && account.isSignedIn && !accountDialogSplits(),
+        { accountSheet(menu()) },
+        { title: String(localized: "accountMenu.label", defaultValue: englishText("accountMenu.label")), onDismiss: { account.closeMenu() } },
+      )
     }
+  }
+
+  /// The account menu, the app's actions in it.
+  func menu() -> View {
+    OxyAccountMenu(
+      account: account,
+      menuItems: menuItems,
+      onNavigateProfile: onNavigateProfile,
+      onBeforeAddAccount: onBeforeAddAccount,
+      close: { account.closeMenu() },
+    )
   }
 }
