@@ -44,6 +44,8 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "TrustRewards",
   "AboutTrust",
   "TrustFAQ",
+  "ChangeAvatar",
+  "AvatarCrop",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -53,7 +55,7 @@ public let ACCOUNT_PANEL_SCREENS: [String] = ["SignInEmail", "SignInPassword", "
 /// The page of Oxy's accounts app for a screen not drawn here yet.
 public func accountsAppURL(_ screen: String) -> String {
   switch screen {
-  case "AccountVerification", "Domains", "ChangeAvatar":
+  case "AccountVerification", "Domains":
     return "\(OXY_ACCOUNTS_APP_URL)/personal-info"
   case "PaymentGateway", "OxyOne":
     return "\(OXY_ACCOUNTS_APP_URL)/payments"
@@ -125,6 +127,8 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("trust.about.title")
   case "TrustFAQ":
     return centerText("trust.faq.title")
+  case "ChangeAvatar":
+    return centerText("changeAvatar.title")
   default:
     return centerText("manageAccount.title")
   }
@@ -198,6 +202,8 @@ public struct OxyAccountCenter: View {
       TrustAboutScreen()
     case "TrustFAQ":
       TrustFAQScreen()
+    case "ChangeAvatar":
+      ChangeAvatarScreen(account: account, props: screen.props)
     default:
       EmptyView()
     }
@@ -211,6 +217,8 @@ public struct OxyAccountCenter: View {
           EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
         } else if screen.name == "FollowersList" || screen.name == "FollowingList" {
           UserListScreen(account: account, userId: screen.props["userId"], mode: screen.name == "FollowersList" ? "followers" : "following")
+        } else if screen.name == "AvatarCrop" {
+          AvatarCropScreen(account: account, props: screen.props)
         } else if screen.name == "Profile" {
           AccountScreenFrame(account: account, title: accountScreenTitle(screen), bleeds: true, content: content(screen))
         } else if ACCOUNT_PANEL_SCREENS.contains(screen.name) {

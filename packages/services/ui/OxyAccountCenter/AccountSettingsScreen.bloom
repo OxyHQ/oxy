@@ -4,8 +4,8 @@
 //
 // The node is read once (`GET /accounts/:id`) and the form seeded from it once: while it is open it is the only writer. Save sends
 // what changed (`PATCH /accounts/:id`, `managedAccountUpdate`); Archive, confirmed, archives it (`DELETE /accounts/:id`) and, when the
-// app is signed in as that account, switches back to the person's own (`activateContext`). Not yet: changing the picture (the file
-// picker), the app's own sections and archive steps (`extraSections`, `archive`) of the React component an app embeds.
+// app is signed in as that account, switches back to the person's own (`activateContext`). The picture goes into `ChangeAvatar` for
+// this account. Not yet: the app's own sections and archive steps (`extraSections`, `archive`) of the React component an app embeds.
 
 import OxyCore
 import OxyClient
@@ -121,7 +121,13 @@ public struct AccountSettingsScreen: View {
     VStack(alignment: .leading, spacing: .lg) {
       GroupedSection {
         VStack(alignment: .leading, spacing: .lg) {
-          Avatar(avatarURL(held.user) ?? "", { name: managedAccountName(held) }).size(accountSettingsSizes.avatarSize.card)
+          Avatar(avatarURL(held.user) ?? "", { name: managedAccountName(held) })
+            .size(accountSettingsSizes.avatarSize.card)
+            .role(.button)
+            .label(centerText("editProfile.changeAvatar"))
+            .onPress {
+              account.pushScreen("ChangeAvatar", props: ["accountId": held.accountId, "avatar": held.user.avatar ?? "", "name": managedAccountName(held)])
+            }
           FlowField(
             label: centerText("accounts.settings.displayName.label"),
             error: nameError(errorKey),

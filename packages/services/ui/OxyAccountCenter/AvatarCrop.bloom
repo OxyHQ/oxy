@@ -1,0 +1,147 @@
+// Changing a profile picture, without a view (`useAvatarPicker`'s `pickAvatarFile`, `AvatarCropScreen`'s geometry): whose picture
+// it is (the account's own, or a member-operated account's from its settings), the crop's square in the source's pixels from the
+// circle's zoom and position, and the one write path: the 512 JPEG uploaded public (`POST /assets/upload`), its visibility set
+// public (`PATCH /assets/:id/visibility`, a 404 ignored), then the picture written (`PUT /users/me` for the account's own,
+// `PATCH /accounts/:id` for an operated one); a removal writes none. `AvatarCrop.test.bloom` holds the geometry to the React one.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The circle's side on screen (`VIEWPORT_SIZE`), the written picture's side (`OUTPUT_SIZE`), the zoom's range and step.
+public let AVATAR_VIEWPORT: Double = 320.0
+public let AVATAR_OUTPUT: Double = 512.0
+public let AVATAR_MIN_SCALE: Double = 1.0
+public let AVATAR_MAX_SCALE: Double = 4.0
+public let AVATAR_ZOOM_STEP: Double = 0.5
+
+/// Whose picture changes: the account's own (no id), or a member-operated account's, with what its settings showed.
+public struct AvatarSubject: Equatable {
+  public let accountId: String?
+  public let avatar: String?
+  public let name: String
+}
+
+/// The subject of a `ChangeAvatar` or `AvatarCrop` screen's props (`accountId`, `avatar`, `name`), else the account's own.
+@MainActor
+public func avatarSubject(_ account: OxyAccount, _ props: [String: String]) -> AvatarSubject {
+  if let id = props["accountId"] {
+    if !id.isEmpty {
+      let avatar = props["avatar"] ?? ""
+      return AvatarSubject(accountId: id, avatar: avatar.isEmpty ? none : avatar, name: props["name"] ?? "")
+    }
+  }
+  let user = account.user
+  return AvatarSubject(accountId: none, avatar: user?.avatar, name: user?.name?.displayName ?? userHandle(user) ?? "")
+}
+
+/// The props that carry a subject on to the next screen.
+public func avatarSubjectProps(_ subject: AvatarSubject) -> [String: String] {
+  guard let id = subject.accountId else {
+    return [:]
+  }
+  return ["accountId": id, "avatar": subject.avatar ?? "", "name": subject.name]
+}
+
+/// The image's size at zoom 1 (`baseFit`): it covers the circle, its shorter side the circle's.
+public struct AvatarFit: Equatable {
+  public let width: Double
+  public let height: Double
+}
+
+public func avatarBaseFit(width: Double, height: Double) -> AvatarFit? {
+  if width <= 0 || height <= 0 {
+    return none
+  }
+  let ratio = width / height
+  if ratio >= 1.0 {
+    return AvatarFit(width: AVATAR_VIEWPORT * ratio, height: AVATAR_VIEWPORT)
+  }
+  return AvatarFit(width: AVATAR_VIEWPORT, height: AVATAR_VIEWPORT / ratio)
+}
+
+/// A position kept inside the image (`clampTranslation`): the circle never shows past its edges.
+public func clampAvatarOffset(_ x: Double, _ y: Double, scale: Double, fit: AvatarFit) -> (x: Double, y: Double) {
+  let maxX = max(0.0, (fit.width * scale - AVATAR_VIEWPORT) / 2.0)
+  let maxY = max(0.0, (fit.height * scale - AVATAR_VIEWPORT) / 2.0)
+  return (x: min(max(x, 0.0 - maxX), maxX), y: min(max(y, 0.0 - maxY), maxY))
+}
+
+/// The next zoom a button asks for (`applyZoom`), within the range.
+public func steppedAvatarScale(_ scale: Double, _ direction: Double) -> Double {
+  min(AVATAR_MAX_SCALE, max(AVATAR_MIN_SCALE, scale + direction * AVATAR_ZOOM_STEP))
+}
+
+/// The square the circle shows, in the source's pixels (`handleConfirm`); none when it is empty.
+public struct AvatarCropRect: Equatable {
+  public let x: Double
+  public let y: Double
+  public let side: Double
+}
+
+public func avatarCropRect(width: Double, height: Double, scale: Double, x: Double, y: Double) -> AvatarCropRect? {
+  guard let fit = avatarBaseFit(width: width, height: height) else {
+    return none
+  }
+  let scaledWidth = fit.width * scale
+  let scaledHeight = fit.height * scale
+  let left = (scaledWidth - AVATAR_VIEWPORT) / 2.0 - x
+  let top = (scaledHeight - AVATAR_VIEWPORT) / 2.0 - y
+  let perPoint = width / scaledWidth
+  let cropX = max(0.0, left * perPoint)
+  let cropY = max(0.0, top * perPoint)
+  let side = min(width - cropX, height - cropY, AVATAR_VIEWPORT * perPoint)
+  if !side.isFinite || side <= 0 {
+    return none
+  }
+  return AvatarCropRect(x: cropX, y: cropY, side: side)
+}
+
+/// The zoom as the chip writes it (`s.toFixed(1)`).
+public func avatarZoomText(_ scale: Double) -> String {
+  let tenths = Int(scale * 10.0 + 0.5)
+  return "\(tenths / 10).\(tenths % 10)"
+}
+
+/// The uploaded file's id (`extractUploadedFileId`): `id`, `file.id` or the first of `files`.
+public func uploadedFileId(_ payload: JSONValue?) -> String? {
+  let o = payload?.object
+  if let id = o?["id"]?.string {
+    return id
+  }
+  if let id = o?["file"]?.object?["id"]?.string {
+    return id
+  }
+  return o?["files"]?.array?.first?.object?["id"]?.string
+}
+
+/// Writes `fileId` as the subject's picture, none removing it: the account's own through `PUT /users/me` (`avatar: ""` to remove),
+/// an operated account's through `PATCH /accounts/:id` (`avatar: null` to remove). A refusal throws.
+@MainActor
+public func writeAvatar(_ account: OxyAccount, _ subject: AvatarSubject, fileId: String?) async throws {
+  if let id = subject.accountId {
+    let value = fileId.map { String.encode($0) } ?? JSONValue.null
+    _ = try authPayload(await account.send(.patch, "/accounts/\(percentEncoded(id))", json: jsonObject(["avatar": value])))
+    return
+  }
+  _ = try await account.updateProfile(jsonObject(["avatar": String.encode(fileId ?? "")]))
+}
+
+/// The cropped picture uploaded public and made public (`pickAvatarFile`): its file id. Throws when the upload fails or names none.
+@MainActor
+public func uploadAvatar(_ account: OxyAccount, file: URL) async throws -> String {
+  guard let base = URL.parse(account.apiURL) else {
+    throw unexpectedAnswer()
+  }
+  let client = account.client(HTTPClient(baseURL: base))
+  let name = "avatar-\(Int(Date.now.millisecondsSince1970)).jpg"
+  let response = try await client.upload(.post, "/assets/upload", file: file, name: name, mimeType: "image/jpeg", fields: ["visibility": "public"])
+  let payload = try? JSON.parse(response.text)
+  guard let id = uploadedFileId(payload?.object?["data"] ?? payload) else {
+    throw unexpectedAnswer()
+  }
+  // The visibility follows the upload's own; a 404 (not indexed yet) is expected and changes nothing.
+  _ = await account.send(.patch, "/assets/\(percentEncoded(id))/visibility", json: jsonObject(["visibility": String.encode("public")]))
+  return id
+}

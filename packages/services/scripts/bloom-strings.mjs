@@ -71,6 +71,8 @@ const SLICES = [
   'accounts.settings',
   'accounts.accountCategory',
   'organizationDirectory',
+  // Changing a profile picture (`ChangeAvatarScreen`, `AvatarCropScreen`).
+  'changeAvatar',
   // Oxy Trust: the center, its leaderboard, rules, rewards, about and FAQ, the tiers' and categories' names.
   'trust',
 ];

@@ -1,0 +1,169 @@
+// Crop avatar (`AvatarCropScreen.tsx`): the picked image in the 320 circle on the black stage, ringed white, covering it at zoom 1;
+// Zoom out and Zoom in (0.5 a step, 1 to 4) under it with the zoom's chip, Reset to center, and Use photo in the bar. Use photo
+// crops the circle's square from the source (`avatarCropRect`), writes it 512 as a JPEG (`ImageManipulator`), uploads it, makes it
+// public and writes it as the picture (`uploadAvatar`, `writeAvatar`), then the crop and the source list close. A file of the
+// person's Oxy files is read through its download URL (`GET /assets/:id/url`).
+//
+// Not yet: dragging the image to position it and pinching to zoom (the React screen's gestures), which wait for Bloom's `.drag` and
+// `.pinch` on the DOM and Android; until then the circle shows the image's centre, as the React screen's Reset to center does.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The stage (`STAGE_RADIUS`, its padding 60 over and 28 under), the circle (320) and its ring (2, white).
+private let cropSizes = defineTokens({ space: { viewport: 320, stageTop: 60, stageBottom: 28 } })
+
+public struct AvatarCropScreen: View {
+  let account: OxyAccount
+  var props: [String: String] = [:]
+  @State private var source: String? = none
+  @State private var natural: AvatarFit? = none
+  @State private var failure: String? = none
+  @State private var scale = AVATAR_MIN_SCALE
+  @State private var processing = false
+
+  /// The image's URL (`imageUri`), or one of the person's files' (`imageFileId`, `avatarCropSource`), then its size
+  /// (`ImageManipulator.size`).
+  func load() async {
+    var url = props["imageUrl"]
+    if url == none {
+      if let fileId = props["imageFileId"] {
+        do {
+          let payload = try authPayload(await account.send(.get, "/assets/\(percentEncoded(fileId))/url"))
+          url = payload?.object?["url"]?.string ?? payload?.string
+        } catch {
+          url = none
+        }
+        if url == none {
+          failure = centerText("changeAvatar.errors.loadImageFailed")
+          return
+        }
+      }
+    }
+    guard let held = url, let parsed = URL.parse(held) else {
+      failure = centerText("editProfile.crop.noImage")
+      return
+    }
+    source = held
+    do {
+      let size = try await ImageManipulator.size(of: parsed)
+      natural = AvatarFit(width: Double(size.width), height: Double(size.height))
+    } catch {
+      failure = centerText("editProfile.toasts.cropMeasureFailed")
+    }
+  }
+
+  func zoom(_ direction: Double) {
+    if processing || natural == none {
+      return
+    }
+    scale = steppedAvatarScale(scale, direction)
+  }
+
+  /// Use photo (`handleConfirm`): the circle's square, 512 as a JPEG, uploaded and written; then the crop and the list close.
+  func confirm() {
+    guard let held = source, let url = URL.parse(held), let size = natural else {
+      toast.error(centerText("editProfile.toasts.cropNotReady"))
+      return
+    }
+    guard let rect = avatarCropRect(width: size.width, height: size.height, scale: scale, x: 0.0, y: 0.0) else {
+      toast.error(centerText("editProfile.toasts.cropFailed"))
+      return
+    }
+    processing = true
+    Task {
+      do {
+        let image = try await ImageManipulator.manipulate(
+          url,
+          [.crop(x: rect.x, y: rect.y, width: rect.side, height: rect.side), .resize(width: AVATAR_OUTPUT, height: AVATAR_OUTPUT)],
+          format: .jpeg,
+          quality: 0.85,
+        )
+        let fileId = try await uploadAvatar(account, file: image.url)
+        image.release()
+        try await writeAvatar(account, avatarSubject(account, props), fileId: fileId)
+        toast.success(centerText("editProfile.toasts.avatarUpdated"))
+        processing = false
+        account.popScreen()
+        if account.screens.last?.name == "ChangeAvatar" {
+          account.popScreen()
+        }
+      } catch {
+        processing = false
+        toast.error(centerText("editProfile.toasts.updateAvatarFailed"))
+      }
+    }
+  }
+
+  func stage(_ url: String, _ fit: AvatarFit) -> View {
+    VStack(alignment: .center, spacing: .lg) {
+      ZStack {
+        Image(url).contentFit(.cover).frame(width: fit.width * scale, height: fit.height * scale).accessibilityHidden(true)
+      }
+      .frame(width: cropSizes.space.viewport, height: cropSizes.space.viewport)
+      .background(Color(hex: "#1a1a1a"))
+      .clipped()
+      .corner(.full)
+      .border(.white, "thick")
+      .role(.image)
+      .label(centerText("editProfile.crop.a11yImage"))
+      HStack(alignment: .center, spacing: .sm) {
+        Button(Icon(.subtract))
+          .style(.subtle)
+          .size(.sm)
+          .colorScope(.dark)
+          .label(centerText("editProfile.crop.zoomOut"))
+          .disabled(processing || scale <= AVATAR_MIN_SCALE)
+          .onPress { zoom(-1.0) }
+        Text(centerText("editProfile.crop.zoom", ["value": avatarZoomText(scale)])).font(.xs).foregroundStyle(.white)
+        Button(Icon(.add))
+          .style(.subtle)
+          .size(.sm)
+          .colorScope(.dark)
+          .label(centerText("editProfile.crop.zoomIn"))
+          .disabled(processing || scale >= AVATAR_MAX_SCALE)
+          .onPress { zoom(1.0) }
+      }
+    }
+    .padding(.top, cropSizes.space.stageTop)
+    .padding(.bottom, cropSizes.space.stageBottom)
+    .padding(.horizontal, .lg)
+    .background(.black)
+    .corner(.xxl)
+    .frame(width: .full)
+  }
+
+  func content() -> View {
+    Group {
+      if let message = failure {
+        Text(message).font(.sm).foregroundStyle(.muted).textAlign(.center).frame(width: .full).padding(.vertical, .xxxxl)
+      } else if let url = source, let fit = natural.flatMap({ avatarBaseFit(width: $0.width, height: $0.height) }) {
+        stage(url, fit)
+        VStack(alignment: .center, spacing: .sm) {
+          Button(centerText("editProfile.crop.resetToCenter"))
+            .style(.plain)
+            .linkTone(.primary)
+            .size(.sm)
+            .label(centerText("editProfile.crop.a11yReset"))
+            .disabled(scale == AVATAR_MIN_SCALE || processing)
+            .onPress { scale = AVATAR_MIN_SCALE }
+        }
+        .frame(width: .full)
+      } else {
+        SkeletonGroup { Skeleton("box").frame(width: .full, height: cropSizes.space.viewport) }.accessibilityHidden(true)
+      }
+    }
+  }
+
+  public var body: some View {
+    AccountScreenFrame(
+      account: account,
+      title: centerText("editProfile.crop.title"),
+      action: DialogBarAction(label: centerText("editProfile.crop.confirm"), disabled: processing || natural == none, loading: processing, onPress: { confirm() }),
+      content: content(),
+    )
+    .task { await load() }
+  }
+}
