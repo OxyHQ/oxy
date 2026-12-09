@@ -4,8 +4,8 @@
 //
 // Each row goes into its screen (`openAccountScreen`): one drawn here, or, until this package draws it, its page of Oxy's
 // accounts app. Billing shows to a premium account and to one whose subscription is active (`GET /subscription/:id`). A person
-// sees their organization access requests and the staff review (`OrganizationClaims`). Left out: "Switch account", which opens the
-// account menu (`openAccountDialog('accounts')`), drawn by `ProfileButton` alone here.
+// sees their organization access requests and the staff review (`OrganizationClaims`). "Switch account" opens the account menu
+// (`openAccountDialog('accounts')`, core's `account.openMenu()`), which the app's `ProfileButton` presents.
 
 import OxyCore
 import OxyClient
@@ -18,6 +18,8 @@ public struct ManageAccountScreen: View {
   @State private var signingOut = false
   /// The account's subscription is active (`useUserSubscription`): Billing shows to a paying account that is not premium.
   @State private var subscribed = false
+  /// The accounts the person can act as (`accounts`, `GET /accounts`), once read.
+  @State private var accountCount: Int? = none
   @Environment(\.openURL) private var openURL
 
   func go(_ name: String, props: [String: String] = [:]) {
@@ -51,6 +53,19 @@ public struct ManageAccountScreen: View {
     } catch {
       subscribed = false
     }
+  }
+
+  /// The accounts the person can access (`oxyServices.accounts.list()`), for Switch account's line.
+  func loadAccounts() async {
+    accountCount = (try? authPayload(await account.send(.get, "/accounts")))?.object?["accounts"]?.array?.count
+  }
+
+  /// Switch account's line: how many accounts, one as "1 account", or what it holds before they are known.
+  func switchLine() -> String {
+    guard let count = accountCount, count > 0 else {
+      return centerText("accounts.manage.switch.empty")
+    }
+    return centerText(count == 1 ? "accounts.manage.switch.countOne" : "accounts.manage.switch.count", ["count": String(count)])
   }
 
   /// Sign out of this account (`handleSignOut`): confirmed first, then said as a toast; the center closes with the session.
@@ -141,6 +156,10 @@ public struct ManageAccountScreen: View {
   func settingsRows() -> View {
     Group {
       GroupedSection {
+        GroupedSectionItem(centerText("accounts.manage.switch.title"))
+          .leadingView(AccountRowIcon(glyph: .arrowLeftRight, tint: .info))
+          .description(switchLine())
+          .onPress { account.openMenu() }
         row("accounts.create", .userAdd, .primary, to: "CreateAccount", subtitle: "accounts.manage.create.subtitle")
       }
       .title(centerText("accountCenter.sections.accounts"))
@@ -221,6 +240,9 @@ public struct ManageAccountScreen: View {
         AccountRowsSkeleton(rows: 4)
       }
     }
-    .task(id: account.user?.id ?? "") { await loadSubscription() }
+    .task(id: account.user?.id ?? "") {
+      await loadSubscription()
+      await loadAccounts()
+    }
   }
 }

@@ -235,3 +235,18 @@ test("a profile change that cannot reach Oxy throws, and the account stays as it
   #expect(failed)
   #expect(await account.user == none)
 }
+
+test("the account menu opens for a signed-in account, closing the center it is opened from, and closes") {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  await account.openMenu()
+  #expect(await account.menuOpen == false)
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s7\",\"accessToken\":\"tok7\",\"user\":{\"id\":\"u7\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.showScreen("ManageAccount")
+  await account.openMenu()
+  #expect(await account.menuOpen == true)
+  #expect(await account.screens.isEmpty)
+  await account.closeMenu()
+  #expect(await account.menuOpen == false)
+}

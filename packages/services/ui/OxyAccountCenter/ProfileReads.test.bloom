@@ -59,3 +59,12 @@ test("the search matches a name or a handle, any case") {
   #expect(matchingUsers(people, "ana").map { $0.id } == ["b"])
   #expect(matchingUsers(people, "").count == 2)
 }
+
+test("a profile search reads its page, more when the server says so or the page came back full") {
+  #expect(profileSearchPath("ana b", limit: 10) == "/profiles/search?query=ana%20b&limit=10&offset=0")
+  let page = readProfileSearchPage(try! JSON.parse("{\"data\":[{\"id\":\"u1\",\"username\":\"ana\"},{\"id\":\"u2\",\"username\":\"bo\"}]}"), limit: 2)
+  #expect(page?.users.map { $0.id } == ["u1", "u2"])
+  #expect(page?.hasMore == true)
+  #expect(readProfileSearchPage(try! JSON.parse("{\"data\":[],\"pagination\":{\"hasMore\":false}}"), limit: 2)?.hasMore == false)
+  #expect(readProfileSearchPage(try! JSON.parse("{\"items\":[]}"), limit: 2) == none)
+}

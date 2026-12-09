@@ -27,7 +27,6 @@ public struct ProfileButton: View {
   var onNavigateProfile: (() -> Void)? = none
   /// Called before the shared add-account view (`onBeforeAddAccount`: a drawer closes first).
   var onBeforeAddAccount: (() -> Void)? = none
-  @State private var menuOpen = false
 
   func displayName(_ user: OxyUser) -> String {
     accountDisplayName(user) ?? userHandle(user) ?? ""
@@ -94,7 +93,7 @@ public struct ProfileButton: View {
           .padding(.horizontal, .sm)
           .frame(width: .full, height: profileButtonSizes.space.expandedRow)
           .label(user == none ? name : String(localized: "accountSwitcher.switchWhileSignedInAs", args: ["name": name], defaultValue: englishText("accountSwitcher.switchWhileSignedInAs")))
-          .onPress { if user == none { account.openSignIn() } else { menuOpen = true } }
+          .onPress { if user == none { account.openSignIn() } else { account.openMenu() } }
         } else {
           Button(content(user))
           .style(.plain)
@@ -102,7 +101,7 @@ public struct ProfileButton: View {
           .shape(.circle)
           .frame(width: profileButtonSizes.space.collapsedRow, height: profileButtonSizes.space.collapsedRow)
           .label(user == none ? name : String(localized: "accountSwitcher.switchWhileSignedInAs", args: ["name": name], defaultValue: englishText("accountSwitcher.switchWhileSignedInAs")))
-          .onPress { if user == none { account.openSignIn() } else { menuOpen = true } }
+          .onPress { if user == none { account.openSignIn() } else { account.openMenu() } }
         }
         Dialog(
           OxyAccountMenu(
@@ -110,14 +109,14 @@ public struct ProfileButton: View {
             menuItems: menuItems,
             onNavigateProfile: onNavigateProfile,
             onBeforeAddAccount: onBeforeAddAccount,
-            close: { menuOpen = false },
+            close: { account.closeMenu() },
           ),
         )
         .label(String(localized: "accountMenu.label", defaultValue: englishText("accountMenu.label")))
         .scrollable()
         .padding(.xl)
         .frame(maxWidth: OXY_ACCOUNT_MENU_WIDTH)
-        .presented(Binding(get: menuOpen && account.isSignedIn, set: { on in menuOpen = on }))
+        .presented(Binding(get: account.menuOpen && account.isSignedIn, set: { on in if !on { account.closeMenu() } }))
       }
     }
   }

@@ -4,6 +4,7 @@
 
 import OxyCore
 import OxyClient
+import OxyHost
 
 /// A profile as the screen shows it (`profileCard`): the person, their counts once known, their reputation when it reads.
 public struct ProfileCard: Equatable {
@@ -134,4 +135,41 @@ public func matchingUsers(_ users: [OxyUser], _ search: String) -> [OxyUser] {
   return users.filter { user in
     (user.name?.displayName ?? "").lowercased().contains(needle) || (userHandle(user) ?? "").lowercased().contains(needle)
   }
+}
+
+/// A page of the profile search (`users.search`, `GET /profiles/search`): the people found and whether there are more.
+public struct ProfileSearchPage: Equatable {
+  public let users: [OxyUser]
+  public let hasMore: Bool
+}
+
+/// The search's path: the query, the page's size and where it starts (`buildQueryParams({ query, limit, offset })`).
+public func profileSearchPath(_ query: String, limit: Int, offset: Int = 0) -> String {
+  "/profiles/search?query=\(percentEncoded(query))&limit=\(limit)&offset=\(offset)"
+}
+
+/// The page a search answered (`{ data, pagination }`); with no pagination there are more when the page came back full.
+public func readProfileSearchPage(_ payload: JSONValue?, limit: Int) -> ProfileSearchPage? {
+  guard let rows = payload?.object?["data"]?.array else {
+    return none
+  }
+  var users: [OxyUser] = []
+  for row in rows {
+    if let user = readUser(row) {
+      users.append(user)
+    }
+  }
+  let more = payload?.object?["pagination"]?.object?["hasMore"]?.bool ?? (rows.count == limit && limit > 0)
+  return ProfileSearchPage(users: users, hasMore: more)
+}
+
+/// Searches Oxy's profiles as the account (`oxyServices.users.search(query, { limit, offset })`): an app's people search, a mention
+/// picker, choosing whom to block. Throws what the request threw, or when the answer is not a page.
+@MainActor
+public func searchProfiles(_ account: OxyAccount, _ query: String, limit: Int = USER_LIST_PAGE_SIZE, offset: Int = 0) async throws -> ProfileSearchPage {
+  let payload = try authPayload(await account.send(.get, profileSearchPath(query, limit: limit, offset: offset)))
+  guard let page = readProfileSearchPage(payload, limit: limit) else {
+    throw signInFailure("INVALID_RESPONSE", 0)
+  }
+  return page
 }

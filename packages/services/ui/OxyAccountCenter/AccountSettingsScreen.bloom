@@ -5,7 +5,10 @@
 // The node is read once (`GET /accounts/:id`) and the form seeded from it once: while it is open it is the only writer. Save sends
 // what changed (`PATCH /accounts/:id`, `managedAccountUpdate`); Archive, confirmed, archives it (`DELETE /accounts/:id`) and, when the
 // app is signed in as that account, switches back to the person's own (`activateContext`). The picture goes into `ChangeAvatar` for
-// this account. Not yet: the app's own sections and archive steps (`extraSections`, `archive`) of the React component an app embeds.
+// this account. An app embeds the same body in its own page (`AccountSettings`, as Mention's operated-account settings did): its
+// own sections after the members and before the danger zone (`extraSections`), what ending the account means to it
+// (`AccountArchiveOptions`: the row's words, its own confirmation, the steps before Oxy archives, what follows) and each accepted
+// profile write with the fields it emptied (`onUpdated`), for its own copies of the identity.
 
 import OxyCore
 import OxyClient
@@ -14,9 +17,48 @@ import OxyAccountUI
 
 private let accountSettingsSizes = defineTokens({ avatarSize: { card: 64 } })
 
+/// How archiving the account behaves for an app whose ending of an account means more than Oxy's archive
+/// (`AccountSettingsArchiveOptions`).
+public struct AccountArchiveOptions {
+  /// The danger-zone row's title, replacing "Archive account"; with it, the row shows only `description` under it.
+  public var title: String? = none
+  public var description: String? = none
+  /// The danger-zone section's footer.
+  public var footer: String? = none
+  /// Replaces the confirmation: false backs out; a throw is an archive failure and nothing is archived.
+  public var confirm: ((ManagedAccountNode) async throws -> Bool)? = none
+  /// After the confirmation and before Oxy archives (an app's data that must go while the account still resolves); a throw stops
+  /// the archive and is reported as its failure.
+  public var beforeArchive: ((ManagedAccountNode) async throws -> Void)? = none
+  /// After the archive, in place of leaving the screen.
+  public var onArchived: ((ManagedAccountNode) -> Void)? = none
+  /// The success toast, replacing "Account archived".
+  public var successMessage: String? = none
+
+  public init() {}
+}
+
+/// The center's screen: the body with no app sections, the archive leaving the screen.
 public struct AccountSettingsScreen: View {
   let account: OxyAccount
   let accountId: String?
+
+  public var body: some View {
+    AccountSettings(account: account, accountId: accountId) {
+      EmptyView()
+    }
+  }
+}
+
+/// A managed account's settings, embeddable in an app's own page (`AccountSettings`).
+public struct AccountSettings: View {
+  let account: OxyAccount
+  let accountId: String?
+  var archiveOptions: AccountArchiveOptions = AccountArchiveOptions()
+  /// After each accepted profile write: the account Oxy returned and the fields the write emptied.
+  var onUpdated: ((OxyUser, [String]) -> Void)? = none
+  /// The app's own sections (`extraSections`), after the members and before the danger zone.
+  let content: View
   @State private var node: ManagedAccountNode? = none
   @State private var failed = false
   @State private var name = ""
@@ -60,6 +102,9 @@ public struct AccountSettingsScreen: View {
       case .done(let payload):
         if let saved = readManagedAccountNode(payload) {
           node = saved
+          if let told = onUpdated {
+            told(saved.user, clearedAccountFields(body))
+          }
         }
         if account.user?.id == target() {
           await account.reloadUser()
@@ -72,22 +117,41 @@ public struct AccountSettingsScreen: View {
     }
   }
 
-  func archive() {
+  func archive(_ held: ManagedAccountNode) {
     if archiving {
       return
     }
     Task {
-      let confirmed = await confirm(
-        title: centerText("accounts.settings.archive.confirmTitle"),
-        message: centerText("accounts.settings.archive.confirmDescription"),
-        confirmLabel: centerText("accounts.settings.archive.title"),
-        cancelLabel: centerText("common.cancel"),
-        destructive: true,
-      )
+      var confirmed = false
+      if let ask = archiveOptions.confirm {
+        do {
+          confirmed = try await ask(held)
+        } catch {
+          toast.error(centerText("accounts.settings.toasts.archiveFailed"))
+          return
+        }
+      } else {
+        confirmed = await confirm(
+          title: centerText("accounts.settings.archive.confirmTitle"),
+          message: centerText("accounts.settings.archive.confirmDescription"),
+          confirmLabel: centerText("accounts.settings.archive.title"),
+          cancelLabel: centerText("common.cancel"),
+          destructive: true,
+        )
+      }
       if !confirmed {
         return
       }
       archiving = true
+      if let before = archiveOptions.beforeArchive {
+        do {
+          try await before(held)
+        } catch {
+          toast.error(centerText("accounts.settings.toasts.archiveFailed"))
+          archiving = false
+          return
+        }
+      }
       switch await securitySend(account, .delete, "/accounts/\(percentEncoded(target()))") {
       case .done(_):
         // Signed in as the archived account: back to the person's own, so the app is not left as an archived identity.
@@ -99,8 +163,12 @@ public struct AccountSettingsScreen: View {
             _ = await account.activateContext(personal)
           }
         }
-        toast.success(centerText("accounts.settings.toasts.archived"))
-        account.popScreen()
+        toast.success(archiveOptions.successMessage ?? centerText("accounts.settings.toasts.archived"))
+        if let after = archiveOptions.onArchived {
+          after(held)
+        } else {
+          account.popScreen()
+        }
       case .refused(let why):
         toast.error(why.isEmpty ? centerText("accounts.settings.toasts.archiveFailed") : why)
       }
@@ -173,16 +241,20 @@ public struct AccountSettingsScreen: View {
         }
         .title(centerText("accounts.settings.sections.access"))
       }
+      content
       if managedAccountAllows(held, "account:delete") {
         GroupedSection {
-          GroupedSectionItem(centerText("accounts.settings.archive.title"))
+          GroupedSectionItem(archiveOptions.title ?? centerText("accounts.settings.archive.title"))
             .leadingView(AccountRowIcon(glyph: .archive, tint: .error))
-            .description(centerText("accounts.settings.archive.subtitle"))
+            .description(archiveOptions.title == none ? centerText("accounts.settings.archive.subtitle") : (archiveOptions.description ?? ""))
             .destructive()
             .disabled(archiving)
-            .onPress { archive() }
+            .onPress { archive(held) }
         }
         .title(centerText("accounts.settings.sections.dangerZone"))
+        if let footer = archiveOptions.footer {
+          Text(footer).font(.sm).foregroundStyle(.muted)
+        }
       }
     }
     .frame(width: .full)

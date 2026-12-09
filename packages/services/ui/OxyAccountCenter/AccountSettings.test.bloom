@@ -78,3 +78,9 @@ test("claims: a page reads whole, the paths carry the cursor and the reviewer's 
   #expect(claimReviewBody("maybe", evidence: "x") == none)
   #expect(claimReviewBody("rejected", evidence: " case:2 ")?.object?["evidenceReference"]?.string == "case:2")
 }
+
+test("a managed-account write names the fields it empties, as an app's copies of the identity are told") {
+  #expect(clearedAccountFields(try! JSON.parse("{\"name\":{\"displayName\":\"Acme\"},\"bio\":null}")) == ["bio"])
+  #expect(clearedAccountFields(try! JSON.parse("{\"avatar\":\"\",\"accountCategories\":[],\"name\":{\"displayName\":\" \"}}")) == ["avatar", "accountCategories", "name.displayName"])
+  #expect(clearedAccountFields(try! JSON.parse("{\"bio\":\"Hi\",\"accountCategories\":[\"news\"]}")).isEmpty)
+}

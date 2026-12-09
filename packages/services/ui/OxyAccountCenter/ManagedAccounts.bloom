@@ -106,6 +106,25 @@ public func managedAccountUpdate(_ node: ManagedAccountNode, name: String, bio: 
   return jsonObject(fields)
 }
 
+/// The fields a managed-account write empties (`clearedFieldsFromAccountUpdate`): a `null` or blank picture or bio, no categories,
+/// a blank name, as an app's own copies of the identity are told.
+public func clearedAccountFields(_ update: JSONValue) -> [String] {
+  let o = update.object ?? [:]
+  var cleared: [String] = []
+  for key in ["avatar", "bio"] {
+    if o.keys.contains(key) && (o[key]?.string ?? "").trimmed().isEmpty {
+      cleared.append(key)
+    }
+  }
+  if o["accountCategories"]?.array?.isEmpty == true {
+    cleared.append("accountCategories")
+  }
+  if let name = o["name"]?.object, name.keys.contains("displayName") && (name["displayName"]?.string ?? "").trimmed().isEmpty {
+    cleared.append("name.displayName")
+  }
+  return cleared
+}
+
 /// An organization's directory record (`Organization`), the fields its settings show and write.
 public struct OrganizationRecord: Equatable {
   public let accountId: String
