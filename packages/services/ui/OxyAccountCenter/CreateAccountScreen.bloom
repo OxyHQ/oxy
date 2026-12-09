@@ -193,46 +193,96 @@ public struct CreateAccountScreen: View {
     }
   }
 
+  /// Taken, or against a rule: the field is drawn invalid (`usernameIsInvalid`).
+  func usernameInvalid() -> Bool {
+    switch status {
+    case .taken, .invalid:
+      return true
+    default:
+      return false
+    }
+  }
+
+  func statusLine(glyph: Glyph?, ink: ColorRole, message: String) -> View {
+    HStack(alignment: .center, spacing: .xs) {
+      if let mark = glyph {
+        Icon(mark).size(.sm).foregroundStyle(ink)
+      }
+      Text(message).font("11").leading("14px").foregroundStyle(ink).liveRegion(.polite)
+    }
+    .padding(.horizontal, .xs)
+  }
+
+  /// The line under the username (`styles.row`): 4 in, the glyph and the message 4 apart, the message 11 on 14 in the status's ink: a
+  /// spinner while it is looked up, the success's check once it is free, the error's mark when it is taken or breaks a rule, and the
+  /// secondary ink alone when the lookup failed.
   func usernameLine() -> View {
     Group {
       switch status {
       case .checking:
-        Text(centerText("common.status.loading")).font(.sm).foregroundStyle(.muted)
+        HStack(alignment: .center, spacing: .xs) {
+          ProgressView().label(centerText("common.status.loading"))
+        }
+        .padding(.horizontal, .xs)
       case .available:
-        Text(text("username.available")).font(.sm).foregroundStyle(.success).liveRegion(.polite)
+        statusLine(glyph: .checkboxCircleFill, ink: .success, message: text("username.available"))
       case .taken:
-        FieldError(text: text("username.taken"))
+        statusLine(glyph: .errorWarningFill, ink: .destructive, message: text("username.taken"))
       case .invalid(let rule):
-        FieldError(text: rule)
+        statusLine(glyph: .errorWarningFill, ink: .destructive, message: rule)
       case .failed:
-        Text(text("username.checkFailed")).font(.sm).foregroundStyle(.muted)
+        statusLine(glyph: none, ink: .muted, message: text("username.checkFailed"))
       case .idle:
         EmptyView()
       }
     }
   }
 
+  /// A field's note under it (`styles.fieldError`, `styles.mutedText`): 4 in, 11 on 14.
+  func fieldNote(_ note: String, ink: ColorRole, trailing: Bool = false) -> View {
+    Text(note)
+      .font("11")
+      .leading("14px")
+      .foregroundStyle(ink)
+      .textAlign(trailing ? .end : .start)
+      .padding(.horizontal, .xs)
+      .frame(width: .full)
+  }
+
+  /// The details card (`styles.stack`: 16 apart, 16 in): each field's label floats in it (`floatingLabel`), the username with its line 8
+  /// under it, the display name with its error and the bio (three lines) with its count 4 under them.
   func details() -> View {
     GroupedSection {
       VStack(alignment: .leading, spacing: .lg) {
-        FlowField(label: text("username.label"), error: none) {
+        VStack(alignment: .leading, spacing: .sm) {
           TextField(Binding(get: username, set: { value in setUsername(value) }), text("username.label"))
+            .floatingLabel()
             .autocapitalize(.none)
             .autocorrect(false)
             .maxLength(USERNAME_MAX_LENGTH)
+            .invalid(usernameInvalid())
             .disabled(creating)
           usernameLine()
         }
-        FlowField(label: text("displayName.label"), error: nameError()) {
+        .frame(width: .full)
+        VStack(alignment: .leading, spacing: .xs) {
           TextField(Binding(get: displayName, set: { value in displayName = value }), text("displayName.label"))
+            .floatingLabel()
             .maxLength(managedNameMaxLength(kind))
             .invalid(nameError() != none)
             .disabled(creating)
+          if let error = nameError() {
+            fieldNote(error, ink: .destructive).role(.alert)
+          }
         }
-        FlowField(label: text("bio.label"), description: "\(bio.count)/\(MANAGED_BIO_MAX)", error: none) {
-          TextEditor(Binding(get: bio, set: { value in bio = value }))
+        .frame(width: .full)
+        VStack(alignment: .leading, spacing: .xs) {
+          TextEditor(Binding(get: bio, set: { value in bio = value }), text("bio.label"))
+            .floatingLabel()
+            .rows(3)
             .maxLength(MANAGED_BIO_MAX)
             .disabled(creating)
+          fieldNote("\(bio.count)/\(MANAGED_BIO_MAX)", ink: .muted, trailing: true)
         }
       }
       .padding(.lg)
@@ -253,13 +303,14 @@ public struct CreateAccountScreen: View {
       }
       GroupedSection {
         for each in CREATABLE_ACCOUNT_KINDS {
+          // The kind's 22 glyph, the primary's while chosen (`Ionicons size={22}`), and the chosen one's filled check.
           GroupedSectionItem(centerText("accounts.kinds.\(each).label"))
-            .leadingView(AccountRowIcon(glyph: creatableKindGlyph(each), tint: each == kind ? .primary : .textTertiary))
+            .leadingView(Icon(creatableKindGlyph(each)).size("22").foregroundStyle(each == kind ? .primary : .muted))
             .description(centerText("accounts.kinds.\(each).description"))
             .chevron(false)
             .trailing(Group {
               if each == kind {
-                Icon(.checkboxCircle).foregroundStyle(.primary)
+                Icon(.checkboxCircleFill).size(.md).foregroundStyle(.primary)
               }
             })
             .onPress { setKind(each) }
@@ -284,7 +335,6 @@ public struct CreateAccountScreen: View {
         Button(text("title"))
           .style(.solid)
           .tint(.action)
-          .size(.lg)
           .loading(creating)
           .disabled(!canCreate())
           .frame(width: .full)
