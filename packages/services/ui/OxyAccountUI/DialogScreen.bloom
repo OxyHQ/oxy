@@ -23,14 +23,22 @@ public struct DialogScreen: View {
   /// The title is the bar's alone, with no large title under it (`useSurfaceHeader`'s `largeTitle: false`: a profile, whose name is its own
   /// heading).
   var inlineTitle: Bool = false
+  /// The content owns its heading and starts under the bar, which floats over it (`titleLayout: 'hero'`: Oxy One's artwork and name); the
+  /// bar's title appears once the content scrolls under it.
+  var hero: Bool = false
+  /// The screen's own colour (the surface registry's `colorPreset`: Oxy One is blue), its panel and bar with it.
+  var colorPreset: ColorPreset? = none
   let content: View
 
   var body: some View {
     VStack(alignment: .leading, spacing: .none) { content }
     .frame(width: .full)
+    // The screen's colour is its claim on the dialog it is in: the panel, its bar and its content.
+    .colorPreset(colorPreset)
     .topToolbar(
       TopToolbar(title ?? "")
-        .titleDisplay(inlineTitle ? .inline : .large)
+        .titleDisplay(inlineTitle || hero ? .inline : .large)
+        .titleReveal(hero ? .onScroll : .auto)
         .titleAlign(.center)
         .subtitle(subtitle)
         .onBack(back)
@@ -54,6 +62,7 @@ public struct DialogScreen: View {
           }
         },
     )
+    .topToolbarPlacement(hero ? .overlay : .inset)
     // The screen is the dialog's width whatever its rows are: a column that aligns its views to the leading edge would draw it as
     // wide as its widest row, and its bar with it.
     .frame(width: .full)

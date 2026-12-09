@@ -300,6 +300,9 @@ public struct OxyAccountCenter: View {
           AvatarCropScreen(account: account, props: screen.props)
         } else if screen.name == "Profile" {
           ProfileScreen(account: account, userId: screen.props["userId"])
+        } else if screen.name == "OxyOne" {
+          // Oxy One draws its own name over its artwork under a floating bar, in blue (`getSurfaceConfig`'s `colorPreset: 'blue'`).
+          AccountScreenFrame(account: account, title: accountScreenTitle(screen), hero: true, colorPreset: .blue, content: content(screen))
         } else if ACCOUNT_PANEL_SCREENS.contains(screen.name) {
           AccountScreenFrame(account: account, content: content(screen))
         } else {
