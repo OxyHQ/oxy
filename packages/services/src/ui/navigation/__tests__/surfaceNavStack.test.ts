@@ -105,8 +105,8 @@ describe('createSurfaceNavStack', () => {
     it('supports NESTED flows: the inner flow resolves first, then the outer one', async () => {
       const stack = createSurfaceNavStack('OxyOne');
       const outer = stack.beginFlow('CreateAccount');
-      const inner = stack.beginFlow('Supervision');
-      expect(stack.getTop().route).toBe('Supervision');
+      const inner = stack.beginFlow('AccountDialog');
+      expect(stack.getTop().route).toBe('AccountDialog');
       stack.resolveFlowOrDismiss({ id: 'd1' });
       await expect(inner).resolves.toEqual({ id: 'd1' });
       expect(stack.getTop().route).toBe('CreateAccount');
@@ -120,7 +120,7 @@ describe('createSurfaceNavStack', () => {
     it('backing out of a NESTED inner flow leaves the outer flow pending', async () => {
       const stack = createSurfaceNavStack('OxyOne');
       const outer = stack.beginFlow('CreateAccount');
-      const inner = stack.beginFlow('Supervision');
+      const inner = stack.beginFlow('AccountDialog');
       expect(stack.goBack()).toBe(true); // inner entry backed out -> cancels inner only
       await expect(inner).resolves.toBeUndefined();
       expect(stack.getTop().route).toBe('CreateAccount');
@@ -135,7 +135,7 @@ describe('createSurfaceNavStack', () => {
     it('tearing down the surface abandons ALL pending flows (undefined)', async () => {
       const stack = createSurfaceNavStack('OxyOne');
       const outer = stack.beginFlow('CreateAccount');
-      const inner = stack.beginFlow('Supervision');
+      const inner = stack.beginFlow('AccountDialog');
       stack.abandonActiveFlow();
       await expect(inner).resolves.toBeUndefined();
       await expect(outer).resolves.toBeUndefined();

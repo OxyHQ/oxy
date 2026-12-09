@@ -75,12 +75,14 @@ describe('screen entry-point isolation', () => {
     const source = readFileSync(entry, 'utf8');
     expect(source).toContain('registerScreens(screenComponents)');
     expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'OxyOneScreen.tsx'))).toBe(true);
-    expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'SupervisionScreen.tsx'))).toBe(true);
+    expect(staticallyReachable(entry).has(join(SCREEN_ROOT, 'PaymentGatewayScreen.tsx'))).toBe(
+      true,
+    );
   });
 
   it('keeps screens explicitly available from their own subpath', () => {
     const barrel = readFileSync(join(SCREEN_ROOT, 'index.ts'), 'utf8');
-    expect(barrel).toContain("from './SupervisionScreen'");
+    expect(barrel).toContain("from './AccountMembersScreen'");
     expect(barrel).toContain("from './CreateAccountScreen'");
   });
 });

@@ -51,6 +51,8 @@ public enum ReauthAction: Equatable {
   case totp
   case linkCommons
   case deleteAccount
+  case supervision
+  case supervisionPurchase
 }
 
 public func reauthActionName(_ action: ReauthAction) -> String {
@@ -65,6 +67,10 @@ public func reauthActionName(_ action: ReauthAction) -> String {
     return "link_commons"
   case .deleteAccount:
     return "delete_account"
+  case .supervision:
+    return "supervision"
+  case .supervisionPurchase:
+    return "supervision_purchase"
   }
 }
 

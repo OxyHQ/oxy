@@ -61,8 +61,6 @@ export type { AuthState, AuthActions, SignInOutcome, UseAuthReturn } from './hoo
 export { createDeferredProductAnalytics } from './analytics/productAnalytics';
 export type { OxyProductEvent, ProductAnalytics } from './analytics/productAnalytics';
 export { useFollow, useFollowerCounts, useSeedFollowStatuses } from './hooks/useFollow';
-export { useSupervision } from './hooks/queries/useSupervision';
-export { supervisionState } from './data/supervision';
 export {
   useUserProfile,
   useCurrentUser,

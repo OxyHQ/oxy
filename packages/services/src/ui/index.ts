@@ -65,6 +65,3 @@ export {
   extractErrorMessage,
 } from './utils/errorHandlers';
 export type { HandleAuthErrorOptions } from './utils/errorHandlers';
-
-export { useSupervision } from './hooks/queries/useSupervision';
-export { supervisionState } from './data/supervision';

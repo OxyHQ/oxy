@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react';
 import type { RouteName } from './routes';
-import SupervisionScreenComponent from '../screens/SupervisionScreen';
 import PaymentGatewayScreenComponent from '../screens/PaymentGatewayScreen';
 import OxyOneScreenComponent from '../screens/OxyOneScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
@@ -8,7 +7,6 @@ import AccountMembersScreenComponent from '../screens/AccountMembersScreen';
 import AccountDialogScreenComponent from '../components/OxyAccountDialogScreen';
 
 export const screenComponents: Record<RouteName, ComponentType<never>> = {
-  Supervision: SupervisionScreenComponent,
   PaymentGateway: PaymentGatewayScreenComponent,
   OxyOne: OxyOneScreenComponent,
   // Informational screens

@@ -2,7 +2,6 @@ import type { ComponentType } from 'react';
 import type { BaseScreenProps } from '../types/navigation';
 
 export type RouteName =
-  | 'Supervision'
   | 'PaymentGateway'
   | 'OxyOne'
   | 'CreateAccount' // Create a new account (organization / project / bot)
@@ -39,7 +38,6 @@ export const getScreenComponent = (route: RouteName): ComponentType<BaseScreenPr
   components?.[route] as ComponentType<BaseScreenProps> | undefined;
 
 const ROUTES: ReadonlySet<string> = new Set([
-  'Supervision',
   'PaymentGateway',
   'OxyOne',
   'CreateAccount',

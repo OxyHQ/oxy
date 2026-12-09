@@ -10,5 +10,4 @@
 export { default as CreateAccountScreen } from './CreateAccountScreen';
 export { default as AccountMembersScreen } from './AccountMembersScreen';
 
-export { default as SupervisionScreen } from './SupervisionScreen';
 export { default as OxyOneScreen } from './OxyOneScreen';

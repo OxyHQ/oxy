@@ -55,6 +55,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "Domains",
   "AccountVerification",
   "PrivacySettings",
+  "Supervision",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -68,8 +69,6 @@ public func accountsAppURL(_ screen: String) -> String {
     return "\(OXY_ACCOUNTS_APP_URL)/payments"
   case "CreateAccount", "AccountMembers":
     return "\(OXY_ACCOUNTS_APP_URL)/managed-accounts"
-  case "Supervision":
-    return "\(OXY_ACCOUNTS_APP_URL)/family"
   // The signed export (`GET /users/me/export`) is saved as a file: Bloom saves none yet.
   case "DownloadData":
     return "\(OXY_ACCOUNTS_APP_URL)/data"
@@ -140,6 +139,8 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("domains.title")
   case "PrivacySettings":
     return centerText("privacySettings.title")
+  case "Supervision":
+    return centerText("supervision.title")
   case "AccountVerification":
     return centerText("accountVerification.title")
   case "LearnMoreUsernames":
@@ -229,6 +230,8 @@ public struct OxyAccountCenter: View {
       DomainsScreen(account: account)
     case "PrivacySettings":
       PrivacySettingsScreen(account: account)
+    case "Supervision":
+      SupervisionScreen(account: account, approvalId: screen.props["approvalId"], childAccountId: screen.props["childAccountId"])
     case "AccountVerification":
       AccountVerificationScreen(account: account)
     case "LearnMoreUsernames":

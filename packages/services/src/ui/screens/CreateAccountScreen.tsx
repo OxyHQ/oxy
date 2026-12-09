@@ -3,7 +3,7 @@ import type { OrganizationType } from '@oxy.so/contracts';
 import { OrganizationDirectorySearch } from '../components/organizations/OrganizationDirectorySearch';
 import { OrganizationTypePicker } from '../components/organizations/OrganizationTypePicker';
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { Linking, View, ActivityIndicator } from 'react-native';
 import Ionicons from '../icons/Ionicons';
 import type { AccountCategoryId, AccountKind, CreateAccountInput } from '@oxy.so/core';
 import {
@@ -105,12 +105,7 @@ const kindDescription = (
  * account via the `parentAccountId` prop. NOT the cryptographic Commons/DID
  * "identity" — that is a separate concept.
  */
-const CreateAccountScreen: React.FC<BaseScreenProps> = ({
-  onClose,
-  goBack,
-  parentAccountId,
-  navigate,
-}) => {
+const CreateAccountScreen: React.FC<BaseScreenProps> = ({ onClose, goBack, parentAccountId }) => {
   const styles = useStyles();
   const bloomTheme = useTheme();
   const { oxyServices, createAccount, switchToAccount, user, canUsePrivateApi } = useOxy();
@@ -352,7 +347,8 @@ const CreateAccountScreen: React.FC<BaseScreenProps> = ({
           <GroupedSectionItem
             title={t('supervision.setupOwn')}
             description={t('supervision.setupOwnDescription')}
-            onPress={() => navigate?.('Supervision')}
+            // Supervision is the Bloom account center's (`ui/OxyAccountCenter`); this React screen opens its page on the web.
+            onPress={() => void Linking.openURL('https://accounts.oxy.so/family')}
           />
         </GroupedSection>
       ) : null}

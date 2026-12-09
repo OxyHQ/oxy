@@ -113,7 +113,8 @@ test("a screen drawn here is gone into; any other opens its page of the accounts
   openAccountScreen(account, "OxyOne", openURL: { url in opened.append(url.absoluteString) })
   #expect(await account.screens.map { $0.name } == ["ManageAccount", "LanguageSelector", "SignInSecurity"])
   #expect(opened == ["https://accounts.oxy.so/payments"])
-  #expect(accountsAppURL("Supervision") == "https://accounts.oxy.so/family")
+  #expect(accountsAppURL("CreateAccount") == "https://accounts.oxy.so/managed-accounts")
+  #expect(ACCOUNT_CENTER_SCREENS.contains("Supervision"))
   #expect(ACCOUNT_CENTER_SCREENS.contains("FileManagement"))
 }
 

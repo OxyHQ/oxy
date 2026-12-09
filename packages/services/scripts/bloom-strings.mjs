@@ -87,6 +87,8 @@ const SLICES = [
   'accountVerification',
   // The privacy switches and the blocked and restricted people (`PrivacySettingsScreen`).
   'privacySettings',
+  // Supervision: the account's own, the invitations, the children, their contacts and the purchases (`SupervisionScreen`).
+  'supervision',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

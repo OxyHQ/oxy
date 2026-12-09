@@ -7,30 +7,30 @@ import { getSurfaceConfig, getSurfacePresentation } from '../surfaceRegistry';
  */
 describe('getSurfaceConfig presentation', () => {
   it('defaults every route to the responsive sheet', () => {
-    expect(getSurfaceConfig('Supervision', {}).presentation).toBe('sheet');
-    expect(getSurfaceConfig('Supervision', {}).presentation).toBe('sheet');
-    expect(getSurfacePresentation('Supervision', {})).toBe('sheet');
+    expect(getSurfaceConfig('AccountDialog', {}).presentation).toBe('sheet');
+    expect(getSurfaceConfig('AccountDialog', {}).presentation).toBe('sheet');
+    expect(getSurfacePresentation('AccountDialog', {})).toBe('sheet');
   });
 
   it('morphs the surface for every route', () => {
     // NAV-WITHIN: drilling into these swaps the content inside ONE surface,
     // which reshapes the panel instead of hard-cutting.
-    expect(getSurfaceConfig('Supervision', {}).morph).toBe(true);
-    expect(getSurfaceConfig('Supervision', {}).morph).toBe(true);
+    expect(getSurfaceConfig('AccountDialog', {}).morph).toBe(true);
+    expect(getSurfaceConfig('AccountDialog', {}).morph).toBe(true);
   });
 
   it('never stacks any route — every screen morphs in place', () => {
     // `stacks` is the DECLARATIVE morph-vs-stack signal, and it is FALSE for
     // every route: overlays (action sheets / confirm / prompt) are Bloom-raw
     // `surfaces.present`/`confirm` calls outside this registry.
-    expect(getSurfaceConfig('Supervision', {}).stacks).toBe(false);
+    expect(getSurfaceConfig('AccountDialog', {}).stacks).toBe(false);
     expect(getSurfaceConfig('AccountDialog', {}).stacks).toBe(false);
   });
 
   it('renders the shared nav header on every route — nothing is headerless', () => {
-    expect(getSurfaceConfig('Supervision', {}).header).toBe(true);
+    expect(getSurfaceConfig('AccountDialog', {}).header).toBe(true);
     expect(getSurfaceConfig('PaymentGateway', {}).header).toBe(true);
     // The Dialog owns the scroll of every remaining route.
-    expect(getSurfaceConfig('Supervision', {}).scrollable).toBe(true);
+    expect(getSurfaceConfig('AccountDialog', {}).scrollable).toBe(true);
   });
 });

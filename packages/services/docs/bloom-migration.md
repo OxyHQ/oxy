@@ -12,8 +12,8 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 41 | 5 |
-| Components (`components/`, top level and folders) | 57 | 18 | 39 |
+| Screens (`screens/`, routes) | 46 | 42 | 4 |
+| Components (`components/`, top level and folders) | 57 | 19 | 38 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -22,7 +22,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 | --- | --- |
 | `ui/OxyAccountUI` | sign-in and sign-up screens and models, `DialogBar` (the bar of every Oxy dialog and account screen) |
 | `ui/OxyAccountSheet` | the app's one root (`OxyAccountSheet`): the sign-in dialog and the account center; `ProfileButton`, `OxyAccountMenu` (with `StorageCard`), `OxySignInButton`, `TermsNoticeBanner`, `OxyFilePicker` (an app's route that picks the person's files: `await present(Route.x)`, completed with `[OxyFile]`) |
-| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`), sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries) and the person's files (`OxyFiles`: the library, trash, picks, uploads and apps with access, with no view) |
+| `ui/OxyAccountCenter` | the account center: its router (`OxyAccountCenter` over core's `OxyAccount.screens`), its screens, the profile editor (`ProfileFieldEditor`), sign-in & security (`AccountSecurity`, `ReauthStep`: the proof a sensitive change carries), supervision (`Supervision`, `SupervisionStore`) and the person's files (`OxyFiles`: the library, trash, picks, uploads and apps with access, with no view) |
 | `ui/OxyFollow` | the people follow buttons and the app's one follow store (`OxyFollows`: batched status reads, optimistic writes); the target button (`OxyFollowTargetButton`) and its store (`OxyFollowTargets`) |
 
 Core (`packages/core`, `OxyHost/OxyAccount`) holds the center's stack (`showScreen`, `pushScreen`, `popScreen`, `closeScreens`), the
@@ -59,7 +59,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
 | CreateAccount, AccountMembers (+ `organizations/OrganizationDirectorySearch`, `OrganizationTypePicker`) | M O | web | |
 | `organizations/OrganizationClaims`, `OrganizationClaimReview` | O | done | `OrganizationClaims`, `OrganizationClaimReview` in `ManageAccountScreen` (a person's requests; the staff queue opened on demand, a review with the reviewer's evidence, never one's own) |
-| Supervision (+ `components/supervision`) | M | web | |
+| Supervision (+ `components/supervision`, `data/supervision`, `useSupervision`) | M | done | `SupervisionScreen` over `Supervision` (the account's own supervision and inviting a guardian, the pending invitations accepted or cancelled, the children, a child's contacts approved through `SupervisionPersonPicker` or removed, the purchases a page at a time and one's whole evidence approved or rejected while its merchants can be named), each change confirmed with `ReauthStep` (`supervision`, `supervision_purchase`); `SupervisionStore` is the session's state an app reads (`supervised`, Mention's `useSupervisionState`). Not yet: the `supervision_changed` socket signal refreshing it (core's Bloom host opens no user socket) |
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
 | TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ (+ `data/trust`) | | done | `TrustCenterScreen`, `TrustLeaderboardScreen`, `TrustRulesScreen`, `TrustRewardsScreen`, `TrustAboutScreen`, `TrustFAQScreen` over `Trust` (the balance, ledger, rules, leaderboard, achievements); the FAQ's answers open as their row's description (Bloom's `Accordion` is not drawn on the DOM yet), the leaderboard does not mark the account's own row (a row takes no selected state) |
 | WelcomeNewUser | | done | `WelcomeNewUserScreen` (the steps under `FlowProgress`, the name written when the account has none, the picture through `ChangeAvatar`) |
@@ -79,7 +79,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | FollowButton (one person, Follow all), followButtonAccessibility, `useFollowForButton` | M | done | `OxyFollowButton`, `OxyFollowAllButton` over `OxyFollows` (`ui/OxyFollow`); Bloom's `FollowButton` node now draws on the DOM too |
 | FollowTargetButton, followRules, followLabels, `useFollowTarget` (targets, timed follows, per-app mode) | M | done | `OxyFollowTargetButton` over `OxyFollowTargets` (`/v2/follows`), its rules in `FollowRules` (`followRecordsToStatusMap` seeds a list's rows) |
 | OxySignInSecurityPanel, SessionsSection, OxyEmailPanel, OxyPasswordPanel, OxyAuthenticatorPanel, OxyLinkCommonsPanel, OxyDeleteAccountPanel, accountSecurityState, `deviceSessionTitle` | O | done | the security screens above (`AccountSecurity`) |
-| ReauthStep | O | twin | `ReauthStep` + `ReauthForm` (React kept while the React SupervisionScreen uses it) |
+| ReauthStep | O | done | `ReauthStep` + `ReauthForm` |
 | `modals/DeleteAccountModal` | | done | deleted with DeleteAccount |
 | TermsNoticeBanner, `useTermsNotice`, `data/termsNotice` | M O | done | `TermsNoticeBanner` (`ui/OxyAccountSheet`): the app places it, Mention floating over the top of every screen |
 | OxyProvider, RequireOxyAuth, SafeAreaRoot, KeyboardBoundary, BloomLocaleBridge, LanguageBridge, AccountLanguageBoundary | M G O | replaced | core's `OxyAccount` and `OxyAccountSheet` take their place; React deleted when the last React consumer goes |
