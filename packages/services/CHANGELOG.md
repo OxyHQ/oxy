@@ -1,5 +1,11 @@
 # Changelog
 
+## 15.4.0
+
+### Removed
+
+- **The `AccountVerification` screen and its route**, and the "Verify account" row in `ManageAccount` that opened it. Verification comes from an account's reputation; it cannot be requested, and the API answers `POST /users/verify/request` with 410 Gone. An app that opens `AccountVerification` by name must drop that call.
+
 ## 15.3.0
 
 ### Added

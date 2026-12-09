@@ -1,5 +1,14 @@
 # Changelog — `@oxy.so/core`
 
+## 7.78.0
+
+Same `@oxy.so/contracts`.
+
+### Removed
+
+- `oxy.users.requestVerification`: verification comes from an account's reputation and cannot be requested. The API has retired the route behind it: `POST /users/verify/request` now answers 410 Gone (`VERIFICATION_REQUEST_RETIRED`) whatever SDK version calls it.
+- Translations: `accountVerification.*` and `editProfile.items.verifyAccount.*`, which only the removed services screen drew.
+
 ## 7.77.0
 
 ### Added

@@ -4,7 +4,6 @@ import type { BaseScreenProps } from '../types/navigation';
 export type RouteName =
   | 'Supervision'
   | 'ManageAccount' // Unified "Manage your Oxy Account" surface
-  | 'AccountVerification'
   | 'PaymentGateway'
   | 'Profile'
   | 'LanguageSelector'
@@ -80,7 +79,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'Supervision',
   'FileTrash',
   'ManageAccount',
-  'AccountVerification',
   'PaymentGateway',
   'Profile',
   'LanguageSelector',

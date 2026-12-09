@@ -509,7 +509,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.77.0",
+      "version": "7.78.0",
       "dependencies": {
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "catalog:",
@@ -739,7 +739,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "15.3.0",
+      "version": "15.4.0",
       "dependencies": {
         "@oxy.so/contracts": "workspace:^",
         "@peable.to/sdk": "^7.0.0",

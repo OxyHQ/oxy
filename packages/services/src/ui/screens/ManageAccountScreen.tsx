@@ -271,14 +271,6 @@ const ManageAccountScreen: React.FC<ManageAccountScreenProps> = ({
                 onPress={() => (user?.id ? navigate?.('Profile', { userId: user.id }) : undefined)}
                 disabled={!user?.id}
               />
-              <GroupedSectionItem
-                icon={<SettingsIcon name="check-circle" color={bloomTheme.colors.primary} />}
-                title={t('editProfile.items.verifyAccount.title') || 'Verify account'}
-                description={
-                  t('editProfile.items.verifyAccount.subtitle') || 'Get a verified badge'
-                }
-                onPress={() => navigate?.('AccountVerification')}
-              />
             </GroupedSection>
 
             {user?.kind === 'organization' ? (

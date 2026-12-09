@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/core",
-  "version": "7.77.0",
+  "version": "7.78.0",
   "description": "OxyHQ SDK Foundation — API client, authentication, cryptographic identity, and shared utilities",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",

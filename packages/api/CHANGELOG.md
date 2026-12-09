@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Verification cannot be requested (`POST /users/verify/request` answers 410)
+
+- Verification comes from an account's reputation; it cannot be requested or bought. The route only logged the request and stored nothing, so no data or job goes with it. It now answers `410 VERIFICATION_REQUEST_RETIRED` to every caller, signed in or not, and reads nothing. Its body schema (`verifyRequestSchema`) is gone. Reputation-based verification is unchanged.
+
 ### The in-app Terms and Privacy Policy notice is retired
 
 - `GET /users/me/terms-notice` answers `{ "notice": null }` to every account, including one that already has a row, and records nothing. `POST /users/me/terms-notice/dismiss` checks the version (`409`, `400`) and records nothing. Both routes stay for shipped apps. No migration; existing rows and the sign-up acceptance are unchanged.
