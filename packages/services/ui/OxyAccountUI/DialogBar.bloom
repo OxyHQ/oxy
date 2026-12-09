@@ -12,7 +12,7 @@ public struct DialogBarAction {
 }
 
 /// The bar's row and the large title's block (Bloom's `DialogHeader`: `DIALOG_NAV_BAR_HEIGHT` 56, the page header's outer inset 12, the
-/// 20 of the bar's gradient tail before the large title, the title 32 bold in the display face, its 38 line the tight leading (36.8), 20 at its sides and 4 below).
+/// 20 of the bar's gradient tail before the large title, the title 32 bold in the display face, -0.5 apart, its 38 line the tight leading (36.8), 20 at its sides and 4 below).
 private let dialogBarSizes = defineTokens({ space: { row: 56, tail: 20 } })
 
 /// The dialog's nav header (`useSurfaceHeader` through the surface's `DialogNavHeader` and `DialogLargeTitle`): the row, 56 tall
@@ -68,6 +68,7 @@ public struct DialogBar: View {
         Text(text)
           .font(.display4)
           .leading(.tight)
+          .tracking("-0.5px")
           .weight(.bold)
           .foregroundStyle(.foreground)
           .role(.header)
