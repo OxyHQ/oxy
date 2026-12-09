@@ -869,9 +869,8 @@ public struct FileManagementScreen: View {
       if uploading {
         uploadBar()
       }
-      // The search's label and placeholder (`searchFiles`, `searchPhotos`) wait for Compose's `Search` to draw them.
       if !all.isEmpty && (mode == .all || all.contains(where: { isImageFile($0) })) {
-        Search(Binding(get: query, set: { value in query = value }))
+        TextField(Binding(get: query, set: { value in query = value }), mode == .photos ? text("searchPhotos") : text("searchFiles")).icon(.search)
       }
       if !all.isEmpty {
         stats(list)
