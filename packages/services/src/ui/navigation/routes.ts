@@ -5,7 +5,6 @@ export type RouteName =
   | 'Supervision'
   | 'AccountVerification'
   | 'PaymentGateway'
-  | 'Profile'
   | 'PrivacySettings'
   | 'FileManagement'
   | 'FileTrash' // The person's trash: restore, or delete permanently (ADR 0043 D5)
@@ -19,8 +18,6 @@ export type RouteName =
   | 'TrustRules'
   | 'AboutTrust'
   | 'TrustFAQ'
-  | 'FollowersList' // List of user's followers
-  | 'FollowingList' // List of users being followed
   | 'CreateAccount' // Create a new account (organization / project / bot)
   | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
   | 'AccountSettings' // Per-account profile edit + members + danger zone
@@ -69,7 +66,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'FileTrash',
   'AccountVerification',
   'PaymentGateway',
-  'Profile',
   'PrivacySettings',
   'FileManagement',
   'OxyOne',
@@ -82,8 +78,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'TrustRules',
   'AboutTrust',
   'TrustFAQ',
-  'FollowersList',
-  'FollowingList',
   'CreateAccount',
   'AccountMembers',
   'AccountSettings',

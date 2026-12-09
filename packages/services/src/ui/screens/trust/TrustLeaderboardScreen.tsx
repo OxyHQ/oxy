@@ -23,7 +23,8 @@ const ERROR_ICON_SIZE = 48;
 /** Ranks within the podium (1–3) get a highlighted row surface. */
 const PODIUM_RANK = 3;
 
-const TrustLeaderboardScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
+// A person's profile is the Bloom account center's (`ui/OxyAccountCenter`): this React list's rows no longer open one.
+const TrustLeaderboardScreen: React.FC<BaseScreenProps> = () => {
   const themed = useThemedStyles();
   const { oxyServices, user: currentUser } = useOxy();
   const { t, locale } = useI18n();
@@ -60,13 +61,6 @@ const TrustLeaderboardScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
   const subtitle = t('trust.leaderboard.subtitle') || 'Top contributors in the community';
   useSurfaceHeader({ title, subtitle });
 
-  const handleEntryPress = useCallback(
-    (entry: ReputationLeaderboardEntry) => {
-      navigate?.('Profile', { userId: entry.user.id, username: entry.user.username });
-    },
-    [navigate],
-  );
-
   const renderEntry = useCallback(
     ({ item }: { item: ReputationLeaderboardEntry }) => {
       const displayName = item.user.name?.displayName ?? getNormalizedUserHandle(item.user) ?? '';
@@ -79,7 +73,6 @@ const TrustLeaderboardScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
           <GroupedSectionItem
             title={displayName}
             description={trustTierLabel(locale, item.trustTier)}
-            onPress={() => handleEntryPress(item)}
             accessibilityLabel={`${displayName}, ${t('trust.leaderboard.rankLabel', { rank: item.rank }) || `rank ${item.rank}`}`}
             accessibilityState={{ selected: isViewer }}
             icon={
@@ -106,7 +99,7 @@ const TrustLeaderboardScreen: React.FC<BaseScreenProps> = ({ navigate }) => {
         </GroupedSection>
       );
     },
-    [oxyServices, currentUserId, handleEntryPress, locale, t, themed],
+    [oxyServices, currentUserId, locale, t, themed],
   );
 
   const keyExtractor = useCallback(

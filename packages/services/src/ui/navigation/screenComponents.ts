@@ -4,7 +4,6 @@ import SupervisionScreenComponent from '../screens/SupervisionScreen';
 import FileTrashScreenComponent from '../screens/FileTrashScreen';
 import AccountVerificationScreenComponent from '../screens/AccountVerificationScreen';
 import PaymentGatewayScreenComponent from '../screens/PaymentGatewayScreen';
-import ProfileScreenComponent from '../screens/ProfileScreen';
 import PrivacySettingsScreenComponent from '../screens/PrivacySettingsScreen';
 import FileManagementScreenComponent from '../screens/FileManagementScreen';
 import OxyOneScreenComponent from '../screens/OxyOneScreen';
@@ -17,8 +16,6 @@ import TrustRewardsScreenComponent from '../screens/trust/TrustRewardsScreen';
 import TrustRulesScreenComponent from '../screens/trust/TrustRulesScreen';
 import AboutTrustScreenComponent from '../screens/trust/TrustAboutScreen';
 import TrustFAQScreenComponent from '../screens/trust/TrustFAQScreen';
-import FollowersListScreenComponent from '../screens/FollowersListScreen';
-import FollowingListScreenComponent from '../screens/FollowingListScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
 import AccountMembersScreenComponent from '../screens/AccountMembersScreen';
 import AccountSettingsScreenComponent from '../screens/AccountSettingsScreen';
@@ -38,7 +35,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   FileTrash: FileTrashScreenComponent,
   AccountVerification: AccountVerificationScreenComponent,
   PaymentGateway: PaymentGatewayScreenComponent,
-  Profile: ProfileScreenComponent,
   PrivacySettings: PrivacySettingsScreenComponent,
   FileManagement: FileManagementScreenComponent,
   OxyOne: OxyOneScreenComponent,
@@ -54,8 +50,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   AboutTrust: AboutTrustScreenComponent,
   TrustFAQ: TrustFAQScreenComponent,
   // User list screens (followers/following)
-  FollowersList: FollowersListScreenComponent,
-  FollowingList: FollowingListScreenComponent,
   CreateAccount: CreateAccountScreenComponent,
   AccountMembers: AccountMembersScreenComponent,
   AccountSettings: AccountSettingsScreenComponent,

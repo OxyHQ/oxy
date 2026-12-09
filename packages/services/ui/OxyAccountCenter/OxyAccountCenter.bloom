@@ -19,6 +19,9 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "ManageAccount",
   "EditProfile",
   "EditProfileField",
+  "Profile",
+  "FollowersList",
+  "FollowingList",
   "Preferences",
   "Notifications",
   "LanguageSelector",
@@ -63,6 +66,12 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("editProfile.title")
   case "EditProfileField":
     return centerText(profileFieldConfig(profileField(screen.props["fieldType"])).title)
+  case "Profile":
+    return centerText("profile.title")
+  case "FollowersList":
+    return centerText("userList.followers")
+  case "FollowingList":
+    return centerText("userList.following")
   case "Preferences":
     return centerText("preferences.title")
   case "Notifications":
@@ -111,6 +120,8 @@ public struct OxyAccountCenter: View {
       ManageAccountScreen(account: account, section: screen.props["section"])
     case "EditProfile":
       EditProfileScreen(account: account)
+    case "Profile":
+      ProfileScreen(account: account, userId: screen.props["userId"])
     case "Preferences":
       PreferencesScreen(account: account)
     case "Notifications":
@@ -137,9 +148,11 @@ public struct OxyAccountCenter: View {
   public var body: some View {
     if let screen = account.screens.last {
       VStack(alignment: .leading) {
-        // A field being edited draws its frame itself: its bar holds Save.
+        // A field being edited and the people lists draw their frame themselves: their bar holds Save, the search.
         if screen.name == "EditProfileField" {
           EditProfileFieldScreen(account: account, fieldType: screen.props["fieldType"])
+        } else if screen.name == "FollowersList" || screen.name == "FollowingList" {
+          UserListScreen(account: account, userId: screen.props["userId"], mode: screen.name == "FollowersList" ? "followers" : "following")
         } else {
           AccountScreenFrame(account: account, title: accountScreenTitle(screen), content: content(screen))
         }

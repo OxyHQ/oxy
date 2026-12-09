@@ -7,7 +7,6 @@
  * re-exported by the package root or `./ui`: doing so defeats the lazy surface
  * registry for every consumer.
  */
-export { default as ProfileScreen } from './ProfileScreen';
 export { default as CreateAccountScreen } from './CreateAccountScreen';
 export { default as AccountMembersScreen } from './AccountMembersScreen';
 export { default as AccountSettingsScreen } from './AccountSettingsScreen';

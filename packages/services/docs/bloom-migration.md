@@ -12,7 +12,7 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 14 | 32 |
+| Screens (`screens/`, routes) | 46 | 18 | 28 |
 | Components (`components/`, top level and folders) | 57 | 7 | 50 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
@@ -48,7 +48,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`). String
 | EditProfile, EditProfileField, ProfileLinksEditor, ProfileLinkForm, `useProfileEditing`, `linkFormat` | M O | done | `EditProfileScreen`, `EditProfileFieldScreen` over `ProfileFieldEditor` (the phone's country is a settings select and the links' chips keep their order: Bloom draws neither `PhoneInput` nor `SortableChipRow` on Compose and the DOM yet; a person's name admits Bloom's letters of any script, the server holds the scripts' allowlist) |
 | FileManagement, FileTrash (+ `screens/fileManagement`, `components/fileManagement`, photogrid) | M | web | next: Mention's media pickers (`selectMode`) |
 | ChangeAvatar, AvatarCrop | O | web | with the file picker |
-| Profile, FollowersList, FollowingList, UserList | M O | web | next, over `OxyFollowButton` (the React ones lost their follow button with the React `FollowButton`) |
+| Profile, FollowersList, FollowingList, UserList | M O | done | `ProfileScreen`, `UserListScreen` (`ProfileReads`), with `OxyFollowButton` on another's profile and each row; the cover art behind the avatar (`CoverHeader`) is not drawn: Bloom draws no cover header on Compose and the DOM yet |
 | SignInSecurity, SignInEmail, SignInPassword, SignInAuthenticator, LinkCommons, AccountSecurityPanel | O | web | sessions and devices (`SessionsSection`) |
 | DeleteAccount (+ `DeleteAccountModal`, `accountDeletionHandoff`) | O | web | |
 | PrivacySettings | O | none | |

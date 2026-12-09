@@ -32,7 +32,6 @@ export const useFollow = noopHook;
 export const useStorage = () => noopStorageResult;
 
 // Screens (render null)
-export const ProfileScreen = noopComponent;
 
 // Toast (noop)
 export const toast = Object.assign(() => {}, {

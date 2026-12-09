@@ -1,0 +1,191 @@
+// A person's profile (`ProfileScreen.tsx`), opened with their `userId`: the 96 avatar with Edit Profile on the account's own
+// profile and the follow button on another's, the name, handle and bio, the lines under them (place, joined, company, job title,
+// education, birthday), the website, and the counts: Following and Followers go into their lists, Reputation is read alone. The
+// person and their counts are one read (`GET /users/:id`), the reputation another that may fail on its own; the account's own
+// profile falls back to the account when its read fails. While it is read, its skeleton; unread, the error.
+//
+// The React screen's cover art behind the avatar (Bloom's `CoverHeader`) is not drawn: Bloom draws no cover header on Compose and
+// the DOM yet, and the avatar sits at the top of the screen.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyFollow
+
+/// The avatar's size (`AVATAR_SIZE = 96`) and the skeleton's boxes, as the React skeleton draws them.
+private let profileSizes = defineTokens({
+  avatarSize: { profile: 96 },
+  space: { avatar: 96, action: 88, actionHeight: 32, name: 180, nameHeight: 28, handle: 110, line: 18, shortLine: 260 },
+})
+
+public struct ProfileScreen: View {
+  let account: OxyAccount
+  let userId: String?
+  @State private var card: ProfileCard? = none
+  @State private var failure: String? = none
+  @Environment(\.openURL) private var openURL
+
+  func own() -> Bool {
+    isOwnProfile(userId, account.user?.id)
+  }
+
+  func load() async {
+    guard let id = userId?.trimmed(), !id.isEmpty else {
+      failure = "No user ID provided"
+      return
+    }
+    let mine = own()
+    var read: ProfileCard? = none
+    do {
+      let payload = try authPayload(await account.send(.get, userPath(id)))
+      guard let user = readUser(payload) else {
+        failure = "Profile data is not available"
+        return
+      }
+      read = readProfileCard(user)
+    } catch {
+      if mine, let me = account.user {
+        read = readProfileCard(me)
+      } else {
+        failure = profileErrorText(asFailure(error), own: mine)
+        return
+      }
+    }
+    var total: Int? = none
+    do {
+      total = readReputationTotal(try authPayload(await account.send(.get, "/reputation/\(percentEncoded(id))/balance")))
+    } catch {
+      // The reputation's failure is its own: the profile shows without it.
+    }
+    if let found = read {
+      card = ProfileCard(user: found.user, followers: found.followers, following: found.following, reputation: total)
+    }
+  }
+
+  func joined(_ date: Date) -> String {
+    centerText("profile.joinedOn", ["date": date.formatted(DateFormat.dateTime.month(.wide).year())])
+  }
+
+  func born(_ date: Date) -> String {
+    centerText("profile.bornOn", ["date": date.formatted(DateFormat.dateTime.year().month(.defaultDigits).day(), timeZone: "UTC")])
+  }
+
+  /// A count that goes into its list (`FollowingList`, `FollowersList`).
+  func count(_ value: Int, _ key: String, to screen: String) -> View {
+    HStack(alignment: .center, spacing: .xs) {
+      Text("\(value)").font(.md).weight(.bold)
+      Text(centerText(key)).font(.md).foregroundStyle(.muted)
+    }
+    .onPress { account.pushScreen(screen, props: ["userId": userId ?? ""]) }
+    .role(.button)
+    .label("\(value) \(centerText(key))")
+  }
+
+  func profile(_ shown: ProfileCard) -> View {
+    let user = shown.user
+    let name = user.name?.displayName ?? userHandle(user) ?? ""
+    VStack(alignment: .leading, spacing: .md) {
+      HStack(alignment: .end, spacing: .sm) {
+        Avatar(avatarURL(user) ?? "", { name: name }).size(profileSizes.avatarSize.profile)
+        if own() {
+          Button(centerText("editProfile.title"))
+            .style(.subtle)
+            .tint(.neutral)
+            .size(.sm)
+            .onPress { account.pushScreen("EditProfile") }
+        } else {
+          OxyFollowButton(account: account, userId: user.id, username: user.username)
+        }
+      }
+      .justify(.between)
+      .frame(width: .full)
+      VStack(alignment: .leading, spacing: .xs) {
+        Text(name).font(.title2).weight(.semibold).role(.header)
+        if let handle = user.username {
+          Text("@\(handle)").font(.md).foregroundStyle(.muted)
+        }
+        if let bio = user.bio {
+          if !bio.isEmpty {
+            Text(bio).font(.md)
+          }
+        }
+      }
+      let facts = profileFacts(user, joined: { joined($0) }, born: { born($0) })
+      if !facts.isEmpty {
+        HStack(alignment: .center, spacing: .lg) {
+          for fact in facts {
+            HStack(alignment: .center, spacing: .xs) {
+              Icon(fact.glyph).foregroundStyle(.muted).accessibilityHidden(true)
+              Text(fact.text).font(.md).foregroundStyle(.muted)
+            }
+            .id(fact.key)
+          }
+        }
+        .wrap()
+      }
+      if let site = profileWebsite(user) {
+        Button(Icon(.link), Text(user.raw.object?["website"]?.string ?? site))
+          .style(.plain)
+          .tint(.accent)
+          .size(.sm)
+          .onPress {
+            if let url = URL(string: site) {
+              openURL(url)
+            }
+          }
+      }
+      HStack(alignment: .center, spacing: .md) {
+        if let following = shown.following {
+          count(following, "profile.following", to: "FollowingList")
+        }
+        if let followers = shown.followers {
+          count(followers, "profile.followers", to: "FollowersList")
+        }
+        if let reputation = shown.reputation {
+          HStack(alignment: .center, spacing: .xs) {
+            Text("\(reputation)").font(.md).weight(.bold)
+            Text(centerText("profile.reputation")).font(.md).foregroundStyle(.muted)
+          }
+        }
+      }
+      .wrap()
+    }
+    .frame(width: .full)
+  }
+
+  func skeleton() -> View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .md) {
+        HStack(alignment: .end, spacing: .sm) {
+          Skeleton("circle").frame(width: profileSizes.space.avatar, height: profileSizes.space.avatar)
+          Skeleton("box").frame(width: profileSizes.space.action, height: profileSizes.space.actionHeight)
+        }
+        .justify(.between)
+        .frame(width: .full)
+        Skeleton("box").frame(width: profileSizes.space.name, height: profileSizes.space.nameHeight)
+        Skeleton("box").frame(width: profileSizes.space.handle, height: profileSizes.space.line)
+        Skeleton("box").frame(width: .full, height: profileSizes.space.line)
+        Skeleton("box").frame(width: profileSizes.space.shortLine, height: profileSizes.space.line)
+      }
+      .frame(width: .full)
+    }
+    .accessibilityHidden(true)
+  }
+
+  public var body: some View {
+    Group {
+      if let message = failure {
+        EmptyState(centerText("profile.errorTitle"))
+          .icon(.errorWarning)
+          .description("\(message)\n\(centerText("profile.errorSubtext"))")
+          .frame(width: .full)
+      } else if let shown = card {
+        profile(shown)
+      } else {
+        skeleton()
+      }
+    }
+    .task { await load() }
+  }
+}

@@ -1,0 +1,61 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+func person(_ json: String) -> OxyUser {
+  readUser(try! JSON.parse(json))!
+}
+
+test("a profile read holds the person and their counts, none while the server has not counted them") {
+  let card = readProfileCard(person("{\"id\":\"u1\",\"_count\":{\"followers\":12,\"following\":3}}"))
+  #expect(card.followers == 12)
+  #expect(card.following == 3)
+  #expect(readProfileCard(person("{\"id\":\"u1\"}")).followers == none)
+  #expect(readReputationTotal(try! JSON.parse("{\"total\":42}")) == 42)
+  #expect(readReputationTotal(try! JSON.parse("{}")) == none)
+}
+
+test("the profile is the account's own by ids trimmed, never when either is missing") {
+  #expect(isOwnProfile(" u1 ", "u1"))
+  #expect(!isOwnProfile("u2", "u1"))
+  #expect(!isOwnProfile("", ""))
+  #expect(!isOwnProfile(none, "u1"))
+  #expect(userPath("a b") == "/users/a%20b")
+}
+
+test("a failed read is worded by its status, the account's own 404 as a service issue") {
+  #expect(profileErrorText(signInFailure(none, 404), own: false) == "This user profile could not be found or may have been removed.")
+  #expect(profileErrorText(signInFailure(none, 404), own: true).hasPrefix("Unable to load your profile"))
+  #expect(profileErrorText(signInFailure(none, 403), own: false) == "You do not have permission to view this profile.")
+  #expect(profileErrorText(signInFailure(none, 0), own: false) == "Failed to load profile")
+}
+
+test("the lines under the bio come in the screen's order, blank ones left out") {
+  let user = person("{\"id\":\"u1\",\"createdAt\":\"2024-03-01T10:00:00Z\",\"locations\":[{\"name\":\"Barcelona\"}],\"company\":\"Oxy\",\"jobTitle\":\"  \",\"education\":\"UB\",\"birthday\":\"1990-04-02\"}")
+  let facts = profileFacts(user, joined: { _ in "joined" }, born: { _ in "born" })
+  #expect(facts.map { $0.key } == ["location", "joined", "company", "education", "birthday"])
+  #expect(facts[0].text == "Barcelona")
+  #expect(facts[1].text == "joined")
+}
+
+test("only an http or https website is a link") {
+  #expect(profileWebsite(person("{\"id\":\"u1\",\"website\":\"https://oxy.so\"}")) != none)
+  #expect(profileWebsite(person("{\"id\":\"u1\",\"website\":\"javascript:alert(1)\"}")) == none)
+  #expect(profileWebsite(person("{\"id\":\"u1\",\"website\":\"not a url\"}")) == none)
+}
+
+test("a page of people has more only when the server says so and it held someone") {
+  let page = readUserPage(try! JSON.parse("{\"data\":[{\"id\":\"a\"},{\"name\":\"no id\"},{\"id\":\"b\"}],\"pagination\":{\"total\":30,\"hasMore\":true}}"))
+  #expect(page.users.map { $0.id } == ["a", "b"])
+  #expect(page.hasMore)
+  #expect(!readUserPage(try! JSON.parse("{\"data\":[],\"pagination\":{\"hasMore\":true}}")).hasMore)
+  #expect(userListPath("u1", mode: "following", offset: 20) == "/users/u1/following?limit=20&offset=20")
+  #expect(userListPath("u1", mode: "followers", offset: 0) == "/users/u1/followers?limit=20&offset=0")
+}
+
+test("the search matches a name or a handle, any case") {
+  let people = [person("{\"id\":\"a\",\"username\":\"nate\",\"name\":{\"displayName\":\"Nate I\"}}"), person("{\"id\":\"b\",\"username\":\"ana\"}")]
+  #expect(matchingUsers(people, " NAT ").map { $0.id } == ["a"])
+  #expect(matchingUsers(people, "ana").map { $0.id } == ["b"])
+  #expect(matchingUsers(people, "").count == 2)
+}

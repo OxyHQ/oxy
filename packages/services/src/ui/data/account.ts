@@ -139,48 +139,6 @@ export const usersBySessions = source(SessionUsers, {
   },
 });
 
-/** A profile screen's person, with their Oxy Trust standing. */
-export interface ProfileCardRecord {
-  /** The person's id. */
-  readonly id: string;
-  readonly profile: OxyUser;
-  readonly reputationTotal: number | null;
-}
-
-export const ProfileCard = entity<ProfileCardRecord>('oxy.profile-card', {
-  id: (card) => card.id,
-  refs: { profile: User },
-});
-
-/**
- * A person and their reputation in one read. Only the person can fail it: the
- * reputation read answers `null` instead, and the signed-in person's own
- * profile (`own`) stands in when theirs cannot be read. Never retried.
- */
-export const profileCard = source(ProfileCard, {
-  ...PROFILE_READ,
-  retry: 0,
-  key: (_oxy: OxyServices, userId: string, _own: OxyUser | null) => userId,
-  load: async (_request, oxy, userId, own) => {
-    const [profile, reputationTotal] = await Promise.all([
-      oxy.users.get(userId).catch((error: unknown) => {
-        if (own) return own;
-        logger.error(
-          'Profile loading error',
-          error instanceof Error ? error : new Error(String(error)),
-          { component: 'ProfileScreen' },
-        );
-        throw error;
-      }),
-      (own ? oxy.reputation.balance() : oxy.reputation.balance(userId))
-        .then((balance) => (typeof balance.total === 'number' ? balance.total : null))
-        .catch(() => null),
-    ]);
-    if (!profile) throw new Error('Profile data is not available');
-    return { id: userId, profile, reputationTotal };
-  },
-});
-
 // ── The signed-in account's settings and lists ─────────────────────────────
 
 /** A person's privacy settings, by their user id. */

@@ -1,9 +1,11 @@
 // The bar of every Oxy dialog and account screen (`useSurfaceHeader`): the way back, the title, the close button. One
 // piece for the sign-in dialog, the account menu and the account center's screens.
 
-/// A screen's one key action in the bar (`useSurfaceHeader`'s `primaryAction`: Save, Upload).
+/// A screen's one action in the bar (`useSurfaceHeader`'s `primaryAction`: Save, Upload), or, with a glyph, its icon action
+/// (`actions`: the people lists' search), the label then what a screen reader says.
 public struct DialogBarAction {
   public let label: String
+  public var icon: Glyph? = none
   public var disabled: Bool = false
   public var loading: Bool = false
   public let onPress: () -> Void
@@ -33,11 +35,20 @@ public struct DialogBar: View {
       }
       HStack(alignment: .center, spacing: .sm) {
         if let primary = action {
-          Button(primary.label)
-            .onPress { primary.onPress() }
-            .style(.glassProminent)
-            .disabled(primary.disabled)
-            .loading(primary.loading)
+          if let glyph = primary.icon {
+            Button(Icon(glyph))
+              .onPress { primary.onPress() }
+              .style(.glass)
+              .tint(.neutral)
+              .disabled(primary.disabled)
+              .label(primary.label)
+          } else {
+            Button(primary.label)
+              .onPress { primary.onPress() }
+              .style(.glassProminent)
+              .disabled(primary.disabled)
+              .loading(primary.loading)
+          }
         }
         Button(Icon(.close))
           .onPress { close() }

@@ -1,0 +1,137 @@
+// The profile's and the people lists' plain parts (`ProfileScreen.tsx`, `UserListScreen.tsx`, `data/account.ts`'s
+// `profileCard`, `data/follow.ts`'s counts): what a profile read holds, the lines under the bio, a failed read in words, and a
+// page of followers or following. `ProfileReads.test.bloom` holds them to the React package's rules.
+
+import OxyCore
+import OxyClient
+
+/// A profile as the screen shows it (`profileCard`): the person, their counts once known, their reputation when it reads.
+public struct ProfileCard: Equatable {
+  public let user: OxyUser
+  public let followers: Int?
+  public let following: Int?
+  public var reputation: Int? = none
+}
+
+/// A person's counts (`_count.followers`, `_count.following` of `GET /users/:id`), none while unknown.
+public func readProfileCard(_ user: OxyUser) -> ProfileCard {
+  let counts = user.raw.object?["_count"]?.object
+  return ProfileCard(user: user, followers: counts?["followers"]?.int, following: counts?["following"]?.int)
+}
+
+/// The reputation's total of `GET /reputation/:id/balance`, none when it has none.
+public func readReputationTotal(_ payload: JSONValue?) -> Int? {
+  guard let total = payload?.object?["total"]?.number else {
+    return none
+  }
+  return Int(total)
+}
+
+/// The path of a person (`oxyUserByIdPath`), its id percent-encoded.
+public func userPath(_ userId: String) -> String {
+  "/users/\(percentEncoded(userId.trimmed()))"
+}
+
+/// Whether the profile is the account's own, by ids trimmed of stray whitespace (`normalizeId`).
+public func isOwnProfile(_ userId: String?, _ me: String?) -> Bool {
+  let target = (userId ?? "").trimmed()
+  let mine = (me ?? "").trimmed()
+  return !target.isEmpty && target == mine
+}
+
+/// A failed profile read in the screen's words (`error`), by its status.
+public func profileErrorText(_ failure: SignInFailure, own: Bool) -> String {
+  switch failure.status {
+  case 404:
+    return own ? "Unable to load your profile from the server. This may be due to a temporary service issue." : "This user profile could not be found or may have been removed."
+  case 403:
+    return "You do not have permission to view this profile."
+  case 500:
+    return "Server error occurred while loading the profile. Please try again later."
+  default:
+    return "Failed to load profile"
+  }
+}
+
+/// One line under the bio: its glyph and its text.
+public struct ProfileFact: Equatable {
+  public let key: String
+  public let glyph: Glyph
+  public let text: String
+}
+
+/// The lines under the bio (`metadata`), in the screen's order: the first place, when they joined, the company, job title and
+/// education they wrote, and their birthday. `joined` and `born` word the dates (`profile.joinedOn`, `profile.bornOn`).
+public func profileFacts(_ user: OxyUser, joined: (Date) -> String, born: (Date) -> String) -> [ProfileFact] {
+  var facts: [ProfileFact] = []
+  let o = user.raw.object
+  if let place = o?["locations"]?.array?.first?.object?["name"]?.string {
+    if !place.isEmpty {
+      facts.append(ProfileFact(key: "location", glyph: .mapPin, text: place))
+    }
+  }
+  if let created = user.createdAt {
+    if let date = Date.parse(iso8601: created) {
+      facts.append(ProfileFact(key: "joined", glyph: .calendar, text: joined(date)))
+    }
+  }
+  for written in [ProfileFact(key: "company", glyph: .building, text: ""), ProfileFact(key: "jobTitle", glyph: .briefcase4, text: ""), ProfileFact(key: "education", glyph: .school, text: "")] {
+    if let value = o?[written.key]?.string {
+      if !value.trimmed().isEmpty {
+        facts.append(ProfileFact(key: written.key, glyph: written.glyph, text: value))
+      }
+    }
+  }
+  if let birthday = o?["birthday"]?.string {
+    if let date = Date.parse(iso8601: birthday.count == 10 ? "\(birthday)T00:00:00Z" : birthday) {
+      facts.append(ProfileFact(key: "birthday", glyph: .gift, text: born(date)))
+    }
+  }
+  return facts
+}
+
+/// The profile's website as a link, only an http or https one (`websiteUrl`).
+public func profileWebsite(_ user: OxyUser) -> String? {
+  guard let site = user.raw.object?["website"]?.string, let url = URL(string: site) else {
+    return none
+  }
+  let scheme = url.scheme.lowercased()
+  return scheme == "https" || scheme == "http" ? url.absoluteString : none
+}
+
+/// The people lists' page (`PAGE_SIZE`).
+public let USER_LIST_PAGE_SIZE = 20
+
+/// A page of followers or following (`{ data, pagination: { total, hasMore } }`).
+public struct UserPage: Equatable {
+  public let users: [OxyUser]
+  public let hasMore: Bool
+}
+
+/// The page's people (a row with no id left out); there is more only when the server says so and this page held someone.
+public func readUserPage(_ payload: JSONValue?) -> UserPage {
+  var users: [OxyUser] = []
+  for row in payload?.object?["data"]?.array ?? [] {
+    if let user = readUser(row) {
+      users.append(user)
+    }
+  }
+  let more = payload?.object?["pagination"]?.object?["hasMore"]?.bool ?? false
+  return UserPage(users: users, hasMore: more && !users.isEmpty)
+}
+
+/// The path of a page of `mode` (`followers` or `following`) from `offset`.
+public func userListPath(_ userId: String, mode: String, offset: Int) -> String {
+  "\(userPath(userId))/\(mode == "following" ? "following" : "followers")?limit=\(USER_LIST_PAGE_SIZE)&offset=\(offset)"
+}
+
+/// The people whose name or handle holds the search (`visibleUsers`), any case; everyone when it is empty.
+public func matchingUsers(_ users: [OxyUser], _ search: String) -> [OxyUser] {
+  let needle = search.trimmed().lowercased()
+  if needle.isEmpty {
+    return users
+  }
+  return users.filter { user in
+    (user.name?.displayName ?? "").lowercased().contains(needle) || (userHandle(user) ?? "").lowercased().contains(needle)
+  }
+}

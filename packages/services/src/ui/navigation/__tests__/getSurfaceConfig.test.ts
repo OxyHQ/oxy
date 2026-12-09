@@ -13,9 +13,9 @@ describe('getSurfaceConfig presentation', () => {
   };
 
   it('defaults every route to the responsive sheet', () => {
-    expect(getSurfaceConfig('Profile', {}).presentation).toBe('sheet');
+    expect(getSurfaceConfig('PrivacySettings', {}).presentation).toBe('sheet');
     expect(getSurfaceConfig('AvatarCrop', {}).presentation).toBe('sheet');
-    expect(getSurfacePresentation('Profile', {})).toBe('sheet');
+    expect(getSurfacePresentation('PrivacySettings', {})).toBe('sheet');
   });
 
   it('renders the FileManagement image-only picker as a morphing own-scroller sheet', () => {
@@ -44,7 +44,7 @@ describe('getSurfaceConfig presentation', () => {
   it('morphs the surface for every route, the picker included', () => {
     // NAV-WITHIN: drilling into these swaps the content inside ONE surface,
     // which reshapes the panel instead of hard-cutting.
-    expect(getSurfaceConfig('Profile', {}).morph).toBe(true);
+    expect(getSurfaceConfig('PrivacySettings', {}).morph).toBe(true);
     expect(getSurfaceConfig('TrustFAQ', {}).morph).toBe(true);
     expect(getSurfaceConfig('FollowersList', {}).morph).toBe(true);
     expect(getSurfaceConfig('FileManagement', imageOnlyPickerProps).morph).toBe(true);
@@ -54,7 +54,7 @@ describe('getSurfaceConfig presentation', () => {
     // `stacks` is the DECLARATIVE morph-vs-stack signal, and it is FALSE for
     // every route: overlays (action sheets / confirm / prompt) are Bloom-raw
     // `surfaces.present`/`confirm` calls outside this registry.
-    expect(getSurfaceConfig('Profile', {}).stacks).toBe(false);
+    expect(getSurfaceConfig('PrivacySettings', {}).stacks).toBe(false);
     expect(getSurfaceConfig('AvatarCrop', {}).stacks).toBe(false);
     expect(getSurfaceConfig('ChangeAvatar', {}).stacks).toBe(false);
     expect(getSurfaceConfig('AccountDialog', {}).stacks).toBe(false);
@@ -89,10 +89,10 @@ describe('getSurfaceConfig presentation', () => {
     // The whole SDK UI is unified on the Dialog nav header. The last four
     // holdouts (Profile / PaymentGateway / WelcomeNewUser + the image picker)
     // now declare their chrome through `useSurfaceHeader` like every screen.
-    expect(getSurfaceConfig('Profile', {}).header).toBe(true);
+    expect(getSurfaceConfig('PrivacySettings', {}).header).toBe(true);
     expect(getSurfaceConfig('PaymentGateway', {}).header).toBe(true);
     expect(getSurfaceConfig('WelcomeNewUser', {}).header).toBe(true);
-    expect(getSurfaceConfig('Profile', {}).header).toBe(true);
+    expect(getSurfaceConfig('PrivacySettings', {}).header).toBe(true);
     expect(getSurfaceConfig('FileManagement', imageOnlyPickerProps).header).toBe(true);
   });
 

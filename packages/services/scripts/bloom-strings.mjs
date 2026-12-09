@@ -49,6 +49,9 @@ const SLICES = [
   'follow',
   // The profile editor (`EditProfileScreen`, `EditProfileFieldScreen`).
   'editProfile',
+  // A person's profile and their people lists (`ProfileScreen`, `UserListScreen`).
+  'profile',
+  'userList',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',

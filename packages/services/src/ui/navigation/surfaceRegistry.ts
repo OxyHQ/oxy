@@ -28,7 +28,6 @@ export interface SurfaceRegistry {
   Supervision: SurfaceRoute<{ approvalId?: string; childAccountId?: string }>;
   AccountVerification: SurfaceRoute;
   PaymentGateway: SurfaceRoute;
-  Profile: SurfaceRoute;
   PrivacySettings: SurfaceRoute;
   /**
    * File picker / manager. In single-select picker mode the surface is
@@ -50,8 +49,6 @@ export interface SurfaceRegistry {
   AboutTrust: SurfaceRoute;
   TrustFAQ: SurfaceRoute;
   Domains: SurfaceRoute;
-  FollowersList: SurfaceRoute;
-  FollowingList: SurfaceRoute;
   CreateAccount: SurfaceRoute;
   AccountMembers: SurfaceRoute;
   AccountSettings: SurfaceRoute;
@@ -228,8 +225,7 @@ const isFileManagementImageOnlyPicker = (props: Record<string, unknown>): boolea
 
 /**
  * Routes whose screen owns its OWN scroll container — a FlatList /
- * VirtualizedList (`TrustLeaderboard`, `FollowersList` /
- * `FollowingList` via `UserListScreen`) or its own vertical `ScrollView`
+ * VirtualizedList (`TrustLeaderboard`) or its own vertical `ScrollView`
  * (`FileManagement`, `FileTrash`). These MUST opt out of the Dialog's internal ScrollView
  * (`scrollable: false`) so there is exactly ONE scroll container — otherwise a
  * VirtualizedList nests inside a plain ScrollView (RN warning) or a nested
@@ -241,8 +237,6 @@ const OWN_SCROLL_CONTAINER_ROUTES: ReadonlySet<RouteName> = new Set<RouteName>([
   'FileManagement',
   'FileTrash',
   'TrustLeaderboard',
-  'FollowersList',
-  'FollowingList',
 ]);
 
 /**
