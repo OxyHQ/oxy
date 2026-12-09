@@ -67,6 +67,8 @@ public struct AccountRowIcon: View {
 public struct AccountScreenFrame: View {
   let account: OxyAccount
   var title: String? = none
+  /// The line under the title (`useSurfaceHeader`'s `subtitle`).
+  var subtitle: String? = none
   var action: DialogBarAction? = none
   /// The content reaches the frame's sides (a profile's cover band): it pads its own rows.
   var bleeds: Bool = false
@@ -76,6 +78,7 @@ public struct AccountScreenFrame: View {
     VStack(alignment: .leading, spacing: .none) {
       DialogBar(
         title: title,
+        subtitle: subtitle,
         back: account.screens.count > 1 || account.screensFromMenu ? { account.popScreen() } : none,
         action: action,
         close: { account.closeScreens() },

@@ -76,6 +76,26 @@ public func accountsAppURL(_ screen: String) -> String {
   }
 }
 
+/// The line a screen's header shows under its title (`useSurfaceHeader`'s `subtitle`), none for most.
+public func accountScreenSubtitle(_ screen: OxyAccountScreen) -> String? {
+  switch screen.name {
+  case "LanguageSelector":
+    return centerText("language.subtitle")
+  case "AccountMembers":
+    return centerText("accounts.members.subtitle")
+  case "AccountSettings":
+    return centerText("accounts.settings.subtitle")
+  case "CreateAccount":
+    return centerText("accounts.create.subtitle")
+  case "TrustAbout":
+    return centerText("trust.about.subtitle")
+  case "TrustFAQ":
+    return centerText("trust.faq.subtitle")
+  default:
+    return none
+  }
+}
+
 /// A screen's title in the bar (`useSurfaceHeader`).
 public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
   switch screen.name {
@@ -279,7 +299,7 @@ public struct OxyAccountCenter: View {
         } else if ACCOUNT_PANEL_SCREENS.contains(screen.name) {
           AccountScreenFrame(account: account, content: content(screen))
         } else {
-          AccountScreenFrame(account: account, title: accountScreenTitle(screen), content: content(screen))
+          AccountScreenFrame(account: account, title: accountScreenTitle(screen), subtitle: accountScreenSubtitle(screen), content: content(screen))
         }
       }
       .frame(width: .full)

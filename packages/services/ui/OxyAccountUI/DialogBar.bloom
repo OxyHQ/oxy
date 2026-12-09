@@ -21,6 +21,8 @@ private let dialogBarSizes = defineTokens({ space: { row: 56, tail: 20 } })
 /// React dialog drew it at rest. It reaches the dialog's sides: the content under it pads its own rows (20).
 public struct DialogBar: View {
   var title: String? = none
+  /// The line under the large title (`DialogLargeTitle`'s `largeSubtitle`: 16 on a 22 line, muted, 4 under the title).
+  var subtitle: String? = none
   var back: (() -> Void)? = none
   var action: DialogBarAction? = none
   let close: () -> Void
@@ -65,16 +67,22 @@ public struct DialogBar: View {
       .padding(.horizontal, .md)
       .frame(width: .full, height: dialogBarSizes.space.row)
       if let text = title {
-        Text(text)
-          .font(.display4)
-          .leading(.tight)
-          .tracking("-0.5px")
-          .weight(.bold)
-          .foregroundStyle(.foreground)
-          .role(.header)
-          .padding(.horizontal, .xl)
-          .padding(.top, dialogBarSizes.space.tail)
-          .padding(.bottom, .xs)
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(text)
+            .font(.display4)
+            .leading(.tight)
+            .tracking("-0.5px")
+            .weight(.bold)
+            .foregroundStyle(.foreground)
+            .role(.header)
+          if let line = subtitle {
+            Text(line).font(.display).font("16").leading("22px").foregroundStyle(.muted)
+          }
+        }
+        .padding(.horizontal, .xl)
+        .padding(.top, dialogBarSizes.space.tail)
+        .padding(.bottom, .xs)
+        .frame(width: .full)
       }
     }
     .frame(width: .full)
