@@ -43,3 +43,26 @@ test("an absolute avatar passes through, and no avatar is none") {
   #expect(avatarURL(user("{\"id\":\"u\",\"avatar\":\"https://cdn.example/a.png\"}")) == "https://cdn.example/a.png")
   #expect(avatarURL(user("{\"id\":\"u\"}")) == none)
 }
+
+test("another read of the same person joins the account held: what it says wins, the rest is kept") {
+  guard let held = user("{\"id\":\"u1\",\"username\":\"ana\",\"email\":\"a@b.c\",\"name\":{\"displayName\":\"Ana R.\",\"first\":\"Ana\"}}"), let row = user("{\"id\":\"u1\",\"publicKey\":\"0482ab\",\"email\":\" \",\"name\":{\"displayName\":\"Unknown user\",\"last\":\"Ruiz\"}}") else {
+    #expect(false)
+    return
+  }
+  let joined = joinedUser(held, row)
+  #expect(joined.publicKey == "0482ab")
+  #expect(joined.email == "a@b.c")
+  #expect(joined.username == "ana")
+  #expect(joined.name?.displayName == "Ana R.")
+  #expect(joined.name?.first == "Ana")
+  #expect(joined.name?.last == "Ruiz")
+}
+
+test("another person's record leaves the account held as it was") {
+  guard let held = user("{\"id\":\"u1\",\"username\":\"ana\"}"), let other = user("{\"id\":\"u2\",\"publicKey\":\"02ff\"}") else {
+    #expect(false)
+    return
+  }
+  #expect(joinedUser(held, other).publicKey == none)
+  #expect(joinedUser(none, other).id == "u2")
+}

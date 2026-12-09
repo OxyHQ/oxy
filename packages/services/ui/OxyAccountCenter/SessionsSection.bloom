@@ -21,7 +21,15 @@ public struct SessionsSection: View {
       return
     }
     if case .done(let payload) = await securitySend(account, .get, "/session/device/sessions/\(percentEncoded(active))") {
-      sessions = readDeviceSessions(payload)
+      let rows = readDeviceSessions(payload)
+      // Each row's account joins the one held (`DeviceSession`'s `refs: { user: User }`): the signed-in row names its Commons key,
+      // which `/users/me` leaves out, and that is how the panels know the account is keyed.
+      for row in rows {
+        if let person = row.user {
+          account.hold(person)
+        }
+      }
+      sessions = rows
     } else {
       sessions = shown ?? []
     }

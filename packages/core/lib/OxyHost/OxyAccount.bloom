@@ -578,6 +578,18 @@ public final class OxyAccount {
     return saved
   }
 
+  /// Another read that carries the signed-in person (a device session's row, `DeviceSession`'s `refs: { user: User }`) joins the
+  /// account held (`joinedUser`), as the React SDK's one `User` record does: the Commons key a session's row names makes the account
+  /// keyed though `/users/me` leaves it out. Another person's record changes nothing.
+  public func hold(_ incoming: OxyUser) {
+    guard let held = self.user else {
+      return
+    }
+    if incoming.id == held.id {
+      self.loaded = joinedUser(held, incoming)
+    }
+  }
+
   /// The account read again (`GET /users/me`), after a change made elsewhere.
   public func reloadUser() async {
     await self.settle()
@@ -759,7 +771,12 @@ public final class OxyAccount {
       return
     }
     do {
-      self.loaded = try await fetchCurrentUser(session: self.session, apiURL: self.apiURL)
+      // The read joins what the account already holds of the same person (`joinedUser`), as every read of the React SDK's `User`.
+      if let fresh = try await fetchCurrentUser(session: self.session, apiURL: self.apiURL) {
+        self.loaded = joinedUser(self.loaded, fresh)
+      } else {
+        self.loaded = none
+      }
     } catch {
       // Offline or refused: the account stays signed in, its profile follows at the next settle.
       self.loaded = none

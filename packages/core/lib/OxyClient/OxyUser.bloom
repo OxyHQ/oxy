@@ -108,6 +108,56 @@ public func readUser(_ payload: JSONValue?) -> OxyUser? {
   )
 }
 
+/// The name a ghost author is given (`DEGRADED_DISPLAY_NAME`): never written over a real one.
+let DEGRADED_DISPLAY_NAME = "Unknown user"
+
+/// Whether a member of an incoming record says something (`isMeaningful`): absent, `null` and empty or blank strings say nothing,
+/// `false` and `0` do.
+func meaningfulMember(_ value: JSONValue) -> Bool {
+  if let text = value.string {
+    return !text.trimmed().isEmpty
+  }
+  return value.number != none || value.bool != none || value.array != none || value.object != none
+}
+
+/// One person's record joined to the copy already held (`userRecord.ts`' merge, `storeUsers`): every read that carries the person
+/// (`/users/me`, a device session's row, a profile) holds a different slice of them, so only the members `incoming` says something
+/// in win and every other member is kept; a nested object (`name`, `_count`) is joined member by member, and a display name is never
+/// replaced by the ghost author's.
+public func joinedUserRecord(_ held: JSONValue, _ incoming: JSONValue) -> JSONValue {
+  guard let base = held.object, let more = incoming.object else {
+    return held
+  }
+  var members = base
+  for (key, value) in more {
+    if !meaningfulMember(value) {
+      continue
+    }
+    if key == "displayName" && value.string?.trimmed() == DEGRADED_DISPLAY_NAME {
+      continue
+    }
+    if let kept = base[key] {
+      if kept.object != none && value.object != none {
+        members[key] = joinedUserRecord(kept, value)
+        continue
+      }
+    }
+    members[key] = value
+  }
+  return jsonObject(members)
+}
+
+/// The account held, joined with another read of the same person (`joinedUserRecord`); another person's record changes nothing.
+public func joinedUser(_ held: OxyUser?, _ incoming: OxyUser) -> OxyUser {
+  guard let kept = held else {
+    return incoming
+  }
+  if kept.id != incoming.id {
+    return kept
+  }
+  return readUser(joinedUserRecord(kept.raw, incoming.raw)) ?? kept
+}
+
 /// `GET /users/me` as the session's account; none when nobody is signed in or the answer names no
 /// account. A failed call throws its `SignInFailure`.
 @MainActor
