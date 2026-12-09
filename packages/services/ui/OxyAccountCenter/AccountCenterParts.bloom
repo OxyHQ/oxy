@@ -74,6 +74,8 @@ public struct AccountScreenFrame: View {
   var bleeds: Bool = false
   /// The title in the bar only, with no large title (`largeTitle: false`).
   var inlineTitle: Bool = false
+  /// The screen ends with a grouped section, whose 16 under it (`groupContainer`'s `marginBottom`) the frame keeps above its own 24.
+  var sectionEnd: Bool = false
   let content: View
 
   public var body: some View {
@@ -88,15 +90,17 @@ public struct AccountScreenFrame: View {
         if bleeds {
           VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxxxl).frame(width: .full)
         } else {
-          AccountScreenBody(content: content)
+          AccountScreenBody(sectionEnd: sectionEnd, content: content)
         }
       },
     )
   }
 }
 
-/// A screen's content (`styles.section`: 20 at the sides, 24 below), its sections 16 apart.
+/// A screen's content (`styles.section`: 20 at the sides, 24 below), its sections 16 apart; one that ends with a grouped section keeps that
+/// section's 16 under it too (`groupContainer`'s `marginBottom`), 40 in all.
 public struct AccountScreenBody: View {
+  var sectionEnd: Bool = false
   let content: View
 
   public var body: some View {
@@ -104,7 +108,7 @@ public struct AccountScreenBody: View {
       content
     }
     .padding(.horizontal, .xl)
-    .padding(.bottom, .xxl)
+    .padding(.bottom, sectionEnd ? .xxxxl : .xxl)
     .frame(width: .full)
   }
 }

@@ -61,6 +61,9 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "PaymentGateway",
 ]
 
+/// The screens whose content ends with a grouped section (its 16 under it, then the screen's 24).
+let SECTION_END_SCREENS: [String] = ["HistoryView", "Notifications", "SignInSecurity"]
+
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
 /// back and the close button.
 public let ACCOUNT_PANEL_SCREENS: [String] = ["SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons", "DeleteAccount"]
@@ -297,7 +300,13 @@ public struct OxyAccountCenter: View {
         } else if ACCOUNT_PANEL_SCREENS.contains(screen.name) {
           AccountScreenFrame(account: account, content: content(screen))
         } else {
-          AccountScreenFrame(account: account, title: accountScreenTitle(screen), subtitle: accountScreenSubtitle(screen), content: content(screen))
+          AccountScreenFrame(
+            account: account,
+            title: accountScreenTitle(screen),
+            subtitle: accountScreenSubtitle(screen),
+            sectionEnd: SECTION_END_SCREENS.contains(screen.name),
+            content: content(screen),
+          )
         }
       }
       .frame(width: .full)
