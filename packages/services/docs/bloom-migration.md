@@ -12,8 +12,8 @@ React not deleted yet), **partial**, **web** (the center opens its page of `acco
 
 | | total | done or twin | left |
 | --- | --- | --- | --- |
-| Screens (`screens/`, routes) | 46 | 25 | 21 |
-| Components (`components/`, top level and folders) | 57 | 13 | 44 |
+| Screens (`screens/`, routes) | 46 | 26 | 20 |
+| Components (`components/`, top level and folders) | 57 | 14 | 43 |
 | Navigation (sheet router, routes, surfaces) | 1 | partial | the React router stays while React screens remain |
 
 ## Bloom modules
@@ -56,7 +56,8 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | PrivacySettings | O | none | |
 | HistoryView | | web | |
 | Domains, AccountVerification | | web | |
-| CreateAccount, AccountMembers, AccountSettings (+ `components/accountSettings`, `organizations`) | M O | web | Mention's operated-account settings use `AccountSettings` |
+| AccountSettings (+ `components/accountSettings`, `organizations/OrganizationSettings`) | M O | done | `AccountSettingsScreen` (`ManagedAccounts`: the node, the profile write, the archive), `AccountCategoriesSection` over core's `AccountCategories`, `OrganizationSettings` with its type picker; changing the picture waits for the file picker; the React `AccountCategoriesSection` stays while the React CreateAccount uses it, `OrganizationTypePicker` while CreateAccount and the directory search do. Mention's operated-account settings embedded the React body (`extraSections`, `archive`): not ported |
+| CreateAccount, AccountMembers (+ `organizations` but OrganizationSettings) | M O | web | |
 | Supervision (+ `components/supervision`) | M | web | |
 | OxyOne, PaymentGateway (+ `components/payment`) | | web | |
 | TrustCenter, TrustLeaderboard, TrustRewards, TrustRules, AboutTrust, TrustFAQ | | none | |
@@ -69,6 +70,7 @@ account's calls the screens make (`send`, `updateProfile`, `reloadUser`) and the
 | ProfileButton | M G | twin | `ProfileButton` |
 | OxySignInButton | O | twin | `OxySignInButton` |
 | OxyAuthChooser, `authChooser/*` | M G O | partial | `OxyAccountMenu` with the device's other accounts (core's `DeviceDirectory`: switch, remove a pair, sign a person out), `SignInRequest` (storage card and plan row not yet: Bloom draws no usage card) |
+| AccountCategoriesSection | | twin | `AccountCategoriesSection` (React kept while the React CreateAccount uses it) |
 | ProfileSummaryCard, SettingsIcon, AvatarCameraBadge | | twin | `AccountSummaryCard`, `AccountRowIcon` (React kept while React screens use them) |
 | DisplayCurrencySelector | G | done | in `PreferencesScreen` |
 | QRCode, InlineCommonsQr | O | twin | `InlineCommonsQR` |

@@ -1,0 +1,66 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+func managed(_ json: String) -> ManagedAccountNode {
+  readManagedAccountNode(try! JSON.parse(json))!
+}
+
+let ORG_NODE = "{\"account\":{\"accountId\":\"o1\",\"kind\":\"organization\",\"relationship\":\"member\",\"callerMembership\":{\"permissions\":[\"account:update\",\"members:read\"]},\"account\":{\"id\":\"o1\",\"username\":\"collective\",\"kind\":\"organization\",\"name\":{\"displayName\":\"The Collective\"},\"bio\":\"We build\",\"accountCategories\":[\"cooperative\",\"retired_x\"]}}}"
+
+test("a node reads its account, kind, relationship, permissions and categories verbatim") {
+  let node = managed(ORG_NODE)
+  #expect(node.accountId == "o1")
+  #expect(node.kind == "organization")
+  #expect(node.categories == ["cooperative", "retired_x"])
+  #expect(managedAccountName(node) == "The Collective")
+  #expect(managedAccountAllows(node, "account:update"))
+  #expect(!managedAccountAllows(node, "account:delete"))
+  let owned = managed(ORG_NODE.replacingOccurrences(of: "\"relationship\":\"member\"", with: "\"relationship\":\"owner\""))
+  #expect(managedAccountAllows(owned, "account:delete"))
+  #expect(readManagedAccountNode(try! JSON.parse("{}")) == none)
+}
+
+test("Save sends only a change, never an empty name, the bio's clear as null, and categories only when they moved") {
+  let node = managed(ORG_NODE)
+  #expect(managedAccountUpdate(node, name: "The Collective", bio: "We build", categories: ["cooperative", "retired_x"]) == none)
+  #expect(managedAccountUpdate(node, name: "  ", bio: "x", categories: node.categories) == none)
+  #expect(managedAccountUpdate(node, name: "A <b>", bio: "We build", categories: node.categories) == none)
+  let renamed = managedAccountUpdate(node, name: " New ", bio: "", categories: node.categories)
+  #expect(renamed?.object?["name"]?.object?["displayName"]?.string == "New")
+  #expect(renamed?.object?["bio"] == JSONValue.null)
+  #expect(renamed?.object?["accountCategories"] == none)
+  let promoted = managedAccountUpdate(node, name: "The Collective", bio: "We build", categories: ["retired_x", "cooperative"])
+  #expect(promoted?.object?["accountCategories"]?.array?.count == 2)
+  #expect(managedNameErrorKey("A <b>", kind: "organization") == "accounts.settings.displayName.invalidTitle")
+  #expect(managedNameErrorKey("", kind: "organization") == none)
+  #expect(managedNameMaxLength("organization") == 300)
+}
+
+test("categories: a choice joins at the end, promotion moves to the front, the cap holds, order is equality") {
+  #expect(toggleAccountCategory(["news"], "music") == ["news", "music"])
+  #expect(toggleAccountCategory(["news", "music"], "news") == ["music"])
+  #expect(toggleAccountCategory(["a", "b", "c", "d"], "e") == ["a", "b", "c", "d"])
+  #expect(promoteAccountCategory(["a", "b", "c"], "c") == ["c", "a", "b"])
+  #expect(promoteAccountCategory(["a"], "z") == ["a"])
+  #expect(!accountCategoriesEqual(["a", "b"], ["b", "a"]))
+  #expect(kindAcceptsAccountCategories("community"))
+  #expect(!kindAcceptsAccountCategories("personal"))
+  #expect(!kindAcceptsAccountCategories(none))
+  #expect(SELECTABLE_ACCOUNT_CATEGORY_IDS.count == ACCOUNT_CATEGORY_IDS.count)
+  #expect(isKnownAccountCategory("home_garden"))
+  #expect(!isKnownAccountCategory("retired_x"))
+}
+
+test("an organization's write is held to the contract before it is sent") {
+  let body = organizationUpdate(legalName: " Collective SL ", website: "https://c.example", country: "es", type: "nonprofit")
+  #expect(body?.object?["legalName"]?.string == "Collective SL")
+  #expect(body?.object?["countryCode"]?.string == "ES")
+  #expect(organizationUpdate(legalName: "", website: "", country: "", type: "other")?.object?["websiteUrl"] == JSONValue.null)
+  #expect(organizationUpdate(legalName: "", website: "ftp://x", country: "", type: "other") == none)
+  #expect(organizationUpdate(legalName: "", website: "", country: "ESP", type: "other") == none)
+  #expect(organizationUpdate(legalName: "", website: "", country: "", type: "company") == none)
+  let record = readOrganizationRecord(try! JSON.parse("{\"accountId\":\"o1\",\"organizationType\":\"business\",\"legalName\":null,\"updatedAt\":\"t\"}"))
+  #expect(record?.organizationType == "business")
+  #expect(record?.legalName == none)
+}

@@ -18,7 +18,6 @@ import AboutTrustScreenComponent from '../screens/trust/TrustAboutScreen';
 import TrustFAQScreenComponent from '../screens/trust/TrustFAQScreen';
 import CreateAccountScreenComponent from '../screens/CreateAccountScreen';
 import AccountMembersScreenComponent from '../screens/AccountMembersScreen';
-import AccountSettingsScreenComponent from '../screens/AccountSettingsScreen';
 import ChangeAvatarScreenComponent from '../screens/ChangeAvatarScreen';
 import AvatarCropScreenComponent from '../screens/AvatarCropScreen';
 import DomainsScreenComponent from '../screens/DomainsScreen';
@@ -46,7 +45,6 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   // User list screens (followers/following)
   CreateAccount: CreateAccountScreenComponent,
   AccountMembers: AccountMembersScreenComponent,
-  AccountSettings: AccountSettingsScreenComponent,
   ChangeAvatar: ChangeAvatarScreenComponent,
   AvatarCrop: AvatarCropScreenComponent,
   Domains: DomainsScreenComponent,
@@ -56,6 +54,3 @@ export const screenComponents: Record<RouteName, ComponentType<never>> = {
   // surface stack provides the Dialog chrome around it.
   AccountDialog: AccountDialogScreenComponent,
 };
-
-// For `loadAccountSettings`: the settings body rides in this chunk with its screen.
-export { AccountSettings } from '../components/accountSettings/AccountSettings';

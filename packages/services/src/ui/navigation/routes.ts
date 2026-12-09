@@ -20,7 +20,6 @@ export type RouteName =
   | 'TrustFAQ'
   | 'CreateAccount' // Create a new account (organization / project / bot)
   | 'AccountMembers' // Manage an account's members (invite / roles / transfer)
-  | 'AccountSettings' // Per-account profile edit + members + danger zone
   | 'ChangeAvatar' // Profile-picture source list — the ONE entry into changing an avatar
   | 'AvatarCrop' // Square-crop editor, reached by navigating within the ChangeAvatar surface
   | 'Domains' // Web domains the identity has proven it controls
@@ -74,7 +73,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   'TrustFAQ',
   'CreateAccount',
   'AccountMembers',
-  'AccountSettings',
   'ChangeAvatar',
   'AvatarCrop',
   'Domains',

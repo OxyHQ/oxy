@@ -1,0 +1,172 @@
+// A member-operated account as `AccountSettings` reads and writes it, with no view: its node in the account graph
+// (`GET /accounts/:id`, `oxy.accounts.get`: the account, the kind, how the caller reaches it and the membership's permissions), the
+// profile write (`PATCH /accounts/:id`, `UpdateAccountInput`) and the archive (`DELETE /accounts/:id`); an organization's directory
+// record (`GET /organizations/:id`, `organizationCheck`) and its write (`PATCH /organizations/:id`, held to `updateOrganizationCheck`
+// before it is sent). `AccountSettings.test.bloom` holds them to the React package's rules.
+
+import OxyCore
+import OxyClient
+import OxyAccountUI
+
+/// The longest bio of a managed account (`BIO_MAX`).
+public let MANAGED_BIO_MAX = 160
+
+/// The organization types (`ORGANIZATION_TYPES`), in the picker's order.
+public let ORGANIZATION_TYPES: [String] = ["business", "nonprofit", "public_body", "community", "other"]
+
+/// An account-graph node (`AccountNode`): what the settings edit and who may edit it.
+public struct ManagedAccountNode: Equatable {
+  public let accountId: String
+  public let kind: String
+  /// `self`, `owner` or `member`.
+  public let relationship: String
+  /// The caller's membership's permissions (`callerMembership.permissions`); none when the caller holds no membership.
+  public let permissions: [String]
+  public let user: OxyUser
+  /// `account.accountCategories`, verbatim and in order: an id this build cannot name is kept.
+  public let categories: [String]
+}
+
+/// The node an answer carries (`{ account: AccountNode }`, out of the envelope), or none.
+public func readManagedAccountNode(_ payload: JSONValue?) -> ManagedAccountNode? {
+  guard let wrapper = payload?.object else {
+    return none
+  }
+  guard let node = (wrapper["account"]?.object?["accountId"] != none ? wrapper["account"]?.object : wrapper) else {
+    return none
+  }
+  guard let accountId = node["accountId"]?.string else {
+    return none
+  }
+  guard let user = readUser(node["account"]) else {
+    return none
+  }
+  var permissions: [String] = []
+  if let list = node["callerMembership"]?.object?["permissions"]?.array {
+    for each in list {
+      if let permission = each.string {
+        permissions.append(permission)
+      }
+    }
+  }
+  var categories: [String] = []
+  if let list = user.raw.object?["accountCategories"]?.array {
+    for each in list {
+      if let id = each.string {
+        categories.append(id)
+      }
+    }
+  }
+  return ManagedAccountNode(accountId: accountId, kind: node["kind"]?.string ?? (user.kind ?? ""), relationship: node["relationship"]?.string ?? "member", permissions: permissions, user: user, categories: categories)
+}
+
+/// Whether the caller holds `permission` here (`can`): an owner or the account itself holds every one, a member those of its membership.
+public func managedAccountAllows(_ node: ManagedAccountNode, _ permission: String) -> Bool {
+  node.relationship != "member" || node.permissions.contains(permission)
+}
+
+/// The name the form starts from (`name.displayName ?? handle ?? ''`).
+public func managedAccountName(_ node: ManagedAccountNode) -> String {
+  node.user.name?.displayName ?? userHandle(node.user) ?? ""
+}
+
+/// The refusal of a typed name, as a key under `accounts.settings.displayName`, or none: an empty name is no error here, it disables Save.
+public func managedNameErrorKey(_ name: String, kind: String) -> String? {
+  let trimmed = name.trimmed()
+  if trimmed.isEmpty || isValidAccountName(trimmed, kind: kind) {
+    return none
+  }
+  return "accounts.settings.displayName.\(accountNameInvalidKey(kind))"
+}
+
+/// The longest name the account's kind allows (`accountNameMaxLength`).
+public func managedNameMaxLength(_ kind: String) -> Int {
+  namedAsPerson(kind) ? MAX_DISPLAY_NAME_LENGTH : ACCOUNT_TITLE_MAX_LENGTH
+}
+
+/// The profile write (`handleSave`), or none when nothing changed or it may not be sent: the name is never sent empty (an empty
+/// `displayName` clears the name, which a title has nothing to fall back from), an empty bio is `null` (Oxy's clear), and the
+/// categories go whole and in order, only when they changed and the kind takes them.
+public func managedAccountUpdate(_ node: ManagedAccountNode, name: String, bio: String, categories: [String]) -> JSONValue? {
+  let trimmedName = name.trimmed()
+  let trimmedBio = bio.trimmed()
+  let takesCategories = kindAcceptsAccountCategories(node.kind)
+  let categoriesChanged = takesCategories && !accountCategoriesEqual(categories, node.categories)
+  let changed = trimmedName != managedAccountName(node).trimmed() || trimmedBio != (node.user.bio ?? "").trimmed() || categoriesChanged
+  if !changed || trimmedName.isEmpty || managedNameErrorKey(trimmedName, kind: node.kind) != none {
+    return none
+  }
+  var fields: [String: JSONValue] = [
+    "name": jsonObject(["displayName": String.encode(trimmedName)]),
+    "bio": trimmedBio.isEmpty ? JSONValue.null : String.encode(trimmedBio),
+  ]
+  if categoriesChanged {
+    fields["accountCategories"] = Array.encode(categories, { String.encode($0) })
+  }
+  return jsonObject(fields)
+}
+
+/// An organization's directory record (`Organization`), the fields its settings show and write.
+public struct OrganizationRecord: Equatable {
+  public let accountId: String
+  public let organizationType: String
+  public let legalName: String?
+  public let websiteUrl: String?
+  public let countryCode: String?
+  public let updatedAt: String
+}
+
+/// The record an answer is, or none.
+public func readOrganizationRecord(_ payload: JSONValue?) -> OrganizationRecord? {
+  guard let outer = payload?.object else {
+    return none
+  }
+  let o = outer["organization"]?.object ?? outer
+  guard let accountId = o["accountId"]?.string else {
+    return none
+  }
+  guard let type = o["organizationType"]?.string else {
+    return none
+  }
+  return OrganizationRecord(accountId: accountId, organizationType: type, legalName: o["legalName"]?.string, websiteUrl: o["websiteUrl"]?.string, countryCode: o["countryCode"]?.string, updatedAt: o["updatedAt"]?.string ?? "")
+}
+
+/// The organization's write (`updateOrganizationCheck` of what the form holds), or none when it does not check: a blank field is
+/// `null`, the legal name is up to 300, the website an http(s) URL up to 2048, the country two capital letters, the type one of
+/// `ORGANIZATION_TYPES`.
+public func organizationUpdate(legalName: String, website: String, country: String, type: String) -> JSONValue? {
+  let name = legalName.trimmed()
+  let site = website.trimmed()
+  let code = country.trimmed().uppercased()
+  if name.utf16.count > 300 {
+    return none
+  }
+  if !site.isEmpty {
+    if site.utf16.count > 2048 || !(site.hasPrefix("http://") || site.hasPrefix("https://")) || URL(string: site) == none {
+      return none
+    }
+  }
+  if !code.isEmpty {
+    if code.count != 2 || !code.contains(try! Regex("^[A-Z]{2}$")) {
+      return none
+    }
+  }
+  if !ORGANIZATION_TYPES.contains(type) {
+    return none
+  }
+  return jsonObject([
+    "legalName": name.isEmpty ? JSONValue.null : String.encode(name),
+    "websiteUrl": site.isEmpty ? JSONValue.null : String.encode(site),
+    "countryCode": code.isEmpty ? JSONValue.null : String.encode(code),
+    "organizationType": String.encode(type),
+  ])
+}
+
+/// The personal account of the person acting (the active person's `self` context), to switch back to after archiving the account the
+/// app is signed in as.
+public func personalContextId(_ directory: DeviceDirectory?) -> String? {
+  guard let active = activeDeviceContext(directory) else {
+    return none
+  }
+  return active.principal.contexts.first(where: { $0.relationship == "self" })?.id
+}

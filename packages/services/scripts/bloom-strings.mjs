@@ -64,6 +64,10 @@ const SLICES = [
   'accountSwitcher.principal',
   'accountSwitcher.confirms',
   'accountSwitcher.toasts',
+  // A member-operated account's settings, its categories and its organization entry (`AccountSettingsScreen`).
+  'accounts.settings',
+  'accounts.accountCategory',
+  'organizationDirectory',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
@@ -123,8 +127,7 @@ const KEYS = [
   'accounts.manage.switch.count',
   'accounts.manage.switch.countOne',
   'accounts.manage.switch.empty',
-  'organizationDirectory.title',
-  'organizationDirectory.view',
+  'accounts.members.title',
   'privacySettings.loadError',
   'actionErrors.updatePreferences',
   // The profile editor's username check and its refusals.

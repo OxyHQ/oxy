@@ -1,0 +1,205 @@
+// A member-operated account's settings (`AccountSettingsScreen.tsx` over `AccountSettings.tsx`): its picture, name, bio and categories,
+// its organization entry, its members and archiving it. Oxy decides what the caller may do from the membership it resolved, so each
+// section shows only to a member who holds its right (`account:update`, `members:read`, `account:delete`; an owner holds all).
+//
+// The node is read once (`GET /accounts/:id`) and the form seeded from it once: while it is open it is the only writer. Save sends
+// what changed (`PATCH /accounts/:id`, `managedAccountUpdate`); Archive, confirmed, archives it (`DELETE /accounts/:id`) and, when the
+// app is signed in as that account, switches back to the person's own (`activateContext`). Not yet: changing the picture (the file
+// picker), the app's own sections and archive steps (`extraSections`, `archive`) of the React component an app embeds.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+private let accountSettingsSizes = defineTokens({ avatarSize: { card: 64 } })
+
+public struct AccountSettingsScreen: View {
+  let account: OxyAccount
+  let accountId: String?
+  @State private var node: ManagedAccountNode? = none
+  @State private var failed = false
+  @State private var name = ""
+  @State private var bio = ""
+  @State private var categories: [String] = []
+  @State private var saving = false
+  @State private var archiving = false
+  @Environment(\.openURL) private var openURL
+
+  func target() -> String { accountId ?? "" }
+
+  func load() async {
+    if target().isEmpty {
+      return
+    }
+    let seeded = node != none
+    switch await securitySend(account, .get, "/accounts/\(percentEncoded(target()))") {
+    case .done(let payload):
+      if let read = readManagedAccountNode(payload) {
+        if !seeded {
+          name = managedAccountName(read)
+          bio = read.user.bio ?? ""
+          categories = read.categories
+        }
+        node = read
+      } else {
+        failed = !seeded
+      }
+    case .refused(_):
+      failed = !seeded
+    }
+  }
+
+  func save(_ held: ManagedAccountNode) {
+    guard let body = managedAccountUpdate(held, name: name, bio: bio, categories: categories) else {
+      return
+    }
+    Task {
+      saving = true
+      switch await securitySend(account, .patch, "/accounts/\(percentEncoded(target()))", json: body) {
+      case .done(let payload):
+        if let saved = readManagedAccountNode(payload) {
+          node = saved
+        }
+        if account.user?.id == target() {
+          await account.reloadUser()
+        }
+        toast.success(centerText("accounts.settings.toasts.saved"))
+      case .refused(let why):
+        toast.error(why.isEmpty ? centerText("accounts.settings.toasts.saveFailed") : why)
+      }
+      saving = false
+    }
+  }
+
+  func archive() {
+    if archiving {
+      return
+    }
+    Task {
+      let confirmed = await confirm(
+        title: centerText("accounts.settings.archive.confirmTitle"),
+        message: centerText("accounts.settings.archive.confirmDescription"),
+        confirmLabel: centerText("accounts.settings.archive.title"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      archiving = true
+      switch await securitySend(account, .delete, "/accounts/\(percentEncoded(target()))") {
+      case .done(_):
+        // Signed in as the archived account: back to the person's own, so the app is not left as an archived identity.
+        if account.session.userId == target() {
+          if account.directory == none {
+            await account.refreshDirectory()
+          }
+          if let personal = personalContextId(account.directory) {
+            _ = await account.activateContext(personal)
+          }
+        }
+        toast.success(centerText("accounts.settings.toasts.archived"))
+        account.popScreen()
+      case .refused(let why):
+        toast.error(why.isEmpty ? centerText("accounts.settings.toasts.archiveFailed") : why)
+      }
+      archiving = false
+    }
+  }
+
+  func nameError(_ key: String?) -> String? {
+    guard let leaf = key else {
+      return none
+    }
+    return centerText(leaf)
+  }
+
+  func profileCard(_ held: ManagedAccountNode) -> View {
+    let errorKey = managedNameErrorKey(name, kind: held.kind)
+    let canSave = managedAccountUpdate(held, name: name, bio: bio, categories: categories) != none
+    VStack(alignment: .leading, spacing: .lg) {
+      GroupedSection {
+        VStack(alignment: .leading, spacing: .lg) {
+          Avatar(avatarURL(held.user) ?? "", { name: managedAccountName(held) }).size(accountSettingsSizes.avatarSize.card)
+          FlowField(
+            label: centerText("accounts.settings.displayName.label"),
+            error: nameError(errorKey),
+            content: TextField($name, centerText("accounts.settings.displayName.label")).maxLength(managedNameMaxLength(held.kind)).invalid(errorKey != none),
+          )
+          FlowField(
+            label: centerText("accounts.settings.bio.label"),
+            description: "\(bio.count)/\(MANAGED_BIO_MAX)",
+            error: none,
+            content: TextEditor($bio, centerText("accounts.settings.bio.label")).maxLength(MANAGED_BIO_MAX),
+          )
+        }
+        .padding(.lg)
+      }
+      if kindAcceptsAccountCategories(held.kind) {
+        AccountCategoriesSection(value: categories, onChange: { next in categories = next }, disabled: saving)
+      }
+      Button(centerText("accounts.settings.save"))
+        .style(.solid)
+        .loading(saving)
+        .disabled(saving || !canSave)
+        .label(centerText("accounts.settings.save"))
+        .onPress { save(held) }
+        .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+
+  func sections(_ held: ManagedAccountNode) -> View {
+    VStack(alignment: .leading, spacing: .xl) {
+      if managedAccountAllows(held, "account:update") {
+        profileCard(held)
+      }
+      if held.kind == "organization" {
+        OrganizationSettings(account: account, accountId: target(), canUpdate: managedAccountAllows(held, "account:update"), onSaved: { Task { await load() } })
+      }
+      if managedAccountAllows(held, "members:read") {
+        GroupedSection {
+          GroupedSectionItem(centerText("accounts.members.title"))
+            .leadingView(AccountRowIcon(glyph: .group, tint: .info))
+            .description(centerText("accounts.settings.members.subtitle"))
+            .onPress { openAccountScreen(account, "AccountMembers", props: ["accountId": target()], openURL: { url in openURL(url) }) }
+        }
+        .title(centerText("accounts.settings.sections.access"))
+      }
+      if managedAccountAllows(held, "account:delete") {
+        GroupedSection {
+          GroupedSectionItem(centerText("accounts.settings.archive.title"))
+            .leadingView(AccountRowIcon(glyph: .archive, tint: .error))
+            .description(centerText("accounts.settings.archive.subtitle"))
+            .destructive()
+            .disabled(archiving)
+            .onPress { archive() }
+        }
+        .title(centerText("accounts.settings.sections.dangerZone"))
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Group {
+      if target().isEmpty {
+        Text(centerText("accounts.settings.errors.missingAccount")).foregroundStyle(.muted).frame(width: .full)
+      } else if let held = node {
+        sections(held)
+      } else if failed {
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(centerText("accounts.settings.toasts.saveFailed")).role(.alert)
+          Button(centerText("common.actions.tryAgain")).style(.subtle).onPress {
+            failed = false
+            Task { await load() }
+          }
+        }
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+    }
+    .task(id: target()) { await load() }
+  }
+}

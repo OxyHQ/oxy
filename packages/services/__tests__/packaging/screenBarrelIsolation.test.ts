@@ -83,6 +83,6 @@ describe('screen entry-point isolation', () => {
   it('keeps screens explicitly available from their own subpath', () => {
     const barrel = readFileSync(join(SCREEN_ROOT, 'index.ts'), 'utf8');
     expect(barrel).toContain("from './SupervisionScreen'");
-    expect(barrel).toContain("from './AccountSettingsScreen'");
+    expect(barrel).toContain("from './CreateAccountScreen'");
   });
 });

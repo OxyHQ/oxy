@@ -51,7 +51,6 @@ export interface SurfaceRegistry {
   Domains: SurfaceRoute;
   CreateAccount: SurfaceRoute;
   AccountMembers: SurfaceRoute;
-  AccountSettings: SurfaceRoute;
   /**
    * Profile-picture source list — the ONE entry into changing an avatar. Every
    * source that yields an image navigates WITHIN this surface to `AvatarCrop`

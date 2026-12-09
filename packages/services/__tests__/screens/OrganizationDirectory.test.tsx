@@ -68,10 +68,8 @@ jest.mock('../../src/ui/hooks/useI18n', () => ({
 jest.mock('../../src/ui/hooks/useSurfaceHeader', () => ({ useSurfaceHeader: jest.fn() }));
 
 import { OrganizationDirectorySearch } from '../../src/ui/components/organizations/OrganizationDirectorySearch';
-import { OrganizationSettings } from '../../src/ui/components/organizations/OrganizationSettings';
 import { OrganizationClaims } from '../../src/ui/components/organizations/OrganizationClaims';
 import { OrganizationClaimReview } from '../../src/ui/components/organizations/OrganizationClaimReview';
-import AccountSettingsScreen from '../../src/ui/screens/AccountSettingsScreen';
 import CreateAccountScreen from '../../src/ui/screens/CreateAccountScreen';
 import { reviewClaimDetail as reviewClaimDetailSource } from '../../src/ui/data/organizations';
 
@@ -223,60 +221,6 @@ it('passes the chosen organization subtype through managed account creation', as
     ),
   );
 });
-it('validates canonical company fields and updates the existing ID, without replacing aliases', async () => {
-  mount(<OrganizationSettings accountId="existing-org" canUpdate />);
-  await screen.findByLabelText('organizationDirectory.website');
-  fireEvent.change(screen.getByLabelText('organizationDirectory.website'), {
-    target: { value: 'not a URL' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'organizationDirectory.save' }));
-  expect(update).not.toHaveBeenCalled();
-  expect(screen.getByText('organizationDirectory.invalid')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('organizationDirectory.website'), {
-    target: { value: 'https://new.example' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'organizationDirectory.types.nonprofit' }));
-  fireEvent.click(screen.getByRole('button', { name: 'organizationDirectory.save' }));
-  await waitFor(() =>
-    expect(update).toHaveBeenCalledWith('existing-org', {
-      legalName: null,
-      websiteUrl: 'https://new.example',
-      countryCode: 'US',
-      organizationType: 'nonprofit',
-    }),
-  );
-});
-it('shows the saved organization from the answer of the save, without reading it again', async () => {
-  update.mockResolvedValue({
-    ...organization,
-    legalName: 'Acme Holdings',
-    updatedAt: '2026-02-01T00:00:00.000Z',
-  });
-  mount(<OrganizationSettings accountId="existing-org" canUpdate />);
-  fireEvent.change(await screen.findByLabelText('organizationDirectory.legalName'), {
-    target: { value: 'Acme Holdings' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'organizationDirectory.save' }));
-  await waitFor(() =>
-    expect(
-      (screen.getByLabelText('organizationDirectory.legalName') as HTMLInputElement).value,
-    ).toBe('Acme Holdings'),
-  );
-  expect(update).toHaveBeenCalledTimes(1);
-  expect(get).toHaveBeenCalledTimes(1);
-});
-it('does not retry a failed organization read, and reads it again on request', async () => {
-  get.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { status: 503 }));
-  mount(<OrganizationSettings accountId="existing-org" canUpdate />);
-  fireEvent.click(await screen.findByRole('button', { name: 'organizationDirectory.retry' }));
-  await screen.findByLabelText('organizationDirectory.website');
-  expect(get).toHaveBeenCalledTimes(2);
-});
-it('shows classification without edit controls to a member without account:update', async () => {
-  mount(<OrganizationSettings accountId="existing-org" canUpdate={false} />);
-  await screen.findByText('organizationDirectory.types.business');
-  expect(screen.queryByRole('button', { name: 'organizationDirectory.save' })).toBeNull();
-});
 it('batch-hydrates claim status and drops private requests when the viewer switches', async () => {
   myClaims.mockResolvedValueOnce({
     items: [
@@ -420,28 +364,6 @@ it('hides private review evidence and actions when a fresh authorization check i
   expect(reviewClaim).not.toHaveBeenCalled();
 });
 
-it('does not reuse an owner membership when a different viewer opens the same organization', async () => {
-  accountGet.mockResolvedValueOnce({
-    accountId: 'existing-org',
-    relationship: 'owned',
-    account: { id: 'existing-org', kind: 'organization', name: { displayName: 'Acme' } },
-    callerMembership: { permissions: ['account:update'] },
-  });
-  const view = mount(<AccountSettingsScreen accountId="existing-org" />);
-  await screen.findByRole('button', { name: 'organizationDirectory.save' });
-  accountGet.mockResolvedValueOnce({
-    accountId: 'existing-org',
-    relationship: 'member',
-    account: { id: 'existing-org', kind: 'organization', name: { displayName: 'Acme' } },
-    callerMembership: { permissions: [] },
-  });
-  user = { id: 'read-only-member', kind: 'personal' };
-  view.rerender(withData(<AccountSettingsScreen accountId="existing-org" />));
-  expect(screen.queryByRole('button', { name: 'organizationDirectory.save' })).toBeNull();
-  await screen.findByText('organizationDirectory.readonly');
-  expect(accountGet).toHaveBeenCalledTimes(2);
-});
-
 it('hides private evidence after a review mutation rejects revoked staff authorization', async () => {
   await openReview();
   reviewClaim.mockRejectedValue(Object.assign(new Error('revoked'), { status: 403 }));
@@ -456,25 +378,6 @@ it('hides private evidence after a review mutation rejects revoked staff authori
     screen.queryByRole('button', { name: 'organizationDirectory.review.rejected' }),
   ).toBeNull();
   expect(reviewClaim).toHaveBeenCalledTimes(1);
-});
-
-it('removes organization edit forms when the same viewer loses account access', async () => {
-  accountGet.mockResolvedValueOnce({
-    accountId: 'existing-org',
-    relationship: 'owner',
-    account: { id: 'existing-org', kind: 'organization', name: { displayName: 'Acme' } },
-    callerMembership: { permissions: ['account:update'] },
-  });
-  mount(<AccountSettingsScreen accountId="existing-org" />);
-  await screen.findByRole('button', { name: 'organizationDirectory.save' });
-  accountGet.mockRejectedValue(Object.assign(new Error('revoked'), { status: 403 }));
-  await act(() =>
-    withStore(storeOf('person'), () => accountNode.refresh(oxyServices as never, 'existing-org')),
-  );
-  await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'organizationDirectory.save' })).toBeNull(),
-  );
-  expect(screen.queryByLabelText('accounts.settings.displayName.label')).toBeNull();
 });
 
 it('ignores an older availability response after the username becomes invalid', async () => {

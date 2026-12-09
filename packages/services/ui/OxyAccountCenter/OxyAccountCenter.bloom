@@ -37,6 +37,7 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
   "SignInAuthenticator",
   "LinkCommons",
   "DeleteAccount",
+  "AccountSettings",
 ]
 
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
@@ -54,7 +55,7 @@ public func accountsAppURL(_ screen: String) -> String {
     return "\(OXY_ACCOUNTS_APP_URL)/activity"
   case "FileManagement", "FileTrash":
     return "\(OXY_ACCOUNTS_APP_URL)/storage"
-  case "CreateAccount", "AccountSettings", "AccountMembers":
+  case "CreateAccount", "AccountMembers":
     return "\(OXY_ACCOUNTS_APP_URL)/managed-accounts"
   case "Supervision":
     return "\(OXY_ACCOUNTS_APP_URL)/family"
@@ -104,6 +105,8 @@ public func accountScreenTitle(_ screen: OxyAccountScreen) -> String {
     return centerText("appInfo.title")
   case "SignInSecurity":
     return centerText("signInSecurity.title")
+  case "AccountSettings":
+    return centerText("accounts.settings.title")
   default:
     return centerText("manageAccount.title")
   }
@@ -163,6 +166,8 @@ public struct OxyAccountCenter: View {
       LinkCommonsScreen(account: account)
     case "DeleteAccount":
       DeleteAccountScreen(account: account)
+    case "AccountSettings":
+      AccountSettingsScreen(account: account, accountId: screen.props["accountId"])
     default:
       EmptyView()
     }
