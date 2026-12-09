@@ -4,8 +4,9 @@
 // person and their counts are one read (`GET /users/:id`), the reputation another that may fail on its own; the account's own
 // profile falls back to the account when its read fails. While it is read, its skeleton; unread, the error.
 //
-// The React screen's cover art behind the avatar (Bloom's `CoverHeader`) is not drawn: Bloom draws no cover header on Compose and
-// the DOM yet, and the avatar sits at the top of the screen.
+// The React screen's cover band behind the avatar (BloomUI's `CoverHeader`) is not drawn yet: BloomUI is a path package only, and
+// a path from this package to it cannot hold for both oxy's checkout and an app that reaches oxy through a link of its own
+// (Mention's `.worktrees/oxy`); the avatar sits at the top of the screen. The website is a link (`.link`), as the React `href`.
 
 import OxyCore
 import OxyClient
@@ -24,7 +25,6 @@ public struct ProfileScreen: View {
   let userId: String?
   @State private var card: ProfileCard? = none
   @State private var failure: String? = none
-  @Environment(\.openURL) private var openURL
 
   func own() -> Bool {
     isOwnProfile(userId, account.user?.id)
@@ -127,13 +127,9 @@ public struct ProfileScreen: View {
       if let site = profileWebsite(user) {
         Button(Icon(.link), Text(user.raw.object?["website"]?.string ?? site))
           .style(.plain)
-          .tint(.accent)
+          .linkTone(.primary)
           .size(.sm)
-          .onPress {
-            if let url = URL(string: site) {
-              openURL(url)
-            }
-          }
+          .link(site)
       }
       HStack(alignment: .center, spacing: .md) {
         if let following = shown.following {

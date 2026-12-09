@@ -1,7 +1,6 @@
 // The profile's links as chips, in the order the profile shows them (`ProfileLinksEditor.tsx`): a press on one edits it in the
-// link form, "Add link" adds one until the profile holds the most it may. Changes stay in the editor until the field is saved.
-// Bloom draws its `SortableChipRow` on neither Compose nor the DOM yet, so the chips wrap in a row and keep their order; moving
-// one by dragging comes with it.
+// link form, a drag (or the arrow keys, or a screen reader's actions) moves one (`SortableChipRow`), "Add link" adds one until the
+// profile holds the most it may. Changes stay in the editor until the field is saved.
 
 import OxyCore
 import OxyAccountUI
@@ -32,26 +31,34 @@ struct ProfileLinksEditor: View {
 
   var body: some View {
     VStack(alignment: .leading) {
-      HStack(alignment: .center, spacing: .sm) {
+      SortableChipRow {
         for (index, link) in editor.links.enumerated() {
-          Chip(Text(linkChipLabel(link)))
-            .size(.md)
-            .style(.subtle)
-            .label(centerText("editProfile.items.links.editLink", ["label": linkChipLabel(link)]))
-            .disabled(editor.saving)
-            .onPress { open(index) }
-            .id(link.id)
-        }
-        if editor.links.count < PROFILE_LINKS_MAX {
-          Button(centerText("editProfile.items.links.form.add"))
-            .style(.outline)
-            .tint(.neutral)
-            .size(.sm)
-            .disabled(editor.saving)
-            .onPress { open(none) }
+          SortableChip(
+            link.id,
+            linkChipLabel(link),
+            Chip(Text(linkChipLabel(link)))
+              .size(.md)
+              .style(.subtle)
+              .label(centerText("editProfile.items.links.editLink", ["label": linkChipLabel(link)]))
+              .disabled(editor.saving)
+              .onPress { open(index) },
+          )
         }
       }
-      .wrap()
+      .onReorder { keys in editor.reorderLinks(keys) }
+      .trailing(
+        Group {
+          if editor.links.count < PROFILE_LINKS_MAX {
+            Button(centerText("editProfile.items.links.form.add"))
+              .style(.outline)
+              .tint(.neutral)
+              .size(.sm)
+              .disabled(editor.saving)
+              .onPress { open(none) }
+          }
+        }
+      )
+      .disabled(editor.saving)
       .label(centerText("editProfile.items.links.title"))
       .frame(width: .full)
       Dialog(
