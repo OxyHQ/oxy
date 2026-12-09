@@ -64,6 +64,9 @@ public let ACCOUNT_CENTER_SCREENS: [String] = [
 /// The screens whose content ends with a grouped section (its 16 under it, then the screen's 24).
 let SECTION_END_SCREENS: [String] = ["HistoryView", "Notifications", "SignInSecurity"]
 
+/// The screens that are a list on the page's background (`themed.surface`), padding their own rows.
+let SURFACE_SCREENS: [String] = ["ConnectedApps"]
+
 /// The screens that draw their own large header (the security panels, `AccountSecurityPanelFrame`): the bar holds only the way
 /// back and the close button.
 public let ACCOUNT_PANEL_SCREENS: [String] = ["SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons", "DeleteAccount"]
@@ -305,6 +308,7 @@ public struct OxyAccountCenter: View {
             title: accountScreenTitle(screen),
             subtitle: accountScreenSubtitle(screen),
             sectionEnd: SECTION_END_SCREENS.contains(screen.name),
+            surface: SURFACE_SCREENS.contains(screen.name),
             content: content(screen),
           )
         }

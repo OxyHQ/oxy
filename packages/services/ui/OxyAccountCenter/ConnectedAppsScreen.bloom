@@ -57,14 +57,21 @@ public struct ConnectedAppsScreen: View {
   }
 
   public var body: some View {
-    Group {
+    // The list's 20 at the sides and 16 above and below (`styles.content`), its cards 16 apart, the last one's 16 under it too
+    // (`groupContainer`'s `marginBottom`).
+    VStack(alignment: .leading, spacing: .lg) {
       if let list = apps {
         if list.isEmpty {
-          // The art and its line, with no title (`OxyEmptyState art="connected"` with a description alone).
-          EmptyState("")
-            .illustration(ConnectedAppsIllustration(size: OXY_EMPTY_ART))
-            .description(centerText("connectedApps.empty.subtitle"))
-            .frame(width: .full)
+          // The art and its line, with no title (`OxyEmptyState art="connected"` with a description alone), 32 above and below
+          // (`styles.centered`).
+          VStack(spacing: .none) {
+            EmptyState("")
+              .illustration(ConnectedAppsIllustration(size: OXY_EMPTY_ART))
+              .description(centerText("connectedApps.empty.subtitle"))
+              .frame(width: .full)
+          }
+          .padding(.vertical, .xxxl)
+          .frame(width: .full)
         } else {
           for app in list {
             GroupedSection {
@@ -89,6 +96,10 @@ public struct ConnectedAppsScreen: View {
         AccountRowsSkeleton(rows: 3)
       }
     }
+    .padding(.horizontal, .xl)
+    .padding(.top, .lg)
+    .padding(.bottom, apps?.isEmpty == false ? .xxxl : .lg)
+    .frame(width: .full)
     .task { await load() }
   }
 }
