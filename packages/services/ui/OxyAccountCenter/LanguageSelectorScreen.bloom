@@ -12,7 +12,8 @@ import OxyAccountUI
 let GUEST_LANGUAGES_KEY = "oxy.languages"
 
 /// The flag's slot (`FLAG_SLOT_SIZE`).
-private let languageSizes = defineTokens({ space: { flag: 40 } })
+/// The flag's slot (`FLAG_SLOT_SIZE`) and the remove and add glyphs (`REMOVE_ICON_SIZE`).
+private let languageSizes = defineTokens({ space: { flag: 40, glyph: 24 } })
 
 public struct LanguageSelectorScreen: View {
   let account: OxyAccount
@@ -65,7 +66,8 @@ public struct LanguageSelectorScreen: View {
   public var body: some View {
     let list = chosen()
     Group {
-      Search($query).placeholder(centerText("language.search")).label(centerText("language.search"))
+      // 24 above the search (`styles.section`'s `paddingTop`).
+      Search($query).placeholder(centerText("language.search")).label(centerText("language.search")).frame(width: .full).padding(.top, .xxl)
       GroupedSection {
         for (index, code) in list.enumerated() {
           if let entry = languageMetadata(code) {
@@ -75,7 +77,17 @@ public struct LanguageSelectorScreen: View {
                 .description(entry.name)
                 .chevron(false)
                 .label("\(entry.name), \(centerText("language.primary"))")
-                .trailing(Badge(centerText("language.primary")).tint(.neutral).size(.sm))
+                // The primary's mark (`themed.surface` + `primaryBadge`): 12 semibold in the accent on a muted pill, 8 and 2 in.
+                .trailing(
+                  Text(centerText("language.primary"))
+                    .font(.xs)
+                    .weight(.semibold)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, .sm)
+                    .padding(.vertical, .xxs)
+                    .background(.mutedFill)
+                    .corner(.full),
+                )
                 .id(code)
             } else {
               GroupedSectionItem(entry.nativeName)
@@ -86,7 +98,8 @@ public struct LanguageSelectorScreen: View {
                 .label(entry.name)
                 .onPress { commit(primaryLocale(list, code), announce: code) }
                 .trailing(
-                  Button(Icon(.closeCircle))
+                  Button(Icon(.closeCircle).frame(width: languageSizes.space.glyph, height: languageSizes.space.glyph))
+                    .iconOnly()
                     .style(.plain)
                     .tint(.neutral)
                     .size(.sm)
@@ -111,7 +124,7 @@ public struct LanguageSelectorScreen: View {
             .chevron(false)
             .disabled(saving)
             .label(entry.name)
-            .trailing(Icon(.addCircle).foregroundStyle(.muted))
+            .trailing(Icon(.addCircle).foregroundStyle(.muted).frame(width: languageSizes.space.glyph, height: languageSizes.space.glyph))
             .onPress { commit(addingLocale(list, entry.code), announce: entry.code) }
             .id(entry.code)
         }
