@@ -205,10 +205,9 @@ public struct OxyAccountMenu: View {
     account.openSignIn()
   }
 
-  /// Oxy One (`openSheet('OxyOne')`): the center's screen, or its page of the accounts app until the center draws it.
+  /// Oxy One (`openSheet('OxyOne')`): the center's screen, whose Back returns here as every screen the menu opens.
   func openPlan() {
-    close()
-    openAccountScreen(account, "OxyOne", openURL: { url in openURL(url) })
+    open("OxyOne")
   }
 
   /// The storage's clean-up (`onManageStorage`): its page of the accounts app.
