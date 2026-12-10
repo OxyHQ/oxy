@@ -43,3 +43,8 @@ public struct AndroidContentProviderPort: ContentProviderPort {
     }
   }
 }
+
+/// The door to the other Oxy apps' providers on this platform (`OxyNativeHost`'s): Android's content providers.
+func platformContentProviderPort() -> ContentProviderPort {
+  AndroidContentProviderPort()
+}

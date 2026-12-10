@@ -1,12 +1,13 @@
-// The Oxy session of a native Android app, wired: what a Bloom app creates once at launch.
+// The Oxy session of a native app (Android, iOS), wired: what a Bloom app creates once at launch.
 //
 //     let host = OxyNativeHost(clock: { Date.now.millisecondsSince1970 })
 //     await host.session.connect()
 //     let outcome = await bootJoiningDevice(session: host.session, store: host.store, broker: host.broker)
 //
-// The app's own credential is the Keystore's, mirrored to the shared device session the other Oxy
+// The app's own credential is the Keystore's (the Keychain's on iOS), mirrored to the shared device session the other Oxy
 // apps join; the calls reach the Oxy API over `HTTPClient`; the two ContentProvider calls go to the
-// apps that hold the device session and the identity. "Sign in with Oxy" is `signInWithOxy`.
+// apps that hold the device session and the identity (`platformContentProviderPort`: none on iOS, which has no providers).
+// "Sign in with Oxy" is `signInWithOxy`.
 
 import OxyCore
 import OxyDeviceSession
@@ -28,7 +29,7 @@ public final class OxyNativeHost {
 
   public init(apiURL: String = OXY_API_URL, claims: ClaimsDecoder = decodeAccessTokenClaims, clock: () -> Double) {
     self.apiURL = apiURL
-    let port = AndroidContentProviderPort()
+    let port = platformContentProviderPort()
     self.broker = OxyDeviceSessionBroker(port: port)
     self.identity = OxyCommonsIdentity(port: port)
     self.secure = SecureCredentialStore()

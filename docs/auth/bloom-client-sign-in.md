@@ -128,7 +128,7 @@ dialog stays on its ways in (the QR, the email). Nothing signs in by pretence.
 | Sign-out of the device | `HostSignOut.bloom` | `SessionClient.signOut` |
 | The account | `packages/core/lib/OxyHost/OxyAccount.bloom` | `OxyProvider` + `useOxy()` |
 | Web backend (`OxyWebHost`, the bridge) | `AccountBackend.bloom`, `OxyWebHost.web.bloom` | `session/webSession.ts`, `OxyContext.tsx` (`startBrowserBridge`) |
-| Android backend (`OxyNativeHost`, Keystore, providers) | `AccountBackend.native.bloom`, `OxyNativeHost.android.bloom`, `AndroidContentProviderPort.android.bloom`, `modules/OxyPlatform` | the Expo modules of `@oxy.so/services/android` |
+| Native backend (`OxyNativeHost`, Keystore or Keychain, providers on Android) | `AccountBackend.native.bloom`, `OxyNativeHost.native.bloom`, `ProviderPort.android.bloom`, `ProviderPort.ios.bloom`, `modules/OxyPlatform` | the Expo modules of `@oxy.so/services/android` |
 
 `OxyClient` and `OxyHost` are modules of core's Bloom package, outside `@oxy.so/core/bloom`: `scripts/bloom.mjs`
 takes `lib/OxyCore` only, and `check:bloom` is unchanged. `OxyClient` still keeps to what the pinned 1.19.0
