@@ -2,7 +2,10 @@
 // account's notice (`GET /users/me/terms-notice`), shown until the person closes it (`POST /users/me/terms-notice/dismiss`) or
 // the change takes effect. It draws nothing otherwise, so an app places it once where it wants the notice to appear.
 //
-//     TermsNoticeBanner(account: account)     // Mention: floating over the top of every screen, 8 from its edges
+//     TermsNoticeBanner(account: account, inset: .sm)     // Mention: floating over the top of every screen, 8 from its edges
+//
+// `inset` is the room round the card while it shows (the original's `style={{ margin: 8 }}`): with nothing to tell, the banner is
+// nothing at all, so the place an app floats it in takes no room and no press.
 
 import OxyCore
 import OxyClient
@@ -55,6 +58,8 @@ func termsText(_ key: String, _ args: [String: String] = [:]) -> String {
 
 public struct TermsNoticeBanner: View {
   let account: OxyAccount
+  /// The room round the card while it shows; none: the card at the banner's edges.
+  var inset: Space? = none
   @State private var notice: TermsNotice? = none
   /// Closed here before the server answered, for this account only.
   @State private var closedFor: String? = none
@@ -127,6 +132,7 @@ public struct TermsNoticeBanner: View {
           .corner(.xl)
           .liveRegion(.polite)
           .frame(width: .full)
+          .padding(.all, inset ?? .none)
         }
       }
     }
