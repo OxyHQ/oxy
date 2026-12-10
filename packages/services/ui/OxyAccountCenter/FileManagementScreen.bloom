@@ -624,20 +624,22 @@ public struct FileManagementScreen: View {
   func photo(_ file: OxyFile) -> View {
     let isChosen = selected.contains(file.id)
     let several = selectMode() && options.multiSelect
-    ZStack {
-      Image(tile(file) ?? "", file.filename).contentFit(.cover).frame(width: .full, height: .full)
-      if selectMode() {
-        Icon(isChosen ? .checkboxCircle : .checkboxBlankCircle).foregroundStyle(isChosen ? .primary : .white).padding(.xs)
+    Card {
+      ZStack {
+        Image(tile(file) ?? "", file.filename).contentFit(.cover).frame(width: .full, height: .full)
+        if selectMode() {
+          Icon(isChosen ? .checkboxCircle : .checkboxBlankCircle).foregroundStyle(isChosen ? .primary : .white).padding(.xs)
+        }
       }
+      .alignment(.topTrailing)
+      .aspectRatio(1.0)
+      .background(.mutedFill)
+      .corner(.sm)
+      .clipped()
+      .border(isChosen ? .primary : .transparent, "thick")
+      .opacity(several && !selected.isEmpty && !isChosen ? .half : .opaque)
     }
-    .alignment(.topTrailing)
-    .aspectRatio(1.0)
-    .background(.mutedFill)
-    .corner(.sm)
-    .clipped()
-    .border(isChosen ? .primary : .transparent, "thick")
-    .opacity(several && !selected.isEmpty && !isChosen ? .half : .opaque)
-    .role(.button)
+    .style(.plain)
     .label(file.filename)
     .onPress { open(file) }
   }
@@ -671,28 +673,30 @@ public struct FileManagementScreen: View {
   func pickerCell(_ file: OxyFile) -> View {
     let order = selected.firstIndex(of: file.id).map { $0 + 1 }
     let isChosen = order != none
-    ZStack {
-      Image(tile(file) ?? "", file.filename).contentFit(.cover).frame(width: .full, height: .full)
-      if let number = order {
-        Text(options.multiSelect ? "\(number)" : " ")
-          .font(.xs)
-          .weight(.bold)
-          .foregroundStyle(.white)
-          .padding(.horizontal, .xs)
-          .padding(.vertical, .xxs)
-          .background(.primary)
-          .corner(.full)
-          .padding(.xs)
+    Card {
+      ZStack {
+        Image(tile(file) ?? "", file.filename).contentFit(.cover).frame(width: .full, height: .full)
+        if let number = order {
+          Text(options.multiSelect ? "\(number)" : " ")
+            .font(.xs)
+            .weight(.bold)
+            .foregroundStyle(.white)
+            .padding(.horizontal, .xs)
+            .padding(.vertical, .xxs)
+            .background(.primary)
+            .corner(.full)
+            .padding(.xs)
+        }
       }
+      .alignment(.topTrailing)
+      .aspectRatio(1.0)
+      .background(.mutedFill)
+      .corner(.md)
+      .clipped()
+      .border(isChosen ? .primary : .transparent, "thick")
+      .opacity(!selected.isEmpty && !isChosen ? .half : .opaque)
     }
-    .alignment(.topTrailing)
-    .aspectRatio(1.0)
-    .background(.mutedFill)
-    .corner(.md)
-    .clipped()
-    .border(isChosen ? .primary : .transparent, "thick")
-    .opacity(!selected.isEmpty && !isChosen ? .half : .opaque)
-    .role(.button)
+    .style(.plain)
     .label(text(isChosen ? "a11y.photoCellSelected" : "a11y.photoCellUnselected", ["name": file.filename]))
     .onPress { choose(file) }
     .onLongPress {

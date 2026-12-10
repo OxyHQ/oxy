@@ -189,11 +189,13 @@ public struct AccountSettings: View {
     VStack(alignment: .leading, spacing: .lg) {
       GroupedSection {
         VStack(alignment: .leading, spacing: .lg) {
-          Avatar(avatarURL(held.user) ?? "", { name: managedAccountName(held) })
-            .size(accountSettingsSizes.avatarSize.card)
-            .role(.button)
-            .label(centerText("editProfile.changeAvatar"))
-            .onPress {
+          Card {
+            Avatar(avatarURL(held.user) ?? "", { name: managedAccountName(held) })
+              .size(accountSettingsSizes.avatarSize.card)
+          }
+          .style(.plain)
+          .label(centerText("editProfile.changeAvatar"))
+          .onPress {
               account.pushScreen("ChangeAvatar", props: ["accountId": held.accountId, "avatar": held.user.avatar ?? "", "name": managedAccountName(held)])
             }
           FlowField(

@@ -181,21 +181,24 @@ public struct StorageCard: View {
     let readout = "\(formatStorageSize(used)) / \(formatStorageSize(s.limitBytes))"
     let percent = "(\(Int(storageShare(used, of: s.limitBytes) + 0.5))%)"
     VStack(alignment: .leading, spacing: .none) {
-      HStack(alignment: .center, spacing: .md) {
-        Text(text("accountMenu.storage.title")).font(.body).weight(.medium).foregroundStyle(.muted).lineLimit(1).shrink(.first)
-        HStack(alignment: .center, spacing: .sm) {
-          // The readout in the secondary text, its share in the reading colour (`{readout} <Text color={text}>{percent}</Text>`).
-          HStack(alignment: .center, spacing: .xs) {
-            Text(readout).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.muted).lineLimit(1)
-            Text(percent).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.foreground).lineLimit(1)
+      Card {
+        HStack(alignment: .center, spacing: .md) {
+          Text(text("accountMenu.storage.title")).font(.body).weight(.medium).foregroundStyle(.muted).lineLimit(1).shrink(.first)
+          HStack(alignment: .center, spacing: .sm) {
+            // The readout in the secondary text, its share in the reading colour (`{readout} <Text color={text}>{percent}</Text>`).
+            HStack(alignment: .center, spacing: .xs) {
+              Text(readout).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.muted).lineLimit(1)
+              Text(percent).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.foreground).lineLimit(1)
+            }
+            Icon(expanded ? .arrowUpS : .arrowDownS).size(.sm).foregroundStyle(.textTertiary).accessibilityHidden(true)
           }
-          Icon(expanded ? .arrowUpS : .arrowDownS).size(.sm).foregroundStyle(.textTertiary).accessibilityHidden(true)
         }
+        .justify(.between)
+        .padding(.vertical, .xs)
+        .frame(width: .full)
       }
-      .justify(.between)
-      .padding(.vertical, .xs)
+      .style(.plain)
       .frame(width: .full)
-      .role(.button)
       .label("\(text("accountMenu.storage.title")), \(readout) \(percent)")
       .onPress { expanded = !expanded }
       HStack(alignment: .center, spacing: "1") {

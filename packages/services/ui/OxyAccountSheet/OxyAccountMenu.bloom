@@ -230,10 +230,12 @@ public struct OxyAccountMenu: View {
   func summary(_ user: OxyUser) -> View {
     let name = accountDisplayName(user) ?? userHandle(user) ?? ""
     HStack(alignment: .center, spacing: .lg) {
-      editableAvatar(avatarURL(user), name: name, size: accountMenuSizes.avatarSize.hero)
-        .role(.button)
-        .label(text("editProfile.changeAvatar"))
-        .onPress { open("ChangeAvatar") }
+      Card {
+        editableAvatar(avatarURL(user), name: name, size: accountMenuSizes.avatarSize.hero)
+      }
+      .style(.plain)
+      .label(text("editProfile.changeAvatar"))
+      .onPress { open("ChangeAvatar") }
       ListItem(name)
       .content(
         VStack(alignment: .leading, spacing: "3") {
