@@ -99,3 +99,158 @@ test("the client id is one path segment") {
   _ = await resolveApplicationLane(clientId: "a/b c", registry: registry)
   #expect(registry.paths == ["GET /auth/oauth/client/a%2Fb%20c"])
 }
+
+/// A registry that keeps a verdict elsewhere and answers nothing, while something else happens during the ask.
+final class SlowRegistry: AuthTransport {
+  let during: () async -> Void
+
+  init(_ during: () async -> Void) {
+    self.during = during
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    await self.during()
+    return .unreachable
+  }
+}
+
+/// A mint that answers one reply, and counts its calls.
+final class ScriptedMinter: DeviceTokenMinter {
+  var reply: MintReply
+  var calls = 0
+
+  init(_ reply: MintReply) {
+    self.reply = reply
+  }
+
+  func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
+    self.calls += 1
+    return self.reply
+  }
+}
+
+func freshLanes(_ name: String) -> LaneMemory {
+  let lanes = LaneMemory(name: name)
+  lanes.forget("client-1")
+  return lanes
+}
+
+test("the registry's verdict is kept on the device") {
+  let lanes = freshLanes("lanes.kept")
+  let registry = FakeRegistry(.answered(status: 200, json: application("first_party", official: true, internal: false), retryAfterSeconds: none))
+  let secure = SecureCredentialStore(name: "boot.kept")
+  _ = await secure.save(WARM)
+  let session = OxySession(store: secure, minter: CountingMinter(), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  _ = await bootApplicationSession(clientId: "client-1", registry: registry, session: session, lanes: lanes, restore: { await session.boot() })
+  #expect(lanes.lane("client-1") == SessionLane.device)
+}
+
+test("with the registry unreachable, the device verdict kept from the last boot stands: the session is restored, not signed out") {
+  let lanes = freshLanes("lanes.stands")
+  lanes.remember(.device, for: "client-1")
+  let secure = SecureCredentialStore(name: "boot.stands")
+  _ = await secure.save(WARM)
+  let session = OxySession(store: secure, minter: CountingMinter(), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  let outcome = await bootApplicationSession(clientId: "client-1", registry: FakeRegistry(.unreachable), session: session, lanes: lanes, restore: { await session.boot() })
+  #expect(outcome == BootOutcome.session("warm-token-plant", "s1", "u1"))
+  #expect(await session.isAuthenticated == true)
+  // A 5xx is no verdict either.
+  let busy = FakeRegistry(.answered(status: 503, json: none, retryAfterSeconds: none))
+  let again = await bootApplicationSession(clientId: "client-1", registry: busy, session: session, lanes: lanes, restore: { await session.boot() })
+  #expect(again == BootOutcome.session("warm-token-plant", "s1", "u1"))
+}
+
+test("a kept OAuth verdict never restores while the registry is unreachable") {
+  let lanes = freshLanes("lanes.oauth")
+  lanes.remember(.oauth, for: "client-1")
+  let secure = SecureCredentialStore(name: "boot.kept.oauth")
+  _ = await secure.save(WARM)
+  let minter = CountingMinter()
+  let session = OxySession(store: secure, minter: minter, claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  let outcome = await bootApplicationSession(clientId: "client-1", registry: FakeRegistry(.unreachable), session: session, lanes: lanes, restore: { await session.boot() })
+  #expect(outcome == BootOutcome.signedOut(BOOT_UNCLASSIFIED))
+  #expect(await session.hasAccessToken == false)
+  #expect(minter.calls == 0)
+}
+
+test("a boot with no answer never overwrites a sign-in that came while it asked") {
+  let secure = SecureCredentialStore(name: "boot.raced")
+  let session = OxySession(store: secure, minter: CountingMinter(), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s9\",\"accessToken\":\"tok9\",\"user\":{\"id\":\"u9\"}}"))
+  let registry = SlowRegistry({ try! await session.commit(grant, firstFactor: .emailCode) })
+  let outcome = await bootApplicationSession(clientId: "client-1", registry: registry, session: session, lanes: freshLanes("lanes.raced"), restore: { await session.boot() })
+  #expect(outcome == BootOutcome.signedOut(BOOT_UNCLASSIFIED))
+  #expect(await session.userId == "u9")
+  #expect(await session.hasAccessToken == true)
+}
+
+@MainActor
+func painted(_ store: String, _ minter: DeviceTokenMinter, expiresAt: String = "2099-01-01T00:00:00.000Z") async -> OxySession {
+  let secure = SecureCredentialStore(name: store)
+  _ = await secure.allowSignIn()
+  var saved = WARM
+  saved.expiresAt = expiresAt
+  _ = await secure.save(saved)
+  return OxySession(store: secure, minter: minter, claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+}
+
+test("a saved session paints with no network, its warm token planted") {
+  let minter = ScriptedMinter(.unreachable)
+  let session = await painted("paint.warm", minter)
+  #expect(await session.paintStored() == BootOutcome.session(PAINTED_LANE, "s1", "u1"))
+  #expect(await session.isAuthResolved == true)
+  #expect(await session.userId == "u1")
+  #expect(await session.hasAccessToken == true)
+  #expect(minter.calls == 0)
+}
+
+test("a painted session the server cannot be asked about stays, an expired token or not") {
+  let minter = ScriptedMinter(.unreachable)
+  let session = await painted("paint.offline", minter, expiresAt: "1970-01-01T00:00:00.000Z")
+  _ = await session.paintStored()
+  #expect(await session.hasAccessToken == false)
+  #expect(await session.confirmPainted() == false)
+  #expect(await session.userId == "u1")
+  minter.reply = .failed(503, "")
+  #expect(await session.confirmPainted() == false)
+  minter.reply = .failed(401, "<html>Unauthorized</html>")
+  #expect(await session.confirmPainted() == false)
+  minter.reply = .failed(429, "")
+  #expect(await session.confirmPainted() == false)
+  #expect(await session.userId == "u1")
+  #expect(await session.isAuthResolved == true)
+}
+
+test("a painted session is confirmed by the mint, and follows the account it names") {
+  let mint = DeviceMint(accessToken: "fresh", expiresAt: "2099-01-01T00:00:00.000Z", nextDeviceSecret: "secret", deviceId: "d1", activeAccountId: "u1", accounts: [SessionAccount(accountId: "u1", sessionId: "s1")])
+  let session = await painted("paint.confirmed", ScriptedMinter(.minted(mint)))
+  _ = await session.paintStored()
+  #expect(await session.confirmPainted() == true)
+  #expect(await session.userId == "u1")
+  #expect(await session.credentials.accessToken() == "fresh")
+}
+
+test("the server's verdict against the holder ends a painted session") {
+  let session = await painted("paint.rejected", ScriptedMinter(.failed(401, "{\"error\":\"invalid_device_secret\"}")))
+  _ = await session.paintStored()
+  #expect(await session.confirmPainted() == true)
+  #expect(await session.userId == none)
+  #expect(await session.hasAccessToken == false)
+  #expect(await session.isAuthResolved == true)
+  let gone = await painted("paint.nosession", ScriptedMinter(.failed(401, "no_active_session")))
+  _ = await gone.paintStored()
+  #expect(await gone.confirmPainted() == true)
+  #expect(await gone.userId == none)
+}
+
+test("nothing paints without an account and its credential, or after the person signed out of this device") {
+  let empty = OxySession(store: SecureCredentialStore(name: "paint.empty"), minter: ScriptedMinter(.unreachable), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  #expect(await empty.paintStored() == none)
+  #expect(await empty.isAuthResolved == false)
+  let secure = SecureCredentialStore(name: "paint.marked")
+  _ = await secure.save(WARM)
+  _ = await secure.suppressSignIn(expected: WARM)
+  let marked = OxySession(store: secure, minter: ScriptedMinter(.unreachable), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  #expect(await marked.paintStored() == none)
+  _ = await secure.allowSignIn()
+}

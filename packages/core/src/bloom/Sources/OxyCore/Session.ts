@@ -183,6 +183,7 @@ export function mintedState(persisted: PersistedAuthState, mint: DeviceMint): Pe
 	}
 	return next;
 }
+export const PAINTED_LANE = "painted";
 export const SESSION_TOKEN_LEAD_MS: number = 6e4;
 export function plantableWarmToken(persisted: PersistedAuthState | undefined, nowMs: number): string | undefined {
 	if (!(persisted != null)) {
@@ -255,8 +256,26 @@ export class OxySession extends Observable {
 	commit(...args: $Tail<typeof OxySession$commit>): ReturnType<typeof OxySession$commit> {
 		return OxySession$commit(this, ...args);
 	}
+	adoptDeviceAccount(...args: $Tail<typeof OxySession$adoptDeviceAccount>): ReturnType<typeof OxySession$adoptDeviceAccount> {
+		return OxySession$adoptDeviceAccount(this, ...args);
+	}
 	deviceProof(...args: $Tail<typeof OxySession$deviceProof>): ReturnType<typeof OxySession$deviceProof> {
 		return OxySession$deviceProof(this, ...args);
+	}
+	hasStoredSession(...args: $Tail<typeof OxySession$hasStoredSession>): ReturnType<typeof OxySession$hasStoredSession> {
+		return OxySession$hasStoredSession(this, ...args);
+	}
+	paintStored(...args: $Tail<typeof OxySession$paintStored>): ReturnType<typeof OxySession$paintStored> {
+		return OxySession$paintStored(this, ...args);
+	}
+	confirmPainted(...args: $Tail<typeof OxySession$confirmPainted>): ReturnType<typeof OxySession$confirmPainted> {
+		return OxySession$confirmPainted(this, ...args);
+	}
+	get bootEpoch(): ReturnType<typeof OxySession$bootEpoch> {
+		return OxySession$bootEpoch(this);
+	}
+	settleSignedOut(...args: $Tail<typeof OxySession$settleSignedOut>): ReturnType<typeof OxySession$settleSignedOut> {
+		return OxySession$settleSignedOut(this, ...args);
 	}
 	signOut(...args: $Tail<typeof OxySession$signOut>): ReturnType<typeof OxySession$signOut> {
 		return OxySession$signOut(this, ...args);
@@ -509,21 +528,124 @@ export async function OxySession$commit(self: OxySession, grant: SessionGrant, f
 	self.$set("isAuthResolved", true);
 	await self.store.w.allowSignIn(self.store.self);
 }
+export async function OxySession$adoptDeviceAccount(self: OxySession, accountId: string, sessionId: string | undefined, accessToken: string | undefined, expiresAt: string | undefined): Promise<void> {
+	self.$set("transitions", self.transitions + 1);
+	if (accessToken != null) {
+		await OxySession$plant(self, accessToken);
+	}
+	const $t18 = await self.store.w.load(self.store.self);
+	if ($t18 != null) {
+		let next = $t18;
+		next = {
+			...next,
+			userId: accountId
+		};
+		next = {
+			...next,
+			sessionId: sessionId ?? ""
+		};
+		next = {
+			...next,
+			accessToken
+		};
+		next = {
+			...next,
+			expiresAt: accessToken == null ? undefined : expiresAt
+		};
+		await self.store.w.saveIfCurrent(self.store.self, next, $t18);
+	}
+	self.$set("sessionId", sessionId);
+	self.$set("userId", accountId);
+	self.$set("isAuthResolved", true);
+}
 export async function OxySession$deviceProof(self: OxySession): Promise<DeviceProof | undefined> {
 	if (self.native) {
 		return undefined;
 	}
-	const $t18 = await self.store.w.load(self.store.self);
-	if (!($t18 != null)) {
+	const $t19 = await self.store.w.load(self.store.self);
+	if (!($t19 != null)) {
 		return undefined;
 	}
-	if (!($t18.deviceId != null && $t18.deviceSecret != null)) {
+	if (!($t19.deviceId != null && $t19.deviceSecret != null)) {
 		return undefined;
 	}
-	if ($t18.deviceId.length === 0 || $t18.deviceSecret.length === 0) {
+	if ($t19.deviceId.length === 0 || $t19.deviceSecret.length === 0) {
 		return undefined;
 	}
-	return DeviceProof$$init$deviceId$deviceSecret($t18.deviceId, $t18.deviceSecret);
+	return DeviceProof$$init$deviceId$deviceSecret($t19.deviceId, $t19.deviceSecret);
+}
+export async function OxySession$hasStoredSession(self: OxySession): Promise<boolean> {
+	const $t20 = await self.store.w.load(self.store.self);
+	if (!($t20 != null)) {
+		return false;
+	}
+	return !($t20.sessionId.length === 0) && !($t20.userId.length === 0) || !(($t20.deviceSecret ?? "").length === 0);
+}
+export async function OxySession$paintStored(self: OxySession): Promise<BootOutcome | undefined> {
+	if (await self.store.w.isSignInSuppressed(self.store.self)) {
+		return undefined;
+	}
+	const $t21 = await self.store.w.load(self.store.self);
+	if (!($t21 != null)) {
+		return undefined;
+	}
+	if ($t21.sessionId.length === 0 || $t21.userId.length === 0 || ($t21.deviceId ?? "").length === 0 || ($t21.deviceSecret ?? "").length === 0) {
+		return undefined;
+	}
+	self.$set("transitions", self.transitions + 1);
+	const $t22 = plantableWarmToken($t21, self.clock());
+	if ($t22 != null) {
+		await OxySession$plant(self, $t22);
+	}
+	self.$set("sessionId", $t21.sessionId);
+	self.$set("userId", $t21.userId);
+	self.$set("isAuthResolved", true);
+	return {
+		kind: "session" as const,
+		_0: PAINTED_LANE,
+		_1: $t21.sessionId,
+		_2: $t21.userId
+	};
+}
+export async function OxySession$confirmPainted(self: OxySession): Promise<boolean> {
+	const started = self.transitions;
+	const outcome = await OxySession$mintFromDeviceSecret(self);
+	if (outcome.kind === "ok") {
+		OxySession$resolve(self, {
+			kind: "session" as const,
+			_0: "device-secret-mint",
+			_1: outcome._1,
+			_2: outcome._2
+		}, started);
+		return true;
+	} else if (outcome.kind === "transient" || outcome.kind === "persistFailed") {
+		return false;
+	} else if (outcome.kind === "sessionEnded") {
+		return true;
+	} else {
+		if (self.transitions === started) {
+			await OxyCredentials$endSession(self.credentials);
+			await OxySession$readBearer(self);
+			OxySession$resolve(self, {
+				kind: "signedOut" as const,
+				_0: "no_session"
+			}, started);
+		}
+		return true;
+	}
+}
+export function OxySession$bootEpoch(self: OxySession): number {
+	return self.transitions;
+}
+export async function OxySession$settleSignedOut(self: OxySession, reason: string, since: number): Promise<BootOutcome> {
+	if (self.transitions === since) {
+		await OxyCredentials$endSession(self.credentials);
+		await OxySession$readBearer(self);
+	}
+	return OxySession$resolve(self, {
+		kind: "signedOut" as const,
+		_0: reason
+	}, since);
 }
 export async function OxySession$signOut(self: OxySession): Promise<void> {
 	self.$set("transitions", self.transitions + 1);

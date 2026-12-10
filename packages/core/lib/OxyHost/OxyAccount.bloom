@@ -8,9 +8,13 @@
 //     account.auth.emailStart(...)             // the email screens, then `account.didSignIn()`
 //     let api = account.client(myAPI)          // the bearer on every request, one refresh after a 401
 //
-// The boot asks the registry about `clientId` before any stored secret is used, then restores the
-// session (`bootApplicationSession`), within 12 s (`COLD_BOOT_DEADLINE_MS`, past which it ends signed
-// out); it never signs in by itself and never leaves the page. The token is re-minted before it expires
+// A returning session (the app last classified `device`, the account and its credential saved here)
+// paints at once, with no network, and is confirmed in the background (`paintCachedSession`,
+// `verifyCachedSession`): only the server's verdict (the OAuth lane, `invalid_device_secret`,
+// `no_active_session`) ends it; no answer asks again on `BOOT_RETRY_BACKOFF_MS`. A first boot asks the
+// registry about `clientId` before any stored secret is used, then restores the session
+// (`bootApplicationSession`), within 12 s (`COLD_BOOT_DEADLINE_MS`); one the server never answered ends
+// signed out and is asked again on the same backoff. It never signs in by itself and never leaves the page. The token is re-minted before it expires
 // (`TokenRefreshScheduler`), and at once when the app comes back to the front inside that lead
 // (`AppLifecycle`). "Sign in with Oxy" is, in order: the browser bridge on the web (a window opened from
 // the press to `auth.oxy.so/bridge`, only when this origin holds no device credential; its redirect is
@@ -128,6 +132,12 @@ public final class OxyAccount {
   var qrTask: Task<Bool>? = none
   /// How often the QR's request is polled (`OXY_QR_POLL_MS`).
   public var qrPollMs: Double = OXY_QR_POLL_MS
+  /// The waits between asks while the server cannot be reached (`BOOT_RETRY_BACKOFF_MS`).
+  public var retryBackoffMs: [Double] = BOOT_RETRY_BACKOFF_MS
+  /// The registry's last verdict on each app, kept on this device.
+  public let lanes: LaneMemory
+  /// A first boot the server never answered is being asked again.
+  var retrying = false
   let clock: () -> Double
   let backend: AccountBackend
   let scheduler: TokenRefreshScheduler
@@ -135,8 +145,9 @@ public final class OxyAccount {
   /// `transport`: the bearer-less transport the registry, the bridge's join and the QR are asked over (a
   /// test's, a proxy's); by default `HttpAuthTransport(baseURL: apiURL)`. `redirectUri`: the bridge's
   /// redirect; by default the page's origin on the web (`Browser.origin`), and none elsewhere.
-  public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none) {
+  public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none, lanes: LaneMemory = LaneMemory()) {
     self.clientId = clientId
+    self.lanes = lanes
     self.apiURL = apiURL
     self.redirectUri = redirectUri ?? Browser.origin
     self.clock = clock
@@ -199,18 +210,122 @@ public final class OxyAccount {
   }
 
   func coldBoot() async -> Bool {
+    // A returning session paints at once from what this device saved (`paintCachedSession`): the app was
+    // last classified `device`, the store holds the account and a credential to confirm it with. The server
+    // is then asked in the background, and only its verdict ends it.
+    if self.lanes.lane(self.clientId) == .device {
+      if await self.session.paintStored() != none {
+        _ = Task.run { _ in await self.confirmPainted() }
+        return true
+      }
+    }
     var outcome = BootOutcome.signedOut(BOOT_DEADLINE)
     do {
       outcome = try await withTimeout(.milliseconds(COLD_BOOT_DEADLINE_MS)) { _ in
-        await bootApplicationSession(clientId: self.clientId, registry: self.backend.registry, session: self.session, restore: { await self.backend.restore() })
+        await self.bootOnce()
       }
     } catch {
       await self.session.signOut()
     }
     if case .signedOut(let reason) = outcome {
       self.signedOutReason = reason
+      self.retryUnanswered(reason)
     }
     return true
+  }
+
+  func bootOnce() async -> BootOutcome {
+    await bootApplicationSession(clientId: self.clientId, registry: self.backend.registry, session: self.session, lanes: self.lanes, restore: { await self.backend.restore() })
+  }
+
+  /// The wait before ask number `attempt` (`BOOT_RETRY_BACKOFF_MS`, its last one from then on).
+  func retryDelay(_ attempt: Int) -> Double {
+    let waits = self.retryBackoffMs.isEmpty ? BOOT_RETRY_BACKOFF_MS : self.retryBackoffMs
+    return waits[min(attempt, waits.count - 1)]
+  }
+
+  /// A first boot the server never answered (the registry unreachable, the deadline passed) is asked again
+  /// on the backoff, once per wait, while the store holds something to restore and nobody has signed in
+  /// meanwhile. The registry's verdict ends the asking, whatever it says.
+  func retryUnanswered(_ reason: String) {
+    if reason != BOOT_UNCLASSIFIED && reason != BOOT_DEADLINE {
+      return
+    }
+    if self.retrying || self.clientId.trimmed().isEmpty {
+      return
+    }
+    self.retrying = true
+    _ = Task.run { _ in
+      var attempt = 0
+      let asks = max(self.retryBackoffMs.count, 1)
+      while attempt < asks {
+        try? await sleep(for: .milliseconds(self.retryDelay(attempt)))
+        attempt += 1
+        if self.session.userId != none || !(await self.session.hasStoredSession()) {
+          break
+        }
+        let epoch = self.session.bootEpoch
+        let outcome = await self.bootOnce()
+        if self.session.bootEpoch != epoch && self.session.userId != none {
+          break
+        }
+        if case .signedOut(let again) = outcome {
+          self.signedOutReason = again
+          if again == BOOT_UNCLASSIFIED {
+            continue
+          }
+          break
+        }
+        self.signedOutReason = none
+        await self.settle()
+        break
+      }
+      self.retrying = false
+    }
+  }
+
+  /// The background check of a painted session (`verifyCachedSession`): the registry's verdict and a mint with
+  /// this holder's credential, each asked until the server answers it. The OAuth lane or the mint's verdict
+  /// against the holder signs out then; no answer keeps the session on screen and asks again on the backoff.
+  /// A sign-out, or another account signed in, ends the asking.
+  func confirmPainted() async {
+    guard let painted = self.session.userId else {
+      return
+    }
+    var laneKnown = false
+    var sessionKnown = false
+    var attempt = 0
+    while self.session.userId == painted {
+      if !laneKnown {
+        let verdict = await resolveApplicationLane(clientId: self.clientId, registry: self.backend.registry)
+        if case .lane(let lane) = verdict {
+          self.lanes.remember(lane, for: self.clientId)
+          if lane == .oauth {
+            if self.session.userId == painted {
+              await self.session.signOut()
+              self.signedOutReason = BOOT_OAUTH_LANE
+              await self.settle()
+            }
+            return
+          }
+          laneKnown = true
+        }
+      }
+      if !sessionKnown && self.session.userId == painted {
+        sessionKnown = await self.session.confirmPainted()
+        if sessionKnown {
+          if self.session.userId == none {
+            self.signedOutReason = "no_session"
+          }
+          await self.settle()
+        }
+      }
+      if (laneKnown && sessionKnown) || self.session.userId != painted {
+        return
+      }
+      try? await sleep(for: .milliseconds(self.retryDelay(attempt)))
+      attempt += 1
+    }
   }
 
   /// Back in front (a tab shown again, the app returned to): the token is refreshed now when its timer

@@ -149,6 +149,9 @@ public func mintedState(_ persisted: PersistedAuthState, _ mint: DeviceMint) -> 
   return next
 }
 
+/// The lane of a session shown from what the device saved, before the server confirmed it (`paintStored`).
+public let PAINTED_LANE = "painted"
+
 /// The refresh lead (`TOKEN_REFRESH_LEAD_MS`): a warm token this close to expiry is not planted.
 public let SESSION_TOKEN_LEAD_MS: Double = 60000.0
 
@@ -175,8 +178,8 @@ public func plantableWarmToken(_ persisted: PersistedAuthState?, nowMs: Double) 
 
 /// How a cold boot ended.
 public enum BootOutcome: Equatable {
-  /// Signed in: the lane that won (`warm-token-plant`, `device-secret-mint`), the session and
-  /// the account.
+  /// Signed in: the lane that won (`warm-token-plant`, `device-secret-mint`, or `painted` before the
+  /// server confirmed it), the session and the account.
   case session(String, String, String)
   /// Signed out: `no_session`, or `error`.
   case signedOut(String)
@@ -515,6 +518,83 @@ public final class OxySession {
       return none
     }
     return DeviceProof(deviceId: deviceId, deviceSecret: deviceSecret)
+  }
+
+  /// Whether the store holds anything a boot could restore from: an account's session, or a device
+  /// credential (`hasRestorableState`). A presence check only: nothing read here is used or sent.
+  public func hasStoredSession() async -> Bool {
+    guard let p = await self.store.load() else {
+      return false
+    }
+    return (!p.sessionId.isEmpty && !p.userId.isEmpty) || !(p.deviceSecret ?? "").isEmpty
+  }
+
+  /// Shows the session this device saved, with no network (`paintCachedSession`): the stored account and
+  /// its session, the warm token when it is still good, auth resolved. None when there is no account to
+  /// show, no device credential to confirm it with, or the person signed out of this device. The host
+  /// confirms it in the background (`confirmPainted`); until the server judges it, it stays, whether or
+  /// not the network answers.
+  public func paintStored() async -> BootOutcome? {
+    if await self.store.isSignInSuppressed() {
+      return none
+    }
+    guard let p = await self.store.load() else {
+      return none
+    }
+    if p.sessionId.isEmpty || p.userId.isEmpty || (p.deviceId ?? "").isEmpty || (p.deviceSecret ?? "").isEmpty {
+      return none
+    }
+    self.transitions += 1
+    if let token = plantableWarmToken(p, nowMs: self.clock()) {
+      await self.plant(token)
+    }
+    self.sessionId = p.sessionId
+    self.userId = p.userId
+    self.isAuthResolved = true
+    return .session(PAINTED_LANE, p.sessionId, p.userId)
+  }
+
+  /// The background check of a painted session (`verifyCachedSession`'s mint): this holder's credential
+  /// presented to the server. Minted, the session follows what the server answered. The server's verdict
+  /// against it (`invalid_device_secret`, `no_active_session`, `account_not_on_device`, no credential left
+  /// to present) ends it here. No answer (offline, a timeout, 5xx, 429, a rotated secret the store could not
+  /// keep) changes nothing: a slow or failed network never signs anyone out. True once there is nothing left
+  /// to ask; false when the host should ask again later.
+  public func confirmPainted() async -> Bool {
+    let started = self.transitions
+    let outcome = await self.mintFromDeviceSecret()
+    switch outcome {
+    case .ok(_, let session, let user):
+      _ = self.resolve(.session("device-secret-mint", session, user), since: started)
+      return true
+    case .transient, .persistFailed:
+      return false
+    case .sessionEnded:
+      return true
+    case .invalidSecret, .noSession, .accountNotOnDevice, .noSecret:
+      if self.transitions == started {
+        await self.credentials.endSession()
+        await self.readBearer()
+        _ = self.resolve(.signedOut("no_session"), since: started)
+      }
+      return true
+    }
+  }
+
+  /// Counts sign-ins and sign-outs (`transitions`): what a host's boot step reads first, to apply its
+  /// outcome only when nothing came after it (`settleSignedOut`).
+  public var bootEpoch: Int {
+    self.transitions
+  }
+
+  /// A boot step with no answer ends signed out, unless a sign-in or a sign-out came after `since` (that
+  /// one is newer, and stays). It never touches the store.
+  public func settleSignedOut(_ reason: String, since: Int) async -> BootOutcome {
+    if self.transitions == since {
+      await self.credentials.endSession()
+      await self.readBearer()
+    }
+    return self.resolve(.signedOut(reason), since: since)
   }
 
   /// Ends the session on this device: the bearer lane ends (a refresh in flight is discarded).

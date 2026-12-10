@@ -286,3 +286,56 @@ test("the account menu opens for a signed-in account, closing the center it is o
   await account.closeMenu()
   #expect(await account.menuOpen == false)
 }
+
+func applicationRecord() -> String {
+  "{\"application\":{\"id\":\"app1\",\"name\":\"Mention\",\"type\":\"first_party\",\"isOfficial\":true,\"isInternal\":false,\"scopes\":[]}}"
+}
+
+test("a returning session paints at once and stays signed in while Oxy cannot be reached") {
+  let store = WebCredentialStore()
+  store.clear()
+  _ = await store.allowSignIn()
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z"))
+  let lanes = LaneMemory(name: "account.lanes.painted")
+  lanes.remember(.device, for: "client-p")
+  let account = OxyAccount(clientId: "client-p", apiURL: NOWHERE, clock: { 1000.0 }, lanes: lanes)
+  account.retryBackoffMs = [5.0]
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  #expect(await account.session.hasAccessToken == true)
+  // The registry and the mint are asked again and again; no answer never signs out.
+  try? await sleep(for: .milliseconds(60))
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  #expect(await account.signedOutReason == none)
+  // A sign-out ends the asking.
+  await account.signOut()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  store.clear()
+  lanes.forget("client-p")
+}
+
+test("a first boot the registry could not answer is asked again, and restores the session once it answers") {
+  let store = WebCredentialStore()
+  store.clear()
+  _ = await store.allowSignIn()
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z"))
+  let lanes = LaneMemory(name: "account.lanes.retry")
+  lanes.forget("client-r")
+  let wire = Wire(["/auth/oauth/client/client-r": [AuthReply.unreachable, reply(200, applicationRecord())]])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-r", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport, lanes: lanes)
+  account.retryBackoffMs = [5.0]
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.signedOutReason == BOOT_UNCLASSIFIED)
+  var waited = 0
+  while await account.phase != OxyAccountPhase.signedIn("u1") && waited < 200 {
+    try? await sleep(for: .milliseconds(5))
+    waited += 1
+  }
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  #expect(await account.signedOutReason == none)
+  #expect(lanes.lane("client-r") == SessionLane.device)
+  store.clear()
+  lanes.forget("client-r")
+}
