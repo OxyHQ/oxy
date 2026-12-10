@@ -687,7 +687,7 @@ public struct FileManagementScreen: View {
     }
     .alignment(.topTrailing)
     .aspectRatio(1.0)
-    .background(Color(hex: "#111111"))
+    .background(.mutedFill)
     .corner(.md)
     .clipped()
     .border(isChosen ? .primary : .transparent, "thick")

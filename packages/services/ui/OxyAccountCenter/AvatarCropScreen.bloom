@@ -103,7 +103,7 @@ public struct AvatarCropScreen: View {
         Image(url).contentFit(.cover).frame(width: fit.width * scale, height: fit.height * scale).accessibilityHidden(true)
       }
       .frame(width: cropSizes.space.viewport, height: cropSizes.space.viewport)
-      .background(Color(hex: "#1a1a1a"))
+      .background(.mutedFill)
       .clipped()
       .corner(.full)
       .border(.white, "thick")
