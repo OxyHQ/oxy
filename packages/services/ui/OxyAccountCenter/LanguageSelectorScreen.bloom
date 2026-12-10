@@ -102,7 +102,7 @@ public struct LanguageSelectorScreen: View {
                     .iconOnly()
                     .style(.plain)
                     .tint(.neutral)
-                    .size(.sm)
+                    .size(.compact)
                     .disabled(saving)
                     .label("\(centerText("language.remove")) \(entry.name)")
                     .onPress {

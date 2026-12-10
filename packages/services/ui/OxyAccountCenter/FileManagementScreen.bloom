@@ -568,7 +568,7 @@ public struct FileManagementScreen: View {
         Button(Icon(.eye).frame(width: fileSizes.space.actionGlyph, height: fileSizes.space.actionGlyph))
           .iconOnly()
           .style(.subtle)
-          .size(.sm)
+          .size(.compact)
           .label(text("a11y.preview", ["name": file.filename]))
           .onPress { open(file) }
       }
@@ -576,7 +576,7 @@ public struct FileManagementScreen: View {
         Button(Icon(.download).frame(width: fileSizes.space.actionGlyph, height: fileSizes.space.actionGlyph))
           .iconOnly()
           .style(.subtle)
-          .size(.sm)
+          .size(.compact)
           .label(text("a11y.download", ["name": file.filename]))
           .onPress { download(file) }
       }
@@ -584,7 +584,7 @@ public struct FileManagementScreen: View {
         .iconOnly()
         .style(.subtle)
         .tint(.danger)
-        .size(.sm)
+        .size(.compact)
         .loading(busyId == file.id)
         .label(text(oxyFileRemoval(file) == .delete ? "a11y.deleteFile" : "a11y.moveToTrash", ["name": file.filename]))
         .onPress { remove(file) }
@@ -777,21 +777,21 @@ public struct FileManagementScreen: View {
         },
       )
         .style(.subtle)
-        .size(.sm)
+        .size(.compact)
         .label(text("a11y.sortBy", ["field": oxyFilesSortKey(order.by), "order": order.ascending ? "ascending" : "descending"]))
         .onPress { order = nextOxyFilesOrder(order) }
       if !selectMode() {
         Button(Icon(.deleteBin).frame(width: fileSizes.space.trashGlyph, height: fileSizes.space.trashGlyph))
           .iconOnly()
           .style(.subtle)
-          .size(.sm)
+          .size(.compact)
           .label(text("a11y.openTrash"))
           .onPress { account.pushScreen("FileTrash") }
       }
       if uploads() {
         Button(Icon(.add).frame(width: fileSizes.space.addGlyph, height: fileSizes.space.addGlyph))
           .iconOnly()
-          .size(.sm)
+          .size(.compact)
           .loading(uploading || choosingDocuments)
           .label(text("a11y.uploadFile"))
           .onPress { chooseDocuments() }

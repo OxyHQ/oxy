@@ -74,13 +74,17 @@ public struct ProfileScreen: View {
 
   /// A count that goes into its list (`FollowingList`, `FollowersList`).
   func count(_ value: Int, _ key: String, to screen: String) -> View {
-    HStack(alignment: .center, spacing: .xs) {
-      Text("\(value)").font(.md).leading("20px").weight(.bold)
-      Text(centerText(key)).font(.md).leading("20px").foregroundStyle(.muted)
-    }
-    .onPress { account.pushScreen(screen, props: ["userId": userId ?? ""]) }
-    .role(.button)
+    Button(
+      HStack(alignment: .center, spacing: .xs) {
+        Text("\(value)").font(.md).leading("20px").weight(.bold)
+        Text(centerText(key)).font(.md).leading("20px").foregroundStyle(.muted)
+      },
+    )
+    .style(.plain)
+    .tint(.neutral)
+    .size(.compact)
     .label("\(value) \(centerText(key))")
+    .onPress { account.pushScreen(screen, props: ["userId": userId ?? ""]) }
   }
 
   /// The lines under the bio, the website and the counts.
@@ -105,7 +109,7 @@ public struct ProfileScreen: View {
         Button(Icon(.link), Text(user.raw.object?["website"]?.string ?? site))
           .style(.plain)
           .linkTone(.primary)
-          .size(.sm)
+          .size(.compact)
           .link(site)
       }
       // `statsRow`: the counts 10 apart.
@@ -147,7 +151,7 @@ public struct ProfileScreen: View {
                 Button(centerText("editProfile.title"))
                   .style(.subtle)
                   .tint(.neutral)
-                  .size(.sm)
+                  .size(.compact)
                   .onPress { account.pushScreen("EditProfile") }
                 Button(Icon(.settings3))
                   .style(.outline)

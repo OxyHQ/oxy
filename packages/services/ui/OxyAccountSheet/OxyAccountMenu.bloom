@@ -112,7 +112,7 @@ public struct OxyAccountMenu: View {
       Button(text("accountMenu.signOut"))
         .style(.plain)
         .tint(.neutral)
-        .size(.sm)
+        .size(.compact)
         .loading(account.removingPrincipalId == person.principalId)
         .disabled(account.deviceBusy)
         .label(phrase("accountSwitcher.principal.signOut", ["name": shown(person.displayName)]))
@@ -154,7 +154,7 @@ public struct OxyAccountMenu: View {
             Button(Icon(.close))
               .style(.plain)
               .tint(.neutral)
-              .size(.sm)
+              .size(.compact)
               .loading(account.removingContextId == row.contextId)
               .disabled(account.deviceBusy)
               .label(phrase("accountSwitcher.context.remove", ["account": name, "person": shown(person.displayName)]))
@@ -234,23 +234,29 @@ public struct OxyAccountMenu: View {
         .role(.button)
         .label(text("editProfile.changeAvatar"))
         .onPress { open("ChangeAvatar") }
-      HStack(alignment: .center, spacing: .md) {
+      ListItem(name)
+      .content(
         VStack(alignment: .leading, spacing: "3") {
           Text(name).font(.xl).weight(.medium).lineLimit(1)
           if let address = accountAddressLine(user) {
             Text(address).font("14").foregroundStyle(.muted).lineLimit(1)
           }
-        }
-        .flex("1")
-        ZStack { Icon(expanded ? .arrowUpS : .arrowDownS).size(.md) }
-        .frame(width: accountMenuSizes.space.chevron, height: accountMenuSizes.space.chevron)
-        .background(.mutedFill)
-        .corner(.full)
-      }
-      .flex("1")
-      .role(.button)
-      .label(text("accountMenu.switchAccount"))
+        },
+      )
+      .trailing(
+        Button(Icon(expanded ? .arrowUpS : .arrowDownS))
+        .iconOnly()
+        .style(.subtle)
+        .tint(.neutral)
+        .shape(.circle)
+        .size(.compact)
+        .label(text("accountMenu.switchAccount"))
+        .disabled(account.deviceBusy)
+        .stopPropagation()
+        .onPress { expanded = !expanded },
+      )
       .disabled(account.deviceBusy)
+      .flex("1")
       .onPress { expanded = !expanded }
     }
     .padding(.horizontal, .lg)
@@ -319,9 +325,9 @@ public struct OxyAccountMenu: View {
       }
       // The footer (`row2`): the two documents as secondary links, 12 apart, padded 12 above and at the sides and 8 below.
       HStack(alignment: .center, spacing: .md) {
-        Button(text("accountMenu.privacy")).style(.plain).linkTone(.secondary).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "1"]) }
+        Button(text("accountMenu.privacy")).style(.plain).linkTone(.secondary).size(.compact).onPress { open("LegalDocuments", props: ["initialStep": "1"]) }
         Text("·").font(.sm).foregroundStyle(.muted)
-        Button(text("accountMenu.terms")).style(.plain).linkTone(.secondary).size(.sm).onPress { open("LegalDocuments", props: ["initialStep": "2"]) }
+        Button(text("accountMenu.terms")).style(.plain).linkTone(.secondary).size(.compact).onPress { open("LegalDocuments", props: ["initialStep": "2"]) }
       }
       .justify(.center)
       .padding(.horizontal, .md)

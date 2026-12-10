@@ -221,7 +221,7 @@ public struct FileViewerScreen: View {
                 Button(text("appAccess.revoke"))
                   .style(.subtle)
                   .tint(.danger)
-                  .size(.sm)
+                  .size(.compact)
                   .loading(revoking == app.applicationId)
                   .disabled(revoking != none)
                   .label(text("appAccess.a11y.revoke", ["name": app.name]))

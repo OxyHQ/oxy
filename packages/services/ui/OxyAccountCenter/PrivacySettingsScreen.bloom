@@ -174,7 +174,7 @@ public struct PrivacySettingsScreen: View {
             .trailing(
             Button(text(blocking ? "unblock" : "unrestrict"))
               .style(.subtle)
-              .size(.sm)
+              .size(.compact)
               .loading(busyId == person.userId)
               .disabled(busyId != none)
               .onPress { release(person, list: kind) },

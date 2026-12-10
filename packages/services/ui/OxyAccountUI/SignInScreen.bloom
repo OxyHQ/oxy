@@ -285,23 +285,18 @@ struct AccountChoiceRow: View {
   let choose: () -> Void
 
   var body: some View {
-    HStack(alignment: .center, spacing: .md) {
-      VStack(alignment: .leading, spacing: .none) {
-        Text(accountName(account)).weight(.medium).foregroundStyle(.foreground).lines(1)
-        if let handle = accountHandle(account) {
-          Text(handle).foregroundStyle(.muted).lines(1)
+    ListItem(accountName(account))
+    .supporting(accountHandle(account) ?? "")
+    .trailing(
+      Group {
+        if busy {
+          ProgressView()
+        } else if let avatar = account.avatarUrl {
+          Avatar(avatar)
         }
-      }
-      if busy {
-        ProgressView()
-      } else if let avatar = account.avatarUrl {
-        Avatar(avatar)
-      }
-    }
-    .justify(.between)
-    .padding(.sm)
-    .opacity(disabled && !busy ? .half : .opaque)
-    .role(.button)
+      },
+    )
+    .disabled(disabled && !busy)
     .onPress {
       if !disabled {
         choose()

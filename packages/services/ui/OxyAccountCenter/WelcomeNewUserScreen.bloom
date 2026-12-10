@@ -137,19 +137,19 @@ public struct WelcomeNewUserScreen: View {
     HStack(alignment: .center, spacing: .sm) {
       if index == 0 {
         if (welcomeSkipTarget(steps()) ?? 0) > 0 {
-          Button(text("actions.skip")).style(.subtle).size(.sm).onPress { go(welcomeSkipTarget(steps()) ?? 0) }
+          Button(text("actions.skip")).style(.subtle).size(.compact).onPress { go(welcomeSkipTarget(steps()) ?? 0) }
         }
-        Button(text("actions.next")).size(.sm).onPress { go(index + 1) }
+        Button(text("actions.next")).size(.compact).onPress { go(index + 1) }
       } else {
-        Button(text("actions.back")).style(.subtle).size(.sm).onPress { go(index - 1) }
+        Button(text("actions.back")).style(.subtle).size(.compact).onPress { go(index - 1) }
         if index == count - 1 {
-          Button(text("actions.enter")).size(.sm).onPress { finish() }
+          Button(text("actions.enter")).size(.compact).onPress { finish() }
         } else if step.key == "name" {
-          Button(text("actions.continue")).size(.sm).disabled(first().trimmed().isEmpty || saving).loading(saving).onPress { submitName() }
+          Button(text("actions.continue")).size(.compact).disabled(first().trimmed().isEmpty || saving).loading(saving).onPress { submitName() }
         } else if step.key == "avatar" {
-          Button(account.user?.avatar != none ? text("actions.continue") : text("actions.skip")).size(.sm).onPress { go(index + 1) }
+          Button(account.user?.avatar != none ? text("actions.continue") : text("actions.skip")).size(.compact).onPress { go(index + 1) }
         } else {
-          Button(text("actions.next")).size(.sm).onPress { go(index + 1) }
+          Button(text("actions.next")).size(.compact).onPress { go(index + 1) }
         }
       }
     }
@@ -184,7 +184,7 @@ public struct WelcomeNewUserScreen: View {
     let user = account.user
     VStack(alignment: .center, spacing: .sm) {
       Avatar(avatarURL(user) ?? "", { name: displayName() }).size(welcomeSizes.avatarSize.welcome)
-      Button(user?.avatar != none ? text("avatar.change") : text("avatar.add")).size(.sm).onPress { account.pushScreen("ChangeAvatar") }
+      Button(user?.avatar != none ? text("avatar.change") : text("avatar.add")).size(.compact).onPress { account.pushScreen("ChangeAvatar") }
     }
     .frame(width: .full)
   }

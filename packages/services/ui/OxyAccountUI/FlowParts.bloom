@@ -97,7 +97,7 @@ public struct FlowAction: View {
     Button(label) { action() }
       .style(.solid)
       .tint(.action)
-      .size(.lg)
+      .size(.large)
       .loading(pending)
       .disabled(pending || disabled)
       .frame(width: .full)
@@ -113,7 +113,7 @@ public struct FlowSecondaryAction: View {
     Button(label) { action() }
       .style(.outline)
       .tint(.neutral)
-      .size(.lg)
+      .size(.large)
       .frame(width: .full)
   }
 }
@@ -128,7 +128,7 @@ public struct SubtleLink: View {
     Button(label) { action() }
       .style(.plain)
       .tint(.neutral)
-      .size(.sm)
+      .size(.compact)
       .disabled(disabled)
   }
 }

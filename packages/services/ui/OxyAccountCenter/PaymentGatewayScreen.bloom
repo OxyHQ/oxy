@@ -335,7 +335,7 @@ public struct PaymentGatewayScreen: View {
   func success() -> View {
     Group {
       header(.checkboxCircle, text("success.heading"), "\(text("success.thanks")) \(text("success.processed"))")
-      Button(text("actions.done")).style(.solid).tint(.action).size(.lg).frame(width: .full).onPress { leave() }
+      Button(text("actions.done")).style(.solid).tint(.action).size(.large).frame(width: .full).onPress { leave() }
     }
   }
 

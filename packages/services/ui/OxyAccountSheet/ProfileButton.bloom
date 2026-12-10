@@ -87,11 +87,10 @@ public struct ProfileButton: View {
       let name = user.map { displayName($0) } ?? String(localized: "common.actions.signIn", defaultValue: englishText("common.actions.signIn"))
       Group {
         if expanded {
-          Button(content(user))
+          Button(content(user).padding(.horizontal, .sm))
           .style(.plain)
           .tint(.neutral)
           .shape(.pill)
-          .padding(.horizontal, .sm)
           .frame(width: .full, height: profileButtonSizes.space.expandedRow)
           .label(user == none ? name : String(localized: "accountSwitcher.switchWhileSignedInAs", args: ["name": name], defaultValue: englishText("accountSwitcher.switchWhileSignedInAs")))
           .onPress { if user == none { account.openSignIn() } else { account.openMenu() } }

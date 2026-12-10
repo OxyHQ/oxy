@@ -27,14 +27,14 @@ public struct AccountCategoriesSection: View {
           if index > 0 {
             Button(centerText("accounts.settings.categories.makePrimary"))
               .style(.subtle)
-              .size(.xs)
+              .size(.compact)
               .disabled(disabled)
               .onPress { onChange(promoteAccountCategory(value, id)) }
           }
           Button(Icon(.close))
             .style(.plain)
             .tint(.neutral)
-            .size(.xs)
+            .size(.compact)
             .disabled(disabled)
             .label(centerText("accounts.settings.categories.remove", ["category": name]))
             .onPress { onChange(toggleAccountCategory(value, id)) }

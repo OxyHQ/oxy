@@ -112,7 +112,7 @@ public struct AvatarCropScreen: View {
       HStack(alignment: .center, spacing: .sm) {
         Button(Icon(.subtract))
           .style(.subtle)
-          .size(.sm)
+          .size(.compact)
           .colorScope(.dark)
           .label(centerText("editProfile.crop.zoomOut"))
           .disabled(processing || scale <= AVATAR_MIN_SCALE)
@@ -120,7 +120,7 @@ public struct AvatarCropScreen: View {
         Text(centerText("editProfile.crop.zoom", ["value": avatarZoomText(scale)])).font(.xs).foregroundStyle(.white)
         Button(Icon(.add))
           .style(.subtle)
-          .size(.sm)
+          .size(.compact)
           .colorScope(.dark)
           .label(centerText("editProfile.crop.zoomIn"))
           .disabled(processing || scale >= AVATAR_MAX_SCALE)
@@ -145,7 +145,7 @@ public struct AvatarCropScreen: View {
           Button(centerText("editProfile.crop.resetToCenter"))
             .style(.plain)
             .linkTone(.primary)
-            .size(.sm)
+            .size(.compact)
             .label(centerText("editProfile.crop.a11yReset"))
             .disabled(scale == AVATAR_MIN_SCALE || processing)
             .onPress { scale = AVATAR_MIN_SCALE }

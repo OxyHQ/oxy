@@ -244,8 +244,8 @@ public struct StorageCard: View {
         }
         if showsStorageActions(storage) {
           HStack(alignment: .center, spacing: .sm) {
-            Button(text("accountMenu.storage.getStorage")).style(.plain).size(.sm).onPress { onGetStorage() }
-            Button(text("accountMenu.storage.cleanUp")).style(.plain).size(.sm).onPress { onCleanUp() }
+            Button(text("accountMenu.storage.getStorage")).style(.plain).size(.compact).onPress { onGetStorage() }
+            Button(text("accountMenu.storage.cleanUp")).style(.plain).size(.compact).onPress { onCleanUp() }
           }
           .justify(.end)
           .frame(width: .full)

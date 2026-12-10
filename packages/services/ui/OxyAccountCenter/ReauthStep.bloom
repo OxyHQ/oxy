@@ -189,7 +189,7 @@ public struct ReauthStep: View {
         Button(label) { leave() }
           .style(.plain)
           .tint(.neutral)
-          .size(.lg)
+          .size(.large)
           .disabled(form.pending)
       }
       VStack(alignment: .leading, spacing: .none) {
@@ -197,7 +197,7 @@ public struct ReauthStep: View {
           Button(submitLabel) { submit() }
             .style(.solid)
             .tint(.danger)
-            .size(.lg)
+            .size(.large)
             .loading(form.pending)
             .disabled(form.pending)
             .frame(width: .full)
@@ -219,7 +219,7 @@ public struct ReauthStep: View {
           Button(label) { leave() }
             .style(.plain)
             .tint(.neutral)
-            .size(.lg)
+            .size(.large)
         }
       } else {
         content

@@ -52,7 +52,7 @@ struct ProfileLinksEditor: View {
             Button(centerText("editProfile.items.links.form.add"))
               .style(.outline)
               .tint(.neutral)
-              .size(.sm)
+              .size(.compact)
               .disabled(editor.saving)
               .onPress { open(none) }
           }

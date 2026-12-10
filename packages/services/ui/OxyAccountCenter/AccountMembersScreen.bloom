@@ -322,10 +322,10 @@ public struct AccountMembersScreen: View {
           .chevron(false)
           .trailing(HStack(alignment: .center, spacing: .xs) {
             if can("members:invite") {
-              Button(Icon(.mail)).style(.subtle).size(.sm).disabled(busy).label(centerText("emailCode.resend")).onPress { changeInvitation(invitation, resend: true) }
+              Button(Icon(.mail)).style(.subtle).size(.compact).disabled(busy).label(centerText("emailCode.resend")).onPress { changeInvitation(invitation, resend: true) }
             }
             if can("members:remove") {
-              Button(Icon(.close)).style(.subtle).size(.sm).disabled(busy).label(centerText("common.cancel")).onPress { changeInvitation(invitation, resend: false) }
+              Button(Icon(.close)).style(.subtle).size(.compact).disabled(busy).label(centerText("common.cancel")).onPress { changeInvitation(invitation, resend: false) }
             }
           })
           .id(invitation.id)
@@ -355,10 +355,10 @@ public struct AccountMembersScreen: View {
       if actions.transfer || actions.remove {
         HStack(alignment: .center, spacing: .lg) {
           if actions.transfer {
-            Button(text("actions.transfer")).style(.plain).tint(.neutral).size(.sm).disabled(busy).onPress { transfer(member) }
+            Button(text("actions.transfer")).style(.plain).tint(.neutral).size(.compact).disabled(busy).onPress { transfer(member) }
           }
           if actions.remove {
-            Button(text("actions.remove")).style(.plain).tint(.danger).size(.sm).disabled(busy).onPress { remove(member) }
+            Button(text("actions.remove")).style(.plain).tint(.danger).size(.compact).disabled(busy).onPress { remove(member) }
           }
         }
       }

@@ -130,7 +130,7 @@ public struct OxyFollowTargetButton: View {
               Button(Icon(.arrowDownS))
                 .style(.subtle)
                 .tint(.support)
-                .size(.sm)
+                .size(.compact)
                 .disabled(disabled || unknown)
                 .label(followText("follow.menu.options", ["label": label])),
             ) {
