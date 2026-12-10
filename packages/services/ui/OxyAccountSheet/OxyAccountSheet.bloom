@@ -19,7 +19,8 @@
 import OxyCore
 import OxyHost
 import OxyAccountUI
-import OxyAccountCenter
+import lazy { OxyAccountDialog } from "./OxyAccountDialog"
+import lazy { AccountCenterSurface } from "./AccountCenterSurface"
 
 /// Which view of the dialog is in front, kept by the sheet so the card's width follows it (`useSurfaceFrameWidth`):
 /// 420 wide, or the split card's 880 on the sign-in view of a wide window.
@@ -65,15 +66,15 @@ public struct OxyAccountSheet: View {
     Group {
       content.sheet(
         account.signInOpen && !accountDialogSplits(),
-        { accountSheet(OxyAccountDialog(account: account, appName: appName, state: state)) },
+        { accountSheet(signInDialog()) },
         { title: String(localized: "signin.title", defaultValue: englishText("signin.title")), onDismiss: { account.closeSignIn() } },
       )
       .sheet(
         !account.screens.isEmpty && !accountDialogSplits(),
-        { accountSheet(OxyAccountCenter(account: account)) },
+        { accountSheet(accountCenter()) },
         { title: String(localized: "manageAccount.title", defaultValue: englishText("manageAccount.title")), onDismiss: { account.closeScreens() } },
       )
-      Dialog(OxyAccountDialog(account: account, appName: appName, state: state))
+      Dialog(signInDialog())
         .label(String(localized: "signin.title", defaultValue: englishText("signin.title")))
         .dismissOnBackdrop(false)
         .scrollable()
@@ -82,7 +83,7 @@ public struct OxyAccountSheet: View {
         .frame(maxWidth: state.split ? SPLIT_CARD_WIDTH : DIALOG_WIDTH)
         // Open as the centred card (from `md`), its binding written here, where the account is observed.
         .presented(Binding(get: account.signInOpen && accountDialogSplits(), set: { on in if !on { account.closeSignIn() } }))
-      Dialog(OxyAccountCenter(account: account))
+      Dialog(accountCenter())
         .label(String(localized: "manageAccount.title", defaultValue: englishText("manageAccount.title")))
         .scrollable()
         .padding(.none)
@@ -95,5 +96,15 @@ public struct OxyAccountSheet: View {
     .onChange(of: account.signInOpen) { _, open in
       if open { state.reset() }
     }
+  }
+
+  /// The sign-in view, loaded with its chunk (`OxyAccountUI`'s flows and screens) when it is first drawn or the page is idle.
+  func signInDialog() -> View {
+    Deferred { OxyAccountDialog(account: account, appName: appName, state: state) } placeholder: { AccountSurfacePlaceholder() }
+  }
+
+  /// The account center, loaded with its screens when it is first drawn or the page is idle.
+  func accountCenter() -> View {
+    Deferred { AccountCenterSurface(account: account) } placeholder: { AccountSurfacePlaceholder() }
   }
 }

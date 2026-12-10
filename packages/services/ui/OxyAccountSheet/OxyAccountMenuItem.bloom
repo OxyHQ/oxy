@@ -1,0 +1,14 @@
+// What an app hands the account menu, in a file of its own: `ProfileButton` and the app's shell read these from the first frame,
+// while the menu itself (`OxyAccountMenu`, with the account center's parts it draws) loads when it is first opened (`import lazy`).
+
+/// The menu dialog's width (the account dialog's 420).
+public let OXY_ACCOUNT_MENU_WIDTH = 420.0
+
+/// An app's own action in the account menu (`AccountDialogMenuItem`): its label, its glyph and what a press does (the menu closes first).
+public struct OxyAccountMenuItem {
+  public let key: String
+  public let label: String
+  public var icon: Glyph? = none
+  public var description: String? = none
+  public let onPress: () -> Void
+}

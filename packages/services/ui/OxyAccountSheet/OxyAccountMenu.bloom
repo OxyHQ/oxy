@@ -17,19 +17,7 @@ import OxyHost
 import OxyAccountUI
 import OxyAccountCenter
 
-/// The menu dialog's width (the account dialog's 420).
-public let OXY_ACCOUNT_MENU_WIDTH = 420.0
-
 private let accountMenuSizes = defineTokens({ avatarSize: { hero: 56, row: 36, principal: 24 }, space: { chevron: 32, heroRow: 88, logo: 22 } })
-
-/// An app's own action in the account menu (`AccountDialogMenuItem`): its label, its glyph and what a press does (the menu closes first).
-public struct OxyAccountMenuItem {
-  public let key: String
-  public let label: String
-  public var icon: Glyph? = none
-  public var description: String? = none
-  public let onPress: () -> Void
-}
 
 public struct OxyAccountMenu: View {
   let account: OxyAccount

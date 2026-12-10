@@ -1,0 +1,18 @@
+// What a lazily loaded account surface (the sign-in dialog, the account center, the account menu) draws while its chunk is on its way:
+// in a file of its own, so drawing it never imports the surface it stands for.
+
+/// The surface's rows as Bloom's skeleton, never a spinner, 16 in. Rarely seen: the chunks load once the page is idle.
+struct AccountSurfacePlaceholder: View {
+  var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .sm) {
+        for index in 0..<4 {
+          Skeleton("box").frame(width: .full, height: "56").id(index)
+        }
+      }
+    }
+    .accessibilityHidden(true)
+    .frame(width: .full)
+    .padding(.lg)
+  }
+}

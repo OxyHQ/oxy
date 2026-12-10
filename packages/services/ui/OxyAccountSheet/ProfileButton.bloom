@@ -10,6 +10,7 @@ import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
+import lazy { OxyAccountMenu } from "./OxyAccountMenu"
 
 /// The avatar of each form (`avatarSize ?? (expanded ? 40 : 32)`) and the row's height (the avatar and 8 above and below).
 private let profileButtonSizes = defineTokens({
@@ -123,12 +124,16 @@ public struct ProfileButton: View {
 
   /// The account menu, the app's actions in it.
   func menu() -> View {
-    OxyAccountMenu(
-      account: account,
-      menuItems: menuItems,
-      onNavigateProfile: onNavigateProfile,
-      onBeforeAddAccount: onBeforeAddAccount,
-      close: { account.closeMenu() },
-    )
+    Deferred {
+      OxyAccountMenu(
+        account: account,
+        menuItems: menuItems,
+        onNavigateProfile: onNavigateProfile,
+        onBeforeAddAccount: onBeforeAddAccount,
+        close: { account.closeMenu() },
+      )
+    } placeholder: {
+      AccountSurfacePlaceholder()
+    }
   }
 }

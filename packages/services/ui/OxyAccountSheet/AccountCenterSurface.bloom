@@ -1,0 +1,15 @@
+// The account center as the root's sheet and dialog draw it, in a file of its own so the root imports it lazily (`import lazy`): the
+// center's screens (most of this package) are a chunk of their own, loaded when it is first drawn or once the page is idle (Bloom's
+// idle preload), never with the page's first screen.
+
+import OxyHost
+import OxyAccountCenter
+
+/// The account center, which `OxyAccountSheet` draws in its sheet and its dialog.
+struct AccountCenterSurface: View {
+  let account: OxyAccount
+
+  var body: some View {
+    OxyAccountCenter(account: account)
+  }
+}
