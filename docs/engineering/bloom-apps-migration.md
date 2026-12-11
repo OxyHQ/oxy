@@ -8,25 +8,25 @@
 - **Cómo**: desde el código original, pantalla por pantalla (codemod donde se pueda), sobre las piezas de Bloom y del
   paquete Bloom de OxyServices; nada de capturas como fuente. Cada pantalla está hecha cuando coincide con producción
   lado a lado en móvil (412×915) y escritorio (1440×900), en el Chrome del Pixel y en solo lectura.
-- **Orden propuesto** (cambia el pedido: commons va al final):
+- **Orden** (decidido por el dueño el 2026-12-11):
   1. **console** (solo web, para desarrolladores; el menor riesgo),
   2. **accounts web** (accounts.oxy.so), luego su app Android,
   3. **auth** (auth.oxy.so; revisión de seguridad aparte y prueba de punta a punta de OAuth contra un cliente que no
      sea de producción),
-  4. **commons**: es la app nativa que guarda la clave de identidad de cada persona (Android/iOS, sin web). Instalar
-     encima un build mal firmado obliga a desinstalarla y la clave se pierde. Necesita su propio plan, la variante
-     `.dev` en el Pixel con el visto bueno del dueño y un release firmado desde CI. **El dueño tiene que confirmar este
-     cambio de orden.**
+  4. **commons**, al final y con su propio plan: es la app nativa que guarda la clave de identidad de cada persona
+     (Android/iOS, sin web). Instalar encima un build mal firmado obliga a desinstalarla y la clave se pierde.
 - **Lo que le falta a Bloom** (antes o durante cada app): cabeceras de seguridad en el Worker web (CSP con los hashes
   de los scripts en línea, HSTS, `frame-ancestors`, `Referrer-Policy`, `Permissions-Policy`); DataTable, las tarjetas
-  de gráficas, StatBar y CodeBlock dibujados en el DOM; publicar al `window.opener` y cerrarse (la ventana de OAuth);
-  el beta en un host `<app>-beta.oxy.so`. A OxyServices le faltan la pantalla de consentimiento, el selector de cuenta
-  del IdP, la aprobación de dispositivo y de enlace de correo, el carril QR de Commons y aceptar una invitación.
+  de gráficas, StatBar y CodeBlock dibujados en el DOM; publicar al `window.opener` y cerrarse (la ventana de OAuth).
+  A OxyServices le faltan la pantalla de consentimiento, el selector de cuenta del IdP, la aprobación de dispositivo y
+  de enlace de correo, el carril QR de Commons y aceptar una invitación.
 - **Despliegue**: cada app web pasa a ser el Worker que escribe `bloom build web` (console y accounts ya son Workers;
-  auth deja Pages). Cada una tiene primero un beta desplegado por CI (`console-beta.oxy.so`…) y producción solo
-  cuando el dueño lo confirma. Nunca desde el portátil.
-- **Preguntas al dueño** (al final, «Open questions»): el orden, las claves de sesión de `localStorage` de auth.oxy.so
-  (un cambio de contrato), y si las rutas muertas se portan o se borran.
+  auth deja Pages). **Sin betas**: se prueba en local (servidor de desarrollo y el Pixel, lado a lado con producción,
+  en solo lectura) y, cuando todo coincide y el dueño lo confirma, CI despliega directamente a producción. Nunca desde
+  el portátil.
+- **Decisiones del dueño** (al final, «Decisions»): sesiones, todo el mundo vuelve a iniciar sesión una vez (sin migrar
+  `oxy.auth.v1`); se borran `/authorize?token=` y `/scan-qr` de accounts; `/authorize` de auth muestra solo códigos de
+  error de la lista permitida, como `/login`.
 
 ---
 
@@ -96,7 +96,7 @@ filters) that moves to `*.test.bloom` beside its module.
 | `/storage` | storage usage |
 | `/managed-accounts` | identities, grouped |
 | `/search` (hidden) | profile search with `FollowButton` |
-| `/authorize?token=`, `/scan-qr` (hidden) | **dead**: the retired token lane the API answers 410 (see Open questions) |
+| `/authorize?token=`, `/scan-qr` (hidden) | **dead**: the retired token lane the API answers 410; deleted, not ported (Decisions) |
 
 Layout: ≥768 px header + `DesktopSidebar` + slot; below, a drawer (`constants/drawer-screens.ts`); a bottom action bar
 and, on phones, a scan/to-top FAB. Services pieces: `OxyProvider` (with `onAskAlia`), `ProfileButton`, `LogoIcon`,
@@ -139,8 +139,8 @@ The security-relevant behaviour the port must keep **identical** (each has a tes
   WebAuthn, camera, mic…; **no COOP** (the opener must survive). `smoke:idp` checks the routes, the bridge page, that
   FedCM is gone and the headers.
 
-Known issues found while inventorying (fixed in the port only if the owner agrees, otherwise carried as they are):
-`/authorize?error=` shows its text raw where `/login` uses an allowlist; `?status=approved` draws a "complete" screen;
+Known issues found while inventorying: `/authorize?error=` shows its text raw where `/login` uses an allowlist (the
+port shows only allowlisted codes, as `/login` does: Decisions); `?status=approved` draws a "complete" screen;
 `credentials:'include'` on the IdP fetches is vestigial; `/settings/sessions` redirects to an accounts route that does
 not exist; `docs/index.mdx` and `docs/recovery.mdx` describe routes that are not routed.
 
@@ -180,7 +180,6 @@ groups, push, signed OTA. 111 Jest files plus the Kotlin crypto test.
 | B4 | **CodeBlock** with copy, and the playground's composer panel | console (playground, credentials) | same |
 | B5 | **The opener side of a popup** (`OpenerWindow`: post one JSON message to `window.opener` at one exact origin, never `*`; close self; `hasOpener`) beside `ParentWindow` | auth (`web_message`, bridge) | Bloom has the framing side (`ParentWindow`) and the opening side (`Browser` popups), not this one |
 | B6 | **Reading and clearing the fragment** (`#t=`, `#<token>`) and `history.replaceState` without a navigation | auth (`/email-signin`), accounts (`/invitation`) | the token must leave the address bar at once |
-| B7 | **A beta host besides `beta.`**: `<app>-beta.oxy.so` (one label, under the zone's universal certificate) answered `noindex` | all three web apps | the Worker treats only `beta.*` as a beta |
 | B8 | **A static page beside the app** (the Worker serves `/bridge` from a file of the build, not the app shell) | auth | the bridge stays a page without the app |
 | B9 | Android: an app-declared **ContentProvider** and signature permissions in the generated manifest (`bloom.json`), and a resizable split (`ResizeHandle`) on the DOM | accounts Android (device-session provider), console (`/apps` split) | Gemies only *queries* the providers |
 | B10 | Commons, later: Skia-class canvas for the card (or Bloom's paint engine), camera QR, biometric gate, screen-capture guard, Block Store, keychain groups | commons | listed now so the commons plan starts from them |
@@ -212,12 +211,12 @@ Each gap lands in Bloom or services first with its tests; the app only uses it.
 3. **Strings**: the app's `en`/`es` dictionaries become `locales/en.json`, `es.json` (same keys).
 4. **Parity** (below) per screen, phone and desktop; a screen is done when it matches, not when it compiles.
 5. **Checks**: `bloom check`, `bloom test`, `bun run lint`; CI's existing app job is replaced by the Bloom one.
-6. **Beta deploy by CI**, then the owner looks; production only after the owner confirms.
+6. **Production by CI** only after local parity and the owner's yes (no beta).
 
 ## Parity method
 
-- Reference: the current production app (console.oxy.so, accounts.oxy.so, auth.oxy.so). Candidate: the port on the
-  beta host, or a dev server of this task on its own port.
+- Reference: the current production app (console.oxy.so, accounts.oxy.so, auth.oxy.so). Candidate: a dev server of
+  this task on its own port.
 - Device: the owner's Pixel 10 Pro over USB, its Chrome through CDP, with the shared lock script
   (`pixel.sh W,H,DPR,MOBILE url steps.mjs out-prefix`). Before every run the foreground app is checked (`dumpsys
   activity`): only when Chrome is already in front; never brought over the owner's apps.
@@ -228,44 +227,43 @@ Each gap lands in Bloom or services first with its tests; the app only uses it.
   screens are compared directly; signed-in screens only where the owner is already signed in on both origins, or
   against the original rendered with the same fixture data (a dev-only fixtures route, never shipped).
 - Auth additionally gets an end-to-end run of every OAuth flow (redirect, `web_message`, bridge, device, MCP, the
-  Commons lane, deny, expired) against a **non-production client** registered for the test, on the beta host, with
-  the API's real validation.
+  Commons lane, deny, expired) against a **non-production client** registered for the test with a loopback redirect,
+  on the local dev server, with the API's real validation (loopback origins are trusted in every environment).
 
 ## Deploy targets
 
+No betas (owner, 2026-12-11): no beta Workers, domains or registry origins. Each app is tested locally (dev server and
+the Pixel, side by side with production, read-only) and, once everything matches and the owner confirms, CI deploys it
+straight to production.
+
 | App | Now | After |
 | --- | --- | --- |
-| console | Worker `oxy-console` (assets only) | Worker `oxy-console` with `main` = Bloom's `web-worker/index.js`, assets = `.bloom/dist/web`; beta Worker `oxy-console-beta` at `console-beta.oxy.so` |
-| accounts web | Worker `oxy-accounts` + `smoke:csp` | the same, Bloom's Worker; beta `accounts-beta.oxy.so`; `smoke:csp` kept |
+| console | Worker `oxy-console` (assets only) | Worker `oxy-console` with `main` = Bloom's `web-worker/index.js`, assets = `.bloom/dist/web` |
+| accounts web | Worker `oxy-accounts` + `smoke:csp` | the same, Bloom's Worker; `smoke:csp` kept |
 | accounts Android | Expo build + OTA | `bloom build android` in `android-release.yml` (same application id, versionCode above the Expo app's); no OTA (a Bloom app has no JS bundle) |
-| auth | Pages `oxy-auth` + `smoke:idp` | Worker `oxy-auth` (Bloom's), with `/bridge` a static page and the sensitive headers (B1); beta `auth-beta.oxy.so`; `smoke:idp` kept and run against the beta first |
+| auth | Pages `oxy-auth` + `smoke:idp` | Worker `oxy-auth` (Bloom's), with `/bridge` a static page and the sensitive headers (B1); `smoke:idp` kept |
 | commons | Play + OTA | its own plan |
 
-The deploy job is the one in `deploy-cloudflare.yml`, building with a pinned `@oxy.so/bloom-language-compiler` and the
-Bloom checkout pinned by commit (as Gemies' `deploy-web.yml`); the beta job runs on every push to the working line,
-production only on dispatch after the owner's yes. The registry's `webOrigins` for each app gets the beta origin
-(a seed change in `seedOxyApplicationsSpecs.ts`, asked first).
+The deploy job stays the app's job in `deploy-cloudflare.yml`, building with a pinned `@oxy.so/bloom-language-compiler`
+and the Bloom checkout pinned by commit (as Gemies' `deploy-web.yml`). The switch to the Bloom build lands only after
+the owner's yes; until then the job keeps deploying the React app pinned to services 15.x.
 
 ## Phases and status
 
 | Phase | What | Status |
 | --- | --- | --- |
-| 1 | this plan | written |
-| 2a | Bloom B1, B2, B3, B4, B7, B9 (split); console ported; console beta | next |
-| 2b | services S5, S6; accounts web ported; accounts beta; accounts Android | after 2a |
-| 3 | Bloom B5, B6, B8; services S1–S4; auth ported; security review; OAuth end-to-end on a test client; auth beta | after 2b |
+| 1 | this plan | done |
+| 2a | Bloom B1, B2, B3, B4, B9 (split); console ported; local parity; production after the owner's yes | next |
+| 2b | services S5, S6; accounts web ported (without `/authorize?token=` and `/scan-qr`); local parity; production after the owner's yes; then accounts Android | after 2a |
+| 3 | Bloom B5, B6, B8; services S1–S4; auth ported (allowlisted `/authorize` errors); security review; OAuth end-to-end on a test client; production after the owner's yes | after 2b |
 | 4 | commons: its own plan (key safety first) | after 3, with the owner |
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-11)
 
-1. **Order**: commons last instead of first (it holds people's keys; console is the safer first app)?
-2. **auth.oxy.so's stored session** (contract between products): the page and the bridge share `oxy.auth.v1` /
-   `oxy.auth.token.v1` in `localStorage`; Bloom's `OxyWebHost` keeps its credential under its own keys. Either the
-   Bloom host reads (and migrates) those keys on auth.oxy.so and accounts.oxy.so, or every browser signs in again
-   once and the bridge moves to the new keys in the same release. Which?
-3. **Dead routes**: accounts' `/authorize?token=` and `/scan-qr` drive a lane the API answers 410. Port them as they
-   are, or delete them (a route removal)?
-4. **Auth fixes**: allowlist `/authorize?error=` as `/login` does, and drop the vestigial `credentials:'include'`, in
-   the port or after it?
-5. **Beta hosts**: `console-beta.oxy.so`, `accounts-beta.oxy.so`, `auth-beta.oxy.so`, and adding them to each app's
-   `webOrigins`?
+1. **Order**: console, accounts, auth, then commons last with its own plan to protect the identity keys.
+2. **Sessions**: everyone signs in once. The Bloom apps keep their credential under Bloom's own keys; `oxy.auth.v1` /
+   `oxy.auth.token.v1` are not migrated, and no contract between products changes. The bridge moves to the same
+   store as the Bloom page in the auth release.
+3. **Dead routes**: accounts' `/authorize?token=` and `/scan-qr` (the retired token lane) are deleted, not ported.
+4. **Auth errors**: `/authorize` shows only allowlisted error codes as fixed copy, as `/login` does, from the port on.
+5. **No betas**: local testing, then production by CI after the owner confirms each app.
