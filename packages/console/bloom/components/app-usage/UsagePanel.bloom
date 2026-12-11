@@ -1,4 +1,5 @@
 import Applications
+import ChartCards
 import DataTable
 import I18n
 import Page
@@ -45,8 +46,14 @@ public struct UsagePanel: View {
   func content(_ stats: UsageStats) -> View {
     VStack(alignment: .leading, spacing: .xl) {
       if !stats.byDay.isEmpty {
-        // Bloom gap (chart cards, B3): the original's AreaChartCard of the requests per day (`overlap`, one series) goes here.
-        ChartPlaceholder(title: String(localized: "applications.usage.totalRequests"))
+        AreaChartCard(
+          title: String(localized: "applications.usage.totalRequests"),
+          data: usageDayPoints(stats.byDay, locale: locale.locale),
+          series: [AreaSeries(key: "requests", label: String(localized: "applications.usage.totalRequests"))],
+          variant: .overlap,
+          format: { value in usageCount(value) },
+          accessibilityLabel: String(localized: "applications.usage.byDay"),
+        )
       }
       GroupedSection {
         GroupedSectionItem(String(localized: "applications.usage.totalRequests")).value(usageCount(stats.summary.totalRequests))

@@ -47,6 +47,26 @@ test("daily totals sum per day and zero-fill quiet days") {
   #expect(dailyTotals(rows, ["d1", "d2", "d3"], { row in row.value }) == [5.0, 0.0, 4.0])
 }
 
+test("a window keeps only the rows that fall on its days") {
+  let rows = [Row(day: "d1", app: "a", value: 1.0), Row(day: "d3", app: "b", value: 2.0), Row(app: "c", value: 3.0)]
+  #expect(rowsInWindow(rows, ["d2", "d3"]) == [Row(day: "d3", app: "b", value: 2.0)])
+  #expect(rowsInWindow(rows, []).isEmpty)
+}
+
+test("daily points label each day and zero-fill quiet days, oldest first") {
+  let rows = [Row(day: "2026-10-22", app: "a", value: 2.0), Row(day: "2026-10-22", app: "b", value: 3.0), Row(day: "2026-10-24", app: "a", value: 4.0)]
+  let points = dailyPoints(rows, ["2026-10-22", "2026-10-23", "2026-10-24"], { row in row.value }, locale: "en-US")
+  #expect(points.map { p in p.label } == ["Oct 22", "Oct 23", "Oct 24"])
+  #expect(points.map { p in p.value } == [5.0, 0.0, 4.0])
+}
+
+test("a ranking's rows are each key's total under its name, largest first") {
+  let rows = [Row(app: "a", value: 1.0), Row(app: "b", value: 9.0), Row(app: "a", value: 4.0)]
+  let items = rankedItems(rows, { row in row.app }, { row in row.value }, { key in key.uppercased() })
+  #expect(items.map { i in i.label } == ["B", "A"])
+  #expect(items.map { i in i.value } == [9.0, 5.0])
+}
+
 test("group totals order keys by size, largest first") {
   let rows = [Row(app: "a", value: 1.0), Row(app: "b", value: 9.0), Row(app: "a", value: 4.0)]
   #expect(groupTotals(rows, { row in row.app }, { row in row.value }) == [KeyTotal(key: "b", value: 9.0), KeyTotal(key: "a", value: 5.0)])

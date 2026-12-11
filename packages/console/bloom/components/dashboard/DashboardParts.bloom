@@ -1,5 +1,7 @@
 // The dashboard's parts (the Expo app's components/dashboard/OnboardingChecklist.tsx, OverviewStats.tsx and OverviewCharts.tsx).
 
+import AppSpend
+import ChartCards
 import ConsoleKit
 import Config
 import I18n
@@ -147,16 +149,48 @@ public struct OverviewStats: View {
   public var body: some View { ConsoleStats(stats: stats()) }
 }
 
-/// The dashboard's charts: usage by application, and the same period ranked by application (`OverviewCharts`: `UsageCharts` with the
-/// dashboard's titles). The spend ranking tab the original adds to the ranking card (`Spend (USD)`, the period's net spend by
-/// application from `/spend` grouped by application) belongs to that card, and is read once the chart cards draw it.
+/// The dashboard's charts (`OverviewCharts`): usage by application, plus a spend ranking for the same period. The period is the
+/// requests chart's pill; the spend per application over it is the ledger's own roll-up, read for that period, and only the bar
+/// lengths are drawn from it.
 public struct OverviewCharts: View {
-  public init() {}
+  public let accountId: String
+  public let usage: UsageReport
+  /// Every day of the read window, oldest first.
+  public let days: [String]
+  @State private var period: Int = 30
+
+  @Query private var spend: SpendReport = accountSpendReportQuery(accountId, range: lastCalendarDays(period), groupBy: ["application"])
+
+  func labelOf(_ key: String) -> String { key.isEmpty ? String(localized: "dashboardPage.noApplication") : applicationName(key) }
+
+  /// The ranking's spend tab, in the report's first currency, once the report has one.
+  func extraTabs() -> [BarListTab] {
+    guard let report = spend.value, let currency = report.totals.first?.currency else { return [] }
+    return [
+      BarListTab(
+        id: "spend",
+        label: String(localized: "dashboardPage.spendTab", args: ["currency": currency]),
+        items: rankedItems(
+          report.rows.filter { row in row.currency == currency },
+          { row in row.applicationId ?? "" },
+          { row in plotNumber(row.netAmount) },
+          { key in labelOf(key) },
+        ),
+      ),
+    ]
+  }
 
   public var body: some View {
     UsageCharts(
+      usage: usage,
+      days: days,
+      period: period,
+      onPeriodChange: { next in period = next },
+      keyOf: { row in row.applicationId ?? "" },
+      labelOf: { key in labelOf(key) },
       requestsTitle: String(localized: "dashboardPage.requestsByApplication"),
       breakdownTitle: String(localized: "dashboardPage.byApplication"),
+      extraTabs: extraTabs(),
     )
   }
 }

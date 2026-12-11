@@ -2,6 +2,7 @@
 // /applications/:id/usage?period=…`, keyed `['application-usage', appId, period]`, fresh for a minute and asked twice.
 
 import Applications
+import ChartCards
 import Session
 
 /// The periods the panel offers (`PERIODS`).
@@ -80,4 +81,9 @@ public func usageDayText(_ day: String, locale: String, short: Bool = false) -> 
   guard let date = Date.parse(iso8601: "\(day)T00:00:00Z") else { return day }
   if short { return date.formatted(.dateTime.month(.abbreviated).day(), locale: locale, timeZone: "UTC") }
   return date.formatted(.dateTime.year().month(.abbreviated).day(), locale: locale, timeZone: "UTC")
+}
+
+/// The requests chart's days, in the order the answer lists them: each day's short date and its requests.
+public func usageDayPoints(_ days: [UsageDay], locale: String) -> [AreaPoint] {
+  days.map { day in AreaPoint(label: usageDayText(day.day, locale: locale, short: true), values: ["requests": day.requests]) }
 }

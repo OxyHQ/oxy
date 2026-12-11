@@ -3,6 +3,7 @@ import AppProviders
 import AppRouting
 import AppSpend
 import Applications
+import ChartCards
 import ModelCatalogue
 import Money
 import Notices
@@ -33,6 +34,18 @@ public func usageTotals(_ rows: [UsageRow]) -> UsageTotals {
     sum.output += row.units.output_tokens
   }
   return sum
+}
+
+/// The area chart's days (`chartData`): requests and errors per day, oldest first, each labelled by its month and day (`11-02`).
+public func requestsAndErrorsByDay(_ rows: [UsageRow]) -> [AreaPoint] {
+  rows.sorted { a, b in (a.day ?? "") < (b.day ?? "") }.map { row in
+    AreaPoint(label: String((row.day ?? "").dropFirst(5)), values: ["requests": Double(row.requestCount), "errors": Double(row.errorCount)])
+  }
+}
+
+/// A ranking tab's rows (`toItems`): each row's requests under its name, busiest first.
+public func requestItems(_ rows: [UsageRow], _ labelOf: (UsageRow) -> String) -> [BarListItem] {
+  rows.map { row in BarListItem(label: labelOf(row), value: Double(row.requestCount)) }.sorted { a, b in a.value > b.value }
 }
 
 /// The caller may read the owning account (`canReadAccount` of it among the accounts they manage): only then are its provider
@@ -107,8 +120,6 @@ public struct InferenceOverview: View {
 
   func usageReady() -> Bool { canReadUsage() && !byDay.isLoading && !byDay.isFailed }
 
-  func hasBars() -> Bool { !(byModel.value?.rows ?? []).isEmpty || !(byProvider.value?.rows ?? []).isEmpty }
-
   func policyValue(_ stored: StoredRoutingPolicy?) -> String {
     guard let stored else { return String(localized: "appsInference.overview.policy.none") }
     return effectivePolicyOrigin(stored) == "application"
@@ -134,6 +145,8 @@ public struct InferenceOverview: View {
     let models = catalogue.value ?? []
     let live = liveConnections().count
     let stored = policy.value?.stored
+    let modelItems = requestItems(byModel.value?.rows ?? [], { row in row.requestedModelReference ?? "—" })
+    let providerItems = requestItems(byProvider.value?.rows ?? [], { row in row.servingProvider ?? "—" })
     VStack(alignment: .leading, spacing: .xl) {
       InferenceAvailabilityNotice()
 
@@ -148,14 +161,27 @@ public struct InferenceOverview: View {
       }
 
       if usageReady() && !(byDay.value?.rows ?? []).isEmpty {
-        // Bloom gap: chart cards (DOM). The original's AreaChartCard: requests and errors per day over the window, overlapping.
-        ChartPlaceholder(
+        AreaChartCard(
           title: String(localized: "appsInference.overview.chart.title"),
-          subtitle: String(localized: "appsInference.overview.chart.range", args: ["days": "\(RANGE_DAYS)"]),
+          data: requestsAndErrorsByDay(byDay.value?.rows ?? []),
+          series: [
+            AreaSeries(key: "requests", label: String(localized: "appsInference.overview.stats.requests")),
+            AreaSeries(key: "errors", label: String(localized: "appsInference.overview.stats.errors")),
+          ],
+          variant: .overlap,
+          range: String(localized: "appsInference.overview.chart.range", args: ["days": "\(RANGE_DAYS)"]),
+          format: { value in formatCount(Int(value)) },
         )
-        if hasBars() {
-          // Bloom gap: chart cards (DOM). The original's BarListCard: requests by requested model and by serving provider, tabbed.
-          ChartPlaceholder(title: String(localized: "appsInference.overview.bars.models"))
+        if !modelItems.isEmpty || !providerItems.isEmpty {
+          BarListCard(
+            tabs: [
+              BarListTab(id: "models", label: String(localized: "appsInference.overview.bars.models"), items: modelItems),
+              BarListTab(id: "providers", label: String(localized: "appsInference.overview.bars.providers"), items: providerItems),
+            ],
+            metricLabel: String(localized: "appsInference.overview.stats.requests"),
+            metric: .value,
+            format: { value in formatCount(Int(value)) },
+          )
         }
       }
 

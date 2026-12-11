@@ -15,7 +15,7 @@ let USAGE_BREAKDOWNS: [String] = ["application", "requestedModel", "provider", "
 struct UsageScreen: View {
   @State private var breakdown: String = "application"
   @State private var includeDescendants: Bool = false
-  /// The window the figures cover: the chart's period pill (a Bloom gap until the chart cards land) chooses it.
+  /// The window the figures cover: the requests chart's period pill chooses it.
   @State private var period: Int = 30
   @State private var wide: DayRange = lastCalendarDays(90)
 
@@ -32,14 +32,10 @@ struct UsageScreen: View {
 
   func dimensionLabel() -> String { String(localized: "reporting.dimensions.\(breakdown)") }
 
+  func keyOf(_ row: UsageRow) -> String { usageDimensionValue(row, breakdown) }
+
   /// The rows of the chosen period.
-  func periodRows(_ report: UsageReport) -> [UsageRow] {
-    let inPeriod = Array(days().suffix(period))
-    return report.rows.filter { row in
-      guard let day = row.day else { return false }
-      return inPeriod.contains(day)
-    }
-  }
+  func periodRows(_ report: UsageReport) -> [UsageRow] { rowsInWindow(report.rows, Array(days().suffix(period))) }
 
   func content(_ report: UsageReport) -> View {
     VStack(alignment: .leading, spacing: .lg) {
@@ -48,11 +44,17 @@ struct UsageScreen: View {
       }
       UsageStats(usage: report, days: days(), period: period)
       UsageCharts(
+        usage: report,
+        days: days(),
+        period: period,
+        onPeriodChange: { next in period = next },
+        keyOf: { row in keyOf(row) },
+        labelOf: { key in labelOf(key) },
         requestsTitle: String(localized: "usagePage.requestsBy", args: ["dimension": dimensionLabel().lowercased()]),
         breakdownTitle: dimensionLabel(),
       )
       UsageTable(
-        totals: usageTotals(periodRows(report), { row in usageDimensionValue(row, breakdown) }),
+        totals: usageTotals(periodRows(report), { row in keyOf(row) }),
         labelOf: { key in labelOf(key) },
         dimensionLabel: dimensionLabel(),
         linksToApplication: breakdown == "application",

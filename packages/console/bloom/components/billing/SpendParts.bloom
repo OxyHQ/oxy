@@ -2,6 +2,7 @@
 // money, one currency at a time. The figures are the ledger's own per-currency totals, exact strings; the daily rows only draw the
 // sparklines and the change against the period before.
 
+import ChartCards
 import DataTable
 import I18n
 import Money
@@ -37,22 +38,67 @@ public struct SpendStats: View {
   }
 }
 
-/// Net charged over time stacked by a dimension, beside the period's ranking by the same dimension (`SpendCharts`).
-///
-/// BLOOM GAP (B3, chart cards): the original's `AreaChartCard` (lib/reporting-charts' `stackedRanges` of the daily rows, its period
-/// pill writing `period`) and `BarListCard` (the ranking's `groupTotals`, shares shown, five rows) are each a `ChartPlaceholder` with
-/// the card's title until BloomUI draws the chart cards on the DOM.
+/// How many keys keep a series of their own in the spend chart; the rest fold into Other.
+let SERIES_LIMIT = 4
+
+/// Net charged over time stacked by a dimension, beside the period's ranking by the same dimension (`SpendCharts`). One currency at a
+/// time: the ledger never adds one to another. Positions and bar lengths are drawn from the amounts; every exact figure is in the
+/// figures above and the table below.
 public struct SpendCharts: View {
+  public let currency: String
+  /// Daily rows of this currency over `days`.
+  public let daily: [SpendRow]
+  public let days: [String]
+  public let period: Int
+  public let onPeriodChange: (Int) -> Void
+  /// The period's rows grouped by the dimension alone (no day), this currency only.
+  public let ranking: [SpendRow]
+  public let keyOf: (SpendRow) -> String
+  public let labelOf: (String) -> String
   public let overTimeTitle: String
   public let breakdownTitle: String
-  public let currency: String
+
+  func money(_ value: Double) -> String { formatChartMoney(value, currency) }
+
+  func ranges() -> [AreaRange] {
+    stackedRanges(
+      daily,
+      days,
+      StackedOptions(
+        keyOf: keyOf,
+        valueOf: { row in plotNumber(row.netAmount) },
+        labelOf: labelOf,
+        limit: SERIES_LIMIT,
+        otherLabel: String(localized: "reporting.other"),
+      ),
+      { window in String(localized: "reporting.lastDays", args: ["count": "\(window)"]) },
+    )
+  }
 
   public var body: some View {
-    HStack(alignment: .top, spacing: .lg) {
-      ChartPlaceholder(title: overTimeTitle, subtitle: currency).grow().frame(minWidth: "288")
-      ChartPlaceholder(title: breakdownTitle, subtitle: currency).grow().frame(minWidth: "288")
+    VStack(alignment: .leading, spacing: .lg) {
+      AreaChartCard(
+        title: overTimeTitle,
+        ranges: ranges(),
+        defaultRange: windowId(period),
+        onRangeChange: { id in onPeriodChange(windowFromId(id)) },
+        format: { value in money(value) },
+        formatAxisValue: { value in formatChartNumber(value) },
+        accessibilityLabel: overTimeTitle,
+      )
+      .when(.xl) { v in v.flex(1) }
+      BarListCard(
+        items: rankedItems(ranking, keyOf, { row in plotNumber(row.netAmount) }, labelOf),
+        title: breakdownTitle,
+        metricLabel: currency,
+        metric: .value,
+        showShares: true,
+        format: { value in money(value) },
+        limit: 5,
+      )
+      .when(.xl) { v in v.flex(1) }
     }
-    .wrap()
+    .when(.xl) { v in v.axis(.horizontal) }
     .frame(width: .full)
   }
 }

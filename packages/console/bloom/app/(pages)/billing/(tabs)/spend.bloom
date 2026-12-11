@@ -14,7 +14,7 @@ let SPEND_BREAKDOWNS: [String] = ["application", "resolvedModel", "provider", "e
 struct BillingSpendScreen: View {
   @State private var breakdown: String = "application"
   @State private var includeDescendants: Bool = false
-  /// The window the figures cover: the chart's period pill (a Bloom gap until the chart cards land) chooses it.
+  /// The window the figures cover: the spend chart's period pill chooses it.
   @State private var period: Int = 30
   @State private var chosenCurrency: String = ""
   @State private var wide: DayRange = lastCalendarDays(90)
@@ -41,18 +41,27 @@ struct BillingSpendScreen: View {
   func dimensionLabel() -> String { String(localized: "reporting.dimensions.\(breakdown)") }
 
   func content(_ currency: String, _ total: SpendTotal) -> View {
+    let dailyRows = (daily.value?.rows ?? []).filter { row in row.currency == currency }
+    let rankingRows = (totals.value?.rows ?? []).filter { row in row.currency == currency }
     VStack(alignment: .leading, spacing: .lg) {
       if daily.value?.truncated == true {
         Admonition(Text(String(localized: "billingPage.spend.chartTruncated"))).style(.warning)
       }
-      SpendStats(total: total, daily: (daily.value?.rows ?? []).filter { row in row.currency == currency }, days: days(), period: period)
+      SpendStats(total: total, daily: dailyRows, days: days(), period: period)
       SpendCharts(
+        currency: currency,
+        daily: dailyRows,
+        days: days(),
+        period: period,
+        onPeriodChange: { next in period = next },
+        ranking: rankingRows,
+        keyOf: { row in keyOf(row) },
+        labelOf: { key in labelOf(key) },
         overTimeTitle: String(localized: "billingPage.spend.overTime", args: ["dimension": dimensionLabel().lowercased()]),
         breakdownTitle: dimensionLabel(),
-        currency: currency,
       )
       SpendTable(
-        rows: (totals.value?.rows ?? []).filter { row in row.currency == currency },
+        rows: rankingRows,
         keyOf: { row in keyOf(row) },
         labelOf: { key in labelOf(key) },
         dimensionLabel: dimensionLabel(),

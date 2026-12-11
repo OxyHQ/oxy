@@ -6,6 +6,7 @@
 // through `formatMoney`; the server also supplies the per-currency totals, so no page adds amounts to make a headline. Usage counts
 // are integers, so summing them here is exact.
 
+import ChartCards
 import Reporting
 
 /// The windows a chart's period pill offers. The overview reads the widest once.
@@ -65,6 +66,26 @@ public func dailyTotals<Row: DayRow>(_ rows: [Row], _ days: [String], _ valueOf:
   return days.map { day in byDay[day] ?? 0.0 }
 }
 
+/// The rows that fall on one of `days`: a period's rows out of a wider read.
+public func rowsInWindow<Row: DayRow>(_ rows: [Row], _ days: [String]) -> [Row] {
+  rows.filter { row in
+    guard let day = row.day else { return false }
+    return days.contains(day)
+  }
+}
+
+/// One point per day of `days` (the tokens card's line): the day's label and the rows that fall on it, summed.
+public func dailyPoints<Row: DayRow>(_ rows: [Row], _ days: [String], _ valueOf: (Row) -> Double, locale: String = "en-US") -> [TokensPoint] {
+  let values = dailyTotals(rows, days, valueOf)
+  var points: [TokensPoint] = []
+  var index = 0
+  for day in days {
+    points.append(TokensPoint(label: dayLabel(day, locale: locale), value: values[index]))
+    index += 1
+  }
+  return points
+}
+
 /// One key's total.
 public struct KeyTotal: Equatable {
   public let key: String
@@ -83,31 +104,15 @@ public func groupTotals<Row>(_ rows: [Row], _ keyOf: (Row) -> String, _ valueOf:
   return order.map { key in KeyTotal(key: key, value: totals[key] ?? 0.0) }.sorted { left, right in left.value > right.value }
 }
 
-/// One series of an area chart: its key in a point's values and its legend label.
-public struct AreaSeries: Equatable {
-  public let key: String
-  public let label: String
-}
-
-/// One X position of an area chart: its label and a value per series key.
-public struct AreaPoint: Equatable {
-  public let label: String
-  public var values: [String: Double] = [:]
+/// A ranking card's rows: each key's total, largest first, under its display name.
+public func rankedItems<Row>(_ rows: [Row], _ keyOf: (Row) -> String, _ valueOf: (Row) -> Double, _ labelOf: (String) -> String) -> [BarListItem] {
+  groupTotals(rows, keyOf, valueOf).map { entry in BarListItem(label: labelOf(entry.key), value: entry.value) }
 }
 
 /// What a stacked area chart draws.
 public struct StackedSeries: Equatable {
   public let data: [AreaPoint]
   public let series: [AreaSeries]
-}
-
-/// One range of the period pill, each carrying its own data, series and headline change.
-public struct AreaRange: Equatable {
-  public let id: String
-  public let label: String
-  public let data: [AreaPoint]
-  public let series: [AreaSeries]
-  public var delta: Double? = none
 }
 
 /// How a stack is cut: what a row's key and value are, a key's display name (an application id becomes its name), how many keys
@@ -124,10 +129,7 @@ public struct StackedOptions<Row> {
 /// Area-chart data stacked by a dimension: the `limit` largest keys of the window get a series each, everything else is one `Other`
 /// series on top, so the legend stays readable however many applications or models an account has.
 public func stackedSeries<Row: DayRow>(_ rows: [Row], _ days: [String], _ options: StackedOptions<Row>) -> StackedSeries {
-  let inWindow = rows.filter { row in
-    guard let day = row.day else { return false }
-    return days.contains(day)
-  }
+  let inWindow = rowsInWindow(rows, days)
   let ranked = groupTotals(inWindow, options.keyOf, options.valueOf).filter { entry in entry.value > 0.0 }
   let named = Array(ranked.prefix(options.limit))
   var series: [AreaSeries] = []

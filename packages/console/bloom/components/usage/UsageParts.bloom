@@ -1,6 +1,7 @@
 // What the account consumed, from telemetry (the Expo app's components/usage/UsageStats.tsx, UsageCharts.tsx and UsageTable.tsx):
 // requests, errors and tokens. Counts only, never money: the usage rollups are kept outside the ledger transaction and can lag.
 
+import ChartCards
 import DataTable
 import I18n
 import Money
@@ -41,27 +42,84 @@ public struct UsageStats: View {
   }
 }
 
+/// How many keys keep a series of their own in the requests chart; the rest fold into Other.
+let SERIES_LIMIT = 4
+
 /// Requests over time stacked by a dimension, the same period ranked by that dimension, and tokens per day (`UsageCharts`). The area
-/// chart's period pill is the one control: the ranking and the token line follow it. `extraTabs` names the ranking's further tabs a
-/// caller adds (the dashboard ranks the same keys by spend).
-///
-/// BLOOM GAP (B3, chart cards): the original's `AreaChartCard` (lib/reporting-charts' `stackedRanges` of the requests, four series and
-/// Other, its period pill writing `period`), `BarListCard` (the window's `groupTotals` by requests, tokens and errors, five rows) and
-/// `TokensChartCard` (`dailyTotals` of the tokens over the window) are each a `ChartPlaceholder` with the card's title until BloomUI
-/// draws the chart cards on the DOM.
+/// chart's period pill is the one control: the ranking and the token line follow whatever it chooses. Telemetry only, counts only:
+/// nothing here is money. `extraTabs` lets a caller rank the same keys by something else it already holds (the dashboard adds spend).
 public struct UsageCharts: View {
+  public let usage: UsageReport
+  /// Every day of the read window, oldest first.
+  public let days: [String]
+  public let period: Int
+  public let onPeriodChange: (Int) -> Void
+  public let keyOf: (UsageRow) -> String
+  public let labelOf: (String) -> String
+  /// The area chart's heading, and the ranking card's.
   public let requestsTitle: String
   public let breakdownTitle: String
+  public var extraTabs: [BarListTab] = []
+  private let locale = ConsoleLocale.shared
+
+  func count(_ value: Double) -> String { formatCount(Int(value), locale: locale.locale) }
+
+  func ranges() -> [AreaRange] {
+    stackedRanges(
+      usage.rows,
+      days,
+      StackedOptions(
+        keyOf: keyOf,
+        valueOf: { row in Double(row.requestCount) },
+        labelOf: labelOf,
+        limit: SERIES_LIMIT,
+        otherLabel: String(localized: "reporting.other"),
+        locale: locale.locale,
+      ),
+      { window in String(localized: "reporting.lastDays", args: ["count": "\(window)"]) },
+    )
+  }
+
+  func tabs(_ inWindow: [UsageRow]) -> [BarListTab] {
+    [
+      BarListTab(id: "requests", label: String(localized: "usageCharts.requests"), items: rankedItems(inWindow, keyOf, { row in Double(row.requestCount) }, labelOf)),
+      BarListTab(id: "tokens", label: String(localized: "usageCharts.tokens"), items: rankedItems(inWindow, keyOf, { row in tokensOf(row) }, labelOf)),
+      BarListTab(id: "errors", label: String(localized: "usageCharts.errors"), items: rankedItems(inWindow, keyOf, { row in Double(row.errorCount) }, labelOf)),
+    ] + extraTabs
+  }
 
   public var body: some View {
+    let windowDays = Array(days.suffix(period))
+    let tokensPerDay = dailyPoints(usage.rows, windowDays, { row in tokensOf(row) }, locale: locale.locale)
     VStack(alignment: .leading, spacing: .lg) {
-      HStack(alignment: .top, spacing: .lg) {
-        ChartPlaceholder(title: requestsTitle).grow().frame(minWidth: "288")
-        ChartPlaceholder(title: breakdownTitle, subtitle: String(localized: "usageCharts.share")).grow().frame(minWidth: "288")
+      VStack(alignment: .leading, spacing: .lg) {
+        AreaChartCard(
+          title: requestsTitle,
+          ranges: ranges(),
+          defaultRange: windowId(period),
+          onRangeChange: { id in onPeriodChange(windowFromId(id)) },
+          format: { value in count(value) },
+          accessibilityLabel: requestsTitle,
+        )
+        .when(.xl) { v in v.flex(1) }
+        BarListCard(
+          tabs: tabs(rowsInWindow(usage.rows, windowDays)),
+          title: breakdownTitle,
+          metricLabel: String(localized: "usageCharts.share"),
+          limit: 5,
+        )
+        .when(.xl) { v in v.flex(1) }
       }
-      .wrap()
+      .when(.xl) { v in v.axis(.horizontal) }
       .frame(width: .full)
-      ChartPlaceholder(title: String(localized: "usageCharts.tokensPerDay"))
+      TokensChartCard(
+        data: tokensPerDay,
+        title: String(localized: "usageCharts.tokensPerDay"),
+        format: { value in count(value) },
+        startLabel: tokensPerDay.first?.label,
+        endLabel: String(localized: "usageCharts.today"),
+        accessibilityLabel: String(localized: "usageCharts.tokensPerDay"),
+      )
     }
     .frame(width: .full)
   }

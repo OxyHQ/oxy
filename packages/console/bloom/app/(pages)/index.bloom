@@ -51,7 +51,7 @@ struct DashboardScreen: View {
     } else if hasRequest(), let report = usage.value {
       VStack(alignment: .leading, spacing: .lg) {
         OverviewStats(usage: report, days: calendarDays(month), spend: spend.value, balance: balance.value)
-        OverviewCharts()
+        OverviewCharts(accountId: billingAccess().accountId, usage: report, days: calendarDays(wide))
       }
       .frame(width: .full)
     }
