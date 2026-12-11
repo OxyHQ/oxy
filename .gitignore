@@ -32,6 +32,9 @@ build/
 # (packages/core/bloom.json) keeps its modules there, and core's TypeScript builds to dist/.
 !packages/core/lib/
 !packages/core/lib/**
+# The console's Bloom app keeps its pure modules in lib/ the same way (packages/console/bloom/bloom.json).
+!packages/console/bloom/lib/
+!packages/console/bloom/lib/**
 # What `bloom check`, `bloom test` and `bloom build` write in a Bloom package (its standard library, cache, builds).
 .bloom/
 

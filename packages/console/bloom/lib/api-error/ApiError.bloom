@@ -1,0 +1,68 @@
+// The failures of the console's API calls, sorted by their status and never by their prose (the Expo app's
+// lib/api-error.ts). Every call of `ConsoleApi` (lib/session) throws a `ConsoleApiError`; a section catches it
+// (`catch let failed as ConsoleApiError`) and asks these what to say.
+
+import OxyCore
+
+/// A failed API call: its HTTP status (0 when the server was never reached), the API's code and its own sentence. `status` is none
+/// for a failure the console raised itself (a validator), whose message is already copy.
+public struct ConsoleApiError: Error, Equatable {
+  public let status: Int?
+  public var code: String? = none
+  public var message: String? = none
+}
+
+/// The console's failure for Oxy's (`authPayload`'s `SignInFailure`): its status (0 offline; none for an answer the client could not
+/// read), code and detail.
+public func consoleApiError(_ failure: SignInFailure) -> ConsoleApiError {
+  ConsoleApiError(status: failure.status < 0 ? 0 : failure.status, code: failure.code, message: failure.detail)
+}
+
+/// Did the API REFUSE this read (a 403: the membership lacks the permission), as opposed to failing it? Stable: the same request is
+/// refused again, so screens say so plainly and reads do not retry.
+public func isPermissionRefused(_ error: ConsoleApiError) -> Bool {
+  error.status == 403
+}
+
+/// What to toast for a failed action (`getErrorMessage`): the API's own sentence for a refusal it authored (4xx), the caller's fixed
+/// `fallback` for a server fault (5xx, 0), an empty message or an `[object …]` serialisation; a console-raised error's message.
+public func errorMessage(_ error: ConsoleApiError, _ fallback: String) -> String {
+  guard let message = error.message, !message.isEmpty else { return fallback }
+  if let status = error.status {
+    if status == 0 || status >= 500 { return fallback }
+  }
+  if message.contains("[object ") { return fallback }
+  return message
+}
+
+/// The answers the console speaks for, one fixed sentence each.
+public enum ApiErrorKind: String, Equatable {
+  case forbidden
+  case missing
+  case conflict
+  case rateLimited
+  case unavailable
+  case unreachable
+  case unknown
+}
+
+/// An error sorted by its status (`classifyApiError`); none or 0 never reached the server.
+public func classifyApiError(_ error: ConsoleApiError) -> ApiErrorKind {
+  guard let status = error.status else { return .unreachable }
+  switch status {
+  case 0:
+    return .unreachable
+  case 403:
+    return .forbidden
+  case 404:
+    return .missing
+  case 409:
+    return .conflict
+  case 429:
+    return .rateLimited
+  case 502, 503, 504:
+    return .unavailable
+  default:
+    return .unknown
+  }
+}

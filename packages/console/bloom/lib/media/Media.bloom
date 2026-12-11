@@ -1,0 +1,11 @@
+// A stored picture's address (the Expo app's `resolveStoredImageUrl` over `oxyServices.assets.publicUrl`): an Oxy Cloud
+// file id becomes its public `variant`, an absolute URL stays as it is.
+
+import OxyCore
+
+/// The URL of a stored image: none without one, the URL itself when it already is one, else Oxy Cloud's `variant` of the file.
+public func storedImageURL(_ fileId: String?, variant: String = "thumb") -> String? {
+  guard let id = fileId, !id.isEmpty else { return none }
+  if id.hasPrefix("http") { return id }
+  return "\(OXY_CLOUD_URL)/\(percentEncoded(id))?variant=\(percentEncoded(variant))"
+}

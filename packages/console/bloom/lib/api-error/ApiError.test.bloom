@@ -1,0 +1,37 @@
+import ApiError
+import OxyCore
+
+// The Expo app's lib/__tests__/api-error.test.ts.
+
+test("an error is sorted by its status") {
+  #expect(classifyApiError(ConsoleApiError(status: 403)) == ApiErrorKind.forbidden)
+  #expect(classifyApiError(ConsoleApiError(status: 404)) == ApiErrorKind.missing)
+  #expect(classifyApiError(ConsoleApiError(status: 409)) == ApiErrorKind.conflict)
+  #expect(classifyApiError(ConsoleApiError(status: 429)) == ApiErrorKind.rateLimited)
+  #expect(classifyApiError(ConsoleApiError(status: 503)) == ApiErrorKind.unavailable)
+  #expect(classifyApiError(ConsoleApiError(status: 500)) == ApiErrorKind.unknown)
+  #expect(classifyApiError(ConsoleApiError(status: none)) == ApiErrorKind.unreachable)
+  #expect(classifyApiError(ConsoleApiError(status: 0)) == ApiErrorKind.unreachable)
+}
+
+test("the API's own sentence is kept for a refusal it authored, and a console-raised message too") {
+  #expect(errorMessage(ConsoleApiError(status: 409, message: "Name is taken"), "fallback") == "Name is taken")
+  #expect(errorMessage(ConsoleApiError(status: none, message: "Image is too large"), "fallback") == "Image is too large")
+}
+
+test("a server fault, a serialised object or an empty message is never printed") {
+  for status in [500, 502, 503, 0] {
+    #expect(errorMessage(ConsoleApiError(status: status, message: "upstream exploded"), "fallback") == "fallback")
+  }
+  #expect(errorMessage(ConsoleApiError(status: 400, message: "[object Object]"), "fallback") == "fallback")
+  #expect(errorMessage(ConsoleApiError(status: 400, message: ""), "fallback") == "fallback")
+  #expect(errorMessage(ConsoleApiError(status: 400), "fallback") == "fallback")
+}
+
+test("Oxy's failure becomes the console's, offline as status 0") {
+  let offline = consoleApiError(SignInFailure(code: "NETWORK_ERROR", status: 0, retryAfterSeconds: none, field: none, detail: none))
+  #expect(classifyApiError(offline) == ApiErrorKind.unreachable)
+  let refused = consoleApiError(SignInFailure(code: "FORBIDDEN", status: 403, retryAfterSeconds: none, field: none, detail: "Missing required permission: credentials:read"))
+  #expect(isPermissionRefused(refused))
+  #expect(refused.code == "FORBIDDEN")
+}

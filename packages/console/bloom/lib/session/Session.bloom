@@ -1,0 +1,94 @@
+// The console's one Oxy session and the one way it calls the Oxy API: a thin face over ONE `OxyAccount` (core's `OxyHost`
+// package; on the web `OxyWebHost`, this origin's credential), as Gemies' `lib/session`. The account boots, opens Oxy's
+// sign-in dialog, signs out, refreshes the bearer and loads `GET /users/me`; this names it as the screens read it, and
+// `ConsoleApi` is the Expo app's `oxyServices.request` (bearer, one refresh and one retry after a 401) every section uses.
+//
+// Everyone signs in once on the Bloom app (owner's decision, docs/engineering/bloom-apps-migration.md): its credential is
+// under Bloom's own keys, the React app's `oxy.auth.v1` is not migrated.
+
+import ApiError
+import Config
+import OxyClient
+import OxyCore
+import OxyHost
+
+@Observable
+@MainActor
+public final class Session {
+  /// The app's one session, on the console's Oxy application.
+  public static let shared = Session(account: OxyAccount(clientId: CONSOLE_CLIENT_ID, apiURL: CONSOLE_API_URL))
+
+  /// The Oxy account every read and verb hands to (the sign-in dialog, the account control and the terms notice take it).
+  public let account: OxyAccount
+
+  /// The Oxy API as the signed-in account.
+  public let api: ConsoleApi
+
+  /// A session over `account`: the app's is `shared`; the tests give one that asks no server.
+  public init(account: OxyAccount) {
+    self.account = account
+    self.api = ConsoleApi(account: account)
+  }
+
+  /// The cold boot: the screens draw their skeleton, never a spinner.
+  public var resolving: Bool { account.phase == .resolving }
+
+  /// Signed in, with the private API usable (`canUsePrivateApi`): what `RequireOxyAuth` lets through.
+  public var signedIn: Bool { account.isSignedIn }
+
+  /// The boot has decided nobody is.
+  public var isSignedOut: Bool { account.phase == .signedOut }
+
+  /// The signed-in account's id (`useOxy().user?.id`), or none.
+  public var accountId: String? {
+    if case let .signedIn(id) = account.phase { return id }
+    return none
+  }
+
+  /// The signed-in account (`GET /users/me`), once loaded.
+  public var user: OxyUser? { account.user }
+
+  /// The cold boot, once: the account this origin holds, or nobody. It never signs in by itself.
+  public func start() async { await account.start() }
+
+  /// Opens Oxy's sign-in dialog from the press (`openAccountDialog('signin')`): the browser bridge starts in the press.
+  public func signIn() { account.openSignIn() }
+
+  /// Opens the account menu (`openAccountDialog('accounts')`): the switcher, the storage card, the console's own rows.
+  public func openAccountMenu() { account.openMenu() }
+
+  /// Opens the account center on a screen (`showBottomSheet('ManageAccount')`).
+  public func manageAccount() { account.showScreen("ManageAccount") }
+
+  /// Signs out of the device (`logout`).
+  public func signOut() async { await account.signOut() }
+}
+
+/// The Oxy API as the session's account, the Expo app's `oxyServices.request`: every call carries the session's bearer (read anew
+/// each time; one sent during the cold boot waits for it), and a 401 asks for a new one and tries once more. The answer is the
+/// payload, out of the `{ data }` envelope when it is one; anything but a 2xx throws a `ConsoleApiError` (its status, the API's code
+/// and sentence; 0 when the server was never reached).
+///
+///     let access = try await Session.shared.api.get("/content-claims/access")
+///     let created = try await Session.shared.api.post("/accounts", json: body)
+public struct ConsoleApi {
+  let account: OxyAccount
+
+  /// One request: `method` on `path` (with its query) and an optional JSON body.
+  public func request(_ method: HTTPMethod, _ path: String, json: JSONValue? = none) async throws -> JSONValue? {
+    let reply = await account.send(method, path, json: json)
+    do {
+      return try authPayload(reply)
+    } catch let failure as SignInFailure {
+      throw consoleApiError(failure)
+    } catch {
+      throw ConsoleApiError(status: none)
+    }
+  }
+
+  public func get(_ path: String) async throws -> JSONValue? { try await request(.get, path) }
+  public func post(_ path: String, json: JSONValue? = none) async throws -> JSONValue? { try await request(.post, path, json: json) }
+  public func put(_ path: String, json: JSONValue? = none) async throws -> JSONValue? { try await request(.put, path, json: json) }
+  public func patch(_ path: String, json: JSONValue? = none) async throws -> JSONValue? { try await request(.patch, path, json: json) }
+  public func delete(_ path: String, json: JSONValue? = none) async throws -> JSONValue? { try await request(.delete, path, json: json) }
+}

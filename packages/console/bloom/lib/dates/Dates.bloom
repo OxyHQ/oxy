@@ -1,0 +1,20 @@
+// The one date format of the console (the Expo app's lib/dates.ts): a short date, or a short date with the time, in the
+// active locale. Screens never format a date themselves, so a table never mixes two forms.
+
+/// `Oct 22, 2026` (`Oct 22` when `short`), in `locale`; the raw input when it is not a date.
+public func formatDate(_ value: String, locale: String, short: Bool = false) -> String {
+  guard let date = Date.parse(iso8601: value) else { return value }
+  return formatDate(at: date, locale: locale, short: short)
+}
+
+/// `Oct 22, 2026` (`Oct 22` when `short`) of an instant, in `locale`.
+public func formatDate(at date: Date, locale: String, short: Bool = false) -> String {
+  if short { return date.formatted(.dateTime.month(.abbreviated).day(), locale: locale) }
+  return date.formatted(.dateTime.year().month(.abbreviated).day(), locale: locale)
+}
+
+/// `Oct 22, 2026, 3:19 PM`, in `locale`; the raw input when it is not a date.
+public func formatDateTime(_ value: String, locale: String) -> String {
+  guard let date = Date.parse(iso8601: value) else { return value }
+  return date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute(.twoDigits), locale: locale)
+}

@@ -1,0 +1,121 @@
+// The console's top-level sections (the Expo app's lib/navigation.ts): the sidebar's rows, the phone's bottom bar, the
+// command palette's navigation and the section a path belongs to. Each section's routes live under app/<section>/;
+// add a section here and a route folder, nothing else.
+
+import Config
+
+/// A top-level section. `href` doubles as the sidebar row's id and its first segment is the section.
+public struct ConsoleNavEntry: Identifiable, Equatable {
+  public let href: String
+  /// The catalog key of its label (`nav.*`).
+  public let labelKey: String
+  public let icon: Glyph
+  /// An off-site destination (opens outside the app); `href` then only keys the row.
+  public var external: String? = none
+  /// Shown only to staff who hold the capability behind the route (`ClaimsAccess`).
+  public var staff: Bool = false
+
+  public var id: String { href }
+}
+
+/// The console's sections, in the sidebar's order.
+public let CONSOLE_NAV: [ConsoleNavEntry] = [
+  ConsoleNavEntry(href: "/", labelKey: "nav.dashboard", icon: .dashboard),
+  ConsoleNavEntry(href: "/apps", labelKey: "nav.apps", icon: .key2),
+  ConsoleNavEntry(href: "/playground", labelKey: "nav.playground", icon: .playCircle),
+  ConsoleNavEntry(href: "/usage", labelKey: "nav.usage", icon: .barChart),
+  ConsoleNavEntry(href: "/billing", labelKey: "nav.billing", icon: .bankCard),
+  ConsoleNavEntry(href: "/models", labelKey: "nav.models", icon: .cpu),
+  ConsoleNavEntry(href: "/clarity", labelKey: "nav.clarity", icon: .compass3),
+  ConsoleNavEntry(href: "/claims", labelKey: "nav.claims", icon: .shieldCheck, staff: true),
+  ConsoleNavEntry(href: "/documentation", labelKey: "nav.documentation", icon: .bookOpen, external: CONSOLE_DOCS_URL),
+]
+
+/// The sections the phone's bottom bar carries (the first four); the rest live in the drawer.
+public func bottomBarNav() -> [ConsoleNavEntry] {
+  var out: [ConsoleNavEntry] = []
+  for entry in CONSOLE_NAV { if out.count < 4 { out.append(entry) } }
+  return out
+}
+
+/// Settings is an action, not a route: it opens the settings dialog.
+public let SETTINGS_NAV_KEY = "settings"
+public let SETTINGS_NAV_LABEL_KEY = "nav.settings"
+public let SETTINGS_NAV_ICON: Glyph = .settings3
+
+/// The sections a person sees: the staff-only ones only for staff.
+public func visibleNav(_ isStaff: Bool) -> [ConsoleNavEntry] {
+  CONSOLE_NAV.filter { entry in !entry.staff || isStaff }
+}
+
+/// The `href` of the section a path belongs to: `/apps/abc` gives `/apps`, `/` gives `/`.
+public func sectionOf(_ pathname: String) -> String {
+  let parts = pathname.components(separatedBy: "/").filter { part in !part.isEmpty }
+  guard let first = parts.first else { return "/" }
+  return "/\(first)"
+}
+
+/// What a command of the palette does (the original's `CommandMenuActions`).
+public enum ConsoleCommandAction: Equatable {
+  case navigate(String)
+  case openExternal(String)
+  case openSettings
+  case createWorkspace
+}
+
+/// A command of the palette: its id, label key, glyph, group (`actions` or `navigation`), the words it also matches, and
+/// what it does.
+public struct ConsoleCommand: Identifiable, Equatable {
+  public let id: String
+  public let labelKey: String
+  public let icon: Glyph
+  public let group: String
+  public var keywords: [String] = []
+  public let action: ConsoleCommandAction
+}
+
+/// The palette's commands (`buildCommandItems`): a few actions, then every section (the staff ones only for staff) and
+/// Settings. Pure, so it is tested without drawing.
+public func consoleCommands(_ isStaff: Bool, nav: [ConsoleNavEntry] = CONSOLE_NAV) -> [ConsoleCommand] {
+  var out: [ConsoleCommand] = [
+    ConsoleCommand(
+      id: "create-app",
+      labelKey: "commandMenu.createApp",
+      icon: .add,
+      group: "actions",
+      keywords: ["new", "application", "create"],
+      action: .navigate("/apps"),
+    ),
+    ConsoleCommand(
+      id: "create-workspace",
+      labelKey: "settingsPage.switcher.create",
+      icon: .building2,
+      group: "actions",
+      keywords: ["new", "organization", "account"],
+      action: .createWorkspace,
+    ),
+  ]
+  for entry in nav {
+    if !entry.staff || isStaff {
+      out.append(
+        ConsoleCommand(
+          id: "nav:\(entry.href)",
+          labelKey: entry.labelKey,
+          icon: entry.icon,
+          group: "navigation",
+          action: entry.external.map { url in ConsoleCommandAction.openExternal(url) } ?? .navigate(entry.href),
+        ),
+      )
+    }
+  }
+  out.append(
+    ConsoleCommand(
+      id: "nav:\(SETTINGS_NAV_KEY)",
+      labelKey: SETTINGS_NAV_LABEL_KEY,
+      icon: SETTINGS_NAV_ICON,
+      group: "navigation",
+      action: .openSettings,
+    ),
+  )
+  return out
+}

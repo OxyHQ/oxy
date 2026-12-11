@@ -1,0 +1,33 @@
+import I18n
+
+// The rule of the Expo app's lib/i18n/locale-context.tsx.
+
+test("a supported tag is itself, in its canonical case") {
+  #expect(coerceLocale("es-ES") == "es-ES")
+  #expect(coerceLocale("es-es") == "es-ES")
+  #expect(coerceLocale("EN-us") == "en-US")
+}
+
+test("a tag of a supported language reads that language's locale") {
+  #expect(coerceLocale("en-GB") == "en-US")
+  #expect(coerceLocale("en") == "en-US")
+  #expect(coerceLocale("es-419") == "es-ES")
+  #expect(coerceLocale("pt-BR") == "pt-PT")
+}
+
+test("an unsupported or empty tag is none") {
+  #expect(coerceLocale("xx-YY") == none)
+  #expect(coerceLocale("") == none)
+  #expect(coerceLocale(none) == none)
+}
+
+test("the stored choice wins, then the device's languages, then English") {
+  #expect(initialLocale(stored: "es-ES", device: ["fr-FR"]) == "es-ES")
+  #expect(initialLocale(stored: "garbage", device: ["xx", "fr-CA"]) == "fr-FR")
+  #expect(initialLocale(stored: none, device: ["xx"]) == "en-US")
+}
+
+test("every locale is named in its own script") {
+  #expect(localeLabel("es-ES") == "Español")
+  #expect(SUPPORTED_LOCALES.count == 11)
+}

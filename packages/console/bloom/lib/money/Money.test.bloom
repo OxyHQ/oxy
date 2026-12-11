@@ -1,0 +1,105 @@
+import Money
+
+// The Expo app's lib/__tests__/money.test.ts.
+
+test("an amount keeps digits a Double cannot hold") {
+  #expect(formatAmount("9007199254740993.000000000001") == "9,007,199,254,740,993.000000000001")
+}
+
+test("the integer part is grouped in threes") {
+  #expect(formatAmount("0.00") == "0.00")
+  #expect(formatAmount("7.5") == "7.50")
+  #expect(formatAmount("999.00") == "999.00")
+  #expect(formatAmount("1000.00") == "1,000.00")
+  #expect(formatAmount("1234567.89") == "1,234,567.89")
+}
+
+test("trailing zeros go, never below two fractional digits") {
+  #expect(formatAmount("3.000000000000") == "3.00")
+  #expect(formatAmount("3") == "3.00")
+  #expect(formatAmount("0.003060000000") == "0.00306")
+  #expect(formatAmount("0.000003000000") == "0.000003")
+}
+
+test("leading zeros go without eating the last one") {
+  #expect(formatAmount("0000.50") == "0.50")
+  #expect(formatAmount("0") == "0.00")
+}
+
+test("an unreadable amount is shown verbatim rather than invented") {
+  #expect(formatAmount("1e-6") == "1e-6")
+  #expect(formatAmount("-5.00") == "-5.00")
+  #expect(formatAmount("") == "")
+  #expect(formatAmount("abc") == "abc")
+}
+
+test("money always carries its currency code") {
+  #expect(formatMoney("12.5", "USD") == "12.50 USD")
+  #expect(formatMoney("12.5", "EUR") == "12.50 EUR")
+}
+
+test("every spelling of zero is zero, and nothing else is") {
+  #expect(isZeroAmount("0"))
+  #expect(isZeroAmount("0.00"))
+  #expect(isZeroAmount("0.000000000000"))
+  #expect(isZeroAmount("00.0"))
+  #expect(!isZeroAmount("0.000000000001"))
+  #expect(!isZeroAmount("1"))
+  #expect(!isZeroAmount("abc"))
+}
+
+test("decimals order by value, not by text, beyond float precision") {
+  #expect(compareExactDecimals("9.00", "10.00") == -1)
+  #expect(compareExactDecimals("10.00", "9.00") == 1)
+  #expect(compareExactDecimals("3", "3.000000000000") == 0)
+  #expect(compareExactDecimals("0.5", "0.50") == 0)
+  #expect(compareExactDecimals("007", "7") == 0)
+  #expect(compareExactDecimals("0.000000000001", "0.000000000002") == -1)
+  #expect(compareExactDecimals("1.000000000002", "1.000000000001") == 1)
+  let sorted = ["9.99", "100.00", "0.000001", "10.5"].sorted(by: { l, r in compareExactDecimals(r, l) < 0 })
+  #expect(sorted == ["100.00", "10.5", "9.99", "0.000001"])
+  #expect(compareExactDecimals("abc", "abc") == 0)
+  #expect(compareExactDecimals("abc", "abd") == -1)
+}
+
+test("unit prices compare as rates, at most, exactly") {
+  #expect(isUnitPriceAtMost(amount: "3.000000000000", per: 1000000.0, capAmount: "4.00", capPer: 1000000.0) == true)
+  #expect(isUnitPriceAtMost(amount: "0.005000000000", per: 1000.0, capAmount: "4.00", capPer: 1000000.0) == false)
+  #expect(isUnitPriceAtMost(amount: "3.000000000000", per: 1000000.0, capAmount: "3.00", capPer: 1000000.0) == true)
+  #expect(isUnitPriceAtMost(amount: "3.000000000000", per: 1000000.0, capAmount: "2.999999999999", capPer: 1000000.0) == false)
+  #expect(isUnitPriceAtMost(amount: "1.000000000000", per: 3.0, capAmount: "1.000000000000", capPer: 3.0) == true)
+  #expect(isUnitPriceAtMost(amount: "1.000000000001", per: 3.0, capAmount: "1.000000000000", capPer: 3.0) == false)
+  #expect(isUnitPriceAtMost(amount: "9007199254740993.000000000001", per: 1.0, capAmount: "9007199254740993.000000000000", capPer: 1.0) == false)
+}
+
+test("a unit price refuses rather than guesses") {
+  #expect(isUnitPriceAtMost(amount: "3.00", per: 1000000.0, capAmount: "", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "3.00", per: 1000000.0, capAmount: "0.", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "3.00", per: 1000000.0, capAmount: "1e-6", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "3.00", per: 1000000.0, capAmount: "-1", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "abc", per: 1.0, capAmount: "3.00", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "1.00", per: 0.0, capAmount: "3.00", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "1.00", per: -1.0, capAmount: "3.00", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "1.00", per: 1.5, capAmount: "3.00", capPer: 1000000.0) == none)
+  #expect(isUnitPriceAtMost(amount: "1.00", per: 1.0, capAmount: "3.00", capPer: 0.0) == none)
+}
+
+test("basis points read as a percentage, one decimal when not whole") {
+  #expect(formatBasisPoints(10000) == "100%")
+  #expect(formatBasisPoints(7500) == "75%")
+  #expect(formatBasisPoints(0) == "0%")
+  #expect(formatBasisPoints(7532) == "75.3%")
+}
+
+test("counts are grouped") {
+  #expect(formatCount(0) == "0")
+  #expect(formatCount(1234567) == "1,234,567")
+}
+
+test("a headline rounds half-up to cents without a float, and a sub-cent amount stays exact") {
+  #expect(formatMoneyHeadline("1321.966900000000", "USD") == "1,321.97 USD")
+  #expect(formatMoneyHeadline("12.4031", "USD") == "12.40 USD")
+  #expect(formatMoneyHeadline("9.995", "USD") == "10.00 USD")
+  #expect(formatMoneyHeadline("473.51", "USD") == "473.51 USD")
+  #expect(formatMoneyHeadline("0.003456", "USD") == "0.003456 USD")
+}

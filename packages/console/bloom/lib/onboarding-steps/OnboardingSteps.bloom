@@ -1,0 +1,75 @@
+// The console's first-run welcome as data (the Expo app's lib/onboarding.ts, hooks/use-console-onboarding.ts and
+// contracts' consoleOnboarding): the person's state as `GET /console/onboarding` answers it, which step they are on,
+// and the rules of each step. Nothing is kept on the device: the step is derived from the API's state, so a new
+// terms version asks everyone again.
+
+/// `CONSOLE_TERMS_VERSION`: the terms version Continue accepts.
+public let CONSOLE_TERMS_VERSION = "2026-10-22"
+
+/// `CONSOLE_USE_CASES`, in the catalogue's order.
+public let CONSOLE_USE_CASES: [String] = ["build-with-api", "ai-models", "publish-apps", "billing-credits", "explore-platform"]
+
+/// `CONSOLE_USE_CASE_DESCRIPTION_MAX_LENGTH` (a server-schema value).
+public let USE_CASE_DESCRIPTION_MAX_LENGTH = 2000
+
+/// The person's first-run state (`ConsoleOnboardingState`), as far as the gate reads it.
+public struct OnboardingState: Equatable {
+  /// The current terms version is the one accepted.
+  public let termsCurrent: Bool
+  /// Options were picked, or the question skipped.
+  public let useCasesAnswered: Bool
+}
+
+/// The state of an answer, or none when it is not one.
+public func readOnboardingState(_ payload: JSONValue?) -> OnboardingState? {
+  guard let o = payload?.object else { return none }
+  guard let terms = o["termsCurrent"]?.bool, let answered = o["useCasesAnswered"]?.bool else { return none }
+  return OnboardingState(termsCurrent: terms, useCasesAnswered: answered)
+}
+
+/// The step the person is on.
+public enum OnboardingStep: String, Equatable {
+  case terms
+  case useCases = "use-cases"
+  case done
+}
+
+/// The terms until the current version is accepted, then the question, then done.
+public func deriveOnboardingStep(_ state: OnboardingState) -> OnboardingStep {
+  if !state.termsCurrent { return .terms }
+  if !state.useCasesAnswered { return .useCases }
+  return .done
+}
+
+/// Continue on the terms step needs both required acknowledgements.
+public func canAcceptTerms(adult: Bool, aup: Bool) -> Bool { adult && aup }
+
+/// Trimmed and capped at the limit; blank is none, so the API stores no description.
+public func normalizeDescription(_ raw: String) -> String? {
+  let text = String(raw.trimmed().prefix(USE_CASE_DESCRIPTION_MAX_LENGTH)).trimmed()
+  return text.isEmpty ? none : text
+}
+
+/// One use case added or removed, in the catalogue's order.
+public func toggleUseCase(_ selected: [String], _ id: String) -> [String] {
+  var next = selected
+  if next.contains(id) { next = next.filter { item in item != id } } else { next.append(id) }
+  return CONSOLE_USE_CASES.filter { useCase in next.contains(useCase) }
+}
+
+/// The body of `POST /console/onboarding/terms`.
+public func acceptTermsBody(marketingOptIn: Bool) -> JSONValue {
+  jsonObject([
+    "version": String.encode(CONSOLE_TERMS_VERSION),
+    "adultAcknowledged": Bool.encode(true),
+    "aupAcknowledged": Bool.encode(true),
+    "marketingOptIn": Bool.encode(marketingOptIn),
+  ])
+}
+
+/// The body of `POST /console/onboarding/use-cases`: empty means the person skipped.
+public func answerUseCasesBody(_ useCases: [String], description: String?) -> JSONValue {
+  var entries: [String: JSONValue] = ["useCases": Array.encode(useCases, String.encode)]
+  if let text = description { entries["description"] = String.encode(text) }
+  return jsonObject(entries)
+}
