@@ -971,19 +971,14 @@ platform.use('/users/me/app-data', userRateLimiter, userDataRouter);
 platform.use('/users', userRateLimiter, usersRouter); // Per-user rate limiting for authenticated routes
 platform.use('/session/device', userRateLimiter, sessionDeviceRouter);
 platform.use('/session', userRateLimiter, sessionRouter);
-// `authMiddleware` FIRST, not after `userRateLimiter`: `userRateLimiter`'s
-// keyGenerator/skip both read `(req as AuthRequest).user`, which privacyRoutes'
-// own internal `router.use(authMiddleware)` does not set until AFTER this
-// limiter has already run. With the old order every request reached
-// userRateLimiter before req.user existed, so its skip (`!req.user`) was
-// always true and it silently no-op'd — every call to /privacy/blocked and
-// /privacy/restricted fell through to the shared per-IP `rl:general` budget
-// with no per-user fallback. Measured directly: Mention's `/notifications`
-// 500s with `OxyPrivacyUnavailableError` after these two calls came back 429,
-// because Mention fans every signed-in user's privacy-list read through one
-// shared backend NAT egress IP and the general 1000/15min budget has no
-// per-account attribution to fall back on once it is shared like that.
-platform.use('/privacy', authMiddleware, userRateLimiter, privacyRoutes);
+// The person's own session or an Oxy service acting for them (ADR 0066), then the per-account limit: both inside
+// the router (`routes/privacy.ts`), in that order. The limit must run AFTER authentication, since it keys on
+// `req.user`: mounted before it, it silently no-op'd and every privacy read fell to the shared per-IP budget. And a
+// session-only `authMiddleware` here refused the service credential Mention reads a reader's blocks and
+// restrictions with, so those reads were made with the reader's own bearer and spent the reader's budget, which
+// they shared with everything the app asks Oxy: a reader who scrolled got 429s, and Mention, which fails closed on
+// these lists, answered 503 to their replies.
+platform.use('/privacy', privacyRoutes);
 platform.use('/analytics', userRateLimiter, authMiddleware, analyticsRoutes);
 platform.use('/payments', userRateLimiter, paymentRoutes);
 platform.use('/notifications', userRateLimiter, notificationsRouter);
