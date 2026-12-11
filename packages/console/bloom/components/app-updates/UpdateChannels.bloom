@@ -16,8 +16,6 @@ public struct UpdateChannels: View {
   )
   @State private var selected: String? = none
 
-  func copyCommand() { Task { await Pasteboard.general.setString(PUBLISH_COMMAND) } }
-
   public var body: some View {
     let list = channels.value ?? []
     if !application.access.can(.updatesManage) {
@@ -32,20 +30,7 @@ public struct UpdateChannels: View {
         .icon(.rocket2)
         .style(.compact)
         .description(String(localized: "appsUpdates.empty.body"))
-        // Bloom gap: CodeBlock (DOM). The original's copyable `bash` code block; here the command in monospace with Copy.
-        HStack(alignment: .center, spacing: .sm) {
-          Text(PUBLISH_COMMAND).font(.sm).font(.mono).selectable().grow()
-          Button(Icon(.fileCopy))
-          .style(.plain)
-          .size(.compact)
-          .shape(.circle)
-          .label(String.common(.copy))
-          .onPress { copyCommand() }
-        }
-        .padding(.all, .md)
-        .background(.card)
-        .corner(.lg)
-        .frame(width: .full)
+        ConsoleCodeBlock(code: PUBLISH_COMMAND, language: "bash", copyable: true)
       }
     } else {
       let current = list.first(where: { channel in channel.name == selected }) ?? list[0]

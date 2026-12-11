@@ -3,6 +3,7 @@ import AppDetail
 import Applications
 import Dates
 import I18n
+import Page
 import Session
 
 /// Where Oxy tells this application about the files it uses (components/apps/FilesWebhookForm.tsx, ADR 0043 D9): `file.deleted`,
@@ -50,12 +51,6 @@ public struct FilesWebhookForm: View {
     }
   }
 
-  func copy(_ value: String) {
-    Task {
-      await Pasteboard.general.setString(value)
-      toast(String(localized: "applications.filesWebhook.secretCopied"))
-    }
-  }
 
   func status() -> String {
     guard let verifiedAt = application.filesWebhookVerifiedAt else {
@@ -75,29 +70,12 @@ public struct FilesWebhookForm: View {
         Text(String(localized: "applications.filesWebhook.secretBody")),
       )
       .style(.warning)
-      // Bloom gap: `CodeBlock` on the DOM (the original's titled, wrapping block with its copy button): the secret in the code face
-      // with its Copy action until the DOM draws it.
-      Card {
-        VStack(alignment: .leading, spacing: .sm) {
-          HStack(alignment: .center, spacing: .sm) {
-            Text(String(localized: "applications.filesWebhook.secretTitle"))
-            .font(.sm)
-            .foregroundStyle(.muted)
-            .grow()
-            Button(Icon(.fileCopy))
-            .style(.plain)
-            .tint(.neutral)
-            .shape(.circle)
-            .size(.compact)
-            .label(String.common(.copy))
-            .onPress { copy(value) }
-          }
-          Text(value).font(.mono).selectable()
-        }
-        .padding(.all, .md)
-        .frame(width: .full)
-      }
-      .style(.subtle)
+      ConsoleCodeBlock(
+        code: value,
+        filename: String(localized: "applications.filesWebhook.secretTitle"),
+        copyable: true,
+        copied: String(localized: "applications.filesWebhook.secretCopied"),
+      )
       HStack(spacing: .sm) {
         Button(String(localized: "applications.filesWebhook.secretDone"))
         .style(.outline)
@@ -110,48 +88,39 @@ public struct FilesWebhookForm: View {
   }
 
   public var body: some View {
-    // Bloom gap: `CardHeader`, `CardBody` and `CardFooter` on the DOM: `CardTitle`, `CardDescription` too: the card's header (title and description), body and footer as stacks and Texts in one Card.
-    Card {
+    ConsoleCard(
+      title: String(localized: "applications.filesWebhook.title"),
+      description: String(localized: "applications.filesWebhook.body"),
+      plain: true,
+      footer: canEdit ? HStack(spacing: .sm) {
+        if application.filesWebhookUrl != none {
+          Button(String(localized: "applications.filesWebhook.stop"))
+          .style(.outline)
+          .tint(.neutral)
+          .disabled(pending)
+          .onPress { remove() }
+        }
+        Button(String(localized: "applications.filesWebhook.verify"))
+        .loading(pending)
+        .disabled(!url.trimmed().hasPrefix("https://"))
+        .onPress { verify() }
+      } : none,
+    ) {
       VStack(alignment: .leading, spacing: .lg) {
-        VStack(alignment: .leading, spacing: .xs) {
-          Text(String(localized: "applications.filesWebhook.title")).font(.lg).weight(.semibold)
-          Text(String(localized: "applications.filesWebhook.body")).font(.sm).foregroundStyle(.muted)
+        Field(String(localized: "applications.filesWebhook.endpoint")) {
+          TextField($url, String(localized: "applications.filesWebhook.endpoint"))
+          .placeholder("https://example.com/webhooks/oxy/files")
+          .keyboard(.url)
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .disabled(!canEdit || pending)
         }
-        VStack(alignment: .leading, spacing: .lg) {
-          Field(String(localized: "applications.filesWebhook.endpoint")) {
-            TextField($url, String(localized: "applications.filesWebhook.endpoint"))
-            .placeholder("https://example.com/webhooks/oxy/files")
-            .keyboard(.url)
-            .autocapitalize(.none)
-            .autocorrect(false)
-            .disabled(!canEdit || pending)
-          }
-          .description(
-            "\(status()) \(String(localized: "applications.filesWebhook.challengeHint"))",
-          )
-          if let value = secret { secretBlock(value) }
-        }
-        .frame(width: .full)
-        if canEdit {
-          HStack(spacing: .sm) {
-            if application.filesWebhookUrl != none {
-              Button(String(localized: "applications.filesWebhook.stop"))
-              .style(.outline)
-              .tint(.neutral)
-              .disabled(pending)
-              .onPress { remove() }
-            }
-            Button(String(localized: "applications.filesWebhook.verify"))
-            .loading(pending)
-            .disabled(!url.trimmed().hasPrefix("https://"))
-            .onPress { verify() }
-          }
-        }
+        .description(
+          "\(status()) \(String(localized: "applications.filesWebhook.challengeHint"))",
+        )
+        if let value = secret { secretBlock(value) }
       }
-      .padding(.all, .lg)
       .frame(width: .full)
     }
-    .style(.plain)
-    .outline(.thin)
   }
 }
