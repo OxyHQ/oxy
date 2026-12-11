@@ -1,8 +1,18 @@
-import Page
+import AppDetail
+import AppGeneral
+import Applications
+import Workspace
 
-/// `/apps/<appId>` (app/(shell)/apps/[appId]/index.tsx): the general form (GeneralForm). Its body is the apps section's.
+/// `/apps/<appId>` (app/(shell)/apps/[appId]/index.tsx): the general form. Keyed by the application, so a fresh draft mounts when the
+/// selection changes; the page's frame draws the skeleton and the failure, and this the form once the record is read.
 struct AppScreen: View {
   let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
 
-  var body: some View { PageSkeleton() }
+  var body: some View {
+    if let application = app.value {
+      GeneralForm(application: application).id(application.id)
+    }
+  }
 }

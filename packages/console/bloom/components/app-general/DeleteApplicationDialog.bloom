@@ -1,0 +1,63 @@
+import AppDetail
+import ApiError
+import ApplicationDelete
+import Applications
+
+/// Deleting an application deletes every file it owns at once (components/apps/DeleteApplicationDialog.tsx, ADR 0043 D8), so the
+/// person types its name; Delete is enabled exactly when the API would agree (`isDeleteConfirmed`). From the bottom on a phone, centred
+/// from `md`.
+public struct DeleteApplicationDialog: View {
+  public let application: Application
+  @Binding var presented: Bool
+  @State private var typed: String = ""
+  @State private var deleting: Bool = false
+
+  func close() {
+    typed = ""
+    presented = false
+  }
+
+  func delete() {
+    if !isDeleteConfirmed(typed, application.name) { return }
+    deleting = true
+    Task {
+      do {
+        try await AppDetail.delete(application.id, confirmName: typed)
+        close()
+        toast(String(localized: "applications.general.deleted"))
+        replace(href: "/apps")
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "applications.general.deleteFailed")))
+      } catch {
+        toast(String(localized: "applications.general.deleteFailed"))
+      }
+      deleting = false
+    }
+  }
+
+  public var body: some View {
+    let label = String(localized: "applications.general.deleteConfirmLabel", args: ["name": application.name])
+    Dialog(
+      Field(label) {
+        TextField($typed, label)
+          .autocapitalize(.none)
+          .autocorrect(false)
+      }
+      .padding(.bottom, .lg),
+    )
+    .title(String(localized: "applications.general.deleteTitle"))
+    .message(String(localized: "applications.general.deleteBody", args: ["name": application.name]))
+    .buttons([
+      { label: String(localized: "common.cancel"), color: .cancel, disabled: deleting },
+      {
+        label: String(localized: "common.delete"),
+        color: .destructive,
+        onPress: { delete() },
+        disabled: !isDeleteConfirmed(typed, application.name),
+        loading: deleting,
+        shouldCloseOnPress: false,
+      },
+    ])
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}
