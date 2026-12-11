@@ -1,0 +1,13 @@
+// Whether the account dialog is the split card (`resolveSignInMethods`' `qr`, from `md`): never on a phone,
+// where "Continue with Oxy" is the Commons way in. The web's answer is `Splits.web.bloom`.
+
+/// The dialog draws the split card, the form beside the embedded QR.
+func accountDialogSplits() -> Bool {
+  false
+}
+
+/// The account surfaces' bottom sheet (`{ base: 'bottom' }` in nav-header mode): no padding of its own and no handle, the
+/// content pads its bar and body. A native sheet takes its height from the platform's own sheet.
+func accountSheet(_ content: View) -> View {
+  BottomSheet { content }.bleed().dragIndicator(.hidden)
+}

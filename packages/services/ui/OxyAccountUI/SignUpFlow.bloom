@@ -1,0 +1,327 @@
+// Creating an Oxy account, as `OxySignUpPanel` keeps it, for every backend:
+//
+//   username → date of birth → email → the code sent to it → signed in
+//
+// The username is held to the policy here first, and checked live against the server's
+// ten-lookups-a-minute budget (`UsernameLookupBudget`), which the submit shares. The date of birth
+// sets the account's age band (ADR 0067): below 13 the account is created under supervision, and
+// the step says so. The email is confirmed before the account exists; a taken address gets a
+// notice by mail, never an answer here (ADR 0030 D2). A password and an authenticator are added
+// later, in the account's security settings.
+
+import OxyCore
+
+/// From this age an account needs no guardian (`MINIMUM_UNSUPERVISED_AGE_YEARS`).
+public let MINIMUM_UNSUPERVISED_AGE_YEARS = 13
+/// The earliest year a date of birth may be in (`MIN_BIRTH_YEAR`).
+public let MIN_BIRTH_YEAR = 1900
+
+/// `date` as `YYYY-MM-DD`, in UTC or in the device's zone.
+public func calendarDay(_ date: Date, utc: Bool) -> String {
+  let parts = date.components(utc: utc)
+  let month = parts.month < 10 ? "0\(parts.month)" : "\(parts.month)"
+  let day = parts.day < 10 ? "0\(parts.day)" : "\(parts.day)"
+  return "\(parts.year)-\(month)-\(day)"
+}
+
+/// Whole years from a `YYYY-MM-DD` date of birth to `today` (`YYYY-MM-DD`), both in UTC
+/// (`ageInYears`). A 29 February birthday counts on 1 March in a year without one.
+public func ageInYears(_ dateOfBirth: String, today: String) -> Int {
+  let birth = dateOfBirth.components(separatedBy: "-").map { Int($0) ?? 0 }
+  let now = today.components(separatedBy: "-").map { Int($0) ?? 0 }
+  if birth.count != 3 || now.count != 3 { return 0 }
+  var age = now[0] - birth[0]
+  if birth[1] > now[1] || (birth[1] == now[1] && birth[2] > now[2]) { age -= 1 }
+  return age
+}
+
+/// A step of the sign-up.
+public enum SignUpStage: Equatable {
+  case username
+  case birthdate
+  case email
+  case code(verificationId: String)
+}
+
+/// What the live check knows about the username as typed.
+public enum UsernameAvailability: Equatable {
+  case unknown
+  case available(String)
+  case taken(String)
+  /// The budget had no room for a background lookup; the submit will ask.
+  case deferred(String)
+  case refused(String, FlowMessage)
+}
+
+@Observable
+public final class SignUpFlow {
+  public private(set) var stage: SignUpStage = .username
+  public private(set) var username = ""
+  /// `YYYY-MM-DD`, or empty until picked.
+  public private(set) var dateOfBirth = ""
+  public private(set) var email = ""
+  public private(set) var code = ""
+  public private(set) var pending = false
+  public private(set) var error: FlowMessage? = none
+  /// "We sent you a new code".
+  public private(set) var noticeKey: String? = none
+  public private(set) var availability: UsernameAvailability = .unknown
+  public private(set) var signedIn = false
+
+  let service: SignInService
+  let budget: UsernameLookupBudget
+  /// Today, `YYYY-MM-DD` in UTC.
+  let today: () -> String
+  let languages: [String]
+
+  public init(service: SignInService, budget: UsernameLookupBudget, today: () -> String, languages: [String]) {
+    self.service = service
+    self.budget = budget
+    self.today = today
+    self.languages = languages
+  }
+
+  /// The username as typed, trimmed: what the live check and the submit are about.
+  var candidate: String { username.trimmed() }
+
+  /// "That username is taken", from the live check, while nothing else is wrong.
+  public var liveTaken: Bool {
+    if error != none { return false }
+    if case .taken(let name) = availability { return name == candidate }
+    return false
+  }
+
+  /// "Available", from the live check, while nothing else is wrong.
+  public var showsAvailable: Bool {
+    if error != none || candidate.isEmpty { return false }
+    if case .available(let name) = availability { return name == candidate }
+    return false
+  }
+
+  /// The date puts the account below the minimum unsupervised age: the guardian note shows.
+  public var needsGuardian: Bool {
+    !dateOfBirth.isEmpty && ageInYears(dateOfBirth, today: today()) < MINIMUM_UNSUPERVISED_AGE_YEARS
+  }
+
+  // MARK: typing
+
+  /// Only the characters the policy allows reach the field (`stripDisallowedUsernameCharacters`).
+  public func setUsername(_ value: String) {
+    username = stripDisallowedUsernameCharacters(value)
+    error = none
+  }
+
+  public func setDateOfBirth(_ value: String) {
+    dateOfBirth = value
+    error = none
+  }
+
+  public func setEmail(_ value: String) {
+    email = withoutWhitespace(value)
+    error = none
+  }
+
+  public func setCode(_ value: String) {
+    code = value
+    error = none
+  }
+
+  // MARK: the live check
+
+  /// Ask whether the username as typed is free, once the typing has settled (the screen calls it
+  /// after its debounce). Never takes the budget's last lookup: that one is the submit's.
+  public func checkAvailability() async {
+    let name = candidate
+    guard case .ok(_) = checkUsernameDraft(name) else {
+      availability = .unknown
+      return
+    }
+    do {
+      let answer = try await budget.lookup(name, background: true) { n in
+        try await self.service.usernameAvailable(n)
+      }
+      if name != candidate { return }
+      if let free = answer {
+        availability = free ? .available(name) : .taken(name)
+      } else {
+        availability = .deferred(name)
+      }
+    } catch {
+      if name != candidate { return }
+      let failure = asFailure(error)
+      if let refused = describeUsernameRefusal(failure, name) {
+        availability = .refused(name, refused)
+      } else {
+        availability = .unknown
+      }
+    }
+  }
+
+  // MARK: steps
+
+  public func submitUsername() async {
+    if pending { return }
+    switch checkUsernameDraft(username) {
+    case .invalid(let rule):
+      error = rule
+      return
+    case .ok(let handle):
+      username = handle
+      if case .taken(let name) = availability {
+        if name == handle {
+          error = message("signup.username.taken")
+          return
+        }
+      }
+      error = none
+      pending = true
+      do {
+        let answer = try await budget.lookup(handle, background: false) { n in
+          try await self.service.usernameAvailable(n)
+        }
+        if let free = answer {
+          if free {
+            stage = .birthdate
+          } else {
+            error = message("signup.username.taken")
+          }
+        } else {
+          error = FlowMessage(key: "signin.errors.rateLimited", args: ["seconds": "\(budget.cooldownSeconds())"])
+        }
+      } catch {
+        failUsername(error)
+      }
+      pending = false
+    }
+  }
+
+  public func submitBirthdate() {
+    if dateOfBirth.isEmpty {
+      error = message("signup.birthdate.required")
+      return
+    }
+    error = none
+    stage = .email
+  }
+
+  public func submitEmail() async {
+    if pending { return }
+    guard let address = checkEmailAddress(email) else {
+      error = message("signup.email.invalid")
+      return
+    }
+    email = address
+    error = none
+    pending = true
+    do {
+      let verificationId = try await service.startSignupVerification(email: address)
+      code = ""
+      noticeKey = none
+      stage = .code(verificationId: verificationId)
+    } catch {
+      failUsername(error)
+    }
+    pending = false
+  }
+
+  /// "Send a new code".
+  public func resendCode() async {
+    guard case .code(_) = stage else { return }
+    error = none
+    noticeKey = none
+    code = ""
+    do {
+      let verificationId = try await service.startSignupVerification(email: email)
+      stage = .code(verificationId: verificationId)
+      noticeKey = "emailCode.resent"
+    } catch {
+      self.error = message(describeFailure(asFailure(error)))
+    }
+  }
+
+  /// Continue on the code, or its field filled: confirm it, then create the account.
+  public func submitCode() async {
+    guard case .code(let verificationId) = stage else { return }
+    if pending { return }
+    var digits = ""
+    for ch in code {
+      if ch.isNumber { digits += String(ch) }
+    }
+    if digits.count != EMAIL_CODE_LENGTH {
+      error = message("emailCode.errors.codeInvalid")
+      return
+    }
+    error = none
+    pending = true
+    do {
+      let ticket = try await service.confirmVerification(verificationId, code: digits)
+      await createAccount(ticket)
+    } catch {
+      self.error = message(describeFailure(asFailure(error)))
+    }
+    pending = false
+  }
+
+  func createAccount(_ ticket: String) async {
+    // A flow restored from before a check existed may carry any name, or no date.
+    guard case .ok(let handle) = checkUsernameDraft(username) else {
+      if case .invalid(let rule) = checkUsernameDraft(username) { error = rule }
+      stage = .username
+      return
+    }
+    if dateOfBirth.isEmpty {
+      stage = .birthdate
+      error = message("signup.birthdate.required")
+      return
+    }
+    do {
+      let step = try await service.signUp(SignUpRequest(username: handle, email: email, emailTicket: ticket, dateOfBirth: dateOfBirth, languages: languages))
+      if case .session(let grant) = step {
+        try await service.commit(grant, firstFactor: .signup)
+        signedIn = true
+      } else {
+        error = message("signin.errors.generic")
+      }
+    } catch {
+      let failure = asFailure(error)
+      if failure.code == SignInCode.usernameTaken {
+        stage = .username
+        self.error = message("signup.username.taken")
+      } else if let refused = describeUsernameRefusal(failure, handle) {
+        // The server refused the name by a rule this client does not know yet.
+        stage = .username
+        self.error = refused
+      } else if isTicketExpired(failure) {
+        stage = .email
+        self.error = message(describeFailure(failure))
+      } else {
+        self.error = message(describeFailure(failure))
+      }
+    }
+  }
+
+  /// Back one step ("Back", "Change email").
+  public func back() {
+    error = none
+    switch stage {
+    case .birthdate:
+      stage = .username
+    case .email:
+      stage = .birthdate
+    case .code(_):
+      stage = .email
+    case .username:
+      break
+    }
+  }
+
+  func failUsername(_ reason: Error) {
+    let failure = asFailure(reason)
+    if isTicketExpired(failure) { stage = .email }
+    if let refused = describeUsernameRefusal(failure, username) {
+      error = refused
+    } else {
+      error = message(describeFailure(failure))
+    }
+  }
+}

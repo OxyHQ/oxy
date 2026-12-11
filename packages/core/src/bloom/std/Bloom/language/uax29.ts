@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 /**
 * UAX #29's extended grapheme cluster rules (GB3 to GB13, the Indic conjunct rule GB9c included)
 * over the break classes of `generated/graphemes.generated.ts`: Bloom's characters on an engine

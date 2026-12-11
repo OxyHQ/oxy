@@ -1,0 +1,110 @@
+// The account dialog of a Bloom app, as `OxyProvider` presents it (`OxyContext.openAccountDialog`,
+// `OxyAccountDialogScreen`): one sheet at the app's root, open while `account.signInOpen`. Every "Sign in"
+// of the app calls `account.openSignIn()` from its press, which starts the browser bridge there (a browser
+// already signed in to Oxy signs the page in and the sheet closes by itself) and opens the sheet on its
+// sign-in view. Bloom places it: from the bottom on a phone, a centred dialog from `md`.
+//
+//     OxyAccountSheet(account: session.account) { AppRoot() }
+//     Button("Sign in") { session.account.openSignIn() }
+//
+// It is Bloom's `Dialog` as `presentDetached` places it (`{ base: 'bottom', md: 'center' }`, 420 wide, the split
+// card's 880). A stray tap outside never loses a half-done sign-in (`dismissOnBackdrop: false`); its close
+// button and Escape close it (`closeSignIn`, which ends a QR waiting for approval). A sign-in closes it
+// (`OxyAccount`'s `signedIn`).
+//
+// The same root draws the account center (`OxyAccountCenter`, "Manage your Oxy account" and its screens) while `account.screens`
+// holds one (`account.showScreen("ManageAccount")`), placed by the same rule, Bloom's dialog at 480 (`DEFAULT_CENTER_MAX_WIDTH`)
+// with no padding of its own and 90% of the window at most, as the React surfaces (`SDK_SURFACE_CHROME`).
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+import lazy { OxyAccountDialog } from "./OxyAccountDialog"
+import lazy { AccountCenterSurface } from "./AccountCenterSurface"
+
+/// Which view of the dialog is in front, kept by the sheet so the card's width follows it (`useSurfaceFrameWidth`):
+/// 420 wide, or the split card's 880 on the sign-in view of a wide window.
+@Observable
+public final class OxyAccountDialogState {
+  /// The request "Continue with Oxy" started is in front.
+  public var requesting = false
+  /// The sign-up view ("Create account") is in front.
+  public var signingUp = false
+
+  public init() {}
+
+  /// The split card is drawn: the sign-in view on a wide window.
+  public var split: Bool {
+    !requesting && !signingUp && accountDialogSplits()
+  }
+
+  /// Back to the sign-in view, as the dialog opens.
+  public func reset() {
+    requesting = false
+    signingUp = false
+  }
+}
+
+/// The dialog's width (`maxWidth: 420`), and the split card's it grows to (`SPLIT_WIDTH`).
+let DIALOG_WIDTH = 420.0
+let SPLIT_CARD_WIDTH = 880.0
+/// The account center's card (Bloom's `DEFAULT_CENTER_MAX_WIDTH`) and its ceiling (`maxHeightRatio`).
+let CENTER_CARD_WIDTH = 480.0
+let CENTER_HEIGHT_RATIO = 0.9
+
+public struct OxyAccountSheet: View {
+  let account: OxyAccount
+  /// The app being signed in to ("to continue to Mention"); none names no app.
+  var appName: String? = none
+  /// The app the dialog is presented over.
+  let content: View
+  @State private var state = OxyAccountDialogState()
+
+  var body: some View {
+    // From `md` the centred card, 420 wide or the split card's 880; below it from the bottom (Bloom's sheet), as
+    // the React surface's `{ base: 'bottom', md: 'center' }`. The app is drawn once whichever presents it.
+    Group {
+      content.sheet(
+        account.signInOpen && !accountDialogSplits(),
+        { accountSheet(signInDialog()) },
+        { title: String(localized: "signin.title", defaultValue: englishText("signin.title")), onDismiss: { account.closeSignIn() } },
+      )
+      .sheet(
+        !account.screens.isEmpty && !accountDialogSplits(),
+        { accountSheet(accountCenter()) },
+        { title: String(localized: "manageAccount.title", defaultValue: englishText("manageAccount.title")), onDismiss: { account.closeScreens() } },
+      )
+      Dialog(signInDialog())
+        .label(String(localized: "signin.title", defaultValue: englishText("signin.title")))
+        .dismissOnBackdrop(false)
+        .scrollable()
+        .padding(.none)
+        .maxHeightRatio(CENTER_HEIGHT_RATIO)
+        .frame(maxWidth: state.split ? SPLIT_CARD_WIDTH : DIALOG_WIDTH)
+        // Open as the centred card (from `md`), its binding written here, where the account is observed.
+        .presented(Binding(get: account.signInOpen && accountDialogSplits(), set: { on in if !on { account.closeSignIn() } }))
+      Dialog(accountCenter())
+        .label(String(localized: "manageAccount.title", defaultValue: englishText("manageAccount.title")))
+        .scrollable()
+        .padding(.none)
+        .maxHeightRatio(CENTER_HEIGHT_RATIO)
+        // Opened from the account menu, a screen is a page of the account dialog, 420 wide as the menu (`AccountsMenuView` navigating in
+        // place); opened by the app (`showBottomSheet`), the center's own 480.
+        .frame(maxWidth: account.screensFromMenu ? DIALOG_WIDTH : CENTER_CARD_WIDTH)
+        .presented(Binding(get: !account.screens.isEmpty && accountDialogSplits(), set: { on in if !on { account.closeScreens() } }))
+    }
+    .onChange(of: account.signInOpen) { _, open in
+      if open { state.reset() }
+    }
+  }
+
+  /// The sign-in view, loaded with its chunk (`OxyAccountUI`'s flows and screens) when it is first drawn or the page is idle.
+  func signInDialog() -> View {
+    Deferred { OxyAccountDialog(account: account, appName: appName, state: state) } placeholder: { AccountSurfacePlaceholder() }
+  }
+
+  /// The account center, loaded with its screens when it is first drawn or the page is idle.
+  func accountCenter() -> View {
+    Deferred { AccountCenterSurface(account: account) } placeholder: { AccountSurfacePlaceholder() }
+  }
+}

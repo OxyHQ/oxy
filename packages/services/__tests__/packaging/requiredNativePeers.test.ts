@@ -66,7 +66,6 @@ const GRACEFUL_OPTIONAL_NATIVE_PEERS: Record<string, string> = {
   'expo-constants': 'push project id, behind the `@oxy.so/services/notifications` subpath only',
   'expo-web-browser':
     'third-party OAuth only (first-party apps sign in by device flow); falls back to Linking.openURL',
-  'expo-video': 'the opt-in `@oxy.so/services/ui/one-video` subpath only',
 };
 
 /** Packages that are the app itself, never a peer to add. */
@@ -181,7 +180,7 @@ describe('required native peers', () => {
 
   it('walks all three packages and finds the loads that matter', () => {
     // Vacuity floor: a broken walk would find nothing and pass.
-    expect(loads.length).toBeGreaterThan(200);
+    expect(loads.length).toBeGreaterThan(150);
     const wheres = (pkg: string) => native.get(pkg) ?? [];
     expect(wheres('expo-crypto').some((w) => w.startsWith(`protocol${path.sep}`))).toBe(true);
     expect(wheres('expo-secure-store').some((w) => w.startsWith(`protocol${path.sep}`))).toBe(true);

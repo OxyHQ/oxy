@@ -1,0 +1,8 @@
+import OxyCore
+import OxyClient
+
+test("the link code is deriveIdentityLinkCode's 6 digits, whatever the key's spelling") {
+  #expect(identityLinkCode(linkId: "0123456789abcdef0123456789abcdef", publicKey: "02abababababababababababababababababababababababababababababababab") == "099422")
+  #expect(identityLinkCode(linkId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", publicKey: "  02ABCDEF  ") == "790064")
+  #expect(identityLinkCode(linkId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", publicKey: "02abcdef") == "790064")
+}

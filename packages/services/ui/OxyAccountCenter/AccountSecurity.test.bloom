@@ -1,0 +1,108 @@
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountCenter
+
+func securityUser(_ json: String) -> OxyUser? {
+  readUser(try! JSON.parse(json))
+}
+
+func proofJSON(_ outcome: ReauthOutcome) -> String {
+  if case .proof(let proof) = outcome {
+    return JSON.stringify(proof)
+  }
+  return ""
+}
+
+test("a Commons key makes the account keyed, and only a personal account has methods of its own") {
+  #expect(isKeyedAccount(securityUser("{\"id\":\"u1\",\"publicKey\":\"02ab\"}")))
+  #expect(!isKeyedAccount(securityUser("{\"id\":\"u1\"}")))
+  #expect(isPersonalAccount(securityUser("{\"id\":\"u1\"}")))
+  #expect(isPersonalAccount(securityUser("{\"id\":\"u1\",\"kind\":\"personal\"}")))
+  #expect(!isPersonalAccount(securityUser("{\"id\":\"u1\",\"kind\":\"organization\"}")))
+}
+
+test("the sign-in methods read the answer, none when it is not one") {
+  #expect(readSignInMethods(try! JSON.parse("{\"hasEmail\":true,\"hasPassword\":false,\"totpEnabled\":true,\"backupCodesRemaining\":8}")) == SignInMethods(hasEmail: true, hasPassword: false, totpEnabled: true, backupCodesRemaining: 8))
+  #expect(readSignInMethods(try! JSON.parse("{\"hasEmail\":true}")) == none)
+  #expect(readSignInMethods(none) == none)
+}
+
+test("a confirmation opens on the password where the change takes it or there is no email, else on the email") {
+  #expect(initialReauthMode(allowPassword: true, allowEmail: true) == ReauthMode.password)
+  #expect(initialReauthMode(allowPassword: false, allowEmail: false) == ReauthMode.password)
+  #expect(initialReauthMode(allowPassword: false, allowEmail: true) == ReauthMode.email)
+}
+
+test("the press sends a code first, then asks for what is missing, then makes the proof") {
+  #expect(reauthOutcome(ReauthInput(mode: .email), totpEnabled: false) == ReauthOutcome.sendCode)
+  #expect(reauthOutcome(ReauthInput(mode: .password), totpEnabled: false) == ReauthOutcome.invalid("signin.password.required"))
+  #expect(reauthOutcome(ReauthInput(mode: .password, password: "secret"), totpEnabled: true) == ReauthOutcome.invalid("reauth.errors.totpRequired"))
+  #expect(reauthOutcome(ReauthInput(mode: .password, password: "secret", totpCode: "123"), totpEnabled: true) == ReauthOutcome.invalid("signin.errors.secondFactorInvalid"))
+  #expect(proofJSON(reauthOutcome(ReauthInput(mode: .password, password: "secret", totpCode: "123456"), totpEnabled: true)) == "{\"password\":\"secret\",\"totpCode\":\"123456\"}")
+  #expect(reauthOutcome(ReauthInput(mode: .email, verificationId: "v1", emailCode: "12 34"), totpEnabled: false) == ReauthOutcome.invalid("emailCode.errors.codeInvalid"))
+  #expect(proofJSON(reauthOutcome(ReauthInput(mode: .email, verificationId: "v1", emailCode: "123-456"), totpEnabled: false)) == "{\"emailCode\":{\"verificationId\":\"v1\",\"code\":\"123456\"}}")
+  #expect(proofJSON(reauthOutcome(ReauthInput(mode: .email, verificationId: "v1", emailCode: "123456", totpCode: "ABCDEFGHIJ", useBackupCode: true), totpEnabled: true)) == "{\"emailCode\":{\"verificationId\":\"v1\",\"code\":\"123456\"},\"totpCode\":\"ABCDEFGHIJ\"}")
+  #expect(reauthActionName(.changeEmail) == "change_email")
+  #expect(reauthActionName(.deleteAccount) == "delete_account")
+}
+
+test("a refused security call is worded by its code, the sign-in screens' words otherwise") {
+  #expect(securityFailureKey(signInFailure("REAUTH_INVALID", 401)) == "reauth.errors.invalid")
+  #expect(securityFailureKey(signInFailure("TOTP_REQUIRED", 401)) == "reauth.errors.totpRequired")
+  #expect(securityFailureKey(signInFailure("LAST_SIGN_IN_METHOD", 409)) == "signInSecurity.errors.lastSignInMethod")
+  #expect(securityFailureKey(signInFailure("EMAIL_CODE_INVALID", 400)) == "emailCode.errors.codeInvalid")
+  #expect(securityFailureKey(signInFailure(none, 0)) == "signin.errors.network")
+  #expect(securityFailureText(signInFailure("REAUTH_REQUIRED", 401)) == "That didn't work. Check what you typed and try again.")
+}
+
+test("the authenticator's enrolment, its codes and its setup key in fours") {
+  #expect(readTotpEnrollment(try! JSON.parse("{\"secret\":\"JBSWY3DPEHPK3PXP\",\"otpauthUri\":\"otpauth://totp/Oxy:nate?secret=JBSWY3DPEHPK3PXP\"}"))?.secret == "JBSWY3DPEHPK3PXP")
+  #expect(readTotpEnrollment(try! JSON.parse("{\"secret\":\"X\",\"otpauthUri\":\"https://x\"}")) == none)
+  #expect(readBackupCodes(try! JSON.parse("{\"backupCodes\":[\"aaaaa-bbbbb\",\"ccccc-ddddd\"]}")) == ["aaaaa-bbbbb", "ccccc-ddddd"])
+  #expect(readBackupCodes(none) == none)
+  #expect(groupedSetupKey("JBSWY3DPEHPK3PXP") == "JBSW Y3DP EHPK 3PXP")
+  #expect(groupedSetupKey("ABCDEF") == "ABCD EF")
+  #expect(isTotpCode(" 123456 "))
+  #expect(!isTotpCode("12345a"))
+  #expect(readVerificationId(try! JSON.parse("{\"verificationId\":\"v1\",\"expiresAt\":1}")) == "v1")
+}
+
+test("a Commons link request, where it stands, and its code as both screens write and spell it") {
+  let link = readIdentityLinkRequest(try! JSON.parse("{\"linkId\":\"abababababababababababababababab\",\"challenge\":\"c\",\"expiresAt\":1700000000000,\"qrPayload\":\"oxy://link\"}"))
+  #expect(link?.linkId == "abababababababababababababababab")
+  #expect(link?.expiresAt == 1700000000000.0)
+  #expect(readIdentityLinkProgress(try! JSON.parse("{\"status\":\"signed\",\"publicKey\":\"02ab\"}")) == IdentityLinkProgress.signed("02ab"))
+  #expect(readIdentityLinkProgress(try! JSON.parse("{\"status\":\"cancelled\"}")) == IdentityLinkProgress.cancelled)
+  #expect(readIdentityLinkProgress(try! JSON.parse("{\"status\":\"pending\",\"publicKey\":null}")) == IdentityLinkProgress.waiting)
+  #expect(spacedLinkCode("099422") == "099 422")
+  #expect(spelledLinkCode("099422") == "0 9 9 4 2 2")
+}
+
+test("a session row is named by the server, This device, then the account it belongs to; never undefined") {
+  let rows = readDeviceSessions(try! JSON.parse("[{\"sessionId\":\"s1\",\"isCurrent\":true,\"lastActive\":\"2026-12-09T10:00:00Z\"},{\"sessionId\":\"s2\",\"isCurrent\":false,\"user\":{\"id\":\"u2\",\"username\":\"ana\"}},{\"sessionId\":\"s3\",\"deviceName\":\" Pixel \",\"isCurrent\":true},{\"isCurrent\":false},{\"sessionId\":\"s4\"}]"))
+  #expect(rows.map { $0.sessionId } == ["s1", "s2", "s3", "s4"])
+  #expect(rows.map { deviceSessionTitle($0, thisDevice: "This device", other: "Another session") } == ["This device", "ana", "Pixel (This device)", "Another session"])
+}
+
+test("last active is minutes, hours or days ago, the date past a week") {
+  let now = Date(millisecondsSince1970: 1765274400000.0)
+  #expect(lastActiveText(none, now: now) == "—")
+  #expect(lastActiveText(Date(millisecondsSince1970: 1765274400000.0 - 20000.0).formatted(DateFormat.iso8601), now: now) == "just now")
+  #expect(lastActiveText(Date(millisecondsSince1970: 1765274400000.0 - 5.0 * 60000.0).formatted(DateFormat.iso8601), now: now) == "5m ago")
+  #expect(lastActiveText(Date(millisecondsSince1970: 1765274400000.0 - 3.0 * 3600000.0).formatted(DateFormat.iso8601), now: now) == "3h ago")
+  #expect(lastActiveText(Date(millisecondsSince1970: 1765274400000.0 - 2.0 * 86400000.0).formatted(DateFormat.iso8601), now: now) == "2d ago")
+}
+
+test("deleting asks for the username exactly") {
+  #expect(deleteConfirmationError(" nate ", username: "nate") == none)
+  #expect(deleteConfirmationError("", username: "nate") == "deleteAccount.confirmLabel")
+  #expect(deleteConfirmationError("nat", username: "nate") == "deleteAccount.confirmMismatch")
+}
+
+test("the security screens are drawn here, the panels under a bar with no title") {
+  #expect(ACCOUNT_CENTER_SCREENS.contains("SignInSecurity"))
+  #expect(ACCOUNT_PANEL_SCREENS == ["SignInEmail", "SignInPassword", "SignInAuthenticator", "LinkCommons", "DeleteAccount"])
+  #expect(accountScreenTitle(OxyAccountScreen(name: "SignInSecurity")) == "Sign-in & security")
+  #expect(accountsAppURL("DownloadData") == "https://accounts.oxy.so/data")
+}

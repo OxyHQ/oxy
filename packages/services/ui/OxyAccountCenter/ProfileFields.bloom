@@ -1,0 +1,448 @@
+// The profile editor's plain parts, with no view and no call (`EditProfileFieldScreen.tsx`'s field table and seeding,
+// `linkFormat.ts`, `useProfileEditing`'s payloads): what each field edits and says, what the account already holds, the links'
+// rules and the body `PUT /users/me` is sent. `EditProfile.test.bloom` holds them to the React package's rules.
+
+import OxyCore
+import OxyClient
+import OxyAccountUI
+
+/// The fields the editor opens on (`ProfileFieldType`). Mention's settings name the locations `location`, which edits the same
+/// list as `locations`.
+public let PROFILE_FIELDS: [String] = ["displayName", "username", "bio", "phone", "address", "birthday", "location", "locations", "links", "pronouns"]
+
+/// The pronouns a person picks from (`PRONOUNS`), `unspecified` first.
+public let PRONOUNS: [String] = ["unspecified", "he_him", "she_her", "they_them", "he_they", "she_they", "it_its"]
+
+/// The most links a profile holds (`PROFILE_LINKS_MAX`), and the longest title one may have (`PROFILE_LINK_TITLE_MAX`).
+public let PROFILE_LINKS_MAX = 10
+public let PROFILE_LINK_TITLE_MAX = 40
+
+/// One text input of a field: the value's key, its words' keys, and whether it is several lines (`type: 'textarea'`).
+public struct ProfileInput: Equatable {
+  public let key: String
+  public let label: String
+  public let placeholder: String
+  public var lines: Int = 1
+}
+
+/// What a field edits (`FieldConfig`): its title and subtitle keys, its inputs, and whether it is a list or a day.
+public struct ProfileFieldConfig: Equatable {
+  public let title: String
+  public let subtitle: String
+  public let inputs: [ProfileInput]
+  public var isList: Bool = false
+  public var isDatePicker: Bool = false
+}
+
+/// The field a deep link names, `locations` for Mention's `location`; an unknown one is the display name (the React default).
+public func profileField(_ name: String?) -> String {
+  guard let field = name else {
+    return "displayName"
+  }
+  if field == "location" {
+    return "locations"
+  }
+  return PROFILE_FIELDS.contains(field) ? field : "displayName"
+}
+
+func item(_ field: String) -> String {
+  "editProfile.items.\(field)"
+}
+
+/// The table of `fieldConfig`.
+public func profileFieldConfig(_ field: String) -> ProfileFieldConfig {
+  switch field {
+  case "username":
+    return ProfileFieldConfig(title: "\(item("username")).title", subtitle: "\(item("username")).subtitle", inputs: [
+      ProfileInput(key: "username", label: "\(item("username")).label", placeholder: "\(item("username")).placeholder"),
+    ])
+  case "bio":
+    return ProfileFieldConfig(title: "\(item("bio")).title", subtitle: "\(item("bio")).subtitle", inputs: [
+      ProfileInput(key: "bio", label: "\(item("bio")).label", placeholder: "\(item("bio")).placeholder", lines: 6),
+    ])
+  case "pronouns":
+    return ProfileFieldConfig(title: "\(item("pronouns")).title", subtitle: "\(item("pronouns")).subtitle", inputs: [
+      ProfileInput(key: "pronouns", label: "\(item("pronouns")).label", placeholder: ""),
+    ])
+  case "phone":
+    return ProfileFieldConfig(title: "\(item("phone")).title", subtitle: "\(item("phone")).subtitle", inputs: [
+      ProfileInput(key: "phone", label: "\(item("phone")).label", placeholder: "\(item("phone")).placeholder"),
+    ])
+  case "address":
+    return ProfileFieldConfig(title: "\(item("address")).title", subtitle: "\(item("address")).subtitle", inputs: [
+      ProfileInput(key: "address", label: "\(item("address")).label", placeholder: "\(item("address")).placeholder", lines: 3),
+    ])
+  case "birthday":
+    return ProfileFieldConfig(title: "\(item("birthday")).title", subtitle: "\(item("birthday")).subtitle", inputs: [
+      ProfileInput(key: "dateOfBirth", label: "\(item("birthday")).label", placeholder: "\(item("birthday")).placeholder"),
+    ], isDatePicker: true)
+  case "locations":
+    return ProfileFieldConfig(title: "\(item("locations")).title", subtitle: "\(item("locations")).subtitle", inputs: [], isList: true)
+  case "links":
+    return ProfileFieldConfig(title: "\(item("links")).title", subtitle: "\(item("links")).subtitle", inputs: [], isList: true)
+  default:
+    return ProfileFieldConfig(title: "\(item("displayName")).title", subtitle: "\(item("displayName")).subtitle", inputs: [
+      ProfileInput(key: "firstName", label: "\(item("displayName")).firstName", placeholder: "\(item("displayName")).firstNamePlaceholder"),
+      ProfileInput(key: "lastName", label: "\(item("displayName")).lastName", placeholder: "\(item("displayName")).lastNamePlaceholder"),
+    ])
+  }
+}
+
+// MARK: what the account holds
+
+func rawText(_ user: OxyUser?, _ key: String) -> String {
+  user?.raw.object?[key]?.string ?? ""
+}
+
+/// A place on the profile (`ProfileLocation`): its id and name, and its label and coordinates when it has them.
+public struct ProfileLocation: Equatable {
+  public let id: String
+  public let name: String
+  public var label: String? = none
+  public var coordinates: JSONValue? = none
+}
+
+/// A link as the editor holds it (`LinkListItem`), with the picture its metadata may carry.
+public struct ProfileLinkItem: Equatable {
+  public let id: String
+  public let url: String
+  public let title: String
+  public let description: String
+  public var image: String? = none
+}
+
+/// The values a scalar field opens with (`buildInitialProfileState`), seeded once: only the keys that field edits.
+public func initialProfileValues(_ user: OxyUser?, _ field: String) -> [String: String] {
+  guard let u = user else {
+    return [:]
+  }
+  switch field {
+  case "displayName":
+    let last = rawText(u, "lastName")
+    return ["firstName": u.name?.first ?? "", "lastName": last.isEmpty ? (u.name?.last ?? "") : last]
+  case "birthday":
+    // `dateOfBirth` only, never the free-text `birthday`: the picker needs a real `YYYY-MM-DD`.
+    return ["dateOfBirth": rawText(u, "dateOfBirth")]
+  case "address":
+    return ["address": rawText(u, "address")]
+  case "pronouns":
+    let chosen = rawText(u, "pronouns")
+    return ["pronouns": chosen.isEmpty ? "unspecified" : chosen]
+  case "username":
+    return ["username": u.username ?? ""]
+  case "bio":
+    return ["bio": u.bio ?? ""]
+  case "phone":
+    return ["phone": rawText(u, "phone")]
+  default:
+    return [:]
+  }
+}
+
+/// The account's places (`user.locations`), each with an id (`location-<index>` when it has none).
+public func initialProfileLocations(_ user: OxyUser?) -> [ProfileLocation] {
+  var places: [ProfileLocation] = []
+  var index = 0
+  for row in user?.raw.object?["locations"]?.array ?? [] {
+    if let o = row.object {
+      let id = o["id"]?.string ?? ""
+      places.append(ProfileLocation(
+        id: id.isEmpty ? "location-\(index)" : id,
+        name: o["name"]?.string ?? "",
+        label: o["label"]?.string,
+        coordinates: o["coordinates"],
+      ))
+    }
+    index += 1
+  }
+  return places
+}
+
+/// The account's links: its `linksMetadata` when it has some (a missing title or description made from the address), else its
+/// plain `links` (`linksToListItems`).
+public func initialProfileLinks(_ user: OxyUser?) -> [ProfileLinkItem] {
+  let metadata = user?.raw.object?["linksMetadata"]?.array ?? []
+  var items: [ProfileLinkItem] = []
+  if !metadata.isEmpty {
+    var index = 0
+    for row in metadata {
+      let o = row.object
+      let id = o?["id"]?.string ?? ""
+      let url = o?["url"]?.string ?? ""
+      let title = o?["title"]?.string ?? ""
+      let description = o?["description"]?.string ?? ""
+      items.append(ProfileLinkItem(
+        id: id.isEmpty ? "link-\(index)" : id,
+        url: url,
+        title: title.isEmpty ? linkTitle(url) : title,
+        description: description.isEmpty ? linkDescription(url) : description,
+        image: o?["image"]?.string,
+      ))
+      index += 1
+    }
+    return items
+  }
+  var index = 0
+  for row in user?.raw.object?["links"]?.array ?? [] {
+    let url = row.string ?? ""
+    items.append(ProfileLinkItem(id: "link-\(index)", url: url, title: linkTitle(url), description: linkDescription(url)))
+    index += 1
+  }
+  return items
+}
+
+/// The first link's address, or none (the hub's preview: `linksMetadata[0].url ?? links[0]`).
+public func firstProfileLink(_ user: OxyUser?) -> String? {
+  if let url = user?.raw.object?["linksMetadata"]?.array?.first?.object?["url"]?.string {
+    return url
+  }
+  return user?.raw.object?["links"]?.array?.first?.string
+}
+
+/// The first place's name, or none.
+public func firstProfileLocation(_ user: OxyUser?) -> String? {
+  guard let name = user?.raw.object?["locations"]?.array?.first?.object?["name"]?.string else {
+    return none
+  }
+  return name.isEmpty ? none : name
+}
+
+// MARK: links (`linkFormat.ts`)
+
+/// The address without its scheme and one trailing slash (`getLinkTitle`).
+public func linkTitle(_ url: String) -> String {
+  var text = url
+  if text.hasPrefix("https://") {
+    text = text.droppingPrefix("https://")
+  } else if text.hasPrefix("http://") {
+    text = text.droppingPrefix("http://")
+  }
+  return text.hasSuffix("/") ? text.dropLast() : text
+}
+
+/// `getLinkDescription`.
+public func linkDescription(_ url: String) -> String {
+  "Link to \(url)"
+}
+
+/// Why a typed link cannot be added (`LinkInputError`).
+public enum LinkInput: Equatable {
+  case url(String)
+  case empty
+  case invalid
+  case insecure
+}
+
+let SCHEME_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+let SCHEME_REST = "abcdefghijklmnopqrstuvwxyz0123456789+.-"
+
+/// `^[a-z][a-z0-9+.-]*:\/\/`, any case.
+func hasURLScheme(_ text: String) -> Bool {
+  guard let end = text.firstIndex(of: "://") else {
+    return false
+  }
+  let scheme = text.prefix(end).lowercased()
+  guard let first = scheme.first else {
+    return false
+  }
+  if !SCHEME_LETTERS.contains(String(first)) {
+    return false
+  }
+  for ch in scheme {
+    if !SCHEME_REST.contains(String(ch)) {
+      return false
+    }
+  }
+  return true
+}
+
+/// A typed link as the https address it names (`normalizeLinkInput`): a bare host gets `https://`; `http://` is refused, never
+/// upgraded, so the address typed is the address saved.
+public func normalizeLinkInput(_ input: String) -> LinkInput {
+  let trimmed = input.trimmed()
+  if trimmed.isEmpty {
+    return .empty
+  }
+  guard let parsed = URL(string: hasURLScheme(trimmed) ? trimmed : "https://\(trimmed)") else {
+    return .invalid
+  }
+  let scheme = parsed.scheme.lowercased()
+  if scheme == "http" {
+    return .insecure
+  }
+  if scheme != "https" || !parsed.host.contains(".") {
+    return .invalid
+  }
+  return .url(parsed.absoluteString)
+}
+
+/// What two links pointing at the same page share (`linkIdentity`): the host without `www.`, the path without trailing slashes,
+/// and the query.
+public func linkIdentity(_ url: String) -> String {
+  guard let parsed = URL(string: url) else {
+    return url.trimmed().lowercased()
+  }
+  var path = parsed.path
+  while path.hasSuffix("/") {
+    path = path.dropLast()
+  }
+  let search = parsed.query.isEmpty ? "" : "?\(parsed.query)"
+  return "\(parsed.host.lowercased().droppingPrefix("www."))\(path)\(search)"
+}
+
+/// A title cut to the editor's limit, in characters (`clampLinkTitle`).
+public func clampLinkTitle(_ title: String) -> String {
+  title.prefix(PROFILE_LINK_TITLE_MAX)
+}
+
+/// What the link form hands back (`LinkFormResult`).
+public enum LinkFormResult: Equatable {
+  case save(url: String, title: String)
+  case remove
+}
+
+/// The links after a form's answer (`applyLinkFormResult`): a save appends a link while there is room, or replaces the one at
+/// `index`; a remove drops it.
+public func applyLinkFormResult(_ items: [ProfileLinkItem], index: Int?, result: LinkFormResult, newId: () -> String) -> [ProfileLinkItem] {
+  switch result {
+  case .remove:
+    guard let at = index else {
+      return items
+    }
+    var kept: [ProfileLinkItem] = []
+    var i = 0
+    for link in items {
+      if i != at {
+        kept.append(link)
+      }
+      i += 1
+    }
+    return kept
+  case .save(let url, let title):
+    var id = ""
+    if let at = index, at < items.count {
+      id = items[at].id
+    } else {
+      id = newId()
+    }
+    let saved = ProfileLinkItem(id: id, url: url, title: clampLinkTitle(title.trimmed()), description: linkDescription(url))
+    guard let at = index else {
+      return items.count >= PROFILE_LINKS_MAX ? items : items + [saved]
+    }
+    var next: [ProfileLinkItem] = []
+    var i = 0
+    for link in items {
+      next.append(i == at ? saved : link)
+      i += 1
+    }
+    return next
+  }
+}
+
+/// The text a link's chip shows: its title, else its address without the scheme.
+public func linkChipLabel(_ link: ProfileLinkItem) -> String {
+  link.title.isEmpty ? linkTitle(link.url) : link.title
+}
+
+// MARK: the phone
+
+/// The number without the spaces, brackets and hyphens a person types (`replace(/[\s()-]/g, '')`).
+public func compactPhone(_ phone: String) -> String {
+  var kept = ""
+  for ch in phone {
+    let c = String(ch)
+    if !c.isWhitespace && c != "(" && c != ")" && c != "-" {
+      kept += c
+    }
+  }
+  return kept
+}
+
+/// The country whose code an international number starts with, the longest code first; none when it names none.
+public func phoneCountryOf(_ international: String) -> PhoneCountry? {
+  var best: PhoneCountry? = none
+  for country in PHONE_COUNTRIES {
+    if international.hasPrefix("+\(country.dial)") {
+      if best == none || country.dial.count > best!.dial.count {
+        best = country
+      }
+    }
+  }
+  return best
+}
+
+/// The country a held number is in, else the US (the editor's seed).
+public func initialPhoneCountry(_ phone: String) -> String {
+  phoneCountryOf(compactPhone(phone))?.iso2 ?? "US"
+}
+
+/// The calling code of `iso2`, `1` when it names no country.
+public func phoneDial(_ iso2: String) -> String {
+  for country in PHONE_COUNTRIES {
+    if country.iso2 == iso2.uppercased() {
+      return country.dial
+    }
+  }
+  return "1"
+}
+
+/// The number shown in the field: the held one without its country's code.
+public func nationalPhone(_ phone: String, dial: String) -> String {
+  phone.hasPrefix("+\(dial)") ? phone.dropFirst(dial.count + 1).trimmingStart() : phone
+}
+
+// MARK: what is sent (`useProfileEditing`)
+
+/// The body of `PUT /users/me` for a scalar field: the name's two parts (the account's other part kept), else the field's one key;
+/// an empty date of birth clears it (`null`).
+public func profileUpdate(_ field: String, values: [String: String], username: String) -> JSONValue {
+  switch field {
+  case "displayName":
+    return jsonObject(["name": jsonObject([
+      "first": String.encode(values["firstName"] ?? ""),
+      "last": String.encode(values["lastName"] ?? ""),
+    ])])
+  case "username":
+    return jsonObject(["username": String.encode(username)])
+  case "birthday":
+    let day = values["dateOfBirth"] ?? ""
+    return jsonObject(["dateOfBirth": day.isEmpty ? JSONValue.null : String.encode(day)])
+  default:
+    let key = profileFieldConfig(field).inputs.first?.key ?? field
+    return jsonObject([key: String.encode(values[key] ?? "")])
+  }
+}
+
+/// The body for the places (`locations`): each one's id and name, and its label and coordinates when it has them.
+public func locationsUpdate(_ places: [ProfileLocation]) -> JSONValue {
+  var rows: [JSONValue] = []
+  for place in places {
+    var o: [String: JSONValue] = ["id": String.encode(place.id), "name": String.encode(place.name)]
+    if let label = place.label {
+      o["label"] = String.encode(label)
+    }
+    if let coordinates = place.coordinates {
+      o["coordinates"] = coordinates
+    }
+    rows.append(jsonObject(o))
+  }
+  return jsonObject(["locations": Array.encode(rows, { $0 })])
+}
+
+/// The body for the links: `linksMetadata` (a missing title or description made from the address) and the plain `links`.
+public func linksUpdate(_ links: [ProfileLinkItem]) -> JSONValue {
+  var rows: [JSONValue] = []
+  for link in links {
+    var o: [String: JSONValue] = [
+      "id": String.encode(link.id),
+      "url": String.encode(link.url),
+      "title": String.encode(link.title.isEmpty ? linkTitle(link.url) : link.title),
+      "description": String.encode(link.description.isEmpty ? linkDescription(link.url) : link.description),
+    ]
+    if let image = link.image {
+      o["image"] = String.encode(image)
+    }
+    rows.append(jsonObject(o))
+  }
+  return jsonObject(["linksMetadata": Array.encode(rows, { $0 }), "links": Array.encode(links, { String.encode($0.url) })])
+}

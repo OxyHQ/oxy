@@ -1,0 +1,87 @@
+// The browser bridge's run on the web (`runBrowserBridge`, `services/src/ui/oauth/browserBridge.ts`,
+// ADR 0029 D2): the window opened empty from the press (`PopupWindow.open`, Bloom's Browser) goes to
+// `auth.oxy.so/bridge` with this attempt's PKCE S256 challenge and `state`, its answer is the one
+// `postMessage` from that window, from the auth origin, carrying that `state` (`oxy:bridge:code` or
+// `oxy:bridge:error`), and the code is redeemed with the verifier only this page holds
+// (`POST /session/device/join`). It settles once, closes the window whatever the outcome, and never
+// throws: a closed window, a timeout or any failure only means this app signs in on a device of its own.
+//
+// The pure parts are OxyClient's (`BrowserBridge.bloom`); what needed Bloom's secure random, popup and
+// deadline is here.
+
+import OxyCore
+import OxyClient
+
+/// How the bridge ended (`BrowserBridgeResult`).
+public enum BridgeResult: Equatable {
+  /// This app's credential on the browser's shared device.
+  case joined(DeviceProof)
+  /// `closed`, `timed-out`, `bridge-error` or `join-failed` (`BrowserBridgeResult.reason`).
+  case failed(String)
+}
+
+/// What the window answered.
+enum BridgeAnswer {
+  case code(String)
+  case refused
+  case closed
+}
+
+/// The window's answer: the first message `readBridgeMessage` accepts, or its closing.
+func awaitBridgeAnswer(_ popup: PopupWindow, origin: String, state: String, signal: TaskSignal) async throws -> BridgeAnswer {
+  while true {
+    let event = try await popup.next(cancellation: signal)
+    switch event {
+    case .closed:
+      return .closed
+    case .message(let from, let data):
+      let verdict = readBridgeMessage(origin: from, fromPopup: true, data: data, expectedOrigin: origin, expectedState: state)
+      switch verdict {
+      case .code(let code):
+        return .code(code)
+      case .error(_):
+        return .refused
+      case .ignore:
+        continue
+      }
+    }
+  }
+  return .closed
+}
+
+/// Drives `popup` (opened from the press) to a device credential for `clientId`, whose exact registered
+/// redirect URI is `redirectUri` (where the bridge posts the code).
+public func runBrowserBridge(popup: PopupWindow, clientId: String, redirectUri: String, transport: AuthTransport, bridgeOrigin: String = OXY_AUTH_WEB_ORIGIN, timeoutMs: Double = OXY_BRIDGE_TIMEOUT_MS) async -> BridgeResult {
+  defer { popup.close() }
+  // `generatePkcePair`: 64 random bytes as base64url (86 characters); `generateOAuthState`: 32.
+  let verifier = SecureRandom.base64URL(byteCount: 64)
+  let state = SecureRandom.base64URL(byteCount: 32)
+  let address = bridgeURL(clientId: clientId, redirectUri: redirectUri, state: state, codeChallenge: pkceChallenge(verifier), bridgeOrigin: bridgeOrigin)
+  guard let url = URL.parse(address) else {
+    return .failed("bridge-error")
+  }
+  if !popup.navigate(to: url) {
+    return .failed("closed")
+  }
+  var answer = BridgeAnswer.closed
+  do {
+    answer = try await withTimeout(.milliseconds(timeoutMs)) { signal in
+      try await awaitBridgeAnswer(popup, origin: bridgeOrigin, state: state, signal: signal)
+    }
+  } catch let _ as TimeoutError {
+    return .failed("timed-out")
+  } catch {
+    return .failed("bridge-error")
+  }
+  switch answer {
+  case .closed:
+    return .failed("closed")
+  case .refused:
+    return .failed("bridge-error")
+  case .code(let code):
+    guard let proof = await joinBrowserDevice(code: code, codeVerifier: verifier, clientId: clientId, redirectUri: redirectUri, transport: transport) else {
+      return .failed("join-failed")
+    }
+    return .joined(proof)
+  }
+}

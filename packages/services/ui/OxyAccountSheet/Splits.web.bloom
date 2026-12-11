@@ -1,0 +1,15 @@
+// The web's answer to `accountDialogSplits` (`resolveSignInMethods`' `qr`): a browser from `md` draws the split
+// card; a narrower window is as narrow as a phone's and draws "Continue with Oxy" at the top. Bloom's `Viewport`
+// says `md` with a fine pointer (`regular`) or `lg` with any (`wide`), which is the window's width the React
+// card reads, but for a touch screen between 768 and 1023 points.
+
+/// The dialog draws the split card, the form beside the embedded QR: the window is at least `md`.
+func accountDialogSplits() -> Bool {
+  Viewport.shared.regular || Viewport.shared.wide
+}
+
+/// The account surfaces' bottom sheet (`{ base: 'bottom' }` in nav-header mode): no padding of its own and no handle, the
+/// content pads its bar and body, at most 0.9 of the window's height (`maxHeightRatio`).
+func accountSheet(_ content: View) -> View {
+  BottomSheet { content }.bleed().dragIndicator(.hidden).maxHeightRatio(0.9)
+}

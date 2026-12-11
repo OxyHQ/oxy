@@ -1,5 +1,23 @@
 # Changelog
 
+## 16.0.0
+
+**Breaking.** React screens removed; use the Bloom packages. The account UI (the account dialog and sheet, the account center and menu, sign-in and sign-up, Oxy One and the payment wizard, supervision, privacy, domains, files, followers and following, creating an account and its members) is the Bloom package this npm package now ships (`bloom.json`, `ui/`, `Resources/`), which Bloom apps read by path. A React or Expo app that uses any of the following stays on 15.x until it moves to Bloom:
+
+### Removed
+
+- The `@oxy.so/services/screens` and `@oxy.so/services/ui/one-video` exports, and every React screen behind them (`AccountSettings`, `ManageAccount`, the organization screens, Oxy One, the payment steps).
+- From the root and `ui` entries: `FollowButton`, `FollowTargetButton`, `useFollowTarget`, `useSeedFollowTargets`, `useFollowErrorMessage`, `OxyPayButton`, `PeableButton`, `TermsNoticeBanner`, `useTermsNotice`, `DisplayCurrencySelector`, `useSupervision`, the file hooks (`useFileQueries`, `useFileFiltering`, `useFileDownloadUrl`, `useUploadFile`), the account panels (`OxySignInPanel`, `OxySignInSecurityPanel`, `OxyEmailPanel`, `OxyPasswordPanel`, `OxyAuthenticatorPanel`, `OxyLinkCommonsPanel`, `OxyDeleteAccountPanel`) and `OxyConsentScreen`, with their prop types.
+- The React account dialog's navigation keeps only the account switcher and sign-in (`AccountDialog`).
+
+### Changed
+
+- The `@oxy.so/bloom` peer's floor is 24.5.0 (the account dialog's Back uses Bloom's `dismissOnBack`).
+
+### Kept
+
+- `OxyProvider`, `useOxy`, `useAuth`, `ProfileButton` and the account dialog it opens (`useOxy().openAccountDialog`: switcher and sign-in), `RequireOxyAuth`, `@oxy.so/services/ui/client`, `/ui/server`, `/runtime` and `/notifications`.
+
 ## 15.4.0
 
 ### Removed
@@ -12,6 +30,7 @@
 
 - **`<TermsNoticeBanner />` and `useTermsNotice()`**: the advance notice of the unified Terms & Privacy Policy change, in the app's language (English and Spanish), with links to both documents and a close button recorded for the account on the server. Mount the banner once inside `OxyProvider`; it draws nothing unless the signed-in personal account has a notice to see. Needs `@oxy.so/core` 7.74.0, now the floor of the peer.
 - The sign-in screens and the legal documents screen link the unified Terms (`OXY_TERMS_URL`) and Privacy Policy (`OXY_PRIVACY_URL`).
+- **`loadAccountSettings()` in `@oxy.so/services/ui/client`** loads the `AccountSettings` body (the one `@oxy.so/services/screens` exports) on demand, through the screen registry's own chunk: the same `import('./screenComponents')` that the account dialog's `loadScreens()` makes. An app that lazy-loads its settings screen with it keeps one async chunk for both, instead of the bundler hoisting the settings, the organization sections and their icon fonts into the app's boot. Nothing new is imported eagerly, and no existing caller changes. A packaging test pins the shared specifier.
 
 ## 15.1.6
 

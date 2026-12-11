@@ -1,0 +1,176 @@
+// The person's Trash (`FileTrashScreen.tsx`, ADR 0043 D5): the files they moved to trash, most recently trashed first, a page at a
+// time (`GET /assets?status=trash`). Each is restored (served again, back in the library) or deleted permanently, confirmed, and
+// asked again while an application uses it. An account's trash never expires and still counts toward its storage, as the notice
+// says. Unread, the error with Retry; empty, the empty state; while it is read, its skeleton.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct FileTrashScreen: View {
+  let account: OxyAccount
+  @State private var files: [OxyFile]? = none
+  @State private var hasMore = false
+  @State private var nextOffset = 0
+  @State private var loading = false
+  @State private var failed = false
+  /// The file an action is in flight for, and whether it is a restore.
+  @State private var busyId: String? = none
+  @State private var restoring = false
+
+  func text(_ key: String, _ args: [String: String] = [:]) -> String {
+    args.isEmpty ? centerText("fileManagement.\(key)") : centerText("fileManagement.\(key)", args)
+  }
+
+  func load(more: Bool) async {
+    if loading {
+      return
+    }
+    loading = true
+    failed = false
+    do {
+      let page = try await readOxyFiles(account, .trash, offset: more ? nextOffset : 0)
+      files = more ? (files ?? []) + page.files : page.files
+      hasMore = page.hasMore
+      nextOffset = page.nextOffset
+    } catch {
+      failed = true
+    }
+    loading = false
+  }
+
+  func more() {
+    if hasMore && !loading && !failed {
+      Task { await load(more: true) }
+    }
+  }
+
+  /// The file leaves the trash at once (`settleFile`).
+  func settle(_ fileId: String) {
+    files = (files ?? []).filter { $0.id != fileId }
+  }
+
+  /// Restore (`handleRestore`): one no longer in trash is said, and leaves the list either way.
+  func restore(_ file: OxyFile) {
+    busyId = file.id
+    restoring = true
+    Task {
+      do {
+        let outcome = try await restoreOxyFile(account, file.id)
+        if outcome == .restored {
+          toast.success(text("toasts.restored"))
+        } else {
+          toast.error(text("toasts.notInTrash"))
+        }
+        settle(file.id)
+      } catch {
+        toast.error(text("toasts.restoreFailed"))
+      }
+      busyId = none
+    }
+  }
+
+  /// Delete permanently (`handleDeleteForever`): confirmed, and again while an application uses it.
+  func deleteForever(_ file: OxyFile) {
+    Task {
+      let confirmed = await confirm(
+        title: text("trashView.deleteForever"),
+        message: text("confirms.deleteForever", ["filename": file.filename]),
+        confirmLabel: text("trashView.deleteForever"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      busyId = file.id
+      restoring = false
+      do {
+        let outcome = try await deleteOxyFile(account, file.id, confirmStillUsed: { uses in
+          await confirm(
+            title: text("trashView.deleteForever"),
+            message: text("confirms.deleteForeverInUse", ["filename": file.filename, "count": "\(uses)"]),
+            confirmLabel: text("trashView.deleteForever"),
+            cancelLabel: centerText("common.cancel"),
+            destructive: true,
+          )
+        })
+        if outcome == .deleted {
+          toast.success(text("toasts.deletedForever"))
+        }
+        if outcome != .cancelled {
+          settle(file.id)
+        }
+      } catch {
+        toast.error(text("toasts.deleteFailed"))
+      }
+      busyId = none
+    }
+  }
+
+  /// A row: the type's glyph, the name, the size and when it was trashed; Restore and Delete permanently beside it.
+  func row(_ file: OxyFile) -> View {
+    let trashedOn = file.trashedAt.flatMap { Date.parse(iso8601: $0) }.map { $0.formatted(date: .numeric) }
+    let line = trashedOn.map { "\(oxyFileSize(file.length)) • \(text("trashView.trashedOn", ["date": $0]))" } ?? oxyFileSize(file.length)
+    let other = busyId != none && busyId != file.id
+    GroupedSectionItem(file.filename)
+      .leadingView(AccountRowIcon(glyph: oxyFileGlyph(file.contentType), tint: .primary))
+      .description(line)
+      .chevron(false)
+      .trailing(
+      HStack(alignment: .center, spacing: .xxs) {
+        Button(Icon(.refresh))
+          .iconOnly()
+          .style(.plain)
+          .size(.compact)
+          .disabled(other)
+          .loading(busyId == file.id && restoring)
+          .label(text("trashView.a11y.restore", ["name": file.filename]))
+          .onPress { restore(file) }
+        Button(Icon(.deleteBin))
+          .iconOnly()
+          .style(.plain)
+          .tint(.danger)
+          .size(.compact)
+          .disabled(other)
+          .loading(busyId == file.id && !restoring)
+          .label(text("trashView.a11y.deleteForever", ["name": file.filename]))
+          .onPress { deleteForever(file) }
+      },
+    )
+  }
+
+  public var body: some View {
+    Group {
+      Text(text("trashView.subtitle")).font(.sm).foregroundStyle(.muted)
+      if failed && (files ?? []).isEmpty {
+        EmptyState(text("trashView.loadError"))
+          .icon(.wifiOff)
+          .description(text("loadError.description"))
+          .action(Button(text("retry")).onPress { Task { await load(more: false) } })
+          .frame(width: .full)
+      } else if let list = files {
+        if list.isEmpty {
+          EmptyState(text("trashView.emptyTitle"))
+            .icon(.deleteBin)
+            .description(text("trashView.emptyDescription"))
+            .frame(width: .full)
+        } else {
+          Text(text("trashView.notice")).font(.sm).foregroundStyle(.muted)
+          GroupedSection {
+            for file in list {
+              row(file).id(file.id)
+            }
+          }
+          if hasMore {
+            ListEnd(reached: { more() }).id(list.count)
+          }
+        }
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+    }
+    .task { await load(more: false) }
+  }
+}

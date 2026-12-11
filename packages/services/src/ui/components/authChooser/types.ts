@@ -53,13 +53,6 @@ export interface OxyAuthChooserHandlers {
   onRemovePrincipal: (principalId: string) => void;
   onAdd: () => void;
   onManage: () => void;
-  /**
-   * Change the current account's photo — opens the avatar-change flow. Because
-   * the account menu lives in the AccountDialog surface, this MORPHS that surface
-   * into `ChangeAvatar` (via `openAvatarPicker` → `openWithinOrPresent`), the same
-   * flow ManageAccount's avatar uses; it never stacks a new dialog.
-   */
-  onEditAvatar: () => void;
 }
 
 /**

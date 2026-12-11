@@ -1,0 +1,9 @@
+// The web's answer to `englishText`: none. A web build folds English into the catalog of every locale it ships, the
+// catalogs of the packages it depends on by path included (Bloom's `catalog_files`), and the page mounts once its
+// locale's file is there, so a key of these screens is never missing and the 100 KB table of `EnglishText.bloom`
+// stays out of the page.
+
+/// The English text of `key`: never needed on the web, where the page's catalog holds it.
+public func englishText(_ key: String) -> String? {
+  none
+}

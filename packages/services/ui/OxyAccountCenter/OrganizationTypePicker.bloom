@@ -1,0 +1,29 @@
+// An organization's type (`OrganizationTypePicker.tsx`): `ORGANIZATION_TYPES` as one card of rows, the chosen one checked. The
+// directory search, a new organization account and an organization's settings choose with it.
+
+import OxyCore
+import OxyAccountUI
+
+public struct OrganizationTypePicker: View {
+  let value: String
+  let onChange: (String) -> Void
+  var disabled: Bool = false
+
+  public var body: some View {
+    GroupedSection {
+      for each in ORGANIZATION_TYPES {
+        GroupedSectionItem(centerText("organizationDirectory.types.\(each)"))
+          .chevron(false)
+          .disabled(disabled)
+          .trailing(Group {
+            if value == each {
+              Icon(.check).foregroundStyle(.primary)
+            }
+          })
+          .onPress { onChange(each) }
+          .id(each)
+      }
+    }
+    .title(centerText("organizationDirectory.type"))
+  }
+}

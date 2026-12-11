@@ -7,33 +7,33 @@ import {
 
 describe('createSurfaceNavStack', () => {
   it('starts with a single root frame', () => {
-    const stack = createSurfaceNavStack('ManageAccount', { foo: 1 });
-    expect(stack.getTop().route).toBe('ManageAccount');
+    const stack = createSurfaceNavStack('AccountDialog', { foo: 1 });
+    expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.getTop().props).toEqual({ foo: 1 });
     expect(stack.canGoBack()).toBe(false);
   });
 
   it('navigate pushes frames and goBack pops them', () => {
-    const stack = createSurfaceNavStack('ManageAccount');
-    stack.navigate('EditProfile', { userId: 'u1' });
-    expect(stack.getTop().route).toBe('EditProfile');
+    const stack = createSurfaceNavStack('AccountDialog');
+    stack.navigate('AccountDialog', { userId: 'u1' });
+    expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.canGoBack()).toBe(true);
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop().route).toBe('ManageAccount');
+    expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.goBack()).toBe(false);
   });
 
   it('replace swaps the top frame without growing history', () => {
-    const stack = createSurfaceNavStack('ManageAccount');
-    stack.navigate('EditProfile');
-    stack.replace('PrivacySettings');
-    expect(stack.getTop().route).toBe('PrivacySettings');
+    const stack = createSurfaceNavStack('AccountDialog');
+    stack.navigate('AccountDialog');
+    stack.replace('AccountDialog');
+    expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop().route).toBe('ManageAccount');
+    expect(stack.getTop().route).toBe('AccountDialog');
   });
 
   it('tracks wizard steps on the current frame', () => {
-    const stack = createSurfaceNavStack('EditProfile', { initialStep: 2 });
+    const stack = createSurfaceNavStack('AccountDialog', { initialStep: 2 });
     expect(stack.getTop().step).toBe(2);
     expect(stack.canGoBack()).toBe(true);
     stack.setStep(1);
@@ -42,11 +42,11 @@ describe('createSurfaceNavStack', () => {
 
   it('backs through wizard history before leaving a drilled-in route', () => {
     const stack = createSurfaceNavStack('AccountDialog');
-    stack.navigate('LegalDocuments', { initialStep: 2 });
+    stack.navigate('AccountDialog', { initialStep: 2 });
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop()).toMatchObject({ route: 'LegalDocuments', step: 1 });
+    expect(stack.getTop()).toMatchObject({ route: 'AccountDialog', step: 1 });
     expect(stack.goBack()).toBe(true);
-    expect(stack.getTop()).toMatchObject({ route: 'LegalDocuments', step: 0 });
+    expect(stack.getTop()).toMatchObject({ route: 'AccountDialog', step: 0 });
     expect(stack.goBack()).toBe(true);
     expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.canGoBack()).toBe(false);
@@ -55,7 +55,7 @@ describe('createSurfaceNavStack', () => {
   });
 
   it('requestDismiss flips closing once', () => {
-    const stack = createSurfaceNavStack('ManageAccount');
+    const stack = createSurfaceNavStack('AccountDialog');
     stack.requestDismiss('done');
     expect(stack.getState().closing).toBe(true);
     expect(stack.getState().closeResult).toBe('done');
@@ -63,103 +63,67 @@ describe('createSurfaceNavStack', () => {
     expect(stack.getState().closeResult).toBe('done');
   });
 
-  describe('result-bearing sub-flow (morphed-in avatar flow)', () => {
+  describe('result-bearing sub-flow', () => {
     it('resolves with the descendant dismiss result and pops back to the caller frame', async () => {
-      // Device / camera path: ChangeAvatar navigates straight to the cropper.
-      const stack = createSurfaceNavStack('EditProfile');
-      const flow = stack.beginFlow('ChangeAvatar');
-      expect(stack.getTop().route).toBe('ChangeAvatar');
-      // Drill into the crop editor within the flow, then confirm.
-      stack.navigate('AvatarCrop', { imageUri: 'file:///x.jpg' });
-      stack.resolveFlowOrDismiss({ uri: 'file:///cropped.jpg' });
-      await expect(flow).resolves.toEqual({ uri: 'file:///cropped.jpg' });
+      const stack = createSurfaceNavStack('AccountDialog');
+      const flow = stack.beginFlow('AccountDialog');
+      expect(stack.getTop().route).toBe('AccountDialog');
+      // Drill into a forward frame within the flow, then confirm.
+      stack.navigate('AccountDialog', { accountId: 'a1' });
+      stack.resolveFlowOrDismiss({ accountId: 'a1' });
+      await expect(flow).resolves.toEqual({ accountId: 'a1' });
       // Popped back to the frame that started the flow — surface NOT dismissed.
-      expect(stack.getTop().route).toBe('EditProfile');
+      expect(stack.getTop().route).toBe('AccountDialog');
       expect(stack.getState().closing).toBe(false);
     });
 
     it('resolves undefined when the flow entry frame is backed out of', async () => {
-      const stack = createSurfaceNavStack('EditProfile');
-      const flow = stack.beginFlow('ChangeAvatar');
-      stack.navigate('AvatarCrop');
-      expect(stack.goBack()).toBe(true); // crop -> list (still in flow)
-      expect(stack.goBack()).toBe(true); // list -> EditProfile (cancels flow)
+      const stack = createSurfaceNavStack('AccountDialog');
+      const flow = stack.beginFlow('AccountDialog');
+      stack.navigate('AccountDialog');
+      expect(stack.goBack()).toBe(true); // forward frame -> entry (still in flow)
+      expect(stack.goBack()).toBe(true); // entry -> PrivacySettings (cancels flow)
       await expect(flow).resolves.toBeUndefined();
-      expect(stack.getTop().route).toBe('EditProfile');
+      expect(stack.getTop().route).toBe('AccountDialog');
       expect(stack.getState().closing).toBe(false);
     });
 
     it('resolveFlowOrDismiss with NO active flow dismisses the surface (cold present)', () => {
-      const stack = createSurfaceNavStack('ChangeAvatar');
-      stack.resolveFlowOrDismiss({ removed: true });
+      const stack = createSurfaceNavStack('AccountDialog');
+      stack.resolveFlowOrDismiss({ created: true });
       expect(stack.getState().closing).toBe(true);
-      expect(stack.getState().closeResult).toEqual({ removed: true });
+      expect(stack.getState().closeResult).toEqual({ created: true });
     });
 
     it('abandons a pending flow (undefined) when the surface is torn down', async () => {
-      const stack = createSurfaceNavStack('EditProfile');
-      const flow = stack.beginFlow('ChangeAvatar');
+      const stack = createSurfaceNavStack('AccountDialog');
+      const flow = stack.beginFlow('AccountDialog');
       stack.abandonActiveFlow();
       await expect(flow).resolves.toBeUndefined();
     });
 
-    it('My Oxy files: the picker and cropper are FORWARD frames; the cropper confirm resolves the flow', async () => {
-      // EditProfile → (flow) ChangeAvatar → FileManagement picker → AvatarCrop, all
-      // plain forward frames in the ONE avatar flow. Selecting a file forward-
-      // navigates to the cropper (it does NOT resolve the flow); the cropper's
-      // confirm resolves the flow and pops all the way back to EditProfile.
-      const stack = createSurfaceNavStack('EditProfile');
-      const flow = stack.beginFlow('ChangeAvatar');
-      stack.navigate('FileManagement', { selectMode: true }); // "My Oxy files" picker
-      stack.navigate('AvatarCrop', { imageFileId: 'file-1' }); // forward-nav on pick
-      stack.resolveFlowOrDismiss({ uri: 'file:///cropped.jpg' }); // cropper confirm
-      await expect(flow).resolves.toEqual({ uri: 'file:///cropped.jpg' });
-      expect(stack.getTop().route).toBe('EditProfile');
-      expect(stack.getState().closing).toBe(false);
-    });
-
-    it('My Oxy files: Back unwinds cropper → picker → list, then cancels the flow', async () => {
-      // The bug this fixes: Back from the cropper must return to the PICKER (re-pick),
-      // not straight to the ChangeAvatar list.
-      const stack = createSurfaceNavStack('EditProfile');
-      const flow = stack.beginFlow('ChangeAvatar');
-      stack.navigate('FileManagement', { selectMode: true });
-      stack.navigate('AvatarCrop', { imageFileId: 'file-1' });
-      expect(stack.goBack()).toBe(true); // crop -> picker (re-pick)
-      expect(stack.getTop().route).toBe('FileManagement');
-      expect(stack.goBack()).toBe(true); // picker -> ChangeAvatar
-      expect(stack.getTop().route).toBe('ChangeAvatar');
-      expect(stack.goBack()).toBe(true); // ChangeAvatar -> EditProfile (cancels flow)
-      await expect(flow).resolves.toBeUndefined();
-      expect(stack.getTop().route).toBe('EditProfile');
-      expect(stack.getState().closing).toBe(false);
-    });
-
-    // The stack still supports NESTED flows generically, even though no current
-    // caller opens a flow inside another (the avatar flow uses one flow + forward
-    // frames). These guard that capability.
     it('supports NESTED flows: the inner flow resolves first, then the outer one', async () => {
-      const stack = createSurfaceNavStack('EditProfile');
-      const outer = stack.beginFlow('ChangeAvatar');
-      const inner = stack.beginFlow('FileManagement');
-      expect(stack.getTop().route).toBe('FileManagement');
-      stack.resolveFlowOrDismiss({ id: 'file-1' });
-      await expect(inner).resolves.toEqual({ id: 'file-1' });
-      expect(stack.getTop().route).toBe('ChangeAvatar');
+      const stack = createSurfaceNavStack('AccountDialog');
+      const outer = stack.beginFlow('AccountDialog');
+      const inner = stack.beginFlow('AccountDialog');
+      expect(stack.getTop().route).toBe('AccountDialog');
+      stack.resolveFlowOrDismiss({ id: 'd1' });
+      await expect(inner).resolves.toEqual({ id: 'd1' });
+      expect(stack.getTop().route).toBe('AccountDialog');
       expect(stack.getState().closing).toBe(false);
-      stack.navigate('AvatarCrop');
-      stack.resolveFlowOrDismiss({ uri: 'file:///c.jpg' });
-      await expect(outer).resolves.toEqual({ uri: 'file:///c.jpg' });
-      expect(stack.getTop().route).toBe('EditProfile');
+      stack.navigate('AccountDialog');
+      stack.resolveFlowOrDismiss({ accountId: 'a1' });
+      await expect(outer).resolves.toEqual({ accountId: 'a1' });
+      expect(stack.getTop().route).toBe('AccountDialog');
     });
 
     it('backing out of a NESTED inner flow leaves the outer flow pending', async () => {
-      const stack = createSurfaceNavStack('EditProfile');
-      const outer = stack.beginFlow('ChangeAvatar');
-      const inner = stack.beginFlow('FileManagement');
+      const stack = createSurfaceNavStack('AccountDialog');
+      const outer = stack.beginFlow('AccountDialog');
+      const inner = stack.beginFlow('AccountDialog');
       expect(stack.goBack()).toBe(true); // inner entry backed out -> cancels inner only
       await expect(inner).resolves.toBeUndefined();
-      expect(stack.getTop().route).toBe('ChangeAvatar');
+      expect(stack.getTop().route).toBe('AccountDialog');
       let outerSettled = false;
       void outer.then(() => {
         outerSettled = true;
@@ -169,9 +133,9 @@ describe('createSurfaceNavStack', () => {
     });
 
     it('tearing down the surface abandons ALL pending flows (undefined)', async () => {
-      const stack = createSurfaceNavStack('EditProfile');
-      const outer = stack.beginFlow('ChangeAvatar');
-      const inner = stack.beginFlow('FileManagement');
+      const stack = createSurfaceNavStack('AccountDialog');
+      const outer = stack.beginFlow('AccountDialog');
+      const inner = stack.beginFlow('AccountDialog');
       stack.abandonActiveFlow();
       await expect(inner).resolves.toBeUndefined();
       await expect(outer).resolves.toBeUndefined();
@@ -201,9 +165,9 @@ describe('pushSurfaceBackHandler', () => {
 });
 
 it('reports forward and backward content transitions without changing root navigation', () => {
-  const stack = createSurfaceNavStack('ManageAccount');
+  const stack = createSurfaceNavStack('AccountDialog');
   expect(stack.getState().direction).toBe('none');
-  stack.navigate('EditProfile');
+  stack.navigate('AccountDialog');
   expect(stack.getState().direction).toBe('forward');
   stack.goBack();
   expect(stack.getState().direction).toBe('backward');

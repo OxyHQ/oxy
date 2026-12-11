@@ -1,0 +1,205 @@
+// The username and email rules a sign-up checks before asking the server, from
+// `@oxy.so/contracts/client` (`username.ts`, `accountEmail.ts`, `check.ts`), in the person's
+// words (`usernamePolicy.ts`). Reserved names are the server's call: it answers them with a 400
+// whose message is the policy's, matched here to name the rule.
+
+import OxyCore
+
+public let USERNAME_MIN_LENGTH = 3
+public let USERNAME_MAX_LENGTH = 30
+public let USERNAME_INVALID_MESSAGE = "Username must be 3-30 characters, use only letters, numbers, hyphens and underscores, start and end with a letter or number, and never repeat a separator"
+public let RESERVED_USERNAME_MESSAGE = "This username is reserved and cannot be registered"
+public let NUMERIC_USERNAME_MESSAGE = "Username cannot be only numbers"
+public let BOT_USERNAME_INVALID_MESSAGE = "A bot account's username must end in \"bot\""
+public let EMAIL_ADDRESS_MAX_LENGTH = 254
+
+/// A message for the person: a catalog key and its `{name}`s.
+public struct FlowMessage: Equatable {
+  public let key: String
+  public let args: [String: String]
+
+  public init(key: String, args: [String: String]) {
+    self.key = key
+    self.args = args
+  }
+}
+
+/// A message with no `{name}`s.
+public func message(_ key: String) -> FlowMessage {
+  FlowMessage(key: key, args: [:])
+}
+
+/// A typed username held to the policy's shape.
+public enum UsernameDraft: Equatable {
+  /// The trimmed handle to send.
+  case ok(String)
+  /// Which rule it broke.
+  case invalid(FlowMessage)
+}
+
+let ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+/// `^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$`: alphanumeric runs joined by single separators.
+func matchesUsernamePattern(_ name: String) -> Bool {
+  if name.isEmpty { return false }
+  var afterSeparator = true
+  for ch in name {
+    let c = String(ch)
+    if ALNUM.contains(c) {
+      afterSeparator = false
+    } else if c == "-" || c == "_" {
+      if afterSeparator { return false }
+      afterSeparator = true
+    } else {
+      return false
+    }
+  }
+  return !afterSeparator
+}
+
+/// `checkUsernameDraft`: the policy's shape, with the rule named; a bot's handle ends in `bot`
+/// (`usernameFormatCheckForAccountKind`).
+public func checkUsernameDraft(_ value: String, kind: String? = none) -> UsernameDraft {
+  let username = value.trimmed()
+  if username.isEmpty { return .invalid(message("usernamePolicy.required")) }
+  if username.count < USERNAME_MIN_LENGTH || username.count > USERNAME_MAX_LENGTH || !matchesUsernamePattern(username) {
+    return .invalid(describeUsernameIssue(username, USERNAME_INVALID_MESSAGE))
+  }
+  if allDigits(username) { return .invalid(describeUsernameIssue(username, NUMERIC_USERNAME_MESSAGE)) }
+  if kind == "bot" && !username.lowercased().hasSuffix("bot") {
+    return .invalid(describeUsernameIssue(username, BOT_USERNAME_INVALID_MESSAGE))
+  }
+  return .ok(username)
+}
+
+/// `stripDisallowedUsernameCharacters`: only the letters, digits, hyphens and underscores a handle may hold.
+public func stripDisallowedUsernameCharacters(_ value: String) -> String {
+  var kept = ""
+  for ch in value {
+    let c = String(ch)
+    if ALNUM.contains(c) || c == "-" || c == "_" { kept += c }
+  }
+  return kept
+}
+
+/// The server's refusal of `username` (a 400 naming the `username` field), in the same words;
+/// `none` when the failure is something else.
+public func describeUsernameRefusal(_ failure: SignInFailure, _ username: String) -> FlowMessage? {
+  if failure.code != SignInCode.badRequest || failure.field != "username" { return none }
+  return describeUsernameIssue(username.trimmed(), failure.detail ?? "")
+}
+
+func describeUsernameIssue(_ username: String, _ detail: String) -> FlowMessage {
+  if detail == NUMERIC_USERNAME_MESSAGE { return message("usernamePolicy.onlyNumbers") }
+  if detail == RESERVED_USERNAME_MESSAGE { return message("usernamePolicy.reserved") }
+  if detail == BOT_USERNAME_INVALID_MESSAGE { return message("usernamePolicy.mustEndInBot") }
+  if detail == USERNAME_INVALID_MESSAGE {
+    // One message covers length and shape alike; the length names the rule that failed.
+    if username.count < USERNAME_MIN_LENGTH {
+      return FlowMessage(key: "usernamePolicy.tooShort", args: ["min": "\(USERNAME_MIN_LENGTH)"])
+    }
+    if username.count > USERNAME_MAX_LENGTH {
+      return FlowMessage(key: "usernamePolicy.tooLong", args: ["max": "\(USERNAME_MAX_LENGTH)"])
+    }
+    if withoutWhitespace(username) != username { return message("usernamePolicy.noSpaces") }
+    return message("usernamePolicy.characters")
+  }
+  return message("signin.errors.invalidInput")
+}
+
+let EMAIL_LOCAL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_'+-."
+let EMAIL_LOCAL_LAST = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_+-"
+let LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+/// The contract's `EMAIL` pattern, without a regular expression:
+/// `^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9-]*\.)+[A-Z]{2,}$`, any case.
+func matchesEmailPattern(_ address: String) -> Bool {
+  if address.hasPrefix(".") || address.contains("..") { return false }
+  let parts = address.components(separatedBy: "@")
+  if parts.count != 2 { return false }
+  let local = parts[0]
+  let domain = parts[1]
+  if local.isEmpty { return false }
+  for ch in local {
+    if !EMAIL_LOCAL.contains(String(ch)) { return false }
+  }
+  guard let last = local.last else { return false }
+  if !EMAIL_LOCAL_LAST.contains(String(last)) { return false }
+  let labels = domain.components(separatedBy: ".")
+  if labels.count < 2 { return false }
+  let tld = labels[labels.count - 1]
+  if tld.count < 2 { return false }
+  for ch in tld {
+    if !LETTERS.contains(String(ch)) { return false }
+  }
+  for label in labels.dropLast() {
+    guard let first = label.first else { return false }
+    if !ALNUM.contains(String(first)) { return false }
+    for ch in label {
+      let c = String(ch)
+      if !ALNUM.contains(c) && c != "-" { return false }
+    }
+  }
+  return true
+}
+
+/// `emailAddressCheck`: trimmed, lower-cased, 3 to 254 characters, an address; `none` otherwise.
+public func checkEmailAddress(_ value: String) -> String? {
+  let address = value.trimmed().lowercased()
+  if address.count < 3 || address.count > EMAIL_ADDRESS_MAX_LENGTH { return none }
+  return matchesEmailPattern(address) ? address : none
+}
+
+/// The ten username lookups a minute the server allows (`usernameLookupBudget.ts`): the live
+/// preview and the submit share them, the preview never takes the last one, and one answer is
+/// reused for the same handle within the minute.
+public final class UsernameLookupBudget {
+  public static let limit = 10
+  public static let windowMs = 60000.0
+  var sentAt: [Double] = []
+  var settled: [String: Bool] = [:]
+  var settledAt: [String: Double] = [:]
+  let clock: () -> Double
+
+  public init(clock: () -> Double) {
+    self.clock = clock
+  }
+
+  func prune(_ now: Double) {
+    let cutoff = now - UsernameLookupBudget.windowMs
+    sentAt = sentAt.filter { $0 > cutoff }
+    var keep: [String: Double] = [:]
+    for (key, at) in settledAt {
+      if at > cutoff { keep[key] = at }
+    }
+    settledAt = keep
+  }
+
+  /// Seconds until a lookup may be sent again; 0 when one may.
+  public func cooldownSeconds() -> Int {
+    let now = clock()
+    prune(now)
+    if sentAt.count < UsernameLookupBudget.limit { return 0 }
+    guard let oldest = sentAt.first else { return 0 }
+    let left = Int(((oldest + UsernameLookupBudget.windowMs - now) / 1000.0).ceil())
+    return left < 1 ? 1 : left
+  }
+
+  /// Whether `username` is free, from a fresh answer or a lookup; `none` when the budget has no
+  /// room for it (`deferred`).
+  public func lookup(_ username: String, background: Bool, check: (String) async throws -> Bool) async throws -> Bool? {
+    let key = username.trimmed().lowercased()
+    let now = clock()
+    prune(now)
+    if settledAt[key] != none {
+      if let known = settled[key] { return known }
+    }
+    let room = background ? UsernameLookupBudget.limit - 1 : UsernameLookupBudget.limit
+    if sentAt.count >= room { return none }
+    sentAt.append(now)
+    let available = try await check(username)
+    settled[key] = available
+    settledAt[key] = clock()
+    return available
+  }
+}

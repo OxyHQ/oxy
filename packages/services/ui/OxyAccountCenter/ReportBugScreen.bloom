@@ -1,0 +1,42 @@
+// Report a Bug (`ReportBugScreen.tsx`): a title and what happened, both required, then the draft opened in the email app
+// (`mailto:bugs@oxy.so`) for the person to review and send. Nothing is sent from here.
+
+import OxyCore
+import OxyAccountUI
+
+public struct ReportBugScreen: View {
+  @State private var title = ""
+  @State private var details = ""
+  @State private var attempted = false
+  @Environment(\.openURL) private var openURL
+
+  func openDraft() {
+    attempted = true
+    guard let href = bugReportMailURL(title: title, description: details) else {
+      return
+    }
+    guard let url = URL(string: href) else {
+      toast.error(centerText("help.reportError"))
+      return
+    }
+    openURL(url)
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      FlowField(
+        label: centerText("help.reportBug.summary"),
+        error: attempted && title.trimmed().isEmpty ? centerText("help.reportBug.summaryRequired") : none,
+        content: TextField($title, centerText("help.reportBug.summary")).maxLength(120),
+      )
+      FlowField(
+        label: centerText("help.reportBug.description"),
+        error: attempted && details.trimmed().isEmpty ? centerText("help.reportBug.descriptionRequired") : none,
+        content: TextEditor($details).placeholder(centerText("help.reportBug.descriptionHint")).label(centerText("help.reportBug.description")),
+      )
+      Text(centerText("help.reportBug.emailHint")).foregroundStyle(.muted)
+      Button(centerText("help.reportBug.continueEmail")).style(.solid).onPress { openDraft() }
+    }
+    .frame(width: .full)
+  }
+}

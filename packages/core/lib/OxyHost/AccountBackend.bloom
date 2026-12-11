@@ -1,0 +1,91 @@
+// `OxyAccount`'s session on the web: `OxyWebHost`. This origin is its own device; its credential is where
+// the React app keeps it (`WebCredentialStore`, `localStorage["oxy.auth.v1"]`). "Sign in with Oxy" first
+// joins the browser's shared device through the bridge (`auth.oxy.so/bridge`, a window opened from the
+// press), when this origin holds no device credential yet: signed in at once when the browser already is.
+// Then `OxyAccount` shows the QR, as on any device without Commons.
+
+import OxyCore
+import OxyClient
+
+@MainActor
+final class AccountBackend {
+  let host: OxyWebHost
+
+  /// The bearer-less transport the registry, the bridge's join and the QR are asked over. Built here, where
+  /// `HttpAuthTransport`'s file is imported: the TypeScript backend misses a conformance's witness in a file
+  /// that only passes a value of the type along (docs/auth/bloom-client-sign-in.md).
+  let registry: AuthTransport
+
+  /// The bridge window the last press opened, not run yet.
+  var bridge: PopupWindow? = none
+  var bridgeOpen = false
+
+  init(apiURL: String, clock: () -> Double, transport: AuthTransport?) {
+    if let given = transport {
+      self.registry = given
+    } else {
+      self.registry = HttpAuthTransport(baseURL: apiURL)
+    }
+    self.host = OxyWebHost(apiURL: apiURL, clock: clock)
+  }
+
+  var session: OxySession { self.host.session }
+  var auth: OxyAuth { self.host.auth }
+
+  /// This origin's credential: the warm token, else the mint.
+  func restore() async -> BootOutcome {
+    await self.host.boot()
+  }
+
+  /// In the press, before anything is awaited (a browser blocks a window opened later): the bridge window,
+  /// empty, when the app named its exact redirect URI, is not on the bridge's own origin, and holds no device
+  /// credential. A blocked window opens nothing, and the app signs in on a device of its own. True when a
+  /// window opened.
+  func openBridge(redirectUri: String?) -> Bool {
+    guard let uri = redirectUri else {
+      return false
+    }
+    if self.bridgeOpen || uri.hasPrefix(OXY_AUTH_WEB_ORIGIN) || self.host.store.heldDeviceProof() != none {
+      return false
+    }
+    if let popup = PopupWindow.open(name: OXY_BRIDGE_WINDOW_NAME, width: 1, height: 1) {
+      self.bridge = popup
+      self.bridgeOpen = true
+      return true
+    }
+    return false
+  }
+
+  /// Runs the bridge window the press opened: true once this page is signed in (the browser was); false when
+  /// there was none, it failed, or the device holds no session yet (the QR follows, with this device's proof).
+  func joinBrowser(clientId: String, redirectUri: String?) async -> Bool {
+    guard let popup = self.bridge else {
+      return false
+    }
+    self.bridge = none
+    defer { self.bridgeOpen = false }
+    guard let uri = redirectUri else {
+      popup.close()
+      return false
+    }
+    let result = await runBrowserBridge(popup: popup, clientId: clientId, redirectUri: uri, transport: self.registry)
+    if case .joined(let proof) = result {
+      return await self.host.adoptBrowserDevice(proof)
+    }
+    return false
+  }
+
+  /// No identity to prove on the web: the QR follows.
+  func signInWithOxy() async throws -> Bool {
+    false
+  }
+
+  func signOut() async -> Bool {
+    await self.host.signOut()
+  }
+
+  /// A removal left the device with no account: this origin's credential goes (`endEmptiedDevice`).
+  func endEmptied() async -> Bool {
+    await endEmptiedDevice(session: self.host.session, store: self.host.store, clear: { self.host.store.clear() })
+  }
+}

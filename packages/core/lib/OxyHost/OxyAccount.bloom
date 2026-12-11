@@ -1,0 +1,1153 @@
+// The Oxy account of a Bloom app, on Android and on the web: what an app creates once and its screens
+// read, in place of a session backend of its own (`OxyProvider` + `useOxy()` of `@oxy.so/services`).
+//
+//     let account = OxyAccount(clientId: "<the app's Oxy client id>")   // on the web the bridge redirects to this page's origin
+//     .task { await account.start() }          // draw the skeleton while `phase` is `.resolving`
+//     Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // from the press: the web's bridge window
+//     if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR, when the device cannot prove an identity
+//     account.auth.emailStart(...)             // the email screens, then `account.didSignIn()`
+//     let api = account.client(myAPI)          // the bearer on every request, one refresh after a 401
+//     let proof = await account.appAssertion() // which app this is (ADR 0045), for a service that asks (`X-Oxy-App-Assertion`)
+//
+// A returning session (the app last classified `device`, the account and its credential saved here)
+// paints at once, with no network, and is confirmed in the background (`paintCachedSession`,
+// `verifyCachedSession`): only the server's verdict (the OAuth lane, `invalid_device_secret`,
+// `no_active_session`) ends it; no answer asks again on `BOOT_RETRY_BACKOFF_MS`. A first boot asks the
+// registry about `clientId` before any stored secret is used, then restores the session
+// (`bootApplicationSession`), within 12 s (`COLD_BOOT_DEADLINE_MS`); one the server never answered ends
+// signed out and is asked again on the same backoff. It never signs in by itself and never leaves the page. The token is re-minted before it expires
+// (`TokenRefreshScheduler`), and at once when the app comes back to the front inside that lead
+// (`AppLifecycle`). "Sign in with Oxy" is, in order: the browser bridge on the web (a window opened from
+// the press to `auth.oxy.so/bridge`, only when this origin holds no device credential; its redirect is
+// `redirectUri`, by default the page's origin), Commons proving the device's identity on Android, then the cross-device QR, which
+// Commons on the person's phone approves (`qr`, polled until approved, then claimed with this device's
+// proof). What answers is `AccountBackend`:
+// `OxyNativeHost` on Android (`AccountBackend.native.bloom`) and `OxyWebHost` on the web
+// (`AccountBackend.bloom`). The names are those of OxyAccountUI's `AccountFlow`.
+//
+// The device's other accounts are core's device directory (ADR 0002, `DeviceDirectory.bloom` of OxyClient): `refreshDirectory`,
+// `activateContext` (switch), `signOutContext` and `signOutPrincipal`, over the endpoints and the session model
+// `SessionClient` uses, and a deliberate sign-in becomes the device's active account (`registerAndActivate`).
+
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+
+/// Where the account is. `resolving` is the cold boot: screens draw their skeleton, never a spinner.
+public enum OxyAccountPhase: Equatable {
+  case resolving
+  case signedOut
+  case signedIn(String)
+}
+
+/// The code of `error` when a sign-out could not end the session.
+public let SIGN_OUT_FAILED = "SIGN_OUT_FAILED"
+/// Why a boot ended signed out when it passed `COLD_BOOT_DEADLINE_MS` (it was abandoned, as
+/// `runSessionColdBoot`'s overall deadline abandons its step).
+public let BOOT_DEADLINE = "deadline"
+
+/// How long a read of `GET /users/me` stands for the same account before a settle asks again (a painted boot settles at
+/// once and again when its background mint lands: one read, not two).
+public let USER_READ_FRESH_MS: Double = 30000.0
+/// The codes of `error` when the QR's request ended unapproved (`failSignIn`'s reasons).
+public let SIGN_IN_DENIED = "denied"
+public let SIGN_IN_EXPIRED = "expired"
+public let SIGN_IN_UNSUPPORTED_FLOW = "unsupported-flow"
+public let SIGN_IN_CLAIM_FAILED = "claim-failed"
+/// How often the QR's request is polled. The React dialog wakes on the `/auth-session` socket and polls
+/// every 12 s behind it; with no socket here, the poll is the only wake.
+public let OXY_QR_POLL_MS: Double = 4000.0
+
+/// The QR of a request waiting for Commons on another device (`signIn.qrPayload`, `approvalUrl`).
+public struct OxyQRSignIn: Equatable {
+  /// The QR of `payload`, for `QRCodeView`.
+  public let code: QRCode
+  /// What the QR encodes (`qrPayload`).
+  public let payload: String
+  /// The https approval page, for a device with no camera (`approvalUrl`).
+  public let approvalUrl: String
+  /// The public code the person may read and type (`authorizeCode`).
+  public let authorizeCode: String
+  /// When the request expires, in epoch milliseconds.
+  public let expiresAt: Double
+}
+
+/// A screen of the account center (`showBottomSheet({ screen, props })`): its route (`ManageAccount`,
+/// `LanguageSelector`...) and what it is opened with (`initialStep: "1"`, `section: "data"`).
+public struct OxyAccountScreen: Equatable {
+  public let name: String
+  public var props: [String: String] = [:]
+}
+
+@Observable
+@MainActor
+public final class OxyAccount {
+  /// The app's Oxy application id, which the registry classifies.
+  public let clientId: String
+  public let apiURL: String
+  /// A call is running: nothing else may be sent.
+  public private(set) var pending: Bool = false
+  /// The device has no way into "Sign in with Oxy" (no Commons, no identity, or the web): offer the
+  /// email sign-in or "Get Commons".
+  public private(set) var commonsMissing: Bool = false
+  /// What went wrong: the API's code, the status and the wait a 429 names (`describeFailure`).
+  public private(set) var error: SignInFailure? = none
+  /// Why the last boot ended signed out (`no_session`, `unclassified`, `oauth_lane`, `deadline`), or none.
+  public private(set) var signedOutReason: String? = none
+  /// The QR of a "Sign in with Oxy" waiting for approval on another device, or none.
+  public private(set) var qr: OxyQRSignIn? = none
+  /// The app's exact registered redirect URI (its web origin): where the bridge posts its code. When the
+  /// app names none it is the page's origin on the web (`Browser.origin`), and `none` off the web. Without
+  /// it the web never opens the bridge, and the app signs in on a device of its own.
+  public let redirectUri: String?
+  /// The account dialog is open (`useOxy().openAccountDialog('signin')`): the app's one sheet
+  /// (OxyServices' `OxyAccountSheet`) draws it while this holds, and a sign-in closes it.
+  public private(set) var signInOpen: Bool = false
+  /// The browser bridge the dialog's opening started is running (the web).
+  public private(set) var bridging: Bool = false
+  /// The account center's screens, the one in front last (`showBottomSheet`, the surface's stack): the app's
+  /// one sheet (OxyServices' `OxyAccountSheet`) draws them while there is one.
+  public private(set) var screens: [OxyAccountScreen] = []
+  /// The account menu is open (`openAccountDialog('accounts')`): the switcher, the storage card, the app's actions. The app's account
+  /// control (OxyServices' `ProfileButton`) presents it; anything else of the app opens it here (Manage's "Switch account").
+  public private(set) var menuOpen: Bool = false
+  /// The account center was opened from the account menu (its rows, `AccountsMenuView` navigating in the same dialog): Back on its first
+  /// screen returns to the menu, as the dialog's back did.
+  public private(set) var screensFromMenu: Bool = false
+  /// The device's people and the accounts each may act as (`GET /session/device/directory`), once read: what the account menu's
+  /// switcher draws (`switcherRows`). None until `refreshDirectory` first answers, and again once signed out.
+  public private(set) var directory: DeviceDirectory? = none
+  /// The last directory read failed (not a 401): the switcher keeps what it held.
+  public private(set) var directoryFailed: Bool = false
+  /// The context being activated, the context and the person being removed: one device mutation at a time
+  /// (`isDeviceMutationInFlight`), every row disabled while one runs.
+  public private(set) var activatingContextId: String? = none
+  public private(set) var removingContextId: String? = none
+  public private(set) var removingPrincipalId: String? = none
+  /// Why the last `appAssertion()` gave none: Oxy's code (`origin_not_registered`, `integrity_refused`…), `unreachable`, or this
+  /// build's reason (`no_platform_proof`). None once one is held.
+  public private(set) var appAssertionError: String? = none
+  var directorySeq: Int = 0
+  var loaded: OxyUser? = none
+  /// The read of `GET /users/me` in flight and the account it reads, when it answered last, and whether a failed one is asked again.
+  var userRead: Task<Bool>? = none
+  var userReadFor: String? = none
+  var userReadAt: Double = 0.0
+  var userRetrying = false
+  /// The cold boot, once something started it (`start()`, or a request sent before it).
+  var boot: Task<Bool>? = none
+  var started = false
+  /// The dialog's opening ran the bridge: its "Sign in with Oxy" goes straight to the QR, as the
+  /// controller's does, and never opens a second bridge window.
+  var dialogBridged = false
+  var listening = false
+  var qrAttempt: Int = 0
+  var qrTask: Task<Bool>? = none
+  /// How often the QR's request is polled (`OXY_QR_POLL_MS`).
+  public var qrPollMs: Double = OXY_QR_POLL_MS
+  /// The waits between asks while the server cannot be reached (`BOOT_RETRY_BACKOFF_MS`).
+  public var retryBackoffMs: [Double] = BOOT_RETRY_BACKOFF_MS
+  /// The registry's last verdict on each app, kept on this device.
+  public let lanes: LaneMemory
+  /// A first boot the server never answered is being asked again.
+  var retrying = false
+  /// The app's assertion (ADR 0045) for the session it was issued to (`assertionSession`), until it is about to expire.
+  var heldAssertion: OxyAppAssertion? = none
+  var assertionSession: String? = none
+  /// A refusal that holds for that session (`APP_ASSERTION_PERMANENT_REFUSALS`, or this build cannot prove itself): not asked again.
+  var assertionRefused: String? = none
+  /// The registry's id of this app, read once from `clientId`'s public record.
+  var applicationId: String? = none
+  var assertionTask: Task<AppAssertionOutcome>? = none
+  let clock: () -> Double
+  let backend: AccountBackend
+  let scheduler: TokenRefreshScheduler
+
+  /// `transport`: the bearer-less transport the registry, the bridge's join and the QR are asked over (a
+  /// test's, a proxy's); by default `HttpAuthTransport(baseURL: apiURL)`. `redirectUri`: the bridge's
+  /// redirect; by default the page's origin on the web (`Browser.origin`), and none elsewhere.
+  public init(clientId: String, apiURL: String = OXY_API_URL, clock: () -> Double = { Date.now.millisecondsSince1970 }, redirectUri: String? = none, transport: AuthTransport? = none, lanes: LaneMemory = LaneMemory()) {
+    self.clientId = clientId
+    self.lanes = lanes
+    self.apiURL = apiURL
+    self.redirectUri = redirectUri ?? Browser.origin
+    self.clock = clock
+    self.backend = AccountBackend(apiURL: apiURL, clock: clock, transport: transport)
+    self.scheduler = TokenRefreshScheduler(session: self.backend.session, claims: decodeAccessTokenClaims, clock: clock)
+  }
+
+  /// The session: its bearer, `canUsePrivateApi`, `isPrivateApiPending`.
+  public var session: OxySession {
+    self.backend.session
+  }
+
+  /// The sign-in and sign-up calls of the email screens (`SignInService`), committed on `session`.
+  public var auth: OxyAuth {
+    self.backend.auth
+  }
+
+  /// Read from the session, so a sign-in through `auth` or a sign-out anywhere shows at once.
+  public var phase: OxyAccountPhase {
+    if !self.session.isAuthResolved {
+      return .resolving
+    }
+    if let id = self.session.userId {
+      return .signedIn(id)
+    }
+    return .signedOut
+  }
+
+  public var isSignedIn: Bool {
+    self.session.userId != none
+  }
+
+  /// The signed-in account (`GET /users/me`), once loaded; never a previous account's.
+  public var user: OxyUser? {
+    guard let u = self.loaded else {
+      return none
+    }
+    return u.id == self.session.userId ? u : none
+  }
+
+  /// Signed in, and `GET /users/me` for this account still being read or asked again (the React SDK's `isPrivateApiPending`): the
+  /// account control draws its skeleton, never "Sign in", until the account is there. False once it answered, or once a 401 left it to
+  /// the session to judge.
+  public var isUserPending: Bool {
+    guard let account = self.session.userId else {
+      return false
+    }
+    if self.user != none {
+      return false
+    }
+    return (self.userRead != none && self.userReadFor == account) || self.userRetrying
+  }
+
+  /// The cold boot, once: the registry, then the session this app or the device holds, or nobody, within
+  /// `COLD_BOOT_DEADLINE_MS`. Past it the boot is abandoned and the account is signed out (`deadline`): a
+  /// boot that answers later never overwrites what came after it. A boot a request already started
+  /// (`authorization()`) is the one this waits for; a second call only waits for it.
+  public func start() async {
+    await self.booted()
+    if self.started {
+      return
+    }
+    self.started = true
+    self.listenForForeground()
+    await self.settle()
+  }
+
+  /// The end of the cold boot, which starts here when nothing has started it: one boot, every caller sharing it.
+  func booted() async {
+    let running = self.boot ?? Task.run { _ in await self.coldBoot() }
+    self.boot = running
+    _ = try? await running.value()
+  }
+
+  func coldBoot() async -> Bool {
+    // The credential lane refreshes through the device-secret mint whatever the boot's lane: a painted session, a boot the registry
+    // did not answer and a sign-in after it never reach the host's `restore` (which connects it too). Unconnected, every refresh (the
+    // timer's, a request's preflight, the one after a 401) gave nothing: past the bearer's 15 minutes every call was a 401 until a reload.
+    await self.session.connect()
+    // A returning session paints at once from what this device saved (`paintCachedSession`): the app was
+    // last classified `device`, the store holds the account and a credential to confirm it with. The server
+    // is then asked in the background, and only its verdict ends it.
+    if self.lanes.lane(self.clientId) == .device {
+      if await self.session.paintStored() != none {
+        _ = Task.run { _ in await self.confirmPainted() }
+        return true
+      }
+    }
+    var outcome = BootOutcome.signedOut(BOOT_DEADLINE)
+    do {
+      outcome = try await withTimeout(.milliseconds(COLD_BOOT_DEADLINE_MS)) { _ in
+        await self.bootOnce()
+      }
+    } catch {
+      await self.session.signOut()
+    }
+    if case .signedOut(let reason) = outcome {
+      if await self.paintUnanswered(reason) {
+        return true
+      }
+      self.signedOutReason = reason
+      self.retryUnanswered(reason)
+    }
+    return true
+  }
+
+  /// A restore that ended signed out with the stored session still whole: the mint gave no verdict on it (a 429, a 5xx, no network;
+  /// the server's verdict against the holder drops its secret or marks the device signed out, and then nothing paints). The session
+  /// paints from what the device saved and is confirmed in the background on the backoff, as a returning one: a server that refuses
+  /// to answer for a while never signs anyone out. True once it painted.
+  func paintUnanswered(_ reason: String) async -> Bool {
+    if reason != "no_session" || self.lanes.lane(self.clientId) != .device {
+      return false
+    }
+    if await self.session.paintStored() == none {
+      return false
+    }
+    self.signedOutReason = none
+    _ = Task.run { _ in await self.confirmPainted() }
+    return true
+  }
+
+  func bootOnce() async -> BootOutcome {
+    await bootApplicationSession(clientId: self.clientId, registry: self.backend.registry, session: self.session, lanes: self.lanes, restore: { await self.backend.restore() })
+  }
+
+  /// The wait before ask number `attempt` (`BOOT_RETRY_BACKOFF_MS`, its last one from then on).
+  func retryDelay(_ attempt: Int) -> Double {
+    let waits = self.retryBackoffMs.isEmpty ? BOOT_RETRY_BACKOFF_MS : self.retryBackoffMs
+    return waits[min(attempt, waits.count - 1)]
+  }
+
+  /// A first boot the server never answered (the registry unreachable or refusing with a 429, the deadline passed) is asked
+  /// again on the backoff, once per wait and then at its last wait for as long as it takes, while the store holds something to
+  /// restore and nobody has signed in meanwhile. The registry's verdict ends the asking, whatever it says.
+  func retryUnanswered(_ reason: String) {
+    if reason != BOOT_UNCLASSIFIED && reason != BOOT_DEADLINE {
+      return
+    }
+    if self.retrying || self.clientId.trimmed().isEmpty {
+      return
+    }
+    self.retrying = true
+    _ = Task.run { _ in
+      var attempt = 0
+      while self.session.userId == none {
+        try? await sleep(for: .milliseconds(self.retryDelay(attempt)))
+        attempt += 1
+        if self.session.userId != none || !(await self.session.hasStoredSession()) {
+          break
+        }
+        let epoch = self.session.bootEpoch
+        let outcome = await self.bootOnce()
+        if self.session.bootEpoch != epoch && self.session.userId != none {
+          break
+        }
+        if case .signedOut(let again) = outcome {
+          if await self.paintUnanswered(again) {
+            break
+          }
+          self.signedOutReason = again
+          if again == BOOT_UNCLASSIFIED {
+            continue
+          }
+          break
+        }
+        self.signedOutReason = none
+        await self.settle()
+        break
+      }
+      self.retrying = false
+    }
+  }
+
+  /// The background check of a painted session (`verifyCachedSession`): the registry's verdict and a mint with
+  /// this holder's credential, each asked until the server answers it. The OAuth lane or the mint's verdict
+  /// against the holder signs out then; no answer keeps the session on screen and asks again on the backoff.
+  /// A sign-out, or another account signed in, ends the asking.
+  func confirmPainted() async {
+    guard let painted = self.session.userId else {
+      return
+    }
+    var laneKnown = false
+    var sessionKnown = false
+    var attempt = 0
+    while self.session.userId == painted {
+      if !laneKnown {
+        let verdict = await resolveApplicationLane(clientId: self.clientId, registry: self.backend.registry)
+        if case .lane(let lane) = verdict {
+          self.lanes.remember(lane, for: self.clientId)
+          if lane == .oauth {
+            if self.session.userId == painted {
+              await self.session.signOut()
+              self.signedOutReason = BOOT_OAUTH_LANE
+              await self.settle()
+            }
+            return
+          }
+          laneKnown = true
+        }
+      }
+      if !sessionKnown && self.session.userId == painted {
+        sessionKnown = await self.session.confirmPainted()
+        if sessionKnown {
+          if self.session.userId == none {
+            self.signedOutReason = "no_session"
+          }
+          await self.settle()
+        }
+      }
+      if (laneKnown && sessionKnown) || self.session.userId != painted {
+        return
+      }
+      try? await sleep(for: .milliseconds(self.retryDelay(attempt)))
+      attempt += 1
+    }
+  }
+
+  /// Back in front (a tab shown again, the app returned to): the token is refreshed now when its timer
+  /// slept past the lead, else armed afresh (`onFocus`).
+  func listenForForeground() {
+    if self.listening {
+      return
+    }
+    self.listening = true
+    _ = AppLifecycle.onForeground {
+      _ = Task.run { _ in await self.scheduler.onForeground() }
+    }
+  }
+
+  /// "Sign in with Oxy" from a press, synchronously: the web's bridge window opens in the press, and the
+  /// rest runs on (`signInWithOxy`).
+  public func pressSignInWithOxy() {
+    _ = Task.run { _ in await self.signInWithOxy() }
+  }
+
+  /// Opens the account dialog on its sign-in view, from a press (`openAccountDialog('signin')`): the browser
+  /// bridge starts in the press itself (`startBrowserBridge`), so a browser already signed in to Oxy signs
+  /// this page in and the dialog closes by itself; otherwise the dialog offers the ways in.
+  public func openSignIn() {
+    if !self.signInOpen {
+      self.dialogBridged = self.startBrowserBridge()
+    }
+    self.signInOpen = true
+  }
+
+  /// Closes the account dialog (its close button, Back, Escape): a QR waiting for approval ends with it.
+  public func closeSignIn() {
+    self.cancelSignIn()
+    self.signInOpen = false
+    self.dialogBridged = false
+  }
+
+  /// The browser bridge alone (`OxyContext.startBrowserBridge`), from a press: a window opened now, before
+  /// anything is awaited, then run; signed in at once when the browser already is. True when a window
+  /// opened. It sets neither `pending` nor `error`: a bridge that fails only means the person signs in
+  /// another way.
+  public func startBrowserBridge() -> Bool {
+    if self.bridging || self.pending {
+      return false
+    }
+    if !self.backend.openBridge(redirectUri: self.redirectUri) {
+      return false
+    }
+    self.bridging = true
+    _ = Task.run { _ in
+      if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
+        await self.signedIn(activate: false)
+      }
+      self.bridging = false
+    }
+    return true
+  }
+
+  /// "Sign in with Oxy": the browser bridge (the web, a window opened in this call's first, synchronous
+  /// part, so call it in the press's own turn), Commons' identity (Android), then the QR (`qr`), which
+  /// Commons on another device approves. `commonsMissing` turns on when this device cannot prove an
+  /// identity; when the QR cannot be requested either (offline), nothing else changes.
+  public func signInWithOxy() async {
+    if self.pending {
+      return
+    }
+    if !self.dialogBridged {
+      _ = self.backend.openBridge(redirectUri: self.redirectUri)
+    }
+    self.pending = true
+    self.error = none
+    self.commonsMissing = false
+    self.cancelSignIn()
+    if await self.backend.joinBrowser(clientId: self.clientId, redirectUri: self.redirectUri) {
+      await self.signedIn(activate: false)
+      self.pending = false
+      return
+    }
+    do {
+      if try await self.backend.signInWithOxy() {
+        await self.signedIn()
+        self.pending = false
+        return
+      }
+      self.commonsMissing = true
+    } catch let failure as SignInFailure {
+      self.error = failure
+      self.pending = false
+      return
+    } catch {
+      self.error = signInFailure(none, 0)
+      self.pending = false
+      return
+    }
+    await self.startQR()
+    self.pending = false
+  }
+
+  /// The QR alone, with no other route (`startInlineQr`): the request the account dialog's split card shows
+  /// beside the form on a wide screen. Any other sign-in the person chooses supersedes it.
+  public func requestQR() async {
+    if self.pending {
+      return
+    }
+    self.pending = true
+    self.error = none
+    self.cancelSignIn()
+    await self.startQR()
+    self.pending = false
+  }
+
+  /// Ends a QR waiting for approval (the person chose another way, or closed the sheet).
+  public func cancelSignIn() {
+    self.qrAttempt += 1
+    self.qrTask?.cancel()
+    self.qrTask = none
+    self.qr = none
+  }
+
+  /// The QR's request (`/auth/session/create`, with a secret token drawn here), shown, then polled.
+  func startQR() async {
+    self.qrAttempt += 1
+    let attempt = self.qrAttempt
+    let token = SecureRandom.hex(byteCount: 32)
+    guard let handle = await startCommonsSignIn(clientId: self.clientId, sessionToken: token, nowMs: self.clock(), transport: self.backend.registry) else {
+      return
+    }
+    if attempt != self.qrAttempt {
+      return
+    }
+    guard let code = QRCode.encode(handle.qrPayload, correction: .medium) else {
+      return
+    }
+    self.qr = OxyQRSignIn(code: code, payload: handle.qrPayload, approvalUrl: handle.approvalUrl, authorizeCode: handle.authorizeCode, expiresAt: handle.expiresAt)
+    self.qrTask = Task.run { signal in await self.pollQR(handle, attempt: attempt, signal: signal) }
+  }
+
+  /// Polls the request until it is approved (claimed with this device's proof and committed: true), denied,
+  /// expired or superseded.
+  func pollQR(_ handle: CommonsSignInHandle, attempt: Int, signal: TaskSignal) async -> Bool {
+    while attempt == self.qrAttempt {
+      do {
+        try await sleep(for: .milliseconds(self.qrPollMs), cancellation: signal)
+      } catch {
+        return false
+      }
+      if attempt != self.qrAttempt {
+        return false
+      }
+      if self.clock() > handle.expiresAt {
+        self.endQR(attempt, signInFailure(SIGN_IN_EXPIRED, 0))
+        return false
+      }
+      guard let state = await pollCommonsSignIn(sessionToken: handle.sessionToken, transport: self.backend.registry) else {
+        continue
+      }
+      if attempt != self.qrAttempt {
+        return false
+      }
+      switch state {
+      case .pending:
+        continue
+      case .cancelled:
+        self.endQR(attempt, signInFailure(SIGN_IN_DENIED, 0))
+        return false
+      case .expired:
+        self.endQR(attempt, signInFailure(SIGN_IN_EXPIRED, 0))
+        return false
+      case .oauthOnly:
+        self.endQR(attempt, signInFailure(SIGN_IN_UNSUPPORTED_FLOW, 0))
+        return false
+      case .authorized(let sessionId):
+        return await self.claimQR(handle, sessionId: sessionId, attempt: attempt)
+      }
+    }
+    return false
+  }
+
+  /// The approved request claimed once and committed, unless another attempt took its place meanwhile.
+  func claimQR(_ handle: CommonsSignInHandle, sessionId: String, attempt: Int) async -> Bool {
+    let proof = await self.session.deviceProof()
+    do {
+      let grant = try await claimCommonsSession(sessionToken: handle.sessionToken, sessionId: sessionId, device: proof, transport: self.backend.registry)
+      if attempt != self.qrAttempt {
+        return false
+      }
+      try await self.session.commit(grant, firstFactor: .oxyIdentity)
+    } catch let failure as SignInFailure {
+      self.endQR(attempt, failure.code == "invalid_session_grant" ? signInFailure(SIGN_IN_CLAIM_FAILED, 0) : failure)
+      return false
+    } catch {
+      self.endQR(attempt, signInFailure(SIGN_IN_CLAIM_FAILED, 0))
+      return false
+    }
+    self.qr = none
+    self.qrTask = none
+    self.commonsMissing = false
+    await self.signedIn()
+    return true
+  }
+
+  /// The QR of `attempt` ended without a sign-in: it goes, and says why.
+  func endQR(_ attempt: Int, _ failure: SignInFailure) {
+    if attempt != self.qrAttempt {
+      return
+    }
+    self.qr = none
+    self.qrTask = none
+    self.error = failure
+  }
+
+  /// The email screens committed a sign-in through `auth`: load the account and arm the refresh.
+  public func didSignIn() async {
+    self.cancelSignIn()
+    self.error = none
+    self.commonsMissing = false
+    await self.signedIn()
+  }
+
+  /// A sign-in ended in a session: the account dialog closes (`onSignedIn`), a deliberate one becomes the device's active account
+  /// (`activate`, `commitSession`'s `registerAndActivate`; joining the browser's device takes the device as it is), and the account
+  /// loads.
+  func signedIn(activate: Bool = true) async {
+    if self.session.userId != none {
+      self.signInOpen = false
+      self.dialogBridged = false
+      if activate {
+        await self.registerAndActivate()
+      }
+    }
+    await self.settle()
+    if self.directory != none {
+      await self.refreshDirectory()
+    }
+  }
+
+  /// The account just signed in joins the device's set and becomes its active account (`SessionClient.registerAndActivate`):
+  /// `POST /session/device/add` alone keeps another active account active (`activate: if-empty`), right for a silent add and wrong
+  /// after a deliberate sign-in, so `POST /session/device/switch` follows when the device's active account is another. Best effort:
+  /// a failure never fails the sign-in.
+  func registerAndActivate() async {
+    guard let target = self.session.userId else {
+      return
+    }
+    guard let added = readDeviceSessionSync(self.payload(await self.send(.post, DEVICE_ADD_PATH))) else {
+      return
+    }
+    if added.activeAccountId == target {
+      return
+    }
+    guard let switched = readDeviceSessionSync(self.payload(await self.send(.post, DEVICE_SWITCH_PATH, json: jsonObject(["accountId": String.encode(target)])))) else {
+      return
+    }
+    if self.session.userId != target {
+      return
+    }
+    await self.adoptSync(switched, fallbackToken: none)
+  }
+
+  /// A device answer's payload, or none when it was refused or never came.
+  func payload(_ reply: AuthReply) -> JSONValue? {
+    do {
+      return try authPayload(reply)
+    } catch {
+      return none
+    }
+  }
+
+  /// The session follows a device state the server answered (`commitSync`): its active account and that account's session, with the
+  /// bearer it handed over (or `fallbackToken`, an activation's). False when the state names no active account.
+  func adoptSync(_ sync: DeviceSessionSync, fallbackToken: ActiveToken?) async -> Bool {
+    guard let active = activeSessionAccount(sync) else {
+      return false
+    }
+    let token = sync.activeToken ?? fallbackToken
+    await self.session.adoptDeviceAccount(accountId: active.accountId, sessionId: active.sessionId, accessToken: token?.accessToken, expiresAt: token?.expiresAt)
+    return true
+  }
+
+  /// Signs the account out of the device (and, on Android, out of every official app on it). The
+  /// phase changes once it has ended; the server may elect another account of the device in its place.
+  public func signOut() async {
+    if self.pending {
+      return
+    }
+    self.pending = true
+    self.error = none
+    self.cancelSignIn()
+    let ended = await self.backend.signOut()
+    if !ended {
+      self.error = signInFailure(SIGN_OUT_FAILED, 0)
+    }
+    await self.settle()
+    // Signed out, the account center has no account to show.
+    if self.session.userId == none {
+      self.screens = []
+      self.directory = none
+    } else if self.directory != none {
+      await self.refreshDirectory()
+    }
+    self.pending = false
+  }
+
+  /// Opens the account center on `name` (`showBottomSheet(name)`): a stack of that screen alone; `fromMenu` when the account menu
+  /// opens it, so its Back leads back there.
+  public func showScreen(_ name: String, props: [String: String] = [:], fromMenu: Bool = false) {
+    self.screens = [OxyAccountScreen(name: name, props: props)]
+    self.screensFromMenu = fromMenu
+  }
+
+  /// Goes into `name` from the screen in front (`navigate(name)`), which Back returns to.
+  public func pushScreen(_ name: String, props: [String: String] = [:]) {
+    self.screens.append(OxyAccountScreen(name: name, props: props))
+  }
+
+  /// Back to the screen under the one in front (`goBack`); from the first one, the center closes, or the menu it was opened from opens.
+  public func popScreen() {
+    if self.screens.count <= 1 {
+      if self.screensFromMenu {
+        self.openMenu()
+        return
+      }
+      self.screens = []
+      return
+    }
+    self.screens = Array(self.screens.prefix(self.screens.count - 1))
+  }
+
+  /// Closes the account center (its close button, Escape, a drag down).
+  public func closeScreens() {
+    self.screens = []
+    self.screensFromMenu = false
+  }
+
+  /// Opens the account menu (`openAccountDialog('accounts')`) for a signed-in account, closing the account center it is opened from.
+  public func openMenu() {
+    if self.session.userId == none {
+      return
+    }
+    self.screens = []
+    self.screensFromMenu = false
+    self.menuOpen = true
+  }
+
+  /// Closes the account menu (an action of it, its backdrop, Escape).
+  public func closeMenu() {
+    self.menuOpen = false
+  }
+
+  /// One request on the Oxy API as this account (`authenticatedSend`): the session's bearer, one refresh
+  /// and one retry after a 401. It never throws; `authPayload` reads the answer.
+  public func send(_ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> AuthReply {
+    await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL)
+  }
+
+  /// `PUT /users/me` (`users.updateMe`): the profile and settings fields of `updates` saved, and the account
+  /// as the server now holds it shown at once. A refusal throws its `SignInFailure`.
+  public func updateProfile(_ updates: JSONValue) async throws -> OxyUser? {
+    let saved = readUser(try authPayload(await self.send(.put, "/users/me", json: updates)))
+    if let user = saved {
+      if user.id == self.session.userId {
+        self.loaded = user
+      }
+    }
+    return saved
+  }
+
+  /// Another read that carries the signed-in person (a device session's row, `DeviceSession`'s `refs: { user: User }`) joins the
+  /// account held (`joinedUser`), as the React SDK's one `User` record does: the Commons key a session's row names makes the account
+  /// keyed though `/users/me` leaves it out. Another person's record changes nothing.
+  public func hold(_ incoming: OxyUser) {
+    guard let held = self.user else {
+      return
+    }
+    if incoming.id == held.id {
+      self.loaded = joinedUser(held, incoming)
+    }
+  }
+
+  /// The account read again (`GET /users/me`), after a change made elsewhere.
+  public func reloadUser() async {
+    await self.settle(fresh: true)
+  }
+
+  /// Whether a device mutation runs (`isDeviceMutationInFlight`): an activation, a removal of a context or of a person, a sign-out.
+  /// One gate for all of them, since they change the same device: a refused press is refused, never queued.
+  public var deviceBusy: Bool {
+    self.activatingContextId != none || self.removingContextId != none || self.removingPrincipalId != none || self.pending
+  }
+
+  /// Reads the device directory (`AccountDialogController.refresh` over `SessionClient.refreshDirectory`), never while signed out
+  /// (the bearer may not be planted yet). A read behind one already shown refreshes in place; a failure keeps what was held and
+  /// sets `directoryFailed`, a 401 being the signed-out edge rather than a failure; an older read never overwrites a newer one.
+  public func refreshDirectory() async {
+    self.directorySeq += 1
+    let seq = self.directorySeq
+    if self.session.userId == none {
+      self.directory = none
+      self.directoryFailed = false
+      return
+    }
+    let reply = await self.send(.get, DEVICE_DIRECTORY_PATH)
+    if seq != self.directorySeq {
+      return
+    }
+    var failed = false
+    do {
+      if let next = readDeviceDirectory(try authPayload(reply)) {
+        if acceptsDirectory(self.directory, next) {
+          self.directory = next
+        }
+      }
+    } catch let failure as SignInFailure {
+      failed = failure.status != 401
+    } catch {
+      failed = true
+    }
+    self.directoryFailed = failed
+  }
+
+  /// "Use this account" from the switcher (`AccountDialogController.activateContext`): the pair becomes the device's active context
+  /// (`POST /session/device/activate { contextId }`, which reuses or mints its session server-side), checked to have landed on that
+  /// context (`activationLanded`), its bearer planted with the account and session the device state then names
+  /// (`GET /session/device/state`, `reconcileFlatState`), and the account and the directory read again. True once the switch
+  /// happened, even when a read after it failed; false when it failed or another device mutation was running.
+  public func activateContext(_ contextId: String) async -> Bool {
+    if self.deviceBusy || self.session.userId == none {
+      return false
+    }
+    if activeDeviceContext(self.directory)?.contextId == contextId {
+      return true
+    }
+    self.activatingContextId = contextId
+    let switched = await self.activate(contextId)
+    self.activatingContextId = none
+    if switched {
+      await self.settle()
+    }
+    await self.refreshDirectory()
+    return switched
+  }
+
+  func activate(_ contextId: String) async -> Bool {
+    let reply = await self.send(.post, DEVICE_ACTIVATE_PATH, json: jsonObject(["contextId": String.encode(contextId)]))
+    guard let activation = readDeviceActivation(self.payload(reply)) else {
+      return false
+    }
+    if !activationLanded(activation, contextId: contextId, claims: decodeAccessTokenClaims) {
+      return false
+    }
+    if let held = self.directory {
+      if held.deviceId == activation.directory.deviceId && activation.directory.revision < held.revision {
+        return false
+      }
+    }
+    guard let active = activeDeviceContext(activation.directory) else {
+      return false
+    }
+    self.directory = activation.directory
+    let state = readDeviceSessionSync(self.payload(await self.send(.get, DEVICE_STATE_PATH)))
+    if let sync = state {
+      if sync.activeAccountId == active.context.accountId {
+        if await self.adoptSync(sync, fallbackToken: activation.activeToken) {
+          return true
+        }
+      }
+    }
+    // The state could not be read: the account follows the activation's bearer, and the next mint names its session.
+    await self.session.adoptDeviceAccount(accountId: active.context.accountId, sessionId: none, accessToken: activation.activeToken?.accessToken, expiresAt: activation.activeToken?.expiresAt)
+    return true
+  }
+
+  /// Removes one pair from this device and only that one (`signOutContext`, `POST /session/device/signout { contextId }`): the same
+  /// organization reached through another person stays.
+  public func signOutContext(_ contextId: String) async -> Bool {
+    if self.deviceBusy || self.session.userId == none {
+      return false
+    }
+    self.removingContextId = contextId
+    let removed = await self.removeFromDevice(jsonObject(["contextId": String.encode(contextId)]))
+    self.removingContextId = none
+    await self.afterRemoval()
+    return removed
+  }
+
+  /// Removes one person and every context they reach, and nobody else's (`signOutPrincipal`,
+  /// `POST /session/device/signout { principalId }`).
+  public func signOutPrincipal(_ principalId: String) async -> Bool {
+    if self.deviceBusy || self.session.userId == none {
+      return false
+    }
+    self.removingPrincipalId = principalId
+    let removed = await self.removeFromDevice(jsonObject(["principalId": String.encode(principalId)]))
+    self.removingPrincipalId = none
+    await self.afterRemoval()
+    return removed
+  }
+
+  /// A context-aware removal (`removeFromDevice`): its answer carries the directory and the device state, both applied. The server
+  /// elects another active context in the same transition, so the session follows it; with no account left on the device this app
+  /// signs out (`persistFullSignOut`).
+  func removeFromDevice(_ target: JSONValue) async -> Bool {
+    guard let removal = readDeviceRemoval(self.payload(await self.send(.post, SIGN_OUT_PATH, json: target))) else {
+      return false
+    }
+    if acceptsDirectory(self.directory, removal.directory) {
+      self.directory = removal.directory
+    }
+    if removal.sync.accounts.isEmpty {
+      _ = await self.backend.endEmptied()
+      return true
+    }
+    guard let active = activeSessionAccount(removal.sync) else {
+      return true
+    }
+    if active.accountId != self.session.userId || removal.sync.activeToken != none {
+      _ = await self.adoptSync(removal.sync, fallbackToken: none)
+    }
+    return true
+  }
+
+  /// After a removal: signed out, the center and the directory go; else the account and the directory are read again.
+  func afterRemoval() async {
+    if self.session.userId == none {
+      self.screens = []
+      self.directory = none
+      await self.settle()
+      return
+    }
+    await self.settle()
+    await self.refreshDirectory()
+  }
+
+  /// `base` (the app's API, or Oxy's) with the session's bearer on every request, read anew each time,
+  /// and one refresh and one more try after a 401 (the credential lane's `response-401`). With nobody
+  /// signed in the requests carry no bearer.
+  public func client(_ base: HTTPClient) -> HTTPClient {
+    base
+      .authorizing { _ in await self.authorization() }
+      .whenUnauthorized { await self.session.credentials.refreshAccessToken("response-401") != none }
+  }
+
+  /// The bearer a request carries now. One sent while the account still resolves waits for the cold boot and
+  /// carries what it restored: sent at once it would go out as nobody's, and the answer would draw a signed-in
+  /// reader as signed out (a post they liked with an empty heart), as the React app's reads wait for the session.
+  public func authorization() async -> String? {
+    if !self.session.isAuthResolved {
+      await self.booted()
+    }
+    return await self.session.authorization()
+  }
+
+  /// How this build proves which app it is: Play Integrity on Android, the browser's `Origin` on the web, none elsewhere yet
+  /// (iOS waits for App Attest).
+  public var appProof: AppProof {
+    if AppIntegrity.method == .playIntegrity {
+      return .playIntegrity
+    }
+    if Browser.origin != none {
+      return .origin
+    }
+    return .unsupported("no_platform_proof")
+  }
+
+  /// This app's assertion (ADR 0045) for the signed-in session: an Oxy-signed `OXY-APP+JWT` naming this app, which a service
+  /// that needs to know the app (Allo's `POST /v1/devices`) reads from `X-Oxy-App-Assertion`. One held for this session with
+  /// more than `APP_ASSERTION_MIN_REMAINING_MS` left is reused; otherwise it is asked for (one exchange at a time). None while
+  /// signed out, when this build has no proof, or when Oxy refused or could not answer (`appAssertionError` says why). A
+  /// refusal that holds for the session (`APP_ASSERTION_PERMANENT_REFUSALS`) is not asked again until the session changes.
+  public func appAssertion() async -> OxyAppAssertion? {
+    guard let sessionId = self.session.sessionId else {
+      return none
+    }
+    if self.assertionSession != sessionId {
+      self.assertionSession = sessionId
+      self.heldAssertion = none
+      self.assertionRefused = none
+      self.appAssertionError = none
+    }
+    if let held = self.heldAssertion {
+      if held.expiresAt - self.clock() > APP_ASSERTION_MIN_REMAINING_MS {
+        return held
+      }
+    }
+    if self.assertionRefused != none {
+      return none
+    }
+    if let running = self.assertionTask {
+      _ = try? await running.value()
+      return self.heldAssertion
+    }
+    let exchange = Task.run { _ in await self.exchangeAppAssertion() }
+    self.assertionTask = exchange
+    let outcome = (try? await exchange.value()) ?? AppAssertionOutcome.unavailable("cancelled")
+    self.assertionTask = none
+    if self.assertionSession != sessionId {
+      return none
+    }
+    switch outcome {
+    case .ready(let assertion):
+      self.heldAssertion = assertion
+      self.appAssertionError = none
+      return assertion
+    case .unsupported(let reason):
+      self.assertionRefused = reason
+      self.appAssertionError = reason
+    case .refused(let code):
+      if APP_ASSERTION_PERMANENT_REFUSALS.contains(code) {
+        self.assertionRefused = code
+      }
+      self.appAssertionError = code
+    case .unavailable(let reason):
+      self.appAssertionError = reason
+    }
+    return none
+  }
+
+  /// `[X-Oxy-App-Assertion: <assertion>]` for a request to a service that needs to know the app, or nothing.
+  public func appAssertionHeaders() async -> [String: String] {
+    guard let held = await self.appAssertion() else {
+      return [:]
+    }
+    return [OXY_APP_ASSERTION_HEADER: held.assertion]
+  }
+
+  /// One exchange: the application id (once), then the platform's proof traded for an assertion.
+  func exchangeAppAssertion() async -> AppAssertionOutcome {
+    let proof = self.appProof
+    if case .unsupported(let reason) = proof {
+      return .unsupported(reason)
+    }
+    if self.applicationId == none {
+      if self.clientId.trimmed().isEmpty {
+        return .unsupported("client_id_missing")
+      }
+      let reply = await self.backend.registry.send("GET", "/auth/oauth/client/\(percentEncoded(self.clientId))", none)
+      if case .answered(let status, let json, _) = reply {
+        if status >= 200 && status <= 299 {
+          self.applicationId = readPublicApplicationId(json)
+        }
+      }
+    }
+    guard let appId = self.applicationId else {
+      return .unavailable("application_unresolved")
+    }
+    return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) }, playIntegrity: { project, hash in await askPlayIntegrity(project, hash) })
+  }
+
+  /// The account and the refresh timer, from the session as it now stands. `GET /users/me` is read once for the account
+  /// (`readAccount`): a boot, its background confirmation and a sign-in that settle within `USER_READ_FRESH_MS` share one read.
+  /// `fresh` asks anew whatever was read (`reloadUser`, after a change made elsewhere).
+  func settle(fresh: Bool = false) async {
+    await self.scheduler.schedule()
+    guard let account = self.session.userId else {
+      self.loaded = none
+      return
+    }
+    await self.readAccount(account, fresh: fresh)
+  }
+
+  /// One read of `GET /users/me` at a time for `account`, every caller joining the one in flight; a read that answered less
+  /// than `USER_READ_FRESH_MS` ago stands unless `fresh`.
+  func readAccount(_ account: String, fresh: Bool) async {
+    if !fresh && self.loaded?.id == account && self.clock() - self.userReadAt < USER_READ_FRESH_MS {
+      return
+    }
+    if let running = self.userRead {
+      if self.userReadFor == account {
+        _ = try? await running.value()
+        return
+      }
+    }
+    let running = Task.run { _ in await self.firstUserRead(account) }
+    self.userRead = running
+    self.userReadFor = account
+    _ = try? await running.value()
+    if self.userReadFor == account {
+      self.userRead = none
+      self.userReadFor = none
+    }
+  }
+
+  func firstUserRead(_ account: String) async -> Bool {
+    if let wait = await self.askUser(account, attempt: 0) {
+      self.retryUserRead(account, wait)
+      return false
+    }
+    return true
+  }
+
+  /// One ask of `GET /users/me` for `account`. None once it answered (the account joined to what was held) or the session moved
+  /// on; else the wait in ms before asking again: the one a 429 names (`Retry-After`) when longer than the backoff's. A failure
+  /// keeps the account already held: offline, refused or rate limited, the reader stays signed in and keeps their profile.
+  func askUser(_ account: String, attempt: Int) async -> Double? {
+    do {
+      let fresh = try await fetchCurrentUser(session: self.session, apiURL: self.apiURL)
+      if self.session.userId != account {
+        return none
+      }
+      if let user = fresh {
+        if user.id != account {
+          // The bearer still named the account before a switch: once, a new one is minted for the device's active account and the
+          // read asked again; a second such answer is not held either (the account getter would never show it).
+          if attempt == 0 {
+            _ = await self.session.credentials.refreshAccessToken("subject-mismatch")
+            return self.retryDelay(attempt)
+          }
+          return none
+        }
+        self.loaded = heldUserAfterRead(self.loaded, user)
+        self.userReadAt = self.clock()
+      }
+      return none
+    } catch let failure as SignInFailure {
+      // A 401 after the session's own refresh and retry is the session lane's to judge, not a read to repeat.
+      if failure.status == 401 {
+        return none
+      }
+      let named = (failure.retryAfterSeconds ?? 0.0) * 1000.0
+      return max(named, self.retryDelay(attempt))
+    } catch {
+      return self.retryDelay(attempt)
+    }
+  }
+
+  /// Asks `GET /users/me` again after `wait`, on the backoff, until it answers or the session moves on: one asking at a time.
+  func retryUserRead(_ account: String, _ wait: Double) {
+    if self.userRetrying {
+      return
+    }
+    self.userRetrying = true
+    _ = Task.run { _ in
+      var attempt = 1
+      var next: Double? = wait
+      while next != none && self.session.userId == account {
+        try? await sleep(for: .milliseconds(next ?? 0.0))
+        if self.session.userId != account {
+          break
+        }
+        next = await self.askUser(account, attempt: attempt)
+        attempt += 1
+      }
+      self.userRetrying = false
+    }
+  }
+}
+
+/// The platform's Play Integrity token over `requestHash` in the cloud project `project`, as the exchange reads it.
+func askPlayIntegrity(_ project: String, _ requestHash: String) async -> PlayIntegrityAnswer {
+  var answer = PlayIntegrityAnswer.failed("failed")
+  do {
+    answer = .token(try await AppIntegrity.playIntegrityToken(cloudProjectNumber: project, requestHash: requestHash))
+  } catch let failure as AppIntegrityError {
+    switch failure {
+    case .unsupported:
+      answer = .failed("unsupported")
+    case .unavailable(let code):
+      answer = .failed(code)
+    case .refused(let code):
+      answer = .failed(code)
+    }
+  } catch {
+    answer = .failed("failed")
+  }
+  return answer
+}

@@ -13,7 +13,7 @@
       "!**/.next",
       "!**/drizzle/meta",
       "!**/*.generated.*",
-      // Compiled from packages/core/bloom by bloomc (`bun run generate:bloom`), checked by core's tests.
+      // Compiled from packages/core/lib/OxyCore by bloomc (`bun run generate:bloom`), checked by core's tests.
       "!packages/core/src/bloom",
       // Committed evidence, audit records and ADRs: byte-for-byte records, not source.
       "!docs",
@@ -102,6 +102,14 @@
     }
   },
   "overrides": [
+    {
+      // Bloom's manifest is JSONC (comments and trailing commas), as its schema says (Bloom ADR 0012).
+      "includes": ["**/bloom.json"],
+      "json": {
+        "parser": { "allowComments": true, "allowTrailingCommas": true },
+        "formatter": { "trailingCommas": "all" }
+      }
+    },
     {
       // Tests define probe components inside each test so they close over that
       // test's state; each is created once per test, not on every parent render.

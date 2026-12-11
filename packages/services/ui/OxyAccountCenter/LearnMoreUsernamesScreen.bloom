@@ -1,0 +1,76 @@
+// Usernames explained (`LearnMoreUsernamesScreen.tsx`): the @ mark over what a username is for, then its five questions (what it is,
+// its rules, why it is unique, changing it, choosing one), each opening its answer, the first open; then where to find more help.
+// Bloom's `Accordion` is not drawn on the DOM yet, so each question is a row whose answer opens as its description, as the Trust FAQ's.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The questions in their order (`INFO_SECTIONS`), each with its glyph.
+public let USERNAME_QUESTIONS: [String] = ["what", "rules", "unique", "change", "tips"]
+
+public func usernameQuestionGlyph(_ key: String) -> Glyph {
+  switch key {
+  case "rules":
+    return .listUnordered
+  case "unique":
+    return .key2
+  case "change":
+    return .refresh
+  case "tips":
+    return .sparkling
+  default:
+    return .at
+  }
+}
+
+/// The open questions after a press: it opens, or closes when open; the others stay as they are (`type="multiple"`).
+public func toggledQuestions(_ open: [String], _ key: String) -> [String] {
+  open.contains(key) ? open.filter { $0 != key } : open + [key]
+}
+
+public struct LearnMoreUsernamesScreen: View {
+  @State private var open: [String] = ["what"]
+
+  func text(_ key: String) -> String {
+    centerText("learnMoreUsernames.\(key)")
+  }
+
+  public var body: some View {
+    Group {
+      VStack(alignment: .center, spacing: .md) {
+        AccountRowIcon(glyph: .at, tint: .primary)
+        Text(text("introText")).font(.md).foregroundStyle(.muted).textAlign(.center)
+      }
+      .padding(.vertical, .xl)
+      .frame(width: .full)
+      GroupedSection {
+        for key in USERNAME_QUESTIONS {
+          if open.contains(key) {
+            GroupedSectionItem(text("sections.\(key).title"))
+              .lines(0)
+              .leadingView(AccountRowIcon(glyph: usernameQuestionGlyph(key), tint: .primary))
+              .description(text("sections.\(key).content"))
+              .descriptionLines(0)
+              .trailing(Icon(.arrowUpS).foregroundStyle(.muted).accessibilityHidden(true))
+              .chevron(false)
+              .label("\(text("sections.\(key).title")), \(text("collapseHint"))")
+              .onPress { open = toggledQuestions(open, key) }
+              .id(key)
+          } else {
+            GroupedSectionItem(text("sections.\(key).title"))
+              .lines(0)
+              .leadingView(AccountRowIcon(glyph: usernameQuestionGlyph(key), tint: .primary))
+              .trailing(Icon(.arrowDownS).foregroundStyle(.muted).accessibilityHidden(true))
+              .chevron(false)
+              .label("\(text("sections.\(key).title")), \(text("expandHint"))")
+              .onPress { open = toggledQuestions(open, key) }
+              .id(key)
+          }
+        }
+      }
+      Text(text("footer")).font(.xs).foregroundStyle(.muted).textAlign(.center).frame(width: .full)
+    }
+  }
+}

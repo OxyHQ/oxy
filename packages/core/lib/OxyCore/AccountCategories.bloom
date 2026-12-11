@@ -1,0 +1,68 @@
+// An account's categories (`@oxy.so/contracts`' `accountGraph.ts`, re-exported by `@oxy.so/core`): the vocabulary by stable id, the ids
+// a picker may offer, the cap and the kinds that carry them, and the edits `AccountCategoriesSection` makes. The list is ORDERED and
+// its first element is the primary; nothing here sorts. A stored id this build has never heard of keeps its place (it counts against
+// the cap and survives a save) and is never printed raw.
+//
+// To add one: append it to `ACCOUNT_CATEGORY_IDS` here as in the contracts, and its `accounts.accountCategory.<id>` label to core's
+// dictionaries. To withdraw one: add it to `RETIRED_ACCOUNT_CATEGORY_IDS`; it stays readable where stored.
+
+/// Every account category, by stable id, in the contracts' order.
+public let ACCOUNT_CATEGORY_IDS: [String] = [
+  "news", "politics",
+  "business", "startup", "finance", "crypto", "marketplace", "retail", "real_estate", "agency", "landlord", "cooperative", "architecture",
+  "technology", "software", "ai", "security", "automation",
+  "science", "education", "books",
+  "health", "fitness",
+  "sports", "gaming",
+  "music", "film", "podcast", "art", "photography", "comedy",
+  "food", "travel", "fashion", "home_garden", "diy", "automotive", "animals", "family",
+  "nonprofit", "government", "community", "activism", "environment", "religion",
+  "other",
+]
+
+/// Ids withdrawn from the picker. Empty today.
+public let RETIRED_ACCOUNT_CATEGORY_IDS: [String] = []
+
+/// The ids a picker may offer, in declaration order.
+public let SELECTABLE_ACCOUNT_CATEGORY_IDS: [String] = ACCOUNT_CATEGORY_IDS.filter { !RETIRED_ACCOUNT_CATEGORY_IDS.contains($0) }
+
+/// How many categories one account may carry.
+public let MAX_ACCOUNT_CATEGORIES = 4
+
+/// The kinds that may carry categories: every kind but `personal`, spelled out.
+public let ACCOUNT_CATEGORY_KINDS: [String] = ["organization", "project", "bot", "channel", "community"]
+
+/// Whether an account of `kind` may carry categories (`kindAcceptsAccountCategories`).
+public func kindAcceptsAccountCategories(_ kind: String?) -> Bool {
+  ACCOUNT_CATEGORY_KINDS.contains(kind ?? "")
+}
+
+/// Whether this build knows `id`, so it can name it.
+public func isKnownAccountCategory(_ id: String) -> Bool {
+  ACCOUNT_CATEGORY_IDS.contains(id)
+}
+
+/// Chosen or unchosen (`toggleAccountCategory`): a choice joins at the end, so a second choice never demotes the first; past the cap
+/// nothing changes.
+public func toggleAccountCategory(_ current: [String], _ id: String) -> [String] {
+  if current.contains(id) {
+    return current.filter { $0 != id }
+  }
+  if current.count >= MAX_ACCOUNT_CATEGORIES {
+    return current
+  }
+  return current + [id]
+}
+
+/// `id` moved to the front, the primary (`promoteAccountCategory`); an id not chosen changes nothing.
+public func promoteAccountCategory(_ current: [String], _ id: String) -> [String] {
+  if !current.contains(id) {
+    return current
+  }
+  return [id] + current.filter { $0 != id }
+}
+
+/// Two lists are equal only in the same order (`accountCategoriesEqual`): a promotion changes nothing but the order.
+public func accountCategoriesEqual(_ a: [String], _ b: [String]) -> Bool {
+  a == b
+}

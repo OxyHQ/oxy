@@ -1,0 +1,178 @@
+// The pieces every sign-in and sign-up step shares, as `accountFlowParts.tsx` draws them: the one
+// primary action, a subtle link, a notice, a note and a one-time-code field. The steps' text
+// fields are written where they are, since each asks for its own keyboard and autofill.
+
+/// A flow's message in the catalog's words.
+public func localized(_ message: FlowMessage) -> String {
+  String(localized: message.key, args: message.args, defaultValue: englishText(message.key))
+}
+
+/// A rule's thickness.
+let HAIRLINE = 1.0
+/// A step bar's thickness.
+let FLOW_STEP_BAR_HEIGHT = 4.0
+
+/// A rule with a word in its middle ("or continue with", Bloom's `Divider` with children): two hairlines and
+/// the muted label between them, in one row.
+public struct LabeledDivider: View {
+  let label: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      VStack {}.frame(height: HAIRLINE).flex("1").background(.border)
+      Text(label).font(.sm).weight(.medium).foregroundStyle(.muted).lines(1)
+      VStack {}.frame(height: HAIRLINE).flex("1").background(.border)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The height of a sign-in or security step's text field (`AccountFlowField`'s `TextField radius={999}` in `styles.input`): the
+/// steps draw it `.shape(.pill).frame(height: FLOW_FIELD_HEIGHT)`.
+public let FLOW_FIELD_HEIGHT = 40.0
+
+/// A field (`AccountFlowField`): its label above the control (`TextFieldLabel`, 14 medium), its description and its error below,
+/// in one column 6 apart (`styles.field`).
+public struct FlowField: View {
+  let label: String
+  var description: String? = none
+  let error: String?
+  let content: View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: "6") {
+      Text(label).font(.sm).leading("20px").weight(.medium).foregroundStyle(.foreground)
+      content
+      if let text = description {
+        Text(text).font(.sm).leading("20px").foregroundStyle(.muted)
+      }
+      FieldError(text: error)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A field's error, under it (`AccountFlowErrorLine`): the destructive ink, announced when it appears. The
+/// control itself says it is invalid (`.invalid`); nothing is drawn when there is no error.
+public struct FieldError: View {
+  let text: String?
+
+  var body: some View {
+    if let message = text {
+      Text(message).font(.sm).leading("20px").foregroundStyle(.destructive).liveRegion(.polite)
+    }
+  }
+}
+
+/// A flow's steps as one bar each (`WizardProgress`): the done ones and the current one filled, the rest muted, named
+/// "Step 2 of 4".
+public struct FlowProgress: View {
+  let count: Int
+  let current: Int
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      for step in range(count) {
+        VStack {}
+          .frame(height: FLOW_STEP_BAR_HEIGHT)
+          .flex("1")
+          .background(step <= current ? .primary : .muted)
+          .corner(.full)
+          .id("step-\(step)")
+      }
+    }
+    .frame(width: .full)
+    .label(String(localized: "common.stepOf", args: ["step": String(current + 1), "total": String(count)], defaultValue: englishText("common.stepOf")))
+  }
+}
+
+/// The screen's one primary action: busy while its call runs.
+public struct FlowAction: View {
+  let label: String
+  let pending: Bool
+  var disabled: Bool = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .style(.solid)
+      .tint(.action)
+      .size(.large)
+      .loading(pending)
+      .disabled(pending || disabled)
+      .frame(width: .full)
+  }
+}
+
+/// Another way to go on ("Create account", "Continue with Oxy"): outlined, as wide as the column.
+public struct FlowSecondaryAction: View {
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .style(.outline)
+      .tint(.neutral)
+      .size(.large)
+      .frame(width: .full)
+  }
+}
+
+/// A quiet way out of a step ("Use a different account"): a plain link in the secondary ink.
+public struct SubtleLink: View {
+  let label: String
+  var disabled: Bool = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .style(.plain)
+      .tint(.neutral)
+      .size(.compact)
+      .disabled(disabled)
+  }
+}
+
+/// Something the person should know before acting, above the action it is about: a wait before
+/// trying again, a code that was just sent. Nothing they typed is wrong, so it is no field error.
+public struct FlowNotice: View {
+  let text: String
+  var warning: Bool = false
+
+  var body: some View {
+    if warning {
+      Admonition(Text(text)).style(.warning)
+    } else {
+      Admonition(Text(text)).style(.info)
+    }
+  }
+}
+
+/// A line of body copy under the header (`AccountFlowNote`: 16 on 24, the secondary text colour).
+public struct FlowNote: View {
+  let text: String
+
+  var body: some View {
+    Text(text).font("16").leading("24px").foregroundStyle(.muted)
+  }
+}
+
+/// A one-time code: one box per character, named by the field's label. Digits for the email's
+/// code and the authenticator's; letters too for the long sign-in code and a backup code, both
+/// `XXXXX-XXXXX` in two groups of five.
+public struct CodeField: View {
+  let label: String
+  @Binding var code: String
+  let length: Int
+  var letters: Bool = false
+  var hint: String? = none
+  let error: String?
+  var disabled: Bool = false
+  let complete: (String) -> Void
+
+  var body: some View {
+    FlowField(label: label, description: hint, error: error) {
+      CodeInput(code: $code, label: label, length: length, letters: letters, invalid: error != none, disabled: disabled, complete: complete)
+    }
+  }
+}

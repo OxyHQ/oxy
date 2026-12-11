@@ -1,0 +1,109 @@
+empty identifier: start error=signin.identifier.required notice=- wait=0 resend=0 pending=false calls=0
+identifier typed: ana@example.com
+start: check-email error=- notice=- wait=0 resend=30 pending=false | start ana
+resend, 12 s later: resend=18
+resend: check-email error=- notice=signin.checkEmail.resent wait=0 resend=30 pending=false long=true
+again: check-email error=- notice=- wait=0 resend=30 pending=false long=false
+retry later: start error=signin.checkEmail.retryLater notice=- wait=0 resend=0 pending=false
+enumeration: check-email error=- notice=- wait=0 resend=30 pending=false
+enumeration: check-email error=emailCode.errors.codeInvalid notice=- wait=0 resend=30 pending=false
+enumeration: password error=- notice=- wait=0 resend=30 pending=false
+enumeration: password error=signin.errors.invalidCredentials notice=- wait=0 resend=30 pending=false
+enumeration: check-email error=- notice=- wait=0 resend=30 pending=false
+enumeration, same for an unknown identifier: yes
+partial code: check-email error=signin.errors.codeInvalid notice=- wait=0 resend=30 pending=false calls=1
+long code: signedIn=true | start ana; confirm req-1 abcde-fghjk secret ok; commit emailCode
+second factor: second-factor error=- notice=- wait=0 resend=30 pending=false
+second factor, partial: second-factor error=signin.errors.secondFactorInvalid notice=- wait=0 resend=30 pending=false
+second factor, backup: signedIn=true commits=1 | start ana; confirm req-1 123456 secret ok; second-factor ch-1 abcdefghij; commit emailCode
+choose: choose 2 error=- notice=- wait=0 resend=30 pending=false
+chose: second-factor error=- notice=- wait=0 resend=30 pending=false choosing=- | choose req-1 u-2 secret ok
+rate limited: check-email error=- notice=- wait=13 resend=30 pending=false blocked=true
+rate limited, held back: calls=0
+rate limited, over: check-email error=- notice=- wait=0 resend=17 pending=false blocked=false
+rate limited, no wait named: wait=60
+wait from the answer: wait=30
+wait, ten ticks in no time: wait=30
+wait, 3 s later: wait=27
+wait, 29.5 s later: wait=1 blocked=true
+wait, 30 s later: wait=0 blocked=false
+back at the start: canGoBack=false
+back from the password: check-email error=- notice=- wait=0 resend=30 pending=false canGoBack=true password=empty
+back from check-email: start error=- notice=- wait=0 resend=30 pending=false identifier=ana canGoBack=false
+back from the second factor: start error=- notice=- wait=0 resend=30 pending=false
+back at the start again: start error=- notice=- wait=0 resend=30 pending=false canGoBack=false
+link: keep asking=true then=false signedIn=true commits=1
+link asks: spent=false offline=true step gone=false
+password, empty: password error=signin.password.required notice=- wait=0 resend=30 pending=false
+password: signedIn=true | start ana; password ana (21 characters); commit password
+describe TIMEOUT 0: signin.errors.network
+describe - 0: signin.errors.network
+describe - 503: signin.errors.server
+describe SOMETHING_NEW 400: signin.errors.generic
+describe SIGNIN_LINK_INVALID 400: signin.errors.requestExpired
+describe TOTP_CODE_INVALID 400: signin.errors.secondFactorInvalid
+describe EMAIL_TICKET_REQUIRED 400: emailCode.errors.expired
+describe BAD_REQUEST 400: signin.errors.invalidInput
+username '': usernamePolicy.required
+username 'ab': usernamePolicy.tooShort min=3
+username 'a-': usernamePolicy.tooShort min=3
+username 'a--b': usernamePolicy.characters
+username '1234': usernamePolicy.onlyNumbers
+username 'ana_maria': ok ana_maria
+username 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': usernamePolicy.tooLong max=30
+refusal reserved: usernamePolicy.reserved
+refusal other: -
+email ' Ana@Example.COM ': ana@example.com
+email 'a@b.co': a@b.co
+email '.a@b.co': invalid
+email 'a..b@c.co': invalid
+email 'a'@b.co': invalid
+email 'a@b': invalid
+email 'a@-b.co': invalid
+email 'a@b.c0': invalid
+age: 13 12 18 19
+typed: anamara_1
+signup live: username error=- notice=- available=true taken=false pending=false
+signup username: birthdate error=- notice=- available=true taken=false pending=false
+signup no date: birthdate error=signup.birthdate.required notice=- available=false taken=false pending=false
+signup guardian note: true
+signup bad email: email error=signup.email.invalid notice=- available=false taken=false pending=false
+signup email: code ver-2 error=- notice=- available=true taken=false pending=false email=ana@example.com
+signup resend: code ver-3 error=- notice=emailCode.resent available=true taken=false pending=false
+signup short code: code ver-3 error=emailCode.errors.codeInvalid notice=emailCode.resent available=false taken=false pending=false
+signup done: signedIn=true | username ana; verify-start ana@example.com; verify-start ana@example.com; verify-confirm ver-3 123456; signup ana ana@example.com 2015-06-01 ticket-1 es-ES; commit signup
+taken live: username error=- notice=- available=false taken=true pending=false
+taken submit: username error=signup.username.taken notice=- available=false taken=false pending=false lookups=1
+taken at creation: username error=signup.username.taken notice=- available=false taken=false pending=false
+ticket expired: email error=emailCode.errors.expired notice=- available=false taken=false pending=false
+wrong code: code ver-5 error=emailCode.errors.codeInvalid notice=- available=false taken=false pending=false
+budget live: username error=- notice=- available=false taken=false pending=false lookups=9
+budget reuse: available=true lookups=9
+budget submit: birthdate error=- notice=- available=false taken=false pending=false lookups=10
+budget spent: username error=signin.errors.rateLimited seconds=40 notice=- available=false taken=false pending=false
+budget again: birthdate error=- notice=- available=false taken=false pending=false
+back: birthdate then username
+account before the boot: resolving profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false
+account boot, signed in: signed-in u1 profile=Ana Díaz accounts=1 error=- commonsMissing=false wait=0 pending=false | resume, profile, accounts
+account boot, signed out: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false | resume
+account sign in with Oxy: signed-in u1 profile=Ana Díaz accounts=0 error=- commonsMissing=false wait=0 pending=false
+account sign in without Commons: signed-out profile=- accounts=0 error=- commonsMissing=true wait=0 pending=false
+account sign in after getting Commons: signed-in u1 profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false
+account sign in rate limited: signed-out profile=- accounts=0 error=- commonsMissing=false wait=12 pending=false
+account sign in during the wait: signed-out profile=- accounts=0 error=- commonsMissing=false wait=12 pending=false | 1 call
+account wait over: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false
+account sign in offline: signed-out profile=- accounts=0 error=signin.errors.network commonsMissing=false wait=0 pending=false
+account sign in server error: signed-out profile=- accounts=0 error=signin.errors.server commonsMissing=false wait=0 pending=false
+account sign in that left nobody signed in: signed-out profile=- accounts=0 error=signin.errors.generic commonsMissing=false wait=0 pending=false
+account switch: signed-in u2 profile=ana.work accounts=1 error=- commonsMissing=false wait=0 pending=false
+account switch refused: signed-in u2 profile=ana.work accounts=1 error=accountSwitcher.toasts.activateFailed commonsMissing=false wait=0 pending=false
+account sign out failed: signed-in u2 profile=ana.work accounts=1 error=common.errors.signOutFailed commonsMissing=false wait=0 pending=false
+account sign out: signed-out profile=- accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, resume
+account sign out, another account remains: signed-in u2 profile=ana.work accounts=0 error=- commonsMissing=false wait=0 pending=false | signOut, resume, profile, accounts
+account profile: u1 @ana name Ana Díaz avatar https://cloud.oxy.so/f%201?variant=thumb
+account profile, full name: u1 @ana name Ana Maria avatar -
+account profile, no name: u1 @ana name - avatar -
+account profile, name as text: u1 @- name Ana avatar -
+account profile, no avatar: u1 @- name - avatar -
+account profile, no id: none
+account profile, not an object: none

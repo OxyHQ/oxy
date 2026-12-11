@@ -1,0 +1,251 @@
+// "Manage your Oxy Account" (`ManageAccountScreen.tsx`): the signed-in account's card, then its profile, security, data,
+// accounts, preferences, support, legal and danger-zone rows, Sign out of this account and the version. Opened with
+// `section: "data"` (the account menu's "Your data in Oxy") it is the account-and-data rows alone.
+//
+// Each row goes into its screen (`openAccountScreen`): one drawn here, or, until this package draws it, its page of Oxy's
+// accounts app. Billing shows to a premium account and to one whose subscription is active (`GET /subscription/:id`). A person
+// sees their organization access requests and the staff review (`OrganizationClaims`). "Switch account" opens the account menu
+// (`openAccountDialog('accounts')`, core's `account.openMenu()`), which the app's `ProfileButton` presents.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct ManageAccountScreen: View {
+  let account: OxyAccount
+  var section: String? = none
+  @State private var signingOut = false
+  /// The account's subscription is active (`useUserSubscription`): Billing shows to a paying account that is not premium.
+  @State private var subscribed = false
+  /// The accounts the person can act as (`accounts`, `GET /accounts`), once read.
+  @State private var accountCount: Int? = none
+  @Environment(\.openURL) private var openURL
+
+  func go(_ name: String, props: [String: String] = [:]) {
+    openAccountScreen(account, name, props: props, openURL: { url in openURL(url) })
+  }
+
+  /// A row that leads into `screen`, its words `key.title` over `key.subtitle` (or `subtitle`'s key).
+  func row(_ key: String, _ glyph: Glyph, _ tint: ColorRole, to screen: String, props: [String: String] = [:], subtitle: String? = none, destructive: Bool = false) -> View {
+    if destructive {
+      GroupedSectionItem(centerText("\(key).title"))
+        .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+        .description(centerText(subtitle ?? "\(key).subtitle"))
+        .destructive()
+        .onPress { go(screen, props: props) }
+    } else {
+      GroupedSectionItem(centerText("\(key).title"))
+        .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+        .description(centerText(subtitle ?? "\(key).subtitle"))
+        .onPress { go(screen, props: props) }
+    }
+  }
+
+  /// The subscription read (`subscription`); a failed read shows no Billing it cannot back.
+  func loadSubscription() async {
+    guard let id = account.user?.id else {
+      subscribed = false
+      return
+    }
+    do {
+      subscribed = subscriptionIsActive(try authPayload(await account.send(.get, "/subscription/\(percentEncoded(id))")))
+    } catch {
+      subscribed = false
+    }
+  }
+
+  /// The accounts the person can access (`oxyServices.accounts.list()`), for Switch account's line.
+  func loadAccounts() async {
+    accountCount = (try? authPayload(await account.send(.get, "/accounts")))?.object?["accounts"]?.array?.count
+  }
+
+  /// Switch account's line: how many accounts, one as "1 account", or what it holds before they are known.
+  func switchLine() -> String {
+    guard let count = accountCount, count > 0 else {
+      return centerText("accounts.manage.switch.empty")
+    }
+    return centerText(count == 1 ? "accounts.manage.switch.countOne" : "accounts.manage.switch.count", ["count": String(count)])
+  }
+
+  /// Sign out of this account (`handleSignOut`): confirmed first, then said as a toast; the center closes with the session.
+  func signOut() {
+    if signingOut {
+      return
+    }
+    Task {
+      let confirmed = await confirm(
+        title: centerText("common.actions.signOut"),
+        message: centerText("common.confirms.signOut"),
+        confirmLabel: centerText("common.actions.signOut"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      signingOut = true
+      await account.signOut()
+      signingOut = false
+      if account.isSignedIn {
+        toast.error(centerText("common.errors.signOutFailed"))
+      } else {
+        toast.success(centerText("common.actions.signedOut"))
+      }
+    }
+  }
+
+  func profileRows(_ user: OxyUser) -> View {
+    let name = centerDisplayName(user, unnamed: centerText("common.unnamed"))
+    var lines: [String] = []
+    if let handle = userHandle(user) {
+      lines.append(user.username == none ? handle : "@\(handle)")
+    }
+    if let email = user.email {
+      lines.append(email)
+    }
+    Group {
+      AccountSummaryCard(name: name, avatar: avatarURL(user), lines: lines, onPress: { go("ChangeAvatar") }, pressLabel: centerText("editProfile.changeAvatar"))
+      GroupedSection {
+        row("manageAccount.items.editProfile", .accountCircle, .primary, to: "EditProfile")
+        row("manageAccount.items.theme", .palette, .info, to: "Preferences")
+        row("editProfile.items.previewProfile", .eye, .success, to: "Profile", props: ["userId": user.id])
+      }
+      .title(centerText("manageAccount.sections.profile"))
+      if user.kind == "organization" {
+        GroupedSection {
+          GroupedSectionItem(centerText("organizationDirectory.view")).onPress { go("AccountSettings", props: ["accountId": user.id]) }
+        }
+        .title(centerText("organizationDirectory.title"))
+      }
+      if user.kind == "personal" {
+        OrganizationClaims(account: account).id("claims:\(user.id)")
+        OrganizationClaimReview(account: account).id("review:\(user.id)")
+      }
+      if user.kind == "personal" {
+        GroupedSection {
+          GroupedSectionItem(centerText("supervision.title")).description(centerText("supervision.entryDescription")).onPress { go("Supervision") }
+        }
+        .title(centerText("supervision.title"))
+      }
+      GroupedSection {
+        GroupedSectionItem(centerText("signInSecurity.title"))
+          .leadingView(AccountRowIcon(glyph: .shieldCheck, tint: .primary))
+          .description(centerText("signInSecurity.subtitle"))
+          .onPress { go("SignInSecurity") }
+        if user.raw.object?["isPremium"]?.bool == true || subscribed {
+          row("manageAccount.items.billing", .bankCard, .success, to: "PaymentGateway")
+        }
+      }
+      .title(centerText("manageAccount.sections.security"))
+    }
+  }
+
+  func dataRows() -> View {
+    Group {
+      GroupedSection {
+        row("accountOverview.items.history", .time, .primary, to: "HistoryView")
+        row("accountCenter.items.fileManagement", .folder, .info, to: "FileManagement")
+        row("accountOverview.items.downloadData", .download, .primary, to: "DownloadData")
+      }
+      .title(centerText("accountOverview.sections.quickActions"))
+    }
+  }
+
+  func settingsRows() -> View {
+    Group {
+      GroupedSection {
+        GroupedSectionItem(centerText("accounts.manage.switch.title"))
+          .leadingView(AccountRowIcon(glyph: .arrowLeftRight, tint: .info))
+          .description(switchLine())
+          .onPress { account.openMenu() }
+        row("accounts.create", .userAdd, .primary, to: "CreateAccount", subtitle: "accounts.manage.create.subtitle")
+      }
+      .title(centerText("accountCenter.sections.accounts"))
+      GroupedSection {
+        GroupedSectionItem(centerText("preferences.title"))
+          .leadingView(AccountRowIcon(glyph: .settings3, tint: .info))
+          .description(centerText("preferences.subtitle"))
+          .onPress { go("Preferences") }
+        GroupedSectionItem(centerText("notifications.title"))
+          .leadingView(AccountRowIcon(glyph: .notification3, tint: .primary))
+          .description(centerText("notifications.subtitle"))
+          .onPress { go("Notifications") }
+        GroupedSectionItem(centerText("language.title"))
+          .leadingView(AccountRowIcon(glyph: .translate2, tint: .primary))
+          .description(centerText("language.subtitle"))
+          .onPress { go("LanguageSelector") }
+        GroupedSectionItem(centerText("connectedApps.title"))
+          .leadingView(AccountRowIcon(glyph: .layoutGrid, tint: .info))
+          .description(centerText("connectedApps.subtitle"))
+          .onPress { go("ConnectedApps") }
+        GroupedSectionItem(centerText("domains.title"))
+          .leadingView(AccountRowIcon(glyph: .global, tint: .success))
+          .description(centerText("domains.subtitle"))
+          .onPress { go("Domains") }
+        row("accountOverview.items.searchSettings", .search, .primary, to: "SearchSettings")
+      }
+      .title(centerText("manageAccount.sections.preferences"))
+      GroupedSection {
+        row("accountOverview.items.help", .question, .primary, to: "HelpSupport")
+        row("accountOverview.items.about", .information, .success, to: "AppInfo")
+      }
+      .title(centerText("accountOverview.sections.support"))
+      GroupedSection {
+        row("accountOverview.items.privacyPolicy", .shieldCheck, .primary, to: "LegalDocuments", props: ["initialStep": "1"])
+        row("accountOverview.items.termsOfService", .fileText, .primary, to: "LegalDocuments", props: ["initialStep": "2"])
+      }
+      .title(centerText("manageAccount.sections.legal"))
+      GroupedSection {
+        row("accountOverview.items.deleteAccount", .deleteBin, .error, to: "DeleteAccount", destructive: true)
+      }
+      .title(centerText("manageAccount.sections.dangerZone"))
+      GroupedSection {
+        GroupedSectionItem(centerText("manageAccount.signOutOfThisAccount"))
+          .leadingView(AccountRowIcon(glyph: .logoutBoxR, tint: .error))
+          .destructive()
+          .chevron(false)
+          .disabled(signingOut || account.pending)
+          .onPress { signOut() }
+      }
+      // The version (`container2`: 12 above the last section, 8 below, then the 24 of `footerSpacer`), 12 on a 16 line.
+      Text(centerText("accountCenter.version", ["version": Bundle.main.version]))
+        .font(.xs)
+        .leading("16px")
+        .foregroundStyle(.muted)
+        .frame(width: .full)
+        .textAlign(.center)
+        .padding(.top, .md)
+        .padding(.bottom, .xxxl)
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if account.phase == OxyAccountPhase.resolving {
+        AccountRowsSkeleton(rows: 4)
+      } else if !account.isSignedIn {
+        Text(centerText("common.status.notSignedIn"))
+          .font(.md)
+          .weight(.medium)
+          .frame(width: .full)
+          .textAlign(.center)
+          .padding(.vertical, .xxxl)
+      } else if let user = account.user {
+        if section != "data" {
+          profileRows(user)
+        }
+        dataRows()
+        if section != "data" {
+          settingsRows()
+        }
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+    }
+    .task(id: account.user?.id ?? "") {
+      await loadSubscription()
+      await loadAccounts()
+    }
+  }
+}

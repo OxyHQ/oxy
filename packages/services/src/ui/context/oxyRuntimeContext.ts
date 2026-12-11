@@ -54,7 +54,6 @@ export type OxyAuthActionsContextState = Pick<
   | 'hasIdentity'
   | 'getPublicKey'
   | 'showBottomSheet'
-  | 'openAvatarPicker'
   | 'openAccountDialog'
 > & {
   ensureDeviceSessionLane: () => void | Promise<void>;

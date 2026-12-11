@@ -1,0 +1,48 @@
+import OxyCore
+import OxyAccountCenter
+
+test("each audience lists contracts' plans, Free only for an individual") {
+  #expect(oneAudiencePlans("personal").map { $0.name } == OXY_ONE_TIERS)
+  #expect(oneAudiencePlans("personal", mode: "family").map { $0.name } == ["Go", "Pro", "Max", "Ultra"])
+  #expect(oneAudiencePlans("business")[0].monthlySeatPrice == 900)
+  #expect(oneAudiencePlans("creator")[3].monthlyCredits == 250000)
+}
+
+test("a quote takes the annual discount per line, rounded as Annex D2.1 does") {
+  let pro = oneAudiencePlans("personal")[2]
+  #expect(oneAnnualMinorUnits(2999) == 28790)
+  #expect(onePlanQuote(pro, annual: true, seats: 1).totalMonthly == 2399)
+  #expect(onePlanQuote(pro, annual: false, seats: 1).totalMonthly == 2999)
+  let go = oneAudiencePlans("business")[0]
+  let quote = onePlanQuote(go, annual: true, seats: 3)
+  #expect(quote == OneQuote(baseMonthly: 3120, seatMonthly: 720, totalMonthly: 5280, totalAnnual: 63360, storageGB: 35, monthlyCredits: 14000))
+  #expect(onePlanQuote(go, annual: false, seats: 3).totalMonthly == 6600)
+}
+
+test("a plan bundles the apps its level selects") {
+  #expect(oneBundled("personal", mode: "individual", tier: "Free").isEmpty)
+  #expect(oneBundled("personal", mode: "individual", tier: "Go") == ["Mention Plus", "Alia Go", "Homiio Plus", "Noted+ shared storage"])
+  #expect(oneBundled("personal", mode: "individual", tier: "Pro") == ["Mention Plus", "Alia Pro", "Inbox Plus", "Clarity Plus", "Homiio Plus", "Noted+ shared storage"])
+  #expect(oneBundled("creator", mode: "individual", tier: "Max") == ["Alia Max", "Mention Plus", "Inbox Plus", "Noted +", "Clarity Plus", "Mercaria Creator"])
+  #expect(oneAppTier("mercaria", "Go") == "Go")
+  #expect(oneStorageText(2000) == "2 TB")
+  #expect(clampedSeats("0") == 1)
+  #expect(clampedSeats("25") == 25)
+  #expect(clampedSeats("5000") == 1000)
+}
+
+test("the payment wizard formats the card as typed and reads its props") {
+  #expect(formatCardNumber("4242424242424242") == "4242 4242 4242 4242")
+  #expect(formatCardNumber("4242 42") == "4242 42")
+  #expect(formatCardExpiry("1228") == "12/28")
+  #expect(formatCardExpiry("1") == "1")
+  #expect(maskedCardNumber("4242 4242") == "*****4242")
+  #expect(paymentAmount("12.5") == 12.5)
+  #expect(paymentAmount("0") == none)
+  #expect(paymentAmount("abc") == none)
+  #expect(paymentMethods(recurring: true) == ["card", "oxy"])
+  #expect(paymentCurrencySymbol("eur") == "€")
+  let items = readPaymentItems("[{\"type\":\"subscription\",\"name\":\"Plus\",\"period\":\"monthly\",\"price\":5}]")
+  #expect(paymentItemTitle(items[0]) == "Plus (monthly)")
+  #expect(readPaymentItems(none).isEmpty)
+}

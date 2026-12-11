@@ -1,0 +1,7 @@
+// The platform the center runs on, for what differs by it (`Platform.OS`: the About preferences row is not drawn on the web; the
+// App information's platform row). The web's answer is `CenterPlatform.web.bloom`.
+
+/// `Platform.OS` of the React package.
+func centerPlatform() -> String {
+  "android"
+}

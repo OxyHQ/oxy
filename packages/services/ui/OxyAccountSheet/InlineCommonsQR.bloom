@@ -1,0 +1,88 @@
+// The split card's embedded QR (`InlineCommonsQr`): scan it with Commons on a phone and this page is signed
+// in. Its own request, the QR alone (`account.requestQR()`), started when the open dialog shows the column (never
+// while the dialog is closed) and renewed when it expires; it never pushes to a phone or opens Commons. Any other sign-in supersedes it, and the dialog's
+// closing ends it. The plate is white with black modules whatever the theme, 112 wide, with its caption on a
+// dark plate under it, on the column's muted fill (the React card turns photos behind it).
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+import OxyAccountCenter
+
+let INLINE_QR_SIZE = 112.0
+
+struct InlineCommonsQR: View {
+  let account: OxyAccount
+  /// The sign-in's first step is in front: the QR shows; on the steps after it the column is only its fill.
+  var showsQR: Bool = true
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .md) {
+      if showsQR {
+        InlineQRPlate(account: account)
+      }
+    }
+    .justify(.center)
+    .frame(width: .full)
+    .padding(.xxxl)
+    .background(.muted)
+    .corner(.xl)
+    // Only while the dialog is open: its content is built with the page and kept while closed (Bloom's `Dialog`),
+    // and the React card asks only once it is mounted in the open dialog, so loading a page asks nothing.
+    .task {
+      if account.signInOpen && account.qr == none && !account.pending {
+        await account.requestQR()
+      }
+    }
+    .onChange(of: account.signInOpen) { _, open in
+      if open && account.qr == none && !account.pending {
+        Task { await account.requestQR() }
+      }
+    }
+    // A code only lives a few minutes: an expired one is replaced, not reported.
+    .onChange(of: account.error) { _, failure in
+      if account.signInOpen && failure?.code == SIGN_IN_EXPIRED {
+        Task { await account.requestQR() }
+      }
+    }
+  }
+}
+
+/// The plate (white, the QR or its spinner, or a press for a new code) and its caption on a dark plate.
+struct InlineQRPlate: View {
+  let account: OxyAccount
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .md) {
+      VStack(alignment: .center, spacing: .none) {
+        if let qr = account.qr {
+          QRCodeView(code: qr.code, moduleSize: qrModuleSize(qr.code, side: INLINE_QR_SIZE))
+        } else if account.pending {
+          ProgressView().label(String(localized: "common.status.loading", defaultValue: englishText("common.status.loading")))
+        } else {
+          Button(Icon(.refresh))
+            .onPress { Task { await account.requestQR() } }
+            .style(.plain)
+            .tint(.neutral)
+            .size(.sm)
+            .label(String(localized: "signin.qr.renew", defaultValue: englishText("signin.qr.renew")))
+        }
+      }
+      .frame(width: "128", height: "128")
+      .padding(.sm)
+      .background(.white)
+      .corner(.lg)
+      Text(String(localized: "signin.qr.caption", defaultValue: englishText("signin.qr.caption")))
+        .font("16")
+        .leading("22px")
+        .weight(.semibold)
+        .foregroundStyle(.white)
+        .textAlign(.center)
+        .padding(.vertical, .sm)
+        .padding(.horizontal, .md)
+        .background(.black)
+        .corner(.lg)
+        .frame(maxWidth: "260")
+    }
+  }
+}

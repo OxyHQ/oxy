@@ -1,0 +1,223 @@
+// The signed-in account, as `GET /users/me` answers it (`api/users.ts`, `users.me`), typed: the
+// fields of `User` (`models/interfaces.ts`) an app shows and routes by. The rest of the record stays
+// in `raw`, so a screen that needs one more field reads it without a change here.
+//
+// The name helpers are `utils/accountUtils.ts`' `getAccountDisplayName` and `utils/userHandle.ts`'
+// `getNormalizedUserHandle`; the avatar is `assets.url(fileId, "thumb")` on Oxy Cloud.
+
+import OxyCore
+
+/// `User.name` (`UserNameResponse`): `displayName` is what to show when the API resolved one.
+public struct OxyUserName: Equatable {
+  public let displayName: String?
+  public let full: String?
+  public let first: String?
+  public let last: String?
+}
+
+/// The account `GET /users/me` names.
+public struct OxyUser: Equatable {
+  public let id: String
+  public let username: String?
+  public let publicKey: String?
+  public let email: String?
+  /// The avatar's file id on Oxy Cloud (or an absolute URL).
+  public let avatar: String?
+  /// The account's colour preset (`teal`, `blue`...).
+  public let color: String?
+  public let name: OxyUserName?
+  /// A plain `name` string, as some older records carry it.
+  public let plainName: String?
+  public let bio: String?
+  /// The account's locales, primary first (`en-US`).
+  public let languages: [String]
+  /// Where it lives (`local`, `federated`, `agent`, `automated`) and what it is (`personal`, `bot`...).
+  public let type: String?
+  public let kind: String?
+  public let isFederated: Bool?
+  public let instance: String?
+  public let federationDomain: String?
+  public let createdAt: String?
+  public let updatedAt: String?
+  /// The whole record.
+  public let raw: JSONValue
+}
+
+/// A string field, trimmed; none when absent, not a string or empty.
+func textField(_ o: [String: JSONValue], _ key: String) -> String? {
+  guard let value = o[key]?.string else {
+    return none
+  }
+  let trimmed = value.trimmed()
+  return trimmed.isEmpty ? none : trimmed
+}
+
+/// The user of a `/users/me` answer (out of the `{ data }` envelope), or none when it names no
+/// account: the id is `id`, else `_id` (`getNormalizedUserId`).
+public func readUser(_ payload: JSONValue?) -> OxyUser? {
+  guard let outer = payload else {
+    return none
+  }
+  var record = outer
+  if let wrapped = outer.object?["data"] {
+    if wrapped.object?["id"] != none || wrapped.object?["_id"] != none {
+      record = wrapped
+    }
+  }
+  guard let o = record.object else {
+    return none
+  }
+  guard let id = textField(o, "id") ?? textField(o, "_id") else {
+    return none
+  }
+  var name: OxyUserName? = none
+  if let parts = o["name"]?.object {
+    name = OxyUserName(displayName: textField(parts, "displayName"), full: textField(parts, "full"), first: textField(parts, "first"), last: textField(parts, "last"))
+  }
+  var federationDomain: String? = none
+  if let federation = o["federation"]?.object {
+    federationDomain = textField(federation, "domain")
+  }
+  var languages: [String] = []
+  if let list = o["languages"]?.array {
+    for each in list {
+      if let tag = each.string {
+        languages.append(tag)
+      }
+    }
+  }
+  return OxyUser(
+    id: id,
+    username: textField(o, "username"),
+    publicKey: textField(o, "publicKey"),
+    email: textField(o, "email"),
+    avatar: textField(o, "avatar"),
+    color: textField(o, "color"),
+    name: name,
+    plainName: textField(o, "name"),
+    bio: textField(o, "bio"),
+    languages: languages,
+    type: textField(o, "type"),
+    kind: textField(o, "kind"),
+    isFederated: o["isFederated"]?.bool,
+    instance: textField(o, "instance"),
+    federationDomain: federationDomain,
+    createdAt: textField(o, "createdAt"),
+    updatedAt: textField(o, "updatedAt"),
+    raw: record,
+  )
+}
+
+/// The name a ghost author is given (`DEGRADED_DISPLAY_NAME`): never written over a real one.
+let DEGRADED_DISPLAY_NAME = "Unknown user"
+
+/// Whether a member of an incoming record says something (`isMeaningful`): absent, `null` and empty or blank strings say nothing,
+/// `false` and `0` do.
+func meaningfulMember(_ value: JSONValue) -> Bool {
+  if let text = value.string {
+    return !text.trimmed().isEmpty
+  }
+  return value.number != none || value.bool != none || value.array != none || value.object != none
+}
+
+/// One person's record joined to the copy already held (`userRecord.ts`' merge, `storeUsers`): every read that carries the person
+/// (`/users/me`, a device session's row, a profile) holds a different slice of them, so only the members `incoming` says something
+/// in win and every other member is kept; a nested object (`name`, `_count`) is joined member by member, and a display name is never
+/// replaced by the ghost author's.
+public func joinedUserRecord(_ held: JSONValue, _ incoming: JSONValue) -> JSONValue {
+  guard let base = held.object, let more = incoming.object else {
+    return held
+  }
+  var members = base
+  for (key, value) in more {
+    if !meaningfulMember(value) {
+      continue
+    }
+    if key == "displayName" && value.string?.trimmed() == DEGRADED_DISPLAY_NAME {
+      continue
+    }
+    if let kept = base[key] {
+      if kept.object != none && value.object != none {
+        members[key] = joinedUserRecord(kept, value)
+        continue
+      }
+    }
+    members[key] = value
+  }
+  return jsonObject(members)
+}
+
+/// The account to hold once `GET /users/me` answered `fresh`: joined with what was held when it is the same person (`joinedUser`),
+/// else `fresh` itself. After a switch the held account is the one before it, and keeping it (as `joinedUser` keeps another person's
+/// record) left the new account unloaded until a reload: the app showed nobody signed in.
+public func heldUserAfterRead(_ held: OxyUser?, _ fresh: OxyUser) -> OxyUser {
+  if held?.id == fresh.id {
+    return joinedUser(held, fresh)
+  }
+  return fresh
+}
+
+/// The account held, joined with another read of the same person (`joinedUserRecord`); another person's record changes nothing.
+public func joinedUser(_ held: OxyUser?, _ incoming: OxyUser) -> OxyUser {
+  guard let kept = held else {
+    return incoming
+  }
+  if kept.id != incoming.id {
+    return kept
+  }
+  return readUser(joinedUserRecord(kept.raw, incoming.raw)) ?? kept
+}
+
+/// `GET /users/me` as the session's account; none when nobody is signed in or the answer names no
+/// account. A failed call throws its `SignInFailure`.
+@MainActor
+public func fetchCurrentUser(session: OxySession, apiURL: String = OXY_API_URL) async throws -> OxyUser? {
+  if !session.isAuthenticated {
+    return none
+  }
+  return readUser(try await authenticatedGet("/users/me", session: session, baseURL: apiURL))
+}
+
+/// The account's handle (`getNormalizedUserHandle`): `username`, with its instance when federated.
+public func userHandle(_ user: OxyUser?) -> String? {
+  guard let u = user else {
+    return none
+  }
+  return normalizedUserHandle(UserHandleInput(username: u.username, handle: none, instance: u.instance, isFederated: u.isFederated, type: u.type, federationDomain: u.federationDomain))
+}
+
+/// The name to show (`getAccountDisplayName`): `name.displayName`, else `name.full`, else first and
+/// last, else a plain `name`, else the handle (the one fallback, `AGENTS.md`). None when the account
+/// has none of them: the screen shows its own "Unnamed".
+public func accountDisplayName(_ user: OxyUser?) -> String? {
+  guard let u = user else {
+    return none
+  }
+  if let parts = u.name {
+    if let shown = parts.displayName {
+      return shown
+    }
+    if let full = parts.full {
+      return full
+    }
+    let composed = "\(parts.first ?? "") \(parts.last ?? "")".trimmed()
+    if !composed.isEmpty {
+      return composed
+    }
+  } else if let plain = u.plainName {
+    return plain
+  }
+  return userHandle(u)
+}
+
+/// The avatar's URL (`assets.url(fileId, variant)`): Oxy Cloud's public `variant` of the file
+/// (`thumb` by default), or the avatar itself when it is already an `http(s)` URL; none without one.
+public func avatarURL(_ user: OxyUser?, cloudURL: String = OXY_CLOUD_URL, variant: String = "thumb") -> String? {
+  guard let avatar = user?.avatar else {
+    return none
+  }
+  if avatar.hasPrefix("https://") || avatar.hasPrefix("http://") {
+    return avatar
+  }
+  return "\(cloudURL)/\(percentEncoded(avatar))?variant=\(percentEncoded(variant))"
+}

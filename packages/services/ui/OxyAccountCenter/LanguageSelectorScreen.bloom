@@ -1,0 +1,135 @@
+// Language (`LanguageSelectorScreen.tsx`): the search over the catalog, the chosen locales (primary first, its "Primary" mark; a
+// press on another makes it primary, its close button removes it while more than one is left) and the available ones (a press
+// adds it). Signed in, the ordered list is saved on the account (`PUT /users/me`'s `languages`) and every Oxy app follows it;
+// signed out, it is this device's. Either way the app shows the primary one at once (`Locale.prefer`).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Where a signed-out reader's choice is kept on the device (the React package's guest `languages`).
+let GUEST_LANGUAGES_KEY = "oxy.languages"
+
+/// The flag's slot (`FLAG_SLOT_SIZE`).
+/// The flag's slot (`FLAG_SLOT_SIZE`) and the remove and add glyphs (`REMOVE_ICON_SIZE`).
+private let languageSizes = defineTokens({ space: { flag: 40, glyph: 24 } })
+
+public struct LanguageSelectorScreen: View {
+  let account: OxyAccount
+  @State private var query = ""
+  @State private var saving = false
+  @State private var guest: [String] = (RawLocalStorage.string(GUEST_LANGUAGES_KEY) ?? "").components(separatedBy: ",").filter { !$0.isEmpty }
+
+  func chosen() -> [String] {
+    if account.isSignedIn {
+      return chosenLanguages(account.user, current: Locale.current.identifier)
+    }
+    return guest.isEmpty ? chosenLanguages(none, current: Locale.current.identifier) : guest
+  }
+
+  /// The new list saved (`commitSelection`), then said: the primary's name on success, `language.saveFailed` otherwise.
+  func commit(_ next: [String], announce: String) {
+    if saving || next.isEmpty {
+      return
+    }
+    saving = true
+    Task {
+      var saved = true
+      if account.isSignedIn {
+        do {
+          let user = try await account.updateProfile(jsonObject(["languages": Array.encode(next, { String.encode($0) })]))
+          saved = user?.languages == next
+        } catch {
+          saved = false
+        }
+      } else {
+        RawLocalStorage.set(next.joined(separator: ","), for: GUEST_LANGUAGES_KEY)
+        guest = next
+      }
+      if saved {
+        Locale.prefer(Locale(identifier: next[0]))
+        toast.success(centerText("language.changed", ["lang": nativeLanguageName(announce)]))
+      } else {
+        toast.error(centerText("language.saveFailed"))
+      }
+      saving = false
+    }
+  }
+
+  func flag(_ entry: SupportedLanguage) -> View {
+    ZStack { Text(regionFlag(entry.region) ?? entry.region).font(.xl) }
+      .frame(width: languageSizes.space.flag, height: languageSizes.space.flag)
+      .accessibilityHidden(true)
+  }
+
+  public var body: some View {
+    let list = chosen()
+    Group {
+      // 24 above the search (`styles.section`'s `paddingTop`).
+      Search($query).placeholder(centerText("language.search")).label(centerText("language.search")).frame(width: .full).padding(.top, .xxl)
+      GroupedSection {
+        for (index, code) in list.enumerated() {
+          if let entry = languageMetadata(code) {
+            if index == 0 {
+              GroupedSectionItem(entry.nativeName)
+                .leadingView(flag(entry))
+                .description(entry.name)
+                .chevron(false)
+                .label("\(entry.name), \(centerText("language.primary"))")
+                // The primary's mark (`themed.surface` + `primaryBadge`): 12 semibold in the accent on a muted pill, 8 and 2 in.
+                .trailing(
+                  Text(centerText("language.primary"))
+                    .font(.xs)
+                    .weight(.semibold)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, .sm)
+                    .padding(.vertical, .xxs)
+                    .background(.mutedFill)
+                    .corner(.full),
+                )
+                .id(code)
+            } else {
+              GroupedSectionItem(entry.nativeName)
+                .leadingView(flag(entry))
+                .description(entry.name)
+                .chevron(false)
+                .disabled(saving)
+                .label(entry.name)
+                .onPress { commit(primaryLocale(list, code), announce: code) }
+                .trailing(
+                  Button(Icon(.closeCircle).frame(width: languageSizes.space.glyph, height: languageSizes.space.glyph))
+                    .iconOnly()
+                    .style(.plain)
+                    .tint(.neutral)
+                    .size(.compact)
+                    .disabled(saving)
+                    .label("\(centerText("language.remove")) \(entry.name)")
+                    .onPress {
+                      let next = removingLocale(list, code)
+                      commit(next, announce: next.first ?? code)
+                    },
+                )
+                .id(code)
+            }
+          }
+        }
+      }
+      .title(centerText("language.selected"))
+      GroupedSection {
+        for entry in availableLanguages(chosen: list, query: query) {
+          GroupedSectionItem(entry.nativeName)
+            .leadingView(flag(entry))
+            .description(entry.name)
+            .chevron(false)
+            .disabled(saving)
+            .label(entry.name)
+            .trailing(Icon(.addCircle).foregroundStyle(.muted).frame(width: languageSizes.space.glyph, height: languageSizes.space.glyph))
+            .onPress { commit(addingLocale(list, entry.code), announce: entry.code) }
+            .id(entry.code)
+        }
+      }
+      .title(centerText("language.available"))
+    }
+  }
+}

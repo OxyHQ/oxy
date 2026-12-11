@@ -31,11 +31,10 @@
  */
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { Linking } from 'react-native';
 import { surfaces, toast } from '@oxy.so/bloom';
 import type { DeviceDirectory } from '@oxy.so/contracts';
 import type { AccountDialogSnapshot, SignInFlowState } from '@oxy.so/core/session';
-import type { User, AccountStorageUsageResponse } from '@oxy.so/core';
+import type { User } from '@oxy.so/core';
 import { resolveActiveContext } from '@oxy.so/core/session';
 
 const makeUser = (id: string, displayName: string): User =>
@@ -215,7 +214,6 @@ const controller = {
   cancelSignIn: jest.fn(),
 };
 
-const openAvatarPicker = jest.fn();
 const closeAccountDialog = jest.fn();
 const showBottomSheet = jest.fn();
 const logout = jest.fn(
@@ -244,19 +242,9 @@ jest.mock('../../src/ui/context/oxyRuntimeContext', () => ({
     showBottomSheet,
     logout,
     logoutAll: jest.fn(async () => undefined),
-    openAvatarPicker,
     user: mockUser,
     oxyServices: { assets: { publicUrl: (id: string) => `https://cdn/${id}` } },
   }),
-}));
-
-// The account menu wires `useAccountStorageUsage()` (a record read) for its
-// storage block — stub the read so the hook is inert in these RN-binding tests
-// (the storage block then renders its "unavailable" placeholder).
-let mockStorageUsage: AccountStorageUsageResponse | undefined;
-jest.mock('../../src/ui/hooks/queries/useServicesQueries', () => ({
-  __esModule: true,
-  useAccountStorageUsage: () => ({ value: mockStorageUsage, isLoading: false, isFetching: false }),
 }));
 
 // Resolve REAL copy from the shipped dictionaries rather than stubbing `t` to a
@@ -296,7 +284,6 @@ describe('OxyAuthChooser', () => {
   });
   beforeEach(() => {
     snapshot = makeSnapshot();
-    mockStorageUsage = undefined;
     mockController = controller;
     jest.clearAllMocks();
     // `clearAllMocks` clears recorded calls but does NOT drain a queued
@@ -329,46 +316,15 @@ describe('OxyAuthChooser', () => {
     expect(screen.queryByTestId('continue-with-oxy')).toBeNull();
   });
 
-  it('leads with the hero and collapses the switch list behind the "Switch account" row', () => {
-    snapshot = makeSnapshot({
-      directory: makeDirectory(
-        [
-          {
-            id: 'p-alice',
-            userId: 'a',
-            displayName: 'Alice',
-            contexts: [{ id: 'ctx-alice', accountId: 'a', displayName: 'Alice' }],
-          },
-          {
-            id: 'p-bob',
-            userId: 'b',
-            displayName: 'Bob',
-            contexts: [{ id: 'ctx-bob', accountId: 'b', displayName: 'Bob' }],
-          },
-        ],
-        'ctx-alice',
-      ),
-    });
+  it("draws no account menu signed in: the accounts view is the sign-in panel (the menu is Bloom's OxyAccountMenu)", () => {
+    snapshot = makeSnapshot({ view: 'accounts', directory: soloDirectory() });
+    isWebBrowserMock.mockReturnValue(false);
 
     render(<OxyAuthChooser />);
 
-    // The compact identity card is the disclosure; no greeting or duplicate
-    // active-account row. Collapsed actions are not focusable.
-    expect(screen.queryByText('Hi, Alice!')).toBeNull();
-    expect(screen.getByText('Alice')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Manage your Oxy account' })).toBeTruthy();
-    const row = screen.getByRole('button', { name: 'Switch account' });
-    expect(row.getAttribute('aria-expanded')).toBe('false');
-
-    fireEvent.click(row);
-
-    expect(
-      screen.getByRole('button', { name: 'Switch account' }).getAttribute('aria-expanded'),
-    ).toBe('true');
-    expect(screen.queryByRole('button', { name: 'Alice' })).toBeNull();
-    expect(screen.getByText('Bob')).toBeTruthy();
-    expect(screen.getByText('Add another account')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Switch account' })).toBeNull();
+    expect(screen.queryByText('Oxy storage')).toBeNull();
+    expect(screen.getByTestId('continue-with-oxy')).toBeTruthy();
   });
 
   it('never renders the account menu without a signed-in account — the sign-in entry stands in', () => {
@@ -385,202 +341,6 @@ describe('OxyAuthChooser', () => {
     expect(screen.getByTestId('continue-with-oxy')).toBeTruthy();
   });
 
-  it.each([
-    ['Manage your Oxy account', 'ManageAccount'],
-    ['Help & feedback', 'HelpSupport'],
-    ['Oxy settings', 'Preferences'],
-    ['Your data in Oxy', { screen: 'ManageAccount', props: { section: 'data' } }],
-    ['Privacy Policy', { screen: 'LegalDocuments', props: { initialStep: 1 } }],
-    ['Terms of Service', { screen: 'LegalDocuments', props: { initialStep: 2 } }],
-  ])('keeps the menu mounted when opening %s inside its history', (label, route) => {
-    snapshot = makeSnapshot({ directory: soloDirectory() });
-    const onComplete = jest.fn();
-    render(<OxyAuthChooser onComplete={onComplete} />);
-    fireEvent.click(screen.getByRole('button', { name: label as string }));
-    expect(showBottomSheet).toHaveBeenCalledWith(route);
-    expect(onComplete).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['basic', 85, 'Get an Oxy One plan', false],
-    ['pro', 85.1, 'Oxy One Pro', true],
-    ['business', 20, 'Oxy One Business', false],
-  ] as const)(
-    'shows the %s plan independently of storage actions at %s%%',
-    async (plan, used, label, showActions) => {
-      const zero = { bytes: 0, count: 0 };
-      mockStorageUsage = {
-        plan,
-        totalUsedBytes: used,
-        totalLimitBytes: 100,
-        categories: {
-          documents: { bytes: used, count: 1 },
-          photosVideos: zero,
-          recordings: zero,
-          mail: zero,
-          family: zero,
-          other: zero,
-        },
-        updatedAt: '2026-10-17',
-      };
-      snapshot = makeSnapshot({ directory: soloDirectory() });
-      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-      render(<OxyAuthChooser />);
-      const planButton = screen.getByRole('button', { name: label });
-      expect(Boolean(screen.queryByRole('button', { name: 'Get storage' }))).toBe(showActions);
-      expect(Boolean(screen.queryByRole('button', { name: 'Clean up space' }))).toBe(showActions);
-      fireEvent.click(planButton);
-      expect(showBottomSheet).toHaveBeenCalledWith('OxyOne');
-      expect(openURL).not.toHaveBeenCalled();
-      openURL.mockRestore();
-    },
-  );
-
-  it('keeps manage on the SDK screen while add-account goes to the consumer hook', () => {
-    const onAddAccount = jest.fn();
-    registerAccountDialogConsumerHooks({ onAddAccount });
-
-    snapshot = makeSnapshot({
-      directory: makeDirectory(
-        [
-          {
-            id: 'p-alice',
-            userId: 'a',
-            displayName: 'Alice',
-            contexts: [{ id: 'ctx-alice', accountId: 'a', displayName: 'Alice' }],
-          },
-          {
-            id: 'p-bob',
-            userId: 'b',
-            displayName: 'Bob',
-            contexts: [{ id: 'ctx-bob', accountId: 'b', displayName: 'Bob' }],
-          },
-        ],
-        'ctx-alice',
-      ),
-    });
-
-    render(<OxyAuthChooser />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Manage your Oxy account' }));
-    expect(showBottomSheet).toHaveBeenCalledWith('ManageAccount');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    fireEvent.click(screen.getByText('Add another account'));
-    expect(onAddAccount).toHaveBeenCalledTimes(1);
-    expect(controller.add).not.toHaveBeenCalled();
-  });
-
-  it('renders app-owned menu items from registered consumer hooks', () => {
-    const onCustom = jest.fn();
-    registerAccountDialogConsumerHooks({
-      menuItems: [{ key: 'inbox-settings', label: 'Inbox settings', onPress: onCustom }],
-    });
-
-    snapshot = makeSnapshot({
-      directory: soloDirectory(),
-    });
-
-    render(<OxyAuthChooser />);
-
-    fireEvent.click(screen.getByText('Inbox settings'));
-    expect(onCustom).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders app sections and closes before navigating, while keepOpen actions stay in place', () => {
-    const order: string[] = [];
-    const onDisabled = jest.fn();
-    registerAccountDialogConsumerHooks({
-      menuSections: [
-        {
-          key: 'app',
-          title: 'This app',
-          items: [
-            {
-              key: 'navigate',
-              label: 'App settings',
-              description: 'Preferences',
-              badge: 'New',
-              onPress: () => order.push('navigate'),
-            },
-            {
-              key: 'local',
-              label: 'Refresh status',
-              keepOpen: true,
-              onPress: () => order.push('refresh'),
-            },
-            { key: 'disabled', label: 'Not available', disabled: true, onPress: onDisabled },
-          ],
-        },
-      ],
-    });
-    snapshot = makeSnapshot({ directory: soloDirectory() });
-    render(<OxyAuthChooser onComplete={() => order.push('close')} />);
-    expect(screen.getByText('This app')).toBeTruthy();
-    fireEvent.click(screen.getByText('App settings'));
-    expect(order).toEqual(['close', 'navigate']);
-    fireEvent.click(screen.getByText('Refresh status'));
-    expect(order).toEqual(['close', 'navigate', 'refresh']);
-    fireEvent.click(screen.getByText('Not available'));
-    expect(onDisabled).not.toHaveBeenCalled();
-  });
-
-  it('keeps collapsed account actions out of the accessibility tree', () => {
-    snapshot = makeSnapshot({ directory: soloDirectory() });
-    render(<OxyAuthChooser />);
-    expect(screen.queryByRole('button', { name: 'Add another account' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    expect(screen.getByRole('button', { name: 'Add another account' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    expect(screen.queryByRole('button', { name: 'Add another account' })).toBeNull();
-  });
-
-  it('toasts a failed activation instead of rendering an inline banner', async () => {
-    snapshot = makeSnapshot({
-      directory: makeDirectory(
-        [
-          {
-            id: 'p-alice',
-            userId: 'a',
-            displayName: 'Alice',
-            contexts: [{ id: 'ctx-alice', accountId: 'a', displayName: 'Alice' }],
-          },
-          {
-            id: 'p-bob',
-            userId: 'b',
-            displayName: 'Bob',
-            contexts: [{ id: 'ctx-bob', accountId: 'b', displayName: 'Bob' }],
-          },
-        ],
-        'ctx-alice',
-      ),
-    });
-    // `activateContext` never throws — it resolves `false` for a failed switch
-    // (and records the reason on the snapshot, which the chooser never paints).
-    controller.activateContext.mockImplementationOnce(async () => {
-      snapshot = makeSnapshot({ ...snapshot, error: 'Context not on this device' });
-      return false;
-    });
-
-    render(<OxyAuthChooser />);
-    // Expand the switcher first — the account rows are collapsed by default.
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Bob' }));
-
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'There was a problem switching accounts. Please try again.',
-      ),
-    );
-    // The failure is a toast — never inline text (neither the friendly copy nor
-    // the raw controller error string is painted in the dialog body), and the
-    // success side effects never run.
-    expect(
-      screen.queryByText('There was a problem switching accounts. Please try again.'),
-    ).toBeNull();
-    expect(screen.queryByText('Context not on this device')).toBeNull();
-  });
-
   it('does not render an inline error banner in the accounts or sign-in views (errors go to toasts)', () => {
     isWebBrowserMock.mockReturnValue(false); // stay on signin, no auto-start to qr
     snapshot = makeSnapshot({ view: 'signin', error: 'Something went wrong.' });
@@ -590,389 +350,6 @@ describe('OxyAuthChooser', () => {
     // A `snapshot.error` no longer paints an inline banner anywhere — the
     // account-switch failure it represents is surfaced as a toast at the call site.
     expect(screen.queryByText('Something went wrong.')).toBeNull();
-  });
-
-  describe('grouped by person (ADR 0002)', () => {
-    /**
-     * `The Oxy Collective` reachable through Nate (who owns it) AND through
-     * Alice (a member), plus Nate's own account. This is the device the flat
-     * list could not describe: one organization, two routes, two humans.
-     */
-    const sharedDeviceDirectory = (activeContextId: string | null = 'ctx-nate') =>
-      makeDirectory(
-        [
-          {
-            id: 'p-nate',
-            userId: 'nate',
-            displayName: 'Nate',
-            contexts: [
-              { id: 'ctx-nate', accountId: 'nate', displayName: 'Nate' },
-              { id: 'ctx-nate-org', accountId: 'org', displayName: 'The Oxy Collective' },
-            ],
-          },
-          {
-            id: 'p-alice',
-            userId: 'alice',
-            displayName: 'Alice',
-            contexts: [
-              { id: 'ctx-alice', accountId: 'alice', displayName: 'Alice' },
-              { id: 'ctx-alice-org', accountId: 'org', displayName: 'The Oxy Collective' },
-            ],
-          },
-        ],
-        activeContextId,
-      );
-
-    const openSwitcher = () => {
-      render(<OxyAuthChooser />);
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    };
-
-    it('renders the shared organization TWICE, under each person who reaches it', () => {
-      snapshot = makeSnapshot({ directory: sharedDeviceDirectory() });
-
-      openSwitcher();
-
-      // Two rows for one account. A list keyed by account id has exactly one
-      // slot for `org` and would silently drop whichever route it enumerated
-      // second — along with the fact that they are different sessions with
-      // different audit actors.
-      expect(screen.getAllByRole('button', { name: 'The Oxy Collective' })).toHaveLength(2);
-      // And each is named by the person who can operate it.
-      expect(screen.getAllByText('Nate').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Alice').length).toBeGreaterThan(0);
-    });
-
-    it('activates the route the pressed row belongs to, not the other person’s', async () => {
-      snapshot = makeSnapshot({ directory: sharedDeviceDirectory() });
-
-      openSwitcher();
-      // The SECOND `org` row is Alice's — the directory enumerates Nate first.
-      fireEvent.click(screen.getAllByRole('button', { name: 'The Oxy Collective' })[1]);
-
-      await waitFor(() => expect(controller.activateContext).toHaveBeenCalledWith('ctx-alice-org'));
-      expect(controller.activateContext).not.toHaveBeenCalledWith('ctx-nate-org');
-    });
-
-    it('does NOT name the operator when every person holds one account', () => {
-      // Two people, one personal account each: every row already IS a person, so
-      // a header would print each name twice and say nothing.
-      snapshot = makeSnapshot({
-        directory: makeDirectory(
-          [
-            {
-              id: 'p-alice',
-              userId: 'a',
-              displayName: 'Alice',
-              contexts: [{ id: 'ctx-a', accountId: 'a', displayName: 'Alice' }],
-            },
-            {
-              id: 'p-bob',
-              userId: 'b',
-              displayName: 'Bob',
-              contexts: [{ id: 'ctx-b', accountId: 'b', displayName: 'Bob' }],
-            },
-          ],
-          'ctx-a',
-        ),
-      });
-
-      openSwitcher();
-
-      // The active account appears once, in the compact summary.
-      expect(screen.getAllByText('Alice')).toHaveLength(1);
-      expect(screen.queryByRole('button', { name: 'Sign Alice out of this device' })).toBeNull();
-    });
-
-    it('names the operator — and offers per-person sign-out — once somebody holds two', () => {
-      snapshot = makeSnapshot({ directory: sharedDeviceDirectory() });
-
-      openSwitcher();
-
-      // Every group gets a header, including single-context ones: an
-      // inconsistent list is harder to read than a slightly redundant one.
-      expect(screen.getByRole('button', { name: 'Sign Nate out of this device' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Sign Alice out of this device' })).toBeTruthy();
-    });
-
-    it('offers a row the server marked unavailable, disabled rather than hidden', async () => {
-      snapshot = makeSnapshot({
-        directory: makeDirectory(
-          [
-            {
-              id: 'p-nate',
-              userId: 'nate',
-              displayName: 'Nate',
-              contexts: [
-                { id: 'ctx-nate', accountId: 'nate', displayName: 'Nate' },
-                // A revoked membership. The server returns it rather than
-                // omitting it, so the UI can explain the row instead of having
-                // it silently vanish.
-                {
-                  id: 'ctx-nate-org',
-                  accountId: 'org',
-                  displayName: 'The Oxy Collective',
-                  available: false,
-                },
-              ],
-            },
-          ],
-          'ctx-nate',
-        ),
-      });
-
-      openSwitcher();
-
-      const row = screen.getByRole('button', { name: 'The Oxy Collective' }) as HTMLButtonElement;
-      expect(row.disabled).toBe(true);
-      expect(screen.getByText('Unavailable right now')).toBeTruthy();
-      fireEvent.click(row);
-      await Promise.resolve();
-      // `available` alone decides this. `onDevice` is true here — the delegated
-      // session is perfectly alive — and offering the row on that ground would
-      // be offering a button the server answers 403 to and then heals away.
-      expect(controller.activateContext).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('the two removals are not the same removal', () => {
-    const nateAndAlice = (activeContextId: string | null = 'ctx-nate') =>
-      makeDirectory(
-        [
-          {
-            id: 'p-nate',
-            userId: 'nate',
-            displayName: 'Nate',
-            contexts: [
-              { id: 'ctx-nate', accountId: 'nate', displayName: 'Nate' },
-              { id: 'ctx-nate-org', accountId: 'org', displayName: 'The Oxy Collective' },
-            ],
-          },
-          {
-            id: 'p-alice',
-            userId: 'alice',
-            displayName: 'Alice',
-            contexts: [
-              { id: 'ctx-alice', accountId: 'alice', displayName: 'Alice' },
-              { id: 'ctx-alice-org', accountId: 'org', displayName: 'The Oxy Collective' },
-            ],
-          },
-        ],
-        activeContextId,
-      );
-
-    const openSwitcher = () => {
-      render(<OxyAuthChooser />);
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    };
-
-    it('removes ONE pair through signOutContext, naming the person in the confirmation', async () => {
-      snapshot = makeSnapshot({ directory: nateAndAlice() });
-
-      openSwitcher();
-      fireEvent.click(screen.getByRole('button', { name: 'Remove The Oxy Collective from Alice' }));
-
-      await waitFor(() => expect(controller.signOutContext).toHaveBeenCalledWith('ctx-alice-org'));
-      // Never the principal endpoint, and never Nate's route to the same
-      // organization — that is a different session with a different actor.
-      expect(controller.signOutPrincipal).not.toHaveBeenCalled();
-      expect(controller.signOutContext).not.toHaveBeenCalledWith('ctx-nate-org');
-      expect(surfaces.confirm).toHaveBeenCalledWith(
-        expect.objectContaining({
-          description: expect.stringContaining('Alice'),
-          destructive: true,
-        }),
-      );
-    });
-
-    it('removes ONE PERSON through signOutPrincipal, never by looping their contexts', async () => {
-      snapshot = makeSnapshot({ directory: nateAndAlice() });
-
-      openSwitcher();
-      fireEvent.click(screen.getByRole('button', { name: 'Sign Alice out of this device' }));
-
-      await waitFor(() => expect(controller.signOutPrincipal).toHaveBeenCalledWith('p-alice'));
-      expect(controller.signOutPrincipal).toHaveBeenCalledTimes(1);
-      // Pointing this at the context endpoint would drop one pair and leave the
-      // person on the device — the exact conflation the two calls exist to stop.
-      expect(controller.signOutContext).not.toHaveBeenCalled();
-    });
-
-    it('does nothing when the confirmation is declined', async () => {
-      surfaces.confirm.mockResolvedValue(false);
-      snapshot = makeSnapshot({ directory: nateAndAlice() });
-
-      openSwitcher();
-      fireEvent.click(screen.getByRole('button', { name: 'Sign Alice out of this device' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Remove The Oxy Collective from Alice' }));
-
-      await waitFor(() => expect(surfaces.confirm).toHaveBeenCalledTimes(2));
-      expect(controller.signOutPrincipal).not.toHaveBeenCalled();
-      expect(controller.signOutContext).not.toHaveBeenCalled();
-    });
-
-    it('toasts a refused removal instead of pretending it worked', async () => {
-      controller.signOutContext.mockResolvedValue(false);
-      snapshot = makeSnapshot({ directory: nateAndAlice() });
-
-      openSwitcher();
-      fireEvent.click(screen.getByRole('button', { name: 'Remove The Oxy Collective from Alice' }));
-
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          'There was a problem removing that account. Please try again.',
-        ),
-      );
-      expect(toast.success).not.toHaveBeenCalled();
-    });
-  });
-
-  it('activates the CONTEXT id, not the account id, when a non-active row is tapped', async () => {
-    snapshot = makeSnapshot({
-      directory: makeDirectory(
-        [
-          {
-            id: 'p-alice',
-            userId: 'a',
-            displayName: 'Alice',
-            contexts: [{ id: 'ctx-alice', accountId: 'a', displayName: 'Alice' }],
-          },
-          {
-            id: 'p-bob',
-            userId: 'b',
-            displayName: 'Bob',
-            contexts: [{ id: 'ctx-bob', accountId: 'b', displayName: 'Bob' }],
-          },
-        ],
-        'ctx-alice',
-      ),
-    });
-
-    render(<OxyAuthChooser onComplete={closeAccountDialog} />);
-    // Expand the switcher first — the account rows are collapsed by default.
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Bob' }));
-
-    // `ctx-bob`, never `b`: the row names a `principal acting as account` pair,
-    // and on a shared device an account id cannot say which person's route it is.
-    await waitFor(() => expect(controller.activateContext).toHaveBeenCalledWith('ctx-bob'));
-    expect(controller.activateContext).not.toHaveBeenCalledWith('b');
-    // The dialog closes AFTER `await controller.activateContext(...)` resolves,
-    // so it needs its own wait rather than the next line.
-    await waitFor(() => expect(closeAccountDialog).toHaveBeenCalled());
-    // The next account reads from its own store: no cache is cleared here.
-    // A successful switch fires no error toast.
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-
-  describe('the account operations report what actually happened', () => {
-    const twoPeople = () =>
-      makeDirectory(
-        [
-          {
-            id: 'p-alice',
-            userId: 'a',
-            displayName: 'Alice',
-            contexts: [{ id: 'ctx-alice', accountId: 'a', displayName: 'Alice' }],
-          },
-          {
-            id: 'p-bob',
-            userId: 'b',
-            displayName: 'Bob',
-            contexts: [{ id: 'ctx-bob', accountId: 'b', displayName: 'Bob' }],
-          },
-        ],
-        'ctx-alice',
-      );
-
-    it('treats a switch whose directory re-read failed as the switch it was: dialog closes, no error', async () => {
-      snapshot = makeSnapshot({ directory: twoPeople() });
-      // The switch went through; only the re-read after it failed — which also
-      // lands on `snapshot.error`. That is the directory's problem, not the switch's.
-      controller.activateContext.mockImplementationOnce(async () => {
-        snapshot = makeSnapshot({ ...snapshot, error: 'directory boom' });
-        return true;
-      });
-
-      render(<OxyAuthChooser onComplete={closeAccountDialog} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Bob' }));
-
-      await waitFor(() => expect(closeAccountDialog).toHaveBeenCalled());
-      expect(toast.error).not.toHaveBeenCalled();
-    });
-
-    it('drops a switch press while another device operation is in flight — neither run nor reported', async () => {
-      snapshot = makeSnapshot({ directory: twoPeople() });
-      controller.isDeviceMutationInFlight.mockReturnValue(true);
-
-      render(<OxyAuthChooser />);
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Bob' }));
-      await Promise.resolve();
-
-      expect(controller.activateContext).not.toHaveBeenCalled();
-      expect(toast.error).not.toHaveBeenCalled();
-    });
-
-    it('closes after a sign-out only once the sign-out is confirmed', async () => {
-      snapshot = makeSnapshot({ directory: soloDirectory() });
-      render(<OxyAuthChooser onComplete={closeAccountDialog} />);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-
-      await waitFor(() => expect(closeAccountDialog).toHaveBeenCalled());
-      // Under the controller's gate, so it cannot race a switch or run twice.
-      expect(controller.runDeviceMutation).toHaveBeenCalledTimes(1);
-      expect(logout).toHaveBeenCalledTimes(1);
-      expect(toast.error).not.toHaveBeenCalled();
-    });
-
-    it('keeps the dialog open and says so when the sign-out did not go through', async () => {
-      logout.mockResolvedValue({ status: 'failed', error: new Error('offline') });
-      snapshot = makeSnapshot({ directory: soloDirectory() });
-      render(<OxyAuthChooser onComplete={closeAccountDialog} />);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          'There was a problem signing you out. Please try again.',
-        ),
-      );
-      // Closing here would read as "signed out" while the device still holds the session.
-      expect(closeAccountDialog).not.toHaveBeenCalled();
-    });
-
-    it('does nothing for a sign-out press the gate refused', async () => {
-      controller.runDeviceMutation.mockResolvedValueOnce({ ran: false } as never);
-      snapshot = makeSnapshot({ directory: soloDirectory() });
-      render(<OxyAuthChooser onComplete={closeAccountDialog} />);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-      await waitFor(() => expect(controller.runDeviceMutation).toHaveBeenCalled());
-      await Promise.resolve();
-
-      expect(logout).not.toHaveBeenCalled();
-      expect(closeAccountDialog).not.toHaveBeenCalled();
-      expect(toast.error).not.toHaveBeenCalled();
-    });
-
-    it('has no identity row: a web account has no identity to open (ADR 0029 D3)', () => {
-      snapshot = makeSnapshot({ directory: soloDirectory() });
-      render(<OxyAuthChooser />);
-      expect(screen.queryByRole('button', { name: 'Your identity' })).toBeNull();
-    });
-
-    it('opens Oxy One within the dialog instead of an external payments page', () => {
-      snapshot = makeSnapshot({ directory: soloDirectory() });
-      render(<OxyAuthChooser />);
-      fireEvent.click(screen.getByRole('button', { name: 'Explore Oxy One plans' }));
-      expect(showBottomSheet).toHaveBeenCalledWith('OxyOne');
-    });
   });
 
   describe('active request — one surface per route', () => {
@@ -1240,55 +617,10 @@ describe('OxyAuthChooser', () => {
   });
 });
 
-describe('shared add-account view with a host drawer', () => {
+describe('add-account and signup with the real controller', () => {
   afterEach(() => registerAccountDialogConsumerHooks(null));
 
-  it('keeps the dialog open and enters the shared view even if closing the drawer unregisters its hooks', () => {
-    snapshot = makeSnapshot({ directory: soloDirectory() });
-    mockController = controller;
-    mockUser = makeUser('a', 'Alice');
-    controller.add.mockClear();
-    const onComplete = jest.fn();
-    const closeDrawer = jest.fn(() => unregister());
-    const unregister = registerAccountDialogConsumerHooks({ onBeforeAddAccount: closeDrawer });
-
-    render(<OxyAuthChooser onComplete={onComplete} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    fireEvent.click(screen.getByText('Add another account'));
-
-    expect(closeDrawer).toHaveBeenCalledTimes(1);
-    expect(controller.add).toHaveBeenCalledTimes(1);
-    expect(closeDrawer.mock.invocationCallOrder[0]).toBeLessThan(
-      controller.add.mock.invocationCallOrder[0],
-    );
-    expect(onComplete).not.toHaveBeenCalled();
-  });
-
-  it('preserves the existing override and does not run the shared pre-action', () => {
-    snapshot = makeSnapshot({ directory: soloDirectory() });
-    mockController = controller;
-    mockUser = makeUser('a', 'Alice');
-    controller.add.mockClear();
-    const onAddAccount = jest.fn();
-    const onBeforeAddAccount = jest.fn();
-    const onComplete = jest.fn();
-    registerAccountDialogConsumerHooks({ onAddAccount, onBeforeAddAccount });
-
-    render(<OxyAuthChooser onComplete={onComplete} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    fireEvent.click(screen.getByText('Add another account'));
-
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onAddAccount).toHaveBeenCalledTimes(1);
-    expect(onBeforeAddAccount).not.toHaveBeenCalled();
-    expect(controller.add).not.toHaveBeenCalled();
-  });
-});
-
-describe('shared add-account and signup with the real controller', () => {
-  afterEach(() => registerAccountDialogConsumerHooks(null));
-
-  it('reaches signup and can return after the drawer hook unregisters', () => {
+  it('reaches signup from the add view and can return', () => {
     const {
       AccountDialogController,
     } = require('../../../core/src/session/accountDialogController');
@@ -1299,13 +631,11 @@ describe('shared add-account and signup with the real controller', () => {
     mockController = real;
     mockUser = makeUser('a', 'Alice');
     const onComplete = jest.fn();
-    const closeDrawer = jest.fn(() => unregister());
-    const unregister = registerAccountDialogConsumerHooks({ onBeforeAddAccount: closeDrawer });
 
     render(<OxyAuthChooser onComplete={onComplete} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
-    fireEvent.click(screen.getByText('Add another account'));
-    expect(closeDrawer).toHaveBeenCalledTimes(1);
+    act(() => {
+      real.add();
+    });
     expect(onComplete).not.toHaveBeenCalled();
     expect(real.getSnapshot().view).toBe('add');
 

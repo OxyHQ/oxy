@@ -1,0 +1,219 @@
+// What every screen of the account center shares (the React package's `SettingsIcon`, `ProfileSummaryCard`, the screens'
+// `section` padding and their `t(key) || fallback`): one piece each, so no screen draws its own.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The screen's words: the catalog's, else core's English.
+func centerText(_ key: String) -> String {
+  String(localized: key, defaultValue: englishText(key))
+}
+
+/// The screen's words with their values (`t(key, { name })`).
+func centerText(_ key: String, _ args: [String: String]) -> String {
+  String(localized: key, args: args, defaultValue: englishText(key))
+}
+
+/// A row's glyph (`SettingsIcon`, Bloom's `GroupedSectionIcon`): the glyph, 16, in its tint's colour darkened 60% toward
+/// black, on a 28 circle of the tint.
+private let rowIconSizes = defineTokens({ space: { circle: 28, glyph: 16 } })
+
+/// The account card's avatar (`avatarSize = 56`) and the camera badge on it (`AvatarCameraBadge`: a 28 circle, the camera 14).
+private let summarySizes = defineTokens({ avatarSize: { card: 56 }, space: { badge: 28, badgeGlyph: 14 } })
+
+/// The camera on an avatar a press changes (`AvatarCameraBadge`): a 28 circle of the accent at the avatar's bottom right, ringed 2 in the
+/// border's colour, the camera 14 in the accent's ink. The account menu's card and the account card draw it.
+public struct AvatarCameraBadge: View {
+  public var body: some View {
+    ZStack {
+      Icon(.cameraFill).frame(width: summarySizes.space.badgeGlyph, height: summarySizes.space.badgeGlyph).foregroundStyle(.onPrimary)
+    }
+    .frame(width: summarySizes.space.badge, height: summarySizes.space.badge)
+    .background(.primary)
+    .border(.border, .thick)
+    .corner(.full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// An avatar a press changes: the avatar with the camera badge over its bottom right corner.
+public func editableAvatar(_ source: String?, name: String, size: AvatarSize) -> View {
+  ZStack {
+    Avatar(source ?? "", { name: name }).size(size)
+    AvatarCameraBadge()
+  }
+  .alignment(.bottomTrailing)
+}
+
+public struct AccountRowIcon: View {
+  let glyph: Glyph
+  var tint: ColorRole = .primary
+
+  public var body: some View {
+    ZStack {
+      Icon(glyph).frame(width: rowIconSizes.space.glyph, height: rowIconSizes.space.glyph).foregroundStyle("black/60")
+    }
+    .frame(width: rowIconSizes.space.circle, height: rowIconSizes.space.circle)
+    .background(tint)
+    .corner(.full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A screen of the center in its frame: Bloom's header (Back from a screen gone into or to the menu it was opened from, the title, the screen's key action, the
+/// close button) over its content. The router draws every screen in it; a screen with an action of its own (Save) draws it itself.
+public struct AccountScreenFrame: View {
+  let account: OxyAccount
+  var title: String? = none
+  /// The line under the title (`useSurfaceHeader`'s `subtitle`).
+  var subtitle: String? = none
+  var action: ScreenAction? = none
+  /// The content reaches the frame's sides (a profile's cover band): it pads its own rows.
+  var bleeds: Bool = false
+  /// The title in the bar only, with no large title (`largeTitle: false`).
+  var inlineTitle: Bool = false
+  /// The screen ends with a grouped section, whose 16 under it (`groupContainer`'s `marginBottom`) the frame keeps above its own 24.
+  var sectionEnd: Bool = false
+  /// The content owns its heading under a floating bar (`titleLayout: 'hero'`), and pads itself.
+  var hero: Bool = false
+  /// The screen's own colour (the surface registry's `colorPreset`).
+  var colorPreset: ColorPreset? = none
+  /// The screen is a list on the page's background under its bar (`themed.surface`'s `backgroundColor: t.background`), which pads its
+  /// own rows (`FlatList`'s `contentContainerStyle`).
+  var surface: Bool = false
+  let content: View
+
+  public var body: some View {
+    DialogScreen(
+      title: title,
+      subtitle: subtitle,
+      back: account.screens.count > 1 || account.screensFromMenu ? { account.popScreen() } : none,
+      action: action,
+      inlineTitle: inlineTitle,
+      hero: hero,
+      colorPreset: colorPreset,
+      content: Group {
+        // A profile's content ends 40 above the frame's foot (`scrollContainer`'s `paddingBottom`).
+        if hero {
+          VStack(alignment: .leading, spacing: .none) { content }.frame(width: .full)
+        } else if bleeds {
+          VStack(alignment: .leading, spacing: .lg) { content }.padding(.bottom, .xxxxl).frame(width: .full)
+        } else if surface {
+          VStack(alignment: .leading, spacing: .none) { content }.frame(width: .full).background(.background)
+        } else {
+          AccountScreenBody(sectionEnd: sectionEnd, content: content)
+        }
+      },
+    )
+  }
+}
+
+/// A screen's content (`styles.section`: 20 at the sides, 24 below), its sections 16 apart; one that ends with a grouped section keeps that
+/// section's 16 under it too (`groupContainer`'s `marginBottom`), 40 in all.
+public struct AccountScreenBody: View {
+  var sectionEnd: Bool = false
+  let content: View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      content
+    }
+    .padding(.horizontal, .xl)
+    .padding(.bottom, sectionEnd ? .xxxxl : .xxl)
+    .frame(width: .full)
+  }
+}
+
+/// The skeleton of a screen whose rows are still being read: `rows` row-high boxes in one card, never a spinner.
+public struct AccountRowsSkeleton: View {
+  var rows: Int = 3
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .sm) {
+        for index in 0..<rows {
+          Skeleton("box").frame(width: .full, height: "56").id(index)
+        }
+      }
+    }
+    .accessibilityHidden(true)
+    .frame(width: .full)
+  }
+}
+
+/// The account's card (`ProfileSummaryCard`): the 56 avatar, the name and the lines under it, the whole row pressable when
+/// `onPress` is given (the avatar picker).
+public struct AccountSummaryCard: View {
+  let name: String
+  let avatar: String?
+  var lines: [String] = []
+  var onPress: (() -> Void)? = none
+  var pressLabel: String? = none
+
+  public var body: some View {
+    GroupedSection {
+      GroupedSectionItem(name)
+        .leadingView(onPress == none ? Avatar(avatar ?? "", { name: name }).size(summarySizes.avatarSize.card) : editableAvatar(avatar, name: name, size: summarySizes.avatarSize.card))
+        .description(lines.joined(separator: "\n"))
+        .descriptionLines(0)
+        .chevron(false)
+        .label(onPress == none ? none : pressLabel)
+        .onPress(onPress)
+    }
+  }
+}
+
+/// A QR to scan with another device (the authenticator's, the Commons link's): the code's modules black on white whatever the
+/// theme, `side` wide, on a white plate with 12 around it and a hairline edge (`styles.plate`), scan reliability over theming.
+public struct QRPlate: View {
+  let payload: String
+  let side: Double
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      if let code = QRCode.encode(payload, correction: .medium) {
+        QRCodeView(code: code, moduleSize: qrModuleSize(code, side: side))
+      }
+    }
+    .padding(.md)
+    .background(.white)
+    .border(.border)
+    .corner(.xl)
+  }
+}
+
+/// A module's side for a QR drawn `side` wide with its four-module quiet zone on each side.
+public func qrModuleSize(_ code: QRCode, side: Double) -> Double {
+  side / Double(code.size + 8)
+}
+
+/// One line of what something gives (`BenefitRow`): its glyph in the accent and what it says.
+public struct BenefitRow: Equatable {
+  public let glyph: Glyph
+  public let text: String
+}
+
+/// What something gives (`BenefitList`): its lines one under another, named as a list for a screen reader.
+public struct BenefitRows: View {
+  let label: String
+  let rows: [BenefitRow]
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      for (index, row) in rows.enumerated() {
+        HStack(alignment: .center, spacing: .sm) {
+          Icon(row.glyph).foregroundStyle(.primary).accessibilityHidden(true)
+          Text(row.text).font(.sm).flex("1")
+        }
+        .id(index)
+      }
+    }
+    .padding(.md)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+    .label(label)
+  }
+}

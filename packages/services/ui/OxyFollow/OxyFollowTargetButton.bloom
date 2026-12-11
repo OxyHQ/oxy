@@ -1,0 +1,153 @@
+// One button for anything an Oxy account can follow (the React package's `FollowTargetButton`): a person, a topic, a channel, a
+// store, by its registered target id, nothing here branching on what it is.
+//
+//     OxyFollowTargetButton(account: session.account, targetId: topic.targetId, verb: "watch", applicationName: "Mention")
+//
+// The main press does the obvious thing (follow; a follow switched off here is shown here again; else unfollow). The chevron
+// beside it opens what one press cannot say: follow for a while (24 hours, 72 hours, a week, or the caller's `durations`; none
+// with `timed: false`), don't show it in this app without leaving it everywhere, and leave it everywhere. `onChange` hears only a
+// write the server accepted, with whether the target is active here now. A refusal is said as a toast (`follow.errors.*`); a
+// timed follow made is said too.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct OxyFollowTargetButton: View {
+  let account: OxyAccount
+  let targetId: String
+  /// `follow`, `subscribe`, `join` or `watch`.
+  var verb: String = "follow"
+  /// The caller's words over the verb's (`labels`).
+  var idleLabel: String? = none
+  var activeLabel: String? = none
+  var size: FollowButtonSize = .md
+  var disabled: Bool = false
+  /// The chevron and its menu; off for a dense row.
+  var showOptions: Bool = true
+  /// The timed follows; none offers the defaults, `timed: false` none at all.
+  var durations: [FollowDuration]? = none
+  var timed: Bool = true
+  /// This app's name, for "Don't show in Mention".
+  var applicationName: String? = none
+  /// A status the caller already holds (a list's payload).
+  var initialStatus: FollowStatus? = none
+  var onChange: ((Bool) -> Void)? = none
+  private let targets = OxyFollowTargets.shared
+
+  func labels() -> FollowLabels {
+    FollowLabels(
+      idle: idleLabel ?? followText("follow.verbs.\(verb).idle"),
+      active: activeLabel ?? followText("follow.verbs.\(verb).active"),
+      pending: followText("follow.pending"),
+      disabled: followText("follow.disabled"),
+    )
+  }
+
+  func offered() -> [FollowDuration]? {
+    if !timed {
+      return none
+    }
+    if let given = durations {
+      return given
+    }
+    return DEFAULT_FOLLOW_DURATIONS.map { FollowDuration(label: followText($0.label), seconds: $0.seconds) }
+  }
+
+  /// A write's outcome: `onChange` when accepted, the refusal's words when not.
+  func settle(_ accepted: Bool, _ action: String) {
+    if accepted {
+      if let changed = onChange {
+        changed(followActionLeavesActive(action))
+      }
+    } else {
+      toast.error(followText(followErrorKey(targets.errors[targetId])))
+    }
+  }
+
+  func run(_ action: String, seconds: Int = 0, durationLabel: String = "") {
+    Task {
+      switch action {
+      case "follow-timed":
+        let ok = await targets.follow(account, targetId, expiresIn: seconds)
+        settle(ok, action)
+        if ok {
+          toast.success(followText("follow.menu.forDuration", ["label": labels().active, "duration": durationLabel]))
+        }
+      case "enable-here":
+        settle(await targets.setMode(account, targetId, "inherit"), action)
+      case "disable-here":
+        settle(await targets.setMode(account, targetId, "disabled"), action)
+      case "unfollow":
+        settle(await targets.unfollow(account, targetId), action)
+      default:
+        settle(await targets.follow(account, targetId), action)
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if !targetId.isEmpty {
+        let held = targets.status(account, targetId)
+        let status = held ?? UNKNOWN_FOLLOW_STATUS
+        let unknown = held == none
+        let following = isFollowedGlobally(status)
+        let pending = targets.pending[targetId] == true
+        let words = labels()
+        let label = followTargetLabel(status, words)
+        let items = buildFollowMenuItems(
+          following: following,
+          applicationMode: status.applicationMode,
+          hasRelationship: status.relationshipId != none,
+          isPending: pending,
+          durations: offered(),
+          idleVerb: words.idle,
+          applicationName: applicationName ?? followText("follow.menu.thisApp"),
+          verb: verb,
+          text: { key, args in followText(key, args) },
+        )
+        HStack(alignment: .center, spacing: .xs) {
+          FollowButton(
+            Binding(get: following, set: { _ in
+              if !(disabled || unknown || pending) {
+                run(resolveFollowPrimaryAction(following: following, applicationMode: status.applicationMode))
+              }
+            }),
+            {
+              label: following ? words.idle : label,
+              followingLabel: label,
+              accessibilityLabel: label,
+              accessibilityHint: "",
+              disabled: disabled || unknown,
+            },
+          )
+          .size(size)
+          .loading(pending || unknown)
+          if showOptions && !items.isEmpty {
+            Menu(
+              Button(Icon(.arrowDownS))
+                .style(.subtle)
+                .tint(.support)
+                .size(.compact)
+                .disabled(disabled || unknown)
+                .label(followText("follow.menu.options", ["label": label])),
+            ) {
+              for item in items {
+                Item(item.label).onPress { run(item.action, seconds: item.seconds, durationLabel: item.durationLabel) }
+              }
+            }
+            .id("\(targetId):\(items.map { $0.key }.joined(separator: ","))")
+          }
+        }
+      }
+    }
+    .task(id: targetId) {
+      if let seeded = initialStatus {
+        targets.seed(account, [targetId: seeded])
+      }
+      await targets.resolve(account, targetId)
+    }
+  }
+}

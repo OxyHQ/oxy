@@ -1,0 +1,235 @@
+// The welcome after a sign-up (`WelcomeNewUserScreen.tsx`): a few steps, one at a time, under the bar's progress (`FlowProgress`):
+// the greeting with the person's name, one account, what Oxy stands for, Oxy Trust, the name when the account has no first name
+// yet (written with `PUT /users/me`, held to its kind's name policy), the picture (the center's `ChangeAvatar`: the device's photos,
+// the person's Oxy files, the crop), and ready. Skip on the first step goes to the name, else the picture; Enter on the last closes
+// the center.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// One step (`steps`): its key, and the bullets (`account`, `principles`) it lists.
+public struct WelcomeStep: Equatable {
+  public let key: String
+  public var bullets: Int = 0
+}
+
+/// The steps (`steps`): the name's before the picture when the account has no first name yet.
+public func welcomeSteps(needsName: Bool) -> [WelcomeStep] {
+  var steps = [
+    WelcomeStep(key: "welcome"),
+    WelcomeStep(key: "account", bullets: 3),
+    WelcomeStep(key: "principles", bullets: 4),
+    WelcomeStep(key: "trust"),
+    WelcomeStep(key: "avatar"),
+    WelcomeStep(key: "ready"),
+  ]
+  if needsName {
+    steps.insert(WelcomeStep(key: "name"), at: 4)
+  }
+  return steps
+}
+
+/// Where Skip on the first step goes (`skipToAvatar`): the name's step when there is one, else the picture's.
+public func welcomeSkipTarget(_ steps: [WelcomeStep]) -> Int? {
+  steps.firstIndex(where: { $0.key == "name" }) ?? steps.firstIndex(where: { $0.key == "avatar" })
+}
+
+/// The picture's size on its step (`size={120}`).
+private let welcomeSizes = defineTokens({ avatarSize: { welcome: 120 } })
+
+public struct WelcomeNewUserScreen: View {
+  let account: OxyAccount
+  @State private var current = 0
+  @State private var firstName: String? = none
+  @State private var lastName: String? = none
+  @State private var saving = false
+  @State private var nameInvalid = false
+  /// Whether the account lacked a first name when the welcome opened: the name's step stays once the name is written.
+  @State private var askedName: Bool? = none
+
+  func text(_ key: String, _ args: [String: String] = [:]) -> String {
+    args.isEmpty ? centerText("welcomeNew.\(key)") : centerText("welcomeNew.\(key)", args)
+  }
+
+  func needsName() -> Bool {
+    if let asked = askedName {
+      return asked
+    }
+    guard let user = account.user else {
+      return false
+    }
+    return (user.name?.first ?? "").trimmed().isEmpty
+  }
+
+  func steps() -> [WelcomeStep] {
+    welcomeSteps(needsName: needsName())
+  }
+
+  func displayName() -> String {
+    account.user?.name?.displayName ?? userHandle(account.user) ?? ""
+  }
+
+  func first() -> String {
+    firstName ?? (account.user?.name?.first ?? "").trimmed()
+  }
+
+  func last() -> String {
+    lastName ?? (account.user?.name?.last ?? "").trimmed()
+  }
+
+  func go(_ index: Int) {
+    askedName = needsName()
+    let count = steps().count
+    current = min(max(index, 0), count - 1)
+  }
+
+  /// The name written (`submitName`), held to the kind's policy; then the next step.
+  func submitName() {
+    let given = first().trimmed()
+    if given.isEmpty {
+      return
+    }
+    let kind = account.user?.kind
+    if !isValidAccountName(given, kind: kind) || !isValidAccountName(last(), kind: kind) {
+      nameInvalid = true
+      return
+    }
+    askedName = true
+    saving = true
+    Task {
+      do {
+        _ = try await account.updateProfile(jsonObject(["name": jsonObject(["first": String.encode(given), "last": String.encode(last().trimmed())])]))
+        go(current + 1)
+      } catch {
+        // The name stays as typed; the step stays.
+      }
+      saving = false
+    }
+  }
+
+  /// Enter (`finish`): the welcome is done.
+  func finish() {
+    account.closeScreens()
+  }
+
+  func title(_ step: WelcomeStep) -> String {
+    if step.key == "welcome" {
+      let name = displayName()
+      return name.isEmpty ? text("welcome.title") : text("welcome.titleWithName", ["username": name])
+    }
+    return text("\(step.key).title")
+  }
+
+  func body(_ step: WelcomeStep) -> String? {
+    switch step.key {
+    case "account", "principles":
+      return none
+    default:
+      return text("\(step.key).body")
+    }
+  }
+
+  /// The step's buttons (`renderActionButtons`): Back and Next, Skip on the first, Continue on the name's (disabled until a first
+  /// name), Continue or Skip on the picture's, Enter on the last.
+  func buttons(_ step: WelcomeStep, _ index: Int, _ count: Int) -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      if index == 0 {
+        if (welcomeSkipTarget(steps()) ?? 0) > 0 {
+          Button(text("actions.skip")).style(.subtle).size(.compact).onPress { go(welcomeSkipTarget(steps()) ?? 0) }
+        }
+        Button(text("actions.next")).size(.compact).onPress { go(index + 1) }
+      } else {
+        Button(text("actions.back")).style(.subtle).size(.compact).onPress { go(index - 1) }
+        if index == count - 1 {
+          Button(text("actions.enter")).size(.compact).onPress { finish() }
+        } else if step.key == "name" {
+          Button(text("actions.continue")).size(.compact).disabled(first().trimmed().isEmpty || saving).loading(saving).onPress { submitName() }
+        } else if step.key == "avatar" {
+          Button(account.user?.avatar != none ? text("actions.continue") : text("actions.skip")).size(.compact).onPress { go(index + 1) }
+        } else {
+          Button(text("actions.next")).size(.compact).onPress { go(index + 1) }
+        }
+      }
+    }
+    .justify(.end)
+    .frame(width: .full)
+  }
+
+  func nameForm() -> View {
+    let kind = account.user?.kind
+    VStack(alignment: .leading, spacing: .md) {
+      TextField(Binding(get: first(), set: { value in
+        firstName = value
+        nameInvalid = false
+      }), text("name.firstLabel"))
+        .maxLength(managedNameMaxLength(kind ?? ""))
+        .invalid(nameInvalid)
+        .autoFocus()
+      TextField(Binding(get: last(), set: { value in
+        lastName = value
+        nameInvalid = false
+      }), text("name.lastLabel"))
+        .maxLength(managedNameMaxLength(kind ?? ""))
+        .invalid(nameInvalid)
+      if nameInvalid {
+        FieldError(text: centerText("editProfile.items.displayName.\(accountNameInvalidKey(kind))"))
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func avatarStep() -> View {
+    let user = account.user
+    VStack(alignment: .center, spacing: .sm) {
+      Avatar(avatarURL(user) ?? "", { name: displayName() }).size(welcomeSizes.avatarSize.welcome)
+      Button(user?.avatar != none ? text("avatar.change") : text("avatar.add")).size(.compact).onPress { account.pushScreen("ChangeAvatar") }
+    }
+    .frame(width: .full)
+  }
+
+  func step(_ held: WelcomeStep, _ index: Int, _ count: Int) -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      VStack(alignment: .leading, spacing: .xs) {
+        Text(title(held)).font(.largeTitle).weight(.bold).role(.header)
+        if let said = body(held) {
+          Text(said).font(.md).foregroundStyle(.muted)
+        }
+      }
+      if held.bullets > 0 {
+        VStack(alignment: .leading, spacing: .xs) {
+          for bullet in range(held.bullets) {
+            HStack(alignment: .top, spacing: .sm) {
+              Text("•").font(.md).foregroundStyle(.primary)
+              Text(text("\(held.key).bullets.\(bullet)")).font(.md).foregroundStyle(.muted).flex("1")
+            }
+            .id(bullet)
+          }
+        }
+      }
+      if held.key == "name" {
+        nameForm()
+      }
+      if held.key == "avatar" {
+        avatarStep()
+      }
+      buttons(held, index, count)
+    }
+    .frame(width: .full)
+    .id(held.key)
+  }
+
+  public var body: some View {
+    let list = steps()
+    let index = min(current, list.count - 1)
+    DialogScreen(
+      title: text("navTitle"),
+      back: index > 0 ? { go(index - 1) } : none,
+      content: AccountScreenBody(content: Group {
+        FlowProgress(count: list.count, current: index)
+        step(list[index], index, list.count)
+      }),
+    )
+  }
+}

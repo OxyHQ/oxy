@@ -1,0 +1,184 @@
+// Oxy One's commercial catalogue as the plans screen reads it, from `@oxy.so/contracts`' `products/one.ts` (Annex D of the published
+// Terms is its legal source; contracts' `oneAnnexD.test.ts` pins it): the plans of each audience in USD minor units, their annual
+// price, a plan's quote for a period and a team size, the app subscriptions an Oxy One level selects, and the personal tiers' app
+// benefits. Display terms grant nothing: fulfilment needs verified provider evidence. `OxyOne.test.bloom` holds it to the TS.
+
+import OxyCore
+
+/// The annual discount, in percent (`OXY_ONE_ANNUAL_DISCOUNT`).
+public let OXY_ONE_ANNUAL_DISCOUNT = 20
+/// The people a family plan is shared with (`OXY_ONE_FAMILY_MEMBERS`).
+public let OXY_ONE_FAMILY_MEMBERS = 6
+/// The tiers' names in published order.
+public let OXY_ONE_TIERS: [String] = ["Free", "Go", "Pro", "Max", "Ultra"]
+
+/// A plan (`OnePlan`): its name, the base and per-seat monthly prices (USD minor units), the credits, the credit-pack discount and
+/// the shared storage (decimal GB), a business plan's per-seat credits and storage.
+public struct OnePlan: Equatable {
+  public let name: String
+  public let monthlyPrice: Int
+  public let monthlyCredits: Int
+  public let creditDiscount: Int
+  public let storageGB: Int
+  public var monthlySeatPrice: Int? = none
+  public var creditsPerSeat: Int = 0
+  public var storagePerSeatGB: Int = 0
+}
+
+/// The plans of an audience (`getOnePlans`): `personal` (`individual` or `family`), `creator` or `business`, in published order.
+public func oneAudiencePlans(_ audience: String, mode: String = "individual") -> [OnePlan] {
+  if audience == "business" {
+    return [
+      OnePlan(name: "Go", monthlyPrice: 3900, monthlyCredits: 8000, creditDiscount: 15, storageGB: 20, monthlySeatPrice: 900, creditsPerSeat: 2000, storagePerSeatGB: 5),
+      OnePlan(name: "Pro", monthlyPrice: 9999, monthlyCredits: 25000, creditDiscount: 25, storageGB: 100, monthlySeatPrice: 1900, creditsPerSeat: 5000, storagePerSeatGB: 10),
+      OnePlan(name: "Max", monthlyPrice: 19900, monthlyCredits: 60000, creditDiscount: 30, storageGB: 500, monthlySeatPrice: 2900, creditsPerSeat: 8000, storagePerSeatGB: 25),
+      OnePlan(name: "Ultra", monthlyPrice: 59900, monthlyCredits: 200000, creditDiscount: 35, storageGB: 2000, monthlySeatPrice: 4900, creditsPerSeat: 15000, storagePerSeatGB: 50),
+    ]
+  }
+  if audience == "creator" {
+    return [
+      OnePlan(name: "Go", monthlyPrice: 2900, monthlyCredits: 10000, creditDiscount: 10, storageGB: 20),
+      OnePlan(name: "Pro", monthlyPrice: 6900, monthlyCredits: 25000, creditDiscount: 15, storageGB: 100),
+      OnePlan(name: "Max", monthlyPrice: 14900, monthlyCredits: 60000, creditDiscount: 20, storageGB: 500),
+      OnePlan(name: "Ultra", monthlyPrice: 49900, monthlyCredits: 250000, creditDiscount: 25, storageGB: 2000),
+    ]
+  }
+  if mode == "family" {
+    return [
+      OnePlan(name: "Go", monthlyPrice: 2500, monthlyCredits: 8000, creditDiscount: 5, storageGB: 40),
+      OnePlan(name: "Pro", monthlyPrice: 4900, monthlyCredits: 20000, creditDiscount: 10, storageGB: 200),
+      OnePlan(name: "Max", monthlyPrice: 16900, monthlyCredits: 100000, creditDiscount: 15, storageGB: 1000),
+      OnePlan(name: "Ultra", monthlyPrice: 59900, monthlyCredits: 300000, creditDiscount: 20, storageGB: 4000),
+    ]
+  }
+  return [
+    OnePlan(name: "Free", monthlyPrice: 0, monthlyCredits: 0, creditDiscount: 0, storageGB: 2),
+    OnePlan(name: "Go", monthlyPrice: 1500, monthlyCredits: 4000, creditDiscount: 5, storageGB: 20),
+    OnePlan(name: "Pro", monthlyPrice: 2999, monthlyCredits: 10000, creditDiscount: 10, storageGB: 100),
+    OnePlan(name: "Max", monthlyPrice: 9900, monthlyCredits: 50000, creditDiscount: 15, storageGB: 500),
+    OnePlan(name: "Ultra", monthlyPrice: 40000, monthlyCredits: 200000, creditDiscount: 20, storageGB: 2000),
+  ]
+}
+
+/// A line's annual price (`oneAnnualMinorUnits`): twelve months less the annual discount, rounded to the nearest minor unit.
+public func oneAnnualMinorUnits(_ monthly: Int) -> Int {
+  Int((monthly.toFloat() * 12.0 * (1.0 - OXY_ONE_ANNUAL_DISCOUNT.toFloat() / 100.0)).rounded())
+}
+
+/// A plan's quote (`onePlanQuote`) for a period and a team size: the base and per-seat monthly prices, the totals, the storage
+/// and the credits.
+public struct OneQuote: Equatable {
+  public let baseMonthly: Int
+  public let seatMonthly: Int?
+  public let totalMonthly: Int
+  public let totalAnnual: Int
+  public let storageGB: Int
+  public let monthlyCredits: Int
+}
+
+func roundedTwelfth(_ annual: Int) -> Int {
+  Int((annual.toFloat() / 12.0).rounded())
+}
+
+public func onePlanQuote(_ plan: OnePlan, annual: Bool, seats: Int) -> OneQuote {
+  let baseAnnual = oneAnnualMinorUnits(plan.monthlyPrice)
+  let seatAnnual = plan.monthlySeatPrice.map { oneAnnualMinorUnits($0) }
+  let totalAnnual = baseAnnual + (seatAnnual ?? 0) * seats
+  return OneQuote(
+    baseMonthly: annual ? roundedTwelfth(baseAnnual) : plan.monthlyPrice,
+    seatMonthly: seatAnnual.map { yearly in annual ? roundedTwelfth(yearly) : (plan.monthlySeatPrice ?? 0) },
+    totalMonthly: annual ? roundedTwelfth(totalAnnual) : plan.monthlyPrice + (plan.monthlySeatPrice ?? 0) * seats,
+    totalAnnual: totalAnnual,
+    storageGB: plan.storageGB + plan.storagePerSeatGB * seats,
+    monthlyCredits: plan.monthlyCredits + plan.creditsPerSeat * seats,
+  )
+}
+
+/// The tier an app subscription takes at an Oxy One level (`OXY_ONE_APP_SUBSCRIPTIONS`), none where the level includes none; a
+/// creator's Mercaria is its creator tier. Product-owned names; these bundle mappings remain a proposal.
+public func oneAppTier(_ app: String, _ tier: String, creator: Bool = false) -> String? {
+  if tier == "Free" {
+    return none
+  }
+  switch app {
+  case "alia":
+    return tier
+  case "mention", "homiio":
+    return "Plus"
+  case "mercaria":
+    if creator {
+      return "Creator"
+    }
+    return tier == "Go" ? "Go" : tier == "Ultra" ? "Ultra" : "Plus"
+  case "noted":
+    return "+"
+  case "clarity", "inbox":
+    return tier == "Go" ? none : "Plus"
+  default:
+    return none
+  }
+}
+
+/// An app's name (`OXY_ONE_APP_SUBSCRIPTIONS[app].name`).
+public func oneAppName(_ app: String) -> String {
+  switch app {
+  case "alia":
+    return "Alia"
+  case "mention":
+    return "Mention"
+  case "mercaria":
+    return "Mercaria"
+  case "noted":
+    return "Noted"
+  case "clarity":
+    return "Clarity"
+  case "inbox":
+    return "Inbox"
+  case "homiio":
+    return "Homiio"
+  default:
+    return app
+  }
+}
+
+/// The apps an audience's plans bundle, in the screen's order (`apps`).
+public func oneBundledApps(_ audience: String) -> [String] {
+  switch audience {
+  case "creator":
+    return ["alia", "mention", "inbox", "noted", "clarity", "mercaria"]
+  case "business":
+    return ["alia", "mention", "inbox", "noted", "clarity"]
+  default:
+    return ["alia", "mention", "inbox", "noted", "clarity", "homiio"]
+  }
+}
+
+/// A personal tier's app benefits as they are named (`OXY_ONE_PERSONAL_BENEFITS[tier]`' capabilities but Oxy One's own): Mention
+/// Plus, Alia at the tier, the Plus of Inbox, Clarity and Homiio where the tier includes it, and Noted+ shared storage; none for Free.
+public func onePersonalAppBenefits(_ tier: String) -> [String] {
+  if tier == "Free" {
+    return []
+  }
+  var names = ["Mention Plus", "Alia \(tier)"]
+  for app in ["inbox", "clarity", "homiio"] {
+    if oneAppTier(app, tier) == "Plus" {
+      names.append("\(oneAppName(app)) Plus")
+    }
+  }
+  names.append("Noted+ shared storage")
+  return names
+}
+
+/// What a plan bundles on the screen: the personal tiers' benefits for an individual, else each bundled app at its tier.
+public func oneBundled(_ audience: String, mode: String, tier: String) -> [String] {
+  if audience == "personal" && mode == "individual" {
+    return onePersonalAppBenefits(tier)
+  }
+  var names: [String] = []
+  for app in oneBundledApps(audience) {
+    if let appTier = oneAppTier(app, tier, creator: audience == "creator") {
+      names.append("\(oneAppName(app)) \(appTier)")
+    }
+  }
+  return names
+}

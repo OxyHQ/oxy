@@ -1,0 +1,46 @@
+// A one-time code's control on the web: one text field the browser fills from the email or the authenticator
+// (`one-time-code`), digits on a phone's keypad, or letters too for the long code and a backup code
+// (`XXXXX-XXXXX`). It finishes, as the boxes do, once every character is typed.
+
+/// The characters of `typed` that count towards a code: a long code's dash and spaces do not.
+func codeCharacters(_ typed: String) -> Int {
+  typed.replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "").count
+}
+
+struct CodeInput: View {
+  @Binding var code: String
+  let label: String
+  let length: Int
+  var letters: Bool = false
+  var invalid: Bool = false
+  var disabled: Bool = false
+  let complete: (String) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      if letters {
+        TextField($code, label)
+          .contentType(.oneTimeCode)
+          .autocapitalize(.characters)
+          .autocorrect(false)
+          .maxLength(length + 1)
+          .invalid(invalid)
+          .disabled(disabled)
+          .autoFocus()
+      } else {
+        TextField($code, label)
+          .contentType(.oneTimeCode)
+          .keyboard(.numberPad)
+          .inputMode(.numeric)
+          .maxLength(length)
+          .invalid(invalid)
+          .disabled(disabled)
+          .autoFocus()
+      }
+    }
+    .frame(width: .full)
+    .onChange(of: code) { _, now in
+      if codeCharacters(now) == length { complete(now) }
+    }
+  }
+}

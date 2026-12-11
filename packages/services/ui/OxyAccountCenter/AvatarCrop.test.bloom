@@ -1,0 +1,48 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+func near(_ a: Double, _ b: Double) -> Bool {
+  abs(a - b) < 0.01
+}
+
+test("the image covers the circle at zoom 1, its shorter side the circle's") {
+  let wide = avatarBaseFit(width: 800.0, height: 600.0)!
+  #expect(near(wide.width, 426.67))
+  #expect(wide.height == AVATAR_VIEWPORT)
+  #expect(avatarBaseFit(width: 600.0, height: 1200.0)!.height == 640.0)
+  #expect(avatarBaseFit(width: 0.0, height: 10.0) == none)
+}
+
+test("the crop is the circle's square in the source's pixels, as the React screen computes it") {
+  let centred = avatarCropRect(width: 800.0, height: 600.0, scale: 1.0, x: 0.0, y: 0.0)!
+  #expect(near(centred.x, 100.0))
+  #expect(near(centred.y, 0.0))
+  #expect(near(centred.side, 600.0))
+  let zoomed = avatarCropRect(width: 800.0, height: 600.0, scale: 2.0, x: 0.0, y: 0.0)!
+  #expect(near(zoomed.x, 250.0))
+  #expect(near(zoomed.y, 150.0))
+  #expect(near(zoomed.side, 300.0))
+  #expect(avatarCropRect(width: 0.0, height: 600.0, scale: 1.0, x: 0.0, y: 0.0) == none)
+}
+
+test("a position stays inside the image and the zoom inside its range") {
+  let fit = avatarBaseFit(width: 800.0, height: 600.0)!
+  let held = clampAvatarOffset(500.0, -10.0, scale: 1.0, fit: fit)
+  #expect(near(held.x, 53.33))
+  #expect(held.y == 0.0)
+  #expect(steppedAvatarScale(1.0, -1.0) == 1.0)
+  #expect(steppedAvatarScale(3.8, 1.0) == 4.0)
+  #expect(steppedAvatarScale(1.0, 1.0) == 1.5)
+  #expect(avatarZoomText(1.5) == "1.5")
+  #expect(avatarZoomText(2.0) == "2.0")
+}
+
+test("the upload's file id is read from any of its shapes; a subject carries on as props") {
+  #expect(uploadedFileId(try! JSON.parse("{\"file\":{\"id\":\"f1\"}}")) == "f1")
+  #expect(uploadedFileId(try! JSON.parse("{\"id\":\"f2\"}")) == "f2")
+  #expect(uploadedFileId(try! JSON.parse("{\"files\":[{\"id\":\"f3\"}]}")) == "f3")
+  #expect(uploadedFileId(try! JSON.parse("{}")) == none)
+  #expect(avatarSubjectProps(AvatarSubject(accountId: "o1", avatar: none, name: "Org")) == ["accountId": "o1", "avatar": "", "name": "Org"])
+  #expect(avatarSubjectProps(AvatarSubject(accountId: none, avatar: "a", name: "Me")).isEmpty)
+}

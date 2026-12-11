@@ -1,0 +1,85 @@
+// Edit Profile (`EditProfileScreen.tsx`), the profile's hub: the account's card, then every field it edits as a row with what
+// the account holds (or "Not set"), each going into its field (`EditProfileField` with its `fieldType`). The picture's rows go
+// where Manage's card goes (`ChangeAvatar`). Pronouns name a person: an organization, channel, bot or project has none.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct EditProfileScreen: View {
+  let account: OxyAccount
+  @Environment(\.openURL) private var openURL
+
+  func field(_ type: String) {
+    account.pushScreen("EditProfileField", props: ["fieldType": type])
+  }
+
+  func changeAvatar() {
+    openAccountScreen(account, "ChangeAvatar", openURL: { url in openURL(url) })
+  }
+
+  /// A field's row: its glyph, its title, what the account holds.
+  func row(_ key: String, _ glyph: Glyph, _ tint: ColorRole, _ shown: String, to type: String) -> View {
+    GroupedSectionItem(centerText("editProfile.items.\(key).title"))
+      .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+      .description(shown)
+      .onPress { field(type) }
+  }
+
+  func rows(_ user: OxyUser) -> View {
+    let notSet = centerText("editProfile.notSet")
+    let name = user.name?.displayName ?? userHandle(user) ?? ""
+    let avatar = avatarURL(user)
+    let phone = rawText(user, "phone")
+    let address = rawText(user, "address")
+    let birthday = rawText(user, "dateOfBirth")
+    let pronouns = rawText(user, "pronouns")
+    Group {
+      AccountSummaryCard(
+        name: name,
+        avatar: avatar,
+        lines: user.username.map { ["@\($0)"] } ?? [],
+        onPress: { changeAvatar() },
+        pressLabel: centerText("editProfile.changeAvatar"),
+      )
+      // The screen's section is 16 down from the title (`styles.section`'s `paddingTop`), as Manage's is not.
+      .padding(.top, .lg)
+      GroupedSection {
+        GroupedSectionItem(centerText("editProfile.changeAvatar"))
+          .leadingView(AccountRowIcon(glyph: .camera, tint: .primary))
+          .description(centerText("editProfile.items.avatar.subtitle"))
+          .trailing(Avatar(avatar ?? "", { name: name }).size(.md))
+          .onPress { changeAvatar() }
+      }
+      .title(centerText("editProfile.sections.profilePicture"))
+      GroupedSection {
+        row("displayName", .accountCircle, .primary, name.isEmpty ? notSet : name, to: "displayName")
+        row("username", .at, .info, user.username.map { "@\($0)" } ?? notSet, to: "username")
+        row("phone", .phone, .warning, phone.isEmpty ? notSet : phone, to: "phone")
+      }
+      .title(centerText("editProfile.sections.basicInfo"))
+      GroupedSection {
+        row("bio", .text, .primary, (user.bio ?? "").isEmpty ? notSet : (user.bio ?? ""), to: "bio")
+        if user.kind == "personal" {
+          row("pronouns", .chatSmile2, .info, centerText("editProfile.items.pronouns.options.\(pronouns.isEmpty ? "unspecified" : pronouns)"), to: "pronouns")
+        }
+        row("address", .mapPin, .info, address.isEmpty ? notSet : address, to: "address")
+        row("birthday", .cake2, .warning, birthday.isEmpty ? notSet : birthday, to: "birthday")
+        row("links", .link, .success, firstProfileLink(user) ?? notSet, to: "links")
+        row("locations", .mapPin2, .primary, firstProfileLocation(user) ?? notSet, to: "locations")
+      }
+      .title(centerText("editProfile.sections.about"))
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if let user = account.user {
+        rows(user)
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+    }
+  }
+}

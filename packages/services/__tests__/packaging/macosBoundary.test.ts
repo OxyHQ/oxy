@@ -41,11 +41,7 @@ const NO_MACOS_IMPLEMENTATION = [
 ];
 
 /** Static importers with no fork, each a decision with its reason. */
-const EXEMPT: Record<string, string> = {
-  // Its own opt-in subpath (`@oxy.so/services/ui/one-video`), never reached from
-  // an entry point; it plays a video, which needs expo-video.
-  'ui/one-video.tsx': 'opt-in video subpath',
-};
+const EXEMPT: Record<string, string> = {};
 
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

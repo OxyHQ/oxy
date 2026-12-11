@@ -1,0 +1,50 @@
+// The `ContentProviderPort` of an Android host: `OxyPlatform`' two calls, read back into the
+// port's answers. No policy is decided here.
+
+import OxyDeviceSession
+import OxyPlatform
+
+/// Asks the other Oxy apps' providers over Android's `ContentResolver`.
+public struct AndroidContentProviderPort: ContentProviderPort {
+  public func presence(_ authority: String) async -> ProviderPresence {
+    do {
+      let answer = try await providerPresence(authority)
+      if answer == "installed" {
+        return .installed
+      }
+      if answer == "absent" {
+        return .absent
+      }
+      return .failed(answer.hasPrefix("failed:") ? String(answer.dropFirst(7)) : "UnrecognisedPresence")
+    } catch {
+      return .failed("Throwable")
+    }
+  }
+
+  public func call(_ authority: String, _ method: String, _ extras: [String: String]) async -> ProviderAnswer {
+    do {
+      let bundle = try await providerCall(authority, method, extras)
+      let outcome = bundle["@outcome"] ?? ""
+      if outcome == "refused" {
+        return .refused
+      }
+      if outcome == "failed" {
+        return .failed(bundle["@reason"] ?? "Throwable")
+      }
+      var answer: [String: String] = [:]
+      for (key, value) in bundle {
+        if !key.hasPrefix("@") {
+          answer[key] = value
+        }
+      }
+      return .answered(answer)
+    } catch {
+      return .failed("Throwable")
+    }
+  }
+}
+
+/// The door to the other Oxy apps' providers on this platform (`OxyNativeHost`'s): Android's content providers.
+func platformContentProviderPort() -> ContentProviderPort {
+  AndroidContentProviderPort()
+}

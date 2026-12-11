@@ -52,9 +52,9 @@ it('shows a loading surface immediately and opens the latest route when screens 
   );
   expect(screen.getByText('loading')).toBeTruthy();
   expect(screen.queryByText('AccountDialog')).toBeNull();
-  act(() => stack.navigate('ManageAccount'));
+  act(() => stack.navigate('EditProfile'));
   await act(async () => completions[0]?.());
-  expect(screen.getByText('ManageAccount')).toBeTruthy();
+  expect(screen.getByText('EditProfile')).toBeTruthy();
   expect(dismiss).not.toHaveBeenCalled();
 });
 
@@ -160,7 +160,7 @@ it('cancels the entire loading surface even when it starts on a later step', () 
 it('cancels an active sub-flow without dismissing its host', async () => {
   mockLoadScreens.mockImplementation(() => new Promise<void>(() => {}));
   const stack = createSurfaceNavStack('AccountDialog');
-  const result = stack.beginFlow('ManageAccount');
+  const result = stack.beginFlow('EditProfile');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen
@@ -207,7 +207,7 @@ it('handles system back while the screen code is still loading', () => {
 
 it('respects a surface that cannot be dismissed by system back while loading', () => {
   mockLoadScreens.mockImplementation(() => new Promise<void>(() => {}));
-  const stack = createSurfaceNavStack('AvatarCrop');
+  const stack = createSurfaceNavStack('PrivacySettings');
   const dismiss = jest.fn();
   render(
     <SurfaceScreen

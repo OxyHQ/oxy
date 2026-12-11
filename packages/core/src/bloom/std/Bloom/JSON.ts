@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import * as __extern0 from "./runtime.js";
 import { Dictionary$mapValues } from "./Core.js";
 import { Date$$fromMilliseconds, Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970, Date$$parse, Date$iso8601 } from "./Time.js";

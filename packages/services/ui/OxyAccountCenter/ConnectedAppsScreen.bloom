@@ -1,0 +1,105 @@
+// Connected apps (`ConnectedAppsScreen.tsx`): the third-party applications the account authorized (`GET /auth/grants`), each a
+// card with its name and when it was granted; a press asks to revoke it (`DELETE /auth/grants/:applicationId`), then the list is
+// read again. While the list is read, its skeleton; empty, the empty state; unread, the error with Try again.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyIllustrations
+
+public struct ConnectedAppsScreen: View {
+  let account: OxyAccount
+  @State private var apps: [ConnectedApp]? = none
+  @State private var failed = false
+  @State private var revoking: String? = none
+
+  func load() async {
+    let shown = apps
+    failed = false
+    do {
+      apps = readConnectedApps(try authPayload(await account.send(.get, "/auth/grants")))
+    } catch {
+      failed = shown == none
+    }
+  }
+
+  /// Revoke access (`confirmRevoke`): confirmed first, then said as a toast.
+  func revoke(_ app: ConnectedApp) {
+    Task {
+      let confirmed = await confirm(
+        title: centerText("connectedApps.confirm.title"),
+        message: centerText("connectedApps.confirm.message", ["name": app.name]),
+        confirmLabel: centerText("common.revoke"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      revoking = app.applicationId
+      do {
+        _ = try authPayload(await account.send(.delete, "/auth/grants/\(percentEncoded(app.applicationId))"))
+        toast.success(centerText("connectedApps.toasts.revoked", ["name": app.name]))
+        await load()
+      } catch {
+        toast.error(centerText("connectedApps.toasts.revokeFailed"))
+      }
+      revoking = none
+    }
+  }
+
+  func granted(_ app: ConnectedApp) -> String {
+    guard let date = Date.parse(iso8601: app.firstGrantedAt) else {
+      return "—"
+    }
+    return centerText("connectedApps.item.granted", ["relative": date.formatted(DateFormat.relative)])
+  }
+
+  public var body: some View {
+    // The list's 20 at the sides and 16 above and below (`styles.content`), its cards 16 apart, the last one's 16 under it too
+    // (`groupContainer`'s `marginBottom`).
+    VStack(alignment: .leading, spacing: .lg) {
+      if let list = apps {
+        if list.isEmpty {
+          // The art and its line, with no title (`OxyEmptyState art="connected"` with a description alone), 32 above and below
+          // (`styles.centered`).
+          VStack(spacing: .none) {
+            EmptyState("")
+              .illustration(ConnectedAppsIllustration(size: OXY_EMPTY_ART))
+              .description(centerText("connectedApps.empty.subtitle"))
+              .frame(width: .full)
+          }
+          .padding(.vertical, .xxxl)
+          .frame(width: .full)
+        } else {
+          for app in list {
+            GroupedSection {
+              GroupedSectionItem(app.name)
+                .leadingView(Avatar(app.logoUrl ?? "", { name: app.name }).size(.md))
+                .description(granted(app))
+                .destructive()
+                .chevron(false)
+                .disabled(revoking == app.applicationId)
+                .onPress { revoke(app) }
+            }
+            .id(app.applicationId)
+          }
+        }
+      } else if failed {
+        EmptyState(centerText("connectedApps.title"))
+          .icon(.errorWarning)
+          .description(centerText("accountSwitcher.signInFailures.network"))
+          .action(Button(centerText("common.actions.tryAgain")).onPress { Task { await load() } })
+          .frame(width: .full)
+      } else {
+        AccountRowsSkeleton(rows: 3)
+      }
+    }
+    .padding(.horizontal, .xl)
+    .padding(.top, .lg)
+    .padding(.bottom, apps?.isEmpty == false ? .xxxl : .lg)
+    .frame(width: .full)
+    .task { await load() }
+  }
+}

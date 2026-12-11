@@ -1,0 +1,68 @@
+// `AccountFlow`'s host on an Android `OxyNativeHost` (core's `OxyHost`, its Android file): the account
+// model asks, the session answers. Nothing here is decided: the cold boot, Commons' identity and the
+// sign-out are `OxyNativeHost`'s, and what the person sees is `AccountFlow`'s. Android's file of
+// OxyAccountUI, which a web build leaves out; core's `conformance/android/run.sh` runs it on the JVM.
+
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+import OxyHost
+
+/// The account model's session: OxyCore's, over the device.
+@MainActor
+public final class OxyHostAccount: AccountHost {
+  let host: OxyNativeHost
+
+  public init(host: OxyNativeHost) {
+    self.host = host
+  }
+
+  public func resume() async -> String? {
+    if self.host.session.isAuthResolved {
+      return self.host.session.userId
+    }
+    switch await self.host.boot() {
+    case .session(_, _, let user):
+      return user
+    case .signedOut(_):
+      return none
+    }
+  }
+
+  public func signInWithOxy() async -> AccountOutcome {
+    do {
+      return try await self.host.signInWithOxy() ? .done : .unavailable
+    } catch let failure as SignInFailure {
+      return .failed(failure.code, failure.status, failure.retryAfterSeconds)
+    } catch {
+      return .failed(none, 0, none)
+    }
+  }
+
+  public func profile() async -> AccountProfile? {
+    if !self.host.session.isAuthenticated {
+      return none
+    }
+    do {
+      let payload = try await authenticatedGet("/users/me", session: self.host.session, baseURL: self.host.apiURL)
+      return readAccountProfile(payload, cloudURL: OXY_CLOUD_URL)
+    } catch {
+      return none
+    }
+  }
+
+  /// The other accounts of the device. Not built yet: the device's directory
+  /// (`GET /session/device/state`) is not read here, so the switcher stays hidden.
+  public func accounts() async -> [AccountOption] {
+    []
+  }
+
+  /// Not built yet, for the same reason: switching is the device session's `activate`.
+  public func switchTo(_ accountId: String) async -> AccountOutcome {
+    .unavailable
+  }
+
+  public func signOut() async -> Bool {
+    await self.host.signOut()
+  }
+}

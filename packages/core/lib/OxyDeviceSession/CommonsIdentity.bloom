@@ -1,0 +1,103 @@
+// "Sign in with Oxy" on the device that holds the identity: the client of Commons' identity
+// provider (`so.oxy.commons[.dev].identity`, `so.oxy.permission.IDENTITY`) and the sign-in that
+// `oxy.auth.signInWithCommonsIdentity` does on Android with it.
+//
+// The private key never enters this app. Commons answers with a PROOF: it builds the whole
+// message itself (`auth:${publicKey}:${challenge}:${timestamp}`, the one `POST /auth/verify`
+// checks), so a caller cannot get anything else signed. Every refusal and failure is a null
+// answer, and here, none: Commons is not installed, it holds no identity, it refused this app
+// (not an allow-listed Oxy package signed with the ecosystem certificate), or it threw.
+
+import OxyCore
+
+/// What Commons proved (`proveIdentity`).
+public struct CommonsProof: Equatable {
+  public let publicKey: String
+  public let signature: String
+  /// Epoch milliseconds, the timestamp the signed message carries.
+  public let timestamp: Double
+
+  public init(publicKey: String, signature: String, timestamp: Double) {
+    self.publicKey = publicKey
+    self.signature = signature
+    self.timestamp = timestamp
+  }
+}
+
+/// The identity provider's client (`OxyIdentityModule.kt`'s `describe` and `proveIdentity`).
+public final class OxyCommonsIdentity {
+  let port: ContentProviderPort
+  let authorities: [String]
+
+  public init(port: ContentProviderPort, authorities: [String] = IDENTITY_AUTHORITIES) {
+    self.port = port
+    self.authorities = authorities
+  }
+
+  /// `method` on the first Commons authority that answers with something `read` accepts: an
+  /// authority that is absent, refuses, throws or answers what `read` rejects is skipped
+  /// (`ask`).
+  func ask<T>(_ method: String, _ extras: [String: String], _ read: ([String: String]) -> T?) async -> T? {
+    for authority in self.authorities {
+      let answer = await self.port.call(authority, method, extras)
+      if case .answered(let bundle) = answer {
+        if let value = read(bundle) {
+          return value
+        }
+      }
+    }
+    return none
+  }
+
+  /// The identity's public key (`describe`), or none.
+  public func describe() async -> String? {
+    await self.ask(IDENTITY_METHOD_DESCRIBE, [:], { bundle in
+      let key = bundle[IDENTITY_KEY_PUBLIC_KEY] ?? ""
+      return key.isEmpty ? none : key
+    })
+  }
+
+  /// A signed proof of `challenge` (`proveIdentity`), or none.
+  public func proveIdentity(_ challenge: String) async -> CommonsProof? {
+    await self.ask(IDENTITY_METHOD_PROVE_IDENTITY, [IDENTITY_KEY_CHALLENGE: challenge], { bundle in
+      let key = bundle[IDENTITY_KEY_PUBLIC_KEY] ?? ""
+      let signature = bundle[IDENTITY_KEY_SIGNATURE] ?? ""
+      let stamp = Double(bundle[IDENTITY_KEY_TIMESTAMP] ?? "") ?? 0.0
+      if key.isEmpty || signature.isEmpty || stamp <= 0.0 {
+        return none
+      }
+      return CommonsProof(publicKey: key, signature: signature, timestamp: stamp)
+    })
+  }
+}
+
+/// `signInWithCommonsIdentity` (Android): `describe` → `POST /auth/challenge` → `proveIdentity` →
+/// `POST /auth/verify`, as the session the server minted, for `OxySession.commit`. None when
+/// Commons is not installed, holds no identity or refuses this app, so the caller falls through
+/// to the next sign-in; a network failure or a refusal by the server throws its `SignInFailure`.
+///
+/// Nothing is planted here: the grant goes back to the caller, which commits it only if this
+/// attempt is still the one the person wants (`plantTokens: false`).
+public func signInWithCommonsIdentity(identity: OxyCommonsIdentity, transport: AuthTransport) async throws -> SignInStep? {
+  guard let publicKey = await identity.describe() else {
+    return none
+  }
+  let asked = try authPayload(await transport.send("POST", "/auth/challenge", jsonObject(["publicKey": String.encode(publicKey)])))
+  guard let challenge = asked?.object?["challenge"]?.string else {
+    throw unexpectedAnswer()
+  }
+  if challenge.trimmed().isEmpty {
+    throw unexpectedAnswer()
+  }
+  guard let proof = await identity.proveIdentity(challenge) else {
+    return none
+  }
+  let body = jsonObject([
+    "publicKey": String.encode(proof.publicKey),
+    "challenge": String.encode(challenge),
+    "signature": String.encode(proof.signature),
+    "timestamp": Double.encode(proof.timestamp),
+  ])
+  let minted = try authPayload(await transport.send("POST", "/auth/verify", body))
+  return try readSession(minted)
+}

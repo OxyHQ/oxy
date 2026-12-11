@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { type JSONValue } from "../../std/Bloom/JSON.js";
 export interface EmailSignInStart {
 	readonly requestId: string;
@@ -89,7 +89,7 @@ export type SignInStep = {
 	readonly kind: "secondFactor";
 	readonly challengeId: string;
 };
-export type FirstFactor = "emailCode" | "password" | "signup";
+export type FirstFactor = "emailCode" | "password" | "signup" | "oxyIdentity";
 export interface SignUpRequest {
 	readonly username: string;
 	readonly email: string;

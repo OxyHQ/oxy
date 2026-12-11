@@ -1,0 +1,112 @@
+// Change profile picture (`ChangeAvatarScreen.tsx`): the current picture, 132, then where a new one comes from: the device's photos
+// (`PhotoPicker`, the system's picker, which needs no permission), the person's Oxy files (`FileManagementScreen`, image-only: a pick
+// goes on to the crop), and removing the current one, confirmed and written at once (`writeAvatar`). A picked photo goes into the
+// crop (`AvatarCrop`) with whose picture it is. "Take a picture" is not offered: the React screen opened the system camera, which
+// Bloom does not open (its camera is the in-app preview).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The current picture (`PREVIEW_SIZE`).
+private let changeAvatarSizes = defineTokens({ avatarSize: { preview: 132 } })
+
+public struct ChangeAvatarScreen: View {
+  let account: OxyAccount
+  var props: [String: String] = [:]
+  @State private var busy = false
+
+  func subject() -> AvatarSubject {
+    avatarSubject(account, props)
+  }
+
+  func preview() -> String {
+    directoryAvatarURL(subject().avatar) ?? ""
+  }
+
+  /// A photo from the device (`pickFromDevice('library')`): an image goes into the crop; anything else is refused.
+  func pickFromDevice() {
+    if busy {
+      return
+    }
+    busy = true
+    Task {
+      let picked = await PhotoPicker.pick(limit: 1)
+      busy = false
+      guard let photo = picked.first else {
+        return
+      }
+      if !(photo.mimeType ?? "image/").hasPrefix("image/") {
+        toast.error(centerText("editProfile.toasts.selectImage"))
+        photo.release()
+        return
+      }
+      var next = avatarSubjectProps(subject())
+      next["imageUrl"] = photo.url.absoluteString
+      account.pushScreen("AvatarCrop", props: next)
+    }
+  }
+
+  /// The person's Oxy files, images only (`pickFromOxyFiles`).
+  func pickFromOxyFiles() {
+    var next = avatarSubjectProps(subject())
+    next["selectMode"] = "avatar"
+    account.pushScreen("FileManagement", props: next)
+  }
+
+  /// Removes the current picture (`removeCurrentPhoto`), confirmed, then written and said as a toast; the screen closes.
+  func removeCurrentPhoto() {
+    Task {
+      let confirmed = await confirm(
+        title: centerText("changeAvatar.remove.confirmTitle"),
+        message: centerText("changeAvatar.remove.confirmMessage"),
+        confirmLabel: centerText("changeAvatar.remove.confirmLabel"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      busy = true
+      do {
+        try await writeAvatar(account, subject(), fileId: none)
+        toast.success(centerText("editProfile.toasts.avatarRemoved"))
+        account.popScreen()
+      } catch {
+        toast.error(centerText("editProfile.toasts.updateAvatarFailed"))
+      }
+      busy = false
+    }
+  }
+
+  public var body: some View {
+    let held = subject()
+    Group {
+      VStack(alignment: .center, spacing: .none) {
+        Avatar(preview(), { name: held.name }).size(changeAvatarSizes.avatarSize.preview)
+      }
+      .frame(width: .full)
+      .role(.image)
+      .label(centerText("changeAvatar.a11y.currentPhoto"))
+      GroupedSection {
+        GroupedSectionItem(centerText("changeAvatar.sources.upload.title"))
+          .leadingView(AccountRowIcon(glyph: .image, tint: .primary))
+          .description(centerText("changeAvatar.sources.upload.description"))
+          .disabled(busy)
+          .onPress { pickFromDevice() }
+        GroupedSectionItem(centerText("changeAvatar.sources.files.title"))
+          .leadingView(AccountRowIcon(glyph: .folder, tint: .success))
+          .description(centerText("changeAvatar.sources.files.description"))
+          .disabled(busy)
+          .onPress { pickFromOxyFiles() }
+        GroupedSectionItem(centerText("changeAvatar.sources.remove.title"))
+          .leadingView(AccountRowIcon(glyph: .deleteBin, tint: .error))
+          .description(centerText("changeAvatar.sources.remove.description"))
+          .destructive()
+          .disabled(busy || held.avatar == none)
+          .onPress { removeCurrentPhoto() }
+      }
+    }
+  }
+}

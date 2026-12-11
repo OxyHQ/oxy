@@ -1,0 +1,142 @@
+// The advance notice of a Terms & Privacy Policy change (`TermsNoticeBanner.tsx`, `useTermsNotice`): the signed-in personal
+// account's notice (`GET /users/me/terms-notice`), shown until the person closes it (`POST /users/me/terms-notice/dismiss`) or
+// the change takes effect. It draws nothing otherwise, so an app places it once where it wants the notice to appear.
+//
+//     TermsNoticeBanner(account: account, inset: .sm)     // Mention: floating over the top of every screen, 8 from its edges
+//
+// `inset` is the room round the card while it shows (the original's `style={{ margin: 8 }}`): with nothing to tell, the banner is
+// nothing at all, so the place an app floats it in takes no room and no press.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// A notice (`TermsNotice`): the announced version, its pages, from when it applies, and whether it was closed or accepted.
+public struct TermsNotice: Equatable {
+  public let version: String
+  public let termsUrl: String
+  public let privacyUrl: String
+  public let effectiveAt: String
+  public let dismissedAt: String?
+  public let acceptedAt: String?
+}
+
+/// The notice of a `/users/me/terms-notice` answer (`{ notice }`), none when it holds none.
+public func readTermsNotice(_ payload: JSONValue?) -> TermsNotice? {
+  guard let o = payload?.object?["notice"]?.object else {
+    return none
+  }
+  guard let version = o["version"]?.string, let terms = o["termsUrl"]?.string, let privacy = o["privacyUrl"]?.string, let effective = o["effectiveAt"]?.string else {
+    return none
+  }
+  return TermsNotice(version: version, termsUrl: terms, privacyUrl: privacy, effectiveAt: effective, dismissedAt: o["dismissedAt"]?.string, acceptedAt: o["acceptedAt"]?.string)
+}
+
+/// Whether there is something to tell the person now (`visible`): neither closed nor accepted, and not in effect yet.
+public func termsNoticeShown(_ notice: TermsNotice, now: Date) -> Bool {
+  if notice.dismissedAt != none || notice.acceptedAt != none {
+    return false
+  }
+  guard let effective = Date.parse(iso8601: notice.effectiveAt) else {
+    return false
+  }
+  return effective.millisecondsSince1970 > now.millisecondsSince1970
+}
+
+/// The day the change takes effect, written for `locale` (`formatTermsEffectiveDate`): the same day as in the email (UTC).
+public func termsEffectiveDate(_ effectiveAt: String, locale: String) -> String {
+  guard let date = Date.parse(iso8601: effectiveAt) else {
+    return effectiveAt
+  }
+  return date.formatted(date: .long, locale: locale, timeZone: "UTC")
+}
+
+func termsText(_ key: String, _ args: [String: String] = [:]) -> String {
+  String(localized: key, args: args, defaultValue: englishText(key))
+}
+
+public struct TermsNoticeBanner: View {
+  let account: OxyAccount
+  /// The room round the card while it shows; none: the card at the banner's edges.
+  var inset: Space? = none
+  @State private var notice: TermsNotice? = none
+  /// Closed here before the server answered, for this account only.
+  @State private var closedFor: String? = none
+  /// When the banner appeared: a render never reads the clock.
+  @State private var shownAt = Date.now
+
+  /// The account it is read for: a signed-in personal account with a session, else none.
+  func reader() -> String {
+    guard let user = account.user, let session = account.session.sessionId else {
+      return ""
+    }
+    return user.kind == "personal" ? "\(user.id):\(session)" : ""
+  }
+
+  func load() async {
+    if reader().isEmpty {
+      notice = none
+      return
+    }
+    do {
+      notice = readTermsNotice(try authPayload(await account.send(.get, "/users/me/terms-notice")))
+    } catch {
+      notice = none
+    }
+  }
+
+  /// Closed (`dismiss`): gone at once, recorded for the account; shown again when the server did not record it.
+  func dismiss(_ shown: TermsNotice) {
+    let id = reader()
+    closedFor = id
+    Task {
+      do {
+        notice = readTermsNotice(try authPayload(await account.send(.post, "/users/me/terms-notice/dismiss", json: jsonObject(["version": String.encode(shown.version)]))))
+      } catch {
+        closedFor = none
+      }
+    }
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      if let shown = notice {
+        if termsNoticeShown(shown, now: shownAt) && closedFor != reader() {
+          HStack(alignment: .top, spacing: .md) {
+            VStack(alignment: .leading, spacing: .xs) {
+              Text(termsText("termsNotice.message", ["date": termsEffectiveDate(shown.effectiveAt, locale: Locale.current.identifier)]))
+                .font(.sm)
+                .leading("20px")
+                .foregroundStyle(.foreground)
+              Text(
+                Text(termsText("termsNotice.terms")).link(shown.termsUrl).foregroundStyle(.foreground),
+                Text("  ·  "),
+                Text(termsText("termsNotice.privacy")).link(shown.privacyUrl).foregroundStyle(.foreground)
+              )
+              .font(.sm)
+              .leading("20px")
+              .foregroundStyle(.muted)
+            }
+            .flex("1")
+            Button(Icon(.close))
+              .onPress { dismiss(shown) }
+              .style(.plain)
+              .tint(.neutral)
+              .size(.sm)
+              .label(termsText("termsNotice.dismiss"))
+          }
+          .padding(.lg)
+          .background(.card)
+          .border(.border)
+          .corner(.xl)
+          .liveRegion(.polite)
+          .frame(width: .full)
+          .padding(.all, inset ?? .none)
+        }
+      }
+    }
+    .frame(width: .full)
+    .task(id: reader()) { await load() }
+  }
+}

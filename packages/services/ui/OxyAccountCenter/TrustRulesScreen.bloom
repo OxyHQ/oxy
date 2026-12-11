@@ -1,0 +1,71 @@
+// Trust Rules (`TrustRulesScreen.tsx`): what earns and what costs reputation (`GET /reputation/rules`), a section per category in the
+// screen's order (`trustRuleSections`), each rule its description with its points. Empty, the empty state; unread, the error.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyIllustrations
+
+public struct TrustRulesScreen: View {
+  let account: OxyAccount
+  @State private var rules: [TrustRule]? = none
+  @State private var failed = false
+
+  func load() async {
+    failed = false
+    do {
+      rules = readTrustRules(try authPayload(await account.send(.get, "/reputation/rules")))
+    } catch {
+      failed = true
+    }
+  }
+
+  func pointsChip(_ points: Int) -> View {
+    if points > 0 {
+      Chip(Text(trustSignedPoints(points))).style(.subtle).size(.sm).tint(.success)
+    } else if points < 0 {
+      Chip(Text(trustSignedPoints(points))).style(.subtle).size(.sm).tint(.danger)
+    } else {
+      Chip(Text(trustSignedPoints(points))).style(.subtle).size(.sm)
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if failed {
+        Text(centerText("trust.center.loadError"))
+          .font(.md)
+          .foregroundStyle(.muted)
+          .textAlign(.center)
+          .frame(width: .full)
+          .padding(.top, .xxxl)
+      } else if let held = rules {
+        if held.isEmpty {
+          EmptyState(centerText("trust.rules.empty"))
+            .illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact)
+            .frame(width: .full)
+        } else {
+          for section in trustRuleSections(held) {
+            GroupedSection {
+              for rule in section.rules {
+                GroupedSectionItem(rule.description)
+                  .trailing(pointsChip(rule.points))
+                  .chevron(false)
+                  .label(
+                  "\(rule.description), \(trustSignedPoints(rule.points)) \(centerText("trust.center.balance"))",
+                )
+                  .id(rule.actionType)
+              }
+            }
+              .title(centerText("trust.rules.categories.\(section.category)"))
+              .id(section.category)
+          }
+        }
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+    }
+      .task { await load() }
+  }
+}

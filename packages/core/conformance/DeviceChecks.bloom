@@ -1,0 +1,809 @@
+// The shared device session and the Oxy identity, on fake hosts: every line is what one scenario
+// does to a ContentProvider the way `OxyDeviceSessionProvider` and `OxyIdentityHostProvider` behave
+// (same methods, same keys, same refusals). Every backend prints these lines; `conformance/device.txt`
+// holds them. A secret is printed as its length, never its value.
+
+import OxyCore
+import OxyDeviceSession
+
+/// One host as a device holds it: whether it is installed, what its store holds, and which of
+/// its answers fail, as `OxyDeviceSessionProvider` and `OxyIdentityHostProvider` do.
+public final class FakeHost {
+  public var presence: ProviderPresence = .installed
+  /// What the device-session store holds.
+  public var id: String? = none
+  public var secret: String? = none
+  /// The caller is refused (a null answer).
+  public var refuses: Bool = false
+  /// The call throws this class.
+  public var throwing: String? = none
+  /// The store confirms no write (and no clear).
+  public var failsWrites: Bool = false
+  /// What `read` answers instead of the store, when set.
+  public var readAnswer: [String: String]? = none
+  /// The identity this host holds: its public key and what it proves.
+  public var publicKey: String? = none
+  public var proof: [String: String]? = none
+  public var calls: [String] = []
+
+  public init() {}
+}
+
+/// The device's providers by authority.
+public final class FakePort: ContentProviderPort {
+  public var hosts: [String: FakeHost] = [:]
+  public var presenceCalls: Int = 0
+
+  public init() {}
+
+  public func host(_ authority: String) -> FakeHost {
+    if let known = hosts[authority] {
+      return known
+    }
+    let fresh = FakeHost()
+    fresh.presence = .absent
+    hosts[authority] = fresh
+    return fresh
+  }
+
+  public func presence(_ authority: String) async -> ProviderPresence {
+    self.presenceCalls += 1
+    return self.host(authority).presence
+  }
+
+  public func call(_ authority: String, _ method: String, _ extras: [String: String]) async -> ProviderAnswer {
+    let host = self.host(authority)
+    host.calls.append(method)
+    if let reason = host.throwing {
+      return .failed(reason)
+    }
+    if host.refuses {
+      return .refused
+    }
+    if method == "read" {
+      if let fixed = host.readAnswer {
+        return .answered(fixed)
+      }
+      if let id = host.id, let secret = host.secret {
+        return .answered(["status": "present", "deviceId": id, "deviceSecret": secret])
+      }
+      return .answered(["status": "absent"])
+    }
+    if method == "write" {
+      let id = extras["deviceId"] ?? ""
+      let secret = extras["deviceSecret"] ?? ""
+      if id.isEmpty || secret.isEmpty || host.failsWrites {
+        return .answered(["ok": "false"])
+      }
+      host.id = id
+      host.secret = secret
+      return .answered(["ok": "true"])
+    }
+    if method == "clear" {
+      if host.failsWrites {
+        return .answered(["ok": "false"])
+      }
+      host.id = none
+      host.secret = none
+      return .answered(["ok": "true"])
+    }
+    if method == "describe" {
+      guard let key = host.publicKey else {
+        return .refused
+      }
+      return .answered(["v": "4", "publicKey": key])
+    }
+    if method == "proveIdentity" {
+      guard let proved = host.proof else {
+        return .refused
+      }
+      return .answered(proved)
+    }
+    return .refused
+  }
+}
+
+let COMMONS = "so.oxy.commons.devicesession"
+let COMMONS_DEV = "so.oxy.commons.dev.devicesession"
+let ACCOUNTS = "so.oxy.accounts.devicesession"
+let ACCOUNTS_DEV = "so.oxy.accounts.dev.devicesession"
+let IDENTITY = "so.oxy.commons.identity"
+let IDENTITY_DEV = "so.oxy.commons.dev.identity"
+
+/// A port with these hosts installed (the others are not).
+func portWith(_ installed: [String]) -> FakePort {
+  let port = FakePort()
+  for authority in installed {
+    let h1 = port.host(authority)
+    h1.presence = .installed
+  }
+  return port
+}
+
+func shownCredential(_ c: SharedDeviceCredential) -> String {
+  "\(c.deviceId)/<\(c.deviceSecret.count)>"
+}
+
+func shownRead(_ read: SharedDeviceRead) -> String {
+  switch read {
+  case .present(let c):
+    return "present \(shownCredential(c))"
+  case .absent:
+    return "absent"
+  case .unavailable(let reason):
+    return "unavailable \(reason)"
+  case .unsupported:
+    return "unsupported"
+  }
+}
+
+func shownJoin(_ join: SharedDeviceJoin) -> String {
+  switch join {
+  case .adopt(let c):
+    return "adopt \(shownCredential(c))"
+  case .skip(let reason):
+    return "skip \(reason)"
+  }
+}
+
+func shownPublish(_ decision: SharedDevicePublish) -> String {
+  switch decision {
+  case .publish:
+    return "publish"
+  case .skip(let reason):
+    return "skip \(reason)"
+  }
+}
+
+func shownHost(_ port: FakePort, _ authority: String) -> String {
+  let host = port.host(authority)
+  if let id = host.id, let secret = host.secret {
+    return "\(id)/<\(secret.count)>"
+  }
+  return "empty"
+}
+
+func shownHosts(_ port: FakePort) -> String {
+  "commons \(shownHost(port, COMMONS)), commons.dev \(shownHost(port, COMMONS_DEV)), accounts \(shownHost(port, ACCOUNTS)), accounts.dev \(shownHost(port, ACCOUNTS_DEV))"
+}
+
+func credential(_ id: String, _ secret: String) -> SharedDeviceCredential {
+  SharedDeviceCredential(deviceId: id, deviceSecret: secret)
+}
+
+func sharedReadLines() async -> [String] {
+  var lines: [String] = []
+
+  let bare0 = portWith([])
+  lines.append("device read no host installed: \(shownRead(await OxyDeviceSessionBroker(port: bare0).read()))")
+
+  let empty = portWith([COMMONS])
+  lines.append("device read an empty host: \(shownRead(await OxyDeviceSessionBroker(port: empty).read()))")
+
+  let first = portWith([COMMONS, ACCOUNTS])
+  let h2 = first.host(COMMONS)
+  h2.id = "d1"
+  let h3 = first.host(COMMONS)
+  h3.secret = "k1"
+  let h4 = first.host(ACCOUNTS)
+  h4.id = "d2"
+  let h5 = first.host(ACCOUNTS)
+  h5.secret = "k22"
+  lines.append("device read the first host holding one: \(shownRead(await OxyDeviceSessionBroker(port: first).read()))")
+
+  let later = portWith([COMMONS, ACCOUNTS_DEV])
+  let h6 = later.host(ACCOUNTS_DEV)
+  h6.id = "d3"
+  let h7 = later.host(ACCOUNTS_DEV)
+  h7.secret = "k333"
+  lines.append("device read a later host: \(shownRead(await OxyDeviceSessionBroker(port: later).read()))")
+
+  let refusing = portWith([COMMONS, ACCOUNTS])
+  let h8 = refusing.host(COMMONS)
+  h8.refuses = true
+  let h9 = refusing.host(ACCOUNTS)
+  h9.id = "d2"
+  let h10 = refusing.host(ACCOUNTS)
+  h10.secret = "k22"
+  lines.append("device read a host that refuses beside one that holds: \(shownRead(await OxyDeviceSessionBroker(port: refusing).read()))")
+
+  let throwing = portWith([COMMONS_DEV])
+  let h11 = throwing.host(COMMONS_DEV)
+  h11.throwing = "SecurityException"
+  lines.append("device read a host that throws: \(shownRead(await OxyDeviceSessionBroker(port: throwing).read()))")
+
+  let unresolved = portWith([ACCOUNTS])
+  let h12 = unresolved.host(COMMONS)
+  h12.presence = .failed("DeadObjectException")
+  lines.append("device read a host that cannot be resolved: \(shownRead(await OxyDeviceSessionBroker(port: unresolved).read()))")
+
+  let incomplete = portWith([COMMONS])
+  let h13 = incomplete.host(COMMONS)
+  h13.readAnswer = ["status": "present", "deviceId": "d1"]
+  lines.append("device read present without its secret: \(shownRead(await OxyDeviceSessionBroker(port: incomplete).read()))")
+
+  let reported = portWith([COMMONS])
+  let h14 = reported.host(COMMONS)
+  h14.readAnswer = ["status": "unavailable", "reason": "AEADBadTagException"]
+  lines.append("device read a keystore that is locked: \(shownRead(await OxyDeviceSessionBroker(port: reported).read()))")
+
+  let anonymous = portWith([COMMONS])
+  let h15 = anonymous.host(COMMONS)
+  h15.readAnswer = ["status": "unavailable"]
+  lines.append("device read a peer that gives no reason: \(shownRead(await OxyDeviceSessionBroker(port: anonymous).read()))")
+
+  let unknown = portWith([COMMONS])
+  let h16 = unknown.host(COMMONS)
+  h16.readAnswer = ["status": "newer"]
+  lines.append("device read a status nobody knows: \(shownRead(await OxyDeviceSessionBroker(port: unknown).read()))")
+
+  let unreadable = portWith([COMMONS])
+  let h17 = unreadable.host(COMMONS)
+  h17.readAnswer = [:]
+  lines.append("device read an answer with no status: \(shownRead(await OxyDeviceSessionBroker(port: unreadable).read()))")
+  return lines
+}
+
+func sharedWriteLines() async -> [String] {
+  var lines: [String] = []
+  let proven = credential("d1", "k2")
+
+  let both = portWith([COMMONS, ACCOUNTS])
+  let written = await OxyDeviceSessionBroker(port: both).publish(proven)
+  lines.append("device publish to every installed host: \(written); \(shownHosts(both))")
+
+  let bare0 = portWith([])
+  lines.append("device publish with no host: \(await OxyDeviceSessionBroker(port: bare0).publish(proven))")
+
+  let stale = portWith([COMMONS, ACCOUNTS])
+  let h18 = stale.host(COMMONS)
+  h18.id = "d9"
+  let h19 = stale.host(COMMONS)
+  h19.secret = "old"
+  let h20 = stale.host(COMMONS)
+  h20.failsWrites = false
+  let h21 = stale.host(ACCOUNTS)
+  h21.failsWrites = true
+  let h22 = stale.host(ACCOUNTS)
+  h22.id = "d9"
+  let h23 = stale.host(ACCOUNTS)
+  h23.secret = "old"
+  lines.append("device publish while a host keeps an older one it cannot clear: \(await OxyDeviceSessionBroker(port: stale).publish(proven)); \(shownHosts(stale))")
+
+  let cleared = portWith([COMMONS, ACCOUNTS])
+  let h24 = cleared.host(ACCOUNTS)
+  h24.refuses = true
+  lines.append("device publish while a host refuses: \(await OxyDeviceSessionBroker(port: cleared).publish(proven)); calls \(cleared.host(ACCOUNTS).calls.joined(separator: ","))")
+
+  let unresolved = portWith([COMMONS])
+  let h25 = unresolved.host(ACCOUNTS)
+  h25.presence = .failed("SecurityException")
+  lines.append("device publish with a host that cannot be resolved: \(await OxyDeviceSessionBroker(port: unresolved).publish(proven)); \(shownHosts(unresolved)); calls \(unresolved.host(COMMONS).calls.count)")
+
+  let blank = portWith([COMMONS])
+  lines.append("device publish an empty secret: \(await OxyDeviceSessionBroker(port: blank).publish(credential("d1", ""))); calls \(blank.host(COMMONS).calls.count)")
+
+  let held = portWith([COMMONS, COMMONS_DEV, ACCOUNTS])
+  for authority in [COMMONS, COMMONS_DEV, ACCOUNTS] {
+    let h26 = held.host(authority)
+    h26.id = "d1"
+    let h27 = held.host(authority)
+    h27.secret = "k1"
+  }
+  let h28 = held.host(ACCOUNTS_DEV)
+  h28.presence = .failed("IllegalStateException")
+  await OxyDeviceSessionBroker(port: held).clear()
+  lines.append("device clear: \(shownHosts(held)); calls on a host that cannot be resolved \(held.host(ACCOUNTS_DEV).calls.count)")
+  return lines
+}
+
+func decisionLines() -> [String] {
+  var lines: [String] = []
+  let d1k1 = PersistedAuthState(sessionId: "s", userId: "u", deviceId: "d1", deviceSecret: "k1")
+  let noSecret = PersistedAuthState(sessionId: "s", userId: "u", deviceId: "d1")
+  let nothing = PersistedAuthState(sessionId: "", userId: "")
+  let slot = SharedDeviceRead.present(credential("d2", "k2"))
+  lines.append("device join no local state, slot present: \(shownJoin(decideSharedDeviceJoin(local: none, shared: slot)))")
+  lines.append("device join local credential: \(shownJoin(decideSharedDeviceJoin(local: d1k1, shared: slot)))")
+  lines.append("device join local id without secret: \(shownJoin(decideSharedDeviceJoin(local: noSecret, shared: slot)))")
+  lines.append("device join empty local state: \(shownJoin(decideSharedDeviceJoin(local: nothing, shared: slot)))")
+  lines.append("device join slot empty: \(shownJoin(decideSharedDeviceJoin(local: none, shared: .absent)))")
+  lines.append("device join slot unreadable: \(shownJoin(decideSharedDeviceJoin(local: none, shared: .unavailable("X"))))")
+  lines.append("device join no slot: \(shownJoin(decideSharedDeviceJoin(local: none, shared: .unsupported)))")
+  let proven = credential("d1", "k2")
+  lines.append("device publish decision, slot empty: \(shownPublish(decideSharedDevicePublish(proven: proven, shared: .absent)))")
+  lines.append("device publish decision, same device newer secret: \(shownPublish(decideSharedDevicePublish(proven: proven, shared: .present(credential("d1", "k1")))))")
+  lines.append("device publish decision, same secret: \(shownPublish(decideSharedDevicePublish(proven: proven, shared: .present(credential("d1", "k2")))))")
+  lines.append("device publish decision, another device: \(shownPublish(decideSharedDevicePublish(proven: proven, shared: .present(credential("d9", "k9")))))")
+  lines.append("device publish decision, slot unreadable: \(shownPublish(decideSharedDevicePublish(proven: proven, shared: .unavailable("X"))))")
+  lines.append("device publish decision, no slot: \(shownPublish(decideSharedDevicePublish(proven: proven, shared: .unsupported)))")
+  return lines
+}
+
+/// A wire answering by path, keeping every request it was sent.
+public final class ScriptedWire: AuthTransport {
+  public var replies: [String: AuthReply] = [:]
+  public var sent: [String] = []
+
+  public init() {}
+
+  public func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    var shown = "\(method) \(path)"
+    if let b = json {
+      shown = "\(shown) \(shownJSON(b, ""))"
+    }
+    self.sent.append(shown)
+    return self.replies[path] ?? .unreachable
+  }
+}
+
+func answered(_ json: JSONValue) -> AuthReply {
+  .answered(status: 200, json: json, retryAfterSeconds: none)
+}
+
+func shownDeviceStep(_ step: SignInStep?) -> String {
+  guard let known = step else {
+    return "none"
+  }
+  switch known {
+  case .session(let grant):
+    let o = grant.raw.object ?? [:]
+    return "session \(o["sessionId"]?.string ?? "-")"
+  case .chooseAccount(_):
+    return "choose"
+  case .secondFactor(_):
+    return "second factor"
+  }
+}
+
+func verifyAnswer() -> JSONValue {
+  jsonObject([
+    "sessionId": String.encode("s9"),
+    "deviceId": String.encode("d9"),
+    "deviceSecret": String.encode("secret9"),
+    "expiresAt": String.encode("2026-12-02T00:15:00.000Z"),
+    "accessToken": String.encode("tok9"),
+    "user": jsonObject(["id": String.encode("u9")]),
+  ])
+}
+
+func provenBy(_ key: String, _ stamp: String) -> [String: String] {
+  ["publicKey": key, "signature": "sig-\(key)", "timestamp": stamp]
+}
+
+func identityLines() async -> [String] {
+  var lines: [String] = []
+
+  let nobody = portWith([])
+  lines.append("identity describe with Commons not installed: \(await OxyCommonsIdentity(port: nobody).describe() ?? "none")")
+
+  let prod = portWith([])
+  let h29 = prod.host(IDENTITY)
+  h29.publicKey = "04aa"
+  let h30 = prod.host(IDENTITY_DEV)
+  h30.publicKey = "04bb"
+  lines.append("identity describe prod first: \(await OxyCommonsIdentity(port: prod).describe() ?? "none")")
+
+  let refused = portWith([])
+  let h31 = refused.host(IDENTITY)
+  h31.refuses = true
+  let h32 = refused.host(IDENTITY_DEV)
+  h32.publicKey = "04bb"
+  lines.append("identity describe falls to dev when prod refuses: \(await OxyCommonsIdentity(port: refused).describe() ?? "none")")
+
+  let blank = portWith([])
+  let h33 = blank.host(IDENTITY)
+  h33.publicKey = ""
+  lines.append("identity describe an empty key: \(await OxyCommonsIdentity(port: blank).describe() ?? "none")")
+
+  let proves = portWith([])
+  let h34 = proves.host(IDENTITY)
+  h34.proof = provenBy("04aa", "1796169600000")
+  let proof = await OxyCommonsIdentity(port: proves).proveIdentity("c1")
+  lines.append("identity prove: \(proof?.publicKey ?? "none") \(proof?.signature ?? "none") \(Int(proof?.timestamp ?? 0.0))")
+
+  let stale = portWith([])
+  let h35 = stale.host(IDENTITY)
+  h35.proof = provenBy("04aa", "0")
+  let h36 = stale.host(IDENTITY_DEV)
+  h36.proof = provenBy("04bb", "5")
+  let second = await OxyCommonsIdentity(port: stale).proveIdentity("c1")
+  lines.append("identity prove skips an answer with no timestamp: \(second?.publicKey ?? "none")")
+
+  let unsigned = portWith([])
+  let h37 = unsigned.host(IDENTITY)
+  h37.proof = ["publicKey": "04aa", "timestamp": "5"]
+  lines.append("identity prove an answer with no signature: \((await OxyCommonsIdentity(port: unsigned).proveIdentity("c1"))?.publicKey ?? "none")")
+
+  // The sign-in: describe, the server's challenge, Commons' proof, the server's verdict.
+  let wire = ScriptedWire()
+  wire.replies["/auth/challenge"] = answered(jsonObject(["challenge": String.encode("c1"), "expiresAt": String.encode("2026-12-02T00:05:00.000Z")]))
+  wire.replies["/auth/verify"] = answered(verifyAnswer())
+  let device = portWith([])
+  let h38 = device.host(IDENTITY)
+  h38.publicKey = "04aa"
+  let h39 = device.host(IDENTITY)
+  h39.proof = provenBy("04aa", "1796169600000")
+  do {
+    let step = try await signInWithCommonsIdentity(identity: OxyCommonsIdentity(port: device), transport: wire)
+    lines.append("identity sign in: \(shownDeviceStep(step)); \(wire.sent.joined(separator: " | "))")
+  } catch {
+    lines.append("identity sign in: threw")
+  }
+
+  let absent = ScriptedWire()
+  do {
+    let step = try await signInWithCommonsIdentity(identity: OxyCommonsIdentity(port: nobody), transport: absent)
+    lines.append("identity sign in with no Commons: \(shownDeviceStep(step)); requests \(absent.sent.count)")
+  } catch {
+    lines.append("identity sign in with no Commons: threw")
+  }
+
+  let declined = ScriptedWire()
+  declined.replies["/auth/challenge"] = answered(jsonObject(["challenge": String.encode("c1")]))
+  let silent = portWith([])
+  let h40 = silent.host(IDENTITY)
+  h40.publicKey = "04aa"
+  do {
+    let step = try await signInWithCommonsIdentity(identity: OxyCommonsIdentity(port: silent), transport: declined)
+    lines.append("identity sign in Commons declines to prove: \(shownDeviceStep(step)); \(declined.sent.joined(separator: " | "))")
+  } catch {
+    lines.append("identity sign in Commons declines to prove: threw")
+  }
+
+  let refusedBy = ScriptedWire()
+  refusedBy.replies["/auth/challenge"] = .answered(status: 429, json: none, retryAfterSeconds: 7.0)
+  do {
+    let step = try await signInWithCommonsIdentity(identity: OxyCommonsIdentity(port: device), transport: refusedBy)
+    lines.append("identity sign in rate limited: \(shownDeviceStep(step))")
+  } catch let failure as SignInFailure {
+    lines.append("identity sign in rate limited: fail \(failure.code ?? "-") \(failure.status) wait \(Int(failure.retryAfterSeconds ?? 0.0))")
+  } catch {
+    lines.append("identity sign in rate limited: threw")
+  }
+
+  let unreachable = ScriptedWire()
+  do {
+    let step = try await signInWithCommonsIdentity(identity: OxyCommonsIdentity(port: device), transport: unreachable)
+    lines.append("identity sign in offline: \(shownDeviceStep(step))")
+  } catch let failure as SignInFailure {
+    lines.append("identity sign in offline: fail \(failure.code ?? "-") \(failure.status)")
+  } catch {
+    lines.append("identity sign in offline: threw")
+  }
+
+  let malformed = ScriptedWire()
+  malformed.replies["/auth/challenge"] = answered(jsonObject(["expiresAt": String.encode("2026-12-02T00:05:00.000Z")]))
+  do {
+    let step = try await signInWithCommonsIdentity(identity: OxyCommonsIdentity(port: device), transport: malformed)
+    lines.append("identity sign in with no challenge: \(shownDeviceStep(step))")
+  } catch let failure as SignInFailure {
+    lines.append("identity sign in with no challenge: fail \(failure.code ?? "-") \(failure.status)")
+  } catch {
+    lines.append("identity sign in with no challenge: threw")
+  }
+  return lines
+}
+
+func mirrorLines() async -> [String] {
+  var lines: [String] = []
+  let proven = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "k2", accessToken: "warm", expiresAt: "2026-12-02T01:00:00.000Z")
+
+  // A proven credential reaches every host; the local write is the result.
+  let port = portWith([COMMONS, ACCOUNTS])
+  let local = FakeStore()
+  let mirrored = SharedMirroringStore(local: local, broker: OxyDeviceSessionBroker(port: port))
+  let saved = await mirrored.save(proven)
+  lines.append("mirror save: \(saved); local \(local.state?.deviceSecret ?? "-"); \(shownHosts(port))")
+
+  // The same credential again does not read the slot.
+  let reads = port.host(COMMONS).calls.count
+  _ = await mirrored.save(proven)
+  lines.append("mirror save again: host calls \(port.host(COMMONS).calls.count - reads)")
+
+  // A slot held by another device is left alone.
+  let foreign = portWith([COMMONS])
+  let h41 = foreign.host(COMMONS)
+  h41.id = "d9"
+  let h42 = foreign.host(COMMONS)
+  h42.secret = "k9"
+  let other = SharedMirroringStore(local: FakeStore(), broker: OxyDeviceSessionBroker(port: foreign))
+  _ = await other.save(proven)
+  lines.append("mirror save, slot held by another device: \(shownHosts(foreign))")
+
+  // The same device with an older secret takes the newer one.
+  let older = portWith([COMMONS])
+  let h43 = older.host(COMMONS)
+  h43.id = "d1"
+  let h44 = older.host(COMMONS)
+  h44.secret = "k1"
+  let newer = SharedMirroringStore(local: FakeStore(), broker: OxyDeviceSessionBroker(port: older))
+  _ = await newer.save(proven)
+  lines.append("mirror save, same device newer secret: \(shownHosts(older))")
+
+  // A slot that cannot be read is never written to.
+  let locked = portWith([COMMONS])
+  let h45 = locked.host(COMMONS)
+  h45.refuses = true
+  let lockedStore = SharedMirroringStore(local: FakeStore(), broker: OxyDeviceSessionBroker(port: locked))
+  let lockedSaved = await lockedStore.save(proven)
+  lines.append("mirror save, slot unreadable: \(lockedSaved); calls \(locked.host(COMMONS).calls.joined(separator: ","))")
+
+  // A local write that failed is reported, and the slot is not seeded from it by `saveIfCurrent`.
+  let broken = FakeStore()
+  broken.failWrites = true
+  let failPort = portWith([COMMONS])
+  let failed = SharedMirroringStore(local: broken, broker: OxyDeviceSessionBroker(port: failPort))
+  let casFailed = await failed.saveIfCurrent(proven, expected: proven)
+  lines.append("mirror saveIfCurrent that failed locally: \(casFailed); \(shownHosts(failPort))")
+
+  // A credential without a secret is nothing to publish.
+  let bare = portWith([COMMONS])
+  let bareStore = SharedMirroringStore(local: FakeStore(), broker: OxyDeviceSessionBroker(port: bare))
+  _ = await bareStore.save(PersistedAuthState(sessionId: "", userId: "", deviceId: "d1"))
+  lines.append("mirror save without a secret: host calls \(bare.host(COMMONS).calls.count)")
+
+  // The sign-in commit publishes too.
+  let committed = portWith([COMMONS])
+  let committedStore = SharedMirroringStore(local: FakeStore(), broker: OxyDeviceSessionBroker(port: committed))
+  _ = await committedStore.signedIn(proven, firstFactor: .emailCode)
+  lines.append("mirror signedIn: \(shownHosts(committed))")
+  return lines
+}
+
+/// A minter that answers by the secret presented, and counts its calls.
+public final class MintBySecret: DeviceTokenMinter {
+  public var replies: [String: MintReply] = [:]
+  public var calls: Int = 0
+
+  public init() {}
+
+  public func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
+    self.calls += 1
+    return self.replies[deviceSecret] ?? .unreachable
+  }
+}
+
+func shownBootJoin(_ name: String, _ store: FakeStore, _ port: FakePort, _ minter: DeviceTokenMinter, _ mints: () -> Int) async -> String {
+  let broker = OxyDeviceSessionBroker(port: port)
+  let mirrored = SharedMirroringStore(local: store, broker: broker)
+  let live = OxySession(store: mirrored, minter: minter, claims: sessionClaims, clock: { SESSION_NOW_MS }, native: true)
+  let outcome = await bootJoiningDevice(session: live, store: mirrored, broker: broker)
+  let bearer = await live.credentials.accessToken()
+  return "join \(name): \(shownBoot(outcome)); \(shownStore(store)); mints \(mints()); bearer \(bearer ?? "-"); slot \(shownHost(port, COMMONS))"
+}
+
+func joinLines() async -> [String] {
+  var lines: [String] = []
+  let revoked401 = MintReply.failed(401, "{\"error\":\"invalid_device_secret\"}")
+
+  // A new install joins the session a sibling app published.
+  let sibling = portWith([COMMONS])
+  let h1 = sibling.host(COMMONS)
+  h1.id = "d1"
+  h1.secret = "k1"
+  let good = FakeMinter()
+  good.reply = minted("u1")
+  lines.append(await shownBootJoin("new install", FakeStore(), sibling, good, { good.calls }))
+
+  // An empty slot: nothing to join, signed out.
+  let empty = portWith([COMMONS])
+  let none1 = FakeMinter()
+  lines.append(await shownBootJoin("empty slot", FakeStore(), empty, none1, { none1.calls }))
+
+  // An unreadable slot is not an empty one: signed out, and nothing is written.
+  let locked = portWith([COMMONS])
+  let h2 = locked.host(COMMONS)
+  h2.refuses = true
+  let none2 = FakeMinter()
+  lines.append(await shownBootJoin("unreadable slot", FakeStore(), locked, none2, { none2.calls }))
+
+  // An app already signed in is never moved onto the slot's credential.
+  let own = storeWith(held("k1"))
+  let ownSlot = portWith([COMMONS])
+  let h3 = ownSlot.host(COMMONS)
+  h3.id = "d9"
+  h3.secret = "k9"
+  let ownMinter = FakeMinter()
+  ownMinter.reply = minted("u1")
+  lines.append(await shownBootJoin("already signed in", own, ownSlot, ownMinter, { ownMinter.calls }))
+
+  // The person signed out of this device: the slot signs nobody back in.
+  let withheld = FakeStore()
+  withheld.suppressed = true
+  let withheldSlot = portWith([COMMONS])
+  let h4 = withheldSlot.host(COMMONS)
+  h4.id = "d1"
+  h4.secret = "k1"
+  let none3 = FakeMinter()
+  lines.append(await shownBootJoin("signed out on purpose", withheld, withheldSlot, none3, { none3.calls }))
+
+  // The slot's secret is refused by the server: dropped from this app and not tried twice, kept
+  // in the slot, where only the app that publishes can replace it.
+  let stale = portWith([COMMONS])
+  let h5 = stale.host(COMMONS)
+  h5.id = "d1"
+  h5.secret = "old"
+  let refused = MintBySecret()
+  refused.replies["old"] = revoked401
+  lines.append(await shownBootJoin("slot holds a revoked secret", FakeStore(), stale, refused, { refused.calls }))
+
+  // The local secret was revoked and the slot holds a newer one: the boot joins it, once.
+  let revoked = storeWith(held("old"))
+  let renewed = portWith([COMMONS])
+  let h6 = renewed.host(COMMONS)
+  h6.id = "d1"
+  h6.secret = "new"
+  let bySecret = MintBySecret()
+  bySecret.replies["old"] = revoked401
+  bySecret.replies["new"] = minted("u1")
+  lines.append(await shownBootJoin("local secret revoked", revoked, renewed, bySecret, { bySecret.calls }))
+
+  // The network failed: that is no judgment, and the app stays on its own credential.
+  let offline = storeWith(held("k1"))
+  let other = portWith([COMMONS])
+  let h7 = other.host(COMMONS)
+  h7.id = "d2"
+  h7.secret = "k2"
+  let down = FakeMinter()
+  lines.append(await shownBootJoin("offline with another credential in the slot", offline, other, down, { down.calls }))
+
+  // Nobody is signed in on the device any more, and the slot holds the same credential.
+  let gone = storeWith(held("k1"))
+  let same = portWith([COMMONS])
+  let h8 = same.host(COMMONS)
+  h8.id = "d1"
+  h8.secret = "k1"
+  let nobodyLeft = FakeMinter()
+  nobodyLeft.reply = .failed(401, "{\"error\":\"no_active_session\"}")
+  lines.append(await shownBootJoin("no session on the device", gone, same, nobodyLeft, { nobodyLeft.calls }))
+  return lines
+}
+
+
+func mintBody(_ token: String, _ next: String, active: String?, listed: [String]) -> JSONValue {
+  var accounts: [JSONValue] = []
+  for id in listed {
+    accounts.append(jsonObject(["accountId": String.encode(id), "sessionId": String.encode("s-\(id)"), "authuser": Int.encode(0)]))
+  }
+  var state: [String: JSONValue] = [
+    "deviceId": String.encode("d1"),
+    "accounts": Array.encode(accounts, { $0 }),
+    "revision": Int.encode(3),
+  ]
+  if let a = active {
+    state["activeAccountId"] = String.encode(a)
+  }
+  return jsonObject([
+    "accessToken": String.encode(token),
+    "expiresAt": String.encode("2026-12-02T00:15:00.000Z"),
+    "nextDeviceSecret": String.encode(next),
+    "state": jsonObject(state),
+  ])
+}
+
+func shownMintRead(_ payload: JSONValue?) -> String {
+  guard let mint = readDeviceMint(payload) else {
+    return "none"
+  }
+  let active = mint.activeAccountId ?? ""
+  let bound = mint.accounts.first(where: { $0.accountId == active })
+  return "mint \(mint.accessToken) secret <\(mint.nextDeviceSecret.count)> device \(mint.deviceId) active \(mint.activeAccountId ?? "-") session \(bound?.sessionId ?? "-") of \(mint.accounts.count)"
+}
+
+func mintReadLines() -> [String] {
+  let noState = jsonObject(["accessToken": String.encode("t"), "expiresAt": String.encode("e"), "nextDeviceSecret": String.encode("n")])
+  return [
+    "device mint read: \(shownMintRead(mintBody("t1", "n1", active: "u2", listed: ["u1", "u2"])))",
+    "device mint read, no active account: \(shownMintRead(mintBody("t1", "n1", active: none, listed: ["u1"])))",
+    "device mint read, active account not listed: \(shownMintRead(mintBody("t1", "n1", active: "u9", listed: ["u1"])))",
+    "device mint read, no accounts: \(shownMintRead(mintBody("t1", "n1", active: "u1", listed: [])))",
+    "device mint read, empty secret: \(shownMintRead(mintBody("t1", "", active: "u1", listed: ["u1"])))",
+    "device mint read, no state: \(shownMintRead(noState))",
+    "device mint read, nothing: \(shownMintRead(none))",
+    "device mint request: \(shownJSON(deviceMintRequest(deviceId: "d1", deviceSecret: "k1"), ""))",
+  ]
+}
+
+
+func shownClaim(_ claim: Claim) -> String {
+  switch claim {
+  case .absent:
+    return "-"
+  case .text(let s):
+    return "\"\(s)\""
+  case .number(let n):
+    return "\(Int(n))"
+  case .flag(let b):
+    return b ? "true" : "false"
+  case .empty:
+    return "null"
+  case .composite:
+    return "composite"
+  }
+}
+
+func shownPayload(_ text: String) -> String {
+  var parsed: JSONValue? = none
+  do {
+    parsed = try JSON.parse(text)
+  } catch {
+    parsed = none
+  }
+  guard let c = tokenClaims(ofPayload: parsed) else {
+    return "none"
+  }
+  return "exp \(shownClaim(c.exp)) user \(shownClaim(c.userId)) id \(shownClaim(c.id)) session \(shownClaim(c.sessionId)) device \(shownClaim(c.deviceId)) actor \(shownClaim(c.actorSub)) context \(shownClaim(c.deviceContextId)) type \(shownClaim(c.type)) aud \(shownClaim(c.aud)) scopes \(c.scopesJSON ?? "-")"
+}
+
+func claimLines() -> [String] {
+  return [
+    "device claims a session token: \(shownPayload("{\"exp\":1796170500,\"userId\":\"u1\",\"sessionId\":\"s1\",\"deviceId\":\"d1\"}"))",
+    "device claims an acting service: \(shownPayload("{\"type\":\"service\",\"act\":{\"sub\":\"svc\"},\"aud\":[\"a\",\"b\"],\"scopes\":[\"read\"],\"device_context_id\":\"ctx\"}"))",
+    "device claims null (read as absent) and a flag: \(shownPayload("{\"userId\":null,\"id\":true}"))",
+    "device claims an act that is no object: \(shownPayload("{\"act\":\"x\"}"))",
+    "device claims a payload that is no object: \(shownPayload("[1]"))",
+    "device claims nothing: \(shownPayload("not json"))",
+  ]
+}
+
+
+func shownDecision(_ d: SignOutDecision) -> String {
+  switch d {
+  case .ended:
+    return "ended"
+  case .stillSignedIn:
+    return "still signed in"
+  case .invalidSession:
+    return "invalid session"
+  case .failed:
+    return "failed"
+  }
+}
+
+func deviceState(_ accounts: [String]) -> JSONValue {
+  var listed: [JSONValue] = []
+  for id in accounts {
+    listed.append(jsonObject(["accountId": String.encode(id), "sessionId": String.encode("s-\(id)"), "authuser": Int.encode(0)]))
+  }
+  var state: [String: JSONValue] = [
+    "deviceId": String.encode("d1"),
+    "accounts": Array.encode(listed, { $0 }),
+    "revision": Int.encode(2),
+    "updatedAt": Int.encode(1),
+  ]
+  if let first = accounts.first {
+    state["activeAccountId"] = String.encode(first)
+  }
+  return jsonObject(["state": jsonObject(state)])
+}
+
+func signOutLine(_ name: String, _ reply: AuthReply) -> String {
+  "device signout \(name): POST \(SIGN_OUT_PATH) \(shownJSON(signOutRequest(accountId: "a1"), "")) -> \(shownDecision(decideSignOut(reply)))"
+}
+
+func signOutLines() -> [String] {
+  return [
+    signOutLine("the only account", .answered(status: 200, json: jsonObject(["data": deviceState([])]), retryAfterSeconds: none)),
+    signOutLine("one of two accounts", .answered(status: 200, json: jsonObject(["data": deviceState(["a2"])]), retryAfterSeconds: none)),
+    signOutLine("an invalid session", .answered(status: 401, json: jsonObject(["error": String.encode("Invalid session")]), retryAfterSeconds: none)),
+    signOutLine("the server fails", .answered(status: 500, json: none, retryAfterSeconds: none)),
+    signOutLine("the account is not on the device", .answered(status: 404, json: none, retryAfterSeconds: none)),
+    signOutLine("no connection", .unreachable),
+    signOutLine("an answer that is no device state", .answered(status: 200, json: jsonObject(["data": jsonObject(["ok": Bool.encode(true)])]), retryAfterSeconds: none)),
+  ]
+}
+
+/// Every device-session line, in order.
+public func deviceLines() async -> [String] {
+  var lines = await sharedReadLines()
+  lines.append(contentsOf: await sharedWriteLines())
+  lines.append(contentsOf: decisionLines())
+  lines.append(contentsOf: mintReadLines())
+  lines.append(contentsOf: claimLines())
+  lines.append(contentsOf: signOutLines())
+  lines.append(contentsOf: await identityLines())
+  lines.append(contentsOf: await mirrorLines())
+  lines.append(contentsOf: await joinLines())
+  return lines
+}

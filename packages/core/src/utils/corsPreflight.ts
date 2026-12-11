@@ -16,7 +16,7 @@
  * 128-byte limit) are not modelled; a misjudgement in that direction drops two
  * advisory headers from one request and nothing else.
  *
- * The rule is the request policy's (`bloom/Sources/OxyCore/RequestPolicy.bloom`), the same
+ * The rule is the request policy's (`lib/OxyCore/RequestPolicy.bloom`), the same
  * on every platform.
  */
 import { requiresCorsPreflight as policyRequiresCorsPreflight } from '../bloom/Sources/OxyCore/RequestPolicy';

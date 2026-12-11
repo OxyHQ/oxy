@@ -1,0 +1,330 @@
+// Finding an organization in Oxy's directory (`OrganizationDirectorySearch.tsx`, `data/organizations.ts`' search, claim and create):
+// the name typed is searched once it settles (`GET /organizations?query`, 20 a page, More for the next), an organization found opens
+// with its claim status, and an unclaimed active one can be claimed with the evidence typed (`POST /organizations/:id/claims`, never
+// retried); else a new organization account is made under the name (the caller's own form), or, for a personal account, the name
+// is added to the directory with its type (`POST /organizations`, held to `createOrganizationCheck` first). Finding an identity
+// never grants ownership or silently creates an account.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyIllustrations
+
+/// The directory's page size (`PAGE_SIZE`).
+public let ORGANIZATION_SEARCH_PAGE = 20
+/// How long the typing settles before the search (`setTimeout(…, 300)`).
+public let ORGANIZATION_SEARCH_DELAY_MS = 300.0
+/// The longest claim evidence (`evidenceReference`).
+public let ORGANIZATION_EVIDENCE_MAX = 1000
+
+/// An organization of the directory as the search shows it (`Organization`).
+public struct DirectoryOrganization: Equatable {
+  public let accountId: String
+  public let name: String
+  public let websiteUrl: String?
+  public let countryCode: String?
+  public let avatar: String?
+  /// `unclaimed`, `pending` or `claimed`.
+  public let claimStatus: String
+  /// `active`, `inactive` or `merged`.
+  public let status: String
+}
+
+public func readDirectoryOrganization(_ value: JSONValue?) -> DirectoryOrganization? {
+  guard let o = value?.object, let id = o["accountId"]?.string, let name = o["name"]?.string else {
+    return none
+  }
+  return DirectoryOrganization(
+    accountId: id,
+    name: name,
+    websiteUrl: o["websiteUrl"]?.string,
+    countryCode: o["countryCode"]?.string,
+    avatar: o["avatar"]?.string,
+    claimStatus: o["claimStatus"]?.string ?? "unclaimed",
+    status: o["status"]?.string ?? "active",
+  )
+}
+
+/// A page of the directory (`OrganizationList`).
+public struct DirectoryPage: Equatable {
+  public let items: [DirectoryOrganization]
+  public let nextCursor: String?
+}
+
+public func readDirectoryPage(_ payload: JSONValue?) -> DirectoryPage? {
+  guard let o = payload?.object, let rows = o["items"]?.array else {
+    return none
+  }
+  var items: [DirectoryOrganization] = []
+  for raw in rows {
+    if let item = readDirectoryOrganization(raw) {
+      items.append(item)
+    }
+  }
+  return DirectoryPage(items: items, nextCursor: o["nextCursor"]?.string)
+}
+
+/// The search's path: the query, the page size and the cursor of the page after.
+public func directorySearchPath(_ query: String, cursor: String?) -> String {
+  let after = cursor.map { "&cursor=\(percentEncoded($0))" } ?? ""
+  return "/organizations?query=\(percentEncoded(query))&limit=\(ORGANIZATION_SEARCH_PAGE)\(after)"
+}
+
+/// A new directory entry (`createOrganizationCheck`): the name a title, the type one of `ORGANIZATION_TYPES`; none when it does not
+/// check.
+public func createOrganizationBody(_ name: String, type: String) -> JSONValue? {
+  let trimmed = name.trimmed()
+  if trimmed.isEmpty || !isValidAccountName(trimmed, kind: "organization") || !ORGANIZATION_TYPES.contains(type) {
+    return none
+  }
+  return jsonObject(["name": String.encode(trimmed), "organizationType": String.encode(type)])
+}
+
+/// The line under a found organization: its website, its country and its claim status.
+public func directoryOrganizationLine(_ organization: DirectoryOrganization, status: String) -> String {
+  var parts: [String] = []
+  if let site = organization.websiteUrl, !site.isEmpty {
+    parts.append(site)
+  }
+  if let country = organization.countryCode, !country.isEmpty {
+    parts.append(country)
+  }
+  parts.append(status)
+  return parts.joined(separator: " · ")
+}
+
+public struct OrganizationDirectorySearch: View {
+  let account: OxyAccount
+  /// A new organization account under the name typed and the type chosen (the caller's form).
+  let onCreateAccount: (String, String) -> Void
+  @State private var search = ""
+  @State private var query = ""
+  @State private var page: DirectoryPage? = none
+  @State private var failed = false
+  @State private var searching = false
+  @State private var selected: DirectoryOrganization? = none
+  @State private var adding = false
+  @State private var type = "business"
+  @State private var evidence = ""
+  @State private var invalid = false
+  @State private var claiming = false
+  @State private var claimSent = false
+  @State private var claimFailed = false
+  @State private var creating = false
+  @State private var createFailed = false
+
+  func text(_ key: String) -> String {
+    centerText("organizationDirectory.\(key)")
+  }
+
+  func personal() -> Bool {
+    account.isSignedIn && account.user?.kind == "personal"
+  }
+
+  /// The first page for the query that settled, or the page after the one held.
+  func load(more: Bool) async {
+    let held = page
+    if query.isEmpty {
+      page = none
+      return
+    }
+    searching = true
+    let asked = query
+    do {
+      let read = readDirectoryPage(try authPayload(await account.send(.get, directorySearchPath(asked, cursor: more ? held?.nextCursor : none))))
+      if asked == query {
+        if let next = read {
+          page = more ? DirectoryPage(items: (held?.items ?? []) + next.items, nextCursor: next.nextCursor) : next
+          failed = false
+        } else {
+          failed = true
+        }
+      }
+    } catch {
+      if asked == query {
+        failed = true
+      }
+    }
+    searching = false
+  }
+
+  func reset() {
+    selected = none
+    adding = false
+    evidence = ""
+    claimSent = false
+    claimFailed = false
+    createFailed = false
+    invalid = false
+  }
+
+  /// The claim, sent once (a lost answer does not prove it was not received).
+  func claim(_ organization: DirectoryOrganization) {
+    if claiming {
+      return
+    }
+    claiming = true
+    claimFailed = false
+    Task {
+      let body = jsonObject(["evidenceReference": String.encode(evidence.trimmed())])
+      do {
+        _ = try authPayload(await account.send(.post, "/organizations/\(percentEncoded(organization.accountId))/claims", json: body))
+        claimSent = true
+        await load(more: false)
+      } catch {
+        claimFailed = true
+      }
+      claiming = false
+    }
+  }
+
+  /// The name added to the directory with its type; the new entry opens.
+  func create() {
+    guard let body = createOrganizationBody(search, type: type) else {
+      invalid = true
+      return
+    }
+    if creating {
+      return
+    }
+    invalid = false
+    creating = true
+    createFailed = false
+    Task {
+      do {
+        if let made = readDirectoryOrganization(try authPayload(await account.send(.post, "/organizations", json: body))) {
+          selected = made
+          adding = false
+        }
+        await load(more: false)
+      } catch {
+        createFailed = true
+      }
+      creating = false
+    }
+  }
+
+  func detail(_ organization: DirectoryOrganization) -> View {
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .md) {
+        Text(text(organization.claimStatus))
+        if organization.status == "inactive" {
+          Text(text("inactive")).foregroundStyle(.muted)
+        }
+        if organization.claimStatus == "unclaimed" {
+          Text(text("claimHint")).font(.sm).foregroundStyle(.muted)
+          FlowField(label: text("evidence"), description: text("evidenceHint"), error: none) {
+            TextField(Binding(get: evidence, set: { value in evidence = value }), text("evidence"))
+              .maxLength(ORGANIZATION_EVIDENCE_MAX)
+              .disabled(claiming || claimSent)
+          }
+          if claimSent {
+            Text(text("claimSent")).role(.alert)
+          } else {
+            Button(text("claim"))
+              .loading(claiming)
+              .disabled(!personal() || organization.status != "active" || evidence.trimmed().isEmpty || claiming)
+              .frame(width: .full)
+              .onPress { claim(organization) }
+          }
+          if claimFailed {
+            Text(text("claimFailed")).foregroundStyle(.destructive).role(.alert)
+          }
+        } else {
+          Text(text("claimedHint")).font(.sm).foregroundStyle(.muted)
+        }
+        Button(text("back")).style(.outline).disabled(claiming).frame(width: .full).onPress { reset() }
+      }
+      .padding(.lg)
+    }
+    .title(organization.name)
+  }
+
+  func results() -> View {
+    Group {
+      if failed {
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(text("failed")).role(.alert)
+          Button(text("retry")).style(.subtle).onPress { Task { await load(more: false) } }
+        }
+      } else if let held = page {
+        if held.items.isEmpty {
+          EmptyState(text("empty")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+        } else {
+          GroupedSection {
+            for organization in held.items {
+              GroupedSectionItem(organization.name)
+                .leadingView(Avatar(directoryAvatarURL(organization.avatar) ?? "", { name: organization.name }).size(.md))
+                .description(directoryOrganizationLine(organization, status: text(organization.claimStatus)))
+                .onPress { selected = organization }
+                .id(organization.accountId)
+            }
+          }
+          .title(text("title"))
+        }
+        if held.nextCursor != none {
+          Button(text("loadMore")).style(.outline).disabled(searching).frame(width: .full).onPress { Task { await load(more: true) } }
+        }
+      } else if !query.isEmpty {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if let organization = selected {
+        detail(organization)
+      } else {
+        VStack(alignment: .leading, spacing: .lg) {
+          FlowField(label: text("search"), error: none) {
+            TextField(Binding(get: search, set: { value in
+              search = value
+              invalid = false
+            }), text("search"))
+              .maxLength(200)
+          }
+          results()
+          // Once the search for what is typed has answered: a new account under the name, or a new directory entry.
+          if page != none && !failed && query == search.trimmed() {
+            Text(text("newAccountHint")).font(.sm).foregroundStyle(.muted)
+            Button(text("newAccount")).frame(width: .full).onPress { onCreateAccount(search.trimmed(), type) }
+            if personal() && !adding {
+              Button(text("addDirectory")).style(.outline).frame(width: .full).onPress { adding = true }
+            }
+          }
+          if adding {
+            Text(text("directoryHint")).font(.sm).foregroundStyle(.muted)
+            OrganizationTypePicker(value: type, onChange: { each in type = each }, disabled: creating)
+            if invalid {
+              Text(text("invalid")).foregroundStyle(.destructive).role(.alert)
+            }
+            if createFailed {
+              Text(text("saveFailed")).foregroundStyle(.destructive).role(.alert)
+            }
+            Button(text("addDirectory"))
+              .loading(creating)
+              .disabled(!personal() || creating || page == none || query != search.trimmed())
+              .frame(width: .full)
+              .onPress { create() }
+          }
+        }
+        .frame(width: .full)
+      }
+    }
+    // The search waits for the typing to settle.
+    .task(id: search) {
+      do {
+        try await sleep(for: .milliseconds(ORGANIZATION_SEARCH_DELAY_MS))
+      } catch {
+        return
+      }
+      if query != search.trimmed() {
+        query = search.trimmed()
+        page = none
+        await load(more: false)
+      }
+    }
+  }
+}

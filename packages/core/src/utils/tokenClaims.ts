@@ -51,7 +51,7 @@ function claimOf(value: unknown): Claim {
 const laneMemo = new Map<string, TokenClaims | undefined>();
 
 /**
- * The token's claims as the credential lane (`bloom/Sources/OxyCore`) reads them, or
+ * The token's claims as the credential lane (`lib/OxyCore/`, module OxyCore) reads them, or
  * `undefined` for an opaque/undecodable token. The platform's half of the lane: decoding the
  * JWT is `jwt-decode` here, and each backend's own natively.
  */

@@ -1,0 +1,271 @@
+// The account center's plain parts, with no view and no call: what each screen reads out of the account's record
+// (`GET /users/me`'s `userPreferences`, `notificationPreferences`), out of Oxy's answers (`GET /auth/grants`,
+// `GET /privacy/:id/privacy`), the locale list's edits (`useLanguageManagement`) and the legal pages
+// (`LegalDocumentsScreen`'s `POLICY_URLS`). `AccountCenter.test.bloom` holds them to the React package's rules.
+
+import OxyCore
+import OxyClient
+
+/// Oxy's web pages the center leads to (`ACCOUNTS_APP_URL`, `help`'s links, the Transparency Center).
+public let OXY_ACCOUNTS_APP_URL = "https://accounts.oxy.so"
+let OXY_SUPPORT_MAIL = "mailto:support@oxy.so?subject=Support%20Request"
+let OXY_DOCS_URL = "https://oxy.so/developers/docs/"
+let OXY_COMMUNITY_URL = "https://t.me/OxyHQInc"
+let OXY_DEVELOPERS_URL = "https://oxy.so/developers/"
+
+/// A policy of the Transparency Center (`POLICY_URLS`): its page, its words and its row's glyph.
+public struct LegalPolicy: Equatable {
+  public let key: String
+  public let url: String
+  public let glyph: Glyph
+  public let tint: ColorRole
+}
+
+/// The policies, in the screen's order; `initialStep` 1 to 7 names them in this order (`STEP_TO_DOCUMENT`).
+public let LEGAL_POLICIES: [LegalPolicy] = [
+  LegalPolicy(key: "privacyPolicy", url: "https://oxy.so/transparency/legal/privacy", glyph: .shieldCheck, tint: .success),
+  LegalPolicy(key: "termsOfService", url: "https://oxy.so/transparency/legal/terms", glyph: .fileText, tint: .primary),
+  LegalPolicy(key: "communityGuidelines", url: "https://oxy.so/company/transparency/policies/community-guidelines", glyph: .group, tint: .secondary),
+  LegalPolicy(key: "dataRetention", url: "https://oxy.so/company/transparency/policies/data-retention", glyph: .time, tint: .warning),
+  LegalPolicy(key: "contentModeration", url: "https://oxy.so/company/transparency/policies/content-moderation", glyph: .eye, tint: .info),
+  LegalPolicy(key: "childSafety", url: "https://oxy.so/company/transparency/policies/child-safety", glyph: .heart, tint: .error),
+  LegalPolicy(key: "cookiePolicy", url: "https://oxy.so/company/transparency/policies/cookies", glyph: .cookie, tint: .textTertiary),
+]
+
+/// The policy a deep link's `initialStep` opens at once, or none for the whole list.
+public func legalPolicy(forStep step: String?) -> LegalPolicy? {
+  guard let raw = step, let index = Int(raw) else {
+    return none
+  }
+  if index < 1 || index > LEGAL_POLICIES.count {
+    return none
+  }
+  return LEGAL_POLICIES[index - 1]
+}
+
+/// The theme setting (`UserPreferences.theme`), and the one a press moves to (`THEME_ORDER`: system, light, dark).
+public func themePreference(_ user: OxyUser?) -> String {
+  let theme = user?.raw.object?["userPreferences"]?.object?["theme"]?.string ?? "system"
+  return theme == "light" || theme == "dark" ? theme : "system"
+}
+
+public func nextThemePreference(_ theme: String) -> String {
+  switch theme {
+  case "system":
+    return "light"
+  case "light":
+    return "dark"
+  default:
+    return "system"
+  }
+}
+
+/// `UserPreferences.reduceMotion`, off when never set.
+public func reduceMotionPreference(_ user: OxyUser?) -> Bool {
+  user?.raw.object?["userPreferences"]?.object?["reduceMotion"]?.bool ?? false
+}
+
+/// `UserPreferences.timezone` when the account set one; an empty one follows the device.
+public func timezonePreference(_ user: OxyUser?) -> String? {
+  guard let zone = user?.raw.object?["userPreferences"]?.object?["timezone"]?.string else {
+    return none
+  }
+  return zone.isEmpty ? none : zone
+}
+
+/// One notification channel (`NotificationPreferences`): its key, its words and its default when never set
+/// (`DEFAULT_VALUES`: everything on but marketing).
+public struct NotificationChannel: Equatable {
+  public let key: String
+  public let item: String
+  public let glyph: Glyph
+  public let tint: ColorRole
+  public let fallback: Bool
+}
+
+/// A titled group of channels (`notifications.sections.<key>`).
+public struct NotificationSection: Equatable {
+  public let key: String
+  public let channels: [NotificationChannel]
+}
+
+/// The channels, grouped as the screen draws them (`channels`, `alerts`, `marketing`).
+public let NOTIFICATION_SECTIONS: [NotificationSection] = [
+  NotificationSection(key: "channels", channels: [
+    NotificationChannel(key: "pushEnabled", item: "push", glyph: .notification3, tint: .primary, fallback: true),
+    NotificationChannel(key: "emailDigest", item: "emailDigest", glyph: .mail, tint: .info, fallback: true),
+  ]),
+  NotificationSection(key: "alerts", channels: [NotificationChannel(key: "securityAlerts", item: "securityAlerts", glyph: .shieldCheck, tint: .success, fallback: true)]),
+  NotificationSection(key: "marketing", channels: [NotificationChannel(key: "marketingEmails", item: "marketingEmails", glyph: .megaphone, tint: .secondary, fallback: false)]),
+]
+
+/// Whether `channel` is on for the account (`user.notificationPreferences[key] ?? default`).
+public func notificationEnabled(_ user: OxyUser?, _ channel: NotificationChannel) -> Bool {
+  user?.raw.object?["notificationPreferences"]?.object?[channel.key]?.bool ?? channel.fallback
+}
+
+/// The ordered locale list's edits (`addLocale`, `removeLocale`, `setPrimaryLocale`), each over the canonical tag; a tag
+/// the catalog does not know changes nothing.
+public func addingLocale(_ languages: [String], _ locale: String) -> [String] {
+  guard let canonical = normalizedLocale(locale) else {
+    return languages
+  }
+  if languages.contains(canonical) {
+    return languages
+  }
+  return languages + [canonical]
+}
+
+public func removingLocale(_ languages: [String], _ locale: String) -> [String] {
+  guard let canonical = normalizedLocale(locale) else {
+    return languages
+  }
+  return languages.filter { $0 != canonical }
+}
+
+public func primaryLocale(_ languages: [String], _ locale: String) -> [String] {
+  guard let canonical = normalizedLocale(locale) else {
+    return languages
+  }
+  return [canonical] + languages.filter { $0 != canonical }
+}
+
+/// The catalog's locales that are not chosen yet and match `query` by English or native name (the screen's search).
+public func availableLanguages(chosen: [String], query: String) -> [SupportedLanguage] {
+  let needle = query.trimmed().lowercased()
+  return supportedLanguages.filter { entry in
+    if chosen.contains(entry.code) {
+      return false
+    }
+    if needle.isEmpty {
+      return true
+    }
+    return entry.name.lowercased().contains(needle) || entry.nativeName.lowercased().contains(needle)
+  }
+}
+
+/// The account's chosen locales, primary first (`currentLanguages`): its `languages`, else the one the app shows.
+public func chosenLanguages(_ user: OxyUser?, current: String) -> [String] {
+  var chosen: [String] = []
+  for tag in user?.languages ?? [] {
+    if let canonical = normalizedLocale(tag) {
+      if !chosen.contains(canonical) {
+        chosen.append(canonical)
+      }
+    }
+  }
+  if chosen.isEmpty {
+    chosen.append(normalizedLocale(current) ?? FALLBACK_LOCALE)
+  }
+  return chosen
+}
+
+/// A third-party application the account authorized (`ConnectedApp` of `GET /auth/grants`).
+public struct ConnectedApp: Equatable {
+  public let applicationId: String
+  public let name: String
+  public let logoUrl: String?
+  public let scopes: [String]
+  public let firstGrantedAt: String
+}
+
+/// The applications of a `/auth/grants` answer (out of its envelope); a row with no id or name is left out.
+public func readConnectedApps(_ payload: JSONValue?) -> [ConnectedApp] {
+  var apps: [ConnectedApp] = []
+  for row in payload?.array ?? [] {
+    guard let o = row.object else {
+      continue
+    }
+    guard let id = o["applicationId"]?.string, let name = o["name"]?.string else {
+      continue
+    }
+    var scopes: [String] = []
+    for scope in o["scopes"]?.array ?? [] {
+      if let text = scope.string {
+        scopes.append(text)
+      }
+    }
+    apps.append(ConnectedApp(applicationId: id, name: name, logoUrl: o["logoUrl"]?.string, scopes: scopes, firstGrantedAt: o["firstGrantedAt"]?.string ?? ""))
+  }
+  return apps
+}
+
+/// SafeSearch and personalized search (`autoFilter`, `dataSharing` of the account's privacy settings), both on when unset.
+public struct SearchPreferences: Equatable {
+  public let safeSearch: Bool
+  public let personalization: Bool
+}
+
+public func readSearchPreferences(_ payload: JSONValue?) -> SearchPreferences {
+  let o = payload?.object
+  return SearchPreferences(safeSearch: o?["autoFilter"]?.bool ?? true, personalization: o?["dataSharing"]?.bool ?? true)
+}
+
+/// Whether a `/subscription/:id` answer is an active subscription (`subscription.status === 'active'`).
+public func subscriptionIsActive(_ payload: JSONValue?) -> Bool {
+  payload?.object?["status"]?.string == "active"
+}
+
+/// The privacy settings' path of an account (`privacy.get`), its id percent-encoded.
+public func privacySettingsPath(_ userId: String) -> String {
+  "/privacy/\(percentEncoded(userId))/privacy"
+}
+
+/// The account's name as the hub shows it (`name.displayName ?? handle ?? "Unnamed"`).
+public func centerDisplayName(_ user: OxyUser?, unnamed: String) -> String {
+  user?.name?.displayName ?? userHandle(user) ?? accountDisplayName(user) ?? unnamed
+}
+
+/// The flag of a region (`CountryFlag`, ISO 3166-1 alpha-2): its two regional indicator letters, which every platform's emoji font
+/// draws as the flag; none for a code that is not two letters.
+let REGIONAL_INDICATORS: [String] = ["🇦", "🇧", "🇨", "🇩", "🇪", "🇫", "🇬", "🇭", "🇮", "🇯", "🇰", "🇱", "🇲", "🇳", "🇴", "🇵", "🇶", "🇷", "🇸", "🇹", "🇺", "🇻", "🇼", "🇽", "🇾", "🇿"]
+let REGION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+public func regionFlag(_ region: String) -> String? {
+  let code = region.uppercased()
+  if code.count != 2 {
+    return none
+  }
+  var flag = ""
+  for letter in [code.prefix(1), code.suffix(1)] {
+    guard let index = REGION_LETTERS.firstIndex(of: letter) else {
+      return none
+    }
+    flag = flag + REGIONAL_INDICATORS[index]
+  }
+  return flag
+}
+
+/// The bug report's draft (`openDraft`): `mailto:bugs@oxy.so` with the title as its subject and the description as its body, both
+/// trimmed and percent-encoded; none while either is empty.
+public func bugReportMailURL(title: String, description: String) -> String? {
+  let subject = title.trimmed()
+  let body = description.trimmed()
+  if subject.isEmpty || body.isEmpty {
+    return none
+  }
+  return "mailto:bugs@oxy.so?subject=\(percentEncoded(subject))&body=\(percentEncoded(body))"
+}
+
+/// The full report App Information copies (`generateFullReport`): the app, the platform, the account and the API, as indented JSON.
+public func appInfoReport(version: String, build: Int, platform: String, user: OxyUser?, apiURL: String, connected: Bool) -> String {
+  var account = JSONValue.null
+  if let u = user {
+    account = jsonObject([
+      "id": String.encode(u.id),
+      "username": u.username.map { String.encode($0) } ?? JSONValue.null,
+      "email": u.email.map { String.encode($0) } ?? JSONValue.null,
+      "isPremium": Bool.encode(u.raw.object?["isPremium"]?.bool == true),
+    ])
+  }
+  return JSON.stringify(
+    jsonObject([
+      "app": jsonObject(["version": String.encode(version), "build": Int.encode(build)]),
+      "system": jsonObject(["platform": String.encode(platform)]),
+      "user": account,
+      "api": jsonObject(["baseURL": String.encode(apiURL)]),
+      "connection": String.encode(connected ? "connected" : "disconnected"),
+    ]),
+    indent: 2,
+  )
+}

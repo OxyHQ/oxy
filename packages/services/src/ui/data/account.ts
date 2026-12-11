@@ -20,17 +20,10 @@ import { action, currentStore, entity, list, source, withStore } from '@oxy.so/b
 import {
   authenticatedApiCall,
   logger,
-  type AccountInvitation,
-  type AccountMember,
-  type AccountNode,
-  type AccountRole,
-  type BlockedUser,
   type ConnectedApp,
   type NotificationPreferences,
   type OxyServices,
   type PrivacySettings,
-  type RestrictedUser,
-  type UpdateAccountInput,
   type User as OxyUser,
   type UserPreferences,
 } from '@oxy.so/core';
@@ -41,7 +34,6 @@ import { normalizeUsername, storeUsers, User } from './user';
 import {
   type CacheableUser,
   type CachedUser,
-  clearedFieldsFromAccountUpdate,
   clearedFieldsFromProfileUpdate,
   type ClearableUserField,
   normalizeIncoming,
@@ -139,48 +131,6 @@ export const usersBySessions = source(SessionUsers, {
   },
 });
 
-/** A profile screen's person, with their Oxy Trust standing. */
-export interface ProfileCardRecord {
-  /** The person's id. */
-  readonly id: string;
-  readonly profile: OxyUser;
-  readonly reputationTotal: number | null;
-}
-
-export const ProfileCard = entity<ProfileCardRecord>('oxy.profile-card', {
-  id: (card) => card.id,
-  refs: { profile: User },
-});
-
-/**
- * A person and their reputation in one read. Only the person can fail it: the
- * reputation read answers `null` instead, and the signed-in person's own
- * profile (`own`) stands in when theirs cannot be read. Never retried.
- */
-export const profileCard = source(ProfileCard, {
-  ...PROFILE_READ,
-  retry: 0,
-  key: (_oxy: OxyServices, userId: string, _own: OxyUser | null) => userId,
-  load: async (_request, oxy, userId, own) => {
-    const [profile, reputationTotal] = await Promise.all([
-      oxy.users.get(userId).catch((error: unknown) => {
-        if (own) return own;
-        logger.error(
-          'Profile loading error',
-          error instanceof Error ? error : new Error(String(error)),
-          { component: 'ProfileScreen' },
-        );
-        throw error;
-      }),
-      (own ? oxy.reputation.balance() : oxy.reputation.balance(userId))
-        .then((balance) => (typeof balance.total === 'number' ? balance.total : null))
-        .catch(() => null),
-    ]);
-    if (!profile) throw new Error('Profile data is not available');
-    return { id: userId, profile, reputationTotal };
-  },
-});
-
 // ── The signed-in account's settings and lists ─────────────────────────────
 
 /** A person's privacy settings, by their user id. */
@@ -200,34 +150,6 @@ export const privacySettings = source(PrivacySettingsOf, {
     id: userId,
   }),
 });
-
-/** Who the signed-in account blocked and restricted, by its user id. */
-export interface PrivacyListsRecord {
-  readonly id: string;
-  readonly blocked: readonly BlockedUser[];
-  readonly restricted: readonly RestrictedUser[];
-}
-
-export const PrivacyLists = entity<PrivacyListsRecord>('oxy.privacy-lists', {
-  id: (record) => record.id,
-});
-
-export const privacyLists = source(PrivacyLists, {
-  ...PROFILE_READ,
-  key: (_oxy: OxyServices, userId: string) => userId,
-  load: async (_request, oxy, userId) => {
-    const [blocked, restricted] = await Promise.all([
-      oxy.privacy.blocked(),
-      oxy.privacy.restricted(),
-    ]);
-    return { id: userId, blocked, restricted };
-  },
-});
-
-/** The id a blocked or restricted entry names, embedded or not. */
-function listedUserId(target: string | { _id: string }): string {
-  return typeof target === 'string' ? target : target._id;
-}
 
 /** The third-party applications the account connected (`GET /auth/grants`), as one record. */
 export interface ConnectedAppsRecord {
@@ -255,96 +177,6 @@ export const connectedApps = source(ConnectedApps, {
     ),
   }),
 });
-
-// ── Accounts the person operates (organisations, projects, bots) ───────────
-
-/** An account-graph node; the account's own profile is held in `User`. */
-export const AccountNodeOf = entity<AccountNode>('oxy.account-node', {
-  id: (node) => node.accountId,
-  refs: { account: User },
-});
-
-export const accountNode = source(AccountNodeOf, {
-  ...PROFILE_READ,
-  key: (_oxy: OxyServices, accountId: string) => accountId,
-  load: (_request, oxy, accountId) => oxy.accounts.get(accountId),
-});
-
-/**
- * Reads again what the store holds of an account, its node and its profile,
- * after a write elsewhere changed them (an organization renamed or claimed).
- */
-export async function refreshAccount(oxy: OxyServices, accountId: string): Promise<void> {
-  await Promise.all([
-    AccountNodeOf.has(accountId) ? accountNode.refresh(oxy, accountId) : undefined,
-    User.has(accountId) ? userById.refresh(oxy, accountId) : undefined,
-  ]);
-}
-
-/** An account's members and pending invitations, as one record per account. */
-export interface AccountRosterRecord {
-  readonly id: string;
-  readonly members: readonly AccountMember[];
-}
-
-export const AccountRoster = entity<AccountRosterRecord>('oxy.account-roster', {
-  id: (record) => record.id,
-});
-
-export const accountRoster = source(AccountRoster, {
-  ...PROFILE_READ,
-  key: (_oxy: OxyServices, accountId: string) => accountId,
-  load: async (_request, oxy, accountId) => ({
-    id: accountId,
-    members: await oxy.accounts.members.list(accountId),
-  }),
-});
-
-export interface AccountInvitationsRecord {
-  readonly id: string;
-  readonly invitations: readonly AccountInvitation[];
-}
-
-export const AccountInvitations = entity<AccountInvitationsRecord>('oxy.account-invitations', {
-  id: (record) => record.id,
-});
-
-export const accountInvitations = source(AccountInvitations, {
-  ...PROFILE_READ,
-  key: (_oxy: OxyServices, accountId: string) => accountId,
-  load: async (_request, oxy, accountId) => ({
-    id: accountId,
-    invitations: await oxy.accounts.invitations.list(accountId),
-  }),
-});
-
-export const MemberProfiles = list('oxy.account-member-profiles', { of: User });
-
-/**
- * The profiles of an account's members, written into `User`. `lookupMany`, not
- * `getMany`: a chunk that failed is unknown, not absent, so the read fails and
- * is retried rather than holding "no handle" for the whole stale window.
- */
-export const memberProfiles = source(MemberProfiles, {
-  ...PROFILE_READ,
-  key: (_oxy: OxyServices, userIds: readonly string[]) => userIds.join(','),
-  load: async (_request, oxy, userIds) => {
-    const lookup = await oxy.users.lookupMany([...userIds]);
-    if (lookup.failed.length > 0) throw lookup.error ?? new Error('Member profiles unavailable');
-    return { items: lookup.found.map((user) => userRecord(user)) };
-  },
-});
-
-/**
- * After a membership change: every held roster is read again (an inherited row
- * on a descendant's roster comes from an ancestor's members), and the account's
- * invitations and node.
- */
-function refreshMembership(oxy: OxyServices, accountId: string): void {
-  for (const id of AccountRoster.ids()) void accountRoster.refresh(oxy, id);
-  void accountInvitations.refresh(oxy, accountId);
-  void accountNode.refresh(oxy, accountId);
-}
 
 // ── Writes ─────────────────────────────────────────────────────────────────
 
@@ -552,103 +384,5 @@ export const revokeConnectedApp = action({
     authenticatedApiCall<void>(oxy, sessionId, () => oxy.apps.connected.revoke(applicationId)),
   settle: (_result, oxy, sessionId) => {
     void connectedApps.refresh(oxy, sessionId);
-  },
-});
-
-/** Takes a blocked person off the account's list. */
-export const unblockUser = action({
-  run: (oxy: OxyServices, _ownerId: string, userId: string) => oxy.privacy.unblock(userId),
-  settle: (_result, _oxy, ownerId, userId) => {
-    PrivacyLists.patch(ownerId, (lists) => ({
-      blocked: lists.blocked.filter((entry) => listedUserId(entry.blockedId) !== userId),
-    }));
-  },
-});
-
-/** Takes a restricted person off the account's list. */
-export const unrestrictUser = action({
-  run: (oxy: OxyServices, _ownerId: string, userId: string) => oxy.privacy.unrestrict(userId),
-  settle: (_result, _oxy, ownerId, userId) => {
-    PrivacyLists.patch(ownerId, (lists) => ({
-      restricted: lists.restricted.filter((entry) => listedUserId(entry.restrictedId) !== userId),
-    }));
-  },
-});
-
-// ── Writes to an account the person operates ───────────────────────────────
-
-/**
- * Changes an account's profile (`PATCH /accounts/:id`). Its person joins `User`
- * with the fields the write emptied, so every surface showing it follows.
- */
-export const updateAccount = action({
-  run: (oxy: OxyServices, accountId: string, input: UpdateAccountInput) =>
-    oxy.accounts.update(accountId, input),
-  settle: (node, oxy, accountId, input) => {
-    storeUsers(node.account as CacheableUser, { cleared: clearedFieldsFromAccountUpdate(input) });
-    AccountNodeOf.put(node);
-    void accountNode.refresh(oxy, accountId);
-    if (signedInId() === accountId) void currentUser.refresh(oxy, accountId);
-  },
-});
-
-/** Archives an account, after the caller's own step (`before`), if any. */
-export const archiveAccount = action({
-  run: async (
-    oxy: OxyServices,
-    accountId: string,
-    before: (() => Promise<void> | void) | undefined,
-  ) => {
-    await before?.();
-    await oxy.accounts.archive(accountId);
-  },
-  settle: (_result, _oxy, accountId) => {
-    AccountNodeOf.remove(accountId);
-  },
-});
-
-export type AssignableRole = Exclude<AccountRole, 'owner'>;
-
-/** Invites someone to an account by email; the rosters are read again either way. */
-export const inviteMember = action({
-  run: (oxy: OxyServices, accountId: string, input: { email: string; role: AssignableRole }) =>
-    orRecover(
-      () => oxy.accounts.invitations.create(accountId, input),
-      () => refreshMembership(oxy, accountId),
-    ),
-  settle: (_invitation, oxy, accountId) => refreshMembership(oxy, accountId),
-});
-
-export const updateMemberRole = action({
-  run: (oxy: OxyServices, accountId: string, memberId: string, role: AssignableRole) =>
-    oxy.accounts.members.update(accountId, memberId, { role }),
-  settle: (_member, oxy, accountId) => refreshMembership(oxy, accountId),
-});
-
-export const removeMember = action({
-  run: (oxy: OxyServices, accountId: string, memberId: string) =>
-    oxy.accounts.members.remove(accountId, memberId),
-  settle: (_result, oxy, accountId) => refreshMembership(oxy, accountId),
-});
-
-export const transferOwnership = action({
-  run: (oxy: OxyServices, accountId: string, userId: string) =>
-    oxy.accounts.transferOwnership(accountId, { userId }),
-  settle: (_result, oxy, accountId) => refreshMembership(oxy, accountId),
-});
-
-/** Sends a pending invitation again, or cancels it; the invitations are read again. */
-export const changeInvitation = action({
-  run: async (
-    oxy: OxyServices,
-    accountId: string,
-    invitationId: string,
-    change: 'resend' | 'cancel',
-  ) => {
-    if (change === 'resend') await oxy.accounts.invitations.resend(accountId, invitationId);
-    else await oxy.accounts.invitations.cancel(accountId, invitationId);
-  },
-  settle: (_result, oxy, accountId) => {
-    void accountInvitations.refresh(oxy, accountId);
   },
 });

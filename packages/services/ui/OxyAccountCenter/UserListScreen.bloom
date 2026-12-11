@@ -1,0 +1,175 @@
+// A person's followers or the people they follow (`UserListScreen.tsx`, `FollowersListScreen`, `FollowingListScreen`): twenty at
+// a time (`GET /users/:id/followers|following`), each row the person's avatar, name, handle and bio, a press opening their profile
+// and the follow button beside anyone but the account itself. The bar's search glyph opens a search by name or handle, which reads
+// the remaining pages until it is answered. While the first page is read, its skeleton; empty, the empty state; unread, the error
+// with Retry. More pages follow as the list's end is reached.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyFollow
+import OxyIllustrations
+
+public struct UserListScreen: View {
+  let account: OxyAccount
+  let userId: String?
+  /// `followers` or `following`.
+  let mode: String
+  @State private var searchOpen = false
+  @State private var users: [OxyUser]? = none
+  @State private var hasMore = true
+  @State private var loading = false
+  @State private var failed = false
+  @State private var search = ""
+
+  func fetch(from offset: Int) async {
+    guard let id = userId?.trimmed(), !id.isEmpty else {
+      failed = true
+      return
+    }
+    if loading {
+      return
+    }
+    loading = true
+    failed = false
+    do {
+      let page = readUserPage(try authPayload(await account.send(.get, userListPath(id, mode: mode, offset: offset))))
+      users = offset == 0 ? page.users : (users ?? []) + page.users
+      hasMore = page.hasMore
+    } catch {
+      failed = true
+    }
+    loading = false
+  }
+
+  /// How many people are held.
+  func held() -> Int {
+    (users ?? []).count
+  }
+
+  func more() {
+    if hasMore && !loading && !failed && users != none {
+      Task { await fetch(from: held()) }
+    }
+  }
+
+  /// A person's row (`ListItem`'s person): the 36 avatar, the name, the handle on its line, the bio in two lines under them, and the
+  /// follow button beside anyone but the account itself.
+  func row(_ user: OxyUser) -> View {
+    let name = user.name?.displayName ?? userHandle(user) ?? ""
+    let handle = userHandle(user).map { user.username == none ? $0 : "@\($0)" }
+    let bio = user.bio ?? user.raw.object?["description"]?.string ?? ""
+    if user.id == account.user?.id {
+      ListItem(name)
+        .prefix(Avatar(avatarURL(user) ?? "", { name: name }).size(.lg))
+        .subtitle(handle)
+        .supporting(bio)
+        .supportingLines(2)
+        .onPress { account.pushScreen("Profile", props: ["userId": user.id]) }
+    } else {
+      ListItem(name)
+        .prefix(Avatar(avatarURL(user) ?? "", { name: name }).size(.lg))
+        .subtitle(handle)
+        .supporting(bio)
+        .supportingLines(2)
+        .trailing(OxyFollowButton(account: account, userId: user.id, username: user.username, size: .sm))
+        .onPress { account.pushScreen("Profile", props: ["userId": user.id]) }
+    }
+  }
+
+  func empty(searching: Bool) -> View {
+    if searching {
+      EmptyState(centerText("userList.noSearchResults")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+    } else {
+      EmptyState(centerText(mode == "followers" ? "userList.noFollowers" : "userList.noFollowing"))
+        .illustration(PeopleIllustration(size: OXY_EMPTY_ART))
+        .description(centerText(mode == "followers" ? "userList.noFollowersDesc" : "userList.noFollowingDesc"))
+        .frame(width: .full)
+    }
+  }
+
+  func listBody() -> View {
+    Group {
+      if failed && (users ?? []).isEmpty {
+        EmptyState(centerText(mode == "followers" ? "userList.followers" : "userList.following"))
+          .icon(.errorWarning)
+          .description("Failed to load \(mode). Please try again.")
+          .action(Button(centerText("common.retry")).onPress { Task { await fetch(from: 0) } })
+          .frame(width: .full)
+          .padding(.horizontal, .xl)
+      } else if let list = users {
+        let visible = matchingUsers(list, search)
+        if visible.isEmpty {
+          if !search.trimmed().isEmpty && hasMore {
+            AccountRowsSkeleton(rows: 2).padding(.horizontal, .xl)
+          } else if !loading {
+            empty(searching: !search.trimmed().isEmpty).padding(.horizontal, .xl)
+          }
+        } else {
+          VStack(alignment: .leading, spacing: .xxs) {
+            for user in visible {
+              row(user).id(user.id)
+            }
+            // The list's end reached: the next page.
+            if hasMore {
+              ListEnd(reached: { more() }).id(list.count)
+            }
+          }
+          .frame(width: .full)
+        }
+      } else {
+        AccountRowsSkeleton(rows: 4).padding(.horizontal, .xl)
+      }
+    }
+  }
+
+  /// The list reaches the frame's sides (its rows pad themselves, 10); the search and the states are 20 in.
+  func content() -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      if searchOpen {
+        Search(Binding(get: search, set: { value in search = value }))
+          .label(centerText("userList.search"))
+          .placeholder(centerText("userList.searchPlaceholder"))
+          .autoFocus()
+          .frame(width: .full)
+          .padding(.horizontal, .xl)
+          .padding(.bottom, .md)
+      }
+      listBody()
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    AccountScreenFrame(
+      account: account,
+      title: centerText(mode == "followers" ? "userList.followers" : "userList.following"),
+      subtitle: centerText(mode == "followers" ? "userList.followersDescription" : "userList.followingDescription"),
+      action: ScreenAction(label: centerText("userList.search"), icon: .search, onPress: {
+        searchOpen = !searchOpen
+        search = ""
+      }),
+      bleeds: true,
+      content: content(),
+    )
+    .task { await fetch(from: 0) }
+    // A search reads the remaining pages until it is answered: a match after the first page is never said to be absent.
+    .task(id: "\(search.trimmed())#\(held())") {
+      if !search.trimmed().isEmpty && hasMore && !loading && !failed && users != none {
+        await fetch(from: held())
+      }
+    }
+  }
+}
+
+/// The list's end (`onEndReached`): a row's skeleton that asks for the next page once it is drawn; keyed by how many rows are
+/// held, so each page's end asks once.
+struct ListEnd: View {
+  let reached: () -> Void
+
+  var body: some View {
+    AccountRowsSkeleton(rows: 1)
+      .task { reached() }
+  }
+}

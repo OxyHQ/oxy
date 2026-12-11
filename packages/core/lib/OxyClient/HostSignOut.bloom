@@ -1,0 +1,76 @@
+// Signing out, as every host does it (`SignOut.bloom` says what that is and where it differs from the
+// TypeScript): the active account leaves the device's one session, for every official app on it.
+// Moved out of `OxyNativeHost` so the Android and the web host run the same one.
+
+import OxyCore
+import OxyDeviceSession
+
+/// Signs the active account out of the device, through `session`, with `secure` as this app's own
+/// credential. True once this app is signed out of it, or is signed in as the account the server
+/// elected in its place; false when nothing was revoked and the session stays installed.
+@MainActor
+public func signOutOfDevice(session: OxySession, secure: SecureCredentialStore, apiURL: String) async -> Bool {
+  await signOutOfDevice(session: session, store: secure, clear: { secure.clear() }, apiURL: apiURL)
+}
+
+/// `signOutOfDevice` over any credential store, `clear` removing its credential (the web's, kept where
+/// the React app keeps it: `WebCredentialStore` of OxyHost).
+@MainActor
+public func signOutOfDevice(session: OxySession, store: CredentialStore, clear: () -> Void, apiURL: String) async -> Bool {
+  guard let account = session.userId else {
+    return true
+  }
+  var decision = SignOutDecision.invalidSession
+  // No bearer cannot ask the server for anything: it reads as an invalid session, as a
+  // request without one is answered 401.
+  if await session.authorization() != none {
+    let reply = await authenticatedSend(.post, SIGN_OUT_PATH, session: session, json: signOutRequest(accountId: account), baseURL: apiURL)
+    decision = decideSignOut(reply)
+  }
+  switch decision {
+  case .failed:
+    return false
+  case .stillSignedIn:
+    // The server elected another active account: mint its token from the device secret.
+    _ = await session.boot(requireServerVerdict: true)
+    return true
+  case .ended:
+    // The sign-out intent is persisted first, and a store that cannot keep it ends nothing.
+    if !(await suppressSignIn(store)) {
+      return false
+    }
+    await endHere(session, clear)
+    return true
+  case .invalidSession:
+    // The session is gone already: end it here whether or not the intent was kept, and say
+    // so when it was not.
+    let kept = await suppressSignIn(store)
+    await endHere(session, clear)
+    return kept
+  }
+}
+
+/// A removal left the device with no account (`SessionClient.persistFullSignOut`, after a context or a person was signed out): the
+/// server already revoked every holder's credential, so this app keeps its sign-out intent, clears its credential and ends the
+/// session, as `signOutOfDevice`'s `ended` does. False when the store could not keep the intent; the session ends either way.
+@MainActor
+public func endEmptiedDevice(session: OxySession, store: CredentialStore, clear: () -> Void) async -> Bool {
+  let kept = await suppressSignIn(store)
+  await endHere(session, clear)
+  return kept
+}
+
+/// Withholds automatic sign-in while the stored credential is the one it names.
+func suppressSignIn(_ store: CredentialStore) async -> Bool {
+  guard let held = await store.load() else {
+    return true
+  }
+  return await store.suppressSignIn(expected: held)
+}
+
+/// The local half of a full sign-out: the credential goes and the session ends.
+@MainActor
+func endHere(_ session: OxySession, _ clear: () -> Void) async {
+  clear()
+  await session.signOut()
+}

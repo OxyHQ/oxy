@@ -1,0 +1,6 @@
+// The web's answer to `centerPlatform` (`CenterPlatform.bloom`).
+
+/// `Platform.OS` of the React package.
+func centerPlatform() -> String {
+  "web"
+}

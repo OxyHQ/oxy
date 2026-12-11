@@ -1,0 +1,84 @@
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyFollow
+
+let TARGET_NOWHERE = "http://127.0.0.1:1"
+
+func words(_ key: String, _ args: [String: String]) -> String {
+  args.isEmpty ? key : "\(key) \(args.keys.sorted().map { "\($0)=\(args[$0] ?? "")" }.joined(separator: " "))"
+}
+
+test("a status is read from the server's answer, and is incomplete while followed without its relationship") {
+  let status = readFollowStatus(try! JSON.parse("{\"relationshipId\":\"r1\",\"globalState\":\"active\",\"applicationMode\":\"inherit\",\"effectiveState\":\"following\"}"))
+  #expect(status?.relationshipId == "r1")
+  #expect(isFollowedGlobally(status!))
+  #expect(isCompleteFollowStatus(status!))
+  #expect(!isCompleteFollowStatus(FollowStatus(globalState: "active")))
+  #expect(isCompleteFollowStatus(UNKNOWN_FOLLOW_STATUS))
+  #expect(readFollowStatus(try! JSON.parse("{}")) == none)
+}
+
+test("a mode derives the effect again: off here is not following, inherit follows the global state") {
+  let active = FollowStatus(relationshipId: "r1", globalState: "active", applicationMode: "inherit", effectiveState: "following")
+  #expect(withApplicationMode(active, "disabled").effectiveState == "not_following")
+  #expect(withApplicationMode(withApplicationMode(active, "disabled"), "inherit").effectiveState == "following")
+  #expect(withApplicationMode(FollowStatus(globalState: "requested"), "inherit").effectiveState == "requested")
+  let timed = followedStatus(UNKNOWN_FOLLOW_STATUS, expiresIn: 60, now: Date(millisecondsSince1970: 0.0))
+  #expect(timed.globalState == "active" && timed.effectiveState == "following")
+  #expect(timed.expiresAt == "1970-01-01T00:01:00.000Z")
+}
+
+test("the main press follows, shows a follow switched off here again, else unfollows; the menu and the press agree") {
+  #expect(resolveFollowPrimaryAction(following: false, applicationMode: "inherit") == "follow")
+  #expect(resolveFollowPrimaryAction(following: true, applicationMode: "disabled") == "enable-here")
+  #expect(resolveFollowPrimaryAction(following: true, applicationMode: "inherit") == "unfollow")
+  #expect(followActionLeavesActive("follow") && followActionLeavesActive("follow-timed") && followActionLeavesActive("enable-here"))
+  #expect(!followActionLeavesActive("disable-here") && !followActionLeavesActive("unfollow"))
+}
+
+test("the menu offers timed follows before following, show or hide here and leave everywhere once the relationship is known") {
+  let day = [FollowDuration(label: "24 hours", seconds: 86400)]
+  let before = buildFollowMenuItems(following: false, applicationMode: "inherit", hasRelationship: false, isPending: false, durations: day, idleVerb: "Watch", applicationName: "Mention", verb: "watch", text: words)
+  #expect(before.map { $0.key } == ["for-86400"])
+  #expect(before[0].label == "follow.menu.forDuration duration=24 hours label=Watch")
+  #expect(buildFollowMenuItems(following: false, applicationMode: "inherit", hasRelationship: false, isPending: false, durations: none, idleVerb: "Follow", applicationName: "x", verb: "follow", text: words).isEmpty)
+  #expect(buildFollowMenuItems(following: true, applicationMode: "inherit", hasRelationship: false, isPending: false, durations: day, idleVerb: "Follow", applicationName: "x", verb: "follow", text: words).isEmpty)
+  #expect(buildFollowMenuItems(following: true, applicationMode: "inherit", hasRelationship: true, isPending: true, durations: day, idleVerb: "Follow", applicationName: "x", verb: "follow", text: words).isEmpty)
+  let on = buildFollowMenuItems(following: true, applicationMode: "inherit", hasRelationship: true, isPending: false, durations: day, idleVerb: "Join", applicationName: "Mention", verb: "join", text: words)
+  #expect(on.map { $0.action } == ["disable-here", "unfollow"])
+  #expect(on[1].label == "follow.verbs.join.everywhere")
+  let off = buildFollowMenuItems(following: true, applicationMode: "disabled", hasRelationship: true, isPending: false, durations: day, idleVerb: "Join", applicationName: "Mention", verb: "join", text: words)
+  #expect(off[0].action == "enable-here")
+}
+
+test("the label says asked, idle, off here or active") {
+  let labels = FollowLabels(idle: "Follow", active: "Following", pending: "Requested", disabled: "Off here")
+  #expect(followTargetLabel(UNKNOWN_FOLLOW_STATUS, labels) == "Follow")
+  #expect(followTargetLabel(FollowStatus(globalState: "requested"), labels) == "Requested")
+  #expect(followTargetLabel(FollowStatus(globalState: "active", applicationMode: "disabled"), labels) == "Off here")
+  #expect(followTargetLabel(FollowStatus(globalState: "active"), labels) == "Following")
+}
+
+test("the store keeps a seed it already holds, and a refused follow puts the status back with its code") {
+  let account = OxyAccount(clientId: "client-1", apiURL: TARGET_NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let store = OxyFollowTargets()
+  await store.seed(account, ["t1": FollowStatus(globalState: "none")])
+  await store.seed(account, ["t1": FollowStatus(globalState: "active")])
+  #expect(await store.status(account, "t1")?.globalState == "none")
+  let ok = await store.follow(account, "t1")
+  #expect(!ok)
+  #expect(await store.status(account, "t1")?.globalState == "none")
+  #expect(await store.pending["t1"] == false)
+  #expect(await store.errors["t1"] != none)
+  #expect(await store.unfollow(account, "t1") == false)
+}
+
+test("a follow list's rows seed statuses by their target's id") {
+  let rows = try! JSON.parse("[{\"relationshipId\":\"r1\",\"target\":{\"id\":\"t1\"},\"globalState\":\"active\",\"applicationMode\":\"disabled\",\"effectiveState\":\"not_following\"},{\"target\":{}}]").array ?? []
+  let map = followRecordsToStatusMap(rows)
+  #expect(map.count == 1)
+  #expect(map["t1"]?.relationshipId == "r1")
+  #expect(map["t1"]?.applicationMode == "disabled")
+}

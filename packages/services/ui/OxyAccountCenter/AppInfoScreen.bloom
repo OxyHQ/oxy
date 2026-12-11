@@ -1,0 +1,165 @@
+// App Information (`AppInfoScreen.tsx`): the app and its build, the platform, who is signed in, the API and whether it answers
+// (`GET /health` on open and on a press), then the full report copied and a system check. A row with a value to keep copies it.
+//
+// The React screen's package rows (main, module and types entries) and the window's width and height are not drawn: a Bloom app
+// has no npm entry points, and Bloom reads no window size. The version is the app's (`Bundle.main`).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Where the API stands (`connectionStatus`).
+public enum ConnectionState: Equatable {
+  case checking
+  case connected
+  case disconnected
+}
+
+public struct AppInfoScreen: View {
+  let account: OxyAccount
+  @State private var connection = ConnectionState.checking
+  @State private var checking = false
+  @Environment(\.openURL) private var openURL
+
+  /// `oxyServices.health()`: `GET /health`, connected when it answers 2xx.
+  func ping() async -> Bool {
+    switch await account.send(.get, "/health") {
+    case .answered(let status, _, _):
+      return status >= 200 && status < 300
+    case .unreachable:
+      return false
+    }
+  }
+
+  func checkConnection(announce: Bool) {
+    connection = .checking
+    Task {
+      let up = await ping()
+      connection = up ? .connected : .disconnected
+      if announce {
+        if up {
+          toast.success(centerText("appInfo.toasts.apiConnectionSuccess"))
+        } else {
+          toast.error(centerText("appInfo.toasts.apiConnectionFailed"))
+        }
+      }
+    }
+  }
+
+  func copy(_ text: String, _ label: String) {
+    Task {
+      await Pasteboard.general.setString(text)
+      toast.success(centerText("appInfo.toasts.copiedToClipboard", ["label": label]))
+    }
+  }
+
+  /// Run System Check (`runSystemCheck`): the API asked again, then said.
+  func systemCheck() {
+    if checking {
+      return
+    }
+    checking = true
+    Task {
+      let up = await ping()
+      connection = up ? .connected : .disconnected
+      toast.success(centerText("appInfo.toasts.systemCheckSuccess"))
+      checking = false
+    }
+  }
+
+  func connectionText() -> String {
+    switch connection {
+    case .checking:
+      return centerText("appInfo.items.checking")
+    case .connected:
+      return centerText("appInfo.items.connected")
+    case .disconnected:
+      return centerText("appInfo.items.disconnected")
+    }
+  }
+
+  func info(_ key: String, _ value: String, _ glyph: Glyph, _ tint: ColorRole, copies: Bool = false) -> View {
+    if copies {
+      GroupedSectionItem(centerText("appInfo.items.\(key)"))
+        .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+        .description(value)
+        .chevron(false)
+        .onPress { copy(value, centerText("appInfo.items.\(key)")) }
+    } else {
+      GroupedSectionItem(centerText("appInfo.items.\(key)"))
+        .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+        .description(value)
+        .chevron(false)
+    }
+  }
+
+  public var body: some View {
+    let user = account.user
+    let premium = user?.raw.object?["isPremium"]?.bool == true
+    let report = appInfoReport(
+      version: Bundle.main.version,
+      build: Bundle.main.build,
+      platform: centerPlatform(),
+      user: user,
+      apiURL: account.apiURL,
+      connected: connection == .connected,
+    )
+    Group {
+      GroupedSection {
+        info("version", Bundle.main.version, .priceTag3, .info, copies: true)
+        info("buildTimestamp", "\(Bundle.main.build)", .hammer, .success, copies: true)
+      }
+      .title(centerText("appInfo.sections.package"))
+      GroupedSection {
+        info("platform", centerPlatform(), .smartphone, .primary)
+        info("environment", centerText("appInfo.items.production"), .settings3, .success)
+      }
+      .title(centerText("appInfo.sections.system"))
+      GroupedSection {
+        info("authStatus", account.isSignedIn ? centerText("appInfo.items.authenticated") : centerText("appInfo.items.notAuthenticated"), .shieldCheck, account.isSignedIn ? .success : .warning)
+        if let signedIn = user {
+          info("userId", signedIn.id, .user, .primary, copies: true)
+          GroupedSectionItem(centerText("appInfo.items.username"))
+            .leadingView(AccountRowIcon(glyph: .at, tint: .info))
+            .description(signedIn.username ?? "N/A")
+            .chevron(false)
+            .onPress {
+              if signedIn.username == none {
+                toast.info(centerText("appInfo.toasts.noUsernameOrNav"))
+              } else {
+                openAccountScreen(account, "Profile", props: ["userId": signedIn.id], openURL: { url in openURL(url) })
+              }
+            }
+          info("email", signedIn.email ?? "N/A", .mail, .secondary)
+          info("premiumStatus", premium ? centerText("appInfo.items.premium") : centerText("appInfo.items.standard"), .star, premium ? .warning : .textTertiary)
+        }
+      }
+      .title(centerText("appInfo.sections.user"))
+      GroupedSection {
+        info("apiBaseUrl", account.apiURL, .server, .primary, copies: true)
+        GroupedSectionItem(centerText("appInfo.items.connectionStatus"))
+          .leadingView(AccountRowIcon(glyph: connection == .disconnected ? .wifiOff : .wifi, tint: connection == .connected ? .success : (connection == .checking ? .secondary : .warning)))
+          .description(connectionText())
+          .chevron(false)
+          .onPress { checkConnection(announce: true) }
+      }
+      .title(centerText("appInfo.sections.api"))
+      GroupedSection {
+        GroupedSectionItem(centerText("appInfo.items.copyFullReport"))
+          .leadingView(AccountRowIcon(glyph: .fileCopy, tint: .primary))
+          .description(centerText("appInfo.items.copyFullReportSubtitle"))
+          .chevron(false)
+          .onPress { copy(report, centerText("appInfo.items.copyFullReport")) }
+        GroupedSectionItem(checking ? centerText("appInfo.items.runningSystemCheck") : centerText("appInfo.items.runSystemCheck"))
+          .leadingView(AccountRowIcon(glyph: .pulse, tint: .success))
+          .description(checking ? centerText("appInfo.items.systemCheckRunning") : centerText("appInfo.items.systemCheckSubtitle"))
+          .chevron(false)
+          .disabled(checking)
+          .onPress { systemCheck() }
+      }
+      .title(centerText("appInfo.sections.quickActions"))
+    }
+    .task { checkConnection(announce: false) }
+  }
+}

@@ -1,0 +1,124 @@
+// A scripted server for the checks: each call takes the next answer queued for it and is logged
+// by name and its non-secret arguments. A request secret is never logged, only whether it was
+// the one the start handed out.
+
+import OxyCore
+import OxyAccountUI
+
+/// What one call answers.
+public enum Answer {
+  case step(SignInStep)
+  case pending
+  case fail(SignInFailure)
+}
+
+public final class FakeAuth: SignInService {
+  public var log: [String] = []
+  public var starts: [EmailSignInStart] = []
+  public var answers: [Answer] = []
+  public var commits = 0
+  public var issuedSecret = "secret-1"
+  /// Usernames the server says are taken.
+  public var taken: [String] = []
+  /// Thrown by the next sign-up verification start or confirm, once.
+  public var verifyFailure: SignInFailure? = none
+
+  public init() {}
+
+  func next() throws -> SignInStep? {
+    guard let answer = answers.first else { return none }
+    answers = Array(answers.dropFirst())
+    if case .fail(let failure) = answer { throw failure }
+    if case .step(let step) = answer { return step }
+    return none
+  }
+
+  func proves(_ request: EmailRequest) -> String {
+    request.requestSecret == issuedSecret ? "secret ok" : "secret WRONG"
+  }
+
+  public func emailStart(_ identifier: String) async throws -> EmailSignInStart {
+    log.append("start \(identifier)")
+    if let first = starts.first {
+      starts = Array(starts.dropFirst())
+      return first
+    }
+    return EmailSignInStart(requestId: "req-1", requestSecret: issuedSecret, retryLater: false)
+  }
+
+  public func emailConfirm(_ request: EmailRequest, code: String) async throws -> SignInStep {
+    log.append("confirm \(request.requestId) \(code) \(proves(request))")
+    guard let step = try next() else { throw signInFailure("SIGNIN_REQUEST_INVALID", 400) }
+    return step
+  }
+
+  public func emailCollect(_ request: EmailRequest) async throws -> SignInStep? {
+    log.append("collect \(request.requestId) \(proves(request))")
+    return try next()
+  }
+
+  public func emailChoose(_ request: EmailRequest, userId: String) async throws -> SignInStep {
+    log.append("choose \(request.requestId) \(userId) \(proves(request))")
+    guard let step = try next() else { throw signInFailure("SIGNIN_REQUEST_INVALID", 400) }
+    return step
+  }
+
+  public func passwordSignIn(identifier: String, password: String) async throws -> SignInStep {
+    log.append("password \(identifier) (\(password.count) characters)")
+    guard let step = try next() else { throw signInFailure("SIGNIN_INVALID_CREDENTIALS", 401) }
+    return step
+  }
+
+  public func completeSecondFactor(challengeId: String, code: String) async throws -> SignInStep {
+    log.append("second-factor \(challengeId) \(code)")
+    guard let step = try next() else { throw signInFailure("SECOND_FACTOR_INVALID", 400) }
+    return step
+  }
+
+  public func usernameAvailable(_ username: String) async throws -> Bool {
+    log.append("username \(username)")
+    return !taken.contains(username.lowercased())
+  }
+
+  public func startSignupVerification(email: String) async throws -> String {
+    log.append("verify-start \(email)")
+    return "ver-\(log.count)"
+  }
+
+  public func confirmVerification(_ verificationId: String, code: String) async throws -> String {
+    log.append("verify-confirm \(verificationId) \(code)")
+    if let failure = verifyFailure {
+      verifyFailure = none
+      throw failure
+    }
+    return "ticket-1"
+  }
+
+  public func signUp(_ request: SignUpRequest) async throws -> SignInStep {
+    log.append("signup \(request.username) \(request.email) \(request.dateOfBirth) \(request.emailTicket) \(request.languages.joined(separator: ","))")
+    guard let step = try next() else { throw signInFailure(none, 500) }
+    return step
+  }
+
+  public func commit(_ grant: SessionGrant, firstFactor: FirstFactor) async throws {
+    commits += 1
+    log.append("commit \(firstFactor)")
+  }
+}
+
+/// A session the fake server mints.
+public func grant() -> SessionGrant {
+  let raw: JSONValue = ["sessionId": "s-1"]
+  return SessionGrant(raw: raw)
+}
+
+/// A clock the checks move by hand (epoch milliseconds).
+public final class FakeClock {
+  public var now = 1_000_000.0
+
+  public init() {}
+
+  public func advance(seconds: Double) {
+    now += seconds * 1000.0
+  }
+}

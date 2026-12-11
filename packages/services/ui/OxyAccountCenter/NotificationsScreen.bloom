@@ -1,0 +1,58 @@
+// Notifications (`NotificationsScreen.tsx`): the account's channels (push, the email digest, security alerts, marketing emails),
+// each a switch saved at once on the account (`PUT /users/me`'s `notificationPreferences`, `useSettingToggles`): the switch moves
+// first, and goes back with a toast when Oxy refuses (`notifications.updateError`).
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct NotificationsScreen: View {
+  let account: OxyAccount
+  /// The switches moved and not yet saved (`savingKeys`), and what each shows meanwhile.
+  @State private var pending: [String: Bool] = [:]
+
+  func isOn(_ channel: NotificationChannel) -> Bool {
+    pending[channel.key] ?? notificationEnabled(account.user, channel)
+  }
+
+  func toggle(_ channel: NotificationChannel, _ on: Bool) {
+    if !pending.isEmpty {
+      return
+    }
+    var moved = pending
+    moved[channel.key] = on
+    pending = moved
+    Task {
+      do {
+        _ = try await account.updateProfile(jsonObject(["notificationPreferences": jsonObject([channel.key: Bool.encode(on)])]))
+      } catch {
+        toast.error(centerText("notifications.updateError"))
+      }
+      pending = [:]
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if account.user == none {
+        AccountRowsSkeleton(rows: 4)
+      } else {
+        for section in NOTIFICATION_SECTIONS {
+          GroupedSection {
+            for channel in section.channels {
+              GroupedSectionItem(centerText("notifications.items.\(channel.item).title"))
+                .leadingView(AccountRowIcon(glyph: channel.glyph, tint: channel.tint))
+                .description(centerText("notifications.items.\(channel.item).subtitle"))
+                .chevron(false)
+                .trailing(Toggle(Binding(get: isOn(channel), set: { on in toggle(channel, on) })).disabled(!pending.isEmpty))
+                .id(channel.key)
+            }
+          }
+          .title(centerText("notifications.sections.\(section.key)"))
+          .id(section.key)
+        }
+      }
+    }
+  }
+}

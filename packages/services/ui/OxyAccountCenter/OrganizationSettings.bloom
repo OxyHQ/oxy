@@ -1,0 +1,108 @@
+// An organization's directory entry in its account settings (`OrganizationSettings.tsx`, its type in `OrganizationTypePicker`): read from the
+// directory (`GET /organizations/:id`); to a member who may update it, its legal name, website, country and type to edit and save
+// (`PATCH /organizations/:id`, held to the contract before it is sent), and to anyone else its type, read only.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct OrganizationSettings: View {
+  let account: OxyAccount
+  let accountId: String
+  let canUpdate: Bool
+  /// After a save: the account's node is read again (its name and kind ride the organization).
+  var onSaved: (() -> Void)? = none
+  @State private var record: OrganizationRecord? = none
+  @State private var failed = false
+  @State private var legalName = ""
+  @State private var website = ""
+  @State private var country = ""
+  @State private var type = "business"
+  @State private var invalid = false
+  @State private var saveFailed = false
+  @State private var saving = false
+
+  func load() async {
+    failed = false
+    switch await securitySend(account, .get, "/organizations/\(percentEncoded(accountId))") {
+    case .done(let payload):
+      if let read = readOrganizationRecord(payload) {
+        record = read
+        legalName = read.legalName ?? ""
+        website = read.websiteUrl ?? ""
+        country = read.countryCode ?? ""
+        type = read.organizationType
+      } else {
+        failed = true
+      }
+    case .refused(_):
+      failed = true
+    }
+  }
+
+  func save() {
+    let input = organizationUpdate(legalName: legalName, website: website, country: country, type: type)
+    invalid = input == none
+    guard let body = input else {
+      return
+    }
+    Task {
+      saving = true
+      saveFailed = false
+      switch await securitySend(account, .patch, "/organizations/\(percentEncoded(accountId))", json: body) {
+      case .done(_):
+        toast.success(centerText("organizationDirectory.saved"))
+        if let saved = onSaved { saved() }
+      case .refused(_):
+        saveFailed = true
+      }
+      saving = false
+    }
+  }
+
+  func form() -> View {
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .lg) {
+        FlowField(label: centerText("organizationDirectory.legalName"), error: none, content: TextField($legalName, centerText("organizationDirectory.legalName")).maxLength(300))
+        FlowField(label: centerText("organizationDirectory.website"), error: none, content: TextField($website, centerText("organizationDirectory.website")).contentType(.url).autocorrect(false).maxLength(2048))
+        FlowField(label: centerText("organizationDirectory.country"), error: none, content: TextField($country, centerText("organizationDirectory.country")).autocorrect(false).maxLength(2))
+        OrganizationTypePicker(value: type, onChange: { each in type = each }, disabled: saving)
+        if invalid {
+          Text(centerText("organizationDirectory.invalid")).foregroundStyle(.destructive).role(.alert)
+        }
+        if saveFailed {
+          Text(centerText("organizationDirectory.saveFailed")).foregroundStyle(.destructive).role(.alert)
+        }
+        Button(centerText("organizationDirectory.save")).style(.solid).loading(saving).disabled(saving).onPress { save() }
+      }
+      .padding(.lg)
+    }
+    .title(centerText("organizationDirectory.title"))
+  }
+
+  public var body: some View {
+    Group {
+      if let held = record {
+        if canUpdate {
+          form()
+        } else {
+          GroupedSection {
+            GroupedSectionItem(centerText("organizationDirectory.types.\(held.organizationType)"))
+              .description(centerText("organizationDirectory.readonly"))
+              .chevron(false)
+          }
+          .title(centerText("organizationDirectory.title"))
+        }
+      } else if failed {
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(centerText("organizationDirectory.failed")).role(.alert)
+          Button(centerText("organizationDirectory.retry")).style(.subtle).onPress { Task { await load() } }
+        }
+      } else {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+    .task(id: accountId) { await load() }
+  }
+}

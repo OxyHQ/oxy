@@ -206,7 +206,6 @@ export interface OxyContextState {
   showBottomSheet?: (
     screenOrConfig: RouteName | { screen: RouteName; props?: Record<string, unknown> },
   ) => void;
-  openAvatarPicker: () => void;
 
   accountDialogController: AccountDialogController | null;
   isAccountDialogOpen: boolean;

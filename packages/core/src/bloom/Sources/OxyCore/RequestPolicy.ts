@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 export const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set<string>([
 	"GET",
 	"PUT",

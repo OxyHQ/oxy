@@ -1,0 +1,262 @@
+// The account menu's storage card and plan row (`AccountsMenuView`'s `UsageCard` and plan row, `storageUsage.ts`): the account's
+// storage read (`GET /storage/usage`), its breakdown by category with what the server did not attribute counted as Other, and the
+// card that draws it (Bloom's `UsageCard`, which neither the DOM nor Android draws yet): the title over "used / total (share)"
+// with its chevron, the bar of the categories in their colours, and, opened, a line per category, the free space, and above 85%
+// of the quota "Get storage" and "Clean up space". `AccountStorage.test.bloom` holds it to the React rules.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The account's storage (`AccountStorageModel`): bytes used and allowed, the plan, and the bytes of each category when the server
+/// sent them (a category it left out is 0).
+public struct AccountStorage: Equatable {
+  public let usedBytes: Double
+  public let limitBytes: Double
+  public let plan: String?
+  public let categories: [String: Double]?
+}
+
+/// The storage of a `/storage/usage` answer (`totalUsedBytes`, `totalLimitBytes`, `plan`, `categories.<key>.bytes`), none without
+/// both totals.
+public func readAccountStorage(_ payload: JSONValue?) -> AccountStorage? {
+  guard let o = payload?.object, let used = o["totalUsedBytes"]?.number, let limit = o["totalLimitBytes"]?.number else {
+    return none
+  }
+  var categories: [String: Double]? = none
+  if let held = o["categories"]?.object {
+    var bytes: [String: Double] = [:]
+    for (key, value) in held {
+      if let n = value.object?["bytes"]?.number {
+        bytes[key] = n
+      }
+    }
+    categories = bytes
+  }
+  return AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories)
+}
+
+/// A category of the breakdown (`CATEGORIES`): its key under `accountMenu.storage.categories` and its colour.
+public struct StorageCategory: Equatable {
+  public let key: String
+  public let tint: ColorRole
+}
+
+public let STORAGE_CATEGORIES: [StorageCategory] = [
+  StorageCategory(key: "photosVideos", tint: .primary),
+  StorageCategory(key: "documents", tint: .info),
+  StorageCategory(key: "recordings", tint: .success),
+  StorageCategory(key: "mail", tint: .warning),
+  StorageCategory(key: "family", tint: .secondary),
+  StorageCategory(key: "other", tint: .textTertiary),
+]
+
+/// One part of the bar: its words' key, its bytes and its colour.
+public struct StorageSegment: Equatable {
+  public let key: String
+  public let bytes: Double
+  public let tint: ColorRole
+}
+
+/// The bar's parts (`accountStorageUsage`): none for an unknown quota; the server's total alone ("Used") when the breakdown is missing
+/// or does not add up; else each category with bytes, what is not attributed added to Other.
+public func accountStorageSegments(_ storage: AccountStorage?) -> [StorageSegment]? {
+  guard let s = storage else {
+    return none
+  }
+  if !s.limitBytes.isFinite || s.limitBytes <= 0 || !s.usedBytes.isFinite || s.usedBytes < 0 {
+    return none
+  }
+  let whole = [StorageSegment(key: "accountMenu.storage.used", bytes: s.usedBytes, tint: .primary)]
+  guard let held = s.categories else {
+    return whole
+  }
+  var categorized = 0.0
+  for category in STORAGE_CATEGORIES {
+    let bytes = held[category.key] ?? 0.0
+    if !bytes.isFinite || bytes < 0 {
+      return whole
+    }
+    categorized += bytes
+  }
+  if categorized > s.usedBytes {
+    return whole
+  }
+  let remainder = s.usedBytes - categorized
+  var segments: [StorageSegment] = []
+  for category in STORAGE_CATEGORIES {
+    let bytes = (held[category.key] ?? 0.0) + (category.key == "other" ? remainder : 0.0)
+    if bytes > 0 {
+      segments.append(StorageSegment(key: "accountMenu.storage.categories.\(category.key)", bytes: bytes, tint: category.tint))
+    }
+  }
+  return segments
+}
+
+let STORAGE_UNITS: [String] = ["B", "KB", "MB", "GB", "TB", "PB"]
+
+/// Bytes in the unit that keeps them readable (`formatStorageSize`): `0 B`, `32 B`, `2.5 MB`, `15 GB`.
+public func formatStorageSize(_ bytes: Double) -> String {
+  if bytes <= 0 || !bytes.isFinite {
+    return "0 B"
+  }
+  var index = 0
+  var value = bytes
+  while value >= 1024.0 && index < STORAGE_UNITS.count - 1 {
+    value = value / 1024.0
+    index += 1
+  }
+  if index == 0 {
+    return "\(Int(value + 0.5)) B"
+  }
+  let tenths = Int(value * 10.0 + 0.5)
+  let shown = tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)"
+  return "\(shown) \(STORAGE_UNITS[index])"
+}
+
+/// The share of the quota, in percent.
+public func storageShare(_ bytes: Double, of limit: Double) -> Double {
+  bytes / max(1.0, limit) * 100.0
+}
+
+/// A share (in percent) as the breakdown writes it: one decimal, in `locale` (`12.5%`).
+public func storageShareText(_ percent: Double, locale: String = "") -> String {
+  (percent / 100.0).formatted(digits: 1, percent: true, locale: locale)
+}
+
+/// Whether "Get storage" and "Clean up space" show (`shouldShowStorageActions`): strictly above 85% of a known quota.
+public func showsStorageActions(_ storage: AccountStorage?) -> Bool {
+  guard let s = storage else {
+    return false
+  }
+  return s.usedBytes.isFinite && s.limitBytes.isFinite && s.limitBytes > 0 && s.usedBytes / s.limitBytes > 0.85
+}
+
+/// The plan row's words: a paid plan's name with Manage under it, Get for the basic plan, Explore before the storage is read.
+public struct AccountPlanRow: Equatable {
+  public let title: String
+  public let description: String?
+}
+
+public func accountPlanRow(_ plan: String?, text: (String) -> String, phrase: (String, [String: String]) -> String) -> AccountPlanRow {
+  if plan == "pro" || plan == "business" {
+    return AccountPlanRow(title: phrase("accountMenu.plan.current", ["plan": plan == "pro" ? "Pro" : "Business"]), description: text("accountMenu.plan.manage"))
+  }
+  return AccountPlanRow(title: text(plan == "basic" ? "accountMenu.plan.get" : "accountMenu.plan.explore"), description: none)
+}
+
+/// The card's measures (`UsageCard`): the bar 6 tall with 1 between parts, a swatch 10, the share column 56, the card's corner 28.
+private let storageSizes = defineTokens({ space: { bar: 6, swatch: 10, share: 56 } })
+
+/// The storage card (`UsageCard` with the storage's breakdown): pressed, it opens the breakdown.
+public struct StorageCard: View {
+  let storage: AccountStorage?
+  let onGetStorage: () -> Void
+  let onCleanUp: () -> Void
+  @State private var expanded = false
+  @State private var barWidth = 0.0
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+
+  /// A line of the breakdown (`LegendRow`): the swatch, the words, the size and the share.
+  func legend(_ label: String, _ bytes: Double, _ tint: ColorRole, limit: Double) -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      VStack(alignment: .leading, spacing: .none) {}
+        .frame(width: storageSizes.space.swatch, height: storageSizes.space.swatch)
+        .background(tint)
+        .corner(.xs)
+      Text(label).font(.sm).lineLimit(1).flex("1")
+      Text(formatStorageSize(bytes)).font(.sm).foregroundStyle(.textTertiary)
+      Text(storageShareText(storageShare(bytes, of: limit))).font(.sm).weight(.medium).textAlign(.end).frame(width: storageSizes.space.share)
+    }
+    .padding(.vertical, .xs)
+    .frame(width: .full)
+  }
+
+  func usage(_ s: AccountStorage, _ segments: [StorageSegment]) -> View {
+    let used = segments.reduce(0.0) { $0 + $1.bytes }
+    let free = max(0.0, s.limitBytes - used)
+    let readout = "\(formatStorageSize(used)) / \(formatStorageSize(s.limitBytes))"
+    let percent = "(\(Int(storageShare(used, of: s.limitBytes) + 0.5).formatted(percent: true)))"
+    VStack(alignment: .leading, spacing: .none) {
+      Card {
+        HStack(alignment: .center, spacing: .md) {
+          Text(text("accountMenu.storage.title")).font(.body).weight(.medium).foregroundStyle(.muted).lineLimit(1).shrink(.first)
+          HStack(alignment: .center, spacing: .sm) {
+            // The readout in the secondary text, its share in the reading colour (`{readout} <Text color={text}>{percent}</Text>`).
+            HStack(alignment: .center, spacing: .xs) {
+              Text(readout).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.muted).lineLimit(1)
+              Text(percent).font(.body).weight(.medium).monospacedDigit().foregroundStyle(.foreground).lineLimit(1)
+            }
+            Icon(expanded ? .arrowUpS : .arrowDownS).size(.sm).foregroundStyle(.textTertiary).accessibilityHidden(true)
+          }
+        }
+        .justify(.between)
+        .padding(.vertical, .xs)
+        .frame(width: .full)
+      }
+      .style(.plain)
+      .frame(width: .full)
+      .label("\(text("accountMenu.storage.title")), \(readout) \(percent)")
+      .onPress { expanded = !expanded }
+      HStack(alignment: .center, spacing: "1") {
+        for segment in segments {
+          VStack(alignment: .leading, spacing: .none) {}
+            .frame(width: barWidth * min(1.0, segment.bytes / max(1.0, s.limitBytes)), height: storageSizes.space.bar)
+            .background(segment.tint)
+            .id(segment.key)
+        }
+      }
+      .frame(width: .full, height: storageSizes.space.bar)
+      .background(.mutedFill)
+      .corner(.full)
+      .clipped()
+      .padding(.top, "6")
+      .onLayout { e in
+        barWidth = e.nativeEvent.layout.width
+      }
+      .role(.progressbar)
+      .label(text("accountMenu.storage.title"))
+      if expanded {
+        VStack(alignment: .leading, spacing: .none) {
+          for segment in segments {
+            legend(text(segment.key), segment.bytes, segment.tint, limit: s.limitBytes).id(segment.key)
+          }
+          legend(text("accountMenu.storage.free"), free, .mutedFill, limit: s.limitBytes)
+        }
+        .padding(.top, .md)
+        .frame(width: .full)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  // The kit's `Card`: the same surface as a grouped section's (one step above what it is on, its 28 corner), so the card is one.
+  public var body: some View {
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .md) {
+        if let s = storage, let segments = accountStorageSegments(storage) {
+          usage(s, segments)
+        } else {
+          VStack(alignment: .leading, spacing: "6") {
+            Text(text("accountMenu.storage.title")).font(.sm).weight(.medium).foregroundStyle(.muted)
+            Text(text("accountMenu.storage.unavailable")).font(.sm).foregroundStyle(.muted)
+          }
+        }
+        if showsStorageActions(storage) {
+          HStack(alignment: .center, spacing: .sm) {
+            Button(text("accountMenu.storage.getStorage")).style(.plain).size(.compact).onPress { onGetStorage() }
+            Button(text("accountMenu.storage.cleanUp")).style(.plain).size(.compact).onPress { onCleanUp() }
+          }
+          .justify(.end)
+          .frame(width: .full)
+        }
+      }
+      .padding(.horizontal, .lg)
+      .padding(.top, "10")
+      .padding(.bottom, .lg)
+      .frame(width: .full)
+    }
+  }
+}

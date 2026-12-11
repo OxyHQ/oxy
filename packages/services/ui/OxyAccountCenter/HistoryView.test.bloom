@@ -1,0 +1,42 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+test("the device's history is kept by the account's key, guest signed out") {
+  #expect(historyKey("u1") == "history_u1")
+  #expect(historyKey(none) == "history_guest")
+}
+
+test("a stored list reads back as it was written, an unreadable entry left out") {
+  let entries = [
+    HistoryItem(id: "1", query: "cats", type: "search", timestamp: "2026-12-09T10:00:00Z"),
+    HistoryItem(id: "2", query: "oxy.so", type: "browse", timestamp: "2026-12-09T10:20:00Z"),
+  ]
+  #expect(readHistory(writeHistory(entries)) == entries)
+  #expect(readHistory("[{\"id\":\"x\"},{\"id\":\"3\",\"query\":\"q\"}]").map { $0.id } == ["3"])
+  #expect(readHistory("not json").isEmpty)
+  #expect(readHistory(none).isEmpty)
+}
+
+test("Delete Last 15 Minutes keeps what is older than a quarter of an hour") {
+  let now = Date.parse(iso8601: "2026-12-09T10:30:00Z")!
+  let entries = [
+    HistoryItem(id: "old", query: "a", type: "search", timestamp: "2026-12-09T10:00:00Z"),
+    HistoryItem(id: "new", query: "b", type: "search", timestamp: "2026-12-09T10:20:00Z"),
+  ]
+  #expect(historyBefore(entries, now: now).map { $0.id } == ["old"])
+}
+
+test("how long ago reads as the React screen writes it") {
+  let now = Date.parse(iso8601: "2026-12-09T10:30:00Z")!
+  #expect(historyAgo("2026-12-09T10:29:40Z", now: now, justNow: "Just now", minutesAgo: "minutes ago", hoursAgo: "hours ago", daysAgo: "days ago") == "Just now")
+  #expect(historyAgo("2026-12-09T10:25:00Z", now: now, justNow: "Just now", minutesAgo: "minutes ago", hoursAgo: "hours ago", daysAgo: "days ago") == "5 minutes ago")
+  #expect(historyAgo("2026-12-09T07:30:00Z", now: now, justNow: "Just now", minutesAgo: "minutes ago", hoursAgo: "hours ago", daysAgo: "days ago") == "3 hours ago")
+  #expect(historyAgo("2026-12-07T10:30:00Z", now: now, justNow: "Just now", minutesAgo: "minutes ago", hoursAgo: "hours ago", daysAgo: "days ago") == "2 days ago")
+}
+
+test("a question opens or closes on its own, the others as they are") {
+  #expect(toggledQuestions(["what"], "rules") == ["what", "rules"])
+  #expect(toggledQuestions(["what", "rules"], "what") == ["rules"])
+  #expect(USERNAME_QUESTIONS.first == "what")
+}

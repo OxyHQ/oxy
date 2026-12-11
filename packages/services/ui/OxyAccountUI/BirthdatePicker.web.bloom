@@ -1,0 +1,35 @@
+// The date of birth on the web, whose DOM has no date picker yet: the browser's own date field, typed or picked,
+// as `YYYY-MM-DD` (`bday`). A partial or impossible date is no date (the step then asks for one).
+
+/// `typed` when it is a whole `YYYY-MM-DD` day from `MIN_BIRTH_YEAR`, else "".
+func birthdateDay(_ typed: String) -> String {
+  let parts = typed.trimmed().components(separatedBy: "-")
+  if parts.count != 3 || parts[0].count != 4 || parts[1].count != 2 || parts[2].count != 2 {
+    return ""
+  }
+  let year = Int(parts[0]) ?? 0
+  let month = Int(parts[1]) ?? 0
+  let day = Int(parts[2]) ?? 0
+  if year < MIN_BIRTH_YEAR || month < 1 || month > 12 || day < 1 || day > 31 {
+    return ""
+  }
+  return typed.trimmed()
+}
+
+public struct BirthdatePicker: View {
+  /// `YYYY-MM-DD`, or empty until a whole day is typed.
+  @Binding var value: String
+  let label: String
+  /// A day already held is the field's text when it appears.
+  @State private var typed = value
+
+  public var body: some View {
+    TextField($typed, label)
+      .placeholder("YYYY-MM-DD")
+      .inputMode(.numeric)
+      .maxLength(10)
+      .onChange(of: typed) { _, now in
+        value = birthdateDay(now)
+      }
+  }
+}

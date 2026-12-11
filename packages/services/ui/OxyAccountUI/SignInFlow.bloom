@@ -1,0 +1,389 @@
+// THE sign-in screen's state, as `OxySignInPanel` keeps it, for every backend: the steps, what is
+// typed, what is pending, what went wrong and the waits. The screen draws it and calls its
+// methods; the model makes the calls (`SignInService`) and decides the next step.
+//
+//   start          "Email or username", then Continue
+//   checkEmail     one email carries a code and a link: the code is typed here (6 digits, or the
+//                  10-character long code), and the link opened in this browser is collected
+//   choose         the email holds several accounts and was just proven: which one
+//   password       the alternative for an account that has one
+//   secondFactor   the authenticator's code, or a backup code
+//
+// Every answer is the same whether or not the account exists (ADR 0030 D2): an accepted start
+// always leads to `checkEmail`, and every failure is one generic sentence per kind, so no state,
+// string or wait here depends on the account. `OxyAccountUIChecks` holds it to that.
+//
+// A wait ends at a moment, not after a number of ticks: a 429's starts when its answer arrives and
+// lasts its Retry-After, and `tick()`, from the screen's own one-second timer, only reads the clock
+// again, so a late, early or missed tick never shortens or stretches it. The link is asked for by
+// `pollLink()` every `EMAIL_SIGNIN_POLL_MS`. No timer lives in the model and the clock is passed
+// in (`clock`, epoch milliseconds), so a test drives time itself.
+//
+// The platform's BACK steps back inside the sign-in (`back()`): "Check your email", "Choose an
+// account" and the second factor return to "Email or username", the password to the email it was
+// chosen instead of. At "Email or username" there is no step behind (`canGoBack` is false) and
+// BACK leaves the sign-in.
+
+import OxyCore
+
+/// The device's clock, in epoch milliseconds: where the sign-in reads the time unless a test
+/// passes its own.
+public func systemClock() -> Double {
+  Date.now.millisecondsSince1970
+}
+
+/// Whole seconds from `now` until `end` (epoch milliseconds), rounded up; 0 once it passed.
+func secondsUntil(_ end: Double, now: Double) -> Int {
+  let left = (end - now) / 1000.0
+  if left <= 0.0 {
+    return 0
+  }
+  return Int(left.ceil())
+}
+
+/// A step of the sign-in screen.
+public enum SignInStage: Equatable {
+  case start
+  case checkEmail(EmailRequest)
+  case choose(EmailRequest, [AccountOption])
+  case password(identifier: String)
+  case secondFactor(challengeId: String, identifier: String)
+}
+
+@Observable
+public final class SignInFlow {
+  public private(set) var stage: SignInStage = .start
+  public private(set) var identifier = ""
+  public private(set) var code = ""
+  public private(set) var password = ""
+  public private(set) var secondFactorCode = ""
+  /// The second-factor field takes a backup code.
+  public private(set) var useBackupCode = false
+  /// The code field takes the 10-character long code ("Does your code have letters?").
+  public private(set) var longCode = false
+  public private(set) var pending = false
+  /// The account of `choose` being signed in.
+  public private(set) var choosingId: String? = none
+  /// What went wrong, shown in the field's error line.
+  public private(set) var error: FlowMessage? = none
+  /// The catalog key of a notice ("We sent you a new email").
+  public private(set) var noticeKey: String? = none
+  /// Seconds left of a 429's wait, counted down in a notice above the action it holds back.
+  public private(set) var rateLimitSeconds = 0
+  /// Seconds before "Send a new email" may be pressed again.
+  public private(set) var resendSeconds = 0
+  /// This screen signed the client in.
+  public private(set) var signedIn = false
+
+  let service: SignInService
+  let clock: () -> Double
+  /// One sign-in ends once: the typed code and the opened link can race.
+  var finishing = false
+  /// When the 429's wait ends and when "Send a new email" comes back, on `clock`.
+  var rateLimitEnd = 0.0
+  var resendEnd = 0.0
+  /// The email the password was chosen instead of: BACK returns to it.
+  var passwordFrom: EmailRequest? = none
+
+  public init(service: SignInService, loginHint: String? = none, clock: () -> Double = systemClock) {
+    self.service = service
+    self.clock = clock
+    self.identifier = loginHint ?? ""
+  }
+
+  /// Nothing may be sent: a call is running, or a 429's wait is not over.
+  public var blocked: Bool {
+    pending || rateLimitSeconds > 0
+  }
+
+  /// The screen's timer: the waits are read again from the clock.
+  public func tick() {
+    let now = clock()
+    rateLimitSeconds = secondsUntil(rateLimitEnd, now: now)
+    resendSeconds = secondsUntil(resendEnd, now: now)
+  }
+
+  /// There is a step behind this one; at "Email or username" BACK leaves the sign-in.
+  public var canGoBack: Bool {
+    if case .start = stage {
+      return false
+    }
+    return true
+  }
+
+  /// The platform's BACK: one step back. A running call keeps the step where it is.
+  public func back() {
+    if pending { return }
+    switch stage {
+    case .start:
+      return
+    case .password(_):
+      guard let request = passwordFrom else {
+        backToIdentifier()
+        return
+      }
+      error = none
+      noticeKey = none
+      password = ""
+      passwordFrom = none
+      stage = .checkEmail(request)
+    default:
+      backToIdentifier()
+    }
+  }
+
+  // MARK: typing
+
+  public func setIdentifier(_ value: String) {
+    identifier = withoutWhitespace(value)
+    error = none
+  }
+
+  public func setCode(_ value: String) {
+    code = value
+    error = none
+  }
+
+  public func setPassword(_ value: String) {
+    password = value
+    error = none
+  }
+
+  public func setSecondFactorCode(_ value: String) {
+    secondFactorCode = value
+    error = none
+  }
+
+  /// "Does your code have letters?" and back: the field changes length and starts empty.
+  public func toggleLongCode() {
+    longCode = !longCode
+    code = ""
+    error = none
+  }
+
+  /// "Use a backup code" and back.
+  public func toggleBackupCode() {
+    useBackupCode = !useBackupCode
+    secondFactorCode = ""
+    error = none
+  }
+
+  // MARK: steps
+
+  /// Continue on "Email or username".
+  public func submitIdentifier() async {
+    let name = identifier.trimmed()
+    if name.isEmpty {
+      error = message("signin.identifier.required")
+      return
+    }
+    await startEmail(name)
+  }
+
+  /// Send the sign-in email and show "Check your email"; again from there, "Send a new email".
+  public func startEmail(_ name: String) async {
+    if blocked { return }
+    error = none
+    noticeKey = none
+    pending = true
+    var resending = false
+    if case .checkEmail(_) = stage { resending = true }
+    do {
+      let started = try await service.emailStart(name)
+      if started.retryLater {
+        error = message("signin.checkEmail.retryLater")
+      } else {
+        code = ""
+        resendEnd = clock() + Double(EMAIL_RESEND_COOLDOWN_SECONDS) * 1000.0
+        resendSeconds = EMAIL_RESEND_COOLDOWN_SECONDS
+        // A resend keeps the field as the person set it; a new request starts at 6 digits.
+        if resending {
+          noticeKey = "signin.checkEmail.resent"
+        } else {
+          longCode = false
+        }
+        stage = .checkEmail(EmailRequest(identifier: name, requestId: started.requestId, requestSecret: started.requestSecret))
+      }
+    } catch {
+      fail(error)
+    }
+    pending = false
+  }
+
+  /// Continue on "Check your email", or the code field filled.
+  public func submitCode() async {
+    guard case .checkEmail(let request) = stage else { return }
+    if blocked { return }
+    let typed = code
+    if !isCompleteSignInCode(typed) {
+      error = message("signin.errors.codeInvalid")
+      return
+    }
+    error = none
+    noticeKey = none
+    pending = true
+    do {
+      let step = try await service.emailConfirm(request, code: typed.trimmed())
+      try await finish(step, from: request.identifier, request: request, firstFactor: .emailCode)
+    } catch {
+      code = ""
+      fail(error)
+    }
+    pending = false
+  }
+
+  /// Whether the link was opened in this browser: one ask. `false` once there is nothing left to
+  /// ask for (the step went, the request is spent or gone, or it signed in).
+  public func pollLink() async -> Bool {
+    guard case .checkEmail(let request) = stage else { return false }
+    if finishing { return false }
+    do {
+      guard let step = try await service.emailCollect(request) else { return true }
+      // A session the server handed over is committed even if the step went meanwhile: the
+      // request is spent, so it would otherwise be lost.
+      try await finish(step, from: request.identifier, request: request, firstFactor: .emailCode)
+      return false
+    } catch let failure as SignInFailure {
+      // A spent, expired or unknown request never approves: stop asking.
+      return failure.code != SignInCode.requestInvalid
+    } catch {
+      return true
+    }
+  }
+
+  /// One of the email's accounts, chosen.
+  public func choose(_ account: AccountOption) async {
+    guard case .choose(let request, _) = stage else { return }
+    if blocked { return }
+    let name = account.username ?? request.identifier
+    error = none
+    pending = true
+    choosingId = account.id
+    do {
+      let step = try await service.emailChoose(request, userId: account.id)
+      try await finish(step, from: name, request: none, firstFactor: .emailCode)
+    } catch {
+      fail(error)
+    }
+    pending = false
+    choosingId = none
+  }
+
+  /// "Use your password instead".
+  public func toPassword() {
+    guard case .checkEmail(let request) = stage else { return }
+    error = none
+    noticeKey = none
+    password = ""
+    passwordFrom = request
+    stage = .password(identifier: request.identifier)
+  }
+
+  /// Continue on "Enter your password".
+  public func submitPassword() async {
+    guard case .password(let name) = stage else { return }
+    if blocked { return }
+    if password.isEmpty {
+      error = message("signin.password.required")
+      return
+    }
+    error = none
+    pending = true
+    do {
+      let step = try await service.passwordSignIn(identifier: name, password: password)
+      try await finish(step, from: name, request: none, firstFactor: .password)
+    } catch {
+      fail(error)
+    }
+    pending = false
+  }
+
+  /// "Forgot password?": the sign-in email, for the same identifier.
+  public func forgotPassword() async {
+    guard case .password(let name) = stage else { return }
+    await startEmail(name)
+  }
+
+  /// Continue on "Two-step verification", or its field filled.
+  public func submitSecondFactor() async {
+    guard case .secondFactor(let challengeId, let name) = stage else { return }
+    if blocked { return }
+    let value = secondFactorCode.trimmed()
+    if !isCompleteSecondFactorCode(value, backup: useBackupCode) {
+      error = message("signin.errors.secondFactorInvalid")
+      return
+    }
+    error = none
+    pending = true
+    do {
+      let step = try await service.completeSecondFactor(challengeId: challengeId, code: value)
+      try await finish(step, from: name, request: none, firstFactor: .emailCode)
+    } catch {
+      secondFactorCode = ""
+      fail(error)
+    }
+    pending = false
+  }
+
+  /// "Use a different account": back to "Email or username", as typed.
+  public func backToIdentifier() {
+    error = none
+    noticeKey = none
+    code = ""
+    longCode = false
+    password = ""
+    passwordFrom = none
+    stage = .start
+  }
+
+  // MARK: ends
+
+  func finish(_ step: SignInStep, from name: String, request: EmailRequest?, firstFactor: FirstFactor) async throws {
+    if finishing { return }
+    switch step {
+    case .chooseAccount(let accounts):
+      guard let proven = request else { return }
+      error = none
+      noticeKey = none
+      stage = .choose(proven, accounts)
+    case .secondFactor(let challengeId):
+      error = none
+      secondFactorCode = ""
+      useBackupCode = false
+      stage = .secondFactor(challengeId: challengeId, identifier: name)
+    case .session(let grant):
+      finishing = true
+      do {
+        try await service.commit(grant, firstFactor: firstFactor)
+      } catch {
+        finishing = false
+        throw error
+      }
+      signedIn = true
+    }
+  }
+
+  /// A 429 is a wait from now, when its answer arrived; anything else is one sentence in the
+  /// error line.
+  func fail(_ reason: Error) {
+    let failure = asFailure(reason)
+    if isRateLimited(failure) {
+      let wait = retryAfter(failure)
+      rateLimitEnd = clock() + Double(wait) * 1000.0
+      rateLimitSeconds = wait
+    } else {
+      error = message(describeFailure(failure))
+    }
+  }
+}
+
+/// Any error as the screens read it: a `SignInFailure`, or a generic one.
+public func asFailure(_ reason: Error) -> SignInFailure {
+  do {
+    throw reason
+  } catch let failure as SignInFailure {
+    return failure
+  } catch {
+    return signInFailure(none, -1)
+  }
+}

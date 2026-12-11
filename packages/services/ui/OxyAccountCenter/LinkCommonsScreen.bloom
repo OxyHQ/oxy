@@ -1,0 +1,235 @@
+// Linking Commons to an account that has no key of its own (`OxyLinkCommonsPanel.tsx`, the `LinkCommons` screen):
+//
+//   QR → Commons scans and signs with its key → both screens show the same code → the person confirms it's them with a code
+//   sent to the account's email, or its password when it has none (+ the authenticator's code) → linked
+//
+// Afterwards the account is self-custodied: its root is the key Commons holds, its email, password and authenticator are
+// deleted, and its phrase in Commons is how it gets back in.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Where the link is.
+public enum LinkCommonsStep: Equatable {
+  case opening
+  case qr(IdentityLinkRequest)
+  case matching(IdentityLinkRequest, String)
+  case confirm(IdentityLinkRequest)
+  case expired
+  case done
+}
+
+/// The request whose QR is showing, polled while it shows; empty otherwise.
+func polledLink(_ step: LinkCommonsStep) -> String {
+  if case .qr(let link) = step {
+    return link.linkId
+  }
+  return ""
+}
+
+public struct LinkCommonsScreen: View {
+  let account: OxyAccount
+  @State private var security = AccountSecurityState()
+  @State private var form = ReauthForm()
+  @State private var step = LinkCommonsStep.opening
+  @State private var error: String? = none
+
+  /// One request (`identity.links.create`): its QR, or why it failed.
+  func open() async {
+    error = none
+    step = .opening
+    switch await securitySend(account, .post, "/identity/link") {
+    case .done(let payload):
+      if let link = readIdentityLinkRequest(payload) {
+        step = .qr(link)
+      } else {
+        error = centerText("linkCommons.failed")
+        step = .expired
+      }
+    case .refused(let why):
+      error = why
+      step = .expired
+    }
+  }
+
+  /// Whether Commons has signed (`identity.links.get`): the code to compare once it has, the expiry when it is past or cancelled;
+  /// a missed poll is asked again. False once the QR is done.
+  func poll(_ link: IdentityLinkRequest) async -> Bool {
+    if Date.now.millisecondsSince1970 >= link.expiresAt {
+      step = .expired
+      return false
+    }
+    guard case .done(let payload) = await securitySend(account, .get, "/identity/link/\(percentEncoded(link.linkId))") else {
+      return true
+    }
+    switch readIdentityLinkProgress(payload) {
+    case .signed(let key):
+      step = .matching(link, identityLinkCode(linkId: link.linkId, publicKey: key))
+      return false
+    case .cancelled:
+      step = .expired
+      return false
+    case .waiting:
+      return true
+    }
+  }
+
+  /// Withdrawn (`identity.links.cancel`): the request ends, and a new code may be asked for.
+  func cancel(_ link: IdentityLinkRequest) {
+    Task {
+      _ = await securitySend(account, .delete, "/identity/link/\(percentEncoded(link.linkId))")
+    }
+    step = .expired
+  }
+
+  /// The proof for the link: the mailbox when there is one, the password only without.
+  func confirmStep(_ link: IdentityLinkRequest, _ methods: SignInMethods) {
+    form.reset(.linkCommons, allowPassword: !methods.hasEmail, allowEmail: methods.hasEmail, totpEnabled: methods.totpEnabled)
+    step = .confirm(link)
+  }
+
+  /// Linked (`identity.links.complete`).
+  func complete(_ link: IdentityLinkRequest) {
+    Task {
+      guard let proof = await form.proof(account) else {
+        return
+      }
+      if case .done(_) = await form.send(account, .post, "/identity/link/\(percentEncoded(link.linkId))/complete", proof: proof) {
+        step = .done
+        await account.reloadUser()
+      }
+    }
+  }
+
+  func confirmContent(_ link: IdentityLinkRequest) -> View {
+    if let methods = security.methods {
+      ReauthStep(
+        account: account,
+        form: form,
+        title: centerText("linkCommons.confirmTitle"),
+        description: centerText(methods.hasEmail ? "linkCommons.confirmDescription" : "linkCommons.confirmPasswordDescription"),
+        submitLabel: centerText("linkCommons.confirm"),
+        secondary: centerText("linkCommons.cancel"),
+        onSecondary: { cancel(link) },
+        submit: { complete(link) },
+      ) {
+        EmptyView()
+      }
+    } else {
+      SecurityFallback(account: account, security: security, title: centerText("linkCommons.confirmTitle"))
+    }
+  }
+
+  func content() -> View {
+    switch step {
+    case .confirm(let link):
+      confirmContent(link)
+    case .done:
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("linkCommons.doneTitle"), description: centerText("linkCommons.done"))
+      }
+    case .expired:
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("linkCommons.title"), description: centerText("linkCommons.expired"))
+        FieldError(text: error)
+        FlowAction(label: centerText("linkCommons.renew"), pending: false) { Task { await open() } }
+      }
+    case .matching(let link, let code):
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("linkCommons.compareTitle"), description: centerText("linkCommons.compare"))
+        Text(spacedLinkCode(code))
+          .font(.display2)
+          .weight(.bold)
+          .tracking(.widest)
+          .textAlign(.center)
+          .frame(width: .full)
+          .label(spelledLinkCode(code))
+        FlowAction(label: centerText("linkCommons.confirm"), pending: false) {
+          if let methods = security.methods {
+            confirmStep(link, methods)
+          } else {
+            step = .confirm(link)
+          }
+        }
+        Button(centerText("linkCommons.cancel"))
+          .onPress { cancel(link) }
+          .style(.plain)
+          .tint(.neutral)
+          .size(.lg)
+          .frame(width: .full)
+      }
+    case .qr(let link):
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("linkCommons.title"), description: centerText("linkCommons.subtitle"))
+        VStack(alignment: .center, spacing: .none) {
+          QRPlate(payload: link.qrPayload, side: LINK_QR_SIDE)
+        }
+        .frame(width: .full)
+        FlowNote(text: centerText("linkCommons.scan"))
+        FlowNote(text: centerText("linkCommons.waiting"))
+        Button(centerText("linkCommons.cancel"))
+          .onPress { cancel(link) }
+          .style(.plain)
+          .tint(.neutral)
+          .size(.lg)
+          .frame(width: .full)
+      }
+    case .opening:
+      AuthScreen(bare: true) {
+        AuthHeader(title: centerText("linkCommons.title"), description: centerText("linkCommons.subtitle"))
+        VStack(alignment: .center, spacing: .none) {
+          SkeletonGroup {
+            Skeleton("box").frame(width: "224", height: "224")
+          }
+          .accessibilityHidden(true)
+        }
+        .frame(width: .full)
+      }
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if isKeyedAccount(account.user) {
+        AuthScreen(bare: true) {
+          AuthHeader(title: centerText("linkCommons.title"), description: centerText("linkCommons.already"))
+        }
+      } else if !isPersonalAccount(account.user) {
+        SecurityFallback(account: account, security: security, title: centerText("linkCommons.title"))
+      } else {
+        content()
+      }
+    }
+    // One request per visit, opened once the screen knows the account has no root of its own.
+    .task {
+      if !isKeyedAccount(account.user) && isPersonalAccount(account.user) {
+        await open()
+      }
+      await security.load(account)
+    }
+    // The proof waits for how the account signs in: confirmed before it was read, it is made once it is.
+    .onChange(of: security.methods) { _, read in
+      if case .confirm(let link) = step {
+        if let methods = read {
+          confirmStep(link, methods)
+        }
+      }
+    }
+    // While the QR shows, ask whether Commons has signed; a request only lives a few minutes.
+    .task(id: polledLink(step)) {
+      if case .qr(let link) = step {
+        var asking = true
+        while asking {
+          do {
+            try await sleep(for: .milliseconds(IDENTITY_LINK_POLL_MS))
+          } catch {
+            return
+          }
+          asking = await poll(link)
+        }
+      }
+    }
+  }
+}

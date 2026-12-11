@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import type { TokenClaims } from "./TokenClaims.js";
 import { type SessionBinding, unknownBinding, type ClaimsDecoder, bindingOf, sameTokenSession, conflicts, isTokenExpired, isInsideRefreshLeadWindow, epochSeconds, TOKEN_REFRESH_LEAD_SECONDS, TokenClaims$expSeconds } from "./TokenClaims.js";
 export const TOKEN_REFRESH_COOLDOWN_MS: number = 15e3;

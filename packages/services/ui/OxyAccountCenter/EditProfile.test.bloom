@@ -1,0 +1,193 @@
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyAccountCenter
+
+func profile(_ json: String) -> OxyUser? {
+  readUser(try! JSON.parse(json))
+}
+
+test("a deep link's field is one the editor knows, Mention's location the places, anything else the name") {
+  #expect(profileField("bio") == "bio")
+  #expect(profileField("location") == "locations")
+  #expect(profileField("email") == "displayName")
+  #expect(profileField(none) == "displayName")
+  #expect(profileFieldConfig("displayName").inputs.map { $0.key } == ["firstName", "lastName"])
+  #expect(profileFieldConfig("bio").inputs.first?.lines == 6)
+  #expect(profileFieldConfig("address").inputs.first?.lines == 3)
+  #expect(profileFieldConfig("birthday").isDatePicker)
+  #expect(profileFieldConfig("links").isList && profileFieldConfig("locations").isList)
+}
+
+test("a field opens with what the account holds: the name's parts, the date of birth only, pronouns unspecified when unset") {
+  let u = profile("{\"id\":\"u1\",\"username\":\"nate\",\"name\":{\"first\":\"Nate\",\"last\":\"Isern\"},\"birthday\":\"spring\",\"dateOfBirth\":\"1990-04-02\"}")
+  #expect(initialProfileValues(u, "displayName") == ["firstName": "Nate", "lastName": "Isern"])
+  #expect(initialProfileValues(u, "birthday") == ["dateOfBirth": "1990-04-02"])
+  #expect(initialProfileValues(u, "pronouns") == ["pronouns": "unspecified"])
+  #expect(initialProfileValues(u, "username") == ["username": "nate"])
+  #expect(initialProfileValues(none, "bio") == [:])
+}
+
+test("the links open from their metadata, a missing title made from the address; else from the plain list") {
+  let rich = profile("{\"id\":\"u1\",\"linksMetadata\":[{\"url\":\"https://oxy.so/\",\"title\":\"\"},{\"id\":\"x\",\"url\":\"https://a.b\",\"title\":\"A\",\"image\":\"i.png\"}],\"links\":[\"https://ignored.example\"]}")
+  let links = initialProfileLinks(rich)
+  #expect(links.map { $0.id } == ["link-0", "x"])
+  #expect(links[0].title == "oxy.so")
+  #expect(links[0].description == "Link to https://oxy.so/")
+  #expect(links[1].image == "i.png")
+  let plain = initialProfileLinks(profile("{\"id\":\"u1\",\"links\":[\"https://mention.earth\"]}"))
+  #expect(plain == [ProfileLinkItem(id: "link-0", url: "https://mention.earth", title: "mention.earth", description: "Link to https://mention.earth")])
+  #expect(firstProfileLink(rich) == "https://oxy.so/")
+}
+
+test("a typed link is its https address; http is refused, a bare host gets https, a host needs a dot") {
+  #expect(normalizeLinkInput("  ") == LinkInput.empty)
+  #expect(normalizeLinkInput("http://oxy.so") == LinkInput.insecure)
+  #expect(normalizeLinkInput("localhost") == LinkInput.invalid)
+  #expect(normalizeLinkInput("ftp://oxy.so") == LinkInput.invalid)
+  if case .url(let url) = normalizeLinkInput("oxy.so/me") {
+    #expect(url.hasPrefix("https://oxy.so/me"))
+  } else {
+    #expect(false)
+  }
+}
+
+test("two links are the same page without www., a trailing slash or the case of the host") {
+  #expect(linkIdentity("https://www.Oxy.so/me/") == linkIdentity("https://oxy.so/me"))
+  #expect(linkIdentity("https://oxy.so/me?a=1") != linkIdentity("https://oxy.so/me"))
+  #expect(linkTitle("https://oxy.so/") == "oxy.so")
+  #expect(clampLinkTitle(String.repeating("a", count: 50)).count == PROFILE_LINK_TITLE_MAX)
+}
+
+test("the link form's answer appends while there is room, replaces at its index, and removes") {
+  let one = [ProfileLinkItem(id: "a", url: "https://a.b", title: "A", description: "Link to https://a.b")]
+  let added = applyLinkFormResult(one, index: none, result: .save(url: "https://c.d", title: " C "), newId: { "new" })
+  #expect(added.map { $0.id } == ["a", "new"])
+  #expect(added[1].title == "C")
+  let replaced = applyLinkFormResult(added, index: 0, result: .save(url: "https://e.f", title: ""), newId: { "unused" })
+  #expect(replaced.map { $0.id } == ["a", "new"])
+  #expect(replaced[0].url == "https://e.f")
+  #expect(applyLinkFormResult(replaced, index: 1, result: .remove, newId: { "" }).map { $0.id } == ["a"])
+  var full: [ProfileLinkItem] = []
+  for i in 0..<PROFILE_LINKS_MAX {
+    full.append(ProfileLinkItem(id: "\(i)", url: "https://x\(i).y", title: "", description: ""))
+  }
+  #expect(applyLinkFormResult(full, index: none, result: .save(url: "https://z.y", title: ""), newId: { "z" }).count == PROFILE_LINKS_MAX)
+}
+
+test("a held phone number picks its country by the longest code, else the US, and shows without it") {
+  #expect(initialPhoneCountry("+34 600 11 22 33") == "ES")
+  #expect(initialPhoneCountry("+1684 555 0100") == "AS")
+  #expect(initialPhoneCountry("600112233") == "US")
+  #expect(nationalPhone("+34 600112233", dial: "34") == "600112233")
+  #expect(compactPhone("+1 (555) 010-0100") == "+15550100100")
+}
+
+test("the phone field moves the number under a new country and an international number picks its own") {
+  let editor = ProfileFieldEditor(field: "phone", user: profile("{\"id\":\"u1\",\"phone\":\"+34600112233\"}"))
+  #expect(editor.phoneCountry == "ES")
+  #expect(editor.phoneNumber == "600112233")
+  editor.setPhoneCountry("FR")
+  #expect(editor.value("phone") == "+33600112233")
+  editor.setPhoneNumber("+49 151 2345678")
+  #expect(editor.phoneCountry == "DE")
+  #expect(editor.value("phone") == "+491512345678")
+  editor.setPhoneNumber("")
+  #expect(editor.value("phone") == "")
+}
+
+test("a person's name takes letters, spaces, apostrophes and flanked separators; a title takes plain text") {
+  #expect(isValidAccountName("Renée O'Brien", kind: "personal"))
+  #expect(isValidAccountName("Codeur·euses", kind: none))
+  #expect(isValidAccountName("", kind: "personal"))
+  #expect(!isValidAccountName("Jean-Luc", kind: "personal"))
+  #expect(!isValidAccountName("R2D2", kind: "personal"))
+  #expect(!isValidAccountName("·Roberto", kind: "personal"))
+  #expect(!isValidAccountName("Ana\tMaria", kind: "personal"))
+  #expect(isValidAccountName("Studio 54", kind: "organization"))
+  #expect(!isValidAccountName("<b>Studio</b>", kind: "organization"))
+  #expect(accountNameInvalidKey("bot") == "invalidTitle")
+  #expect(accountNameInvalidKey(none) == "invalidChars")
+}
+
+test("the name's parts are held to the kind's policy before saving, and an error goes as the part is typed again") {
+  let editor = ProfileFieldEditor(field: "displayName", user: profile("{\"id\":\"u1\",\"kind\":\"personal\"}"))
+  editor.setValue("firstName", "R2D2")
+  #expect(editor.update() == none)
+  #expect(editor.errors["firstName"] == "editProfile.items.displayName.invalidChars")
+  editor.setValue("firstName", "Ana")
+  #expect(editor.errors["firstName"] == none)
+  #expect(editor.update() == jsonObject(["name": jsonObject(["first": String.encode("Ana"), "last": String.encode("")])]))
+}
+
+test("the username keeps the policy's characters, reads unchanged for the account's own, and saves once it is free") {
+  let editor = ProfileFieldEditor(field: "username", user: profile("{\"id\":\"u1\",\"username\":\"Nate\"}"))
+  #expect(editor.usernameStatus == ProfileUsernameStatus.unchanged)
+  #expect(editor.canSave)
+  editor.setValue("username", "na te!")
+  #expect(editor.value("username") == "nate")
+  #expect(editor.usernameStatus == ProfileUsernameStatus.unchanged)
+  editor.setValue("username", "ab")
+  #expect(editor.usernameStatus == ProfileUsernameStatus.invalid(FlowMessage(key: "usernamePolicy.tooShort", args: ["min": "3"])))
+  editor.setValue("username", "oxyfan")
+  #expect(editor.usernameStatus == ProfileUsernameStatus.checking)
+  #expect(!editor.canSave)
+  await editor.checkUsername { _ in true }
+  #expect(editor.usernameStatus == ProfileUsernameStatus.available)
+  #expect(editor.canSave)
+  #expect(editor.update() == jsonObject(["username": String.encode("oxyfan")]))
+  editor.setValue("username", "oxyfans")
+  #expect(editor.usernameStatus == ProfileUsernameStatus.checking)
+  await editor.checkUsername { _ in false }
+  #expect(editor.usernameStatus == ProfileUsernameStatus.taken)
+  editor.setValue("username", "oxybroken")
+  await editor.checkUsername { _ in throw signInFailure("NETWORK_ERROR", 0) }
+  #expect(editor.usernameStatus == ProfileUsernameStatus.error)
+  editor.retryUsername()
+  #expect(editor.usernameStatus == ProfileUsernameStatus.checking)
+}
+
+test("a bot's handle ends in bot") {
+  let editor = ProfileFieldEditor(field: "username", user: profile("{\"id\":\"u1\",\"kind\":\"bot\",\"username\":\"helperbot\"}"))
+  editor.setValue("username", "helper")
+  #expect(editor.usernameStatus == ProfileUsernameStatus.invalid(FlowMessage(key: "usernamePolicy.mustEndInBot", args: [:])))
+}
+
+test("the places are added trimmed and removed by id, and sent with their label and coordinates") {
+  let editor = ProfileFieldEditor(field: "location", user: profile("{\"id\":\"u1\",\"locations\":[{\"name\":\"Barcelona\",\"label\":\"Home\",\"coordinates\":{\"lat\":41.4,\"lon\":2.2}}]}"))
+  #expect(editor.field == "locations")
+  #expect(editor.locations.map { $0.id } == ["location-0"])
+  editor.newLocation = "  Girona "
+  editor.addLocation(now: 1000.0)
+  #expect(editor.locations.map { $0.name } == ["Barcelona", "Girona"])
+  #expect(editor.newLocation == "")
+  editor.removeLocation("location-1000")
+  let sent = editor.update()?.object?["locations"]?.array ?? []
+  #expect(sent.count == 1)
+  #expect(sent[0].object?["label"]?.string == "Home")
+  #expect(sent[0].object?["coordinates"]?.object?["lat"]?.number == 41.4)
+}
+
+test("the links are sent as metadata and as the plain list, in their order") {
+  let editor = ProfileFieldEditor(field: "links", user: profile("{\"id\":\"u1\",\"links\":[\"https://a.b\",\"https://c.d\"]}"))
+  editor.reorderLinks(["link-1", "link-0"])
+  let body = editor.update()
+  #expect(body?.object?["links"]?.array?.map { $0.string ?? "" } == ["https://c.d", "https://a.b"])
+  #expect(body?.object?["linksMetadata"]?.array?.first?.object?["title"]?.string == "c.d")
+  #expect(editor.otherLinkURLs(0) == ["https://a.b"])
+}
+
+test("an empty birthday clears the date of birth, and a scalar field sends its one key") {
+  let birthday = ProfileFieldEditor(field: "birthday", user: profile("{\"id\":\"u1\",\"dateOfBirth\":\"1990-04-02\"}"))
+  birthday.setValue("dateOfBirth", "")
+  #expect(birthday.update() == jsonObject(["dateOfBirth": JSONValue.null]))
+  let bio = ProfileFieldEditor(field: "bio", user: profile("{\"id\":\"u1\",\"bio\":\"hi\"}"))
+  bio.setValue("bio", "hello")
+  #expect(bio.update() == jsonObject(["bio": String.encode("hello")]))
+}
+
+test("a refusal of the date of birth reads its own sentence, anything unknown the caller's fallback") {
+  #expect(describeFailure(signInFailure("DATE_OF_BIRTH_LOCKED", 400)) == "editProfile.items.birthday.locked")
+  #expect(describeFailure(signInFailure(none, 418), fallback: "actionErrors.updateProfile") == "actionErrors.updateProfile")
+}

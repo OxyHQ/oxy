@@ -1,0 +1,672 @@
+// Supervision (`SupervisionScreen.tsx`, `supervision/PersonPicker.tsx`): a personal account's own supervision (who supervises it,
+// or inviting a guardian), the pending invitations (accept one sent to this account, cancel any), the accounts it supervises, a
+// child's approved contacts (approve one found by an exact handle, remove one) and the purchases awaiting a guardian's approval, a
+// page at a time, one opened with its whole evidence to approve or reject. Every change but cancelling an invitation is confirmed
+// with `ReauthStep` (`supervision` or `supervision_purchase`); a purchase is approved only while every merchant it names can be
+// named. Opened with `approvalId` (a purchase) or `childAccountId` (a child) from a link.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyIllustrations
+
+
+/// A change waiting for its proof (`Confirmation`): its words, the purchase it decides (shown under the proof), and the call it
+/// makes with the proof as its `reauth`.
+struct SupervisionChange {
+  let title: String
+  let description: String
+  var purchase: PurchaseApproval? = none
+  let method: HTTPMethod
+  let path: String
+  var body: [String: JSONValue] = [:]
+}
+
+/// A link's id, when it is one (`length <= 128`).
+func supervisionLinkId(_ value: String?) -> String? {
+  guard let id = value else {
+    return none
+  }
+  return id.isEmpty || id.count > 128 ? none : id
+}
+
+/// The account supervises `child`.
+func supervises(_ state: SupervisionState, _ child: String?) -> Bool {
+  state.children.contains { $0.childAccountId == child }
+}
+
+public struct SupervisionScreen: View {
+  let account: OxyAccount
+  var approvalId: String? = none
+  var childAccountId: String? = none
+  @State private var store = SupervisionStore()
+  @State private var security = AccountSecurityState()
+  @State private var form = ReauthForm()
+  @State private var people: [SafetyPerson] = []
+  @State private var selectedChild: String? = none
+  @State private var contacts: [String]? = none
+  @State private var contactsFailed = false
+  @State private var purchases: PurchasePage? = none
+  @State private var purchasesFailed = false
+  @State private var cursor: String? = none
+  @State private var purchaseId: String? = none
+  @State private var detail: PurchaseApproval? = none
+  @State private var detailFailed = false
+  @State private var merchants: [SafetyPerson] = []
+  @State private var addingGuardian = false
+  @State private var addingContact = false
+  @State private var change: SupervisionChange? = none
+  @State private var notice: String? = none
+  @State private var failure: String? = none
+  @State private var busy = false
+  @State private var started = false
+
+  func text(_ key: String) -> String {
+    centerText("supervision.\(key)")
+  }
+
+  func textWith(_ key: String, _ args: [String: String]) -> String {
+    centerText("supervision.\(key)", args)
+  }
+
+  func accountId() -> String {
+    account.user?.id ?? ""
+  }
+
+  /// The child the contacts are for: the one chosen, else the account's own supervision while it lasts, else the first it
+  /// supervises.
+  func childId() -> String? {
+    if let chosen = selectedChild {
+      return chosen
+    }
+    if let own = store.state?.own, own.status != "ended" {
+      return own.childAccountId
+    }
+    return store.state?.children.first?.childAccountId
+  }
+
+  /// This account supervises the child shown: it may approve and remove its contacts.
+  func guardianForChild() -> Bool {
+    guard let state = store.state else {
+      return false
+    }
+    return supervises(state, childId())
+  }
+
+  func label(_ id: String?) -> String {
+    supervisionLabel(people.first { $0.accountId == id }, fallback: text("account"))
+  }
+
+  func personName(_ person: SafetyPerson) -> String {
+    person.displayName ?? person.username ?? text("account")
+  }
+
+  func when(_ iso: String) -> String {
+    Date.parse(iso8601: iso).map { $0.formatted(DateFormat.dateTime.year().month(.defaultDigits).day().hour().minute()) } ?? iso
+  }
+
+  /// Every merchant of the purchase opened is named (`merchantsReady`): only then may it be approved.
+  func merchantsReady() -> Bool {
+    guard let held = detail else {
+      return false
+    }
+    return held.merchantAccountIds.allSatisfy { id in merchants.contains { $0.accountId == id && $0.named } }
+  }
+
+  func loadContacts() async {
+    guard let child = childId() else {
+      contacts = none
+      return
+    }
+    do {
+      contacts = readSupervisionContacts(try authPayload(await account.send(.get, "/safety/supervision/contacts/\(percentEncoded(child))")))
+      contactsFailed = false
+    } catch {
+      contactsFailed = true
+    }
+  }
+
+  func loadPurchases() async {
+    let suffix = cursor.map { "?cursor=\(percentEncoded($0))" } ?? ""
+    do {
+      if let page = readPurchasePage(try authPayload(await account.send(.get, "/safety/supervision/purchases\(suffix)"))) {
+        purchases = page
+        purchasesFailed = false
+      } else {
+        purchasesFailed = true
+      }
+    } catch {
+      purchasesFailed = true
+    }
+  }
+
+  func loadDetail() async {
+    guard let id = purchaseId else {
+      detail = none
+      return
+    }
+    do {
+      if let held = readPurchaseApproval(try authPayload(await account.send(.get, "/safety/supervision/purchases/\(percentEncoded(id))"))) {
+        detail = held
+        detailFailed = false
+        merchants = await readSupervisionPeople(account, held.merchantAccountIds)
+      } else {
+        detailFailed = true
+      }
+    } catch {
+      detailFailed = true
+    }
+  }
+
+  /// The names of everyone the screen shows (`identityIds`): the account, the children, the guardian, the invitations' people and
+  /// the contacts.
+  func loadPeople() async {
+    var ids: [String] = []
+    func add(_ id: String?) {
+      if let held = id, !held.isEmpty, !ids.contains(held) {
+        ids.append(held)
+      }
+    }
+    add(accountId())
+    for child in store.state?.children ?? [] {
+      add(child.childAccountId)
+    }
+    add(store.state?.own?.guardianAccountId)
+    for invitation in store.state?.invitations ?? [] {
+      add(invitation.childAccountId)
+      add(invitation.guardianAccountId)
+    }
+    for contact in contacts ?? [] {
+      add(contact)
+    }
+    people = await readSupervisionPeople(account, ids)
+  }
+
+  /// Read again what a change can have changed and the screen shows (`refreshed`).
+  func refresh() async {
+    await store.load(account)
+    if store.failed {
+      return
+    }
+    await loadContacts()
+    await loadPurchases()
+    await loadDetail()
+    await loadPeople()
+  }
+
+  func start() async {
+    if !started {
+      started = true
+      selectedChild = supervisionLinkId(childAccountId)
+      purchaseId = supervisionLinkId(approvalId)
+    }
+    await security.load(account)
+    await refresh()
+  }
+
+  /// A change that needs its proof: the proof form made ready for it.
+  func confirmChange(_ next: SupervisionChange) {
+    if let methods = security.methods {
+      form.reset(next.purchase == none ? .supervision : .supervisionPurchase, allowPassword: methods.hasPassword, allowEmail: methods.hasEmail, totpEnabled: methods.totpEnabled)
+    }
+    change = next
+  }
+
+  /// The change sent with its proof; done, the screen reads again and says it is saved. Approving a purchase checks again first
+  /// that every merchant it names can be named.
+  func submit() {
+    guard let held = change else {
+      return
+    }
+    Task {
+      guard let proof = await form.proof(account) else {
+        return
+      }
+      if let purchase = held.purchase, held.body["decision"]?.string == "approved" {
+        let named = await readSupervisionPeople(account, purchase.merchantAccountIds)
+        if !purchase.merchantAccountIds.allSatisfy({ id in named.contains { $0.accountId == id && $0.named } }) {
+          form.fail(text("merchantUnavailable"))
+          return
+        }
+      }
+      if case .done(_) = await form.send(account, held.method, held.path, body: held.body, proof: proof) {
+        change = none
+        addingGuardian = false
+        addingContact = false
+        await refresh()
+        notice = text("saved")
+      }
+    }
+  }
+
+  /// A change made without a proof (cancelling an invitation), said once done.
+  func run(_ method: HTTPMethod, _ path: String) {
+    if busy {
+      return
+    }
+    busy = true
+    failure = none
+    Task {
+      do {
+        _ = try authPayload(await account.send(method, path))
+        await refresh()
+        notice = text("saved")
+      } catch {
+        failure = text("changeError")
+      }
+      busy = false
+    }
+  }
+
+  func inviteGuardian(_ person: SafetyPerson) {
+    confirmChange(SupervisionChange(
+      title: text("invite"),
+      description: textWith("inviteConsent", ["name": personName(person)]),
+      method: .post,
+      path: "/safety/supervision/invitations",
+      body: ["guardianAccountId": String.encode(person.accountId), "consentVersion": String.encode(SUPERVISION_CONSENT_VERSION)],
+    ))
+  }
+
+  func approveContact(_ child: String, _ person: SafetyPerson) {
+    confirmChange(SupervisionChange(
+      title: text("addContact"),
+      description: textWith("addConsent", ["name": personName(person)]),
+      method: .put,
+      path: "/safety/supervision/contacts",
+      body: ["childAccountId": String.encode(child), "contactAccountId": String.encode(person.accountId)],
+    ))
+  }
+
+  func reviewPurchase(_ purchase: PurchaseApproval, approved: Bool) {
+    confirmChange(SupervisionChange(
+      title: text(approved ? "approvePurchase" : "rejectPurchase"),
+      description: text("purchaseConsent"),
+      purchase: purchase,
+      method: .post,
+      path: "/safety/supervision/purchases/\(percentEncoded(purchase.id))/review",
+      body: ["decision": String.encode(approved ? "approved" : "rejected")],
+    ))
+  }
+
+  /// The proof of a change: its words, the purchase it decides, then the proof's fields. An account with neither a password nor
+  /// an email cannot give one: it is sent to Sign-in & security first.
+  func confirmation(_ held: SupervisionChange) -> View {
+    Group {
+      if let methods = security.methods, methods.hasEmail || methods.hasPassword {
+        ReauthStep(
+          account: account,
+          form: form,
+          title: held.title,
+          description: held.description,
+          submitLabel: text("confirm"),
+          secondary: centerText("common.cancel"),
+          onSecondary: { change = none },
+          submit: { submit() },
+        ) {
+          if let purchase = held.purchase {
+            PurchaseEvidence(purchase: purchase, merchants: merchants)
+          }
+        }
+      } else if security.failed || security.methods != none {
+        FlowNote(text: text("reauthSetup"))
+        Button(centerText("common.back")).style(.plain).frame(width: .full).onPress { change = none }
+        Button(text("accountSettings")).frame(width: .full).onPress { account.pushScreen("SignInSecurity") }
+      } else {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+  }
+
+  /// A section of the screen (`styles.section`: 12 apart, 12 above and below) under its heading (`styles.heading`: 18, semibold).
+  func section(_ heading: String, _ rows: View) -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text(heading).font("18").weight(.semibold).foregroundStyle(.foreground).role(.header)
+      rows
+    }
+    .padding(.vertical, .md)
+    .frame(width: .full)
+  }
+
+  /// A row of a section (`styles.row`: 6 apart, 8 above and below).
+  func row(_ content: View) -> View {
+    VStack(alignment: .leading, spacing: "6") { content }.padding(.vertical, .sm).frame(width: .full)
+  }
+
+  /// The original's compact empty state (`OxyEmptyState art="family" variant="compact"`).
+  func empty(_ key: String) -> View {
+    EmptyState(text(key)).illustration(FamilyIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+  }
+
+  func own(_ state: SupervisionState) -> View {
+    section(text("yourAccount"), Group {
+      if let link = state.own, link.status != "ended" {
+        Text(textWith(link.status == "orphaned" || link.guardianAccountId == none ? "orphaned" : "active", ["name": label(link.guardianAccountId)]))
+        FlowNote(text: text("activeDescription"))
+        // No guardian holds this account: one created under supervision awaiting its first (ADR 0067), or one whose guardian is
+        // gone. The same invitation serves both; the server decides its effect.
+        if link.guardianAccountId == none {
+          FlowNote(text: text("guardianNeeded"))
+          Button(text("invite")).frame(width: .full).onPress { addingGuardian = !addingGuardian }
+        }
+        Button(text("transitionHelp")).style(.plain).frame(width: .full).onPress { account.pushScreen("HelpSupport") }
+      } else {
+        empty("notActive")
+        if state.children.isEmpty {
+          Button(text("invite")).frame(width: .full).onPress { addingGuardian = !addingGuardian }
+        }
+      }
+      if addingGuardian {
+        SupervisionPersonPicker(account: account, exclude: [accountId()], onSelect: { person in inviteGuardian(person) })
+      }
+    })
+  }
+
+  func invitations(_ state: SupervisionState) -> View {
+    section(text("pending"), Group {
+      FlowNote(text: text("pendingDescription"))
+      for invitation in state.invitations {
+        row(Group {
+          Text("\(label(invitation.childAccountId)) → \(label(invitation.guardianAccountId))")
+          Text(textWith("expires", ["date": when(invitation.expiresAt)]))
+          if invitation.guardianAccountId == accountId() {
+            Button(text("accept")).frame(width: .full).onPress {
+              confirmChange(SupervisionChange(
+                title: text("accept"),
+                description: textWith("acceptConsent", ["name": label(invitation.childAccountId)]),
+                method: .post,
+                path: "/safety/supervision/invitations/\(percentEncoded(invitation.id))/accept",
+                body: ["consentVersion": String.encode(SUPERVISION_CONSENT_VERSION)],
+              ))
+            }
+          }
+          Button(text("cancelInvitation")).style(.plain).frame(width: .full).disabled(busy).onPress {
+            run(.delete, "/safety/supervision/invitations/\(percentEncoded(invitation.id))")
+          }
+        })
+        .id(invitation.id)
+      }
+    })
+  }
+
+  func children(_ state: SupervisionState) -> View {
+    section(text("children"), Group {
+      for child in state.children {
+        Button(label(child.childAccountId))
+          .style(child.childAccountId == childId() ? .solid : .plain)
+          .frame(width: .full)
+          .onPress {
+            selectedChild = child.childAccountId
+            addingContact = false
+            Task {
+              await loadContacts()
+              await loadPeople()
+            }
+          }
+          .id(child.childAccountId)
+      }
+    })
+  }
+
+  func contactRows(_ child: String) -> View {
+    section(textWith("contacts", ["name": label(child)]), Group {
+      FlowNote(text: text("contactsDescription"))
+      if contactsFailed {
+        FlowNotice(text: text("loadError"), warning: true)
+      } else if let list = contacts {
+        for contact in list {
+          row(Group {
+            Text(label(contact))
+            if guardianForChild() {
+              Button(text("removeContact")).style(.plain).frame(width: .full).onPress {
+                confirmChange(SupervisionChange(
+                  title: text("removeContact"),
+                  description: textWith("removeConsent", ["name": label(contact)]),
+                  method: .delete,
+                  path: "/safety/supervision/contacts",
+                  body: ["childAccountId": String.encode(child), "contactAccountId": String.encode(contact)],
+                ))
+              }
+            }
+          })
+          .id(contact)
+        }
+        if list.isEmpty {
+          empty("noContacts")
+        }
+      }
+      if guardianForChild() {
+        Button(text("addContact")).frame(width: .full).onPress { addingContact = !addingContact }
+        if addingContact {
+          SupervisionPersonPicker(account: account, exclude: [child], onSelect: { person in approveContact(child, person) })
+        }
+      }
+    })
+  }
+
+  func purchaseRows(_ state: SupervisionState) -> View {
+    section(text("purchases"), Group {
+      if purchasesFailed {
+        FlowNotice(text: text("loadError"), warning: true)
+      } else if let page = purchases {
+        for purchase in page.items {
+          Button("\(purchase.summary) · \(formatApprovalAmount(purchase.amountMinor, purchase.currency)) · \(text("status.\(purchase.status)"))")
+            .style(.plain)
+            .frame(width: .full)
+            .onPress {
+              purchaseId = purchase.id
+              Task { await loadDetail() }
+            }
+            .id(purchase.id)
+        }
+        if page.items.isEmpty {
+          empty("noPurchases")
+        }
+      }
+      if let next = purchases?.nextCursor {
+        Button(text("more")).frame(width: .full).onPress {
+          cursor = next
+          Task { await loadPurchases() }
+        }
+      }
+      if cursor != none {
+        Button(text("firstPage")).style(.plain).frame(width: .full).onPress {
+          cursor = none
+          Task { await loadPurchases() }
+        }
+      }
+      if purchaseId != none {
+        if detailFailed {
+          FlowNotice(text: text("loadError"), warning: true)
+        } else if let held = detail {
+          PurchaseEvidence(purchase: held, merchants: merchants)
+          if held.status == "pending" && supervises(state, held.childAccountId) {
+            row(Group {
+              Button(text("approvePurchase")).disabled(!merchantsReady()).frame(width: .full).onPress { reviewPurchase(held, approved: true) }
+              Button(text("rejectPurchase")).style(.plain).frame(width: .full).onPress { reviewPurchase(held, approved: false) }
+            })
+          }
+        } else {
+          AccountRowsSkeleton(rows: 2)
+        }
+      }
+    })
+  }
+
+  /// The screen (`styles.screen`: 20 in from its edges, its parts 20 apart), the original's order, and its Back at the end.
+  func content(_ state: SupervisionState) -> View {
+    VStack(alignment: .leading, spacing: .xl) {
+      FlowNote(text: text("description"))
+      if let said = notice {
+        FlowNotice(text: said)
+      }
+      if let failed = failure {
+        Admonition(Text(failed)).style(.error)
+      }
+      own(state)
+      if !state.invitations.isEmpty {
+        invitations(state)
+      }
+      if !state.children.isEmpty {
+        children(state)
+      }
+      if let child = childId() {
+        contactRows(child)
+      }
+      purchaseRows(state)
+      Button(centerText("common.back")).style(.plain).frame(width: .full).onPress { account.popScreen() }
+    }
+    .padding(.top, .xl)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Group {
+      if account.user?.kind != "personal" {
+        FlowNote(text: text("personalOnly"))
+      } else if store.failed {
+        Admonition(Text(text("loadError"))).style(.error)
+        FlowSecondaryAction(label: text("retry")) { Task { await refresh() } }
+      } else if let held = change {
+        confirmation(held)
+      } else if let state = store.state {
+        content(state)
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+    }
+    .task(id: accountId()) { await start() }
+  }
+}
+
+/// A purchase's whole evidence (`PurchaseEvidence`): its summary and status, each line (title, options, quantity and unit price,
+/// the line's amount, the merchant or why it cannot be named, the item's reference), the shipping, tax, discount, rounding and
+/// total, what an approval binds, when it expires.
+struct PurchaseEvidence: View {
+  let purchase: PurchaseApproval
+  let merchants: [SafetyPerson]
+
+  func text(_ key: String) -> String {
+    centerText("supervision.\(key)")
+  }
+
+  func money(_ minor: Int) -> String {
+    formatApprovalAmount(minor, purchase.currency)
+  }
+
+  func merchant(_ id: String) -> String {
+    let person = merchants.first { $0.accountId == id }
+    if let name = person?.displayName ?? person?.username {
+      return name
+    }
+    return "\(text("merchantUnavailable")) (\(id))"
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      GroupedSection {
+        for line in purchase.lineItems {
+          GroupedSectionItem(line.title)
+            .description([
+              line.optionsText,
+              "\(centerText("supervision.quantity", ["quantity": String(line.quantity)])) · \(money(line.unitAmountMinor))",
+              merchant(line.merchantAccountId),
+              line.itemReference,
+            ].filter { !$0.isEmpty }.joined(separator: "\n"))
+            .descriptionLines(0)
+            .trailing(Text(money(line.lineAmountMinor)).font(.sm).weight(.semibold))
+            .chevron(false)
+            .id("\(line.merchantAccountId):\(line.itemReference)")
+        }
+        GroupedSectionItem(text("shipping")).trailing(Text(money(purchase.shippingMinor)).font(.sm)).chevron(false)
+        GroupedSectionItem(text("tax")).trailing(Text(money(purchase.taxMinor)).font(.sm)).chevron(false)
+        GroupedSectionItem(text("discount")).trailing(Text(money(0 - purchase.discountMinor)).font(.sm)).chevron(false)
+        GroupedSectionItem(text("rounding")).trailing(Text(money(purchase.roundingAdjustmentMinor)).font(.sm)).chevron(false)
+        GroupedSectionItem(text("total")).trailing(Text(money(purchase.amountMinor)).font(.sm).weight(.semibold)).chevron(false)
+      }
+      .title("\(purchase.summary) · \(text("status.\(purchase.status)"))")
+      .caption(text("purchaseBound"))
+      Text(centerText("supervision.expires", ["date": Date.parse(iso8601: purchase.expiresAt).map { $0.formatted(DateFormat.dateTime.year().month(.defaultDigits).day().hour().minute()) } ?? purchase.expiresAt]))
+        .font(.sm)
+        .foregroundStyle(.muted)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// Finding a guardian or a contact by the exact handle they shared (`PersonPicker`): the handle typed (an `@` dropped), Search
+/// once it has two characters, the people found but those `exclude` names, each a press away.
+struct SupervisionPersonPicker: View {
+  let account: OxyAccount
+  var exclude: [String] = []
+  let onSelect: (SafetyPerson) -> Void
+  @State private var typed = ""
+  @State private var results: [SafetyPerson]? = none
+  @State private var searching = false
+  @State private var failed = false
+
+  func text(_ key: String) -> String {
+    centerText("supervision.\(key)")
+  }
+
+  func query() -> String {
+    var handle = typed.trimmed()
+    if handle.hasPrefix("@") {
+      handle = String(handle.dropFirst())
+    }
+    return handle
+  }
+
+  func search() {
+    let handle = query()
+    if handle.count < 2 || searching {
+      return
+    }
+    searching = true
+    Task {
+      do {
+        results = readSafetyPeople(try authPayload(await account.send(.post, "/safety/supervision/people", json: jsonObject(["query": String.encode(handle)]))))
+        failed = false
+      } catch {
+        failed = true
+      }
+      searching = false
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      FlowNote(text: text("exactHandleHint"))
+      FlowField(label: text("searchLabel"), error: none) {
+        TextField(Binding(get: typed, set: { value in typed = value }), text("searchLabel"))
+          .shape(.pill)
+          .frame(height: FLOW_FIELD_HEIGHT)
+          .autocapitalize(.none)
+          .disabled(searching)
+          .onSubmit { search() }
+      }
+      Button(text("search")).loading(searching).disabled(typed.trimmed().count < 2).frame(width: .full).onPress { search() }
+      if failed {
+        FlowNote(text: text("loadError"))
+      } else if let found = results {
+        if found.isEmpty {
+          EmptyState(text("noPeople")).illustration(FamilyIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+        } else {
+          GroupedSection {
+            for person in found.filter({ !exclude.contains($0.accountId) }) {
+              GroupedSectionItem(person.displayName ?? person.username ?? text("account"))
+                .description(person.username.map { "@\($0)" } ?? "")
+                .onPress { onSelect(person) }
+                .id(person.accountId)
+            }
+          }
+        }
+      }
+    }
+    .padding(.md)
+    .background(.card)
+    .corner(.xl)
+    .frame(width: .full)
+  }
+}

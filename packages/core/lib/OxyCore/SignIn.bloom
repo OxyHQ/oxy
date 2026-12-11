@@ -1,0 +1,147 @@
+// Moved verbatim from @oxy.so/services' SignInService.bloom, whose copy went when OxyAccountUI
+// imported OxyCore (docs/auth/bloom-native-gaps.md, G11).
+//
+// The calls the sign-in and sign-up screens make, and the answers they branch on.
+//
+// OxyCore's `OxyAuth` (Auth.bloom) implements this protocol: it makes the anonymous auth calls
+// over the host's `AuthTransport`, keeps each request's secret in memory only and attaches the
+// device proof itself (`OxySession.deviceProof()`). `OxySession.commit` is the one bridge from a
+// sign-in to the session. The screens never see a token or a proof.
+//
+// Nothing here says whether an account exists (ADR 0030 D2): the server's answers do not, and
+// these types carry nothing more than the server's answers.
+
+/// A sign-in email the server agreed to send (`POST /auth/signin/email/start`). The same answer
+/// for every identifier, whether or not it names an account.
+public struct EmailSignInStart {
+  public let requestId: String
+  /// Proves this client asked; held in memory only, never stored or logged.
+  public let requestSecret: String
+  /// The send budget is spent: nothing was sent, ask again later.
+  public let retryLater: Bool
+
+  public init(requestId: String, requestSecret: String, retryLater: Bool) {
+    self.requestId = requestId
+    self.requestSecret = requestSecret
+    self.retryLater = retryLater
+  }
+}
+
+/// The request a "Check your email" step confirms or collects, and the identifier it was for.
+public struct EmailRequest: Equatable {
+  public let identifier: String
+  public let requestId: String
+  public let requestSecret: String
+
+  public init(identifier: String, requestId: String, requestSecret: String) {
+    self.identifier = identifier
+    self.requestId = requestId
+    self.requestSecret = requestSecret
+  }
+}
+
+/// One account of an email that holds several (ADR 0040), as the choice lists it.
+public struct AccountOption: Equatable {
+  public let id: String
+  public let username: String?
+  public let displayName: String?
+  public let avatarUrl: String?
+
+  public init(id: String, username: String?, displayName: String?, avatarUrl: String?) {
+    self.id = id
+    self.username = username
+    self.displayName = displayName
+    self.avatarUrl = avatarUrl
+  }
+}
+
+/// A session the server minted, as the session layer commits it. Opaque to the screens.
+public struct SessionGrant {
+  public let raw: JSONValue
+
+  public init(raw: JSONValue) {
+    self.raw = raw
+  }
+}
+
+/// Where a sign-in step leads.
+public enum SignInStep {
+  /// Signed in: commit it.
+  case session(SessionGrant)
+  /// The email holds several accounts and was just proven: which one signs in.
+  case chooseAccount([AccountOption])
+  /// The account has an authenticator: one more step.
+  case secondFactor(challengeId: String)
+}
+
+/// How the first factor of a sign-in went, for the session layer (a platform's setup store).
+public enum FirstFactor {
+  case emailCode
+  case password
+  case signup
+  /// The Oxy identity the device already holds, proven by Commons ("Sign in with Oxy"): no email,
+  /// no password. A setup store that reads how the person signed in tells it from the others.
+  case oxyIdentity
+}
+
+/// The sign-up the server creates (`POST /auth/signup`), spending the email's ticket.
+public struct SignUpRequest {
+  public let username: String
+  public let email: String
+  public let emailTicket: String
+  /// `YYYY-MM-DD`: the account's age band (ADR 0067).
+  public let dateOfBirth: String
+  public let languages: [String]
+
+  public init(username: String, email: String, emailTicket: String, dateOfBirth: String, languages: [String]) {
+    self.username = username
+    self.email = email
+    self.emailTicket = emailTicket
+    self.dateOfBirth = dateOfBirth
+    self.languages = languages
+  }
+}
+
+/// A failed call, as the screens read it: the API's machine code, the HTTP status (0: no answer)
+/// and, on a 429, how long to wait. Never shown as the server's message, which is English: for a
+/// refused username the server's policy message (`detail`, with `field` "username") is matched
+/// against the policy's own sentences to name the rule.
+public struct SignInFailure: Error, Equatable {
+  public let code: String?
+  public let status: Int
+  public let retryAfterSeconds: Double?
+  public let field: String?
+  public let detail: String?
+
+  public init(code: String?, status: Int, retryAfterSeconds: Double?, field: String?, detail: String?) {
+    self.code = code
+    self.status = status
+    self.retryAfterSeconds = retryAfterSeconds
+    self.field = field
+    self.detail = detail
+  }
+}
+
+/// A failure with only a code and a status.
+public func signInFailure(_ code: String?, _ status: Int) -> SignInFailure {
+  SignInFailure(code: code, status: status, retryAfterSeconds: none, field: none, detail: none)
+}
+
+/// The auth calls behind the screens. Every method throws a `SignInFailure`.
+public protocol SignInService {
+  func emailStart(_ identifier: String) async throws -> EmailSignInStart
+  func emailConfirm(_ request: EmailRequest, code: String) async throws -> SignInStep
+  /// `none` while the link has not been opened in this browser.
+  func emailCollect(_ request: EmailRequest) async throws -> SignInStep?
+  func emailChoose(_ request: EmailRequest, userId: String) async throws -> SignInStep
+  func passwordSignIn(identifier: String, password: String) async throws -> SignInStep
+  func completeSecondFactor(challengeId: String, code: String) async throws -> SignInStep
+  func usernameAvailable(_ username: String) async throws -> Bool
+  /// Sends a code to a new account's email; the verification's id.
+  func startSignupVerification(email: String) async throws -> String
+  /// The code it sent → the one-use ticket a sign-up spends.
+  func confirmVerification(_ verificationId: String, code: String) async throws -> String
+  func signUp(_ request: SignUpRequest) async throws -> SignInStep
+  /// Signs this client in as `grant` (`handleWebSession`).
+  func commit(_ grant: SessionGrant, firstFactor: FirstFactor) async throws
+}

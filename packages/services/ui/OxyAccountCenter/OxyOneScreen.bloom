@@ -1,0 +1,185 @@
+// Oxy One (`OxyOneScreen.tsx`): Bloom's `SubscriptionPlans` with Oxy's approved commercial terms (`OxyOne`): the audience (personal,
+// creator, business), a personal plan's membership (individual or family), the billing period and a business's team size as its controls;
+// the plans, the chosen one's price and its benefits (the credits, the storage, the apps it bundles, the credit-pack discount, the
+// family's members, a business's app choice and seats). A preview: it infers no entitlement and buys nothing ("Coming soon"), and
+// "Explore all benefits" opens oxy.so/one. The center draws it under a floating bar in blue (`titleLayout: 'hero'`, `colorPreset:
+// 'blue'`), the floral artwork behind the name (`OxyOneArtwork`). Not drawn: the artwork's looping video and the price's rolling digits.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Oxy One's page (`https://oxy.so/one`).
+public let OXY_ONE_URL = "https://oxy.so/one"
+
+/// A storage amount as the plans name it: GB below a thousand, else TB (`storage >= 1000 ? storage / 1000 : storage`).
+public func oneStorageText(_ gb: Int) -> String {
+  gb >= 1000 ? "\((gb.toFloat() / 1000.0).formatted(fractionDigits: 0...3)) TB" : "\(gb.toFloat().formatted(fractionDigits: 0...0)) GB"
+}
+
+/// A typed team size held to one to a thousand members (`StepperRow`'s `min` and `max`).
+public func clampedSeats(_ typed: String) -> Int {
+  let count = Int(digitsOf(typed)) ?? 1
+  return count < 1 ? 1 : count > 1000 ? 1000 : count
+}
+
+/// A benefit as `SubscriptionPlans` draws it: its title, its line and its icon (`SettingsIcon` in the primary colour).
+struct OneBenefitCard {
+  let id: String
+  let title: String
+  let description: String
+  let icon: View
+}
+
+/// A plan as `SubscriptionPlans` offers it: worded ("Free") or its monthly amount in dollars with the annual total under it.
+struct OnePlanCard {
+  let id: String
+  let label: String
+  let subtitle: String
+  var price: String? = none
+  var amount: Double? = none
+  var currency: String? = none
+  var suffix: String? = none
+  var priceDescription: String? = none
+  let benefits: [OneBenefitCard]
+}
+
+public struct OxyOneScreen: View {
+  @Environment(\.openURL) private var openURL
+  @State private var audience = "personal"
+  @State private var mode = "individual"
+  @State private var annual = false
+  @State private var selected = "Pro"
+  @State private var seats = 1
+
+  func text(_ key: String) -> String {
+    centerText("oxyOne.\(key)")
+  }
+
+  func textWith(_ key: String, _ args: [String: String]) -> String {
+    centerText("oxyOne.\(key)", args)
+  }
+
+  func money(_ minor: Int) -> String {
+    (minor.toFloat() / 100.0).formatted(currency: "USD")
+  }
+
+  func count(_ n: Int) -> String {
+    n.toFloat().formatted(fractionDigits: 0...0)
+  }
+
+  func benefit(_ id: String, _ glyph: Glyph, _ title: String, _ description: String) -> OneBenefitCard {
+    OneBenefitCard(id: id, title: title, description: description, icon: AccountRowIcon(glyph: glyph))
+  }
+
+  /// What the plan gives, in the React screen's order.
+  func benefits(_ plan: OnePlan, _ quote: OneQuote) -> [OneBenefitCard] {
+    var rows: [OneBenefitCard] = []
+    let credits = plan.name == "Free" ? text("payAsYouGo") : textWith("credits", ["count": count(quote.monthlyCredits)])
+    rows.append(benefit("credits", .starFill, credits, text("creditsDescription")))
+    rows.append(benefit("storage", .cloud, textWith("storage", ["amount": oneStorageText(quote.storageGB)]), text("storageDescription")))
+    let bundled = oneBundled(audience, mode: mode, tier: plan.name)
+    if !bundled.isEmpty {
+      rows.append(benefit("apps", .layoutGrid, text("apps"), bundled.joined(separator: " · ")))
+    }
+    if plan.creditDiscount > 0 {
+      rows.append(benefit("discount", .priceTag3, textWith("discount", ["percent": String(plan.creditDiscount)]), text("discountDescription")))
+    }
+    if audience == "personal" && mode == "family" {
+      rows.append(benefit("family", .groupFill, textWith("familyMembers", ["count": String(OXY_ONE_FAMILY_MEMBERS)]), text("familyDescription")))
+    }
+    if audience == "business" {
+      let mercaria = "Mercaria \(oneAppTier("mercaria", plan.name) ?? "")"
+      rows.append(benefit("business-app", .layoutGrid, text("businessApp"), textWith("businessAppChoice", ["mercaria": mercaria])))
+      rows.append(benefit("seats", .groupFill, textWith("seats", ["count": String(seats)]), textWith("seatPrice", ["base": money(quote.baseMonthly), "seat": money(quote.seatMonthly ?? 0)])))
+    }
+    return rows
+  }
+
+  /// A plan as the body offers it: Free in words, else its monthly price with the annual total when billed annually.
+  func card(_ plan: OnePlan) -> OnePlanCard {
+    let quote = onePlanQuote(plan, annual: annual, seats: seats)
+    let subtitle = text("subtitle.\(audience)")
+    if plan.name == "Free" {
+      return OnePlanCard(id: plan.name, label: plan.name, subtitle: subtitle, price: text("free"), benefits: benefits(plan, quote))
+    }
+    return OnePlanCard(
+      id: plan.name,
+      label: plan.name,
+      subtitle: subtitle,
+      amount: Double(quote.totalMonthly) / 100.0,
+      currency: "USD",
+      suffix: text("pricePeriod"),
+      priceDescription: annual ? textWith("annualTotal", ["total": money(quote.totalAnnual)]) : none,
+      benefits: benefits(plan, quote),
+    )
+  }
+
+  /// Leaving the personal audience or its individual plans leaves Free (only an individual has it).
+  func leaveFree() {
+    if selected == "Free" {
+      selected = "Go"
+    }
+  }
+
+  func controls() -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      Segmented(
+        Binding(get: audience, set: { next in
+          audience = next
+          leaveFree()
+        }),
+        Option("personal", text("personal")),
+        Option("creator", text("creator")),
+        Option("business", text("business")),
+      )
+      .size(.sm)
+      .label(text("audience"))
+      if audience == "personal" {
+        Segmented(
+          Binding(get: mode, set: { next in
+            mode = next
+            leaveFree()
+          }),
+          Option("individual", text("individual")),
+          Option("family", text("family")),
+        )
+        .size(.sm)
+        .label(text("members"))
+      }
+      Segmented(Binding(get: annual, set: { next in annual = next }), Option(false, text("monthly")), Option(true, text("annual")))
+        .size(.sm)
+        .label(text("billing"))
+      if audience == "business" {
+        // The team's size, one to a thousand (`StepperRow`): typed, as the DOM draws no `Stepper` yet.
+        FlowField(label: text("teamSize"), error: none) {
+          TextField(Binding(get: String(seats), set: { typed in seats = clampedSeats(typed) }), text("teamSize"))
+            .keyboard(.numberPad)
+            .maxLength(4)
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    SubscriptionPlans($selected, {
+      productName: "Oxy One",
+      heroBackground: Image(OXY_ONE_ARTWORK).contentFit(.cover).frame(width: .full, height: .full),
+      plans: oneAudiencePlans(audience, mode: mode).map { card($0) },
+      selectorLabel: text("choosePlan"),
+      controls: controls(),
+      terms: Text(text("preview")),
+      primaryAction: { label: text("unavailable"), disabled: true, onPress: {} },
+      moreBenefits: {
+        label: text("more"),
+        onPress: {
+          if let url = URL(string: OXY_ONE_URL) {
+            openURL(url)
+          }
+        },
+      },
+    })
+  }
+}

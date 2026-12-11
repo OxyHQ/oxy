@@ -85,13 +85,17 @@ These stay on React until their own phase, below:
 The packaging follows ADR 0004 D5: the source is written in Bloom in this repo, and the TypeScript
 package is generated from it.
 
+> Update 2026-12-08: as built, the package is services' own folder (`packages/services/bloom.json`, package
+> `OxyServices`, depending on core's Bloom package at `../core`), and the module is `ui/OxyAccountUI`. The tree
+> below is the original plan.
+
 ```
 packages/services/bloom/
   Package.bloom                    name "OxyAccountUI"; depends on Bloom and on OxyCore (path: ../../core/bloom)
   Sources/OxyAccountUI/
     SignInFlow.bloom               @Observable @MainActor model: the step enum, timers, the one-finish latch
     SignUpFlow.bloom               the same for sign-up
-    SignInService.bloom            protocol over the auth calls (filled by OxyCore's session, see below)
+    OxyAuthState.bloom             what views read of the session (`useAuth()`'s names), @Environment(\.oxyAuth)
     AuthShell.bloom                header (mark, 48/800 title, 18px description), 448 column, split card, terms
     FlowParts.bloom                field, code field, primary action, notice, note, progress, subtle link
     SignInScreen.bloom             the steps of the sign-in table
@@ -108,44 +112,61 @@ scripts/bloom-strings.mjs          core i18n slices → string catalogs; CI fail
   `emailCode.*`, `usernamePolicy.*`, plus the `accountSwitcher.*` and `common.*` keys they touch).
   The `{{var}}` placeholders map to the catalog's interpolation. A gate checks that no key is
   missing in any locale.
-- **The session comes from oxy-core-bloom-3.** Its PR 2 is `createWebSession` (web) and its PR 4
-  is `OxySession` (Bloom, `@MainActor`). Until they land, the screens compile against
-  `SignInService` (below) with a fake for tests, so this lane is not blocked.
+- **OxyCore owns the network and the session; services owns only the UI** (main's ruling,
+  2026-12-02). `OxySession` (core 7.71.0, observable with `commit` in 7.72.0) and `OxyAuth`
+  (core 7.73.0, below) are core's. The screens compile against core's `SignInService` protocol,
+  with a fake for tests, so this lane is never blocked on the network side.
 - **Distribution (decided by main, 2026-12-01).** `@oxy.so/services` ships `bloom/` in its
   `package.json#files`. This is additive: there is no `exports`, subpath or peer change, and the
   packed tarball is verified. A consuming Bloom package (Mention's `packages/web-dom`, the Android
   app) depends on `.package("OxyAccountUI", npm: "@oxy.so/services")`. There is no separate
   package: the owner wants fewer packages.
 
-### `SignInService` (agreed with oxy-core-bloom-3)
+### `OxyAuth` and `SignInService` (agreed with oxy-core-bloom-6, 2026-12-02)
 
-The calls belong to a sibling of the session, `OxyAuth` in OxyCore: they are anonymous, and it
-holds the request id and secret in memory only. `OxySession` keeps the session (account, token,
-refresh, sign-out, subscribe) and `commit`, the one bridge between the two. OxyAuth's surface
-follows this protocol when oxy-core-bloom-3's PR 4 (core 7.68.0) lands.
+The calls belong to a sibling of the session, `OxyAuth` in OxyCore (core 7.73.0): they are
+anonymous, and the request id and secret are held in memory only. `OxySession` keeps the session
+(account, token, refresh, sign-out) and `commit`, the one bridge between the two. The protocol and
+its types live in core's `SignIn.bloom` (7.72.0); services' copy goes when its package imports
+OxyCore.
 
 ```swift
 public protocol SignInService {
   func emailStart(_ identifier: String) async throws -> EmailSignInStart          // requestId, requestSecret, retryLater
   func emailConfirm(_ request: EmailRequest, code: String) async throws -> SignInStep
-  func emailCollect(_ request: EmailRequest) async throws -> SignInStep?          // nil while pending
+  func emailCollect(_ request: EmailRequest) async throws -> SignInStep?          // none while pending
   func emailChoose(_ request: EmailRequest, userId: String) async throws -> SignInStep
   func passwordSignIn(identifier: String, password: String) async throws -> SignInStep
   func completeSecondFactor(challengeId: String, code: String) async throws -> SignInStep
-  func checkUsername(_ name: String) async throws -> Bool
+  func usernameAvailable(_ username: String) async throws -> Bool
   func startSignupVerification(email: String) async throws -> String              // verificationId
-  func confirmVerification(_ id: String, code: String) async throws -> String     // ticket
-  func signUp(_ input: SignUpInput) async throws -> SignInStep
-  func commit(_ session: LoginResult, method: FirstFactor) async throws            // handleWebSession's job
+  func confirmVerification(_ verificationId: String, code: String) async throws -> String  // ticket
+  func signUp(_ request: SignUpRequest) async throws -> SignInStep
+  func commit(_ grant: SessionGrant, firstFactor: FirstFactor) async throws        // handleWebSession's job
 }
-public enum SignInStep { case session(LoginResult), chooseAccount([AccountOption]), secondFactor(challengeId: String) }
+public enum SignInStep { case session(SessionGrant), chooseAccount([AccountOption]), secondFactor(challengeId: String) }
+
+/// The host's HTTP client: anonymous (no bearer), no cache, no retry.
+public enum AuthReply { case answered(Int, JSONValue, Double?) /* status, body, Retry-After s */; case unreachable }
+public protocol AuthTransport { func send(_ method: String, _ path: String, _ body: JSONValue?) async -> AuthReply }
+
+@MainActor @jsClass
+public final class OxyAuth: SignInService {
+  public init(session: OxySession, transport: AuthTransport)
+}
 ```
 
-The errors are typed: `rateLimited(retryAfter:)`, the `SIGN_IN_ERROR_CODES` (`requestInvalid`,
-`usernameTaken`), `ticketExpired`, `usernameRefused(reason)` and `generic`. The device proof
-(`readDeviceProof` and `signInEnvelope`) stays inside OxyAuth, where it is an extern for now: on
-the web, a TS adapter over core's bridge (the shared device of ADR 0029); on Android, the
-Keystore credential. The screens never see it.
+- Every failure is one `SignInFailure` (the API's code, the status, `Retry-After`, and `field`
+  and `detail` for a refused username), mapped from the raw `AuthReply` in Bloom, so the parsing
+  is the same on TS and Kotlin. The screens never show the server's message.
+- The device proof is the stored device credential: `OxySession.deviceProof()` (its store's
+  `deviceId` and `deviceSecret`), read by OxyAuth and added by `signInEnvelope`, which is pure
+  Bloom. The screens never see it.
+- OxyAuth never plants a token: a `.session(SessionGrant)` is planted only by `session.commit`.
+- Nothing says whether an account exists (ADR 0030 D2): OxyAuth passes the server's answers
+  through and nothing more. There is no consent or scope step (first-party, ADR 0066).
+- Parity is checked with a fake transport: the same requests from core's TS `oxy.auth.*` and from
+  OxyAuth on TS and Kotlin.
 
 ## How each platform gets them
 
@@ -224,7 +245,7 @@ is held to this:
 
 1. **This plan** (doc only).
 2. **The model and the strings.** `packages/services/bloom` with `SignInFlow`, `SignUpFlow`,
-   `SignInService`, the catalogs generator, and the flow-model tests on TS and Kotlin
+   the catalogs generator, and the flow-model tests on TS and Kotlin
    (no-enumeration included). No views yet; nothing ships to apps.
 3. **The shell and parts in `.bloom`**, rendered on the DOM against the React shell's pixels. This
    lands together with lang-dom-8's input families.
@@ -233,7 +254,7 @@ is held to this:
    call gates, and Mention's `/signin` on the DOM page (lang-dom-mention-1 switches it).
 5. **The sign-up screen**, and Mention's `/signup`.
 6. **The account picker and the Commons QR or "Continue with Oxy"**, on the device directory and
-   the sign-in request, both ported by oxy-core-bloom-3 (`AccountDialogController`'s request
+   the sign-in request, both ported in OxyCore (`AccountDialogController`'s request
    lifecycle). After this, the React dialog's `signin` and `signup` views mount the Bloom screens
    behind the flag, which is then turned on.
 7. **Android**: the Kotlin build of the same screens as Mention's native sign-in route.

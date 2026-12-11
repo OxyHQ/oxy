@@ -1,0 +1,22 @@
+// The phone number's field (`PhoneInput` as `EditProfileFieldScreen` draws it): Bloom's `PhoneInput`, the country's code chosen in
+// its leading select beside the number, an international number typed with its `+` choosing its country (`setPhoneNumber`).
+
+import OxyCore
+import OxyAccountUI
+
+struct PhoneField: View {
+  let editor: ProfileFieldEditor
+  let label: String
+  let placeholder: String
+  var error: String? = none
+
+  var body: some View {
+    PhoneInput(Binding(get: editor.phoneNumber, set: { typed in editor.setPhoneNumber(typed) }), label)
+      .country(Binding(get: editor.phoneCountry, set: { iso2 in editor.setPhoneCountry(iso2) }))
+      .placeholder(placeholder)
+      .description(error ?? "")
+      .invalid(error != none)
+      .disabled(editor.saving)
+      .frame(width: .full)
+  }
+}

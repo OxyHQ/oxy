@@ -3,7 +3,7 @@
  *
  * The root barrel re-exports every sign-in panel for apps that embed one, and
  * Metro does not tree-shake: importing any symbol from `@oxy.so/services` ships
- * `OxySignInPanel`, `OxyLinkCommonsPanel` with its QR encoder, Bloom's auth card
+ * `OxySignInPanel`, the QR encoder, Bloom's auth card
  * and the rest, even though the account dialog that shows them is loaded on
  * demand. Mention measured ~140 KB of that on its home route (OxyHQ/Mention#1216).
  * `ui/client` is the entry an app's startup path imports instead, so what it
@@ -104,21 +104,6 @@ describe('ui/client entry isolation', () => {
     expect(panels).toEqual([]);
   });
 
-  it('reaches no account screen: they load lazily from the route registry', () => {
-    // A static import of any screen puts every one of them, with Bloom's phone
-    // input and its flags, in an app's first-paint chunk on web (Syra measured
-    // +128.6 KB gzipped when the app assertion came from the full `ui` barrel).
-    const screens = [...reached.files]
-      .map((file) => relative(SRC, file))
-      .filter((file) => /^ui\/screens\//.test(file));
-    expect(screens).toEqual([]);
-  });
-
-  it('proves the screen check can fail: the root barrel does reach the screens', () => {
-    const root = reach(join(SRC, 'index.ts'));
-    expect([...root.files].some((file) => /^ui\/screens\//.test(relative(SRC, file)))).toBe(true);
-  });
-
   it('reaches none of the packages only the panels need', () => {
     expect(FORBIDDEN_PACKAGES.filter((name) => reached.packages.has(name))).toEqual([]);
   });
@@ -138,13 +123,9 @@ describe('ui/client entry isolation', () => {
       'useUserById',
       'useUserByUsername',
       'useSeedFollowStatuses',
-      'useFollowTarget',
-      'resolveFollowPrimaryAction',
       'ProfileButton',
       'useAppAssertion',
-      'useUploadFile',
       'useUploadAvatar',
-      'useFileDownloadUrl',
       'useMutationStatus',
       'useOnlineStatus',
       'useDisplayCurrency',

@@ -68,6 +68,7 @@ const dict = {
         '{{identifier}} ile eşleşen bir hesap varsa ona bir kod ve giriş bağlantısı gönderdik.',
       codeLabel: 'Kod',
       codeHint: 'E-postadaki kodu yazın veya e-postadaki bağlantıyı bu tarayıcıda açın.',
+      codeHintApp: 'E-postadaki kodu yazın.',
       codeHasLetters: 'Kodunuzda harf var mı?',
       codeDigitsOnly: 'Kodunuz yalnızca rakamlardan mı oluşuyor?',
       resend: 'Yeni e-posta gönder',

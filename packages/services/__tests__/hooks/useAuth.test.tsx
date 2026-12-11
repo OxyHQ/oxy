@@ -29,7 +29,6 @@ interface MockOxyState {
   hasIdentity: jest.Mock;
   getPublicKey: jest.Mock;
   showBottomSheet: jest.Mock;
-  openAvatarPicker: jest.Mock;
   openAccountDialog: jest.Mock;
 }
 
@@ -52,7 +51,6 @@ const defaultMockState = (): MockOxyState => ({
   hasIdentity: jest.fn(async () => false),
   getPublicKey: jest.fn(async () => null),
   showBottomSheet: jest.fn(),
-  openAvatarPicker: jest.fn(),
   openAccountDialog: jest.fn(),
 });
 

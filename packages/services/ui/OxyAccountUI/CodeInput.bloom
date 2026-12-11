@@ -1,0 +1,20 @@
+// A one-time code's control: one box per character (Bloom's `InputOtp`), digits, or letters too in two groups.
+// The web draws it as one text field (`CodeInput.web.bloom`), as its DOM has no code boxes.
+
+struct CodeInput: View {
+  @Binding var code: String
+  let label: String
+  let length: Int
+  var letters: Bool = false
+  var invalid: Bool = false
+  var disabled: Bool = false
+  let complete: (String) -> Void
+
+  var body: some View {
+    if letters {
+      InputOtp($code).length(length).characters(.alphanumeric).groupSize(length / 2).onComplete { typed in complete(typed) }.invalid(invalid).disabled(disabled).autoFocus()
+    } else {
+      InputOtp($code).length(length).characters(.numeric).onComplete { typed in complete(typed) }.invalid(invalid).disabled(disabled).autoFocus()
+    }
+  }
+}

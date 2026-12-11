@@ -48,7 +48,14 @@ run('bun', ['install', '--frozen-lockfile', '--minimum-release-age=0']);
 const requireConsumer = createRequire(manifestPath);
 const semver = requireConsumer('semver');
 // A tarball override must not hide a product's incompatible declared dependency
-// or peer range. Major upgrades require a compatible published product version.
+// or peer range. Major upgrades require a compatible published product version,
+// except the pairs below, each a deliberate major a product has not followed yet.
+const KNOWN_MAJOR_LAG = new Map([
+  // services 16 removed the React account screens (use the Bloom packages); the
+  // published React Gemies SDK still peers services 15 and stays there until it
+  // is on Bloom. This consumer only reads its runtime API (session-composition).
+  ['@gemies/sdk', new Set(['@oxy.so/services'])],
+]);
 for (const product of Object.keys(manifest.dependencies).filter((name) => !tarballs.has(name))) {
   const productManifest = JSON.parse(
     fs.readFileSync(path.join(output, 'node_modules', product, 'package.json'), 'utf8'),
@@ -56,6 +63,7 @@ for (const product of Object.keys(manifest.dependencies).filter((name) => !tarba
   for (const section of ['dependencies', 'peerDependencies']) {
     for (const [name, range] of Object.entries(productManifest[section] ?? {})) {
       if (!tarballs.has(name)) continue;
+      if (section === 'peerDependencies' && KNOWN_MAJOR_LAG.get(product)?.has(name)) continue;
       const installed = JSON.parse(
         fs.readFileSync(path.join(output, 'node_modules', name, 'package.json'), 'utf8'),
       );

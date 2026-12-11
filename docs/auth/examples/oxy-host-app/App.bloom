@@ -1,0 +1,36 @@
+// Start the Oxy account, sign in with Oxy and sign out: the three things an app asks of `OxyAccount`.
+// Nothing here decides anything about the session; it only shows its state. The same file runs on
+// Android (Commons signs the device in) and on the web (where "Sign in with Oxy" says Commons is
+// missing, and the email screens are the way in).
+
+import OxyCore
+import OxyClient
+import OxyHost
+
+/// The app's Oxy application id (an example value: a real app passes its own).
+let CLIENT_ID = "oxy-host-example"
+
+public struct App: View {
+  @State private var account = OxyAccount(clientId: CLIENT_ID)
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text(status())
+      Button("Sign in with Oxy").onPress { Task { await account.signInWithOxy() } }
+      Button("Sign out").onPress { Task { await account.signOut() } }
+    }
+    .padding(.md)
+    .task { await account.start() }
+  }
+
+  func status() -> String {
+    switch account.phase {
+    case .resolving:
+      return "starting"
+    case .signedOut:
+      return account.commonsMissing ? "Commons cannot sign this device in" : "signed out"
+    case .signedIn(let id):
+      return "signed in as \(accountDisplayName(account.user) ?? id)"
+    }
+  }
+}

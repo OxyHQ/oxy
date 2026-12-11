@@ -1,0 +1,82 @@
+// The categories editor of the account settings (`AccountCategoriesSection.tsx`): the chosen categories in their stored order, the
+// primary first with its star, each with Make primary (but the first) and its X; then "Add a category", which opens the vocabulary's
+// selectable ids to choose from, closed at the cap. A stored id this build cannot name keeps its row as "Unavailable category".
+
+import OxyCore
+import OxyAccountUI
+
+public struct AccountCategoriesSection: View {
+  let value: [String]
+  let onChange: ([String]) -> Void
+  var disabled: Bool = false
+  @State private var pickerOpen = false
+
+  func label(_ id: String) -> String {
+    isKnownAccountCategory(id) ? centerText("accounts.accountCategory.\(id)") : centerText("accounts.settings.categories.unavailable")
+  }
+
+  func chosen(_ id: String, at index: Int) -> View {
+    let name = label(id)
+    GroupedSectionItem(name)
+      .leadingView(AccountRowIcon(glyph: index == 0 ? .star : .priceTag3, tint: index == 0 ? .primary : .textTertiary))
+      .description(index == 0 ? centerText("accounts.settings.categories.primary") : "")
+      .chevron(false)
+      .disabled(disabled)
+      .trailing(
+        HStack(alignment: .center, spacing: .sm) {
+          if index > 0 {
+            Button(centerText("accounts.settings.categories.makePrimary"))
+              .style(.subtle)
+              .size(.compact)
+              .disabled(disabled)
+              .onPress { onChange(promoteAccountCategory(value, id)) }
+          }
+          Button(Icon(.close))
+            .style(.plain)
+            .tint(.neutral)
+            .size(.compact)
+            .disabled(disabled)
+            .label(centerText("accounts.settings.categories.remove", ["category": name]))
+            .onPress { onChange(toggleAccountCategory(value, id)) }
+        }
+      )
+  }
+
+  public var body: some View {
+    let atCap = value.count >= MAX_ACCOUNT_CATEGORIES
+    let max = String(MAX_ACCOUNT_CATEGORIES)
+    VStack(alignment: .leading, spacing: .sm) {
+      GroupedSection {
+        for (index, id) in value.enumerated() {
+          chosen(id, at: index).id(id)
+        }
+        GroupedSectionItem(centerText("accounts.settings.categories.add"))
+          .leadingView(AccountRowIcon(glyph: .add, tint: .textTertiary))
+          .description(atCap ? centerText("accounts.settings.categories.atCap", ["max": max]) : "")
+          .chevron(false)
+          .disabled(disabled || atCap)
+          .trailing(Icon(pickerOpen ? .arrowUpS : .arrowDownS).foregroundStyle(.muted))
+          .onPress { pickerOpen = !pickerOpen }
+      }
+      .title(centerText("accounts.settings.categories.title"))
+      Text(centerText("accounts.settings.categories.footer", ["max": max])).font(.sm).foregroundStyle(.muted)
+      if pickerOpen && !atCap {
+        GroupedSection {
+          for id in SELECTABLE_ACCOUNT_CATEGORY_IDS {
+            GroupedSectionItem(label(id))
+              .chevron(false)
+              .disabled(disabled)
+              .trailing(Group {
+                if value.contains(id) {
+                  Icon(.checkboxCircle).foregroundStyle(.primary)
+                }
+              })
+              .onPress { onChange(toggleAccountCategory(value, id)) }
+              .id(id)
+          }
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}

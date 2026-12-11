@@ -1,0 +1,293 @@
+// One profile field being edited (`EditProfileFieldScreen.tsx`'s state, `useUsernameAvailability`, `useProfileEditing`): the
+// values seeded once from the account when the screen opens (so a refreshed account never wipes what is being typed), their
+// errors, the places and links lists, the phone's country, the username's live check, and the save.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// How long the typing settles before the username is looked up (`useUsernameAvailability`'s 350 ms).
+public let PROFILE_USERNAME_CHECK_MS = 350.0
+
+/// What the live check knows of the username as typed (`status`).
+public enum ProfileUsernameStatus: Equatable {
+  /// The field edits something else.
+  case idle
+  /// The account's own handle: nothing to look up, and saving keeps it.
+  case unchanged
+  /// The policy refuses it, here or on the server, with the rule named.
+  case invalid(FlowMessage)
+  case checking
+  case available
+  case taken
+  /// The lookup failed; Retry asks again.
+  case error
+}
+
+/// The server's answer for one handle; a later handle never reads an earlier one's.
+public struct UsernameAnswer: Equatable {
+  let candidate: String
+  let available: Bool?
+  let refusal: FlowMessage?
+}
+
+@Observable
+public final class ProfileFieldEditor {
+  public let field: String
+  public let config: ProfileFieldConfig
+  let kind: String?
+  let ownUsername: String?
+  public private(set) var values: [String: String]
+  /// Each input's error, a catalog key.
+  public private(set) var errors: [String: String] = [:]
+  public private(set) var locations: [ProfileLocation]
+  public private(set) var links: [ProfileLinkItem]
+  public var newLocation = ""
+  public private(set) var phoneCountry: String
+  public private(set) var saving = false
+  var answer: UsernameAnswer? = none
+  /// Bumped by Retry, so the screen's check runs again for the same handle.
+  public private(set) var usernameAttempt = 0
+  var minted = 0
+
+  public init(field: String, user: OxyUser?) {
+    self.field = profileField(field)
+    self.config = profileFieldConfig(self.field)
+    self.kind = user?.kind
+    self.ownUsername = user?.username
+    self.values = initialProfileValues(user, self.field)
+    self.locations = self.field == "locations" ? initialProfileLocations(user) : []
+    self.links = self.field == "links" ? initialProfileLinks(user) : []
+    self.phoneCountry = initialPhoneCountry(initialProfileValues(user, self.field)["phone"] ?? "")
+  }
+
+  public func value(_ key: String) -> String {
+    values[key] ?? ""
+  }
+
+  /// A typed value (`handleFieldChange`): a username keeps only the characters the policy allows; its error goes.
+  public func setValue(_ key: String, _ raw: String) {
+    var next = values
+    next[key] = key == "username" ? stripDisallowedUsernameCharacters(raw) : raw
+    values = next
+    if errors[key] != none {
+      var kept = errors
+      kept.removeValue(forKey: key)
+      errors = kept
+    }
+  }
+
+  /// The name's inputs held to the account's kind's policy (`validateFields`); the other fields have no check of their own.
+  public func validate() -> Bool {
+    var found: [String: String] = [:]
+    if field == "displayName" {
+      let sentence = "editProfile.items.displayName.\(accountNameInvalidKey(kind))"
+      for input in config.inputs {
+        if !isValidAccountName(value(input.key), kind: kind) {
+          found[input.key] = sentence
+        }
+      }
+    }
+    errors = found
+    return found.isEmpty
+  }
+
+  // MARK: the phone
+
+  public var phoneDialCode: String {
+    phoneDial(phoneCountry)
+  }
+
+  /// The number in the field, without its country's code.
+  public var phoneNumber: String {
+    nationalPhone(value("phone"), dial: phoneDialCode)
+  }
+
+  /// Another country: the number typed so far moves under its code.
+  public func setPhoneCountry(_ iso2: String) {
+    let number = phoneNumber
+    phoneCountry = iso2
+    setValue("phone", number.trimmed().isEmpty ? "" : "+\(phoneDial(iso2))\(number)")
+  }
+
+  /// A typed number: an international one (`+…`) picks its country; a national one gets the chosen country's code.
+  public func setPhoneNumber(_ typed: String) {
+    let trimmed = typed.trimmed()
+    if trimmed.hasPrefix("+") {
+      let international = compactPhone(trimmed)
+      if let country = phoneCountryOf(international) {
+        phoneCountry = country.iso2
+      }
+      setValue("phone", international)
+    } else {
+      setValue("phone", trimmed.isEmpty ? "" : "+\(phoneDialCode)\(typed)")
+    }
+  }
+
+  // MARK: places and links
+
+  /// Add Location (`handleAddItem`): the typed name, trimmed, at the end.
+  public func addLocation(now: Double) {
+    let name = newLocation.trimmed()
+    if name.isEmpty {
+      return
+    }
+    locations = locations + [ProfileLocation(id: "location-\(Int(now))", name: name)]
+    newLocation = ""
+  }
+
+  public func removeLocation(_ id: String) {
+    locations = locations.filter { $0.id != id }
+  }
+
+  /// The addresses already on the profile, but the link at `index`'s own (the form refuses a second copy).
+  public func otherLinkURLs(_ index: Int?) -> [String] {
+    var urls: [String] = []
+    var i = 0
+    for link in links {
+      if i != index {
+        urls.append(link.url)
+      }
+      i += 1
+    }
+    return urls
+  }
+
+  /// The link form's answer for the link at `index`, or a new one.
+  public func applyLinkForm(_ index: Int?, _ result: LinkFormResult, now: Double) {
+    links = applyLinkFormResult(links, index: index, result: result, newId: {
+      self.minted += 1
+      return "link-new-\(Int(now))-\(self.minted)"
+    })
+  }
+
+  /// The links in a new order, by their ids (a chip moved).
+  public func reorderLinks(_ ids: [String]) {
+    var ordered: [ProfileLinkItem] = []
+    for id in ids {
+      for link in links {
+        if link.id == id {
+          ordered.append(link)
+        }
+      }
+    }
+    links = ordered
+  }
+
+  // MARK: the username's live check
+
+  public var usernameCandidate: String {
+    value("username").trimmed()
+  }
+
+  public var usernameStatus: ProfileUsernameStatus {
+    if field != "username" {
+      return .idle
+    }
+    let candidate = usernameCandidate
+    if let own = ownUsername {
+      if candidate.lowercased() == own.lowercased() {
+        return .unchanged
+      }
+    }
+    if case .invalid(let rule) = checkUsernameDraft(candidate, kind: kind) {
+      return .invalid(rule)
+    }
+    guard let known = answer else {
+      return .checking
+    }
+    if known.candidate != candidate {
+      return .checking
+    }
+    if let refused = known.refusal {
+      return .invalid(refused)
+    }
+    guard let free = known.available else {
+      return .error
+    }
+    return free ? .available : .taken
+  }
+
+  /// Whether the handle needs a lookup now: changed, and held to the policy.
+  public var needsUsernameLookup: Bool {
+    usernameStatus == ProfileUsernameStatus.checking
+  }
+
+  /// One lookup for the handle as typed (`GET /auth/check-username/:username`); an answer for a handle since changed is dropped.
+  public func checkUsername(_ available: (String) async throws -> Bool) async {
+    let candidate = usernameCandidate
+    do {
+      let free = try await available(candidate)
+      if candidate == usernameCandidate {
+        answer = UsernameAnswer(candidate: candidate, available: free, refusal: none)
+      }
+    } catch {
+      if candidate == usernameCandidate {
+        answer = UsernameAnswer(candidate: candidate, available: none, refusal: describeUsernameRefusal(asFailure(error), candidate))
+      }
+    }
+  }
+
+  /// Retry after a failed lookup.
+  public func retryUsername() {
+    answer = none
+    usernameAttempt += 1
+  }
+
+  // MARK: saving
+
+  /// Save is pressable: not saving, and a username free or the account's own.
+  public var canSave: Bool {
+    if saving {
+      return false
+    }
+    if field == "username" {
+      let status = usernameStatus
+      return status == ProfileUsernameStatus.available || status == ProfileUsernameStatus.unchanged
+    }
+    return true
+  }
+
+  /// The body `PUT /users/me` is sent for this field, or none while a check refuses it.
+  public func update() -> JSONValue? {
+    if field == "locations" {
+      return locationsUpdate(locations)
+    }
+    if field == "links" {
+      return linksUpdate(links)
+    }
+    if !validate() {
+      return none
+    }
+    return profileUpdate(field, values: values, username: usernameCandidate)
+  }
+
+  /// Save (`handleSave`): the field sent through the account; `true` once it is saved. A refusal is said as a toast in the
+  /// person's words (the username's rule when the server names it).
+  public func save(_ account: OxyAccount) async -> Bool {
+    if !canSave {
+      return false
+    }
+    guard let body = update() else {
+      return false
+    }
+    saving = true
+    do {
+      _ = try await account.updateProfile(body)
+      saving = false
+      return true
+    } catch {
+      saving = false
+      let failure = asFailure(error)
+      if let refused = describeUsernameRefusal(failure, field == "username" ? usernameCandidate : "") {
+        toast.error(localized(refused))
+      } else if isRateLimited(failure) {
+        toast.error(localized(FlowMessage(key: "signin.errors.rateLimited", args: ["seconds": "\(retryAfter(failure))"])))
+      } else {
+        toast.error(localized(message(describeFailure(failure, fallback: "actionErrors.updateProfile"))))
+      }
+      return false
+    }
+  }
+}

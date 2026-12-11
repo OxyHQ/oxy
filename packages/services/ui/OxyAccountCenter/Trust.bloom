@@ -1,0 +1,325 @@
+// Oxy Trust's plain parts (`data/trust.ts` and the trust screens' rules), with no view: the account's standing out of
+// `GET /reputation/:id/balance` and its ledger (`GET /reputation/:id/transactions`), the rules (`GET /reputation/rules`) in the
+// screen's category order, the leaderboard (`GET /reputation/leaderboard`), the achievements the balance unlocks and the FAQ's
+// questions. `Trust.test.bloom` holds them to the React screens' rules.
+
+import OxyCore
+import OxyClient
+
+/// Ledger entries the Trust Center shows (`TRUST_LEDGER_LIMIT`).
+public let TRUST_LEDGER_LIMIT = 20
+
+/// The rules' sections in the screen's order (`CATEGORY_ORDER`); a category outside it is "other".
+public let TRUST_CATEGORY_ORDER: [String] = [
+  "content",
+  "social",
+  "trust",
+  "moderation",
+  "physical",
+  "penalty",
+  "other",
+]
+
+/// The FAQ's questions (`FAQ_KEYS`), each `trust.faq.items.<key>.q` and `.a`.
+public let TRUST_FAQ_KEYS: [String] = ["what", "earn", "lose", "use", "transfer", "support"]
+
+/// The account's balance (`ReputationBalanceView`): its total and its tier, none until the server names one.
+public struct TrustBalance: Equatable {
+  public let total: Int
+  public let tier: String?
+}
+
+public func readTrustBalance(_ payload: JSONValue?) -> TrustBalance? {
+  guard let o = payload?.object, let total = o["total"]?.number else { return none }
+  return TrustBalance(total: Int(total), tier: o["trustTier"]?.string)
+}
+
+/// One entry of the ledger (`ReputationTransaction`).
+public struct TrustLedgerEntry: Equatable {
+  public let id: String
+  public let points: Int
+  public let actionType: String
+  public let category: String
+  public let reason: String?
+  public let createdAt: String?
+}
+
+/// The entries of a ledger page (`{ data, pagination }`); an entry with no id is left out.
+public func readTrustLedger(_ payload: JSONValue?) -> [TrustLedgerEntry] {
+  var entries: [TrustLedgerEntry] = []
+  for row in payload?.object?["data"]?.array ?? payload?.array ?? [] {
+    guard let o = row.object, let id = o["id"]?.string else { continue }
+    entries
+      .append(
+      TrustLedgerEntry(
+        id: id,
+        points: Int(o["points"]?.number ?? 0),
+        actionType: o["actionType"]?.string ?? "",
+        category: o["category"]?.string ?? "",
+        reason: o["reason"]?.string,
+        createdAt: o["createdAt"]?.string,
+      ),
+    )
+  }
+  return entries
+}
+
+/// The balance's path (`reputation.balance()`), and the ledger's first page (`transactions(userId, { limit: 20, offset: 0 })`).
+public func trustBalancePath(_ userId: String) -> String {
+  "/reputation/\(percentEncoded(userId))/balance"
+}
+
+public func trustLedgerPath(_ userId: String) -> String {
+  "/reputation/\(percentEncoded(userId))/transactions?limit=\(TRUST_LEDGER_LIMIT)&offset=0"
+}
+
+/// A ledger entry's title (`reason || actionType || noDescription`), none when it has neither.
+public func trustEntryTitle(_ entry: TrustLedgerEntry) -> String? {
+  if let reason = entry.reason { if !reason.isEmpty { return reason } }
+  return entry.actionType.isEmpty ? none : entry.actionType
+}
+
+/// Points as the chips show them: `+5`, `-3`, `0`.
+public func trustSignedPoints(_ points: Int) -> String { points > 0 ? "+\(points)" : "\(points)" }
+
+/// One enabled rule (`ReputationRule`).
+public struct TrustRule: Equatable {
+  public let actionType: String
+  public let points: Int
+  public let category: String
+  public let description: String
+}
+
+/// The rules of a `/reputation/rules` answer (`{ rules }`); a rule with no action is left out.
+public func readTrustRules(_ payload: JSONValue?) -> [TrustRule] {
+  var rules: [TrustRule] = []
+  for row in payload?.object?["rules"]?.array ?? payload?.array ?? [] {
+    guard let o = row.object, let action = o["actionType"]?.string else { continue }
+    rules
+      .append(
+      TrustRule(
+        actionType: action,
+        points: Int(o["points"]?.number ?? 0),
+        category: o["category"]?.string ?? "other",
+        description: o["description"]?.string ?? action,
+      ),
+    )
+  }
+  return rules
+}
+
+/// A section of the rules: its category and its rules, in the answer's order.
+public struct TrustRuleSection: Equatable {
+  public let category: String
+  public let rules: [TrustRule]
+}
+
+/// The rules by category in `TRUST_CATEGORY_ORDER`, an unknown category as "other", an empty one left out.
+public func trustRuleSections(_ rules: [TrustRule]) -> [TrustRuleSection] {
+  var sections: [TrustRuleSection] = []
+  for category in TRUST_CATEGORY_ORDER {
+    let held = rules.filter { rule in
+      let known = TRUST_CATEGORY_ORDER.contains(rule.category) ? rule.category : "other"
+      return known == category
+    }
+    if !held.isEmpty { sections.append(TrustRuleSection(category: category, rules: held)) }
+  }
+  return sections
+}
+
+/// One row of the leaderboard (`ReputationLeaderboardEntry`): the person as an account record, their total, tier and rank.
+public struct TrustLeader: Equatable {
+  public let user: OxyUser
+  public let total: Int
+  public let tier: String
+  public let rank: Int
+}
+
+/// The rows of a leaderboard page (`{ data, pagination }`); a row whose person has no id is left out.
+public func readTrustLeaderboard(_ payload: JSONValue?) -> [TrustLeader] {
+  var leaders: [TrustLeader] = []
+  for row in payload?.object?["data"]?.array ?? payload?.array ?? [] {
+    guard let o = row.object, let user = readUser(o["user"]) else { continue }
+    leaders
+      .append(
+      TrustLeader(
+        user: user,
+        total: Int(o["total"]?.number ?? 0),
+        tier: o["trustTier"]?.string ?? "new",
+        rank: Int(o["rank"]?.number ?? 0),
+      ),
+    )
+  }
+  return leaders
+}
+
+/// The ranks within the podium (`PODIUM_RANK`), whose total chip is the accent.
+public let TRUST_PODIUM_RANK = 3
+
+/// A question of the FAQ in the reader's words.
+public struct TrustFAQEntry: Equatable {
+  public let key: String
+  public let question: String
+  public let answer: String
+}
+
+/// The entries whose question or answer holds `query`, any case; all of them for an empty one.
+public func matchingTrustFAQ(_ entries: [TrustFAQEntry], _ query: String) -> [TrustFAQEntry] {
+  let needle = query.trimmed().lowercased()
+  if needle.isEmpty { return entries }
+  return entries.filter {
+    $0.question.lowercased().contains(needle) || $0.answer.lowercased().contains(needle)
+  }
+}
+
+/// One achievement of Trust Rewards (`Achievement`): its words' keys, its glyph, its identity tint, its rarity and the threshold its
+/// badge shows.
+public struct TrustAchievement: Equatable {
+  public let id: String
+  public let key: String
+  public let glyph: Glyph
+  public let tint: String
+  public let rarity: String
+  public let value: Int?
+  public let unlocked: Bool
+}
+
+/// The badges' identity tints (`ACHIEVEMENT_TINT`): data, the same in both schemes.
+let TRUST_TINT_GRAY = "#8E8E93"
+let TRUST_TINT_GREEN = "#34C759"
+let TRUST_TINT_BLUE = "#007AFF"
+let TRUST_TINT_ORANGE = "#FF9500"
+let TRUST_TINT_PURPLE = "#AF52DE"
+let TRUST_TINT_PINK = "#FF2D55"
+let TRUST_TINT_GOLD = "#FFD700"
+let TRUST_TINT_RED = "#FF3B30"
+let TRUST_TINT_INDIGO = "#5E5CE6"
+
+/// The rarity's corner tint (`RARITY_TINT`); a common one has none.
+public func trustRarityTint(_ rarity: String) -> String? {
+  switch rarity {
+  case "legendary":
+    return TRUST_TINT_GOLD
+  case "epic":
+    return TRUST_TINT_PURPLE
+  case "rare":
+    return TRUST_TINT_BLUE
+  default:
+    return none
+  }
+}
+
+/// The achievements in the screen's order, each unlocked by the balance's total (the milestones) or never yet (those the server
+/// does not count: Bug Hunter, Helper, Streak Master).
+public func trustAchievements(_ total: Int) -> [TrustAchievement] {
+  [
+    TrustAchievement(
+      id: "first-step",
+      key: "firstStep",
+      glyph: .footprint,
+      tint: TRUST_TINT_GRAY,
+      rarity: "common",
+      value: 1,
+      unlocked: total >= 1,
+    ),
+    TrustAchievement(
+      id: "novice",
+      key: "novice",
+      glyph: .leaf,
+      tint: TRUST_TINT_GREEN,
+      rarity: "common",
+      value: 10,
+      unlocked: total >= 10,
+    ),
+    TrustAchievement(
+      id: "contributor",
+      key: "contributor",
+      glyph: .group,
+      tint: TRUST_TINT_BLUE,
+      rarity: "common",
+      value: 50,
+      unlocked: total >= 50,
+    ),
+    TrustAchievement(
+      id: "rising-star",
+      key: "risingStar",
+      glyph: .star,
+      tint: TRUST_TINT_ORANGE,
+      rarity: "rare",
+      value: 100,
+      unlocked: total >= 100,
+    ),
+    TrustAchievement(
+      id: "early-adopter",
+      key: "earlyAdopter",
+      glyph: .rocket2,
+      tint: TRUST_TINT_PURPLE,
+      rarity: "rare",
+      value: 200,
+      unlocked: total >= 200,
+    ),
+    TrustAchievement(
+      id: "community-hero",
+      key: "communityHero",
+      glyph: .shield,
+      tint: TRUST_TINT_PINK,
+      rarity: "epic",
+      value: 500,
+      unlocked: total >= 500,
+    ),
+    TrustAchievement(
+      id: "legend",
+      key: "legend",
+      glyph: .trophy,
+      tint: TRUST_TINT_GOLD,
+      rarity: "legendary",
+      value: 1000,
+      unlocked: total >= 1000,
+    ),
+    TrustAchievement(
+      id: "phoenix",
+      key: "phoenix",
+      glyph: .fire,
+      tint: TRUST_TINT_RED,
+      rarity: "legendary",
+      value: 2500,
+      unlocked: total >= 2500,
+    ),
+    TrustAchievement(
+      id: "unstoppable",
+      key: "unstoppable",
+      glyph: .infinity,
+      tint: TRUST_TINT_INDIGO,
+      rarity: "legendary",
+      value: 5000,
+      unlocked: total >= 5000,
+    ),
+    TrustAchievement(
+      id: "bug-hunter",
+      key: "bugHunter",
+      glyph: .bug,
+      tint: TRUST_TINT_ORANGE,
+      rarity: "rare",
+      value: none,
+      unlocked: false,
+    ),
+    TrustAchievement(
+      id: "helper",
+      key: "helper",
+      glyph: .hand,
+      tint: TRUST_TINT_GREEN,
+      rarity: "common",
+      value: 10,
+      unlocked: false,
+    ),
+    TrustAchievement(
+      id: "streak-master",
+      key: "streakMaster",
+      glyph: .timerFlash,
+      tint: TRUST_TINT_GOLD,
+      rarity: "epic",
+      value: 7,
+      unlocked: false,
+    ),
+  ]
+}

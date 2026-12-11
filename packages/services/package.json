@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/services",
-  "version": "15.4.0",
+  "version": "16.0.0",
   "description": "OxyHQ Expo/React Native SDK — UI components, screens, and native features",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
@@ -83,18 +83,6 @@
       },
       "default": "./lib/module/ui/server.js"
     },
-    "./screens": {
-      "react-native": "./src/ui/screens/index.ts",
-      "import": {
-        "types": "./lib/typescript/module/ui/screens/index.d.ts",
-        "default": "./lib/module/ui/screens/index.js"
-      },
-      "require": {
-        "types": "./lib/typescript/commonjs/ui/screens/index.d.ts",
-        "default": "./lib/commonjs/ui/screens/index.js"
-      },
-      "default": "./lib/module/ui/screens/index.js"
-    },
     "./notifications": {
       "react-native": "./src/notifications/deviceNotifications.ts",
       "import": {
@@ -121,18 +109,6 @@
         "default": "./lib/commonjs/ui/illustrations/OxyEmptyState.js"
       },
       "default": "./lib/module/ui/illustrations/OxyEmptyState.js"
-    },
-    "./ui/one-video": {
-      "react-native": "./src/ui/one-video.tsx",
-      "import": {
-        "types": "./lib/typescript/module/ui/one-video.d.ts",
-        "default": "./lib/module/ui/one-video.js"
-      },
-      "require": {
-        "types": "./lib/typescript/commonjs/ui/one-video.d.ts",
-        "default": "./lib/commonjs/ui/one-video.js"
-      },
-      "default": "./lib/module/ui/one-video.js"
     }
   },
   "files": [
@@ -147,9 +123,9 @@
     "ios/OxyIdentity.podspec",
     "plugins",
     "expo-module.config.json",
-    "bloom/Package.bloom",
-    "bloom/Sources",
-    "bloom/Resources"
+    "bloom.json",
+    "ui",
+    "Resources"
   ],
   "keywords": [
     "react-native",
@@ -181,8 +157,8 @@
     "generate:icon-fonts": "node scripts/generate-icon-font-subsets.mjs",
     "check:icon-fonts": "node scripts/check-icon-font-subsets.mjs",
     "check:compat-expo-58": "bun compat/expo-58/check.mjs",
-    "check:bloom": "bun bloom/checks/run.mjs && bun bloom/strings.mjs --check",
-    "generate:bloom-strings": "bun bloom/strings.mjs",
+    "check:bloom": "bun checks/run.mjs && bun scripts/bloom-strings.mjs --check",
+    "generate:bloom-strings": "bun scripts/bloom-strings.mjs",
     "build:js": "bun x react-native-builder-bob build --target commonjs && bun x react-native-builder-bob build --target module && bun run copy-assets",
     "test": "bun run check:bloom && jest --passWithNoTests",
     "test:watch": "jest --watch",
@@ -200,6 +176,7 @@
     "@types/qrcode": "^1.5.6"
   },
   "devDependencies": {
+    "@oxy.so/bloom-language-compiler": "2.0.0",
     "@expo/app-integrity": "catalog:",
     "@expo/vector-icons": "^15.1.1",
     "@oxy.so/core": "workspace:*",
@@ -252,7 +229,7 @@
   "peerDependencies": {
     "@expo/app-integrity": ">=0.1.10 <59.0.0",
     "@expo/vector-icons": "^15.0.3",
-    "@oxy.so/bloom": ">=23.0.0",
+    "@oxy.so/bloom": ">=24.5.0",
     "@oxy.so/bloom-data": ">=0.1.0",
     "@oxy.so/core": "catalog:",
     "@react-native-async-storage/async-storage": ">=2.0.0 <4.0.0",

@@ -1,0 +1,40 @@
+import OxyCore
+import OxyClient
+import OxyAccountCenter
+
+test("the supervision state reads the account's own, the children and the invitations") {
+  let state = readSupervisionState(try! JSON.parse("{\"self\":{\"childAccountId\":\"me\",\"guardianAccountId\":null,\"status\":\"orphaned\"},\"children\":[{\"childAccountId\":\"c1\",\"guardianAccountId\":\"me\",\"status\":\"active\"}],\"invitations\":[{\"id\":\"i1\",\"childAccountId\":\"c2\",\"guardianAccountId\":\"me\",\"expiresAt\":\"2026-12-10T00:00:00.000Z\"}]}"))
+  #expect(state?.own == SupervisionLink(childAccountId: "me", guardianAccountId: none, status: "orphaned"))
+  #expect(state?.supervised == true)
+  #expect(state?.children.map { $0.childAccountId } == ["c1"])
+  #expect(state?.invitations.first?.id == "i1")
+  #expect(readSupervisionState(try! JSON.parse("{\"self\":null,\"children\":[],\"invitations\":[]}"))?.supervised == false)
+  #expect(readSupervisionState(try! JSON.parse("{\"self\":null}")) == none)
+}
+
+test("a person is named by display name, else handle, else the fallback") {
+  let people = readSafetyPeople(try! JSON.parse("{\"items\":[{\"accountId\":\"a\",\"username\":\"ana\",\"displayName\":\"Ana\"},{\"accountId\":\"b\",\"username\":\"bo\",\"displayName\":null},{\"accountId\":\"c\",\"username\":null,\"displayName\":null}]}"))
+  #expect(supervisionLabel(people[0], fallback: "Account") == "Ana")
+  #expect(supervisionLabel(people[1], fallback: "Account") == "@bo")
+  #expect(supervisionLabel(people[2], fallback: "Account") == "Account")
+  #expect(people[2].named == false)
+  #expect(readSupervisionContacts(try! JSON.parse("{\"items\":[{\"childAccountId\":\"c\",\"contactAccountId\":\"x\"}]}")) == ["x"])
+}
+
+test("a purchase page reads its approvals, their lines and the next cursor") {
+  let page = readPurchasePage(try! JSON.parse("{\"items\":[{\"id\":\"p1\",\"childAccountId\":\"c1\",\"summary\":\"Book\",\"status\":\"pending\",\"merchantAccountIds\":[\"m\"],\"lineItems\":[{\"itemReference\":\"r\",\"title\":\"Book\",\"optionsText\":\"\",\"merchantAccountId\":\"m\",\"quantity\":2,\"unitAmountMinor\":500,\"lineAmountMinor\":1000}],\"shippingMinor\":0,\"taxMinor\":0,\"discountMinor\":0,\"roundingAdjustmentMinor\":0,\"amountMinor\":1000,\"currency\":\"EUR\",\"expiresAt\":\"2026-12-10T00:00:00.000Z\"}],\"nextCursor\":\"n2\"}"))
+  #expect(page?.nextCursor == "n2")
+  #expect(page?.items.first?.lineItems.first?.quantity == 2)
+  #expect(page?.items.first?.amountMinor == 1000)
+}
+
+test("an amount splits into whole units and every minor digit, without rounding") {
+  #expect(exactAmount(123450, digits: 2) == ExactAmount(negative: false, whole: 1234, fraction: "50"))
+  #expect(exactAmount(0 - 5, digits: 2) == ExactAmount(negative: true, whole: 0, fraction: "05"))
+  #expect(exactAmount(1500, digits: 0) == ExactAmount(negative: false, whole: 1500, fraction: ""))
+  #expect(exactAmount(1001, digits: 3) == ExactAmount(negative: false, whole: 1, fraction: "001"))
+  #expect(currencyMinorDigits("JPY") == 0)
+  #expect(currencyMinorDigits("KWD") == 3)
+  #expect(currencyMinorDigits("EUR") == 2)
+  #expect(formatApprovalAmount(1000, "EUR").hasSuffix(" EUR"))
+}

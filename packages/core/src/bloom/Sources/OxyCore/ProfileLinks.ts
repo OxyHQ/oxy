@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { String$droppingPrefix } from "../../std/Bloom/Core.js";
 import { type Codec, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObject } from "../../std/Bloom/JSON.js";
 import { type URL, URL$$init$string } from "../../std/Bloom/URL.js";

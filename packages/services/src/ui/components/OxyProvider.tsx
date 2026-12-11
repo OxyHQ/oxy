@@ -22,7 +22,6 @@ import { SafeAreaRoot } from './SafeAreaRoot';
 import { ProductAnalyticsObserver } from '../analytics/productAnalytics';
 import { AccountLanguageBoundary } from './AccountLanguageBoundary';
 import { BloomLocaleBridge } from './BloomLocaleBridge';
-import { SupervisionStateObserver } from '../hooks/queries/useSupervision';
 import { AccountDialogHostProvider } from './accountDialogHost';
 
 const bootStyles = StyleSheet.create({
@@ -91,7 +90,6 @@ const OxyProvider: FC<OxyProviderProps> = ({
   onAskAlia,
   documentationUrl,
   aliaAvatar,
-  oxyOneArtwork,
   productAnalytics,
   storageKeyPrefix,
   clientId,
@@ -122,8 +120,8 @@ const OxyProvider: FC<OxyProviderProps> = ({
     }
   }, [sessionHost, authStateStore]);
   const support = useMemo(
-    () => ({ onAskAlia, documentationUrl, aliaAvatar, oxyOneArtwork }),
-    [onAskAlia, documentationUrl, aliaAvatar, oxyOneArtwork],
+    () => ({ onAskAlia, documentationUrl, aliaAvatar }),
+    [onAskAlia, documentationUrl, aliaAvatar],
   );
   const [platformStorage, setPlatformStorage] = useState<StorageInterface | null>(null);
 
@@ -187,7 +185,6 @@ const OxyProvider: FC<OxyProviderProps> = ({
   // defers to a locale the app already set above it.
   const providerChildren = (
     <>
-      <SupervisionStateObserver />
       {productAnalytics ? <ProductAnalyticsObserver analytics={productAnalytics} /> : null}
       <AccountLanguageBoundary language={language}>
         <BloomLocaleBridge>

@@ -1,0 +1,56 @@
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+
+// `{"userId":"u1","sessionId":"s1","exp":1900000000,"type":"access"}`, as a JWT's payload.
+let PAYLOAD = "eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0"
+let TOKEN = "eyJhbGciOiJIUzI1NiJ9.\(PAYLOAD).signature"
+
+test("a payload's base64url is read as its JSON text") {
+  #expect(jwtPayloadText(TOKEN) == "{\"userId\":\"u1\",\"sessionId\":\"s1\",\"exp\":1900000000,\"type\":\"access\"}")
+}
+
+test("every padding length decodes") {
+  // "a", "ab", "abc", "abcd" are 1, 2, 3 and 4 bytes: 2, 3, 4 and 6 base64url characters.
+  #expect(base64URLText("YQ") == "a")
+  #expect(base64URLText("YWI") == "ab")
+  #expect(base64URLText("YWJj") == "abc")
+  #expect(base64URLText("YWJjZA") == "abcd")
+}
+
+test("the url-safe characters are part of the alphabet") {
+  // "~?" (0x7e 0x3f) is "fj8" in base64url; "_-" is a lone byte past printable ASCII.
+  #expect(base64URLText("fj8") == "~?")
+  #expect(base64URLText("_-") == none)
+}
+
+test("a character outside the alphabet is no token") {
+  #expect(base64URLText("YW+j") == none)
+  #expect(jwtPayloadText("a.b") == none)
+  #expect(jwtPayloadText("a.b.c.d") == none)
+}
+
+test("the claims are the ones the credential lane reads") {
+  guard let claims = decodeAccessTokenClaims(TOKEN) else {
+    #expect(false)
+    return
+  }
+  #expect(claims.userId.known == "u1")
+  #expect(claims.sessionId.known == "s1")
+}
+
+test("an opaque token has no claims") {
+  #expect(decodeAccessTokenClaims("opaque") == none)
+  #expect(decodeAccessTokenClaims("a.!!.c") == none)
+}
+
+test("a payload's UTF-8 reads as the text it is") {
+  // `{"name":"Núria 🌸"}`
+  #expect(base64URLText("eyJuYW1lIjoiTsO6cmlhIPCfjLgifQ") == "{\"name\":\"Núria 🌸\"}")
+}
+
+test("bytes that are not text are no payload") {
+  // A NUL byte, and a length no base64 has.
+  #expect(base64URLText("AA") == none)
+  #expect(base64URLText("YWJjZ") == none)
+}

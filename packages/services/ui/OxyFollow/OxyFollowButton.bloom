@@ -1,0 +1,226 @@
+// The people follow button (the React package's `FollowButton`, `components/FollowButton.tsx`): Bloom's `FollowButton`, its label
+// sliding between the verb's two words, over the app's one follow store (`OxyFollows`).
+//
+//     OxyFollowButton(account: session.account, userId: user.id, username: user.username)
+//     OxyFollowButton(account: session.account, userId: user.id, username: user.username, presentation: .compact)
+//     OxyFollowAllButton(account: session.account, userIds: pack.memberIds)
+//
+// - `.compact` is the form a short video draws beside its author's name (Mention's reels): the small labelled button, drawn while the
+//   account is not followed and gone once it is; it never unfollows, and draws nothing while the status is unknown.
+// - Nothing is drawn signed out (`canUsePrivateApi`), for no id, or for the account's own.
+// - While the status is unknown it is read (with every other button of the turn) and the button is inert: no label, the
+//   spinner when `showLoadingState`, and a name that says it is checking.
+// - A press follows or unfollows at once and says a refusal as a toast (`follow.errors.*`); the press is the button's own.
+// - Its words are the verb's (`follow`, `subscribe`, `join`, `watch`), in the app's language, or the caller's `idleLabel` and
+//   `activeLabel`; a screen reader hears the state and the handle ("Following @nate", hinted "Unfollows @nate").
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+func followText(_ key: String) -> String {
+  String(localized: key, defaultValue: englishText(key))
+}
+
+func followText(_ key: String, _ args: [String: String]) -> String {
+  String(localized: key, args: args, defaultValue: englishText(key))
+}
+
+/// `@nate` from `nate` or `@nate`; none without a handle (`formatHandle`).
+public func followHandle(_ username: String?) -> String? {
+  var bare = (username ?? "").trimmed()
+  while bare.hasPrefix("@") {
+    bare = bare.dropFirst(1)
+  }
+  return bare.isEmpty ? none : "@\(bare)"
+}
+
+/// What a screen reader hears for one person's button (`describeFollowButton`): its name, and its hint when a press undoes.
+public struct FollowAccessibility: Equatable {
+  public let label: String
+  public let hint: String?
+}
+
+public func followAccessibility(known: Bool, following: Bool, pending: Bool, username: String?, verb: String, idle: String, active: String) -> FollowAccessibility {
+  let handle = followHandle(username)
+  let words = "follow.verbs.\(verb)"
+  if !known {
+    if let name = handle {
+      return FollowAccessibility(label: followText("\(words).checkingNamed", ["name": name]), hint: none)
+    }
+    return FollowAccessibility(label: followText("\(words).checking"), hint: none)
+  }
+  let shown = following ? active : idle
+  let label = handle.map { followText("follow.named", ["label": shown, "name": $0]) } ?? shown
+  if pending || !following {
+    return FollowAccessibility(label: label, hint: none)
+  }
+  let hint = handle.map { followText("\(words).undoNamed", ["name": $0]) } ?? followText("\(words).undo")
+  return FollowAccessibility(label: label, hint: hint)
+}
+
+/// How one person's button is drawn: the labelled button, or the compact one (small, gone once followed).
+public enum OxyFollowPresentation: String {
+  case button
+  case compact
+}
+
+/// Whether the compact button shows (`.compact`): once the status is known, while the account is not followed; a press in flight keeps
+/// it until the follow lands.
+public func followCompactVisible(known: Bool, following: Bool, pending: Bool) -> Bool {
+  known && (!following || pending)
+}
+
+/// What a screen reader hears for "Follow all" (`describeFollowAllButton`): the caller's label, the count in the hint.
+public func followAllAccessibility(allFollowing: Bool, pending: Bool, count: Int, idle: String, active: String) -> FollowAccessibility {
+  let label = allFollowing ? active : idle
+  if pending {
+    return FollowAccessibility(label: label, hint: none)
+  }
+  let base = allFollowing ? "follow.all.undoHint" : "follow.all.hint"
+  return FollowAccessibility(label: label, hint: followText(count == 1 ? "\(base)One" : base, ["count": "\(count)"]))
+}
+
+/// One person's follow button.
+public struct OxyFollowButton: View {
+  let account: OxyAccount
+  let userId: String
+  /// The status the caller already knows: the first paint is right and nothing is read.
+  var initiallyFollowing: Bool? = none
+  /// The account's handle, for what a screen reader hears.
+  var username: String? = none
+  /// The verb's words (`follow`, `subscribe`, `join`, `watch`).
+  var verb: String = "follow"
+  /// The caller's own words, over the verb's.
+  var idleLabel: String? = none
+  var activeLabel: String? = none
+  var size: FollowButtonSize = .md
+  var disabled: Bool = false
+  var showLoadingState: Bool = true
+  var onFollowChange: ((Bool) -> Void)? = none
+  /// The labelled button, or the compact badge.
+  var presentation: OxyFollowPresentation = .button
+  private let follows = OxyFollows.shared
+
+  func target() -> String {
+    userId.trimmed()
+  }
+
+  func press(_ following: Bool) {
+    let id = target()
+    Task {
+      if await follows.toggle(account, id) {
+        if let changed = onFollowChange {
+          changed(!following)
+        }
+      } else {
+        toast.error(followText(followErrorKey(follows.errors[id])))
+      }
+    }
+  }
+
+  public var body: some View {
+    let id = target()
+    Group {
+      if account.session.canUsePrivateApi && !id.isEmpty && id != account.session.userId {
+      let status = follows.isFollowing(account, id)
+      let known = status != none
+      let following = status == true
+      let pending = follows.pending[id] == true
+      let busy = pending || !known
+      let spinner = showLoadingState && busy
+      let idle = idleLabel ?? followText("follow.verbs.\(verb).idle")
+      let active = activeLabel ?? followText("follow.verbs.\(verb).active")
+      let said = followAccessibility(known: known, following: following, pending: pending, username: username, verb: verb, idle: idle, active: active)
+      // The compact button is gone once the account is followed, and waits while the status is read.
+      if presentation != .compact || followCompactVisible(known: known, following: following, pending: pending) {
+      FollowButton(
+        Binding(get: following, set: { _ in if !(disabled || busy) { press(following) } }),
+        {
+          label: known || spinner ? idle : "",
+          followingLabel: active,
+          accessibilityLabel: said.label,
+          accessibilityHint: said.hint ?? "",
+          disabled: disabled || busy,
+        },
+      )
+      .size(presentation == .compact ? .sm : size)
+      .loading(spinner)
+      }
+      }
+    }
+    .task(id: id) {
+      if let seeded = initiallyFollowing {
+        follows.seed(account, [id: seeded])
+      }
+      follows.resolve(account, [id])
+    }
+  }
+}
+
+/// "Follow all" (`FollowButton`'s multi mode): follows every person of `userIds` in one request, or unfollows them all once all are
+/// followed.
+public struct OxyFollowAllButton: View {
+  let account: OxyAccount
+  let userIds: [String]
+  var initiallyAllFollowing: Bool = false
+  var idleLabel: String? = none
+  var activeLabel: String? = none
+  var size: FollowButtonSize = .md
+  var disabled: Bool = false
+  var showLoadingState: Bool = true
+  var onFollowChange: ((Bool) -> Void)? = none
+  @State private var submitting = false
+  private let follows = OxyFollows.shared
+
+  func press(_ ids: [String], _ allFollowing: Bool) {
+    if disabled || submitting {
+      return
+    }
+    submitting = true
+    Task {
+      do {
+        try await follows.setMany(account, ids, following: !allFollowing)
+        if let changed = onFollowChange {
+          changed(!allFollowing)
+        }
+      } catch let failure as SignInFailure {
+        toast.error(followText(followErrorKey(followErrorCode(failure, action: "update_failed"))))
+      } catch {
+        toast.error(followText(followErrorKey("update_failed")))
+      }
+      submitting = false
+    }
+  }
+
+  public var body: some View {
+    let ids = followTargets(userIds, me: account.session.userId)
+    Group {
+      if account.session.canUsePrivateApi && !ids.isEmpty {
+      let statuses = ids.map { follows.isFollowing(account, $0) }
+      let anyNotFollowing = statuses.contains { $0 == false }
+      let allFollowing = statuses.allSatisfy { $0 == true } || (initiallyAllFollowing && !anyNotFollowing)
+      let busy = submitting || ids.contains { follows.pending[$0] == true }
+      let idle = idleLabel ?? followText("follow.all.idle")
+      let active = activeLabel ?? followText("follow.verbs.follow.active")
+      let said = followAllAccessibility(allFollowing: allFollowing, pending: busy, count: ids.count, idle: idle, active: active)
+      FollowButton(
+        Binding(get: allFollowing, set: { _ in press(ids, allFollowing) }),
+        {
+          label: idle,
+          followingLabel: active,
+          accessibilityLabel: said.label,
+          accessibilityHint: said.hint ?? "",
+          disabled: disabled || busy,
+        },
+      )
+      .size(size)
+      .loading(showLoadingState && busy)
+      }
+    }
+    .task(id: ids.joined(separator: ",")) {
+      follows.resolve(account, ids)
+    }
+  }
+}

@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import * as __extern0 from "./runtime.js";
 import { type JSONValue } from "./JSON.js";
 function localize(key: string, args: Readonly<Record<string, string>>, count: number | undefined, locale: string | undefined, defaultValue: string | undefined): string {

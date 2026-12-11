@@ -93,7 +93,6 @@ export type {
 // Session / asset hooks
 // ---------------------------------------------------------------------------
 export { useAssets, setOxyAssetInstance } from './ui/hooks/useAssets';
-export { useFileDownloadUrl } from './ui/hooks/useFileDownloadUrl';
 export { useFollow, useFollowerCounts, useSeedFollowStatuses } from './ui/hooks/useFollow';
 export { useStorage } from './ui/hooks/useStorage';
 export type { UseStorageOptions, UseStorageResult } from './ui/hooks/useStorage';
@@ -158,7 +157,6 @@ export {
   useUpdateUserPreferences,
   useRevokeConnectedApp,
 } from './ui/hooks/mutations/useAccountMutations';
-export { useUploadFile } from './ui/hooks/queries/useFileQueries';
 export {
   useSwitchSession,
   useLogoutSession,
@@ -194,7 +192,6 @@ export { Session, DeviceSession, Device } from './ui/data/sessions';
 export type { DeviceSessionsExtra } from './ui/data/sessions';
 export { SecurityEvent } from './ui/data/security';
 export type { SecurityActivityPageExtra } from './ui/data/security';
-export { Domain } from './ui/data/domains';
 export type { AuthMethodsView } from './ui/hooks/queries/useAuthMethods';
 
 // Mutation status aggregator (for "Syncing..." indicators)
@@ -217,8 +214,6 @@ export type { HandleAuthErrorOptions } from './ui/utils/errorHandlers';
 // ---------------------------------------------------------------------------
 // File filtering
 // ---------------------------------------------------------------------------
-export { useFileFiltering } from './ui/hooks/useFileFiltering';
-export type { ViewMode, SortBy, SortOrder } from './ui/hooks/useFileFiltering';
 
 // ---------------------------------------------------------------------------
 // Device notifications — DELIBERATELY NOT EXPORTED HERE
@@ -295,57 +290,7 @@ export type {
 export { RequireOxyAuth } from './ui/components/RequireOxyAuth';
 export type { RequireOxyAuthProps, RequireOxyAuthPrompt } from './ui/components/RequireOxyAuth';
 
-// The advance notice of a Terms & Privacy Policy change. Draws nothing unless
-// the signed-in account has one to see.
-export { TermsNoticeBanner, formatTermsEffectiveDate } from './ui/components/TermsNoticeBanner';
-export type { TermsNoticeBannerProps } from './ui/components/TermsNoticeBanner';
-export { useTermsNotice } from './ui/hooks/queries/useTermsNotice';
-export type { UseTermsNoticeResult } from './ui/hooks/queries/useTermsNotice';
-
-export { default as FollowButton } from './ui/components/FollowButton';
-export type {
-  FollowButtonProps,
-  SingleFollowButtonProps,
-  MultiFollowButtonProps,
-} from './ui/components/FollowButton';
-// The follow graph (#809): follows anything registered, not just users.
-export { FollowTargetButton } from './ui/components/FollowTargetButton';
-export {
-  // The product rules the button encodes, for an application drawing its own
-  // affordance instead of using it — a chip grid, a compact row control.
-  // Unexported, they get duplicated, and the duplicate is where the "off here"
-  // rule goes wrong: pressing a follow that is switched off here must re-enable
-  // it here, not unfollow everywhere.
-  buildFollowMenuItems,
-  resolveFollowPrimaryAction,
-  FOLLOW_ACTION_LEAVES_ACTIVE,
-} from './ui/components/followRules';
-export type { FollowDuration, FollowMenuItem } from './ui/components/followRules';
-export type { FollowTargetButtonProps } from './ui/components/FollowTargetButton';
-export type { FollowVerb, FollowLabels } from './ui/components/followLabels';
-export { useFollowErrorMessage } from './ui/components/followLabels';
 export type { FollowErrorCode } from './ui/utils/followErrors';
-export { useFollowTarget, useSeedFollowTargets } from './ui/hooks/useFollowTarget';
-export type { UseFollowTargetResult } from './ui/hooks/useFollowTarget';
-export {
-  UNKNOWN_FOLLOW_STATUS,
-  // The answer to "does the user follow this at all". Documented in
-  // docs/FOLLOWS.md and, until now, not exported — so the one line of that
-  // guide most likely to be reached for did not resolve.
-  isFollowedGlobally,
-  withApplicationMode,
-  // Whether a held status is safe to act on without a round trip — list rows
-  // often carry globalState without relationshipId.
-  isCompleteFollowStatus,
-  followRecordToStatus,
-  followRecordsToStatusMap,
-} from './ui/data/follow';
-export { default as PeableButton } from './ui/components/PeableButton';
-export type { PeableButtonProps } from './ui/components/PeableButton';
-/** @deprecated Use `PeableButton` instead. */
-export { default as OxyPayButton } from './ui/components/OxyPayButton';
-/** @deprecated Use `PeableButtonProps` instead. */
-export type { OxyPayButtonProps } from './ui/components/OxyPayButton';
 export { LogoIcon } from './ui/components/logo/LogoIcon';
 export { LogoText } from './ui/components/logo/LogoText';
 
@@ -389,22 +334,6 @@ export { OxySignUpPanel } from './ui/components/signIn/OxySignUpPanel';
 export type { OxySignUpPanelProps } from './ui/components/signIn/OxySignUpPanel';
 export { OxyAccountPicker } from './ui/components/signIn/OxyAccountPicker';
 export type { OxyAccountPickerProps } from './ui/components/signIn/OxyAccountPicker';
-// The account's own sign-in security, for its settings (the Accounts app, and
-// the account dialog's "Manage your account" through the `SignInSecurity`,
-// `SignInEmail`, `SignInPassword`, `SignInAuthenticator`, `LinkCommons` and
-// `DeleteAccount` routes).
-export { OxySignInSecurityPanel } from './ui/components/signIn/OxySignInSecurityPanel';
-export type { OxySignInSecurityPanelProps } from './ui/components/signIn/OxySignInSecurityPanel';
-export { OxyEmailPanel } from './ui/components/signIn/OxyEmailPanel';
-export type { OxyEmailPanelProps } from './ui/components/signIn/OxyEmailPanel';
-export { OxyDeleteAccountPanel } from './ui/components/signIn/OxyDeleteAccountPanel';
-export type { OxyDeleteAccountPanelProps } from './ui/components/signIn/OxyDeleteAccountPanel';
-export { OxyLinkCommonsPanel } from './ui/components/signIn/OxyLinkCommonsPanel';
-export type { OxyLinkCommonsPanelProps } from './ui/components/signIn/OxyLinkCommonsPanel';
-export { OxyPasswordPanel } from './ui/components/signIn/OxyPasswordPanel';
-export type { OxyPasswordPanelProps } from './ui/components/signIn/OxyPasswordPanel';
-export { OxyAuthenticatorPanel } from './ui/components/signIn/OxyAuthenticatorPanel';
-export type { OxyAuthenticatorPanelProps } from './ui/components/signIn/OxyAuthenticatorPanel';
 export {
   OxyAuthScreen,
   OxyAuthScreenHeader,
@@ -475,6 +404,5 @@ export {
 } from './ui/hooks/queries/usePersonalPlans';
 export { AccountInvitationAcceptance } from './ui/components/AccountInvitationAcceptance';
 
-export { DisplayCurrencySelector } from './ui/components/DisplayCurrencySelector';
 export { useDisplayCurrency } from './ui/hooks/useDisplayCurrency';
 export { useDisplayPrice } from './ui/hooks/useDisplayPrice';

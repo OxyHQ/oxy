@@ -53,7 +53,6 @@ import {
 import { bindActiveRuntime } from '../runtime/activeRuntime';
 import { useEntryLink } from '../hooks/useEntryLink';
 import { useLanguageManagement } from '../hooks/useLanguageManagement';
-import { useAvatarPicker } from '../hooks/useAvatarPicker';
 import { useFollow } from '../hooks/useFollow';
 import {
   getStorageKeys,
@@ -530,12 +529,6 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
     [],
   );
 
-  const { openAvatarPicker } = useAvatarPicker({
-    oxyServices,
-    currentLanguage,
-    activeSessionId,
-  });
-
   const onServerEvent = useCallback(
     (event: string, listener: (payload: unknown) => void): (() => void) =>
       userSocket ? userSocket.onServerEvent(event, listener) : () => undefined,
@@ -593,7 +586,6 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
       onServerEvent,
       useFollow,
       showBottomSheet,
-      openAvatarPicker,
       accountDialogController: null,
       isAccountDialogOpen: false,
       openAccountDialog,
@@ -648,7 +640,6 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
       oxyServices,
       onServerEvent,
       showBottomSheet,
-      openAvatarPicker,
       openAccountDialog,
       closeAccountDialog,
       accounts,
@@ -671,7 +662,6 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
       hasIdentity,
       getPublicKey,
       showBottomSheet,
-      openAvatarPicker,
       openAccountDialog,
     }),
     [
@@ -685,7 +675,6 @@ export const OxyHostedRuntimeProvider: React.FC<OxyHostedRuntimeProviderProps> =
       hasIdentity,
       getPublicKey,
       showBottomSheet,
-      openAvatarPicker,
       openAccountDialog,
     ],
   );

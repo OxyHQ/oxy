@@ -1,0 +1,147 @@
+// The Trust Center (`TrustCenterScreen.tsx`): the active account's reputation (the organization, project or bot when switched to,
+// else the person), its tier and what it means, the rows into the Leaderboard, Rules, Rewards, About and the FAQ, and its latest
+// ledger entries. The balance and the ledger are read together (`GET /reputation/:id/balance`, `GET /reputation/:id/transactions`),
+// keyed by the account's id, so a profile write never reads them again. While they are read, the history's skeleton; unread, the
+// error under the rows.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyIllustrations
+
+/// The tier's caption keeps the React card's measure (`infoText.maxWidth`).
+private let trustCenterSizes = defineTokens({ space: { caption: 320 } })
+
+public struct TrustCenterScreen: View {
+  let account: OxyAccount
+  @State private var balance: TrustBalance? = none
+  @State private var ledger: [TrustLedgerEntry]? = none
+  @State private var failed = false
+
+  func load() async {
+    guard let id = account.user?.id else { return }
+    failed = false
+    do {
+      let read = readTrustBalance(try authPayload(await account.send(.get, trustBalancePath(id))))
+      let entries = readTrustLedger(try authPayload(await account.send(.get, trustLedgerPath(id))))
+      balance = read
+      ledger = entries
+    } catch {
+      failed = true
+    }
+  }
+
+  func go(_ name: String) { account.pushScreen(name) }
+
+  func when(_ entry: TrustLedgerEntry) -> String {
+    guard let raw = entry.createdAt, let date = Date.parse(iso8601: raw) else {
+      return entry.category
+    }
+    return "\(entry.category) · \(date.formatted(DateFormat.dateTime.year().month(.defaultDigits).day().hour().minute()))"
+  }
+
+  func pointsChip(_ points: Int) -> View {
+    if points > 0 {
+      Chip(Text(trustSignedPoints(points))).style(.subtle).size(.sm).tint(.success)
+    } else {
+      Chip(Text(trustSignedPoints(points))).style(.subtle).size(.sm).tint(.danger)
+    }
+  }
+
+  func hero() -> View {
+    VStack(alignment: .center, spacing: .sm) {
+      Text("\(balance?.total ?? 0)")
+        .font(.largeTitle)
+        .weight(.bold)
+        .foregroundStyle(.primary)
+        .role(.header)
+      Text(centerText("trust.center.balance")).font(.md).foregroundStyle(.muted)
+      if let tier = balance?.tier {
+        Chip(Icon(.shieldCheck), Text(centerText("trust.tiers.\(tier)")))
+          .style(.subtle)
+          .tint(.accent)
+      }
+      Text(centerText("trust.center.info"))
+        .font(.sm)
+        .foregroundStyle(.muted)
+        .textAlign(.center)
+        .frame(maxWidth: trustCenterSizes.space.caption)
+    }
+      .padding(.horizontal, .xl)
+      .padding(.vertical, .xxl)
+      .background(.mutedFill)
+      .corner(.xxl)
+      .frame(width: .full)
+  }
+
+  func history(_ entries: [TrustLedgerEntry]) -> View {
+    GroupedSection {
+      if entries.isEmpty {
+        EmptyState(centerText("trust.center.noHistory"))
+          .illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact)
+          .frame(width: .full)
+      } else {
+        for entry in entries {
+          GroupedSectionItem(trustEntryTitle(entry) ?? centerText("trust.center.noDescription"))
+            .leadingView(
+            AccountRowIcon(
+              glyph: entry.points > 0 ? .addCircle : .indeterminateCircleFill,
+              tint: entry.points > 0 ? .success : .error,
+            ),
+          )
+            .description(when(entry))
+            .trailing(pointsChip(entry.points))
+            .chevron(false)
+            .id(entry.id)
+        }
+      }
+    }
+      .title(centerText("trust.center.history"))
+  }
+
+  public var body: some View {
+    Group {
+      if !account.isSignedIn {
+        Text(centerText("common.status.notSignedIn"))
+          .font(.md)
+          .weight(.medium)
+          .frame(width: .full)
+          .textAlign(.center)
+          .padding(.vertical, .xxxl)
+      } else {
+        hero()
+        GroupedSection {
+          GroupedSectionItem(centerText("trust.center.actions.leaderboard"))
+            .leadingView(AccountRowIcon(glyph: .trophy, tint: .warning))
+            .onPress { go("TrustLeaderboard") }
+          GroupedSectionItem(centerText("trust.center.actions.rules"))
+            .leadingView(AccountRowIcon(glyph: .fileText, tint: .info))
+            .onPress { go("TrustRules") }
+          GroupedSectionItem(centerText("trust.center.actions.rewards"))
+            .leadingView(AccountRowIcon(glyph: .gift, tint: .success))
+            .onPress { go("TrustRewards") }
+          GroupedSectionItem(centerText("trust.center.actions.about"))
+            .leadingView(AccountRowIcon(glyph: .star, tint: .primary))
+            .onPress { go("AboutTrust") }
+          GroupedSectionItem(centerText("trust.center.actions.faq"))
+            .leadingView(AccountRowIcon(glyph: .question, tint: .secondary))
+            .onPress { go("TrustFAQ") }
+        }
+          .title(centerText("trust.center.actions.title"))
+        if failed {
+          Text(centerText("trust.center.loadError"))
+            .font(.sm)
+            .foregroundStyle(.error)
+            .textAlign(.center)
+            .frame(width: .full)
+        } else if let entries = ledger {
+          history(entries)
+        } else {
+          AccountRowsSkeleton(rows: 3)
+        }
+      }
+    }
+      .task(id: account.user?.id ?? "") { await load() }
+  }
+}

@@ -1,0 +1,222 @@
+// The account's email (`OxyEmailPanel.tsx`, the `SignInEmail` screen): add one, change it, or remove it.
+//
+//   add / change   the new address → a code sent to IT, plus the person's proof (the password, or a code to the current
+//                  email; + the authenticator's) → saved, and every other session signed out
+//   remove         only with a password set, confirmed with that password (+ the authenticator's) → the account signs in,
+//                  and is recovered, with its password alone
+//
+// Sign-in codes, links and security notices go to this address. An account with a Commons key has no email; this screen says so.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// Where the email screen is.
+public enum EmailStep: Equatable {
+  case status
+  case address
+  case confirm(String, String)
+  case remove
+}
+
+public struct SignInEmailScreen: View {
+  let account: OxyAccount
+  @State private var security = AccountSecurityState()
+  @State private var step = EmailStep.status
+  @State private var address = ""
+  @State private var code = ""
+  @State private var pending = false
+  @State private var error: String? = none
+  @State private var form = ReauthForm()
+
+  /// Done (`finish`): the methods and the account read again, said, and back to where the screen was opened from.
+  func finish(_ message: String) {
+    Task {
+      await security.load(account)
+      await account.reloadUser()
+      toast.success(message)
+      step = .status
+      address = ""
+      code = ""
+      account.popScreen()
+    }
+  }
+
+  /// A code sent to the new address (`email.startChange`).
+  func sendCode(_ email: String) {
+    if pending {
+      return
+    }
+    error = none
+    pending = true
+    Task {
+      switch await securitySend(account, .post, "/users/me/email/verify/start", json: jsonObject(["email": String.encode(email)])) {
+      case .done(let payload):
+        if let id = readVerificationId(payload) {
+          code = ""
+          if let methods = security.methods {
+            form.reset(.changeEmail, allowPassword: methods.hasPassword, allowEmail: methods.hasEmail, totpEnabled: methods.totpEnabled)
+          }
+          step = .confirm(email, id)
+        } else {
+          error = centerText("signin.errors.generic")
+        }
+      case .refused(let why):
+        error = why
+      }
+      pending = false
+    }
+  }
+
+  func currentEmail() -> String? {
+    security.methods?.hasEmail == true ? account.user?.email : none
+  }
+
+  func submitAddress() {
+    guard let email = checkEmailAddress(address) else {
+      error = centerText("signInSecurity.email.invalid")
+      return
+    }
+    if email == currentEmail() {
+      error = centerText("signInSecurity.errors.emailUnchanged")
+      return
+    }
+    sendCode(email)
+  }
+
+  /// The new address saved with its code and the proof (`email.change`).
+  func save(_ email: String, _ verificationId: String) {
+    Task {
+      let typed = digitsOf(code)
+      let invalid = typed.count == EMAIL_CODE_LENGTH ? none : centerText("emailCode.errors.codeInvalid")
+      guard let proof = await form.proof(account, invalid: invalid) else {
+        return
+      }
+      let body: [String: JSONValue] = ["email": String.encode(email), "verificationId": String.encode(verificationId), "code": String.encode(typed)]
+      if case .done(_) = await form.send(account, .put, "/users/me/email", body: body, proof: proof) {
+        finish(centerText("signInSecurity.email.saved"))
+      }
+    }
+  }
+
+  /// The email removed with the password (`email.remove`).
+  func removeEmail() {
+    Task {
+      guard let proof = await form.proof(account) else {
+        return
+      }
+      if case .done(_) = await form.send(account, .delete, "/users/me/email", proof: proof) {
+        finish(centerText("signInSecurity.email.removed"))
+      }
+    }
+  }
+
+  func statusStep(_ methods: SignInMethods) -> View {
+    AuthScreen(bare: true) {
+      AuthHeader(title: centerText("signInSecurity.email.title"), description: centerText(methods.hasEmail ? "signInSecurity.email.description" : "signInSecurity.email.noneDescription"))
+      if let current = currentEmail() {
+        FlowNote(text: current)
+      }
+      if !methods.hasEmail {
+        FlowNotice(text: centerText("signInSecurity.noEmailWarning"), warning: true)
+      }
+      FlowAction(label: centerText(methods.hasEmail ? "signInSecurity.email.change" : "signInSecurity.email.add"), pending: false) {
+        error = none
+        address = ""
+        step = .address
+      }
+      if methods.hasEmail && methods.hasPassword {
+        SubtleLink(label: centerText("signInSecurity.email.remove")) {
+          form.reset(.changeEmail, allowPassword: true, allowEmail: false, totpEnabled: methods.totpEnabled)
+          step = .remove
+        }
+      }
+      if methods.hasEmail && !methods.hasPassword {
+        FlowNote(text: centerText("signInSecurity.email.removeNeedsPassword"))
+      }
+    }
+  }
+
+  func addressStep(_ methods: SignInMethods) -> View {
+    AuthScreen(bare: true) {
+      AuthHeader(title: centerText(methods.hasEmail ? "signInSecurity.email.change" : "signInSecurity.email.add"), description: centerText("signInSecurity.email.newDescription"))
+      FlowField(label: centerText("signInSecurity.email.newLabel"), error: error) {
+        TextField(Binding(get: address, set: { value in
+          address = withoutWhitespace(value)
+          error = none
+        }), centerText("signInSecurity.email.newLabel"))
+          .shape(.pill)
+          .frame(height: FLOW_FIELD_HEIGHT)
+          .keyboard(.emailAddress)
+          .contentType(.email)
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .invalid(error != none)
+          .disabled(pending)
+          .autoFocus()
+          .onSubmit { submitAddress() }
+      }
+      FlowAction(label: centerText("signInSecurity.email.sendCode"), pending: pending) { submitAddress() }
+      SubtleLink(label: centerText("common.cancel"), disabled: pending) {
+        error = none
+        step = .status
+      }
+    }
+  }
+
+  func content(_ methods: SignInMethods) -> View {
+    switch step {
+    case .address:
+      addressStep(methods)
+    case .confirm(let email, let verificationId):
+      ReauthStep(
+        account: account,
+        form: form,
+        title: centerText("signInSecurity.email.confirmTitle"),
+        description: centerText("signInSecurity.email.confirmDescription", ["email": email]),
+        submitLabel: centerText("signInSecurity.email.save"),
+        secondary: centerText("common.cancel"),
+        onSecondary: { step = .status },
+        submit: { save(email, verificationId) },
+      ) {
+        CodeField(label: centerText("signInSecurity.email.codeLabel"), code: Binding(get: code, set: { value in code = value }), length: EMAIL_CODE_LENGTH, error: none, complete: { _ in })
+        SubtleLink(label: centerText("emailCode.resend"), disabled: pending) { sendCode(email) }
+        if let message = error {
+          Admonition(Text(message)).style(.error)
+        }
+      }
+    case .remove:
+      ReauthStep(
+        account: account,
+        form: form,
+        title: centerText("signInSecurity.email.removeTitle"),
+        description: centerText("signInSecurity.email.removeDescription"),
+        submitLabel: centerText("signInSecurity.email.remove"),
+        destructive: true,
+        secondary: centerText("common.cancel"),
+        onSecondary: { step = .status },
+        submit: { removeEmail() },
+      ) {
+        EmptyView()
+      }
+    case .status:
+      statusStep(methods)
+    }
+  }
+
+  public var body: some View {
+    Group {
+      if isKeyedAccount(account.user) {
+        AuthScreen(bare: true) {
+          AuthHeader(title: centerText("signInSecurity.email.title"), description: centerText("linkCommons.already"))
+        }
+      } else if let methods = security.methods {
+        content(methods)
+      } else {
+        SecurityFallback(account: account, security: security, title: centerText("signInSecurity.email.title"))
+      }
+    }
+    .task { await security.load(account) }
+  }
+}

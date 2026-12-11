@@ -18,9 +18,9 @@ describe('imperative navigation preserves the visible surface history', () => {
       .mockReturnValue({ navigate: stack.navigate, goBack: stack.goBack } as ReturnType<
         typeof topMorphableSurface
       >);
-    showBottomSheet('ManageAccount');
+    showBottomSheet('AccountDialog');
     expect(presentRoute).not.toHaveBeenCalled();
-    expect(stack.getTop().route).toBe('ManageAccount');
+    expect(stack.getTop().route).toBe('AccountDialog');
     expect(stack.canGoBack()).toBe(true);
     expect(goBack()).toBe(true);
     expect(stack.getTop().route).toBe('AccountDialog');
@@ -30,8 +30,8 @@ describe('imperative navigation preserves the visible surface history', () => {
 
   it('opens a root only when there is no existing surface', () => {
     jest.mocked(topMorphableSurface).mockReturnValue(undefined);
-    showBottomSheet('HelpSupport');
-    expect(presentRoute).toHaveBeenCalledWith('HelpSupport', {});
+    showBottomSheet('AccountDialog');
+    expect(presentRoute).toHaveBeenCalledWith('AccountDialog', {});
     expect(goBack()).toBe(false);
   });
 });

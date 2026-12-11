@@ -36,13 +36,6 @@ export { LogoIcon } from './components/logo/LogoIcon';
 export { LogoText } from './components/logo/LogoText';
 export { RequireOxyAuth } from './components/RequireOxyAuth';
 export type { RequireOxyAuthProps, RequireOxyAuthPrompt } from './components/RequireOxyAuth';
-export { default as FollowButton } from './components/FollowButton';
-export { default as PeableButton } from './components/PeableButton';
-export type { PeableButtonProps } from './components/PeableButton';
-/** @deprecated Use `PeableButton` instead. */
-export { default as OxyPayButton } from './components/OxyPayButton';
-/** @deprecated Use `PeableButtonProps` instead. */
-export type { OxyPayButtonProps } from './components/OxyPayButton';
 export { default as ProfileButton } from './components/ProfileButton';
 
 // Context + hooks
@@ -66,10 +59,3 @@ export {
   extractErrorMessage,
 } from './utils/errorHandlers';
 export type { HandleAuthErrorOptions } from './utils/errorHandlers';
-
-export { useSupervision } from './hooks/queries/useSupervision';
-export { TermsNoticeBanner, formatTermsEffectiveDate } from './components/TermsNoticeBanner';
-export type { TermsNoticeBannerProps } from './components/TermsNoticeBanner';
-export { useTermsNotice } from './hooks/queries/useTermsNotice';
-export type { UseTermsNoticeResult } from './hooks/queries/useTermsNotice';
-export { supervisionState } from './data/supervision';

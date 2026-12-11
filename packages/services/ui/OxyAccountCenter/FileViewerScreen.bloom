@@ -1,0 +1,265 @@
+// One of the person's files (`FileViewer.tsx`, `FileDetailsModal.tsx`, `FileAppAccessSection.tsx`), opened from the library on the
+// center's stack with the file in its props (`oxyFileProps`): an image shown whole (its URL for the caller, `GET /assets/:id/url`),
+// a text file's text (read from that URL, which carries its own authority), else what cannot be previewed here (a PDF, a video, an
+// audio file, any other) with its download. Then its details (name, size, type, upload, description, id), the applications that can
+// open it on their own (`GET /assets/:id/access`, each revoked after a confirmation, `DELETE /assets/:id/access/:applicationId`),
+// and Download and Move to trash (Delete for a blocked or lost file), which goes back to the library.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The image's tallest (`maxHeight = 500`) and an application's logo (`APP_ICON_SIZE`).
+private let viewerSizes = defineTokens({ space: { image: 500 }, avatarSize: { app: 32 } })
+
+public struct FileViewerScreen: View {
+  let account: OxyAccount
+  var props: [String: String] = [:]
+  @State private var content: String? = none
+  @State private var loading = true
+  @State private var apps: [OxyFileAppAccess]? = none
+  @State private var appsFailed = false
+  @State private var revoking: String? = none
+  @Environment(\.openURL) private var openURL
+
+  func text(_ key: String, _ args: [String: String] = [:]) -> String {
+    args.isEmpty ? centerText("fileManagement.\(key)") : centerText("fileManagement.\(key)", args)
+  }
+
+  /// The file's contents (`handleFileOpen`): an image's, a PDF's, a video's or an audio file's URL; a text file's text.
+  func load(_ file: OxyFile) async {
+    let type = file.contentType
+    let media = isImageFile(file) || type.contains("pdf") || type.hasPrefix("video/") || type.hasPrefix("audio/")
+    if media || isTextFile(type) {
+      var read: String? = none
+      if let url = await oxyFileURL(account, file.id) {
+        read = media ? url : await oxyFileText(url)
+      }
+      if read == none {
+        toast.error(text("toasts.loadContentFailed"))
+      }
+      content = read
+    }
+    loading = false
+  }
+
+  func loadApps(_ file: OxyFile) async {
+    appsFailed = false
+    do {
+      apps = try await readOxyFileAccess(account, file.id)
+    } catch {
+      appsFailed = true
+    }
+  }
+
+  func download(_ file: OxyFile) {
+    Task {
+      guard let held = await oxyFileURL(account, file.id), let url = URL.parse(held) else {
+        toast.error(text("toasts.downloadFailed"))
+        return
+      }
+      openURL(url)
+      toast.success(text("toasts.downloadStarted"))
+    }
+  }
+
+  /// Out of the library (`confirmFileDelete`): to trash, or deleted for a blocked or lost file; then back to the library.
+  func remove(_ file: OxyFile) {
+    Task {
+      let removal = oxyFileRemoval(file)
+      let confirmed = removal == .trash
+        ? await confirm(
+          title: text("moveToTrash"),
+          message: text("confirms.moveToTrash", ["filename": file.filename]),
+          confirmLabel: text("moveToTrash"),
+          cancelLabel: centerText("common.cancel"),
+        )
+        : await confirm(
+          title: text("deleteFile"),
+          message: text("confirms.deleteFile", ["filename": file.filename]),
+          confirmLabel: text("confirm"),
+          cancelLabel: centerText("common.cancel"),
+          destructive: true,
+        )
+      if !confirmed {
+        return
+      }
+      do {
+        if removal == .trash {
+          try await trashOxyFile(account, file.id)
+          toast.success(text("toasts.movedToTrash"))
+        } else {
+          let outcome = try await deleteOxyFile(account, file.id, confirmStillUsed: { uses in
+            await confirm(
+              title: text("deleteFile"),
+              message: text("confirms.deleteForeverInUse", ["filename": file.filename, "count": "\(uses)"]),
+              confirmLabel: text("trashView.deleteForever"),
+              cancelLabel: centerText("common.cancel"),
+              destructive: true,
+            )
+          })
+          if outcome == .cancelled {
+            return
+          }
+          if outcome == .deleted {
+            toast.success(text("toasts.deleteSuccess"))
+          }
+        }
+        account.popScreen()
+      } catch let failure as SignInFailure {
+        if failure.status == 404 {
+          toast.error(text("toasts.fileNotFound"))
+          account.popScreen()
+        } else if failure.status == 403 {
+          toast.error(text("toasts.noPermission"))
+        } else {
+          toast.error(text(removal == .trash ? "toasts.moveToTrashFailed" : "toasts.deleteFailed"))
+        }
+      } catch {
+        toast.error(text(removal == .trash ? "toasts.moveToTrashFailed" : "toasts.deleteFailed"))
+      }
+    }
+  }
+
+  /// Revoke an application (`confirmRevoke`): confirmed, it leaves the list at once and comes back if the revoke fails.
+  func revoke(_ file: OxyFile, _ app: OxyFileAppAccess) {
+    Task {
+      let confirmed = await confirm(
+        title: text("appAccess.confirm.title", ["name": app.name]),
+        message: text("appAccess.confirm.message", ["name": app.name]),
+        confirmLabel: text("appAccess.revoke"),
+        cancelLabel: centerText("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      revoking = app.applicationId
+      let shown = apps
+      apps = (apps ?? []).filter { $0.applicationId != app.applicationId }
+      do {
+        try await revokeOxyFileAccess(account, file.id, app.applicationId)
+        toast.success(text("appAccess.toasts.revoked", ["name": app.name]))
+      } catch {
+        apps = shown
+        toast.error(text("appAccess.toasts.revokeFailed", ["name": app.name]))
+      }
+      revoking = none
+      await loadApps(file)
+    }
+  }
+
+  /// What cannot be previewed here (the React viewer's PDF, video, audio and other panels): its glyph, why, and its download.
+  func unavailable(_ file: OxyFile) -> View {
+    let type = file.contentType
+    let kind = type.contains("pdf") ? "pdf" : (type.hasPrefix("video/") ? "video" : (type.hasPrefix("audio/") ? "audio" : "file"))
+    EmptyState(text("viewer.\(kind)Title"))
+      .icon(oxyFileGlyph(type))
+      .description(text("viewer.\(kind)Description"))
+      .action(Button(text("details.download")).onPress { download(file) })
+      .frame(width: .full)
+  }
+
+  func preview(_ file: OxyFile) -> View {
+    if loading {
+      SkeletonGroup { Skeleton("box").frame(width: .full, height: "240") }.accessibilityHidden(true)
+    } else if let held = content {
+      if isImageFile(file) {
+        Image(held, file.filename).contentFit(.contain).frame(width: .full, maxHeight: viewerSizes.space.image).corner(.xl).clipped()
+      } else if isTextFile(file.contentType) {
+        Text(held).font(.mono).selectable().padding(.md).background(.card).corner(.xl).frame(width: .full)
+      } else {
+        unavailable(file)
+      }
+    } else {
+      unavailable(file)
+    }
+  }
+
+  func detail(_ title: String, _ value: String, _ glyph: Glyph, _ tint: ColorRole) -> View {
+    GroupedSectionItem(title)
+      .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+      .description(value)
+      .descriptionLines(0)
+      .chevron(false)
+  }
+
+  /// Its details (`fileDetailItems`).
+  func details(_ file: OxyFile) -> View {
+    GroupedSection {
+      detail(text("details.fileName"), file.filename, .fileText, .info)
+      detail(text("size"), oxyFileSize(file.length), .server, .warning)
+      detail(text("details.type"), file.contentType, .code, .primary)
+      detail(text("details.uploaded"), Date.parse(iso8601: file.uploadDate).map { $0.formatted(DateFormat.dateTime.year().month(.defaultDigits).day().hour().minute()) } ?? file.uploadDate, .time, .success)
+      if let description = file.description {
+        detail(text("details.description"), description, .text, .primary)
+      }
+      detail(text("details.fileId"), file.id, .key2, .info)
+    }
+    .title(text("details.title"))
+  }
+
+  /// The applications that can open it on their own (`FileAppAccessSection`).
+  func access(_ file: OxyFile) -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(text("appAccess.title")).font(.md).weight(.semibold).role(.header)
+      Text(text("appAccess.description")).font(.sm).foregroundStyle(.muted)
+      if appsFailed {
+        Text(text("appAccess.loadError")).font(.sm).foregroundStyle(.muted)
+      } else if let list = apps {
+        if list.isEmpty {
+          Text(text("appAccess.empty")).font(.sm).foregroundStyle(.muted)
+        } else {
+          GroupedSection {
+            for app in list {
+              GroupedSectionItem(app.name)
+                .leadingView(Avatar(directoryAvatarURL(app.icon) ?? "", { name: app.name }).size(viewerSizes.avatarSize.app))
+                .description(app.via.map { text("appAccess.via.\($0)") }.joined(separator: " · "))
+                .chevron(false)
+                .trailing(
+                Button(text("appAccess.revoke"))
+                  .style(.subtle)
+                  .tint(.danger)
+                  .size(.compact)
+                  .loading(revoking == app.applicationId)
+                  .disabled(revoking != none)
+                  .label(text("appAccess.a11y.revoke", ["name": app.name]))
+                  .onPress { revoke(file, app) },
+              )
+                .id(app.applicationId)
+            }
+          }
+        }
+      } else {
+        AccountRowsSkeleton(rows: 1)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Group {
+      if let file = oxyFileOfProps(props) {
+        preview(file)
+        details(file)
+        access(file)
+        VStack(alignment: .leading, spacing: .sm) {
+          Button(text("details.download")).frame(width: .full).onPress { download(file) }
+          Button(oxyFileRemoval(file) == .delete ? text("deleteFile") : text("moveToTrash"))
+            .style(.subtle)
+            .tint(.danger)
+            .frame(width: .full)
+            .onPress { remove(file) }
+        }
+        .frame(width: .full)
+      }
+    }
+    .task {
+      if let file = oxyFileOfProps(props) {
+        await load(file)
+        await loadApps(file)
+      }
+    }
+  }
+}

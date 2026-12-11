@@ -1,0 +1,279 @@
+// A person's organization access requests and the staff review of them, under Manage your Oxy account (`OrganizationClaims.tsx`,
+// `OrganizationClaimReview.tsx`). `OrganizationClaims` lists the person's own requests (`GET /organizations/claims/mine`, paged), each
+// named by its organization (`POST /organizations/batch`) with where it stands; it draws nothing when there are none.
+// `OrganizationClaimReview` opens the staff queue only on a press (the server checks staff authority each time): the pending requests
+// (`GET /organizations/claims/review?status=pending`), one opened (`GET /organizations/claims/review/:id`) with its evidence, and
+// Approve or Reject with the reviewer's own evidence (`POST /organizations/claims/:id/review`), never one's own request; a 403 is
+// "requires current staff authorization", a 409 "changed, refresh".
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+import OxyIllustrations
+
+/// A call's status and payload: the status 0 when it never reached the server.
+struct ClaimAnswer {
+  let status: Int
+  let payload: JSONValue?
+}
+
+@MainActor
+func claimSend(_ account: OxyAccount, _ method: HTTPMethod, _ path: String, json: JSONValue? = none) async -> ClaimAnswer {
+  let reply = await account.send(method, path, json: json)
+  do {
+    let payload = try authPayload(reply)
+    return ClaimAnswer(status: 200, payload: payload)
+  } catch let failure as SignInFailure {
+    return ClaimAnswer(status: failure.status, payload: none)
+  } catch {
+    return ClaimAnswer(status: 0, payload: none)
+  }
+}
+
+/// The organizations' names of `ids`, looked up in batches.
+@MainActor
+func organizationNames(_ account: OxyAccount, _ ids: [String]) async -> [String: String] {
+  var names: [String: String] = [:]
+  var unique: [String] = []
+  for id in ids {
+    if !unique.contains(id) {
+      unique.append(id)
+    }
+  }
+  var offset = 0
+  while offset < unique.count {
+    let batch = Array(unique[offset..<min(offset + ORGANIZATIONS_BATCH_SIZE, unique.count)])
+    let answer = await claimSend(account, .post, "/organizations/batch", json: jsonObject(["ids": Array.encode(batch, { String.encode($0) })]))
+    for (key, value) in readOrganizationNames(answer.payload) {
+      names[key] = value
+    }
+    offset += ORGANIZATIONS_BATCH_SIZE
+  }
+  return names
+}
+
+/// The person's own requests (`OrganizationClaims`).
+public struct OrganizationClaims: View {
+  let account: OxyAccount
+  @State private var claims: [OrganizationClaimItem]? = none
+  @State private var names: [String: String] = [:]
+  @State private var cursor: String? = none
+  @State private var failed = false
+  @State private var fetching = false
+
+  func load(more: Bool) async {
+    if fetching {
+      return
+    }
+    fetching = true
+    let answer = await claimSend(account, .get, claimsPagePath("/organizations/claims/mine", cursor: more ? cursor : none, pendingOnly: false))
+    if let page = readOrganizationClaimPage(answer.payload) {
+      let all = (more ? (claims ?? []) : []) + page.items
+      claims = all
+      cursor = page.nextCursor
+      failed = false
+      names = await organizationNames(account, all.map { $0.accountId })
+    } else {
+      failed = true
+    }
+    fetching = false
+  }
+
+  public var body: some View {
+    Group {
+      if failed {
+        GroupedSection {
+          VStack(alignment: .leading, spacing: .sm) {
+            Text(centerText("organizationDirectory.requestError")).role(.alert)
+            Button(centerText("organizationDirectory.retry")).style(.subtle).onPress { Task { await load(more: false) } }
+          }
+          .padding(.lg)
+        }
+        .title(centerText("organizationDirectory.requests"))
+      } else if let list = claims {
+        if !list.isEmpty {
+          GroupedSection {
+            for claim in list {
+              GroupedSectionItem(names[claim.accountId] ?? centerText("organizationDirectory.view"))
+                .description(centerText("organizationDirectory.\(claim.status)"))
+                .chevron(false)
+                .id(claim.id)
+            }
+            if cursor != none {
+              GroupedSectionItem(centerText("organizationDirectory.loadMore")).chevron(false).disabled(fetching).onPress { Task { await load(more: true) } }
+            }
+          }
+          .title(centerText("organizationDirectory.requests"))
+        }
+      }
+    }
+    .task(id: account.user?.id ?? "") { await load(more: false) }
+  }
+}
+
+/// The staff review: a row that opens the queue on demand (`OrganizationClaimReview`).
+public struct OrganizationClaimReview: View {
+  let account: OxyAccount
+  @State private var open = false
+
+  public var body: some View {
+    GroupedSection {
+      GroupedSectionItem(centerText("organizationDirectory.review.title"))
+        .disabled(!account.session.canUsePrivateApi)
+        .onPress { open = !open }
+      if open && account.session.canUsePrivateApi {
+        ClaimReviewQueue(account: account).id(account.user?.id ?? "")
+      }
+    }
+  }
+}
+
+/// The pending requests, or the one opened.
+struct ClaimReviewQueue: View {
+  let account: OxyAccount
+  @State private var claims: [OrganizationClaimItem]? = none
+  @State private var names: [String: String] = [:]
+  @State private var cursor: String? = none
+  /// The queue read's status: -1 while it is first read.
+  @State private var status = -1
+  @State private var fetching = false
+  @State private var selected: String? = none
+
+  func load(more: Bool) async {
+    if fetching {
+      return
+    }
+    fetching = true
+    let answer = await claimSend(account, .get, claimsPagePath("/organizations/claims/review", cursor: more ? cursor : none, pendingOnly: true))
+    let page = readOrganizationClaimPage(answer.payload)
+    // An answer that is no page reads as a failure.
+    status = page == none && answer.status == 200 ? 0 : answer.status
+    if let read = page {
+      let all = (more ? (claims ?? []) : []) + read.items
+      claims = all
+      cursor = read.nextCursor
+      names = await organizationNames(account, all.map { $0.accountId })
+    }
+    fetching = false
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if let claimId = selected {
+        ClaimReviewDetail(account: account, claimId: claimId, close: {
+          selected = none
+          Task { await load(more: false) }
+        })
+        .id(claimId)
+      } else if status != 200 && status != -1 && claims == none && !fetching {
+        Text(centerText(status == 403 ? "organizationDirectory.review.forbidden" : "organizationDirectory.requestError")).role(.alert)
+        Button(centerText("organizationDirectory.retry")).style(.subtle).onPress { Task { await load(more: false) } }
+      } else if let list = claims {
+        if list.isEmpty {
+          EmptyState(centerText("organizationDirectory.review.empty")).illustration(PeopleIllustration(size: OXY_EMPTY_ART_COMPACT)).style(.compact).frame(width: .full)
+        }
+        for claim in list {
+          GroupedSectionItem(names[claim.accountId] ?? centerText("organizationDirectory.view"))
+            .description(centerText("organizationDirectory.pending"))
+            .onPress { selected = claim.id }
+            .id(claim.id)
+        }
+        if cursor != none {
+          Button(centerText("organizationDirectory.loadMore")).style(.subtle).disabled(fetching).onPress { Task { await load(more: true) } }
+        }
+      } else {
+        AccountRowsSkeleton(rows: 2)
+      }
+    }
+    .padding(.lg)
+    .frame(width: .full)
+    .task { await load(more: false) }
+  }
+}
+
+/// One request: its evidence, the reviewer's evidence, Approve and Reject.
+struct ClaimReviewDetail: View {
+  let account: OxyAccount
+  let claimId: String
+  let close: () -> Void
+  @State private var detail: OrganizationClaimItem? = none
+  /// The detail read's status: -1 while it is read.
+  @State private var readStatus = -1
+  @State private var evidence = ""
+  @State private var revoked = false
+  @State private var reviewStatus = 0
+  @State private var reviewing = false
+
+  func load() async {
+    let answer = await claimSend(account, .get, "/organizations/claims/review/\(percentEncoded(claimId))")
+    readStatus = answer.status
+    detail = readOrganizationClaimDetail(answer.payload)
+  }
+
+  func decide(_ decision: String) {
+    guard let held = detail, let body = claimReviewBody(decision, evidence: evidence) else {
+      return
+    }
+    if revoked || !account.session.canUsePrivateApi || held.claimantUserId == account.user?.id {
+      return
+    }
+    Task {
+      reviewing = true
+      let answer = await claimSend(account, .post, "/organizations/claims/\(percentEncoded(claimId))/review", json: body)
+      reviewing = false
+      reviewStatus = answer.status
+      if answer.status == 403 {
+        revoked = true
+        return
+      }
+      if answer.status == 200 {
+        close()
+      }
+    }
+  }
+
+  var body: some View {
+    let conflict = reviewStatus == 409
+    let forbidden = reviewStatus == 403
+    VStack(alignment: .leading, spacing: .lg) {
+      if readStatus != 200 && readStatus != -1 && detail == none {
+        Text(centerText(readStatus == 403 ? "organizationDirectory.review.forbidden" : "organizationDirectory.requestError")).role(.alert)
+        Button(centerText("organizationDirectory.retry")).style(.subtle).onPress { Task { await load() } }
+      }
+      if revoked {
+        Text(centerText("organizationDirectory.review.forbidden")).role(.alert)
+      }
+      if let held = detail {
+        if !revoked {
+          let selfReview = held.claimantUserId == account.user?.id
+          Text(centerText("organizationDirectory.evidence")).weight(.semibold)
+          Text(held.evidenceReference).selectable()
+          Text(centerText("organizationDirectory.review.hint")).foregroundStyle(.muted)
+          if selfReview {
+            Text(centerText("organizationDirectory.review.independent"))
+          }
+          FlowField(label: centerText("organizationDirectory.review.evidence"), error: none, content: TextField($evidence, centerText("organizationDirectory.review.evidence")).maxLength(1000))
+          if reviewStatus != 200 && reviewStatus != 0 {
+            Text(centerText(conflict ? "organizationDirectory.review.conflict" : forbidden ? "organizationDirectory.review.forbidden" : "organizationDirectory.review.failed")).role(.alert)
+          }
+          for decision in ["approved", "rejected"] {
+            Button(centerText("organizationDirectory.review.\(decision)"))
+              .style(.solid)
+              .disabled(selfReview || held.status != "pending" || evidence.trimmed().isEmpty || reviewing || conflict || forbidden)
+              .onPress { decide(decision) }
+              .id(decision)
+          }
+          if conflict {
+            Button(centerText("organizationDirectory.retry")).style(.subtle).onPress { close() }
+          }
+        }
+      } else if readStatus == -1 {
+        AccountRowsSkeleton(rows: 2)
+      }
+      Button(centerText("organizationDirectory.back")).style(.outline).disabled(reviewing).onPress { close() }
+    }
+    .frame(width: .full)
+    .task { await load() }
+  }
+}

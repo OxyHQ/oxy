@@ -1,0 +1,142 @@
+// The account dialog's body, as `OxyAuthChooser` draws it for a person who is not signed in: the sign-in
+// view (`OxySignInPanel`, here OxyAccountUI's `SignInScreen` over `account.auth`), the request "Continue
+// with Oxy" started (`SignInRequestView`: the QR Commons on a phone approves), or the sign-up view
+// ("Create account", `OxySignUpPanel`).
+//
+//   a phone, or a narrow window   the sign-in screen with "Continue with Oxy" at its top
+//   the web from `md`             the split card: the form, and the embedded QR beside it (`InlineCommonsQr`),
+//                                 which is the Commons way in there, so "Continue with Oxy" is not drawn
+//
+// A failed request is said once, as a toast (`signInFailureMessage`: the dialog never draws an error
+// inline). Nothing here signs in by pretence: a session is only ever the account's.
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+
+/// The toast for a failed "Sign in with Oxy" (`signInFailureMessage`), or none for a sign-out's failure.
+public func signInFailureText(_ failure: SignInFailure) -> String? {
+  let code = failure.code ?? ""
+  if code == SIGN_OUT_FAILED {
+    return none
+  }
+  if code == SIGN_IN_DENIED {
+    return String(localized: "accountSwitcher.signInFailures.denied", defaultValue: englishText("accountSwitcher.signInFailures.denied"))
+  }
+  if code == SIGN_IN_EXPIRED {
+    return String(localized: "accountSwitcher.signInFailures.expired", defaultValue: englishText("accountSwitcher.signInFailures.expired"))
+  }
+  if code == SIGN_IN_UNSUPPORTED_FLOW {
+    return String(localized: "accountSwitcher.signInFailures.unsupportedFlow", defaultValue: englishText("accountSwitcher.signInFailures.unsupportedFlow"))
+  }
+  if code == SIGN_IN_CLAIM_FAILED {
+    return String(localized: "accountSwitcher.signInFailures.claimFailed", defaultValue: englishText("accountSwitcher.signInFailures.claimFailed"))
+  }
+  if failure.status == 0 {
+    return String(localized: "accountSwitcher.signInFailures.network", defaultValue: englishText("accountSwitcher.signInFailures.network"))
+  }
+  return String(localized: "accountSwitcher.signInFailures.generic", defaultValue: englishText("accountSwitcher.signInFailures.generic"))
+}
+
+/// Whether the dialog adds an account (its title "Add another account") rather than signing in: an account is shown signed in, as the
+/// account control shows one (the React `ProfileButton`'s `isAuthenticated && user`). A session whose account is not there (signed out, a
+/// sign-out that left a session whose `GET /users/me` was refused) shows "Sign in", as that control does.
+@MainActor
+public func accountDialogAdds(_ account: OxyAccount) -> Bool {
+  account.isSignedIn && account.user != none
+}
+
+public struct OxyAccountDialog: View {
+  let account: OxyAccount
+  var appName: String? = none
+  /// Which view is in front (the sheet keeps it, for the card's width).
+  let state: OxyAccountDialogState
+  /// The sign-in view's steps, over the account's calls, for as long as the dialog is open.
+  @State private var flow = SignInFlow(service: account.auth.signInService)
+  /// The sign-up's steps, made with the dialog.
+  @State private var signUp = SignUpFlow(
+    service: account.auth.signInService,
+    budget: UsernameLookupBudget(clock: systemClock),
+    today: utcToday,
+    languages: [Locale.current.identifier],
+  )
+
+  /// "Continue with Oxy" (`controller.signInWithOxy()`): called in the press, so a bridge the dialog's
+  /// opening did not run may still open its window.
+  func continueWithOxy() {
+    state.requesting = true
+    account.pressSignInWithOxy()
+  }
+
+  func back() {
+    account.cancelSignIn()
+    state.requesting = false
+  }
+
+  /// "Create account" (`controller.startSignup()`): the sign-up view, in place.
+  func createAccount() {
+    account.cancelSignIn()
+    state.requesting = false
+    state.signingUp = true
+  }
+
+  /// Where the bar's back leads, when it has one (`snapshot.backView`): a step of the sign-in or the sign-up,
+  /// the request's way back, or from the sign-up to the sign-in. None at the sign-in's first step.
+  func backAction() -> (() -> Void)? {
+    if state.signingUp {
+      return signUp.stage == .username ? { state.signingUp = false } : { signUp.back() }
+    }
+    if state.requesting {
+      return { back() }
+    }
+    return flow.canGoBack ? { flow.back() } : none
+  }
+
+  var body: some View {
+    DialogScreen(
+      title: state.requesting && !state.signingUp ? String(localized: "accountSwitcher.signInWithOxy", defaultValue: englishText("accountSwitcher.signInWithOxy")) : none,
+      back: backAction(),
+      content: steps(),
+    )
+    // The embedded QR's failures are its own (it renews itself); every other request's is said once.
+    .onChange(of: account.error) { _, failure in
+      if accountDialogSplits() && !state.requesting && !state.signingUp {
+        return
+      }
+      if let failure, let text = signInFailureText(failure) {
+        toast.error(text)
+      }
+    }
+  }
+
+  /// The view under the bar (`bodyContent`: 4 above, 20 at the sides and below).
+  func steps() -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      if state.signingUp {
+        SignUpScreen(flow: signUp, signIn: { state.signingUp = false }, signedIn: { Task { await account.didSignIn() } })
+      } else if state.requesting {
+        SignInRequest(account: account, retry: { account.pressSignInWithOxy() }, createAccount: { createAccount() })
+      } else if state.split {
+        HStack(alignment: .stretch, spacing: .xxxl) {
+          SignInSteps(flow: flow, appName: appName, adding: accountDialogAdds(account), createAccount: { createAccount() }, signedIn: { Task { await account.didSignIn() } }, bare: true)
+            .flex("1")
+          InlineCommonsQR(account: account, showsQR: flow.stage == .start).flex("1").alignSelf(.stretch)
+        }
+      } else {
+        SignInSteps(
+          flow: flow,
+          appName: appName,
+          adding: accountDialogAdds(account),
+          continueWithOxy: { continueWithOxy() },
+          createAccount: { createAccount() },
+          signedIn: { Task { await account.didSignIn() } },
+          bare: true,
+        )
+      }
+    }
+    .padding(.top, .xs)
+    .padding(.horizontal, .xl)
+    .padding(.bottom, .xl)
+    .frame(width: .full)
+  }
+}

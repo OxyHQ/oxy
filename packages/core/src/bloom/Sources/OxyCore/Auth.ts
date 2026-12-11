@@ -1,4 +1,4 @@
-// Generated from bloom/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { characterCount as $characterCount, characters as $characters } from "../../std/Bloom/language/text.js";
 import { type JSONValue, jsonObject, Array$$encode, JSONValue$array, JSONValue$bool, JSONValue$int, JSONValue$number, JSONValue$object, JSONValue$string, String$$encode } from "../../std/Bloom/JSON.js";
 import { percentEncoded } from "../../std/Bloom/URL.js";
@@ -296,6 +296,9 @@ export class OxyAuth {
 		if (args[0] === $jsRaw) return;
 		return OxyAuth$$init.call(this, ...args as Parameters<typeof OxyAuth$$init>);
 	}
+	get signInService(): ReturnType<typeof OxyAuth$signInService> {
+		return OxyAuth$signInService(this);
+	}
 	emailStart(...args: $Tail<typeof OxyAuth$emailStart>): ReturnType<typeof OxyAuth$emailStart> {
 		return OxyAuth$emailStart(this, ...args);
 	}
@@ -336,6 +339,12 @@ export function OxyAuth$$init(this: unknown, session: OxySession, transport: Aut
 	self.transport = transport;
 	self.cloudURL = cloudURL;
 	return self;
+}
+export function OxyAuth$signInService(self: OxyAuth): SignInService {
+	return {
+		self,
+		w: OxyAuth$$SignInService
+	};
 }
 export async function OxyAuth$post(self: OxyAuth, path: string, fields: Readonly<Record<string, unknown>>): Promise<unknown | undefined> {
 	const reply = await self.transport.w.send(self.transport.self, "POST", path, (jsonObject(fields) ?? undefined) satisfies unknown | undefined);

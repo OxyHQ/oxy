@@ -1,0 +1,143 @@
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountCenter
+
+func user(_ json: String) -> OxyUser? {
+  readUser(try! JSON.parse(json))
+}
+
+test("a deep link's initialStep opens its policy, 1 to 7; anything else shows the list") {
+  #expect(legalPolicy(forStep: "1")?.key == "privacyPolicy")
+  #expect(legalPolicy(forStep: "2")?.key == "termsOfService")
+  #expect(legalPolicy(forStep: "7")?.key == "cookiePolicy")
+  #expect(legalPolicy(forStep: "0") == none)
+  #expect(legalPolicy(forStep: "8") == none)
+  #expect(legalPolicy(forStep: none) == none)
+}
+
+test("the theme reads system when unset and a press moves system, light, dark, system") {
+  #expect(themePreference(user("{\"id\":\"u1\"}")) == "system")
+  #expect(themePreference(user("{\"id\":\"u1\",\"userPreferences\":{\"theme\":\"dark\"}}")) == "dark")
+  #expect(themePreference(user("{\"id\":\"u1\",\"userPreferences\":{\"theme\":\"sepia\"}}")) == "system")
+  #expect(nextThemePreference("system") == "light")
+  #expect(nextThemePreference("light") == "dark")
+  #expect(nextThemePreference("dark") == "system")
+}
+
+test("reduce motion is off when unset, and an empty timezone follows the device") {
+  #expect(reduceMotionPreference(user("{\"id\":\"u1\"}")) == false)
+  #expect(reduceMotionPreference(user("{\"id\":\"u1\",\"userPreferences\":{\"reduceMotion\":true}}")) == true)
+  #expect(timezonePreference(user("{\"id\":\"u1\",\"userPreferences\":{\"timezone\":\"\"}}")) == none)
+  #expect(timezonePreference(user("{\"id\":\"u1\",\"userPreferences\":{\"timezone\":\"Europe/Madrid\"}}")) == "Europe/Madrid")
+}
+
+test("the display currency is USD unless the account chose another known one") {
+  #expect(displayCurrency(user("{\"id\":\"u1\"}")) == "USD")
+  #expect(displayCurrency(user("{\"id\":\"u1\",\"userPreferences\":{\"displayCurrency\":\"FAIR\"}}")) == "FAIR")
+  #expect(displayCurrency(user("{\"id\":\"u1\",\"userPreferences\":{\"displayCurrency\":\"GBP\"}}")) == "USD")
+}
+
+test("notification channels default to on but marketing, and read what the account saved") {
+  let fresh = user("{\"id\":\"u1\"}")
+  let saved = user("{\"id\":\"u1\",\"notificationPreferences\":{\"pushEnabled\":false,\"marketingEmails\":true}}")
+  var channels: [NotificationChannel] = []
+  for section in NOTIFICATION_SECTIONS {
+    for channel in section.channels {
+      channels.append(channel)
+    }
+  }
+  #expect(channels.map { $0.key } == ["pushEnabled", "emailDigest", "securityAlerts", "marketingEmails"])
+  #expect(channels.map { notificationEnabled(fresh, $0) } == [true, true, true, false])
+  #expect(channels.map { notificationEnabled(saved, $0) } == [false, true, true, true])
+}
+
+test("the locale list adds at the end, removes, and makes primary, all by the canonical tag") {
+  #expect(addingLocale(["en-US"], "es-es") == ["en-US", "es-ES"])
+  #expect(addingLocale(["en-US", "es-ES"], "es-ES") == ["en-US", "es-ES"])
+  #expect(addingLocale(["en-US"], "xx") == ["en-US"])
+  #expect(removingLocale(["en-US", "es-ES"], "en-us") == ["es-ES"])
+  #expect(primaryLocale(["en-US", "es-ES", "fr-FR"], "fr-FR") == ["fr-FR", "en-US", "es-ES"])
+}
+
+test("the chosen languages are the account's, primary first, else the app's own") {
+  #expect(chosenLanguages(user("{\"id\":\"u1\",\"languages\":[\"es-ES\",\"en-us\",\"es-ES\",\"zz\"]}"), current: "en-US") == ["es-ES", "en-US"])
+  #expect(chosenLanguages(user("{\"id\":\"u1\"}"), current: "fr-FR") == ["fr-FR"])
+  #expect(chosenLanguages(none, current: "nowhere") == [FALLBACK_LOCALE])
+}
+
+test("the available languages leave out the chosen ones and match the search by either name") {
+  let all = availableLanguages(chosen: ["en-US"], query: "")
+  #expect(all.count == supportedLanguages.count - 1)
+  #expect(!all.contains { $0.code == "en-US" })
+  #expect(availableLanguages(chosen: [], query: "  españ ").map { $0.code } == ["es-ES", "es-MX", "es-US", "es-AR", "es-CO"])
+  #expect(availableLanguages(chosen: [], query: "japanese").map { $0.code } == ["ja-JP"])
+}
+
+test("a region's flag is its two regional indicators") {
+  #expect(regionFlag("es") == "🇪🇸")
+  #expect(regionFlag("US") == "🇺🇸")
+  #expect(regionFlag("USA") == none)
+}
+
+test("connected apps read the grants, leaving out a row with no id or name") {
+  let apps = readConnectedApps(try! JSON.parse("[{\"applicationId\":\"a1\",\"name\":\"Mention\",\"scopes\":[\"profile\"],\"firstGrantedAt\":\"2026-01-02T00:00:00.000Z\"},{\"name\":\"no id\"}]"))
+  #expect(apps == [ConnectedApp(applicationId: "a1", name: "Mention", logoUrl: none, scopes: ["profile"], firstGrantedAt: "2026-01-02T00:00:00.000Z")])
+  #expect(readConnectedApps(none).isEmpty)
+}
+
+test("search settings are on when unset and read autoFilter and dataSharing") {
+  #expect(readSearchPreferences(none) == SearchPreferences(safeSearch: true, personalization: true))
+  #expect(readSearchPreferences(try! JSON.parse("{\"autoFilter\":false,\"dataSharing\":true}")) == SearchPreferences(safeSearch: false, personalization: true))
+  #expect(privacySettingsPath("u 1") == "/privacy/u%201/privacy")
+}
+
+test("the bug report is a mail draft only once both fields are written") {
+  #expect(bugReportMailURL(title: " ", description: "x") == none)
+  #expect(bugReportMailURL(title: "Crash", description: "  ") == none)
+  #expect(bugReportMailURL(title: " Crash on open ", description: "It closes & stops") == "mailto:bugs@oxy.so?subject=Crash%20on%20open&body=It%20closes%20%26%20stops")
+}
+
+test("the hub names the account by its display name, then its handle") {
+  #expect(centerDisplayName(user("{\"id\":\"u1\",\"username\":\"nate\",\"name\":{\"displayName\":\"Nate\"}}"), unnamed: "Unnamed") == "Nate")
+  #expect(centerDisplayName(user("{\"id\":\"u1\",\"username\":\"nate\"}"), unnamed: "Unnamed") == "nate")
+  #expect(centerDisplayName(none, unnamed: "Unnamed") == "Unnamed")
+}
+
+test("a screen drawn here is gone into; any other opens its page of the accounts app") {
+  let account = OxyAccount(clientId: "client-1", apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  var opened: [String] = []
+  await account.showScreen("ManageAccount")
+  openAccountScreen(account, "LanguageSelector", openURL: { url in opened.append(url.absoluteString) })
+  openAccountScreen(account, "SignInSecurity", openURL: { url in opened.append(url.absoluteString) })
+  openAccountScreen(account, "OxyOne", openURL: { url in opened.append(url.absoluteString) })
+  openAccountScreen(account, "DownloadData", openURL: { url in opened.append(url.absoluteString) })
+  #expect(await account.screens.map { $0.name } == ["ManageAccount", "LanguageSelector", "SignInSecurity", "OxyOne"])
+  #expect(opened == ["https://accounts.oxy.so/data"])
+  #expect(ACCOUNT_CENTER_SCREENS.contains("CreateAccount") && ACCOUNT_CENTER_SCREENS.contains("AccountMembers"))
+  #expect(ACCOUNT_CENTER_SCREENS.contains("Supervision"))
+  #expect(ACCOUNT_CENTER_SCREENS.contains("FileManagement"))
+}
+
+test("each screen's bar names it, the legal list by the policy its link opens") {
+  #expect(accountScreenTitle(OxyAccountScreen(name: "LegalDocuments", props: ["initialStep": "2"])) == "Terms of Service")
+  #expect(accountScreenTitle(OxyAccountScreen(name: "LegalDocuments")) == "Legal Documents")
+  #expect(accountScreenTitle(OxyAccountScreen(name: "ManageAccount", props: ["section": "data"])) == "Your data in Oxy")
+  #expect(accountScreenTitle(OxyAccountScreen(name: "AppInfo")) == "App Information")
+  #expect(accountScreenTitle(OxyAccountScreen(name: "FileTrash")) == "Trash")
+  #expect(accountScreenTitle(OxyAccountScreen(name: "HistoryView")) == "History")
+  #expect(accountScreenTitle(OxyAccountScreen(name: "FileViewer", props: ["filename": "notes.txt"])) == "notes.txt")
+}
+
+test("the full report carries the app, the platform, the account and the API") {
+  let report = try! JSON.parse(appInfoReport(version: "2.0.0", build: 7, platform: "web", user: user("{\"id\":\"u1\",\"username\":\"nate\"}"), apiURL: "https://api.oxy.so", connected: true))
+  #expect(report.object?["app"]?.object?["build"]?.number == 7.0)
+  #expect(report.object?["user"]?.object?["username"]?.string == "nate")
+  #expect(report.object?["connection"]?.string == "connected")
+}
+
+test("Billing shows to an active subscription only") {
+  #expect(subscriptionIsActive(try! JSON.parse("{\"status\":\"active\",\"plan\":\"pro\"}")))
+  #expect(!subscriptionIsActive(try! JSON.parse("{\"status\":\"canceled\"}")))
+  #expect(!subscriptionIsActive(none))
+}

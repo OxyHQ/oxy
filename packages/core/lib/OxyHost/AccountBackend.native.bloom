@@ -1,0 +1,59 @@
+// `OxyAccount`'s session on Android and iOS: `OxyNativeHost`. Its credential is the Keystore's (the Keychain's), mirrored to the
+// device session the other Oxy apps share; its restore joins that session; "Sign in with Oxy" is Commons
+// proving the device's identity over its ContentProvider (none on iOS). `OxyNativeHost` is this module's native file
+// (`OxyNativeHost.native.bloom`), which a web build leaves out.
+
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+
+@MainActor
+final class AccountBackend {
+  let host: OxyNativeHost
+
+  /// The bearer-less transport the registry is asked over. Built here, where `HttpAuthTransport`'s file
+  /// is imported: the TypeScript backend misses a conformance's witness in a file that only passes a
+  /// value of the type along (docs/auth/bloom-client-sign-in.md).
+  let registry: AuthTransport
+
+  init(apiURL: String, clock: () -> Double, transport: AuthTransport?) {
+    if let given = transport {
+      self.registry = given
+    } else {
+      self.registry = HttpAuthTransport(baseURL: apiURL)
+    }
+    self.host = OxyNativeHost(apiURL: apiURL, clock: clock)
+  }
+
+  var session: OxySession { self.host.session }
+  var auth: OxyAuth { self.host.auth }
+
+  /// The device lanes: this app's credential, else the device's (`bootJoiningDevice`).
+  func restore() async -> BootOutcome {
+    await self.host.boot()
+  }
+
+  /// Android has no bridge: the device session is shared through Commons and the providers.
+  func openBridge(redirectUri: String?) -> Bool {
+    false
+  }
+
+  func joinBrowser(clientId: String, redirectUri: String?) async -> Bool {
+    false
+  }
+
+  /// True once signed in; false when Commons is absent, holds no identity or refuses this app.
+  func signInWithOxy() async throws -> Bool {
+    try await self.host.signInWithOxy()
+  }
+
+  func signOut() async -> Bool {
+    await self.host.signOut()
+  }
+
+  /// A removal left the device with no account: this app's own credential goes, the shared slot stays (`endEmptiedDevice`, as
+  /// `signOutOfDevice` does).
+  func endEmptied() async -> Bool {
+    await endEmptiedDevice(session: self.host.session, store: self.host.secure, clear: { self.host.secure.clear() })
+  }
+}

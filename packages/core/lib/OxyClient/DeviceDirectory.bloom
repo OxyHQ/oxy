@@ -1,0 +1,518 @@
+// The device directory (ADR 0002): who is on this device and which accounts each of them may act as, the one list every
+// account switcher draws. It is core's TypeScript read as Bloom: the wire of `@oxy.so/contracts`' `deviceDirectory.ts` and
+// `deviceSession.ts` (`GET /session/device/directory`, `POST /session/device/activate`, the context-aware
+// `POST /session/device/signout`, `GET /session/device/state`, `POST /session/device/add`, `POST /session/device/switch`), its
+// projections (`session/deviceDirectory.ts`: `resolveActiveContext`, `directoryDisplayName`, `canActivateContext`), the switcher's
+// rows (`session/deviceSwitcherRows.ts`) and the checks `SessionClient.activateContext` makes of an activation before it plants
+// its bearer. No I/O: `OxyAccount` makes the calls and hands their answers here.
+//
+// A context names a PAIR, `principal acting as account`, never an account: on a device holding two people the same organization is
+// two rows, under two people. Its id is not stable across a removal, so nothing holds one across a read.
+
+import OxyCore
+
+public let DEVICE_DIRECTORY_PATH = "/session/device/directory"
+public let DEVICE_ACTIVATE_PATH = "/session/device/activate"
+public let DEVICE_STATE_PATH = "/session/device/state"
+public let DEVICE_ADD_PATH = "/session/device/add"
+public let DEVICE_SWITCH_PATH = "/session/device/switch"
+
+/// What renders a row (`deviceDirectoryProfileSchema`): a handle, a name, an avatar and the row's accent, and nothing else.
+public struct DirectoryProfile: Equatable {
+  public let id: String
+  public let username: String
+  /// `name.displayName`, when the server composed one.
+  public let displayName: String?
+  public let avatar: String?
+  /// A named Bloom color preset (`blue`), or none.
+  public let color: String?
+}
+
+/// One `principal acting as account` pair (`deviceAccountContextSchema`).
+public struct DirectoryContext: Equatable {
+  /// What `POST /session/device/activate` takes. Names the pair.
+  public let id: String
+  public let accountId: String
+  public let kind: String
+  /// `self`, `owner` or `member`.
+  public let relationship: String
+  public let account: DirectoryProfile
+  /// False for a context never activated here: its session is minted on first activation.
+  public let onDevice: Bool
+  /// The server's whole verdict on whether it may be activated now (`canActivateContext`): never recomputed.
+  public let available: Bool
+  public let active: Bool
+  public let lastUsedAt: Double?
+}
+
+/// A person who signed in on this device (`devicePrincipalSchema`), never an organization.
+public struct DirectoryPrincipal: Equatable {
+  /// What `POST /session/device/signout { principalId }` takes.
+  public let id: String
+  public let userId: String
+  public let authuser: Int
+  public let user: DirectoryProfile
+  public let contexts: [DirectoryContext]
+}
+
+/// `GET /session/device/directory` (`deviceDirectorySchema`). `activeContextId` is none when nothing is active, a real state.
+public struct DeviceDirectory: Equatable {
+  public let deviceId: String
+  public let revision: Int
+  public let activeContextId: String?
+  public let principals: [DirectoryPrincipal]
+  public let updatedAt: Double
+}
+
+/// The bearer an answer hands over for the device's active account (`activeTokenSchema`).
+public struct ActiveToken: Equatable {
+  public let accessToken: String
+  public let expiresAt: String
+}
+
+/// The flat device state and its bearer (`deviceSessionSyncSchema`): what `/session/device/state`, `add`, `switch` and the
+/// account-grained sign-out answer.
+public struct DeviceSessionSync: Equatable {
+  public let deviceId: String
+  public let revision: Int
+  public let activeAccountId: String?
+  public let accounts: [SessionAccount]
+  public let activeToken: ActiveToken?
+}
+
+/// What an activation answers (`deviceActivateResponseSchema`): the directory after it, and the new context's bearer or none.
+public struct DeviceActivation: Equatable {
+  public let directory: DeviceDirectory
+  public let activeToken: ActiveToken?
+}
+
+/// What a context-aware removal answers (`deviceDirectorySyncSchema`): both halves, since a removal elects another active context.
+public struct DeviceRemoval: Equatable {
+  public let directory: DeviceDirectory
+  public let sync: DeviceSessionSync
+}
+
+/// A string the schema requires to hold at least one character.
+func nonEmptyText(_ o: [String: JSONValue], _ key: String) -> String? {
+  guard let value = o[key]?.string else {
+    return none
+  }
+  return value.isEmpty ? none : value
+}
+
+func readDirectoryProfile(_ value: JSONValue?) -> DirectoryProfile? {
+  guard let o = value?.object else {
+    return none
+  }
+  guard let id = nonEmptyText(o, "id") else {
+    return none
+  }
+  guard let username = o["username"]?.string else {
+    return none
+  }
+  var displayName: String? = none
+  if let name = o["name"]?.object {
+    displayName = name["displayName"]?.string
+  }
+  return DirectoryProfile(id: id, username: username, displayName: displayName, avatar: o["avatar"]?.string, color: o["color"]?.string)
+}
+
+func readDirectoryContext(_ value: JSONValue) -> DirectoryContext? {
+  guard let o = value.object else {
+    return none
+  }
+  guard let id = nonEmptyText(o, "id") else {
+    return none
+  }
+  guard let accountId = nonEmptyText(o, "accountId") else {
+    return none
+  }
+  guard let kind = o["kind"]?.string else {
+    return none
+  }
+  guard let relationship = o["relationship"]?.string else {
+    return none
+  }
+  if relationship != "self" && relationship != "owner" && relationship != "member" {
+    return none
+  }
+  guard let account = readDirectoryProfile(o["account"]) else {
+    return none
+  }
+  guard let onDevice = o["onDevice"]?.bool else {
+    return none
+  }
+  guard let available = o["available"]?.bool else {
+    return none
+  }
+  guard let active = o["active"]?.bool else {
+    return none
+  }
+  return DirectoryContext(id: id, accountId: accountId, kind: kind, relationship: relationship, account: account, onDevice: onDevice, available: available, active: active, lastUsedAt: o["lastUsedAt"]?.number)
+}
+
+func readDirectoryPrincipal(_ value: JSONValue) -> DirectoryPrincipal? {
+  guard let o = value.object else {
+    return none
+  }
+  guard let id = nonEmptyText(o, "id") else {
+    return none
+  }
+  guard let userId = nonEmptyText(o, "userId") else {
+    return none
+  }
+  guard let authuser = o["authuser"]?.int else {
+    return none
+  }
+  if authuser < 0 {
+    return none
+  }
+  guard let user = readDirectoryProfile(o["user"]) else {
+    return none
+  }
+  guard let items = o["contexts"]?.array else {
+    return none
+  }
+  var contexts: [DirectoryContext] = []
+  for item in items {
+    guard let context = readDirectoryContext(item) else {
+      return none
+    }
+    contexts.append(context)
+  }
+  return DirectoryPrincipal(id: id, userId: userId, authuser: authuser, user: user, contexts: contexts)
+}
+
+/// The directory `payload` is (the envelope already off), or none when it is not one: a directory that does not check is
+/// discarded whole (`checkContract(deviceDirectoryCheck)`), never read in part.
+public func readDeviceDirectory(_ payload: JSONValue?) -> DeviceDirectory? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let deviceId = nonEmptyText(o, "deviceId") else {
+    return none
+  }
+  guard let revision = o["revision"]?.int else {
+    return none
+  }
+  if revision < 0 {
+    return none
+  }
+  guard let updatedAt = o["updatedAt"]?.number else {
+    return none
+  }
+  guard let items = o["principals"]?.array else {
+    return none
+  }
+  var principals: [DirectoryPrincipal] = []
+  for item in items {
+    guard let principal = readDirectoryPrincipal(item) else {
+      return none
+    }
+    principals.append(principal)
+  }
+  return DeviceDirectory(deviceId: deviceId, revision: revision, activeContextId: o["activeContextId"]?.string, principals: principals, updatedAt: updatedAt)
+}
+
+/// An answer's `activeToken`: none when it is null (never an error: an app not entitled to a bearer for the new context).
+func readActiveToken(_ value: JSONValue?) -> ActiveToken? {
+  guard let o = value?.object else {
+    return none
+  }
+  guard let token = o["accessToken"]?.string else {
+    return none
+  }
+  guard let expiresAt = o["expiresAt"]?.string else {
+    return none
+  }
+  return ActiveToken(accessToken: token, expiresAt: expiresAt)
+}
+
+/// Whether an answer's `activeToken` is a token or null; anything else fails the check. A member left out reads as null: a backend's
+/// JSON may drop a null member.
+func activeTokenChecks(_ value: JSONValue?) -> Bool {
+  guard let given = value else {
+    return true
+  }
+  if jsonIsAbsentOrNull(given) {
+    return true
+  }
+  return readActiveToken(given) != none
+}
+
+func readSessionState(_ value: JSONValue?, token: ActiveToken?) -> DeviceSessionSync? {
+  guard let state = value?.object else {
+    return none
+  }
+  guard let deviceId = state["deviceId"]?.string else {
+    return none
+  }
+  guard let revision = state["revision"]?.int else {
+    return none
+  }
+  if revision < 0 {
+    return none
+  }
+  guard let items = state["accounts"]?.array else {
+    return none
+  }
+  var accounts: [SessionAccount] = []
+  for item in items {
+    guard let entry = item.object else {
+      return none
+    }
+    guard let account = entry["accountId"]?.string else {
+      return none
+    }
+    guard let session = entry["sessionId"]?.string else {
+      return none
+    }
+    accounts.append(SessionAccount(accountId: account, sessionId: session))
+  }
+  return DeviceSessionSync(deviceId: deviceId, revision: revision, activeAccountId: state["activeAccountId"]?.string, accounts: accounts, activeToken: token)
+}
+
+/// The flat state and bearer `payload` is (`deviceSessionSyncCheck`), or none.
+public func readDeviceSessionSync(_ payload: JSONValue?) -> DeviceSessionSync? {
+  guard let o = payload?.object else {
+    return none
+  }
+  if !activeTokenChecks(o["activeToken"]) {
+    return none
+  }
+  return readSessionState(o["state"], token: readActiveToken(o["activeToken"]))
+}
+
+/// The activation `payload` is (`deviceActivateResponseCheck`), or none.
+public func readDeviceActivation(_ payload: JSONValue?) -> DeviceActivation? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let directory = readDeviceDirectory(o["directory"]) else {
+    return none
+  }
+  if !activeTokenChecks(o["activeToken"]) {
+    return none
+  }
+  return DeviceActivation(directory: directory, activeToken: readActiveToken(o["activeToken"]))
+}
+
+/// The removal `payload` is (`deviceDirectorySyncCheck`): the directory is required, so an answer without one is refused.
+public func readDeviceRemoval(_ payload: JSONValue?) -> DeviceRemoval? {
+  guard let o = payload?.object else {
+    return none
+  }
+  guard let directory = readDeviceDirectory(o["directory"]) else {
+    return none
+  }
+  if !activeTokenChecks(o["activeToken"]) {
+    return none
+  }
+  guard let sync = readSessionState(o["state"], token: readActiveToken(o["activeToken"])) else {
+    return none
+  }
+  return DeviceRemoval(directory: directory, sync: sync)
+}
+
+/// The account the device's active context acts as, with the person behind it.
+public struct ActiveDeviceContext: Equatable {
+  public let contextId: String
+  public let principal: DirectoryPrincipal
+  public let context: DirectoryContext
+}
+
+/// The active context (`resolveActiveContext`), or none: nothing active, or an id no principal holds (a directory that disagrees
+/// with itself is "nothing active", never a guess). Searched over pairs, never accounts.
+public func activeDeviceContext(_ directory: DeviceDirectory?) -> ActiveDeviceContext? {
+  guard let held = directory else {
+    return none
+  }
+  guard let active = held.activeContextId else {
+    return none
+  }
+  for principal in held.principals {
+    for context in principal.contexts {
+      if context.id == active {
+        return ActiveDeviceContext(contextId: active, principal: principal, context: context)
+      }
+    }
+  }
+  return none
+}
+
+/// Whether a later directory replaces the one held (`applyDirectory`): another device's at any revision, the same device's unless its
+/// revision is lower. An equal revision is taken: the server materializes contexts without moving it.
+public func acceptsDirectory(_ held: DeviceDirectory?, _ next: DeviceDirectory) -> Bool {
+  guard let current = held else {
+    return true
+  }
+  return next.deviceId != current.deviceId || next.revision >= current.revision
+}
+
+/// The claim's text when it is a string, empty or not (`typeof claim === 'string'`).
+func claimText(_ claim: Claim) -> String? {
+  if case .text(let s) = claim {
+    return s
+  }
+  return none
+}
+
+/// The subject a bearer names (`claims.userId ?? claims.id ?? claims.sub`), when that one is a string.
+func claimSubject(_ claims: TokenClaims) -> String? {
+  for claim in [claims.userId, claims.id, claims.sub] {
+    if claim == .absent || claim == .empty {
+      continue
+    }
+    return claimText(claim)
+  }
+  return none
+}
+
+/// Whether an activation answered the context asked for (`SessionClient.activateContext`'s checks): the directory's active context
+/// is `contextId` and resolves, and the bearer's claims, when it carries them, name that context, its person and its account.
+/// Decoded claims are a consistency check, never authorization; a bearer that omits them passes.
+public func activationLanded(_ activation: DeviceActivation, contextId: String, claims: ClaimsDecoder) -> Bool {
+  guard let active = activeDeviceContext(activation.directory) else {
+    return false
+  }
+  if activation.directory.activeContextId != contextId {
+    return false
+  }
+  guard let token = activation.activeToken else {
+    return true
+  }
+  guard let decoded = claims(token.accessToken) else {
+    return true
+  }
+  if let context = claimText(decoded.deviceContextId) {
+    if context != active.contextId {
+      return false
+    }
+  }
+  if let actor = claimText(decoded.actorSub) {
+    if actor != active.principal.userId {
+      return false
+    }
+  }
+  if let subject = claimSubject(decoded) {
+    if subject != active.context.accountId {
+      return false
+    }
+  }
+  return true
+}
+
+/// The account a sync makes active, with its session; none when nothing is active or the active account is not listed.
+public func activeSessionAccount(_ sync: DeviceSessionSync) -> SessionAccount? {
+  guard let active = sync.activeAccountId else {
+    return none
+  }
+  return sync.accounts.first(where: { $0.accountId == active })
+}
+
+/// One `principal acting as account` row of the switcher (`SwitcherContextRow`).
+public struct SwitcherContextRow: Equatable {
+  /// What `activateContext` and `signOutContext` take; read from the directory in hand, never held across a removal.
+  public let contextId: String
+  public let accountId: String
+  /// The name to show (`directoryDisplayName`), or none: the view shows its own "Unnamed".
+  public let displayName: String?
+  /// The `@handle` line, or none when the profile has no username. The directory carries no email.
+  public let handle: String?
+  public let avatarURL: String?
+  /// The account's own accent preset, or none for the ambient one.
+  public let color: String?
+  /// Compared on the context, never the account: on a device holding two people the account is active through one of them.
+  public let isActive: Bool
+  public let isDelegated: Bool
+  /// The server's `available`, forwarded.
+  public let canActivate: Bool
+}
+
+/// One person on the device with the accounts they may act as beneath them (`SwitcherPrincipalRow`).
+public struct SwitcherPrincipalRow: Equatable {
+  /// What `signOutPrincipal` takes.
+  public let principalId: String
+  public let displayName: String?
+  public let handle: String?
+  public let avatarURL: String?
+  public let color: String?
+  /// The device's active context is this person's.
+  public let isActive: Bool
+  public let contexts: [SwitcherContextRow]
+}
+
+/// The name a directory row shows (`directoryDisplayName`): the server's `displayName`, else the handle; none for neither.
+public func directoryDisplayName(_ profile: DirectoryProfile) -> String? {
+  if let name = profile.displayName {
+    let shown = name.trimmed()
+    if !shown.isEmpty {
+      return shown
+    }
+  }
+  return directoryHandle(profile)
+}
+
+/// A directory row's handle (`directoryHandle`): the username, normalized; none when it has none.
+public func directoryHandle(_ profile: DirectoryProfile) -> String? {
+  normalizedUserHandle(UserHandleInput(username: profile.username))
+}
+
+/// A directory avatar's thumbnail (`getFileDownloadUrl(avatar, 'thumb')`): Oxy Cloud's public variant, or the URL it already is.
+public func directoryAvatarURL(_ avatar: String?, cloudURL: String = OXY_CLOUD_URL) -> String? {
+  guard let file = avatar else {
+    return none
+  }
+  if file.isEmpty {
+    return none
+  }
+  if file.hasPrefix("https://") || file.hasPrefix("http://") {
+    return file
+  }
+  return "\(cloudURL)/\(percentEncoded(file))?variant=thumb"
+}
+
+/// The directory's people and their contexts, ready to draw (`buildSwitcherRows` over `projectDevicePrincipals`), in the server's
+/// order. A person with no context left is kept, so signing them out stays reachable.
+public func switcherRows(_ directory: DeviceDirectory?) -> [SwitcherPrincipalRow] {
+  guard let held = directory else {
+    return []
+  }
+  var rows: [SwitcherPrincipalRow] = []
+  for principal in held.principals {
+    var contexts: [SwitcherContextRow] = []
+    var holdsActive = false
+    for context in principal.contexts {
+      let active = held.activeContextId != none && context.id == held.activeContextId
+      if active {
+        holdsActive = true
+      }
+      contexts.append(SwitcherContextRow(
+        contextId: context.id,
+        accountId: context.accountId,
+        displayName: directoryDisplayName(context.account),
+        handle: directoryHandle(context.account),
+        avatarURL: directoryAvatarURL(context.account.avatar),
+        color: context.account.color,
+        isActive: active,
+        isDelegated: context.accountId != principal.userId,
+        canActivate: context.available,
+      ))
+    }
+    rows.append(SwitcherPrincipalRow(
+      principalId: principal.id,
+      displayName: directoryDisplayName(principal.user),
+      handle: directoryHandle(principal.user),
+      avatarURL: directoryAvatarURL(principal.user.avatar),
+      color: principal.user.color,
+      isActive: holdsActive,
+      contexts: contexts,
+    ))
+  }
+  return rows
+}
+
+/// Whether the switcher names the person above each block (`showsPrincipalHeaders`): once anyone holds more than one account here.
+public func showsPrincipalHeaders(_ rows: [SwitcherPrincipalRow]) -> Bool {
+  rows.contains(where: { $0.contexts.count > 1 })
+}

@@ -1,0 +1,172 @@
+// The two bearer-less calls OxyCore asks of its host, over Bloom's own `HTTPClient` (OkHttp-free:
+// `HttpURLConnection` on Android, `fetch` on the web): `AuthTransport` for the sign-in calls and
+// `DeviceTokenMinter` for `POST /session/device/token`. Neither carries an `Authorization` header,
+// a cache or a retry: the session layer owns every one of those decisions.
+
+import OxyCore
+import OxyDeviceSession
+
+/// The Oxy API's base URL, the one every Oxy app signs in on.
+public let OXY_API_URL = "https://api.oxy.so"
+
+/// Each request's timeout (`HttpService`'s `DEFAULT_REQUEST_TIMEOUT_MS`, 5 s): a stalled endpoint
+/// surfaces quickly, and the cold boot's network steps stay under its 12 s limit.
+public let OXY_REQUEST_TIMEOUT_SECONDS = 5.0
+
+/// A client of `baseURL` (the Oxy API when it does not parse), with the request timeout.
+func oxyHTTPClient(_ baseURL: String) -> HTTPClient {
+  HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
+}
+
+func httpMethod(_ name: String) -> HTTPMethod {
+  switch name {
+  case "POST":
+    return .post
+  case "PUT":
+    return .put
+  case "PATCH":
+    return .patch
+  case "DELETE":
+    return .delete
+  default:
+    return .get
+  }
+}
+
+/// `Retry-After` as delta-seconds (an HTTP-date is not read: it carries no wait here), or none.
+func retryAfterSeconds(_ headers: [String: String]) -> Double? {
+  guard let raw = headers["retry-after"] else {
+    return none
+  }
+  return Double(raw.trimmed())
+}
+
+/// A body as JSON, or none when it is empty or not JSON.
+func jsonBody(_ text: String) -> JSONValue? {
+  if text.trimmed().isEmpty {
+    return none
+  }
+  do {
+    return try JSON.parse(text)
+  } catch {
+    return none
+  }
+}
+
+/// One anonymous request of `OxyAuth` (`AuthTransport`).
+public struct HttpAuthTransport: AuthTransport {
+  let client: HTTPClient
+
+  public init(baseURL: String = OXY_API_URL) {
+    self.client = oxyHTTPClient(baseURL)
+  }
+
+  public func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    let target = pathAndQuery(path)
+    do {
+      let response = try await self.client.send(httpMethod(method), target.path, query: target.query, json: json)
+      return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
+    } catch let failed as HTTPError {
+      // `catch let … as`, not `error as? HTTPError` in the body: on Kotlin the second never sees
+      // through the `BloomError` an `HTTPError` is thrown in (docs/auth/bloom-native-gaps.md).
+      return .answered(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
+    } catch {
+      return .unreachable
+    }
+  }
+}
+
+/// The mint that turns the device's credential into an access token (`DeviceTokenMinter`).
+public struct HttpDeviceTokenMinter: DeviceTokenMinter {
+  let client: HTTPClient
+
+  public init(baseURL: String = OXY_API_URL) {
+    self.client = oxyHTTPClient(baseURL)
+  }
+
+  public func mintToken(deviceId: String, deviceSecret: String) async -> MintReply {
+    do {
+      let response = try await self.client.send(.post, "/session/device/token", json: deviceMintRequest(deviceId: deviceId, deviceSecret: deviceSecret))
+      // The `{ data }` envelope, when the server wraps its answer.
+      var payload = jsonBody(response.text)
+      if let wrapped = payload?.object?["data"] {
+        payload = wrapped
+      }
+      if let mint = readDeviceMint(payload) {
+        return .minted(mint)
+      }
+      // A 2xx the app cannot use: never judged, so the secret is kept.
+      return .failed(response.status, response.text)
+    } catch let failed as HTTPError {
+      return .failed(failed.status, failed.body)
+    } catch {
+      return .unreachable
+    }
+  }
+}
+
+/// A request's path and its query, apart: `HTTPClient.send` encodes each path segment, so a `?` left in the path would be sent
+/// as `%3F` and miss the route; its items go to `query:`, decoded, which encodes them once.
+public struct PathAndQuery: Equatable {
+  public let path: String
+  public let query: [String: String]
+}
+
+/// `/a/b?limit=20&cursor=x%2Fy` as `/a/b` and `["limit": "20", "cursor": "x/y"]`; a path without a query as it is.
+public func pathAndQuery(_ full: String) -> PathAndQuery {
+  let pieces = full.components(separatedBy: "?")
+  if pieces.count < 2 {
+    return PathAndQuery(path: full, query: [:])
+  }
+  var query: [String: String] = [:]
+  for pair in pieces.dropFirst(1).joined("?").components(separatedBy: "&") {
+    if pair.isEmpty {
+      continue
+    }
+    let parts = pair.components(separatedBy: "=")
+    query[percentDecoded(parts.first ?? "")] = percentDecoded(parts.dropFirst(1).joined("="))
+  }
+  return PathAndQuery(path: pieces.first ?? "", query: query)
+}
+
+/// One request with the session's bearer, as it stands now.
+@MainActor
+func authenticatedAttempt(_ method: HTTPMethod, _ path: String, _ json: JSONValue?, _ session: OxySession, _ baseURL: String) async -> AuthReply {
+  var client = oxyHTTPClient(baseURL)
+  if let header = await session.authorization() {
+    client = client.adding(header: "authorization", value: header)
+  }
+  let target = pathAndQuery(path)
+  do {
+    let response = try await client.send(method, target.path, query: target.query, json: json)
+    return .answered(status: response.status, json: jsonBody(response.text), retryAfterSeconds: retryAfterSeconds(response.headers))
+  } catch let failed as HTTPError {
+    return .answered(status: failed.status, json: jsonBody(failed.body), retryAfterSeconds: retryAfterSeconds(failed.response.headers))
+  } catch {
+    return .unreachable
+  }
+}
+
+/// One authenticated request on the Oxy API: the session's bearer, and after a 401 one refresh and
+/// one retry (the credential lane's `response-401`). The answer as the sign-in calls read it; it
+/// never throws. `session` comes before the optional `json`: a TypeScript declaration takes no
+/// required parameter after an optional one.
+@MainActor
+public func authenticatedSend(_ method: HTTPMethod, _ path: String, session: OxySession, json: JSONValue? = none, baseURL: String = OXY_API_URL) async -> AuthReply {
+  let first = await authenticatedAttempt(method, path, json, session, baseURL)
+  if case .answered(let status, _, _) = first {
+    if status == 401 {
+      if await session.credentials.refreshAccessToken("response-401") != none {
+        return await authenticatedAttempt(method, path, json, session, baseURL)
+      }
+    }
+  }
+  return first
+}
+
+/// An authenticated `GET path`: its payload, out of the `{ data }` envelope; a failure throws its
+/// `SignInFailure`.
+@MainActor
+public func authenticatedGet(_ path: String, session: OxySession, baseURL: String = OXY_API_URL) async throws -> JSONValue? {
+  try authPayload(await authenticatedSend(.get, path, session: session, baseURL: baseURL))
+}

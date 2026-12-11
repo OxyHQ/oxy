@@ -1,0 +1,58 @@
+// Help & Support (`HelpSupportScreen.tsx`): ask Alia when the app offers her (`OxySupportContext.onAskAlia`), else write to
+// support; report a bug; then Oxy's documentation, community and developers portal. A link that does not open says so.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+public struct HelpSupportScreen: View {
+  let account: OxyAccount
+  /// The app's Alia (`onAskAlia`): when given, the first row asks her instead of mailing support.
+  var askAlia: (() -> Void)? = none
+  @Environment(\.openURL) private var openURL
+
+  func open(_ href: String, failure: String) {
+    guard let url = URL(string: href) else {
+      toast.error(centerText(failure))
+      return
+    }
+    openURL(url)
+  }
+
+  func link(_ key: String, _ glyph: Glyph, _ tint: ColorRole, _ href: String) -> View {
+    GroupedSectionItem(centerText("\(key).title"))
+      .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+      .description(centerText("\(key).subtitle"))
+      .onPress { open(href, failure: "help.linkError") }
+  }
+
+  public var body: some View {
+    Group {
+      GroupedSection {
+        if let alia = askAlia {
+          GroupedSectionItem(centerText("help.alia.title"))
+            .leadingView(AccountRowIcon(glyph: .sparkling, tint: .primary))
+            .description(centerText("help.alia.subtitle"))
+            .onPress { alia() }
+        } else {
+          GroupedSectionItem(centerText("help.contact.title"))
+            .leadingView(AccountRowIcon(glyph: .mail, tint: .success))
+            .description(centerText("help.contact.subtitle"))
+            .onPress { open(OXY_SUPPORT_MAIL, failure: "help.contactError") }
+        }
+        GroupedSectionItem(centerText("help.reportBug.title"))
+          .leadingView(AccountRowIcon(glyph: .bug, tint: .warning))
+          .description(centerText("help.reportBug.subtitle"))
+          .onPress { account.pushScreen("ReportBug") }
+      }
+      .title(centerText("help.options"))
+      GroupedSection {
+        link("help.documentation", .fileText, .textTertiary, OXY_DOCS_URL)
+        link("help.community", .group, .secondary, OXY_COMMUNITY_URL)
+        link("help.developersPortal", .code, .error, OXY_DEVELOPERS_URL)
+      }
+      .title(centerText("help.resources"))
+    }
+  }
+}

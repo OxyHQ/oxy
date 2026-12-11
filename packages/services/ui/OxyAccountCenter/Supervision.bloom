@@ -1,0 +1,314 @@
+// Supervision (parental controls, `data/supervision.ts`, `useSupervision`, `supervision/presentation.ts`): the signed-in personal
+// account's supervision state (`GET /safety/supervision`) and what the supervision screen reads beside it, a child's approved
+// contacts (`GET /safety/supervision/contacts/:child`), the purchases awaiting or past a guardian's approval
+// (`GET /safety/supervision/purchases`, one by `/:id`) and the people they name (`POST /safety/supervision/people`, at most 100 ids
+// a request). Advisory UI state only: the server enforces supervision on every request.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The people lookup takes at most this many account ids per request (`PEOPLE_PER_REQUEST`).
+public let SUPERVISION_PEOPLE_PER_REQUEST = 100
+/// The consent every supervision change records (`SUPERVISION_CONSENT_VERSION`).
+public let SUPERVISION_CONSENT_VERSION = "1"
+
+/// A supervision (`Supervision`): the child, the guardian (none once they are gone) and whether it is `active`, `orphaned` or
+/// `ended`.
+public struct SupervisionLink: Equatable {
+  public let childAccountId: String
+  public let guardianAccountId: String?
+  public let status: String
+}
+
+/// An invitation to supervise (`SupervisionInvitation`): both people's accounts and when it expires.
+public struct SupervisionInvitation: Equatable {
+  public let id: String
+  public let childAccountId: String
+  public let guardianAccountId: String
+  public let expiresAt: String
+}
+
+/// The session's supervision state (`SupervisionState`): the account's own, the accounts it supervises, the invitations.
+public struct SupervisionState: Equatable {
+  public let own: SupervisionLink?
+  public let children: [SupervisionLink]
+  public let invitations: [SupervisionInvitation]
+
+  /// The account is supervised (`useSupervisionState().supervised`): its own supervision is active or orphaned.
+  public var supervised: Bool {
+    own?.status == "active" || own?.status == "orphaned"
+  }
+}
+
+func readSupervisionLink(_ value: JSONValue?) -> SupervisionLink? {
+  guard let o = value?.object, let child = o["childAccountId"]?.string, let status = o["status"]?.string else {
+    return none
+  }
+  return SupervisionLink(childAccountId: child, guardianAccountId: o["guardianAccountId"]?.string, status: status)
+}
+
+/// The state of a `/safety/supervision` answer, none when it is not one (`supervisionStateCheck`).
+public func readSupervisionState(_ payload: JSONValue?) -> SupervisionState? {
+  guard let o = payload?.object, let children = o["children"]?.array, let invitations = o["invitations"]?.array else {
+    return none
+  }
+  var links: [SupervisionLink] = []
+  for raw in children {
+    if let link = readSupervisionLink(raw) {
+      links.append(link)
+    }
+  }
+  var pending: [SupervisionInvitation] = []
+  for raw in invitations {
+    if let i = raw.object, let id = i["id"]?.string, let child = i["childAccountId"]?.string, let guardian = i["guardianAccountId"]?.string {
+      pending.append(SupervisionInvitation(id: id, childAccountId: child, guardianAccountId: guardian, expiresAt: i["expiresAt"]?.string ?? ""))
+    }
+  }
+  return SupervisionState(own: readSupervisionLink(o["self"]), children: links, invitations: pending)
+}
+
+/// A person the screens name (`SafetyPerson`): the account, its handle and display name, either possibly missing.
+public struct SafetyPerson: Equatable {
+  public let accountId: String
+  public let username: String?
+  public let displayName: String?
+
+  /// The person is named: by display name or handle (a merchant must be, before a purchase is approved).
+  public var named: Bool {
+    !(displayName ?? "").isEmpty || !(username ?? "").isEmpty
+  }
+}
+
+/// The people of a `/safety/supervision/people` answer (`items`).
+public func readSafetyPeople(_ payload: JSONValue?) -> [SafetyPerson] {
+  var people: [SafetyPerson] = []
+  for raw in payload?.object?["items"]?.array ?? [] {
+    if let p = raw.object, let id = p["accountId"]?.string {
+      people.append(SafetyPerson(accountId: id, username: p["username"]?.string, displayName: p["displayName"]?.string))
+    }
+  }
+  return people
+}
+
+/// A person's name on the screen (`label`): the display name, else `@handle`, else `fallback`.
+public func supervisionLabel(_ person: SafetyPerson?, fallback: String) -> String {
+  if let name = person?.displayName, !name.isEmpty {
+    return name
+  }
+  if let handle = person?.username, !handle.isEmpty {
+    return "@\(handle)"
+  }
+  return fallback
+}
+
+/// The approved contacts of a `/safety/supervision/contacts/:child` answer (`items[].contactAccountId`).
+public func readSupervisionContacts(_ payload: JSONValue?) -> [String] {
+  var ids: [String] = []
+  for raw in payload?.object?["items"]?.array ?? [] {
+    if let id = raw.object?["contactAccountId"]?.string {
+      ids.append(id)
+    }
+  }
+  return ids
+}
+
+/// One line of a purchase (`PurchaseApprovalLine`).
+public struct PurchaseLine: Equatable {
+  public let itemReference: String
+  public let title: String
+  public let optionsText: String
+  public let merchantAccountId: String
+  public let quantity: Int
+  public let unitAmountMinor: Int
+  public let lineAmountMinor: Int
+}
+
+/// A purchase approval (`PurchaseApproval`, or a list's `PurchaseApprovalSummary` with no lines): what it is, whose, its status,
+/// the merchants, the amounts in minor units of `currency`, when it expires.
+public struct PurchaseApproval: Equatable {
+  public let id: String
+  public let childAccountId: String
+  public let summary: String
+  public let status: String
+  public let merchantAccountIds: [String]
+  public let lineItems: [PurchaseLine]
+  public let shippingMinor: Int
+  public let taxMinor: Int
+  public let discountMinor: Int
+  public let roundingAdjustmentMinor: Int
+  public let amountMinor: Int
+  public let currency: String
+  public let expiresAt: String
+}
+
+/// A purchase approval of an answer, none when it is not one.
+public func readPurchaseApproval(_ payload: JSONValue?) -> PurchaseApproval? {
+  guard let o = payload?.object, let id = o["id"]?.string, let child = o["childAccountId"]?.string, let status = o["status"]?.string, let currency = o["currency"]?.string else {
+    return none
+  }
+  var merchants: [String] = []
+  for raw in o["merchantAccountIds"]?.array ?? [] {
+    if let merchant = raw.string {
+      merchants.append(merchant)
+    }
+  }
+  var lines: [PurchaseLine] = []
+  for raw in o["lineItems"]?.array ?? [] {
+    if let l = raw.object, let reference = l["itemReference"]?.string, let merchant = l["merchantAccountId"]?.string {
+      lines.append(PurchaseLine(
+        itemReference: reference,
+        title: l["title"]?.string ?? "",
+        optionsText: l["optionsText"]?.string ?? "",
+        merchantAccountId: merchant,
+        quantity: l["quantity"]?.int ?? 0,
+        unitAmountMinor: l["unitAmountMinor"]?.int ?? 0,
+        lineAmountMinor: l["lineAmountMinor"]?.int ?? 0,
+      ))
+    }
+  }
+  return PurchaseApproval(
+    id: id,
+    childAccountId: child,
+    summary: o["summary"]?.string ?? "",
+    status: status,
+    merchantAccountIds: merchants,
+    lineItems: lines,
+    shippingMinor: o["shippingMinor"]?.int ?? 0,
+    taxMinor: o["taxMinor"]?.int ?? 0,
+    discountMinor: o["discountMinor"]?.int ?? 0,
+    roundingAdjustmentMinor: o["roundingAdjustmentMinor"]?.int ?? 0,
+    amountMinor: o["amountMinor"]?.int ?? 0,
+    currency: currency,
+    expiresAt: o["expiresAt"]?.string ?? "",
+  )
+}
+
+/// One page of purchase approvals (`PurchaseApprovalList`).
+public struct PurchasePage: Equatable {
+  public let items: [PurchaseApproval]
+  public let nextCursor: String?
+}
+
+public func readPurchasePage(_ payload: JSONValue?) -> PurchasePage? {
+  guard let o = payload?.object, let rows = o["items"]?.array else {
+    return none
+  }
+  var items: [PurchaseApproval] = []
+  for raw in rows {
+    if let item = readPurchaseApproval(raw) {
+      items.append(item)
+    }
+  }
+  return PurchasePage(items: items, nextCursor: o["nextCursor"]?.string)
+}
+
+/// A currency's minor units (ISO 4217, as `Intl.NumberFormat`'s `maximumFractionDigits` gives them): none for the yen and its
+/// kin, three for the dinars and rials that keep them, two for the rest.
+public func currencyMinorDigits(_ currency: String) -> Int {
+  switch currency {
+  case "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF":
+    return 0
+  case "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND":
+    return 3
+  default:
+    return 2
+  }
+}
+
+/// An amount in minor units split without a floating-point division (`formatApprovalAmount`): its sign, its whole units and its
+/// fraction's digits, `digits` of them.
+public struct ExactAmount: Equatable {
+  public let negative: Bool
+  public let whole: Int
+  public let fraction: String
+}
+
+public func exactAmount(_ minor: Int, digits: Int) -> ExactAmount {
+  let absolute = minor < 0 ? 0 - minor : minor
+  var scale = 1
+  for _ in range(digits) {
+    scale = scale * 10
+  }
+  var fraction = digits > 0 ? String(absolute % scale) : ""
+  while fraction.count < digits {
+    fraction = "0" + fraction
+  }
+  return ExactAmount(negative: minor < 0, whole: absolute / scale, fraction: fraction)
+}
+
+/// The amount as the authorization evidence shows it (`formatApprovalAmount`): the whole units grouped in the person's locale, the
+/// locale's decimal mark, every minor digit, then the currency's code (`1,234.50 USD`).
+public func formatApprovalAmount(_ minor: Int, _ currency: String) -> String {
+  let digits = currencyMinorDigits(currency)
+  let amount = exactAmount(minor, digits: digits)
+  let whole = amount.whole.toFloat().formatted(fractionDigits: 0...0)
+  // The locale's decimal mark: the one character of `1.5` that is not a digit.
+  var mark = "."
+  for ch in (1.5).formatted(fractionDigits: 1...1) {
+    if !"0123456789".contains(String(ch)) {
+      mark = String(ch)
+    }
+  }
+  let fraction = digits > 0 ? "\(mark)\(amount.fraction)" : ""
+  return "\(amount.negative ? "-" : "")\(whole)\(fraction) \(currency)"
+}
+
+/// The session's supervision state for any screen of the app (`useSupervision`): read once the session is there, read again
+/// on `load`. `state` is none while the first read is pending and after a failed one (`failed`).
+@Observable
+@MainActor
+public final class SupervisionStore {
+  public private(set) var state: SupervisionState? = none
+  public private(set) var failed = false
+  public private(set) var loaded = false
+
+  public init() {}
+
+  /// Read (`GET /safety/supervision`) for a signed-in personal account; any other is never supervised.
+  public func load(_ account: OxyAccount) async {
+    if account.user?.kind != "personal" {
+      state = none
+      failed = false
+      loaded = true
+      return
+    }
+    do {
+      if let read = readSupervisionState(try authPayload(await account.send(.get, "/safety/supervision"))) {
+        state = read
+        failed = false
+      } else {
+        state = none
+        failed = true
+      }
+    } catch {
+      state = none
+      failed = true
+    }
+    loaded = true
+  }
+
+  /// The account is supervised (`useSupervisionState().supervised`), once read.
+  public var supervised: Bool {
+    state?.supervised ?? false
+  }
+}
+
+/// The people with these account ids (`supervisionPeople`), asked for `SUPERVISION_PEOPLE_PER_REQUEST` at a time; a request that
+/// fails leaves its people unnamed, the others still name theirs.
+@MainActor
+public func readSupervisionPeople(_ account: OxyAccount, _ ids: [String]) async -> [SafetyPerson] {
+  var people: [SafetyPerson] = []
+  var offset = 0
+  while offset < ids.count {
+    let end = offset + SUPERVISION_PEOPLE_PER_REQUEST < ids.count ? offset + SUPERVISION_PEOPLE_PER_REQUEST : ids.count
+    let chunk = Array(ids[offset..<end])
+    let body = jsonObject(["accountIds": Array.encode(chunk, String.encode)])
+    if let payload = try? authPayload(await account.send(.post, "/safety/supervision/people", json: body)) {
+      people.append(contentsOf: readSafetyPeople(payload))
+    }
+    offset = end
+  }
+  return people
+}

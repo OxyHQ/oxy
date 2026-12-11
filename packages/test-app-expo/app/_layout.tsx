@@ -1,5 +1,4 @@
 import '../global.css';
-import { OxyOneVideo } from '@oxy.so/services/ui/one-video';
 import { GemieAvatar } from '@gemies/sdk';
 import { useRef, useCallback } from 'react';
 import { AliaSupport, type AliaSupportRef } from '../components/AliaSupport';
@@ -39,7 +38,6 @@ export default function RootLayout() {
           <ConnectionStatusToasts />
           <OxyProvider
             onAskAlia={openAlia}
-            oxyOneArtwork={<OxyOneVideo />}
             aliaAvatar={<GemieAvatar size={32} portrait />}
             baseURL={API_URL}
             clientId={OXY_CLIENT_ID}

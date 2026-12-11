@@ -1,0 +1,90 @@
+// The order of an app's cold boot (`boot/webSessionColdBoot.ts`, `runWebSessionColdBoot`): the
+// registry's classification first, before any stored secret is used (the warm token, the device
+// secret, the device's shared credential); then the host's restore (`OxySession.boot`: the warm token,
+// then the mint at `POST /session/device/token`); else signed out. It never navigates and never signs
+// in by itself.
+//
+// The registry's last verdict on the app is kept on the device (`LaneMemory`, `cachedBoot.ts`'s lane):
+// while the registry cannot be asked (offline, a timeout, 5xx) that verdict stands, as the original's
+// painted boot keeps it, so a slow or failed network never signs anyone out. With no verdict kept (a
+// first boot) it fails closed: signed out, no stored secret read. The paint of a returning session before
+// the network and its background check are `OxyAccount`'s (`OxySession.paintStored`, `confirmPainted`).
+//
+// Not here, and why: the OAuth return leg (no OAuth lane in Bloom), the offline probe (Bloom has no
+// connectivity API). The 12 s limit (`COLD_BOOT_DEADLINE_MS`) is the host's deadline around this call
+// (`OxyAccount.start`, Bloom's `withTimeout`); each of its two requests also has a 5 s timeout
+// (`OXY_REQUEST_TIMEOUT_SECONDS`); the host asks again on `BOOT_RETRY_BACKOFF_MS`.
+
+import OxyCore
+
+/// The cold boot's overall limit (`COLD_BOOT_OVERALL_DEADLINE_MS`).
+public let COLD_BOOT_DEADLINE_MS: Double = 12000.0
+
+/// The waits between asks while the server cannot be reached (`TOKEN_RECOVERY_BACKOFF_MS`): near the
+/// refresh cooldowns first, then one a minute, which also respects the mint's 60 s rate-limit cooldown.
+public let BOOT_RETRY_BACKOFF_MS: [Double] = [2000.0, 5000.0, 10000.0, 20000.0, 30000.0, 60000.0]
+
+/// Why a boot that ran no restore ended signed out.
+public let BOOT_UNCLASSIFIED = "unclassified"
+public let BOOT_OAUTH_LANE = "oauth_lane"
+
+/// The registry's last verdict on each app, kept on this device (`cachedBoot.ts`'s `saveLane`): it stands
+/// in for the registry while the registry cannot be asked, and is never a verdict of its own on a first boot.
+public final class LaneMemory {
+  let store: KeyValueStore
+
+  public init(name: String = "oxy.boot.lane") {
+    self.store = KeyValueStore(name: name)
+  }
+
+  /// The lane last recorded for `clientId`, or none.
+  public func lane(_ clientId: String) -> SessionLane? {
+    let kept = self.store.string(clientId) ?? ""
+    if kept == "device" {
+      return .device
+    }
+    if kept == "oauth" {
+      return .oauth
+    }
+    return none
+  }
+
+  /// Records the registry's verdict on `clientId`.
+  public func remember(_ lane: SessionLane, for clientId: String) {
+    if clientId.trimmed().isEmpty {
+      return
+    }
+    self.store.set(lane == .oauth ? "oauth" : "device", for: clientId)
+  }
+
+  /// Forgets it.
+  public func forget(_ clientId: String) {
+    self.store.remove(clientId)
+  }
+}
+
+/// The cold boot of `session`: the registry's verdict on `clientId`, then `restore` (the host's lanes)
+/// only for an app in the device lane. A verdict is kept in `lanes`. With no verdict, the one `lanes` kept
+/// stands while it says `device`; else, or in the OAuth lane, it ends signed out and `restore` never runs,
+/// so no stored secret is read or sent. A boot with no answer never overwrites a sign-in or a sign-out that
+/// came while it asked.
+@MainActor
+public func bootApplicationSession(clientId: String, registry: AuthTransport, session: OxySession, lanes: LaneMemory? = none, restore: () async -> BootOutcome) async -> BootOutcome {
+  let started = session.bootEpoch
+  let verdict = await resolveApplicationLane(clientId: clientId, registry: registry)
+  switch verdict {
+  case .unavailable(let reason):
+    // No answer is no verdict on this app: the last one stands until the registry answers.
+    if reason != "no_client_id" && lanes?.lane(clientId) == .device {
+      return await restore()
+    }
+    return await session.settleSignedOut(BOOT_UNCLASSIFIED, since: started)
+  case .lane(let lane):
+    lanes?.remember(lane, for: clientId)
+    if lane == .oauth {
+      await session.signOut()
+      return .signedOut(BOOT_OAUTH_LANE)
+    }
+    return await restore()
+  }
+}

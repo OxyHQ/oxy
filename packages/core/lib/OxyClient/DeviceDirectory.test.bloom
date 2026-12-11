@@ -1,0 +1,121 @@
+import OxyCore
+import OxyClient
+
+// Nate and his organization, and Alice: Nate's personal context is active.
+let DIRECTORY = "{\"deviceId\":\"d1\",\"revision\":4,\"activeContextId\":\"c-nate\",\"updatedAt\":10,\"principals\":[{\"id\":\"p-nate\",\"userId\":\"u-nate\",\"authuser\":0,\"user\":{\"id\":\"u-nate\",\"username\":\"nate\",\"name\":{\"displayName\":\"Nate\"},\"avatar\":\"f1\",\"color\":\"blue\"},\"contexts\":[{\"id\":\"c-nate\",\"accountId\":\"u-nate\",\"kind\":\"personal\",\"relationship\":\"self\",\"account\":{\"id\":\"u-nate\",\"username\":\"nate\",\"name\":{\"displayName\":\"Nate\"},\"avatar\":\"f1\",\"color\":\"blue\"},\"onDevice\":true,\"available\":true,\"active\":true,\"lastUsedAt\":5},{\"id\":\"c-org\",\"accountId\":\"o-1\",\"kind\":\"organization\",\"relationship\":\"member\",\"account\":{\"id\":\"o-1\",\"username\":\"collective\",\"name\":{\"displayName\":\"  \"},\"avatar\":null,\"color\":null},\"onDevice\":false,\"available\":true,\"active\":false,\"lastUsedAt\":null}]},{\"id\":\"p-alice\",\"userId\":\"u-alice\",\"authuser\":1,\"user\":{\"id\":\"u-alice\",\"username\":\"alice\"},\"contexts\":[{\"id\":\"c-alice\",\"accountId\":\"u-alice\",\"kind\":\"personal\",\"relationship\":\"self\",\"account\":{\"id\":\"u-alice\",\"username\":\"alice\",\"avatar\":\"https://x.example/a.png\"},\"onDevice\":true,\"available\":false,\"active\":false,\"lastUsedAt\":null}]}]}"
+
+func parsed(_ text: String) -> JSONValue? {
+  try! JSON.parse(text)
+}
+
+test("the directory reads whole, and a principal or context that does not check discards it") {
+  guard let directory = readDeviceDirectory(parsed(DIRECTORY)) else {
+    #expect(false)
+    return
+  }
+  #expect(directory.deviceId == "d1")
+  #expect(directory.revision == 4)
+  #expect(directory.principals.count == 2)
+  #expect(directory.principals[0].contexts[1].onDevice == false)
+  #expect(directory.principals[1].authuser == 1)
+  #expect(readDeviceDirectory(parsed(DIRECTORY.replacingOccurrences(of: "\"relationship\":\"member\"", with: "\"relationship\":\"guest\""))) == none)
+  #expect(readDeviceDirectory(parsed(DIRECTORY.replacingOccurrences(of: "\"authuser\":1", with: "\"authuser\":-1"))) == none)
+  #expect(readDeviceDirectory(parsed("{\"deviceId\":\"\",\"revision\":0,\"activeContextId\":null,\"updatedAt\":0,\"principals\":[]}")) == none)
+  #expect(readDeviceDirectory(parsed("{\"deviceId\":\"d\",\"revision\":0,\"activeContextId\":null,\"updatedAt\":0,\"principals\":[]}"))?.activeContextId == none)
+}
+
+test("the active context is searched over pairs, and an id nobody holds is nothing active") {
+  let directory = readDeviceDirectory(parsed(DIRECTORY))
+  #expect(activeDeviceContext(directory)?.principal.id == "p-nate")
+  #expect(activeDeviceContext(directory)?.context.accountId == "u-nate")
+  let orphan = readDeviceDirectory(parsed(DIRECTORY.replacingOccurrences(of: "\"activeContextId\":\"c-nate\"", with: "\"activeContextId\":\"c-gone\"")))
+  #expect(activeDeviceContext(orphan) == none)
+  #expect(activeDeviceContext(none) == none)
+}
+
+test("a lower revision of the same device is a straggler; an equal one or another device's is taken") {
+  let held = readDeviceDirectory(parsed(DIRECTORY))
+  guard let older = readDeviceDirectory(parsed(DIRECTORY.replacingOccurrences(of: "\"revision\":4", with: "\"revision\":3"))) else {
+    #expect(false)
+    return
+  }
+  guard let other = readDeviceDirectory(parsed(DIRECTORY.replacingOccurrences(of: "\"revision\":4", with: "\"revision\":1").replacingOccurrences(of: "\"deviceId\":\"d1\"", with: "\"deviceId\":\"d2\""))) else {
+    #expect(false)
+    return
+  }
+  #expect(acceptsDirectory(held, older) == false)
+  #expect(acceptsDirectory(held, held!) == true)
+  #expect(acceptsDirectory(held, other) == true)
+  #expect(acceptsDirectory(none, older) == true)
+}
+
+test("the switcher's rows: names, handles, avatars, accents, the active pair and who may be pressed") {
+  let rows = switcherRows(readDeviceDirectory(parsed(DIRECTORY)))
+  #expect(rows.count == 2)
+  #expect(rows[0].principalId == "p-nate")
+  #expect(rows[0].isActive == true)
+  #expect(rows[0].displayName == "Nate")
+  #expect(rows[0].avatarURL == "https://cloud.oxy.so/f1?variant=thumb")
+  #expect(rows[0].contexts[0].isActive == true)
+  #expect(rows[0].contexts[0].isDelegated == false)
+  #expect(rows[0].contexts[0].color == "blue")
+  // A blank display name falls back to the handle; no avatar, no accent.
+  #expect(rows[0].contexts[1].displayName == "collective")
+  #expect(rows[0].contexts[1].handle == "collective")
+  #expect(rows[0].contexts[1].avatarURL == none)
+  #expect(rows[0].contexts[1].isDelegated == true)
+  #expect(rows[0].contexts[1].isActive == false)
+  #expect(rows[1].isActive == false)
+  #expect(rows[1].displayName == "alice")
+  #expect(rows[1].contexts[0].avatarURL == "https://x.example/a.png")
+  #expect(rows[1].contexts[0].canActivate == false)
+  #expect(showsPrincipalHeaders(rows) == true)
+  #expect(showsPrincipalHeaders([rows[1]]) == false)
+  #expect(switcherRows(none).isEmpty)
+}
+
+test("an activation lands when the directory's active context is the one asked for, whatever an opaque bearer says") {
+  let landed = "{\"directory\":\(DIRECTORY.replacingOccurrences(of: "\"activeContextId\":\"c-nate\"", with: "\"activeContextId\":\"c-org\"")),\"activeToken\":{\"accessToken\":\"opaque\",\"expiresAt\":\"2099-01-01T00:00:00.000Z\"}}"
+  guard let activation = readDeviceActivation(parsed(landed)) else {
+    #expect(false)
+    return
+  }
+  #expect(activation.activeToken?.accessToken == "opaque")
+  #expect(activationLanded(activation, contextId: "c-org", claims: decodeAccessTokenClaims) == true)
+  #expect(activationLanded(activation, contextId: "c-nate", claims: decodeAccessTokenClaims) == false)
+  // A null bearer is no error; a directory-less answer is no activation.
+  let tokenless = readDeviceActivation(parsed("{\"directory\":\(DIRECTORY),\"activeToken\":null}"))
+  #expect(tokenless?.activeToken == none)
+  #expect(tokenless != none)
+  #expect(readDeviceActivation(parsed("{\"activeToken\":null}")) == none)
+  #expect(readDeviceActivation(parsed("{\"directory\":\(DIRECTORY),\"activeToken\":{\"accessToken\":1}}")) == none)
+}
+
+test("an activation whose bearer names another context, person or account did not land") {
+  let directory = readDeviceDirectory(parsed(DIRECTORY.replacingOccurrences(of: "\"activeContextId\":\"c-nate\"", with: "\"activeContextId\":\"c-org\"")))!
+  let activation = DeviceActivation(directory: directory, activeToken: ActiveToken(accessToken: "t", expiresAt: "x"))
+  func claims(context: Claim, actor: Claim, subject: Claim) -> ClaimsDecoder {
+    { _ in TokenClaims(exp: .absent, type: .absent, userId: subject, id: .absent, sub: .absent, sessionId: .absent, operatorId: .absent, clientId: .absent, appId: .absent, authMethodId: .absent, deviceId: .absent, actorSub: actor, deviceContextId: context, deviceSessionId: .absent, credentialId: .absent, ownerAccountId: .absent, environment: .absent, aud: .absent, iss: .absent, authority: .absent, scopesJSON: none) }
+  }
+  #expect(activationLanded(activation, contextId: "c-org", claims: claims(context: .text("c-org"), actor: .text("u-nate"), subject: .text("o-1"))) == true)
+  #expect(activationLanded(activation, contextId: "c-org", claims: claims(context: .text("c-nate"), actor: .absent, subject: .absent)) == false)
+  #expect(activationLanded(activation, contextId: "c-org", claims: claims(context: .absent, actor: .text("u-alice"), subject: .absent)) == false)
+  #expect(activationLanded(activation, contextId: "c-org", claims: claims(context: .absent, actor: .absent, subject: .text("u-nate"))) == false)
+  #expect(activationLanded(activation, contextId: "c-org", claims: claims(context: .absent, actor: .absent, subject: .number(1.0))) == true)
+}
+
+test("the device state names the active account's session; a removal carries both halves") {
+  let state = "{\"deviceId\":\"d1\",\"accounts\":[{\"accountId\":\"u-nate\",\"sessionId\":\"s-nate\"},{\"accountId\":\"o-1\",\"sessionId\":\"s-org\"}],\"activeAccountId\":\"o-1\",\"revision\":5,\"updatedAt\":11}"
+  guard let sync = readDeviceSessionSync(parsed("{\"state\":\(state),\"activeToken\":{\"accessToken\":\"t2\",\"expiresAt\":\"e2\"}}")) else {
+    #expect(false)
+    return
+  }
+  #expect(activeSessionAccount(sync)?.sessionId == "s-org")
+  #expect(sync.activeToken?.accessToken == "t2")
+  let idle = readDeviceSessionSync(parsed("{\"state\":\(state.replacingOccurrences(of: "\"activeAccountId\":\"o-1\"", with: "\"activeAccountId\":null")),\"activeToken\":null}"))
+  #expect(idle != none)
+  #expect(activeSessionAccount(idle!) == none)
+  let removal = readDeviceRemoval(parsed("{\"directory\":\(DIRECTORY),\"state\":\(state),\"activeToken\":null}"))
+  #expect(removal?.sync.accounts.count == 2)
+  #expect(readDeviceRemoval(parsed("{\"state\":\(state),\"activeToken\":null}")) == none)
+}

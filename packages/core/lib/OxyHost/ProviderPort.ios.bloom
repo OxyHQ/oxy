@@ -1,0 +1,22 @@
+// iOS has no content providers: no other Oxy app answers a `ContentResolver.call`, so the device's shared session and Commons'
+// identity are absent, and `OxyNativeHost` keeps the app's own credential in the Keychain (`SecureCredentialStore`). The sign-in is
+// the email code or the QR, as on an Android device without Commons.
+
+import OxyDeviceSession
+
+public struct NoContentProviderPort: ContentProviderPort {
+  public init() {}
+
+  public func presence(_ authority: String) async -> ProviderPresence {
+    .absent
+  }
+
+  public func call(_ authority: String, _ method: String, _ extras: [String: String]) async -> ProviderAnswer {
+    .refused
+  }
+}
+
+/// The door to the other Oxy apps' providers on this platform (`OxyNativeHost`'s): none on iOS.
+func platformContentProviderPort() -> ContentProviderPort {
+  NoContentProviderPort()
+}

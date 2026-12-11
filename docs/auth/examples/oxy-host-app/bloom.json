@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  // The smallest app that imports the Oxy session host by path: the acceptance test for a Bloom that reads
+  // path dependencies (Bloom ADR 0004; docs/auth/bloom-native-gaps.md, G3). It is the manifest an app such as
+  // Gemies writes, with `../../../..` standing for the root of a checkout of this repository:
+  //
+  //   bloom check docs/auth/examples/oxy-host-app
+  //   bloom-native emit --target kotlin-compose docs/auth/examples/oxy-host-app --out <dir>
+  //
+  // `OxyCore` is core's Bloom package (`packages/core`): its modules `OxyCore`, `OxyDeviceSession` and `OxyClient`
+  // hold the session, and `OxyHost` the account of a Bloom app on Android and the web (`OxyAccount`). One
+  // dependency gives all of them. `App.bloom` beside this file is the app.
+  "name": "OxyHostApp",
+  "app": {
+    "id": "so.oxy.hostapp",
+    "version": "0.1.0",
+    "build": 1,
+    "displayName": "Oxy host",
+    // The two signature permissions the other Oxy apps' providers check: the app asks for them
+    // (`permissions`) and, like every Oxy app, declares them (`declaredPermissions`) so the install order
+    // never matters. Declaring them makes the app their owner on every device, so a `--store` build needs
+    // `BLOOM_ANDROID_CERT_SHA256` set to the ecosystem key's certificate (an app released under another key
+    // blocks every correctly signed Oxy app: INSTALL_FAILED_DUPLICATE_PERMISSION).
+    "permissions": ["so.oxy.permission.IDENTITY", "so.oxy.permission.DEVICE_SESSION"],
+    "declaredPermissions": ["so.oxy.permission.IDENTITY", "so.oxy.permission.DEVICE_SESSION"],
+    // The six provider authorities this app may see on Android 11+ (what `<queries>` does not list does not
+    // exist for it): the ones `withOxySharedPermissions` of @oxy.so/services lists.
+    "queries": [
+      { "provider": "so.oxy.commons.identity" },
+      { "provider": "so.oxy.commons.dev.identity" },
+      { "provider": "so.oxy.commons.devicesession" },
+      { "provider": "so.oxy.commons.dev.devicesession" },
+      { "provider": "so.oxy.accounts.devicesession" },
+      { "provider": "so.oxy.accounts.dev.devicesession" },
+    ],
+    "platforms": { "android": 26, "web": true },
+  },
+  "dependencies": {
+    "Bloom": "23.9.1",
+    "OxyCore": { "path": "../../../../packages/core" },
+  },
+}

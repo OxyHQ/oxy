@@ -1,0 +1,216 @@
+// Privacy settings (`PrivacySettingsScreen.tsx`): the account's privacy switches (`GET` / `PATCH /privacy/:id/privacy`) in their four
+// sections (account privacy, interactions, activity and data, content and safety), each saved at once and put back when Oxy
+// refuses, a setting the server names none of taking its default; then the people the account blocked (`GET /privacy/blocked`) and
+// restricted (`GET /privacy/restricted`), each with Unblock (`DELETE /privacy/blocked/:id`) or Unrestrict
+// (`DELETE /privacy/restricted/:id`), leaving the list once done. A read that fails is said once; the switches wait for it.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// One switch (`PrivacySettings`' field): its key, its default (`DEFAULT_PRIVACY_SETTINGS`), its glyph and tint.
+public struct PrivacySwitch: Equatable {
+  public let key: String
+  public let defaultOn: Bool
+  public let glyph: Glyph
+  public let tint: ColorRole
+}
+
+/// A section of switches (`privacySettings.sections.*`).
+public struct PrivacySection: Equatable {
+  public let key: String
+  public let switches: [PrivacySwitch]
+}
+
+/// The sections in the screen's order, with the React screen's defaults.
+public let PRIVACY_SECTIONS: [PrivacySection] = [
+  PrivacySection(key: "account", switches: [
+    PrivacySwitch(key: "isPrivateAccount", defaultOn: false, glyph: .lock, tint: .primary),
+    PrivacySwitch(key: "profileVisibility", defaultOn: true, glyph: .eye, tint: .info),
+    PrivacySwitch(key: "hideOnlineStatus", defaultOn: false, glyph: .checkboxBlankCircle, tint: .success),
+    PrivacySwitch(key: "hideLastSeen", defaultOn: false, glyph: .time, tint: .secondary),
+  ]),
+  PrivacySection(key: "interactions", switches: [
+    PrivacySwitch(key: "allowTagging", defaultOn: true, glyph: .priceTag3, tint: .primary),
+    PrivacySwitch(key: "allowMentions", defaultOn: true, glyph: .at, tint: .info),
+    PrivacySwitch(key: "allowDirectMessages", defaultOn: true, glyph: .mail, tint: .success),
+    PrivacySwitch(key: "hideReadReceipts", defaultOn: false, glyph: .check, tint: .secondary),
+  ]),
+  PrivacySection(key: "activity", switches: [
+    PrivacySwitch(key: "showActivity", defaultOn: true, glyph: .pulse, tint: .primary),
+    PrivacySwitch(key: "dataSharing", defaultOn: true, glyph: .database2, tint: .info),
+    PrivacySwitch(key: "locationSharing", defaultOn: false, glyph: .mapPin, tint: .success),
+    PrivacySwitch(key: "analyticsSharing", defaultOn: true, glyph: .barChartBox, tint: .secondary),
+  ]),
+  PrivacySection(key: "content", switches: [
+    PrivacySwitch(key: "sensitiveContent", defaultOn: false, glyph: .eyeOff, tint: .warning),
+    PrivacySwitch(key: "autoFilter", defaultOn: true, glyph: .shield, tint: .success),
+    PrivacySwitch(key: "muteKeywords", defaultOn: false, glyph: .volumeMute, tint: .info),
+    PrivacySwitch(key: "blockScreenshots", defaultOn: false, glyph: .forbid, tint: .error),
+  ]),
+]
+
+/// The switches' values (`{ ...DEFAULT_PRIVACY_SETTINGS, ...settings }`): the server's, each it names none of at its default.
+public func readPrivacySwitches(_ payload: JSONValue?) -> [String: Bool] {
+  let o = payload?.object
+  var values: [String: Bool] = [:]
+  for section in PRIVACY_SECTIONS {
+    for item in section.switches {
+      values[item.key] = o?[item.key]?.bool ?? item.defaultOn
+    }
+  }
+  return values
+}
+
+/// A blocked or restricted person (`extractUserInfo`): the id, embedded or not, the name or handle, the picture.
+public struct ListedPerson: Equatable {
+  public let userId: String
+  public let name: String
+  public let avatar: String?
+}
+
+/// The people of a list (`blockedId` or `restrictedId`, each a bare id with the entry's handle, or the person embedded).
+public func readListedPeople(_ payload: JSONValue?, field: String) -> [ListedPerson] {
+  var people: [ListedPerson] = []
+  for raw in payload?.array ?? payload?.object?["data"]?.array ?? [] {
+    guard let entry = raw.object else {
+      continue
+    }
+    if let id = entry[field]?.string {
+      people.append(ListedPerson(userId: id, name: entry["username"]?.string ?? "", avatar: entry["avatar"]?.string))
+    } else if let person = entry[field]?.object, let id = person["_id"]?.string ?? person["id"]?.string {
+      let name = person["name"]?.object?["displayName"]?.string ?? person["username"]?.string ?? ""
+      people.append(ListedPerson(userId: id, name: name, avatar: person["avatar"]?.string))
+    }
+  }
+  return people
+}
+
+public struct PrivacySettingsScreen: View {
+  let account: OxyAccount
+  @State private var values: [String: Bool]? = none
+  @State private var saving = false
+  @State private var blocked: [ListedPerson]? = none
+  @State private var restricted: [ListedPerson]? = none
+  @State private var busyId: String? = none
+
+  func text(_ key: String) -> String {
+    centerText("privacySettings.\(key)")
+  }
+
+  func load() async {
+    guard let id = account.session.userId else {
+      return
+    }
+    do {
+      values = readPrivacySwitches(try authPayload(await account.send(.get, privacySettingsPath(id))))
+    } catch {
+      toast.error(text("loadError"))
+    }
+    blocked = readListedPeople(try? authPayload(await account.send(.get, "/privacy/blocked")), field: "blockedId")
+    restricted = readListedPeople(try? authPayload(await account.send(.get, "/privacy/restricted")), field: "restrictedId")
+  }
+
+  /// One switch saved at once (`toggle`), put back when Oxy refuses.
+  func toggle(_ key: String, _ on: Bool) {
+    guard let id = account.session.userId, let before = values else {
+      return
+    }
+    if saving {
+      return
+    }
+    saving = true
+    var next = before
+    next[key] = on
+    values = next
+    Task {
+      do {
+        _ = try authPayload(await account.send(.patch, privacySettingsPath(id), json: jsonObject([key: Bool.encode(on)])))
+      } catch {
+        values = before
+        toast.error(text("updateError"))
+      }
+      saving = false
+    }
+  }
+
+  /// Unblock or Unrestrict (`handleUnblock`, `handleUnrestrict`): the person leaves the list once done.
+  func release(_ person: ListedPerson, list: String) {
+    busyId = person.userId
+    Task {
+      let path = list == "blocked" ? "/privacy/blocked/\(percentEncoded(person.userId))" : "/privacy/restricted/\(percentEncoded(person.userId))"
+      do {
+        _ = try authPayload(await account.send(.delete, path))
+        if list == "blocked" {
+          blocked = (blocked ?? []).filter { $0.userId != person.userId }
+          toast.success(text("userUnblocked"))
+        } else {
+          restricted = (restricted ?? []).filter { $0.userId != person.userId }
+          toast.success(text("userUnrestricted"))
+        }
+      } catch {
+        toast.error(text(list == "blocked" ? "unblockError" : "unrestrictError"))
+      }
+      busyId = none
+    }
+  }
+
+  func people(_ list: [ListedPerson]?, kind: String) -> View {
+    let blocking = kind == "blocked"
+    GroupedSection {
+      if let held = list {
+        if held.isEmpty {
+          GroupedSectionItem(text(blocking ? "noBlockedUsers" : "noRestrictedUsers"))
+            .leadingView(AccountRowIcon(glyph: blocking ? .forbid : .eyeOff, tint: .textTertiary))
+            .chevron(false)
+            .disabled(true)
+        }
+        for person in held {
+          GroupedSectionItem(person.name)
+            .leadingView(Avatar(directoryAvatarURL(person.avatar) ?? "", { name: person.name }).size(.sm))
+            .description(blocking ? "" : text("restrictedDescription"))
+            .chevron(false)
+            .trailing(
+            Button(text(blocking ? "unblock" : "unrestrict"))
+              .style(.subtle)
+              .size(.compact)
+              .loading(busyId == person.userId)
+              .disabled(busyId != none)
+              .onPress { release(person, list: kind) },
+          )
+            .id(person.userId)
+        }
+      }
+    }
+    .title(text(blocking ? "sections.blockedUsers" : "sections.restrictedUsers"))
+  }
+
+  public var body: some View {
+    Group {
+      if let current = values {
+        for section in PRIVACY_SECTIONS {
+          GroupedSection {
+            for item in section.switches {
+              GroupedSectionItem(text(item.key))
+                .leadingView(AccountRowIcon(glyph: item.glyph, tint: item.tint))
+                .description(text("\(item.key)Desc"))
+                .chevron(false)
+                .trailing(Toggle(Binding(get: current[item.key] ?? item.defaultOn, set: { on in toggle(item.key, on) })).disabled(saving))
+                .id(item.key)
+            }
+          }
+          .title(text("sections.\(section.key)"))
+          .id(section.key)
+        }
+      } else {
+        AccountRowsSkeleton(rows: 4)
+      }
+      if blocked != none {
+        people(blocked, kind: "blocked")
+        people(restricted, kind: "restricted")
+      }
+    }
+    .task { await load() }
+  }
+}

@@ -1,0 +1,88 @@
+// The seam between the shared-session logic and the platform's ContentProvider IPC.
+//
+// Oxy Android apps do not share a UID, so the device session (`so.oxy.permission.DEVICE_SESSION`)
+// and the Oxy identity (`so.oxy.permission.IDENTITY`) are asked of the apps that hold them, over
+// `ContentResolver.call(uri, method, arg, extras)`: the way an app asks `AccountManager`. Everything
+// decided from the answers is written in Bloom (this module); the platform supplies only the call
+// (`OxyPlatform`, the `extern native` module in `modules/OxyPlatform`, whose Kotlin is the one
+// place `ContentResolver` appears), and a conformance run supplies a fake.
+//
+// The wire format is the one the providers already speak and this module never changes it:
+//
+//   | authority                                    | holds                | methods                                  |
+//   |----------------------------------------------|----------------------|------------------------------------------|
+//   | so.oxy.commons[.dev].devicesession           | the device session   | read, write, clear                       |
+//   | so.oxy.accounts[.dev].devicesession          | the device session   | read, write, clear                       |
+//   | so.oxy.commons[.dev].identity                | the Oxy identity     | describe, proveIdentity (and 3 more)     |
+//
+// Every extra and every answer is a string here (a Boolean is "true" or "false", a number its
+// decimal text): the provider's `Bundle`, read and written as text by the platform side.
+
+/// What asking whether an authority has a provider answered.
+public enum ProviderPresence: Equatable {
+  /// Some installed app hosts it, and this app may see it.
+  case installed
+  /// No installed app hosts it (or package visibility hides it: a `<queries>` entry is missing).
+  case absent
+  /// Resolving it threw: the exception's class name. Never read as absent.
+  case failed(String)
+}
+
+/// What one `call` answered.
+public enum ProviderAnswer: Equatable {
+  /// The provider's `Bundle`, as text.
+  case answered([String: String])
+  /// The provider answered null: it refused the caller (not an allow-listed, same-certificate
+  /// Oxy app) or failed. Its content is unknown, never empty.
+  case refused
+  /// The call threw: the exception's class name.
+  case failed(String)
+}
+
+/// One process's door to the other Oxy apps' providers.
+public protocol ContentProviderPort {
+  /// Whether `authority` resolves to a provider (`PackageManager.resolveContentProvider`).
+  func presence(_ authority: String) async -> ProviderPresence
+  /// `ContentResolver.call(content://authority, method, null, extras)`.
+  func call(_ authority: String, _ method: String, _ extras: [String: String]) async -> ProviderAnswer
+}
+
+// The device-session provider's protocol (`OxyDeviceSessionProvider.kt`, `OxyDeviceSessionStore.kt`).
+public let DEVICE_SESSION_METHOD_READ = "read"
+public let DEVICE_SESSION_METHOD_WRITE = "write"
+public let DEVICE_SESSION_METHOD_CLEAR = "clear"
+public let DEVICE_SESSION_KEY_OK = "ok"
+public let DEVICE_SESSION_KEY_STATUS = "status"
+public let DEVICE_SESSION_KEY_REASON = "reason"
+public let DEVICE_SESSION_KEY_DEVICE_ID = "deviceId"
+public let DEVICE_SESSION_KEY_DEVICE_SECRET = "deviceSecret"
+public let DEVICE_SESSION_STATUS_PRESENT = "present"
+public let DEVICE_SESSION_STATUS_ABSENT = "absent"
+public let DEVICE_SESSION_STATUS_UNAVAILABLE = "unavailable"
+
+/// The hosts of the device session, in sweep order: Commons, then Accounts, each prod before dev
+/// (`HOST_AUTHORITIES` in `OxyDeviceSessionModule.kt` and `withSharedDeviceSessionProvider.js`).
+/// Every app sweeps the same list in the same order, so they all adopt the same credential.
+public let DEVICE_SESSION_AUTHORITIES: [String] = [
+  "so.oxy.commons.devicesession",
+  "so.oxy.commons.dev.devicesession",
+  "so.oxy.accounts.devicesession",
+  "so.oxy.accounts.dev.devicesession",
+]
+
+// The identity provider's protocol (`OxyIdentityHostProvider.kt`, the client half in
+// `OxyIdentityModule.kt`).
+public let IDENTITY_METHOD_DESCRIBE = "describe"
+public let IDENTITY_METHOD_PROVE_IDENTITY = "proveIdentity"
+public let IDENTITY_KEY_VERSION = "v"
+public let IDENTITY_KEY_PUBLIC_KEY = "publicKey"
+public let IDENTITY_KEY_CHALLENGE = "challenge"
+public let IDENTITY_KEY_SIGNATURE = "signature"
+public let IDENTITY_KEY_TIMESTAMP = "timestamp"
+
+/// Commons hosts the identity: the prod app first, then the dev variant
+/// (`COMMONS_AUTHORITIES` in `OxyIdentityModule.kt`).
+public let IDENTITY_AUTHORITIES: [String] = [
+  "so.oxy.commons.identity",
+  "so.oxy.commons.dev.identity",
+]

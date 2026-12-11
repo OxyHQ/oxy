@@ -1,0 +1,85 @@
+// The form for one profile link (`ProfileLinkForm.tsx`): its address and an optional title. Save hands back the link to keep
+// (the address normalized, refused when it is empty, not https or already on the profile), Remove Link hands back a remove, Cancel
+// nothing. A blank title stays blank, so the profile shows the address.
+
+import OxyCore
+import OxyAccountUI
+
+struct ProfileLinkForm: View {
+  /// The link being edited; none when adding one.
+  var link: ProfileLinkItem? = none
+  /// The addresses already on the profile, other than this link's own.
+  let existingURLs: [String]
+  let done: (LinkFormResult?) -> Void
+  @State private var input = ""
+  @State private var title = ""
+  @State private var error: String? = none
+
+  func errorText(_ kind: LinkInput) -> String {
+    switch kind {
+    case .empty:
+      return centerText("editProfile.items.links.errors.empty")
+    case .insecure:
+      return centerText("editProfile.items.links.errors.insecure")
+    default:
+      return centerText("editProfile.items.links.errors.invalid")
+    }
+  }
+
+  func save() {
+    let normalized = normalizeLinkInput(input)
+    guard case .url(let url) = normalized else {
+      error = errorText(normalized)
+      return
+    }
+    let identity = linkIdentity(url)
+    if existingURLs.contains(where: { linkIdentity($0) == identity }) {
+      error = centerText("editProfile.items.links.errors.duplicate")
+      return
+    }
+    done(.save(url: url, title: clampLinkTitle(title.trimmed())))
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      FlowField(label: centerText("editProfile.items.links.form.urlLabel"), error: error) {
+        TextField(Binding(get: input, set: { value in
+          input = value
+          error = none
+        }), centerText("editProfile.items.links.form.urlLabel"))
+          .placeholder(centerText("editProfile.items.links.placeholder"))
+          .keyboard(.url)
+          .contentType(.url)
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .invalid(error != none)
+          .onSubmit { save() }
+      }
+      FlowField(label: centerText("editProfile.items.links.form.titleLabel"), error: none) {
+        TextField(Binding(get: title, set: { value in title = clampLinkTitle(value) }), centerText("editProfile.items.links.form.titleLabel"))
+          .placeholder(centerText("editProfile.items.links.form.titlePlaceholder"))
+          .maxLength(PROFILE_LINK_TITLE_MAX)
+          .onSubmit { save() }
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        if link != none {
+          Button(centerText("editProfile.items.links.form.remove"))
+            .style(.plain)
+            .tint(.danger)
+            .onPress { done(.remove) }
+        }
+        HStack(alignment: .center, spacing: .sm) {
+          Button(centerText("common.cancel")).style(.subtle).tint(.neutral).onPress { done(none) }
+          Button(centerText("common.save")).style(.solid).tint(.accent).onPress { save() }
+        }
+      }
+      .justify(link != none ? .between : .end)
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+    .onAppear {
+      input = link?.url ?? ""
+      title = link?.title ?? ""
+    }
+  }
+}

@@ -69,6 +69,7 @@ const dict = {
       codeLabel: 'コード',
       codeHint:
         'メールに記載のコードを入力するか、メール内のリンクをこのブラウザで開いてください。',
+      codeHintApp: 'メールに記載のコードを入力してください。',
       codeHasLetters: 'コードに英字が含まれていますか？',
       codeDigitsOnly: 'コードは数字だけですか？',
       resend: '新しいメールを送る',

@@ -1,0 +1,86 @@
+// An access token's claims, read in Bloom on every host (`utils/tokenClaims.ts` reads them through
+// `jwt-decode`): the payload, the second base64url segment, decoded here, and `tokenClaims(ofPayload:)`
+// reads what each claim means. Decoded, never verified: a claim fences local work and never
+// authorizes anything. It replaces the Kotlin decoder Android's host had (`OxyPlatform.tokenPayload`).
+//
+// The bytes are UTF-8: each one is written as `%XX` and `percentDecoded` turns them into text, so a
+// claim with any character reads as `jwt-decode` reads it.
+
+import OxyCore
+import OxyDeviceSession
+
+let BASE64_URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+let HEX_DIGITS = "0123456789ABCDEF"
+
+/// The bytes of a base64url segment (no padding), or none when a character is outside the alphabet
+/// or the length cannot be base64 (one character left over).
+public func base64URLBytes(_ segment: String) -> [Int]? {
+  if segment.count % 4 == 1 {
+    return none
+  }
+  // `acc` holds `bits` bits not yet taken (fewer than 8 once a byte is out).
+  var acc = 0
+  var bits = 0
+  var bytes: [Int] = []
+  for ch in segment {
+    guard let value = BASE64_URL_ALPHABET.firstIndex(of: String(ch)) else {
+      return none
+    }
+    acc = acc * 64 + value
+    bits += 6
+    if bits >= 8 {
+      bits -= 8
+      var unit = 1
+      for _ in 0..<bits {
+        unit *= 2
+      }
+      bytes.append((acc / unit) % 256)
+      acc = acc % unit
+    }
+  }
+  return bytes
+}
+
+/// The UTF-8 text of a base64url segment, or none when it is not base64url or not text (a NUL or
+/// another control byte but tab and line breaks, or bytes that are not UTF-8).
+public func base64URLText(_ segment: String) -> String? {
+  guard let bytes = base64URLBytes(segment) else {
+    return none
+  }
+  var escaped = ""
+  for byte in bytes {
+    if byte < 32 && byte != 9 && byte != 10 && byte != 13 {
+      return none
+    }
+    escaped += "%" + String(HEX_DIGITS.dropFirst(byte / 16).prefix(1)) + String(HEX_DIGITS.dropFirst(byte % 16).prefix(1))
+  }
+  let text = percentDecoded(escaped)
+  // Bytes that are not UTF-8 come back still escaped on the web (Kotlin's decoder reads them as
+  // U+FFFD instead; a server-signed token never carries them).
+  if !bytes.isEmpty && text == escaped {
+    return none
+  }
+  return text
+}
+
+/// The JSON text of a token's payload, or none when it is not three dot-separated segments or the
+/// payload is not text.
+public func jwtPayloadText(_ token: String) -> String? {
+  let parts = token.components(separatedBy: ".")
+  if parts.count != 3 {
+    return none
+  }
+  return base64URLText(parts[1])
+}
+
+/// The claims of `token`, or none for an opaque or undecodable one (`ClaimsDecoder`).
+public func decodeAccessTokenClaims(_ token: String) -> TokenClaims? {
+  guard let text = jwtPayloadText(token) else {
+    return none
+  }
+  do {
+    return tokenClaims(ofPayload: try JSON.parse(text))
+  } catch {
+    return none
+  }
+}
