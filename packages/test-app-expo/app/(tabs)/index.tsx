@@ -46,7 +46,7 @@ export default function HomeScreen() {
       return;
     }
 
-    showBottomSheet('ManageAccount');
+    showBottomSheet('AccountDialog');
   }, [showBottomSheet]);
 
   const handleOpenScreen = useCallback(
@@ -197,9 +197,9 @@ export default function HomeScreen() {
                     id: 'manage-account',
                     icon: 'phone-portrait-outline',
                     iconColor: colors.iconHome,
-                    title: 'Manage your Oxy Account',
-                    subtitle: 'Profile, sessions, security and more',
-                    onPress: () => handleOpenScreen('ManageAccount'),
+                    title: 'Your Oxy accounts',
+                    subtitle: 'Switch accounts or sign in',
+                    onPress: () => handleOpenScreen('AccountDialog'),
                     showChevron: true,
                   },
                 ]}

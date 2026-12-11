@@ -28,7 +28,7 @@
     "@oxy.so/contracts": "workspace:*",
     "@oxy.so/core": "*",
     "@oxy.so/expo-splash": "workspace:*",
-    "@oxy.so/services": "*",
+    "@oxy.so/services": "npm:@oxy.so/services@15.4.0",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@shopify/react-native-skia": "catalog:",
     "@tanstack/query-async-storage-persister": "catalog:",

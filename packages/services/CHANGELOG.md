@@ -10,6 +10,10 @@
 - From the root and `ui` entries: `FollowButton`, `FollowTargetButton`, `useFollowTarget`, `useSeedFollowTargets`, `useFollowErrorMessage`, `OxyPayButton`, `PeableButton`, `TermsNoticeBanner`, `useTermsNotice`, `DisplayCurrencySelector`, `useSupervision`, the file hooks (`useFileQueries`, `useFileFiltering`, `useFileDownloadUrl`, `useUploadFile`), the account panels (`OxySignInPanel`, `OxySignInSecurityPanel`, `OxyEmailPanel`, `OxyPasswordPanel`, `OxyAuthenticatorPanel`, `OxyLinkCommonsPanel`, `OxyDeleteAccountPanel`) and `OxyConsentScreen`, with their prop types.
 - The React account dialog's navigation keeps only the account switcher and sign-in (`AccountDialog`).
 
+### Changed
+
+- The `@oxy.so/bloom` peer's floor is 24.5.0 (the account dialog's Back uses Bloom's `dismissOnBack`).
+
 ### Kept
 
 - `OxyProvider`, `useOxy`, `useAuth`, `ProfileButton` and the account dialog it opens (`useOxy().openAccountDialog`: switcher and sign-in), `RequireOxyAuth`, `@oxy.so/services/ui/client`, `/ui/server`, `/runtime` and `/notifications`.

@@ -17,7 +17,7 @@
     "@oxy.so/contracts": "workspace:*",
     "@oxy.so/core": "workspace:*",
     "@oxy.so/protocol": "workspace:*",
-    "@oxy.so/services": "workspace:*",
+    "@oxy.so/services": "npm:@oxy.so/services@15.4.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-query": "catalog:",
     "react": "catalog:",

@@ -6,26 +6,20 @@ import { Separator } from '@/components/ui/separator';
 import { AuthDemo } from '@/pages/AuthDemo';
 import { ProfileDemo } from '@/pages/ProfileDemo';
 import { SessionsDemo } from '@/pages/SessionsDemo';
-import { FilesDemo } from '@/pages/FilesDemo';
 import { SocialDemo } from '@/pages/SocialDemo';
-import { SecurityDemo } from '@/pages/SecurityDemo';
 
 const pageLabels: Record<Page, string> = {
   auth: 'Authentication',
   profile: 'Profile',
   sessions: 'Sessions & Devices',
-  files: 'Files & Assets',
   social: 'Social',
-  security: 'Security',
 };
 
 const pages: Record<Page, React.ComponentType> = {
   auth: AuthDemo,
   profile: ProfileDemo,
   sessions: SessionsDemo,
-  files: FilesDemo,
   social: SocialDemo,
-  security: SecurityDemo,
 };
 
 export default function App() {
