@@ -1,5 +1,6 @@
 import ApiError
 import Applications
+import Page
 
 /// The application's store page (components/apps/store/StoreListing.tsx): its listing, review state and screenshots. Editing the
 /// content and moving the page through review are separate actions because they are separate calls: the words are the publisher's,

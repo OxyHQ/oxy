@@ -1,5 +1,5 @@
-import AppStore
 import Applications
+import Page
 import Updates
 
 /// The command the empty state shows (`PUBLISH_COMMAND`).

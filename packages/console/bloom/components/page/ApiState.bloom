@@ -1,6 +1,6 @@
 import ApiError
 
-/// A failed read, said once in fixed copy (components/loading/ApiState.tsx): a refusal (403) and a missing thing (404) are answers,
+/// A failed read, said once in fixed copy, for every section (components/loading/ApiState.tsx): a refusal (403) and a missing thing (404) are answers,
 /// an `EmptyState` with no retry (the same request is refused again); everything else an error `Admonition` with Try again. The
 /// error's own message is never shown.
 public struct ApiState: View {
