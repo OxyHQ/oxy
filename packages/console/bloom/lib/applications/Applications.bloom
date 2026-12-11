@@ -1,6 +1,7 @@
-// What the console reads of an application to list it (the sidebar's tree, the applications list): `GET
-// /applications?ownerAccountId=<id>` (`oxyServices.apps.list`), each `Application`'s id, name, icon and status. The
-// sections that edit an application read the whole record themselves.
+// What the console reads of an application: the summary a list shows (the sidebar's tree, the applications list: `GET
+// /applications?ownerAccountId=<id>`, `oxyServices.apps.list`) and the whole record an application's page edits (`GET
+// /applications/:id`, `oxyServices.apps.get`), with the caller's access to it (the Expo app's hooks/use-applications.ts and
+// core's `Application`). Pure: the reads and writes are `AppDetail` (state/app-detail).
 
 /// An application as a list shows it.
 public struct ApplicationSummary: Identifiable, Equatable {
@@ -11,6 +12,8 @@ public struct ApplicationSummary: Identifiable, Equatable {
   public var icon: String? = none
   /// `active`, `suspended`, `deleted`…
   public var status: String = "active"
+  public var description: String? = none
+  public var createdAt: String = ""
 }
 
 /// The applications of an answer (`{ applications: [...] }`, the envelope already off or not); none that names no id.
@@ -32,7 +35,14 @@ public func readApplicationSummaries(_ payload: JSONValue?) -> [ApplicationSumma
 public func readApplicationSummary(_ payload: JSONValue?) -> ApplicationSummary? {
   guard let o = payload?.object?["application"]?.object ?? payload?.object else { return none }
   guard let id = o["_id"]?.string ?? o["id"]?.string else { return none }
-  return ApplicationSummary(id: id, name: o["name"]?.string ?? "", icon: o["icon"]?.string, status: o["status"]?.string ?? "active")
+  return ApplicationSummary(
+    id: id,
+    name: o["name"]?.string ?? "",
+    icon: o["icon"]?.string,
+    status: o["status"]?.string ?? "active",
+    description: o["description"]?.string,
+    createdAt: o["createdAt"]?.string ?? "",
+  )
 }
 
 /// The path that lists an account's applications.
@@ -44,4 +54,200 @@ public func applicationsPath(_ accountId: String) -> String {
 /// choosing one (`apps/index.tsx`).
 public func noLiveApplications(_ apps: [ApplicationSummary]) -> Bool {
   apps.allSatisfy { app in app.status == "deleted" }
+}
+
+/// The applications a list shows (`ApplicationsList`): a deleted application is an audit record, not something to manage; with a
+/// query, those whose name or description holds it, ignoring case.
+public func listedApplications(_ apps: [ApplicationSummary], query: String) -> [ApplicationSummary] {
+  let listed = apps.filter { app in app.status != "deleted" }
+  let needle = query.trimmed().lowercased()
+  if needle.isEmpty { return listed }
+  return listed.filter { app in
+    app.name.lowercased().contains(needle) || (app.description ?? "").lowercased().contains(needle)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The whole record.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// What an application's `callerMembership.permissions` holds: the APPLICATION's own vocabulary (`app:read`, `app:update`…), which
+/// the API derives from the caller's effective permissions over the owning account (`appPermissionsForAccountAccess`). Not the
+/// account's (`apps:update` would compile as a string and answer false for ever, which disabled the whole form for its owner): an
+/// enum makes the wrong word a build error.
+public enum AppPermission: String, Equatable {
+  case appRead = "app:read"
+  case appUpdate = "app:update"
+  case appDelete = "app:delete"
+  case membersRead = "members:read"
+  case membersInvite = "members:invite"
+  case membersUpdate = "members:update"
+  case membersRemove = "members:remove"
+  case credentialsRead = "credentials:read"
+  case credentialsCreate = "credentials:create"
+  case credentialsRotate = "credentials:rotate"
+  case credentialsRevoke = "credentials:revoke"
+  case webhooksRead = "webhooks:read"
+  case webhooksUpdate = "webhooks:update"
+  case usageRead = "usage:read"
+  case billingRead = "billing:read"
+  case billingManage = "billing:manage"
+  case ownershipTransfer = "ownership:transfer"
+  case updatesManage = "updates:manage"
+  // The inference lane, spelled `byok` on an application and `providers` on an account.
+  case inferenceInvoke = "inference:invoke"
+  case inferenceRoutingRead = "inference:routing:read"
+  case inferenceRoutingWrite = "inference:routing:write"
+  case inferenceByokRead = "inference:byok:read"
+  case inferenceByokWrite = "inference:byok:write"
+  // Application roles: who holds this application's OWN permissions.
+  case rolesRead = "roles:read"
+  case rolesManage = "roles:manage"
+}
+
+/// The caller's access to an application (`CallerAccess`): their role over the OWNING account and the application permissions the
+/// server mapped it to (`callerMembership`), never re-derived from the role. No membership: no permission.
+public struct ApplicationAccess: Equatable {
+  /// The caller's role in the owning account, when a member.
+  public var role: String? = none
+  public var permissions: [String] = []
+
+  /// Whether the caller holds `permission` over THIS application.
+  public func can(_ permission: AppPermission) -> Bool { permissions.contains(permission.rawValue) }
+}
+
+/// An application as its page reads it (core's `Application`).
+public struct Application: Identifiable, Equatable {
+  /// `_id`.
+  public let id: String
+  public let name: String
+  public var description: String? = none
+  public var websiteUrl: String? = none
+  /// Public privacy-policy and terms URLs, the legal links of the OAuth consent screen.
+  public var privacyPolicyUrl: String? = none
+  public var termsUrl: String? = none
+  public var icon: String? = none
+  /// `first_party`, `third_party`, `internal`, `system` (set by Oxy staff only).
+  public var type: String = "third_party"
+  /// `active`, `suspended`, `deleted`, `pending_review`.
+  public var status: String = "active"
+  public var isOfficial: Bool = false
+  public var isInternal: Bool = false
+  public var capabilities: [String] = []
+  public var redirectUris: [String] = []
+  public var scopes: [String] = []
+  public var webhookUrl: String? = none
+  public var devWebhookUrl: String? = none
+  /// The verified file-events endpoint (ADR 0043 D9).
+  public var filesWebhookUrl: String? = none
+  public var filesWebhookVerifiedAt: String? = none
+  public var createdByUserId: String = ""
+  /// The account that owns it; access derives from the caller's membership there.
+  public var ownerAccountId: String = ""
+  public var createdAt: String = ""
+  public var updatedAt: String = ""
+  /// The caller's access, embedded by the API (`callerMembership`).
+  public var access: ApplicationAccess = ApplicationAccess()
+}
+
+/// The strings of a JSON list; none that is not a string.
+public func readStringList(_ value: JSONValue?) -> [String] {
+  var out: [String] = []
+  for item in value?.array ?? [] {
+    if let s = item.string { out.append(s) }
+  }
+  return out
+}
+
+/// The caller's access of an embedded `callerMembership` (`null` when the caller holds no membership).
+public func readApplicationAccess(_ value: JSONValue?) -> ApplicationAccess {
+  guard let m = value?.object else { return ApplicationAccess() }
+  return ApplicationAccess(role: m["role"]?.string, permissions: readStringList(m["permissions"]))
+}
+
+/// The record of an answer (`{ application: {...} }` or the record itself), or none when it names no id.
+public func readApplication(_ payload: JSONValue?) -> Application? {
+  guard let o = payload?.object?["application"]?.object ?? payload?.object else { return none }
+  guard let id = o["_id"]?.string ?? o["id"]?.string else { return none }
+  return Application(
+    id: id,
+    name: o["name"]?.string ?? "",
+    description: o["description"]?.string,
+    websiteUrl: o["websiteUrl"]?.string,
+    privacyPolicyUrl: o["privacyPolicyUrl"]?.string,
+    termsUrl: o["termsUrl"]?.string,
+    icon: o["icon"]?.string,
+    type: o["type"]?.string ?? "third_party",
+    status: o["status"]?.string ?? "active",
+    isOfficial: o["isOfficial"]?.bool ?? false,
+    isInternal: o["isInternal"]?.bool ?? false,
+    capabilities: readStringList(o["capabilities"]),
+    redirectUris: readStringList(o["redirectUris"]),
+    scopes: readStringList(o["scopes"]),
+    webhookUrl: o["webhookUrl"]?.string,
+    devWebhookUrl: o["devWebhookUrl"]?.string,
+    filesWebhookUrl: o["filesWebhookUrl"]?.string,
+    filesWebhookVerifiedAt: o["filesWebhookVerifiedAt"]?.string,
+    createdByUserId: o["createdByUserId"]?.string ?? "",
+    ownerAccountId: o["ownerAccountId"]?.string ?? "",
+    createdAt: o["createdAt"]?.string ?? "",
+    updatedAt: o["updatedAt"]?.string ?? "",
+    access: readApplicationAccess(o["callerMembership"]),
+  )
+}
+
+/// The summary a list keeps of a record (an update patches the lists with it).
+public func applicationSummary(_ app: Application) -> ApplicationSummary {
+  ApplicationSummary(id: app.id, name: app.name, icon: app.icon, status: app.status, description: app.description, createdAt: app.createdAt)
+}
+
+/// `/applications/<id>`.
+public func applicationPath(_ appId: String) -> String {
+  "/applications/\(percentEncoded(appId))"
+}
+
+/// The tabs of an application's page the caller may open (`ApplicationHeader`), in order: General always; each other one only for a
+/// caller holding the permission the API enforces behind it, so nobody sees a tab that would only 403: `credentials:read`,
+/// `roles:read`, `webhooks:read`, `usage:read`, `app:read` for Inference and Store (each gates its own writes on `app:update`), and
+/// `updates:manage` for Updates.
+public func allowedAppTabs(_ access: ApplicationAccess) -> [String] {
+  var tabs = ["general"]
+  if access.can(.credentialsRead) { tabs.append("credentials") }
+  if access.can(.rolesRead) { tabs.append("roles") }
+  if access.can(.webhooksRead) { tabs.append("webhooks") }
+  if access.can(.usageRead) { tabs.append("usage") }
+  if access.can(.appRead) { tabs.append("inference") }
+  if access.can(.appRead) { tabs.append("store") }
+  if access.can(.updatesManage) { tabs.append("updates") }
+  return tabs
+}
+
+/// How an application's status badge reads (`ApplicationStatusBadge`): an unknown status reads as inactive, never as active.
+public enum StatusTone: Equatable {
+  case success
+  case warning
+  case danger
+  case neutral
+}
+
+public struct StatusLook: Equatable {
+  /// The `applications.status.<key>` the badge says.
+  public let key: String
+  public let tone: StatusTone
+  public let solid: Bool
+}
+
+public func applicationStatusLook(_ status: String) -> StatusLook {
+  switch status {
+  case "active":
+    return StatusLook(key: "active", tone: .success, solid: true)
+  case "pending_review":
+    return StatusLook(key: "pending_review", tone: .warning, solid: false)
+  case "suspended":
+    return StatusLook(key: "suspended", tone: .danger, solid: false)
+  case "deleted":
+    return StatusLook(key: "deleted", tone: .neutral, solid: false)
+  default:
+    return StatusLook(key: "inactive", tone: .neutral, solid: false)
+  }
 }

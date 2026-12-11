@@ -2189,5 +2189,19 @@
       "apps": "Apps",
       "requests": "Solicitudes"
     }
+  },
+  "dataTable": {
+    "selectAll": "Seleccionar todas las filas de esta página",
+    "selectRow": "Seleccionar la fila {{id}}"
+  },
+  "pagination": {
+    "label": "Paginación",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "goToPage": "Ir a la página {{page}}"
+  },
+  "rowActions": {
+    "more": "Más acciones",
+    "moreFor": "{{label}} de {{name}}"
   }
 }
