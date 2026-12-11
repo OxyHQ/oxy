@@ -1,0 +1,427 @@
+// The models page's two tabs and the model's details (the Expo app's components/models/ModelCatalogue.tsx, RoutingProfiles.tsx and
+// ModelDetailDialog.tsx), over lib/model-catalogue's reads and filters. A routing profile is a policy with its own id space, never a
+// model (ADR 0008), so it has a table of its own.
+
+import ApiError
+import DataTable
+import Dates
+import I18n
+import Money
+import ModelCatalogue
+import Notices
+import Page
+
+/// The filters' "any" option.
+let ANY = "__any__"
+
+/// The capability filter's options, in order.
+let CATALOGUE_CAPABILITIES: [String] = ["tools", "zeroRetention", "noTraining"]
+
+/// The caps the price filter offers, per `PRICE_CAP_PER` input tokens.
+let PRICE_CAPS: [String] = ["1", "5", "20"]
+
+/// The capability a filter set narrows by, or any.
+public func activeCapability(_ filters: CatalogueFilters) -> String {
+  if filters.toolsOnly { return "tools" }
+  if filters.zeroRetentionOnly { return "zeroRetention" }
+  if filters.noTrainingOnly { return "noTraining" }
+  return ANY
+}
+
+/// A filter set with one capability chosen (the three are one control: choosing one clears the others).
+public func withCapability(_ filters: CatalogueFilters, _ value: String) -> CatalogueFilters {
+  var next = filters
+  next.toolsOnly = value == "tools"
+  next.zeroRetentionOnly = value == "zeroRetention"
+  next.noTrainingOnly = value == "noTraining"
+  return next
+}
+
+/// A unit's name in words (`input_tokens` reads `input tokens`).
+func unitWords(_ unit: String) -> String { unit.replacingOccurrences(of: "_", with: " ") }
+
+/// `128,000 tokens`.
+func tokensText(_ count: Int?, locale: String) -> String {
+  String(localized: "modelsPage.entry.tokens", args: ["count": (count ?? 0).formatted(locale: locale)])
+}
+
+/// A small static chip of the catalogue (the original's `Chip size="sm"`).
+struct CatalogueChip: View {
+  let label: String
+  var warning: Bool = false
+
+  var body: some View {
+    if warning {
+      Chip(Text(label)).size(.sm).tint(.warning)
+    } else {
+      Chip(Text(label)).size(.sm)
+    }
+  }
+}
+
+/// The catalogue as a table: search and filters in its toolbar, its row action opens the model's details (`ModelCatalogue`).
+public struct ModelCatalogueTable: View {
+  @Query private var catalogue: [ModelCatalogueEntry] = modelCatalogueQuery()
+  @State private var filters: CatalogueFilters = EMPTY_CATALOGUE_FILTERS
+  @State private var opened: ModelCatalogueEntry? = none
+  @State private var detailOpen: Bool = false
+  private let locale = ConsoleLocale.shared
+
+  public init() {}
+
+  func open(_ entry: ModelCatalogueEntry) {
+    opened = entry
+    detailOpen = true
+  }
+
+  func inputPrice(_ entry: ModelCatalogueEntry) -> CatalogueUnitPrice? {
+    entry.pricing?.unitPrices.first(where: { price in price.unit == "input_tokens" })
+  }
+
+  func columns() -> [DataColumn<ModelCatalogueEntry>] {
+    [
+      DataColumn(id: "model", header: String(localized: "modelsPage.columns.model"), value: { entry in .text(entry.displayName) }, cell: { entry in
+        VStack(alignment: .leading, spacing: "2xs") {
+          Text(entry.displayName).weight(.medium)
+          Text(entry.modelId).font(.xs).font(.mono).foregroundStyle(.muted).selectable()
+        }
+      }, basis: 260.0),
+      DataColumn(id: "publisher", header: String(localized: "modelsPage.columns.publisher"), value: { entry in .text(entry.publisher.displayName) }, basis: 140.0),
+      DataColumn(id: "context", header: String(localized: "modelsPage.entry.context"), value: { entry in .number(Double(entry.capabilities.maxContextTokens ?? 0)) }, cell: { entry in
+        Text(tokensText(entry.capabilities.maxContextTokens, locale: locale.locale))
+      }, basis: 130.0),
+      DataColumn(id: "capabilities", header: String(localized: "modelsPage.columns.capabilities"), cell: { entry in
+        HStack(alignment: .center, spacing: .xs) {
+          if entry.capabilities.tools { CatalogueChip(label: String(localized: "modelsPage.capability.tools")) }
+          if entry.capabilities.inputModalities.contains("image") { CatalogueChip(label: String(localized: "modelsPage.capability.vision")) }
+          if entry.capabilities.reasoning { CatalogueChip(label: String(localized: "modelsPage.capability.reasoning")) }
+          if entry.deprecationStatus != "active" { CatalogueChip(label: entry.deprecationStatus, warning: true) }
+        }
+        .wrap()
+      }, basis: 220.0),
+      DataColumn(id: "price", header: String(localized: "modelsPage.columns.price"), cell: { entry in
+        if let input = inputPrice(entry) {
+          Text(String(localized: "modelsPage.entry.unitPrice", args: [
+            "amount": formatMoney(input.amount, input.currency),
+            "per": input.per.formatted(fractionDigits: 0...3, locale: locale.locale),
+            "unit": unitWords(input.unit),
+          ]))
+        } else {
+          Text(String(localized: "modelsPage.columns.noPrice")).foregroundStyle(.muted)
+        }
+      }, basis: 290.0),
+      DataColumn(id: "actions", header: "", headerLabel: String(localized: "modelsPage.columns.details"), cell: { entry in
+        RowActions(
+          name: entry.displayName,
+          actions: [RowActionItem(icon: .information, label: String(localized: "modelsPage.columns.details"), onPress: { open(entry) })],
+        )
+      }, width: 56.0),
+    ]
+  }
+
+  func toolbar(_ facets: CatalogueFacets) -> View {
+    HStack(alignment: .center, spacing: "10") {
+      DataTableSearch(
+        text: Binding(get: filters.query, set: { query in
+          var next = filters
+          next.query = query
+          filters = next
+        }),
+        label: String(localized: "modelsPage.filters.search"),
+        placeholder: String(localized: "modelsPage.filters.searchPlaceholder"),
+      )
+      DataTableFilter(
+        value: Binding(get: filters.provider ?? ANY, set: { value in
+          var next = filters
+          next.provider = value == ANY ? none : value
+          filters = next
+        }),
+        label: String(localized: "modelsPage.filters.provider"),
+        options: [DataTableOption(value: ANY, label: String(localized: "modelsPage.filters.anyProvider"))]
+          + facets.providers.map { provider in DataTableOption(value: provider.slug, label: provider.displayName) },
+      )
+      if facets.regions.count > 1 {
+        DataTableFilter(
+          value: Binding(get: filters.region ?? ANY, set: { value in
+          var next = filters
+          next.region = value == ANY ? none : value
+          filters = next
+        }),
+          label: String(localized: "modelsPage.filters.region"),
+          options: [DataTableOption(value: ANY, label: String(localized: "modelsPage.filters.anyRegion"))]
+            + facets.regions.map { value in DataTableOption(value: value, label: value) },
+        )
+      }
+      DataTableFilter(
+        value: Binding(get: filters.inputModality ?? ANY, set: { value in
+          var next = filters
+          next.inputModality = facets.inputModalities.first(where: { m in m == value })
+          filters = next
+        }),
+        label: String(localized: "modelsPage.filters.inputModality"),
+        options: [DataTableOption(value: ANY, label: String(localized: "modelsPage.filters.anyModality"))]
+          + facets.inputModalities.map { value in DataTableOption(value: value, label: value) },
+      )
+      DataTableFilter(
+        value: Binding(get: filters.outputModality ?? ANY, set: { value in
+          var next = filters
+          next.outputModality = facets.outputModalities.first(where: { m in m == value })
+          filters = next
+        }),
+        label: String(localized: "modelsPage.filters.outputModality"),
+        options: [DataTableOption(value: ANY, label: String(localized: "modelsPage.filters.anyOutputModality"))]
+          + facets.outputModalities.map { value in DataTableOption(value: value, label: value) },
+      )
+      DataTableFilter(
+        value: Binding(get: activeCapability(filters), set: { value in filters = withCapability(filters, value) }),
+        label: String(localized: "modelsPage.filters.capability"),
+        options: [DataTableOption(value: ANY, label: String(localized: "modelsPage.filters.anyCapability"))]
+          + CATALOGUE_CAPABILITIES.map { value in DataTableOption(value: value, label: String(localized: "modelsPage.filters.capabilities.\(value)")) },
+      )
+      if facets.hasInputTokenPricing {
+        DataTableFilter(
+          value: Binding(get: filters.maxPricePerMillionInputTokens ?? ANY, set: { value in
+          var next = filters
+          next.maxPricePerMillionInputTokens = value == ANY ? none : value
+          filters = next
+        }),
+          label: String(localized: "modelsPage.filters.maxPrice", args: ["per": PRICE_CAP_PER.formatted(fractionDigits: 0...0, locale: locale.locale)]),
+          options: [DataTableOption(value: ANY, label: String(localized: "modelsPage.filters.anyPrice"))]
+            + PRICE_CAPS.map { value in DataTableOption(value: value, label: String(localized: "modelsPage.filters.priceUpTo", args: ["amount": value])) },
+        )
+      }
+    }
+    .wrap()
+  }
+
+  func table(_ entries: [ModelCatalogueEntry]) -> View {
+    let facets = catalogueFacets(entries)
+    let rows = filterCatalogue(entries, filters)
+    VStack(alignment: .leading, spacing: .none) {
+      DataTable(
+        rows: rows,
+        columns: columns(),
+        id: { entry in entry.modelId },
+        label: String(localized: "modelsPage.title"),
+        title: String(localized: "modelsPage.tabs.models"),
+        summary: String(localized: "modelsPage.filters.count", count: rows.count),
+        toolbar: toolbar(facets),
+        pageSize: 12,
+        emptyState: EmptyState(String(localized: "modelsPage.noMatch.title"))
+          .action(Button(String(localized: "modelsPage.noMatch.clear")).onPress { filters = EMPTY_CATALOGUE_FILTERS })
+          .style(.compact),
+        minWidth: 1000.0,
+        layout: .inset,
+      )
+      if let entry = opened {
+        ModelDetailDialog(presented: $detailOpen, entry: entry).id(entry.modelId)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    if catalogue.isLoading {
+      TableSkeleton(columns: 5)
+    } else if catalogue.isFailed {
+      ApiState(error: catalogue.error, retry: { Task { try? await catalogue.refetch() } })
+    } else if (catalogue.value ?? []).isEmpty {
+      VStack(alignment: .leading, spacing: .xl) {
+        EmptyState(String(localized: "modelsPage.empty.title")).icon(.cpu).description(String(localized: "modelsPage.empty.body"))
+        InferenceAvailabilityNotice()
+      }
+      .frame(width: .full)
+    } else {
+      table(catalogue.value ?? [])
+    }
+  }
+}
+
+/// Routing profiles: policy objects with their own id space, never models (`RoutingProfiles`).
+public struct RoutingProfilesTable: View {
+  @Query private var profiles: [RoutingProfile] = routingProfilesQuery()
+
+  public init() {}
+
+  func columns() -> [DataColumn<RoutingProfile>] {
+    [
+      DataColumn(id: "profile", header: String(localized: "modelsPage.columns.profile"), value: { profile in .text(profile.displayName) }, cell: { profile in
+        VStack(alignment: .leading, spacing: "2xs") {
+          HStack(alignment: .center, spacing: .sm) {
+            Text(profile.displayName).weight(.medium).lines(1)
+            if profile.isProductPreset { CatalogueChip(label: String(localized: "modelsPage.profiles.productPreset")) }
+          }
+          .wrap()
+          Text(profile.slug).font(.xs).font(.mono).foregroundStyle(.muted).selectable()
+          if let description = profile.description { Text(description).font(.xs).foregroundStyle(.muted) }
+        }
+      }, basis: 260.0),
+      DataColumn(id: "optimises", header: String(localized: "modelsPage.columns.optimises"), value: { profile in .text(profile.optimiseFor) }, cell: { profile in
+        CatalogueChip(label: String(localized: "modelsPage.profiles.optimises", args: ["goal": profile.optimiseFor]))
+      }, basis: 160.0),
+      DataColumn(id: "candidates", header: String(localized: "modelsPage.profiles.candidates"), cell: { profile in
+        HStack(alignment: .center, spacing: .xs) {
+          for candidate in candidatesByPriority(profile) {
+            Chip(Text(candidate.modelReference)).size(.sm).hue(.soft).id(candidate.modelReference)
+          }
+        }
+        .wrap()
+      }, basis: 340.0),
+    ]
+  }
+
+  public var body: some View {
+    if profiles.isLoading {
+      TableSkeleton(columns: 3)
+    } else if profiles.isFailed {
+      ApiState(error: profiles.error, retry: { Task { try? await profiles.refetch() } })
+    } else {
+      DataTable(
+        rows: profiles.value ?? [],
+        columns: columns(),
+        id: { profile in profile.routingProfileId },
+        label: String(localized: "modelsPage.tabs.profiles"),
+        title: String(localized: "modelsPage.tabs.profiles"),
+        pageSize: 12,
+        emptyState: EmptyState(String(localized: "modelsPage.profiles.emptyTitle")).description(String(localized: "modelsPage.profiles.emptyBody")).style(.compact),
+        minWidth: 760.0,
+        layout: .inset,
+      )
+    }
+  }
+}
+
+/// Everything the catalogue serves about one model (`ModelDetailDialog`): each row a field of the customer-safe entry, prices kept
+/// exact through `formatMoney`.
+///
+/// BLOOM GAP: the original presents it from the bottom and as a side sheet from `md` (`placement={{ base: 'bottom', md: 'right' }}`);
+/// the DOM renderer does not draw `.presentAt` yet (B0960), so it is Bloom's dialog in its own placement until it does, then
+/// `.presentAt(.bottom, { md: "right" })`.
+public struct ModelDetailDialog: View {
+  @Binding var presented: Bool
+  public let entry: ModelCatalogueEntry
+  @Environment(\.openURL) private var openURL
+  private let locale = ConsoleLocale.shared
+
+  func flags() -> [String] {
+    let c = entry.capabilities
+    var out: [String] = []
+    if c.tools { out.append(String(localized: "modelsPage.capability.tools")) }
+    if c.inputModalities.contains("image") { out.append(String(localized: "modelsPage.capability.vision")) }
+    if c.reasoning { out.append(String(localized: "modelsPage.capability.reasoning")) }
+    if c.structuredOutput { out.append(String(localized: "modelsPage.capability.structuredOutput")) }
+    if c.streaming { out.append(String(localized: "modelsPage.capability.streaming")) }
+    if c.promptCaching { out.append(String(localized: "modelsPage.capability.promptCaching")) }
+    return out
+  }
+
+  func replacement() -> String? {
+    if entry.deprecationStatus == "active" { return none }
+    guard let model = entry.replacementModelReference else { return none }
+    if let sunset = entry.sunsetAt {
+      return String(localized: "modelsPage.entry.replacedBySunsets", args: ["model": model, "date": formatDate(sunset, locale: locale.locale)])
+    }
+    return String(localized: "modelsPage.entry.replacedBy", args: ["model": model])
+  }
+
+  func facts() -> View {
+    let c = entry.capabilities
+    GroupedSection {
+      GroupedSectionItem(String(localized: "modelsPage.entry.context")).value(tokensText(c.maxContextTokens, locale: locale.locale))
+      GroupedSectionItem(String(localized: "modelsPage.entry.maxOutput")).value(tokensText(c.maxOutputTokens, locale: locale.locale))
+      GroupedSectionItem(String(localized: "modelsPage.entry.input")).value(c.inputModalities.joined(separator: ", "))
+      GroupedSectionItem(String(localized: "modelsPage.entry.output")).value(c.outputModalities.joined(separator: ", "))
+      if !entry.regions.isEmpty {
+        GroupedSectionItem(String(localized: "modelsPage.entry.regions")).value(entry.regions.joined(separator: ", "))
+      }
+      GroupedSectionItem(String(localized: "modelsPage.entry.licence")).value(entry.license.displayName)
+      GroupedSectionItem(String(localized: "modelsPage.entry.release")).value(unitWords(entry.releaseKind))
+      if let cutoff = entry.knowledgeCutoff {
+        GroupedSectionItem(String(localized: "modelsPage.entry.knowledgeCutoff")).value(cutoff)
+      }
+      GroupedSectionItem(String(localized: "modelsPage.entry.currentRevision"))
+        .description(entry.availableRevisions.count > 1 ? String(localized: "modelsPage.entry.revisionsPinnable", count: entry.availableRevisions.count) : none)
+        .value("\(entry.modelId)@\(entry.currentRevision)")
+    }
+    .separator(.line)
+  }
+
+  func policy() -> View {
+    let p = entry.dataPolicy
+    GroupedSection {
+      GroupedSectionItem(
+        p.retainsPayloads
+          ? String(localized: "modelsPage.entry.retains", args: ["days": "\(p.retentionDays ?? 0)"])
+          : String(localized: "modelsPage.entry.retainsNone"),
+      )
+      GroupedSectionItem(String(localized: p.trainsOnCustomerData ? "modelsPage.entry.trains" : "modelsPage.entry.noTraining"))
+      if p.zeroDataRetentionAvailable { GroupedSectionItem(String(localized: "modelsPage.entry.zeroRetention")) }
+      for subprocessor in p.subprocessors {
+        GroupedSectionItem(String(localized: "modelsPage.entry.subprocessor", args: ["name": subprocessor])).id(subprocessor)
+      }
+    }
+    .title(String(localized: "modelsPage.entry.dataPolicy"))
+    .separator(.line)
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: "xl") {
+        Text(entry.modelId).font(.xs).font(.mono).foregroundStyle(.muted).selectable()
+        if let description = entry.description { Text(description).foregroundStyle(.muted) }
+        HStack(alignment: .center, spacing: "6") {
+          for flag in flags() { CatalogueChip(label: flag).id(flag) }
+        }
+        .wrap()
+        facts()
+        if !entry.servingProviders.isEmpty {
+          GroupedSection {
+            for provider in entry.servingProviders {
+              GroupedSectionItem(provider.displayName).value(provider.regions.joined(separator: ", ")).id(provider.slug)
+            }
+          }
+          .title(String(localized: "modelsPage.entry.servedBy"))
+          .separator(.line)
+        }
+        policy()
+        // The PRIMARY route's price, with its version id: a later invoice can be re-priced against it, and a customer disputing a charge
+        // quotes it.
+        if let pricing = entry.pricing {
+          VStack(alignment: .leading, spacing: .sm) {
+            GroupedSection {
+              for unitPrice in pricing.unitPrices {
+                GroupedSectionItem(unitWords(unitPrice.unit))
+                  .value(String(localized: "modelsPage.entry.perUnits", args: [
+                    "amount": formatMoney(unitPrice.amount, unitPrice.currency),
+                    "per": unitPrice.per.formatted(fractionDigits: 0...3, locale: locale.locale),
+                  ]))
+                  .id(unitPrice.unit)
+              }
+            }
+            .title(String(localized: "modelsPage.entry.price"))
+            .separator(.line)
+            InlineMarkdown(String(localized: "modelsPage.entry.priceVersion", args: ["version": pricing.priceVersionId])).font(.xs).foregroundStyle(.muted)
+          }
+        }
+        if let replaced = replacement() {
+          InlineMarkdown(replaced).font(.xs).foregroundStyle(.muted)
+        }
+        if let card = entry.modelCardUrl {
+          HStack(spacing: .none) {
+            Button(String(localized: "modelsPage.entry.modelCard"))
+              .style(.plain)
+              .tint(.accent)
+              .size(.compact)
+              .onPress { if let url = URL(string: card) { openURL(url) } }
+          }
+        }
+      }
+      .padding(.bottom, .lg),
+    )
+    .title(entry.displayName)
+    .message(String(localized: "modelsPage.entry.publishedBy", args: ["name": entry.publisher.displayName]))
+    .scrollable()
+    .buttons([{ label: String(localized: "common.close"), color: .cancel }])
+    .presented($presented)
+  }
+}

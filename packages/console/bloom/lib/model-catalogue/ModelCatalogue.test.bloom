@@ -206,3 +206,31 @@ test("the catalogue grouped by publisher keeps the order publishers first appear
   #expect(ids(grouped[0].models) == ["openai/gpt-5", "openai/gpt-4o"])
   #expect(catalogueByPublisher([]).isEmpty)
 }
+
+test("the reader keeps what the model's details show: provenance, cutoff, deprecation, card and subprocessors") {
+  let json = try? JSON.parse(
+    "{\"modelId\":\"acme/old\",\"publisher\":{\"slug\":\"acme\",\"displayName\":\"ACME\"},\"displayName\":\"Old\",\"description\":\"A model.\",\"license\":{\"licenseId\":\"mit\",\"displayName\":\"MIT\"},\"provenance\":{\"releaseKind\":\"third_party\"},\"knowledgeCutoff\":\"2025-06-01\",\"dataPolicy\":{\"subprocessors\":[\"AWS\"]},\"deprecation\":{\"status\":\"deprecated\",\"replacementModelReference\":\"acme/new\",\"sunsetAt\":\"2027-01-01T00:00:00.000Z\"},\"modelCardUrl\":\"https://acme.example/card\"}",
+  )
+  guard let read = json.flatMap({ value in readCatalogueEntry(value) }) else {
+    #expect(false)
+    return
+  }
+  #expect(read.description == "A model.")
+  #expect(read.releaseKind == "third_party")
+  #expect(read.knowledgeCutoff == "2025-06-01")
+  #expect(read.dataPolicy.subprocessors == ["AWS"])
+  #expect(read.deprecationStatus == "deprecated")
+  #expect(read.replacementModelReference == "acme/new")
+  #expect(read.sunsetAt == "2027-01-01T00:00:00.000Z")
+  #expect(read.modelCardUrl == "https://acme.example/card")
+}
+
+test("a routing profile's candidates read in priority order, lower first") {
+  let json = try? JSON.parse(
+    "[{\"routingProfileId\":\"rp_1\",\"slug\":\"auto\",\"displayName\":\"Auto\",\"optimiseFor\":\"quality\",\"isProductPreset\":true,\"candidates\":[{\"modelReference\":\"b/two\",\"priority\":20},{\"modelReference\":\"a/one\",\"priority\":10},{\"priority\":1}]}]",
+  )
+  let profile = readRoutingProfiles(json).first
+  #expect(profile?.candidates.count == 2)
+  #expect(profile.map { p in candidatesByPriority(p).map { c in c.modelReference } } == ["a/one", "b/two"])
+  #expect(profile?.isProductPreset == true)
+}

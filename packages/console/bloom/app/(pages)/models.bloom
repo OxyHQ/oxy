@@ -1,7 +1,8 @@
+import Models
 import Page
 
 /// `/models` (app/(shell)/(pages)/models.tsx): the models Oxy can serve and the routing profiles that choose between them, two tabs
-/// of one page. Each tab's body is the models section's.
+/// of one page, because a profile is a policy with its own identifier space, not a model (ADR 0008).
 struct ModelsScreen: View {
   @State private var tab: String = "models"
 
@@ -14,9 +15,14 @@ struct ModelsScreen: View {
         TabItem("models", String(localized: "modelsPage.tabs.models"))
         TabItem("profiles", String(localized: "modelsPage.tabs.profiles"))
       }
-      .style(.underline),
+      .style(.underline)
+      .label(String(localized: "modelsPage.title")),
     ) {
-      PageSkeleton()
+      if tab == "models" {
+        ModelCatalogueTable()
+      } else {
+        RoutingProfilesTable()
+      }
     }
     .navigationBarBackButtonHidden()
   }

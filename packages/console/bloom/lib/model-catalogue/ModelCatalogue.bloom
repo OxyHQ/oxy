@@ -53,6 +53,8 @@ public struct CatalogueDataPolicy: Equatable {
   public var retentionDays: Int? = none
   public var trainsOnCustomerData: Bool = false
   public var zeroDataRetentionAvailable: Bool = false
+  /// Named subprocessors a payload may pass through, for compliance review.
+  public var subprocessors: [String] = []
 }
 
 /// One serving provider of a model (`servingProviders[]`).
@@ -83,10 +85,14 @@ public struct ModelCatalogueEntry: Identifiable, Equatable {
   public let modelId: String
   public let publisher: CataloguePublisher
   public let displayName: String
+  public var description: String? = none
   public var currentRevision: String = ""
   public var availableRevisions: [String] = []
   public var capabilities: CatalogueCapabilities = CatalogueCapabilities()
   public let license: CatalogueLicense
+  /// `provenance.releaseKind`: how the model came to be (`third_party`, `first_party_original`…).
+  public var releaseKind: String = ""
+  public var knowledgeCutoff: String? = none
   public var regions: [String] = []
   public var servingProviders: [CatalogueServingProvider] = []
   public var dataPolicy: CatalogueDataPolicy = CatalogueDataPolicy()
@@ -94,6 +100,11 @@ public struct ModelCatalogueEntry: Identifiable, Equatable {
   public var availabilityScope: String = ""
   /// `deprecation.status`: `active`, `deprecated`, `retired`.
   public var deprecationStatus: String = "active"
+  /// `deprecation.replacementModelReference`: what replaces a deprecated or retired model.
+  public var replacementModelReference: String? = none
+  /// `deprecation.sunsetAt`: when a deprecated model stops serving.
+  public var sunsetAt: String? = none
+  public var modelCardUrl: String? = none
 
   public var id: String { modelId }
 }
@@ -107,10 +118,23 @@ public struct RoutingProfile: Identifiable, Equatable {
   /// `price`, `latency`, `throughput`, `quality`, `balanced`.
   public var optimiseFor: String = "balanced"
   public var isProductPreset: Bool = false
+  /// The models the profile may resolve to, each with its priority (lower sorts first).
+  public var candidates: [RoutingCandidate] = []
   /// Present when the profile IS a power level: `auto`, `instant`, `medium`, `high`, `xhigh`, `pro`, `ultra`.
   public var powerLevel: String? = none
 
   public var id: String { routingProfileId }
+}
+
+/// One candidate a routing profile may resolve to (`routingProfileCandidateSchema`).
+public struct RoutingCandidate: Equatable {
+  public let modelReference: String
+  public var priority: Int = 0
+}
+
+/// A profile's candidates in preference order: lower priority first.
+public func candidatesByPriority(_ profile: RoutingProfile) -> [RoutingCandidate] {
+  profile.candidates.sorted { left, right in left.priority < right.priority }
 }
 
 func readUnitPrice(_ value: JSONValue) -> CatalogueUnitPrice? {
@@ -127,6 +151,7 @@ func readDataPolicy(_ value: JSONValue?) -> CatalogueDataPolicy {
     retentionDays: o["retentionDays"]?.int,
     trainsOnCustomerData: o["trainsOnCustomerData"]?.bool ?? false,
     zeroDataRetentionAvailable: o["zeroDataRetentionAvailable"]?.bool ?? false,
+    subprocessors: readStringList(o["subprocessors"]),
   )
 }
 
@@ -153,6 +178,7 @@ public func readCatalogueEntry(_ value: JSONValue) -> ModelCatalogueEntry? {
     modelId: modelId,
     publisher: CataloguePublisher(slug: p["slug"]?.string ?? "", displayName: p["displayName"]?.string ?? ""),
     displayName: o["displayName"]?.string ?? modelId,
+    description: o["description"]?.string,
     currentRevision: o["currentRevision"]?.string ?? "",
     availableRevisions: readStringList(o["availableRevisions"]),
     capabilities: CatalogueCapabilities(
@@ -174,12 +200,17 @@ public func readCatalogueEntry(_ value: JSONValue) -> ModelCatalogueEntry? {
       commercialUseAllowed: l["commercialUseAllowed"]?.bool ?? false,
       requiresAttribution: l["requiresAttribution"]?.bool ?? false,
     ),
+    releaseKind: o["provenance"]?["releaseKind"]?.string ?? "",
+    knowledgeCutoff: o["knowledgeCutoff"]?.string,
     regions: readStringList(o["regions"]),
     servingProviders: providers,
     dataPolicy: readDataPolicy(o["dataPolicy"]),
     pricing: pricing,
     availabilityScope: o["availabilityScope"]?.string ?? "",
     deprecationStatus: o["deprecation"]?["status"]?.string ?? "active",
+    replacementModelReference: o["deprecation"]?["replacementModelReference"]?.string,
+    sunsetAt: o["deprecation"]?["sunsetAt"]?.string,
+    modelCardUrl: o["modelCardUrl"]?.string,
   )
 }
 
@@ -202,6 +233,10 @@ public func readRoutingProfile(_ value: JSONValue) -> RoutingProfile? {
     description: o["description"]?.string,
     optimiseFor: o["optimiseFor"]?.string ?? "balanced",
     isProductPreset: o["isProductPreset"]?.bool ?? false,
+    candidates: (o["candidates"]?.array ?? []).compactMap { item in
+      guard let c = item.object, let reference = c["modelReference"]?.string else { return none }
+      return RoutingCandidate(modelReference: reference, priority: c["priority"]?.int ?? 0)
+    },
     powerLevel: o["powerLevel"]?.string,
   )
 }

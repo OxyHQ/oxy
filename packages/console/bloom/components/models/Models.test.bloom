@@ -1,0 +1,12 @@
+import ModelCatalogue
+import Models
+
+test("the capability filter is one control: choosing one clears the others, and none reads as any") {
+  #expect(activeCapability(EMPTY_CATALOGUE_FILTERS) == "__any__")
+  let tools = withCapability(EMPTY_CATALOGUE_FILTERS, "tools")
+  #expect(tools.toolsOnly && !tools.zeroRetentionOnly && !tools.noTrainingOnly)
+  #expect(activeCapability(tools) == "tools")
+  let noTraining = withCapability(tools, "noTraining")
+  #expect(!noTraining.toolsOnly && noTraining.noTrainingOnly)
+  #expect(activeCapability(withCapability(noTraining, "__any__")) == "__any__")
+}
