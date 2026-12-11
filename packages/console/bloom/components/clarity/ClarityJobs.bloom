@@ -24,7 +24,6 @@ public struct ClarityJobs: View {
         QueryCache.shared.invalidate(["clarity-job", jobId])
       } catch { toast.error(String(localized: "clarityPage.jobs.cancelFailed")) }
       cancelling = false
-      confirming = false
     }
   }
 
@@ -60,7 +59,6 @@ public struct ClarityJobs: View {
             color: "destructive",
             onPress: { cancel() },
             loading: cancelling,
-            shouldCloseOnPress: false,
           }),
         ],
       )

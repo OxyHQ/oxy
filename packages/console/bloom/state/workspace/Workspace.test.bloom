@@ -39,6 +39,8 @@ test("signed out, the shared reads answer nothing") {
   let claims = ClaimsAccess(session: session)
   await claims.load()
   #expect(await claims.canReview == false)
+  // Nobody signed in has no answer to wait for: the claims pages are behind the sign-in wall.
+  #expect(await claims.resolved == false)
   let onboarding = OnboardingStore(session: session)
   await onboarding.load()
   #expect(await onboarding.state == none)
