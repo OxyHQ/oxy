@@ -202,7 +202,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { applications, users } from '../db/schema';
-import { resolveFileMediaMetadata } from '../utils/fileMediaMetadata';
+import { resolveFileHasAudio, resolveFileMediaMetadata } from '../utils/fileMediaMetadata';
 import { resolveVideoHlsReadiness } from '../utils/videoHlsReadiness';
 import { singleQueryValue } from '../utils/queryString';
 import type { ApplicationScope } from '../utils/applicationScopes';
@@ -3569,6 +3569,12 @@ router.post(
  *                       status:
  *                         type: string
  *                         enum: [active, trash]
+ *                       hasAudio:
+ *                         type: boolean
+ *                         description: >
+ *                           Whether a video has an audio track, from the probe of
+ *                           its original. ABSENT until the video was probed, and
+ *                           for every file that is not a video.
  *                       hlsReadyAt:
  *                         type: string
  *                         format: date-time
@@ -3680,6 +3686,7 @@ router.post(
       .filter((file) => file.status !== 'deleted')
       .map((file) => {
         const media = resolveFileMediaMetadata(file);
+        const hasAudio = resolveFileHasAudio(file);
         // Report completed ladders, or an explicit generation-specific rejection
         // when persisted geometry proves the legacy ladder is malformed and
         // the original has a known progressive playback format.
@@ -3696,6 +3703,9 @@ router.post(
           ...(media.durationSec !== undefined ? { durationSec: media.durationSec } : {}),
           ...(media.orientation !== undefined ? { orientation: media.orientation } : {}),
           ...(media.aspectRatio !== undefined ? { aspectRatio: media.aspectRatio } : {}),
+          // A probed video's audio track, so a relying app can tell a silent
+          // loop (a GIF made video) from a video: absent until the probe ran.
+          ...(hasAudio !== undefined ? { hasAudio } : {}),
           // Captions and a custom poster: each absent unless there is one.
           ...videoExtrasForWire(file),
           ...(revealOwner ? { ownerUserId: file.ownerUserId ?? null } : {}),

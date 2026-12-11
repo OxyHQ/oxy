@@ -11969,6 +11969,10 @@
                               "trash"
                             ]
                           },
+                          "hasAudio": {
+                            "type": "boolean",
+                            "description": "Whether a video has an audio track, from the probe of its original. ABSENT until the video was probed, and for every file that is not a video.\n"
+                          },
                           "hlsReadyAt": {
                             "type": "string",
                             "format": "date-time",

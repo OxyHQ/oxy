@@ -52,8 +52,11 @@ import { and, eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';
 import { ALIA_APPLICATION_ID } from '../../config/firstPartyApplications';
+import { MENTION_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 import { insertAccountFixtures } from '../../db/__fixtures__/accountIdentity';
 import { applications } from '../../db/schema/applications';
+import { blocks } from '../../db/schema/blocks';
+import { restrictions } from '../../db/schema/restrictions';
 import { firstPartyDelegationActivity } from '../../db/schema/firstPartyDelegationActivity';
 import { bindWorkloadIdentity } from '../../services/workloadIdentityBinding.service';
 import assetsRouter from '../assets';
@@ -182,6 +185,77 @@ it('keeps every undeclared Oxy area closed to a declared service', async () => {
     .set('Authorization', `Bearer ${f.gemies.token()}`)
     .set('X-Oxy-User-Id', f.person.id);
   expect(response.status).toBe(403);
+});
+
+/**
+ * Mention declares `oxy:privacy` read (it hides the people a reader blocked or restricted), so it reads those lists
+ * with its own credential acting for the reader: charged to its service budget, not the reader's.
+ */
+describe("a reader's blocks and restrictions, read by Mention acting for them", () => {
+  async function relations() {
+    const f = await fixture();
+    const mention = await workload(MENTION_APPLICATION_ID, f.owner.id);
+    await getDb()
+      .insert(blocks)
+      .values([
+        { userId: f.person.id, blockedId: f.other.id },
+        { userId: f.other.id, blockedId: f.owner.id },
+      ]);
+    await getDb()
+      .insert(restrictions)
+      .values([
+        { userId: f.person.id, restrictedId: f.owner.id },
+        { userId: f.other.id, restrictedId: f.person.id },
+      ]);
+    return { ...f, mention };
+  }
+  const read = (path: string, token: string, actingFor?: string) => {
+    const call = request(app).get(path).set('Authorization', `Bearer ${token}`);
+    return actingFor ? call.set('X-Oxy-User-Id', actingFor) : call;
+  };
+
+  it("answers the person's own lists, and only theirs", async () => {
+    const f = await relations();
+    const blocked = await read('/privacy/blocked', f.mention.token(), f.person.id);
+    expect(blocked.status).toBe(200);
+    expect(
+      blocked.body.map((row: { blockedId: { _id: string } | string }) =>
+        typeof row.blockedId === 'string' ? row.blockedId : row.blockedId._id,
+      ),
+    ).toEqual([f.other.id]);
+    const restricted = await read('/privacy/restricted', f.mention.token(), f.person.id);
+    expect(restricted.status).toBe(200);
+    expect(
+      restricted.body.map((row: { restrictedId: { _id: string } | string }) =>
+        typeof row.restrictedId === 'string' ? row.restrictedId : row.restrictedId._id,
+      ),
+    ).toEqual([f.owner.id]);
+  });
+
+  it('refuses an application that declares no privacy reading', async () => {
+    const f = await relations();
+    expect((await read('/privacy/blocked', f.undeclared.token(), f.person.id)).status).toBe(403);
+    expect((await read('/privacy/restricted', f.undeclared.token(), f.person.id)).status).toBe(403);
+  });
+
+  it('refuses the credential when it names no person', async () => {
+    const f = await relations();
+    expect((await read('/privacy/blocked', f.mention.token())).status).toBe(403);
+  });
+
+  it('refuses a write: Mention declares reading only', async () => {
+    const f = await relations();
+    const block = await request(app)
+      .post(`/privacy/blocked/${f.owner.id}`)
+      .set('Authorization', `Bearer ${f.mention.token()}`)
+      .set('X-Oxy-User-Id', f.person.id);
+    expect(block.status).toBe(403);
+    const rows = await getDb()
+      .select()
+      .from(blocks)
+      .where(and(eq(blocks.userId, f.person.id), eq(blocks.blockedId, f.owner.id)));
+    expect(rows).toHaveLength(0);
+  });
 });
 
 it('lets another Oxy product verify a declared caller acting for a person, and nothing more', async () => {
