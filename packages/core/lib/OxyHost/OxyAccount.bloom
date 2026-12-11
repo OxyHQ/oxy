@@ -45,6 +45,10 @@ public let SIGN_OUT_FAILED = "SIGN_OUT_FAILED"
 /// Why a boot ended signed out when it passed `COLD_BOOT_DEADLINE_MS` (it was abandoned, as
 /// `runSessionColdBoot`'s overall deadline abandons its step).
 public let BOOT_DEADLINE = "deadline"
+
+/// How long a read of `GET /users/me` stands for the same account before a settle asks again (a painted boot settles at
+/// once and again when its background mint lands: one read, not two).
+public let USER_READ_FRESH_MS: Double = 30000.0
 /// The codes of `error` when the QR's request ended unapproved (`failSignIn`'s reasons).
 public let SIGN_IN_DENIED = "denied"
 public let SIGN_IN_EXPIRED = "expired"
@@ -125,6 +129,11 @@ public final class OxyAccount {
   public private(set) var appAssertionError: String? = none
   var directorySeq: Int = 0
   var loaded: OxyUser? = none
+  /// The read of `GET /users/me` in flight and the account it reads, when it answered last, and whether a failed one is asked again.
+  var userRead: Task<Bool>? = none
+  var userReadFor: String? = none
+  var userReadAt: Double = 0.0
+  var userRetrying = false
   /// The cold boot, once something started it (`start()`, or a request sent before it).
   var boot: Task<Bool>? = none
   var started = false
@@ -244,9 +253,28 @@ public final class OxyAccount {
       await self.session.signOut()
     }
     if case .signedOut(let reason) = outcome {
+      if await self.paintUnanswered(reason) {
+        return true
+      }
       self.signedOutReason = reason
       self.retryUnanswered(reason)
     }
+    return true
+  }
+
+  /// A restore that ended signed out with the stored session still whole: the mint gave no verdict on it (a 429, a 5xx, no network;
+  /// the server's verdict against the holder drops its secret or marks the device signed out, and then nothing paints). The session
+  /// paints from what the device saved and is confirmed in the background on the backoff, as a returning one: a server that refuses
+  /// to answer for a while never signs anyone out. True once it painted.
+  func paintUnanswered(_ reason: String) async -> Bool {
+    if reason != "no_session" || self.lanes.lane(self.clientId) != .device {
+      return false
+    }
+    if await self.session.paintStored() == none {
+      return false
+    }
+    self.signedOutReason = none
+    _ = Task.run { _ in await self.confirmPainted() }
     return true
   }
 
@@ -260,9 +288,9 @@ public final class OxyAccount {
     return waits[min(attempt, waits.count - 1)]
   }
 
-  /// A first boot the server never answered (the registry unreachable, the deadline passed) is asked again
-  /// on the backoff, once per wait, while the store holds something to restore and nobody has signed in
-  /// meanwhile. The registry's verdict ends the asking, whatever it says.
+  /// A first boot the server never answered (the registry unreachable or refusing with a 429, the deadline passed) is asked
+  /// again on the backoff, once per wait and then at its last wait for as long as it takes, while the store holds something to
+  /// restore and nobody has signed in meanwhile. The registry's verdict ends the asking, whatever it says.
   func retryUnanswered(_ reason: String) {
     if reason != BOOT_UNCLASSIFIED && reason != BOOT_DEADLINE {
       return
@@ -273,8 +301,7 @@ public final class OxyAccount {
     self.retrying = true
     _ = Task.run { _ in
       var attempt = 0
-      let asks = max(self.retryBackoffMs.count, 1)
-      while attempt < asks {
+      while self.session.userId == none {
         try? await sleep(for: .milliseconds(self.retryDelay(attempt)))
         attempt += 1
         if self.session.userId != none || !(await self.session.hasStoredSession()) {
@@ -286,6 +313,9 @@ public final class OxyAccount {
           break
         }
         if case .signedOut(let again) = outcome {
+          if await self.paintUnanswered(again) {
+            break
+          }
           self.signedOutReason = again
           if again == BOOT_UNCLASSIFIED {
             continue
@@ -723,7 +753,7 @@ public final class OxyAccount {
 
   /// The account read again (`GET /users/me`), after a change made elsewhere.
   public func reloadUser() async {
-    await self.settle()
+    await self.settle(fresh: true)
   }
 
   /// Whether a device mutation runs (`isDeviceMutationInFlight`): an activation, a removal of a context or of a person, a sign-out.
@@ -990,23 +1020,93 @@ public final class OxyAccount {
     return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) }, playIntegrity: { project, hash in await askPlayIntegrity(project, hash) })
   }
 
-  /// The account and the refresh timer, from the session as it now stands.
-  func settle() async {
+  /// The account and the refresh timer, from the session as it now stands. `GET /users/me` is read once for the account
+  /// (`readAccount`): a boot, its background confirmation and a sign-in that settle within `USER_READ_FRESH_MS` share one read.
+  /// `fresh` asks anew whatever was read (`reloadUser`, after a change made elsewhere).
+  func settle(fresh: Bool = false) async {
     await self.scheduler.schedule()
-    if self.session.userId == none {
+    guard let account = self.session.userId else {
       self.loaded = none
       return
     }
-    do {
-      // The read joins what the account already holds of the same person (`joinedUser`), as every read of the React SDK's `User`.
-      if let fresh = try await fetchCurrentUser(session: self.session, apiURL: self.apiURL) {
-        self.loaded = joinedUser(self.loaded, fresh)
-      } else {
-        self.loaded = none
+    await self.readAccount(account, fresh: fresh)
+  }
+
+  /// One read of `GET /users/me` at a time for `account`, every caller joining the one in flight; a read that answered less
+  /// than `USER_READ_FRESH_MS` ago stands unless `fresh`.
+  func readAccount(_ account: String, fresh: Bool) async {
+    if !fresh && self.loaded?.id == account && self.clock() - self.userReadAt < USER_READ_FRESH_MS {
+      return
+    }
+    if let running = self.userRead {
+      if self.userReadFor == account {
+        _ = try? await running.value()
+        return
       }
+    }
+    let running = Task.run { _ in await self.firstUserRead(account) }
+    self.userRead = running
+    self.userReadFor = account
+    _ = try? await running.value()
+    if self.userReadFor == account {
+      self.userRead = none
+      self.userReadFor = none
+    }
+  }
+
+  func firstUserRead(_ account: String) async -> Bool {
+    if let wait = await self.askUser(account, attempt: 0) {
+      self.retryUserRead(account, wait)
+      return false
+    }
+    return true
+  }
+
+  /// One ask of `GET /users/me` for `account`. None once it answered (the account joined to what was held) or the session moved
+  /// on; else the wait in ms before asking again: the one a 429 names (`Retry-After`) when longer than the backoff's. A failure
+  /// keeps the account already held: offline, refused or rate limited, the reader stays signed in and keeps their profile.
+  func askUser(_ account: String, attempt: Int) async -> Double? {
+    do {
+      let fresh = try await fetchCurrentUser(session: self.session, apiURL: self.apiURL)
+      if self.session.userId != account {
+        return none
+      }
+      if let user = fresh {
+        // The read joins what the account already holds of the same person (`joinedUser`), as every read of the React SDK's `User`.
+        self.loaded = joinedUser(self.loaded, user)
+        self.userReadAt = self.clock()
+      }
+      return none
+    } catch let failure as SignInFailure {
+      // A 401 after the session's own refresh and retry is the session lane's to judge, not a read to repeat.
+      if failure.status == 401 {
+        return none
+      }
+      let named = (failure.retryAfterSeconds ?? 0.0) * 1000.0
+      return max(named, self.retryDelay(attempt))
     } catch {
-      // Offline or refused: the account stays signed in, its profile follows at the next settle.
-      self.loaded = none
+      return self.retryDelay(attempt)
+    }
+  }
+
+  /// Asks `GET /users/me` again after `wait`, on the backoff, until it answers or the session moves on: one asking at a time.
+  func retryUserRead(_ account: String, _ wait: Double) {
+    if self.userRetrying {
+      return
+    }
+    self.userRetrying = true
+    _ = Task.run { _ in
+      var attempt = 1
+      var next: Double? = wait
+      while next != none && self.session.userId == account {
+        try? await sleep(for: .milliseconds(next ?? 0.0))
+        if self.session.userId != account {
+          break
+        }
+        next = await self.askUser(account, attempt: attempt)
+        attempt += 1
+      }
+      self.userRetrying = false
     }
   }
 }

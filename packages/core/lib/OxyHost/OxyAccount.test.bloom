@@ -359,3 +359,40 @@ test("a painted session refreshes its bearer through the mint: the timer's, a re
   store.clear()
   lanes.forget("client-f")
 }
+
+test("a first boot whose mint gets no verdict (a 429, a 5xx, no network) keeps the stored session painted instead of signing out") {
+  let store = WebCredentialStore()
+  store.clear()
+  _ = await store.allowSignIn()
+  // The warm token had expired: the boot has to mint, and the mint is never answered here.
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "1970-01-01T00:00:00.000Z"))
+  let lanes = LaneMemory(name: "account.lanes.unanswered")
+  lanes.forget("client-u")
+  let wire = Wire(["/auth/oauth/client/client-u": [reply(200, applicationRecord())]])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-u", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport, lanes: lanes)
+  account.retryBackoffMs = [5.0]
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  #expect(await account.signedOutReason == none)
+  // Still asked in the background, still signed in.
+  try? await sleep(for: .milliseconds(40))
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  await account.signOut()
+  store.clear()
+  lanes.forget("client-u")
+}
+
+test("a first boot with nothing stored still ends signed out") {
+  let store = WebCredentialStore()
+  store.clear()
+  let lanes = LaneMemory(name: "account.lanes.empty")
+  lanes.forget("client-e")
+  let wire = Wire(["/auth/oauth/client/client-e": [reply(200, applicationRecord())]])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-e", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport, lanes: lanes)
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.signedOutReason == "no_session")
+  lanes.forget("client-e")
+}
