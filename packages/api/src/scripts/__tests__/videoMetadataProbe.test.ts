@@ -6,7 +6,10 @@ function pages(...sizes: number[]) {
   const all = sizes.map((size) =>
     Array.from({ length: size }, (): VideoCandidate => {
       made++;
-      return { id: `file-${made}`, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, made)) };
+      return {
+        id: `file-${made}`,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, made)).toISOString(),
+      };
     }),
   );
   let call = 0;

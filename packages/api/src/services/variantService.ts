@@ -168,6 +168,9 @@ export type VideoProbeMetadata = {
   audioCodec?: string;
 };
 
+/** What ffprobe's summary says of a source with no video stream. */
+const NO_VIDEO_STREAM = 'Source contains no video stream';
+
 /** What `metadata.video` records of a probe: its defined fields only. */
 export function videoProbeSummary(probed: VideoProbeMetadata): Record<string, number | string> {
   const summary: Record<string, number | string> = {};
@@ -1029,7 +1032,23 @@ export class VariantService {
         file.storageKey,
         MEDIA_SOURCE_URL_TTL_SECONDS,
       );
-      const probed = await this.probeVideoMetadata(videoUrl);
+      let probed: VideoProbeMetadata;
+      try {
+        probed = await this.probeVideoMetadata(videoUrl);
+      } catch (error) {
+        // A "video" with no video stream (audio stored as video, a broken
+        // container) is recorded as such, so no later pass probes it again.
+        if (!(error instanceof Error) || error.message !== NO_VIDEO_STREAM) throw error;
+        file.metadata = {
+          ...(file.metadata ?? {}),
+          video: {
+            ...((file.metadata?.video ?? {}) as Record<string, unknown>),
+            noVideoStream: true,
+          },
+        };
+        await updateFile(file.id, { metadata: file.metadata });
+        return false;
+      }
       const width = typeof probed.width === 'number' && probed.width > 0 ? probed.width : undefined;
       const height =
         typeof probed.height === 'number' && probed.height > 0 ? probed.height : undefined;
@@ -1944,7 +1963,7 @@ export class VariantService {
     }
     const metadata = JSON.parse(Buffer.concat(chunks).toString()) as FFprobeMetadata;
     const videoStream = metadata.streams?.find((stream) => stream.codec_type === 'video');
-    if (!videoStream) throw new Error('Source contains no video stream');
+    if (!videoStream) throw new Error(NO_VIDEO_STREAM);
     const audioStream = metadata.streams?.find((stream) => stream.codec_type === 'audio');
     return {
       duration: metadata.format?.duration ? Number.parseFloat(metadata.format.duration) : undefined,

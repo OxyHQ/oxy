@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, like, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, like, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { files } from '../db/schema/files';
 import { VariantService } from '../services/variantService';
@@ -15,7 +15,8 @@ const PROGRESS_EVERY_PAGES = 10;
 
 export interface VideoCandidate {
   id: string;
-  createdAt: Date;
+  /** Its creation time at the column's full (microsecond) precision, ISO 8601. */
+  createdAt: string;
 }
 
 export interface VideoMetadataProbeResult {
@@ -40,24 +41,31 @@ function unprobedVideo(): SQL {
     eq(files.status, 'active'),
     sql`${files.storageKey} is not null`,
     sql`(${files.metadata} -> 'video' ->> 'codec') is null`,
+    // Probed and found to hold no video stream: nothing more to learn.
+    sql`(${files.metadata} -> 'video' ->> 'noVideoStream') is distinct from 'true'`,
   ) as SQL;
 }
 
-/** The next page after (time, id), oldest first, on `files_created_at_idx`. */
+/** A creation time at the column's full precision: a JS Date would cut microseconds and re-read the last row. */
+const CREATED_AT_TEXT = sql<string>`to_char(${files.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+/**
+ * The next page after (time, id), oldest first. The range on `created_at` is
+ * what lets `files_created_at_idx` drive it; the row comparison is the exact
+ * keyset within one instant.
+ */
 async function nextCandidates(
-  after: { time: Date; id: string } | null,
+  after: { time: string; id: string } | null,
   afterTime: Date | null,
 ): Promise<VideoCandidate[]> {
   const keyset = after
-    ? or(
-        sql`${files.createdAt} > ${after.time}`,
-        and(eq(files.createdAt, after.time), sql`${files.id} > ${after.id}`),
-      )
+    ? sql`${files.createdAt} >= ${after.time}::timestamptz
+        and (${files.createdAt}, ${files.id}) > (${after.time}::timestamptz, ${after.id})`
     : afterTime
-      ? gte(files.createdAt, afterTime)
+      ? sql`${files.createdAt} >= ${afterTime.toISOString()}::timestamptz`
       : undefined;
   return getDb()
-    .select({ id: files.id, createdAt: files.createdAt })
+    .select({ id: files.id, createdAt: CREATED_AT_TEXT })
     .from(files)
     .where(and(unprobedVideo(), keyset))
     .orderBy(asc(files.createdAt), asc(files.id))
@@ -69,7 +77,12 @@ async function countCandidates(afterTime: Date | null): Promise<number> {
   const [row] = await getDb()
     .select({ count: sql<number>`count(*)::int` })
     .from(files)
-    .where(and(unprobedVideo(), afterTime ? gte(files.createdAt, afterTime) : undefined));
+    .where(
+      and(
+        unprobedVideo(),
+        afterTime ? sql`${files.createdAt} >= ${afterTime.toISOString()}::timestamptz` : undefined,
+      ),
+    );
   return row?.count ?? 0;
 }
 
@@ -135,7 +148,7 @@ export async function probeVideoMetadataBacklog(
 
   const variants = new VariantService(options.s3 ?? s3Service);
   const probe = options.probe ?? ((fileId: string) => variants.extractSourceMetadataOnly(fileId));
-  let cursor: { time: Date; id: string } | null = null;
+  let cursor: { time: string; id: string } | null = null;
   for (let page = 1; ; page++) {
     const candidates = await list(cursor, afterTime);
     if (candidates.length === 0) {
@@ -157,7 +170,7 @@ export async function probeVideoMetadataBacklog(
     const last = candidates[candidates.length - 1];
     cursor = { time: last.createdAt, id: last.id };
     result.scanned += candidates.length;
-    result.resumeAfterTime = last.createdAt.toISOString();
+    result.resumeAfterTime = last.createdAt;
     if (page % PROGRESS_EVERY_PAGES === 0)
       logger.info('Video metadata probe progress', { ...result });
     if (candidates.length < PAGE_SIZE) {
