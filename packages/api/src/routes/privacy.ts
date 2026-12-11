@@ -10,6 +10,7 @@ import {
   requesterAuthMiddleware,
   authenticatedRequesterAccountId,
 } from '../middleware/requesterAuth';
+import { userRateLimiter } from '../middleware/security';
 import { asyncHandler } from '../utils/asyncHandler';
 import { BadRequestError, NotFoundError, ConflictError, UnauthorizedError } from '../utils/error';
 import { resolveUserIdToObjectId } from '../utils/validation';
@@ -27,7 +28,12 @@ import { accountNameParts, formatUserNameResponse } from '../utils/displayName';
 import { accountNameColumns } from '../utils/publicUserProjection';
 
 const router = express.Router();
+// The person in their own session, or an Oxy service acting for them on what its registry entry declares for
+// `oxy:privacy` (ADR 0066: Mention reads a reader's blocks and restrictions with its own credential, so the reads
+// are charged to Mention's service budget, not the reader's). Then the per-account limit, which reads the person
+// the first step resolved: a service request has none and is budgeted by its credential (`serviceCredentialLimiter`).
 router.use(requesterAuthMiddleware('privacy'));
+router.use(userRateLimiter);
 
 // Get privacy settings (own settings only)
 const getPrivacySettings = asyncHandler(async (req, res) => {
