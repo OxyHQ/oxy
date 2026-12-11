@@ -76,6 +76,24 @@ describe('a federated video served as stored', () => {
     expect(resolveFileMediaMetadata(file).durationSec).toBe(4.2);
   });
 
+  it('records a file with no video stream, so no later pass probes it again', async () => {
+    const s3 = {
+      getPresignedDownloadUrl: jest.fn(() => Promise.resolve('https://bucket.test/a.mp4')),
+    };
+    const service = new VariantService(s3 as unknown as S3Service);
+    jest
+      .spyOn(
+        service as unknown as { probeVideoMetadata: () => Promise<unknown> },
+        'probeVideoMetadata',
+      )
+      .mockRejectedValue(new Error('Source contains no video stream'));
+    const id = await federatedVideo();
+
+    await expect(service.extractSourceMetadataOnly(id)).resolves.toBe(false);
+    const [file] = await getDb().select().from(files).where(eq(files.id, id));
+    expect(file.metadata).toMatchObject({ video: { noVideoStream: true } });
+  });
+
   it('stays served as stored when the probe fails', async () => {
     const s3 = {
       getPresignedDownloadUrl: jest.fn(() => Promise.resolve('https://bucket.test/x.mp4')),
