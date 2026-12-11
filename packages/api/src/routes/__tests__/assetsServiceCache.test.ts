@@ -897,6 +897,8 @@ describe('POST /assets/service/by-ids', () => {
     expect(res.body.data[0]).toMatchObject({
       id: CACHE_FILE_ID,
       hlsRejectedReadyAt: readyAt.toISOString(),
+      // The probe named an audio codec: the bit, never the codec itself.
+      hasAudio: true,
     });
     expect(res.body.data[0]).not.toHaveProperty('hlsReadyAt');
     expect(res.body.data[0]).not.toHaveProperty('variants');

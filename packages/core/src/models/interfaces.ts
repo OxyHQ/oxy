@@ -879,6 +879,12 @@ export interface ServiceAssetMetadata {
   /** width / height, derived at asset processing time. */
   aspectRatio?: number;
   /**
+   * Whether a video has an audio track, from the probe of its original
+   * (`metadata.video.audioCodec`). ABSENT until the video was probed, and for
+   * every file that is not a video.
+   */
+  hasAudio?: boolean;
+  /**
    * When the adaptive HLS ladder for this asset finished transcoding.
    *
    * ABSENT when there is none or hlsRejectedReadyAt rejects its geometry.

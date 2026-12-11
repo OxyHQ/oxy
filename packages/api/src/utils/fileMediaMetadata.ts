@@ -106,6 +106,22 @@ export function resolveFileMediaMetadata(
 }
 
 /**
+ * Whether a video has an audio track, from the ffprobe summary of its original
+ * (`metadata.video`, written by `variantService`): `true` when the probe named an
+ * audio codec, `false` when it probed the video stream (`codec`) and found no
+ * audio, `undefined` when the file is not a video or was never probed.
+ */
+export function resolveFileHasAudio(
+  file: Pick<FileRecord, 'mime' | 'metadata'>,
+): boolean | undefined {
+  if (!file.mime?.startsWith('video/')) return undefined;
+  const video = file.metadata?.video as { codec?: unknown; audioCodec?: unknown } | undefined;
+  if (typeof video?.audioCodec === 'string' && video.audioCodec.length > 0) return true;
+  if (typeof video?.codec === 'string' && video.codec.length > 0) return false;
+  return undefined;
+}
+
+/**
  * Stage the canonical media summary on `metadata.media` (single write
  * chokepoint). The caller persists `file.metadata` afterwards — the two are
  * written together so a rendition set and the dimensions derived from the same
