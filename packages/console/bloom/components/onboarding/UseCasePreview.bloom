@@ -1,0 +1,37 @@
+let PREVIEW_MODELS: [String] = ["Alia", "Kaana Fast", "Kaana Pro"]
+let PREVIEW_RELEASES: [String] = ["v1.4.0", "v1.3.2", "v1.3.1"]
+
+/// A small illustrative composition per use case (components/onboarding/UseCasePreview.tsx), drawn from the parts the console uses.
+struct UseCasePreview: View {
+  let useCase: String
+
+  var body: some View {
+    switch useCase {
+    case "ai-models":
+      Card {
+        for (index, name) in PREVIEW_MODELS.enumerated() {
+          ListItem(name)
+            .subtitle(String(localized: "onboarding.preview.modelSubtitle"))
+            .prefix(Icon(.robot2).size("md"))
+            .trailing(index == 0 ? Chip(String(localized: "onboarding.preview.default")).size(.sm) : EmptyView())
+            .id(name)
+        }
+      }
+    case "publish-apps":
+      Card {
+        for (index, version) in PREVIEW_RELEASES.enumerated() {
+          ListItem(version)
+            .subtitle(String(localized: "onboarding.preview.releaseSubtitle"))
+            .prefix(Icon(.stack).size("md"))
+            .trailing(Chip(String(localized: index == 0 ? "onboarding.preview.live" : "onboarding.preview.previous")).size(.sm))
+            .id(version)
+        }
+      }
+    default:
+      // `build-with-api` (a CodeBlock of a `curl` to `/v1/chat`), `billing-credits` (a UsageCard of the credits) and `explore-platform`
+      // (two StatCards) wait for Bloom to draw `CodeBlock`, `UsageCard` and `StatCards` on the DOM (B0960 today; the plan's B3 and
+      // B4): the panel stays empty for them rather than holding a copy of any.
+      EmptyView()
+    }
+  }
+}

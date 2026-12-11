@@ -1,0 +1,11 @@
+import Page
+
+/// `/playground` (app/(shell)/(pages)/playground.tsx): `/v1/responses` with a pasted `oxy_sk_` key. Its body is the playground section's.
+struct PlaygroundScreen: View {
+  var body: some View {
+    ConsolePage(title: String(localized: "playgroundPage.title"), subtitle: String(localized: "playgroundPage.subtitle"), leading: MenuButton()) {
+      PageSkeleton()
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

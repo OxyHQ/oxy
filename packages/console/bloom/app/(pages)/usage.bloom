@@ -1,0 +1,20 @@
+import Accounts
+import Page
+import Workspace
+
+/// `/usage` (app/(shell)/(pages)/usage.tsx): requests, errors and tokens of the account. Its body is the usage section's.
+struct UsageScreen: View {
+  private let workspace = WorkspaceStore.shared
+
+  func subtitle() -> String {
+    guard let account = workspace.currentAccount else { return String(localized: "usagePage.subtitleNone") }
+    return String(localized: "usagePage.subtitle", args: ["name": accountLabel(account)])
+  }
+
+  var body: some View {
+    ConsolePage(title: String(localized: "usagePage.title"), subtitle: subtitle(), leading: MenuButton()) {
+      PageSkeleton()
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

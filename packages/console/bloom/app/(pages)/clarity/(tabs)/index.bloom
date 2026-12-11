@@ -1,0 +1,6 @@
+import Page
+
+/// `/clarity` (app/(shell)/(pages)/clarity/index.tsx): Clarity's overview (`@clarity.surf/sdk`, api.clarity.surf). Its body is the Clarity section's.
+struct ClarityScreen: View {
+  var body: some View { PageSkeleton() }
+}

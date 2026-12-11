@@ -1,0 +1,64 @@
+import ApiError
+import Config
+import OnboardingSteps
+import Workspace
+
+/// Step 1: the terms (components/onboarding/WelcomeStep.tsx), with the two required acknowledgements and the optional email
+/// choice; Continue accepts the current version. The preview beside it is the platform's.
+struct WelcomeStep: View {
+  @State private var adult: Bool = false
+  @State private var aup: Bool = false
+  @State private var marketing: Bool = false
+  private let store = OnboardingStore.shared
+
+  func submit() {
+    if !canAcceptTerms(adult: adult, aup: aup) { return }
+    Task {
+      do {
+        try await store.acceptTerms(marketingOptIn: marketing)
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "onboarding.saveFailed")))
+      } catch {
+        toast(String(localized: "onboarding.saveFailed"))
+      }
+    }
+  }
+
+  var body: some View {
+    OnboardingFrame(
+      form: VStack(alignment: .leading, spacing: .xl) {
+        OnboardingProgress(current: 0)
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(String(localized: "onboarding.welcome.title")).font(.title1).weight(.bold)
+          Text(String(localized: "onboarding.welcome.subtitle")).foregroundStyle(.muted)
+        }
+        LinkedText(
+          template: String(localized: "onboarding.welcome.notice"),
+          links: ["dataUse": LinkedTextLink(label: String(localized: "onboarding.welcome.dataUseLink"), href: CONSOLE_DATA_USE_URL)],
+        )
+        VStack(alignment: .leading, spacing: .lg) {
+          Checkbox($adult, String(localized: "onboarding.welcome.adult"))
+          Checkbox($aup, String(localized: "onboarding.welcome.aup"))
+          Checkbox($marketing, String(localized: "onboarding.welcome.marketing"))
+        }
+        LinkedText(
+          template: String(localized: "onboarding.welcome.agree"),
+          links: [
+            "terms": LinkedTextLink(label: String(localized: "onboarding.welcome.termsLink"), href: CONSOLE_TERMS_URL),
+            "aup": LinkedTextLink(label: String(localized: "onboarding.welcome.aupLink"), href: CONSOLE_AUP_URL),
+            "privacy": LinkedTextLink(label: String(localized: "onboarding.welcome.privacyLink"), href: CONSOLE_PRIVACY_URL),
+          ],
+        )
+        HStack(spacing: .sm) {
+          Spacer()
+          Button(String(localized: "onboarding.continue"))
+            .disabled(!canAcceptTerms(adult: adult, aup: aup) || store.saving)
+            .loading(store.saving)
+            .onPress { submit() }
+        }
+        .frame(width: .full)
+      },
+      preview: UseCasePreview(useCase: "explore-platform"),
+    )
+  }
+}

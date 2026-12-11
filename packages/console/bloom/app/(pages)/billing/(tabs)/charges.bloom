@@ -1,0 +1,6 @@
+import Page
+
+/// `/billing/charges` (app/(shell)/(pages)/billing/charges.tsx): holds and charges. Its body is the billing section's.
+struct BillingChargesScreen: View {
+  var body: some View { PageSkeleton() }
+}

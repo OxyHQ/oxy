@@ -1,0 +1,90 @@
+// What the console's chrome holds open and chooses, apart from the data: the compact drawer, the command palette, the
+// two dialogs any place may open (a new workspace, a new application), the docked sidebar's fold, the settings dialog,
+// and the colour the person chose (the Expo app's zustand stores in components/shell, `ConsoleSettingsProvider`,
+// and `useBloomTheme`'s preset).
+
+import Routes
+import SettingsDialog
+import Sidebar
+
+/// The chrome's open parts.
+@Observable
+@MainActor
+public final class ConsoleChrome {
+  public static let shared = ConsoleChrome()
+
+  /// The compact window's drawer (the sidebar under the page).
+  public var drawerOpen: Bool = false
+  /// The command palette (`openCommandMenu`, Cmd/Ctrl+K).
+  public var commandOpen: Bool = false
+  /// The new-workspace dialog (`openCreateWorkspace`).
+  public var createWorkspaceOpen: Bool = false
+  /// The new-application dialog (`openNewApplication`).
+  public var newApplicationOpen: Bool = false
+
+  public func closeDrawer() { drawerOpen = false }
+  public func openCommandMenu() { commandOpen = true }
+  public func toggleCommandMenu() { commandOpen = !commandOpen }
+  public func openCreateWorkspace() { createWorkspaceOpen = true }
+  public func openNewApplication() { newApplicationOpen = true }
+}
+
+/// The docked sidebar's fold (the original keeps it for the visit, `useState(false)`): one model the shell's column and the
+/// sidebar both read.
+public let consoleSidebarState = SidebarState()
+
+/// The console's settings (BloomUI's `SettingsDialog`): a dialog over the page, its pages Account, Audit, Appearance and
+/// Language. A `/settings…` address opens it and returns to the dashboard (`SettingsLink`).
+public let consoleSettings = SettingsDialogState(route: { page in settingsRoute(page) }, home: Route.dashboard)
+
+/// The settings route of a page: the list, Account or Audit (the routes the Expo app has); a page without its own address is the list's.
+func settingsRoute(_ page: String?) -> Route {
+  switch page {
+  case "account":
+    return Route.settingsAccount
+  case "audit":
+    return Route.settingsAudit
+  default:
+    return Route.settings
+  }
+}
+
+/// The pages of the settings dialog, in the list's order (`PAGES`).
+public let CONSOLE_SETTINGS_PAGES: [String] = ["account", "audit", "appearance", "language"]
+
+/// The Oxy row of the list (`oxy-account`): it closes the dialog and opens Oxy's account center.
+public let OXY_ACCOUNT_PAGE = "oxy-account"
+
+/// The console's colour (`useBloomTheme().colorPreset`): `oxy`, the console's own, until the person picks another; kept on the device.
+@Observable
+@MainActor
+public final class ConsoleTheme {
+  public static let shared = ConsoleTheme(store: KeyValueStore(name: "console.theme"))
+
+  let store: KeyValueStore
+  public private(set) var preset: String
+
+  public init(store: KeyValueStore) {
+    self.store = store
+    self.preset = store.string("preset") ?? "oxy"
+  }
+
+  /// Chooses one of the offered presets and keeps it.
+  public func setPreset(_ name: String) {
+    if !consolePresets().contains(name) { return }
+    preset = name
+    store.set(name, for: "preset")
+  }
+}
+
+/// The presets the Appearance page offers (`PRESETS`): the console's own (`oxy`) first, then the free ones (neither a handle's nor
+/// sold with a subscription).
+public func consolePresets() -> [String] {
+  let handle = handleColorPresets()
+  let premium = premiumColorPresets()
+  var out = ["oxy"]
+  for name in colorPresets() {
+    if name != "oxy" && !handle.contains(name) && !premium.contains(name) { out.append(name) }
+  }
+  return out
+}

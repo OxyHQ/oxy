@@ -1,0 +1,90 @@
+import Accounts
+import ApiError
+import Applications
+import Session
+import SidebarTree
+import Workspace
+
+/// Creates an application under the active account and lands on its page (components/apps/CreateApplicationDialog.tsx): its name
+/// (required), description and website, Cancel and Create. From the bottom on a phone, centred from `md` (Bloom's dialog).
+public struct CreateApplicationDialog: View {
+  @Binding var presented: Bool
+  @State private var name: String = ""
+  @State private var details: String = ""
+  @State private var websiteUrl: String = ""
+  @State private var creating: Bool = false
+  private let session = Session.shared
+  private let workspace = WorkspaceStore.shared
+  private let apps = ApplicationsStore.shared
+
+  func close() {
+    presented = false
+    name = ""
+    details = ""
+    websiteUrl = ""
+  }
+
+  /// The body of `POST /applications`: the name, the description and website when given, under the active account.
+  func body(_ ownerAccountId: String?) -> JSONValue {
+    var fields: [String: JSONValue] = ["name": String.encode(name.trimmed())]
+    if let owner = ownerAccountId { fields["ownerAccountId"] = String.encode(owner) }
+    if !details.trimmed().isEmpty { fields["description"] = String.encode(details.trimmed()) }
+    if !websiteUrl.trimmed().isEmpty { fields["websiteUrl"] = String.encode(websiteUrl.trimmed()) }
+    return jsonObject(fields)
+  }
+
+  func create() {
+    creating = true
+    Task {
+      do {
+        let answer = try await session.api.post("/applications", json: body(workspace.currentAccount?.accountId))
+        guard let created = readApplicationSummary(answer) else {
+          throw ConsoleApiError(status: none)
+        }
+        apps.added(created)
+        close()
+        toast(String(localized: "applications.create.created"))
+        push(href: appHref(created.id))
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "applications.create.failed")))
+      } catch {
+        toast(String(localized: "applications.create.failed"))
+      }
+      creating = false
+    }
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        TextField($name, String(localized: "applications.fields.name"))
+          .placeholder(String(localized: "applications.fields.namePlaceholder"))
+          .maxLength(100)
+        TextField($details, String(localized: "applications.fields.description"))
+          .placeholder(String(localized: "applications.fields.descriptionPlaceholder"))
+          .maxLength(500)
+          .multiline()
+        TextField($websiteUrl, String(localized: "applications.fields.websiteUrl"))
+          .placeholder("https://example.com")
+          .keyboard(.url)
+          .autocapitalize(.none)
+          .autocorrect(false)
+        HStack(spacing: .sm) {
+          Button(String.common(.cancel)).style(.subtle).tint(.neutral).disabled(creating).onPress { close() }
+          Button(String(localized: "applications.create.submit"))
+            .disabled(name.trimmed().isEmpty || creating)
+            .loading(creating)
+            .onPress { create() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "applications.create.title"))
+    .message(String(localized: "applications.create.body"))
+    .label(String(localized: "applications.create.title"))
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}

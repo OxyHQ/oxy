@@ -1,0 +1,44 @@
+// The console's frame (the Expo app's components/shell/ConsoleShell.tsx): BloomUI's `AppShell` owns the gutter, the
+// sidebar (docked from `lg`, its rail from 768, the reveal drawer below) and the compact bottom bar; each page is one
+// panel (framed, 8 from the window's edge). Mounted once with it: the command palette, the new-workspace dialog, the
+// new-application dialog and the settings dialog, which any place opens (`ConsoleChrome`, `consoleSettings`).
+
+import AppShell
+import Apps
+import ConsoleKit
+import Settings
+import Sidebar
+
+public struct ConsoleShell: View {
+  public let main: View
+  private let chrome = ConsoleChrome.shared
+  private let sidebarState = consoleSidebarState
+
+  public var body: some View {
+    // Read here, so the column takes the folded sidebar's width the moment it folds and the drawer redraws when it opens.
+    let open = chrome.drawerOpen
+    let collapsed = sidebarState.collapsed
+    Group {
+      AppShell(
+        style: .docked,
+        presentation: .framed,
+        sidebar: ConsoleSidebar(form: .docked),
+        main: main,
+        bar: ConsoleBottomBar(),
+        mobileSidebar: ConsoleSidebar(form: .drawer),
+        rail: ConsoleSidebar(form: .rail),
+        railWidth: sidebarWidth(.sm, collapsed: true, hasAction: false),
+        drawer: .reveal,
+        compactGutter: 8.0,
+        drawerOpen: Binding(get: open, set: { on in chrome.drawerOpen = on }),
+        navWidth: sidebarWidth(.sm, collapsed: collapsed && !open, hasAction: false),
+        expandedNavWidth: sidebarWidth(.sm, collapsed: false, hasAction: false),
+        gutter: .sm,
+      )
+      CommandMenu()
+      CreateWorkspaceDialog()
+      CreateApplicationDialog(presented: Binding(get: chrome.newApplicationOpen, set: { on in chrome.newApplicationOpen = on }))
+      ConsoleSettingsDialog()
+    }
+  }
+}

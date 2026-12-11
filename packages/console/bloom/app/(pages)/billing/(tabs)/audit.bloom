@@ -1,0 +1,6 @@
+import Page
+
+/// `/billing/audit` (app/(shell)/(pages)/billing/audit.tsx): the ledger. Its body is the billing section's.
+struct BillingAuditScreen: View {
+  var body: some View { PageSkeleton() }
+}

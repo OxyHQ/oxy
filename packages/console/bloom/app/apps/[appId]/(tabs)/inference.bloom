@@ -1,0 +1,8 @@
+import Page
+
+/// `/apps/<appId>/inference` (app/(shell)/apps/[appId]/inference.tsx): inference: policy, BYOK, usage and budgets. Its body is the apps section's.
+struct AppInferenceScreen: View {
+  let appId: String
+
+  var body: some View { PageSkeleton() }
+}

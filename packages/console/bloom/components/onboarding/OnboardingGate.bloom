@@ -1,0 +1,151 @@
+// The console's first-run welcome (the Expo app's components/onboarding/*): terms until the current version is accepted,
+// then the use-case question, then the console. Nothing is kept on the device: the step is derived from the API's state
+// (`OnboardingStore`), so a new terms version asks everyone again. A failed read says the welcome is unavailable and
+// offers a retry rather than holding the console behind a blank screen.
+
+import Config
+import StepFlow
+import OnboardingSteps
+import Workspace
+
+public struct OnboardingGate: View {
+  public let content: View
+  private let store = OnboardingStore.shared
+
+  public var body: some View {
+    if store.failed {
+      VStack(alignment: .center, spacing: .none) {
+        Spacer()
+        EmptyState(String(localized: "onboarding.unavailable.title"))
+          .icon(.refresh)
+          .media(.circle)
+          .description(String(localized: "onboarding.unavailable.body"))
+          .action(Button(String(localized: "state.retry")).onPress { Task { await store.load() } })
+        Spacer()
+      }
+      .padding(.all, .xl)
+      .frame(width: .full, minHeight: .full)
+      .grow()
+    } else if let state = store.state {
+      switch deriveOnboardingStep(state) {
+      case .terms:
+        WelcomeStep()
+      case .useCases:
+        UseCasesStep()
+      case .done:
+        content
+      }
+    } else {
+      SkeletonGroup {
+        VStack(alignment: .leading, spacing: .lg) {
+          Skeleton("text").frame(width: "40%", height: "28")
+          Skeleton("text").frame(width: "60%", height: "14")
+          Skeleton("rect").frame(width: .full, height: "160").corner(.lg)
+        }
+        .padding(.all, "2xl")
+        .frame(width: .full)
+      }
+      .grow()
+    }
+  }
+}
+
+/// The welcome's frame (`OnboardingFrame`): the form in a column at most 560 wide, centred in the window's height, and from `md`
+/// the preview beside it in a rounded panel of the page's secondary fill, as wide again. Below `md` the form alone.
+struct OnboardingFrame: View {
+  let form: View
+  let preview: View
+
+  var body: some View {
+    HStack(alignment: .top, spacing: .md) {
+      VStack(alignment: .leading, spacing: .xl) {
+        Spacer()
+        form
+        Spacer()
+      }
+      .padding(.all, .xl)
+      .when(.md) { v in v.padding(.all, "2xl") }
+      .frame(maxWidth: "560", minHeight: .full)
+      .grow()
+      VStack(alignment: .center, spacing: .none) {
+        Spacer()
+        VStack(alignment: .leading, spacing: .none) { preview }.frame(width: .full, maxWidth: "440")
+        Spacer()
+      }
+      .padding(.all, "2xl")
+      .background(.surface)
+      .corner("3xl")
+      .accessibilityHidden(true)
+      .frame(width: "560", minHeight: .full)
+      .hidden()
+      .when(.md) { v in v.hidden(false) }
+    }
+    .padding(.all, .md)
+    .frame(width: .full, minHeight: .full)
+    .grow()
+  }
+}
+
+/// The step's progress over the two steps, named "Step n of 2" (`WizardProgress` with its title hidden).
+struct OnboardingProgress: View {
+  let current: Int
+
+  var body: some View {
+    StepProgress(
+      count: 2,
+      current: current,
+      label: String(localized: "onboarding.stepCount", args: ["position": "\(current + 1)", "total": "2"]),
+    )
+  }
+}
+
+/// A translated sentence with `{{name}}` slots filled by links (`LinkedText`), so each language keeps its own word order; the links
+/// open the Oxy website. Up to three slots (the welcome's sentences have one and three).
+struct LinkedText: View {
+  let template: String
+  /// The slots' names, each with its label and address.
+  let links: [String: LinkedTextLink]
+
+  /// The sentence cut at its slots: text, slot, text… always seven parts (missing ones empty).
+  func parts() -> [String] {
+    var out: [String] = []
+    var rest = template
+    while out.count < 6 {
+      let pieces = rest.components(separatedBy: "{{")
+      if pieces.count < 2 { break }
+      let after = pieces.dropFirst().joined(separator: "{{")
+      let slot = after.components(separatedBy: "}}")
+      if slot.count < 2 { break }
+      out.append(pieces[0])
+      out.append(slot[0])
+      rest = slot.dropFirst().joined(separator: "}}")
+    }
+    out.append(rest)
+    while out.count < 7 { out.append("") }
+    return out
+  }
+
+  func label(_ slot: String) -> String { links[slot]?.label ?? slot }
+  func address(_ slot: String) -> String { links[slot]?.href ?? "" }
+
+  var body: some View {
+    let p = parts()
+    Text(
+      Text(p[0]),
+      Text(label(p[1])).link(address(p[1])).foregroundStyle(.foreground),
+      Text(p[2]),
+      Text(label(p[3])).link(address(p[3])).foregroundStyle(.foreground),
+      Text(p[4]),
+      Text(label(p[5])).link(address(p[5])).foregroundStyle(.foreground),
+      Text(p[6])
+    )
+    .font(.sm)
+    .foregroundStyle(.muted)
+  }
+}
+
+/// A link of a `LinkedText`: its label and where it goes.
+struct LinkedTextLink: Equatable {
+  let label: String
+  let href: String
+}

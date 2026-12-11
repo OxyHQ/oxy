@@ -1,0 +1,8 @@
+import Page
+
+/// `/apps/<appId>/usage` (app/(shell)/apps/[appId]/usage.tsx): usage. Its body is the apps section's.
+struct AppUsageScreen: View {
+  let appId: String
+
+  var body: some View { PageSkeleton() }
+}

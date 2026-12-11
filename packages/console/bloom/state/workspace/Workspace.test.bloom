@@ -1,0 +1,48 @@
+import Accounts
+import OxyClient
+import OxyHost
+import Session
+import Workspace
+
+// No server answers here: what the store decides on its own (the selection, the switch's context, the signed-out state).
+let NOWHERE = "http://127.0.0.1:1"
+
+func offlineSession() -> Session {
+  Session(account: OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }))
+}
+
+func directory(_ text: String) -> DeviceDirectory? { readDeviceDirectory(try? JSON.parse(text)) }
+
+let DIRECTORY = "{\"deviceId\":\"d1\",\"revision\":3,\"activeContextId\":\"c-me\",\"updatedAt\":1,\"principals\":[{\"id\":\"p1\",\"userId\":\"me\",\"authuser\":0,\"user\":{\"id\":\"me\",\"username\":\"me\"},\"contexts\":[{\"id\":\"c-me\",\"accountId\":\"me\",\"kind\":\"personal\",\"relationship\":\"self\",\"account\":{\"id\":\"me\",\"username\":\"me\"},\"onDevice\":true,\"available\":true,\"active\":true},{\"id\":\"c-org\",\"accountId\":\"org\",\"kind\":\"organization\",\"relationship\":\"owner\",\"account\":{\"id\":\"org\",\"username\":\"org\"},\"onDevice\":false,\"available\":true,\"active\":false},{\"id\":\"c-held\",\"accountId\":\"held\",\"kind\":\"organization\",\"relationship\":\"member\",\"account\":{\"id\":\"held\",\"username\":\"held\"},\"onDevice\":false,\"available\":false,\"active\":false}]}]}"
+
+test("switching into an account activates the signed-in person's context for it, never one the server holds back") {
+  let held = directory(DIRECTORY)
+  #expect(held != none)
+  #expect(contextFor("org", held) == "c-org")
+  #expect(contextFor("me", held) == "c-me")
+  #expect(contextFor("held", held) == none)
+  #expect(contextFor("stranger", held) == none)
+  #expect(contextFor("org", none) == none)
+}
+
+test("signed out, the list is empty and nothing is read") {
+  let store = WorkspaceStore(session: offlineSession())
+  await store.load()
+  #expect(await store.accounts.isEmpty)
+  #expect(await store.currentAccount == none)
+  #expect(await store.failed == false)
+}
+
+test("signed out, the shared reads answer nothing") {
+  let session = offlineSession()
+  await session.start()
+  let claims = ClaimsAccess(session: session)
+  await claims.load()
+  #expect(await claims.canReview == false)
+  let onboarding = OnboardingStore(session: session)
+  await onboarding.load()
+  #expect(await onboarding.state == none)
+  let apps = ApplicationsStore(session: session)
+  await apps.load("org")
+  #expect(await apps.applications.isEmpty)
+}

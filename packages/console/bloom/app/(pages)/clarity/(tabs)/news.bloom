@@ -1,0 +1,6 @@
+import Page
+
+/// `/clarity/news` (app/(shell)/(pages)/clarity/news.tsx): Clarity's news (`@clarity.surf/sdk`, api.clarity.surf). Its body is the Clarity section's.
+struct ClarityNewsScreen: View {
+  var body: some View { PageSkeleton() }
+}

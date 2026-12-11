@@ -1,0 +1,6 @@
+import Page
+
+/// `/billing` (app/(shell)/(pages)/billing/index.tsx): balance, profile, auto-recharge, invoices and top-up. Its body is the billing section's.
+struct BillingScreen: View {
+  var body: some View { PageSkeleton() }
+}

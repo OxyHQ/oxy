@@ -1,0 +1,51 @@
+import ConsoleKit
+import SettingsDialog
+import Navigation
+import Workspace
+
+/// The command palette (components/shell/CommandMenu.tsx): Bloom's `Command`, opened by Cmd/Ctrl+K or the sidebar's Search; its
+/// commands are the console's actions, then every section (the staff ones for staff) and Settings (`consoleCommands`).
+public struct CommandMenu: View {
+  @Environment(\.openURL) private var openURL
+  private let chrome = ConsoleChrome.shared
+  private let claims = ClaimsAccess.shared
+
+  func run(_ action: ConsoleCommandAction) {
+    chrome.commandOpen = false
+    switch action {
+    case .navigate(let href):
+      push(href: href)
+    case .openExternal(let address):
+      if let url = URL(string: address) { openURL(url) }
+    case .openSettings:
+      consoleSettings.open()
+    case .createWorkspace:
+      chrome.openCreateWorkspace()
+    }
+  }
+
+  func group(_ name: String) -> [ConsoleCommand] {
+    consoleCommands(claims.canReview).filter { command in command.group == name }
+  }
+
+  public var body: some View {
+    Group {
+      Text("").keyboardShortcut("Mod+K") { chrome.toggleCommandMenu() }.hidden()
+      Command {
+        CommandGroup(String(localized: "commandMenu.groups.actions")) {
+          for command in group("actions") {
+            CommandItem(String(localized: command.labelKey)).id(command.id).icon(command.icon).keywords(command.keywords).onPress { run(command.action) }
+          }
+        }
+        CommandGroup(String(localized: "commandMenu.groups.navigation")) {
+          for command in group("navigation") {
+            CommandItem(String(localized: command.labelKey)).id(command.id).icon(command.icon).onPress { run(command.action) }
+          }
+        }
+      }
+      .presented(Binding(get: chrome.commandOpen, set: { on in chrome.commandOpen = on }))
+      .placeholder(String(localized: "commandMenu.placeholder"))
+      .emptyLabel(String(localized: "commandMenu.empty"))
+    }
+  }
+}

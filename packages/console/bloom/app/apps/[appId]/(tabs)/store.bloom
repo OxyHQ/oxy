@@ -1,0 +1,8 @@
+import Page
+
+/// `/apps/<appId>/store` (app/(shell)/apps/[appId]/store.tsx): the store listing. Its body is the apps section's.
+struct AppStoreScreen: View {
+  let appId: String
+
+  var body: some View { PageSkeleton() }
+}

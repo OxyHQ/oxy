@@ -1,0 +1,52 @@
+import Applications
+import Media
+import Page
+import SidebarTree
+import Workspace
+
+/// An application's page, one tab per address under `/apps/<id>` (app/(shell)/apps/[appId]/_layout.tsx with
+/// components/apps/ApplicationHeader.tsx): its identity (logo, name, description, status) and its section tabs in the toolbar,
+/// the tab's body under them. Back shows only while the detail is drawn alone (below `lg`); beside the list, the list is the way back.
+/// Reading the whole application, the caller's access and the tabs it allows (`credentials:read`, `roles:read`…) are the apps
+/// section's; until then the name the list holds is the title and every tab is offered.
+struct AppDetailTabs: View {
+  let appId: String
+  let content: View
+  @Environment(\.pathname) private var pathname
+  private let viewport = Viewport.shared
+  private let apps = ApplicationsStore.shared
+
+  func summary() -> ApplicationSummary? { apps.applications.first(where: { app in app.id == appId }) }
+
+  func active() -> String {
+    let parts = pathname.components(separatedBy: "/").filter { part in !part.isEmpty }
+    let tab = parts.count > 2 ? parts[2] : "general"
+    return APP_TABS.contains(tab) ? tab : "general"
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        Tabs(Binding(get: active(), set: { tab in push(href: appHref(appId, tab)) })) {
+          for tab in APP_TABS { TabItem(tab, String(localized: "applications.tabs.\(tab)")) }
+        }
+        .style(.underline)
+        .padding(.horizontal, .md)
+        .frame(width: .full)
+        .sticky()
+        VStack(alignment: .leading, spacing: .xl) { content }
+          .padding(.all, .md)
+          .padding(.bottom, "3xl")
+          .frame(width: .full, maxWidth: "5xl")
+      }
+      .frame(width: .full)
+    }
+    .topToolbar(
+      TopToolbar(summary()?.name ?? "")
+        .titleVisual(Avatar(storedImageURL(summary()?.icon) ?? "", { name: summary()?.name ?? "" }).size(.md))
+        .backLabel(String(localized: "applications.backToList")),
+    )
+    .navigationBarBackButtonHidden(viewport.wide)
+    .scrollEdge(.soft)
+  }
+}

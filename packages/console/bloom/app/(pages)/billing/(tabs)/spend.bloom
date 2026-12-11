@@ -1,0 +1,6 @@
+import Page
+
+/// `/billing/spend` (app/(shell)/(pages)/billing/spend.tsx): spend by application, model, provider and environment. Its body is the billing section's.
+struct BillingSpendScreen: View {
+  var body: some View { PageSkeleton() }
+}

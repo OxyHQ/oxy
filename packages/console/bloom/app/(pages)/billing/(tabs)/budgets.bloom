@@ -1,0 +1,6 @@
+import Page
+
+/// `/billing/budgets` (app/(shell)/(pages)/billing/budgets.tsx): budgets and alerts. Its body is the billing section's.
+struct BillingBudgetsScreen: View {
+  var body: some View { PageSkeleton() }
+}

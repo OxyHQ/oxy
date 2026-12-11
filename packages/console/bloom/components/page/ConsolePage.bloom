@@ -1,0 +1,64 @@
+// The frame every page of the console draws (the original's `Screen` with its `PageHeader`): the top toolbar (the title,
+// its subtitle, the section's menu button, its actions and an accessory row such as a page's tabs) over the page's
+// content, which scrolls with the document. A section's root is a destination of the menu: its route hides Back and leads
+// with the menu button; a page pushed over a section (a claim over the queue) keeps Back and has no menu button.
+//
+//     ConsolePage(title: String(localized: "usagePage.title"), subtitle: subtitle, leading: MenuButton()) {
+//       UsageBody()
+//     }
+//     .navigationBarBackButtonHidden()
+
+/// The console's page frame.
+public struct ConsolePage: View {
+  public let title: String
+  public var subtitle: String? = none
+  /// The toolbar's leading item: the section's `MenuButton()` on a menu destination; none on a page pushed over one (its Back).
+  public var leading: View? = none
+  /// The toolbar's trailing items (a badge, an action).
+  public var actions: View? = none
+  /// The row under the toolbar (the page's tabs, the original header's `accessory`): the page's first row, docked under the toolbar
+  /// as the page scrolls, the two reading as one bar (the toolbar contract, §4).
+  public var accessory: View? = none
+  public let content: View
+
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        if let accessory { accessory.padding(.horizontal, .md).frame(width: .full).sticky() }
+        VStack(alignment: .leading, spacing: .lg) { content }
+          .padding(.all, .md)
+          .when(.md) { v in v.padding(.all, .lg) }
+          .frame(width: .full)
+      }
+      .frame(width: .full)
+    }
+    .topToolbar(
+      TopToolbar(title)
+        .subtitle(subtitle)
+        .toolbarLeading { if let leading { leading } }
+        .toolbar { if let actions { actions } },
+    )
+    .scrollEdge(.soft)
+  }
+}
+
+/// The skeleton a page body draws while its section is read (the original's `DetailSkeleton`): a title line, a subtitle line, a
+/// card and four text lines. Never a spinner.
+public struct PageSkeleton: View {
+  public init() {}
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        Skeleton("text").frame(width: "60%", height: "28")
+        Skeleton("text").frame(width: "40%", height: "14")
+        Skeleton("rect").frame(width: .full, height: "160").corner(.lg)
+        Skeleton("text").frame(width: .full, height: "14")
+        Skeleton("text").frame(width: .full, height: "14")
+        Skeleton("text").frame(width: .full, height: "14")
+        Skeleton("text").frame(width: "65%", height: "14")
+      }
+      .frame(width: .full)
+    }
+  }
+}

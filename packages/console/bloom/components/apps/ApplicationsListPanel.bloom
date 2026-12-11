@@ -1,0 +1,33 @@
+import Accounts
+import ConsoleKit
+import Page
+import Workspace
+
+/// The applications list panel (components/apps/ApplicationsList.tsx): its toolbar (the title, the menu button, and "Create
+/// application" for a caller who holds `apps:create` on the active account) over the account's applications. The list itself (the
+/// filter, the rows, the empty state) is the apps section's; it draws its skeleton until then.
+public struct ApplicationsListPanel: View {
+  private let workspace = WorkspaceStore.shared
+  private let chrome = ConsoleChrome.shared
+
+  public init() {}
+
+  func canCreate() -> Bool {
+    guard let account = workspace.currentAccount else { return false }
+    return canCreateApplications(account)
+  }
+
+  public var body: some View {
+    ConsolePage(
+      title: String(localized: "applications.title"),
+      subtitle: String(localized: "applications.subtitle"),
+      leading: MenuButton(),
+      actions: canCreate()
+        ? Button(Icon(.add)).shape(.circle).label(String(localized: "applications.create.cta")).onPress { chrome.openNewApplication() }
+        : none,
+    ) {
+      PageSkeleton()
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

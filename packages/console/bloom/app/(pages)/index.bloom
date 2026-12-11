@@ -1,0 +1,21 @@
+import Accounts
+import Page
+import Workspace
+
+/// `/`: the dashboard (the Expo app's app/(shell)/(pages)/index.tsx): the onboarding checklist and the 30-day overview. Its body is
+/// the dashboard section's.
+struct DashboardScreen: View {
+  private let workspace = WorkspaceStore.shared
+
+  func subtitle() -> String {
+    guard let account = workspace.currentAccount else { return String(localized: "dashboard.subtitle") }
+    return String(localized: "dashboardPage.subtitleWorkspace", args: ["name": accountLabel(account)])
+  }
+
+  var body: some View {
+    ConsolePage(title: String(localized: "dashboard.title"), subtitle: subtitle(), leading: MenuButton()) {
+      PageSkeleton()
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

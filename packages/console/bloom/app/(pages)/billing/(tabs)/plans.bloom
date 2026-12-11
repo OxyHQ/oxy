@@ -1,0 +1,6 @@
+import Page
+
+/// `/billing/plans` (app/(shell)/(pages)/billing/plans.tsx): subscriptions and credit plans. Its body is the billing section's.
+struct BillingPlansScreen: View {
+  var body: some View { PageSkeleton() }
+}

@@ -1,0 +1,13 @@
+import Page
+
+/// `/claims/<claimId>` (app/(shell)/(pages)/claims/[claimId].tsx): one content claim, over the queue (its Back). The claim's reference
+/// and kind as the title, and its body, are the claims section's.
+struct ClaimScreen: View {
+  let claimId: String
+
+  var body: some View {
+    ConsolePage(title: String(localized: "claimsPage.title")) {
+      PageSkeleton()
+    }
+  }
+}

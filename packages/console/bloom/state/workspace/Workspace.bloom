@@ -1,0 +1,328 @@
+// Which account the console acts as, and the reads every page shares about it (the Expo app's hooks/use-account.tsx
+// `AccountProvider`, `useApplications`, `useContentClaimsAccess` and `useConsoleOnboarding`). The accounts the caller
+// may manage come from `GET /accounts`; the one the console acts as is the stored selection when it is still in the
+// list, else the personal account, else the first. The active workspace IS the session's identity: choosing another
+// switches Oxy's session into it (the device's context for that account, `OxyAccount.activateContext`), so every read
+// after it is that account's.
+
+import Accounts
+import ApiError
+import Applications
+import OnboardingSteps
+import OxyClient
+import OxyHost
+import Session
+
+/// Where the console's selection is kept (`CURRENT_ACCOUNT_KEY`), the Expo app's key, read raw.
+public let CURRENT_ACCOUNT_KEY = "oxy-current-account-id"
+
+/// The accounts the caller may manage and the one the console acts as.
+@Observable
+@MainActor
+public final class WorkspaceStore {
+  public static let shared = WorkspaceStore(session: Session.shared)
+
+  let session: Session
+  /// Every account the caller may manage (unfiltered: the console manages accounts it can never become).
+  public private(set) var accounts: [AccountNode] = []
+  /// The first read of the list is running (`isLoading`).
+  public private(set) var loading: Bool = false
+  /// The last read failed.
+  public private(set) var failed: Bool = false
+  /// The selected account's id, seeded from the device.
+  public private(set) var selectedId: String? = none
+
+  public init(session: Session) {
+    self.session = session
+    self.selectedId = RawLocalStorage.string(CURRENT_ACCOUNT_KEY)
+  }
+
+  /// The account the console acts as: the selection when it is listed, else the default (personal first).
+  public var currentAccount: AccountNode? { resolveCurrentAccount(accounts, selectedId) }
+
+  /// Reads the list (`GET /accounts`) while someone is signed in, asked up to three times (`retry: 2`); signed out it empties.
+  public func load() async {
+    if !session.signedIn {
+      accounts = []
+      failed = false
+      return
+    }
+    loading = accounts.isEmpty
+    var attempt = 0
+    while attempt < 3 {
+      do {
+        accounts = readAccountNodes(try await session.api.get("/accounts"))
+        failed = false
+        break
+      } catch let error as ConsoleApiError {
+        if isPermissionRefused(error) || attempt == 2 { failed = true; break }
+      } catch {
+        if attempt == 2 { failed = true; break }
+      }
+      attempt += 1
+    }
+    loading = false
+    reconcile()
+  }
+
+  /// The kept selection follows the account actually resolved (a stale or invalid id becomes the default once the list loads), and the
+  /// session's own account when it changed from outside the switcher (Oxy's account menu).
+  public func reconcile() {
+    if let userId = session.accountId {
+      if accounts.contains(where: { a in a.accountId == userId }) && userId != selectedId {
+        select(userId)
+        return
+      }
+    }
+    if let current = currentAccount {
+      if current.accountId != selectedId { select(current.accountId) }
+    }
+  }
+
+  func select(_ id: String) {
+    selectedId = id
+    RawLocalStorage.set(id, for: CURRENT_ACCOUNT_KEY)
+  }
+
+  /// Acts as `node` (`setCurrentAccount`): the session switches into it first when it is another account, then it is selected.
+  public func setCurrentAccount(_ node: AccountNode) async throws {
+    if node.accountId != currentAccount?.accountId {
+      try await switchToAccount(node.accountId)
+    }
+    select(node.accountId)
+  }
+
+  /// The session switches into `accountId` (`switchToAccount`): the device's context for that account among the signed-in person's,
+  /// activated (its session minted server-side on its first activation). A context the device directory does not list, or one it
+  /// may not activate now, is a refusal.
+  func switchToAccount(_ accountId: String) async throws {
+    let account = session.account
+    if contextFor(accountId, account.directory) == none { await account.refreshDirectory() }
+    guard let contextId = contextFor(accountId, account.directory) else {
+      throw ConsoleApiError(status: 403, code: "CONTEXT_UNAVAILABLE")
+    }
+    if !(await account.activateContext(contextId)) { throw ConsoleApiError(status: none) }
+  }
+
+  /// Creates an organization workspace (`createAccount`), adds it to the list and switches into it.
+  public func createWorkspace(name: String, handle: String) async throws -> AccountNode {
+    let body = jsonObject([
+      "kind": String.encode("organization"),
+      "username": String.encode(handle),
+      "name": jsonObject(["first": String.encode(name)]),
+    ])
+    guard let created = readAccountNodeAnswer(try await session.api.post("/accounts", json: body)) else {
+      throw ConsoleApiError(status: none)
+    }
+    accounts.append(created)
+    await load()
+    try await setCurrentAccount(created)
+    return created
+  }
+
+  /// Updates an account's fields (`PATCH /accounts/:id`) and reads the list again.
+  public func updateAccount(_ accountId: String, _ fields: JSONValue) async throws -> AccountNode? {
+    let updated = readAccountNodeAnswer(try await session.api.patch("/accounts/\(percentEncoded(accountId))", json: fields))
+    await load()
+    return updated
+  }
+
+  /// Archives an account (`DELETE /accounts/:id`) and reads the list again.
+  public func archiveAccount(_ accountId: String) async throws {
+    _ = try await session.api.delete("/accounts/\(percentEncoded(accountId))")
+    await load()
+  }
+
+  // Members are grants; invitations are separate, consent-based deliveries (the Expo app's `useAccountMembers`,
+  // `useInviteAccountMember`, `useUpdateAccountMember`, `useRemoveAccountMember`, `useTransferAccountOwnership`). Each answers the
+  // API's payload; the settings section reads its members from it.
+
+  /// `GET /accounts/:id/members`: the account's members (`members`).
+  public func members(_ accountId: String) async throws -> [JSONValue] {
+    (try await session.api.get("/accounts/\(percentEncoded(accountId))/members"))?["members"]?.array ?? []
+  }
+
+  /// Invites someone by handle or email with a role other than owner (`POST /accounts/:id/invitations`); answers the invitation.
+  public func inviteMember(_ accountId: String, usernameOrEmail: String, role: String) async throws -> JSONValue? {
+    let body = jsonObject(["email": String.encode(usernameOrEmail), "role": String.encode(role)])
+    return (try await session.api.post("/accounts/\(percentEncoded(accountId))/invitations", json: body))?["invitation"]
+  }
+
+  /// Changes a member's role (`PATCH /accounts/:id/members/:memberId`); answers the member.
+  public func updateMember(_ accountId: String, memberId: String, role: String) async throws -> JSONValue? {
+    let path = "/accounts/\(percentEncoded(accountId))/members/\(percentEncoded(memberId))"
+    return (try await session.api.patch(path, json: jsonObject(["role": String.encode(role)])))?["member"]
+  }
+
+  /// Removes a member (`DELETE /accounts/:id/members/:memberId`).
+  public func removeMember(_ accountId: String, memberId: String) async throws {
+    _ = try await session.api.delete("/accounts/\(percentEncoded(accountId))/members/\(percentEncoded(memberId))")
+  }
+
+  /// Hands the account to another member (`POST /accounts/:id/transfer-ownership`) and reads the list again.
+  public func transferOwnership(_ accountId: String, userId: String) async throws {
+    _ = try await session.api.post("/accounts/\(percentEncoded(accountId))/transfer-ownership", json: jsonObject(["userId": String.encode(userId)]))
+    await load()
+  }
+
+  /// Signed out: nothing of the previous account stays.
+  public func clear() {
+    accounts = []
+    failed = false
+  }
+}
+
+/// The device directory's context for `accountId` among the signed-in person's (the principal behind the active context): one
+/// the server lets the device activate now.
+public func contextFor(_ accountId: String, _ directory: DeviceDirectory?) -> String? {
+  guard let active = activeDeviceContext(directory) else { return none }
+  for context in active.principal.contexts {
+    if context.accountId == accountId && context.available { return context.id }
+  }
+  return none
+}
+
+/// The active workspace's applications, for the sidebar's tree and the applications list (`useApplications`).
+@Observable
+@MainActor
+public final class ApplicationsStore {
+  public static let shared = ApplicationsStore(session: Session.shared)
+
+  let session: Session
+  public private(set) var applications: [ApplicationSummary] = []
+  public private(set) var loading: Bool = false
+  public private(set) var failed: Bool = false
+  /// The account the list is of: a list never shows another account's applications.
+  public private(set) var accountId: String? = none
+
+  public init(session: Session) { self.session = session }
+
+  /// Reads the applications `accountId` owns, asked up to three times (`retry: 2`).
+  public func load(_ accountId: String?) async {
+    guard let id = accountId, session.signedIn else {
+      applications = []
+      self.accountId = none
+      return
+    }
+    if self.accountId != id {
+      applications = []
+      self.accountId = id
+    }
+    loading = applications.isEmpty
+    var attempt = 0
+    while attempt < 3 {
+      do {
+        applications = readApplicationSummaries(try await session.api.get(applicationsPath(id)))
+        failed = false
+        break
+      } catch {
+        if attempt == 2 { failed = true }
+      }
+      attempt += 1
+    }
+    loading = false
+  }
+
+  /// A new application leads the list (`useCreateApplication`'s `onSuccess`).
+  public func added(_ app: ApplicationSummary) {
+    applications = [app] + applications.filter { a in a.id != app.id }
+  }
+}
+
+/// Whether the signed-in account is staff who may review content claims (`GET /content-claims/access`, `canReview`): the claims
+/// section and its palette row show only then. A refusal is an answer (no), never retried.
+@Observable
+@MainActor
+public final class ClaimsAccess {
+  public static let shared = ClaimsAccess(session: Session.shared)
+
+  let session: Session
+  public private(set) var canReview: Bool = false
+  public private(set) var loading: Bool = false
+
+  public init(session: Session) { self.session = session }
+
+  public func load() async {
+    if !session.signedIn {
+      canReview = false
+      return
+    }
+    loading = true
+    var attempt = 0
+    while attempt < 2 {
+      do {
+        canReview = (try await session.api.get("/content-claims/access"))?["canReview"]?.bool == true
+        break
+      } catch let error as ConsoleApiError {
+        canReview = false
+        if isPermissionRefused(error) { break }
+      } catch {
+        canReview = false
+      }
+      attempt += 1
+    }
+    loading = false
+  }
+}
+
+/// The signed-in person's first-run state (terms, use cases): the person's, not the workspace's. Each answer replaces the state, and
+/// the gate derives its step from it; nothing is kept on the device.
+@Observable
+@MainActor
+public final class OnboardingStore {
+  public static let shared = OnboardingStore(session: Session.shared)
+
+  let session: Session
+  public private(set) var state: OnboardingState? = none
+  /// The last read failed, whatever its status: the welcome is unavailable, and a retry is offered.
+  public private(set) var failed: Bool = false
+  /// A step's answer is being saved.
+  public private(set) var saving: Bool = false
+  /// The person the state is of.
+  var userId: String? = none
+
+  public init(session: Session) { self.session = session }
+
+  /// Reads `GET /console/onboarding` for the signed-in person, asked twice (`retry: 1`).
+  public func load() async {
+    guard let id = session.accountId, session.signedIn else {
+      state = none
+      userId = none
+      return
+    }
+    if userId != id {
+      state = none
+      userId = id
+    }
+    failed = false
+    var attempt = 0
+    while attempt < 2 {
+      do {
+        guard let read = readOnboardingState(try await session.api.get("/console/onboarding")) else { throw ConsoleApiError(status: none) }
+        state = read
+        failed = false
+        return
+      } catch {
+        if attempt == 1 { failed = true }
+      }
+      attempt += 1
+    }
+  }
+
+  /// Accepts the current terms with both acknowledgements and the email choice.
+  public func acceptTerms(marketingOptIn: Bool) async throws {
+    try await save("/console/onboarding/terms", acceptTermsBody(marketingOptIn: marketingOptIn))
+  }
+
+  /// Saves the use cases (empty: skipped) and the person's own words.
+  public func saveUseCases(_ useCases: [String], description: String?) async throws {
+    try await save("/console/onboarding/use-cases", answerUseCasesBody(useCases, description: description))
+  }
+
+  func save(_ path: String, _ body: JSONValue) async throws {
+    saving = true
+    defer { saving = false }
+    guard let next = readOnboardingState(try await session.api.post(path, json: body)) else { throw ConsoleApiError(status: none) }
+    state = next
+  }
+}

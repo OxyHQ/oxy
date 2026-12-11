@@ -1,0 +1,41 @@
+import Apps
+import OxyAccountSheet
+import Session
+import Page
+
+/// Applications (the Expo app's app/(shell)/apps/_layout.tsx): the list panel (380 wide) beside the chosen application's panel, as
+/// Inbox's mailbox split. Below `lg` one panel shows at a time: the list at `/apps`, the detail once an application is open. The list
+/// panel carries Oxy's terms notice at its top. The resizable handle (320 to 520) waits for Bloom's split on the DOM (B9).
+struct AppsLayout: View {
+  let content: View
+  @Environment(\.pathname) private var pathname
+  private let viewport = Viewport.shared
+
+  /// An application is open (`/apps/<id>`…).
+  func hasSelection() -> Bool { pathname.hasPrefix("/apps/") && pathname.count > 6 }
+
+  var body: some View {
+    if viewport.wide {
+      HStack(alignment: .top, spacing: .sm) {
+        VStack(alignment: .leading, spacing: .none) {
+          TermsNoticeBanner(account: Session.shared.account, inset: .sm)
+          ApplicationsListPanel()
+        }
+        .frame(width: "380")
+        .shrink(.never)
+        VStack(alignment: .leading, spacing: .none) { content }.grow()
+      }
+      .frame(width: .full)
+      .grow()
+    } else if hasSelection() {
+      VStack(alignment: .leading, spacing: .none) { content }.frame(width: .full).grow()
+    } else {
+      VStack(alignment: .leading, spacing: .none) {
+        TermsNoticeBanner(account: Session.shared.account, inset: .sm)
+        content
+      }
+      .frame(width: .full)
+      .grow()
+    }
+  }
+}

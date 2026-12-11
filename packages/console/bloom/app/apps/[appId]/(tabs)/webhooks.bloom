@@ -1,0 +1,8 @@
+import Page
+
+/// `/apps/<appId>/webhooks` (app/(shell)/apps/[appId]/webhooks.tsx): webhooks. Its body is the apps section's.
+struct AppWebhooksScreen: View {
+  let appId: String
+
+  var body: some View { PageSkeleton() }
+}

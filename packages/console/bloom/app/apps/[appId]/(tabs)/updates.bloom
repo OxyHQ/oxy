@@ -1,0 +1,8 @@
+import Page
+
+/// `/apps/<appId>/updates` (app/(shell)/apps/[appId]/updates.tsx): OTA channels. Its body is the apps section's.
+struct AppUpdatesScreen: View {
+  let appId: String
+
+  var body: some View { PageSkeleton() }
+}

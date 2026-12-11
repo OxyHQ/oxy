@@ -1,0 +1,6 @@
+import Page
+
+/// `/clarity/indexing` (app/(shell)/(pages)/clarity/indexing.tsx): Clarity's indexing (`@clarity.surf/sdk`, api.clarity.surf). Its body is the Clarity section's.
+struct ClarityIndexingScreen: View {
+  var body: some View { PageSkeleton() }
+}

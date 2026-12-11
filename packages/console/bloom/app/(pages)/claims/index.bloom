@@ -1,0 +1,12 @@
+import Page
+
+/// `/claims` (app/(shell)/(pages)/claims/index.tsx): the content-claim queue (ADR 0043 D10), for the staff who hold `content:claims`.
+/// Its body (the queue, or the refusal) is the claims section's.
+struct ClaimsScreen: View {
+  var body: some View {
+    ConsolePage(title: String(localized: "claimsPage.title"), subtitle: String(localized: "claimsPage.subtitle"), leading: MenuButton()) {
+      PageSkeleton()
+    }
+    .navigationBarBackButtonHidden()
+  }
+}
