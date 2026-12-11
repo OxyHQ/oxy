@@ -1,0 +1,212 @@
+// What a claim names (the Expo app's components/claims/ClaimTargets.tsx): a table of targets (selectable for a block while the
+// state allows one), a time-boxed preview of each file, and the form that attaches more files.
+
+import ContentClaims
+import DataTable
+import Dates
+import I18n
+import Page
+import Session
+
+/// A preview minted for one target: the short-lived URL (it is itself the credential, so never cached) and the file's type.
+struct ClaimPreview: Equatable {
+  let url: String
+  var mime: String? = none
+}
+
+struct ClaimTargets: View {
+  let claim: ContentClaim
+  /// Whether rows can be ticked for a block.
+  let selectable: Bool
+  let selected: [String]
+  let onSelectionChange: ([String]) -> Void
+  @State private var shown: ClaimPreview? = none
+  @Environment(\.openURL) private var openURL
+  private let locale = ConsoleLocale.shared
+
+  func open(_ address: String) {
+    if let url = URL(string: address) { openURL(url) }
+  }
+
+  /// `POST /content-claims/:id/targets/:targetId/preview`: a URL that works for five minutes, minted on demand, never retried.
+  func openPreview(_ target: ClaimTarget) {
+    Task {
+      do {
+        let path = "\(claimActionPath(claim.id, "/targets"))/\(percentEncoded(target.id))/preview"
+        let answer = try await Session.shared.api.post(path, json: jsonObject([:]))
+        guard let url = answer?["url"]?.string else { throw ClaimPreviewMissing() }
+        shown = ClaimPreview(url: url, mime: target.file?.mime)
+      } catch {
+        toast.error(String(localized: "claimsPage.targets.previewFailed"))
+      }
+    }
+  }
+
+  /// Only blockable targets stay ticked.
+  func choose(_ ids: [String]) {
+    onSelectionChange(ids.filter { id in claim.targets.contains(where: { t in t.id == id && isBlockableTarget(t) }) })
+  }
+
+  func columns() -> [DataColumn<ClaimTarget>] {
+    [
+      DataColumn(
+        id: "target",
+        header: String(localized: "claimsPage.targets.target"),
+        cell: { row in
+          VStack(alignment: .leading, spacing: .xs) {
+            Text(
+              "\(row.source == "claimant" ? String(localized: "claimsPage.targets.fromClaimant") : String(localized: "claimsPage.targets.attachedByStaff")) · \(String(localized: "claimsPage.resolutions.\(row.resolution)"))",
+            )
+            .font(.xs)
+            .foregroundStyle(.muted)
+            if let url = row.url {
+              Button(url).style(.plain).tint(.accent).size(.xs).link(url).onPress { open(url) }
+            }
+          }
+        },
+        basis: 300.0,
+      ),
+      DataColumn(
+        id: "file",
+        header: String(localized: "claimsPage.targets.file"),
+        cell: { row in
+          VStack(alignment: .leading, spacing: "2xs") {
+            if let fileId = row.fileId {
+              Text(fileId).font(.xs).font(.mono).foregroundStyle(.muted).selectable()
+              Text(
+                row.file.map { f in
+                  String(localized: "claimsPage.targets.fileMeta", args: ["status": f.status, "visibility": f.visibility, "mime": f.mime, "owner": f.ownerKind])
+                } ?? String(localized: "claimsPage.targets.rowGone"),
+              )
+              .font(.xs)
+              .foregroundStyle(.muted)
+            } else {
+              Text(row.sha256 != none ? String(localized: "claimsPage.targets.namedByHash") : String(localized: "claimsPage.targets.noFile"))
+                .font(.xs)
+                .foregroundStyle(.muted)
+            }
+          }
+        },
+        basis: 280.0,
+      ),
+      DataColumn(
+        id: "block",
+        header: String(localized: "claimsPage.targets.block"),
+        cell: { row in
+          VStack(alignment: .leading, spacing: .xs) {
+            if let blocked = row.blockedAt {
+              Chip(String(localized: "claimsPage.targets.blockedAt", args: ["date": formatDate(blocked, locale: locale.locale)])).size(.sm).tint(.danger)
+            }
+            if let lifted = row.unblockedAt {
+              Chip(String(localized: "claimsPage.targets.liftedAt", args: ["date": formatDate(lifted, locale: locale.locale)])).size(.sm)
+            }
+          }
+        },
+        basis: 180.0,
+      ),
+      DataColumn(
+        id: "actions",
+        header: "",
+        headerLabel: String(localized: "claimsPage.targets.preview"),
+        cell: { row in
+          HStack(spacing: .none) {
+            if let fileId = row.fileId {
+              RowActions(name: fileId, actions: [RowActionItem(icon: .eye, label: String(localized: "claimsPage.targets.preview"), onPress: { openPreview(row) })])
+            }
+          }
+        },
+        width: 56.0,
+        align: .end,
+      ),
+    ]
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: "2xl") {
+      DataTable(
+        rows: claim.targets,
+        columns: columns(),
+        id: { t in t.id },
+        label: String(localized: "claimsPage.sections.targets"),
+        title: String(localized: "claimsPage.sections.targets"),
+        selectable: selectable,
+        selectedRowIds: selected,
+        onSelectionChange: { ids in choose(ids) },
+        pageSize: 50,
+        emptyState: EmptyState(String(localized: "claimsPage.targets.none")).style(.compact),
+        minWidth: 780.0,
+        layout: .inset,
+      )
+      if canAttach(claim.state) {
+        AttachClaimFiles(claimId: claim.id)
+      }
+      Dialog(
+        VStack(alignment: .leading, spacing: .none) {
+          if let preview = shown {
+            if previewKind(preview.mime) == "image" {
+              Image(preview.url, String(localized: "claimsPage.targets.claimedFile")).contentFit(.contain).frame(width: .full, height: "384")
+            } else {
+              Button(String(localized: "claimsPage.targets.openFile")).style(.outline).link(preview.url).onPress { open(preview.url) }
+            }
+          }
+        }
+        .padding(.horizontal, .xl)
+        .frame(width: .full),
+      )
+      .title(String(localized: "claimsPage.targets.claimedFile"))
+      .message(String(localized: "claimsPage.targets.previewNote"))
+      .buttons([({ label: String.common(.close), color: "cancel" })])
+      .presented(Binding(get: shown != none, set: { on in if !on { shown = none } }))
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The preview's answer carried no URL.
+struct ClaimPreviewMissing: Error, Equatable {}
+
+/// Attach Oxy files to a claim by id (what a page URL shows).
+struct AttachClaimFiles: View {
+  let claimId: String
+  @State private var fileIds: String = ""
+  @State private var url: String = ""
+  @State private var attaching: Bool = false
+
+  func submit() {
+    let ids = parseFileIds(fileIds)
+    attaching = true
+    Task {
+      do {
+        let answer = try await Session.shared.api.post(claimActionPath(claimId, "/targets"), json: attachTargetsBody(fileIds: ids, url: url.trimmed()))
+        if let updated = claimOfAnswer(answer) { QueryCache.shared.set(claimDetailKey(claimId), updated) }
+        QueryCache.shared.invalidate(["content-claims", "list"])
+        let attached = answer?["attached"]?.array?.count ?? 0
+        let already = answer?["alreadyAttached"]?.array?.count ?? 0
+        toast.success(
+          already > 0
+            ? String(localized: "claimsPage.attach.attachedSome", args: ["attached": "\(attached)", "already": "\(already)"])
+            : String(localized: "claimsPage.attach.attached", args: ["attached": "\(attached)"]),
+        )
+        fileIds = ""
+        url = ""
+      } catch {
+        toast.error(String(localized: "claimsPage.attach.failed"))
+      }
+      attaching = false
+    }
+  }
+
+  var body: some View {
+    ConsoleCard(title: String(localized: "claimsPage.attach.title"), description: String(localized: "claimsPage.attach.hint")) {
+      VStack(alignment: .leading, spacing: .lg) {
+        TextEditor($fileIds, String(localized: "claimsPage.attach.fileIds")).rows(2).autocapitalize(.none).autocorrect(false)
+        TextField($url, String(localized: "claimsPage.attach.page")).placeholder("https://").autocapitalize(.none).autocorrect(false)
+        Button(String(localized: "claimsPage.attach.submit"))
+          .size(.sm)
+          .disabled(parseFileIds(fileIds).isEmpty)
+          .loading(attaching)
+          .onPress { submit() }
+      }
+    }
+  }
+}

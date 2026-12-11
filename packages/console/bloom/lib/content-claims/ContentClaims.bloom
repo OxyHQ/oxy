@@ -230,7 +230,7 @@ public struct ClaimCounterNotice: Identifiable, Equatable {
 }
 
 /// A claim in full, for its detail page (`ContentClaimDetailView`).
-public struct ClaimDetail: Identifiable, Equatable {
+public struct ContentClaim: Identifiable, Equatable {
   public let summary: ClaimSummary
   public var submittedByUserId: String? = none
   public var claimant: Claimant? = none
@@ -354,7 +354,7 @@ func readCounterNotice(_ value: JSONValue) -> ClaimCounterNotice? {
 }
 
 /// A claim in full, or none when it names no id.
-public func readClaimDetail(_ value: JSONValue?) -> ClaimDetail? {
+public func readClaimDetail(_ value: JSONValue?) -> ContentClaim? {
   guard let summary = readClaimSummary(value), let o = value?.object else { return none }
   var claimant: Claimant? = none
   if let c = o["claimant"]?.object {
@@ -373,7 +373,7 @@ public func readClaimDetail(_ value: JSONValue?) -> ClaimDetail? {
   for item in o["events"]?.array ?? [] { if let e = readEvent(item) { events.append(e) } }
   var notices: [ClaimCounterNotice] = []
   for item in o["counterNotices"]?.array ?? [] { if let n = readCounterNotice(item) { notices.append(n) } }
-  return ClaimDetail(
+  return ContentClaim(
     summary: summary,
     submittedByUserId: o["submittedByUserId"]?.string,
     claimant: claimant,
@@ -385,7 +385,7 @@ public func readClaimDetail(_ value: JSONValue?) -> ClaimDetail? {
 }
 
 /// What every action answers: the claim itself, or a result with the claim beside it (`claimOf`).
-public func claimOfAnswer(_ answer: JSONValue?) -> ClaimDetail? {
+public func claimOfAnswer(_ answer: JSONValue?) -> ContentClaim? {
   if let beside = answer?["claim"] { return readClaimDetail(beside) }
   return readClaimDetail(answer)
 }

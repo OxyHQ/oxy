@@ -239,12 +239,15 @@ public final class ClaimsAccess {
   let session: Session
   public private(set) var canReview: Bool = false
   public private(set) var loading: Bool = false
+  /// The answer is in for the signed-in account (a refusal too): until then the claims pages draw their skeleton, never the refusal.
+  public private(set) var resolved: Bool = false
 
   public init(session: Session) { self.session = session }
 
   public func load() async {
     if !session.signedIn {
       canReview = false
+      resolved = false
       return
     }
     loading = true
@@ -262,6 +265,7 @@ public final class ClaimsAccess {
       attempt += 1
     }
     loading = false
+    resolved = true
   }
 }
 

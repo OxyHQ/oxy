@@ -1,0 +1,67 @@
+// The claim's badges and the refusal (the Expo app's components/claims/ClaimBadges.tsx and ClaimsRefusal.tsx).
+
+import ContentClaims
+import Dates
+import I18n
+
+/// What someone without the `content:claims` capability sees, instead of a spinner.
+public struct ClaimsRefusal: View {
+  public init() {}
+
+  public var body: some View {
+    EmptyState(String(localized: "claimsPage.refusalTitle")).icon(.lock).description(String(localized: "claimsPage.refusal"))
+  }
+}
+
+/// A claim's state, in `claimStateVariant`'s bucket: solid accent, subtle, solid danger or outlined.
+public struct ClaimStateBadge: View {
+  public let state: String
+
+  public var body: some View {
+    let label = String(localized: "claimsPage.states.\(state)")
+    switch claimStateVariant(state) {
+    case "default":
+      Badge(label).size(.labelSmall).style(.solid).tint(.accent)
+    case "secondary":
+      Badge(label).size(.labelSmall).style(.subtle).tint(.neutral)
+    case "destructive":
+      Badge(label).size(.labelSmall).style(.solid).tint(.danger)
+    default:
+      Badge(label).size(.labelSmall).style(.outlined).tint(.neutral)
+    }
+  }
+}
+
+/// A claim an Oxy service referred (ADR 0043 D14), by its reason: solid red, as a referral is content a service thinks may be
+/// illegal and has no claimant waiting. Nothing for a claim that was not referred.
+public struct ClaimReferralBadge: View {
+  public let referral: ClaimReferral?
+
+  public var body: some View {
+    if let referral {
+      Badge(String(localized: "claimsPage.referrals.\(referral.reason)")).size(.labelSmall).style(.solid).tint(.danger)
+    }
+  }
+}
+
+/// An erasure request's statutory deadline (one month, GDPR art. 12(3)): red once it has passed, outlined within a week of it, plain
+/// otherwise. Nothing for a claim without one, or once the claim is closed.
+public struct ClaimDeadlineBadge: View {
+  public let deadlineAt: String?
+  public let state: String
+  private let locale = ConsoleLocale.shared
+
+  public var body: some View {
+    let status = deadlineStatus(deadlineAt: deadlineAt, state: state)
+    if let at = deadlineAt, status != "none" {
+      let date = formatDate(at, locale: locale.locale)
+      if status == "overdue" {
+        Badge(String(localized: "claimsPage.deadline.overdue", args: ["date": date])).size(.labelSmall).style(.solid).tint(.danger)
+      } else if status == "due_soon" {
+        Badge(String(localized: "claimsPage.deadline.dueSoon", args: ["date": date])).size(.labelSmall).style(.outlined)
+      } else {
+        Badge(String(localized: "claimsPage.deadline.due", args: ["date": date])).size(.labelSmall).style(.subtle)
+      }
+    }
+  }
+}

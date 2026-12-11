@@ -2189,5 +2189,19 @@
       "apps": "Apps",
       "requests": "Requests"
     }
+  },
+  "dataTable": {
+    "selectAll": "Select all rows on this page",
+    "selectRow": "Select row {{id}}"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "goToPage": "Go to page {{page}}"
+  },
+  "rowActions": {
+    "more": "More actions",
+    "moreFor": "{{label}} for {{name}}"
   }
 }
