@@ -26,11 +26,7 @@ public struct CreateWorkspaceDialog: View {
         _ = try await workspace.createWorkspace(name: shown, handle: handle.trimmed())
         toast(String(localized: "settingsPage.switcher.created", args: ["name": shown]))
         close()
-      } catch let failed as ConsoleApiError {
-        toast(errorMessage(failed, String(localized: "settingsPage.switcher.createFailed")))
-      } catch {
-        toast(String(localized: "settingsPage.switcher.createFailed"))
-      }
+      } catch { toast(failureMessage(error, String(localized: "settingsPage.switcher.createFailed"))) }
       creating = false
     }
   }

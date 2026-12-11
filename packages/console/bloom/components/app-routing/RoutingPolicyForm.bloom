@@ -1,0 +1,540 @@
+import ModelCatalogue
+import RoutingRules
+
+/// The routing policy editor (components/apps/inference/RoutingPolicyForm.tsx). Three rules shape it, each a property of the form
+/// rather than a warning:
+///
+///  - A contradiction is unexpressible where it can be: turning fallback off disables the same-model switch and clears the
+///    cross-model list; a power level outside a non-empty allowed list is disabled in the default picker. What the form cannot prevent
+///    (un-ticking the level that is already the default) is caught before saving by the contract's own rules
+///    (`routingPolicyControlIssues`).
+///  - Nothing is invented: providers, regions, licences and model references come from `GET /models`, power levels and profiles from
+///    `GET /models/routing-profiles`; an empty catalogue shows its empty line instead of a text box.
+///  - Money is exact: amounts are text parsed as exact decimals, so a value that would become a float is refused with its field named.
+///
+/// Its decisions are RoutingRules' pure functions (`submitRoutingPolicy`, `defaultTargetChoices`, `fallbackDisabled`…), tested there.
+public struct RoutingPolicyForm: View {
+  public let initial: RoutingPolicyControls
+  public let submitLabel: String
+  public let isPending: Bool
+  public let catalogue: [ModelCatalogueEntry]
+  public let routingProfiles: [RoutingProfile]
+  public let onSubmit: (RoutingPolicyControls) -> Void
+  public let onCancel: () -> Void
+
+  // The edits, none until the person changes something (the initial values shown meanwhile).
+  @State private var edited: RoutingPolicyControls? = none
+  @State private var currencyText: String? = none
+  @State private var perUnitDrafts: [PriceCeilingDraft]? = none
+  @State private var perRequestText: String? = none
+  @State private var errors: [String] = []
+
+  func controls() -> RoutingPolicyControls { edited ?? initial }
+  func currency() -> String { currencyText ?? initialCeilingCurrency(initial) }
+  func perUnit() -> [PriceCeilingDraft] { perUnitDrafts ?? ceilingDrafts(initial.maxPricePerUnit) }
+  func perRequest() -> String { perRequestText ?? initial.maxPricePerRequest?.amount ?? "" }
+
+  /// What the "add a ceiling" picker holds: nothing, so it shows its placeholder again after each unit it adds.
+  func noUnit() -> String? { none }
+
+  func patch(_ change: (RoutingPolicyControls) -> RoutingPolicyControls) { edited = change(controls()) }
+
+  /// The profile options, the stored allowed list and default kept even when the catalogue does not list them.
+  func profileOptions() -> [RoutingProfileOption] { routingProfileOptions(routingProfiles, referencedProfileIds(initial)) }
+
+  func problemText(_ problem: PolicyProblem) -> String {
+    switch problem {
+    case .currency:
+      return String(localized: "appsInference.form.errors.currency")
+    case .unitAmount(let unit):
+      return String(localized: "appsInference.form.errors.unitAmount", args: ["unit": unit])
+    case .unitPer(let unit):
+      return String(localized: "appsInference.form.errors.unitPer", args: ["unit": unit])
+    case .requestAmount:
+      return String(localized: "appsInference.form.errors.requestAmount")
+    case .contract(let sentence):
+      return sentence
+    }
+  }
+
+  func submit() {
+    switch submitRoutingPolicy(controls(), currency: currency(), perUnit: perUnit(), perRequest: perRequest()) {
+    case .problems(let problems):
+      errors = problems.map { p in problemText(p) }
+    case .controls(let next):
+      errors = []
+      onSubmit(next)
+    }
+  }
+
+  func updateDraft(_ index: Int, amount: String? = none, per: String? = none) {
+    var drafts = perUnit()
+    if index < drafts.count {
+      if let amount { drafts[index].amount = amount }
+      if let per { drafts[index].per = per }
+    }
+    perUnitDrafts = drafts
+  }
+
+  func removeDraft(_ index: Int) {
+    var drafts: [PriceCeilingDraft] = []
+    var position = 0
+    for draft in perUnit() {
+      if position != index { drafts.append(draft) }
+      position += 1
+    }
+    perUnitDrafts = drafts
+  }
+
+  /// A titled block of the editor (the original's `GroupedSection` with its title and footer).
+  func section(_ title: String, _ footer: String, _ content: View) -> View {
+    SettingsSection(title) {
+      GroupedSection { content }.caption(footer)
+    }
+  }
+
+  /// A titled block whose content is one padded column, without separators (the original's `separator="none"`).
+  func plainSection(_ title: String, _ footer: String, _ content: View) -> View {
+    SettingsSection(title) {
+      GroupedSection { content }.caption(footer).separator(.none)
+    }
+  }
+
+  /// A switch row: its title, its description and the switch (`toggle`).
+  func toggleRow(_ title: String, _ description: String, _ on: Bool, disabled: Bool = false, _ change: (Bool) -> Void) -> View {
+    GroupedSectionItem(title)
+      .description(description)
+      .descriptionLines(0)
+      .lines(0)
+      .disabled(disabled)
+      .trailing(Toggle(Binding(get: on, set: { next in change(next) })).label(title).disabled(disabled))
+  }
+
+  /// A select over fixed options.
+  func select(_ label: String, _ value: String, _ options: [RoutingOption], _ change: (String) -> Void) -> View {
+    Field(label) {
+      Picker(Binding(get: value, set: { next in change(next) })) {
+        for option in options { Option(option.value, option.label) }
+      }
+      .label(label)
+    }
+  }
+
+  func powerSection() -> View {
+    let options = profileOptions()
+    let levels = powerLevelOptions(options)
+    let others = otherProfileOptions(options)
+    let c = controls()
+    plainSection(
+      String(localized: "appsInference.form.power.title"),
+      String(localized: "appsInference.form.power.description"),
+      VStack(alignment: .leading, spacing: .lg) {
+        if levels.isEmpty && others.isEmpty {
+          Admonition(Text(String(localized: "appsInference.form.power.empty"))).style(.info)
+        } else {
+          Text(String(localized: c.allowedRoutingProfileIds.isEmpty ? "appsInference.form.power.unrestricted" : "appsInference.form.power.restricted"))
+            .font(.xs)
+            .foregroundStyle(.muted)
+          ProfileCheckboxGroup(
+            label: String(localized: "appsInference.form.power.allowedLevels"),
+            options: levels,
+            selected: c.allowedRoutingProfileIds,
+            unlistedNote: String(localized: "appsInference.form.power.unlisted"),
+            onToggle: { id in patch { current in
+              var next = current
+              next.allowedRoutingProfileIds = toggleAllowedRoutingProfile(current.allowedRoutingProfileIds, id, options)
+              return next
+            } },
+          )
+          if !others.isEmpty {
+            ProfileCheckboxGroup(
+              label: String(localized: "appsInference.form.power.otherProfiles"),
+              options: others,
+              selected: c.allowedRoutingProfileIds,
+              unlistedNote: String(localized: "appsInference.form.power.unlisted"),
+              onToggle: { id in patch { current in
+                var next = current
+                next.allowedRoutingProfileIds = toggleAllowedRoutingProfile(current.allowedRoutingProfileIds, id, options)
+                return next
+              } },
+            )
+          }
+          if !c.allowedRoutingProfileIds.isEmpty {
+            Button(String(localized: "appsInference.form.power.clear"))
+              .style(.plain)
+              .size(.compact)
+              .onPress { patch { current in
+                var next = current
+                next.allowedRoutingProfileIds = []
+                return next
+              } }
+          }
+        }
+      }
+      .padding(.all, .lg),
+    )
+  }
+
+  func defaultSection() -> View {
+    let options = profileOptions()
+    let references = catalogueModelReferences(catalogue)
+    let c = controls()
+    let choices = defaultTargetChoices(
+      c,
+      options,
+      references,
+      noneLabel: String(localized: "appsInference.form.default.none"),
+      powerLevelPrefix: String(localized: "appsInference.form.default.powerLevelPrefix"),
+      profilePrefix: String(localized: "appsInference.form.default.profilePrefix"),
+    )
+    plainSection(
+      String(localized: "appsInference.form.default.title"),
+      String(localized: "appsInference.form.default.description"),
+      VStack(alignment: .leading, spacing: .none) {
+        if references.isEmpty && options.isEmpty {
+          Admonition(Text(String(localized: "appsInference.form.default.empty"))).style(.info)
+        } else {
+          Field(String(localized: "appsInference.form.default.label")) {
+            Picker(Binding(get: defaultTargetValue(c.defaultTarget), set: { value in patch { current in
+              var next = current
+              next.defaultTarget = defaultTargetFromValue(value)
+              return next
+            } })) {
+              for choice in choices { Option(choice.value, choice.label).disabled(choice.disabled) }
+            }
+            .label(String(localized: "appsInference.form.default.label"))
+          }
+          .error(isDefaultOutsideAllowed(c) ? String(localized: "appsInference.form.default.outsideAllowed") : none)
+        }
+      }
+      .padding(.all, .lg),
+    )
+  }
+
+  func listSection(_ title: String, _ footer: String, _ options: [RoutingOption], _ empty: String, allowed: [String], denied: [String], setAllowed: ([String]) -> Void, setDenied: ([String]) -> Void) -> View {
+    plainSection(
+      title,
+      footer,
+      VStack(alignment: .leading, spacing: .lg) {
+        TokenGroup(label: String(localized: "appsInference.form.allowed"), options: options, selected: allowed, empty: empty, onToggle: { v in setAllowed(toggled(allowed, v)) })
+        TokenGroup(label: String(localized: "appsInference.form.denied"), options: options, selected: denied, empty: empty, onToggle: { v in setDenied(toggled(denied, v)) })
+      }
+      .padding(.all, .lg),
+    )
+  }
+
+  func priceSection() -> View {
+    let drafts = perUnit()
+    let unused = USAGE_UNITS.filter { unit in !drafts.contains(where: { d in d.unit == unit }) }
+    plainSection(
+      String(localized: "appsInference.form.price.title"),
+      String(localized: "appsInference.form.price.description"),
+      VStack(alignment: .leading, spacing: .lg) {
+        TextField(Binding(get: currency(), set: { value in currencyText = value.uppercased() }), String(localized: "appsInference.form.price.currency"))
+          .placeholder("USD")
+          .maxLength(3)
+          .autocapitalize(.characters)
+          .autocorrect(false)
+          .frame(maxWidth: "160")
+        TextField(Binding(get: perRequest(), set: { value in perRequestText = value }), String(localized: "appsInference.form.price.perRequest"))
+          .placeholder(String(localized: "appsInference.form.price.noCeiling"))
+          .inputMode(.decimal)
+          .frame(maxWidth: "240")
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(String(localized: "appsInference.form.price.perUnit")).font(.sm).weight(.medium)
+          if drafts.isEmpty {
+            Text(String(localized: "appsInference.form.price.noPerUnit")).font(.sm).foregroundStyle(.muted)
+          } else {
+            VStack(alignment: .leading, spacing: .md) {
+              for (index, draft) in drafts.enumerated() {
+                HStack(alignment: .bottom, spacing: .sm) {
+                  Field(String(localized: "appsInference.form.price.unit")) {
+                    Text(usageUnitLabel(draft.unit)).font(.sm).padding(.vertical, .sm)
+                  }
+                  .frame(width: "160")
+                  TextField(Binding(get: draft.amount, set: { value in updateDraft(index, amount: value) }), String(localized: "appsInference.form.price.amount"))
+                    .inputMode(.decimal)
+                    .frame(width: "160")
+                  TextField(Binding(get: draft.per, set: { value in updateDraft(index, per: value) }), String(localized: "appsInference.form.price.per"))
+                    .inputMode(.numeric)
+                    .frame(width: "120")
+                  Button(Icon(.close))
+                    .style(.plain)
+                    .size(.compact)
+                    .shape(.circle)
+                    .label(String(localized: "appsInference.form.price.remove", args: ["unit": usageUnitLabel(draft.unit)]))
+                    .onPress { removeDraft(index) }
+                }
+                .wrap()
+                .id(draft.unit)
+              }
+            }
+          }
+          if !unused.isEmpty {
+            Field(String(localized: "appsInference.form.price.addPerUnit")) {
+              // Bound to none: the picker returns to its placeholder after each unit it adds.
+              Picker(Binding(get: noUnit(), set: { unit in
+                perUnitDrafts = perUnit() + [PriceCeilingDraft(unit: unit, amount: "", per: "1000000")]
+              })) {
+                for unit in unused { Option(unit, usageUnitLabel(unit)) }
+              }
+              .placeholder(String(localized: "appsInference.form.price.addPerUnit"))
+              .label(String(localized: "appsInference.form.price.addPerUnit"))
+            }
+            .frame(maxWidth: "256")
+          }
+        }
+      }
+      .padding(.all, .lg),
+    )
+  }
+
+  func fallbackSection() -> View {
+    let c = controls()
+    let references = catalogueModelReferences(catalogue)
+    section(
+      String(localized: "appsInference.form.fallback.title"),
+      String(localized: "appsInference.form.fallback.description"),
+      VStack(alignment: .leading, spacing: .none) {
+        toggleRow(
+          String(localized: "appsInference.form.fallback.disabled.label"),
+          String(localized: "appsInference.form.fallback.disabled.description"),
+          c.fallback.disabled,
+        ) { disabled in patch { current in
+          var next = current
+          next.fallback = fallbackDisabled(current.fallback, disabled)
+          return next
+        } }
+        toggleRow(
+          String(localized: "appsInference.form.fallback.sameModel.label"),
+          String(localized: "appsInference.form.fallback.sameModel.description"),
+          c.fallback.sameModelDeployment ?? !c.fallback.disabled,
+          disabled: c.fallback.disabled,
+        ) { on in patch { current in
+          var next = current
+          next.fallback.sameModelDeployment = on
+          return next
+        } }
+        if !c.fallback.disabled {
+          TokenGroup(
+            label: String(localized: "appsInference.form.fallback.crossModel"),
+            options: references.map { r in RoutingOption(value: r, label: r) },
+            selected: c.fallback.authorizedCrossModel,
+            empty: String(localized: "appsInference.form.fallback.crossModelEmpty"),
+            onToggle: { reference in patch { current in
+              var next = current
+              next.fallback.authorizedCrossModel = toggled(current.fallback.authorizedCrossModel, reference)
+              return next
+            } },
+          )
+          .padding(.all, .lg)
+        }
+      },
+    )
+  }
+
+  public var body: some View {
+    let c = controls()
+    let facets = catalogueFacets(catalogue)
+    let providers = facets.providers.map { p in RoutingOption(value: p.slug, label: p.displayName) }
+    let regions = facets.regions.map { r in RoutingOption(value: r, label: r) }
+    let licences = catalogueLicences(catalogue).map { l in RoutingOption(value: l.licenseId, label: l.displayName) }
+    VStack(alignment: .leading, spacing: "3xl") {
+      if !errors.isEmpty {
+        Admonition(
+          Text(String(localized: "appsInference.form.errors.title")).weight(.semibold),
+          Text(errors.map { problem in "• \(problem)" }.joined(separator: "\n")),
+        )
+        .style(.error)
+      }
+      powerSection()
+      defaultSection()
+      listSection(
+        String(localized: "appsInference.form.providers.title"),
+        String(localized: "appsInference.form.providers.description"),
+        providers,
+        String(localized: "appsInference.form.providers.empty"),
+        allowed: c.providerAllowlist,
+        denied: c.providerDenylist,
+        setAllowed: { list in patch { current in
+          var next = current
+          next.providerAllowlist = list
+          return next
+        } },
+        setDenied: { list in patch { current in
+          var next = current
+          next.providerDenylist = list
+          return next
+        } },
+      )
+      listSection(
+        String(localized: "appsInference.form.regions.title"),
+        String(localized: "appsInference.form.regions.description"),
+        regions,
+        String(localized: "appsInference.form.regions.empty"),
+        allowed: c.allowedRegions,
+        denied: c.deniedRegions,
+        setAllowed: { list in patch { current in
+          var next = current
+          next.allowedRegions = list
+          return next
+        } },
+        setDenied: { list in patch { current in
+          var next = current
+          next.deniedRegions = list
+          return next
+        } },
+      )
+      section(
+        String(localized: "appsInference.form.data.title"),
+        String(localized: "appsInference.form.data.description"),
+        VStack(alignment: .leading, spacing: .none) {
+          toggleRow(
+            String(localized: "appsInference.form.data.zeroRetention.label"),
+            String(localized: "appsInference.form.data.zeroRetention.description"),
+            c.requireZeroDataRetention,
+          ) { on in patch { current in
+            var next = current
+            next.requireZeroDataRetention = on
+            return next
+          } }
+          toggleRow(
+            String(localized: "appsInference.form.data.noTraining.label"),
+            String(localized: "appsInference.form.data.noTraining.description"),
+            c.prohibitTrainingOnCustomerData,
+          ) { on in patch { current in
+            var next = current
+            next.prohibitTrainingOnCustomerData = on
+            return next
+          } }
+        },
+      )
+      section(
+        String(localized: "appsInference.form.selection.title"),
+        String(localized: "appsInference.form.selection.description"),
+        VStack(alignment: .leading, spacing: .none) {
+          VStack(alignment: .leading, spacing: .lg) {
+            select(String(localized: "appsInference.form.selection.optimiseFor"), c.optimiseFor, OPTIMISE_FOR_OPTIONS) { v in patch { current in
+              var next = current
+              next.optimiseFor = v
+              return next
+            } }
+            select(String(localized: "appsInference.form.selection.capacity"), c.dedicatedCapacity, DEDICATED_CAPACITY_OPTIONS) { v in patch { current in
+              var next = current
+              next.dedicatedCapacity = v
+              return next
+            } }
+            select(String(localized: "appsInference.form.selection.byok"), c.byokPreference, BYOK_PREFERENCE_OPTIONS) { v in patch { current in
+              var next = current
+              next.byokPreference = v
+              return next
+            } }
+          }
+          .padding(.all, .lg)
+          toggleRow(
+            String(localized: "appsInference.form.selection.hostedOnly.label"),
+            String(localized: "appsInference.form.selection.hostedOnly.description"),
+            c.oxyHostedOnly,
+          ) { on in patch { current in
+            var next = current
+            next.oxyHostedOnly = on
+            return next
+          } }
+        },
+      )
+      section(
+        String(localized: "appsInference.form.licensing.title"),
+        String(localized: "appsInference.form.licensing.description"),
+        VStack(alignment: .leading, spacing: .none) {
+          toggleRow(
+            String(localized: "appsInference.form.licensing.commercial.label"),
+            String(localized: "appsInference.form.licensing.commercial.description"),
+            c.requireCommercialUseRights,
+          ) { on in patch { current in
+            var next = current
+            next.requireCommercialUseRights = on
+            return next
+          } }
+          TokenGroup(
+            label: String(localized: "appsInference.form.licensing.allowed"),
+            options: licences,
+            selected: c.allowedLicenseIds,
+            empty: String(localized: "appsInference.form.licensing.empty"),
+            onToggle: { v in patch { current in
+              var next = current
+              next.allowedLicenseIds = toggled(current.allowedLicenseIds, v)
+              return next
+            } },
+          )
+          .padding(.all, .lg)
+        },
+      )
+      priceSection()
+      fallbackSection()
+      HStack(alignment: .center, spacing: .sm) {
+        Button(submitLabel).disabled(isPending).loading(isPending).onPress { submit() }
+        Button(String(localized: "common.cancel")).style(.outline).tint(.neutral).disabled(isPending).onPress { onCancel() }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A set of toggle chips over options DERIVED from the catalogue (`TokenGroup`). Deliberately no free-text entry: a value typed here
+/// would be written into a policy against a provider, region or licence that does not exist, matching nothing while looking
+/// configured.
+struct TokenGroup: View {
+  let label: String
+  let options: [RoutingOption]
+  let selected: [String]
+  let empty: String
+  let onToggle: (String) -> Void
+
+  var body: some View {
+    Field(label) {
+      if options.isEmpty {
+        Text(empty).font(.sm).foregroundStyle(.muted)
+      } else {
+        HStack(alignment: .center, spacing: .xs) {
+          for option in options {
+            let isSelected = selected.contains(option.value)
+            Chip(Text(option.label), Icon(isSelected ? .close : .add))
+              .size(.sm)
+              .style(isSelected ? .solid : .outline)
+              .selected(isSelected)
+              .onPress { onToggle(option.value) }
+              .id(option.value)
+          }
+        }
+        .wrap()
+      }
+    }
+    .multiple()
+  }
+}
+
+/// The allowed-list checkboxes (`ProfileCheckboxGroup`), over the profiles `GET /models/routing-profiles` lists plus any id the stored
+/// policy already names, so a save never silently drops it.
+struct ProfileCheckboxGroup: View {
+  let label: String
+  let options: [RoutingProfileOption]
+  let selected: [String]
+  let unlistedNote: String
+  let onToggle: (String) -> Void
+
+  var body: some View {
+    Field(label) {
+      VStack(alignment: .leading, spacing: .sm) {
+        for option in options {
+          Checkbox(
+            Binding(get: selected.contains(option.routingProfileId), set: { _ in onToggle(option.routingProfileId) }),
+            "\(option.label) (\(option.routingProfileId))",
+          )
+          .description(option.listed ? option.description ?? "" : unlistedNote)
+          .id(option.routingProfileId)
+        }
+      }
+    }
+    .multiple()
+  }
+}

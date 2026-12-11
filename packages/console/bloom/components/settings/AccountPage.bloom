@@ -10,9 +10,9 @@ import DataTable
 import Dates
 import I18n
 import ImageUpload
-import Loading
 import Media
 import OxyClient
+import Page
 import Routes
 import Session
 import SettingsDialog
@@ -67,9 +67,7 @@ struct AccountSettings: View {
     Task {
       do {
         _ = try await workspace.updateAccount(node.accountId, fields)
-      } catch let failed as ConsoleApiError { toast.error(errorMessage(failed, failure)) } catch {
-        toast.error(failure)
-      }
+      } catch { toast.error(failureMessage(error, failure)) }
     }
   }
 
@@ -94,7 +92,7 @@ struct AccountSettings: View {
   }
 
   func changeAvatar(_ url: String) {
-    let safe = stripSensitiveImageUrlQueryParams(url)
+    let safe = strippedImageURL(url)
     Task {
       do {
         _ = try await workspace.updateAccount(
@@ -107,9 +105,7 @@ struct AccountSettings: View {
             localized: "settingsPage.general.avatarUpdated",
           ),
         )
-      } catch let failed as ConsoleApiError {
-        toast.error(errorMessage(failed, String(localized: "settingsPage.general.avatarFailed")))
-      } catch { toast.error(String(localized: "settingsPage.general.avatarFailed")) }
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.general.avatarFailed"))) }
     }
   }
 
@@ -125,9 +121,7 @@ struct AccountSettings: View {
         _ = try await workspace.updateMember(node.accountId, memberId: member.id, role: role)
         membersChanged()
         toast.success(String(localized: "settingsPage.members.roleUpdated"))
-      } catch let failed as ConsoleApiError {
-        toast.error(errorMessage(failed, String(localized: "settingsPage.members.roleFailed")))
-      } catch { toast.error(String(localized: "settingsPage.members.roleFailed")) }
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.members.roleFailed"))) }
     }
   }
 
@@ -148,9 +142,7 @@ struct AccountSettings: View {
         }
         membersChanged()
         pending = none
-      } catch let failed as ConsoleApiError { toast.error(errorMessage(failed, failure)) } catch {
-        toast.error(failure)
-      }
+      } catch { toast.error(failureMessage(error, failure)) }
       confirming = false
     }
   }
@@ -175,9 +167,7 @@ struct AccountSettings: View {
             localized: "settingsPage.invitations.cancelled",
           ),
         )
-      } catch let failed as ConsoleApiError { toast.error(errorMessage(failed, failure)) } catch {
-        toast.error(failure)
-      }
+      } catch { toast.error(failureMessage(error, failure)) }
     }
   }
 

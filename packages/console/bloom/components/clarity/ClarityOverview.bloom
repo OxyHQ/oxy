@@ -2,7 +2,6 @@
 // catalogue says about Clarity, and a way into each of its tools.
 
 import ClarityClient
-import Loading
 import Page
 
 /// The Clarity tabs, in order (components/clarity/sections.ts); each is its own route under `/clarity`.

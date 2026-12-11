@@ -9,7 +9,7 @@ import ModelCatalogue
 /// `ComposerPanel($prompt, { providers, model, onModelChange, busy, disabled, placeholder, onSubmit })` and nothing else changes.
 public struct PlaygroundComposer: View {
   @Binding var prompt: String
-  let publishers: [CataloguePublisher]
+  let publishers: [PublisherModels]
   let model: String?
   let onModelChange: (String) -> Void
   let busy: Bool

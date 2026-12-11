@@ -1,9 +1,8 @@
 import ClarityClient
 import Dates
 import I18n
-import Loading
-import SettingsDialog
 import Page
+import SettingsDialog
 
 /// The latest clustered stories, each with the sources behind it (ClarityNews.tsx).
 public struct ClarityNews: View {

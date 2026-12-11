@@ -1,42 +1,25 @@
 import ImageUpload
 import OxyCore
 
-// The Expo app's lib/image-upload.ts rules: the types and size a logo or avatar may have, the credentials never kept, and the
-// public address of an uploaded asset.
-
-test("only PNG, JPEG, SVG and WebP up to 2 MB are uploaded") {
-  #expect(imageFileProblem(mimeType: "image/png", size: 1024) == none)
-  #expect(imageFileProblem(mimeType: "image/svg+xml", size: 2 * 1024 * 1024) == none)
-  #expect(
-    imageFileProblem(mimeType: "image/gif", size: 10) ==
-      "Unsupported image type. Use PNG, JPEG, SVG, or WebP.",
-  )
-  #expect(imageFileProblem(mimeType: none, size: 10) != none)
-  #expect(
-    imageFileProblem(mimeType: "image/webp", size: 2 * 1024 * 1024 + 1) ==
-      "Image is too large. The maximum size is 2 MB.",
-  )
+test("an image is refused by its type, then by its size") {
+  #expect(imageProblem(mimeType: "image/png", size: 1024) == none)
+  #expect(imageProblem(mimeType: "image/svg+xml", size: MAX_IMAGE_UPLOAD_BYTES) == none)
+  #expect(imageProblem(mimeType: "image/gif", size: 10) == "Unsupported image type. Use PNG, JPEG, SVG, or WebP.")
+  #expect(imageProblem(mimeType: none, size: 10) == "Unsupported image type. Use PNG, JPEG, SVG, or WebP.")
+  #expect(imageProblem(mimeType: "image/webp", size: MAX_IMAGE_UPLOAD_BYTES + 1) == "Image is too large. The maximum size is 2 MB.")
 }
 
-test("credentials are taken out of a URL before it is kept") {
-  #expect(
-    stripSensitiveImageUrlQueryParams("https://cloud.oxy.so/f1?token=abc&variant=thumb") ==
-      "https://cloud.oxy.so/f1?variant=thumb",
-  )
-  #expect(
-    stripSensitiveImageUrlQueryParams(" https://cloud.oxy.so/f1?access_token=a&mt=b ") ==
-      "https://cloud.oxy.so/f1",
-  )
-  #expect(stripSensitiveImageUrlQueryParams("https://cloud.oxy.so/f1") == "https://cloud.oxy.so/f1")
-  #expect(stripSensitiveImageUrlQueryParams("  ") == "")
-  #expect(stripSensitiveImageUrlQueryParams("not a url") == "not a url")
+test("a stored image URL never keeps a credential, and what is not a URL stays as written") {
+  #expect(strippedImageURL("https://cloud.oxy.so/abc?token=s3cret&variant=thumb") == "https://cloud.oxy.so/abc?variant=thumb")
+  #expect(strippedImageURL("https://cloud.oxy.so/abc?access_token=x&mt=y&authorization=z") == "https://cloud.oxy.so/abc")
+  #expect(strippedImageURL("  https://cloud.oxy.so/abc  ") == "https://cloud.oxy.so/abc")
+  #expect(strippedImageURL("") == "")
+  #expect(strippedImageURL("file-id-123") == "file-id-123")
+  #expect(strippedImageURL("not a url") == "not a url")
+  #expect(strippedImageURL("https://cloud.oxy.so/f1") == "https://cloud.oxy.so/f1")
+  #expect(strippedImageURL("https://cloud.oxy.so/f1?token=a#top") == "https://cloud.oxy.so/f1#top")
 }
 
-test("an upload's file id becomes its public, token-free address") {
-  #expect(
-    uploadedFileId(try? JSON.parse("{\"file\":{\"id\":\"f1\",\"mime\":\"image/png\"}}")) == "f1",
-  )
-  #expect(uploadedFileId(try? JSON.parse("{\"data\":{\"file\":{\"id\":\"f2\"}}}")) == "f2")
-  #expect(uploadedFileId(try? JSON.parse("{\"ok\":true}")) == none)
-  #expect(publicAssetURL("f1") == "\(OXY_CLOUD_URL)/f1")
+test("a public file's address is Oxy Cloud's, token-free") {
+  #expect(publicImageURL("f1") == "\(OXY_CLOUD_URL)/f1")
 }

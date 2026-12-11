@@ -1,0 +1,253 @@
+import ApiError
+import Applications
+import Page
+
+/// The application's store page (components/apps/store/StoreListing.tsx): its listing, review state and screenshots. Editing the
+/// content and moving the page through review are separate actions because they are separate calls: the words are the publisher's,
+/// the status is the store's, so saving a correction to a live page leaves it live. Writes need `app:update`.
+public struct StoreListing: View {
+  public let application: Application
+  @Query private var answer: ListingAnswer = storeListingQuery(application.id)
+
+  public var body: some View {
+    if answer.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "320").corner(.lg) }
+    } else if answer.isFailed {
+      ApiState(error: answer.error, retry: { Task { try? await answer.refetch() } })
+    } else {
+      // The form is seeded from the server's answer, and again whenever the row itself changes (its `updatedAt`): a new identity
+      // draws a fresh form from the new row.
+      StoreListingForm(application: application, listing: answer.value?.listing)
+      .id(answer.value?.listing?.updatedAt ?? "none")
+    }
+  }
+}
+
+/// The listing's form, its fields seeded from `listing` (or a first slug from the application's name).
+struct StoreListingForm: View {
+  let application: Application
+  let listing: PublisherListing?
+  @State private var slug: String = listing?.slug ?? slugFromName(application.name)
+  @State private var tagline: String = listing?.tagline ?? ""
+  @State private var details: String = listing?.description ?? ""
+  @State private var categorySlug: String = listing?.category?.slug ?? ""
+  @State private var supportUrl: String = listing?.supportUrl ?? ""
+  @State private var supportEmail: String = listing?.supportEmail ?? ""
+  @State private var confirmUnpublish: Bool = false
+  @State private var saving: Bool = false
+  @State private var submitting: Bool = false
+  @State private var unpublishing: Bool = false
+  @Query private var categories: [StoreCategory] = storeCategoriesQuery()
+
+  func canEdit() -> Bool { application.access.can(.appUpdate) }
+
+  func status() -> String? { listing?.status }
+
+  func save() {
+    if slug.trimmed().isEmpty {
+      toast(String(localized: "appsStore.slugRequired"))
+      return
+    }
+    let body = jsonObject(
+      [
+        "slug": String.encode(slug.trimmed().lowercased()),
+        "tagline": orNull(tagline),
+        "description": orNull(details),
+        "categorySlug": orNull(categorySlug),
+        "supportUrl": orNull(supportUrl),
+        "supportEmail": orNull(supportEmail),
+      ],
+    )
+    let existed = listing != none
+    saving = true
+    Task {
+      do {
+        try await StoreWrites.write(application.id, body)
+        toast(String(localized: existed ? "appsStore.saved" : "appsStore.createdToast"))
+      } catch { toast(failureMessage(error, String(localized: "appsStore.saveFailed"))) }
+      saving = false
+    }
+  }
+
+  func submit() {
+    submitting = true
+    Task {
+      do {
+        try await StoreWrites.submit(application.id)
+        toast(String(localized: "appsStore.submitted"))
+      } catch { toast(failureMessage(error, String(localized: "appsStore.submitFailed"))) }
+      submitting = false
+    }
+  }
+
+  func unpublish() {
+    unpublishing = true
+    Task {
+      do {
+        try await StoreWrites.unpublish(application.id)
+        confirmUnpublish = false
+        toast(String(localized: "appsStore.takenDown"))
+      } catch { toast(failureMessage(error, String(localized: "appsStore.takeDownFailed"))) }
+      unpublishing = false
+    }
+  }
+
+  func statusTone(_ status: String) -> Tone {
+    switch status {
+    case "pending_review":
+      return .info
+    case "published":
+      return .success
+    case "rejected":
+      return .danger
+    default:
+      return .neutral
+    }
+  }
+
+  func header() -> View {
+    let status = status()
+    let known = status != none &&
+      ["draft", "pending_review", "published", "rejected"].contains(status)
+    ListItem(String(localized: "appsStore.title"))
+    .supporting(
+      status != none ? String(localized: "appsStore.status.\(status).help") : String(
+        localized: "appsStore.notListed",
+      ),
+    )
+    .trailing(
+      known ? Badge(String(localized: "appsStore.status.\(status ?? "").label"))
+        .style(.subtle)
+        .tint(statusTone(status ?? ""))
+        .size(.labelSmall) : EmptyView(),
+    )
+  }
+
+  func listingSection() -> View {
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "appsStore.fields.slug")) {
+          TextField($slug, String(localized: "appsStore.fields.slug"))
+          .placeholder("mention")
+          .autocapitalize(.none)
+          .autocorrect(false)
+        }
+        .description(String(localized: "appsStore.fields.slugHelp"))
+        Field(String(localized: "appsStore.fields.tagline")) {
+          TextField($tagline, String(localized: "appsStore.fields.tagline"))
+          .placeholder(String(localized: "appsStore.fields.taglinePlaceholder"))
+          .maxLength(160)
+        }
+        TextField($details, String(localized: "appsStore.fields.description"))
+        .placeholder(String(localized: "appsStore.fields.descriptionPlaceholder"))
+        .multiline()
+        .frame(minHeight: "200")
+        Field(String(localized: "appsStore.fields.category")) {
+          Picker(Binding(get: categorySlug, set: { value in categorySlug = value })) {
+            for category in categories.value ?? [] { Option(category.slug, category.label) }
+          }
+          .placeholder(String(localized: "appsStore.fields.uncategorised"))
+          .label(String(localized: "appsStore.fields.category"))
+        }
+      }
+      .padding(.all, .lg)
+      .disabled(!canEdit())
+    }
+    .title(String(localized: "appsStore.sections.listing"))
+    .caption(String(localized: "appsStore.fields.inheritedNote"))
+    .separator(.none)
+  }
+
+  func supportSection() -> View {
+    GroupedSection {
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "appsStore.fields.supportUrl")) {
+          TextField($supportUrl, String(localized: "appsStore.fields.supportUrl"))
+          .placeholder("https://example.com/help")
+          .inputMode(.url)
+          .autocapitalize(.none)
+          .autocorrect(false)
+        }
+        Field(String(localized: "appsStore.fields.supportEmail")) {
+          TextField($supportEmail, String(localized: "appsStore.fields.supportEmail"))
+          .placeholder("help@example.com")
+          .inputMode(.email)
+          .autocapitalize(.none)
+          .autocorrect(false)
+        }
+      }
+      .padding(.all, .lg)
+      .disabled(!canEdit())
+    }
+    .title(String(localized: "appsStore.sections.support"))
+    .separator(.none)
+  }
+
+  func actions() -> View {
+    let status = status()
+    let canSubmit = status == "draft" || status == "rejected"
+    let canUnpublish = status == "published" || status == "pending_review"
+    HStack(alignment: .center, spacing: .sm) {
+      Button(listing != none ? String.common(.save) : String(localized: "appsStore.create"))
+      .loading(saving)
+      .onPress { save() }
+      if canSubmit {
+        Button(String(localized: "appsStore.submit"))
+        .style(.outline)
+        .loading(submitting)
+        .onPress { submit() }
+      }
+      if canUnpublish {
+        Button(
+          String(localized: status == "published" ? "appsStore.takeDown" : "appsStore.withdraw"),
+        )
+        .style(.outline)
+        .onPress { confirmUnpublish = true }
+      }
+    }
+    .wrap()
+  }
+
+  func unpublishDialog() -> View {
+    let published = status() == "published"
+    Dialog(
+      HStack(spacing: .sm) {
+        Button(String.common(.cancel))
+        .style(.subtle)
+        .tint(.neutral)
+        .onPress { confirmUnpublish = false }
+        Button(String(localized: published ? "appsStore.takeDown" : "appsStore.withdraw"))
+        .tint(.danger)
+        .loading(unpublishing)
+        .onPress { unpublish() }
+      }
+        .justify(.end)
+        .frame(width: .full)
+        .padding(.horizontal, .xl)
+        .padding(.bottom, .xl),
+    )
+    .title(
+      String(
+        localized: published ? "appsStore.confirm.takeDownTitle" : "appsStore.confirm.withdrawTitle",
+      ),
+    )
+    .message(
+      String(
+        localized: published ? "appsStore.confirm.takeDownBody" : "appsStore.confirm.withdrawBody",
+      ),
+    )
+    .presented($confirmUnpublish)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      header()
+      listingSection()
+      supportSection()
+      if canEdit() { actions() }
+      if listing != none { StoreScreenshots(appId: application.id, canEdit: canEdit()) }
+      unpublishDialog()
+    }
+    .frame(width: .full)
+  }
+}

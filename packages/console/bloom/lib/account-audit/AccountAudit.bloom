@@ -90,12 +90,6 @@ public func accountAuditVariant(_ eventType: String) -> String {
   eventType == "validation_failed" ? "destructive" : "outline"
 }
 
-/// An audit token as the API spells it, its underscores spaced (`scope_missing` is "scope missing"): no friendlier name than the one
-/// a support conversation will quote (lib/credential-audit.ts's `humaniseAuditToken`).
-public func humaniseAuditToken(_ token: String) -> String {
-  token.replacingOccurrences(of: "_", with: " ")
-}
-
 /// One page of the trail: its entries, in the server's order, and the server's cursor for the next (none when exhausted).
 public struct AccountAuditPage: Equatable {
   public let entries: [AccountAuditEntry]

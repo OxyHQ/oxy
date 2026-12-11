@@ -14,11 +14,7 @@ struct UseCasesStep: View {
     Task {
       do {
         try await store.saveUseCases(useCases, description: description)
-      } catch let failed as ConsoleApiError {
-        toast(errorMessage(failed, String(localized: "onboarding.saveFailed")))
-      } catch {
-        toast(String(localized: "onboarding.saveFailed"))
-      }
+      } catch { toast(failureMessage(error, String(localized: "onboarding.saveFailed"))) }
     }
   }
 

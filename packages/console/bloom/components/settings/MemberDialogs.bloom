@@ -6,7 +6,6 @@ import Accounts
 import ApiError
 import ImageUpload
 import Media
-import Session
 import Workspace
 
 /// Invite someone to the workspace by username or email, with a role (`POST /accounts/:id/invitations`).
@@ -47,9 +46,7 @@ struct InviteMemberDialog: View {
         QueryCache.shared.invalidate(["account-invitations"])
         toast.success(String(localized: "settingsPage.invite.sent"))
         close()
-      } catch let failed as ConsoleApiError {
-        toast.error(errorMessage(failed, String(localized: "settingsPage.invite.failed")))
-      } catch { toast.error(String(localized: "settingsPage.invite.failed")) }
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.invite.failed"))) }
       sending = false
       await onInvited()
     }
@@ -143,9 +140,7 @@ struct ArchiveAccountDialog: View {
         toast.success(String(localized: "settingsPage.archive.archived"))
         close()
         onArchived()
-      } catch let failed as ConsoleApiError {
-        toast.error(errorMessage(failed, String(localized: "settingsPage.archive.failed")))
-      } catch { toast.error(String(localized: "settingsPage.archive.failed")) }
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.archive.failed"))) }
       archiving = false
     }
   }
@@ -194,15 +189,15 @@ struct AccountAvatarField: View {
 
   func pick() {
     Task {
-      guard let picked = (try? await DocumentPicker.pick([.image]))?.first else { return }
-      if let problem = imageFileProblem(mimeType: picked.mimeType, size: picked.size) {
+      guard let picked = (try? await DocumentPicker.pick(imageUploadTypes()))?.first else { return }
+      if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
         toast.error(problem)
         picked.release()
         return
       }
       uploading = true
       do {
-        onChange(try await uploadPublicImage(picked, account: Session.shared.account))
+        onChange(try await uploadPublicImage(picked))
       } catch let failed as ConsoleApiError {
         toast.error(failed.message ?? String(localized: "settingsPage.general.avatarUploadFailed"))
       } catch { toast.error(String(localized: "settingsPage.general.avatarUploadFailed")) }

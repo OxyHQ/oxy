@@ -1,8 +1,16 @@
-import Page
+import AppDetail
+import AppUsage
+import Applications
+import Workspace
 
-/// `/apps/<appId>/usage` (app/(shell)/apps/[appId]/usage.tsx): usage. Its body is the apps section's.
+/// `/apps/<appId>/usage` (app/(shell)/apps/[appId]/usage.tsx): the application's usage (`UsagePanel`), drawn afresh for each
+/// application.
 struct AppUsageScreen: View {
   let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
 
-  var body: some View { PageSkeleton() }
+  var body: some View {
+    if let application = app.value { UsagePanel(application: application).id(application.id) }
+  }
 }

@@ -1,0 +1,145 @@
+// Create or edit a budget scoped to one application (the Expo app's components/apps/inference/BudgetDialog.tsx). Three properties are
+// structural rather than checked after the fact: the scope cannot disagree with its target (the caller maps these values onto an
+// application-scoped budget; no other scope is offered); the ceiling is exact (edited as text and matched against the ledger's exact
+// decimal, never turned into a float); alert thresholds come from the closed set the column's CHECK admits. A ceiling of zero is
+// refused: it would refuse every request while reading like "no limit". Mount it with an `.id` per target so each opening starts fresh.
+
+import Money
+import Reporting
+
+/// The ledger's exact decimal (contracts' `exactDecimalSchema`): non-negative, no exponent, at most 18 integer and 12 fraction digits.
+let EXACT_DECIMAL_PATTERN = "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$"
+
+/// ISO 4217 alpha-3 (contracts' `currencyCodeSchema`).
+let CURRENCY_CODE_PATTERN = "^[A-Z]{3}$"
+
+/// `0`, `0.00`, `0.000000000000`: the same amount, none of them a usable ceiling (a string test, not a numeric one).
+let ZERO_AMOUNT_PATTERN = "^0+(\\.0*)?$"
+
+func wholeMatch(_ text: String, _ pattern: String) -> Bool {
+  guard let expression = try? Regex(pattern) else { return false }
+  return text.wholeMatch(of: expression) != none
+}
+
+/// What is wrong with a ceiling and a currency, as the `appsInference.budgets.form.*` key the dialog says, or none: the exact decimal
+/// first, then zero, then the currency (only when one is given).
+public func budgetFormProblem(limitAmount: String, currency: String) -> String? {
+  let amount = limitAmount.trimmed()
+  if !wholeMatch(amount, EXACT_DECIMAL_PATTERN) { return "appsInference.budgets.form.errorExact" }
+  if wholeMatch(amount, ZERO_AMOUNT_PATTERN) { return "appsInference.budgets.form.errorZero" }
+  if !currency.isEmpty && !wholeMatch(currency, CURRENCY_CODE_PATTERN) { return "appsInference.budgets.form.errorCurrency" }
+  return none
+}
+
+/// The thresholds after a chip press: one taken off, or one added in the closed set's order.
+public func toggledThresholds(_ current: [Int], _ bps: Int) -> [Int] {
+  if current.contains(bps) { return current.filter { entry in entry != bps } }
+  return BUDGET_ALERT_THRESHOLDS_BPS.filter { entry in entry == bps || current.contains(entry) }
+}
+
+/// The dialog.
+public struct BudgetDialog: View {
+  @Binding var presented: Bool
+  /// The budget being edited; none when creating.
+  public var budget: Budget? = none
+  /// The currencies the account actually holds a balance in.
+  public let currencies: [String]
+  public let isPending: Bool
+  public let onSubmit: (BudgetFormValues) -> Void
+
+  @State private var period: String = budget?.period ?? "monthly"
+  @State private var limitAmount: String = budget?.limitAmount ?? ""
+  @State private var pickedCurrency: String = budget?.currency ?? ""
+  @State private var enforcement: String = budget?.enforcement ?? "hard_stop"
+  @State private var thresholds: [Int] = budget?.alertThresholdBps ?? [7500, 10000]
+  @State private var problem: String? = none
+
+  func isEdit() -> Bool { budget != none }
+
+  /// Balances load after the dialog opens, so the default currency is resolved at read time.
+  func currency() -> String { pickedCurrency.isEmpty ? (currencies.first ?? "") : pickedCurrency }
+
+  func submit() {
+    if let key = budgetFormProblem(limitAmount: limitAmount, currency: currency()) {
+      problem = String(localized: key)
+      return
+    }
+    problem = none
+    onSubmit(BudgetFormValues(
+      period: period,
+      limitAmount: limitAmount.trimmed(),
+      currency: currency().isEmpty ? none : currency(),
+      enforcement: enforcement,
+      alertThresholdBps: thresholds,
+    ))
+  }
+
+  func submitLabel() -> String {
+    if isEdit() { return String(localized: "appsInference.budgets.form.save") }
+    return String(localized: isPending ? "appsInference.budgets.form.creating" : "appsInference.budgets.form.submit")
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .xl) {
+        HStack(alignment: .top, spacing: .lg) {
+          Field(String(localized: "appsInference.budgets.form.period")) {
+            Picker($period) {
+              for value in BUDGET_PERIODS { Option(value, periodLabel(value)) }
+            }
+            .label(String(localized: "appsInference.budgets.form.period"))
+            .disabled(isEdit())
+          }
+          .grow()
+          Field(String(localized: "appsInference.budgets.form.ceiling")) {
+            TextField($limitAmount, String(localized: "appsInference.budgets.form.ceiling"))
+              .inputMode(.decimal)
+              .placeholder("250.00")
+          }
+          .grow()
+        }
+        .frame(width: .full)
+        if !currencies.isEmpty {
+          Field(String(localized: "appsInference.budgets.form.currency")) {
+            Picker(Binding(get: currency(), set: { next in pickedCurrency = next })) {
+              for value in currencies { Option(value, value) }
+            }
+            .label(String(localized: "appsInference.budgets.form.currency"))
+            .disabled(isEdit())
+          }
+        }
+        Field(String(localized: "appsInference.budgets.form.atCeiling")) {
+          Picker($enforcement) {
+            for value in BUDGET_ENFORCEMENTS { Option(value, enforcementLabel(value)) }
+          }
+          .label(String(localized: "appsInference.budgets.form.atCeiling"))
+        }
+        Field(String(localized: "appsInference.budgets.form.alertAt")) {
+          HStack(alignment: .center, spacing: .xs) {
+            for bps in BUDGET_ALERT_THRESHOLDS_BPS {
+              Chip(Text(formatBasisPoints(bps)))
+                .toggle(Binding(get: thresholds.contains(bps), set: { _ in thresholds = toggledThresholds(thresholds, bps) }))
+                .id(bps)
+            }
+          }
+          .wrap()
+        }
+        .description(String(localized: "appsInference.budgets.form.alertHint"))
+        .multiple()
+        if let message = problem { Admonition(Text(message)).style(.error) }
+        HStack(spacing: .sm) {
+          Button(String.common(.cancel)).style(.subtle).tint(.neutral).disabled(isPending).onPress { presented = false }
+          Button(submitLabel()).loading(isPending).disabled(isPending).onPress { submit() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: isEdit() ? "appsInference.budgets.form.editTitle" : "appsInference.budgets.form.title"))
+    .message(String(localized: "appsInference.budgets.form.description"))
+    .scrollable()
+    .presented($presented)
+  }
+}

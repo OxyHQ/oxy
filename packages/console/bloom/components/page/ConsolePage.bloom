@@ -63,6 +63,39 @@ public struct PageSkeleton: View {
   }
 }
 
+/// The skeleton a table draws while it is read (the original's `TableSkeleton`; BloomUI has a list's and a form's, `ListSkeleton`
+/// and `FormSkeleton`, but no table's): a header row and `rows` rows of `columns` cells, the first cell wider.
+public struct TableSkeleton: View {
+  public var rows: Int = 6
+  public var columns: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .none) {
+        HStack(spacing: .lg) {
+          for column in range(columns) {
+            Skeleton("text").frame(width: "50%", height: "md").grow().id(column)
+          }
+        }
+        .padding(.horizontal, .lg)
+        .padding(.vertical, .md)
+        .border(.border, .hairline, .bottom)
+        for row in range(rows) {
+          HStack(spacing: .lg) {
+            for column in range(columns) {
+              Skeleton("text").frame(width: column == 0 ? "75%" : "55%", height: "14").grow().id(column)
+            }
+          }
+          .padding(.all, .lg)
+          .border(.border, .hairline, .bottom)
+          .id(row)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
 /// A card of a page with its title and description over what it holds (the original's `Card` with `CardHeader`, `CardTitle`,
 /// `CardDescription` and `CardBody`): Bloom's `Card`, its header written out because the DOM renderer does not draw `CardHeader`
 /// and `CardBody` yet (B0960); when it does, this becomes those parts.

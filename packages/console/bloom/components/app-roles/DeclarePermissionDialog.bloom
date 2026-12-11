@@ -1,0 +1,66 @@
+/// Collects one new permission key and its description (components/apps/DeclarePermissionDialog.tsx); the caller saves the whole
+/// list. The key must be a permission key (2 to 4 dot-separated lowercase segments) not already declared; Save waits for both
+/// fields and stays open until the list was saved.
+public struct DeclarePermissionDialog: View {
+  @Binding var presented: Bool
+  public let existingKeys: [String]
+  public let saving: Bool
+  /// Answers true once the list was saved, which closes the dialog.
+  public let onDeclare: (DeclaredPermission) async -> Bool
+  @State private var key: String = ""
+  @State private var details: String = ""
+
+  func close() {
+    presented = false
+    key = ""
+    details = ""
+  }
+
+  /// What is wrong with the typed key, or none (an empty key says nothing yet).
+  func keyError() -> String? {
+    let trimmed = key.trimmed()
+    if trimmed.isEmpty { return none }
+    if !isApplicationPermissionKey(trimmed) { return String(localized: "applications.roles.keyInvalid") }
+    if existingKeys.contains(trimmed) { return String(localized: "applications.roles.keyDuplicate") }
+    return none
+  }
+
+  func ready() -> Bool { !key.trimmed().isEmpty && keyError() == none && !details.trimmed().isEmpty }
+
+  func save() {
+    let permission = DeclaredPermission(key: key.trimmed(), description: details.trimmed())
+    Task {
+      if await onDeclare(permission) { close() }
+    }
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "applications.roles.key")) {
+          TextField($key, String(localized: "applications.roles.key"))
+            .placeholder("payments.operate")
+            .autocapitalize(.none)
+            .autocorrect(false)
+        }
+        .error(keyError())
+        Field(String(localized: "applications.roles.description")) {
+          TextField($details, String(localized: "applications.roles.description"))
+            .placeholder(String(localized: "applications.roles.descriptionPlaceholder"))
+        }
+        HStack(spacing: .sm) {
+          Button(String(localized: "common.cancel")).style(.subtle).tint(.neutral).disabled(saving).onPress { close() }
+          Button(String(localized: "applications.roles.save")).disabled(!ready()).loading(saving).onPress { save() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "applications.roles.add"))
+    .message(String(localized: "applications.roles.permissionsBody"))
+    .label(String(localized: "applications.roles.add"))
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}

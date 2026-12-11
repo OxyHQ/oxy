@@ -20,11 +20,7 @@ public struct WorkspaceSwitcher: View {
       do {
         try await workspace.setCurrentAccount(node)
         toast(String(localized: "settingsPage.switcher.switched", args: ["name": accountLabel(node)]))
-      } catch let failed as ConsoleApiError {
-        toast(errorMessage(failed, String(localized: "settingsPage.switcher.switchFailed")))
-      } catch {
-        toast(String(localized: "settingsPage.switcher.switchFailed"))
-      }
+      } catch { toast(failureMessage(error, String(localized: "settingsPage.switcher.switchFailed"))) }
     }
   }
 

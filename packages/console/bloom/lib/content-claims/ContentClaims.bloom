@@ -9,6 +9,7 @@
 //   received → rejected
 //   actioned → counter_noticed → reinstated | upheld
 
+import JsonReads
 import OxyClient
 
 /// What a claim asserts (contracts' `CONTENT_CLAIM_KINDS`).
@@ -251,12 +252,6 @@ public struct ClaimsPage: Equatable {
   public var nextCursor: String? = none
 }
 
-func strings(_ value: JSONValue?) -> [String] {
-  var out: [String] = []
-  for item in value?.array ?? [] { if let s = item.string { out.append(s) } }
-  return out
-}
-
 /// A queue row, or none when it names no id.
 public func readClaimSummary(_ value: JSONValue?) -> ClaimSummary? {
   guard let o = value?.object, let id = o["id"]?.string else { return none }
@@ -346,7 +341,7 @@ func readCounterNotice(_ value: JSONValue) -> ClaimCounterNotice? {
   return ClaimCounterNotice(
     id: id,
     submittedByUserId: o["submittedByUserId"]?.string,
-    fileIds: strings(o["fileIds"]),
+    fileIds: readStringList(o["fileIds"]),
     statementVersion: o["statementVersion"]?.string ?? "",
     statement: statement,
     createdAt: o["createdAt"]?.string ?? "",

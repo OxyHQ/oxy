@@ -1,0 +1,188 @@
+// Oxy Updates (self-hosted expo-updates) as the console reads it (the Expo app's lib/updates.ts, with the wire types of
+// `@oxy.so/contracts` `Channel` and `Update` the hooks read): a channel and its updates, the head of each runtime × platform, and
+// how a row writes its ids, age, status and platform. Pure: the reads and writes are `AppUpdates`'.
+
+/// One `rollBackToEmbedded` directive active on a channel.
+public struct RollbackToEmbeddedEntry: Equatable {
+  public let runtimeVersion: String
+  /// `ios` or `android`.
+  public let platform: String
+  public let commitTime: String
+}
+
+/// A release channel (`production`, `preview`, `pr-123`) and its active rollback-to-embedded directives.
+public struct UpdateChannel: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public var rollbacksToEmbedded: [RollbackToEmbeddedEntry] = []
+}
+
+/// A published update (`Update`): its UUID, where it went, its state and its build's provenance.
+public struct ChannelUpdate: Identifiable, Equatable {
+  public let id: String
+  public let channel: String
+  public let runtimeVersion: String
+  /// `ios` or `android`.
+  public let platform: String
+  /// `published`, `rolled_back`…
+  public let status: String
+  public let rolloutPercent: Int
+  public var gitCommit: String? = none
+  public var message: String? = none
+  public let createdAt: String
+}
+
+/// Channel names are URL-safe slugs (the `channelNameSchema` contract), checked before promoting so the answer is immediate.
+public let CHANNEL_NAME_PATTERN = "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+
+/// Whether `name` is a channel name a promotion may target.
+public func isChannelName(_ name: String) -> Bool {
+  guard let pattern = try? Regex(CHANNEL_NAME_PATTERN) else { return false }
+  return name.contains(pattern)
+}
+
+/// The channels of `GET /updates/v1/channels` (`{ channels }`).
+public func readUpdateChannels(_ payload: JSONValue?) -> [UpdateChannel] {
+  var out: [UpdateChannel] = []
+  for item in payload?.object?["channels"]?.array ?? [] {
+    guard let o = item.object, let id = o["id"]?.string, let name = o["name"]?.string else {
+      continue
+    }
+    var rollbacks: [RollbackToEmbeddedEntry] = []
+    for entry in o["rollbacksToEmbedded"]?.array ?? [] {
+      guard let e = entry.object, let runtime = e["runtimeVersion"]?.string, let platform = e["platform"]?.string else {
+        continue
+      }
+      rollbacks
+      .append(
+        RollbackToEmbeddedEntry(
+          runtimeVersion: runtime,
+          platform: platform,
+          commitTime: e["commitTime"]?.string ?? "",
+        ),
+      )
+    }
+    out.append(UpdateChannel(id: id, name: name, rollbacksToEmbedded: rollbacks))
+  }
+  return out
+}
+
+/// The updates of `GET /updates/v1/channels/:channel/updates` (`{ updates }`), newest first as the API sends them.
+public func readChannelUpdates(_ payload: JSONValue?) -> [ChannelUpdate] {
+  var out: [ChannelUpdate] = []
+  for item in payload?.object?["updates"]?.array ?? [] {
+    guard let o = item.object, let id = o["id"]?.string else { continue }
+    out
+    .append(
+      ChannelUpdate(
+        id: id,
+        channel: o["channel"]?.string ?? "",
+        runtimeVersion: o["runtimeVersion"]?.string ?? "",
+        platform: o["platform"]?.string ?? "",
+        status: o["status"]?.string ?? "",
+        rolloutPercent: o["rolloutPercent"]?.int ?? 0,
+        gitCommit: o["gitCommit"]?.string,
+        message: o["message"]?.string,
+        createdAt: o["createdAt"]?.string ?? "",
+      ),
+    )
+  }
+  return out
+}
+
+/// The first 8 characters of the UUID: enough to tell an update at a glance.
+public func shortId(_ id: String) -> String { String(id.prefix(8)) }
+
+/// The short git SHA (7 characters, git's convention).
+public func shortCommit(_ commit: String) -> String { String(commit.prefix(7)) }
+
+/// How an update's status badge reads (`statusColor`): published green, rolled back red, the rest neutral.
+public enum UpdateStatusTone: Equatable {
+  case success
+  case danger
+  case neutral
+}
+
+public func updateStatusTone(_ status: String) -> UpdateStatusTone {
+  if status == "published" { return .success }
+  if status == "rolled_back" { return .danger }
+  return .neutral
+}
+
+/// The status as the badge writes it: its first underscore a space (`rolled back`).
+public func updateStatusText(_ status: String) -> String {
+  let parts = status.components(separatedBy: "_")
+  if parts.count < 2 { return status }
+  return "\(parts[0]) \(parts.dropFirst().joined(separator: "_"))"
+}
+
+/// `iOS` or `Android`.
+public func platformLabel(_ platform: String) -> String { platform == "ios" ? "iOS" : "Android" }
+
+/// The head of each `(runtimeVersion, platform)` of a channel's updates (newest first, every status): its first (newest)
+/// occurrence, sorted by runtime version, highest first and numbers by their value, then by platform (`computeHeads`).
+public func computeHeads(_ updates: [ChannelUpdate]) -> [ChannelUpdate] {
+  var heads: [ChannelUpdate] = []
+  for update in updates {
+    let seen = heads.contains(
+      where: {
+        head in
+        head.runtimeVersion == update.runtimeVersion && head.platform == update.platform
+      },
+    )
+    if !seen { heads.append(update) }
+  }
+  return heads.sorted { a, b in
+    if a.runtimeVersion == b.runtimeVersion { return a.platform.compare(b.platform) < 0 }
+    return compareVersions(b.runtimeVersion, a.runtimeVersion) < 0
+  }
+}
+
+/// Whether the channel already pins this head's runtime × platform to the embedded update (offering it again would do nothing).
+public func hasEmbeddedRollback(_ channel: UpdateChannel, _ head: ChannelUpdate) -> Bool {
+  channel.rollbacksToEmbedded
+  .contains(
+    where: {
+      entry in
+      entry.runtimeVersion == head.runtimeVersion && entry.platform == head.platform
+    },
+  )
+}
+
+/// Two runtime versions in reading order with their numbers by value (`localeCompare` with `numeric: true`): `1.10.0` after `1.9.0`.
+/// `-1`, `0` or `1`.
+public func compareVersions(_ a: String, _ b: String) -> Int {
+  let x = versionRuns(a)
+  let y = versionRuns(b)
+  var i = 0
+  while i < x.count && i < y.count {
+    let l = x[i]
+    let r = y[i]
+    if let ln = Int(l), let rn = Int(r) {
+      if ln != rn { return ln < rn ? -1 : 1 }
+    } else if l != r {
+      return l.compare(r)
+    }
+    i += 1
+  }
+  if x.count == y.count { return 0 }
+  return x.count < y.count ? -1 : 1
+}
+
+/// A text cut into runs of digits and runs of anything else.
+func versionRuns(_ s: String) -> [String] {
+  var runs: [String] = []
+  var current = ""
+  var digits = false
+  for c in s {
+    let isDigit = "0123456789".contains(c)
+    if !current.isEmpty && isDigit != digits {
+      runs.append(current)
+      current = ""
+    }
+    current = current + String(c)
+    digits = isDigit
+  }
+  if !current.isEmpty { runs.append(current) }
+  return runs
+}

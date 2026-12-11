@@ -1,0 +1,56 @@
+import Applications
+
+func app(_ id: String, _ name: String, status: String = "active", description: String? = none) -> ApplicationSummary {
+  ApplicationSummary(id: id, name: name, status: status, description: description)
+}
+
+test("a list leaves deleted applications out and filters by name or description, ignoring case") {
+  let apps = [app("a", "Alpha"), app("b", "Beta", description: "Payments bot"), app("c", "Gamma", status: "deleted")]
+  #expect(listedApplications(apps, query: "").map { a in a.id } == ["a", "b"])
+  #expect(listedApplications(apps, query: "  ALP ").map { a in a.id } == ["a"])
+  #expect(listedApplications(apps, query: "payments").map { a in a.id } == ["b"])
+  #expect(listedApplications(apps, query: "gamma").isEmpty)
+}
+
+test("the record reads its fields and the caller's application permissions") {
+  let payload = try? JSON.parse(
+    "{\"application\":{\"_id\":\"app1\",\"name\":\"Mail\",\"redirectUris\":[\"https://a.example/cb\",3],\"scopes\":[\"user:read\"],\"status\":\"pending_review\",\"isOfficial\":true,\"callerMembership\":{\"role\":\"admin\",\"permissions\":[\"app:read\",\"credentials:read\"]}}}",
+  )
+  let read = readApplication(payload)
+  #expect(read?.id == "app1")
+  #expect(read?.redirectUris == ["https://a.example/cb"])
+  #expect(read?.isOfficial == true)
+  #expect(read?.access.role == "admin")
+  #expect(read?.access.can(.credentialsRead) == true)
+  #expect(read?.access.can(.appUpdate) == false)
+  #expect(readApplication(try? JSON.parse("{\"name\":\"no id\"}")) == none)
+}
+
+test("no membership grants nothing") {
+  let read = readApplication(try? JSON.parse("{\"_id\":\"a\",\"name\":\"A\",\"callerMembership\":null}"))
+  #expect(read?.access.permissions.isEmpty == true)
+  #expect(allowedAppTabs(read?.access ?? ApplicationAccess()) == ["general"])
+}
+
+test("each tab is offered only to a caller holding the permission its endpoint enforces") {
+  let all = ApplicationAccess(role: "owner", permissions: ["credentials:read", "roles:read", "webhooks:read", "usage:read", "app:read", "updates:manage"])
+  #expect(allowedAppTabs(all) == ["general", "credentials", "roles", "webhooks", "usage", "inference", "store", "updates"])
+  let reader = ApplicationAccess(role: "viewer", permissions: ["app:read", "usage:read"])
+  #expect(allowedAppTabs(reader) == ["general", "usage", "inference", "store"])
+}
+
+test("an unknown status reads as inactive, never as active") {
+  #expect(applicationStatusLook("active") == StatusLook(key: "active", tone: .success, solid: true))
+  #expect(applicationStatusLook("pending_review").key == "pending_review")
+  #expect(applicationStatusLook("suspended").tone == StatusTone.danger)
+  #expect(applicationStatusLook("archived") == StatusLook(key: "inactive", tone: .neutral, solid: false))
+}
+
+test("a listed application carries the caller's access, none without a membership") {
+  let listed = readApplicationSummaries(
+    try? JSON.parse("{\"applications\":[{\"_id\":\"a\",\"name\":\"A\",\"callerMembership\":{\"role\":\"admin\",\"permissions\":[\"credentials:read\"]}},{\"_id\":\"b\",\"name\":\"B\"}]}"),
+  )
+  #expect(listed.map { a in a.id } == ["a", "b"])
+  #expect(listed[0].access.can(.credentialsRead))
+  #expect(!listed[1].access.can(.credentialsRead))
+}

@@ -1,0 +1,69 @@
+import Applications
+import Page
+import Updates
+
+/// The command the empty state shows (`PUBLISH_COMMAND`).
+let PUBLISH_COMMAND = "oxy-ship publish --channel production"
+
+/// Over-the-air update channels (components/apps/updates/UpdateChannels.tsx): one pill tab per channel, each showing its releases.
+/// Channels are created the first time a build is published from the CLI, so the empty state says how. A caller without
+/// `updates:manage` is told so and nothing is read.
+public struct UpdateChannels: View {
+  public let application: Application
+  @Query private var channels: [UpdateChannel] = updateChannelsQuery(
+    application.id,
+    enabled: application.access.can(.updatesManage),
+  )
+  @State private var selected: String? = none
+
+  func copyCommand() { Task { await Pasteboard.general.setString(PUBLISH_COMMAND) } }
+
+  public var body: some View {
+    let list = channels.value ?? []
+    if !application.access.can(.updatesManage) {
+      EmptyState(String(localized: "appsUpdates.noPermission")).style(.compact)
+    } else if channels.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "200").corner(.lg) }
+    } else if channels.isFailed {
+      ApiState(error: channels.error, retry: { Task { try? await channels.refetch() } })
+    } else if list.isEmpty {
+      VStack(alignment: .leading, spacing: .lg) {
+        EmptyState(String(localized: "appsUpdates.empty.title"))
+        .icon(.rocket2)
+        .style(.compact)
+        .description(String(localized: "appsUpdates.empty.body"))
+        // Bloom gap: CodeBlock (DOM). The original's copyable `bash` code block; here the command in monospace with Copy.
+        HStack(alignment: .center, spacing: .sm) {
+          Text(PUBLISH_COMMAND).font(.sm).font(.mono).selectable().grow()
+          Button(Icon(.fileCopy))
+          .style(.plain)
+          .size(.compact)
+          .shape(.circle)
+          .label(String.common(.copy))
+          .onPress { copyCommand() }
+        }
+        .padding(.all, .md)
+        .background(.card)
+        .corner(.lg)
+        .frame(width: .full)
+      }
+    } else {
+      let current = list.first(where: { channel in channel.name == selected }) ?? list[0]
+      VStack(alignment: .leading, spacing: .xl) {
+        Admonition(Text(String(localized: "appsUpdates.description"))).style(.info)
+        Tabs(Binding(get: current.name, set: { name in selected = name })) {
+          for channel in list { TabItem(channel.name, channel.name).icon(.stack) }
+        }
+        .style(.pill)
+        .label(String(localized: "appsUpdates.channels"))
+        ChannelReleases(
+          appId: application.id,
+          channel: current,
+          channelNames: list.map { channel in channel.name },
+        )
+        .id(current.id)
+      }
+      .frame(width: .full)
+    }
+  }
+}

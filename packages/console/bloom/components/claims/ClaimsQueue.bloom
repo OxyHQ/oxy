@@ -8,7 +8,7 @@ import ContentClaims
 import DataTable
 import Dates
 import I18n
-import Loading
+import Page
 import Session
 
 /// Open claims are what a reviewer works through; the filter starts there.

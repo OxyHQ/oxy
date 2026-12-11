@@ -1,5 +1,4 @@
 import ClarityClient
-import Loading
 import Page
 
 /// A live query against Clarity's public index (ClaritySearch.tsx): the query, its mode, and the results, each a link to its page.

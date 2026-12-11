@@ -1,0 +1,65 @@
+import ApplicationScopes
+import Applications
+
+let SCOPES = ["user:read", "payments:read", "files:app:write", "alia:chat"]
+
+func scopedApp(type: String, isOfficial: Bool = false, isInternal: Bool = false, status: String = "active", scopes: [String] = SCOPES) -> Application {
+  Application(id: "app", name: "App", type: type, status: status, isOfficial: isOfficial, isInternal: isInternal, scopes: scopes)
+}
+
+// lib/__tests__/application-scopes.test.ts
+
+test("credential scopes: presents every scope for a first_party application") {
+  let app = scopedApp(type: "first_party")
+  #expect(isTrustedApplication(app))
+  #expect(availableCredentialScopes(app, "service") == SCOPES)
+}
+
+test("credential scopes: presents only self-service scopes for an active third_party application") {
+  let app = scopedApp(type: "third_party", status: "active")
+  #expect(!isTrustedApplication(app))
+  #expect(availableCredentialScopes(app, "service") == ["payments:read", "files:app:write"])
+}
+
+test("credential scopes: agrees with the trust predicate for a staff-official third_party application") {
+  let app = scopedApp(type: "third_party", isOfficial: true, status: "active")
+  #expect(isTrustedApplication(app))
+  #expect(availableCredentialScopes(app, "service") == SCOPES)
+}
+
+test("credential scopes: still presents every scope on a machine credential") {
+  let app = scopedApp(type: "third_party", status: "active")
+  #expect(availableCredentialScopes(app, "machine") == SCOPES)
+}
+
+// components/apps/__tests__/alia-machine-opt-in.test.ts
+
+test("external Alia API: does not grant capabilities by default") {
+  let scopes = ["user:read"]
+  #expect(nextApplicationScopes(scopes, paymentsRead: false, paymentsWrite: false, aliaMachineAccess: none) == scopes)
+}
+
+test("external Alia API: saves the explicit pair without dropping other capabilities") {
+  #expect(
+    nextApplicationScopes(["user:read", "payments:read"], paymentsRead: true, paymentsWrite: false, aliaMachineAccess: true)
+      == ["user:read", "payments:read", "alia:chat", "inference:invoke"],
+  )
+}
+
+test("external Alia API: removes the explicit pair without changing other capabilities") {
+  #expect(
+    nextApplicationScopes(["user:read", "alia:chat", "inference:invoke"], paymentsRead: false, paymentsWrite: false, aliaMachineAccess: false)
+      == ["user:read"],
+  )
+}
+
+test("external Alia API: does not modify a partial grant when the switch is untouched") {
+  let scopes = ["user:read", "inference:invoke"]
+  #expect(nextApplicationScopes(scopes, paymentsRead: false, paymentsWrite: false, aliaMachineAccess: none) == scopes)
+}
+
+test("external Alia API: preserves all scopes when the control is untouched") {
+  let scopes = ["payments:write", "inference:invoke", "user:read"]
+  #expect(mergeAliaMachineScopes(scopes, none) == scopes)
+  #expect(mergeAliaMachineScopes(scopes, true) == ["payments:write", "user:read", "alia:chat", "inference:invoke"])
+}

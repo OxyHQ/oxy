@@ -5,17 +5,13 @@ import Page
 import Playground
 import PlaygroundEdge
 import PlaygroundKey
-import Session
 
 /// `/playground` (app/(shell)/(pages)/playground.tsx): one real request to the public inference edge.
 ///
 /// The credential is an `oxy_sk_` key pasted into `PlaygroundConnection` and read here from its in-memory store; it goes into one
 /// Authorization header and is never the session bearer, a query key or a URL (ADR 0010).
 struct PlaygroundScreen: View {
-  @Query(key: MODEL_CATALOGUE_KEY, staleTime: .minutes(5), retry: .count(1)) private var catalogue: [CatalogueModel] = {
-    _ in
-    readModelCatalogue(try await Session.shared.api.get("/models"))
-  }
+  @Query private var catalogue: [ModelCatalogueEntry] = modelCatalogueQuery()
   private let key = PlaygroundKey.shared
   @State private var model: String? = none
   @State private var input: String = ""

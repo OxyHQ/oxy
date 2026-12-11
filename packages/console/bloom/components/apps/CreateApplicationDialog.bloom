@@ -45,11 +45,7 @@ public struct CreateApplicationDialog: View {
         close()
         toast(String(localized: "applications.create.created"))
         push(href: appHref(created.id))
-      } catch let failed as ConsoleApiError {
-        toast(errorMessage(failed, String(localized: "applications.create.failed")))
-      } catch {
-        toast(String(localized: "applications.create.failed"))
-      }
+      } catch { toast(failureMessage(error, String(localized: "applications.create.failed"))) }
       creating = false
     }
   }

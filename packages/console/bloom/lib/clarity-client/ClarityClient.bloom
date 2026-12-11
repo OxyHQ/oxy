@@ -9,6 +9,7 @@
 
 import ApiError
 import Config
+import JsonReads
 import OxyHost
 import Session
 
@@ -105,17 +106,11 @@ public struct ClarityQuota: Identifiable, Equatable {
   public var id: String { key }
 }
 
-func strings(_ value: JSONValue?) -> [String] {
-  var out: [String] = []
-  for item in value?.array ?? [] { if let s = item.string { out.append(s) } }
-  return out
-}
-
 /// The `clarity-search` entry of a catalogue answer (`{ products: [...] }`), or none when Clarity is not enabled.
 public func readClarityProduct(_ value: JSONValue?) -> ClarityProduct? {
   for item in value?["products"]?.array ?? [] {
     if item["id"]?.string == "clarity-search" {
-      return ClarityProduct(id: "clarity-search", name: item["name"]?.string ?? "", status: item["status"]?.string ?? "", scopes: strings(item["scopes"]))
+      return ClarityProduct(id: "clarity-search", name: item["name"]?.string ?? "", status: item["status"]?.string ?? "", scopes: readStringList(item["scopes"]))
     }
   }
   return none

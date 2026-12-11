@@ -1,0 +1,36 @@
+// What a section says when a read failed (the Expo app's components/loading/ApiState.tsx), one view for every section so each says
+// a failed read the same way.
+
+import ApiError
+
+/// A failed read, said once in fixed copy (`ApiState`). 403 and 404 are answers (an `EmptyState`, no retry: the same request is
+/// refused again); everything else is an error `Admonition` with Try again when the read can be retried. The error's own message
+/// is never shown.
+public struct ApiState: View {
+  public let error: Error?
+  public var retry: (() -> Void)? = none
+
+  public var body: some View {
+    let kind = apiStateKind(error)
+    if kind == ApiErrorKind.forbidden || kind == ApiErrorKind.missing {
+      EmptyState(String(localized: "state.\(kind.rawValue).title"))
+        .icon(kind == ApiErrorKind.forbidden ? .lock : .search)
+        .description(String(localized: "state.\(kind.rawValue).body"))
+    } else {
+      Admonition {
+        Text(String(localized: "state.\(kind.rawValue).title")).weight(.semibold)
+        Text(String(localized: "state.\(kind.rawValue).body"))
+        if let retry {
+          Button(Icon(.refresh), Text(String(localized: "state.retry"))).style(.subtle).tint(.neutral).onPress { retry() }
+        }
+      }
+      .style(.error)
+    }
+  }
+}
+
+/// How a thrown error reads: a console failure by its status; anything else is unknown.
+public func apiStateKind(_ error: Error?) -> ApiErrorKind {
+  if let failed = consoleFailure(error) { return classifyApiError(failed) }
+  return ApiErrorKind.unknown
+}

@@ -1,0 +1,87 @@
+import Updates
+
+func update(
+  _ id: String,
+  _ runtime: String,
+  _ platform: String,
+  status: String = "published",
+) -> ChannelUpdate {
+  ChannelUpdate(
+    id: id,
+    channel: "production",
+    runtimeVersion: runtime,
+    platform: platform,
+    status: status,
+    rolloutPercent: 100,
+    createdAt: "",
+  )
+}
+
+test("updates heads keep the newest update of each runtime and platform, highest runtime first, numbers by value") {
+  let updates = [
+    update("a", "1.9.0", "ios"),
+    update("b", "1.10.0", "android"),
+    update("c", "1.9.0", "ios"),
+    update("d", "1.10.0", "ios"),
+    update("e", "1.9.0", "android", status: "rolled_back"),
+  ]
+  #expect(computeHeads(updates).map { u in u.id } == ["b", "d", "e", "a"])
+  #expect(computeHeads([]).isEmpty)
+}
+
+test("updates channel names are URL-safe slugs") {
+  #expect(isChannelName("production"))
+  #expect(isChannelName("pr-123"))
+  #expect(isChannelName("v1.2_beta"))
+  #expect(!isChannelName("-leading"))
+  #expect(!isChannelName("has space"))
+  #expect(!isChannelName(""))
+}
+
+test("updates rows write short ids, commits, platforms and status") {
+  #expect(shortId("0123456789abcdef") == "01234567")
+  #expect(shortCommit("abcdef0123456") == "abcdef0")
+  #expect(platformLabel("ios") == "iOS")
+  #expect(platformLabel("android") == "Android")
+  #expect(updateStatusTone("published") == UpdateStatusTone.success)
+  #expect(updateStatusTone("rolled_back") == UpdateStatusTone.danger)
+  #expect(updateStatusTone("draft") == UpdateStatusTone.neutral)
+  #expect(updateStatusText("rolled_back") == "rolled back")
+  #expect(updateStatusText("published") == "published")
+}
+
+test("updates a head already pinned to embedded is not offered again") {
+  let channel = UpdateChannel(
+    id: "c1",
+    name: "production",
+    rollbacksToEmbedded: [
+      RollbackToEmbeddedEntry(runtimeVersion: "1.0", platform: "ios", commitTime: ""),
+    ],
+  )
+  #expect(hasEmbeddedRollback(channel, update("a", "1.0", "ios")))
+  #expect(!hasEmbeddedRollback(channel, update("b", "1.0", "android")))
+}
+
+test("updates read the channels and updates of the API's answers") {
+  let channels = readUpdateChannels(
+    try? JSON.parse(
+      "{\"channels\":[{\"id\":\"c1\",\"name\":\"production\",\"rollbacksToEmbedded\":[{\"runtimeVersion\":\"1\",\"platform\":\"ios\",\"commitTime\":\"t\"}]},{\"name\":\"no id\"}]}",
+    ),
+  )
+  #expect(channels.count == 1)
+  #expect(channels.first?.rollbacksToEmbedded.count == 1)
+  let updates = readChannelUpdates(
+    try? JSON.parse(
+      "{\"updates\":[{\"id\":\"u1\",\"channel\":\"production\",\"runtimeVersion\":\"1\",\"platform\":\"android\",\"status\":\"published\",\"rolloutPercent\":40,\"createdAt\":\"2026-01-01T00:00:00Z\"}]}",
+    ),
+  )
+  #expect(updates.first?.rolloutPercent == 40)
+  #expect(updates.first?.gitCommit == none)
+}
+
+test("updates runtime versions compare their numbers by value") {
+  #expect(compareVersions("1.9.0", "1.10.0") == -1)
+  #expect(compareVersions("2.0", "2.0") == 0)
+  #expect(compareVersions("10", "9") == 1)
+  #expect(compareVersions("1.0", "1.0.1") == -1)
+}

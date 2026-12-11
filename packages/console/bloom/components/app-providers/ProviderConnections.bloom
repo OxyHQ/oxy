@@ -1,0 +1,619 @@
+// BYOK: the customer's own upstream provider credentials, as they apply to one application (the Expo app's
+// components/apps/inference/ProviderConnections.tsx). Three things this section is careful about:
+//
+//  - It never shows a secret or the internal execution handle: the list is projected before the cache holds it, and no prefix or
+//    digest derived from the credential is rendered.
+//  - "Kaana custody is unavailable" is a state, not an error: the API answers `503 kaana_credential_control_unavailable` before the
+//    credential is validated or handed on. It is drawn as a standing explanation with no retry, because retrying changes nothing; it
+//    is never assumed up front.
+//  - Disable and revoke keep working when create and rotate do not (pure database work on the server).
+//
+// Every affordance is gated on the narrow server-supplied permission its route requires: `inference:byok:write` for an application
+// connection, `inference:providers:write` for an account one; reads need `inference:providers:read`.
+
+import Applications
+import ApiError
+import DataTable
+import Dates
+import I18n
+import ProviderConnection
+
+/// The environments a connection may be for.
+public let PROVIDER_ENVIRONMENTS: [String] = ["development", "staging", "production"]
+
+/// A word of the wire vocabulary for reading (`humanise`): `pending_validation` reads "pending validation".
+func humanise(_ value: String) -> String { value.replacingOccurrences(of: "_", with: " ") }
+
+/// The badge tone of a status variant (`statusColor`).
+func statusTone(_ variant: String) -> Tone {
+  if variant == "default" { return .success }
+  if variant == "destructive" { return .danger }
+  return .neutral
+}
+
+/// The badge tone of a validation state (`validationColor`).
+func validationTone(_ state: String) -> Tone {
+  if state == "valid" { return .success }
+  if state == "invalid" || state == "expired" { return .danger }
+  if state == "unvalidated" { return .neutral }
+  return .warning
+}
+
+/// The section, for one application (the Inference tab's BYOK page).
+public struct ProviderConnections: View {
+  public let application: Application
+  private let locale = ConsoleLocale.shared
+
+  /// The API's own sentence explaining why this deployment cannot hold a credential, once a write has actually established it.
+  @State private var storeUnavailable: String? = none
+
+  @State private var showConnect: Bool = false
+  @State private var provider: String = ""
+  @State private var environment: String = "development"
+  @State private var acknowledgeTerms: Bool = false
+  @State private var secret: String = ""
+  @State private var connecting: Bool = false
+
+  @State private var rotating: ProviderConnectionView? = none
+  @State private var rotationSecret: String = ""
+  @State private var rotatePending: Bool = false
+  @State private var recovering: ProviderConnectionView? = none
+  @State private var recoverySecret: String = ""
+  @State private var recoverPending: Bool = false
+  @State private var revoking: ProviderConnectionView? = none
+  @State private var revokePending: Bool = false
+  @State private var validating: ProviderConnectionView? = none
+  @State private var trailFor: String? = none
+
+  @Query private var connections: [ProviderConnectionView] = accountProviderConnectionsQuery(
+    application.ownerAccountId,
+    enabled: canReadOwnerProviderConnections(application.ownerAccountId),
+  )
+
+  func canReadOwnerAccount() -> Bool { canReadOwnerProviderConnections(application.ownerAccountId) }
+  func canUpdateOwnerAccount() -> Bool { canManageOwnerProviderConnections(application.ownerAccountId) }
+  func canUpdateApplication() -> Bool { application.access.can(.inferenceByokWrite) }
+
+  /// Which permission governs a connection is decided by ITS scope, as on the server.
+  func canManage(_ connection: ProviderConnectionView) -> Bool {
+    connection.scope.kind == "application" ? canUpdateApplication() : canUpdateOwnerAccount()
+  }
+
+  func applicable() -> [ProviderConnectionView] {
+    (connections.value ?? []).filter { c in connectionAppliesToApplication(c, application.id, application.ownerAccountId) }
+  }
+
+  func custodyUnavailableMessage(_ failed: ConsoleApiError) -> String {
+    errorMessage(failed, String(localized: "appsInference.byok.custodyUnavailableFallback"))
+  }
+
+  func closeConnectDialog() {
+    showConnect = false
+    provider = ""
+    environment = "development"
+    acknowledgeTerms = false
+    // The credential leaves the dialog's state the moment it closes, whatever the outcome.
+    secret = ""
+  }
+
+  func closeRotateDialog() {
+    rotating = none
+    rotationSecret = ""
+  }
+
+  func closeRecoveryDialog() {
+    recovering = none
+    recoverySecret = ""
+  }
+
+  func connect() {
+    connecting = true
+    Task {
+      do {
+        let created = try await ProviderConnectionsData.createApplicationConnection(
+          applicationId: application.id,
+          ownerAccountId: application.ownerAccountId,
+          provider: provider.trimmed(),
+          environment: environment,
+          secret: secret,
+          acknowledgeProviderTerms: acknowledgeTerms,
+        )
+        closeConnectDialog()
+        validating = created
+        toast(String(localized: "appsInference.byok.connect.created"))
+      } catch let failed as ConsoleApiError {
+        secret = ""
+        if isKaanaCredentialControlUnavailable(failed) {
+          storeUnavailable = custodyUnavailableMessage(failed)
+          showConnect = false
+        } else {
+          toast(errorMessage(failed, String(localized: "appsInference.byok.connect.failed")))
+        }
+      } catch {
+        secret = ""
+        toast(String(localized: "appsInference.byok.connect.failed"))
+      }
+      connecting = false
+    }
+  }
+
+  func rotate() {
+    guard let target = rotating else { return }
+    rotatePending = true
+    Task {
+      do {
+        let rotated = try await ProviderConnectionsData.rotate(connectionId: target.connectionId, ownerAccountId: application.ownerAccountId, secret: rotationSecret)
+        closeRotateDialog()
+        validating = rotated
+        toast(String(localized: "appsInference.byok.rotate.done"))
+      } catch let failed as ConsoleApiError {
+        rotationSecret = ""
+        if isKaanaCredentialControlUnavailable(failed) {
+          storeUnavailable = custodyUnavailableMessage(failed)
+          rotating = none
+        } else {
+          toast(errorMessage(failed, String(localized: "appsInference.byok.rotate.failed")))
+        }
+      } catch {
+        rotationSecret = ""
+        toast(String(localized: "appsInference.byok.rotate.failed"))
+      }
+      rotatePending = false
+    }
+  }
+
+  func setEnabled(_ connection: ProviderConnectionView, _ enabled: Bool) {
+    Task {
+      do {
+        _ = try await ProviderConnectionsData.setEnabled(connectionId: connection.connectionId, ownerAccountId: application.ownerAccountId, enabled: enabled)
+        toast(String(localized: enabled ? "appsInference.byok.enabled" : "appsInference.byok.disabledToast"))
+      } catch { toast(failureMessage(error, String(localized: enabled ? "appsInference.byok.enableFailed" : "appsInference.byok.disableFailed"))) }
+    }
+  }
+
+  func recover() {
+    guard let target = recovering else { return }
+    recoverPending = true
+    Task {
+      do {
+        _ = try await ProviderConnectionsData.reconcile(
+          connectionId: target.connectionId,
+          ownerAccountId: application.ownerAccountId,
+          secret: recoverySecret.isEmpty ? none : recoverySecret,
+        )
+        closeRecoveryDialog()
+        toast(String(localized: "appsInference.byok.recover.done"))
+      } catch let failed as ConsoleApiError {
+        recoverySecret = ""
+        if isKaanaCredentialControlUnavailable(failed) {
+          storeUnavailable = custodyUnavailableMessage(failed)
+          recovering = none
+        } else {
+          toast(errorMessage(failed, String(localized: "appsInference.byok.recover.pending")))
+        }
+      } catch {
+        recoverySecret = ""
+        toast(String(localized: "appsInference.byok.recover.pending"))
+      }
+      recoverPending = false
+    }
+  }
+
+  func revoke() {
+    guard let target = revoking else { return }
+    revokePending = true
+    Task {
+      do {
+        _ = try await ProviderConnectionsData.revoke(connectionId: target.connectionId, ownerAccountId: application.ownerAccountId)
+        revoking = none
+        toast(String(localized: "appsInference.byok.revoke.done"))
+      } catch { toast(failureMessage(error, String(localized: "appsInference.byok.revoke.failed"))) }
+      revokePending = false
+    }
+  }
+
+  /// The row's menu: recover (a manageable connection needing it, while custody is there), validate, rotate (not while custody is
+  /// unavailable: it writes a credential), enable or disable, revoke; nothing for a revoked or unmanageable one.
+  func menu(_ row: ProviderConnectionView) -> [RowActionItem] {
+    let manageable = canManage(row)
+    var items: [RowActionItem] = []
+    if manageable && row.custodyState == "reconcile" && storeUnavailable == none {
+      items.append(RowActionItem(icon: .lifebuoy, label: String(localized: "appsInference.byok.card.recover"), onPress: {
+        recoverySecret = ""
+        recovering = row
+      }))
+    }
+    if manageable && row.status != "revoked" {
+      items.append(RowActionItem(
+        icon: .shieldCheck,
+        label: String(localized: row.validation.state == "valid" ? "appsInference.byok.card.revalidate" : "appsInference.byok.card.validate"),
+        onPress: { validating = row },
+      ))
+      if storeUnavailable == none {
+        items.append(RowActionItem(icon: .key2, label: String(localized: "appsInference.byok.card.rotate"), onPress: {
+          rotationSecret = ""
+          rotating = row
+        }))
+      }
+      if row.status == "disabled" {
+        items.append(RowActionItem(icon: .playCircle, label: String(localized: "appsInference.byok.card.enable"), onPress: { setEnabled(row, true) }))
+      } else {
+        items.append(RowActionItem(icon: .forbid, label: String(localized: "appsInference.byok.card.disable"), onPress: { setEnabled(row, false) }))
+      }
+      items.append(RowActionItem(icon: .deleteBin, label: String(localized: "appsInference.byok.card.revoke"), onPress: { revoking = row }))
+    }
+    return items
+  }
+
+  func columns() -> [DataColumn<ProviderConnectionView>] {
+    [
+      DataColumn(id: "provider", header: String(localized: "appsInference.byok.columns.provider"), cell: { row in
+        VStack(alignment: .leading, spacing: "2xs") {
+          Text(row.provider).font(.sm).weight(.medium)
+          Text(providerConnectionScopeLabel(row.scope)).font(.xs).foregroundStyle(.muted)
+        }
+      }, minWidth: 160.0),
+      DataColumn(id: "state", header: String(localized: "appsInference.byok.columns.state"), cell: { row in
+        HStack(alignment: .center, spacing: .xs) {
+          Badge(humanise(row.status)).style(.subtle).tint(statusTone(connectionStatusVariant(row.status))).size(.labelSmall)
+          Badge(humanise(row.environment)).style(.outlined).tint(.neutral).size(.labelSmall)
+          Badge(humanise(row.validation.state)).style(.subtle).tint(validationTone(row.validation.state)).size(.labelSmall)
+          if row.custodyState == "reconcile" {
+            Badge(String(localized: "appsInference.byok.card.recoveryNeeded")).style(.subtle).tint(.danger).size(.labelSmall)
+          }
+        }
+        .wrap()
+      }, minWidth: 190.0),
+      DataColumn(id: "details", header: String(localized: "appsInference.byok.columns.details"), cell: { row in
+        ConnectionDetails(connection: row, applicationId: application.id)
+      }, minWidth: 210.0),
+      DataColumn(id: "actions", header: "", headerLabel: String(localized: "appsInference.byok.columns.actions"), cell: { row in
+        RowActions(
+          name: row.provider,
+          actions: [RowActionItem(icon: .history, label: String(localized: "appsInference.byok.card.trail"), onPress: { trailFor = row.connectionId })],
+          menu: menu(row),
+          menuLabel: String(localized: "appsInference.byok.card.actions"),
+        )
+      }, width: 96.0, align: .end),
+    ]
+  }
+
+  /// An explanation with its heading, as the original's admonitions write it.
+  func notice(_ title: String, _ body: String, error: Bool = false) -> View {
+    Admonition(Text(title).weight(.semibold), Text("\n\(body)")).style(error ? .error : .info)
+  }
+
+  func list() -> View {
+    if connections.isFailed {
+      notice(
+        String(localized: "appsInference.byok.loadFailedTitle"),
+        failureMessage(connections.error, String(localized: "appsInference.byok.loadFailedFallback")),
+        error: true,
+      )
+    } else if connections.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "120").corner(.md) }
+    } else if applicable().isEmpty {
+      EmptyState(String(localized: "appsInference.byok.empty.title"))
+        .icon(.cloud)
+        .style(.compact)
+        .description(String(localized: "appsInference.byok.empty.body"))
+    } else {
+      DataTable(
+        rows: applicable(),
+        columns: columns(),
+        id: { c in c.connectionId },
+        label: String(localized: "appsInference.byok.title"),
+        minWidth: 640.0,
+      )
+    }
+  }
+
+  /// A dialog's Cancel and its action, at its foot.
+  func dialogButtons(_ label: String, pending: Bool, disabled: Bool = false, destructive: Bool = false, cancel: () -> Void, action: () -> Void) -> View {
+    HStack(spacing: .sm) {
+      Button(String.common(.cancel)).style(.subtle).tint(.neutral).disabled(pending).onPress { cancel() }
+      Button(label).tint(destructive ? .danger : .accent).disabled(disabled || pending).loading(pending).onPress { action() }
+    }
+    .justify(.end)
+    .frame(width: .full)
+  }
+
+  func secretField(_ text: Binding<String>, _ label: String) -> View {
+    SecureField(text, label).revealable().autocapitalize(.none).autocorrect(false).contentType(.off)
+  }
+
+  func connectDialog() -> View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "appsInference.byok.connect.provider")) {
+          TextField(Binding(get: provider, set: { value in provider = value.lowercased() }), String(localized: "appsInference.byok.connect.provider"))
+            .placeholder("provider-slug")
+            .autocapitalize(.none)
+            .autocorrect(false)
+        }
+        .description(String(localized: "appsInference.byok.connect.providerHelp"))
+        Field(String(localized: "appsInference.byok.connect.environment")) {
+          Picker($environment) {
+            for value in PROVIDER_ENVIRONMENTS { Option(value, String(localized: "appsInference.byok.environments.\(value)")) }
+          }
+          .label(String(localized: "appsInference.byok.connect.environment"))
+        }
+        Field(String(localized: "appsInference.byok.connect.acceptTerms")) { Toggle($acknowledgeTerms) }
+          .description(String(localized: "appsInference.byok.connect.acceptTermsHelp"))
+        Field(String(localized: "appsInference.byok.connect.credential")) {
+          secretField($secret, String(localized: "appsInference.byok.connect.credential"))
+        }
+        dialogButtons(
+          String(localized: connecting ? "appsInference.byok.connect.connecting" : "appsInference.byok.connect.submit"),
+          pending: connecting,
+          disabled: provider.trimmed().isEmpty || secret.isEmpty,
+          cancel: { closeConnectDialog() },
+          action: { connect() },
+        )
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.byok.connect.title"))
+    .message(String(localized: "appsInference.byok.connect.description"))
+    .scrollable()
+    .presented(Binding(get: showConnect, set: { on in if !on { closeConnectDialog() } }))
+  }
+
+  func rotateDialog() -> View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "appsInference.byok.rotate.newCredential")) {
+          secretField($rotationSecret, String(localized: "appsInference.byok.rotate.newCredential"))
+        }
+        dialogButtons(
+          String(localized: rotatePending ? "appsInference.byok.rotate.rotating" : "appsInference.byok.rotate.submit"),
+          pending: rotatePending,
+          disabled: rotationSecret.isEmpty,
+          cancel: { closeRotateDialog() },
+          action: { rotate() },
+        )
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.byok.rotate.title"))
+    .message(String(localized: "appsInference.byok.rotate.description"))
+    .presented(Binding(get: rotating != none, set: { on in if !on { closeRotateDialog() } }))
+  }
+
+  func recoverDialog() -> View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "appsInference.byok.recover.credential")) {
+          secretField($recoverySecret, String(localized: "appsInference.byok.recover.credential"))
+        }
+        dialogButtons(
+          String(localized: recoverPending ? "appsInference.byok.recover.recovering" : "appsInference.byok.recover.submit"),
+          pending: recoverPending,
+          cancel: { closeRecoveryDialog() },
+          action: { recover() },
+        )
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.byok.recover.title"))
+    .message(String(localized: "appsInference.byok.recover.description"))
+    .presented(Binding(get: recovering != none, set: { on in if !on { closeRecoveryDialog() } }))
+  }
+
+  func revokeDialog() -> View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        dialogButtons(
+          String(localized: revokePending ? "appsInference.byok.revoke.revoking" : "appsInference.byok.revoke.submit"),
+          pending: revokePending,
+          destructive: true,
+          cancel: { revoking = none },
+          action: { revoke() },
+        )
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.byok.revoke.title"))
+    .message(String(localized: "appsInference.byok.revoke.description"))
+    .presented(Binding(get: revoking != none, set: { on in if !on { revoking = none } }))
+  }
+
+  func trailDialog() -> View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        if let connectionId = trailFor { ConnectionTrail(connectionId: connectionId) }
+        HStack(spacing: .sm) {
+          Button(String.common(.close)).style(.subtle).tint(.neutral).onPress { trailFor = none }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.byok.card.trail"))
+    .scrollable()
+    .presented(Binding(get: trailFor != none, set: { on in if !on { trailFor = none } }))
+  }
+
+  public var body: some View {
+    if !canReadOwnerAccount() {
+      EmptyState(String(localized: "appsInference.byok.noPermission")).style(.compact)
+    } else {
+      VStack(alignment: .leading, spacing: .xl) {
+        if let unavailable = storeUnavailable {
+          notice(
+            String(localized: "appsInference.byok.unavailable.title"),
+            "\(unavailable)\n\n\(String(localized: "appsInference.byok.unavailable.body"))",
+          )
+        }
+        notice(String(localized: "appsInference.byok.terms.title"), String(localized: "appsInference.byok.terms.body"))
+        VStack(alignment: .leading, spacing: .xs) {
+          ListItem(String(localized: "appsInference.byok.title"))
+            .trailing(
+              canUpdateApplication() && storeUnavailable == none
+                ? Button(Icon(.add), Text(String(localized: "appsInference.byok.connect.open"))).size(.compact).onPress { showConnect = true }
+                : none,
+            )
+          Text(String(localized: "appsInference.byok.description")).font(.xs).foregroundStyle(.muted).padding(.horizontal, .lg)
+        }
+        list()
+        connectDialog()
+        if let target = validating {
+          ProviderValidationDialog(
+            connection: target,
+            applicationId: application.id,
+            ownerAccountId: application.ownerAccountId,
+            onClose: { validating = none },
+          )
+          .id(target.connectionId)
+        }
+        rotateDialog()
+        recoverDialog()
+        revokeDialog()
+        trailDialog()
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
+/// What is known about a connection beyond its state: the last bootstrap, that the credential is hidden, and its dates
+/// (`ConnectionDetails`).
+struct ConnectionDetails: View {
+  let connection: ProviderConnectionView
+  let applicationId: String
+  private let locale = ConsoleLocale.shared
+  @Query private var validation: LatestProviderValidation = providerCredentialValidationQuery(connection.connectionId, applicationId)
+
+  func dates() -> String {
+    var line = String(localized: "appsInference.byok.card.connected", args: ["date": formatDate(connection.createdAt, locale: locale.locale)])
+    if let rotated = connection.rotatedAt {
+      line += String(localized: "appsInference.byok.card.rotated", args: ["date": formatDate(rotated, locale: locale.locale)])
+    }
+    if let code = connection.validation.failureCode {
+      line += String(localized: "appsInference.byok.card.checkFailed", args: ["code": code])
+    }
+    return line
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: "2xs") {
+      if let operation = validation.value?.operation {
+        Text(String(localized: "appsInference.byok.card.lastBootstrap", args: [
+          "state": operation.state,
+          "deployment": operation.deploymentId,
+          "failure": operation.failureCode.map { code in " · \(code)" } ?? "",
+        ]))
+        .font(.xs)
+        .foregroundStyle(.muted)
+      }
+      Text(String(localized: "appsInference.byok.card.hidden")).font(.xs).font(.mono).foregroundStyle(.muted)
+      Text(dates()).font(.xs).foregroundStyle(.muted)
+    }
+  }
+}
+
+/// A connection's append-only trail (`ConnectionTrail`). The event's stored `metadata` is never rendered: it is never even read.
+struct ConnectionTrail: View {
+  let connectionId: String
+  private let locale = ConsoleLocale.shared
+  @Query private var events: [ProviderConnectionAuditEvent] = providerConnectionAuditQuery(connectionId)
+
+  var body: some View {
+    if events.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "56").corner(.sm) }
+    } else if (events.value ?? []).isEmpty {
+      EmptyState(String(localized: "appsInference.byok.trail.empty")).style(.compact)
+    } else {
+      GroupedSection {
+        for event in events.value ?? [] {
+          GroupedSectionItem(event.eventType)
+            .lines(0)
+            .description("\(event.environment) · \(providerConnectionAuditAttribution(actorKind: event.actorKind, actorUserId: event.actorUserId)) · \(formatDateTime(event.createdAt, locale: locale.locale))")
+            .id(event.id)
+        }
+      }
+    }
+  }
+}
+
+/// The explicit, exact validation of a connection: the deployment is chosen from the catalogue's rows, none preselected (the
+/// original's validation dialog). Opened after a connect or a rotation, and from a row's menu.
+struct ProviderValidationDialog: View {
+  let connection: ProviderConnectionView
+  let applicationId: String
+  let ownerAccountId: String
+  let onClose: () -> Void
+  @State private var deploymentId: String? = none
+  @State private var pending: Bool = false
+  @Query private var deployments: [ProviderValidationDeployment] = providerValidationDeploymentsQuery(connection.connectionId, applicationId)
+
+  func description() -> String? {
+    if deployments.isLoading { return String(localized: "appsInference.byok.validate.loadingDeployments") }
+    if (deployments.value ?? []).isEmpty { return String(localized: "appsInference.byok.validate.noDeployments") }
+    return none
+  }
+
+  func start() {
+    guard let chosen = deploymentId, !chosen.isEmpty else { return }
+    pending = true
+    Task {
+      do {
+        let operation = try await ProviderConnectionsData.startValidation(
+          connectionId: connection.connectionId,
+          ownerAccountId: ownerAccountId,
+          applicationId: applicationId,
+          deploymentId: chosen,
+        )
+        onClose()
+        toast(
+          operation.state == "pending"
+            ? String(localized: "appsInference.byok.validate.queued")
+            : String(localized: "appsInference.byok.validate.state", args: ["state": operation.state]),
+        )
+      } catch { toast(failureMessage(error, String(localized: "appsInference.byok.validate.failed"))) }
+      pending = false
+    }
+  }
+
+  var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .sm) {
+        if let hint = description() {
+          Field(String(localized: "appsInference.byok.validate.deployment")) { deploymentPicker() }.description(hint)
+        } else {
+          Field(String(localized: "appsInference.byok.validate.deployment")) { deploymentPicker() }
+        }
+        Text(String(localized: "appsInference.byok.validate.outcomes")).font(.xs).foregroundStyle(.muted)
+        HStack(spacing: .sm) {
+          Button(String.common(.cancel)).style(.subtle).tint(.neutral).disabled(pending).onPress { onClose() }
+          Button(String(localized: pending ? "appsInference.byok.validate.starting" : "appsInference.byok.validate.start"))
+            .disabled(deploymentId == none || pending)
+            .loading(pending)
+            .onPress { start() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+        .padding(.top, .md)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.byok.validate.title"))
+    .message(String(localized: "appsInference.byok.validate.description"))
+    .presented(Binding(get: true, set: { on in if !on { onClose() } }))
+  }
+
+  func deploymentPicker() -> View {
+    Picker($deploymentId) {
+      for deployment in deployments.value ?? [] { Option(deployment.deploymentId, deployment.deploymentId) }
+    }
+    .placeholder(String(localized: "appsInference.byok.validate.selectDeployment"))
+    .label(String(localized: "appsInference.byok.validate.deployment"))
+  }
+}

@@ -1,0 +1,148 @@
+import ApiError
+import ImageUpload
+import Media
+
+/// The pictures the store's file input takes (the original's `EXTENSIONS`: png, jpg, jpeg and webp; no SVG for a screenshot, which
+/// the input refused before the upload's own check).
+let SCREENSHOT_MIME_TYPES: [String] = ["image/png", "image/jpeg", "image/webp"]
+
+/// The pictures on the listing (components/apps/store/StoreScreenshots.tsx), in order, each with its caption, platform and image; an
+/// editor moves one up or down (the whole order is sent, so a request cannot half-apply), removes one, and adds one (upload first,
+/// then attach: the store holds a reference to a live, public image of the caller's).
+struct StoreScreenshots: View {
+  let appId: String
+  let canEdit: Bool
+  @Query private var screenshots: [StoreScreenshot] = storeScreenshotsQuery(appId)
+  @State private var uploading: Bool = false
+  @State private var reordering: Bool = false
+  @State private var deleting: Bool = false
+
+  func pickTypes() -> [UTType] {
+    var types: [UTType] = []
+    for mime in SCREENSHOT_MIME_TYPES {
+      if let type = UTType(mimeType: mime) { types.append(type) }
+    }
+    return types
+  }
+
+  // Bloom gap: FileUpload (DOM). The original's drop zone (`FileUpload`: drag a file in, or browse; its file name and progress while
+  // it uploads) is not drawn by the DOM renderer; a button opens the system's picker instead.
+  func add() {
+    Task {
+      guard let picked = (try? await DocumentPicker.pick(pickTypes()))?.first else { return }
+      if !SCREENSHOT_MIME_TYPES.contains(picked.mimeType ?? "") {
+        toast(String(localized: "appsStore.screenshots.unsupported"))
+        picked.release()
+        return
+      }
+      if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
+        toast(problem)
+        picked.release()
+        return
+      }
+      uploading = true
+      do {
+        let fileId = try await uploadPublicImageFileId(picked)
+        try await StoreWrites.addScreenshot(appId, fileId: fileId)
+        toast(String(localized: "appsStore.screenshots.added"))
+      } catch { toast(failureMessage(error, String(localized: "appsStore.screenshots.addFailed"))) }
+      picked.release()
+      uploading = false
+    }
+  }
+
+  func move(_ index: Int, _ direction: Int) {
+    let ids = moveScreenshot(screenshots.value ?? [], index, direction)
+    reordering = true
+    Task {
+      do { try await StoreWrites.reorder(appId, ids) } catch { toast(failureMessage(error, String(localized: "appsStore.screenshots.reorderFailed"))) }
+      reordering = false
+    }
+  }
+
+  func remove(_ screenshot: StoreScreenshot) {
+    deleting = true
+    Task {
+      do {
+        try await StoreWrites.deleteScreenshot(appId, screenshot.id)
+        toast(String(localized: "appsStore.screenshots.removed"))
+      } catch { toast(failureMessage(error, String(localized: "appsStore.screenshots.removeFailed"))) }
+      deleting = false
+    }
+  }
+
+  func controls(_ index: Int, _ count: Int, _ screenshot: StoreScreenshot) -> View {
+    HStack(alignment: .center, spacing: .xs) {
+      Button(Icon(.arrowUp))
+      .style(.plain)
+      .size(.compact)
+      .shape(.circle)
+      .label(String(localized: "appsStore.screenshots.moveUp"))
+      .disabled(index == 0 || reordering)
+      .onPress { move(index, -1) }
+      Button(Icon(.arrowDown))
+      .style(.plain)
+      .size(.compact)
+      .shape(.circle)
+      .label(String(localized: "appsStore.screenshots.moveDown"))
+      .disabled(index == count - 1 || reordering)
+      .onPress { move(index, 1) }
+      Button(Icon(.deleteBin))
+      .style(.plain)
+      .size(.compact)
+      .shape(.circle)
+      .label(String(localized: "appsStore.screenshots.remove"))
+      .disabled(deleting)
+      .onPress { remove(screenshot) }
+    }
+  }
+
+  func row(_ index: Int, _ shots: [StoreScreenshot]) -> View {
+    let screenshot = shots[index]
+    GroupedSectionItem(
+      nonEmptyCaption(screenshot.caption) ?? String(localized: "appsStore.screenshots.noCaption"),
+    )
+    .description(screenshot.platform)
+    .leadingView(
+      Image(storedImageURL(screenshot.fileId) ?? "", screenshot.caption ?? "")
+        .contentFit(.cover)
+        .frame(width: "96", height: "64")
+        .corner(.xs),
+    )
+    .trailing(canEdit ? controls(index, shots.count, screenshot) : EmptyView())
+    .id(screenshot.id)
+  }
+
+  var body: some View {
+    let shots = screenshots.value ?? []
+    VStack(alignment: .leading, spacing: .lg) {
+      GroupedSection {
+        if screenshots.isLoading {
+          SkeletonGroup { Skeleton("rect").frame(width: .full, height: "80").corner(.md) }
+          .padding(.all, .lg)
+        } else if shots.isEmpty {
+          EmptyState(String(localized: "appsStore.screenshots.empty")).icon(.image).style(.compact)
+        } else {
+          for index in range(shots.count) { row(index, shots) }
+        }
+      }
+      .title(String(localized: "appsStore.screenshots.title"))
+      .caption(String(localized: "appsStore.screenshots.description"))
+      .separator(.line)
+      if canEdit {
+        Button(Icon(.imageAdd), Text(String(localized: "appsStore.screenshots.add")))
+        .style(.outline)
+        .loading(uploading)
+        .label(String(localized: "appsStore.screenshots.add"))
+        .onPress { add() }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A caption, or none when it is empty (`caption || noCaption`).
+func nonEmptyCaption(_ caption: String?) -> String? {
+  guard let caption, !caption.isEmpty else { return none }
+  return caption
+}

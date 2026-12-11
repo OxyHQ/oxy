@@ -6,13 +6,12 @@
 // disagree with it.
 
 import Accounts
+import AppCredentials
 import Applications
-import Loading
-import SettingsDialog
 import Page
 import PlaygroundEdge
 import PlaygroundKey
-import Session
+import SettingsDialog
 import Workspace
 
 public struct PlaygroundConnection: View {
@@ -22,22 +21,12 @@ public struct PlaygroundConnection: View {
   @State private var applicationId: String? = none
   @State private var credentialId: String? = none
 
-  /// The application whose credentials are read: the chosen one while it is listed, else the first.
-  @Query(
-    key: ["applications", playgroundApplication(ApplicationsStore.shared.applications, applicationId)?.id ?? "", "credentials"],
-    enabled: playgroundApplication(ApplicationsStore.shared.applications, applicationId)?.callerPermissions?.contains("credentials:read") ?? false,
-    staleTime: .minutes(2),
-    retry: .count(1),
-  ) private var credentials: [PlaygroundCredential] = { _ in
-    let id = playgroundApplication(
-      await ApplicationsStore.shared.applications,
-      applicationId,
-    )?.id ??
-      ""
-    return readMachineCredentials(
-      try await Session.shared.api.get("/applications/\(percentEncoded(id))/credentials"),
-    )
-  }
+  /// The credentials of the application the playground calls for (the chosen one while it is listed, else the first), the same read
+  /// and cache entry as its Credentials tab; asked only of a caller holding `credentials:read` there.
+  @Query private var credentials: [ApplicationCredential] = credentialsQuery(
+    playgroundApplication(ApplicationsStore.shared.applications, applicationId)?.id ?? "",
+    enabled: playgroundApplication(ApplicationsStore.shared.applications, applicationId)?.access.can(.credentialsRead) ?? false,
+  )
 
   public init() {}
 
@@ -46,8 +35,8 @@ public struct PlaygroundConnection: View {
     // found in the new list.
     let list = apps.applications
     let application = playgroundApplication(list, applicationId)
-    let canReadCredentials = application?.callerPermissions?.contains("credentials:read") ?? false
-    let machine = credentials.value ?? []
+    let canReadCredentials = application?.access.can(.credentialsRead) ?? false
+    let machine = machineCredentials(credentials.value ?? [])
     let credential = machine.first(where: { c in c.id == credentialId }) ?? machine.first
     ConsoleCard(
       title: String(localized: "playgroundPage.request.title"),

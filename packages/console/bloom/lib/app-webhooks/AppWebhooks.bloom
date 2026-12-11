@@ -1,0 +1,61 @@
+// What a console edit to an application's webhook endpoints actually sends (the Expo app's lib/app-webhooks.ts; issue #972).
+//
+// An empty string is a VALUE here: `PATCH /applications/:appId` writes `body.webhookUrl || null`, so `""` CLEARS the stored
+// endpoint, and clearing it is the only way to stop delivery. The patch therefore distinguishes three states, not two: absent (do
+// not touch), `""` (clear), a URL (set).
+//
+// Trimming happens ONCE, before the comparison: the server rotates the application's signing secret whenever the production URL it
+// receives DIFFERS from the stored one, so a trailing space typed into an unchanged URL must not ship as a change. One function
+// answers both "is this dirty" and "what is sent", from the same trimmed values.
+//
+// The permission is part of the payload decision: a caller without `webhooks:update` sends nothing at all.
+
+/// The two endpoints as the form holds them: strings, never none (`""` means none).
+public struct WebhookEndpointDraft: Equatable {
+  /// Where production events would be delivered.
+  public var webhookUrl: String
+  /// Where development and staging events would be delivered.
+  public var devWebhookUrl: String
+}
+
+/// The webhook fields of a `PATCH /applications/:appId` body: an ABSENT field (none) leaves the column alone, `""` clears it.
+public struct WebhookPatch: Equatable {
+  public var webhookUrl: String? = none
+  public var devWebhookUrl: String? = none
+}
+
+/// The stored endpoints as a draft, an unset column read as the empty string the input needs (`storedWebhookEndpoints`).
+public func storedWebhookEndpoints(webhookUrl: String?, devWebhookUrl: String?) -> WebhookEndpointDraft {
+  WebhookEndpointDraft(webhookUrl: webhookUrl ?? "", devWebhookUrl: devWebhookUrl ?? "")
+}
+
+/// The fields to send (`webhookPatch`): only those that actually CHANGED, trimmed, and only when the caller may write them. An empty
+/// patch means nothing to save, which also disables the button.
+public func webhookPatch(_ stored: WebhookEndpointDraft, _ draft: WebhookEndpointDraft, canEdit: Bool) -> WebhookPatch {
+  if !canEdit { return WebhookPatch() }
+  var patch = WebhookPatch()
+  let webhookUrl = draft.webhookUrl.trimmed()
+  let devWebhookUrl = draft.devWebhookUrl.trimmed()
+  if webhookUrl != stored.webhookUrl { patch.webhookUrl = webhookUrl }
+  if devWebhookUrl != stored.devWebhookUrl { patch.devWebhookUrl = devWebhookUrl }
+  return patch
+}
+
+/// Whether saving would send anything at all.
+public func hasWebhookChanges(_ patch: WebhookPatch) -> Bool {
+  patch.webhookUrl != none || patch.devWebhookUrl != none
+}
+
+/// Whether saving this patch would replace the application's signing secret: ANY change to the production URL, clearing included;
+/// the development URL never rotates anything. Read from the patch, so the warning and the request never disagree.
+public func rotatesSigningSecret(_ patch: WebhookPatch) -> Bool {
+  patch.webhookUrl != none
+}
+
+/// The patch as the request's JSON body: absent fields left out, `""` kept.
+public func webhookPatchBody(_ patch: WebhookPatch) -> JSONValue {
+  var fields: [String: JSONValue] = [:]
+  if let url = patch.webhookUrl { fields["webhookUrl"] = String.encode(url) }
+  if let url = patch.devWebhookUrl { fields["devWebhookUrl"] = String.encode(url) }
+  return jsonObject(fields)
+}

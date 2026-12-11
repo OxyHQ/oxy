@@ -2,7 +2,6 @@ import ClarityClient
 import DataTable
 import Dates
 import I18n
-import Loading
 import Page
 
 /// Register a verified site, and start a crawl of one already registered (ClaritySites.tsx).

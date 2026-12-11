@@ -1,0 +1,28 @@
+import Applications
+
+/// An application's lifecycle status (components/apps/ApplicationStatusBadge.tsx): active solid green, in review amber, suspended
+/// red, deleted and anything unknown a neutral "Inactive", never "Active".
+public struct ApplicationStatusBadge: View {
+  public let status: String
+
+  func tone(_ tone: StatusTone) -> Tone {
+    switch tone {
+    case .success:
+      return .success
+    case .warning:
+      return .warning
+    case .danger:
+      return .danger
+    case .neutral:
+      return .neutral
+    }
+  }
+
+  public var body: some View {
+    let look = applicationStatusLook(status)
+    Badge(String(localized: "applications.status.\(look.key)"))
+      .size(.labelSmall)
+      .style(look.solid ? .solid : .subtle)
+      .tint(tone(look.tone))
+  }
+}

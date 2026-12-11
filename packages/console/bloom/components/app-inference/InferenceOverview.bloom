@@ -1,0 +1,190 @@
+import Accounts
+import AppProviders
+import AppRouting
+import AppSpend
+import Applications
+import ModelCatalogue
+import Money
+import Notices
+import Page
+import ProviderConnection
+import Reporting
+import RoutingRules
+import Workspace
+
+/// The window the overview reads (`RANGE_DAYS`).
+let RANGE_DAYS = 30
+
+/// The overview's request totals over the window.
+public struct UsageTotals: Equatable {
+  public var requests: Int = 0
+  public var errors: Int = 0
+  public var input: Int = 0
+  public var output: Int = 0
+}
+
+/// The sum of the day rows (`totals`).
+public func usageTotals(_ rows: [UsageRow]) -> UsageTotals {
+  var sum = UsageTotals()
+  for row in rows {
+    sum.requests += row.requestCount
+    sum.errors += row.errorCount
+    sum.input += row.units.input_tokens
+    sum.output += row.units.output_tokens
+  }
+  return sum
+}
+
+/// The caller may read the owning account (`canReadAccount` of it among the accounts they manage): only then are its provider
+/// connections read.
+@MainActor
+func canReadOwnerAccount(_ ownerAccountId: String) -> Bool {
+  guard let owner = WorkspaceStore.shared.accounts.first(where: { a in a.accountId == ownerAccountId }) else { return false }
+  return canReadAccount(owner)
+}
+
+/// Inference at a glance (components/apps/inference/InferenceOverview.tsx): what the application consumed over the last 30 days
+/// (telemetry counts, and net spend from the ledger where the caller may read it), then the configuration those requests ran
+/// under. Counts and money stay apart on purpose: each stat says which record it comes from, and no chart plots an amount.
+public struct InferenceOverview: View {
+  public let application: Application
+  /// The window, fixed when the overview opens (`useMemo(() => lastCalendarDays(RANGE_DAYS), [])`).
+  @State private var range: DayRange = lastCalendarDays(RANGE_DAYS)
+
+  @Query private var byDay: UsageReport = applicationUsageReportQuery(application.id, range: range, groupBy: ["day"], enabled: application.access.can(.usageRead))
+  @Query private var byModel: UsageReport = applicationUsageReportQuery(application.id, range: range, groupBy: ["requestedModel"], enabled: application.access.can(.usageRead))
+  @Query private var byProvider: UsageReport = applicationUsageReportQuery(application.id, range: range, groupBy: ["provider"], enabled: application.access.can(.usageRead))
+  @Query private var spend: SpendReport = applicationSpendReportQuery(application.id, range: range, groupBy: ["day"], enabled: application.access.can(.billingRead))
+  @Query private var catalogue: [ModelCatalogueEntry] = modelCatalogueQuery()
+  @Query private var policy: EffectiveRoutingPolicy = effectiveRoutingPolicyQuery(application.id, enabled: application.access.can(.appRead))
+  @Query private var connections: [ProviderConnectionView] = accountProviderConnectionsQuery(application.ownerAccountId, enabled: canReadOwnerAccount(application.ownerAccountId))
+
+  func canReadOwner() -> Bool { canReadOwnerAccount(application.ownerAccountId) }
+
+  func canReadUsage() -> Bool { application.access.can(.usageRead) }
+  func canReadSpend() -> Bool { application.access.can(.billingRead) }
+
+  /// The account's connections that serve this application and are live or being validated.
+  func liveConnections() -> [ProviderConnectionView] {
+    (connections.value ?? []).filter { c in
+      connectionAppliesToApplication(c, application.id, application.ownerAccountId) && (c.status == "active" || c.status == "pending_validation")
+    }
+  }
+
+  func window() -> String { String(localized: "appsInference.overview.stats.window", args: ["days": "\(RANGE_DAYS)"]) }
+
+  /// Bloom gap: StatCards (DOM). The original draws a stat card each (requests, errors, tokens in/out, and net spend per currency:
+  /// icon, label, value, the window or receipt count); until the DOM draws StatCards, the same figures are a grouped row each.
+  func stats() -> View {
+    let totals = usageTotals(byDay.value?.rows ?? [])
+    GroupedSection {
+      if canReadUsage() {
+        GroupedSectionItem(String(localized: "appsInference.overview.stats.requests"))
+          .leadingView(Icon(.barChart))
+          .value(formatCount(totals.requests))
+          .description(window())
+        GroupedSectionItem(String(localized: "appsInference.overview.stats.errors"))
+          .leadingView(Icon(.errorWarning))
+          .value(formatCount(totals.errors))
+          .description(window())
+        GroupedSectionItem(String(localized: "appsInference.overview.stats.tokens"))
+          .leadingView(Icon(.cpu))
+          .value("\(totals.input.compact(locale: "en-US")) / \(totals.output.compact(locale: "en-US"))")
+          .description(String(localized: "appsInference.overview.stats.tokensDetail"))
+      }
+      if canReadSpend() {
+        for total in spend.value?.totals ?? [] {
+          GroupedSectionItem(String(localized: "appsInference.overview.stats.spend"))
+            .leadingView(Icon(.coins))
+            .value(formatMoney(total.netAmount, total.currency))
+            .description(String(localized: "appsInference.overview.stats.receipts", count: total.receiptCount))
+            .id(total.currency)
+        }
+      }
+    }
+  }
+
+  func hasStats() -> Bool { canReadUsage() || (canReadSpend() && !(spend.value?.totals ?? []).isEmpty) }
+
+  func loadingReports() -> Bool { (canReadUsage() && byDay.isLoading) || (canReadSpend() && spend.isLoading) }
+
+  func usageReady() -> Bool { canReadUsage() && !byDay.isLoading && !byDay.isFailed }
+
+  func hasBars() -> Bool { !(byModel.value?.rows ?? []).isEmpty || !(byProvider.value?.rows ?? []).isEmpty }
+
+  func policyValue(_ stored: StoredRoutingPolicy?) -> String {
+    guard let stored else { return String(localized: "appsInference.overview.policy.none") }
+    return effectivePolicyOrigin(stored) == "application"
+      ? String(localized: "appsInference.overview.policy.application")
+      : String(localized: "appsInference.overview.policy.inherited")
+  }
+
+  func policyDetail(_ stored: StoredRoutingPolicy?) -> String? {
+    if policy.isLoading { return none }
+    guard let stored else { return String(localized: "appsInference.overview.policy.noneDetail") }
+    return String(
+      localized: "appsInference.overview.policy.detail",
+      args: ["version": "\(stored.policy.policyVersion)", "optimiseFor": stored.policy.controls.optimiseFor],
+    )
+  }
+
+  func credentialsDetail(_ live: Int) -> String {
+    if !canReadOwner() { return String(localized: "appsInference.overview.credentials.noAccess") }
+    return String(localized: live == 0 ? "appsInference.overview.credentials.none" : "appsInference.overview.credentials.live")
+  }
+
+  public var body: some View {
+    let models = catalogue.value ?? []
+    let live = liveConnections().count
+    let stored = policy.value?.stored
+    VStack(alignment: .leading, spacing: .xl) {
+      InferenceAvailabilityNotice()
+
+      if loadingReports() {
+        SkeletonGroup { Skeleton("rect").frame(width: .full, height: "128").corner(.md) }
+      } else if hasStats() {
+        stats()
+      }
+
+      if canReadUsage() && byDay.isFailed {
+        Admonition(Text(String(localized: "appsInference.overview.loadFailed"))).style(.error)
+      }
+
+      if usageReady() && !(byDay.value?.rows ?? []).isEmpty {
+        // Bloom gap: chart cards (DOM). The original's AreaChartCard: requests and errors per day over the window, overlapping.
+        ChartPlaceholder(
+          title: String(localized: "appsInference.overview.chart.title"),
+          subtitle: String(localized: "appsInference.overview.chart.range", args: ["days": "\(RANGE_DAYS)"]),
+        )
+        if hasBars() {
+          // Bloom gap: chart cards (DOM). The original's BarListCard: requests by requested model and by serving provider, tabbed.
+          ChartPlaceholder(title: String(localized: "appsInference.overview.bars.models"))
+        }
+      }
+
+      if usageReady() && (byDay.value?.rows ?? []).isEmpty {
+        Admonition(Text(String(localized: "appsInference.overview.noUsage", args: ["days": "\(RANGE_DAYS)"]))).style(.info)
+      }
+
+      SettingsSection(String(localized: "appsInference.overview.configuration.title")) {
+        GroupedSection {
+          GroupedSectionItem(String(localized: "appsInference.overview.models.label"))
+            .lines(0)
+            .description(String(localized: models.isEmpty ? "appsInference.overview.models.empty" : "appsInference.overview.models.published"))
+            .trailing(Badge("\(models.count)").style(.subtle).tint(.accent))
+          GroupedSectionItem(String(localized: "appsInference.overview.policy.label"))
+            .lines(0)
+            .description(policyDetail(stored))
+            .value(policyValue(stored))
+          GroupedSectionItem(String(localized: "appsInference.overview.credentials.label"))
+            .lines(0)
+            .description(credentialsDetail(live))
+            .trailing(Badge("\(live)").style(.subtle).tint(.accent))
+        }
+        .caption(String(localized: "appsInference.overview.configuration.footer"))
+        .separator(.line)
+      }
+    }
+    .frame(width: .full)
+  }
+}

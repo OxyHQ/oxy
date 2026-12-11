@@ -1,0 +1,885 @@
+// Routing policy, as the console reads and writes it (the Expo app's lib/routing-policy.ts, over `@oxy.so/contracts`'
+// `RoutingPolicy`, `routingPolicySchema` and `effectiveSameModelDeployment`; the module is RoutingRules so it never collides with the
+// RoutingPolicy section that draws it).
+//
+// The POLICY's shape is the contract's; what this adds is only the thin envelope `/inference/routing-policies/*` wraps it in
+// (`routingPolicyId`, `versionId`, `status`). Two things it deliberately does not do:
+//
+//  - It does not invent catalogue values: every provider, region, licence and model reference the editor offers is derived from
+//    `GET /models`, every power level and routing profile from `GET /models/routing-profiles`; an empty catalogue renders an empty
+//    state rather than a free-text box that would write an id nobody can serve.
+//  - It names a contradiction before the request: `routingPolicyControlIssues` holds the contract's refinement (the combinations
+//    `routingPolicySchema` rejects, in its order and with its paths) so the form says it in the editor's words, not after a 400.
+
+import ModelCatalogue
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The wire shapes.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// What a policy resolves to when a caller names no model (`routingTargetSchema`): a model, or a routing profile, never both.
+public enum RoutingTarget: Equatable {
+  case model(String)
+  case routingProfile(String)
+}
+
+/// Which account or application a policy governs (`routingPolicyScopeSchema`).
+public struct RoutingPolicyScope: Equatable {
+  /// `account` or `application`.
+  public let kind: String
+  public let accountId: String
+  public var applicationId: String? = none
+}
+
+/// A ceiling on what one request may cost (`maxPricePerRequest`).
+public struct RequestPriceCeiling: Equatable {
+  public let amount: String
+  public let currency: String
+}
+
+/// The fallback controls (`routingFallbackPolicySchema`). `sameModelDeployment` absent means on unless `disabled`.
+public struct RoutingFallback: Equatable {
+  public var disabled: Bool = false
+  public var sameModelDeployment: Bool? = none
+  public var authorizedCrossModel: [String] = []
+}
+
+/// Whether a fallback block authorizes same-model deployment failover (`effectiveSameModelDeployment`): an explicit
+/// `sameModelDeployment` wins; absent means on unless `disabled`.
+public func effectiveSameModelDeployment(_ fallback: RoutingFallback) -> Bool {
+  if fallback.disabled { return false }
+  return fallback.sameModelDeployment ?? true
+}
+
+/// The fields a CUSTOMER may set (`RoutingPolicyControls`): the policy less its identity (`routingPolicyId`, `policyVersion`,
+/// `scope`), its wire version and the server's clock, which are the server's.
+public struct RoutingPolicyControls: Equatable {
+  /// Absent when every request must name its own model.
+  public var defaultTarget: RoutingTarget? = none
+  /// Empty means no allowlist: every provider qualifies unless denied.
+  public var providerAllowlist: [String] = []
+  public var providerDenylist: [String] = []
+  /// Empty means no residency constraint.
+  public var allowedRegions: [String] = []
+  public var deniedRegions: [String] = []
+  public var requireZeroDataRetention: Bool = false
+  public var prohibitTrainingOnCustomerData: Bool = false
+  public var maxPricePerUnit: [CatalogueUnitPrice] = []
+  public var maxPricePerRequest: RequestPriceCeiling? = none
+  /// `price`, `latency`, `throughput`, `balanced`.
+  public var optimiseFor: String = "balanced"
+  public var oxyHostedOnly: Bool = false
+  public var allowedLicenseIds: [String] = []
+  public var requireCommercialUseRights: Bool = false
+  public var fallback: RoutingFallback = RoutingFallback()
+  /// The routing profiles (power levels) this scope may target; empty means no restriction.
+  public var allowedRoutingProfileIds: [String] = []
+  /// `disabled`, `prefer`, `require`.
+  public var byokPreference: String = "disabled"
+  /// `disabled`, `prefer`, `require`.
+  public var dedicatedCapacity: String = "disabled"
+}
+
+/// A versioned routing policy (`RoutingPolicy`): its identity, the customer's own revision and the controls.
+public struct RoutingPolicy: Equatable {
+  public let routingPolicyId: String
+  /// The CUSTOMER's revision of their configuration (unrelated to the wire's `schemaVersion`).
+  public let policyVersion: Int
+  public let scope: RoutingPolicyScope
+  public var updatedAt: String = ""
+  /// The controls as stored (the fallback's `sameModelDeployment` as written, absent or not).
+  public var controls: RoutingPolicyControls = RoutingPolicyControls()
+}
+
+/// One stored version of a policy, as the routing-policy routes return it (`StoredRoutingPolicy`).
+public struct StoredRoutingPolicy: Equatable {
+  public let routingPolicyId: String
+  public let versionId: String
+  /// `active` or `archived`.
+  public let status: String
+  public let policy: RoutingPolicy
+}
+
+func stringList(_ value: JSONValue?) -> [String] {
+  var out: [String] = []
+  for item in value?.array ?? [] {
+    if let s = item.string { out.append(s) }
+  }
+  return out
+}
+
+func readTarget(_ value: JSONValue?) -> RoutingTarget? {
+  guard let o = value?.object else { return none }
+  if o["kind"]?.string == "model", let reference = o["modelReference"]?.string { return .model(reference) }
+  if o["kind"]?.string == "routing_profile_id", let id = o["routingProfileId"]?.string { return .routingProfile(id) }
+  return none
+}
+
+func readCeiling(_ value: JSONValue) -> CatalogueUnitPrice? {
+  guard let o = value.object, let unit = o["unit"]?.string, let amount = o["amount"]?.string, let per = o["per"]?.number else {
+    return none
+  }
+  return CatalogueUnitPrice(unit: unit, amount: amount, per: per, currency: o["currency"]?.string ?? "")
+}
+
+/// The controls of a policy object.
+func readControls(_ o: [String: JSONValue]) -> RoutingPolicyControls {
+  var ceilings: [CatalogueUnitPrice] = []
+  for item in o["maxPricePerUnit"]?.array ?? [] {
+    if let ceiling = readCeiling(item) { ceilings.append(ceiling) }
+  }
+  var perRequest: RequestPriceCeiling? = none
+  if let r = o["maxPricePerRequest"]?.object, let amount = r["amount"]?.string {
+    perRequest = RequestPriceCeiling(amount: amount, currency: r["currency"]?.string ?? "")
+  }
+  let f = o["fallback"]?.object ?? [:]
+  return RoutingPolicyControls(
+    defaultTarget: readTarget(o["defaultTarget"]),
+    providerAllowlist: stringList(o["providerAllowlist"]),
+    providerDenylist: stringList(o["providerDenylist"]),
+    allowedRegions: stringList(o["allowedRegions"]),
+    deniedRegions: stringList(o["deniedRegions"]),
+    requireZeroDataRetention: o["requireZeroDataRetention"]?.bool ?? false,
+    prohibitTrainingOnCustomerData: o["prohibitTrainingOnCustomerData"]?.bool ?? false,
+    maxPricePerUnit: ceilings,
+    maxPricePerRequest: perRequest,
+    optimiseFor: o["optimiseFor"]?.string ?? "balanced",
+    oxyHostedOnly: o["oxyHostedOnly"]?.bool ?? false,
+    allowedLicenseIds: stringList(o["allowedLicenseIds"]),
+    requireCommercialUseRights: o["requireCommercialUseRights"]?.bool ?? false,
+    fallback: RoutingFallback(
+      disabled: f["disabled"]?.bool ?? false,
+      sameModelDeployment: f["sameModelDeployment"]?.bool,
+      authorizedCrossModel: stringList(f["authorizedCrossModel"]),
+    ),
+    allowedRoutingProfileIds: stringList(o["allowedRoutingProfileIds"]),
+    byokPreference: o["byokPreference"]?.string ?? "disabled",
+    dedicatedCapacity: o["dedicatedCapacity"]?.string ?? "disabled",
+  )
+}
+
+/// A policy object, or none when it names no id, version or scope.
+public func readRoutingPolicy(_ value: JSONValue?) -> RoutingPolicy? {
+  guard let o = value?.object, let id = o["routingPolicyId"]?.string, let version = o["policyVersion"]?.int else { return none }
+  guard let s = o["scope"]?.object, let kind = s["kind"]?.string else { return none }
+  return RoutingPolicy(
+    routingPolicyId: id,
+    policyVersion: version,
+    scope: RoutingPolicyScope(kind: kind, accountId: s["accountId"]?.string ?? "", applicationId: s["applicationId"]?.string),
+    updatedAt: o["updatedAt"]?.string ?? "",
+    controls: readControls(o),
+  )
+}
+
+/// One stored version, or none (`null`: no policy at all).
+public func readStoredRoutingPolicy(_ value: JSONValue?) -> StoredRoutingPolicy? {
+  guard let o = value?.object, let policy = readRoutingPolicy(o["policy"]) else { return none }
+  return StoredRoutingPolicy(
+    routingPolicyId: o["routingPolicyId"]?.string ?? policy.routingPolicyId,
+    versionId: o["versionId"]?.string ?? "",
+    status: o["status"]?.string ?? "active",
+    policy: policy,
+  )
+}
+
+/// Every stored version of an answer, newest first as the API orders them.
+public func readStoredRoutingPolicies(_ payload: JSONValue?) -> [StoredRoutingPolicy] {
+  var out: [StoredRoutingPolicy] = []
+  for item in payload?.array ?? [] {
+    if let stored = readStoredRoutingPolicy(item) { out.append(stored) }
+  }
+  return out
+}
+
+func strings(_ list: [String]) -> JSONValue { Array.encode(list, String.encode) }
+
+func targetBody(_ target: RoutingTarget) -> JSONValue {
+  switch target {
+  case .model(let reference):
+    return jsonObject(["kind": String.encode("model"), "modelReference": String.encode(reference)])
+  case .routingProfile(let id):
+    return jsonObject(["kind": String.encode("routing_profile_id"), "routingProfileId": String.encode(id)])
+  }
+}
+
+/// The routing profile a target names, or none (a model, or no target).
+public func targetProfileId(_ target: RoutingTarget?) -> String? {
+  guard let target else { return none }
+  switch target {
+  case .routingProfile(let id):
+    return id
+  case .model(_):
+    return none
+  }
+}
+
+/// The body `POST …/applications/:id` and `POST …/:policyId/versions` take: exactly the controls, an absent target or request
+/// ceiling left out (as `JSON.stringify` drops `undefined`).
+public func routingPolicyControlsBody(_ controls: RoutingPolicyControls) -> JSONValue {
+  var fallback: [String: JSONValue] = [
+    "disabled": Bool.encode(controls.fallback.disabled),
+    "authorizedCrossModel": strings(controls.fallback.authorizedCrossModel),
+  ]
+  if let same = controls.fallback.sameModelDeployment { fallback["sameModelDeployment"] = Bool.encode(same) }
+  var fields: [String: JSONValue] = [
+    "providerAllowlist": strings(controls.providerAllowlist),
+    "providerDenylist": strings(controls.providerDenylist),
+    "allowedRegions": strings(controls.allowedRegions),
+    "deniedRegions": strings(controls.deniedRegions),
+    "requireZeroDataRetention": Bool.encode(controls.requireZeroDataRetention),
+    "prohibitTrainingOnCustomerData": Bool.encode(controls.prohibitTrainingOnCustomerData),
+    "maxPricePerUnit": Array.encode(controls.maxPricePerUnit, { c in
+      jsonObject(["unit": String.encode(c.unit), "amount": String.encode(c.amount), "per": Double.encode(c.per), "currency": String.encode(c.currency)])
+    }),
+    "optimiseFor": String.encode(controls.optimiseFor),
+    "oxyHostedOnly": Bool.encode(controls.oxyHostedOnly),
+    "allowedLicenseIds": strings(controls.allowedLicenseIds),
+    "requireCommercialUseRights": Bool.encode(controls.requireCommercialUseRights),
+    "fallback": jsonObject(fallback),
+    "allowedRoutingProfileIds": strings(controls.allowedRoutingProfileIds),
+    "byokPreference": String.encode(controls.byokPreference),
+    "dedicatedCapacity": String.encode(controls.dedicatedCapacity),
+  ]
+  if let target = controls.defaultTarget { fields["defaultTarget"] = targetBody(target) }
+  if let ceiling = controls.maxPricePerRequest {
+    fields["maxPricePerRequest"] = jsonObject(["amount": String.encode(ceiling.amount), "currency": String.encode(ceiling.currency)])
+  }
+  return jsonObject(fields)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Reading and starting controls.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// The editable controls of a stored policy (`controlsFromPolicy`): the fallback's same-model failover made explicit.
+public func controlsFromPolicy(_ policy: RoutingPolicy) -> RoutingPolicyControls {
+  var controls = policy.controls
+  controls.fallback = RoutingFallback(
+    disabled: policy.controls.fallback.disabled,
+    sameModelDeployment: effectiveSameModelDeployment(policy.controls.fallback),
+    authorizedCrossModel: policy.controls.fallback.authorizedCrossModel,
+  )
+  return controls
+}
+
+/// The controls a NEW policy starts from (`defaultRoutingPolicyControls`): every constraint off (a default that quietly narrowed
+/// routing would be a restriction the customer never chose), and same-model deployment failover on, the contract's own posture.
+public func defaultRoutingPolicyControls() -> RoutingPolicyControls {
+  RoutingPolicyControls(fallback: RoutingFallback(disabled: false, sameModelDeployment: true, authorizedCrossModel: []))
+}
+
+/// Where the policy in force for an application came from (`effectivePolicyOrigin`): read off `scope.kind`, exact because the route
+/// resolves the application's OWN policy first and falls back to the owning account's.
+public func effectivePolicyOrigin(_ stored: StoredRoutingPolicy) -> String {
+  stored.policy.scope.kind == "application" ? "application" : "account"
+}
+
+/// A choice of a control and what it says.
+public struct RoutingOption: Equatable {
+  public let value: String
+  public let label: String
+}
+
+/// What to optimise for among the routes that qualify (`OPTIMISE_FOR_OPTIONS`).
+public let OPTIMISE_FOR_OPTIONS: [RoutingOption] = [
+  RoutingOption(value: "balanced", label: "Balanced"),
+  RoutingOption(value: "price", label: "Price"),
+  RoutingOption(value: "latency", label: "Latency"),
+  RoutingOption(value: "throughput", label: "Throughput"),
+]
+
+/// Whether the customer's own provider credentials may or must be used (`BYOK_PREFERENCE_OPTIONS`).
+public let BYOK_PREFERENCE_OPTIONS: [RoutingOption] = [
+  RoutingOption(value: "disabled", label: "Do not use my provider credentials"),
+  RoutingOption(value: "prefer", label: "Prefer my provider credentials"),
+  RoutingOption(value: "require", label: "Require my provider credentials"),
+]
+
+/// Enterprise reserved capacity rather than shared endpoints (`DEDICATED_CAPACITY_OPTIONS`).
+public let DEDICATED_CAPACITY_OPTIONS: [RoutingOption] = [
+  RoutingOption(value: "disabled", label: "Shared endpoints"),
+  RoutingOption(value: "prefer", label: "Prefer dedicated capacity"),
+  RoutingOption(value: "require", label: "Require dedicated capacity"),
+]
+
+/// The metered units a price ceiling can be quoted against, in the contract's order (`USAGE_UNITS`).
+public let USAGE_UNITS: [String] = [
+  "input_tokens",
+  "cached_input_tokens",
+  "output_tokens",
+  "reasoning_tokens",
+  "requests",
+  "images",
+  "audio_input_milliseconds",
+  "audio_output_milliseconds",
+  "video_milliseconds",
+  "characters",
+  "embeddings",
+  "audio_input_tokens",
+  "cached_audio_input_tokens",
+  "audio_output_tokens",
+  "session_milliseconds",
+  "input_transcription_milliseconds",
+  "cache_write_input_tokens",
+]
+
+/// The human label of a metered unit (`USAGE_UNIT_LABELS`); an unknown unit reads as itself.
+public func usageUnitLabel(_ unit: String) -> String {
+  switch unit {
+  case "input_tokens": return "Input tokens"
+  case "cached_input_tokens": return "Cached input tokens"
+  case "output_tokens": return "Output tokens"
+  case "reasoning_tokens": return "Reasoning tokens"
+  case "requests": return "Requests"
+  case "images": return "Images"
+  case "audio_input_milliseconds": return "Audio input (ms)"
+  case "audio_output_milliseconds": return "Audio output (ms)"
+  case "video_milliseconds": return "Video (ms)"
+  case "characters": return "Characters"
+  case "embeddings": return "Embeddings"
+  case "audio_input_tokens": return "Audio input tokens"
+  case "cached_audio_input_tokens": return "Cached audio input tokens"
+  case "audio_output_tokens": return "Audio output tokens"
+  case "session_milliseconds": return "Session time (ms)"
+  case "input_transcription_milliseconds": return "Input transcription (ms)"
+  case "cache_write_input_tokens": return "Cache write input tokens"
+  default: return unit
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The overview's summary.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// A short line per constraint, for the read-only summary (`RoutingPolicyHighlight`).
+public struct RoutingPolicyHighlight: Equatable {
+  public let label: String
+  public let value: String
+}
+
+func listOrNone(_ values: [String], _ empty: String) -> String {
+  values.isEmpty ? empty : values.joined(separator: ", ")
+}
+
+/// A number as JavaScript writes it (`String(per)`): a whole number without its `.0`.
+func plainNumber(_ value: Double) -> String {
+  if trunc(value) == value && abs(value) < 9007199254740991.0 { return "\(Int(value))" }
+  return "\(value)"
+}
+
+/// The policy's constraints in one flat list (`routingPolicyHighlights`): every control the contract carries, so a policy cannot
+/// appear less restrictive on the overview than it is in the editor.
+public func routingPolicyHighlights(_ policy: RoutingPolicy, _ profiles: [RoutingProfile] = []) -> [RoutingPolicyHighlight] {
+  let c = policy.controls
+  var target = "Every request must name its own model"
+  if let named = c.defaultTarget {
+    switch named {
+    case .model(let reference):
+      target = reference
+    case .routingProfile(let id):
+      target = routingProfileLabel(id, profiles)
+    }
+  }
+  let fallback = c.fallback.disabled
+    ? "Disabled — a request that cannot be served on its route fails"
+    : [
+      effectiveSameModelDeployment(c.fallback) ? "Same-model deployment failover" : "No same-model failover",
+      c.fallback.authorizedCrossModel.isEmpty
+        ? "No cross-model substitution authorised"
+        : "Cross-model authorised: \(c.fallback.authorizedCrossModel.joined(separator: ", "))",
+    ]
+    .joined(separator: " · ")
+  var ceilings = c.maxPricePerUnit.map { ceiling in
+    "\(usageUnitLabel(ceiling.unit)): \(ceiling.amount) \(ceiling.currency) per \(plainNumber(ceiling.per))"
+  }
+  if let perRequest = c.maxPricePerRequest { ceilings.append("Per request: \(perRequest.amount) \(perRequest.currency)") }
+  return [
+    RoutingPolicyHighlight(label: "Default target", value: target),
+    RoutingPolicyHighlight(
+      label: "Power levels allowed",
+      value: c.allowedRoutingProfileIds.isEmpty
+        ? "Any (unrestricted)"
+        : c.allowedRoutingProfileIds.map { id in routingProfileLabel(id, profiles) }.joined(separator: ", "),
+    ),
+    RoutingPolicyHighlight(label: "Optimise for", value: c.optimiseFor),
+    RoutingPolicyHighlight(label: "Providers allowed", value: listOrNone(c.providerAllowlist, "Any")),
+    RoutingPolicyHighlight(label: "Providers denied", value: listOrNone(c.providerDenylist, "None")),
+    RoutingPolicyHighlight(label: "Regions allowed", value: listOrNone(c.allowedRegions, "Any")),
+    RoutingPolicyHighlight(label: "Regions denied", value: listOrNone(c.deniedRegions, "None")),
+    RoutingPolicyHighlight(label: "Zero data retention", value: c.requireZeroDataRetention ? "Required" : "Not required"),
+    RoutingPolicyHighlight(label: "Training on customer data", value: c.prohibitTrainingOnCustomerData ? "Prohibited" : "Not prohibited"),
+    RoutingPolicyHighlight(label: "Oxy-hosted only", value: c.oxyHostedOnly ? "Yes" : "No"),
+    RoutingPolicyHighlight(label: "Licences allowed", value: listOrNone(c.allowedLicenseIds, "Any")),
+    RoutingPolicyHighlight(label: "Commercial use rights", value: c.requireCommercialUseRights ? "Required" : "Not required"),
+    RoutingPolicyHighlight(label: "Price ceilings", value: listOrNone(ceilings, "None")),
+    RoutingPolicyHighlight(label: "Fallback", value: fallback),
+    RoutingPolicyHighlight(label: "Your provider credentials", value: c.byokPreference),
+    RoutingPolicyHighlight(label: "Dedicated capacity", value: c.dedicatedCapacity),
+  ]
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Catalogue-derived option lists.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// A licence as the allowlist offers it.
+public struct CatalogueLicenceOption: Equatable {
+  public let licenseId: String
+  public let displayName: String
+}
+
+/// The licences present in a catalogue, by id (`catalogueLicences`): derived from the entries, so the editor never offers a licence
+/// that would select nothing.
+public func catalogueLicences(_ entries: [ModelCatalogueEntry]) -> [CatalogueLicenceOption] {
+  var ids: [String] = []
+  var names: [String: String] = [:]
+  for entry in entries {
+    if !ids.contains(entry.license.licenseId) { ids.append(entry.license.licenseId) }
+    names[entry.license.licenseId] = entry.license.displayName
+  }
+  return ids.sorted().map { id in CatalogueLicenceOption(licenseId: id, displayName: names[id] ?? id) }
+}
+
+/// The model references a catalogue can supply (`catalogueModelReferences`): each model line (`<publisher>/<model>`, resolved to a
+/// revision by policy) and each pinnable revision (`<publisher>/<model>@<revision>`, served exactly or refused), two different
+/// instructions.
+public func catalogueModelReferences(_ entries: [ModelCatalogueEntry]) -> [String] {
+  var references: [String] = []
+  for entry in entries {
+    references.append(entry.modelId)
+    for revision in entry.availableRevisions { references.append("\(entry.modelId)@\(revision)") }
+  }
+  return references
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Power levels (routing profiles) an application may use.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// The power levels in the contract's own order (`powerLevelSchema.options`).
+public let POWER_LEVELS: [String] = ["auto", "instant", "medium", "high", "xhigh", "pro", "ultra"]
+
+/// How a routing profile id reads on the overview (`routingProfileLabel`): `Power level: Instant (power-instant)`, `Routing profile:
+/// <name> (<id>)`, or the bare id when the catalogue does not list it right now.
+public func routingProfileLabel(_ routingProfileId: String, _ profiles: [RoutingProfile]) -> String {
+  guard let profile = profiles.first(where: { p in p.routingProfileId == routingProfileId }) else {
+    return "Routing profile ID: \(routingProfileId)"
+  }
+  let kind = profile.powerLevel == none ? "Routing profile" : "Power level"
+  return "\(kind): \(profile.displayName) (\(routingProfileId))"
+}
+
+/// One checkbox of the "Power levels" control (`RoutingProfileOption`).
+public struct RoutingProfileOption: Equatable {
+  public let routingProfileId: String
+  public let label: String
+  public var description: String? = none
+  /// Present when the profile IS a power level.
+  public var powerLevel: String? = none
+  /// False for an id the policy already names that `GET /models/routing-profiles` does not list right now: still offered, so saving
+  /// a new version never silently drops it.
+  public var listed: Bool = true
+}
+
+/// A profile's place on the ladder: a power level by the contract's order, anything else after every level.
+func ladderRank(_ powerLevel: String?) -> Int {
+  guard let level = powerLevel else { return 9007199254740991 }
+  return POWER_LEVELS.firstIndex(of: level) ?? 9007199254740991
+}
+
+/// The routing profiles the allowed-list control offers, in ladder order (`routingProfileOptions`): power levels first in the
+/// contract's order, then any other profile by slug, then every id the policy already references that the catalogue does not list.
+public func routingProfileOptions(_ profiles: [RoutingProfile], _ referenced: [String] = []) -> [RoutingProfileOption] {
+  let sorted = profiles.sorted { left, right in
+    let a = ladderRank(left.powerLevel)
+    let b = ladderRank(right.powerLevel)
+    if a != b { return a < b }
+    return left.slug < right.slug
+  }
+  let listed = sorted.map { p in
+    RoutingProfileOption(routingProfileId: p.routingProfileId, label: p.displayName, description: p.description, powerLevel: p.powerLevel, listed: true)
+  }
+  var known = listed.map { o in o.routingProfileId }
+  var unlisted: [RoutingProfileOption] = []
+  for id in referenced {
+    if !known.contains(id) {
+      known.append(id)
+      unlisted.append(RoutingProfileOption(routingProfileId: id, label: id, listed: false))
+    }
+  }
+  return listed + unlisted
+}
+
+/// Toggles one profile in the allowed list, duplicate-free and in the order the options are shown (`toggleAllowedRoutingProfile`),
+/// so a saved version reads as the editor displayed it and two saves of one choice are byte-identical.
+public func toggleAllowedRoutingProfile(_ allowed: [String], _ routingProfileId: String, _ order: [RoutingProfileOption]) -> [String] {
+  var next: [String] = []
+  for id in allowed {
+    if !next.contains(id) { next.append(id) }
+  }
+  if next.contains(routingProfileId) {
+    next = next.filter { id in id != routingProfileId }
+  } else {
+    next.append(routingProfileId)
+  }
+  func position(_ id: String) -> Int {
+    order.firstIndex(where: { o in o.routingProfileId == id }) ?? 9007199254740991
+  }
+  // A stable sort by position: ids the options do not list keep their order, after the listed ones.
+  var indexed: [(Int, Int, String)] = []
+  var i = 0
+  for id in next {
+    indexed.append((position(id), i, id))
+    i += 1
+  }
+  return indexed.sorted { a, b in a.0 != b.0 ? a.0 < b.0 : a.1 < b.1 }.map { t in t.2 }
+}
+
+/// Whether a profile may be the default under the allowed list (`isRoutingProfileAllowed`): always when the list is empty
+/// (unrestricted), else only when it is on it.
+public func isRoutingProfileAllowed(_ allowed: [String], _ routingProfileId: String) -> Bool {
+  allowed.isEmpty || allowed.contains(routingProfileId)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The contract's own verdict.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// The editor's wording for the contract issues it can surface by path (`ISSUE_WORDING`).
+let ISSUE_WORDING: [(String, String)] = [
+  ("defaultTarget.routingProfileId", "The default power level is not one of the allowed power levels. Allow it, or pick an allowed level as the default."),
+  ("allowedRoutingProfileIds", "Each power level can be allowed only once."),
+]
+
+/// An exact non-negative decimal string without an exponent (`exactDecimalSchema`): up to 18 integer digits and 12 fraction digits.
+public func isExactDecimal(_ text: String) -> Bool {
+  guard let pattern = try? Regex("^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$") else { return false }
+  return text.wholeMatch(of: pattern) != none
+}
+
+/// An ISO 4217 alpha-3 code (`currencyCodeSchema`).
+public func isCurrencyCode(_ text: String) -> Bool {
+  guard let pattern = try? Regex("^[A-Z]{3}$") else { return false }
+  return text.wholeMatch(of: pattern) != none
+}
+
+/// A positive whole number below 2^53.
+func isPositiveWhole(_ value: Double) -> Bool {
+  value > 0.0 && trunc(value) == value && value <= 9007199254740991.0
+}
+
+/// One issue of the contract's: its path (dotted, as Zod joins it) and its sentence.
+struct ContractIssue {
+  let path: String
+  let message: String
+}
+
+func hasDuplicates(_ values: [String]) -> Bool {
+  var seen: [String] = []
+  for v in values {
+    if seen.contains(v) { return true }
+    seen.append(v)
+  }
+  return false
+}
+
+/// The issues `routingPolicySchema` raises on a set of controls, in its order: the exact-money fields of the ceilings first (a
+/// refinement only runs over a policy whose fields parse), then its refinement.
+func contractIssues(_ c: RoutingPolicyControls) -> [ContractIssue] {
+  var fields: [ContractIssue] = []
+  var index = 0
+  for ceiling in c.maxPricePerUnit {
+    if !USAGE_UNITS.contains(ceiling.unit) { fields.append(ContractIssue(path: "maxPricePerUnit.\(index).unit", message: "Invalid option")) }
+    if !isExactDecimal(ceiling.amount) {
+      fields.append(ContractIssue(path: "maxPricePerUnit.\(index).amount", message: "must be an exact non-negative decimal string without an exponent"))
+    }
+    if !isPositiveWhole(ceiling.per) { fields.append(ContractIssue(path: "maxPricePerUnit.\(index).per", message: "Too small: expected number to be >0")) }
+    if !isCurrencyCode(ceiling.currency) {
+      fields.append(ContractIssue(path: "maxPricePerUnit.\(index).currency", message: "currency must be an ISO 4217 alpha-3 code"))
+    }
+    index += 1
+  }
+  if let perRequest = c.maxPricePerRequest {
+    if !isExactDecimal(perRequest.amount) {
+      fields.append(ContractIssue(path: "maxPricePerRequest.amount", message: "must be an exact non-negative decimal string without an exponent"))
+    }
+    if !isCurrencyCode(perRequest.currency) {
+      fields.append(ContractIssue(path: "maxPricePerRequest.currency", message: "currency must be an ISO 4217 alpha-3 code"))
+    }
+  }
+  if !fields.isEmpty { return fields }
+
+  var issues: [ContractIssue] = []
+  var i = 0
+  for provider in c.providerAllowlist {
+    if c.providerDenylist.contains(provider) {
+      issues.append(ContractIssue(path: "providerAllowlist.\(i)", message: "provider \(provider) is both required by the allowlist and denied"))
+    }
+    i += 1
+  }
+  i = 0
+  for region in c.allowedRegions {
+    if c.deniedRegions.contains(region) {
+      issues.append(ContractIssue(path: "allowedRegions.\(i)", message: "region \(region) is both allowed and denied"))
+    }
+    i += 1
+  }
+  if c.fallback.disabled && c.fallback.sameModelDeployment == true {
+    issues.append(ContractIssue(path: "fallback.sameModelDeployment", message: "fallback is disabled, so same-model deployment failover cannot be enabled"))
+  }
+  if c.fallback.disabled && !c.fallback.authorizedCrossModel.isEmpty {
+    issues.append(ContractIssue(path: "fallback.authorizedCrossModel", message: "fallback is disabled, so no cross-model fallback may be authorized"))
+  }
+  if c.oxyHostedOnly && c.byokPreference == "require" {
+    issues.append(ContractIssue(path: "byokPreference", message: "an Oxy-hosted-only policy cannot also require a customer provider credential"))
+  }
+  if hasDuplicates(c.maxPricePerUnit.map { ceiling in ceiling.unit }) {
+    issues.append(ContractIssue(path: "maxPricePerUnit", message: "a unit may carry only one price ceiling"))
+  }
+  if let perRequest = c.maxPricePerRequest {
+    i = 0
+    for ceiling in c.maxPricePerUnit {
+      if ceiling.currency != perRequest.currency {
+        issues.append(ContractIssue(path: "maxPricePerUnit.\(i).currency", message: "every price ceiling in one policy must use the same currency"))
+      }
+      i += 1
+    }
+  }
+  let allowed = c.allowedRoutingProfileIds
+  if hasDuplicates(allowed) {
+    issues.append(ContractIssue(path: "allowedRoutingProfileIds", message: "each routing profile is allowed at most once"))
+  }
+  if !allowed.isEmpty, let id = targetProfileId(c.defaultTarget), !allowed.contains(id) {
+    issues.append(ContractIssue(path: "defaultTarget.routingProfileId", message: "the default routing profile must be one of allowedRoutingProfileIds"))
+  }
+  return issues
+}
+
+/// The contract's own verdict on a set of controls, as sentences (`routingPolicyControlIssues`): empty when the contract accepts them
+/// (the API may still refuse for reasons only it can know: an id it does not serve, a permission). A path the editor words is said in
+/// its words; any other as `<path>: <message>`. Each sentence once.
+public func routingPolicyControlIssues(_ controls: RoutingPolicyControls) -> [String] {
+  var messages: [String] = []
+  for issue in contractIssues(controls) {
+    var message = "\(issue.path.isEmpty ? "policy" : issue.path): \(issue.message)"
+    for (path, words) in ISSUE_WORDING {
+      if issue.path == path || issue.path.hasPrefix("\(path).") {
+        message = words
+        break
+      }
+    }
+    if !messages.contains(message) { messages.append(message) }
+  }
+  return messages
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The editor's decisions (components/apps/inference/RoutingPolicyForm.tsx), pure so they are tested without a renderer.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// One price ceiling as it is being edited: amounts are text until parsed (`PriceCeilingDraft`).
+public struct PriceCeilingDraft: Equatable {
+  public let unit: String
+  public var amount: String = ""
+  public var per: String = "1000000"
+}
+
+/// The drafts of the stored ceilings (`ceilingDrafts`).
+public func ceilingDrafts(_ ceilings: [CatalogueUnitPrice]) -> [PriceCeilingDraft] {
+  ceilings.map { c in PriceCeilingDraft(unit: c.unit, amount: c.amount, per: plainNumber(c.per)) }
+}
+
+/// The currency the price section starts with: every ceiling in one policy shares one, so the first one read is all of them.
+public func initialCeilingCurrency(_ controls: RoutingPolicyControls) -> String {
+  controls.maxPricePerRequest?.currency ?? controls.maxPricePerUnit.first?.currency ?? "USD"
+}
+
+/// The power levels (and any id the catalogue does not list) and the other listed profiles, as the form splits them.
+public func powerLevelOptions(_ options: [RoutingProfileOption]) -> [RoutingProfileOption] {
+  options.filter { o in o.powerLevel != none || !o.listed }
+}
+
+public func otherProfileOptions(_ options: [RoutingProfileOption]) -> [RoutingProfileOption] {
+  options.filter { o in o.powerLevel == none && o.listed }
+}
+
+/// The ids the form keeps offering even when the catalogue does not list them: the stored allowed list and a profile default.
+public func referencedProfileIds(_ controls: RoutingPolicyControls) -> [String] {
+  var ids = controls.allowedRoutingProfileIds
+  if let id = targetProfileId(controls.defaultTarget) { ids.append(id) }
+  return ids
+}
+
+/// The routing profile the default names, or none.
+public func defaultProfileId(_ controls: RoutingPolicyControls) -> String? {
+  targetProfileId(controls.defaultTarget)
+}
+
+/// Whether the default power level sits outside a non-empty allowed list (the field's error).
+public func isDefaultOutsideAllowed(_ controls: RoutingPolicyControls) -> Bool {
+  guard let id = defaultProfileId(controls) else { return false }
+  return !isRoutingProfileAllowed(controls.allowedRoutingProfileIds, id)
+}
+
+/// The default target's picker value: `none`, `profile:<id>` or `model:<reference>`.
+public func defaultTargetValue(_ target: RoutingTarget?) -> String {
+  guard let target else { return "none" }
+  switch target {
+  case .model(let reference):
+    return "model:\(reference)"
+  case .routingProfile(let id):
+    return "profile:\(id)"
+  }
+}
+
+/// The target a picker value names (`setDefaultTarget`).
+public func defaultTargetFromValue(_ value: String) -> RoutingTarget? {
+  if value == "none" { return none }
+  if value.hasPrefix("profile:") { return .routingProfile(String(value.dropFirst(8))) }
+  return .model(value.hasPrefix("model:") ? String(value.dropFirst(6)) : value)
+}
+
+/// One choice of the default-target picker.
+public struct TargetChoice: Equatable {
+  public let value: String
+  public let label: String
+  public var disabled: Bool = false
+}
+
+/// The default-target picker's choices (`defaultTargetItems`): none, the power levels, the other profiles (a profile outside a
+/// non-empty allowed list disabled unless it is the current default), then the model references.
+public func defaultTargetChoices(
+  _ controls: RoutingPolicyControls,
+  _ options: [RoutingProfileOption],
+  _ modelReferences: [String],
+  noneLabel: String,
+  powerLevelPrefix: String,
+  profilePrefix: String,
+) -> [TargetChoice] {
+  let current = defaultProfileId(controls)
+  func item(_ option: RoutingProfileOption, _ prefix: String) -> TargetChoice {
+    TargetChoice(
+      value: "profile:\(option.routingProfileId)",
+      label: "\(prefix) — \(option.label)",
+      disabled: !isRoutingProfileAllowed(controls.allowedRoutingProfileIds, option.routingProfileId) && option.routingProfileId != current,
+    )
+  }
+  var choices = [TargetChoice(value: "none", label: noneLabel)]
+  for option in powerLevelOptions(options) { choices.append(item(option, powerLevelPrefix)) }
+  for option in otherProfileOptions(options) { choices.append(item(option, profilePrefix)) }
+  for reference in modelReferences { choices.append(TargetChoice(value: "model:\(reference)", label: reference)) }
+  return choices
+}
+
+/// A list with `value` added, or removed when it is there (`toggleIn`).
+public func toggled(_ list: [String], _ value: String) -> [String] {
+  list.contains(value) ? list.filter { v in v != value } : list + [value]
+}
+
+/// The fallback block after the "disable fallback" switch (`setFallbackDisabled`): disabling also clears what it would have
+/// configured, because the contract refuses fallback off AND failover on, or AND substitutes authorised.
+public func fallbackDisabled(_ fallback: RoutingFallback, _ disabled: Bool) -> RoutingFallback {
+  if disabled { return RoutingFallback(disabled: true, sameModelDeployment: false, authorizedCrossModel: []) }
+  var next = fallback
+  next.disabled = false
+  return next
+}
+
+/// Why a draft cannot be saved: a field the form parsed, in its own words, or a contract sentence.
+public enum PolicyProblem: Equatable {
+  case currency
+  case unitAmount(String)
+  case unitPer(String)
+  case requestAmount
+  case contract(String)
+}
+
+/// What a save of the editor sends, or why it cannot (`handleSubmit`).
+public enum PolicySubmission: Equatable {
+  case controls(RoutingPolicyControls)
+  case problems([PolicyProblem])
+}
+
+/// The editor's save (`handleSubmit`): the currency (needed only with a ceiling), each per-unit ceiling's exact amount and whole
+/// positive divisor, the per-request amount; then, once every field parsed (a half-built draft would be reported twice), the
+/// contract's own verdict.
+public func submitRoutingPolicy(_ controls: RoutingPolicyControls, currency: String, perUnit: [PriceCeilingDraft], perRequest: String) -> PolicySubmission {
+  var problems: [PolicyProblem] = []
+  let hasCeilings = !perUnit.isEmpty || !perRequest.trimmed().isEmpty
+  let code = currency.trimmed().uppercased()
+  let currencyOk = isCurrencyCode(code)
+  if hasCeilings && !currencyOk { problems.append(.currency) }
+
+  var ceilings: [CatalogueUnitPrice] = []
+  for draft in perUnit {
+    let label = usageUnitLabel(draft.unit)
+    let amount = draft.amount.trimmed()
+    if !isExactDecimal(amount) {
+      problems.append(.unitAmount(label))
+      continue
+    }
+    guard let per = Double(draft.per.trimmed()), isPositiveWhole(per) else {
+      problems.append(.unitPer(label))
+      continue
+    }
+    if currencyOk { ceilings.append(CatalogueUnitPrice(unit: draft.unit, amount: amount, per: per, currency: code)) }
+  }
+
+  var requestCeiling: RequestPriceCeiling? = none
+  let request = perRequest.trimmed()
+  if !request.isEmpty {
+    if !isExactDecimal(request) {
+      problems.append(.requestAmount)
+    } else if currencyOk {
+      requestCeiling = RequestPriceCeiling(amount: request, currency: code)
+    }
+  }
+
+  var next = controls
+  next.maxPricePerUnit = ceilings
+  next.maxPricePerRequest = requestCeiling
+  if problems.isEmpty {
+    for sentence in routingPolicyControlIssues(next) { problems.append(.contract(sentence)) }
+  }
+  return problems.isEmpty ? .controls(next) : .problems(problems)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The route-switch record.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// One recorded route switch (`RouteSwitchEvent`, `GET …/route-switches`).
+public struct RouteSwitchEvent: Identifiable, Equatable {
+  public let eventId: String
+  /// `deployment` is same-model failover; `model` an authorised substitution.
+  public let scope: String
+  public let reason: String
+  public var requestId: String = ""
+  public var fromModelReference: String = ""
+  public var toModelReference: String = ""
+  public var toProvider: String = ""
+  public var occurredAt: String = ""
+
+  public var id: String { eventId }
+}
+
+/// The events of an answer, each that names its id.
+public func readRouteSwitchEvents(_ payload: JSONValue?) -> [RouteSwitchEvent] {
+  var out: [RouteSwitchEvent] = []
+  for item in payload?.array ?? [] {
+    guard let o = item.object, let id = o["eventId"]?.string else { continue }
+    out.append(
+      RouteSwitchEvent(
+        eventId: id,
+        scope: o["scope"]?.string ?? "deployment",
+        reason: o["reason"]?.string ?? "",
+        requestId: o["requestId"]?.string ?? "",
+        fromModelReference: o["fromModelReference"]?.string ?? "",
+        toModelReference: o["toModelReference"]?.string ?? "",
+        toProvider: o["toProvider"]?.string ?? "",
+        occurredAt: o["occurredAt"]?.string ?? "",
+      ),
+    )
+  }
+  return out
+}

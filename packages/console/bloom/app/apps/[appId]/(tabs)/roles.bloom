@@ -1,8 +1,16 @@
-import Page
+import AppDetail
+import AppRoles
+import Applications
+import Workspace
 
-/// `/apps/<appId>/roles` (app/(shell)/apps/[appId]/roles.tsx): roles. Its body is the apps section's.
+/// `/apps/<appId>/roles` (app/(shell)/apps/[appId]/roles.tsx): the application's roles (`RolesPanel`), drawn afresh for each
+/// application.
 struct AppRolesScreen: View {
   let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
 
-  var body: some View { PageSkeleton() }
+  var body: some View {
+    if let application = app.value { RolesPanel(application: application).id(application.id) }
+  }
 }

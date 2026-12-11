@@ -2,10 +2,9 @@ import ClarityClient
 import DataTable
 import Dates
 import I18n
-import Loading
-import SettingsDialog
 import Money
 import Page
+import SettingsDialog
 
 /// The account's quotas beside the measured usage ledger (ClarityUsage.tsx).
 public struct ClarityUsage: View {

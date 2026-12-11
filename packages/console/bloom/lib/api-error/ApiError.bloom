@@ -79,6 +79,12 @@ public func consoleFailure(_ error: Error?) -> ConsoleApiError? {
   }
 }
 
+/// What to say for any thrown error (`getErrorMessage(error, fallback)`): a console failure as `errorMessage` says it, anything else
+/// the fallback.
+public func failureMessage(_ error: Error?, _ fallback: String) -> String {
+  consoleFailure(error).map { failed in errorMessage(failed, fallback) } ?? fallback
+}
+
 /// A read asked once more when it fails, unless the API refused it (a 403 is an answer: asked again, it is refused again, and the
 /// wait only hides it behind a skeleton): the Expo app's `retryUnlessRefused`, for a keyed query that retries nothing itself.
 public func readOnceMoreUnlessRefused<T>(_ read: () async throws -> T) async throws -> T {

@@ -1,0 +1,41 @@
+import InferenceLimits
+
+// The Expo app's lib/__tests__/inference-limits.test.ts, case for case.
+
+func isError(_ parse: LimitsParse) -> Bool {
+  switch parse {
+  case .error(_):
+    return true
+  case .limits(_):
+    return false
+  }
+}
+
+test("inference limits form reads empty fields as unset limits") {
+  #expect(limitsFromForm(LimitsForm()) == LimitsParse.limits(ApplicationInferenceLimits()))
+}
+
+test("inference limits form round-trips written limits") {
+  let limits = ApplicationInferenceLimits(
+    maxConcurrentRealtimeSessions: 8,
+    maxConcurrentRealtimeSessionsPerCredential: 2,
+    maxConcurrentRequests: none,
+    maxRequestsPerUtcDay: 5000,
+  )
+  #expect(limitsFromForm(limitsToForm(limits)) == LimitsParse.limits(limits))
+}
+
+test("inference limits form refuses a fraction, zero, a value over the ceiling and a per-credential limit above the application's") {
+  #expect(isError(limitsFromForm(LimitsForm(maxConcurrentRequests: "1.5"))))
+  #expect(isError(limitsFromForm(LimitsForm(maxConcurrentRequests: "0"))))
+  #expect(isError(limitsFromForm(LimitsForm(maxRequestsPerUtcDay: "1000001"))))
+  #expect(isError(limitsFromForm(LimitsForm(maxConcurrentRealtimeSessions: "2", maxConcurrentRealtimeSessionsPerCredential: "3"))))
+}
+
+test("inference limits body writes every limit, a cleared one as null") {
+  let body = inferenceLimitsBody(ApplicationInferenceLimits(maxConcurrentRequests: 4))
+  #expect(body["maxConcurrentRequests"]?.int == 4)
+  #expect(JSON.stringify(body).contains("\"maxRequestsPerUtcDay\":null"))
+  #expect(readInferenceLimits(body).maxConcurrentRequests == 4)
+  #expect(readInferenceLimits(body).maxRequestsPerUtcDay == none)
+}

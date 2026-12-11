@@ -227,6 +227,19 @@ public final class ApplicationsStore {
   public func added(_ app: ApplicationSummary) {
     applications = [app] + applications.filter { a in a.id != app.id }
   }
+
+  /// An updated application takes its place in the list (`useUpdateApplication`'s `onSuccess`).
+  public func replaced(_ app: ApplicationSummary) {
+    applications = applications.map { a in a.id == app.id ? app : a }
+  }
+
+  /// A deleted application leaves the list (`useDeleteApplication`'s `onSuccess`).
+  public func removed(_ appId: String) {
+    applications = applications.filter { a in a.id != appId }
+  }
+
+  /// Reads the list again (Try again).
+  public func reload() async { await load(accountId) }
 }
 
 /// Whether the signed-in account is staff who may review content claims (`GET /content-claims/access`, `canReview`): the claims

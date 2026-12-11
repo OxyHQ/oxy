@@ -1,0 +1,279 @@
+import AppDetail
+import ApiError
+import Applications
+import Apps
+import ImageUpload
+
+/// The application's identity, its OAuth redirect URIs, its id and its danger zone (components/apps/GeneralForm.tsx). One draft, one
+/// Save: the screen keys the form by the application's id, so moving between applications mounts a fresh draft. Every field is
+/// disabled without `app:update` (and Save and Discard are not drawn); the danger zone shows only with `app:delete`.
+public struct GeneralForm: View {
+  public let application: Application
+  @State private var draft: GeneralDraft? = none
+  @State private var redirectText: String = ""
+  @State private var saving: Bool = false
+  @State private var deleting: Bool = false
+
+  func canEdit() -> Bool { application.access.can(.appUpdate) }
+  func canDelete() -> Bool { application.access.can(.appDelete) }
+
+  /// The draft the form holds: what is stored until something is typed.
+  func current() -> GeneralDraft { draft ?? draftFromApplication(application) }
+
+  func patch(_ change: (GeneralDraft) -> GeneralDraft) {
+    draft = change(current())
+  }
+
+  func field(_ get: (GeneralDraft) -> String, _ set: (GeneralDraft, String) -> GeneralDraft) -> Binding<String> {
+    Binding(get: get(current()), set: { value in draft = set(current(), value) })
+  }
+
+  /// The redirect field's text: a comma commits what comes before it, wherever it comes from (a paste of several), as `TagField` does.
+  func typeRedirect(_ next: String) {
+    if !next.contains(",") {
+      redirectText = next
+      return
+    }
+    var parts = next.components(separatedBy: ",")
+    let rest = parts.removeLast()
+    var list = current().redirectUris
+    for part in parts {
+      if let committed = committingRedirectUri(list, part) { list = committed }
+    }
+    patch { d in
+      var n = d
+      n.redirectUris = list
+      return n
+    }
+    redirectText = rest
+  }
+
+  func commitRedirect() {
+    if let committed = committingRedirectUri(current().redirectUris, redirectText) {
+      patch { d in
+        var n = d
+        n.redirectUris = committed
+        return n
+      }
+    }
+    redirectText = ""
+  }
+
+  func removeRedirect(_ uri: String) {
+    patch { d in
+      var n = d
+      n.redirectUris = d.redirectUris.filter { existing in existing != uri }
+      return n
+    }
+  }
+
+  /// `PATCH /applications/:id` with the draft: the name trimmed, the description and website omitted when empty, the legal URLs sent
+  /// empty to clear them, the logo with any credential stripped (application metadata can be public) or empty to clear it.
+  func save() {
+    let d = current()
+    if d.name.trimmed().isEmpty {
+      toast.error(String(localized: "applications.general.nameRequired"))
+      return
+    }
+    var fields: [String: JSONValue] = [
+      "name": String.encode(d.name.trimmed()),
+      "privacyPolicyUrl": String.encode(d.privacyPolicyUrl.trimmed()),
+      "termsUrl": String.encode(d.termsUrl.trimmed()),
+      "icon": String.encode(strippedImageURL(d.icon)),
+      "redirectUris": Array.encode(d.redirectUris, String.encode),
+    ]
+    if !d.description.trimmed().isEmpty { fields["description"] = String.encode(d.description.trimmed()) }
+    if !d.websiteUrl.trimmed().isEmpty { fields["websiteUrl"] = String.encode(d.websiteUrl.trimmed()) }
+    saving = true
+    Task {
+      do {
+        let updated = try await AppDetail.update(application.id, jsonObject(fields))
+        draft = draftFromApplication(updated)
+        toast.success(String(localized: "applications.general.saved"))
+      } catch { toast.error(failureMessage(error, String(localized: "applications.general.saveFailed"))) }
+      saving = false
+    }
+  }
+
+  func copyId() {
+    Task {
+      await Pasteboard.general.setString(application.id)
+      toast.success(String(localized: "applications.general.idCopied"))
+    }
+  }
+
+  func urlField(_ label: String, _ placeholder: String, _ value: Binding<String>) -> View {
+    Field(label) {
+      TextField(value, label)
+        .placeholder(placeholder)
+        .keyboard(.url)
+        .autocapitalize(.none)
+        .autocorrect(false)
+        .disabled(!canEdit())
+    }
+  }
+
+  func identity() -> View {
+    let d = current()
+    Card {
+      // Bloom gap: CardHeader, CardTitle, CardDescription and CardBody (DOM). The card's title and description over its body, as
+      // text in a stack inside the card.
+      VStack(alignment: .leading, spacing: .lg) {
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(String(localized: "applications.general.title")).font(.md).weight(.semibold)
+          Text(String(localized: "applications.general.subtitle")).font(.sm).foregroundStyle(.muted)
+        }
+        VStack(alignment: .leading, spacing: .lg) {
+          Field(String(localized: "applications.general.logo")) {
+            LogoField(
+              value: d.icon,
+              name: application.name,
+              onChange: { icon in
+                patch { d in
+                  var n = d
+                  n.icon = icon
+                  return n
+                }
+              },
+              onError: { message in toast.error(message) },
+              disabled: !canEdit(),
+            )
+          }
+          Field(String(localized: "applications.fields.name")) {
+            TextField(field({ x in x.name }, { x, v in
+              var n = x
+              n.name = v
+              return n
+            }), String(localized: "applications.fields.name"))
+              .placeholder(String(localized: "applications.fields.namePlaceholder"))
+              .maxLength(100)
+              .disabled(!canEdit())
+          }
+          TextField(field({ x in x.description }, { x, v in
+              var n = x
+              n.description = v
+              return n
+            }), String(localized: "applications.fields.description"))
+            .placeholder(String(localized: "applications.fields.descriptionPlaceholder"))
+            .maxLength(500)
+            .multiline()
+            .disabled(!canEdit())
+          urlField(String(localized: "applications.fields.websiteUrl"), "https://example.com", field({ x in x.websiteUrl }, { x, v in
+              var n = x
+              n.websiteUrl = v
+              return n
+            }))
+          urlField(
+            String(localized: "applications.general.privacyPolicyUrl"),
+            "https://example.com/privacy",
+            field({ x in x.privacyPolicyUrl }, { x, v in
+              var n = x
+              n.privacyPolicyUrl = v
+              return n
+            }),
+          )
+          urlField(String(localized: "applications.general.termsUrl"), "https://example.com/terms", field({ x in x.termsUrl }, { x, v in
+              var n = x
+              n.termsUrl = v
+              return n
+            }))
+        }
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .style(.plain)
+    .outline(.thin)
+  }
+
+  func redirects() -> View {
+    let uris = current().redirectUris
+    Card {
+      // Bloom gap: CardHeader, CardTitle, CardDescription and CardBody (DOM). The card's title and description over its body, as
+      // text in a stack inside the card.
+      VStack(alignment: .leading, spacing: .lg) {
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(String(localized: "applications.general.redirectTitle")).font(.md).weight(.semibold)
+          Text(String(localized: "applications.general.redirectBody")).font(.sm).foregroundStyle(.muted)
+        }
+        // Bloom gap: TagField (DOM). The original's tag input (the URIs as removable chips with the caret after them, a comma or Enter
+        // committing, Backspace on an empty field taking the last one back) is not drawn by the DOM renderer yet; the URIs are Bloom
+        // chips with their remove button and the field under them commits on Enter or a comma, by the same rule (trimmed, no empty,
+        // no duplicate ignoring case).
+        VStack(alignment: .leading, spacing: .sm) {
+          if !uris.isEmpty {
+            HStack(alignment: .center, spacing: .xs) {
+              for uri in uris {
+                if canEdit() {
+                  Chip(Text(uri)).onClose({ removeRedirect(uri) }, String(localized: "applications.general.redirectRemove", args: ["uri": uri]))
+                } else {
+                  Chip(Text(uri))
+                }
+              }
+            }
+            .wrap()
+          }
+          TextField(Binding(get: redirectText, set: { next in typeRedirect(next) }), String(localized: "applications.general.redirectTitle"))
+            .placeholder("https://example.com/callback")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .submitLabel(.done)
+            .onSubmit { commitRedirect() }
+            .disabled(!canEdit())
+        }
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .style(.plain)
+    .outline(.thin)
+  }
+
+  public var body: some View {
+    let dirty = isDraftDirty(application, current())
+    VStack(alignment: .leading, spacing: .xl) {
+      identity()
+      redirects()
+      if canEdit() {
+        HStack(alignment: .center, spacing: .sm) {
+          Button(String(localized: "applications.general.discard"))
+            .style(.outline)
+            .tint(.neutral)
+            .disabled(!dirty || saving)
+            .onPress {
+              draft = none
+              redirectText = ""
+            }
+          Button(String(localized: "applications.general.save"))
+            .loading(saving)
+            .disabled(!dirty || current().name.trimmed().isEmpty)
+            .onPress { save() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      GroupedSection {
+        GroupedSectionItem(application.id)
+          .leadingView(Icon(.fileCopy))
+          .trailing(ApplicationStatusBadge(status: application.status))
+          .label(String(localized: "applications.general.idCopy"))
+          .onPress { copyId() }
+      }
+      .title(String(localized: "applications.general.idTitle"))
+      .caption(String(localized: "applications.general.idBody"))
+      if canDelete() {
+        GroupedSection {
+          GroupedSectionItem(String(localized: "applications.general.deleteCta"))
+            .leadingView(Icon(.deleteBin))
+            .destructive()
+            .onPress { deleting = true }
+        }
+        .title(String(localized: "applications.general.dangerTitle"))
+        .caption(String(localized: "applications.general.dangerBody"))
+      }
+      DeleteApplicationDialog(application: application, presented: $deleting)
+    }
+    .frame(width: .full)
+  }
+}

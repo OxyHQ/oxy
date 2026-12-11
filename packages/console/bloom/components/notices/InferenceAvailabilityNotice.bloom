@@ -1,27 +1,20 @@
-// The one statement about what happens when you call the inference API today (the Expo app's
-// components/inference-availability-notice.tsx). It says "nobody is served yet" rather than "you are not allowed": the edge
-// authenticates an ordinary `oxy_sk_…` key fine and refuses for an entirely different reason, and a developer acts on the two
-// differently. It shows only while the live catalogue is loaded and empty, the one observable sign that nothing is served.
-
 import ModelCatalogue
-import Session
 
-/// The notice, or nothing while the catalogue is read, failed, or lists a model.
+/// The one statement about what happens when you call the inference API today (components/inference-availability-notice.tsx): it
+/// says "nobody is served yet", not "you are not allowed" (the public edge authenticates an ordinary `oxy_sk_…` key and refuses for
+/// another reason, and a developer acts on the two differently). Shown only while the live catalogue is loaded and empty, the one
+/// observable sign that nothing is served; stated once here so the pages that show it (an application's inference overview, the
+/// playground, the models page) never drift apart.
 public struct InferenceAvailabilityNotice: View {
-  @Query(key: MODEL_CATALOGUE_KEY, staleTime: .minutes(5), retry: .count(1)) private var catalogue: [CatalogueModel] = {
-    _ in
-    readModelCatalogue(try await Session.shared.api.get("/models"))
-  }
-
-  public init() {}
+  @Query private var catalogue: [ModelCatalogueEntry] = modelCatalogueQuery()
 
   public var body: some View {
-    if let models = catalogue.value, models.isEmpty {
-      Admonition {
-        Markdown(String(localized: "notices.inference.title")).size(.sm)
-        Markdown(String(localized: "notices.inference.paragraphOne")).size(.sm)
-        Markdown(String(localized: "notices.inference.paragraphTwo")).size(.sm)
-      }
+    if let entries = catalogue.value, entries.isEmpty {
+      Admonition(
+        InlineMarkdown(String(localized: "notices.inference.title")),
+        Markdown(String(localized: "notices.inference.paragraphOne")).size(.sm),
+        Markdown(String(localized: "notices.inference.paragraphTwo")).size(.sm),
+      )
       .style(.info)
     }
   }

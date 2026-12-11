@@ -1,0 +1,69 @@
+import ImageUpload
+import Media
+
+/// The upload-only logo widget (components/apps/LogoField.tsx): validate, upload as a public asset, hand the resolved URL to
+/// `onChange`. No URL paste. The current logo (its full rendition) or the name's initial beside the upload, and Remove logo once
+/// there is one and the field is enabled.
+public struct LogoField: View {
+  /// The current image URL (empty when none).
+  public let value: String
+  /// The application's name, for the fallback initial.
+  public let name: String
+  public let onChange: (String) -> Void
+  public let onError: (String) -> Void
+  public var disabled: Bool = false
+  @State private var uploading: Bool = false
+
+  /// Picks an image, checks its type and size, uploads it and hands its URL over; a refusal or a failure is told through `onError`.
+  func pick() {
+    Task {
+      var picked: [PickedDocument] = []
+      do {
+        picked = try await DocumentPicker.pick(imageUploadTypes())
+      } catch {
+        onError(String(localized: "applications.general.logoUnsupported"))
+        return
+      }
+      guard let document = picked.first else { return }
+      if let problem = imageProblem(mimeType: document.mimeType, size: document.size) {
+        onError(problem)
+        document.release()
+        return
+      }
+      uploading = true
+      do {
+        onChange(try await uploadPublicImage(document))
+      } catch {
+        onError(String(localized: "applications.general.logoUploadFailed"))
+      }
+      uploading = false
+      document.release()
+    }
+  }
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .lg) {
+      Avatar(storedImageURL(value, variant: "full") ?? "", { name: name })
+        // The original's 64 diameter is no rung of Bloom's avatar sizes (an app's own needs `defineTokens`): the largest rung, 40.
+        .size(.xl)
+        .label(String(localized: "applications.general.logo"))
+      VStack(alignment: .leading, spacing: .sm) {
+        // Bloom gap: FileUpload (DOM). The original's drop zone (click or drag an image, its progress while it uploads) is not drawn by
+        // the DOM renderer yet; a button opens the system's picker for the same types and runs the same checks and upload.
+        Button(Icon(.upload2), Text(String(localized: "applications.general.logo")))
+          .style(.outline)
+          .tint(.neutral)
+          .size(.compact)
+          .label(String(localized: "applications.general.logo"))
+          .disabled(disabled || uploading)
+          .loading(uploading)
+          .onPress { pick() }
+        if !value.isEmpty && !disabled {
+          Button(String(localized: "applications.general.logoRemove")).style(.plain).size(.compact).onPress { onChange("") }
+        }
+      }
+      .grow()
+    }
+    .frame(width: .full)
+  }
+}

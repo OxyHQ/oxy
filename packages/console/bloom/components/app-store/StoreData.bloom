@@ -1,0 +1,231 @@
+// The application's store listing (the Expo app's hooks/use-store-listing.ts, over core's `oxy.store` paths): its page, the
+// store's shelves and its screenshots, read by key, and the writes on them. Every write needs `app:update`, which the API enforces;
+// reading needs `app:read`. A listing may not exist: an application never listed has no page, and the API answers `null` rather
+// than 404, which the page reads as "not listed yet", a different screen from an error.
+
+import ApiError
+import Session
+
+/// A category of the store (`StoreCategory`): its public slug and what a person reads.
+public struct StoreCategory: Equatable {
+  public let slug: String
+  public let label: String
+}
+
+/// The page a publisher edits (`PublisherListing`).
+public struct PublisherListing: Equatable {
+  public let id: String
+  public let slug: String
+  public var tagline: String? = none
+  public var description: String? = none
+  public var category: StoreCategory? = none
+  public var supportUrl: String? = none
+  public var supportEmail: String? = none
+  /// `draft`, `pending_review`, `published`, `rejected`.
+  public let status: String
+  public var updatedAt: String = ""
+}
+
+/// The answer of `GET /applications/:id/listing`: the page, or none when the application has no page yet.
+public struct ListingAnswer: Equatable {
+  public var listing: PublisherListing? = none
+}
+
+/// A picture on the listing (`StoreScreenshot`), in the author's order.
+public struct StoreScreenshot: Identifiable, Equatable {
+  public let id: String
+  /// The uploaded asset's file id.
+  public let fileId: String
+  /// `phone`, `tablet`, `desktop`, `web`.
+  public let platform: String
+  public var caption: String? = none
+  public let position: Int
+}
+
+func readCategory(_ value: JSONValue?) -> StoreCategory? {
+  guard let o = value?.object, let slug = o["slug"]?.string else { return none }
+  return StoreCategory(slug: slug, label: o["label"]?.string ?? slug)
+}
+
+/// The page of an answer, or none (`null`, or no id).
+public func readPublisherListing(_ value: JSONValue?) -> PublisherListing? {
+  guard let o = value?.object, let id = o["id"]?.string else { return none }
+  return PublisherListing(
+    id: id,
+    slug: o["slug"]?.string ?? "",
+    tagline: o["tagline"]?.string,
+    description: o["description"]?.string,
+    category: readCategory(o["category"]),
+    supportUrl: o["supportUrl"]?.string,
+    supportEmail: o["supportEmail"]?.string,
+    status: o["status"]?.string ?? "draft",
+    updatedAt: o["updatedAt"]?.string ?? "",
+  )
+}
+
+/// The shelves of `GET /store/categories`, in the store's order.
+public func readStoreCategories(_ value: JSONValue?) -> [StoreCategory] {
+  var out: [StoreCategory] = []
+  for item in value?.array ?? [] { if let category = readCategory(item) { out.append(category) } }
+  return out
+}
+
+/// The pictures of `GET /applications/:id/listing/screenshots`.
+public func readStoreScreenshots(_ value: JSONValue?) -> [StoreScreenshot] {
+  var out: [StoreScreenshot] = []
+  for item in value?.array ?? [] {
+    guard let o = item.object, let id = o["id"]?.string, let fileId = o["fileId"]?.string else {
+      continue
+    }
+    out
+    .append(
+      StoreScreenshot(
+        id: id,
+        fileId: fileId,
+        platform: o["platform"]?.string ?? "",
+        caption: o["caption"]?.string,
+        position: o["position"]?.int ?? 0,
+      ),
+    )
+  }
+  return out
+}
+
+func listingPath(_ appId: String) -> String { "/applications/\(percentEncoded(appId))/listing" }
+
+func screenshotsPath(_ appId: String) -> String { "\(listingPath(appId))/screenshots" }
+
+public func storeListingKey(_ appId: String) -> QueryKey { ["store-listing", appId] }
+
+public func storeScreenshotsKey(_ appId: String) -> QueryKey {
+  ["store-listing-screenshots", appId]
+}
+
+/// The application's store page in whatever state, or none (`useStoreListing`): fresh for 30 seconds, asked twice.
+@MainActor
+public func storeListingQuery(_ appId: String) -> QuerySpec<ListingAnswer> {
+  QuerySpec(
+    key: storeListingKey(appId),
+    enabled: !appId.isEmpty && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) {
+    _ in
+    ListingAnswer(
+      listing: readPublisherListing(try await Session.shared.api.get(listingPath(appId))),
+    )
+  }
+}
+
+/// The store's shelves (`useStoreCategories`): public and rarely edited, fresh for ten minutes, not the application's, read whether
+/// or not anyone is signed in.
+@MainActor
+public func storeCategoriesQuery() -> QuerySpec<[StoreCategory]> {
+  QuerySpec(key: ["store-categories"], staleTime: .minutes(10), retry: .count(1)) {
+    _ in
+    readStoreCategories(try await Session.shared.api.get("/store/categories"))
+  }
+}
+
+/// Every picture on the listing, in the author's order (`useStoreScreenshots`).
+@MainActor
+public func storeScreenshotsQuery(_ appId: String) -> QuerySpec<[StoreScreenshot]> {
+  QuerySpec(
+    key: storeScreenshotsKey(appId),
+    enabled: !appId.isEmpty && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in readStoreScreenshots(try await Session.shared.api.get(screenshotsPath(appId))) }
+}
+
+/// A text the API stores as absent when empty (`orNull`), so a cleared field round-trips as cleared.
+public func orNull(_ value: String) -> JSONValue {
+  let trimmed = value.trimmed()
+  return trimmed.isEmpty ? JSONValue.null : String.encode(trimmed)
+}
+
+/// A first slug from the application's name, by the API's rule (`slugFromName`): lowercase, every run of anything but a letter or
+/// digit one hyphen, none at the ends, at most 120 characters.
+public func slugFromName(_ name: String) -> String {
+  var out = ""
+  var pendingHyphen = false
+  for c in name.lowercased() {
+    if "abcdefghijklmnopqrstuvwxyz0123456789".contains(c) {
+      if pendingHyphen && !out.isEmpty { out = out + "-" }
+      pendingHyphen = false
+      out = out + String(c)
+    } else {
+      pendingHyphen = true
+    }
+  }
+  return String(out.prefix(120))
+}
+
+/// The ids of `screenshots` with the one at `index` moved one place in `direction` (`moveScreenshot`): the API takes the WHOLE
+/// order, so a move is a statement of what the page should look like, which cannot half-apply.
+public func moveScreenshot(
+  _ screenshots: [StoreScreenshot],
+  _ index: Int,
+  _ direction: Int,
+) -> [String] {
+  var ids = screenshots.map { shot in shot.id }
+  let target = index + direction
+  if target < 0 || target >= ids.count { return ids }
+  let moved = ids[index]
+  ids[index] = ids[target]
+  ids[target] = moved
+  return ids
+}
+
+/// The writes on the listing. A write to the page is written back into the cache (the API answers the row it wrote); a screenshot
+/// write reads the pictures again, since adding, removing or reordering one moves the others.
+public enum StoreWrites {
+  /// Creates the page or replaces its content, never its status (`PUT /applications/:id/listing`).
+  @MainActor public static func write(_ appId: String, _ body: JSONValue) async throws {
+    try cache(appId, try await Session.shared.api.put(listingPath(appId), json: body))
+  }
+
+  /// Hands the page to the store for review (`POST …/listing/submit`).
+  @MainActor public static func submit(_ appId: String) async throws {
+    try cache(appId, try await Session.shared.api.post("\(listingPath(appId))/submit"))
+  }
+
+  /// Takes it down, or withdraws it from the queue: back to a draft (`POST …/listing/unpublish`).
+  @MainActor public static func unpublish(_ appId: String) async throws {
+    try cache(appId, try await Session.shared.api.post("\(listingPath(appId))/unpublish"))
+  }
+
+  @MainActor static func cache(_ appId: String, _ answer: JSONValue?) throws {
+    guard let listing = readPublisherListing(answer) else { throw ConsoleApiError(status: none) }
+    QueryCache.shared.set(storeListingKey(appId), ListingAnswer(listing: listing))
+  }
+
+  /// Attaches an already-uploaded image at the end (`POST …/screenshots` with `{ fileId }`).
+  @MainActor public static func addScreenshot(_ appId: String, fileId: String) async throws {
+    _ = try await Session.shared.api.post(
+      screenshotsPath(appId),
+      json: jsonObject(["fileId": String.encode(fileId)]),
+    )
+    QueryCache.shared.invalidate(storeScreenshotsKey(appId))
+  }
+
+  /// Removes a picture; the uploaded file stays (`DELETE …/screenshots/:id`).
+  @MainActor public static func deleteScreenshot(
+    _ appId: String,
+    _ screenshotId: String,
+  ) async throws {
+    _ = try await Session.shared.api.delete(
+      "\(screenshotsPath(appId))/\(percentEncoded(screenshotId))",
+    )
+    QueryCache.shared.invalidate(storeScreenshotsKey(appId))
+  }
+
+  /// Sets the order of every picture at once (`PUT …/screenshots/order` with `{ screenshotIds }`).
+  @MainActor public static func reorder(_ appId: String, _ screenshotIds: [String]) async throws {
+    let body = jsonObject(
+      ["screenshotIds": Array.encode(screenshotIds) { id in String.encode(id) }],
+    )
+    _ = try await Session.shared.api.put("\(screenshotsPath(appId))/order", json: body)
+    QueryCache.shared.invalidate(storeScreenshotsKey(appId))
+  }
+}

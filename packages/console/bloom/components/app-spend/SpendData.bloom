@@ -1,0 +1,197 @@
+// An application's usage, spend, balance and budgets (`/inference/reporting`, issue #972 workstream 8; the Expo app's
+// hooks/use-inference-reporting.ts, the part an application's Inference tab reads, and hooks/use-budget-scope-label.ts), with the
+// strings components/billing/labels.ts resolves (`useReportLabels`) for what these screens say.
+//
+// Every read is projected through lib/reporting's readers before the cache holds it, which keeps an upstream wholesale cost, an
+// internal route id or a deployment id out of the cache rather than merely off the screen. The cache's `staleTime` is the one cache
+// these reads have (the console's API client keeps none).
+
+import ApiError
+import Reporting
+import Session
+import Workspace
+
+/// A comma-joined dimension list: the form the API's query schema parses (one parameter, split on commas by the server).
+public func groupByParam(_ dimensions: [String]) -> String { dimensions.joined(separator: ",") }
+
+let REPORTING = "/inference/reporting"
+
+func reportQuery(_ range: DayRange, _ groupBy: [String]) -> String {
+  "from=\(percentEncoded(range.from))&to=\(percentEncoded(range.to))&groupBy=\(percentEncoded(groupByParam(groupBy)))"
+}
+
+/// Keys (the Expo app's `queryKeys`).
+public func ledgerBalanceKey(_ accountId: String) -> QueryKey { ["reporting-balance", accountId] }
+public func budgetsKey(_ accountId: String) -> QueryKey { ["reporting-budgets", accountId] }
+public func applicationUsageReportKey(_ applicationId: String, _ range: DayRange, _ groupBy: [String]) -> QueryKey {
+  ["reporting-app-usage", applicationId, range.from, range.to, groupBy.joined(separator: ",")]
+}
+public func applicationSpendReportKey(_ applicationId: String, _ range: DayRange, _ groupBy: [String]) -> QueryKey {
+  ["reporting-app-spend", applicationId, range.from, range.to, groupBy.joined(separator: ",")]
+}
+
+/// Purchased, promotional and reserved money as distinct amounts (`useLedgerBalance`); `provisioned: false` is a different answer
+/// from a zero balance.
+@MainActor
+public func ledgerBalanceQuery(_ accountId: String, enabled: Bool = true) -> QuerySpec<LedgerBalance> {
+  QuerySpec(key: ledgerBalanceKey(accountId), enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .seconds(15), retry: .count(1)) { _ in
+    toLedgerBalance(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/balance"))
+  }
+}
+
+/// One application's usage, units and eventually consistent (`useApplicationUsageReport`).
+@MainActor
+public func applicationUsageReportQuery(_ applicationId: String, range: DayRange, groupBy: [String], enabled: Bool = true) -> QuerySpec<UsageReport> {
+  QuerySpec(
+    key: applicationUsageReportKey(applicationId, range, groupBy),
+    enabled: !applicationId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(60),
+    retry: .count(1),
+  ) { _ in
+    toUsageReport(try await Session.shared.api.get("\(REPORTING)/applications/\(percentEncoded(applicationId))/usage?\(reportQuery(range, groupBy))"))
+  }
+}
+
+/// One application's spend, money and authoritative (`useApplicationSpendReport`).
+@MainActor
+public func applicationSpendReportQuery(_ applicationId: String, range: DayRange, groupBy: [String], enabled: Bool = true) -> QuerySpec<SpendReport> {
+  QuerySpec(
+    key: applicationSpendReportKey(applicationId, range, groupBy),
+    enabled: !applicationId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in
+    toSpendReport(try await Session.shared.api.get("\(REPORTING)/applications/\(percentEncoded(applicationId))/spend?\(reportQuery(range, groupBy))"))
+  }
+}
+
+/// Every budget the account owns, with what has been spent against each (`useBudgets`): `currentSpend` comes from the query the
+/// reservation path enforces with, so this screen and a refusal never disagree.
+@MainActor
+public func budgetsQuery(_ accountId: String, enabled: Bool = true) -> QuerySpec<[Budget]> {
+  QuerySpec(key: budgetsKey(accountId), enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    toBudgets(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/spending-limits"))
+  }
+}
+
+/// The ids of an application's credentials (`useApplicationCredentials(…).data.map(_id)`), which tell its credentials' budgets apart.
+/// Its own key, holding ids only, so it never meets the credentials section's typed list under one key.
+@MainActor
+public func applicationCredentialIdsQuery(_ applicationId: String, enabled: Bool = true) -> QuerySpec<[String]> {
+  QuerySpec(
+    key: ["application-credential-ids", applicationId],
+    enabled: !applicationId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .minutes(2),
+    retry: .count(1),
+  ) { _ in
+    var ids: [String] = []
+    for item in (try await Session.shared.api.get("/applications/\(percentEncoded(applicationId))/credentials"))?.object?["credentials"]?.array ?? [] {
+      if let id = item.object?["_id"]?.string { ids.append(id) }
+    }
+    return ids
+  }
+}
+
+/// What the budget dialog collects. Period and currency are fixed once a budget exists.
+public struct BudgetFormValues: Equatable {
+  public let period: String
+  /// An exact decimal, as typed and checked.
+  public let limitAmount: String
+  public var currency: String? = none
+  public let enforcement: String
+  public let alertThresholdBps: [Int]
+}
+
+func thresholdsJSON(_ values: [Int]) -> JSONValue { Array.encode(values, { n in Int.encode(n) }) }
+
+/// The body of an application-scoped budget (`CreateBudgetInput` with `scope: application`): the scope cannot disagree with its target.
+public func createApplicationBudgetBody(_ values: BudgetFormValues, applicationId: String) -> JSONValue {
+  var fields: [String: JSONValue] = [
+    "period": String.encode(values.period),
+    "limitAmount": String.encode(values.limitAmount),
+    "enforcement": String.encode(values.enforcement),
+    "alertThresholdBps": thresholdsJSON(values.alertThresholdBps),
+    "scope": String.encode("application"),
+    "scopeApplicationId": String.encode(applicationId),
+  ]
+  if let currency = values.currency { fields["currency"] = String.encode(currency) }
+  return jsonObject(fields)
+}
+
+/// The body of an edit (`UpdateBudgetInput`): the ceiling, the enforcement and the thresholds; the SCOPE is never editable.
+public func editBudgetBody(_ values: BudgetFormValues) -> JSONValue {
+  jsonObject([
+    "limitAmount": String.encode(values.limitAmount),
+    "enforcement": String.encode(values.enforcement),
+    "alertThresholdBps": thresholdsJSON(values.alertThresholdBps),
+  ])
+}
+
+/// The writes on budgets. There is no delete on this surface: disabling is offered instead, since removing a budget would silently
+/// re-interpret every threshold alert recorded against it.
+public enum BudgetsData {
+  /// Creates a budget (`POST …/accounts/:id/spending-limits`) and reads the account's budgets again.
+  @MainActor
+  public static func create(accountId: String, _ body: JSONValue) async throws -> Budget {
+    let created = toBudget(try await Session.shared.api.post("\(REPORTING)/accounts/\(percentEncoded(accountId))/spending-limits", json: body))
+    QueryCache.shared.invalidate(budgetsKey(accountId))
+    return created
+  }
+
+  /// Raises, lowers, re-arms or disables a budget (`PATCH …/spending-limits/:id`) and reads the account's budgets again.
+  @MainActor
+  public static func update(accountId: String, budgetId: String, _ body: JSONValue) async throws -> Budget {
+    let updated = toBudget(try await Session.shared.api.patch("\(REPORTING)/spending-limits/\(percentEncoded(budgetId))", json: body))
+    QueryCache.shared.invalidate(budgetsKey(accountId))
+    return updated
+  }
+}
+
+/// An application's name from its id, falling back to the id while the list loads (`useApplicationNames`).
+@MainActor
+public func applicationName(_ applicationId: String) -> String {
+  ApplicationsStore.shared.applications.first(where: { app in app.id == applicationId })?.name ?? applicationId
+}
+
+/// What a budget applies to, in words: the account, an application by name, a credential (`useBudgetScopeLabel`).
+@MainActor
+public func budgetScopeLabel(_ budget: Budget) -> String {
+  switch budget.scope {
+  case "application":
+    return String(localized: "billingPage.budgets.scope.application", args: ["name": applicationName(budget.scopeApplicationId ?? "")])
+  case "credential":
+    return String(localized: "billingPage.budgets.scope.credential", args: ["id": budget.scopeApplicationCredentialId ?? ""])
+  default:
+    return String(localized: "billingPage.budgets.scope.account")
+  }
+}
+
+// The words lib/reporting returns in English, resolved through the catalogs (components/billing/labels.ts `useReportLabels`).
+
+/// A report dimension's name.
+public func dimensionLabel(_ dimension: String) -> String { String(localized: "reportKit.dimensions.\(dimension)") }
+
+/// A budget period's name.
+public func periodLabel(_ period: String) -> String { String(localized: "reportKit.periods.\(period)") }
+
+/// What a budget does at its ceiling.
+public func enforcementLabel(_ enforcement: String) -> String { String(localized: "reportKit.enforcement.\(enforcement)") }
+
+/// The provenance headline and sentence of a stamp.
+public func provenanceHeadlineLabel(_ provenance: ReportProvenance) -> String {
+  String(localized: isLedger(provenance) ? "reportKit.provenance.ledgerHeadline" : "reportKit.provenance.telemetryHeadline")
+}
+
+public func provenanceExplanationLabel(_ provenance: ReportProvenance) -> String {
+  String(localized: isLedger(provenance) ? "reportKit.provenance.ledgerExplanation" : "reportKit.provenance.telemetryExplanation")
+}
+
+/// Where a figure came from, stated on the figure's own screen: info for the ledger, a warning for telemetry.
+public struct ProvenanceNotice: View {
+  public let provenance: ReportProvenance
+
+  public var body: some View {
+    Admonition(Text(provenanceHeadlineLabel(provenance)).weight(.semibold), Text("\n\(provenanceExplanationLabel(provenance))"))
+      .style(isLedger(provenance) ? .info : .warning)
+  }
+}

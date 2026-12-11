@@ -1,0 +1,13 @@
+import ApplicationDelete
+
+test("isDeleteConfirmed accepts the exact name, trimmed") {
+  #expect(isDeleteConfirmed("Acme Photos", "Acme Photos"))
+  #expect(isDeleteConfirmed("  Acme Photos ", "Acme Photos"))
+}
+
+test("isDeleteConfirmed refuses another case, a prefix and nothing") {
+  #expect(!isDeleteConfirmed("acme photos", "Acme Photos"))
+  #expect(!isDeleteConfirmed("Acme", "Acme Photos"))
+  #expect(!isDeleteConfirmed("", "Acme Photos"))
+  #expect(!isDeleteConfirmed("   ", "   "))
+}

@@ -1,0 +1,208 @@
+import ModelCatalogue
+
+// The Expo app's lib/__tests__/model-catalogue-filters.test.ts, case for case. Its fixtures went through the contract's
+// `modelCatalogueEntrySchema.parse`; here they are the entries as the reader builds them, so the reader is tested too
+// (`readCatalogueEntry` over the same JSON shape).
+
+func entry(
+  _ modelId: String,
+  displayName: String? = none,
+  inputModalities: [String] = ["text"],
+  outputModalities: [String] = ["text"],
+  tools: Bool = false,
+  regions: [String] = ["us-west-2"],
+  providers: [String] = ["bedrock"],
+  zeroDataRetentionAvailable: Bool = false,
+  trainsOnCustomerData: Bool = false,
+  retainsPayloads: Bool = true,
+  prices: [CatalogueUnitPrice]? = none,
+) -> ModelCatalogueEntry {
+  let publisher = modelId.components(separatedBy: "/").first ?? modelId
+  let policy = CatalogueDataPolicy(
+    retainsPayloads: retainsPayloads,
+    retentionDays: retainsPayloads ? 30 : 0,
+    trainsOnCustomerData: trainsOnCustomerData,
+    zeroDataRetentionAvailable: zeroDataRetentionAvailable,
+  )
+  return ModelCatalogueEntry(
+    modelId: modelId,
+    publisher: CataloguePublisher(slug: publisher, displayName: publisher.uppercased()),
+    displayName: displayName ?? modelId,
+    currentRevision: "2026-01-01",
+    availableRevisions: ["2026-01-01"],
+    capabilities: CatalogueCapabilities(inputModalities: inputModalities, outputModalities: outputModalities, tools: tools, streaming: true),
+    license: CatalogueLicense(licenseId: "proprietary", displayName: "Proprietary", commercialUseAllowed: true),
+    regions: regions,
+    servingProviders: providers.map { slug in CatalogueServingProvider(slug: slug, displayName: slug, regions: regions) },
+    dataPolicy: policy,
+    pricing: prices.map { list in CataloguePricing(priceVersionId: "pv", currency: "USD", unitPrices: list) },
+  )
+}
+
+func price(_ unit: String, _ amount: String, _ per: Double) -> CatalogueUnitPrice {
+  CatalogueUnitPrice(unit: unit, amount: amount, per: per, currency: "USD")
+}
+
+func ids(_ entries: [ModelCatalogueEntry]) -> [String] { entries.map { e in e.modelId } }
+
+func catalogue() -> [ModelCatalogueEntry] {
+  [
+    entry(
+      "anthropic/claude-sonnet",
+      displayName: "Claude Sonnet",
+      inputModalities: ["text", "image"],
+      tools: true,
+      regions: ["us-west-2", "eu-central-1"],
+      providers: ["anthropic-first-party", "bedrock"],
+      zeroDataRetentionAvailable: true,
+    ),
+    entry("meta/llama-3", displayName: "Llama 3", inputModalities: ["text"], providers: ["together"], trainsOnCustomerData: true),
+    entry("openai/gpt-5", displayName: "GPT-5", inputModalities: ["text", "audio"], tools: true, regions: ["eu-central-1"], retainsPayloads: false),
+  ]
+}
+
+/// Prices deliberately not tidy: `dear-per-thousand` (0.005 per 1,000 = 5.00 per million) has the SMALLER amount string and is the
+/// dearer route; `embeddings-only` is priced but not per input token; `no-price/at-all` has no pricing.
+func pricedCatalogue() -> [ModelCatalogueEntry] {
+  [
+    entry("acme/cheap-per-million", prices: [price("input_tokens", "3.000000000000", 1000000.0)]),
+    entry("acme/dear-per-thousand", prices: [price("input_tokens", "0.005000000000", 1000.0)]),
+    entry("acme/embeddings-only", outputModalities: ["embedding"], prices: [price("embeddings", "0.000100000000", 1000.0)]),
+    entry("no-price/at-all"),
+  ]
+}
+
+func capped(_ cap: String) -> CatalogueFilters { CatalogueFilters(maxPricePerMillionInputTokens: cap) }
+
+test("the reader takes an entry as the API serves it, pricing absent on an unpriced route") {
+  let json = try? JSON.parse(
+    "{\"modelId\":\"acme/one\",\"publisher\":{\"slug\":\"acme\",\"displayName\":\"ACME\"},\"displayName\":\"One\",\"availableRevisions\":[\"2026-01-01\"],\"capabilities\":{\"inputModalities\":[\"text\"],\"outputModalities\":[\"text\"],\"tools\":true},\"license\":{\"licenseId\":\"apache-2.0\",\"displayName\":\"Apache 2.0\"},\"regions\":[\"us-west-2\"],\"servingProviders\":[{\"slug\":\"bedrock\",\"displayName\":\"Bedrock\",\"regions\":[\"us-west-2\"]}],\"dataPolicy\":{\"retainsPayloads\":false,\"trainsOnCustomerData\":false,\"zeroDataRetentionAvailable\":true}}",
+  )
+  let read = readModelCatalogue(try? JSON.parse("[\(JSON.stringify(json ?? JSONValue.null))]"))
+  #expect(read.count == 1)
+  #expect(read.first?.capabilities.tools == true)
+  #expect(read.first?.pricing == none)
+  #expect(read.first?.servingProviders.first?.displayName == "Bedrock")
+  #expect(read.first?.dataPolicy.zeroDataRetentionAvailable == true)
+}
+
+test("the price cap keeps a model under the cap and drops one over it, normalising the denominator") {
+  let under = ids(filterCatalogue(pricedCatalogue(), capped("4.00")))
+  #expect(under.contains("acme/cheap-per-million"))
+  #expect(!under.contains("acme/dear-per-thousand"))
+  let both = ids(filterCatalogue(pricedCatalogue(), capped("5.00")))
+  #expect(both.contains("acme/cheap-per-million"))
+  #expect(both.contains("acme/dear-per-thousand"))
+}
+
+test("the price cap includes a price exactly AT the cap") {
+  #expect(ids(filterCatalogue(pricedCatalogue(), capped("3.00"))).contains("acme/cheap-per-million"))
+  #expect(!ids(filterCatalogue(pricedCatalogue(), capped("2.999999999999"))).contains("acme/cheap-per-million"))
+}
+
+test("the price cap keeps an UNPRICED entry, and one priced in another unit, under any cap") {
+  #expect(ids(filterCatalogue(pricedCatalogue(), capped("0.000000000001"))) == ["acme/embeddings-only", "no-price/at-all"])
+}
+
+test("the price cap does not narrow anything while the typed value is blank or unparseable") {
+  for typed in ["", "  ", "0.", ".5", "abc", "-1", "1e-6"] {
+    #expect(filterCatalogue(pricedCatalogue(), capped(typed)) == pricedCatalogue())
+    #expect(isEmptyFilterSet(capped(typed)))
+  }
+  #expect(!isEmptyFilterSet(capped("3.00")))
+}
+
+test("the price cap survives a 12-digit fractional price without rounding it") {
+  let twelve = [entry("acme/twelve-digits", prices: [price("input_tokens", "0.000003000000", 1.0)])]
+  #expect(filterCatalogue(twelve, capped("3.00")).count == 1)
+  #expect(filterCatalogue(twelve, capped("2.999999999999")).isEmpty)
+}
+
+test("filterCatalogue returns every entry when nothing is filtering") {
+  #expect(filterCatalogue(catalogue(), EMPTY_CATALOGUE_FILTERS) == catalogue())
+  #expect(isEmptyFilterSet(EMPTY_CATALOGUE_FILTERS))
+}
+
+test("filterCatalogue matches the query against id, display name and publisher") {
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(query: "llama"))) == ["meta/llama-3"])
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(query: "GPT"))) == ["openai/gpt-5"])
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(query: "anthropic"))) == ["anthropic/claude-sonnet"])
+  #expect(filterCatalogue(catalogue(), CatalogueFilters(query: "zzz")).isEmpty)
+}
+
+test("filterCatalogue filters by input modality, and keeps a model whose modality is one of several") {
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(inputModality: "image"))) == ["anthropic/claude-sonnet"])
+  #expect(filterCatalogue(catalogue(), CatalogueFilters(inputModality: "text")).count == 3)
+}
+
+test("filterCatalogue filters by output modality independently of input modality") {
+  #expect(ids(filterCatalogue(pricedCatalogue(), CatalogueFilters(outputModality: "embedding"))) == ["acme/embeddings-only"])
+  #expect(ids(filterCatalogue(pricedCatalogue(), CatalogueFilters(inputModality: "text"))).contains("acme/embeddings-only"))
+  #expect(!ids(filterCatalogue(pricedCatalogue(), CatalogueFilters(outputModality: "text"))).contains("acme/embeddings-only"))
+}
+
+test("filterCatalogue preserves decisions as output while retaining text input") {
+  let decision = entry("acme/decision-fixture", outputModalities: ["decisions"])
+  let entries = catalogue() + [decision]
+  #expect(catalogueFacets(entries).outputModalities.contains("decisions"))
+  #expect(!catalogueFacets(entries).inputModalities.contains("decisions"))
+  #expect(filterCatalogue(entries, CatalogueFilters(outputModality: "decisions")) == [decision])
+  #expect(filterCatalogue(entries, CatalogueFilters(inputModality: "text")).contains(decision))
+  #expect(!filterCatalogue(entries, CatalogueFilters(outputModality: "text")).contains(decision))
+}
+
+test("filterCatalogue filters by tool support") {
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(toolsOnly: true))) == ["anthropic/claude-sonnet", "openai/gpt-5"])
+}
+
+test("filterCatalogue filters by region and by serving provider independently") {
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(region: "eu-central-1"))) == ["anthropic/claude-sonnet", "openai/gpt-5"])
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(provider: "bedrock"))) == ["anthropic/claude-sonnet", "openai/gpt-5"])
+  #expect(filterCatalogue(catalogue(), CatalogueFilters(region: "eu-central-1", provider: "together")).isEmpty)
+}
+
+test("filterCatalogue filters on the two data-policy questions separately") {
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(zeroRetentionOnly: true))) == ["anthropic/claude-sonnet"])
+  #expect(ids(filterCatalogue(catalogue(), CatalogueFilters(noTrainingOnly: true))) == ["anthropic/claude-sonnet", "openai/gpt-5"])
+}
+
+test("filterCatalogue applies several filters conjunctively") {
+  let narrowed = filterCatalogue(catalogue(), CatalogueFilters(toolsOnly: true, region: "eu-central-1", provider: "bedrock"))
+  #expect(ids(narrowed) == ["anthropic/claude-sonnet", "openai/gpt-5"])
+}
+
+test("catalogueFacets derives the options present in the catalogue, deduplicated and sorted") {
+  #expect(
+    catalogueFacets(catalogue())
+      == CatalogueFacets(
+        inputModalities: ["audio", "image", "text"],
+        outputModalities: ["text"],
+        regions: ["eu-central-1", "us-west-2"],
+        providers: [
+          CatalogueProviderFacet(slug: "anthropic-first-party", displayName: "anthropic-first-party"),
+          CatalogueProviderFacet(slug: "bedrock", displayName: "bedrock"),
+          CatalogueProviderFacet(slug: "together", displayName: "together"),
+        ],
+        hasInputTokenPricing: false,
+      ),
+  )
+}
+
+test("catalogueFacets reports input-token pricing only when some entry publishes it") {
+  #expect(catalogueFacets(pricedCatalogue()).hasInputTokenPricing)
+  let embeddingsOnly = pricedCatalogue().filter { e in e.modelId == "acme/embeddings-only" }
+  #expect(embeddingsOnly.first?.pricing != none)
+  #expect(!catalogueFacets(embeddingsOnly).hasInputTokenPricing)
+}
+
+test("catalogueFacets returns empty facets for an empty catalogue") {
+  #expect(catalogueFacets([]) == CatalogueFacets())
+}
+
+test("the catalogue grouped by publisher keeps the order publishers first appear in") {
+  let grouped = catalogueByPublisher([entry("openai/gpt-5"), entry("anthropic/claude-sonnet"), entry("openai/gpt-4o")])
+  #expect(grouped.map { p in p.id } == ["openai", "anthropic"])
+  #expect(grouped.map { p in p.name } == ["OPENAI", "ANTHROPIC"])
+  #expect(ids(grouped[0].models) == ["openai/gpt-5", "openai/gpt-4o"])
+  #expect(catalogueByPublisher([]).isEmpty)
+}

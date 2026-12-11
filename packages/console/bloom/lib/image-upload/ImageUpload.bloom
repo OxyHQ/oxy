@@ -1,97 +1,88 @@
-// The console's image uploads for logo and avatar widgets (the Expo app's lib/image-upload.ts): upload only, no URL paste. The
-// picked file goes to `POST /assets/upload` as a public asset (`oxyServices.assets.upload(file, { visibility: 'public' })`), the
-// answer names its file id, and the stored value is the asset's public, token-free URL on Oxy Cloud (`assets.publicUrl(id)`).
+// The console's image uploads (the Expo app's lib/image-upload.ts): an account's avatar, an application's logo and a store
+// screenshot. Upload only, no
+// URL pasted: the picked file goes to Oxy's assets as a PUBLIC file (`oxy.assets.upload`, `POST /assets/upload` with `visibility:
+// public`), so it renders without a session; a logo keeps its public CDN URL, a screenshot keeps the file id (its listing row holds a
+// real foreign key to the file). Both go through one upload so the two cannot drift on visibility or validation.
 
 import ApiError
-import Config
+import OxyAccountCenter
 import OxyCore
-import OxyHost
+import Session
 
-/// The image types a logo or avatar may be.
-public let ALLOWED_IMAGE_MIME_TYPES: [String] = [
-  "image/png",
-  "image/jpeg",
-  "image/svg+xml",
-  "image/webp",
-]
+/// The image types a logo or a screenshot may be (`ALLOWED_IMAGE_MIME_TYPES`).
+public let ALLOWED_IMAGE_MIME_TYPES: [String] = ["image/png", "image/jpeg", "image/svg+xml", "image/webp"]
 
-/// The extensions the picker offers for them.
-public let IMAGE_EXTENSIONS: [String] = ["png", "jpg", "jpeg", "svg", "webp"]
-
-/// The largest upload: 2 MB.
+/// The largest image an upload takes: 2 MB (`MAX_IMAGE_UPLOAD_BYTES`), and how a message says it.
 public let MAX_IMAGE_UPLOAD_BYTES = 2 * 1024 * 1024
+public let MAX_IMAGE_UPLOAD_LABEL = "2 MB"
 
-/// The query parameters that carry a credential and never reach stored image metadata.
-let SENSITIVE_URL_QUERY_PARAMS: [String] = ["token", "access_token", "authorization", "mt"]
-
-/// Credentials taken out of a URL before it is kept (`stripSensitiveImageUrlQueryParams`); anything that is not a URL comes back
-/// trimmed, so a field can still be cleared with an empty string.
-public func stripSensitiveImageUrlQueryParams(_ value: String) -> String {
-  let trimmed = value.trimmed()
-  if trimmed.isEmpty { return trimmed }
-  guard let url = URL(string: trimmed) else { return trimmed }
-  if url.query.isEmpty { return trimmed }
-  let kept = url.query
-    .components(separatedBy: "&")
-    .filter { pair in
-      let name = percentDecoded(pair.components(separatedBy: "=").first ?? "")
-      return !SENSITIVE_URL_QUERY_PARAMS.contains(name)
-    }
-  let base = trimmed.components(separatedBy: "?").first ?? trimmed
-  let fragment = url.fragment.isEmpty ? "" : "#\(url.fragment)"
-  return kept.isEmpty ? "\(base)\(fragment)" : "\(base)?\(kept.joined(separator: "&"))\(fragment)"
+/// The picker's types for those images (the input's `accept`).
+public func imageUploadTypes() -> [UTType] {
+  var types: [UTType] = []
+  for mime in ALLOWED_IMAGE_MIME_TYPES {
+    if let type = UTType(mimeType: mime) { types.append(type) }
+  }
+  return types
 }
 
-/// Why a picked image cannot be uploaded (`validateImageFile`), or none when it can.
-public func imageFileProblem(mimeType: String?, size: Int?) -> String? {
+/// What is wrong with a candidate image before it is sent (`validateImageFile`), or none: its type, then its size. The original's
+/// sentences, which have no catalog key.
+public func imageProblem(mimeType: String?, size: Int?) -> String? {
   if !ALLOWED_IMAGE_MIME_TYPES.contains(mimeType ?? "") {
     return "Unsupported image type. Use PNG, JPEG, SVG, or WebP."
   }
-  if (size ?? 0) > MAX_IMAGE_UPLOAD_BYTES { return "Image is too large. The maximum size is 2 MB." }
+  if (size ?? 0) > MAX_IMAGE_UPLOAD_BYTES {
+    return "Image is too large. The maximum size is \(MAX_IMAGE_UPLOAD_LABEL)."
+  }
   return none
 }
 
-/// A public asset's address on Oxy Cloud (`assets.publicUrl(id)`, no variant).
-public func publicAssetURL(_ fileId: String) -> String {
+/// The query parameters a stored image URL never keeps (`SENSITIVE_URL_QUERY_PARAMS`).
+let SENSITIVE_URL_QUERY_PARAMS: [String] = ["token", "access_token", "authorization", "mt"]
+
+/// A URL without the credentials a stored image must never carry (`stripSensitiveImageUrlQueryParams`); what is not a URL is
+/// returned trimmed, so a field can still be cleared with an empty string.
+public func strippedImageURL(_ value: String) -> String {
+  let trimmed = value.trimmed()
+  guard !trimmed.isEmpty, let url = URL.parse(trimmed), url.scheme != none else { return trimmed }
+  let halves = trimmed.components(separatedBy: "#")
+  let fragment = halves.count > 1 ? "#\(halves.dropFirst().joined(separator: "#"))" : ""
+  let parts = (halves.first ?? "").components(separatedBy: "?")
+  if parts.count < 2 { return trimmed }
+  let base = parts[0]
+  let rest = parts.dropFirst().joined(separator: "?")
+  let kept = rest.components(separatedBy: "&").filter { pair in
+    let name = pair.components(separatedBy: "=").first ?? ""
+    return !pair.isEmpty && !SENSITIVE_URL_QUERY_PARAMS.contains(name)
+  }
+  return kept.isEmpty ? "\(base)\(fragment)" : "\(base)?\(kept.joined(separator: "&"))\(fragment)"
+}
+
+/// The public CDN URL of a public file (`oxyServices.assets.publicUrl(id)`): token-free by construction.
+public func publicImageURL(_ fileId: String) -> String {
   "\(OXY_CLOUD_URL)/\(percentEncoded(fileId))"
 }
 
-/// The file id of an upload's answer (`{ file: { id } }`, inside `{ data }` or not), or none.
-public func uploadedFileId(_ answer: JSONValue?) -> String? {
-  answer?["file"]?["id"]?.string ?? answer?["data"]?["file"]?["id"]?.string
-}
-
-/// Uploads a picked image as a public asset and answers its public URL (`uploadPublicImage`), as the signed-in account. A
-/// refusal throws a `ConsoleApiError`.
+/// Uploads a picked image as a public file and answers its id (`uploadPublicImageFileId`). The API's refusal throws a
+/// `ConsoleApiError` (its status, code and sentence), an answer that names no file `ImageUploadFailed`.
 @MainActor
-public func uploadPublicImage(
-  _ document: PickedDocument,
-  account: OxyAccount,
-) async throws -> String {
-  guard let url = URL.parse("\(CONSOLE_API_URL)/assets/upload") else {
-    throw ConsoleApiError(status: none)
-  }
-  let client = account.client(HTTPClient(baseURL: url))
+public func uploadPublicImageFileId(_ document: PickedDocument) async throws -> String {
+  var uploaded: OxyFile? = none
   do {
-    let response = try await client.upload(
-      .post,
-      "",
-      file: document.url,
-      name: document.name,
-      field: "file",
-      mimeType: document.mimeType,
-      fields: ["visibility": "public"],
-    )
-    guard let id = uploadedFileId(try? response.json()) else {
-      throw ConsoleApiError(status: none, message: "Upload did not return a file id")
-    }
-    return stripSensitiveImageUrlQueryParams(publicAssetURL(id))
+    uploaded = try await uploadOxyFile(Session.shared.account, document, visibility: "public", onProgress: { _ in })
   } catch let failed as HTTPError {
     let body = try? JSON.parse(failed.body)
-    throw ConsoleApiError(
-      status: failed.status,
-      code: body?["code"]?.string,
-      message: body?["message"]?.string ?? body?["error"]?.string,
-    )
+    throw ConsoleApiError(status: failed.status, code: body?["code"]?.string, message: body?["message"]?.string ?? body?["error"]?.string)
   }
+  guard let file = uploaded else { throw ImageUploadFailed() }
+  return file.id
 }
+
+/// Uploads a picked image as a public file and answers its renderable URL (`uploadPublicImage`), the form an application's logo keeps.
+@MainActor
+public func uploadPublicImage(_ document: PickedDocument) async throws -> String {
+  strippedImageURL(publicImageURL(try await uploadPublicImageFileId(document)))
+}
+
+/// An upload whose answer named no file ("Upload did not return a file id").
+public struct ImageUploadFailed: Error, Equatable {}

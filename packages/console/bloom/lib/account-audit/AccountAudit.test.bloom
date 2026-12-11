@@ -130,11 +130,6 @@ test("is not satisfied by a neighbouring permission") {
   #expect(accountAuditAccess(relationship: "member", permissions: ["credentials:create", "inference:providers:write"]) == AccountAuditAccess.refused(missing: ["credentials:read", "inference:providers:read"]))
 }
 
-test("an audit token is spaced, never renamed") {
-  #expect(["created", "rotated", "revoked", "validation_failed"].map { t in humaniseAuditToken(t) } == ["created", "rotated", "revoked", "validation failed"])
-  #expect(humaniseAuditToken("scope_missing") == "scope missing")
-}
-
 test("the cursor goes back exactly as it arrived, and is omitted on the first page") {
   #expect(accountAuditPath("acc_1", cursor: none) == "/accounts/acc_1/audit?limit=50")
   #expect(accountAuditPath("acc_1", cursor: "eyJjIjoxfQ") == "/accounts/acc_1/audit?limit=50&cursor=eyJjIjoxfQ")
