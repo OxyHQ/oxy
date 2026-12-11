@@ -380,7 +380,8 @@ public struct OxyFileLink: Equatable {
 }
 
 /// What a picker takes (`FileManagementScreenProps`' select props): one file or several (up to `maxSelection`), the types it
-/// refuses (`image/`, `application/pdf`), the visibility a picked file takes, whether it uploads, and what a pick attaches to.
+/// refuses (`image/`, `application/pdf`), the visibility a picked file takes, whether it uploads, what a pick attaches to and the
+/// quality an upload is encoded at.
 public struct OxyFilePickOptions: Equatable {
   public var multiSelect: Bool = false
   public var maxSelection: Int? = none
@@ -388,6 +389,11 @@ public struct OxyFilePickOptions: Equatable {
   public var defaultVisibility: String = "private"
   public var allowUpload: Bool = true
   public var link: OxyFileLink? = none
+  /// The level a photo or video uploaded here is encoded at (`UploadQuality`); Original sends it as it is.
+  public var uploadQuality: UploadQuality = .original
+  /// The level a video is encoded at when the app holds videos to another than photos (its own publishing limits); none is
+  /// `uploadQuality`.
+  public var videoUploadQuality: UploadQuality? = none
 }
 
 /// The avatar's picker (`ChangeAvatarScreen`'s `pickFromOxyFiles`): one image, public once picked.
@@ -630,21 +636,38 @@ public func uploadedOxyFile(_ payload: JSONValue?) -> OxyFile? {
 /// Uploads a picked document with `visibility` (`oxy.assets.upload`'s multipart), reporting the share sent; the stored file, or
 /// none when the answer names none. A refusal throws.
 @MainActor
-public func uploadOxyFile(_ account: OxyAccount, _ document: PickedDocument, visibility: String, onProgress: (Double) -> Void) async throws -> OxyFile? {
+/// The file is encoded at `quality` first (`encodedForUpload`; Original, the default, sends it as it is), a video at
+/// `videoQuality` when given.
+public func uploadOxyFile(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  visibility: String,
+  quality: UploadQuality = .original,
+  videoQuality: UploadQuality? = none,
+  onProgress: (Double) -> Void,
+) async throws -> OxyFile? {
   guard let base = URL.parse(account.apiURL) else {
     throw unexpectedAnswer()
   }
+  let video = (document.mimeType ?? "").lowercased().hasPrefix("video/")
+  let sent = await encodedForUpload(document, quality: video ? videoQuality ?? quality : quality)
   let client = account.client(HTTPClient(baseURL: base))
-  let response = try await client.upload(
-    .post,
-    "/assets/upload",
-    file: document.url,
-    name: document.name,
-    mimeType: document.mimeType ?? "application/octet-stream",
-    fields: ["visibility": visibility],
-    onProgress: onProgress,
-  )
-  return uploadedOxyFile(try? JSON.parse(response.text))
+  do {
+    let response = try await client.upload(
+      .post,
+      "/assets/upload",
+      file: sent.url,
+      name: sent.name,
+      mimeType: sent.mimeType ?? "application/octet-stream",
+      fields: ["visibility": visibility],
+      onProgress: onProgress,
+    )
+    releaseEncoded(sent, of: document)
+    return uploadedOxyFile(try? JSON.parse(response.text))
+  } catch {
+    releaseEncoded(sent, of: document)
+    throw error
+  }
 }
 
 /// The props a file's viewer is opened with (`FileViewer` on the center's stack), and the file they carry.

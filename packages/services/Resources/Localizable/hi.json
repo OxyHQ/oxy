@@ -480,5 +480,20 @@
   "signup.username.label": "यूज़रनेम",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "यूज़रनेम चुनें।",
-  "signup.username.taken": "यह यूज़रनेम पहले से लिया जा चुका है।"
+  "signup.username.taken": "यह यूज़रनेम पहले से लिया जा चुका है।",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "चैट में भेजी जाने वाली फ़ोटो और वीडियो के लिए डिफ़ॉल्ट क्वालिटी चुनें।",
+  "uploadQuality.footer.posts": "पोस्ट में शेयर की जाने वाली फ़ोटो और वीडियो के लिए डिफ़ॉल्ट क्वालिटी चुनें।",
+  "uploadQuality.hd.subtitle": "भेजने में धीमा, 6 गुना तक बड़ा हो सकता है",
+  "uploadQuality.hd.title": "HD क्वालिटी",
+  "uploadQuality.original.subtitle": "सबसे अच्छी उपलब्ध क्वालिटी, भेजने में ज़्यादा समय लग सकता है",
+  "uploadQuality.original.title": "ओरिजिनल क्वालिटी",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "अपलोड क्वालिटी सेव नहीं हो सकी। फिर से कोशिश करें।",
+  "uploadQuality.section": "क्वालिटी",
+  "uploadQuality.standard.subtitle": "तेज़ी से भेजें, फ़ाइल का साइज़ छोटा",
+  "uploadQuality.standard.title": "स्टैंडर्ड क्वालिटी",
+  "uploadQuality.title": "अपलोड क्वालिटी"
 }

@@ -730,5 +730,33 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: 'Qualitat de pujada',
+    section: 'Qualitat',
+    standard: {
+      title: 'Qualitat estàndard',
+      subtitle: 'Més ràpid d’enviar, fitxers més petits',
+    },
+    hd: {
+      title: 'Qualitat HD',
+      subtitle: 'Més lent d’enviar, pot ocupar fins a 6 vegades més',
+    },
+    original: {
+      title: 'Qualitat original',
+      subtitle: 'La millor qualitat disponible, pot trigar més a enviar-se',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts:
+        'Tria la qualitat predeterminada de les fotos i els vídeos que comparteixes a les publicacions.',
+      chats: 'Tria la qualitat predeterminada de les fotos i els vídeos que envies als xats.',
+    },
+    saveFailed: 'No s’ha pogut desar la qualitat de pujada. Torna-ho a provar.',
+  },
 };
 export default dict;

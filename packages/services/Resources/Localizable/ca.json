@@ -483,5 +483,20 @@
   "signup.username.label": "Nom d'usuari",
   "signup.username.placeholder": "elteunom",
   "signup.username.required": "Tria un nom d'usuari.",
-  "signup.username.taken": "Aquest nom d'usuari ja està agafat."
+  "signup.username.taken": "Aquest nom d'usuari ja està agafat.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "Tria la qualitat predeterminada de les fotos i els vídeos que envies als xats.",
+  "uploadQuality.footer.posts": "Tria la qualitat predeterminada de les fotos i els vídeos que comparteixes a les publicacions.",
+  "uploadQuality.hd.subtitle": "Més lent d’enviar, pot ocupar fins a 6 vegades més",
+  "uploadQuality.hd.title": "Qualitat HD",
+  "uploadQuality.original.subtitle": "La millor qualitat disponible, pot trigar més a enviar-se",
+  "uploadQuality.original.title": "Qualitat original",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "No s’ha pogut desar la qualitat de pujada. Torna-ho a provar.",
+  "uploadQuality.section": "Qualitat",
+  "uploadQuality.standard.subtitle": "Més ràpid d’enviar, fitxers més petits",
+  "uploadQuality.standard.title": "Qualitat estàndard",
+  "uploadQuality.title": "Qualitat de pujada"
 }

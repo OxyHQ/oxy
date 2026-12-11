@@ -726,5 +726,32 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: 'Qualità di caricamento',
+    section: 'Qualità',
+    standard: {
+      title: 'Qualità standard',
+      subtitle: 'Invio più rapido, file più piccoli',
+    },
+    hd: {
+      title: 'Qualità HD',
+      subtitle: 'Invio più lento, fino a 6 volte più grande',
+    },
+    original: {
+      title: 'Qualità originale',
+      subtitle: 'La migliore qualità disponibile, l’invio può richiedere più tempo',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Scegli la qualità predefinita di foto e video che condividi nei post.',
+      chats: 'Scegli la qualità predefinita di foto e video che invii nelle chat.',
+    },
+    saveFailed: 'Impossibile salvare la qualità di caricamento. Riprova.',
+  },
 };
 export default dict;

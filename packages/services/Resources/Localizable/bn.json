@@ -480,5 +480,20 @@
   "signup.username.label": "ইউজারনেম",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "একটি ইউজারনেম বেছে নিন।",
-  "signup.username.taken": "এই ইউজারনেমটি আগেই নেওয়া হয়েছে।"
+  "signup.username.taken": "এই ইউজারনেমটি আগেই নেওয়া হয়েছে।",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "চ্যাটে আপনি যে ছবি ও ভিডিও পাঠান তার ডিফল্ট মান বেছে নিন।",
+  "uploadQuality.footer.posts": "পোস্টে আপনি যে ছবি ও ভিডিও শেয়ার করেন তার ডিফল্ট মান বেছে নিন।",
+  "uploadQuality.hd.subtitle": "পাঠাতে বেশি সময় লাগে, ৬ গুণ পর্যন্ত বড় হতে পারে",
+  "uploadQuality.hd.title": "HD মান",
+  "uploadQuality.original.subtitle": "সেরা উপলব্ধ মান, পাঠাতে বেশি সময় লাগতে পারে",
+  "uploadQuality.original.title": "আসল মান",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "আপলোডের মান সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।",
+  "uploadQuality.section": "মান",
+  "uploadQuality.standard.subtitle": "দ্রুত পাঠানো যায়, ফাইলের আকার ছোট",
+  "uploadQuality.standard.title": "সাধারণ মান",
+  "uploadQuality.title": "আপলোডের মান"
 }

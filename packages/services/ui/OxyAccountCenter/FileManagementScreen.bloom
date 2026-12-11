@@ -415,7 +415,14 @@ public struct FileManagementScreen: View {
         )
         addUpload(placeholder)
         do {
-          let file = try await uploadOxyFile(account, document, visibility: options.defaultVisibility, onProgress: { share in })
+          let file = try await uploadOxyFile(
+            account,
+            document,
+            visibility: options.defaultVisibility,
+            quality: options.uploadQuality,
+            videoQuality: options.videoUploadQuality,
+            onProgress: { share in },
+          )
           successes += 1
           if let held = file {
             stored.append(held)

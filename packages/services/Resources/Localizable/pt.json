@@ -480,5 +480,20 @@
   "signup.username.label": "Nome de utilizador",
   "signup.username.placeholder": "oteunome",
   "signup.username.required": "Escolhe um nome de utilizador.",
-  "signup.username.taken": "Esse nome de utilizador já está em uso."
+  "signup.username.taken": "Esse nome de utilizador já está em uso.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "Escolha a qualidade predefinida das fotos e vídeos que envia nos chats.",
+  "uploadQuality.footer.posts": "Escolha a qualidade predefinida das fotos e vídeos que partilha nas publicações.",
+  "uploadQuality.hd.subtitle": "Envio mais lento, pode ser até 6 vezes maior",
+  "uploadQuality.hd.title": "Qualidade HD",
+  "uploadQuality.original.subtitle": "A melhor qualidade disponível, o envio pode demorar mais",
+  "uploadQuality.original.title": "Qualidade original",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "Não foi possível guardar a qualidade de carregamento. Tente novamente.",
+  "uploadQuality.section": "Qualidade",
+  "uploadQuality.standard.subtitle": "Envio mais rápido, ficheiros mais pequenos",
+  "uploadQuality.standard.title": "Qualidade padrão",
+  "uploadQuality.title": "Qualidade de carregamento"
 }

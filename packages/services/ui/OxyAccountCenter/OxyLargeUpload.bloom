@@ -174,12 +174,52 @@ func sessionCall(
 /// already open for the same bytes; the stored file. `onProgress` hears each phase: the hash read, the bytes sent, the verification.
 /// `cancellation` stops it and discards the session; a part that keeps failing throws an `OxyUploadFailure` whose session a later call
 /// resumes; any refusal of the API throws one with its code.
+/// The file is encoded at `quality` first (`encodedForUpload`; Original, the default, sends it as it is), heard as the hash phase
+/// ("preparing") in thousandths.
 @MainActor
 public func uploadLargeOxyFile(
   _ account: OxyAccount,
   _ document: PickedDocument,
   visibility: String,
+  quality: UploadQuality = .original,
   cancellation: TaskSignal? = none,
+  onProgress: (OxyUploadProgress) -> Void,
+) async throws -> OxyFile {
+  let sent = await encodedForUpload(
+    document,
+    quality: quality,
+    onProgress: {
+      share in
+      onProgress(OxyUploadProgress(phase: .hash, done: Int(share * 1000.0), total: 1000))
+    },
+  )
+  do {
+    let file = try await uploadLargeOxyFileAsIs(
+      account,
+      sent,
+      visibility: visibility,
+      cancellation: cancellation,
+      onProgress: onProgress,
+    )
+    releaseEncoded(sent, of: document)
+    return file
+  } catch {
+    releaseEncoded(sent, of: document)
+    throw error
+  }
+}
+
+/// Lets go of a file `encodedForUpload` made, never of the picked one itself.
+func releaseEncoded(_ sent: PickedDocument, of document: PickedDocument) {
+  if sent.url != document.url { sent.release() }
+}
+
+@MainActor
+func uploadLargeOxyFileAsIs(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  visibility: String,
+  cancellation: TaskSignal?,
   onProgress: (OxyUploadProgress) -> Void,
 ) async throws -> OxyFile {
   guard let total = document.size, total > 0 else {

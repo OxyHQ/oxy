@@ -480,5 +480,20 @@
   "signup.username.label": "Имя пользователя",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "Выберите имя пользователя.",
-  "signup.username.taken": "Это имя пользователя уже занято."
+  "signup.username.taken": "Это имя пользователя уже занято.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "Выберите качество по умолчанию для фото и видео, которые вы отправляете в чатах.",
+  "uploadQuality.footer.posts": "Выберите качество по умолчанию для фото и видео, которыми вы делитесь в публикациях.",
+  "uploadQuality.hd.subtitle": "Медленнее отправка, файл может быть в 6 раз больше",
+  "uploadQuality.hd.title": "Качество HD",
+  "uploadQuality.original.subtitle": "Лучшее доступное качество, отправка может занять больше времени",
+  "uploadQuality.original.title": "Исходное качество",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "Не удалось сохранить качество загрузки. Попробуйте ещё раз.",
+  "uploadQuality.section": "Качество",
+  "uploadQuality.standard.subtitle": "Быстрее отправка, меньше размер файла",
+  "uploadQuality.standard.title": "Стандартное качество",
+  "uploadQuality.title": "Качество загрузки"
 }

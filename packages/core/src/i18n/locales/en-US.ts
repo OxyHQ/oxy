@@ -2599,5 +2599,32 @@ const dict = {
       rateLimited: 'Too many attempts. Try again in a moment.',
     },
   },
+  uploadQuality: {
+    title: 'Upload quality',
+    section: 'Quality',
+    standard: {
+      title: 'Standard quality',
+      subtitle: 'Faster to send, smaller file size',
+    },
+    hd: {
+      title: 'HD quality',
+      subtitle: 'Slower to send, can be 6 times larger',
+    },
+    original: {
+      title: 'Original quality',
+      subtitle: 'Best available quality, may take longer to send',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Select the default quality for photos and videos you share in posts.',
+      chats: 'Select the default quality for photos and videos you send in chats.',
+    },
+    saveFailed: 'Couldn’t save your upload quality. Try again.',
+  },
 };
 export default dict;

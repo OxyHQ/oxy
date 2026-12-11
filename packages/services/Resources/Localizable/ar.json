@@ -480,5 +480,20 @@
   "signup.username.label": "اسم المستخدم",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "اختر اسم مستخدم.",
-  "signup.username.taken": "اسم المستخدم هذا مستخدم بالفعل."
+  "signup.username.taken": "اسم المستخدم هذا مستخدم بالفعل.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "اختر الجودة الافتراضية للصور ومقاطع الفيديو التي ترسلها في الدردشات.",
+  "uploadQuality.footer.posts": "اختر الجودة الافتراضية للصور ومقاطع الفيديو التي تشاركها في المنشورات.",
+  "uploadQuality.hd.subtitle": "إرسال أبطأ، وقد يصل الحجم إلى 6 أضعاف",
+  "uploadQuality.hd.title": "جودة HD",
+  "uploadQuality.original.subtitle": "أفضل جودة متاحة، وقد يستغرق الإرسال وقتًا أطول",
+  "uploadQuality.original.title": "الجودة الأصلية",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "تعذّر حفظ جودة الرفع. حاول مرة أخرى.",
+  "uploadQuality.section": "الجودة",
+  "uploadQuality.standard.subtitle": "إرسال أسرع وحجم ملف أصغر",
+  "uploadQuality.standard.title": "الجودة العادية",
+  "uploadQuality.title": "جودة الرفع"
 }

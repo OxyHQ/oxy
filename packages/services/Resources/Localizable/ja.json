@@ -480,5 +480,20 @@
   "signup.username.label": "ユーザー名",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "ユーザー名を選んでください。",
-  "signup.username.taken": "そのユーザー名は使われています。"
+  "signup.username.taken": "そのユーザー名は使われています。",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "チャットで送信する写真と動画のデフォルトの画質を選択します。",
+  "uploadQuality.footer.posts": "投稿で共有する写真と動画のデフォルトの画質を選択します。",
+  "uploadQuality.hd.subtitle": "送信に時間がかかり、最大6倍のサイズになることがあります",
+  "uploadQuality.hd.title": "HD画質",
+  "uploadQuality.original.subtitle": "利用できる最高の画質。送信に時間がかかる場合があります",
+  "uploadQuality.original.title": "オリジナル画質",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "アップロード画質を保存できませんでした。もう一度お試しください。",
+  "uploadQuality.section": "画質",
+  "uploadQuality.standard.subtitle": "送信が速く、ファイルサイズが小さい",
+  "uploadQuality.standard.title": "標準画質",
+  "uploadQuality.title": "アップロード画質"
 }

@@ -1,0 +1,286 @@
+// Upload quality: how the photos and videos a person sends from an app are encoded before they reach Oxy, chosen once per
+// account and app and kept on the account (`/users/me/app-data/<app>/upload-quality`, so every device of the person sends
+// alike). Three levels, one encode policy each, the same in every app that offers the choice (Mention's posts, Allo's chats):
+//
+// - Standard: photos at most 1280 on their long side, JPEG 0.8; videos at most 720 on their short side, about 2 Mbps.
+// - HD: photos at most 2560, JPEG 0.88; videos at most 1080, about 6 Mbps.
+// - Original: the file as it is, never recompressed. Only for the app's Plus subscribers: the app says whether the person has
+//   it, `effectiveUploadQuality` falls back to HD when not, and the app's server refuses an original from anyone else.
+//
+// A level never scales up and never re-encodes what already fits (a photo within the side and the byte budget, a video
+// within the side and the bitrate). A GIF, an SVG, a document or a file the platform cannot decode is sent as it is.
+
+import OxyAccountUI
+import OxyClient
+import OxyCore
+import OxyHost
+
+/// The level a person sends photos and videos at.
+public enum UploadQuality: String, Equatable {
+  case standard
+  case hd
+  case original
+}
+
+/// The level when the person never chose: HD, the nearest to what the apps sent before the choice (the originals) that a
+/// person without Plus keeps.
+public let UPLOAD_QUALITY_DEFAULT = UploadQuality.hd
+
+/// What a level does to a file: nothing (`recompress` false) or the caps and the encoder's settings.
+public struct UploadEncoding: Equatable {
+  public let recompress: Bool
+  /// A photo's longest side in pixels.
+  public let photoMaxSide: Int
+  /// The JPEG quality (0 to 1).
+  public let photoQuality: Double
+  /// The bytes a photo within `photoMaxSide` may weigh and still be sent as it is.
+  public let photoMaxBytes: Int
+  /// A video's shortest side in pixels (720 is 720p).
+  public let videoMaxShortSide: Int
+  /// A video's bits per second.
+  public let videoBitrate: Int
+}
+
+/// The encode policy of each level.
+public func uploadEncoding(_ quality: UploadQuality) -> UploadEncoding {
+  switch quality {
+  case .standard:
+    return UploadEncoding(
+      recompress: true,
+      photoMaxSide: 1280,
+      photoQuality: 0.8,
+      photoMaxBytes: 1048576,
+      videoMaxShortSide: 720,
+      videoBitrate: 2000000,
+    )
+  case .hd:
+    return UploadEncoding(
+      recompress: true,
+      photoMaxSide: 2560,
+      photoQuality: 0.88,
+      photoMaxBytes: 4194304,
+      videoMaxShortSide: 1080,
+      videoBitrate: 6000000,
+    )
+  case .original:
+    return UploadEncoding(
+      recompress: false,
+      photoMaxSide: 0,
+      photoQuality: 1.0,
+      photoMaxBytes: 0,
+      videoMaxShortSide: 0,
+      videoBitrate: 0,
+    )
+  }
+}
+
+/// The level an upload uses: the chosen one, except Original without the app's Plus, which sends HD.
+public func effectiveUploadQuality(_ chosen: UploadQuality, plus: Bool) -> UploadQuality {
+  if chosen == .original && !plus { return .hd }
+  return chosen
+}
+
+/// What an upload does with a file of `mimeType` at `quality`.
+public enum UploadEncodeKind: Equatable {
+  case keep
+  case photo
+  case video
+}
+
+/// A photo is re-encoded, except an animated or a vector one (GIF, SVG) and at Original; a video is re-encoded except at
+/// Original; anything else is sent as it is.
+public func uploadEncodeKind(_ mimeType: String?, _ quality: UploadQuality) -> UploadEncodeKind {
+  let type = (mimeType ?? "").lowercased()
+  if !uploadEncoding(quality).recompress { return .keep }
+  if type.hasPrefix("image/") {
+    return type == "image/gif" || type.hasPrefix("image/svg") ? .keep : .photo
+  }
+  if type.hasPrefix("video/") { return .video }
+  return .keep
+}
+
+/// Whether a photo of `width` × `height` and `bytes` needs re-encoding at `encoding`: larger than its side or heavier than its
+/// budget (an unknown size counts as heavy).
+public func photoNeedsEncoding(
+  width: Int,
+  height: Int,
+  bytes: Int?,
+  _ encoding: UploadEncoding,
+) -> Bool {
+  if width <= 0 || height <= 0 { return false }
+  if max(width, height) > encoding.photoMaxSide { return true }
+  guard let weight = bytes else { return true }
+  return weight > encoding.photoMaxBytes
+}
+
+/// Whether a video of `width` × `height`, `seconds` long and `bytes` heavy needs re-encoding at `encoding`: its short side
+/// above the cap, or its bitrate more than a fifth above the level's (an unknown size or length counts as above).
+public func videoNeedsEncoding(
+  width: Int,
+  height: Int,
+  seconds: Double,
+  bytes: Int?,
+  _ encoding: UploadEncoding,
+) -> Bool {
+  if width <= 0 || height <= 0 { return false }
+  if min(width, height) > encoding.videoMaxShortSide { return true }
+  guard let weight = bytes, seconds > 0 else { return true }
+  let bitrate = Double(weight) * 8.0 / seconds
+  return bitrate > Double(encoding.videoBitrate) * 1.2
+}
+
+/// `document` as its upload sends it at `quality`: re-encoded where the level asks it and the platform can, else as it is.
+/// A returned document other than `document` is the app's to `release()` once uploaded (and `document` still is).
+public func encodedForUpload(
+  _ document: PickedDocument,
+  quality: UploadQuality,
+  onProgress: (Double) -> Void = { _ in },
+) async -> PickedDocument {
+  let encoding = uploadEncoding(quality)
+  switch uploadEncodeKind(document.mimeType, quality) {
+  case .keep:
+    return document
+  case .photo:
+    guard let size = try? await ImageManipulator.size(of: document.url) else { return document }
+    if !photoNeedsEncoding(width: size.width, height: size.height, bytes: document.size, encoding) {
+      return document
+    }
+    // A PNG keeps its transparency (scaled only); any other photo becomes a JPEG.
+    let png = (document.mimeType ?? "").lowercased() == "image/png"
+    guard let made = try? await ImageManipulator.manipulate(
+      document.url,
+      [.fit(maxSide: encoding.photoMaxSide)],
+      format: png ? .png : .jpeg,
+      quality: encoding.photoQuality,
+    ) else { return document }
+    // A re-encode that weighs more than the original (a small, already compressed photo) is not sent.
+    if let before = document.size, let after = made.size, after >= before, max(
+      size.width,
+      size.height,
+    ) <=
+      encoding.photoMaxSide {
+      made.release()
+      return document
+    }
+    return PickedDocument(
+      url: made.url,
+      name: uploadFileName(document.name, made.mimeType),
+      size: made.size,
+      mimeType: made.mimeType,
+    )
+  case .video:
+    guard let probe = await VideoProbe.metadata(of: document.url) else { return document }
+    if !videoNeedsEncoding(
+      width: probe.width,
+      height: probe.height,
+      seconds: probe.duration,
+      bytes: document.size,
+      encoding,
+    ) {
+      return document
+    }
+    guard let made = await MediaRender.transcode(
+      document.url,
+      maxShortSide: encoding.videoMaxShortSide,
+      bitrate: encoding.videoBitrate,
+      onProgress: onProgress,
+    ) else { return document }
+    return PickedDocument(
+      url: made.url,
+      name: uploadFileName(document.name, made.mimeType),
+      size: made.size,
+      mimeType: made.mimeType,
+    )
+  }
+}
+
+/// The file's name with the extension of the type it was re-encoded to (`IMG_1.HEIC` sent as a JPEG is `IMG_1.jpg`).
+public func uploadFileName(_ name: String, _ mimeType: String) -> String {
+  let ext: String
+  switch mimeType {
+  case "image/jpeg":
+    ext = "jpg"
+  case "image/png":
+    ext = "png"
+  case "image/webp":
+    ext = "webp"
+  case "video/mp4":
+    ext = "mp4"
+  case "video/webm":
+    ext = "webm"
+  default:
+    return name
+  }
+  let parts = name.components(separatedBy: ".")
+  let stem = parts.count > 1 ? parts.dropLast().joined(separator: ".") : name
+  return "\(stem.isEmpty ? "upload" : stem).\(ext)"
+}
+
+/// The account's stored level of `app` (`/users/me/app-data/<app>/upload-quality`, `{ value: "hd" }`); none when it never chose.
+public func uploadQualityPath(_ app: String) -> String {
+  "/users/me/app-data/\(app)/upload-quality"
+}
+
+/// A stored value read as a level; anything else is none.
+public func readUploadQuality(_ payload: JSONValue?) -> UploadQuality? {
+  guard let value = payload?.object?["value"]?.string else { return none }
+  return UploadQuality(rawValue: value)
+}
+
+/// The person's upload quality in one app, kept on the account: read once per account, chosen with an immediate answer and
+/// put back when the save fails.
+@Observable
+@MainActor
+public final class UploadQualitySetting {
+  /// The app whose choice this is (the app-data namespace: `mention`, `allo`).
+  public let app: String
+  /// The level chosen (the default until read or chosen).
+  public private(set) var chosen: UploadQuality = UPLOAD_QUALITY_DEFAULT
+  /// True once the account's choice was read (or there was none).
+  public private(set) var loaded = false
+  /// True while a choice is being saved.
+  public private(set) var saving = false
+  var owner: String? = none
+
+  public init(app: String) { self.app = app }
+
+  /// The account's choice, read when the account changes.
+  public func load(_ account: OxyAccount) async {
+    let me = account.session.userId
+    if me == owner && loaded { return }
+    owner = me
+    loaded = false
+    chosen = UPLOAD_QUALITY_DEFAULT
+    let payload = try? authPayload(await account.send(.get, uploadQualityPath(app)))
+    if owner == me {
+      chosen = readUploadQuality(payload) ?? UPLOAD_QUALITY_DEFAULT
+      loaded = true
+    }
+  }
+
+  /// The level an upload of this account uses now.
+  public func effective(plus: Bool) -> UploadQuality { effectiveUploadQuality(chosen, plus: plus) }
+
+  /// Choose `quality` and keep it on the account; false (and the previous level back) when the save failed.
+  public func choose(_ quality: UploadQuality, account: OxyAccount) async -> Bool {
+    if quality == chosen || saving { return true }
+    let previous = chosen
+    chosen = quality
+    saving = true
+    do {
+      _ = try authPayload(
+        await account.send(
+          .put,
+          uploadQualityPath(app),
+          json: jsonObject(["value": String.encode(quality.rawValue)]),
+        ),
+      )
+      saving = false
+      return true
+    } catch {
+      chosen = previous
+      saving = false
+      return false
+    }
+  }
+}
