@@ -4,7 +4,7 @@ import type { TokenClaims } from "./TokenClaims.js";
 import { type Task, Task$$run, Task$value } from "../../std/Bloom/Concurrency.js";
 import { type Codec, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObject, JSONValue$object, JSONValue$string } from "../../std/Bloom/JSON.js";
 import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970, Date$$parse, Date$millisecondsSince1970 } from "../../std/Bloom/Time.js";
-import { type OxyCredentials, OxyCredentials$$init, OxyCredentials$accessToken, OxyCredentials$authorization, OxyCredentials$endSession, OxyCredentials$epoch, OxyCredentials$noteRefreshRateLimited, OxyCredentials$setAuthRefreshHandler, OxyCredentials$setTokens } from "./Credentials.js";
+import { type OxyCredentials, OxyCredentials$$init, OxyCredentials$accessToken, OxyCredentials$authorization, OxyCredentials$endSession, OxyCredentials$epoch, OxyCredentials$noteRefreshRateLimited, OxyCredentials$refreshAccessToken, OxyCredentials$setAuthRefreshHandler, OxyCredentials$setTokens } from "./Credentials.js";
 import { type FirstFactor, type SessionGrant, signInFailure, SessionGrant$$init$raw } from "./SignIn.js";
 import { type ClaimsDecoder, Claim$known } from "./TokenClaims.js";
 const $jsRaw: unique symbol = Symbol("jsRaw");
@@ -318,6 +318,9 @@ export async function OxySession$connect(self: OxySession): Promise<void> {
 	});
 }
 export async function OxySession$authorization(self: OxySession): Promise<string | undefined> {
+	if (self.userId != null && await OxyCredentials$accessToken(self.credentials) == null) {
+		await OxyCredentials$refreshAccessToken(self.credentials, "preflight");
+	}
 	const header = await OxyCredentials$authorization(self.credentials);
 	await OxySession$readBearer(self);
 	return header;

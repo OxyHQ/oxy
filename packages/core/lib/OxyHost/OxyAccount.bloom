@@ -222,6 +222,10 @@ public final class OxyAccount {
   }
 
   func coldBoot() async -> Bool {
+    // The credential lane refreshes through the device-secret mint whatever the boot's lane: a painted session, a boot the registry
+    // did not answer and a sign-in after it never reach the host's `restore` (which connects it too). Unconnected, every refresh (the
+    // timer's, a request's preflight, the one after a 401) gave nothing: past the bearer's 15 minutes every call was a 401 until a reload.
+    await self.session.connect()
     // A returning session paints at once from what this device saved (`paintCachedSession`): the app was
     // last classified `device`, the store holds the account and a credential to confirm it with. The server
     // is then asked in the background, and only its verdict ends it.

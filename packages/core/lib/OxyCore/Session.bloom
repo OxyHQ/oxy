@@ -262,8 +262,13 @@ public final class OxySession {
     })
   }
 
-  /// The bearer a request carries now, refreshed first when it is due.
+  /// The bearer a request carries now, refreshed first when it is due. A signed-in session holding no bearer (painted from a
+  /// warm token that had expired, before its background mint landed) mints first, sharing the mint in flight: sent at once the
+  /// request would go out as nobody's and come back 401.
   public func authorization() async -> String? {
+    if self.userId != none && (await self.credentials.accessToken()) == none {
+      _ = await self.credentials.refreshAccessToken("preflight")
+    }
     let header = await self.credentials.authorization()
     await self.readBearer()
     return header

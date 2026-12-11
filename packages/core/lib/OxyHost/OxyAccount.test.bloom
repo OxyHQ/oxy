@@ -339,3 +339,23 @@ test("a first boot the registry could not answer is asked again, and restores th
   store.clear()
   lanes.forget("client-r")
 }
+
+test("a painted session refreshes its bearer through the mint: the timer's, a request's and the one after a 401 reach it") {
+  let store = WebCredentialStore()
+  store.clear()
+  _ = await store.allowSignIn()
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z"))
+  let lanes = LaneMemory(name: "account.lanes.refresh")
+  lanes.remember(.device, for: "client-f")
+  // 2027: past the lane's refresh cooldown.
+  let account = OxyAccount(clientId: "client-f", apiURL: NOWHERE, clock: { 1800000000000.0 }, lanes: lanes)
+  account.retryBackoffMs = [5.0]
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  // The mint cannot be reached here, so nothing comes back; what matters is that it was asked (an unconnected lane asked nobody).
+  #expect(await account.session.credentials.refreshAccessToken("response-401") == none)
+  #expect(await account.session.credentials.refreshesStarted() == 1)
+  await account.signOut()
+  store.clear()
+  lanes.forget("client-f")
+}

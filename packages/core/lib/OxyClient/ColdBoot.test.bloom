@@ -254,3 +254,35 @@ test("nothing paints without an account and its credential, or after the person 
   #expect(await marked.paintStored() == none)
   _ = await secure.allowSignIn()
 }
+
+/// A bearer whose claims read (u1, s1, valid until 2030), and a clock in 2027: past every refresh cooldown, before that expiry.
+let MINTED = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
+let IN_2027: Double = 1800000000000.0
+
+test("a painted session whose warm token had expired sends its first request with the bearer the mint gives, never as nobody's") {
+  let secure = SecureCredentialStore(name: "paint.expired.request")
+  _ = await secure.allowSignIn()
+  var saved = WARM
+  saved.expiresAt = "1970-01-01T00:00:00.000Z"
+  _ = await secure.save(saved)
+  let mint = DeviceMint(accessToken: MINTED, expiresAt: "2030-03-17T17:46:40.000Z", nextDeviceSecret: "secret", deviceId: "d1", activeAccountId: "u1", accounts: [SessionAccount(accountId: "u1", sessionId: "s1")])
+  let minter = ScriptedMinter(.minted(mint))
+  let session = OxySession(store: secure, minter: minter, claims: decodeAccessTokenClaims, clock: { IN_2027 }, native: false)
+  await session.connect()
+  _ = await session.paintStored()
+  #expect(await session.userId == "u1")
+  #expect(await session.hasAccessToken == false)
+  #expect(await session.authorization() == "Bearer \(MINTED)")
+  #expect(minter.calls == 1)
+  // The next request carries the same bearer, with no second mint.
+  #expect(await session.authorization() == "Bearer \(MINTED)")
+  #expect(minter.calls == 1)
+}
+
+test("a signed-out session's request carries no bearer and asks for none") {
+  let minter = ScriptedMinter(.unreachable)
+  let session = OxySession(store: SecureCredentialStore(name: "paint.signedout.request"), minter: minter, claims: decodeAccessTokenClaims, clock: { IN_2027 }, native: false)
+  await session.connect()
+  #expect(await session.authorization() == none)
+  #expect(minter.calls == 0)
+}
