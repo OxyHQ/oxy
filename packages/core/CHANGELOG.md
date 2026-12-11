@@ -9,6 +9,7 @@ Same `@oxy.so/contracts`.
 - **The Bloom module layout** (`bloom.json`, `lib/`, `modules/`): OxyCore, OxyClient and OxyHost for Bloom apps, which read them by path; the React and server entries are unchanged.
 - **`OxyAccount.appAssertion()`** (Bloom): trades the platform's proof for Oxy's `OXY-APP+JWT` naming the app (ADR 0045).
 - **`OxyFollows.seedViewerGraph`** (Bloom): one read of the viewer's graph (`GET /users/me/graph`) seeds every follow state.
+- **`ServiceAssetMetadata.hasAudio`**: whether a video has an audio track, from the probe of its original; absent until the video was probed and for every file that is not a video.
 
 ## 7.79.0
 

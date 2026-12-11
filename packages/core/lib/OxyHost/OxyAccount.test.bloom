@@ -10,6 +10,7 @@ test("before start the account is resolving, and a boot with no registry verdict
   #expect(await account.phase == OxyAccountPhase.resolving)
   await account.start()
   #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.isUserPending == false)
   #expect(await account.signedOutReason == BOOT_UNCLASSIFIED)
   #expect(await account.user == none)
 }
@@ -51,12 +52,14 @@ test("a sign-in the email screens committed shows as signed in, and a session wi
   try! await account.session.commit(grant, firstFactor: .emailCode)
   await account.didSignIn()
   #expect(await account.phase == OxyAccountPhase.signedIn("u9"))
-  // GET /users/me found no server: the account stays signed in, its profile follows later.
+  // GET /users/me found no server: the account stays signed in, its profile follows later, asked again meanwhile.
   #expect(await account.user == none)
+  #expect(await account.isUserPending == true)
   // An opaque bearer cannot ask the server: it reads as an invalid session, ended on this device.
   await account.signOut()
   #expect(await account.error == none)
   #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.isUserPending == false)
 }
 
 test("start runs once") {
@@ -338,4 +341,61 @@ test("a first boot the registry could not answer is asked again, and restores th
   #expect(lanes.lane("client-r") == SessionLane.device)
   store.clear()
   lanes.forget("client-r")
+}
+
+test("a painted session refreshes its bearer through the mint: the timer's, a request's and the one after a 401 reach it") {
+  let store = WebCredentialStore()
+  store.clear()
+  _ = await store.allowSignIn()
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z"))
+  let lanes = LaneMemory(name: "account.lanes.refresh")
+  lanes.remember(.device, for: "client-f")
+  // 2027: past the lane's refresh cooldown.
+  let account = OxyAccount(clientId: "client-f", apiURL: NOWHERE, clock: { 1800000000000.0 }, lanes: lanes)
+  account.retryBackoffMs = [5.0]
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  // The mint cannot be reached here, so nothing comes back; what matters is that it was asked (an unconnected lane asked nobody).
+  #expect(await account.session.credentials.refreshAccessToken("response-401") == none)
+  #expect(await account.session.credentials.refreshesStarted() == 1)
+  await account.signOut()
+  store.clear()
+  lanes.forget("client-f")
+}
+
+test("a first boot whose mint gets no verdict (a 429, a 5xx, no network) keeps the stored session painted instead of signing out") {
+  let store = WebCredentialStore()
+  store.clear()
+  _ = await store.allowSignIn()
+  // The warm token had expired: the boot has to mint, and the mint is never answered here.
+  _ = await store.save(PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "1970-01-01T00:00:00.000Z"))
+  let lanes = LaneMemory(name: "account.lanes.unanswered")
+  lanes.forget("client-u")
+  let wire = Wire(["/auth/oauth/client/client-u": [reply(200, applicationRecord())]])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-u", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport, lanes: lanes)
+  account.retryBackoffMs = [5.0]
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  #expect(await account.signedOutReason == none)
+  // Still asked in the background, still signed in.
+  try? await sleep(for: .milliseconds(40))
+  #expect(await account.phase == OxyAccountPhase.signedIn("u1"))
+  await account.signOut()
+  store.clear()
+  lanes.forget("client-u")
+}
+
+test("a first boot with nothing stored still ends signed out") {
+  let store = WebCredentialStore()
+  store.clear()
+  let lanes = LaneMemory(name: "account.lanes.empty")
+  lanes.forget("client-e")
+  let wire = Wire(["/auth/oauth/client/client-e": [reply(200, applicationRecord())]])
+  let transport: AuthTransport = wire
+  let account = OxyAccount(clientId: "client-e", apiURL: NOWHERE, clock: { 1000.0 }, transport: transport, lanes: lanes)
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.signedOutReason == "no_session")
+  lanes.forget("client-e")
 }

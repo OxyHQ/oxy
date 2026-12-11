@@ -254,3 +254,66 @@ test("nothing paints without an account and its credential, or after the person 
   #expect(await marked.paintStored() == none)
   _ = await secure.allowSignIn()
 }
+
+/// A bearer whose claims read (u1, s1, valid until 2030), and a clock in 2027: past every refresh cooldown, before that expiry.
+let MINTED = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
+let IN_2027: Double = 1800000000000.0
+
+test("a painted session whose warm token had expired sends its first request with the bearer the mint gives, never as nobody's") {
+  let secure = SecureCredentialStore(name: "paint.expired.request")
+  _ = await secure.allowSignIn()
+  var saved = WARM
+  saved.expiresAt = "1970-01-01T00:00:00.000Z"
+  _ = await secure.save(saved)
+  let mint = DeviceMint(accessToken: MINTED, expiresAt: "2030-03-17T17:46:40.000Z", nextDeviceSecret: "secret", deviceId: "d1", activeAccountId: "u1", accounts: [SessionAccount(accountId: "u1", sessionId: "s1")])
+  let minter = ScriptedMinter(.minted(mint))
+  let session = OxySession(store: secure, minter: minter, claims: decodeAccessTokenClaims, clock: { IN_2027 }, native: false)
+  await session.connect()
+  _ = await session.paintStored()
+  #expect(await session.userId == "u1")
+  #expect(await session.hasAccessToken == false)
+  #expect(await session.authorization() == "Bearer \(MINTED)")
+  #expect(minter.calls == 1)
+  // The next request carries the same bearer, with no second mint.
+  #expect(await session.authorization() == "Bearer \(MINTED)")
+  #expect(minter.calls == 1)
+}
+
+test("a signed-out session's request carries no bearer and asks for none") {
+  let minter = ScriptedMinter(.unreachable)
+  let session = OxySession(store: SecureCredentialStore(name: "paint.signedout.request"), minter: minter, claims: decodeAccessTokenClaims, clock: { IN_2027 }, native: false)
+  await session.connect()
+  #expect(await session.authorization() == none)
+  #expect(minter.calls == 0)
+}
+
+/// Bearers whose claims read (ua, sa) and (ub, sb), valid until 2030.
+let BEARER_A = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1YSIsInNlc3Npb25JZCI6InNhIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
+let BEARER_B = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1YiIsInNlc3Npb25JZCI6InNiIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
+
+test("a switch A to B to A without a reload: each request carries the active account's bearer, never the one before") {
+  let secure = SecureCredentialStore(name: "switch.aba")
+  _ = await secure.allowSignIn()
+  _ = await secure.save(PersistedAuthState(sessionId: "sa", userId: "ua", deviceId: "d1", deviceSecret: "secret", accessToken: BEARER_A, expiresAt: "2030-03-17T17:46:40.000Z"))
+  let mintB = DeviceMint(accessToken: BEARER_B, expiresAt: "2030-03-17T17:46:40.000Z", nextDeviceSecret: "secret", deviceId: "d1", activeAccountId: "ub", accounts: [SessionAccount(accountId: "ua", sessionId: "sa"), SessionAccount(accountId: "ub", sessionId: "sb")])
+  let minter = ScriptedMinter(.minted(mintB))
+  let session = OxySession(store: secure, minter: minter, claims: decodeAccessTokenClaims, clock: { IN_2027 }, native: false)
+  await session.connect()
+  #expect(await session.boot() == BootOutcome.session("warm-token-plant", "sa", "ua"))
+  #expect(await session.authorization() == "Bearer \(BEARER_A)")
+  // A → B, the activation handing over no bearer (the device state route never does): A's goes, B's is minted.
+  await session.adoptDeviceAccount(accountId: "ub", sessionId: "sb", accessToken: none, expiresAt: none)
+  #expect(await session.userId == "ub")
+  #expect(await session.hasAccessToken == false)
+  #expect(await session.authorization() == "Bearer \(BEARER_B)")
+  #expect(minter.calls == 1)
+  // B → A with A's bearer handed over: planted at once, no mint.
+  await session.adoptDeviceAccount(accountId: "ua", sessionId: "sa", accessToken: BEARER_A, expiresAt: "2030-03-17T17:46:40.000Z")
+  #expect(await session.userId == "ua")
+  #expect(await session.authorization() == "Bearer \(BEARER_A)")
+  #expect(minter.calls == 1)
+  // A bearer that already names the adopted account stays when none is handed over.
+  await session.adoptDeviceAccount(accountId: "ua", sessionId: "sa", accessToken: none, expiresAt: none)
+  #expect(await session.authorization() == "Bearer \(BEARER_A)")
+  #expect(minter.calls == 1)
+}

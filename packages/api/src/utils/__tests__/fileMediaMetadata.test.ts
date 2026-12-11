@@ -3,6 +3,7 @@ import {
   applyCanonicalMediaMetadata,
   computeAspectRatio,
   computeOrientation,
+  resolveFileHasAudio,
   resolveFileMediaMetadata,
 } from '../fileMediaMetadata';
 
@@ -76,5 +77,24 @@ describe('fileMediaMetadata', () => {
       durationSec: 30,
       orientation: 'portrait',
     });
+  });
+});
+
+describe('resolveFileHasAudio', () => {
+  it('is true when the probe named an audio codec', () => {
+    expect(
+      resolveFileHasAudio(makeFile({ metadata: { video: { codec: 'h264', audioCodec: 'aac' } } })),
+    ).toBe(true);
+  });
+
+  it('is false when the probe saw the video stream and no audio', () => {
+    expect(resolveFileHasAudio(makeFile({ metadata: { video: { codec: 'h264' } } }))).toBe(false);
+  });
+
+  it('is unknown for a video never probed and for a file that is not a video', () => {
+    expect(resolveFileHasAudio(makeFile({ metadata: {} }))).toBeUndefined();
+    expect(
+      resolveFileHasAudio(makeFile({ mime: 'image/png', metadata: { video: { codec: 'h264' } } })),
+    ).toBeUndefined();
   });
 });

@@ -147,6 +147,16 @@ public func joinedUserRecord(_ held: JSONValue, _ incoming: JSONValue) -> JSONVa
   return jsonObject(members)
 }
 
+/// The account to hold once `GET /users/me` answered `fresh`: joined with what was held when it is the same person (`joinedUser`),
+/// else `fresh` itself. After a switch the held account is the one before it, and keeping it (as `joinedUser` keeps another person's
+/// record) left the new account unloaded until a reload: the app showed nobody signed in.
+public func heldUserAfterRead(_ held: OxyUser?, _ fresh: OxyUser) -> OxyUser {
+  if held?.id == fresh.id {
+    return joinedUser(held, fresh)
+  }
+  return fresh
+}
+
 /// The account held, joined with another read of the same person (`joinedUserRecord`); another person's record changes nothing.
 public func joinedUser(_ held: OxyUser?, _ incoming: OxyUser) -> OxyUser {
   guard let kept = held else {

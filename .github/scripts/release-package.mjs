@@ -45,6 +45,10 @@
 //   published <name> <version>
 //                         exits 0 when that version is on the registry, 1 when
 //                         it is not, and 2 when the registry cannot say
+//   release-notes <changelog> <version> <full-url>
+//                         prints the version's CHANGELOG.md section as a
+//                         GitHub release body, cut to GitHub's limit with a
+//                         link to <full-url> (see `releaseNotes`)
 //
 // Registry reads are anonymous (`--userconfig /dev/null`): nothing here holds a
 // credential, and the publish job's OIDC exchange happens only in `npm publish`.
@@ -356,6 +360,40 @@ export function releaseTag(version) {
   return line;
 }
 
+/** The longest body GitHub accepts for a release (characters). */
+export const RELEASE_BODY_LIMIT = 125_000;
+
+/**
+ * A version's GitHub release notes from its package's CHANGELOG.md: the
+ * section `## <version>` or `## [<version>] …`, up to the next `## ` heading,
+ * trimmed; '' when there is none. A section longer than GitHub takes is cut at
+ * a line, an open code fence closed, and ends with a link to the full
+ * changelog (`fullUrl`). Lengths count UTF-16 units, never fewer than
+ * GitHub's characters.
+ */
+export function releaseNotes(changelog, version, fullUrl, limit = RELEASE_BODY_LIMIT) {
+  const lines = changelog.split('\n');
+  const heading = (line) => line.match(/^## \[?([^\]\s]+)/)?.[1];
+  const start = lines.findIndex((line) => heading(line) === version);
+  if (start === -1) return '';
+  let end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  if (end === -1) end = lines.length;
+  const notes = lines
+    .slice(start + 1, end)
+    .join('\n')
+    .trim();
+  if (notes.length <= limit) return notes;
+  const more = `\n\n…\n\nThese notes are cut to GitHub's limit; the full notes for ${version} are in [CHANGELOG.md](${fullUrl}).`;
+  // Room for the closing fence too, which the cut may need.
+  let kept = notes.slice(0, limit - more.length - '\n```'.length);
+  const lastLine = kept.lastIndexOf('\n');
+  if (lastLine > 0) kept = kept.slice(0, lastLine);
+  kept = kept.trimEnd();
+  const fences = kept.split('\n').filter((line) => line.trimStart().startsWith('```')).length;
+  if (fences % 2 === 1) kept += '\n```';
+  return kept + more;
+}
+
 /** What this commit releases, and what to build for it; see the header. */
 export function plan(workspaces, registry) {
   const pending = [];
@@ -565,9 +603,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       );
     } else if (command === 'published') {
       process.exit(npmView(`${args[0]}@${args[1]}`, 'version') === null ? 1 : 0);
+    } else if (command === 'release-notes') {
+      const [changelog, version, fullUrl] = args;
+      if (!changelog || !version || !fullUrl)
+        throw new Error('release-notes requires changelog, version and full-url');
+      process.stdout.write(releaseNotes(readFileSync(changelog, 'utf8'), version, fullUrl));
     } else {
       fail(
-        'usage: release-package.mjs plan | ci <sha> <workflow> | pack <directory> <destination> | inspect <tgz> <directory> [<releasing name>...] | published <name> <version> | publish-status <name> <version> <tgz>',
+        'usage: release-package.mjs plan | ci <sha> <workflow> | pack <directory> <destination> | inspect <tgz> <directory> [<releasing name>...] | published <name> <version> | publish-status <name> <version> <tgz> | release-notes <changelog> <version> <full-url>',
       );
     }
   } catch (error) {

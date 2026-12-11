@@ -28,13 +28,28 @@ name: Android release
 # binary is a new version.
 #
 # `builder: bloom-native` releases an app with no React Native at all: Bloom's
-# own Kotlin/Compose host compiled from `.bloom` (`bloomc build android --target
-# native --store`, Bloom ADR 0004). Its identity is its manifest's app id, version
-# and build: bloom.json's `app` (`"id"`, `"version"`, `"build"`, Bloom ADR 0012), or
-# Package.bloom's `app: App(id:, version:, build:)` (no Expo config, eas.json, OTA
-# runtime or iOS prebuild); its `build` must be the version's derived number, and Play must
-# hold no higher versionCode for the package: a new binary is always above every
-# earlier upload, whichever line made it.
+# own Kotlin/Compose host compiled from `.bloom` (Bloom ADR 0004). Its identity is
+# its `bloom.json`'s `app` (`id`, `version`, `build`; Bloom ADR 0012), or an older
+# app's Package.bloom `app: App(id:, version:, build:)` (no Expo config, eas.json,
+# OTA runtime or iOS prebuild), its `build` must be the version's derived number,
+# and Play must hold no higher versionCode for the package: a new binary is
+# always above every earlier upload, whichever line made it.
+#
+# A `bloom.json` app reads its Bloom packages by path from the repositories
+# beside it (Bloom's `ui`, oxy's `core` and `services`, Gemies' and Allo's SDKs,
+# Allo's engine), as on the owner's machine. The job lays them out the same way:
+# the caller is checked out at `checkout-path` (Mention: `Mention/.worktrees/app`,
+# Allo: `Allo`), every repository a path dependency of the app (or of a package
+# it reaches) names is cloned once at the head of its line (`bloom-refs`), at
+# the workspace's top, and linked wherever else a path names it (Mention's
+# `.worktrees/oxy`), the compiler is built from that Bloom (cached by its
+# commit), and a package's native libraries are built before the app (Allo's
+# engine, `liballo_engine.so` per ABI, which Mention and Allo both pack). Then
+# `bloom build android --store`, for the ABIs those libraries are built for.
+#
+# `upload-artifacts` also keeps the AAB and the APKs as the run's artifact for
+# three days, to check a build (`play-track: none`) before it goes to Play. In a
+# public repository any signed-in GitHub user can download it.
 #
 # `play-track` names the Play track: `internal` (the default), a closed testing
 # track (`alpha`, Play's built-in one, or a custom closed track's name), open
@@ -86,6 +101,31 @@ on:
         description: The application id the build must carry (empty for no check).
         type: string
         default: ''
+      checkout-path:
+        description: >-
+          Where the caller is checked out in the workspace (empty: its root). A `bloom.json`
+          app's path dependencies are resolved from there: Mention `Mention/.worktrees/app`,
+          Allo `Allo`.
+        type: string
+        default: ''
+      upload-artifacts:
+        description: >-
+          Whether the AAB and the APKs are also kept as the run's artifact (three days), to check a
+          build before it goes to Play. Any signed-in GitHub user can download a public repository's.
+        type: boolean
+        default: false
+      release-notes:
+        description: >-
+          The release's "What's new" on Play, as a JSON list of `{ "language": "en-US", "text": "…" }`
+          (Play's language codes, 500 characters each). Empty: Play shows none.
+        type: string
+        default: ''
+      bloom-refs:
+        description: >-
+          The line each repository a `bloom.json` app reads by path is cloned at, as
+          `Repo=ref` pairs (OxyHQ/<Repo>); the caller itself is the released commit.
+        type: string
+        default: 'Bloom=main oxy=bloom Gemies=bloom Allo=main Mention=main'
 
 permissions:
   contents: write
@@ -103,6 +143,10 @@ jobs:
         shell: bash
     env:
       APP_DIR: ${{ inputs.app-dir }}
+      # The app's directory in the workspace: under `checkout-path` when the caller is checked out there.
+      APP_PATH: ${{ inputs.checkout-path != '' && format('{0}/{1}', inputs.checkout-path, inputs.app-dir) || inputs.app-dir }}
+      CHECKOUT_PATH: ${{ inputs.checkout-path || '.' }}
+      BLOOM_REFS: ${{ inputs.bloom-refs }}
       EAS_PROFILE: ${{ inputs.eas-profile }}
       TAG_PREFIX: ${{ inputs.tag-prefix }}
       BUILDER: ${{ inputs.builder }}
@@ -137,12 +181,16 @@ jobs:
             echo "::error::An Android release builds only $DEFAULT_BRANCH, not $GITHUB_REF."
             exit 1
           fi
+      # A self-hosted runner keeps its workspace: what an earlier release laid out beside the caller goes first.
+      - name: A clean workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          path: ${{ inputs.checkout-path || '.' }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version-file: package.json
+          bun-version-file: ${{ inputs.checkout-path || '.' }}/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
@@ -153,17 +201,18 @@ jobs:
           java-version: '17'
 
       - run: bun install --frozen-lockfile --minimum-release-age=0
+        working-directory: ${{ inputs.checkout-path || '.' }}
 
       # The build environment is the one EAS would use: the profile's `env`,
       # following `extends`. Values are public build-time config (EXPO_PUBLIC_*).
-      # A bloom-native app has no Expo build and takes its config from bloom.json or Package.bloom.
+      # A bloom-native app has no Expo build and takes its config from bloom.json (or Package.bloom).
       - name: Build environment from eas.json
         if: inputs.builder != 'bloom-native'
         run: |
           node - <<'EOF' >> "$GITHUB_ENV"
           const { readFileSync } = require('node:fs');
           const { join } = require('node:path');
-          const eas = JSON.parse(readFileSync(join(process.env.APP_DIR, 'eas.json'), 'utf8'));
+          const eas = JSON.parse(readFileSync(join(process.env.APP_PATH, 'eas.json'), 'utf8'));
           const resolve = (name, seen = new Set()) => {
             const profile = eas.build?.[name];
             if (!profile) throw new Error(`eas.json has no build profile "${name}"`);
@@ -183,77 +232,71 @@ jobs:
 
       - name: Is this version released?
         id: plan
-        working-directory: ${{ inputs.app-dir }}
+        working-directory: ${{ env.APP_PATH }}
         run: |
           set -euo pipefail
-          if [ "$BUILDER" = bloom-native ]; then
-            # The manifest's app id, version and build: bloom.json's `app` (JSON with `//` and
-            # `/* */` comments and trailing commas, Bloom ADR 0012), else Package.bloom's
-            # `app: App(id: "…", version: "…", build: N, …)`, each read past its comments and
-            # strings; the build number must be the version's derived one.
+          if [ "$BUILDER" = bloom-native ] && [ -f bloom.json ]; then
+            # bloom.json's `app` (JSONC: comments and trailing commas), its build the version's derived one.
             config="$(node - <<'EOF'
-          const fs = require('node:fs');
-          // `src` without its comments (`//`, and `/* */` where `block`), strings kept as they are.
-          const uncommented = (src, block) => {
-            let code = '';
-            for (let i = 0, str = false; i < src.length; i++) {
-              const c = src[i];
-              if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
-              if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
-              if (block && c === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++; i++; continue; }
-              if (c === '"') str = true;
-              code += c;
-            }
-            return code;
-          };
-          let manifest, version, build, id;
-          if (fs.existsSync('bloom.json')) {
-            manifest = 'bloom.json';
-            const code = uncommented(fs.readFileSync(manifest, 'utf8'), true);
-            // Trailing commas, outside strings.
-            let json = '';
-            for (let i = 0, str = false; i < code.length; i++) {
-              const c = code[i];
-              if (str) { json += c; if (c === '\\') json += code[++i] ?? ''; else if (c === '"') str = false; continue; }
-              if (c === '"') str = true;
-              if (c === ',' && /^\s*[}\]]/.test(code.slice(i + 1))) continue;
-              json += c;
-            }
-            const app = JSON.parse(json).app;
-            if (!app || typeof app !== 'object') throw new Error('bloom.json has no `app`');
-            for (const key of ['id', 'version', 'build']) {
-              if (app[key] === undefined) throw new Error(`bloom.json's app names no ${key}`);
-            }
-            ({ version, build, id } = app);
-            version = String(version);
-            build = Number(build);
-          } else {
-            manifest = 'Package.bloom';
-            const code = uncommented(fs.readFileSync(manifest, 'utf8'), false);
-            const at = code.search(/\bapp:\s*App\(/);
-            if (at < 0) throw new Error('Package.bloom has no `app: App(…)`');
-            let depth = 0, end = -1;
-            for (let i = code.indexOf('(', at), str = false; i < code.length; i++) {
-              const c = code[i];
-              if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
-              if (c === '"') str = true;
-              else if (c === '(' || c === '[') depth++;
-              else if ((c === ')' || c === ']') && --depth === 0) { end = i; break; }
-            }
-            const app = code.slice(at, end);
-            const field = (re, what) => {
-              const m = app.match(re);
-              if (!m) throw new Error(`Package.bloom's App(…) names no ${what}`);
-              return m[1];
-            };
-            version = field(/\bversion:\s*"([^"]+)"/, 'version');
-            build = Number(field(/\bbuild:\s*(\d+)/, 'build'));
-            id = field(/\bid:\s*"([^"]+)"/, 'id');
+          const src = require('node:fs').readFileSync('bloom.json', 'utf8');
+          let code = '';
+          for (let i = 0, str = false; i < src.length; i++) {
+            const c = src[i];
+            if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
+            if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
+            if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 1; if (i === 0) break; continue; }
+            if (c === '"') str = true;
+            code += c;
+          }
+          const app = JSON.parse(code.replace(/,(\s*[}\]])/g, '$1')).app;
+          if (!app) throw new Error('bloom.json has no `app`');
+          const { id, version, build } = app;
+          if (typeof id !== 'string' || typeof version !== 'string' || !Number.isInteger(build)) {
+            throw new Error("bloom.json's app names no id, version or build");
           }
           const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
           if (!parts || +parts[2] > 999 || +parts[3] > 999) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
           const derived = +parts[1] * 1000000 + +parts[2] * 1000 + +parts[3];
-          if (build !== derived) throw new Error(`${manifest}'s build is ${build}; version ${version} is build ${derived}`);
+          if (build !== derived) throw new Error(`bloom.json's build is ${build}; version ${version} is build ${derived}`);
+          console.log(JSON.stringify({ version, android: { versionCode: build, package: id } }));
+          EOF
+            )"
+          elif [ "$BUILDER" = bloom-native ]; then
+            # Package.bloom's `app: App(id: "…", version: "…", build: N, …)`, read past its
+            # comments and strings; the build number must be the version's derived one.
+            config="$(node - <<'EOF'
+          const src = require('node:fs').readFileSync('Package.bloom', 'utf8');
+          let code = '';
+          for (let i = 0, str = false; i < src.length; i++) {
+            const c = src[i];
+            if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
+            if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
+            if (c === '"') str = true;
+            code += c;
+          }
+          const at = code.search(/\bapp:\s*App\(/);
+          if (at < 0) throw new Error('Package.bloom has no `app: App(…)`');
+          let depth = 0, end = -1;
+          for (let i = code.indexOf('(', at), str = false; i < code.length; i++) {
+            const c = code[i];
+            if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
+            if (c === '"') str = true;
+            else if (c === '(' || c === '[') depth++;
+            else if ((c === ')' || c === ']') && --depth === 0) { end = i; break; }
+          }
+          const app = code.slice(at, end);
+          const field = (re, what) => {
+            const m = app.match(re);
+            if (!m) throw new Error(`Package.bloom's App(…) names no ${what}`);
+            return m[1];
+          };
+          const version = field(/\bversion:\s*"([^"]+)"/, 'version');
+          const build = Number(field(/\bbuild:\s*(\d+)/, 'build'));
+          const id = field(/\bid:\s*"([^"]+)"/, 'id');
+          const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+          if (!parts || +parts[2] > 999 || +parts[3] > 999) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
+          const derived = +parts[1] * 1000000 + +parts[2] * 1000 + +parts[3];
+          if (build !== derived) throw new Error(`Package.bloom's build is ${build}; version ${version} is build ${derived}`);
           console.log(JSON.stringify({ version, android: { versionCode: build, package: id } }));
           EOF
             )"
@@ -293,6 +336,7 @@ jobs:
       # theirs on install, or bundle sources.
       - name: Build the app's workspace dependencies
         if: steps.plan.outputs.build == 'true' && inputs.builder != 'bloom-native' && hashFiles('turbo.json') != ''
+        working-directory: ${{ inputs.checkout-path || '.' }}
         run: bunx --no-install turbo run build --filter="{./${APP_DIR}}^..."
 
       # Every native release also checks the app's iOS keychain access groups
@@ -308,7 +352,7 @@ jobs:
       # iOS build and nothing to check.
       - name: Check the iOS keychain entitlements
         if: steps.plan.outputs.build == 'true' && inputs.builder != 'bloom-native'
-        working-directory: ${{ inputs.app-dir }}
+        working-directory: ${{ env.APP_PATH }}
         env:
           IOS_BUNDLE_ID: ${{ steps.plan.outputs.ios-bundle-id }}
         run: |
@@ -331,7 +375,7 @@ jobs:
 
       - name: Prebuild the native project
         if: steps.plan.outputs.build == 'true' && inputs.builder == 'expo'
-        working-directory: ${{ inputs.app-dir }}
+        working-directory: ${{ env.APP_PATH }}
         run: bunx expo prebuild --platform android --clean --no-install
 
       # Two invocations: withOxyAbiSplits turns the ABI splits off in one that
@@ -339,11 +383,179 @@ jobs:
       # while R8 shrinks resources (https://issuetracker.google.com/402800800).
       - name: Build the signed AAB and APKs
         if: steps.plan.outputs.build == 'true' && inputs.builder == 'expo'
-        working-directory: ${{ inputs.app-dir }}/android
+        working-directory: ${{ env.APP_PATH }}/android
         run: |
           set -euo pipefail
           ./gradlew :app:bundleRelease --console=plain
           ./gradlew :app:assembleRelease --console=plain
+
+      # A `bloom.json` app (Bloom ADR 0012) reads its Bloom packages by path from the repositories beside it, as on the owner's
+      # machine: every `"path"` dependency of the app, and of each package it reaches, is resolved from where it is written and
+      # its repository (the last component of the path that names one of `bloom-refs`' repositories) is cloned at the head of
+      # its line once, at `<workspace>/<Repo>`, and linked from wherever else a path puts it, until nothing is missing. The
+      # caller is the released commit. A path that leaves the workspace is refused.
+      - name: Lay out the app's Bloom packages
+        id: bloom-tree
+        if: steps.plan.outputs.build == 'true' && inputs.builder == 'bloom-native' && hashFiles(format('{0}/bloom.json', env.APP_PATH)) != ''
+        run: |
+          set -euo pipefail
+          node - <<'EOF'
+          const { readFileSync, existsSync, appendFileSync, mkdirSync, realpathSync, symlinkSync } = require('node:fs');
+          const { resolve, dirname, sep, join, relative } = require('node:path');
+          const { execFileSync } = require('node:child_process');
+          const workspace = realpathSync(process.env.GITHUB_WORKSPACE);
+          const refs = Object.fromEntries(
+            process.env.BLOOM_REFS.split(/\s+/).filter(Boolean).map((pair) => pair.split('=')),
+          );
+          const caller = process.env.GITHUB_REPOSITORY.split('/')[1];
+          const jsonc = (file) => {
+            const src = readFileSync(file, 'utf8');
+            let code = '';
+            for (let i = 0, str = false; i < src.length; i++) {
+              const c = src[i];
+              if (str) { code += c; if (c === '\\') code += src[++i] ?? ''; else if (c === '"') str = false; continue; }
+              if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
+              if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 1; if (i === 0) break; continue; }
+              if (c === '"') str = true;
+              code += c;
+            }
+            return JSON.parse(code.replace(/,(\s*[}\]])/g, '$1'));
+          };
+          const cloned = {};
+          const queue = [realpathSync(process.env.APP_PATH)];
+          const seen = new Set();
+          while (queue.length) {
+            const dir = queue.shift();
+            if (seen.has(dir)) continue;
+            seen.add(dir);
+            const manifest = join(dir, 'bloom.json');
+            if (!existsSync(manifest)) continue;
+            for (const [name, dep] of Object.entries(jsonc(manifest).dependencies ?? {})) {
+              if (!dep || typeof dep.path !== 'string') continue;
+              const target = resolve(dir, dep.path);
+              if (target !== workspace && !target.startsWith(workspace + sep)) {
+                throw new Error(`${manifest}: ${name} points outside the workspace (${dep.path})`);
+              }
+              const parts = target.slice(workspace.length + 1).split(sep);
+              const at = parts.map((part, i) => (part in refs ? i : -1)).filter((i) => i >= 0).pop();
+              if (at === undefined) throw new Error(`${manifest}: ${name} (${dep.path}) is in no repository of bloom-refs`);
+              const repo = parts[at];
+              const root = join(workspace, ...parts.slice(0, at + 1));
+              if (!existsSync(root)) {
+                if (repo === caller) throw new Error(`${manifest}: ${name} reaches ${repo} outside its checkout (checkout-path)`);
+                // Each repository is cloned once, at the workspace's top (`<workspace>/<Repo>`); any other place a path names it
+                // (Mention's `.worktrees/oxy`) is a link to that clone, as on the owner's machine. Two clones would be two copies of
+                // one package (oxy's services reach `../../../Bloom/ui` from `Mention/.worktrees/oxy`, a second Bloom).
+                const home = join(workspace, repo);
+                if (!existsSync(home)) {
+                  // seldon's network drops new connections in bursts (a clone of Bloom waited 135 s for github.com, 2026-12-11):
+                  // four tries, 20 s apart.
+                  for (let attempt = 1; ; attempt++) {
+                    try {
+                      execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, home], { stdio: 'inherit' });
+                      break;
+                    } catch (error) {
+                      execFileSync('rm', ['-rf', home]);
+                      if (attempt === 4) throw error;
+                      console.log(`::warning::cloning ${repo} failed (try ${attempt} of 4); again in 20 s`);
+                      execFileSync('sleep', ['20']);
+                    }
+                  }
+                  cloned[repo] = execFileSync('git', ['-C', home, 'rev-parse', 'HEAD']).toString().trim();
+                }
+                if (root !== home) {
+                  mkdirSync(dirname(root), { recursive: true });
+                  symlinkSync(relative(dirname(root), home), root);
+                }
+              }
+              // Followed through links, as the compiler resolves a package's paths: from the clone, not from the link.
+              queue.push(realpathSync(target));
+            }
+          }
+          const lines = Object.entries(cloned).map(([repo, sha]) => `| OxyHQ/${repo} | ${refs[repo]} | \`${sha}\` |`);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bloom packages beside the app\n\n| repository | line | commit |\n| --- | --- | --- |\n${lines.join('\n')}\n`);
+          console.log(`laid out: ${Object.keys(cloned).join(', ') || 'nothing'}`);
+          EOF
+          bloom_root="$(find "$GITHUB_WORKSPACE" -maxdepth 4 -type f -path '*/Bloom/Cargo.toml' -print -quit | xargs -r dirname)"
+          [ -n "$bloom_root" ] || { echo "::error::the app reaches no Bloom checkout (BloomUI's path) to build the compiler from"; exit 1; }
+          echo "bloom-root=$bloom_root" >> "$GITHUB_OUTPUT"
+          echo "bloom-sha=$(git -C "$bloom_root" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The compiler of that Bloom commit, built from source with rustup in the runner's home (no sudo) and kept there by commit:
+      # the DOM and Android backends a `bloom.json` app needs are newer than any published compiler.
+      - name: The Bloom compiler of that commit
+        if: steps.bloom-tree.outputs.bloom-root != ''
+        env:
+          BLOOM_ROOT: ${{ steps.bloom-tree.outputs.bloom-root }}
+          BLOOM_SHA: ${{ steps.bloom-tree.outputs.bloom-sha }}
+          BLOOM_RUST_TOOLCHAIN: 1.99.0
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+          fi
+          bin="$HOME/.cache/oxy-bloomc/$BLOOM_SHA"
+          if [ ! -x "$bin/bloom" ]; then
+            rustup toolchain install "$BLOOM_RUST_TOOLCHAIN" --profile minimal
+            (cd "$BLOOM_ROOT" && CARGO_TARGET_DIR="$HOME/.cache/oxy-bloomc/target" RUSTUP_TOOLCHAIN="$BLOOM_RUST_TOOLCHAIN" cargo build -p bloomc --bins --locked --release)
+            mkdir -p "$bin"
+            install -m 755 "$HOME/.cache/oxy-bloomc/target/release/bloom" "$HOME/.cache/oxy-bloomc/target/release/bloomc" "$bin/"
+            # Three compilers are kept; older ones only fill the disk.
+            find "$HOME/.cache/oxy-bloomc" -mindepth 1 -maxdepth 1 -type d ! -name target -printf '%T@ %p\n' | sort -rn | tail -n +4 | cut -d' ' -f2- | xargs -r rm -rf
+          fi
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      # Native libraries a Bloom package builds from source, before the app: Allo's end-to-end engine (`AlloEngine`'s
+      # `liballo_engine.so` per ABI, packages/engine/scripts/build-android.sh), which Allo and Mention pack. With the
+      # Android SDK's newest NDK and the engine's pinned toolchain.
+      - name: Native libraries of the app's Bloom packages
+        id: native-libs
+        if: steps.bloom-tree.outputs.bloom-root != ''
+        env:
+          ENGINE_RUST_TOOLCHAIN: 1.100.1
+        run: |
+          set -euo pipefail
+          engine="$(find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -path '*/packages/engine/scripts/build-android.sh' -print -quit)"
+          if [ -z "$engine" ]; then
+            echo "No Bloom package of the app builds a native library."
+            exit 0
+          fi
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+          ndk="${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358' >/dev/null
+            ndk="$sdk/ndk/28.2.13676358"
+          fi
+          rustup toolchain install "$ENGINE_RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          (cd "$(dirname "$engine")/.." && ANDROID_NDK_HOME="$ndk" RUSTUP_TOOLCHAIN="$ENGINE_RUST_TOOLCHAIN" CARGO_TARGET_DIR="$HOME/.cache/oxy-allo-engine" ./scripts/build-android.sh)
+          jni="$(dirname "$engine")/../bloom/modules/AlloEngine/android/jniLibs"
+          ls -l "$jni"/*/liballo_engine.so
+          # The app is built for exactly the ABIs the engine is (arm64-v8a, armeabi-v7a, x86_64: no 32-bit x86): an APK of
+          # another ABI would have no engine and fail the moment the app loads it.
+          abis=""
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            [ -f "$jni/$abi/liballo_engine.so" ] && abis="${abis:+$abis,}$abi"
+          done
+          for abi in arm64-v8a armeabi-v7a; do
+            [[ ",$abis," == *",$abi,"* ]] || { echo "::error::The engine has no $abi build; every release ships arm64-v8a and armeabi-v7a."; exit 1; }
+          done
+          echo "abis=$abis" >> "$GITHUB_OUTPUT"
+          echo "lib=liballo_engine.so" >> "$GITHUB_OUTPUT"
+
+      # The Gradle the generated project builds with (Bloom's android.rs: 9.4.1), downloaded once into the runner's home.
+      - name: Gradle for the Bloom build
+        if: steps.bloom-tree.outputs.bloom-root != ''
+        run: |
+          set -euo pipefail
+          gradle="$HOME/.cache/gradle-dist/gradle-9.4.1/bin/gradle"
+          if [ ! -x "$gradle" ]; then
+            mkdir -p "$HOME/.cache/gradle-dist"
+            curl -sSfL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-9.4.1-bin.zip
+            (cd "$HOME/.cache/gradle-dist" && unzip -q -o "$RUNNER_TEMP/gradle.zip")
+          fi
+          echo "BLOOM_GRADLE=$gradle" >> "$GITHUB_ENV"
 
       # The Bloom build (`builder: bloom`): `bloomc build android --store` generates and drives the
       # Gradle project from the app's Package.bloom (no expo prebuild), and writes the AAB and one
@@ -353,18 +565,20 @@ jobs:
       # check oxyVerifyReleaseSigning makes for the Expo build). Package.bloom must name the app
       # config's version and versionCode, and the build's OTA runtime must be its own
       # (`<version>-bloom`), so an update exported from the Expo build can never land on it.
-      # The native build (`builder: bloom-native`) is `bloomc build android --target native
-      # --store` with the same signing, outputs and certificate check, and no OTA runtime (no
-      # React Native, no expo-updates). Both builds' arm64-v8a APK must carry the planned id,
+      # The native build (`builder: bloom-native`) is `bloom build android --store` of a
+      # `bloom.json` app (the compiler built above), or `bloomc build android --target native
+      # --store` of a Package.bloom one, with the same signing, outputs and certificate check,
+      # and no OTA runtime (no React Native, no expo-updates). Both builds' arm64-v8a APK must carry the planned id,
       # versionCode and versionName.
       - name: Build the signed AAB and APKs (Bloom)
         if: steps.plan.outputs.build == 'true' && (inputs.builder == 'bloom' || inputs.builder == 'bloom-native')
-        working-directory: ${{ inputs.app-dir }}
+        working-directory: ${{ env.APP_PATH }}
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
-          BLOOM_ANDROID_ABIS: armeabi-v7a,arm64-v8a,x86,x86_64
+          BLOOM_ANDROID_ABIS: ${{ steps.native-libs.outputs.abis || 'armeabi-v7a,arm64-v8a,x86,x86_64' }}
+          NATIVE_LIB: ${{ steps.native-libs.outputs.lib }}
           BLOOM_ANDROID_KEY_ALIAS: oxy
           BLOOM_ANDROID_CERT_SHA256: b8ab3746466ce4569d7a6a0ffa1eed91bc375174d503613987ca09cb33d6a58d
         run: |
@@ -381,7 +595,10 @@ jobs:
             BLOOM_ANDROID_KEYSTORE_PASSWORD="$(cat "${ORG_GRADLE_PROJECT_OXY_UPLOAD_STORE_PASSWORD_FILE:?no store password}")"
           fi
           export BLOOM_ANDROID_KEYSTORE_PASSWORD
-          if [ "$BUILDER" = bloom-native ]; then
+          if [ "$BUILDER" = bloom-native ] && [ -f bloom.json ]; then
+            # The compiler built above from the Bloom laid out beside the app.
+            bloom build android --store
+          elif [ "$BUILDER" = bloom-native ]; then
             bunx --no-install bloomc build android --target native --store
           else
             bunx --no-install bloomc build android --store
@@ -405,6 +622,15 @@ jobs:
             echo "::error::The APK is '$badging', not $PACKAGE $VERSION (versionCode $VERSION_CODE)."
             exit 1
           fi
+          # Every APK carries the native library a package built for its ABI (Allo's engine), and the AAB carries it for each.
+          if [ -n "$NATIVE_LIB" ]; then
+            bundle_files="$(unzip -Z1 "$out/bundle/release/app-release.aab")"
+            for abi in ${BLOOM_ANDROID_ABIS//,/ }; do
+              apk_files="$(unzip -Z1 "$out/apk/release/app-$abi-release.apk")"
+              grep -qx "lib/$abi/$NATIVE_LIB" <<<"$apk_files" || { echo "::error::The $abi APK has no lib/$abi/$NATIVE_LIB."; exit 1; }
+              grep -qx "base/lib/$abi/$NATIVE_LIB" <<<"$bundle_files" || { echo "::error::The AAB has no base/lib/$abi/$NATIVE_LIB."; exit 1; }
+            done
+          fi
           if [ "$BUILDER" = bloom-native ]; then
             echo "::notice::Bloom native build of $PACKAGE $VERSION (versionCode $VERSION_CODE), no React Native."
             exit 0
@@ -423,7 +649,7 @@ jobs:
       # archived as <package>-<version>-<abi>.apk.
       - name: Archive the build on seldon
         if: steps.plan.outputs.build == 'true'
-        working-directory: ${{ inputs.app-dir }}/android/app/build/outputs
+        working-directory: ${{ env.APP_PATH }}/android/app/build/outputs
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           PACKAGE: ${{ steps.plan.outputs.package }}
@@ -463,6 +689,17 @@ jobs:
             | sort -V | head -n -3 \
             | while read -r old; do rm -rf "${OXY_RELEASE_ARCHIVE:?}/$GITHUB_REPOSITORY/$old"; done
 
+      # The archived build as the run's artifact, when the caller asks (`upload-artifacts`): a build checked before it goes
+      # to Play, for three days.
+      - name: Keep the build as the run's artifact
+        if: steps.plan.outputs.build == 'true' && inputs.upload-artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARCHIVE_DIR }}
+          retention-days: 3
+          if-no-files-found: error
+
       # The AAB goes to the Google Play track `play-track` names (internal
       # testing by default). Google offers no API to create an app, and an app
       # has no package until its first bundle is uploaded in Play Console, so a
@@ -480,6 +717,7 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
           HIGHEST_ONLY: ${{ inputs.builder == 'bloom-native' }}
+          RELEASE_NOTES: ${{ inputs.release-notes }}
         run: |
           node - <<'EOF'
           const { createSign } = require('node:crypto');
@@ -514,7 +752,24 @@ jobs:
             return body.access_token;
           }
 
+          // "What's new", checked before anything is uploaded: a list of { language, text }, each text 500 characters or fewer.
+          function releaseNotes() {
+            if (!env.RELEASE_NOTES || !env.RELEASE_NOTES.trim()) return undefined;
+            const notes = JSON.parse(env.RELEASE_NOTES);
+            if (!Array.isArray(notes) || notes.length === 0) throw new Error('release-notes must be a JSON list of { language, text }');
+            for (const note of notes) {
+              if (typeof note?.language !== 'string' || !/^[a-z]{2,3}(-[A-Z0-9]{2,3})?$/.test(note.language)) {
+                throw new Error(`release-notes: "${note?.language}" is not a Play language code (en-US, es-ES)`);
+              }
+              if (typeof note.text !== 'string' || !note.text.trim() || note.text.length > 500) {
+                throw new Error(`release-notes: ${note.language}'s text must be 1 to 500 characters`);
+              }
+            }
+            return notes.map((note) => ({ language: note.language, text: note.text }));
+          }
+
           async function main() {
+            const notes = releaseNotes();
             const token = await accessToken();
             const call = async (method, url, body, headers = {}) => {
               const response = await fetch(url, {
@@ -556,7 +811,7 @@ jobs:
               const highest = Math.max(0, ...codes);
               if (code <= highest) {
                 throw new Error(
-                  `versionCode ${code} is not above ${highest}, the highest Play holds for ${env.PACKAGE}: bump \`version\` and \`build\` in bloom.json (or Package.bloom)`,
+                  `versionCode ${code} is not above ${highest}, the highest Play holds for ${env.PACKAGE}: bump \`version\` and \`build\` in bloom.json's app (or Package.bloom)`,
                 );
               }
               console.log(`versionCode ${code} is above every versionCode Play holds for ${env.PACKAGE} (highest ${highest}).`);
@@ -576,7 +831,7 @@ jobs:
               `${editUrl}/tracks/${env.PLAY_TRACK}`,
               JSON.stringify({
                 track: env.PLAY_TRACK,
-                releases: [{ name: env.VERSION, versionCodes: [String(code)], status: 'completed' }],
+                releases: [{ name: env.VERSION, versionCodes: [String(code)], status: 'completed', ...(notes ? { releaseNotes: notes } : {}) }],
               }),
               { 'Content-Type': 'application/json' },
             );
