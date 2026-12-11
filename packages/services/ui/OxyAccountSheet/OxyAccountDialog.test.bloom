@@ -1,0 +1,30 @@
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountSheet
+
+// No server answers here: every boot ends with no verdict, and `GET /users/me` never answers.
+let NOWHERE = "http://127.0.0.1:1"
+
+test("signed out, the dialog signs in: \"Sign in\", never \"Add another account\"") {
+  let account = OxyAccount(clientId: "client-dialog", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(accountDialogAdds(account) == false)
+}
+
+test("a session whose account is not there (its GET /users/me unanswered) shows the account control's skeleton, and the dialog still signs in") {
+  let account = OxyAccount(clientId: "client-dialog", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s7\",\"accessToken\":\"tok7\",\"user\":{\"id\":\"u7\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  await account.didSignIn()
+  #expect(await account.isSignedIn == true)
+  #expect(await account.user == none)
+  #expect(await account.isUserPending == true)
+  #expect(accountDialogAdds(account) == false)
+  // Signed out, nothing is pending and the dialog signs in.
+  await account.signOut()
+  #expect(await account.isUserPending == false)
+  #expect(accountDialogAdds(account) == false)
+}

@@ -10,6 +10,7 @@ test("before start the account is resolving, and a boot with no registry verdict
   #expect(await account.phase == OxyAccountPhase.resolving)
   await account.start()
   #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.isUserPending == false)
   #expect(await account.signedOutReason == BOOT_UNCLASSIFIED)
   #expect(await account.user == none)
 }
@@ -51,12 +52,14 @@ test("a sign-in the email screens committed shows as signed in, and a session wi
   try! await account.session.commit(grant, firstFactor: .emailCode)
   await account.didSignIn()
   #expect(await account.phase == OxyAccountPhase.signedIn("u9"))
-  // GET /users/me found no server: the account stays signed in, its profile follows later.
+  // GET /users/me found no server: the account stays signed in, its profile follows later, asked again meanwhile.
   #expect(await account.user == none)
+  #expect(await account.isUserPending == true)
   // An opaque bearer cannot ask the server: it reads as an invalid session, ended on this device.
   await account.signOut()
   #expect(await account.error == none)
   #expect(await account.phase == OxyAccountPhase.signedOut)
+  #expect(await account.isUserPending == false)
 }
 
 test("start runs once") {

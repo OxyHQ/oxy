@@ -38,6 +38,14 @@ public func signInFailureText(_ failure: SignInFailure) -> String? {
   return String(localized: "accountSwitcher.signInFailures.generic", defaultValue: englishText("accountSwitcher.signInFailures.generic"))
 }
 
+/// Whether the dialog adds an account (its title "Add another account") rather than signing in: an account is shown signed in, as the
+/// account control shows one (the React `ProfileButton`'s `isAuthenticated && user`). A session whose account is not there (signed out, a
+/// sign-out that left a session whose `GET /users/me` was refused) shows "Sign in", as that control does.
+@MainActor
+public func accountDialogAdds(_ account: OxyAccount) -> Bool {
+  account.isSignedIn && account.user != none
+}
+
 public struct OxyAccountDialog: View {
   let account: OxyAccount
   var appName: String? = none
@@ -110,7 +118,7 @@ public struct OxyAccountDialog: View {
         SignInRequest(account: account, retry: { account.pressSignInWithOxy() }, createAccount: { createAccount() })
       } else if state.split {
         HStack(alignment: .stretch, spacing: .xxxl) {
-          SignInSteps(flow: flow, appName: appName, adding: account.isSignedIn, createAccount: { createAccount() }, signedIn: { Task { await account.didSignIn() } }, bare: true)
+          SignInSteps(flow: flow, appName: appName, adding: accountDialogAdds(account), createAccount: { createAccount() }, signedIn: { Task { await account.didSignIn() } }, bare: true)
             .flex("1")
           InlineCommonsQR(account: account, showsQR: flow.stage == .start).flex("1").alignSelf(.stretch)
         }
@@ -118,7 +126,7 @@ public struct OxyAccountDialog: View {
         SignInSteps(
           flow: flow,
           appName: appName,
-          adding: account.isSignedIn,
+          adding: accountDialogAdds(account),
           continueWithOxy: { continueWithOxy() },
           createAccount: { createAccount() },
           signedIn: { Task { await account.didSignIn() } },

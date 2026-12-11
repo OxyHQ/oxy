@@ -33,7 +33,8 @@ public struct ProfileButton: View {
     accountDisplayName(user) ?? userHandle(user) ?? ""
   }
 
-  /// The skeleton while the session is said (`!isAuthResolved`): the avatar's circle, nothing to press.
+  /// The skeleton while the session is said (`!isAuthResolved`) or the signed-in account is read (`isPrivateApiPending`): the avatar's circle,
+  /// nothing to press.
   func undetermined() -> View {
     SkeletonGroup {
       if expanded {
@@ -80,7 +81,9 @@ public struct ProfileButton: View {
   }
 
   var body: some View {
-    if account.phase == OxyAccountPhase.resolving {
+    // Undetermined (the React `ProfileButton`'s `!isAuthResolved || isPrivateApiPending`): while the session is said, and while a signed-in
+    // account's `GET /users/me` is still read, the skeleton; "Sign in" there would open the dialog over an account that is signed in.
+    if account.phase == OxyAccountPhase.resolving || account.isUserPending {
       undetermined()
     } else {
       let user = account.isSignedIn ? account.user : none

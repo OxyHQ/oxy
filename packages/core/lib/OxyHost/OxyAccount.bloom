@@ -209,6 +209,19 @@ public final class OxyAccount {
     return u.id == self.session.userId ? u : none
   }
 
+  /// Signed in, and `GET /users/me` for this account still being read or asked again (the React SDK's `isPrivateApiPending`): the
+  /// account control draws its skeleton, never "Sign in", until the account is there. False once it answered, or once a 401 left it to
+  /// the session to judge.
+  public var isUserPending: Bool {
+    guard let account = self.session.userId else {
+      return false
+    }
+    if self.user != none {
+      return false
+    }
+    return (self.userRead != none && self.userReadFor == account) || self.userRetrying
+  }
+
   /// The cold boot, once: the registry, then the session this app or the device holds, or nobody, within
   /// `COLD_BOOT_DEADLINE_MS`. Past it the boot is abandoned and the account is signed out (`deadline`): a
   /// boot that answers later never overwrites what came after it. A boot a request already started
