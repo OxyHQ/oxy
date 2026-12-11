@@ -86,7 +86,9 @@ struct BillingSpendScreen: View {
   }
 
   var body: some View {
-    if !billingAccess().canRead {
+    if billingAccess().resolving {
+      ReportOverviewSkeleton()
+    } else if !billingAccess().canRead {
       NoBillingAccess()
     } else {
       VStack(alignment: .leading, spacing: .lg) {

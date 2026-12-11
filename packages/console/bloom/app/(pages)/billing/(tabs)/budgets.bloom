@@ -39,7 +39,9 @@ struct BillingBudgetsScreen: View {
 
   var body: some View {
     let access = billingAccess()
-    if !access.canRead {
+    if access.resolving {
+      TableSkeleton(rows: 4, columns: 6)
+    } else if !access.canRead {
       NoBillingAccess()
     } else {
       VStack(alignment: .leading, spacing: .lg) {

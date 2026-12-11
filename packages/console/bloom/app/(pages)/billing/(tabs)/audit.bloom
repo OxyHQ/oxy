@@ -1,4 +1,5 @@
 import Billing
+import Page
 import Reporting
 import ReportKit
 
@@ -8,7 +9,9 @@ import ReportKit
 struct BillingAuditScreen: View {
   var body: some View {
     let access = billingAccess()
-    if !access.canRead {
+    if access.resolving {
+      TableSkeleton(rows: 6, columns: 5)
+    } else if !access.canRead {
       NoBillingAccess()
     } else {
       VStack(alignment: .leading, spacing: .lg) {

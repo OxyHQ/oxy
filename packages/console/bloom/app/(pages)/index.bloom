@@ -40,7 +40,9 @@ struct DashboardScreen: View {
   }
 
   func overview() -> View? {
-    if !billingAccess().canRead {
+    if billingAccess().resolving {
+      ReportOverviewSkeleton()
+    } else if !billingAccess().canRead {
       NoBillingAccess()
     } else if usage.isLoading {
       ReportOverviewSkeleton()

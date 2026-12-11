@@ -11,6 +11,8 @@ import Workspace
 /// serves (`callerMembership.permissions`), never re-derived from a role name.
 public struct BillingAccess {
   public let account: AccountNode?
+  /// The accounts are still being read: a page draws its skeleton, never the refusal, until they answer.
+  public var resolving: Bool = false
   public var accountId: String { account?.accountId ?? "" }
   public var canRead: Bool { account.map { node in canReadBilling(node) } ?? false }
   public var canManage: Bool { account.map { node in canManageBilling(node) } ?? false }
@@ -18,7 +20,10 @@ public struct BillingAccess {
 
 /// The access of the active workspace.
 @MainActor
-public func billingAccess() -> BillingAccess { BillingAccess(account: WorkspaceStore.shared.currentAccount) }
+public func billingAccess() -> BillingAccess {
+  let workspace = WorkspaceStore.shared
+  return BillingAccess(account: workspace.currentAccount, resolving: workspace.currentAccount == none && !workspace.failed)
+}
 
 /// The answer for a member whose role does not carry `billing:read` on this account (`NoBillingAccess`).
 public struct NoBillingAccess: View {

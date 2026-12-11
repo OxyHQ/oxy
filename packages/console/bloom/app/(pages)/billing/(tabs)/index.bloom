@@ -105,7 +105,9 @@ struct BillingScreen: View {
 
   var body: some View {
     let access = billingAccess()
-    if !access.canRead {
+    if access.resolving {
+      BillingOverviewSkeleton()
+    } else if !access.canRead {
       NoBillingAccess()
     } else if balance.isFailed {
       ApiState(error: balance.error, retry: { Task { try? await balance.refetch() } })

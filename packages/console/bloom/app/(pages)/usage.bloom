@@ -83,7 +83,9 @@ struct UsageScreen: View {
 
   var body: some View {
     ConsolePage(title: String(localized: "usagePage.title"), subtitle: subtitle(), leading: MenuButton()) {
-      if !billingAccess().canRead {
+      if billingAccess().resolving {
+        ReportOverviewSkeleton()
+      } else if !billingAccess().canRead {
         NoBillingAccess()
       } else {
         ProvenanceBanner(provenance: TELEMETRY_PROVENANCE)

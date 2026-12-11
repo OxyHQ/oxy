@@ -73,35 +73,32 @@ public struct InferenceOverview: View {
 
   func window() -> String { String(localized: "appsInference.overview.stats.window", args: ["days": "\(RANGE_DAYS)"]) }
 
-  /// Bloom gap: StatCards (DOM). The original draws a stat card each (requests, errors, tokens in/out, and net spend per currency:
-  /// icon, label, value, the window or receipt count); until the DOM draws StatCards, the same figures are a grouped row each.
+  /// A stat card each (`StatCards`): requests, errors, tokens in/out, and net spend per currency, each with the window or the
+  /// receipt count.
   func stats() -> View {
     let totals = usageTotals(byDay.value?.rows ?? [])
-    GroupedSection {
-      if canReadUsage() {
-        GroupedSectionItem(String(localized: "appsInference.overview.stats.requests"))
-          .leadingView(Icon(.barChart))
-          .value(formatCount(totals.requests))
-          .description(window())
-        GroupedSectionItem(String(localized: "appsInference.overview.stats.errors"))
-          .leadingView(Icon(.errorWarning))
-          .value(formatCount(totals.errors))
-          .description(window())
-        GroupedSectionItem(String(localized: "appsInference.overview.stats.tokens"))
-          .leadingView(Icon(.cpu))
-          .value("\(totals.input.compact(locale: "en-US")) / \(totals.output.compact(locale: "en-US"))")
-          .description(String(localized: "appsInference.overview.stats.tokensDetail"))
-      }
-      if canReadSpend() {
-        for total in spend.value?.totals ?? [] {
-          GroupedSectionItem(String(localized: "appsInference.overview.stats.spend"))
-            .leadingView(Icon(.coins))
-            .value(formatMoney(total.netAmount, total.currency))
-            .description(String(localized: "appsInference.overview.stats.receipts", count: total.receiptCount))
-            .id(total.currency)
-        }
+    var items: [ConsoleStat] = []
+    if canReadUsage() {
+      items.append(ConsoleStat(icon: .barChart, label: String(localized: "appsInference.overview.stats.requests"), value: formatCount(totals.requests), delta: window()))
+      items.append(ConsoleStat(icon: .errorWarning, label: String(localized: "appsInference.overview.stats.errors"), value: formatCount(totals.errors), delta: window()))
+      items.append(ConsoleStat(
+        icon: .cpu,
+        label: String(localized: "appsInference.overview.stats.tokens"),
+        value: "\(totals.input.compact(locale: "en-US")) / \(totals.output.compact(locale: "en-US"))",
+        delta: String(localized: "appsInference.overview.stats.tokensDetail"),
+      ))
+    }
+    if canReadSpend() {
+      for total in spend.value?.totals ?? [] {
+        items.append(ConsoleStat(
+          icon: .coins,
+          label: String(localized: "appsInference.overview.stats.spend"),
+          value: formatMoney(total.netAmount, total.currency),
+          delta: String(localized: "appsInference.overview.stats.receipts", count: total.receiptCount),
+        ))
       }
     }
+    return ConsoleStats(stats: items)
   }
 
   func hasStats() -> Bool { canReadUsage() || (canReadSpend() && !(spend.value?.totals ?? []).isEmpty) }

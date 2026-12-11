@@ -111,7 +111,7 @@ struct BillingPlansScreen: View {
         TransactionsTable(transactions: transactions.value ?? [])
       }
 
-      Dialog(Text(""))
+      Dialog()
         .title(String(localized: "billingPage.plans.cancelTitle"))
         .message(cancelMessage() ?? "")
         .buttons([

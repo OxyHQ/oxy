@@ -8,6 +8,7 @@
 import Applications
 import DataTable
 import Money
+import Page
 import Reporting
 
 /// A row and its place, for a stable id (the original's `getRowId(row, index)`).
@@ -217,18 +218,16 @@ struct SpendLane: View {
       Admonition(Text(String(localized: "appsInference.reporting.loadFailed"))).style(.error)
     } else {
       VStack(alignment: .leading, spacing: .lg) {
-        // Bloom gap: StatCards (DOM). The original draws one stat card per currency (coins icon, "Net charged", the amount, "net
-        // charged over N receipts"); until the DOM draws StatCards, the same figures are a grouped row each.
+        // One stat card per currency (coins icon, "Net charged", the amount, "net charged over N receipts").
         if !(report.value?.totals ?? []).isEmpty {
-          GroupedSection {
-            for total in report.value?.totals ?? [] {
-              GroupedSectionItem(String(localized: "appsInference.reporting.netCharged"))
-                .leadingView(Icon(.coins))
-                .value(formatMoney(total.netAmount, total.currency))
-                .description(String(localized: "appsInference.reporting.netOver", count: total.receiptCount))
-                .id(total.currency)
-            }
-          }
+          ConsoleStats(stats: (report.value?.totals ?? []).map { total in
+            ConsoleStat(
+              icon: .coins,
+              label: String(localized: "appsInference.reporting.netCharged"),
+              value: formatMoney(total.netAmount, total.currency),
+              delta: String(localized: "appsInference.reporting.netOver", count: total.receiptCount),
+            )
+          })
         }
         DataTable(
           rows: lines(rows()),

@@ -32,7 +32,8 @@ struct BillingTabs: View {
       accessory: Tabs(Binding(get: active(), set: { id in push(href: billingTabHref(id)) })) {
         for id in BILLING_TABS { TabItem(id, String(localized: "billingPage.tabs.\(id)")) }
       }
-      .style(.underline),
+      .style(.underline)
+      .label(String(localized: "billingPage.tabs.label")),
     ) {
       content
     }

@@ -14,7 +14,9 @@ struct BillingChargesScreen: View {
   @Query private var charges: SettledCharges = settledChargesQuery(billingAccess().accountId, range: lastCalendarDays(rangeDays), limit: 100, enabled: billingAccess().canRead)
 
   var body: some View {
-    if !billingAccess().canRead {
+    if billingAccess().resolving {
+      TableSkeleton(rows: 3)
+    } else if !billingAccess().canRead {
       NoBillingAccess()
     } else {
       VStack(alignment: .leading, spacing: .lg) {
