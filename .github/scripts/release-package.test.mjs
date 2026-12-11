@@ -13,7 +13,9 @@ import {
   manifestProblems,
   plan,
   publicPackages,
+  releaseNotes,
   releaseTag,
+  RELEASE_BODY_LIMIT,
   workspaceDependencies,
   buildOrder,
   workspacePackages,
@@ -678,3 +680,52 @@ ${scenario === 'forbidden' ? "console.error('E403');process.exit(1);" : scenario
     assert.equal(existsSync(join(root, 'published.jsonl')), scenario === 'absent');
   });
 }
+
+test('releaseNotes: the version section of a changelog, whole when it fits', () => {
+  const changelog =
+    '# pkg\n\n## 1.1.0\n\n- newer\n\n## [1.0.0] - 2026-12-10\n\n- first\n- second\n\n## 0.9.0\n\n- old\n';
+  assert.equal(releaseNotes(changelog, '1.0.0', 'https://x/CHANGELOG.md'), '- first\n- second');
+  assert.equal(releaseNotes(changelog, '1.1.0', 'https://x/CHANGELOG.md'), '- newer');
+  assert.equal(releaseNotes(changelog, '2.0.0', 'https://x/CHANGELOG.md'), '');
+});
+
+test('releaseNotes: a section longer than GitHub takes is cut at a line and links the full changelog', () => {
+  const url = 'https://github.com/OxyHQ/Bloom/blob/abc/compiler/CHANGELOG.md';
+  const bullets = Array.from({ length: 20_000 }, (_, i) => `- change number ${i} with some words`);
+  const changelog = `## 1.0.0\n\n${bullets.join('\n')}\n\n## 0.1.0\n\n- old\n`;
+  const notes = releaseNotes(changelog, '1.0.0', url);
+  assert.ok(notes.length <= RELEASE_BODY_LIMIT, `${notes.length} characters`);
+  assert.ok(notes.length > RELEASE_BODY_LIMIT - 200, 'keeps as much as fits');
+  assert.ok(notes.startsWith('- change number 0 '));
+  assert.ok(notes.endsWith(`the full notes for 1.0.0 are in [CHANGELOG.md](${url}).`));
+  const body = notes.slice(0, notes.indexOf('\n\n…'));
+  for (const line of body.split('\n')) assert.match(line, /^- change number \d+ with some words$/);
+  assert.ok(!notes.includes('- old'));
+});
+
+test('releaseNotes: a cut inside a code fence closes it', () => {
+  const code = Array.from({ length: 50 }, (_, i) => `let x${i} = ${i};`).join('\n');
+  const changelog = `## 1.0.0\n\n- intro\n\n\`\`\`bloom\n${code}\n\`\`\`\n`;
+  const notes = releaseNotes(changelog, '1.0.0', 'https://x/C.md', 300);
+  assert.ok(notes.length <= 300, `${notes.length} characters`);
+  const body = notes.slice(0, notes.indexOf('\n\n…'));
+  assert.ok(body.endsWith('\n```'), body);
+  assert.equal(body.split('\n').filter((line) => line.startsWith('```')).length, 2);
+});
+
+test('release-notes: the command prints the cut notes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'release-notes-'));
+  try {
+    const file = join(root, 'CHANGELOG.md');
+    writeFileSync(file, `## 1.0.0\n\n${'- a long line of release notes\n'.repeat(10_000)}`);
+    const out = execFileSync(
+      process.execPath,
+      [tool, 'release-notes', file, '1.0.0', 'https://x/C.md'],
+      { encoding: 'utf8', maxBuffer: 1 << 24 },
+    );
+    assert.ok(out.length <= RELEASE_BODY_LIMIT);
+    assert.ok(out.endsWith('[CHANGELOG.md](https://x/C.md).'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
