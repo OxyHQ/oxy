@@ -360,7 +360,12 @@ if (staleRecords.length > 0) {
 // installs: on a cold manifest cache — a fresh CI runner — resolution judges
 // every dependency afresh, already-locked ones included, so a dependency
 // published this week would fail this check for a week with nothing wrong.
-run('bun', ['install', '--minimum-release-age=0'], { stdio: ['ignore', 'ignore', 'inherit'] });
+// `--registry` pins the public registry the committed lockfile records (as `""`): a runner whose bun is pointed at a
+// mirror (the self-hosted Seldon pool's) otherwise writes every package it re-resolves with the mirror's tarball URL,
+// and the whole `packages` block reads as changed although nothing is out of sync.
+run('bun', ['install', '--minimum-release-age=0', '--registry=https://registry.npmjs.org/'], {
+  stdio: ['ignore', 'ignore', 'inherit'],
+});
 
 if (!lockfileIsDirty()) {
   console.log(`${LOCKFILE} is in sync with every package.json.`);
