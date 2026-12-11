@@ -1,5 +1,19 @@
 # Changelog
 
+## 16.0.0
+
+**Breaking.** React screens removed; use the Bloom packages. The account UI (the account dialog and sheet, the account center and menu, sign-in and sign-up, Oxy One and the payment wizard, supervision, privacy, domains, files, followers and following, creating an account and its members) is the Bloom package this npm package now ships (`bloom.json`, `ui/`, `Resources/`), which Bloom apps read by path. A React or Expo app that uses any of the following stays on 15.x until it moves to Bloom:
+
+### Removed
+
+- The `@oxy.so/services/screens` and `@oxy.so/services/ui/one-video` exports, and every React screen behind them (`AccountSettings`, `ManageAccount`, the organization screens, Oxy One, the payment steps).
+- From the root and `ui` entries: `FollowButton`, `FollowTargetButton`, `useFollowTarget`, `useSeedFollowTargets`, `useFollowErrorMessage`, `OxyPayButton`, `PeableButton`, `TermsNoticeBanner`, `useTermsNotice`, `DisplayCurrencySelector`, `useSupervision`, the file hooks (`useFileQueries`, `useFileFiltering`, `useFileDownloadUrl`, `useUploadFile`), the account panels (`OxySignInPanel`, `OxySignInSecurityPanel`, `OxyEmailPanel`, `OxyPasswordPanel`, `OxyAuthenticatorPanel`, `OxyLinkCommonsPanel`, `OxyDeleteAccountPanel`) and `OxyConsentScreen`, with their prop types.
+- The React account dialog's navigation keeps only the account switcher and sign-in (`AccountDialog`).
+
+### Kept
+
+- `OxyProvider`, `useOxy`, `useAuth`, `ProfileButton` and the account dialog it opens (`useOxy().openAccountDialog`: switcher and sign-in), `RequireOxyAuth`, `@oxy.so/services/ui/client`, `/ui/server`, `/runtime` and `/notifications`.
+
 ## 15.4.0
 
 ### Removed

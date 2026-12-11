@@ -1,5 +1,15 @@
 # Changelog — `@oxy.so/core`
 
+## 7.80.0
+
+Same `@oxy.so/contracts`.
+
+### Added
+
+- **The Bloom module layout** (`bloom.json`, `lib/`, `modules/`): OxyCore, OxyClient and OxyHost for Bloom apps, which read them by path; the React and server entries are unchanged.
+- **`OxyAccount.appAssertion()`** (Bloom): trades the platform's proof for Oxy's `OXY-APP+JWT` naming the app (ADR 0045).
+- **`OxyFollows.seedViewerGraph`** (Bloom): one read of the viewer's graph (`GET /users/me/graph`) seeds every follow state.
+
 ## 7.79.0
 
 Same `@oxy.so/contracts`.
