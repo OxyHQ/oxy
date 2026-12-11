@@ -2,8 +2,6 @@ import OxyCore
 import OxyClient
 
 let JWS = "eyJ0eXAiOiJPWFktQVBQK0pXVCJ9.eyJhcHAiOiJhIn0.c2ln"
-let HASH = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-let CHALLENGE = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
 
 func json(_ text: String) -> JSONValue? {
   try! JSON.parse(text)
@@ -40,79 +38,36 @@ test("an assertion's answer reads whole, and one that is not an assertion reads 
   #expect(readAppAssertion(json("{\"assertion\":\"\(JWS)\",\"applicationId\":\"app-1\",\"platform\":\"web\",\"expiresAt\":\"later\"}")) == none)
 }
 
-test("the public record names the application's id; the challenge reads its hash and project") {
+test("the public record names the application's id") {
   #expect(readPublicApplicationId(json("{\"application\":{\"id\":\"6a2f\",\"name\":\"Mention\"}}")) == "6a2f")
   #expect(readPublicApplicationId(json("{\"data\":{\"application\":{\"id\":\"6a2f\"}}}")) == "6a2f")
   #expect(readPublicApplicationId(json("{\"application\":{\"id\":\"\"}}")) == none)
-  let challenge = readAppAssertionChallenge(json("{\"challenge\":\"\(CHALLENGE)\",\"requestHash\":\"\(HASH)\",\"expiresAt\":\"2026-12-11T10:05:00.000Z\",\"cloudProjectNumber\":\"1234\"}"))
-  #expect(challenge?.requestHash == HASH)
-  #expect(challenge?.cloudProjectNumber == "1234")
-  #expect(readAppAssertionChallenge(json("{\"challenge\":\"short\",\"requestHash\":\"\(HASH)\"}")) == none)
 }
 
 test("on the web the origin is the proof: the body names the app and the platform only") {
   let oxy = FakeOxy()
   oxy.answers = [assertionAnswer("web")]
-  var askedPlay = false
-  let outcome = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in
-    askedPlay = true
-    return .failed("unsupported")
-  })
+  let outcome = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) })
   #expect(outcome == AppAssertionOutcome.ready(OxyAppAssertion(assertion: JWS, applicationId: "app-1", platform: "web", expiresAt: 1796983500000.0)))
   #expect(oxy.asked == ["POST /apps/assertions {\"applicationId\":\"app-1\",\"platform\":\"web\"}"])
-  #expect(!askedPlay)
-}
-
-test("on Android a challenge's hash goes to Play Integrity, and the token goes back with the challenge") {
-  let oxy = FakeOxy()
-  oxy.answers = [
-    .answered(status: 201, json: json("{\"challenge\":\"\(CHALLENGE)\",\"requestHash\":\"\(HASH)\",\"expiresAt\":\"2026-12-11T10:05:00.000Z\",\"cloudProjectNumber\":\"1234\"}"), retryAfterSeconds: none),
-    assertionAnswer("android"),
-  ]
-  var playAsked = ""
-  let outcome = await obtainAppAssertion(applicationId: "app-1", proof: .playIntegrity, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { project, hash in
-    playAsked = "\(project) \(hash)"
-    return .token("play-token")
-  })
-  if case .ready(let assertion) = outcome {
-    #expect(assertion.platform == "android")
-  } else {
-    #expect(false)
-  }
-  #expect(playAsked == "1234 \(HASH)")
-  #expect(oxy.asked.count == 2)
-  #expect(oxy.asked[0] == "POST /apps/assertions/challenge {\"applicationId\":\"app-1\",\"platform\":\"android\"}")
-  #expect(oxy.asked[1] == "POST /apps/assertions {\"applicationId\":\"app-1\",\"platform\":\"android\",\"proof\":{\"challenge\":\"\(CHALLENGE)\",\"integrityToken\":\"play-token\"}}")
 }
 
 test("refusals are Oxy's codes; a 5xx, a 429 or no answer is unavailable; no proof asks nothing") {
   let oxy = FakeOxy()
   oxy.answers = [.answered(status: 403, json: json("{\"error\":\"origin_not_registered\",\"message\":\"no\"}"), retryAfterSeconds: none)]
-  let refused = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in .failed("unsupported") })
+  let refused = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) })
   #expect(refused == AppAssertionOutcome.refused("origin_not_registered"))
   #expect(APP_ASSERTION_PERMANENT_REFUSALS.contains("origin_not_registered"))
 
-  oxy.answers = [.answered(status: 503, json: json("{\"error\":\"integrity_unavailable\"}"), retryAfterSeconds: none)]
-  let busy = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in .failed("unsupported") })
-  #expect(busy == AppAssertionOutcome.unavailable("integrity_unavailable"))
+  oxy.answers = [.answered(status: 503, json: json("{\"error\":\"signing_unavailable\"}"), retryAfterSeconds: none)]
+  let busy = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) })
+  #expect(busy == AppAssertionOutcome.unavailable("signing_unavailable"))
 
-  let offline = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in .failed("unsupported") })
+  let offline = await obtainAppAssertion(applicationId: "app-1", proof: .origin, send: { m, p, b in await oxy.send(m, p, b) })
   #expect(offline == AppAssertionOutcome.unavailable("unreachable"))
 
   let before = oxy.asked.count
-  let unproven = await obtainAppAssertion(applicationId: "app-1", proof: .unsupported("no_platform_proof"), send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in .failed("unsupported") })
+  let unproven = await obtainAppAssertion(applicationId: "app-1", proof: .unsupported("no_platform_proof"), send: { m, p, b in await oxy.send(m, p, b) })
   #expect(unproven == AppAssertionOutcome.unsupported("no_platform_proof"))
   #expect(oxy.asked.count == before)
-}
-
-test("a challenge without a cloud project is integrity_unconfigured; a failed Play Integrity call is unavailable") {
-  let oxy = FakeOxy()
-  oxy.answers = [.answered(status: 201, json: json("{\"challenge\":\"\(CHALLENGE)\",\"requestHash\":\"\(HASH)\",\"expiresAt\":\"2026-12-11T10:05:00.000Z\"}"), retryAfterSeconds: none)]
-  let unconfigured = await obtainAppAssertion(applicationId: "app-1", proof: .playIntegrity, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in .token("t") })
-  #expect(unconfigured == AppAssertionOutcome.refused("integrity_unconfigured"))
-
-  oxy.answers = [.answered(status: 201, json: json("{\"challenge\":\"\(CHALLENGE)\",\"requestHash\":\"\(HASH)\",\"expiresAt\":\"2026-12-11T10:05:00.000Z\",\"cloudProjectNumber\":\"9\"}"), retryAfterSeconds: none)]
-  let network = await obtainAppAssertion(applicationId: "app-1", proof: .playIntegrity, send: { m, p, b in await oxy.send(m, p, b) }, playIntegrity: { _, _ in .failed("-3") })
-  #expect(network == AppAssertionOutcome.unavailable("integrity_-3"))
-  #expect(oxy.asked.count == 2)
 }

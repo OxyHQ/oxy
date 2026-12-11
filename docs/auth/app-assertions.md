@@ -74,6 +74,10 @@ What each platform proves:
   registered signing certificate, the `requestHash`, and a request time inside
   the challenge's life. Device integrity is not judged (see ADR 0045,
   Consequences).
+  No first-party Bloom app asks for it any more (2026-12-11, owner decision,
+  Allo ADR 0003 B6): `OxyAccount.appAssertion()` gives none on Android, and a
+  service that needs the app reads its declared public client id instead
+  (Telegram's model). The server path stays for an app that still sends a token.
 - **ios** — once per install, the app generates an App Attest key and has Apple
   attest it over an `attest_key` challenge; Oxy verifies the attestation against
   Apple's App Attestation Root CA (pinned in `config/appAttest.ts`), the nonce,
