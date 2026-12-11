@@ -1,0 +1,158 @@
+// An account's BILLING audit trail (`GET /accounts/:id/billing/audit`, issue #972): the Expo app's lib/billing-audit.ts and the
+// billing half of hooks/use-account-audit.ts (the entry, its page and its path).
+//
+// The sign is a FIELD. The ledger carries direction in the shape of an entry, never in a sign (a signed amount is how a reversal
+// silently becomes a second charge), so the API sends a non-negative `amount` beside a separate `direction` of `in`, `out` or `none`,
+// and everything here that says which way money went reads THAT field, never the `kind` that happens to correlate with it today.
+// Nothing here does arithmetic: the amount goes through lib/money and the sign is text put in front of it. There is no actor name or
+// id: the API projects `actorKind` alone, and no function here has a parameter an identity could arrive through.
+
+import AccountAudit
+import Money
+
+/// One customer-facing change to an account's money.
+public struct BillingAuditEntry: Identifiable, Equatable {
+  /// `billing_ledger_entries.id`: the reference a customer quotes to support.
+  public let id: String
+  /// `top_up`, `promotional_grant`, `settlement_reversal` or `invoice_payment` (the server withholds the other kinds).
+  public let kind: String
+  public let currency: String
+  /// An exact, NON-NEGATIVE decimal string; `direction` carries which way it went.
+  public let amount: String
+  /// `in`, `out` or `none`.
+  public let direction: String
+  /// `staff`, `machine` or `unknown`.
+  public let actorKind: String
+  /// The settled charge a reversal reverses.
+  public var receiptId: String? = none
+  /// The refund a reversal produced.
+  public var refundId: String? = none
+  /// The invoice a payment settled.
+  public var invoiceId: String? = none
+  public let createdAt: String
+}
+
+/// The four customer-facing kinds, in the filter's order.
+public let BILLING_AUDIT_KINDS: [String] = ["top_up", "promotional_grant", "settlement_reversal", "invoice_payment"]
+
+/// One page of the trail, in the server's order, and the server's cursor for the next (none when exhausted).
+public struct BillingAuditPage: Equatable {
+  public let entries: [BillingAuditEntry]
+  public var nextCursor: String? = none
+}
+
+/// An entry of an answer, or none when it names no id.
+public func readBillingAuditEntry(_ value: JSONValue) -> BillingAuditEntry? {
+  guard let o = value.object, let id = o["id"]?.string else { return none }
+  return BillingAuditEntry(
+    id: id,
+    kind: o["kind"]?.string ?? "",
+    currency: o["currency"]?.string ?? "",
+    amount: o["amount"]?.string ?? "0",
+    direction: o["direction"]?.string ?? "none",
+    actorKind: o["actorKind"]?.string ?? "unknown",
+    receiptId: o["receiptId"]?.string,
+    refundId: o["refundId"]?.string,
+    invoiceId: o["invoiceId"]?.string,
+    createdAt: o["createdAt"]?.string ?? "",
+  )
+}
+
+/// A page of `GET /accounts/:id/billing/audit` (`{ data, count, nextCursor }`).
+public func readBillingAuditPage(_ value: JSONValue?) -> BillingAuditPage {
+  var entries: [BillingAuditEntry] = []
+  for item in value?["data"]?.array ?? value?.array ?? [] {
+    if let entry = readBillingAuditEntry(item) { entries.append(entry) }
+  }
+  return BillingAuditPage(entries: entries, nextCursor: value?["nextCursor"]?.string)
+}
+
+/// The path of a page: `cursor` omitted entirely on the first one, handed back verbatim after.
+public func billingAuditPath(_ accountId: String, cursor: String?) -> String {
+  let base = "/accounts/\(percentEncoded(accountId))/billing/audit?limit=\(AUDIT_PAGE_SIZE)"
+  guard let c = cursor else { return base }
+  return "\(base)&cursor=\(percentEncoded(c))"
+}
+
+/// Which way value crossed the boundary of the customer's own accounts.
+public struct BillingAuditDirectionView: Equatable {
+  /// Put in front of the formatted amount; empty for `none`.
+  public let sign: String
+  /// The direction in words.
+  public let label: String
+  /// `positive`, `negative` or `neutral`.
+  public let tone: String
+}
+
+/// The direction, read from `direction` and from nothing else. `none` is a real outcome (an entry whose postings were all internal
+/// moved nothing across the boundary), so it has no sign: `+0.00` would claim a direction nothing took.
+public func billingAuditDirection(_ direction: String) -> BillingAuditDirectionView {
+  switch direction {
+  case "in":
+    return BillingAuditDirectionView(sign: "+", label: "into this account", tone: "positive")
+  case "out":
+    return BillingAuditDirectionView(sign: "-", label: "out of this account", tone: "negative")
+  default:
+    return BillingAuditDirectionView(sign: "", label: "no movement", tone: "neutral")
+  }
+}
+
+/// The amount as shown: the server's exact digits, grouped, with the direction's sign in front as text.
+public func billingAuditAmount(amount: String, currency: String, direction: String) -> String {
+  "\(billingAuditDirection(direction).sign)\(formatMoney(amount, currency))"
+}
+
+/// An entry's amount as shown.
+public func billingAuditAmount(_ entry: BillingAuditEntry) -> String {
+  billingAuditAmount(amount: entry.amount, currency: entry.currency, direction: entry.direction)
+}
+
+/// What a kind MEANS, in a sentence (the badge shows the API's own token, the word a support conversation quotes).
+public func billingAuditKindDescription(_ kind: String) -> String {
+  switch kind {
+  case "top_up":
+    return "Funds you added to this account."
+  case "promotional_grant":
+    return "Credit Oxy granted to this account."
+  case "settlement_reversal":
+    return "A settled charge returned to this account."
+  case "invoice_payment":
+    return "A payment that settled an invoice."
+  default:
+    return ""
+  }
+}
+
+/// Who authored the entry, coarsely, with no id to go with it: a person at Oxy, no person, or never recorded (`unknown` is not
+/// `machine`: the server did not back-fill rows written before the actor columns).
+public func billingAuditActorLabel(_ actorKind: String) -> String {
+  switch actorKind {
+  case "staff":
+    return "by Oxy staff"
+  case "machine":
+    return "automatic"
+  default:
+    return "author not recorded"
+  }
+}
+
+/// A reference a customer can quote, and what it refers to.
+public struct BillingAuditReference: Equatable {
+  public let label: String
+  public let id: String
+}
+
+/// The references an entry carries: none, one or two. A reversal names BOTH the receipt it reverses and the refund it produced; a
+/// top-up and a grant carry none (their processor reference is on a table the API does not join in).
+public func billingAuditReferences(receiptId: String?, refundId: String?, invoiceId: String?) -> [BillingAuditReference] {
+  var references: [BillingAuditReference] = []
+  if let id = receiptId { references.append(BillingAuditReference(label: "receipt", id: id)) }
+  if let id = refundId { references.append(BillingAuditReference(label: "refund", id: id)) }
+  if let id = invoiceId { references.append(BillingAuditReference(label: "invoice", id: id)) }
+  return references
+}
+
+/// An entry's references.
+public func billingAuditReferences(_ entry: BillingAuditEntry) -> [BillingAuditReference] {
+  billingAuditReferences(receiptId: entry.receiptId, refundId: entry.refundId, invoiceId: entry.invoiceId)
+}

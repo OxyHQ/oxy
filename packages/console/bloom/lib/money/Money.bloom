@@ -89,6 +89,16 @@ public func formatMoneyHeadline(_ amount: String, _ currency: String) -> String 
   return formatMoney("\(digits.dropLast(2)).\(digits.suffix(2))", currency)
 }
 
+/// The ledger's exact decimal (contracts' `exactDecimalSchema`): non-negative, no exponent, at most 18 integer and 12 fraction digits.
+let EXACT_DECIMAL_PATTERN = "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$"
+
+/// Whether text is an amount the ledger accepts as it is (`exactDecimalSchema.safeParse`): what a form checks before it sends the
+/// string typed, never a number made of it.
+public func isExactDecimal(_ text: String) -> Bool {
+  guard let expression = try? Regex(EXACT_DECIMAL_PATTERN) else { return false }
+  return text.wholeMatch(of: expression) != none
+}
+
 /// Whether an amount is exactly zero, however many zeros it was written with.
 public func isZeroAmount(_ amount: String) -> Bool {
   guard let parts = splitDecimal(amount) else { return false }

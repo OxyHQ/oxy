@@ -1,0 +1,526 @@
+// The billing pages' data (the Expo app's hooks/use-account-billing.ts and hooks/use-billing.ts), read through lib/'s readers before
+// the cache holds them.
+//
+// Two subjects, never mixed. ACCOUNT billing (`/billing/accounts/:id`) is who pays for the account being worked in and on what
+// terms, its invoices and its automatic top-ups, authorised against that account's membership; its balance is the reporting
+// surface's (`ledgerBalanceQuery`), never restated here. The SIGNED-IN PERSON's plans and credits (`/billing`, `/credits`) key on the
+// person: product subscriptions, API-credit plans and packages, credit grants and transactions. Credits are a unit of their own and
+// are never added to inference money.
+//
+// Hosted checkout and the processor's portal are the API's URLs, opened in this tab (`window.location.href` in the original): the
+// balance moves when the processor's webhook confirms the charge, never when a checkout opens. Nothing of Stripe is embedded.
+
+import ApiError
+import Session
+
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+/*  Account billing                                                                                                               */
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+
+/// The automatic top-up rule: an enabled rule carries both amounts.
+public struct AutoRecharge: Equatable {
+  public var enabled: Bool = false
+  /// Recharge when the spendable balance falls below this (an exact decimal).
+  public var threshold: String? = none
+  /// How much to add.
+  public var amount: String? = none
+}
+
+/// Which account pays for a workload, and on what terms (`BillingProfile`).
+public struct BillingProfile: Equatable {
+  public let accountId: String
+  public let currency: String
+  /// `prepaid` or `invoiced`.
+  public let billingMode: String
+  /// `active`, `suspended` or `closed`.
+  public let status: String
+  /// How far an invoiced account may draw; `0` for a prepaid one.
+  public let creditLimit: String
+  public let autoRecharge: AutoRecharge
+}
+
+/// WHO pays for an account and on what TERMS (`AccountBillingState`), deliberately not how much they have. `inherited` says the
+/// account spends an ancestor's profile, whose account is `billingAccountId`.
+public struct AccountBillingState: Equatable {
+  public let accountId: String
+  public let billingAccountId: String
+  public let inherited: Bool
+  public let profile: BillingProfile
+}
+
+/// The answer of `GET /billing/accounts/:id`: none when the account has no profile and inherits none (the API answers `200 { data:
+/// null }` on purpose, a 404 being indistinguishable from an account the caller cannot see).
+public struct AccountBillingAnswer: Equatable {
+  public var state: AccountBillingState? = none
+}
+
+/// The billing state of an answer, or none.
+public func readAccountBillingState(_ value: JSONValue?) -> AccountBillingState? {
+  guard let o = value?.object, let p = o["profile"]?.object else { return none }
+  let rule = p["autoRecharge"]?.object
+  return AccountBillingState(
+    accountId: o["accountId"]?.string ?? "",
+    billingAccountId: o["billingAccountId"]?.string ?? "",
+    inherited: o["inherited"]?.bool ?? false,
+    profile: BillingProfile(
+      accountId: p["accountId"]?.string ?? "",
+      currency: p["currency"]?.string ?? "",
+      billingMode: p["billingMode"]?.string ?? "prepaid",
+      status: p["status"]?.string ?? "active",
+      creditLimit: p["creditLimit"]?.string ?? "0",
+      autoRecharge: AutoRecharge(enabled: rule?["enabled"]?.bool ?? false, threshold: rule?["threshold"]?.string, amount: rule?["amount"]?.string),
+    ),
+  )
+}
+
+/// A period's charges, aggregated: the invoiced settlement document (`BillingInvoice`).
+public struct BillingInvoice: Identifiable, Equatable {
+  public let id: String
+  public let currency: String
+  public let periodStart: String
+  public let periodEnd: String
+  /// `draft`, `open`, `paid` or `void`.
+  public let status: String
+  public let totalAmount: String
+  public let receiptCount: Int
+}
+
+/// The invoices of an answer, each that names its id.
+public func readBillingInvoices(_ value: JSONValue?) -> [BillingInvoice] {
+  var out: [BillingInvoice] = []
+  for item in value?.array ?? [] {
+    guard let o = item.object, let id = o["id"]?.string else { continue }
+    out.append(BillingInvoice(
+      id: id,
+      currency: o["currency"]?.string ?? "",
+      periodStart: o["periodStart"]?.string ?? "",
+      periodEnd: o["periodEnd"]?.string ?? "",
+      status: o["status"]?.string ?? "draft",
+      totalAmount: o["totalAmount"]?.string ?? "0",
+      receiptCount: o["receiptCount"]?.int ?? 0,
+    ))
+  }
+  return out
+}
+
+/// One attempt to top an account up automatically (`AutoRechargeAttempt`).
+public struct AutoRechargeAttempt: Identifiable, Equatable {
+  public let id: String
+  public let currency: String
+  public let requestedAmount: String
+  /// The spendable balance that triggered it: why this attempt exists.
+  public let balanceAtTrigger: String
+  /// `pending`, `succeeded` or `failed`.
+  public let status: String
+  /// The processor's own decline code, never a free-form message.
+  public var failureCode: String? = none
+  public let createdAt: String
+}
+
+/// The attempts of an answer, each that names its id.
+public func readAutoRechargeAttempts(_ value: JSONValue?) -> [AutoRechargeAttempt] {
+  var out: [AutoRechargeAttempt] = []
+  for item in value?.array ?? [] {
+    guard let o = item.object, let id = o["id"]?.string else { continue }
+    out.append(AutoRechargeAttempt(
+      id: id,
+      currency: o["currency"]?.string ?? "",
+      requestedAmount: o["requestedAmount"]?.string ?? "0",
+      balanceAtTrigger: o["balanceAtTrigger"]?.string ?? "0",
+      status: o["status"]?.string ?? "pending",
+      failureCode: o["failureCode"]?.string,
+      createdAt: o["createdAt"]?.string ?? "",
+    ))
+  }
+  return out
+}
+
+func accountBillingPath(_ accountId: String) -> String { "/billing/accounts/\(percentEncoded(accountId))" }
+
+public func accountBillingStateKey(_ accountId: String) -> QueryKey { ["account-billing", accountId] }
+public func autoRechargeAttemptsKey(_ accountId: String) -> QueryKey { ["account-billing-auto-recharge", accountId] }
+
+/// Who pays for this account, and whether the money is its own (`useAccountBillingState`).
+@MainActor
+public func accountBillingStateQuery(_ accountId: String, enabled: Bool = true) -> QuerySpec<AccountBillingAnswer> {
+  QuerySpec(key: accountBillingStateKey(accountId), enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .seconds(15), retry: .count(1)) { _ in
+    AccountBillingAnswer(state: readAccountBillingState(try await Session.shared.api.get(accountBillingPath(accountId))))
+  }
+}
+
+/// The account's own invoices, the payer's whole period of spend (`useAccountInvoices`).
+@MainActor
+public func accountInvoicesQuery(_ accountId: String, enabled: Bool = true) -> QuerySpec<[BillingInvoice]> {
+  QuerySpec(key: ["account-billing-invoices", accountId], enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .minutes(1), retry: .count(1)) { _ in
+    readBillingInvoices(try await Session.shared.api.get("\(accountBillingPath(accountId))/invoices"))
+  }
+}
+
+/// Recent automatic top-ups, and what the sweep did with them (`useAutoRechargeAttempts`).
+@MainActor
+public func autoRechargeAttemptsQuery(_ accountId: String, enabled: Bool = true) -> QuerySpec<[AutoRechargeAttempt]> {
+  QuerySpec(key: autoRechargeAttemptsKey(accountId), enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .minutes(1), retry: .count(1)) { _ in
+    readAutoRechargeAttempts(try await Session.shared.api.get("\(accountBillingPath(accountId))/auto-recharge"))
+  }
+}
+
+/// The body of an auto-recharge change (`AutoRechargePatch`): turning it off sends `enabled: false` alone, which leaves the amounts it
+/// had; turning it on sends both amounts as typed. `billingMode` and `creditLimit` are never sent: both are staff-only.
+public func autoRechargeBody(enabled: Bool, threshold: String = "", amount: String = "") -> JSONValue {
+  if !enabled { return jsonObject(["autoRecharge": jsonObject(["enabled": Bool.encode(false)])]) }
+  return jsonObject(["autoRecharge": jsonObject([
+    "enabled": Bool.encode(true),
+    "threshold": String.encode(threshold),
+    "amount": String.encode(amount),
+  ])])
+}
+
+/// The address the processor hands the payer back to: this origin's `path` (`${window.location.origin}/billing…`).
+@MainActor
+public func returnAddress(_ path: String) -> String { "\(Browser.origin ?? "")\(path)" }
+
+/// Leaves for a URL the API handed over (a hosted checkout, the processor's portal), in this tab.
+public func leaveFor(_ address: String) {
+  if let url = URL(string: address) { _ = Browser.open(url, target: .sameTab) }
+}
+
+/// The account billing writes.
+public enum AccountBillingData {
+  /// Gives the account a billing profile and a zeroed balance of its own (`useProvisionAccountBilling`).
+  @MainActor
+  public static func provision(accountId: String) async throws {
+    _ = try await Session.shared.api.post(accountBillingPath(accountId), json: jsonObject([:]))
+    QueryCache.shared.invalidate(accountBillingStateKey(accountId))
+  }
+
+  /// Changes the account's own auto-recharge settings (`useUpdateAutoRecharge`).
+  @MainActor
+  public static func updateAutoRecharge(accountId: String, _ body: JSONValue) async throws {
+    _ = try await Session.shared.api.patch(accountBillingPath(accountId), json: body)
+    QueryCache.shared.invalidate(accountBillingStateKey(accountId))
+    QueryCache.shared.invalidate(autoRechargeAttemptsKey(accountId))
+  }
+
+  /// Starts a hosted checkout that funds the payer's prepaid balance (`useAccountTopUpCheckout`): its URL. The currency is the
+  /// profile's, read server-side.
+  @MainActor
+  public static func topUpCheckout(accountId: String, amount: String) async throws -> String {
+    let body = jsonObject([
+      "amount": String.encode(amount),
+      "successUrl": String.encode(returnAddress("/billing?topup=success")),
+      "cancelUrl": String.encode(returnAddress("/billing?topup=canceled")),
+    ])
+    return (try await Session.shared.api.post("\(accountBillingPath(accountId))/checkout", json: body))?["url"]?.string ?? ""
+  }
+
+  /// Payment methods, receipts and past invoices in the processor's own portal (`useAccountBillingPortal`): its URL.
+  @MainActor
+  public static func portal(accountId: String) async throws -> String {
+    let body = jsonObject(["returnUrl": String.encode(returnAddress("/billing"))])
+    return (try await Session.shared.api.post("\(accountBillingPath(accountId))/portal", json: body))?["url"]?.string ?? ""
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+/*  The signed-in person's plans and credits                                                                                      */
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+
+/// The person's API credits (`Credits`).
+public struct Credits: Equatable {
+  public var credits: Int = 0
+  public var freeCredits: Int = 0
+  public var paidCredits: Int = 0
+  public var dailyRefresh: Int = 0
+  public var lastRefresh: String? = none
+}
+
+public func readCredits(_ value: JSONValue?) -> Credits {
+  let o = value?.object
+  return Credits(
+    credits: o?["credits"]?.int ?? 0,
+    freeCredits: o?["freeCredits"]?.int ?? 0,
+    paidCredits: o?["paidCredits"]?.int ?? 0,
+    dailyRefresh: o?["dailyRefresh"]?.int ?? 0,
+    lastRefresh: o?["lastRefresh"]?.string,
+  )
+}
+
+/// A one-off credit package; `price` in the provider's cents.
+public struct CreditPackage: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public let credits: Int
+  public let price: Int
+  public let currency: String
+}
+
+/// An API-credit plan; `price` in the provider's cents.
+public struct SubscriptionPlan: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public let creditsPerMonth: Int
+  public let price: Int
+  public let currency: String
+}
+
+/// An API-credit plan the person subscribes to (`Subscription`).
+public struct CreditSubscription: Identifiable, Equatable {
+  public let id: String
+  /// `active`, `canceled`, `past_due`, `unpaid` or `trialing`.
+  public let status: String
+  public let currentPeriodEnd: String
+  public let cancelAtPeriodEnd: Bool
+  public let planName: String
+  public let creditsPerMonth: Int
+}
+
+/// A credit purchase, subscription payment or refund; `amount` in the provider's cents.
+public struct Transaction: Identifiable, Equatable {
+  public let id: String
+  /// `credit_purchase`, `subscription_payment` or `refund`.
+  public let type: String
+  public let amount: Int
+  public let currency: String
+  public let credits: Int
+  /// `pending`, `completed`, `failed` or `refunded`.
+  public let status: String
+  public var description: String? = none
+  public let createdAt: String
+}
+
+/// A named commercial source of product access (`ProductSubscriptionSummary`): its offers and their products, never merged into one
+/// inferred plan.
+public struct ProductSubscription: Identifiable, Equatable {
+  public let sourceId: String
+  public let status: String
+  public let periodEnd: String
+  public let cancelAtPeriodEnd: Bool
+  public let canCancel: Bool
+  public let offerNames: [String]
+  public let productNames: [String]
+
+  public var id: String { sourceId }
+}
+
+/// Where credits came from and how much of each is left (`SubscriptionCreditGrant`).
+public struct CreditGrant: Identifiable, Equatable {
+  public let id: String
+  public let invoiceId: String
+  /// `subscription_payment`, `subscription_proration` or `subscription_promotional_grant`.
+  public let origin: String
+  public let periodStart: String
+  public let periodEnd: String
+  public let granted: Int
+  public let consumed: Int
+  public let clawed: Int
+  public let remaining: Int
+}
+
+func listOf(_ value: JSONValue?, _ field: String) -> [JSONValue] { value?[field]?.array ?? value?.array ?? [] }
+
+public func readCreditPackages(_ value: JSONValue?) -> [CreditPackage] {
+  listOf(value, "packages").compactMap { item in
+    guard let o = item.object, let id = o["id"]?.string else { return none }
+    return CreditPackage(id: id, name: o["name"]?.string ?? id, credits: o["credits"]?.int ?? 0, price: o["price"]?.int ?? 0, currency: o["currency"]?.string ?? "")
+  }
+}
+
+public func readSubscriptionPlans(_ value: JSONValue?) -> [SubscriptionPlan] {
+  listOf(value, "plans").compactMap { item in
+    guard let o = item.object, let id = o["id"]?.string else { return none }
+    return SubscriptionPlan(id: id, name: o["name"]?.string ?? id, creditsPerMonth: o["creditsPerMonth"]?.int ?? 0, price: o["price"]?.int ?? 0, currency: o["currency"]?.string ?? "")
+  }
+}
+
+public func readCreditSubscriptions(_ value: JSONValue?) -> [CreditSubscription] {
+  listOf(value, "subscriptions").compactMap { item in
+    guard let o = item.object, let id = o["_id"]?.string else { return none }
+    let plan = o["plan"]?.object
+    return CreditSubscription(
+      id: id,
+      status: o["status"]?.string ?? "",
+      currentPeriodEnd: o["currentPeriodEnd"]?.string ?? "",
+      cancelAtPeriodEnd: o["cancelAtPeriodEnd"]?.bool ?? false,
+      planName: plan?["name"]?.string ?? "",
+      creditsPerMonth: plan?["creditsPerMonth"]?.int ?? 0,
+    )
+  }
+}
+
+public func readTransactions(_ value: JSONValue?) -> [Transaction] {
+  listOf(value, "transactions").compactMap { item in
+    guard let o = item.object, let id = o["_id"]?.string else { return none }
+    return Transaction(
+      id: id,
+      type: o["type"]?.string ?? "",
+      amount: o["amount"]?.int ?? 0,
+      currency: o["currency"]?.string ?? "",
+      credits: o["credits"]?.int ?? 0,
+      status: o["status"]?.string ?? "",
+      description: o["description"]?.string,
+      createdAt: o["createdAt"]?.string ?? "",
+    )
+  }
+}
+
+public func readProductSubscriptions(_ value: JSONValue?) -> [ProductSubscription] {
+  listOf(value, "subscriptions").compactMap { item in
+    guard let o = item.object, let id = o["sourceId"]?.string else { return none }
+    var offers: [String] = []
+    var products: [String] = []
+    for offer in o["offers"]?.array ?? [] {
+      if let name = offer["displayName"]?.string { offers.append(name) }
+      for product in offer["products"]?.array ?? [] {
+        if let name = product["displayName"]?.string { products.append(name) }
+      }
+    }
+    return ProductSubscription(
+      sourceId: id,
+      status: o["status"]?.string ?? "",
+      periodEnd: o["period"]?["end"]?.string ?? "",
+      cancelAtPeriodEnd: o["cancelAtPeriodEnd"]?.bool ?? false,
+      canCancel: o["canCancel"]?.bool ?? false,
+      offerNames: offers,
+      productNames: products,
+    )
+  }
+}
+
+public func readCreditGrants(_ value: JSONValue?) -> [CreditGrant] {
+  listOf(value, "grants").compactMap { item in
+    guard let o = item.object, let id = o["id"]?.string else { return none }
+    return CreditGrant(
+      id: id,
+      invoiceId: o["invoiceId"]?.string ?? "",
+      origin: o["origin"]?.string ?? "",
+      periodStart: o["period"]?["start"]?.string ?? "",
+      periodEnd: o["period"]?["end"]?.string ?? "",
+      granted: o["granted"]?.int ?? 0,
+      consumed: o["consumed"]?.int ?? 0,
+      clawed: o["clawed"]?.int ?? 0,
+      remaining: o["remaining"]?.int ?? 0,
+    )
+  }
+}
+
+/// The signed-in person every one of these reads is of: the key's subject, so a late answer for one person never shows under another.
+@MainActor
+func subject() -> String { Session.shared.accountId ?? "" }
+
+@MainActor
+func personal<T>(_ key: QueryKey, staleTime: Duration, retry: QueryRetry? = none, _ fetch: () async throws -> T) -> QuerySpec<T> {
+  QuerySpec(key: key, enabled: !subject().isEmpty && Session.shared.signedIn, staleTime: staleTime, retry: retry) { _ in try await fetch() }
+}
+
+/// The person's credits (`useCredits`).
+@MainActor
+public func creditsQuery() -> QuerySpec<Credits> {
+  personal(["credits", subject()], staleTime: .minutes(1), retry: .count(2)) { readCredits(try await Session.shared.api.get("/credits/")) }
+}
+
+/// The one-off credit packages (`useCreditPackages`).
+@MainActor
+public func creditPackagesQuery() -> QuerySpec<[CreditPackage]> {
+  personal(["credit-packages", subject()], staleTime: .hours(1), retry: .count(2)) { readCreditPackages(try await Session.shared.api.get("/billing/packages")) }
+}
+
+/// The API-credit plans (`useSubscriptionPlans`).
+@MainActor
+public func subscriptionPlansQuery() -> QuerySpec<[SubscriptionPlan]> {
+  personal(["subscription-plans", subject()], staleTime: .hours(1), retry: .count(2)) { readSubscriptionPlans(try await Session.shared.api.get("/billing/plans")) }
+}
+
+/// The person's transactions, the first `limit` (`useTransactions`).
+@MainActor
+public func transactionsQuery(limit: Int = 20, offset: Int = 0) -> QuerySpec<[Transaction]> {
+  personal(["transactions", subject(), "\(limit)", "\(offset)"], staleTime: .minutes(1), retry: .count(1)) {
+    readTransactions(try await Session.shared.api.get("/billing/transactions?limit=\(limit)&offset=\(offset)"))
+  }
+}
+
+public func productSubscriptionsKey(_ subject: String) -> QueryKey { ["product-subscriptions", subject] }
+public func creditSubscriptionsKey(_ subject: String) -> QueryKey { ["credit-subscriptions", subject] }
+
+/// The person's named product sources (`useProductSubscriptions`), never cached.
+@MainActor
+public func productSubscriptionsQuery() -> QuerySpec<[ProductSubscription]> {
+  personal(productSubscriptionsKey(subject()), staleTime: .seconds(0)) { readProductSubscriptions(try await Session.shared.api.get("/billing/product-subscriptions")) }
+}
+
+/// The person's credit grants (`useCreditGrants`), never cached.
+@MainActor
+public func creditGrantsQuery() -> QuerySpec<[CreditGrant]> {
+  personal(["credit-grants", subject()], staleTime: .seconds(0)) { readCreditGrants(try await Session.shared.api.get("/billing/credit-grants")) }
+}
+
+/// The person's API-credit plans (`useCreditSubscriptions`), never cached.
+@MainActor
+public func creditSubscriptionsQuery() -> QuerySpec<[CreditSubscription]> {
+  personal(creditSubscriptionsKey(subject()), staleTime: .seconds(0)) { readCreditSubscriptions(try await Session.shared.api.get("/billing/subscriptions")) }
+}
+
+/// What cancelling a source came to: done (it ends with the period), or accepted by the provider with the local record still to follow.
+public enum CancelOutcome: Equatable {
+  case cancelled
+  case reconciliationPending
+}
+
+/// Whether a cancellation asked for `captured` may still go: the person signed in now is the one it was asked for.
+public func sameSubject(captured: String, current: String?) -> Bool { current == captured }
+
+/// The person's plan and credit writes.
+public enum PersonalBillingData {
+  /// Starts a hosted checkout for a credit package (`useCreateCheckout`): its URL.
+  @MainActor
+  public static func creditsCheckout(packageId: String) async throws -> String {
+    let body = jsonObject([
+      "packageId": String.encode(packageId),
+      "successUrl": String.encode(returnAddress("/billing/plans?success=true")),
+      "cancelUrl": String.encode(returnAddress("/billing/plans?canceled=true")),
+    ])
+    return (try await Session.shared.api.post("/billing/checkout/credits", json: body))?["url"]?.string ?? ""
+  }
+
+  /// Starts a hosted checkout for an API-credit plan (`useCreateSubscriptionCheckout`): its URL.
+  @MainActor
+  public static func subscriptionCheckout(planId: String) async throws -> String {
+    let body = jsonObject([
+      "planId": String.encode(planId),
+      "successUrl": String.encode(returnAddress("/billing/plans?success=true")),
+      "cancelUrl": String.encode(returnAddress("/billing/plans?canceled=true")),
+    ])
+    return (try await Session.shared.api.post("/billing/checkout/subscription", json: body))?["url"]?.string ?? ""
+  }
+
+  /// Cancels a named source for `subject`, the person it was asked for (`useCancelNamedSubscription`): refused when another person
+  /// has signed in since, and only that person's lists are read again.
+  @MainActor
+  public static func cancel(kind: String, id: String, subject captured: String) async throws -> CancelOutcome {
+    if !sameSubject(captured: captured, current: Session.shared.accountId) {
+      throw ConsoleApiError(status: none, message: "The signed-in account changed; reload this subscription")
+    }
+    var outcome = CancelOutcome.cancelled
+    if kind == "product" {
+      let answer = try await Session.shared.api.post(
+        "/billing/product-subscriptions/cancel",
+        json: jsonObject(["sourceId": String.encode(id), "expectedSubjectAccountId": String.encode(captured)]),
+      )
+      if answer?["reconciliationPending"]?.bool == true { outcome = .reconciliationPending }
+    } else {
+      _ = try await Session.shared.api.post(
+        "/billing/subscriptions/cancel",
+        json: jsonObject(["subscriptionId": String.encode(id), "expectedSubjectAccountId": String.encode(captured)]),
+      )
+    }
+    QueryCache.shared.invalidate(productSubscriptionsKey(captured))
+    QueryCache.shared.invalidate(creditSubscriptionsKey(captured))
+    return outcome
+  }
+}
+
+/// Provider cents as the original writes them (`(cents / 100).toFixed(2)`), with the currency upper-cased after.
+public func centsText(_ cents: Int, _ currency: String) -> String {
+  let whole = abs(cents)
+  let fraction = whole % 100
+  return "\(cents < 0 ? "-" : "")\(whole / 100).\(fraction < 10 ? "0" : "")\(fraction) \(currency.uppercased())"
+}

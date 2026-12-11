@@ -1,0 +1,395 @@
+// The budgets tab's parts (the Expo app's components/billing/BudgetsTable.tsx, BudgetAlertsTable.tsx and BudgetFormDialog.tsx). A
+// budget is a ceiling on spend, never a pot of money: creating, raising, lowering or disabling one moves nothing. There is no delete,
+// only disable: removing a budget would silently re-interpret every threshold alert recorded against it.
+
+import AppCredentials
+import AppSpend
+import ApiError
+import DataTable
+import Dates
+import I18n
+import Money
+import Reporting
+import ReportingCharts
+import Workspace
+
+/// The scopes a new budget may apply to, in the control's order.
+let BUDGET_FORM_SCOPES: [String] = ["account", "application", "credential"]
+
+/// The words of a budget's status: disabled, at its limit, or active.
+func budgetStatusKey(_ budget: Budget) -> String {
+  if budget.status == "disabled" { return "billingPage.budgets.statusDisabled" }
+  return budget.utilizationBps >= 10000 ? "billingPage.budgets.statusAtLimit" : "billingPage.budgets.statusActive"
+}
+
+func budgetStatusHue(_ budget: Budget) -> String {
+  if budget.status == "disabled" { return "gray" }
+  return budget.utilizationBps >= 10000 ? "rose" : "lime"
+}
+
+/// The budgets a status and a search keep: the search reads what the budget applies to.
+@MainActor
+public func filterBudgets(_ budgets: [Budget], status: String, query: String) -> [Budget] {
+  let needle = query.trimmed().lowercased()
+  return budgets.filter { budget in
+    (status == "all" || budget.status == status) && (needle.isEmpty || budgetScopeLabel(budget).lowercased().contains(needle))
+  }
+}
+
+/// Every budget the account owns, with how full it is (`BudgetsTable`). `currentSpend`, `remaining` and `utilizationBps` come from the
+/// query the reservation path enforces with, so this table and a refusal can never disagree.
+public struct BudgetsTable: View {
+  public let budgets: [Budget]
+  public let canManage: Bool
+  public let onEdit: (Budget) -> Void
+  public let onToggle: (Budget) -> Void
+  @State private var status: String = "all"
+  @State private var query: String = ""
+  @State private var page: Int = 1
+
+  func baseColumns() -> [DataColumn<Budget>] {
+    [
+      DataColumn(id: "scope", header: String(localized: "billingPage.budgets.columns.budget"), value: { row in .text(budgetScopeLabel(row)) }, cell: { row in
+        VStack(alignment: .leading, spacing: .none) {
+          Text(budgetScopeLabel(row)).lines(1)
+          Text("\(String(localized: "billingPage.budgets.periods.\(row.period)")) · \(formatMoney(row.limitAmount, row.currency))").font(.xs).foregroundStyle(.muted)
+        }
+        .frame(width: .full)
+      }, share: 1.4, sortsDescendingFirst: false),
+      DataColumn(id: "used", header: String(localized: "billingPage.budgets.columns.used"), value: { row in .number(Double(row.utilizationBps)) }, cell: { row in
+        VStack(alignment: .leading, spacing: "6") {
+          Meter(Double(min(row.utilizationBps, 10000)), 10000.0).decorative()
+          Text(String(localized: "billingPage.budgets.used", args: ["percent": formatBasisPoints(row.utilizationBps)])).font(.xs).foregroundStyle(.muted)
+        }
+        .frame(width: .full)
+      }, share: 1.2),
+      DataColumn(id: "spent", header: String(localized: "billingPage.budgets.columns.spent"), value: { row in .number(plotNumber(row.currentSpend)) }, cell: { row in
+        Text(formatMoney(row.currentSpend, row.currency)).font(.sm).monospacedDigit()
+      }),
+      DataColumn(id: "remaining", header: String(localized: "billingPage.budgets.columns.remaining"), value: { row in .number(plotNumber(row.remaining)) }, cell: { row in
+        Text(formatMoney(row.remaining, row.currency)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "enforcement", header: String(localized: "billingPage.budgets.columns.atCeiling"), value: { row in .text(row.enforcement) }, cell: { row in
+        HueBadge(label: String(localized: "billingPage.budgets.enforcement.\(row.enforcement)"), hue: "neutral")
+      }),
+      DataColumn(id: "status", header: String(localized: "billingPage.budgets.columns.status"), value: { row in .text(row.status) }, cell: { row in
+        HueBadge(label: String(localized: budgetStatusKey(row)), hue: budgetStatusHue(row))
+      }),
+    ]
+  }
+
+  func columns() -> [DataColumn<Budget>] {
+    if !canManage { return baseColumns() }
+    return baseColumns() + [
+      DataColumn(id: "actions", header: String(localized: "billingPage.budgets.columns.actions"), cell: { row in
+        RowActions(
+          name: budgetScopeLabel(row),
+          actions: [
+            RowActionItem(icon: .edit, label: String(localized: "billingPage.budgets.edit"), onPress: { onEdit(row) }),
+            row.status == "active"
+              ? RowActionItem(icon: .pause, label: String(localized: "billingPage.budgets.disable"), onPress: { onToggle(row) })
+              : RowActionItem(icon: .playCircle, label: String(localized: "billingPage.budgets.rearm"), onPress: { onToggle(row) }),
+          ],
+        )
+      }, width: 120.0),
+    ]
+  }
+
+  func toolbar() -> View {
+    HStack(alignment: .center, spacing: "10") {
+      DataTableFilter(
+        value: Binding(get: status, set: { next in
+          status = next
+          page = 1
+        }),
+        label: String(localized: "billingPage.budgets.columns.status"),
+        options: [
+          DataTableOption(value: "all", label: String(localized: "billingPage.budgets.allStatuses")),
+          DataTableOption(value: "active", label: String(localized: "billingPage.budgets.statusActive")),
+          DataTableOption(value: "disabled", label: String(localized: "billingPage.budgets.statusDisabled")),
+        ],
+      )
+      DataTableSearch(text: Binding(get: query, set: { next in
+        query = next
+        page = 1
+      }), label: String(localized: "billingPage.budgets.search"))
+    }
+    .wrap()
+  }
+
+  public var body: some View {
+    let rows = filterBudgets(budgets, status: status, query: query)
+    DataTable(
+      rows: rows,
+      columns: columns(),
+      id: { row in row.spendingLimitId },
+      label: String(localized: "billingPage.budgets.tableLabel"),
+      title: String(localized: "billingPage.budgets.title"),
+      summary: String(localized: "billingPage.budgets.summary", count: rows.count),
+      toolbar: toolbar(),
+      page: page,
+      onPageChange: { next in page = next },
+      pageSize: 8,
+      emptyState: EmptyState(String(localized: "billingPage.budgets.noneTitle")).icon(.focus3).description(String(localized: "billingPage.budgets.none")).style(.compact),
+      minWidth: 900.0,
+      layout: .inset,
+    )
+  }
+}
+
+/// Threshold crossings, newest first (`BudgetAlertsTable`). Each is recorded once per budget, period and threshold. The record carries
+/// an amount and no currency, and none is invented: the budget it belongs to says which, while it is still listed.
+public struct BudgetAlertsTable: View {
+  public let alerts: [BudgetAlert]
+  /// The budgets the crossings belong to.
+  public let budgets: [Budget]
+  private let locale = ConsoleLocale.shared
+
+  func budget(_ spendingLimitId: String) -> Budget? { budgets.first(where: { b in b.spendingLimitId == spendingLimitId }) }
+
+  /// The budget's scope in words, from its id.
+  func budgetName(_ spendingLimitId: String) -> String { budget(spendingLimitId).map { b in budgetScopeLabel(b) } ?? spendingLimitId }
+
+  func columns() -> [DataColumn<BudgetAlert>] {
+    [
+      DataColumn(id: "when", header: String(localized: "billingPage.budgets.alerts.when"), value: { row in instantValue(row.createdAt) }, cell: { row in
+        Text(formatDateTime(row.createdAt, locale: locale.locale)).foregroundStyle(.muted)
+      }, share: 1.2),
+      DataColumn(id: "budget", header: String(localized: "billingPage.budgets.alerts.budget"), value: { row in .text(budgetName(row.spendingLimitId)) }, cell: { row in
+        Text(budgetName(row.spendingLimitId)).font(.sm).lines(1)
+      }, share: 1.4, sortsDescendingFirst: false),
+      DataColumn(id: "threshold", header: String(localized: "billingPage.budgets.alerts.threshold"), value: { row in .number(Double(row.thresholdBps)) }, cell: { row in
+        HueBadge(label: formatBasisPoints(row.thresholdBps), hue: row.thresholdBps >= 10000 ? "rose" : "yellow")
+      }),
+      DataColumn(id: "spend", header: String(localized: "billingPage.budgets.alerts.spend"), cell: { row in
+        Text(budget(row.spendingLimitId).map { b in formatMoney(row.spendAmount, b.currency) } ?? formatAmount(row.spendAmount)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  public var body: some View {
+    DataTable(
+      rows: alerts,
+      columns: columns(),
+      id: { row in row.alertId },
+      label: String(localized: "billingPage.budgets.alerts.label"),
+      title: String(localized: "billingPage.budgets.alertsTitle"),
+      summary: String(localized: "billingPage.budgets.alertsBody"),
+      defaultSort: DataSort(columnId: "when", direction: .descending),
+      pageSize: 6,
+      emptyState: EmptyState(String(localized: "billingPage.budgets.noAlerts")).icon(.notification3).style(.compact),
+      minWidth: 560.0,
+      layout: .inset,
+    )
+  }
+}
+
+/// What is wrong with a new budget's target, as its `billingPage.budgets.form.*` key, or none: an application or a credential scope
+/// names one.
+public func budgetTargetProblem(scope: String, applicationId: String, credentialId: String) -> String? {
+  if scope == "application" && applicationId.isEmpty { return "billingPage.budgets.form.errorApplication" }
+  if scope == "credential" && credentialId.isEmpty { return "billingPage.budgets.form.errorCredential" }
+  return none
+}
+
+/// The id a new budget's scope names: the account, the chosen application or the chosen credential.
+public func budgetTargetId(scope: String, accountId: String, applicationId: String, credentialId: String) -> String {
+  switch scope {
+  case "application":
+    return applicationId
+  case "credential":
+    return credentialId
+  default:
+    return accountId
+  }
+}
+
+/// Creates a budget against the account's spend, or edits one (`BudgetFormDialog`). Editing changes the ceiling, what happens at it
+/// and the alert thresholds; the scope, period and currency are fixed at creation. The ceiling is typed as text, checked as the
+/// ledger's exact decimal and sent as typed; a zero ceiling is refused. Mounted afresh on every opening (the caller keys it), so it
+/// starts from the budget being edited or from a clean form.
+public struct BudgetFormDialog: View {
+  @Binding var presented: Bool
+  public let accountId: String
+  /// The currencies the account actually holds a balance in.
+  public let currencies: [String]
+  /// Present when editing.
+  public var budget: Budget? = none
+
+  @State private var scope: String = budget?.scope ?? "account"
+  @State private var applicationId: String = ""
+  @State private var credentialId: String = ""
+  @State private var period: String = budget?.period ?? "monthly"
+  @State private var limitAmount: String = budget?.limitAmount ?? ""
+  @State private var pickedCurrency: String = budget?.currency ?? ""
+  @State private var enforcement: String = budget?.enforcement ?? "hard_stop"
+  @State private var thresholds: [Int] = budget?.alertThresholdBps ?? [7500, 10000]
+  @State private var problem: String? = none
+  @State private var saving: Bool = false
+  private let applications = ApplicationsStore.shared
+
+  @Query private var credentials: [ApplicationCredential] = credentialsQuery(applicationId, enabled: budget == none && scope == "credential" && !applicationId.isEmpty)
+
+  func editing() -> Bool { budget != none }
+
+  /// Balances load after the dialog opens, so the default currency is resolved when it is read.
+  func currency() -> String { pickedCurrency.isEmpty ? (currencies.first ?? "") : pickedCurrency }
+
+  func create() {
+    let amount = limitAmount.trimmed()
+    let target = budgetTargetId(scope: scope, accountId: accountId, applicationId: applicationId, credentialId: credentialId)
+    let values = BudgetFormValues(
+      period: period,
+      limitAmount: amount,
+      currency: currency().isEmpty ? none : currency(),
+      enforcement: enforcement,
+      alertThresholdBps: thresholds,
+    )
+    saving = true
+    Task {
+      do {
+        _ = try await BudgetsData.create(accountId: accountId, createBudgetBody(values, scope: scope, targetId: target))
+        toast(String(localized: "billingPage.budgets.created"))
+        presented = false
+      } catch { toast(failureMessage(error, String(localized: "billingPage.budgets.createFailed"))) }
+      saving = false
+    }
+  }
+
+  func update(_ current: Budget) {
+    let values = BudgetFormValues(period: current.period, limitAmount: limitAmount.trimmed(), enforcement: enforcement, alertThresholdBps: thresholds)
+    saving = true
+    Task {
+      do {
+        _ = try await BudgetsData.update(accountId: accountId, budgetId: current.spendingLimitId, editBudgetBody(values))
+        toast(String(localized: "billingPage.budgets.updated"))
+        presented = false
+      } catch { toast(failureMessage(error, String(localized: "billingPage.budgets.changeFailed"))) }
+      saving = false
+    }
+  }
+
+  func submit() {
+    // The ceiling first (exact, then not zero); the currency only when creating, then the target.
+    if let key = budgetFormProblem(limitAmount: limitAmount, currency: editing() ? "" : currency(), keys: "billingPage.budgets.form") {
+      problem = String(localized: key)
+      return
+    }
+    if let current = budget {
+      problem = none
+      update(current)
+      return
+    }
+    if let key = budgetTargetProblem(scope: scope, applicationId: applicationId, credentialId: credentialId) {
+      problem = String(localized: key)
+      return
+    }
+    problem = none
+    create()
+  }
+
+  func chooseApplication(_ next: String) {
+    applicationId = next
+    credentialId = ""
+  }
+
+  func target() -> View {
+    VStack(alignment: .leading, spacing: "xl") {
+      Field(String(localized: "billingPage.budgets.form.appliesTo")) {
+        Segmented($scope) {
+          for entry in BUDGET_FORM_SCOPES { Option(entry, String(localized: "billingPage.budgets.form.scopes.\(entry)")) }
+        }
+        .size(.sm)
+        .label(String(localized: "billingPage.budgets.form.appliesTo"))
+      }
+      if scope != "account" {
+        Field(String(localized: "billingPage.budgets.form.application")) {
+          Picker(Binding(get: applicationId, set: { next in chooseApplication(next) })) {
+            Option("", String(localized: "billingPage.budgets.form.chooseApplication"))
+            for app in applications.applications { Option(app.id, app.name) }
+          }
+          .label(String(localized: "billingPage.budgets.form.application"))
+        }
+        .description(applications.applications.isEmpty ? String(localized: "billingPage.budgets.form.noApplications") : none)
+      }
+      if scope == "credential" && !applicationId.isEmpty {
+        Field(String(localized: "billingPage.budgets.form.credential")) {
+          Picker($credentialId) {
+            Option("", String(localized: "billingPage.budgets.form.chooseCredential"))
+            for credential in credentials.value ?? [] { Option(credential.id, "\(credential.name) · \(credential.environment)") }
+          }
+          .label(String(localized: "billingPage.budgets.form.credential"))
+        }
+        .description((credentials.value ?? []).isEmpty && !credentials.isLoading ? String(localized: "billingPage.budgets.form.noCredentials") : none)
+      }
+      Field(String(localized: "billingPage.budgets.form.period")) {
+        Segmented($period) {
+          for entry in BUDGET_PERIODS { Option(entry, String(localized: "billingPage.budgets.periods.\(entry)")) }
+        }
+        .size(.sm)
+        .label(String(localized: "billingPage.budgets.form.period"))
+      }
+      if currencies.count > 1 {
+        Field(String(localized: "billingPage.budgets.form.currency")) {
+          Segmented(Binding(get: currency(), set: { next in pickedCurrency = next })) {
+            for code in currencies { Option(code, code) }
+          }
+          .size(.sm)
+          .label(String(localized: "billingPage.budgets.form.currency"))
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: "xl") {
+        if editing() {
+          Text(String(localized: "billingPage.budgets.form.fixedScope")).foregroundStyle(.muted)
+        } else {
+          target()
+        }
+        Field(String(localized: "billingPage.budgets.form.ceiling")) {
+          TextField($limitAmount, String(localized: "billingPage.budgets.form.ceiling")).inputMode(.decimal).placeholder("250.00")
+        }
+        Field(String(localized: "billingPage.budgets.form.atCeiling")) {
+          Segmented($enforcement) {
+            for entry in BUDGET_ENFORCEMENTS { Option(entry, String(localized: "billingPage.budgets.enforcement.\(entry)")) }
+          }
+          .size(.sm)
+          .label(String(localized: "billingPage.budgets.form.atCeiling"))
+        }
+        Text(String(localized: "billingPage.budgets.enforcementHint.\(enforcement)")).foregroundStyle(.muted)
+        Field(String(localized: "billingPage.budgets.form.alertAt")) {
+          HStack(alignment: .center, spacing: "6") {
+            for bps in BUDGET_ALERT_THRESHOLDS_BPS {
+              Chip(Text(formatBasisPoints(bps)))
+                .toggle(Binding(get: thresholds.contains(bps), set: { _ in thresholds = toggledThresholds(thresholds, bps) }))
+                .id(bps)
+            }
+          }
+          .wrap()
+        }
+        .description(String(localized: "billingPage.budgets.form.alertHint"))
+        .multiple()
+        if let message = problem { Admonition(Text(message)).style(.error) }
+      }
+      .padding(.vertical, .sm),
+    )
+    .title(String(localized: editing() ? "billingPage.budgets.form.editTitle" : "billingPage.budgets.form.title"))
+    .message(String(localized: "billingPage.budgets.form.description"))
+    .scrollable()
+    .buttons([
+      { label: String(localized: "common.cancel"), color: .cancel },
+      {
+        label: String(localized: editing() ? "common.save" : "billingPage.budgets.form.submit"),
+        onPress: { submit() },
+        disabled: saving,
+        loading: saving,
+        shouldCloseOnPress: false,
+      },
+    ])
+    .presented($presented)
+  }
+}

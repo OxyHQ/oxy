@@ -1,0 +1,142 @@
+import Reporting
+import ReportingCharts
+
+// The Expo app's lib/__tests__/reporting-charts.test.ts.
+
+struct Row: Equatable {
+  var day: String? = none
+  let app: String
+  let value: Double
+}
+
+let OPTIONS = StackedOptions<Row>(
+  keyOf: { row in row.app },
+  valueOf: { row in row.value },
+  labelOf: { key in key.uppercased() },
+  limit: 2,
+  otherLabel: "Other",
+)
+
+test("every UTC day of a range is listed inclusive, oldest first") {
+  #expect(calendarDays(DayRange(from: "2026-02-27", to: "2026-03-02")) == ["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"])
+  #expect(calendarDays(DayRange(from: "2026-10-22", to: "2026-10-22")) == ["2026-10-22"])
+}
+
+test("a day label names the UTC day regardless of the machine's zone") {
+  #expect(dayLabel("2026-10-22", locale: "en-US") == "Oct 22")
+}
+
+test("a window's pill id round-trips and defaults to 30 days") {
+  #expect(windowFromId(windowId(7)) == 7)
+  #expect(windowFromId(windowId(90)) == 90)
+  #expect(windowFromId("nonsense") == 30)
+}
+
+test("an exact decimal reads as a coordinate and never as NaN") {
+  #expect(plotNumber("12.50") == 12.5)
+  #expect(plotNumber("not money") == 0.0)
+}
+
+test("daily totals sum per day and zero-fill quiet days") {
+  let rows = [
+    Row(day: "d1", app: "a", value: 2.0),
+    Row(day: "d1", app: "b", value: 3.0),
+    Row(day: "d3", app: "a", value: 4.0),
+    Row(app: "a", value: 100.0),
+  ]
+  #expect(dailyTotals(rows, ["d1", "d2", "d3"], { row in row.value }) == [5.0, 0.0, 4.0])
+}
+
+test("group totals order keys by size, largest first") {
+  let rows = [Row(app: "a", value: 1.0), Row(app: "b", value: 9.0), Row(app: "a", value: 4.0)]
+  #expect(groupTotals(rows, { row in row.app }, { row in row.value }) == [KeyTotal(key: "b", value: 9.0), KeyTotal(key: "a", value: 5.0)])
+}
+
+test("the largest keys get a series each and the rest fold into Other") {
+  let rows = [
+    Row(day: "d1", app: "big", value: 10.0),
+    Row(day: "d2", app: "mid", value: 6.0),
+    Row(day: "d1", app: "small", value: 2.0),
+    Row(day: "d2", app: "tiny", value: 1.0),
+  ]
+  let stacked = stackedSeries(rows, ["d1", "d2"], OPTIONS)
+  #expect(stacked.series.map { s in s.label } == ["BIG", "MID", "Other"])
+  #expect(stacked.data[0].values == ["s0": 10.0, "s1": 0.0, "other": 2.0])
+  #expect(stacked.data[1].values == ["s0": 0.0, "s1": 6.0, "other": 1.0])
+}
+
+test("there is no Other series when everything fits") {
+  let stacked = stackedSeries([Row(day: "d1", app: "a", value: 1.0)], ["d1", "d2"], OPTIONS)
+  #expect(stacked.series.map { s in s.key } == ["s0"])
+}
+
+test("rows outside the window and keys that never carried traffic are left out") {
+  let rows = [Row(day: "old", app: "ghost", value: 50.0), Row(day: "d1", app: "zero", value: 0.0), Row(day: "d1", app: "a", value: 3.0)]
+  let stacked = stackedSeries(rows, ["d1", "d2"], OPTIONS)
+  #expect(stacked.series.map { s in s.label } == ["A"])
+  #expect(stacked.data.count == 2)
+}
+
+test("no data at all is a labelled zero row per day") {
+  let stacked = stackedSeries([Row](), ["d1", "d2"], OPTIONS)
+  #expect(stacked.series.isEmpty)
+  #expect(stacked.data.map { p in p.label } == [dayLabel("d1"), dayLabel("d2")])
+}
+
+test("a trend compares the last window to the one before it") {
+  #expect(trendRatio([1.0, 1.0, 2.0, 2.0], 2) == 1.0)
+  #expect(trendRatio([4.0, 4.0, 2.0, 2.0], 2) == -0.5)
+}
+
+test("a trend is none without two full windows or with a baseline of zero") {
+  #expect(trendRatio([1.0, 2.0, 3.0], 2) == none)
+  #expect(trendRatio([0.0, 0.0, 5.0, 5.0], 2) == none)
+}
+
+test("7, 30 and 90 day ranges are cut from one wide read") {
+  let allDays = calendarDays(DayRange(from: "2026-07-25", to: "2026-10-22"))
+  #expect(allDays.count == 90)
+  let rows = allDays.map { day in Row(day: day, app: "a", value: 1.0) }
+  let ranges = stackedRanges(rows, allDays, OPTIONS, { days in "\(days)d" })
+  #expect(ranges.map { r in r.id } == ["7d", "30d", "90d"])
+  #expect(ranges.map { r in r.data.count } == [7, 30, 90])
+  #expect(ranges[0].delta == 0.0)
+  #expect(ranges[2].delta == none)
+}
+
+test("a change chip is coloured by whether its direction is good news") {
+  #expect(deltaChip(0.053, "up") == DeltaChip(delta: "+5.3%", deltaColor: "lime"))
+  #expect(deltaChip(0.053, "down") == DeltaChip(delta: "+5.3%", deltaColor: "rose"))
+  #expect(deltaChip(-0.2, "down") == DeltaChip(delta: "-20.0%", deltaColor: "lime"))
+}
+
+test("spend-like figures stay neutral and nothing is said without a baseline") {
+  #expect(deltaChip(0.5, "neutral").deltaColor == "neutral")
+  #expect(deltaChip(none) == DeltaChip(delta: "—", deltaColor: "neutral"))
+  #expect(deltaChip(0.0001).delta == "0%")
+}
+
+test("small chart amounts do not read as zero") {
+  #expect(formatChartNumber(0.000003) == "0.000003")
+  #expect(formatChartNumber(0.5) == "0.5")
+  #expect(formatChartNumber(1234.567) == "1,234.57")
+  #expect(formatChartNumber(0.0) == "0")
+}
+
+test("a chart amount puts its currency code after the number, like every other amount") {
+  #expect(formatChartMoney(12.5, "USD") == "12.5 USD")
+}
+
+let UNITS_JSON = "{\"input_tokens\":10,\"output_tokens\":5,\"reasoning_tokens\":2,\"requests\":1}"
+
+func usageRow(_ app: String, requests: Int, errors: Int) -> UsageRow {
+  toUsageRow(try? JSON.parse("{\"applicationId\":\"\(app)\",\"requestCount\":\(requests),\"errorCount\":\(errors),\"units\":\(UNITS_JSON)}"))
+}
+
+test("usage rows collapse per key, ordered by requests") {
+  let rows = [usageRow("a", requests: 1, errors: 0), usageRow("b", requests: 5, errors: 1), usageRow("a", requests: 2, errors: 1)]
+  #expect(usageTotals(rows, { row in row.applicationId ?? "" }) == [
+    UsageKeyTotals(key: "b", requests: 5, errors: 1, inputTokens: 10, outputTokens: 5, reasoningTokens: 2),
+    UsageKeyTotals(key: "a", requests: 3, errors: 1, inputTokens: 20, outputTokens: 10, reasoningTokens: 4),
+  ])
+}

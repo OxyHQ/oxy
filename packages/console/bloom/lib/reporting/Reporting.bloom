@@ -330,6 +330,139 @@ public func toLedgerBalance(_ value: JSONValue?) -> LedgerBalance {
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
+/*  Reservations and charges                                                                                                      */
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+
+/// Money HELD against a request in flight: an authorisation taken before it runs, sized on its maximum cost. Never a charge.
+public struct PendingReservation: Identifiable, Equatable {
+  public let reservationId: String
+  public let requestId: String
+  public let applicationId: String
+  public let applicationCredentialId: String
+  public let environment: String
+  public let reservedAmount: String
+  public let currency: String
+  public let createdAt: String
+  public let expiresAt: String
+
+  public var id: String { reservationId }
+}
+
+/// One currency's holds.
+public struct HeldTotal: Equatable {
+  public let currency: String
+  public let reservationCount: Int
+  public let heldAmount: String
+}
+
+public struct PendingReservations: Equatable {
+  public let note: String
+  public let rows: [PendingReservation]
+  public let totals: [HeldTotal]
+  public let truncated: Bool
+}
+
+/// A reservation of an answer, field by field.
+public func toPendingReservation(_ value: JSONValue?) -> PendingReservation {
+  let o = value?.object
+  return PendingReservation(
+    reservationId: o?["reservationId"]?.string ?? "",
+    requestId: o?["requestId"]?.string ?? "",
+    applicationId: o?["applicationId"]?.string ?? "",
+    applicationCredentialId: o?["applicationCredentialId"]?.string ?? "",
+    environment: o?["environment"]?.string ?? "",
+    reservedAmount: o?["reservedAmount"]?.string ?? "0",
+    currency: o?["currency"]?.string ?? "",
+    createdAt: o?["createdAt"]?.string ?? "",
+    expiresAt: o?["expiresAt"]?.string ?? "",
+  )
+}
+
+/// The holds of `GET …/reservations` (`usePendingReservations`'s `select`).
+public func toPendingReservations(_ value: JSONValue?) -> PendingReservations {
+  let o = value?.object
+  return PendingReservations(
+    note: o?["note"]?.string ?? "",
+    rows: (o?["rows"]?.array ?? []).map { row in toPendingReservation(row) },
+    totals: (o?["totals"]?.array ?? []).map { total in
+      let t = total.object
+      return HeldTotal(currency: t?["currency"]?.string ?? "", reservationCount: count(t, "reservationCount"), heldAmount: t?["heldAmount"]?.string ?? "0")
+    },
+    truncated: o?["truncated"]?.bool ?? false,
+  )
+}
+
+/// A receipt settled for the exact amount served: the per-request detail behind the spend totals. Its units are what the charge was
+/// computed from, which is why they may sit beside an amount here and nowhere else.
+public struct SettledCharge: Identifiable, Equatable {
+  public let receiptId: String
+  public let requestId: String
+  public var generationId: String? = none
+  public var reservationId: String? = none
+  public var correctsReceiptId: String? = none
+  public let applicationId: String
+  public let applicationCredentialId: String
+  public let environment: String
+  public let outcome: String
+  public let usageSource: String
+  public let resolvedModelReference: String
+  public let servingProvider: String
+  public let platformFeeOnly: Bool
+  public let billedAmount: String
+  public let refundedAmount: String
+  public let netAmount: String
+  public let currency: String
+  public let settledAt: String
+  public let units: UsageUnitTotals
+
+  public var id: String { receiptId }
+}
+
+public struct SettledCharges: Equatable {
+  public let note: String
+  public let range: DayRange
+  public let rows: [SettledCharge]
+  public let truncated: Bool
+}
+
+/// A settled charge of an answer, field by field, its units too.
+public func toSettledCharge(_ value: JSONValue?) -> SettledCharge {
+  let o = value?.object
+  return SettledCharge(
+    receiptId: o?["receiptId"]?.string ?? "",
+    requestId: o?["requestId"]?.string ?? "",
+    generationId: o?["generationId"]?.string,
+    reservationId: o?["reservationId"]?.string,
+    correctsReceiptId: o?["correctsReceiptId"]?.string,
+    applicationId: o?["applicationId"]?.string ?? "",
+    applicationCredentialId: o?["applicationCredentialId"]?.string ?? "",
+    environment: o?["environment"]?.string ?? "",
+    outcome: o?["outcome"]?.string ?? "",
+    usageSource: o?["usageSource"]?.string ?? "",
+    resolvedModelReference: o?["resolvedModelReference"]?.string ?? "",
+    servingProvider: o?["servingProvider"]?.string ?? "",
+    platformFeeOnly: o?["platformFeeOnly"]?.bool ?? false,
+    billedAmount: o?["billedAmount"]?.string ?? "0",
+    refundedAmount: o?["refundedAmount"]?.string ?? "0",
+    netAmount: o?["netAmount"]?.string ?? "0",
+    currency: o?["currency"]?.string ?? "",
+    settledAt: o?["settledAt"]?.string ?? "",
+    units: toUsageUnits(o?["units"]),
+  )
+}
+
+/// The charges of `GET …/charges` (`useSettledCharges`'s `select`).
+public func toSettledCharges(_ value: JSONValue?) -> SettledCharges {
+  let o = value?.object
+  return SettledCharges(
+    note: o?["note"]?.string ?? "",
+    range: readRange(o?["range"]),
+    rows: (o?["rows"]?.array ?? []).map { row in toSettledCharge(row) },
+    truncated: o?["truncated"]?.bool ?? false,
+  )
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------ */
 /*  Budgets                                                                                                                       */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
@@ -394,6 +527,37 @@ public func toBudget(_ value: JSONValue?) -> Budget {
 /// The budgets of `GET …/spending-limits` (`useBudgets`'s `select`: its rows).
 public func toBudgets(_ value: JSONValue?) -> [Budget] {
   (value?.object?["rows"]?.array ?? []).map { row in toBudget(row) }
+}
+
+/// A budget threshold crossed, recorded once per budget, period and threshold. It carries an amount and no currency: the budget it
+/// belongs to says which one it was.
+public struct BudgetAlert: Identifiable, Equatable {
+  public let alertId: String
+  public let spendingLimitId: String
+  public let periodStart: String
+  public let thresholdBps: Int
+  public let spendAmount: String
+  public let createdAt: String
+
+  public var id: String { alertId }
+}
+
+/// A threshold crossing of an answer, field by field.
+public func toBudgetAlert(_ value: JSONValue?) -> BudgetAlert {
+  let o = value?.object
+  return BudgetAlert(
+    alertId: o?["alertId"]?.string ?? "",
+    spendingLimitId: o?["spendingLimitId"]?.string ?? "",
+    periodStart: o?["periodStart"]?.string ?? "",
+    thresholdBps: count(o, "thresholdBps"),
+    spendAmount: o?["spendAmount"]?.string ?? "0",
+    createdAt: o?["createdAt"]?.string ?? "",
+  )
+}
+
+/// The crossings of `GET …/spending-limits/alerts` (`useBudgetAlerts`'s `select`: its rows), newest first.
+public func toBudgetAlerts(_ value: JSONValue?) -> [BudgetAlert] {
+  (value?.object?["rows"]?.array ?? []).map { row in toBudgetAlert(row) }
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */

@@ -1,6 +1,106 @@
+import AppSpend
+import Billing
 import Page
+import Reporting
+import ReportingCharts
+import ReportKit
 
-/// `/billing/spend` (app/(shell)/(pages)/billing/spend.tsx): spend by application, model, provider and environment. Its body is the billing section's.
+/// The breakdowns the spend page offers (`BREAKDOWNS`): spend names the model that SERVED.
+let SPEND_BREAKDOWNS: [String] = ["application", "resolvedModel", "provider", "environment"]
+
+/// `/billing/spend` (app/(shell)/(pages)/billing/spend.tsx): what the account was actually charged, net of reversals, per currency, by
+/// application, served model, provider or environment. Every figure is read from the financial ledger; totals are the server's, one
+/// per currency, and nothing adds one currency to another. The counts for the same period are on Usage and may not agree with a bill.
 struct BillingSpendScreen: View {
-  var body: some View { PageSkeleton() }
+  @State private var breakdown: String = "application"
+  @State private var includeDescendants: Bool = false
+  /// The window the figures cover: the chart's period pill (a Bloom gap until the chart cards land) chooses it.
+  @State private var period: Int = 30
+  @State private var chosenCurrency: String = ""
+  @State private var wide: DayRange = lastCalendarDays(90)
+
+  /// The chart needs a row per day; the table, bars and figures what the ledger totals over the period, which only the server adds.
+  @Query private var daily: SpendReport = accountSpendReportQuery(billingAccess().accountId, range: wide, groupBy: ["day", breakdown], includeDescendants: includeDescendants, enabled: billingAccess().canRead)
+  @Query private var totals: SpendReport = accountSpendReportQuery(billingAccess().accountId, range: lastCalendarDays(period), groupBy: [breakdown], includeDescendants: includeDescendants, enabled: billingAccess().canRead)
+
+  func days() -> [String] { calendarDays(wide) }
+
+  func currencies() -> [String] { (totals.value?.totals ?? []).map { total in total.currency } }
+
+  /// The chosen currency while the report holds it, else its first.
+  func currency() -> String? {
+    let all = currencies()
+    if all.contains(chosenCurrency) { return chosenCurrency }
+    return all.first
+  }
+
+  func keyOf(_ row: SpendRow) -> String { spendDimensionValue(row, breakdown) }
+
+  func labelOf(_ key: String) -> String { breakdown == "application" && key != "—" ? applicationName(key) : key }
+
+  func dimensionLabel() -> String { String(localized: "reporting.dimensions.\(breakdown)") }
+
+  func content(_ currency: String, _ total: SpendTotal) -> View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if daily.value?.truncated == true {
+        Admonition(Text(String(localized: "billingPage.spend.chartTruncated"))).style(.warning)
+      }
+      SpendStats(total: total, daily: (daily.value?.rows ?? []).filter { row in row.currency == currency }, days: days(), period: period)
+      SpendCharts(
+        overTimeTitle: String(localized: "billingPage.spend.overTime", args: ["dimension": dimensionLabel().lowercased()]),
+        breakdownTitle: dimensionLabel(),
+        currency: currency,
+      )
+      SpendTable(
+        rows: (totals.value?.rows ?? []).filter { row in row.currency == currency },
+        keyOf: { row in keyOf(row) },
+        labelOf: { key in labelOf(key) },
+        dimensionLabel: dimensionLabel(),
+        linksToApplication: breakdown == "application",
+        truncated: totals.value?.truncated == true,
+      )
+      .id("\(breakdown)-\(currency)")
+    }
+    .frame(width: .full)
+  }
+
+  func report() -> View {
+    if daily.isLoading || totals.isLoading {
+      VStack(alignment: .leading, spacing: .lg) {
+        ReportOverviewSkeleton()
+        TableSkeleton()
+      }
+      .frame(width: .full)
+    } else if totals.isFailed || daily.isFailed {
+      ApiState(error: totals.error ?? daily.error, retry: {
+        Task { try? await totals.refetch() }
+        Task { try? await daily.refetch() }
+      })
+    } else if let code = currency(), let total = totals.value?.totals.first(where: { entry in entry.currency == code }) {
+      content(code, total)
+    } else {
+      EmptyState(String(localized: "billingPage.spend.emptyTitle"))
+        .icon(.moneyDollarCircle)
+        .description(String(localized: "billingPage.spend.nothing"))
+    }
+  }
+
+  var body: some View {
+    if !billingAccess().canRead {
+      NoBillingAccess()
+    } else {
+      VStack(alignment: .leading, spacing: .lg) {
+        ProvenanceBanner(provenance: LEDGER_PROVENANCE)
+        ReportToolbar(
+          dimensions: SPEND_BREAKDOWNS,
+          dimension: $breakdown,
+          includeDescendants: $includeDescendants,
+          currencies: currencies(),
+          currency: Binding(get: currency() ?? "", set: { next in chosenCurrency = next }),
+        )
+        report()
+      }
+      .frame(width: .full)
+    }
+  }
 }

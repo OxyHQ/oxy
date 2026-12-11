@@ -43,6 +43,30 @@ test("the readers drop an unlisted field from a budget and a balance bucket") {
   #expect(toLedgerBalanceBucket(parsed("{\(bucket),\"wholesaleCost\":\"1\"}")) == toLedgerBalanceBucket(parsed("{\(bucket)}")))
 }
 
+let CHARGE = "\"receiptId\":\"rcpt_1\",\"requestId\":\"req_1\",\"applicationId\":\"app_1\",\"applicationCredentialId\":\"cred_1\",\"environment\":\"production\",\"outcome\":\"completed\",\"usageSource\":\"provider_reported\",\"resolvedModelReference\":\"vendor/model@1\",\"servingProvider\":\"vendor\",\"platformFeeOnly\":false,\"billedAmount\":\"0.010000000000\",\"refundedAmount\":\"0.000000000000\",\"netAmount\":\"0.010000000000\",\"currency\":\"USD\",\"settledAt\":\"2026-08-01T00:00:00.000Z\""
+
+test("the readers drop an unlisted field from a settled charge, nested units included") {
+  let polluted = toSettledCharge(parsed("{\(CHARGE),\"upstreamWholesaleCost\":\"0.001\",\"units\":{\"input_tokens\":10,\"deploymentId\":\"deploy_secret\"}}"))
+  let clean = toSettledCharge(parsed("{\(CHARGE),\"units\":{\"input_tokens\":10}}"))
+  #expect(polluted == clean)
+  #expect(polluted.receiptId == "rcpt_1")
+  #expect(polluted.units.input_tokens == 10)
+}
+
+test("the readers drop an unlisted field from a reservation") {
+  let reservation = "\"reservationId\":\"res_1\",\"requestId\":\"req_1\",\"applicationId\":\"app_1\",\"applicationCredentialId\":\"cred_1\",\"environment\":\"production\",\"reservedAmount\":\"0.050000000000\",\"currency\":\"USD\",\"createdAt\":\"2026-08-01T00:00:00.000Z\",\"expiresAt\":\"2026-08-01T00:05:00.000Z\""
+  #expect(toPendingReservation(parsed("{\(reservation),\"secretRef\":\"vault:x\"}")) == toPendingReservation(parsed("{\(reservation)}")))
+  #expect(toPendingReservation(parsed("{\(reservation)}")).reservedAmount == "0.050000000000")
+}
+
+test("the readers drop an unlisted field from a budget threshold crossing") {
+  let alert = "\"alertId\":\"alert_1\",\"spendingLimitId\":\"lim_1\",\"periodStart\":\"2026-08-01T00:00:00.000Z\",\"thresholdBps\":7500,\"spendAmount\":\"75.000000000000\",\"createdAt\":\"2026-08-10T00:00:00.000Z\""
+  let view = toBudgetAlert(parsed("{\(alert),\"internalRouteId\":\"route_secret\"}"))
+  #expect(view == toBudgetAlert(parsed("{\(alert)}")))
+  #expect(view.thresholdBps == 7500)
+  #expect(view.spendAmount == "75.000000000000")
+}
+
 test("a budget keeps its alert thresholds") {
   #expect(toBudget(parsed("{\(BUDGET)}")).alertThresholdBps == [7500])
   #expect(toBudgets(parsed("{\"rows\":[{\(BUDGET)}]}")).map { b in b.spendingLimitId } == ["lim_1"])

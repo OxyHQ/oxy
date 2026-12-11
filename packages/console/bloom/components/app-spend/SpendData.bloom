@@ -65,6 +65,70 @@ public func applicationSpendReportQuery(_ applicationId: String, range: DayRange
   }
 }
 
+/// The query of an account report: its range, its grouping, and the projects under the account when asked (`includeDescendants`, left
+/// out unless true, as the original's undefined parameter is).
+func accountReportQuery(_ range: DayRange, _ groupBy: [String], _ includeDescendants: Bool) -> String {
+  "\(reportQuery(range, groupBy))\(includeDescendants ? "&includeDescendants=true" : "")"
+}
+
+public func accountUsageReportKey(_ accountId: String, _ range: DayRange, _ groupBy: [String]) -> QueryKey {
+  ["reporting-account-usage", accountId, range.from, range.to, groupBy.joined(separator: ",")]
+}
+public func accountSpendReportKey(_ accountId: String, _ range: DayRange, _ groupBy: [String]) -> QueryKey {
+  ["reporting-account-spend", accountId, range.from, range.to, groupBy.joined(separator: ",")]
+}
+
+/// An account's usage, units and eventually consistent (`useAccountUsageReport`). The key leaves the scope out, as the original's.
+@MainActor
+public func accountUsageReportQuery(_ accountId: String, range: DayRange, groupBy: [String], includeDescendants: Bool = false, enabled: Bool = true) -> QuerySpec<UsageReport> {
+  QuerySpec(
+    key: accountUsageReportKey(accountId, range, groupBy) + [includeDescendants ? "descendants" : "own"],
+    enabled: !accountId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(60),
+    retry: .count(1),
+  ) { _ in
+    toUsageReport(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/usage?\(accountReportQuery(range, groupBy, includeDescendants))"))
+  }
+}
+
+/// An account's spend, money and authoritative (`useAccountSpendReport`).
+@MainActor
+public func accountSpendReportQuery(_ accountId: String, range: DayRange, groupBy: [String], includeDescendants: Bool = false, enabled: Bool = true) -> QuerySpec<SpendReport> {
+  QuerySpec(
+    key: accountSpendReportKey(accountId, range, groupBy) + [includeDescendants ? "descendants" : "own"],
+    enabled: !accountId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in
+    toSpendReport(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/spend?\(accountReportQuery(range, groupBy, includeDescendants))"))
+  }
+}
+
+/// Money held against in-flight requests (`usePendingReservations`): nothing on this list has been charged. A hold is short-lived by
+/// construction, so this is the one reporting read where a stale answer misleads within seconds.
+@MainActor
+public func pendingReservationsQuery(_ accountId: String, limit: Int = 100, enabled: Bool = true) -> QuerySpec<PendingReservations> {
+  QuerySpec(key: ["reporting-reservations", accountId], enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .seconds(10), retry: .count(1)) { _ in
+    toPendingReservations(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/reservations?limit=\(limit)"))
+  }
+}
+
+/// Individual settled charges, the per-request detail behind the spend totals (`useSettledCharges`).
+@MainActor
+public func settledChargesQuery(_ accountId: String, range: DayRange, limit: Int = 100, enabled: Bool = true) -> QuerySpec<SettledCharges> {
+  QuerySpec(key: ["reporting-charges", accountId, range.from, range.to], enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    toSettledCharges(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/charges?from=\(percentEncoded(range.from))&to=\(percentEncoded(range.to))&limit=\(limit)"))
+  }
+}
+
+/// Budget thresholds that were crossed, newest first (`useBudgetAlerts`): served beside the budgets, a ledger figure like them.
+@MainActor
+public func budgetAlertsQuery(_ accountId: String, limit: Int = 50, enabled: Bool = true) -> QuerySpec<[BudgetAlert]> {
+  QuerySpec(key: ["reporting-budget-alerts", accountId], enabled: !accountId.isEmpty && enabled && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    toBudgetAlerts(try await Session.shared.api.get("\(REPORTING)/accounts/\(percentEncoded(accountId))/spending-limits/alerts?limit=\(limit)"))
+  }
+}
+
 /// Every budget the account owns, with what has been spent against each (`useBudgets`): `currentSpend` comes from the query the
 /// reservation path enforces with, so this screen and a refusal never disagree.
 @MainActor
@@ -104,18 +168,36 @@ public struct BudgetFormValues: Equatable {
 
 func thresholdsJSON(_ values: [Int]) -> JSONValue { Array.encode(values, { n in Int.encode(n) }) }
 
-/// The body of an application-scoped budget (`CreateBudgetInput` with `scope: application`): the scope cannot disagree with its target.
-public func createApplicationBudgetBody(_ values: BudgetFormValues, applicationId: String) -> JSONValue {
+/// The field that names a scope's target (`CreateBudgetInput`'s discriminated union).
+func budgetTargetField(_ scope: String) -> String {
+  switch scope {
+  case "application":
+    return "scopeApplicationId"
+  case "credential":
+    return "scopeApplicationCredentialId"
+  default:
+    return "scopeAccountId"
+  }
+}
+
+/// The body of a new budget (`CreateBudgetInput`): the scope and the one target field it names, so "scope says account, the form
+/// names an application" cannot be built.
+public func createBudgetBody(_ values: BudgetFormValues, scope: String, targetId: String) -> JSONValue {
   var fields: [String: JSONValue] = [
     "period": String.encode(values.period),
     "limitAmount": String.encode(values.limitAmount),
     "enforcement": String.encode(values.enforcement),
     "alertThresholdBps": thresholdsJSON(values.alertThresholdBps),
-    "scope": String.encode("application"),
-    "scopeApplicationId": String.encode(applicationId),
+    "scope": String.encode(scope),
   ]
+  fields[budgetTargetField(scope)] = String.encode(targetId)
   if let currency = values.currency { fields["currency"] = String.encode(currency) }
   return jsonObject(fields)
+}
+
+/// The body of an application-scoped budget (`CreateBudgetInput` with `scope: application`): the scope cannot disagree with its target.
+public func createApplicationBudgetBody(_ values: BudgetFormValues, applicationId: String) -> JSONValue {
+  createBudgetBody(values, scope: "application", targetId: applicationId)
 }
 
 /// The body of an edit (`UpdateBudgetInput`): the ceiling, the enforcement and the thresholds; the SCOPE is never editable.

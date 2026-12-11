@@ -1,6 +1,132 @@
+import ApiError
+import Billing
+import I18n
 import Page
+import Session
 
-/// `/billing/plans` (app/(shell)/(pages)/billing/plans.tsx): subscriptions and credit plans. Its body is the billing section's.
+/// `/billing/plans` (app/(shell)/(pages)/billing/plans.tsx): product plans and credits, the SIGNED-IN PERSON's subscriptions and not
+/// the account's pay-as-you-go balance. Product offers grant named rights, API-credit plans buy monthly credits, and inference spend
+/// is exact money settled per request through the ledger: they share no unit and are never added together, which the explainer says.
 struct BillingPlansScreen: View {
-  var body: some View { PageSkeleton() }
+  private let locale = ConsoleLocale.shared
+  @State private var pending: PendingCancel? = none
+  @State private var cancelling: Bool = false
+
+  @Query private var credits: Credits = creditsQuery()
+  @Query private var packages: [CreditPackage] = creditPackagesQuery()
+  @Query private var plans: [SubscriptionPlan] = subscriptionPlansQuery()
+  @Query private var creditSubscriptions: [CreditSubscription] = creditSubscriptionsQuery()
+  @Query private var productSubscriptions: [ProductSubscription] = productSubscriptionsQuery()
+  @Query private var grants: [CreditGrant] = creditGrantsQuery()
+  @Query private var transactions: [Transaction] = transactionsQuery()
+
+  /// The API-credit plans that are live.
+  func liveCreditPlans() -> [CreditSubscription] {
+    (creditSubscriptions.value ?? []).filter { plan in plan.status == "active" || plan.status == "trialing" }
+  }
+
+  func confirmCancel() {
+    guard let target = pending else { return }
+    cancelling = true
+    let subject = Session.shared.accountId ?? ""
+    Task {
+      do {
+        let outcome = try await PersonalBillingData.cancel(kind: target.kind, id: target.id, subject: subject)
+        if target.kind == "product" && outcome == .reconciliationPending { toast(String(localized: "billingPage.plans.cancelPending")) }
+        pending = none
+      } catch { toast(failureMessage(error, String(localized: "billingPage.plans.cancelFailed"))) }
+      cancelling = false
+    }
+  }
+
+  func cancelMessage() -> String? {
+    guard let target = pending else { return none }
+    return String(
+      localized: target.kind == "product" ? "billingPage.plans.cancelProductConfirm" : "billingPage.plans.cancelCreditConfirm",
+      args: ["name": target.name],
+    )
+  }
+
+  func subscriptions() -> View {
+    if productSubscriptions.isLoading || creditSubscriptions.isLoading {
+      TableSkeleton(rows: 3, columns: 4)
+    } else if productSubscriptions.isFailed || creditSubscriptions.isFailed {
+      ApiState(
+        error: productSubscriptions.error ?? creditSubscriptions.error,
+        retry: {
+          Task { try? await productSubscriptions.refetch() }
+          Task { try? await creditSubscriptions.refetch() }
+        },
+      )
+    } else {
+      SubscriptionsTable(
+        rows: subscriptionRows(products: productSubscriptions.value ?? [], creditPlans: creditSubscriptions.value ?? [], locale: locale.locale),
+        onCancel: { next in pending = next },
+      )
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      Admonition {
+        Text(String(localized: "billingPage.plans.explainerTitle")).weight(.semibold)
+        Text(String(localized: "billingPage.plans.explainerBody"))
+      }
+      .style(.info)
+
+      if credits.isLoading {
+        StatsSkeleton(count: 3)
+      } else if credits.isFailed {
+        ApiState(error: credits.error, retry: { Task { try? await credits.refetch() } })
+      } else if let value = credits.value {
+        CreditStats(credits: value, planName: liveCreditPlans().first?.planName ?? String(localized: "billingPage.plans.freePlan"))
+      }
+
+      subscriptions()
+
+      if liveCreditPlans().isEmpty && !plans.isLoading {
+        PlanPicker(plans: plans.value ?? []).id((plans.value ?? []).map { plan in plan.id }.joined(separator: ","))
+      }
+
+      if packages.isLoading {
+        TableSkeleton(rows: 2, columns: 2)
+      } else if !(packages.value ?? []).isEmpty {
+        PurchaseCredits(packages: packages.value ?? [])
+      }
+
+      if grants.isFailed {
+        ApiState(error: grants.error, retry: { Task { try? await grants.refetch() } })
+      } else if grants.isLoading {
+        TableSkeleton(rows: 3, columns: 5)
+      } else {
+        CreditGrantsTable(grants: grants.value ?? [])
+        Text(String(localized: "billingPage.plans.grantsNote")).font(.xs).foregroundStyle(.muted).padding(.horizontal, .xs)
+      }
+
+      if transactions.isFailed {
+        ApiState(error: transactions.error, retry: { Task { try? await transactions.refetch() } })
+      } else if transactions.isLoading {
+        TableSkeleton(rows: 4, columns: 5)
+      } else {
+        TransactionsTable(transactions: transactions.value ?? [])
+      }
+
+      Dialog(Text(""))
+        .title(String(localized: "billingPage.plans.cancelTitle"))
+        .message(cancelMessage() ?? "")
+        .buttons([
+          { label: String(localized: "common.cancel"), color: .cancel },
+          {
+            label: String(localized: "billingPage.plans.cancelConfirmAction"),
+            color: .destructive,
+            onPress: { confirmCancel() },
+            disabled: cancelling,
+            loading: cancelling,
+            shouldCloseOnPress: false,
+          },
+        ])
+        .presented(Binding(get: pending != none, set: { on in if !on { pending = none } }))
+    }
+    .frame(width: .full)
+  }
 }

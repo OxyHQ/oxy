@@ -1,0 +1,172 @@
+// The holds and charges tab's parts (the Expo app's components/billing/HoldsTable.tsx and ChargesTable.tsx): money HELD and money
+// CHARGED, two lists that are deliberately not one. A hold is an authorisation taken before a request runs, sized on its maximum
+// cost; nothing in it has been charged. A charge is a receipt settled for the exact amount served.
+
+import AppSpend
+import DataTable
+import Dates
+import I18n
+import Money
+import Page
+import Reporting
+import ReportingCharts
+
+/// Money held against requests in flight, with what is held per currency above it (`HoldsTable`).
+public struct HoldsTable: View {
+  public let held: PendingReservations
+  private let locale = ConsoleLocale.shared
+
+  func columns() -> [DataColumn<PendingReservation>] {
+    [
+      DataColumn(id: "request", header: String(localized: "billingPage.charges.request"), cell: { row in
+        Text(row.requestId).font(.xs).font(.mono).lines(1)
+      }, share: 1.4),
+      DataColumn(id: "application", header: String(localized: "billingPage.charges.application"), value: { row in .text(applicationName(row.applicationId)) }, cell: { row in
+        Text(applicationName(row.applicationId)).foregroundStyle(.muted).lines(1)
+      }, sortsDescendingFirst: false),
+      DataColumn(id: "environment", header: String(localized: "billingPage.charges.environment"), value: { row in .text(row.environment) }, cell: { row in
+        Text(row.environment).foregroundStyle(.muted)
+      }),
+      DataColumn(id: "expires", header: String(localized: "billingPage.charges.expires"), value: { row in instantValue(row.expiresAt) }, cell: { row in
+        Text(formatDateTime(row.expiresAt, locale: locale.locale)).foregroundStyle(.muted)
+      }, sortsDescendingFirst: false),
+      DataColumn(id: "held", header: String(localized: "billingPage.charges.held"), value: { row in .number(plotNumber(row.reservedAmount)) }, cell: { row in
+        Text(formatMoney(row.reservedAmount, row.currency)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if !held.totals.isEmpty {
+        ConsoleStats(stats: held.totals.map { total in
+          ConsoleStat(
+            icon: .lock,
+            label: String(localized: "billingPage.charges.heldTitle"),
+            value: formatMoneyHeadline(total.heldAmount, total.currency),
+            delta: String(localized: "billingPage.charges.heldAcross", count: total.reservationCount),
+          )
+        })
+      }
+      DataTable(
+        rows: held.rows,
+        columns: columns(),
+        id: { row in row.reservationId },
+        label: String(localized: "billingPage.charges.heldTable"),
+        title: String(localized: "billingPage.charges.heldTitle"),
+        summary: held.truncated ? String(localized: "billingPage.charges.heldTruncated") : String(localized: "billingPage.charges.heldSummary", count: held.rows.count),
+        pageSize: 8,
+        emptyState: EmptyState(String(localized: "billingPage.charges.nothingHeld")).icon(.lock).style(.compact),
+        minWidth: 680.0,
+        layout: .inset,
+      )
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The outcomes present in the charges, in the order they first appear.
+public func chargeOutcomes(_ charges: [SettledCharge]) -> [String] {
+  var out: [String] = []
+  for charge in charges {
+    if !out.contains(charge.outcome) { out.append(charge.outcome) }
+  }
+  return out
+}
+
+/// The charges an outcome and a search keep: the search reads the served model, the request id and the provider.
+public func filterCharges(_ charges: [SettledCharge], outcome: String, query: String) -> [SettledCharge] {
+  let needle = query.trimmed().lowercased()
+  return charges.filter { charge in
+    (outcome == "all" || charge.outcome == outcome)
+      && (needle.isEmpty
+        || charge.resolvedModelReference.lowercased().contains(needle)
+        || charge.requestId.lowercased().contains(needle)
+        || charge.servingProvider.lowercased().contains(needle))
+  }
+}
+
+/// Settled receipts for the exact amount served, the detail behind the Spend totals (`ChargesTable`). The token counts are the
+/// receipt's own units, what the charge was computed from, which is why they may sit beside an amount here and nowhere else.
+public struct ChargesTable: View {
+  public let charges: [SettledCharge]
+  @Binding public var rangeDays: Int
+  public let truncated: Bool
+  @State private var outcome: String = "all"
+  @State private var query: String = ""
+  @State private var page: Int = 1
+  private let locale = ConsoleLocale.shared
+
+  func count(_ value: Int) -> String { formatCount(value, locale: locale.locale) }
+
+  func columns() -> [DataColumn<SettledCharge>] {
+    [
+      DataColumn(id: "settled", header: String(localized: "billingPage.charges.settled"), value: { row in instantValue(row.settledAt) }, cell: { row in
+        Text(formatDateTime(row.settledAt, locale: locale.locale)).foregroundStyle(.muted)
+      }, share: 1.2),
+      DataColumn(id: "model", header: String(localized: "billingPage.charges.servedModel"), value: { row in .text(row.resolvedModelReference) }, cell: { row in
+        Text(row.resolvedModelReference).font(.xs).font(.mono).lines(1)
+      }, share: 1.4, sortsDescendingFirst: false),
+      DataColumn(id: "provider", header: String(localized: "billingPage.charges.provider"), value: { row in .text(row.servingProvider) }, cell: { row in
+        Text(row.servingProvider).foregroundStyle(.muted)
+      }, sortsDescendingFirst: false),
+      DataColumn(id: "outcome", header: String(localized: "billingPage.charges.outcome"), value: { row in .text(row.outcome) }, cell: { row in
+        HStack(alignment: .center, spacing: "6") {
+          HueBadge(label: row.outcome, hue: row.outcome == "completed" ? "lime" : "gray")
+          if row.platformFeeOnly { HueBadge(label: String(localized: "billingPage.charges.feeOnly"), hue: "neutral") }
+        }
+        .wrap()
+      }),
+      DataColumn(id: "tokens", header: String(localized: "billingPage.charges.tokens"), value: { row in .number(Double(row.units.input_tokens + row.units.output_tokens)) }, cell: { row in
+        Text("\(count(row.units.input_tokens)) / \(count(row.units.output_tokens))").font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "net", header: String(localized: "billingPage.charges.net"), value: { row in .number(plotNumber(row.netAmount)) }, cell: { row in
+        Text(formatMoney(row.netAmount, row.currency)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  func toolbar() -> View {
+    HStack(alignment: .center, spacing: "10") {
+      DataTableFilter(
+        value: Binding(get: "\(rangeDays)", set: { next in rangeDays = Int(next) ?? 7 }),
+        label: String(localized: "reporting.period"),
+        options: REPORT_RANGE_DAYS.map { days in DataTableOption(value: "\(days)", label: String(localized: "reporting.lastDays", args: ["count": "\(days)"])) },
+      )
+      DataTableFilter(
+        value: Binding(get: outcome, set: { next in
+          outcome = next
+          page = 1
+        }),
+        label: String(localized: "billingPage.charges.outcome"),
+        options: [DataTableOption(value: "all", label: String(localized: "billingPage.charges.allOutcomes"))]
+          + chargeOutcomes(charges).map { value in DataTableOption(value: value, label: value) },
+      )
+      DataTableSearch(text: Binding(get: query, set: { next in
+        query = next
+        page = 1
+      }), label: String(localized: "billingPage.charges.search"))
+    }
+    .wrap()
+  }
+
+  public var body: some View {
+    let rows = filterCharges(charges, outcome: outcome, query: query)
+    DataTable(
+      rows: rows,
+      columns: columns(),
+      id: { row in row.receiptId },
+      label: String(localized: "billingPage.charges.chargedTable"),
+      title: String(localized: "billingPage.charges.chargedTitle"),
+      summary: truncated ? String(localized: "billingPage.charges.truncated") : String(localized: "billingPage.charges.chargedSummary", count: rows.count),
+      toolbar: toolbar(),
+      defaultSort: DataSort(columnId: "settled", direction: .descending),
+      page: page,
+      onPageChange: { next in page = next },
+      pageSize: 10,
+      emptyState: EmptyState(String(localized: "billingPage.charges.nothingCharged")).style(.compact),
+      minWidth: 860.0,
+      layout: .inset,
+    )
+  }
+}

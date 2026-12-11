@@ -1,0 +1,245 @@
+// Reporting rows shaped for what Bloom's chart cards take (the Expo app's lib/reporting-charts.ts).
+//
+// Plot values are not amounts. lib/money keeps every amount an exact decimal string and has no `add`; a chart cannot, it positions
+// marks on a numeric axis. `plotNumber` is the ONE place a ledger string becomes a `Double`, and what it makes is only ever drawn or
+// summed for a hover readout. A figure a customer reads as money (a stat, a table cell, a bill) is always the server's own string
+// through `formatMoney`; the server also supplies the per-currency totals, so no page adds amounts to make a headline. Usage counts
+// are integers, so summing them here is exact.
+
+import Reporting
+
+/// The windows a chart's period pill offers. The overview reads the widest once.
+public let CHART_WINDOWS: [Int] = [7, 30, 90]
+
+/// The id the range pill reports for a window (`30d`).
+public func windowId(_ days: Int) -> String { "\(days)d" }
+
+/// The window of a pill id; 30 days for anything else.
+public func windowFromId(_ id: String) -> Int {
+  CHART_WINDOWS.first(where: { days in windowId(days) == id }) ?? 30
+}
+
+/// Every UTC calendar day of a range, oldest first, so a quiet day is a zero and not a gap.
+public func calendarDays(_ range: DayRange) -> [String] {
+  var days: [String] = []
+  guard let start = Date.parse(iso8601: "\(range.from)T00:00:00Z"), let end = Date.parse(iso8601: "\(range.to)T00:00:00Z") else { return days }
+  var at = start
+  while at <= end {
+    days.append(toCalendarDate(at))
+    at = at.addingTimeInterval(86400.0)
+  }
+  return days
+}
+
+/// `Oct 22`: the X label and hovered title of a day. UTC, like the rollups.
+public func dayLabel(_ day: String, locale: String = "en-US") -> String {
+  guard let date = Date.parse(iso8601: "\(day)T00:00:00Z") else { return day }
+  return date.formatted(.dateTime.month(.abbreviated).day(), locale: locale, timeZone: "UTC")
+}
+
+let LEGEND_LABEL_MAX = 28
+
+/// A series name short enough for a chart legend row, which does not wrap or clip a long one.
+public func legendLabel(_ label: String) -> String {
+  if label.count <= LEGEND_LABEL_MAX { return label }
+  return "\(String(label.prefix(LEGEND_LABEL_MAX - 1)).trimmed())…"
+}
+
+/// An exact decimal string as a plot coordinate. Never shown as an amount; never NaN.
+public func plotNumber(_ amount: String) -> Double {
+  guard let value = Double(amount.trimmed()), value.isFinite else { return 0.0 }
+  return value
+}
+
+/// A row with a calendar day, the shape every daily reporting row has (`UsageRow`, `SpendRow`).
+public struct DayRow {
+  public var day: String? = none
+}
+
+/// One value per day of `days`, summing the rows that fall on it.
+public func dailyTotals<Row: DayRow>(_ rows: [Row], _ days: [String], _ valueOf: (Row) -> Double) -> [Double] {
+  var byDay: [String: Double] = [:]
+  for row in rows {
+    if let day = row.day { byDay[day] = (byDay[day] ?? 0.0) + valueOf(row) }
+  }
+  return days.map { day in byDay[day] ?? 0.0 }
+}
+
+/// One key's total.
+public struct KeyTotal: Equatable {
+  public let key: String
+  public let value: Double
+}
+
+/// A total per distinct key, largest first (keys of equal size keep the order they first appeared in).
+public func groupTotals<Row>(_ rows: [Row], _ keyOf: (Row) -> String, _ valueOf: (Row) -> Double) -> [KeyTotal] {
+  var order: [String] = []
+  var totals: [String: Double] = [:]
+  for row in rows {
+    let key = keyOf(row)
+    if totals[key] == none { order.append(key) }
+    totals[key] = (totals[key] ?? 0.0) + valueOf(row)
+  }
+  return order.map { key in KeyTotal(key: key, value: totals[key] ?? 0.0) }.sorted { left, right in left.value > right.value }
+}
+
+/// One series of an area chart: its key in a point's values and its legend label.
+public struct AreaSeries: Equatable {
+  public let key: String
+  public let label: String
+}
+
+/// One X position of an area chart: its label and a value per series key.
+public struct AreaPoint: Equatable {
+  public let label: String
+  public var values: [String: Double] = [:]
+}
+
+/// What a stacked area chart draws.
+public struct StackedSeries: Equatable {
+  public let data: [AreaPoint]
+  public let series: [AreaSeries]
+}
+
+/// One range of the period pill, each carrying its own data, series and headline change.
+public struct AreaRange: Equatable {
+  public let id: String
+  public let label: String
+  public let data: [AreaPoint]
+  public let series: [AreaSeries]
+  public var delta: Double? = none
+}
+
+/// How a stack is cut: what a row's key and value are, a key's display name (an application id becomes its name), how many keys
+/// keep a series of their own (the rest folded into one), the folded series' name and the locale of the day labels.
+public struct StackedOptions<Row> {
+  public let keyOf: (Row) -> String
+  public let valueOf: (Row) -> Double
+  public let labelOf: (String) -> String
+  public let limit: Int
+  public let otherLabel: String
+  public var locale: String = "en-US"
+}
+
+/// Area-chart data stacked by a dimension: the `limit` largest keys of the window get a series each, everything else is one `Other`
+/// series on top, so the legend stays readable however many applications or models an account has.
+public func stackedSeries<Row: DayRow>(_ rows: [Row], _ days: [String], _ options: StackedOptions<Row>) -> StackedSeries {
+  let inWindow = rows.filter { row in
+    guard let day = row.day else { return false }
+    return days.contains(day)
+  }
+  let ranked = groupTotals(inWindow, options.keyOf, options.valueOf).filter { entry in entry.value > 0.0 }
+  let named = Array(ranked.prefix(options.limit))
+  var series: [AreaSeries] = []
+  var seriesOfKey: [String: String] = [:]
+  var index = 0
+  for entry in named {
+    seriesOfKey[entry.key] = "s\(index)"
+    series.append(AreaSeries(key: "s\(index)", label: legendLabel(options.labelOf(entry.key))))
+    index += 1
+  }
+  if ranked.count > named.count { series.append(AreaSeries(key: "other", label: options.otherLabel)) }
+
+  var cells: [String: Double] = [:]
+  for row in inWindow {
+    let cell = "\(row.day ?? "")|\(seriesOfKey[options.keyOf(row)] ?? "other")"
+    cells[cell] = (cells[cell] ?? 0.0) + options.valueOf(row)
+  }
+  let data = days.map { day in
+    var values: [String: Double] = [:]
+    for entry in series { values[entry.key] = cells["\(day)|\(entry.key)"] ?? 0.0 }
+    return AreaPoint(label: dayLabel(day, locale: options.locale), values: values)
+  }
+  return StackedSeries(data: data, series: series)
+}
+
+/// The share the last `window` values moved against the `window` before them; none without two full windows or a baseline of zero.
+public func trendRatio(_ values: [Double], _ window: Int) -> Double? {
+  if values.count < window * 2 { return none }
+  var latest = 0.0
+  var previous = 0.0
+  var index = 0
+  for value in values {
+    if index >= values.count - window {
+      latest += value
+    } else if index >= values.count - window * 2 {
+      previous += value
+    }
+    index += 1
+  }
+  if previous == 0.0 { return none }
+  return (latest - previous) / previous
+}
+
+/// The period pill's three ranges, each with its own stacked data, headline change and series, cut from one wide read.
+public func stackedRanges<Row: DayRow>(_ rows: [Row], _ allDays: [String], _ options: StackedOptions<Row>, _ labelOfWindow: (Int) -> String) -> [AreaRange] {
+  let totals = dailyTotals(rows, allDays, options.valueOf)
+  return CHART_WINDOWS.map { window in
+    let stacked = stackedSeries(rows, Array(allDays.suffix(window)), options)
+    return AreaRange(id: windowId(window), label: labelOfWindow(window), data: stacked.data, series: stacked.series, delta: trendRatio(totals, window))
+  }
+}
+
+/// A stat's change chip: the text, and its tone (`lime` good news, `rose` bad, `neutral` neither).
+public struct DeltaChip: Equatable {
+  public let delta: String
+  public let deltaColor: String
+}
+
+/// `5.3` written with exactly one decimal, as `toFixed(1)`.
+func oneDecimal(_ value: Double) -> String {
+  let tenths = Int((abs(value) * 10.0).rounded())
+  return "\(value < 0.0 ? "-" : "")\(tenths / 10).\(tenths % 10)"
+}
+
+/// The change chip of a ratio. `better` says which direction is good news: `up`, `down`, or `neutral` (spend: neither).
+public func deltaChip(_ ratio: Double?, _ better: String = "up") -> DeltaChip {
+  guard let ratio else { return DeltaChip(delta: "—", deltaColor: "neutral") }
+  let percent = ratio * 100.0
+  if abs(percent) < 0.05 { return DeltaChip(delta: "0%", deltaColor: "neutral") }
+  let delta = "\(percent > 0.0 ? "+" : "")\(oneDecimal(percent))%"
+  if better == "neutral" { return DeltaChip(delta: delta, deltaColor: "neutral") }
+  let good = (percent > 0.0) == (better == "up")
+  return DeltaChip(delta: delta, deltaColor: good ? "lime" : "rose")
+}
+
+/// A plot value as text: grouped, with as many decimals as it takes not to read as zero (a per-token price of `0.000003` must not
+/// read `0.00`).
+public func formatChartNumber(_ value: Double, locale: String = "en-US") -> String {
+  let magnitude = abs(value)
+  let digits = magnitude == 0.0 || magnitude >= 1.0 ? 2 : (magnitude >= 0.01 ? 4 : 6)
+  return value.formatted(fractionDigits: 0...digits, locale: locale)
+}
+
+/// A plot value with its currency code after it, like every other amount.
+public func formatChartMoney(_ value: Double, _ currency: String, locale: String = "en-US") -> String {
+  "\(formatChartNumber(value, locale: locale)) \(currency)"
+}
+
+/// One breakdown key's counts over a period. Integers, so the sums are exact.
+public struct UsageKeyTotals: Equatable {
+  public let key: String
+  public var requests: Int = 0
+  public var errors: Int = 0
+  public var inputTokens: Int = 0
+  public var outputTokens: Int = 0
+  public var reasoningTokens: Int = 0
+}
+
+/// The usage rows collapsed per key, busiest first (`usageTotals`).
+public func usageTotals(_ rows: [UsageRow], _ keyOf: (UsageRow) -> String) -> [UsageKeyTotals] {
+  var order: [String] = []
+  var byKey: [String: UsageKeyTotals] = [:]
+  for row in rows {
+    let key = keyOf(row)
+    var current = byKey[key] ?? UsageKeyTotals(key: key)
+    if byKey[key] == none { order.append(key) }
+    current.requests += row.requestCount
+    current.errors += row.errorCount
+    current.inputTokens += row.units.input_tokens
+    current.outputTokens += row.units.output_tokens
+    current.reasoningTokens += row.units.reasoning_tokens
+    byKey[key] = current
+  }
+  return order.compactMap { key in byKey[key] }.sorted { left, right in left.requests > right.requests }
+}

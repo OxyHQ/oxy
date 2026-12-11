@@ -1,6 +1,21 @@
-import Page
+import Billing
+import Reporting
+import ReportKit
 
-/// `/billing/audit` (app/(shell)/(pages)/billing/audit.tsx): the ledger. Its body is the billing section's.
+/// `/billing/audit` (app/(shell)/(pages)/billing/audit.tsx): what changed about this account's money (funds added, credit granted,
+/// charges reversed, invoices paid). The other ledger entry kinds are internal and the API withholds them; per-request settlements are
+/// on Holds and charges. The API sends `actorKind` without an actor id, on purpose.
 struct BillingAuditScreen: View {
-  var body: some View { PageSkeleton() }
+  var body: some View {
+    let access = billingAccess()
+    if !access.canRead {
+      NoBillingAccess()
+    } else {
+      VStack(alignment: .leading, spacing: .lg) {
+        ProvenanceBanner(provenance: LEDGER_PROVENANCE)
+        BillingAuditTrail(accountId: access.accountId).id(access.accountId)
+      }
+      .frame(width: .full)
+    }
+  }
 }

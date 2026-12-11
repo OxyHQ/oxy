@@ -1,0 +1,81 @@
+// A row of headline figures (the original's `StatCards`): each with its icon, label, value, a change or a note, and a sparkline of
+// the period when it has one. Every page's figures are drawn through it, so they read one way.
+
+/// One figure (`StatCardsItem`).
+public struct ConsoleStat: Equatable {
+  public let icon: Glyph
+  public let label: String
+  public let value: String
+  /// The change chip's words, or a note (`+5.3%`, `Prepaid`, `$3.00 held`).
+  public var delta: String = ""
+  /// The chip's tone (`deltaChip`'s `deltaColor`): `lime` good news, `rose` bad, `neutral` neither.
+  public var deltaColor: String = "neutral"
+  /// The period's values, drawn as a sparkline (the original's `accessory`); none draws none.
+  public var spark: [Double]? = none
+}
+
+/// The tone a sparkline takes for a change chip's colour.
+func sparkTone(_ deltaColor: String) -> SparklineTone {
+  switch deltaColor {
+  case "lime":
+    return .positive
+  case "rose":
+    return .negative
+  default:
+    return .accent
+  }
+}
+
+/// The figures.
+///
+/// BLOOM GAP: the DOM renderer does not draw `StatCards` yet (B0960). Until it does, each figure is a row of a grouped section: its
+/// icon, its label, its value, the change or the note under the label, and the period's sparkline at the trailing edge tinted as
+/// the change reads. When it does, the body is `StatCards(stats)` with each `ConsoleStat` as its `StatCardsItem` (the sparkline its
+/// `accessory`), `.columns(columns)`.
+public struct ConsoleStats: View {
+  public let stats: [ConsoleStat]
+  /// The cards' columns at the widest breakpoint (`StatCards`' `columns`, 4 by default).
+  public var columns: Int = 4
+
+  public var body: some View {
+    GroupedSection {
+      for stat in stats {
+        GroupedSectionItem(stat.label)
+          .leadingView(Icon(stat.icon))
+          .value(stat.value)
+          .description(stat.delta)
+          .trailing(stat.spark.map { values in Sparkline(values).tint(sparkTone(stat.deltaColor)).frame(width: "80", height: "28") })
+          .id(stat.label)
+      }
+    }
+    .separator(.line)
+    .frame(width: .full)
+  }
+}
+
+/// The skeleton of a row of figures (the original's `StatsSkeleton`): `count` tiles, each a label, a value and a note line.
+public struct StatsSkeleton: View {
+  public var count: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      HStack(alignment: .top, spacing: .md) {
+        for index in range(count) {
+          VStack(alignment: .leading, spacing: .md) {
+            Skeleton("text").frame(width: "45%", height: "md")
+            Skeleton("text").frame(width: "65%", height: "28")
+            Skeleton("text").frame(width: "35%", height: "md")
+          }
+          .padding(.all, .lg)
+          .border(.border, .hairline)
+          .corner(.xl)
+          .grow()
+          .frame(minWidth: "160")
+          .id(index)
+        }
+      }
+      .wrap()
+      .frame(width: .full)
+    }
+  }
+}

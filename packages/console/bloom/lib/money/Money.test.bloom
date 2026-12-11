@@ -103,3 +103,14 @@ test("a headline rounds half-up to cents without a float, and a sub-cent amount 
   #expect(formatMoneyHeadline("473.51", "USD") == "473.51 USD")
   #expect(formatMoneyHeadline("0.003456", "USD") == "0.003456 USD")
 }
+
+test("an exact decimal is what the ledger's schema accepts, and nothing a float would make of it") {
+  #expect(isExactDecimal("250.00"))
+  #expect(isExactDecimal("0"))
+  #expect(isExactDecimal("0.000000000001"))
+  #expect(!isExactDecimal("1e3"))
+  #expect(!isExactDecimal("-5"))
+  #expect(!isExactDecimal("01.5"))
+  #expect(!isExactDecimal("1.0000000000001"))
+  #expect(!isExactDecimal(""))
+}

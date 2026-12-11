@@ -7,9 +7,6 @@
 import Money
 import Reporting
 
-/// The ledger's exact decimal (contracts' `exactDecimalSchema`): non-negative, no exponent, at most 18 integer and 12 fraction digits.
-let EXACT_DECIMAL_PATTERN = "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$"
-
 /// ISO 4217 alpha-3 (contracts' `currencyCodeSchema`).
 let CURRENCY_CODE_PATTERN = "^[A-Z]{3}$"
 
@@ -21,15 +18,19 @@ func wholeMatch(_ text: String, _ pattern: String) -> Bool {
   return text.wholeMatch(of: expression) != none
 }
 
-/// What is wrong with a ceiling and a currency, as the `appsInference.budgets.form.*` key the dialog says, or none: the exact decimal
-/// first, then zero, then the currency (only when one is given).
-public func budgetFormProblem(limitAmount: String, currency: String) -> String? {
+/// What is wrong with a ceiling and a currency, as the key under `keys` the dialog says (`errorExact`, `errorZero`, `errorCurrency`;
+/// an application's dialog says `appsInference.budgets.form.*`, the billing page's `billingPage.budgets.form.*`), or none: the exact
+/// decimal first, then zero, then the currency (only when one is given).
+public func budgetFormProblem(limitAmount: String, currency: String, keys: String = "appsInference.budgets.form") -> String? {
   let amount = limitAmount.trimmed()
-  if !wholeMatch(amount, EXACT_DECIMAL_PATTERN) { return "appsInference.budgets.form.errorExact" }
-  if wholeMatch(amount, ZERO_AMOUNT_PATTERN) { return "appsInference.budgets.form.errorZero" }
-  if !currency.isEmpty && !wholeMatch(currency, CURRENCY_CODE_PATTERN) { return "appsInference.budgets.form.errorCurrency" }
+  if !isExactDecimal(amount) { return "\(keys).errorExact" }
+  if wholeMatch(amount, ZERO_AMOUNT_PATTERN) { return "\(keys).errorZero" }
+  if !isCurrencyCode(currency) && !currency.isEmpty { return "\(keys).errorCurrency" }
   return none
 }
+
+/// Whether a code is ISO 4217 alpha-3 (contracts' `currencyCodeSchema`).
+public func isCurrencyCode(_ currency: String) -> Bool { wholeMatch(currency, CURRENCY_CODE_PATTERN) }
 
 /// The thresholds after a chip press: one taken off, or one added in the closed set's order.
 public func toggledThresholds(_ current: [Int], _ bps: Int) -> [Int] {
