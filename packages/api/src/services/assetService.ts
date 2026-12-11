@@ -2733,25 +2733,42 @@ export class AssetService {
       storageKey = await this.variantKeyOrOriginal(file, variant);
     }
 
-    // The variant/original key already encodes visibility (public objects are
-    // written under `public/`). When it is, verify the object is present and
-    // serve it via the CDN.
-    if (isPublicKey(storageKey)) {
-      if (await this.s3Service.fileExists(storageKey)) {
-        return cdnUrlForStorageKey(storageKey);
-      }
-      return null;
+    const reachable = await this.cdnUrlIfReachable(storageKey);
+    if (reachable || isPublicKey(storageKey)) {
+      return reachable;
     }
 
-    // Legacy public object stored at a non-public key. It becomes CDN-reachable
-    // only once copied under the `public/` prefix (one-shot S3 backfill). Probe
-    // for the backfilled object; serve via CDN if present, otherwise signal the
-    // caller to stream through our origin.
-    const publicKey = applyPublicPrefix(storageKey);
+    // A public, active file whose object is still at its bare (private)
+    // spelling with no `public/` copy: a rendition made before the file was
+    // published, or a legacy key the one-shot backfill never copied. The bytes
+    // exist and the file is public, so publish them now (copy under `public/`
+    // and repoint the row, the same relocation a visibility change does)
+    // rather than answer the public CDN with a 404 for an image that exists.
+    // Every later request takes the fast path above.
+    if (!(await this.s3Service.fileExists(storageKey))) {
+      return null;
+    }
+    logger.warn('Public file served from a private key; publishing it to the CDN', {
+      fileId: file.id,
+      variant,
+      storageKey,
+    });
+    await this.enterServing(file);
+    return this.cdnUrlIfReachable(storageKey);
+  }
+
+  /**
+   * The `cloud.oxy.so` URL of `key` when its bytes are CDN-reachable: the key
+   * itself when it is a `public/` key, else its backfilled `public/` copy.
+   */
+  private async cdnUrlIfReachable(key: string): Promise<string | null> {
+    if (isPublicKey(key)) {
+      return (await this.s3Service.fileExists(key)) ? cdnUrlForStorageKey(key) : null;
+    }
+    const publicKey = applyPublicPrefix(key);
     if (await this.s3Service.fileExists(publicKey)) {
       return buildCdnUrl(stripPublicPrefix(publicKey));
     }
-
     return null;
   }
 

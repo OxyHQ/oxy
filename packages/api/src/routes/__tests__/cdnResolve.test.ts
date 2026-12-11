@@ -12,7 +12,8 @@
  *      bytes are ever streamed here.
  *   3. A non-active file resolves to 404 before any CDN probe.
  *   4. A missing/unknown id resolves to 404.
- *   5. A public file with no CDN-reachable copy (probe returns null) → 404.
+ *   5. A public file with no CDN-reachable copy (probe returns null) → 404;
+ *      a SIZE of it whose original is reachable → the original, uncached.
  *   6. A throwing CDN probe is a 503 the client retries, never cached, unless
  *      it says the rendition cannot exist (`NotFoundError`): that is a 404.
  *
@@ -391,6 +392,41 @@ describe('GET /cdn/:id — public CDN origin resolver', () => {
     mockGetPublicCdnUrl.mockResolvedValue(null);
 
     const res = await requestNoFollow(server, `/cdn/${NO_COPY_FILE_ID}`);
+
+    expect(res.status).toBe(404);
+    expect(res.location).toBeUndefined();
+  });
+
+  it('serves the original, uncached, when a size of a public image is not on the CDN', async () => {
+    mockGetFile.mockResolvedValue({
+      id: PUBLIC_FILE_ID,
+      status: 'active',
+      visibility: 'public',
+      storageKey: 'public/content/2026/03/bb/bb7a29b85077cd58d945959b017bc954.png',
+      variants: [],
+    });
+    mockGetPublicCdnUrl.mockImplementation((_file: unknown, variant?: string) =>
+      Promise.resolve(variant ? null : ORIGINAL_CDN_URL),
+    );
+
+    for (const variant of ['w1280', 'w640', 'w320', 'thumb']) {
+      const res = await requestNoFollow(server, `/cdn/${PUBLIC_FILE_ID}?variant=${variant}`);
+      expect(res.status).toBe(302);
+      expect(res.location).toBe(ORIGINAL_CDN_URL);
+      expect(res.cacheControl).toBe('no-store');
+    }
+  });
+
+  it('still 404s a size when the original is not on the CDN either', async () => {
+    mockGetFile.mockResolvedValue({
+      _id: NO_COPY_FILE_ID,
+      status: 'active',
+      visibility: 'public',
+      storageKey: 'content/2026/03/dd/legacy.png',
+    });
+    mockGetPublicCdnUrl.mockResolvedValue(null);
+
+    const res = await requestNoFollow(server, `/cdn/${NO_COPY_FILE_ID}?variant=w320`);
 
     expect(res.status).toBe(404);
     expect(res.location).toBeUndefined();
