@@ -1,6 +1,8 @@
 # Changelog — `@oxy.so/core`
 
-## Unreleased
+## 7.79.0
+
+Same `@oxy.so/contracts`.
 
 ### Added
 
@@ -8,9 +10,14 @@
 - **`oxy.assets.setPoster`, `resetPoster`**: choose a video's poster (a frame by `timeSec`, or another image you own by `imageFileId`) or go back to the automatic one.
 - **`ServiceAssetMetadata.captions`, `posterRevision`, `posterUrl`**: what `OxyServer`'s `assets.metadataByIds` now reports for a video. Each is absent when there is nothing to say, so other files keep their shape. Pass `posterRevision` as the `revision` of the video's image sizes (`publicUrl(id, 'w1280', undefined, { revision })`) to show the chosen poster through every cache.
 
+## 7.78.0
+
+Same `@oxy.so/contracts`.
+
 ### Removed
 
-- **`oxy.users.requestVerification`** and the `accountVerification` / `editProfile.items.verifyAccount` strings: verification is based on reputation and can no longer be requested, applied for or bought.
+- `oxy.users.requestVerification`: verification comes from an account's reputation and cannot be requested. The API has retired the route behind it: `POST /users/verify/request` now answers 410 Gone (`VERIFICATION_REQUEST_RETIRED`) whatever SDK version calls it.
+- Translations: `accountVerification.*` and `editProfile.items.verifyAccount.*`, which only the removed services screen drew.
 
 ## 7.77.0
 

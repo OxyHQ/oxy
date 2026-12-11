@@ -10,9 +10,9 @@
 - `POST /assets/service/by-ids` adds `captions`, `posterRevision` and `posterUrl` for a video, each absent when there is nothing to say: every other response is unchanged.
 - Automatic captions: the asset worker has a speech-to-text step after the ladder (`services/autoCaptions.ts`), off while `AUTO_CAPTION_TRANSCRIBER` is `null`. Kaana's transcription answers without cue timings and only Alia's relationship admits it, so turning it on needs both. No migration.
 
-### `POST /users/verify/request` is removed
+### Verification cannot be requested (`POST /users/verify/request` answers 410)
 
-- Verification comes from an account's reputation; the route is gone and the path answers the router's 404.
+- Verification comes from an account's reputation; it cannot be requested or bought. The route only logged the request and stored nothing, so no data or job goes with it. It now answers `410 VERIFICATION_REQUEST_RETIRED` to every caller, signed in or not, and reads nothing. Its body schema (`verifyRequestSchema`) is gone. Reputation-based verification is unchanged.
 
 ### The in-app Terms and Privacy Policy notice is retired
 
