@@ -3,11 +3,11 @@
 // reads from `X-Oxy-App-Assertion` and verifies against Oxy's JWKS. The proof, by platform:
 //
 // - **web**: none in the body; the browser's `Origin` on `POST /apps/assertions` is it (a page cannot set it).
-// - **Android**: a Play Integrity standard token over the `requestHash` of a challenge from `POST /apps/assertions/challenge`.
+// - **Android**: none. A service that needs to know the app reads its declared public client id instead (Allo ADR 0003 B6,
+//   Telegram's model: no Play Integrity).
 // - **iOS**: App Attest, later.
 //
-// What is here is the exchange with no platform call (the token comes from the caller), so `OxyAccount.appAssertion()` on each
-// host and the tests share it. It mirrors `@oxy.so/services`' `AppAssertionManager.obtain` and the contracts' `appAssertions.ts`.
+// What is here is the exchange, so `OxyAccount.appAssertion()` on each host and the tests share it. It mirrors `@oxy.so/services`' `AppAssertionManager.obtain` and the contracts' `appAssertions.ts`.
 
 import OxyCore
 
@@ -23,24 +23,14 @@ public let APP_ASSERTION_PERMANENT_REFUSALS: [String] = [
   "session_other_application",
   "platform_not_registered",
   "origin_not_registered",
-  "integrity_unconfigured",
 ]
 
 /// How this build proves the app.
 public enum AppProof: Equatable {
   /// The browser's `Origin` (the web).
   case origin
-  /// A Play Integrity token (Android).
-  case playIntegrity
-  /// None this build can give (iOS before App Attest, a test): the reason.
+  /// None this build can give (Android, iOS before App Attest, a test): the reason.
   case unsupported(String)
-}
-
-/// What the platform's Play Integrity call answered.
-public enum PlayIntegrityAnswer: Equatable {
-  case token(String)
-  /// No token: `unsupported`, or Google's error code.
-  case failed(String)
 }
 
 /// An assertion Oxy signed: send `assertion` as `X-Oxy-App-Assertion`.
@@ -61,15 +51,8 @@ public enum AppAssertionOutcome: Equatable {
   case unsupported(String)
   /// Oxy said no, with its code (`APP_ASSERTION_ERROR_CODES`); one of `APP_ASSERTION_PERMANENT_REFUSALS` holds for the session.
   case refused(String)
-  /// Oxy or the platform could not answer now (offline, `integrity_unavailable`, Google busy): ask again later.
+  /// Oxy could not answer now (offline, busy): ask again later.
   case unavailable(String)
-}
-
-/// A device challenge: what a Play Integrity token binds (`requestHash`) and the Google Cloud project it is asked for.
-public struct AppAssertionChallenge: Equatable {
-  public let challenge: String
-  public let requestHash: String
-  public let cloudProjectNumber: String?
 }
 
 private let ASSERTION_PLATFORMS: [String] = ["web", "android", "ios", "oxyos", "astro"]
@@ -130,23 +113,6 @@ public func readAppAssertion(_ payload: JSONValue?) -> OxyAppAssertion? {
   return OxyAppAssertion(assertion: assertion, applicationId: applicationId, platform: platform, expiresAt: at.millisecondsSince1970)
 }
 
-/// `POST /apps/assertions/challenge`'s answer, or none.
-public func readAppAssertionChallenge(_ payload: JSONValue?) -> AppAssertionChallenge? {
-  guard let object = unwrapped(payload) else {
-    return none
-  }
-  guard let challenge = object["challenge"]?.string else {
-    return none
-  }
-  guard let requestHash = object["requestHash"]?.string else {
-    return none
-  }
-  if challenge.count != 43 || requestHash.count != 43 {
-    return none
-  }
-  return AppAssertionChallenge(challenge: challenge, requestHash: requestHash, cloudProjectNumber: object["cloudProjectNumber"]?.string)
-}
-
 /// The registry's id of an application, from its public record (`GET /auth/oauth/client/:clientId`, `{ application: { id } }`).
 public func readPublicApplicationId(_ payload: JSONValue?) -> String? {
   guard let record = unwrapped(payload)?["application"]?.object else {
@@ -165,7 +131,7 @@ private func refusal(_ reply: AuthReply) -> AppAssertionOutcome {
     return .unavailable("unreachable")
   case .answered(let status, let json, _):
     let code = unwrapped(json)?["error"]?.string ?? "status_\(status)"
-    if status >= 500 || status == 429 || code == "integrity_unavailable" || code == "signing_unavailable" {
+    if status >= 500 || status == 429 || code == "signing_unavailable" {
       return .unavailable(code)
     }
     return .refused(code)
@@ -182,8 +148,8 @@ private func answered(_ reply: AuthReply) -> JSONValue? {
 }
 
 /// One exchange: an assertion for `applicationId`, proven by `proof`. `send` is an authenticated request on the Oxy API (the
-/// person's bearer, `OxyAccount.send`); `playIntegrity` asks the platform for a token over a request hash in a cloud project.
-public func obtainAppAssertion(applicationId: String, proof: AppProof, send: (HTTPMethod, String, JSONValue?) async -> AuthReply, playIntegrity: (String, String) async -> PlayIntegrityAnswer) async -> AppAssertionOutcome {
+/// person's bearer, `OxyAccount.send`).
+public func obtainAppAssertion(applicationId: String, proof: AppProof, send: (HTTPMethod, String, JSONValue?) async -> AuthReply) async -> AppAssertionOutcome {
   switch proof {
   case .unsupported(let reason):
     return .unsupported(reason)
@@ -193,28 +159,5 @@ public func obtainAppAssertion(applicationId: String, proof: AppProof, send: (HT
       return .ready(assertion)
     }
     return answered(reply) == none ? refusal(reply) : .unavailable("unrecognised")
-  case .playIntegrity:
-    let asked = await send(.post, "/apps/assertions/challenge", jsonObject(["applicationId": String.encode(applicationId), "platform": String.encode("android")]))
-    guard let json = answered(asked) else {
-      return refusal(asked)
-    }
-    guard let challenge = readAppAssertionChallenge(json) else {
-      return .unavailable("unrecognised")
-    }
-    guard let project = challenge.cloudProjectNumber else {
-      return .refused("integrity_unconfigured")
-    }
-    let integrity = await playIntegrity(project, challenge.requestHash)
-    switch integrity {
-    case .failed(let reason):
-      return reason == "unsupported" ? .unsupported("integrity_unsupported") : .unavailable("integrity_\(reason)")
-    case .token(let token):
-      let proofBody = jsonObject(["challenge": String.encode(challenge.challenge), "integrityToken": String.encode(token)])
-      let reply = await send(.post, "/apps/assertions", jsonObject(["applicationId": String.encode(applicationId), "platform": String.encode("android"), "proof": proofBody]))
-      if let assertion = readAppAssertion(answered(reply)) {
-        return .ready(assertion)
-      }
-      return answered(reply) == none ? refusal(reply) : .unavailable("unrecognised")
-    }
   }
 }
