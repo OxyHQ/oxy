@@ -7,6 +7,7 @@
 //     if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR, when the device cannot prove an identity
 //     account.auth.emailStart(...)             // the email screens, then `account.didSignIn()`
 //     let api = account.client(myAPI)          // the bearer on every request, one refresh after a 401
+//     let proof = await account.appAssertion() // which app this is (ADR 0045), for a service that asks (`X-Oxy-App-Assertion`)
 //
 // A returning session (the app last classified `device`, the account and its credential saved here)
 // paints at once, with no network, and is confirmed in the background (`paintCachedSession`,
@@ -119,6 +120,9 @@ public final class OxyAccount {
   public private(set) var activatingContextId: String? = none
   public private(set) var removingContextId: String? = none
   public private(set) var removingPrincipalId: String? = none
+  /// Why the last `appAssertion()` gave none: Oxy's code (`origin_not_registered`, `integrity_refused`…), `unreachable`, or this
+  /// build's reason (`no_platform_proof`). None once one is held.
+  public private(set) var appAssertionError: String? = none
   var directorySeq: Int = 0
   var loaded: OxyUser? = none
   /// The cold boot, once something started it (`start()`, or a request sent before it).
@@ -138,6 +142,14 @@ public final class OxyAccount {
   public let lanes: LaneMemory
   /// A first boot the server never answered is being asked again.
   var retrying = false
+  /// The app's assertion (ADR 0045) for the session it was issued to (`assertionSession`), until it is about to expire.
+  var heldAssertion: OxyAppAssertion? = none
+  var assertionSession: String? = none
+  /// A refusal that holds for that session (`APP_ASSERTION_PERMANENT_REFUSALS`, or this build cannot prove itself): not asked again.
+  var assertionRefused: String? = none
+  /// The registry's id of this app, read once from `clientId`'s public record.
+  var applicationId: String? = none
+  var assertionTask: Task<AppAssertionOutcome>? = none
   let clock: () -> Double
   let backend: AccountBackend
   let scheduler: TokenRefreshScheduler
@@ -878,6 +890,102 @@ public final class OxyAccount {
     return await self.session.authorization()
   }
 
+  /// How this build proves which app it is: Play Integrity on Android, the browser's `Origin` on the web, none elsewhere yet
+  /// (iOS waits for App Attest).
+  public var appProof: AppProof {
+    if AppIntegrity.method == .playIntegrity {
+      return .playIntegrity
+    }
+    if Browser.origin != none {
+      return .origin
+    }
+    return .unsupported("no_platform_proof")
+  }
+
+  /// This app's assertion (ADR 0045) for the signed-in session: an Oxy-signed `OXY-APP+JWT` naming this app, which a service
+  /// that needs to know the app (Allo's `POST /v1/devices`) reads from `X-Oxy-App-Assertion`. One held for this session with
+  /// more than `APP_ASSERTION_MIN_REMAINING_MS` left is reused; otherwise it is asked for (one exchange at a time). None while
+  /// signed out, when this build has no proof, or when Oxy refused or could not answer (`appAssertionError` says why). A
+  /// refusal that holds for the session (`APP_ASSERTION_PERMANENT_REFUSALS`) is not asked again until the session changes.
+  public func appAssertion() async -> OxyAppAssertion? {
+    guard let sessionId = self.session.sessionId else {
+      return none
+    }
+    if self.assertionSession != sessionId {
+      self.assertionSession = sessionId
+      self.heldAssertion = none
+      self.assertionRefused = none
+      self.appAssertionError = none
+    }
+    if let held = self.heldAssertion {
+      if held.expiresAt - self.clock() > APP_ASSERTION_MIN_REMAINING_MS {
+        return held
+      }
+    }
+    if self.assertionRefused != none {
+      return none
+    }
+    if let running = self.assertionTask {
+      _ = try? await running.value()
+      return self.heldAssertion
+    }
+    let exchange = Task.run { _ in await self.exchangeAppAssertion() }
+    self.assertionTask = exchange
+    let outcome = (try? await exchange.value()) ?? AppAssertionOutcome.unavailable("cancelled")
+    self.assertionTask = none
+    if self.assertionSession != sessionId {
+      return none
+    }
+    switch outcome {
+    case .ready(let assertion):
+      self.heldAssertion = assertion
+      self.appAssertionError = none
+      return assertion
+    case .unsupported(let reason):
+      self.assertionRefused = reason
+      self.appAssertionError = reason
+    case .refused(let code):
+      if APP_ASSERTION_PERMANENT_REFUSALS.contains(code) {
+        self.assertionRefused = code
+      }
+      self.appAssertionError = code
+    case .unavailable(let reason):
+      self.appAssertionError = reason
+    }
+    return none
+  }
+
+  /// `[X-Oxy-App-Assertion: <assertion>]` for a request to a service that needs to know the app, or nothing.
+  public func appAssertionHeaders() async -> [String: String] {
+    guard let held = await self.appAssertion() else {
+      return [:]
+    }
+    return [OXY_APP_ASSERTION_HEADER: held.assertion]
+  }
+
+  /// One exchange: the application id (once), then the platform's proof traded for an assertion.
+  func exchangeAppAssertion() async -> AppAssertionOutcome {
+    let proof = self.appProof
+    if case .unsupported(let reason) = proof {
+      return .unsupported(reason)
+    }
+    if self.applicationId == none {
+      if self.clientId.trimmed().isEmpty {
+        return .unsupported("client_id_missing")
+      }
+      let reply = await self.backend.registry.send("GET", "/auth/oauth/client/\(percentEncoded(self.clientId))", none)
+      if case .answered(let status, let json, _) = reply {
+        if status >= 200 && status <= 299 {
+          self.applicationId = readPublicApplicationId(json)
+        }
+      }
+    }
+    guard let appId = self.applicationId else {
+      return .unavailable("application_unresolved")
+    }
+    return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) }, playIntegrity: { project, hash in await askPlayIntegrity(project, hash) })
+  }
+
   /// The account and the refresh timer, from the session as it now stands.
   func settle() async {
     await self.scheduler.schedule()
@@ -897,4 +1005,24 @@ public final class OxyAccount {
       self.loaded = none
     }
   }
+}
+
+/// The platform's Play Integrity token over `requestHash` in the cloud project `project`, as the exchange reads it.
+func askPlayIntegrity(_ project: String, _ requestHash: String) async -> PlayIntegrityAnswer {
+  var answer = PlayIntegrityAnswer.failed("failed")
+  do {
+    answer = .token(try await AppIntegrity.playIntegrityToken(cloudProjectNumber: project, requestHash: requestHash))
+  } catch let failure as AppIntegrityError {
+    switch failure {
+    case .unsupported:
+      answer = .failed("unsupported")
+    case .unavailable(let code):
+      answer = .failed(code)
+    case .refused(let code):
+      answer = .failed(code)
+    }
+  } catch {
+    answer = .failed("failed")
+  }
+  return answer
 }

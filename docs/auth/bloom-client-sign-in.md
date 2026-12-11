@@ -127,6 +127,7 @@ dialog stays on its ways in (the QR, the email). Nothing signs in by pretence.
 | Browser bridge, pure parts: S256 challenge (SHA-256, base64url), bridge URL, message verdict, `POST /session/device/join` | `BrowserBridge.bloom`, `Sha256.bloom` | `services/src/ui/oauth/browserBridge.ts`, `utils/oauthPkce.ts` |
 | Sign-out of the device | `HostSignOut.bloom` | `SessionClient.signOut` |
 | The account | `packages/core/lib/OxyHost/OxyAccount.bloom` | `OxyProvider` + `useOxy()` |
+| App assertions (ADR 0045): `OxyAccount.appAssertion()` and `appAssertionHeaders()`; the exchange (`obtainAppAssertion`: the origin on the web, a Play Integrity token over the challenge's `requestHash` on Android through Bloom's `AppIntegrity`; iOS's App Attest later) | `AppAssertion.bloom`, `OxyAccount.bloom` | `services/src/ui/appAssertion/appAssertionManager.ts` |
 | Web backend (`OxyWebHost`, the bridge) | `AccountBackend.bloom`, `OxyWebHost.web.bloom` | `session/webSession.ts`, `OxyContext.tsx` (`startBrowserBridge`) |
 | Native backend (`OxyNativeHost`, Keystore or Keychain, providers on Android) | `AccountBackend.native.bloom`, `OxyNativeHost.native.bloom`, `ProviderPort.android.bloom`, `ProviderPort.ios.bloom`, `modules/OxyPlatform` | the Expo modules of `@oxy.so/services/android` |
 
