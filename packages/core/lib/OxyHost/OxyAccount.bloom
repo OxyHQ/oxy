@@ -1072,8 +1072,16 @@ public final class OxyAccount {
         return none
       }
       if let user = fresh {
-        // The read joins what the account already holds of the same person (`joinedUser`), as every read of the React SDK's `User`.
-        self.loaded = joinedUser(self.loaded, user)
+        if user.id != account {
+          // The bearer still named the account before a switch: once, a new one is minted for the device's active account and the
+          // read asked again; a second such answer is not held either (the account getter would never show it).
+          if attempt == 0 {
+            _ = await self.session.credentials.refreshAccessToken("subject-mismatch")
+            return self.retryDelay(attempt)
+          }
+          return none
+        }
+        self.loaded = heldUserAfterRead(self.loaded, user)
         self.userReadAt = self.clock()
       }
       return none

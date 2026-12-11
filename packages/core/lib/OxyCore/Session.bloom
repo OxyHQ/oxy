@@ -489,6 +489,11 @@ public final class OxySession {
     self.transitions += 1
     if let token = accessToken {
       await self.plant(token)
+    } else if self.bearerSubject != none && self.bearerSubject != accountId {
+      // No bearer handed over: the one held names the account before the switch, and sent on it would read that account. It goes,
+      // and the next request mints one for the device's active account (`authorization`).
+      await self.credentials.clearTokens()
+      await self.readBearer()
     }
     if let held = await self.store.load() {
       var next = held
