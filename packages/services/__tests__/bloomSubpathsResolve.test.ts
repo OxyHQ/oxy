@@ -140,7 +140,7 @@ describe('every @oxy.so/bloom subpath this package imports exists', () => {
     expect(imported.has('./surfaces')).toBe(true);
     // A glyph subpath, so a pattern matcher that quietly stopped working cannot
     // pass as clean either — this is how every icon in this package resolves.
-    expect(imported.has('./icons/RiSparklingLine')).toBe(true);
+    expect(imported.has('./icons/RiRefreshLine')).toBe(true);
   });
 
   // Metro retains the entire barrel: ProfileButton once pulled 465 icon

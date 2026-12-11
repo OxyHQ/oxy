@@ -66,9 +66,16 @@ import { join } from 'node:path';
 const LOCKFILE = 'bun.lock';
 const ROOT_WORKSPACE = '';
 
-/** Run a command, returning stdout. Throws on a non-zero exit. */
+/**
+ * Run a command, returning stdout. Throws on a non-zero exit. The buffer is large enough for a
+ * whole-lockfile diff (the default 1 MB threw ENOBUFS before the diff could be reported).
+ */
 function run(command, args, options = {}) {
-  return execFileSync(command, args, { encoding: 'utf8', ...options });
+  return execFileSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    ...options,
+  });
 }
 
 /** Whether git reports the lockfile as modified relative to HEAD. */
