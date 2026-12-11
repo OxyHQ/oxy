@@ -1,0 +1,63 @@
+import Applications
+import ConsoleKit
+import SettingsDialog
+
+/// The signing secret's state and where the audit events are (components/apps/WebhookAudit.tsx). The secret is regenerated
+/// server-side on every change to the production URL and serialised by no endpoint, so the row says whether one exists, never what it
+/// is. The only application audit read is per credential (gated on `credentials:read`), so the page points at the real trails rather
+/// than inventing an aggregate, and refuses (rather than showing an empty list) a caller without `credentials:read`.
+public struct WebhookAudit: View {
+  public let application: Application
+
+  public var body: some View {
+    let hasSecret = !(application.webhookUrl ?? "").isEmpty
+    VStack(alignment: .leading, spacing: .xl) {
+      GroupedSection {
+        GroupedSectionItem(String(localized: hasSecret ? "applications.webhooks.secretExists" : "applications.webhooks.secretNone"))
+          .description(String(localized: "applications.webhooks.secretSubtitle"))
+          .trailing(
+            Badge(String(localized: hasSecret ? "applications.webhooks.secretBadgeSet" : "applications.webhooks.secretBadgeNone"))
+              .size(.labelSmall)
+              .style(hasSecret ? .solid : .subtle)
+              .tint(hasSecret ? .success : .neutral),
+          )
+      }
+      .title(String(localized: "applications.webhooks.secretTitle"))
+      .caption(String(localized: hasSecret ? "applications.webhooks.secretExistsBody" : "applications.webhooks.secretNoneBody"))
+      // A refusal rather than an empty list: a trail shown as "nothing has happened" to somebody who is simply not allowed to see it
+      // is the one failure an audit surface must not have.
+      if application.access.can(.credentialsRead) {
+        Admonition(
+          Text(String(localized: "applications.webhooks.auditTitle")).weight(.semibold),
+          Text(String(localized: "applications.webhooks.auditPerCredentialBody")),
+          Text(String(localized: "applications.webhooks.auditNoAggregate")),
+          Button(String(localized: "applications.webhooks.auditAccountLink")).style(.plain).size(.compact).onPress { consoleSettings.open("audit") },
+        )
+        .style(.info)
+      } else {
+        AuditRefusal(missing: ["credentials:read"], what: String(localized: "applications.webhooks.auditWhat"))
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A refusal, said as a refusal (components/audit/audit-refusal.tsx): narrowing an audit trail to what the caller may see would read
+/// as complete and is not, so the missing permissions are NAMED, for the customer to ask their account owner for.
+public struct AuditRefusal: View {
+  /// The permissions the caller lacks, in the API's own vocabulary.
+  public let missing: [String]
+  /// What is being refused, for the first sentence.
+  public let what: String
+
+  public var body: some View {
+    let needs = String(localized: missing.count == 1 ? "reportKit.refusal.needsOne" : "reportKit.refusal.needsMany")
+    let names = missing.joined(separator: ", ")
+    Admonition(
+      Text(String(localized: "reportKit.refusal.title", args: ["what": what])).weight(.semibold),
+      Text("\(needs) \(names)."),
+      Text(String(localized: "reportKit.refusal.body")),
+    )
+    .style(.warning)
+  }
+}

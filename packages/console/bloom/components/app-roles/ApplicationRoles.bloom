@@ -1,0 +1,147 @@
+// Application roles (the Expo app's hooks/use-application-roles.ts): the application's own permission vocabulary and who holds it
+// (docs/auth/application-roles.md), through the Oxy API as `@oxy.so/contracts` writes the wire (`ApplicationPermissionList`,
+// `ApplicationRoleGrantList`, `DeclareApplicationPermissionsResponse`). Reads need `roles:read`, writes `roles:manage`; the API
+// enforces both.
+
+import ApiError
+import Applications
+import Session
+
+/// One declared key, as the list reads it (`ApplicationPermissionDeclaration` with `heldByAccountRoles`).
+public struct DeclaredPermission: Identifiable, Equatable {
+  public let key: String
+  public let description: String
+  /// The owning account's roles whose members hold it (ADR 0056): set only on a first-party application's keys.
+  public var heldByAccountRoles: [String] = []
+
+  public var id: String { key }
+}
+
+/// One grant of one key to one Oxy user (`ApplicationRoleGrant`).
+public struct RoleGrant: Identifiable, Equatable {
+  public let id: String
+  public let permission: String
+  public let userId: String
+  /// The grantee's handle, for display.
+  public var username: String? = none
+  public var grantedAt: String = ""
+  public var grantReason: String? = none
+}
+
+/// The declared keys of `GET /applications/:id/roles/permissions` (`{ items }`).
+public func readDeclaredPermissions(_ payload: JSONValue?) -> [DeclaredPermission] {
+  var out: [DeclaredPermission] = []
+  for item in payload?.object?["items"]?.array ?? [] {
+    guard let o = item.object, let key = o["key"]?.string else { continue }
+    out.append(DeclaredPermission(key: key, description: o["description"]?.string ?? "", heldByAccountRoles: readStringList(o["heldByAccountRoles"])))
+  }
+  return out
+}
+
+/// The grants of `GET /applications/:id/roles/grants` (`{ items }`).
+public func readRoleGrants(_ payload: JSONValue?) -> [RoleGrant] {
+  var out: [RoleGrant] = []
+  for item in payload?.object?["items"]?.array ?? [] {
+    guard let o = item.object, let id = o["id"]?.string else { continue }
+    out.append(
+      RoleGrant(
+        id: id,
+        permission: o["permission"]?.string ?? "",
+        userId: o["userId"]?.string ?? "",
+        username: o["username"]?.string,
+        grantedAt: o["grantedAt"]?.string ?? "",
+        grantReason: o["grantReason"]?.string,
+      ),
+    )
+  }
+  return out
+}
+
+/// The page the grant list asks for: the server's maximum, since operators are few (`GRANT_PAGE_LIMIT`).
+public let GRANT_PAGE_LIMIT = 200
+
+/// A permission key: 2 to 4 dot-separated lowercase segments, at most 64 characters (contracts' `isApplicationPermissionKey`).
+public let APPLICATION_PERMISSION_KEY_PATTERN = "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$"
+public let APPLICATION_PERMISSION_KEY_MAX_LENGTH = 64
+
+public func isApplicationPermissionKey(_ value: String) -> Bool {
+  guard value.count <= APPLICATION_PERMISSION_KEY_MAX_LENGTH, let pattern = try? Regex(APPLICATION_PERMISSION_KEY_PATTERN) else { return false }
+  return pattern.isMatch(value)
+}
+
+/// The account roles in the order a "held by" cell names them (`ACCOUNT_ROLE_ORDER`).
+public let ACCOUNT_ROLE_ORDER: [String] = ["owner", "admin", "editor", "developer", "billing", "viewer"]
+
+/// The roles of `held` in that order; a role outside it is not named.
+public func orderedAccountRoles(_ held: [String]) -> [String] {
+  ACCOUNT_ROLE_ORDER.filter { role in held.contains(role) }
+}
+
+/// How many grants hold `key` (a key's holders, and the grants a retirement revokes).
+public func holdersOf(_ key: String, _ grants: [RoleGrant]) -> Int {
+  grants.filter { grant in grant.permission == key }.count
+}
+
+/// The handle a grant is sent to: trimmed, without its leading `@`.
+public func grantUsername(_ typed: String) -> String {
+  let trimmed = typed.trimmed()
+  return trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
+}
+
+/// The body of `PUT …/roles/permissions`: the WHOLE vocabulary, each key with its description (a key left out is retired).
+public func declarePermissionsBody(_ rows: [DeclaredPermission]) -> JSONValue {
+  let list = Array.encode(rows, { row in jsonObject(["key": String.encode(row.key), "description": String.encode(row.description)]) })
+  return jsonObject(["permissions": list])
+}
+
+/// The body of `POST …/roles/grants`: the handle and the key, and the reason only when one was given.
+public func grantBody(username: String, permission: String, reason: String) -> JSONValue {
+  var fields: [String: JSONValue] = ["username": String.encode(username), "permission": String.encode(permission)]
+  if !reason.isEmpty { fields["reason"] = String.encode(reason) }
+  return jsonObject(fields)
+}
+
+func rolesPath(_ appId: String) -> String { "/applications/\(percentEncoded(appId))/roles" }
+
+/// The declared keys (`useApplicationRolePermissions`, `['application-role-permissions', appId]`).
+@MainActor
+public func rolePermissionsQuery(_ appId: String, enabled: Bool) -> QuerySpec<[DeclaredPermission]> {
+  QuerySpec(key: ["application-role-permissions", appId], enabled: enabled && !appId.isEmpty && Session.shared.signedIn) { _ in
+    readDeclaredPermissions(try await Session.shared.api.get("\(rolesPath(appId))/permissions"))
+  }
+}
+
+/// Who holds them (`useApplicationRoleGrants`, `['application-role-grants', appId]`, `limit: 200`).
+@MainActor
+public func roleGrantsQuery(_ appId: String, enabled: Bool) -> QuerySpec<[RoleGrant]> {
+  QuerySpec(key: ["application-role-grants", appId], enabled: enabled && !appId.isEmpty && Session.shared.signedIn) { _ in
+    readRoleGrants(try await Session.shared.api.get("\(rolesPath(appId))/grants?limit=\(GRANT_PAGE_LIMIT)"))
+  }
+}
+
+/// The writes on an application's roles.
+public enum ApplicationRoles {
+  /// Saves the whole vocabulary (`useDeclareApplicationPermissions`) and answers how many grants of retired keys it revoked; both
+  /// lists are read again (retiring a key revokes its grants).
+  @MainActor
+  public static func declare(_ appId: String, _ rows: [DeclaredPermission]) async throws -> Int {
+    let answer = try await Session.shared.api.put("\(rolesPath(appId))/permissions", json: declarePermissionsBody(rows))
+    QueryCache.shared.invalidate(["application-role-permissions", appId])
+    QueryCache.shared.invalidate(["application-role-grants", appId])
+    return answer?.object?["revokedGrants"]?.int ?? 0
+  }
+
+  /// Grants one declared key to a person by handle (`useGrantApplicationPermission`); the grants are read again.
+  @MainActor
+  public static func grant(_ appId: String, username: String, permission: String, reason: String) async throws {
+    _ = try await Session.shared.api.post("\(rolesPath(appId))/grants", json: grantBody(username: username, permission: permission, reason: reason))
+    QueryCache.shared.invalidate(["application-role-grants", appId])
+  }
+
+  /// Revokes a grant (`useRevokeApplicationRoleGrant`: a stamp, never a delete); the grants are read again.
+  @MainActor
+  public static func revoke(_ appId: String, grantId: String) async throws {
+    _ = try await Session.shared.api.post("\(rolesPath(appId))/grants/\(percentEncoded(grantId))/revoke", json: jsonObject([:]))
+    QueryCache.shared.invalidate(["application-role-grants", appId])
+  }
+}

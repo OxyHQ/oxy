@@ -1,8 +1,20 @@
-import Page
+import AppDetail
+import AppWebhookForms
+import Applications
+import Workspace
 
-/// `/apps/<appId>/webhooks` (app/(shell)/apps/[appId]/webhooks.tsx): webhooks. Its body is the apps section's.
+/// `/apps/<appId>/webhooks` (app/(shell)/apps/[appId]/webhooks.tsx): the webhook endpoints, the files webhook and where the audit
+/// events are, each drawn afresh for each application (a shown-once secret never outlives the selection).
 struct AppWebhooksScreen: View {
   let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
 
-  var body: some View { PageSkeleton() }
+  var body: some View {
+    if let application = app.value {
+      WebhookEndpointsForm(application: application).id(application.id)
+      FilesWebhookForm(application: application, canEdit: application.access.can(.webhooksUpdate)).id("files-\(application.id)")
+      WebhookAudit(application: application)
+    }
+  }
 }

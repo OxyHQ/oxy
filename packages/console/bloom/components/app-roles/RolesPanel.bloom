@@ -1,0 +1,207 @@
+import ApiError
+import Applications
+import DataTable
+import Dates
+import I18n
+
+/// Application roles (components/apps/RolesPanel.tsx): the permissions THIS application declares about its own users
+/// (`payments.operate`…) and the people who hold them (docs/auth/application-roles.md); its backend reads them through
+/// `@oxy.so/core/server` (`requireAppPermission`).
+///
+/// The API is declarative: saving the vocabulary replaces it, and a key left out is retired with its grants revoked, so each add or
+/// remove sends the whole next list, and removing confirms first. One of Oxy's own applications (any type but `third_party`) declares
+/// its keys in code, each held by roles of the owning organization (ADR 0056): the panel shows them read-only with their roles,
+/// offers no declare or grant, and lists per-person grants only while leftovers exist, so they can be revoked.
+public struct RolesPanel: View {
+  public let application: Application
+  @State private var declaring: Bool = false
+  @State private var granting: Bool = false
+  @State private var toRemove: DeclaredPermission? = none
+  @State private var saving: Bool = false
+  private let locale = ConsoleLocale.shared
+  @Query private var permissions: [DeclaredPermission] = rolePermissionsQuery(application.id, enabled: application.access.can(.rolesRead))
+  @Query private var grants: [RoleGrant] = roleGrantsQuery(application.id, enabled: application.access.can(.rolesRead))
+
+  func ownApplication() -> Bool { application.type != "third_party" }
+  func canManage() -> Bool { application.access.can(.rolesManage) }
+  func canDeclare() -> Bool { canManage() && !ownApplication() }
+
+  /// Saves `next` as the whole vocabulary; true once saved.
+  func save(_ next: [DeclaredPermission]) async -> Bool {
+    saving = true
+    defer { saving = false }
+    do {
+      let revoked = try await ApplicationRoles.declare(application.id, next)
+      toast(revoked > 0 ? String(localized: "applications.roles.savedRevoked", count: revoked) : String(localized: "applications.roles.saved"))
+      return true
+    } catch let failed as ConsoleApiError {
+      toast(errorMessage(failed, String(localized: "applications.roles.saveFailed")))
+      return false
+    } catch {
+      toast(String(localized: "applications.roles.saveFailed"))
+      return false
+    }
+  }
+
+  func revokeGrant(_ grantId: String) {
+    Task {
+      do {
+        try await ApplicationRoles.revoke(application.id, grantId: grantId)
+        toast(String(localized: "applications.roles.revoked"))
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "applications.roles.revokeFailed")))
+      } catch {
+        toast(String(localized: "applications.roles.revokeFailed"))
+      }
+    }
+  }
+
+  func remove(_ row: DeclaredPermission, _ declared: [DeclaredPermission]) {
+    Task {
+      if await save(declared.filter { other in other.key != row.key }) { toRemove = none }
+    }
+  }
+
+  func heldBy(_ row: DeclaredPermission) -> String {
+    orderedAccountRoles(row.heldByAccountRoles).map { role in String(localized: "settingsPage.roles.\(role)") }.joined(separator: ", ")
+  }
+
+  func permissionColumns(_ grantItems: [RoleGrant]) -> [DataColumn<DeclaredPermission>] {
+    var columns: [DataColumn<DeclaredPermission>] = [
+      // Bloom gap: `Code` on the DOM (the key in Bloom's code face): a monospaced Text until the DOM draws it.
+      DataColumn(id: "key", header: String(localized: "applications.roles.key"), value: { row in .text(row.key) }, cell: { row in Text(row.key).font(.mono) }, minWidth: 200.0),
+      DataColumn(id: "description", header: String(localized: "applications.roles.description"), cell: { row in Text(row.description).foregroundStyle(.muted) }, share: 2.0, minWidth: 240.0),
+    ]
+    if ownApplication() {
+      columns.append(DataColumn(id: "heldBy", header: String(localized: "applications.roles.heldBy"), cell: { row in Text(heldBy(row)) }, minWidth: 160.0))
+    } else {
+      columns.append(
+        DataColumn(id: "holders", header: String(localized: "applications.roles.holders"), cell: { row in Text("\(holdersOf(row.key, grantItems))").monospacedDigit() }, width: 110.0, align: .end),
+      )
+    }
+    if canDeclare() {
+      columns.append(
+        DataColumn(id: "actions", header: "", headerLabel: String(localized: "applications.credentials.actions"), cell: { row in
+          RowActions(name: row.key, actions: [RowActionItem(icon: .deleteBin, label: String(localized: "applications.roles.remove"), onPress: { toRemove = row })])
+        }, width: 80.0, align: .end),
+      )
+    }
+    return columns
+  }
+
+  func grantColumns() -> [DataColumn<RoleGrant>] {
+    var columns: [DataColumn<RoleGrant>] = [
+      DataColumn(id: "person", header: String(localized: "applications.roles.person"), value: { row in .text(row.username ?? row.userId) }, cell: { row in Text(row.username.map { name in "@\(name)" } ?? row.userId) }, minWidth: 180.0),
+      // Bloom gap: `Code` on the DOM, as above.
+      DataColumn(id: "permission", header: String(localized: "applications.roles.permission"), value: { row in .text(row.permission) }, cell: { row in Text(row.permission).font(.mono) }, minWidth: 180.0),
+      DataColumn(id: "reason", header: String(localized: "applications.roles.reason"), cell: { row in Text(row.grantReason ?? "").foregroundStyle(.muted) }, share: 2.0, minWidth: 200.0),
+      DataColumn(id: "since", header: String(localized: "applications.roles.sinceColumn"), value: { row in Date.parse(iso8601: row.grantedAt).map { at in DataValue.instant(at) } ?? .empty }, cell: { row in
+        Text(formatDate(row.grantedAt, locale: locale.locale)).foregroundStyle(.muted)
+      }, width: 130.0),
+    ]
+    if canManage() {
+      columns.append(
+        DataColumn(id: "actions", header: "", headerLabel: String(localized: "applications.credentials.actions"), cell: { row in
+          RowActions(name: row.username ?? row.userId, actions: [RowActionItem(icon: .deleteBin, label: String(localized: "applications.roles.revoke"), onPress: { revokeGrant(row.id) })])
+        }, width: 80.0, align: .end),
+      )
+    }
+    return columns
+  }
+
+  func skeleton() -> View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        Skeleton("rect").frame(width: .full, height: "200").corner(.md)
+        Skeleton("rect").frame(width: .full, height: "200").corner(.md)
+      }
+      .frame(width: .full)
+    }
+  }
+
+  func removeDialog(_ declared: [DeclaredPermission], _ grantItems: [RoleGrant]) -> View {
+    let key = toRemove?.key ?? ""
+    let count = holdersOf(key, grantItems)
+    Dialog(
+      HStack(spacing: .sm) {
+        Button(String(localized: "common.cancel")).style(.subtle).tint(.neutral).disabled(saving).onPress { toRemove = none }
+        Button(String(localized: "applications.roles.remove")).tint(.danger).loading(saving).onPress {
+          if let row = toRemove { remove(row, declared) }
+        }
+      }
+      .justify(.end)
+      .frame(width: .full)
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "applications.roles.retiresTitle", args: ["keys": key]))
+    .message("\(String(localized: "applications.roles.retiresBody")) \(String(localized: "applications.roles.retiresCount", count: count))")
+    .label(String(localized: "applications.roles.retiresTitle", args: ["keys": key]))
+    .presented(Binding(get: toRemove != none, set: { on in if !on { toRemove = none } }))
+  }
+
+  func tables(_ declared: [DeclaredPermission], _ grantItems: [RoleGrant]) -> View {
+    VStack(alignment: .leading, spacing: .xl) {
+      DataTable(
+        rows: declared,
+        columns: permissionColumns(grantItems),
+        id: { row in row.key },
+        label: String(localized: "applications.roles.permissionsTitle"),
+        title: String(localized: "applications.roles.permissionsTitle"),
+        summary: String(localized: ownApplication() ? "applications.roles.ownPermissionsBody" : "applications.roles.permissionsBody"),
+        toolbar: canDeclare()
+          ? Button(Icon(.add), Text(String(localized: "applications.roles.add"))).size(.compact).onPress { declaring = true }
+          : none,
+        pageSize: 10,
+        emptyState: EmptyState(String(localized: "applications.roles.none")).icon(.group),
+        minWidth: 640.0,
+      )
+      if !(ownApplication() && grantItems.isEmpty) {
+        DataTable(
+          rows: grantItems,
+          columns: grantColumns(),
+          id: { row in row.id },
+          label: String(localized: "applications.roles.peopleTitle"),
+          title: String(localized: "applications.roles.peopleTitle"),
+          summary: String(localized: ownApplication() ? "applications.roles.ownPeopleBody" : "applications.roles.peopleBody"),
+          toolbar: canDeclare() && !declared.isEmpty
+            ? Button(Icon(.userAdd), Text(String(localized: "applications.roles.grantTitle"))).size(.compact).onPress { granting = true }
+            : none,
+          pageSize: 10,
+          emptyState: EmptyState(String(localized: "applications.roles.nobody")).icon(.userAdd),
+          minWidth: 700.0,
+        )
+      }
+      DeclarePermissionDialog(
+        presented: $declaring,
+        existingKeys: declared.map { row in row.key },
+        saving: saving,
+        onDeclare: { permission in await save(declared + [permission]) },
+      )
+      GrantPermissionDialog(appId: application.id, keys: declared.map { row in row.key }, presented: $granting)
+      removeDialog(declared, grantItems)
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    if !application.access.can(.rolesRead) {
+      EmptyState(String(localized: "applications.roles.noPermission")).icon(.group)
+    } else if permissions.isLoading || grants.isLoading {
+      skeleton()
+    } else if permissions.error != none || grants.error != none {
+      Admonition(
+        Text(String(localized: "applications.roles.loadFailed")),
+        Button(String(localized: "applications.retry")).style(.plain).size(.compact).onPress {
+          Task {
+            try? await permissions.refetch()
+            try? await grants.refetch()
+          }
+        },
+      )
+      .style(.error)
+    } else {
+      tables(permissions.value ?? [], grants.value ?? [])
+    }
+  }
+}

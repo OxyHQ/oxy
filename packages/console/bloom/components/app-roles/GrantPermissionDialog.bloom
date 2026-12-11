@@ -1,0 +1,76 @@
+import ApiError
+
+/// Grants one of the application's declared permissions to a person by handle (components/apps/GrantPermissionDialog.tsx): the
+/// handle (a leading `@` dropped), the key, an optional reason. Grant waits for the handle and the key.
+public struct GrantPermissionDialog: View {
+  public let appId: String
+  public let keys: [String]
+  @Binding var presented: Bool
+  @State private var username: String = ""
+  @State private var permission: String? = none
+  @State private var reason: String = ""
+  @State private var pending: Bool = false
+
+  func close() {
+    presented = false
+    username = ""
+    permission = none
+    reason = ""
+  }
+
+  func submit() {
+    guard let key = permission else { return }
+    pending = true
+    Task {
+      do {
+        try await ApplicationRoles.grant(appId, username: grantUsername(username), permission: key, reason: reason.trimmed())
+        close()
+        toast(String(localized: "applications.roles.granted"))
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "applications.roles.grantFailed")))
+      } catch {
+        toast(String(localized: "applications.roles.grantFailed"))
+      }
+      pending = false
+    }
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "applications.roles.username")) {
+          TextField($username, String(localized: "applications.roles.username"))
+            .placeholder("@username")
+            .autocapitalize(.none)
+            .autocorrect(false)
+        }
+        Field(String(localized: "applications.roles.permission")) {
+          Picker(Binding(get: permission, set: { value in permission = value })) {
+            for key in keys { Option(key, key) }
+          }
+          .placeholder(String(localized: "applications.roles.permissionPlaceholder"))
+          .label(String(localized: "applications.roles.permission"))
+        }
+        Field(String(localized: "applications.roles.reason")) {
+          TextField($reason, String(localized: "applications.roles.reason"))
+            .placeholder(String(localized: "applications.roles.reasonPlaceholder"))
+        }
+        HStack(spacing: .sm) {
+          Button(String(localized: "common.cancel")).style(.subtle).tint(.neutral).disabled(pending).onPress { close() }
+          Button(String(localized: "applications.roles.grant"))
+            .disabled(username.trimmed().isEmpty || permission == none)
+            .loading(pending)
+            .onPress { submit() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "applications.roles.grantTitle"))
+    .message(String(localized: "applications.roles.grantHint"))
+    .label(String(localized: "applications.roles.grantTitle"))
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}

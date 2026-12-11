@@ -1,0 +1,110 @@
+import ApiError
+import AppDetail
+import AppWebhooks
+import Applications
+
+/// The webhook endpoints (components/apps/WebhookEndpointsForm.tsx: `webhookUrl`, `devWebhookUrl`). They are stored and editable
+/// (`PATCH /applications/:appId`) and NOTHING reads them back yet: no Oxy service posts to them, and the warning says so. What a save
+/// sends is lib/app-webhooks' decision, read from the patch, as the rotation warning is. Editing takes `webhooks:update` (not
+/// `app:update`), so the form follows the server if containment ever changes.
+public struct WebhookEndpointsForm: View {
+  public let application: Application
+  @State private var draft: WebhookEndpointDraft = storedWebhookEndpoints(
+    webhookUrl: application.webhookUrl,
+    devWebhookUrl: application.devWebhookUrl,
+  )
+  @State private var saving: Bool = false
+
+  func canEdit() -> Bool { application.access.can(.webhooksUpdate) }
+
+  /// Derived on every draw, never synced: after a save the page's record is what was written, and the patch empties.
+  func patch() -> WebhookPatch {
+    webhookPatch(
+      storedWebhookEndpoints(
+        webhookUrl: application.webhookUrl,
+        devWebhookUrl: application.devWebhookUrl,
+      ),
+      draft,
+      canEdit: canEdit(),
+    )
+  }
+
+  func save() {
+    let body = webhookPatchBody(patch())
+    saving = true
+    Task {
+      do {
+        _ = try await AppDetail.update(application.id, body)
+        toast(String(localized: "applications.webhooks.saved"))
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "applications.webhooks.saveFailed")))
+      } catch { toast(String(localized: "applications.webhooks.saveFailed")) }
+      saving = false
+    }
+  }
+
+  public var body: some View {
+    let next = patch()
+    // Bloom gap: `CardHeader`, `CardBody` and `CardFooter` on the DOM: `CardTitle`, `CardDescription` too: the card's header (title and description), body and footer as stacks and Texts in one Card.
+    Card {
+      VStack(alignment: .leading, spacing: .lg) {
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(String(localized: "applications.webhooks.title")).font(.lg).weight(.semibold)
+          Text(String(localized: "applications.webhooks.subtitle")).font(.sm).foregroundStyle(.muted)
+        }
+        VStack(alignment: .leading, spacing: .lg) {
+          Admonition(
+            Text(String(localized: "applications.webhooks.notDeliveredTitle")).weight(.semibold),
+            Text(String(localized: "applications.webhooks.notDeliveredBody")),
+          )
+          .style(.warning)
+          Field(String(localized: "applications.webhooks.production")) {
+            TextField(
+              Binding(get: draft.webhookUrl, set: { text in draft.webhookUrl = text }),
+              String(localized: "applications.webhooks.production"),
+            )
+            .placeholder("https://example.com/webhooks/oxy")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .disabled(!canEdit())
+          }
+          .description(String(localized: "applications.webhooks.productionHint"))
+          Field(String(localized: "applications.webhooks.development")) {
+            TextField(
+              Binding(get: draft.devWebhookUrl, set: { text in draft.devWebhookUrl = text }),
+              String(localized: "applications.webhooks.development"),
+            )
+            .placeholder("https://localhost:3000/webhooks/oxy")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .disabled(!canEdit())
+          }
+          .description(String(localized: "applications.webhooks.developmentHint"))
+          // Read from the patch about to be sent, so the warning cannot claim a rotation the request does not cause.
+          if rotatesSigningSecret(next) {
+            Admonition(
+              Text(String(localized: "applications.webhooks.rotateTitle")).weight(.semibold),
+              Text(String(localized: "applications.webhooks.rotateBody")),
+            )
+            .style(.warning)
+          }
+        }
+        .frame(width: .full)
+        if canEdit() {
+          HStack(spacing: .sm) {
+            Button(String(localized: "applications.webhooks.save"))
+            .loading(saving)
+            .disabled(!hasWebhookChanges(next))
+            .onPress { save() }
+          }
+        }
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .style(.plain)
+    .outline(.thin)
+  }
+}
