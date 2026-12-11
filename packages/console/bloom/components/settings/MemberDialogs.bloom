@@ -1,0 +1,271 @@
+// The Account page's dialogs (the Expo app's components/settings/InviteMemberDialog.tsx, ArchiveAccountDialog.tsx and
+// AccountAvatarField.tsx): invite someone with a role, archive the workspace after typing its name, and change its picture.
+
+import AccountMembers
+import Accounts
+import ApiError
+import ImageUpload
+import Media
+import Session
+import Workspace
+
+/// Invite someone to the workspace by username or email, with a role (`POST /accounts/:id/invitations`).
+struct InviteMemberDialog: View {
+  let accountId: String
+  @Binding var presented: Bool
+  /// Called after the invite succeeded or failed, so the pending list can refresh.
+  let onInvited: () async -> Void
+  @State private var identifier: String = ""
+  @State private var role: String = "editor"
+  @State private var problem: String? = none
+  @State private var sending: Bool = false
+  private let workspace = WorkspaceStore.shared
+
+  func close() {
+    identifier = ""
+    role = "editor"
+    problem = none
+    presented = false
+  }
+
+  func submit() {
+    let usernameOrEmail = identifier.trimmed()
+    if usernameOrEmail.isEmpty {
+      problem = String(localized: "settingsPage.invite.required")
+      return
+    }
+    problem = none
+    sending = true
+    Task {
+      do {
+        _ = try await workspace.inviteMember(
+          accountId,
+          usernameOrEmail: usernameOrEmail,
+          role: role,
+        )
+        QueryCache.shared.invalidate(["account-members"])
+        QueryCache.shared.invalidate(["account-invitations"])
+        toast.success(String(localized: "settingsPage.invite.sent"))
+        close()
+      } catch let failed as ConsoleApiError {
+        toast.error(errorMessage(failed, String(localized: "settingsPage.invite.failed")))
+      } catch { toast.error(String(localized: "settingsPage.invite.failed")) }
+      sending = false
+      await onInvited()
+    }
+  }
+
+  var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "settingsPage.invite.email")) {
+          TextField(
+            Binding(
+              get: identifier,
+              set: { text in
+                identifier = text
+                if problem != none { problem = none }
+              },
+            ),
+            String(localized: "settingsPage.invite.email"),
+          )
+          .placeholder(String(localized: "settingsPage.invite.placeholder"))
+          .invalid(problem != none)
+          .autocapitalize(.none)
+          .onSubmit { submit() }
+        }
+        .error(problem)
+        Field(String(localized: "settingsPage.members.role")) {
+          SettingsSelect(
+            String(localized: "settingsPage.members.role"),
+            $role,
+            ASSIGNABLE_ROLES.map {
+              value in
+              ({ value: value, label: String(localized: "settingsPage.roles.\(value)") })
+            },
+          )
+        }
+        .description(String(localized: "settingsPage.roleDescriptions.\(role)"))
+      }
+        .padding(.horizontal, .xl)
+        .padding(.vertical, .sm),
+    )
+    .title(String(localized: "settingsPage.invite.title"))
+    .message(String(localized: "settingsPage.invite.description"))
+    .buttons(
+      [
+        ({ label: String.common(.cancel), color: "cancel" }),
+        ({
+          label: String(localized: "settingsPage.invite.send"),
+          onPress: { submit() },
+          loading: sending,
+          disabled: sending || identifier.trimmed().isEmpty,
+          shouldCloseOnPress: false,
+        }),
+      ],
+    )
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}
+
+/// Archive the workspace after typing its name (`DELETE /accounts/:id`); a 409 means it still owns applications. The console then
+/// acts as the caller's own account.
+struct ArchiveAccountDialog: View {
+  let accountId: String
+  let label: String
+  @Binding var presented: Bool
+  let onArchived: () -> Void
+  @State private var confirmation: String = ""
+  @State private var archiving: Bool = false
+  private let workspace = WorkspaceStore.shared
+
+  func close() {
+    confirmation = ""
+    presented = false
+  }
+
+  func archive() {
+    if confirmation != label {
+      toast.error(String(localized: "settingsPage.archive.confirmMismatch"))
+      return
+    }
+    archiving = true
+    Task {
+      do {
+        try await workspace.archiveAccount(accountId)
+        if workspace.currentAccount?.accountId == accountId {
+          if let personal = workspace.accounts.first(
+            where: { node in node.relationship == "self" },
+          ) {
+            try await workspace.setCurrentAccount(personal)
+          }
+        }
+        toast.success(String(localized: "settingsPage.archive.archived"))
+        close()
+        onArchived()
+      } catch let failed as ConsoleApiError {
+        toast.error(errorMessage(failed, String(localized: "settingsPage.archive.failed")))
+      } catch { toast.error(String(localized: "settingsPage.archive.failed")) }
+      archiving = false
+    }
+  }
+
+  var body: some View {
+    Dialog(
+      Field(String(localized: "settingsPage.archive.typeToConfirm", args: ["name": label])) {
+        TextField($confirmation, String(localized: "settingsPage.archive.confirmLabel"))
+        .placeholder(label)
+      }.padding(.horizontal, .xl),
+    )
+    .title(String(localized: "settingsPage.archive.action"))
+    .message(String(localized: "settingsPage.archive.confirmBody", args: ["name": label]))
+    .buttons(
+      [
+        ({ label: String.common(.cancel), color: "cancel" }),
+        ({
+          label: String(localized: "settingsPage.archive.confirmAction"),
+          color: "destructive",
+          onPress: { archive() },
+          loading: archiving,
+          disabled: archiving || confirmation != label,
+          shouldCloseOnPress: false,
+        }),
+      ],
+    )
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}
+
+/// The avatar row's control: the current picture, Change (pick an image, check it, upload it as a public asset) and Remove.
+/// `onChange` gets the stored URL, empty when removed. No URL paste.
+///
+/// BLOOM GAP: the original's Change opens a dialog holding Bloom's `FileUpload` (pick or drop). The DOM renderer does not draw
+/// `FileUpload`'s `.picker` yet (B0960) and its selected file is a TS object Bloom code cannot read, so Change opens the system's
+/// picker directly (`DocumentPicker`, images only); the same checks and upload follow. No drop target until then.
+struct AccountAvatarField: View {
+  /// The current picture's URL (empty when none).
+  let value: String
+  let name: String
+  /// The upload control's name.
+  let label: String
+  var disabled: Bool = false
+  let onChange: (String) -> Void
+  @State private var uploading: Bool = false
+
+  func pick() {
+    Task {
+      guard let picked = (try? await DocumentPicker.pick([.image]))?.first else { return }
+      if let problem = imageFileProblem(mimeType: picked.mimeType, size: picked.size) {
+        toast.error(problem)
+        picked.release()
+        return
+      }
+      uploading = true
+      do {
+        onChange(try await uploadPublicImage(picked, account: Session.shared.account))
+      } catch let failed as ConsoleApiError {
+        toast.error(failed.message ?? String(localized: "settingsPage.general.avatarUploadFailed"))
+      } catch { toast.error(String(localized: "settingsPage.general.avatarUploadFailed")) }
+      picked.release()
+      uploading = false
+    }
+  }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Avatar(storedImageURL(value), { name: name })
+      Button(String(localized: "settingsPage.general.changeAvatar"))
+      .size(.sm)
+      .style(.subtle)
+      .tint(.neutral)
+      .disabled(disabled || uploading)
+      .loading(uploading)
+      .label(label)
+      .onPress { pick() }
+      if !value.isEmpty {
+        Button(String(localized: "settingsPage.general.removeAvatar"))
+        .size(.sm)
+        .style(.plain)
+        .tint(.neutral)
+        .disabled(disabled || uploading)
+        .onPress { onChange("") }
+      }
+    }
+  }
+}
+
+/// A settings row's text field that commits (the original's `SettingsTextField` with `onCommit`): the text is a draft until Return
+/// or leaving the field, and only a changed draft is committed.
+///
+/// BLOOM GAP: the DOM renderer does not draw `SettingsTextField` yet (B0960); this is Bloom's `TextField` with the same commit, kept
+/// in one place so it becomes `SettingsTextField(label, binding)` when it does.
+struct SettingsCommitField: View {
+  let label: String
+  let value: String
+  var placeholder: String? = none
+  var disabled: Bool = false
+  let onCommit: (String) -> Void
+  @State private var draft: String = value
+  @State private var focused: Bool = false
+
+  func commit() { if draft != value { onCommit(draft) } }
+
+  var body: some View {
+    TextField($draft, label)
+    .placeholder(placeholder)
+    .size(.sm)
+    .disabled(disabled)
+    .submitLabel(.done)
+    .onSubmit { commit() }
+    .focused(
+      Binding(
+        get: focused,
+        set: { on in
+          if focused && !on { commit() }
+          focused = on
+        },
+      ),
+    )
+    .onChange(of: value) { _, now in draft = now }
+  }
+}

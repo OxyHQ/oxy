@@ -1,0 +1,42 @@
+import ImageUpload
+import OxyCore
+
+// The Expo app's lib/image-upload.ts rules: the types and size a logo or avatar may have, the credentials never kept, and the
+// public address of an uploaded asset.
+
+test("only PNG, JPEG, SVG and WebP up to 2 MB are uploaded") {
+  #expect(imageFileProblem(mimeType: "image/png", size: 1024) == none)
+  #expect(imageFileProblem(mimeType: "image/svg+xml", size: 2 * 1024 * 1024) == none)
+  #expect(
+    imageFileProblem(mimeType: "image/gif", size: 10) ==
+      "Unsupported image type. Use PNG, JPEG, SVG, or WebP.",
+  )
+  #expect(imageFileProblem(mimeType: none, size: 10) != none)
+  #expect(
+    imageFileProblem(mimeType: "image/webp", size: 2 * 1024 * 1024 + 1) ==
+      "Image is too large. The maximum size is 2 MB.",
+  )
+}
+
+test("credentials are taken out of a URL before it is kept") {
+  #expect(
+    stripSensitiveImageUrlQueryParams("https://cloud.oxy.so/f1?token=abc&variant=thumb") ==
+      "https://cloud.oxy.so/f1?variant=thumb",
+  )
+  #expect(
+    stripSensitiveImageUrlQueryParams(" https://cloud.oxy.so/f1?access_token=a&mt=b ") ==
+      "https://cloud.oxy.so/f1",
+  )
+  #expect(stripSensitiveImageUrlQueryParams("https://cloud.oxy.so/f1") == "https://cloud.oxy.so/f1")
+  #expect(stripSensitiveImageUrlQueryParams("  ") == "")
+  #expect(stripSensitiveImageUrlQueryParams("not a url") == "not a url")
+}
+
+test("an upload's file id becomes its public, token-free address") {
+  #expect(
+    uploadedFileId(try? JSON.parse("{\"file\":{\"id\":\"f1\",\"mime\":\"image/png\"}}")) == "f1",
+  )
+  #expect(uploadedFileId(try? JSON.parse("{\"data\":{\"file\":{\"id\":\"f2\"}}}")) == "f2")
+  #expect(uploadedFileId(try? JSON.parse("{\"ok\":true}")) == none)
+  #expect(publicAssetURL("f1") == "\(OXY_CLOUD_URL)/f1")
+}

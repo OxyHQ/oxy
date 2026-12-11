@@ -1,0 +1,23 @@
+// A refusal, said as a refusal (the Expo app's components/audit/audit-refusal.tsx).
+//
+// An audit trail is the one screen where narrowing a result to what the caller may see is the wrong answer: a list covering half an
+// account, rendered like a whole one, reads as complete and is not. The missing permissions are NAMED so the customer has something
+// to ask their account owner for.
+
+public struct AuditRefusal: View {
+  /// The permissions the caller lacks, in the API's own vocabulary.
+  public let missing: [String]
+  /// What is being refused, for the first sentence.
+  public let what: String
+
+  public var body: some View {
+    Admonition {
+      Text(String(localized: "reportKit.refusal.title", args: ["what": what])).weight(.semibold)
+      Text(
+        "\(String(localized: missing.count == 1 ? "reportKit.refusal.needsOne" : "reportKit.refusal.needsMany")) \(missing.joined(separator: ", ")).",
+      )
+      Text(String(localized: "reportKit.refusal.body"))
+    }
+    .style(.warning)
+  }
+}

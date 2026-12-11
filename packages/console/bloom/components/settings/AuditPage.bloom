@@ -1,0 +1,196 @@
+// The settings' Audit page (the Expo app's components/settings/pages/AuditPage.tsx): what changed on this account, and who did it,
+// the union of the credential and provider-connection event tables in ONE server-computed order (`GET /accounts/:id/audit`).
+//
+//  1. The actor is a discriminated union; lib/account-audit reads the discriminant.
+//  2. The cursor is opaque: arrival order IS the server's order, never re-sorted here.
+//  3. A refusal is a refusal: the route needs two permissions and declines rather than narrowing, so does this page (before the
+//     request, and if the server refuses it).
+
+import AccountAudit
+import ApiError
+import Audit
+import DataTable
+import Dates
+import I18n
+import Loading
+import Session
+import Workspace
+
+struct AuditPage: View {
+  private let workspace = WorkspaceStore.shared
+  private let locale = ConsoleLocale.shared
+
+  var body: some View {
+    if let account = workspace.currentAccount {
+      switch accountAuditAccess(account) {
+      case .permitted:
+        AccountAuditTrail(accountId: account.accountId).id(account.accountId)
+      case let .refused(missing):
+        AuditRefusal(missing: missing, what: String(localized: "settingsPage.audit.what"))
+      }
+    } else {
+      TableSkeleton(rows: 6, columns: 4)
+    }
+  }
+}
+
+/// The trail of an account the caller may read, page by page on the server's own cursor.
+struct AccountAuditTrail: View {
+  let accountId: String
+  private let locale = ConsoleLocale.shared
+
+  @PagedQuery(
+    key: ["account-audit", accountId],
+    initialPage: none,
+    nextPage: { last, _ in last.nextCursor },
+    staleTime: .seconds(30),
+    retry: .never,
+    persists: false,
+  ) private var trail: AccountAuditPage = {
+    cursor, _ in
+    try await readOnceMoreUnlessRefused {
+      readAccountAuditPage(
+        try await Session.shared.api.get(accountAuditPath(accountId, cursor: cursor)),
+      )
+    }
+  }
+
+  /// Every entry read, in arrival order, each with its place: rows genuinely share an instant, a source, a subject and an event, so
+  /// the place is part of a row's key (the original's `index`).
+  func entries() -> [AuditRow] {
+    trail.pages
+    .flatMap { page in page.entries }
+    .enumerated()
+    .map { (index, entry) in AuditRow(index: index, entry: entry) }
+  }
+
+  func columns() -> [DataColumn<AuditRow>] {
+    [
+      DataColumn(
+        id: "when",
+        header: String(localized: "settingsPage.audit.when"),
+        cell: { item in
+          let row = item.entry
+          return Text(formatDateTime(row.createdAt, locale: locale.locale)).foregroundStyle(.muted)
+        },
+        minWidth: 170.0,
+      ),
+      DataColumn(
+        id: "change",
+        header: String(localized: "settingsPage.audit.change"),
+        cell: { item in
+          let row = item.entry
+          HStack(alignment: .center, spacing: "6") {
+            if accountAuditVariant(row.eventType) == "destructive" {
+              Badge(humaniseAuditToken(row.eventType))
+              .size(.labelSmall)
+              .style(.subtle)
+              .tint(.danger)
+            } else {
+              Badge(humaniseAuditToken(row.eventType))
+              .size(.labelSmall)
+              .style(.outlined)
+              .tint(.neutral)
+            }
+            // Only a refused validation carries a reason.
+            if let reason = row.reason {
+              Badge(humaniseAuditToken(reason)).size(.labelSmall).style(.subtle).tint(.neutral)
+            }
+          }
+          .wrap()
+        },
+        minWidth: 200.0,
+      ),
+      DataColumn(
+        id: "subject",
+        header: String(localized: "settingsPage.audit.subject"),
+        cell: { item in
+          let row = item.entry
+          VStack(alignment: .leading, spacing: "2xs") {
+            Text(String(localized: "settingsPage.audit.sources.\(row.source)"))
+            .foregroundStyle(.muted)
+            Text(row.subjectId).font(.xs).font(.mono)
+            if let app = row.applicationId {
+              Text(String(localized: "settingsPage.audit.app", args: ["id": app]))
+              .font(.xs)
+              .font(.mono)
+              .foregroundStyle(.muted)
+            }
+          }
+        },
+        minWidth: 200.0,
+      ),
+      DataColumn(
+        id: "who",
+        header: String(localized: "settingsPage.audit.who"),
+        cell: { item in
+          let row = item.entry
+          VStack(alignment: .leading, spacing: "2xs") {
+            Text(String(localized: "settingsPage.audit.actors.\(row.actor.kind)"))
+            .foregroundStyle(.muted)
+            if let user = accountAuditActorUserId(row.actor) {
+              Text(user).font(.xs).font(.mono).foregroundStyle(.muted)
+            }
+          }
+        },
+        minWidth: 180.0,
+      ),
+      DataColumn(
+        id: "environment",
+        header: String(localized: "settingsPage.audit.environment"),
+        cell: { item in
+          let row = item.entry
+          return Text(
+            row.environment ?? String(localized: "settingsPage.audit.noEnvironment"),
+          ).foregroundStyle(.muted)
+        },
+        width: 150.0,
+      ),
+    ]
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if trail.isLoading {
+        TableSkeleton(rows: 6, columns: 4)
+      } else if trail.isFailed &&
+        (consoleFailure(trail.error).map { f in isPermissionRefused(f) } ?? false) {
+        // The membership changed under the page: same words, from the same rule.
+        AuditRefusal(
+          missing: ACCOUNT_AUDIT_PERMISSIONS,
+          what: String(localized: "settingsPage.audit.what"),
+        )
+      } else if trail.isFailed {
+        ApiState(error: trail.error, retry: { Task { try? await trail.refetch() } })
+      } else if entries().isEmpty {
+        EmptyState(String(localized: "settingsPage.audit.empty")).style(.compact)
+      } else {
+        DataTable(
+          rows: entries(),
+          columns: columns(),
+          id: {
+            item in
+            "\(item.entry.source)-\(item.entry.subjectId)-\(item.entry.eventType)-\(item.entry.createdAt)-\(item.index)"
+          },
+          label: String(localized: "settingsPage.audit.tableLabel"),
+          bordered: false,
+          minWidth: 820.0,
+        )
+        if trail.hasMore {
+          Button(String(localized: "settingsPage.audit.loadOlder"))
+          .style(.plain)
+          .size(.sm)
+          .loading(trail.isLoadingMore)
+          .onPress { Task { try? await trail.loadMore() } }
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// An entry of the trail and its place in arrival order.
+struct AuditRow: Equatable {
+  let index: Int
+  let entry: AccountAuditEntry
+}

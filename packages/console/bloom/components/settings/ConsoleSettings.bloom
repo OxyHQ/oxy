@@ -4,7 +4,6 @@
 
 import ConsoleKit
 import I18n
-import Page
 import Session
 import SettingsDialog
 
@@ -56,11 +55,10 @@ struct ConsoleSettingsPage: View {
       LanguagePage()
     case "oxy-account":
       OxyAccountPage()
+    case "audit":
+      AuditPage()
     default:
-      // Account (the workspace's profile, members, invitations, transfer and archive: components/settings/pages/AccountPage.tsx)
-      // and Audit (the account's audit trail, `GET /accounts/:id/audit`, a DataTable: AuditPage.tsx) are the settings section's;
-      // they draw their skeleton until then.
-      PageSkeleton()
+      AccountPage()
     }
   }
 }
