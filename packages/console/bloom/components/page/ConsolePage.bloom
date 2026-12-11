@@ -62,3 +62,31 @@ public struct PageSkeleton: View {
     }
   }
 }
+
+/// A card of a page with its title and description over what it holds (the original's `Card` with `CardHeader`, `CardTitle`,
+/// `CardDescription` and `CardBody`): Bloom's `Card`, its header written out because the DOM renderer does not draw `CardHeader`
+/// and `CardBody` yet (B0960); when it does, this becomes those parts.
+///
+///     ConsoleCard(title: String(localized: "clarityPage.search.title"), description: String(localized: "clarityPage.search.description")) {
+///       TextField($query, String(localized: "clarityPage.search.query"))
+///     }
+public struct ConsoleCard: View {
+  public let title: String
+  public var description: String? = none
+  public let content: View
+
+  public var body: some View {
+    Card {
+      VStack(alignment: .leading, spacing: .lg) {
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(title).font(.lg).weight(.semibold)
+          if let description { Text(description).font(.sm).foregroundStyle(.muted) }
+        }
+        content
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+}

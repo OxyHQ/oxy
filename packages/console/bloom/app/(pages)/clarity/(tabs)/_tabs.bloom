@@ -1,3 +1,4 @@
+import Clarity
 import Page
 
 /// The Clarity pages, one tab per address under `/clarity` (components/clarity/ClarityScreen.tsx): the product's toolbar, its beta
@@ -11,29 +12,15 @@ struct ClarityTabs: View {
       title: String(localized: "clarityPage.title"),
       subtitle: String(localized: "clarityPage.subtitle"),
       leading: MenuButton(),
-      actions: Badge(String(localized: "clarityPage.beta")).style(.subtle),
+      actions: Badge(String(localized: "clarityPage.beta")).style(.subtle).size(.labelMedium),
       accessory: Tabs(Binding(get: claritySectionOf(pathname), set: { id in push(href: claritySectionHref(id)) })) {
         for id in CLARITY_SECTIONS { TabItem(id, String(localized: "clarityPage.sections.\(id)")) }
       }
-      .style(.underline),
+      .style(.underline)
+      .label(String(localized: "clarityPage.sectionsLabel")),
     ) {
       content
     }
     .navigationBarBackButtonHidden()
   }
-}
-
-/// The Clarity sections, in order (components/clarity/sections.ts).
-let CLARITY_SECTIONS: [String] = ["overview", "search", "news", "indexing", "sites", "jobs", "usage"]
-
-/// A section's address: `/clarity` for the overview.
-func claritySectionHref(_ id: String) -> String { id == "overview" ? "/clarity" : "/clarity/\(id)" }
-
-/// The section a path is on: the last whose address the path starts with, `/clarity` itself only exactly.
-func claritySectionOf(_ pathname: String) -> String {
-  var found = "overview"
-  for id in CLARITY_SECTIONS {
-    if id != "overview" && pathname.hasPrefix(claritySectionHref(id)) { found = id }
-  }
-  return found
 }

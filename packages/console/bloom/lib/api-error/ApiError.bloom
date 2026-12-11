@@ -66,3 +66,26 @@ public func classifyApiError(_ error: ConsoleApiError) -> ApiErrorKind {
     return .unknown
   }
 }
+
+/// The console's failure an error is, or none (a read's `error`, as a keyed query keeps it).
+public func consoleFailure(_ error: Error?) -> ConsoleApiError? {
+  guard let thrown = error else { return none }
+  do {
+    throw thrown
+  } catch let failed as ConsoleApiError {
+    return failed
+  } catch {
+    return none
+  }
+}
+
+/// A read asked once more when it fails, unless the API refused it (a 403 is an answer: asked again, it is refused again, and the
+/// wait only hides it behind a skeleton): the Expo app's `retryUnlessRefused`, for a keyed query that retries nothing itself.
+public func readOnceMoreUnlessRefused<T>(_ read: () async throws -> T) async throws -> T {
+  do {
+    return try await read()
+  } catch let failed as ConsoleApiError {
+    if isPermissionRefused(failed) { throw failed }
+    return try await read()
+  }
+}

@@ -1,0 +1,80 @@
+import ClarityClient
+import Dates
+import I18n
+import Loading
+import Page
+
+/// The latest clustered stories, each with the sources behind it (ClarityNews.tsx).
+public struct ClarityNews: View {
+  @Query(key: ["clarity-news"]) private var news: [ClarityNewsStory] = {
+    _ in
+    try await ClarityApi.shared.news()
+  }
+  @Environment(\.openURL) private var openURL
+  private let locale = ConsoleLocale.shared
+
+  public init() {}
+
+  func open(_ address: String) { if let url = URL(string: address) { openURL(url) } }
+
+  func meta(_ story: ClarityNewsStory) -> String {
+    guard let last = story.lastPublishedAt else {
+      return String(localized: "clarityPage.news.sources", count: story.sourceCount)
+    }
+    return String(
+      localized: "clarityPage.news.meta",
+      args: ["date": formatDateTime(last, locale: locale.locale)],
+      count: story.sourceCount,
+    )
+  }
+
+  public var body: some View {
+    if news.isLoading {
+      ListSkeleton()
+    } else if news.isFailed {
+      ApiState(error: news.error, retry: { Task { try? await news.refetch() } })
+    } else {
+      VStack(alignment: .leading, spacing: "2xl") {
+        HStack(alignment: .center, spacing: .md) {
+          Text(String(localized: "clarityPage.news.title")).foregroundStyle(.muted)
+          Button(Icon(.refresh), Text(String(localized: "clarityPage.news.refresh")))
+          .style(.outline)
+          .size(.sm)
+          .loading(news.isFetching)
+          .onPress { Task { try? await news.refetch() } }
+        }
+        .justify(.between)
+        .frame(width: .full)
+        if (news.value ?? []).isEmpty {
+          EmptyState(String(localized: "clarityPage.news.none")).style(.compact)
+        } else {
+          HStack(alignment: .top, spacing: .lg) {
+            for story in news.value ?? [] {
+              ConsoleCard(title: story.title, description: meta(story)) {
+                VStack(alignment: .leading, spacing: .md) {
+                  Text(story.summary ?? String(localized: "clarityPage.news.noSummary"))
+                  .foregroundStyle(.muted)
+                  GroupedSection {
+                    for article in story.articles.prefix(3) {
+                      GroupedSectionItem(article.publisher ?? article.title ?? article.canonicalUrl)
+                      .role(.link)
+                      .onPress { open(article.canonicalUrl) }
+                      .id(article.id)
+                    }
+                  }
+                  .separator(.line)
+                }
+              }
+              .flex(1)
+              .frame(minWidth: "288")
+              .id(story.id)
+            }
+          }
+          .wrap()
+          .frame(width: .full)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

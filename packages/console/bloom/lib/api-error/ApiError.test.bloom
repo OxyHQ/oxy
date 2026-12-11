@@ -35,3 +35,27 @@ test("Oxy's failure becomes the console's, offline as status 0") {
   #expect(isPermissionRefused(refused))
   #expect(refused.code == "FORBIDDEN")
 }
+
+test("a thrown console failure is read back, anything else is none") {
+  #expect(consoleFailure(ConsoleApiError(status: 404)) == ConsoleApiError(status: 404))
+  #expect(consoleFailure(none) == none)
+}
+
+test("a read is asked once more after a failure, never after a refusal") {
+  var calls = 0
+  let refused: Int? = try? await readOnceMoreUnlessRefused {
+    calls += 1
+    if calls > 0 { throw ConsoleApiError(status: 403) }
+    return 1
+  }
+  #expect(refused == none)
+  #expect(calls == 1)
+  calls = 0
+  let read: Int? = try? await readOnceMoreUnlessRefused {
+    calls += 1
+    if calls == 1 { throw ConsoleApiError(status: 503) }
+    return 7
+  }
+  #expect(read == 7)
+  #expect(calls == 2)
+}

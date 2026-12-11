@@ -1,6 +1,6 @@
-import Page
+import Clarity
 
-/// `/clarity/jobs` (app/(shell)/(pages)/clarity/jobs.tsx): Clarity's jobs (`@clarity.surf/sdk`, api.clarity.surf). Its body is the Clarity section's.
+/// `/clarity/jobs` (app/(shell)/(pages)/clarity/jobs.tsx): look an operation up, watch it, cancel it (components/clarity/ClarityJobs.tsx).
 struct ClarityJobsScreen: View {
-  var body: some View { PageSkeleton() }
+  var body: some View { ClarityJobs() }
 }

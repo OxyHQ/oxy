@@ -1,0 +1,103 @@
+import ClarityClient
+import DataTable
+import Dates
+import I18n
+import Loading
+import Money
+import Page
+
+/// The account's quotas beside the measured usage ledger (ClarityUsage.tsx).
+public struct ClarityUsage: View {
+  @Query(key: ["clarity-usage"]) private var usage: [ClarityUsageBucket] = {
+    _ in
+    try await ClarityApi.shared.usage()
+  }
+  @Query(key: ["clarity-quotas"]) private var quotas: [ClarityQuota] = {
+    _ in
+    try await ClarityApi.shared.quotas()
+  }
+  private let locale = ConsoleLocale.shared
+
+  public init() {}
+
+  func columns() -> [DataColumn<ClarityUsageBucket>] {
+    [
+      DataColumn(
+        id: "operation",
+        header: String(localized: "clarityPage.usage.operation"),
+        value: { row in .text(row.operation) },
+        cell: { row in Text(String(localized: "clarityPage.usage.operations.\(row.operation)")) },
+        basis: 240.0,
+      ),
+      DataColumn(
+        id: "period",
+        header: String(localized: "clarityPage.usage.period"),
+        value: { row in .text(row.periodStart) },
+        cell: { row in Text(formatDate(row.periodStart, locale: locale.locale)) },
+        basis: 200.0,
+      ),
+      DataColumn(
+        id: "quantity",
+        header: String(localized: "clarityPage.usage.quantity"),
+        value: { row in .number(Double(row.quantity)) },
+        cell: { row in Text(formatCount(row.quantity, locale: locale.locale)) },
+        basis: 120.0,
+      ),
+    ]
+  }
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: "2xl") {
+      ConsoleCard(
+        title: String(localized: "clarityPage.usage.quotasTitle"),
+        description: String(localized: "clarityPage.usage.quotasDescription"),
+      ) {
+        VStack(alignment: .leading, spacing: .none) {
+          if quotas.isLoading {
+            FormSkeleton(count: 3)
+          } else if quotas.isFailed {
+            ApiState(error: quotas.error, retry: { Task { try? await quotas.refetch() } })
+          } else {
+            GroupedSection {
+              for quota in quotas.value ?? [] {
+                // `none` is "no limit" (one of Oxy's own applications): a dash, where the Expo app's `toLocaleString()` threw.
+                GroupedSectionItem(String(localized: "clarityPage.usage.quota.\(quota.key)"))
+                .value(quota.value == none ? "—" : formatCount(quota.value, locale: locale.locale))
+                .id(quota.key)
+              }
+            }
+            .separator(.line)
+            .style(.plain)
+          }
+        }
+        .frame(width: .full)
+      }
+      .flex(1)
+      .frame(minWidth: "288")
+      VStack(alignment: .leading, spacing: .none) {
+        if usage.isLoading {
+          TableSkeleton(columns: 3)
+        } else if usage.isFailed {
+          ApiState(error: usage.error, retry: { Task { try? await usage.refetch() } })
+        } else {
+          DataTable(
+            rows: usage.value ?? [],
+            columns: columns(),
+            id: { row in row.id },
+            label: String(localized: "clarityPage.usage.measuredTitle"),
+            title: String(localized: "clarityPage.usage.measuredTitle"),
+            summary: String(localized: "clarityPage.usage.measuredDescription"),
+            pageSize: 10,
+            emptyState: EmptyState(String(localized: "clarityPage.usage.none")).style(.compact),
+            minWidth: 520.0,
+            layout: .inset,
+          )
+        }
+      }
+      .flex(1)
+      .frame(minWidth: "288")
+    }
+    .wrap()
+    .frame(width: .full)
+  }
+}

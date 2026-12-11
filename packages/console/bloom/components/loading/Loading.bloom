@@ -1,0 +1,116 @@
+// What a section shows while it reads and when a read failed (the Expo app's components/loading/ApiState.tsx and
+// ContentSkeleton.tsx): the shape of what comes, never a spinner, and a failure said once in fixed copy. Bloom owns the
+// skeleton's shimmer and its announcement (`SkeletonGroup`); these only give each section's anatomy.
+
+import ApiError
+
+/// A failed read, said once in fixed copy (`ApiState`). 403 and 404 are answers (an `EmptyState`, no retry: the same request is
+/// refused again); everything else is an error `Admonition` with Try again when the read can be retried. The error's own message
+/// is never shown.
+public struct ApiState: View {
+  public let error: Error?
+  public var retry: (() -> Void)? = none
+
+  public var body: some View {
+    let kind = apiStateKind(error)
+    if kind == ApiErrorKind.forbidden || kind == ApiErrorKind.missing {
+      EmptyState(String(localized: "state.\(kind.rawValue).title"))
+        .icon(kind == ApiErrorKind.forbidden ? .lock : .search)
+        .description(String(localized: "state.\(kind.rawValue).body"))
+    } else {
+      Admonition {
+        Text(String(localized: "state.\(kind.rawValue).title")).weight(.semibold)
+        Text(String(localized: "state.\(kind.rawValue).body"))
+        if let retry {
+          Button(Icon(.refresh), Text(String(localized: "state.retry"))).style(.subtle).tint(.neutral).onPress { retry() }
+        }
+      }
+      .style(.error)
+    }
+  }
+}
+
+/// How a thrown error reads: a console failure by its status; anything else never reached the server.
+public func apiStateKind(_ error: Error?) -> ApiErrorKind {
+  if let failed = consoleFailure(error) { return classifyApiError(failed) }
+  return ApiErrorKind.unknown
+}
+
+/// Rows of a list (`ListSkeleton`): a circle and two lines each, a hairline under.
+public struct ListSkeleton: View {
+  public var count: Int = 5
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .none) {
+        for index in range(count) {
+          HStack(alignment: .center, spacing: .md) {
+            Skeleton("circle").frame(width: "4xl", height: "4xl")
+            VStack(alignment: .leading, spacing: .sm) {
+              Skeleton("text").frame(width: "55%", height: "lg")
+              Skeleton("text").frame(width: "80%", height: "md")
+            }
+            .grow()
+          }
+          .padding(.all, .lg)
+          .border(.border, .hairline, .bottom)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
+/// A table (`TableSkeleton`): a header row and `rows` rows of `columns` cells, the first cell wider.
+public struct TableSkeleton: View {
+  public var rows: Int = 6
+  public var columns: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .none) {
+        HStack(spacing: .lg) {
+          for column in range(columns) {
+            Skeleton("text").frame(width: "50%", height: "md").grow().id(column)
+          }
+        }
+        .padding(.horizontal, .lg)
+        .padding(.vertical, .md)
+        .border(.border, .hairline, .bottom)
+        for row in range(rows) {
+          HStack(spacing: .lg) {
+            for column in range(columns) {
+              Skeleton("text").frame(width: column == 0 ? "75%" : "55%", height: "14").grow().id(column)
+            }
+          }
+          .padding(.all, .lg)
+          .border(.border, .hairline, .bottom)
+          .id(row)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
+/// A form (`FormSkeleton`): `count` labels over their fields, the second one taller.
+public struct FormSkeleton: View {
+  public var count: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        for index in range(count) {
+          VStack(alignment: .leading, spacing: .sm) {
+            Skeleton("text").frame(width: "34%", height: "14")
+            Skeleton("rect").frame(width: .full, height: index == 1 ? "96" : "44").corner(.md)
+          }
+          .id(index)
+        }
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+  }
+}

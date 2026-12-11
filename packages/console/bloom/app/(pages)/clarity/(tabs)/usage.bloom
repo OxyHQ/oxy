@@ -1,6 +1,6 @@
-import Page
+import Clarity
 
-/// `/clarity/usage` (app/(shell)/(pages)/clarity/usage.tsx): Clarity's usage (`@clarity.surf/sdk`, api.clarity.surf). Its body is the Clarity section's.
+/// `/clarity/usage` (app/(shell)/(pages)/clarity/usage.tsx): quotas beside the measured usage (components/clarity/ClarityUsage.tsx).
 struct ClarityUsageScreen: View {
-  var body: some View { PageSkeleton() }
+  var body: some View { ClarityUsage() }
 }

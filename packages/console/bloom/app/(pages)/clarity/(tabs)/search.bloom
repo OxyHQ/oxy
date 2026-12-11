@@ -1,6 +1,6 @@
-import Page
+import Clarity
 
-/// `/clarity/search` (app/(shell)/(pages)/clarity/search.tsx): Clarity's search (`@clarity.surf/sdk`, api.clarity.surf). Its body is the Clarity section's.
+/// `/clarity/search` (app/(shell)/(pages)/clarity/search.tsx): a live query against Clarity's index (components/clarity/ClaritySearch.tsx).
 struct ClaritySearchScreen: View {
-  var body: some View { PageSkeleton() }
+  var body: some View { ClaritySearch() }
 }

@@ -1,0 +1,89 @@
+import ClarityClient
+import Loading
+import Page
+
+/// A live query against Clarity's public index (ClaritySearch.tsx): the query, its mode, and the results, each a link to its page.
+public struct ClaritySearch: View {
+  @State private var query: String = ""
+  @State private var mode: String = "hybrid"
+  @State private var searching: Bool = false
+  @State private var answer: ClaritySearchAnswer? = none
+  @State private var failure: Error? = none
+  @Environment(\.openURL) private var openURL
+
+  public init() {}
+
+  func submit() {
+    let text = query.trimmed()
+    if text.isEmpty { return }
+    searching = true
+    failure = none
+    Task {
+      do { answer = try await ClarityApi.shared.search(query: text, mode: mode) } catch {
+        failure = error
+      }
+      searching = false
+    }
+  }
+
+  func open(_ address: String) { if let url = URL(string: address) { openURL(url) } }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: "2xl") {
+      ConsoleCard(
+        title: String(localized: "clarityPage.search.title"),
+        description: String(localized: "clarityPage.search.description"),
+      ) {
+        VStack(alignment: .leading, spacing: .lg) {
+          TextField($query, String(localized: "clarityPage.search.query"))
+          .placeholder(String(localized: "clarityPage.search.placeholder"))
+          .submitLabel(.search)
+          .onSubmit { submit() }
+          HStack(alignment: .center, spacing: .md) {
+            Segmented($mode) {
+              for item in CLARITY_SEARCH_MODES {
+                Option(item, String(localized: "clarityPage.search.modes.\(item)"))
+              }
+            }
+            .label(String(localized: "clarityPage.search.mode"))
+            Button(String(localized: "clarityPage.search.submit"))
+            .disabled(searching || query.trimmed().isEmpty)
+            .loading(searching)
+            .onPress { submit() }
+          }
+          .justify(.between)
+          .wrap()
+          .frame(width: .full)
+        }
+      }
+      if let failure { ApiState(error: failure, retry: { submit() }) }
+      if let answer {
+        if answer.degraded {
+          Admonition { Text(String(localized: "clarityPage.search.degradedTitle")) }.style(.warning)
+        }
+        if answer.results.isEmpty {
+          EmptyState(String(localized: "clarityPage.search.none")).style(.compact)
+        } else {
+          GroupedSection {
+            for result in answer.results {
+              GroupedSectionItem(result.title ?? result.canonicalUrl)
+              .lines(2)
+              .description(
+                result.snippet ??
+                  result.description ?? String(localized: "clarityPage.search.noSnippet"),
+              )
+              .value(
+                result.publisher ?? URL(string: result.canonicalUrl)?.host ?? result.canonicalUrl,
+              )
+              .role(.link)
+              .onPress { open(result.canonicalUrl) }
+              .id(result.id)
+            }
+          }
+          .separator(.line)
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}
