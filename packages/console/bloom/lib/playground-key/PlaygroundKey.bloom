@@ -1,0 +1,21 @@
+// The machine credential the playground holds, in memory (the Expo app's lib/playground-key.ts). A key reaches the playground two
+// ways, and they are ONE path: pasted there, or handed over from an application's Credentials tab right after a create or rotate,
+// the only moment its secret exists in the browser ("Try this key in the playground"). The hand-off crosses a route, and every
+// other carrier either persists it (history state, storage) or puts it in an address; a store in the tab's memory does neither.
+//
+// Deliberately: no persistence, no storage, never a query key or a cache entry, never logged, never in a URL. Gone on reload, in a
+// new tab, and when cleared.
+
+/// The playground's key holder.
+@Observable
+@MainActor
+public final class PlaygroundKey {
+  public static let shared = PlaygroundKey()
+
+  /// The full bearer string, or empty when the playground holds none.
+  public private(set) var apiKey: String = ""
+
+  public init() {}
+
+  public func setApiKey(_ key: String) { apiKey = key }
+}
