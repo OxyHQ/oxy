@@ -277,7 +277,8 @@ struct SignInChooseStep: View {
   }
 }
 
-/// One of the email's accounts: its name and handle, and its avatar (or a spinner while it signs in).
+/// One of the email's accounts (`OxyEmailAccountChoice`): its name and handle, then its avatar (its initials when it has no
+/// picture, 40) and the chevron, or a spinner in the chevron's place while it signs in.
 struct AccountChoiceRow: View {
   let account: AccountOption
   let busy: Bool
@@ -288,11 +289,12 @@ struct AccountChoiceRow: View {
     ListItem(accountName(account))
     .supporting(accountHandle(account) ?? "")
     .trailing(
-      Group {
+      HStack(alignment: .center, spacing: .sm) {
+        Avatar(account.avatarUrl ?? "", { name: accountName(account) }).size(.xl)
         if busy {
           ProgressView()
-        } else if let avatar = account.avatarUrl {
-          Avatar(avatar)
+        } else {
+          Icon(.arrowRightS).foregroundStyle(.muted)
         }
       },
     )
