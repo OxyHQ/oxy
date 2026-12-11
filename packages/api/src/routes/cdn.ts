@@ -125,6 +125,24 @@ router.get(
         .json({ error: 'SERVICE_UNAVAILABLE', message: 'File temporarily unavailable' });
     }
 
+    // A size of a public image that is not on the CDN yet is still that image:
+    // answer with the original, uncached, so the next request gets the size
+    // once it is published. A 404 here broke every feed and avatar that asks
+    // for a size.
+    if (!cdnUrl && variant !== undefined) {
+      let original: string | null = null;
+      try {
+        original = await assetService.getPublicCdnUrl(file);
+      } catch {
+        original = null;
+      }
+      if (original) {
+        logger.warn('CDN rendition unavailable; serving the original', { fileId, variant });
+        res.setHeader('Cache-Control', 'no-store');
+        return sendAssetRedirect(res, original);
+      }
+    }
+
     if (!cdnUrl) {
       return res.status(404).json({ error: 'NOT_FOUND', message: 'Resource not found' });
     }
