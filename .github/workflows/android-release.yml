@@ -39,11 +39,17 @@ name: Android release
 # beside it (Bloom's `ui`, oxy's `core` and `services`, Gemies' and Allo's SDKs,
 # Allo's engine), as on the owner's machine. The job lays them out the same way:
 # the caller is checked out at `checkout-path` (Mention: `Mention/.worktrees/app`,
-# Allo: `Allo`), every path dependency of the app and of each package it reaches
-# is cloned at the head of its line (`bloom-refs`) where the path points, the
-# compiler is built from that Bloom (cached by its commit), and a package's
-# native libraries are built before the app (Allo's engine, `liballo_engine.so`
-# per ABI, which Mention and Allo both pack). Then `bloom build android --store`.
+# Allo: `Allo`), every repository a path dependency of the app (or of a package
+# it reaches) names is cloned once at the head of its line (`bloom-refs`), at
+# the workspace's top, and linked wherever else a path names it (Mention's
+# `.worktrees/oxy`), the compiler is built from that Bloom (cached by its
+# commit), and a package's native libraries are built before the app (Allo's
+# engine, `liballo_engine.so` per ABI, which Mention and Allo both pack). Then
+# `bloom build android --store`, for the ABIs those libraries are built for.
+#
+# `upload-artifacts` also keeps the AAB and the APKs as the run's artifact for
+# three days, to check a build (`play-track: none`) before it goes to Play. In a
+# public repository any signed-in GitHub user can download it.
 #
 # `play-track` names the Play track: `internal` (the default), a closed testing
 # track (`alpha`, Play's built-in one, or a custom closed track's name), open
@@ -102,6 +108,12 @@ on:
           Allo `Allo`.
         type: string
         default: ''
+      upload-artifacts:
+        description: >-
+          Whether the AAB and the APKs are also kept as the run's artifact (three days), to check a
+          build before it goes to Play. Any signed-in GitHub user can download a public repository's.
+        type: boolean
+        default: false
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
@@ -373,18 +385,19 @@ jobs:
 
       # A `bloom.json` app (Bloom ADR 0012) reads its Bloom packages by path from the repositories beside it, as on the owner's
       # machine: every `"path"` dependency of the app, and of each package it reaches, is resolved from where it is written and
-      # its repository (the last component of the path that names one of `bloom-refs`' repositories) is cloned there at the head
-      # of its line, until nothing is missing. The caller is the released commit. A path that leaves the workspace is refused.
+      # its repository (the last component of the path that names one of `bloom-refs`' repositories) is cloned at the head of
+      # its line once, at `<workspace>/<Repo>`, and linked from wherever else a path puts it, until nothing is missing. The
+      # caller is the released commit. A path that leaves the workspace is refused.
       - name: Lay out the app's Bloom packages
         id: bloom-tree
         if: steps.plan.outputs.build == 'true' && inputs.builder == 'bloom-native' && hashFiles(format('{0}/bloom.json', env.APP_PATH)) != ''
         run: |
           set -euo pipefail
           node - <<'EOF'
-          const { readFileSync, existsSync, appendFileSync } = require('node:fs');
-          const { resolve, dirname, sep, join } = require('node:path');
+          const { readFileSync, existsSync, appendFileSync, mkdirSync, realpathSync, symlinkSync } = require('node:fs');
+          const { resolve, dirname, sep, join, relative } = require('node:path');
           const { execFileSync } = require('node:child_process');
-          const workspace = resolve(process.env.GITHUB_WORKSPACE);
+          const workspace = realpathSync(process.env.GITHUB_WORKSPACE);
           const refs = Object.fromEntries(
             process.env.BLOOM_REFS.split(/\s+/).filter(Boolean).map((pair) => pair.split('=')),
           );
@@ -403,7 +416,7 @@ jobs:
             return JSON.parse(code.replace(/,(\s*[}\]])/g, '$1'));
           };
           const cloned = {};
-          const queue = [resolve(process.env.APP_PATH)];
+          const queue = [realpathSync(process.env.APP_PATH)];
           const seen = new Set();
           while (queue.length) {
             const dir = queue.shift();
@@ -424,22 +437,33 @@ jobs:
               const root = join(workspace, ...parts.slice(0, at + 1));
               if (!existsSync(root)) {
                 if (repo === caller) throw new Error(`${manifest}: ${name} reaches ${repo} outside its checkout (checkout-path)`);
-                // seldon's network drops new connections in bursts (a clone of Bloom waited 135 s for github.com, 2026-12-11):
-                // four tries, 20 s apart.
-                for (let attempt = 1; ; attempt++) {
-                  try {
-                    execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, root], { stdio: 'inherit' });
-                    break;
-                  } catch (error) {
-                    execFileSync('rm', ['-rf', root]);
-                    if (attempt === 4) throw error;
-                    console.log(`::warning::cloning ${repo} failed (try ${attempt} of 4); again in 20 s`);
-                    execFileSync('sleep', ['20']);
+                // Each repository is cloned once, at the workspace's top (`<workspace>/<Repo>`); any other place a path names it
+                // (Mention's `.worktrees/oxy`) is a link to that clone, as on the owner's machine. Two clones would be two copies of
+                // one package (oxy's services reach `../../../Bloom/ui` from `Mention/.worktrees/oxy`, a second Bloom).
+                const home = join(workspace, repo);
+                if (!existsSync(home)) {
+                  // seldon's network drops new connections in bursts (a clone of Bloom waited 135 s for github.com, 2026-12-11):
+                  // four tries, 20 s apart.
+                  for (let attempt = 1; ; attempt++) {
+                    try {
+                      execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, home], { stdio: 'inherit' });
+                      break;
+                    } catch (error) {
+                      execFileSync('rm', ['-rf', home]);
+                      if (attempt === 4) throw error;
+                      console.log(`::warning::cloning ${repo} failed (try ${attempt} of 4); again in 20 s`);
+                      execFileSync('sleep', ['20']);
+                    }
                   }
+                  cloned[repo] = execFileSync('git', ['-C', home, 'rev-parse', 'HEAD']).toString().trim();
                 }
-                cloned[repo] = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD']).toString().trim();
+                if (root !== home) {
+                  mkdirSync(dirname(root), { recursive: true });
+                  symlinkSync(relative(dirname(root), home), root);
+                }
               }
-              queue.push(target);
+              // Followed through links, as the compiler resolves a package's paths: from the clone, not from the link.
+              queue.push(realpathSync(target));
             }
           }
           const lines = Object.entries(cloned).map(([repo, sha]) => `| OxyHQ/${repo} | ${refs[repo]} | \`${sha}\` |`);
@@ -481,6 +505,7 @@ jobs:
       # `liballo_engine.so` per ABI, packages/engine/scripts/build-android.sh), which Allo and Mention pack. With the
       # Android SDK's newest NDK and the engine's pinned toolchain.
       - name: Native libraries of the app's Bloom packages
+        id: native-libs
         if: steps.bloom-tree.outputs.bloom-root != ''
         env:
           ENGINE_RUST_TOOLCHAIN: 1.100.1
@@ -499,7 +524,19 @@ jobs:
           fi
           rustup toolchain install "$ENGINE_RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
           (cd "$(dirname "$engine")/.." && ANDROID_NDK_HOME="$ndk" RUSTUP_TOOLCHAIN="$ENGINE_RUST_TOOLCHAIN" CARGO_TARGET_DIR="$HOME/.cache/oxy-allo-engine" ./scripts/build-android.sh)
-          ls -l "$(dirname "$engine")/../bloom/modules/AlloEngine/android/jniLibs"/*/liballo_engine.so
+          jni="$(dirname "$engine")/../bloom/modules/AlloEngine/android/jniLibs"
+          ls -l "$jni"/*/liballo_engine.so
+          # The app is built for exactly the ABIs the engine is (arm64-v8a, armeabi-v7a, x86_64: no 32-bit x86): an APK of
+          # another ABI would have no engine and fail the moment the app loads it.
+          abis=""
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            [ -f "$jni/$abi/liballo_engine.so" ] && abis="${abis:+$abis,}$abi"
+          done
+          for abi in arm64-v8a armeabi-v7a; do
+            [[ ",$abis," == *",$abi,"* ]] || { echo "::error::The engine has no $abi build; every release ships arm64-v8a and armeabi-v7a."; exit 1; }
+          done
+          echo "abis=$abis" >> "$GITHUB_OUTPUT"
+          echo "lib=liballo_engine.so" >> "$GITHUB_OUTPUT"
 
       # The Gradle the generated project builds with (Bloom's android.rs: 9.4.1), downloaded once into the runner's home.
       - name: Gradle for the Bloom build
@@ -534,7 +571,8 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
-          BLOOM_ANDROID_ABIS: armeabi-v7a,arm64-v8a,x86,x86_64
+          BLOOM_ANDROID_ABIS: ${{ steps.native-libs.outputs.abis || 'armeabi-v7a,arm64-v8a,x86,x86_64' }}
+          NATIVE_LIB: ${{ steps.native-libs.outputs.lib }}
           BLOOM_ANDROID_KEY_ALIAS: oxy
           BLOOM_ANDROID_CERT_SHA256: b8ab3746466ce4569d7a6a0ffa1eed91bc375174d503613987ca09cb33d6a58d
         run: |
@@ -577,6 +615,15 @@ jobs:
           if [[ "$badging" != "$expected"* ]]; then
             echo "::error::The APK is '$badging', not $PACKAGE $VERSION (versionCode $VERSION_CODE)."
             exit 1
+          fi
+          # Every APK carries the native library a package built for its ABI (Allo's engine), and the AAB carries it for each.
+          if [ -n "$NATIVE_LIB" ]; then
+            bundle_files="$(unzip -Z1 "$out/bundle/release/app-release.aab")"
+            for abi in ${BLOOM_ANDROID_ABIS//,/ }; do
+              apk_files="$(unzip -Z1 "$out/apk/release/app-$abi-release.apk")"
+              grep -qx "lib/$abi/$NATIVE_LIB" <<<"$apk_files" || { echo "::error::The $abi APK has no lib/$abi/$NATIVE_LIB."; exit 1; }
+              grep -qx "base/lib/$abi/$NATIVE_LIB" <<<"$bundle_files" || { echo "::error::The AAB has no base/lib/$abi/$NATIVE_LIB."; exit 1; }
+            done
           fi
           if [ "$BUILDER" = bloom-native ]; then
             echo "::notice::Bloom native build of $PACKAGE $VERSION (versionCode $VERSION_CODE), no React Native."
@@ -635,6 +682,17 @@ jobs:
           find "$OXY_RELEASE_ARCHIVE/$GITHUB_REPOSITORY" -mindepth 1 -maxdepth 1 -type d -name "${TAG_PREFIX}-v*" -printf '%f\n' \
             | sort -V | head -n -3 \
             | while read -r old; do rm -rf "${OXY_RELEASE_ARCHIVE:?}/$GITHUB_REPOSITORY/$old"; done
+
+      # The archived build as the run's artifact, when the caller asks (`upload-artifacts`): a build checked before it goes
+      # to Play, for three days.
+      - name: Keep the build as the run's artifact
+        if: steps.plan.outputs.build == 'true' && inputs.upload-artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARCHIVE_DIR }}
+          retention-days: 3
+          if-no-files-found: error
 
       # The AAB goes to the Google Play track `play-track` names (internal
       # testing by default). Google offers no API to create an app, and an app
