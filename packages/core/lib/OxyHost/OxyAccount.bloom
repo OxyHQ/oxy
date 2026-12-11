@@ -937,12 +937,9 @@ public final class OxyAccount {
     return await self.session.authorization()
   }
 
-  /// How this build proves which app it is: Play Integrity on Android, the browser's `Origin` on the web, none elsewhere yet
-  /// (iOS waits for App Attest).
+  /// How this build proves which app it is: the browser's `Origin` on the web, none elsewhere (Android names its client id to a
+  /// service that asks, Allo ADR 0003 B6; iOS waits for App Attest).
   public var appProof: AppProof {
-    if AppIntegrity.method == .playIntegrity {
-      return .playIntegrity
-    }
     if Browser.origin != none {
       return .origin
     }
@@ -1030,7 +1027,7 @@ public final class OxyAccount {
     guard let appId = self.applicationId else {
       return .unavailable("application_unresolved")
     }
-    return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) }, playIntegrity: { project, hash in await askPlayIntegrity(project, hash) })
+    return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) })
   }
 
   /// The account and the refresh timer, from the session as it now stands. `GET /users/me` is read once for the account
@@ -1130,24 +1127,4 @@ public final class OxyAccount {
       self.userRetrying = false
     }
   }
-}
-
-/// The platform's Play Integrity token over `requestHash` in the cloud project `project`, as the exchange reads it.
-func askPlayIntegrity(_ project: String, _ requestHash: String) async -> PlayIntegrityAnswer {
-  var answer = PlayIntegrityAnswer.failed("failed")
-  do {
-    answer = .token(try await AppIntegrity.playIntegrityToken(cloudProjectNumber: project, requestHash: requestHash))
-  } catch let failure as AppIntegrityError {
-    switch failure {
-    case .unsupported:
-      answer = .failed("unsupported")
-    case .unavailable(let code):
-      answer = .failed(code)
-    case .refused(let code):
-      answer = .failed(code)
-    }
-  } catch {
-    answer = .failed("failed")
-  }
-  return answer
 }
