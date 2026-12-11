@@ -197,6 +197,12 @@ groups, push, signed OTA. 111 Jest files plus the Kotlin crypto test.
 
 Each gap lands in Bloom or services first with its tests; the app only uses it.
 
+Status: B1 is `web.security` in `bloom.json` (Bloom ADR 0013; Bloom PR #1752). B2 and B3 are ported from the React kit's own code, deleted
+from Bloom in #1731 and read at `git show 2f4d4f3d42^:src/data-table/DataTable.tsx` (and `src/chart-cards/AreaChartCard.tsx`,
+`BarListCard.tsx`, `TokensChartCard.tsx`, `primitives/`): only what console uses (`DataTable`, its column, row actions, search and filter;
+`AreaChartCard`, `BarListCard`, `TokensChartCard`; `Sparkline`, `StatBar` and `Meter` are already drawn on the DOM). Written once in
+Bloom (over `Table`, `Search`, `Picker`, `Sparkline`) so every backend draws them.
+
 ## Method per app
 
 1. **Branch and worktree**: oxy's working line (`main` once #2560 merged), a worktree under `.claude/worktrees/`, never
