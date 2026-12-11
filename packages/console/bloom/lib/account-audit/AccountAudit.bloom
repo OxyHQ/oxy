@@ -1,0 +1,135 @@
+// An ACCOUNT's audit trail (`GET /accounts/:id/audit`, issue #972): what changed, and who did it, the union of the credential and
+// provider-connection event tables in ONE server-computed order (the Expo app's lib/account-audit.ts and hooks/use-account-audit.ts).
+//
+// The actor is a DISCRIMINATED union of five arms and three of them carry no user id (`service`, `platform`, `none`), so every
+// label reads the kind, never whether an id is present (the bug #1063 fixed). The route requires `credentials:read` AND
+// `inference:providers:read` and refuses rather than narrowing, so `accountAuditAccess` makes the same decision on the page and names
+// what is missing. The cursor is OPAQUE: it goes back to the server exactly as it arrived, and pages are never re-sorted.
+
+import Accounts
+import OxyClient
+
+/// The two permissions the route demands together: this list IS the refusal rule.
+public let ACCOUNT_AUDIT_PERMISSIONS: [String] = ["credentials:read", "inference:providers:read"]
+
+/// How many entries one page asks for (both audit routes accept 1–200 and default to 50).
+public let AUDIT_PAGE_SIZE = 50
+
+/// Whether this membership may read the account trail, and if not, what is missing.
+public enum AccountAuditAccess: Equatable {
+  case permitted
+  case refused(missing: [String])
+}
+
+/// Decide from the caller's own access to this account: the caller's OWN personal account has no membership row and grants every
+/// permission implicitly (`hasImplicitOwnership`); any other relationship reads the row.
+public func accountAuditAccess(relationship: String, permissions: [String]?) -> AccountAuditAccess {
+  if hasImplicitOwnership(relationship) { return .permitted }
+  let held = permissions ?? []
+  let missing = ACCOUNT_AUDIT_PERMISSIONS.filter { p in !held.contains(p) }
+  return missing.isEmpty ? .permitted : .refused(missing: missing)
+}
+
+/// The decision for an account of the graph.
+public func accountAuditAccess(_ node: AccountNode) -> AccountAuditAccess {
+  accountAuditAccess(relationship: node.relationship, permissions: node.callerMembership?.permissions)
+}
+
+/// Who caused an event: `user` (with their id), `service`, `platform`, `none` (a refused request) or `unknown` (never recorded).
+public struct AccountAuditActor: Equatable {
+  public let kind: String
+  public var userId: String? = none
+}
+
+/// One entry of an account's trail.
+public struct AccountAuditEntry: Equatable {
+  /// `application_credential` or `provider_connection`.
+  public let source: String
+  /// Each source's own closed vocabulary; the two are never merged into one enum.
+  public let eventType: String
+  public let actor: AccountAuditActor
+  /// The credential or the connection the event is about.
+  public let subjectId: String
+  /// The owning application, for a credential event.
+  public var applicationId: String? = none
+  /// Why a credential validation was refused.
+  public var reason: String? = none
+  public var environment: String? = none
+  public let createdAt: String
+}
+
+/// Who or what caused this event, in words, read from the actor's KIND.
+public func accountAuditActorLabel(_ actor: AccountAuditActor) -> String {
+  switch actor.kind {
+  case "user":
+    return "by a member"
+  case "service":
+    return "by a service credential"
+  case "platform":
+    return "by the platform"
+  case "none":
+    return "a refused request"
+  default:
+    return "actor not recorded"
+  }
+}
+
+/// The actor's user id, for the one arm that has one.
+public func accountAuditActorUserId(_ actor: AccountAuditActor) -> String? {
+  actor.kind == "user" ? actor.userId : none
+}
+
+/// Which table an entry came from, in the words the screen uses for it.
+public func accountAuditSourceLabel(_ source: String) -> String {
+  source == "application_credential" ? "credential" : "provider connection"
+}
+
+/// Badge tone for an event: `destructive` on a refused validation ALONE, `outline` for everything else (a revoke or a disable is a
+/// deliberate act by somebody entitled to it).
+public func accountAuditVariant(_ eventType: String) -> String {
+  eventType == "validation_failed" ? "destructive" : "outline"
+}
+
+/// An audit token as the API spells it, its underscores spaced (`scope_missing` is "scope missing"): no friendlier name than the one
+/// a support conversation will quote (lib/credential-audit.ts's `humaniseAuditToken`).
+public func humaniseAuditToken(_ token: String) -> String {
+  token.replacingOccurrences(of: "_", with: " ")
+}
+
+/// One page of the trail: its entries, in the server's order, and the server's cursor for the next (none when exhausted).
+public struct AccountAuditPage: Equatable {
+  public let entries: [AccountAuditEntry]
+  public var nextCursor: String? = none
+}
+
+/// An entry of an answer, or none when it is not one.
+public func readAccountAuditEntry(_ value: JSONValue) -> AccountAuditEntry? {
+  guard let o = value.object, let eventType = o["eventType"]?.string else { return none }
+  let actor = o["actor"]?.object
+  return AccountAuditEntry(
+    source: o["source"]?.string ?? "",
+    eventType: eventType,
+    actor: AccountAuditActor(kind: actor?["kind"]?.string ?? "unknown", userId: actor?["userId"]?.string),
+    subjectId: o["subjectId"]?.string ?? "",
+    applicationId: o["applicationId"]?.string,
+    reason: o["reason"]?.string,
+    environment: o["environment"]?.string,
+    createdAt: o["createdAt"]?.string ?? "",
+  )
+}
+
+/// A page of `GET /accounts/:id/audit` (`{ data, count, nextCursor }`, the envelope possibly already off).
+public func readAccountAuditPage(_ value: JSONValue?) -> AccountAuditPage {
+  var entries: [AccountAuditEntry] = []
+  for item in value?["data"]?.array ?? value?.array ?? [] {
+    if let entry = readAccountAuditEntry(item) { entries.append(entry) }
+  }
+  return AccountAuditPage(entries: entries, nextCursor: value?["nextCursor"]?.string)
+}
+
+/// The path of a page: `cursor` omitted entirely on the first one, handed back verbatim after.
+public func accountAuditPath(_ accountId: String, cursor: String?) -> String {
+  let base = "/accounts/\(percentEncoded(accountId))/audit?limit=\(AUDIT_PAGE_SIZE)"
+  guard let c = cursor else { return base }
+  return "\(base)&cursor=\(percentEncoded(c))"
+}

@@ -1,0 +1,318 @@
+// Clarity's API (api.clarity.surf) as the console calls it: the calls the Expo app made through `@clarity.surf/sdk`'s
+// `ClarityClient` (hooks/use-clarity.ts), as plain HTTP with the same endpoints, payloads and rules. Clarity authenticates the
+// active Oxy account's session by introspection, so every call carries the session's bearer (read anew each time). A read (GET)
+// is tried again after a 429 or a 5xx, 250 ms and then 1 s later (or after the server's `retry-after`), as the SDK does; a write
+// carries its own `idempotency-key`, so a double press cannot queue the work twice, and is never tried again. A refusal throws a
+// `ConsoleApiError` with Clarity's status, code and sentence, which the sections sort as every other failure.
+//
+// Oxy's product catalogue (`GET /v1/products` on the Oxy API, public) says whether Clarity is enabled.
+
+import ApiError
+import Config
+import OxyHost
+import Session
+
+/// Clarity's per-request bound, as the SDK's.
+let CLARITY_TIMEOUT_SECONDS = 15.0
+
+/// The delays before a read is tried again, as the SDK's (`SAFE_RETRY_DELAYS_MS`).
+let CLARITY_RETRY_DELAYS_MS: [Double] = [250.0, 1000.0]
+
+/// A search's mode, in the order the console offers them.
+public let CLARITY_SEARCH_MODES: [String] = ["hybrid", "lexical", "semantic"]
+
+/// The Clarity entry of Oxy's product catalogue.
+public struct ClarityProduct: Equatable {
+  public let id: String
+  public let name: String
+  public let status: String
+  public var scopes: [String] = []
+}
+
+/// One search result (`SearchResult`), as the section lists it.
+public struct ClaritySearchResult: Identifiable, Equatable {
+  public let id: String
+  public let canonicalUrl: String
+  public var title: String? = none
+  public var description: String? = none
+  public var snippet: String? = none
+  public var publisher: String? = none
+}
+
+/// A search's answer: its results, and whether it was answered in a lesser mode than asked (`degraded`).
+public struct ClaritySearchAnswer: Equatable {
+  public let results: [ClaritySearchResult]
+  public var degraded: Bool = false
+}
+
+/// An article of a story.
+public struct ClarityNewsArticle: Identifiable, Equatable {
+  public let id: String
+  public let canonicalUrl: String
+  public var title: String? = none
+  public var publisher: String? = none
+}
+
+/// A clustered story (`NewsStory`).
+public struct ClarityNewsStory: Identifiable, Equatable {
+  public let id: String
+  public let title: String
+  public var summary: String? = none
+  /// None when the article states no publication date.
+  public var lastPublishedAt: String? = none
+  public var sourceCount: Int = 0
+  public var articles: [ClarityNewsArticle] = []
+}
+
+/// An asynchronous crawl/index operation (`IndexOperation`), never an employment listing.
+public struct ClarityOperation: Identifiable, Equatable {
+  public let id: String
+  /// `urls`, `site`, `recrawl` or `removal`.
+  public let kind: String
+  /// `queued`, `running`, `succeeded`, `partial`, `failed` or `cancelled`.
+  public let status: String
+  public var pagesDiscovered: Int = 0
+  public var pagesCompleted: Int = 0
+}
+
+/// Whether an operation is still under way: polled, and cancellable.
+public func isClarityOperationActive(_ status: String) -> Bool { status == "queued" || status == "running" }
+
+/// A registered site (`Site`).
+public struct ClaritySite: Identifiable, Equatable {
+  public let id: String
+  public let origin: String
+  /// `active`, `paused` or `removed`.
+  public let status: String
+  public var nextCrawlAt: String? = none
+}
+
+/// One bucket of the measured usage ledger (`UsageBucket`).
+public struct ClarityUsageBucket: Identifiable, Equatable {
+  /// `search`, `fetch_started`, `page_indexed` or `browser_render`.
+  public let operation: String
+  public let quantity: Int
+  public let periodStart: String
+
+  public var id: String { "\(operation)-\(periodStart)" }
+}
+
+/// One of the caller's effective limits (`Quotas`), in the server's order; none is "no limit".
+public struct ClarityQuota: Identifiable, Equatable {
+  public let key: String
+  public var value: Int? = none
+
+  public var id: String { key }
+}
+
+func strings(_ value: JSONValue?) -> [String] {
+  var out: [String] = []
+  for item in value?.array ?? [] { if let s = item.string { out.append(s) } }
+  return out
+}
+
+/// The `clarity-search` entry of a catalogue answer (`{ products: [...] }`), or none when Clarity is not enabled.
+public func readClarityProduct(_ value: JSONValue?) -> ClarityProduct? {
+  for item in value?["products"]?.array ?? [] {
+    if item["id"]?.string == "clarity-search" {
+      return ClarityProduct(id: "clarity-search", name: item["name"]?.string ?? "", status: item["status"]?.string ?? "", scopes: strings(item["scopes"]))
+    }
+  }
+  return none
+}
+
+public func readClaritySearch(_ value: JSONValue?) -> ClaritySearchAnswer {
+  var results: [ClaritySearchResult] = []
+  for item in value?["data"]?.array ?? [] {
+    if let id = item["id"]?.string, let url = item["canonicalUrl"]?.string {
+      results.append(ClaritySearchResult(id: id, canonicalUrl: url, title: item["title"]?.string, description: item["description"]?.string, snippet: item["snippet"]?.string, publisher: item["publisher"]?.string))
+    }
+  }
+  return ClaritySearchAnswer(results: results, degraded: value?["degraded"] != none)
+}
+
+public func readClarityNews(_ value: JSONValue?) -> [ClarityNewsStory] {
+  var stories: [ClarityNewsStory] = []
+  for item in value?["data"]?.array ?? [] {
+    guard let id = item["id"]?.string else { continue }
+    var articles: [ClarityNewsArticle] = []
+    for a in item["articles"]?.array ?? [] {
+      if let aid = a["id"]?.string, let url = a["canonicalUrl"]?.string {
+        articles.append(ClarityNewsArticle(id: aid, canonicalUrl: url, title: a["title"]?.string, publisher: a["publisher"]?.string))
+      }
+    }
+    stories.append(ClarityNewsStory(id: id, title: item["title"]?.string ?? "", summary: item["summary"]?.string, lastPublishedAt: item["lastPublishedAt"]?.string, sourceCount: item["sourceCount"]?.int ?? 0, articles: articles))
+  }
+  return stories
+}
+
+public func readClarityOperation(_ value: JSONValue?) -> ClarityOperation? {
+  guard let id = value?["id"]?.string else { return none }
+  return ClarityOperation(
+    id: id,
+    kind: value?["kind"]?.string ?? "",
+    status: value?["status"]?.string ?? "",
+    pagesDiscovered: value?["pagesDiscovered"]?.int ?? 0,
+    pagesCompleted: value?["pagesCompleted"]?.int ?? 0,
+  )
+}
+
+public func readClaritySites(_ value: JSONValue?) -> [ClaritySite] {
+  var sites: [ClaritySite] = []
+  for item in value?["data"]?.array ?? [] {
+    if let id = item["id"]?.string {
+      sites.append(ClaritySite(id: id, origin: item["origin"]?.string ?? "", status: item["status"]?.string ?? "", nextCrawlAt: item["nextCrawlAt"]?.string))
+    }
+  }
+  return sites
+}
+
+public func readClarityUsage(_ value: JSONValue?) -> [ClarityUsageBucket] {
+  var buckets: [ClarityUsageBucket] = []
+  for item in value?["data"]?.array ?? [] {
+    if let operation = item["operation"]?.string {
+      buckets.append(ClarityUsageBucket(operation: operation, quantity: item["quantity"]?.int ?? 0, periodStart: item["periodStart"]?.string ?? ""))
+    }
+  }
+  return buckets
+}
+
+/// Every quota of the answer, in its order (`Object.entries`).
+public func readClarityQuotas(_ value: JSONValue?) -> [ClarityQuota] {
+  guard let v = value, jsonIsObject(v) else { return [] }
+  return jsonKeysOf(v).map { key in ClarityQuota(key: key, value: v[key]?.int) }
+}
+
+/// A fresh idempotency key (the SDK's `crypto.randomUUID()`): a version 4 UUID from the platform's secure generator.
+public func clarityIdempotencyKey() -> String {
+  let h = SecureRandom.hex(byteCount: 16)
+  let variant = ["8", "9", "a", "b"][SecureRandom.bytes(1)[0] % 4]
+  return "\(h[0..<8])-\(h[8..<12])-4\(h[13..<16])-\(variant)\(h[17..<20])-\(h[20..<32])"
+}
+
+/// How long to wait before a read is tried again: the server's `retry-after` in whole seconds, else the SDK's delay for the attempt.
+public func clarityRetryDelayMs(retryAfter: String?, attempt: Int) -> Double {
+  if let after = retryAfter, let seconds = Int(after) {
+    if seconds >= 0 && "\(seconds)" == after { return Double(seconds) * 1000.0 }
+  }
+  return attempt < CLARITY_RETRY_DELAYS_MS.count ? CLARITY_RETRY_DELAYS_MS[attempt] : CLARITY_RETRY_DELAYS_MS[CLARITY_RETRY_DELAYS_MS.count - 1]
+}
+
+/// Clarity's refusal as the console's failure: its status, and the `{ error: { code, message } }` it sent.
+public func clarityFailure(status: Int, body: String) -> ConsoleApiError {
+  let payload = try? JSON.parse(body)
+  return ConsoleApiError(
+    status: status,
+    code: payload?["error"]?["code"]?.string ?? "request_failed",
+    message: payload?["error"]?["message"]?.string ?? "Clarity request failed with \(status)",
+  )
+}
+
+/// The calls the console makes, as the session's account.
+@MainActor
+public final class ClarityApi {
+  /// Clarity as the console's session (`useClarityClient`).
+  public static let shared = ClarityApi(account: Session.shared.account)
+
+  let account: OxyAccount
+
+  public init(account: OxyAccount) { self.account = account }
+
+  /// One request: `method` on `path` (its ids already percent-encoded) with its query and JSON body; a write carries a fresh
+  /// idempotency key. The answer's JSON, or none for a 204.
+  func request(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json: JSONValue? = none) async throws -> JSONValue? {
+    guard let url = URL.parse("\(CONSOLE_CLARITY_URL)\(path)") else { throw ConsoleApiError(status: none) }
+    let safe = method == .get
+    var base = HTTPClient(baseURL: url).timeout(.seconds(CLARITY_TIMEOUT_SECONDS))
+    if !safe { base = base.adding(header: "idempotency-key", value: clarityIdempotencyKey()) }
+    let client = account.client(base)
+    let attempts = safe ? CLARITY_RETRY_DELAYS_MS.count + 1 : 1
+    var attempt = 0
+    while true {
+      do {
+        let response = try await client.send(method, "", query: query, json: json)
+        if response.status == 204 || response.text.isEmpty { return none }
+        return try? response.json()
+      } catch let failed as HTTPError {
+        let retryable = failed.status == 429 || failed.status >= 500
+        if safe && attempt + 1 < attempts && retryable {
+          try await sleep(for: .milliseconds(clarityRetryDelayMs(retryAfter: failed.response.headers["retry-after"], attempt: attempt)))
+          attempt += 1
+          continue
+        }
+        throw clarityFailure(status: failed.status, body: failed.body)
+      } catch let failed as ConsoleApiError {
+        throw failed
+      } catch {
+        // No answer at all: the network, a timeout.
+        throw ConsoleApiError(status: 0)
+      }
+    }
+  }
+
+  /// `POST /v1/search`: a live query against Clarity's public index, 20 results.
+  public func search(query: String, mode: String) async throws -> ClaritySearchAnswer {
+    let body = jsonObject(["query": String.encode(query), "mode": String.encode(mode), "limit": Int.encode(20)])
+    return readClaritySearch(try await request(.post, "/v1/search", json: body))
+  }
+
+  /// `GET /v1/news`: the latest 30 clustered stories.
+  public func news() async throws -> [ClarityNewsStory] {
+    readClarityNews(try await request(.get, "/v1/news", query: ["limit": "30"]))
+  }
+
+  /// `POST /v1/index/urls`: up to 50 public URLs queued for indexing.
+  public func indexUrls(_ urls: [String]) async throws -> ClarityOperation? {
+    let body = jsonObject(["urls": Array.encode(Array(urls.prefix(50)), String.encode)])
+    return readClarityOperation(try await request(.post, "/v1/index/urls", json: body))
+  }
+
+  /// `GET /v1/sites`: the registered sites (the first page).
+  public func sites() async throws -> [ClaritySite] {
+    readClaritySites(try await request(.get, "/v1/sites"))
+  }
+
+  /// `POST /v1/sites`: registers a verified site.
+  public func registerSite(origin: String, verifiedDomainId: String) async throws {
+    let body = jsonObject(["origin": String.encode(origin), "verifiedDomainId": String.encode(verifiedDomainId)])
+    _ = try await request(.post, "/v1/sites", json: body)
+  }
+
+  /// `POST /v1/sites/:id/crawls`: starts a crawl of a registered site.
+  public func crawlSite(_ siteId: String) async throws -> ClarityOperation? {
+    readClarityOperation(try await request(.post, "/v1/sites/\(percentEncoded(siteId))/crawls", json: jsonObject([:])))
+  }
+
+  /// `GET /v1/operations/:id`: one operation.
+  public func operation(_ id: String) async throws -> ClarityOperation? {
+    readClarityOperation(try await request(.get, "/v1/operations/\(percentEncoded(id))"))
+  }
+
+  /// `POST /v1/operations/:id/cancel`.
+  public func cancelOperation(_ id: String) async throws {
+    _ = try await request(.post, "/v1/operations/\(percentEncoded(id))/cancel", json: jsonObject([:]))
+  }
+
+  /// `GET /v1/usage`: the measured usage ledger (the first page).
+  public func usage() async throws -> [ClarityUsageBucket] {
+    readClarityUsage(try await request(.get, "/v1/usage"))
+  }
+
+  /// `GET /v1/quotas`: the caller's effective limits.
+  public func quotas() async throws -> [ClarityQuota] {
+    readClarityQuotas(try await request(.get, "/v1/quotas"))
+  }
+}
+
+/// Oxy's product catalogue (`GET /v1/products`, public, no credential): the Clarity entry, or none when it is not enabled.
+public func readClarityCatalogueEntry() async throws -> ClarityProduct? {
+  guard let url = URL.parse("\(CONSOLE_API_URL)/v1/products") else { throw ConsoleApiError(status: none) }
+  do {
+    let response = try await HTTPClient(baseURL: url).send(.get, "")
+    return readClarityProduct(try? response.json())
+  } catch let failed as HTTPError {
+    throw ConsoleApiError(status: failed.status)
+  } catch {
+    throw ConsoleApiError(status: 0)
+  }
+}

@@ -1,0 +1,263 @@
+// The playground's two calls to the public inference edge (issue #972, workstream 4; the Expo app's hooks/use-playground.ts), and
+// the one thing that makes them different from every other call of the console.
+//
+// **These do NOT go through `ConsoleApi`.** That carries the signed-in person's session bearer, and the edge does not accept one:
+// it authenticates an `oxy_sk_…` machine credential or a verified service token and nothing else (ADR 0010). The call carries the
+// credential the person pasted, in one `Authorization` header, and the session bearer appears nowhere in it.
+//
+// **The credential is handled as a customer secret**: read from the playground's in-memory store, handed straight to the request,
+// never a query key, never cached, never a URL parameter, never logged. Neither call retries: a refused call would send the
+// secret again.
+
+import Config
+
+/// One part of a message's content: only `text` parts have anything to print; another kind is named, not dropped.
+public struct EdgeContentPart: Equatable {
+  public let type: String
+  public var text: String? = none
+}
+
+/// A tool call the model made: its name and its JSON arguments.
+public struct EdgeToolCall: Equatable {
+  public let id: String
+  public let name: String
+  public let arguments: String
+}
+
+/// A normalized output message (contracts' `InferenceMessage`).
+public struct EdgeMessage: Equatable {
+  public let role: String
+  public var content: [EdgeContentPart] = []
+  public var toolCalls: [EdgeToolCall] = []
+}
+
+/// One metered unit and its quantity.
+public struct EdgeUsage: Equatable {
+  public let unit: String
+  public let quantity: Int
+}
+
+/// A completed run (the body `POST /v1/responses` returns), plus the one measurement the client can honestly make.
+public struct PlaygroundRun: Equatable {
+  public let requestId: String
+  public var generationId: String? = none
+  /// Always revision-pinned: `<publisher>/<model>@<revision>`.
+  public let model: String
+  public let servingProvider: String
+  public let finishReason: String
+  public var output: [EdgeMessage] = []
+  public var usage: [EdgeUsage] = []
+  public let routingPolicyId: String
+  public let policyVersion: Int
+  /// Oxy's own handling time, in whole milliseconds; none from an API deployed before the field (never rendered as `NaN ms`).
+  public var latencyMs: Int? = none
+  /// Wall-clock time around the request, measured HERE: a different clock from `latencyMs`, never merged or subtracted.
+  public let roundTripMs: Double
+}
+
+/// The edge's structured refusal (contracts' `InferenceError`): its closed code, its sentence, whether an identical retry could
+/// succeed, and the request id a report needs.
+public struct InferenceRefusal: Equatable {
+  public let code: String
+  public let message: String
+  public let retryable: Bool
+  public let requestId: String
+}
+
+/// What a run resolves to: a refusal RESOLVES rather than throwing, so its code and request id stay renderable.
+public enum PlaygroundResult: Equatable {
+  case completed(PlaygroundRun)
+  case refused(InferenceRefusal)
+}
+
+/// A failure with no edge answer to report (a gateway's, a proxy's): said as itself, never dressed up as a refusal.
+public struct PlaygroundFailure: Error, Equatable {
+  public let message: String
+}
+
+/// What one run asks: the pasted credential, the model, the prompt, and the sampling parameters only when set.
+public struct PlaygroundRunInput: Equatable {
+  public let apiKey: String
+  /// `<publisher>/<model>` or `<publisher>/<model>@<revision>`.
+  public let model: String
+  public let input: String
+  public var temperature: Double? = none
+  public var maxOutputTokens: Int? = none
+}
+
+/// The run's body: the model and the input, the sampling parameters only when set (absent means the route's default).
+public func playgroundRunBody(_ input: PlaygroundRunInput) -> JSONValue {
+  var fields: [String: JSONValue] = ["model": String.encode(input.model), "input": String.encode(input.input)]
+  if let t = input.temperature { fields["temperature"] = Double.encode(t) }
+  if let m = input.maxOutputTokens { fields["maxOutputTokens"] = Int.encode(m) }
+  return jsonObject(fields)
+}
+
+/// The one header that authenticates: the pasted credential. No cookie, no session bearer.
+public func playgroundAuthorization(_ apiKey: String) -> [String: String] {
+  ["Authorization": "Bearer \(apiKey)"]
+}
+
+/// The receipt's address: the request id percent-encoded as one path segment, never interpolated raw (a `../` would address
+/// another route).
+public func playgroundReceiptURL(_ requestId: String) -> String {
+  "\(CONSOLE_API_URL)/v1/generations/\(percentEncoded(requestId))"
+}
+
+/// True when a body looks like the edge's structured error rather than a result.
+public func readInferenceRefusal(_ body: JSONValue?) -> InferenceRefusal? {
+  guard let code = body?["code"]?.string, let requestId = body?["requestId"]?.string else { return none }
+  return InferenceRefusal(code: code, message: body?["message"]?.string ?? "", retryable: body?["retryable"]?.bool == true, requestId: requestId)
+}
+
+func readMessage(_ value: JSONValue) -> EdgeMessage? {
+  guard let role = value["role"]?.string else { return none }
+  var parts: [EdgeContentPart] = []
+  for part in value["content"]?.array ?? [] {
+    if let type = part["type"]?.string { parts.append(EdgeContentPart(type: type, text: part["text"]?.string)) }
+  }
+  var calls: [EdgeToolCall] = []
+  for call in value["toolCalls"]?.array ?? [] {
+    if let id = call["id"]?.string {
+      calls.append(EdgeToolCall(id: id, name: call["name"]?.string ?? "", arguments: call["arguments"]?.string ?? ""))
+    }
+  }
+  return EdgeMessage(role: role, content: parts, toolCalls: calls)
+}
+
+/// A completed run's body, with the round trip measured around it.
+public func readPlaygroundRun(_ body: JSONValue?, roundTripMs: Double) -> PlaygroundRun? {
+  guard let requestId = body?["requestId"]?.string else { return none }
+  var output: [EdgeMessage] = []
+  for item in body?["output"]?.array ?? [] { if let m = readMessage(item) { output.append(m) } }
+  var usage: [EdgeUsage] = []
+  for item in body?["usage"]?.array ?? [] {
+    if let unit = item["unit"]?.string { usage.append(EdgeUsage(unit: unit, quantity: item["quantity"]?.int ?? 0)) }
+  }
+  return PlaygroundRun(
+    requestId: requestId,
+    generationId: body?["generationId"]?.string,
+    model: body?["model"]?.string ?? "",
+    servingProvider: body?["servingProvider"]?.string ?? "",
+    finishReason: body?["finishReason"]?.string ?? "",
+    output: output,
+    usage: usage,
+    routingPolicyId: body?["routingPolicy"]?["routingPolicyId"]?.string ?? "",
+    policyVersion: body?["routingPolicy"]?["policyVersion"]?.int ?? 0,
+    latencyMs: body?["latencyMs"]?.int,
+    roundTripMs: roundTripMs,
+  )
+}
+
+/// What an answer of `POST /v1/responses` is: a run, the edge's refusal, or a failure that did not come from the edge.
+public func playgroundRunOutcome(status: Int, body: JSONValue?, roundTripMs: Double) throws -> PlaygroundResult {
+  if status < 200 || status > 299 {
+    if let refusal = readInferenceRefusal(body) { return .refused(refusal) }
+    throw PlaygroundFailure(message: "The inference edge returned HTTP \(status).")
+  }
+  guard let run = readPlaygroundRun(body, roundTripMs: roundTripMs) else {
+    throw PlaygroundFailure(message: "The inference edge returned HTTP \(status).")
+  }
+  return .completed(run)
+}
+
+/// `POST /v1/responses` with the pasted credential, never retried. The preferred endpoint: its BODY carries the request id, the
+/// resolved revision, the serving provider, the routing policy and the metered units (on the compat surface they live only in
+/// `X-Oxy-*` headers a browser reads only when CORS exposes them).
+public func runPlayground(_ input: PlaygroundRunInput) async throws -> PlaygroundResult {
+  guard let base = URL.parse(CONSOLE_API_URL) else { throw PlaygroundFailure(message: "The inference edge is not configured.") }
+  let client = HTTPClient(baseURL: base, headers: playgroundAuthorization(input.apiKey))
+  let started = ContinuousClock.now
+  do {
+    let response = try await client.send(.post, "v1/responses", json: playgroundRunBody(input))
+    let roundTrip = started.elapsed.milliseconds
+    return try playgroundRunOutcome(status: response.status, body: try? response.json(), roundTripMs: roundTrip)
+  } catch let failed as HTTPError {
+    let roundTrip = started.elapsed.milliseconds
+    return try playgroundRunOutcome(status: failed.status, body: try? JSON.parse(failed.body), roundTripMs: roundTrip)
+  }
+}
+
+/// One unit price of a receipt's price snapshot.
+public struct ReceiptUnitPrice: Equatable {
+  public let unit: String
+  /// An exact decimal string, never a number.
+  public let amount: String
+  public let per: Double
+  public let currency: String
+}
+
+/// The usage and cost receipt for one request (`generationReceiptSchema`, reduced to what the screen renders).
+public struct PlaygroundReceipt: Equatable {
+  public let receiptId: String
+  public let requestId: String
+  public let environment: String
+  public let outcome: String
+  public let usageSource: String
+  /// The STRING the ledger sent: a number anywhere on this path would render 0.000036 as 0.00.
+  public let billedAmount: String
+  public let currency: String
+  /// A BYOK request: `billedAmount` is Oxy's fee, not the cost of the tokens.
+  public let platformFeeOnly: Bool
+  public let settledAt: String
+  public let priceVersionId: String
+  public var unitPrices: [ReceiptUnitPrice] = []
+}
+
+/// What a receipt read resolves to: `unavailable` is a NORMAL outcome (shadow metering writes none; a key without
+/// `inference:usage:read` or another application's request get the identical answer), never an error.
+public enum PlaygroundReceiptResult: Equatable {
+  case found(PlaygroundReceipt)
+  case unavailable
+}
+
+/// A receipt (the route wraps it in `{ data }`, unlike `/v1/responses`).
+public func readPlaygroundReceipt(_ body: JSONValue?) -> PlaygroundReceipt? {
+  guard let r = body?["data"], let receiptId = r["receiptId"]?.string else { return none }
+  var prices: [ReceiptUnitPrice] = []
+  for p in r["priceSnapshot"]?["unitPrices"]?.array ?? [] {
+    if let unit = p["unit"]?.string {
+      prices.append(ReceiptUnitPrice(unit: unit, amount: p["amount"]?.string ?? "", per: p["per"]?.number ?? 1.0, currency: p["currency"]?.string ?? ""))
+    }
+  }
+  return PlaygroundReceipt(
+    receiptId: receiptId,
+    requestId: r["requestId"]?.string ?? "",
+    environment: r["environment"]?.string ?? "",
+    outcome: r["outcome"]?.string ?? "",
+    usageSource: r["usageSource"]?.string ?? "",
+    billedAmount: r["billedAmount"]?.string ?? "",
+    currency: r["currency"]?.string ?? "",
+    platformFeeOnly: r["platformFeeOnly"]?.bool == true,
+    settledAt: r["settledAt"]?.string ?? "",
+    priceVersionId: r["priceSnapshot"]?["priceVersionId"]?.string ?? "",
+    unitPrices: prices,
+  )
+}
+
+/// What an answer of `GET /v1/generations/:id` is: a 404 is "no receipt" (its `model_not_found` sentence is never shown); another
+/// refusal throws its message.
+public func playgroundReceiptOutcome(status: Int, body: JSONValue?) throws -> PlaygroundReceiptResult {
+  if status == 404 { return .unavailable }
+  if status < 200 || status > 299 {
+    if let refusal = readInferenceRefusal(body) { throw PlaygroundFailure(message: refusal.message) }
+    throw PlaygroundFailure(message: "The receipt could not be read (HTTP \(status)).")
+  }
+  guard let receipt = readPlaygroundReceipt(body) else {
+    throw PlaygroundFailure(message: "The receipt could not be read (HTTP \(status)).")
+  }
+  return .found(receipt)
+}
+
+/// `GET /v1/generations/:requestId` with the same credential the run used, on demand (a second billed call against the customer's
+/// own rate limit), never retried.
+public func fetchPlaygroundReceipt(apiKey: String, requestId: String) async throws -> PlaygroundReceiptResult {
+  guard let url = URL.parse(playgroundReceiptURL(requestId)) else { throw PlaygroundFailure(message: "The receipt could not be read.") }
+  let client = HTTPClient(baseURL: url, headers: playgroundAuthorization(apiKey))
+  do {
+    let response = try await client.send(.get, "")
+    return try playgroundReceiptOutcome(status: response.status, body: try? response.json())
+  } catch let failed as HTTPError {
+    return try playgroundReceiptOutcome(status: failed.status, body: try? JSON.parse(failed.body))
+  }
+}

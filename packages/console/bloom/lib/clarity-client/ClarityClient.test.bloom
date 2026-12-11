@@ -1,0 +1,53 @@
+import ApiError
+import ClarityClient
+
+// What the Clarity calls are made of, as `@clarity.surf/sdk` 0.11 makes them: the answers read, the retry delays, the
+// idempotency key and the refusal.
+
+func json(_ text: String) -> JSONValue? { try? JSON.parse(text) }
+
+test("Clarity's entry of the catalogue, or none when it is not enabled") {
+  let catalogue = json("{\"products\":[{\"id\":\"other\",\"name\":\"Other\",\"status\":\"ga\",\"scopes\":[]},{\"id\":\"clarity-search\",\"name\":\"Clarity Search\",\"status\":\"beta\",\"scopes\":[\"clarity:search\",\"clarity:index\"],\"endpoints\":[]}]}")
+  #expect(readClarityProduct(catalogue) == ClarityProduct(id: "clarity-search", name: "Clarity Search", status: "beta", scopes: ["clarity:search", "clarity:index"]))
+  #expect(readClarityProduct(json("{\"products\":[]}")) == none)
+}
+
+test("a read is tried again after the server's retry-after, else the SDK's delays") {
+  #expect(clarityRetryDelayMs(retryAfter: "3", attempt: 0) == 3000.0)
+  #expect(clarityRetryDelayMs(retryAfter: none, attempt: 0) == 250.0)
+  #expect(clarityRetryDelayMs(retryAfter: none, attempt: 1) == 1000.0)
+  #expect(clarityRetryDelayMs(retryAfter: "Wed, 21 Oct 2026 07:28:00 GMT", attempt: 1) == 1000.0)
+}
+
+test("every write carries its own version 4 key") {
+  let a = clarityIdempotencyKey()
+  let b = clarityIdempotencyKey()
+  #expect(a != b)
+  #expect(a.count == 36)
+  #expect(a[14..<15] == "4")
+  #expect(["8", "9", "a", "b"].contains(a[19..<20]))
+}
+
+test("a refusal keeps Clarity's status, code and sentence") {
+  let refused = clarityFailure(status: 403, body: "{\"error\":{\"code\":\"forbidden\",\"message\":\"No Clarity access\",\"requestId\":\"r1\"}}")
+  #expect(refused == ConsoleApiError(status: 403, code: "forbidden", message: "No Clarity access"))
+  #expect(classifyApiError(refused) == ApiErrorKind.forbidden)
+  let bare = clarityFailure(status: 502, body: "<html>")
+  #expect(bare.code == "request_failed")
+  #expect(bare.message == "Clarity request failed with 502")
+}
+
+test("the answers are read as the SDK types them") {
+  let operation = readClarityOperation(json("{\"id\":\"op_1\",\"kind\":\"urls\",\"status\":\"running\",\"pagesDiscovered\":4,\"pagesCompleted\":1,\"createdAt\":\"x\",\"updatedAt\":\"y\"}"))
+  #expect(operation == ClarityOperation(id: "op_1", kind: "urls", status: "running", pagesDiscovered: 4, pagesCompleted: 1))
+  #expect(isClarityOperationActive("queued"))
+  #expect(isClarityOperationActive("running"))
+  #expect(!isClarityOperationActive("partial"))
+  let search = readClaritySearch(json("{\"data\":[{\"id\":\"d1\",\"canonicalUrl\":\"https://example.com/a\",\"title\":\"A\",\"highlights\":[],\"score\":1}],\"mode\":\"lexical\",\"degraded\":{\"from\":\"hybrid\",\"to\":\"lexical\",\"reason\":\"x\"}}"))
+  #expect(search.results.count == 1)
+  #expect(search.degraded)
+  let quotas = readClarityQuotas(json("{\"searchesPerMonth\":1000,\"sites\":null}"))
+  #expect(quotas.map { q in q.key } == ["searchesPerMonth", "sites"])
+  #expect(quotas[0].value == 1000)
+  #expect(quotas[1].value == none)
+}

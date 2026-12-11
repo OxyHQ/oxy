@@ -1,0 +1,147 @@
+import AccountAudit
+
+// The Expo app's lib/__tests__/account-audit.test.ts, the same cases, over the rows `GET /accounts/:id/audit` projects (a refused
+// credential validation, a member rotation, a `service` connection event and a `platform` one, and a pre-#1043 row with no
+// recorded kind). Its last block, which read the API's route source to compare the two permissions, reads a file of another
+// package: a Bloom test has no such file to read, so that check stays the API's.
+
+let REFUSED_VALIDATION = AccountAuditEntry(
+  source: "application_credential",
+  eventType: "validation_failed",
+  actor: AccountAuditActor(kind: "none"),
+  subjectId: "cred_1",
+  applicationId: "app_1",
+  reason: "scope_missing",
+  environment: "development",
+  createdAt: "2026-08-18T13:00:02.000Z",
+)
+
+let MEMBER_ROTATION = AccountAuditEntry(
+  source: "application_credential",
+  eventType: "rotated",
+  actor: AccountAuditActor(kind: "user", userId: "01a01042-0000-7000-8000-000000000000"),
+  subjectId: "cred_1",
+  applicationId: "app_1",
+  environment: "development",
+  createdAt: "2026-08-18T13:00:01.000Z",
+)
+
+let SERVICE_USE = AccountAuditEntry(
+  source: "provider_connection",
+  eventType: "used",
+  actor: AccountAuditActor(kind: "service"),
+  subjectId: "conn_1",
+  environment: "production",
+  createdAt: "2026-08-18T13:00:00.000Z",
+)
+
+let PLATFORM_USE = AccountAuditEntry(
+  source: "provider_connection",
+  eventType: "used",
+  actor: AccountAuditActor(kind: "platform"),
+  subjectId: "conn_1",
+  environment: "production",
+  createdAt: "2026-08-18T12:59:59.000Z",
+)
+
+let PRE_1043_ROW = AccountAuditEntry(
+  source: "provider_connection",
+  eventType: "validated",
+  actor: AccountAuditActor(kind: "unknown"),
+  subjectId: "conn_1",
+  environment: "production",
+  createdAt: "2026-08-18T12:00:00.000Z",
+)
+
+test("does not call the platform a service credential") {
+  #expect(accountAuditActorLabel(PLATFORM_USE.actor) == "by the platform")
+  #expect(accountAuditActorLabel(SERVICE_USE.actor) == "by a service credential")
+  #expect(accountAuditActorLabel(PLATFORM_USE.actor) != accountAuditActorLabel(SERVICE_USE.actor))
+}
+
+test("keeps \"nobody acted\" apart from \"we did not record who\"") {
+  #expect(accountAuditActorLabel(REFUSED_VALIDATION.actor) == "a refused request")
+  #expect(accountAuditActorLabel(PRE_1043_ROW.actor) == "actor not recorded")
+  #expect(!accountAuditActorLabel(REFUSED_VALIDATION.actor).contains("service"))
+  #expect(!accountAuditActorLabel(PRE_1043_ROW.actor).contains("service"))
+}
+
+test("gives each of the five arms its own sentence") {
+  let labels = [MEMBER_ROTATION, SERVICE_USE, PLATFORM_USE, REFUSED_VALIDATION, PRE_1043_ROW].map { e in accountAuditActorLabel(e.actor) }
+  #expect(Set(labels).count == 5)
+}
+
+test("reads the actor kind rather than the event type it correlates with") {
+  #expect(accountAuditActorLabel(AccountAuditActor(kind: "platform")) == "by the platform")
+  #expect(accountAuditActorLabel(AccountAuditActor(kind: "none")) == "a refused request")
+  #expect(accountAuditVariant(REFUSED_VALIDATION.eventType) == "destructive")
+}
+
+test("shows an id for the one arm that has one") {
+  #expect(accountAuditActorUserId(MEMBER_ROTATION.actor) == "01a01042-0000-7000-8000-000000000000")
+}
+
+test("has no id to show for any of the other four") {
+  for entry in [SERVICE_USE, PLATFORM_USE, REFUSED_VALIDATION, PRE_1043_ROW] {
+    #expect(accountAuditActorUserId(entry.actor) == none)
+  }
+  // Even a stray id on another arm is never printed.
+  #expect(accountAuditActorUserId(AccountAuditActor(kind: "service", userId: "u1")) == none)
+}
+
+test("marks a refused validation, and only a refused validation, as a problem") {
+  #expect(accountAuditVariant(REFUSED_VALIDATION.eventType) == "destructive")
+  for eventType in ["created", "rotated", "revoked", "disabled", "used"] {
+    #expect(accountAuditVariant(eventType) == "outline")
+  }
+}
+
+test("names each source in the words the screen uses") {
+  #expect(accountAuditSourceLabel("application_credential") == "credential")
+  #expect(accountAuditSourceLabel("provider_connection") == "provider connection")
+}
+
+test("permits a membership holding both") {
+  #expect(accountAuditAccess(relationship: "member", permissions: ["account:read", "credentials:read", "inference:providers:read"]) == AccountAuditAccess.permitted)
+}
+
+test("permits the owner of their own personal account, which has no membership row") {
+  #expect(accountAuditAccess(relationship: "self", permissions: none) == AccountAuditAccess.permitted)
+}
+
+test("refuses the same null membership when the relationship is not self") {
+  #expect(accountAuditAccess(relationship: "owner", permissions: none) == AccountAuditAccess.refused(missing: ["credentials:read", "inference:providers:read"]))
+}
+
+test("refuses a caller holding only one of the two, and says which is missing") {
+  #expect(accountAuditAccess(relationship: "member", permissions: ["account:read", "credentials:read"]) == AccountAuditAccess.refused(missing: ["inference:providers:read"]))
+  #expect(accountAuditAccess(relationship: "member", permissions: ["account:read", "inference:providers:read"]) == AccountAuditAccess.refused(missing: ["credentials:read"]))
+}
+
+test("refuses a viewer, who holds neither, naming both") {
+  #expect(accountAuditAccess(relationship: "member", permissions: ["account:read"]) == AccountAuditAccess.refused(missing: ["credentials:read", "inference:providers:read"]))
+}
+
+test("treats an absent membership as refused rather than as permitted") {
+  #expect(accountAuditAccess(relationship: "member", permissions: none) == AccountAuditAccess.refused(missing: ["credentials:read", "inference:providers:read"]))
+}
+
+test("is not satisfied by a neighbouring permission") {
+  #expect(accountAuditAccess(relationship: "member", permissions: ["credentials:create", "inference:providers:write"]) == AccountAuditAccess.refused(missing: ["credentials:read", "inference:providers:read"]))
+}
+
+test("an audit token is spaced, never renamed") {
+  #expect(["created", "rotated", "revoked", "validation_failed"].map { t in humaniseAuditToken(t) } == ["created", "rotated", "revoked", "validation failed"])
+  #expect(humaniseAuditToken("scope_missing") == "scope missing")
+}
+
+test("the cursor goes back exactly as it arrived, and is omitted on the first page") {
+  #expect(accountAuditPath("acc_1", cursor: none) == "/accounts/acc_1/audit?limit=50")
+  #expect(accountAuditPath("acc_1", cursor: "eyJjIjoxfQ") == "/accounts/acc_1/audit?limit=50&cursor=eyJjIjoxfQ")
+  let page = readAccountAuditPage(try? JSON.parse("{\"data\":[{\"source\":\"provider_connection\",\"eventType\":\"used\",\"actor\":{\"kind\":\"platform\"},\"subjectId\":\"conn_1\",\"applicationId\":null,\"reason\":null,\"environment\":\"production\",\"createdAt\":\"2026-08-18T12:59:59.000Z\"}],\"count\":1,\"nextCursor\":null}"))
+  #expect(page.entries.count == 1)
+  #expect(page.entries[0].actor.kind == "platform")
+  #expect(page.entries[0].applicationId == none)
+  #expect(page.entries[0].createdAt == PLATFORM_USE.createdAt)
+  #expect(page.nextCursor == none)
+}
