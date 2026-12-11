@@ -120,10 +120,9 @@ public func storageShare(_ bytes: Double, of limit: Double) -> Double {
   bytes / max(1.0, limit) * 100.0
 }
 
-/// A share as the breakdown writes it: one decimal (`12.5%`).
-public func storageShareText(_ percent: Double) -> String {
-  let tenths = Int(percent * 10.0 + 0.5)
-  return "\(tenths / 10).\(tenths % 10)%"
+/// A share (in percent) as the breakdown writes it: one decimal, in `locale` (`12.5%`).
+public func storageShareText(_ percent: Double, locale: String = "") -> String {
+  (percent / 100.0).formatted(digits: 1, percent: true, locale: locale)
 }
 
 /// Whether "Get storage" and "Clean up space" show (`shouldShowStorageActions`): strictly above 85% of a known quota.
@@ -179,7 +178,7 @@ public struct StorageCard: View {
     let used = segments.reduce(0.0) { $0 + $1.bytes }
     let free = max(0.0, s.limitBytes - used)
     let readout = "\(formatStorageSize(used)) / \(formatStorageSize(s.limitBytes))"
-    let percent = "(\(Int(storageShare(used, of: s.limitBytes) + 0.5))%)"
+    let percent = "(\(Int(storageShare(used, of: s.limitBytes) + 0.5).formatted(percent: true)))"
     VStack(alignment: .leading, spacing: .none) {
       Card {
         HStack(alignment: .center, spacing: .md) {
