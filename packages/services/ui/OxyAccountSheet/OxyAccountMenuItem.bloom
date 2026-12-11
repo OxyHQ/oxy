@@ -10,5 +10,9 @@ public struct OxyAccountMenuItem {
   public let label: String
   public var icon: Glyph? = none
   public var description: String? = none
+  /// A short value at the row's trailing edge ("New", a count), as the original's `badge`.
+  public var badge: String? = none
+  /// Shown, but not pressable now.
+  public var disabled: Bool = false
   public let onPress: () -> Void
 }

@@ -299,10 +299,14 @@ public struct OxyAccountMenu: View {
             GroupedSectionItem(item.label)
               .leadingView(glyph(item.icon ?? .moreFill))
               .description(item.description ?? "")
+              .value(item.badge ?? "")
               .chevron(false)
+              .disabled(item.disabled)
               .onPress {
-                close()
-                item.onPress()
+                if !item.disabled {
+                  close()
+                  item.onPress()
+                }
               }
               .id(item.key)
           }
