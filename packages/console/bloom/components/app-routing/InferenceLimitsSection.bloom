@@ -1,0 +1,97 @@
+import ApiError
+import Applications
+import InferenceLimits
+
+/// The inference limits Oxy applies when Kaana asks to serve this application (components/apps/inference/InferenceLimits.tsx; Kaana ADR
+/// 0002, Alia ADR 0017 §5): one field per limit (empty is no limit), the form's first broken rule under them, and Save for a caller
+/// holding `inference:routing:write`. Nothing for a caller without `inference:routing:read`. Spend is budgets, in the next tab.
+public struct InferenceLimitsSection: View {
+  public let application: Application
+  /// The form as edited; none until the person types, the stored limits shown meanwhile.
+  @State private var draft: LimitsForm? = none
+  @State private var saving: Bool = false
+  @Query private var limits: ApplicationInferenceLimits = inferenceLimitsQuery(application.id, enabled: application.access.can(.inferenceRoutingRead))
+
+  func form() -> LimitsForm? {
+    if let draft { return draft }
+    guard let stored = limits.value else { return none }
+    return limitsToForm(stored)
+  }
+
+  func parseError(_ parse: LimitsParse) -> String? {
+    switch parse {
+    case .error(let message):
+      return message
+    case .limits(_):
+      return none
+    }
+  }
+
+  func save(_ parse: LimitsParse) {
+    guard case .limits(let next) = parse else { return }
+    saving = true
+    Task {
+      do {
+        try await RoutingWrites.writeLimits(application.id, next)
+        draft = none
+        toast(String(localized: "appsInference.limits.saved"))
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "appsInference.limits.saveFailed")))
+      } catch {
+        toast(String(localized: "appsInference.limits.saveFailed"))
+      }
+      saving = false
+    }
+  }
+
+  func fields(_ current: LimitsForm) -> View {
+    let canWrite = application.access.can(.inferenceRoutingWrite)
+    let parse = limitsFromForm(current)
+    VStack(alignment: .leading, spacing: .lg) {
+      for key in INFERENCE_LIMIT_KEYS {
+        // Bloom's TextField names itself; the field around it carries the help under it (the original's `Field` description).
+        Field(none) {
+          TextField(
+            Binding(get: current.text(key), set: { value in draft = current.with(key, value) }),
+            String(localized: "appsInference.limits.fields.\(key).label"),
+          )
+          .placeholder(String(localized: "appsInference.limits.noLimit"))
+          .inputMode(.numeric)
+          .editable(canWrite)
+        }
+        .description(String(localized: "appsInference.limits.fields.\(key).help"))
+        .id(key)
+      }
+      if let message = parseError(parse) { Admonition(Text(message)).style(.error) }
+      if canWrite {
+        Button(String(localized: "appsInference.limits.save"))
+          .size(.compact)
+          .disabled(parseError(parse) != none || saving)
+          .loading(saving)
+          .onPress { save(parse) }
+      }
+    }
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    if !application.access.can(.inferenceRoutingRead) {
+      EmptyView()
+    } else if limits.isFailed {
+      Admonition(Text(String(localized: "appsInference.limits.loadFailed"))).style(.error)
+    } else {
+      SettingsSection(String(localized: "appsInference.limits.title")) {
+        GroupedSection {
+          if let current = form() {
+            fields(current)
+          } else {
+            SkeletonGroup { Skeleton("rect").frame(width: .full, height: "160") }.padding(.all, .lg)
+          }
+        }
+        .caption(String(localized: "appsInference.limits.description"))
+        .separator(.none)
+      }
+    }
+  }
+}

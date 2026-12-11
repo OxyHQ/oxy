@@ -1,0 +1,424 @@
+import ModelCatalogueFilters
+import RoutingRules
+
+// The Expo app's lib/__tests__/routing-policy.test.ts case for case, then the form's own decisions of
+// components/apps/inference/__tests__/RoutingPolicyForm.test.tsx as the pure functions the editor calls. The original built its
+// fixtures through the contract's `routingPolicySchema.parse`; here a fixture is read from the same JSON by `readRoutingPolicy`,
+// and "the contract accepts it" is `routingPolicyControlIssues` answering nothing.
+
+func policyJSON(_ extra: String = "") -> String {
+  "{\"schemaVersion\":2,\"routingPolicyId\":\"rp_1\",\"policyVersion\":3,\"scope\":{\"kind\":\"application\",\"accountId\":\"acct_1\",\"applicationId\":\"app_1\"},\"providerAllowlist\":[],\"providerDenylist\":[],\"allowedRegions\":[],\"deniedRegions\":[],\"requireZeroDataRetention\":false,\"prohibitTrainingOnCustomerData\":false,\"maxPricePerUnit\":[],\"optimiseFor\":\"balanced\",\"oxyHostedOnly\":false,\"allowedLicenseIds\":[],\"requireCommercialUseRights\":false,\"fallback\":{\"disabled\":false,\"sameModelDeployment\":true,\"authorizedCrossModel\":[]},\"byokPreference\":\"disabled\",\"dedicatedCapacity\":\"disabled\",\"updatedAt\":\"2026-08-01T00:00:00.000Z\"\(extra)}"
+}
+
+/// A policy read off its JSON; a later key overrides an earlier one, as the original's spread did.
+func policy(_ extra: String = "") -> RoutingPolicy {
+  readRoutingPolicy(try? JSON.parse(policyJSON(extra))) ?? RoutingPolicy(routingPolicyId: "", policyVersion: 0, scope: RoutingPolicyScope(kind: "", accountId: ""))
+}
+
+func stored(_ extra: String = "") -> StoredRoutingPolicy {
+  StoredRoutingPolicy(routingPolicyId: "rp_1", versionId: "rpv_1", status: "active", policy: policy(extra))
+}
+
+func highlight(_ list: [RoutingPolicyHighlight], _ label: String) -> String? {
+  list.first(where: { h in h.label == label })?.value
+}
+
+test("controlsFromPolicy keeps every control and drops every server-owned identity field") {
+  let controls = controlsFromPolicy(
+    policy(
+      ",\"providerAllowlist\":[\"alpha\"],\"deniedRegions\":[\"eu-west-1\"],\"requireZeroDataRetention\":true,\"optimiseFor\":\"price\",\"allowedLicenseIds\":[\"apache-2.0\"],\"byokPreference\":\"prefer\",\"dedicatedCapacity\":\"require\"",
+    ),
+  )
+  #expect(controls.providerAllowlist == ["alpha"])
+  #expect(controls.deniedRegions == ["eu-west-1"])
+  #expect(controls.requireZeroDataRetention)
+  #expect(controls.optimiseFor == "price")
+  #expect(controls.allowedLicenseIds == ["apache-2.0"])
+  #expect(controls.byokPreference == "prefer")
+  #expect(controls.dedicatedCapacity == "require")
+  let body = routingPolicyControlsBody(controls)
+  for serverOwned in ["routingPolicyId", "policyVersion", "scope", "updatedAt", "schemaVersion"] {
+    #expect(body[serverOwned] == none)
+  }
+}
+
+test("controlsFromPolicy copies the lists rather than aliasing the policy it read them from") {
+  let source = policy(",\"providerDenylist\":[\"alpha\"]")
+  var controls = controlsFromPolicy(source)
+  controls.providerDenylist.append("beta")
+  controls.fallback.authorizedCrossModel.append("publisher/model")
+  #expect(source.controls.providerDenylist == ["alpha"])
+  #expect(source.controls.fallback.authorizedCrossModel.isEmpty)
+}
+
+test("controlsFromPolicy round-trips back into a policy the contract still accepts") {
+  let original = policy(
+    ",\"providerAllowlist\":[\"alpha\"],\"fallback\":{\"disabled\":false,\"sameModelDeployment\":false,\"authorizedCrossModel\":[\"publisher/model@2026-01-01\"]}",
+  )
+  let controls = controlsFromPolicy(original)
+  #expect(routingPolicyControlIssues(controls).isEmpty)
+  let body = JSON.stringify(routingPolicyControlsBody(controls))
+  let identity = "{\"routingPolicyId\":\"rp_1\",\"policyVersion\":4,\"scope\":{\"kind\":\"application\",\"accountId\":\"acct_1\",\"applicationId\":\"app_1\"},"
+  let rebuilt = readRoutingPolicy(try? JSON.parse("\(identity)\(body.dropFirst())"))
+  #expect(rebuilt?.controls.providerAllowlist == ["alpha"])
+  #expect(rebuilt?.controls.fallback.authorizedCrossModel == ["publisher/model@2026-01-01"])
+}
+
+test("defaultRoutingPolicyControls constrains nothing, so a new policy cannot narrow routing by surprise") {
+  let controls = defaultRoutingPolicyControls()
+  #expect(controls.defaultTarget == none)
+  #expect(controls.providerAllowlist.isEmpty)
+  #expect(controls.providerDenylist.isEmpty)
+  #expect(controls.allowedRegions.isEmpty)
+  #expect(controls.deniedRegions.isEmpty)
+  #expect(controls.allowedLicenseIds.isEmpty)
+  #expect(controls.maxPricePerUnit.isEmpty)
+  #expect(controls.maxPricePerRequest == none)
+  #expect(!controls.requireZeroDataRetention)
+  #expect(!controls.prohibitTrainingOnCustomerData)
+  #expect(!controls.oxyHostedOnly)
+  #expect(!controls.requireCommercialUseRights)
+  #expect(controls.byokPreference == "disabled")
+  #expect(controls.dedicatedCapacity == "disabled")
+}
+
+test("defaultRoutingPolicyControls leaves same-model deployment failover on: an availability decision, not a substitution") {
+  let controls = defaultRoutingPolicyControls()
+  #expect(!controls.fallback.disabled)
+  #expect(controls.fallback.sameModelDeployment == true)
+  #expect(controls.fallback.authorizedCrossModel.isEmpty)
+}
+
+test("defaultRoutingPolicyControls is a policy the contract accepts") {
+  #expect(routingPolicyControlIssues(defaultRoutingPolicyControls()).isEmpty)
+}
+
+test("effectivePolicyOrigin reads the origin off the scope the policy carries") {
+  #expect(effectivePolicyOrigin(stored()) == "application")
+  #expect(effectivePolicyOrigin(stored(",\"scope\":{\"kind\":\"account\",\"accountId\":\"acct_1\"}")) == "account")
+}
+
+test("routingPolicyHighlights says a policy with no default target requires the caller to name a model") {
+  #expect(highlight(routingPolicyHighlights(policy()), "Default target") == "Every request must name its own model")
+}
+
+test("routingPolicyHighlights distinguishes a routing profile from a model, never printing one as the other") {
+  let asModel = highlight(routingPolicyHighlights(policy(",\"defaultTarget\":{\"kind\":\"model\",\"modelReference\":\"publisher/model\"}")), "Default target")
+  let asProfile = highlight(
+    routingPolicyHighlights(policy(",\"defaultTarget\":{\"kind\":\"routing_profile_id\",\"routingProfileId\":\"rpf_fast\"}")),
+    "Default target",
+  )
+  #expect(asModel == "publisher/model")
+  #expect(asProfile == "Routing profile ID: rpf_fast")
+}
+
+test("routingPolicyHighlights reports a disabled fallback as a refusal, not as an empty list") {
+  let fallback = highlight(
+    routingPolicyHighlights(policy(",\"fallback\":{\"disabled\":true,\"sameModelDeployment\":false,\"authorizedCrossModel\":[]}")),
+    "Fallback",
+  ) ?? ""
+  #expect(fallback.contains("Disabled"))
+  #expect(fallback.contains("fails"))
+}
+
+test("routingPolicyHighlights names every authorised cross-model substitute rather than counting them") {
+  let fallback = highlight(
+    routingPolicyHighlights(
+      policy(",\"fallback\":{\"disabled\":false,\"sameModelDeployment\":true,\"authorizedCrossModel\":[\"publisher/a\",\"publisher/b\"]}"),
+    ),
+    "Fallback",
+  ) ?? ""
+  #expect(fallback.contains("publisher/a"))
+  #expect(fallback.contains("publisher/b"))
+}
+
+test("routingPolicyHighlights renders price ceilings with their unit, currency and divisor") {
+  let ceilings = highlight(
+    routingPolicyHighlights(
+      policy(
+        ",\"maxPricePerUnit\":[{\"unit\":\"input_tokens\",\"amount\":\"0.000003\",\"per\":1,\"currency\":\"USD\"}],\"maxPricePerRequest\":{\"amount\":\"0.05\",\"currency\":\"USD\"}",
+      ),
+    ),
+    "Price ceilings",
+  ) ?? ""
+  #expect(ceilings.contains("Input tokens: 0.000003 USD per 1"))
+  #expect(ceilings.contains("Per request: 0.05 USD"))
+}
+
+test("routingPolicyHighlights covers every control, so the summary cannot understate a policy") {
+  #expect(
+    routingPolicyHighlights(policy()).map { h in h.label }
+      == [
+        "Default target",
+        "Power levels allowed",
+        "Optimise for",
+        "Providers allowed",
+        "Providers denied",
+        "Regions allowed",
+        "Regions denied",
+        "Zero data retention",
+        "Training on customer data",
+        "Oxy-hosted only",
+        "Licences allowed",
+        "Commercial use rights",
+        "Price ceilings",
+        "Fallback",
+        "Your provider credentials",
+        "Dedicated capacity",
+      ],
+  )
+}
+
+func licensed(_ modelId: String, _ revisions: [String]) -> ModelCatalogueEntry {
+  ModelCatalogueEntry(
+    modelId: modelId,
+    publisher: CataloguePublisher(slug: "publisher", displayName: "Publisher"),
+    displayName: modelId,
+    availableRevisions: revisions,
+    license: CatalogueLicense(licenseId: "apache-2.0", displayName: "Apache 2.0", commercialUseAllowed: true, requiresAttribution: true),
+  )
+}
+
+test("catalogue-derived option lists offer both the model line and each pinnable revision") {
+  let entries = [licensed("publisher/one", ["2026-01-01", "2025-06-01"]), licensed("publisher/two", ["2026-02-01"])]
+  #expect(
+    catalogueModelReferences(entries)
+      == ["publisher/one", "publisher/one@2026-01-01", "publisher/one@2025-06-01", "publisher/two", "publisher/two@2026-02-01"],
+  )
+}
+
+test("catalogue-derived option lists deduplicate licences shared across models") {
+  let entries = [licensed("publisher/one", ["2026-01-01"]), licensed("publisher/two", ["2026-02-01"])]
+  #expect(catalogueLicences(entries) == [CatalogueLicenceOption(licenseId: "apache-2.0", displayName: "Apache 2.0")])
+}
+
+test("catalogue-derived option lists offer nothing at all from an empty catalogue") {
+  #expect(catalogueModelReferences([]).isEmpty)
+  #expect(catalogueLicences([]).isEmpty)
+}
+
+func profile(_ slug: String, id: String? = none, powerLevel: String? = "level", displayName: String? = none) -> RoutingProfile {
+  RoutingProfile(
+    routingProfileId: id ?? "power-\(slug)",
+    slug: slug,
+    displayName: displayName ?? "\(slug.prefix(1).uppercased())\(slug.dropFirst())",
+    optimiseFor: "price",
+    isProductPreset: true,
+    powerLevel: powerLevel == "level" ? slug : powerLevel,
+  )
+}
+
+/// Deliberately shuffled, as `GET /models/routing-profiles` orders by slug.
+func profiles() -> [RoutingProfile] {
+  [
+    profile("xhigh"),
+    profile("ultra"),
+    profile("auto"),
+    profile("pro"),
+    profile("instant"),
+    profile("high"),
+    profile("medium"),
+    profile("fast", id: "rpf_fast", powerLevel: none, displayName: "Fast"),
+  ]
+}
+
+test("allowed power levels: ordered on the contract ladder, then other profiles") {
+  #expect(
+    routingProfileOptions(profiles()).map { o in o.routingProfileId }
+      == ["power-auto", "power-instant", "power-medium", "power-high", "power-xhigh", "power-pro", "power-ultra", "rpf_fast"],
+  )
+}
+
+test("allowed power levels: a saved id the catalogue does not list right now is kept") {
+  let options = routingProfileOptions([profile("instant")], ["power-instant", "power-ultra", "power-ultra"])
+  #expect(options.map { o in o.routingProfileId } == ["power-instant", "power-ultra"])
+  #expect(options.map { o in o.listed } == [true, false])
+}
+
+test("allowed power levels: toggles without duplicates and in ladder order") {
+  let order = routingProfileOptions(profiles())
+  var allowed = toggleAllowedRoutingProfile([], "power-high", order)
+  allowed = toggleAllowedRoutingProfile(allowed, "power-auto", order)
+  allowed = toggleAllowedRoutingProfile(allowed, "power-instant", order)
+  #expect(allowed == ["power-auto", "power-instant", "power-high"])
+  #expect(toggleAllowedRoutingProfile(allowed, "power-auto", order) == ["power-instant", "power-high"])
+}
+
+test("allowed power levels: an empty list is unrestricted") {
+  #expect(isRoutingProfileAllowed([], "power-ultra"))
+  #expect(!isRoutingProfileAllowed(["power-instant"], "power-ultra"))
+  #expect(isRoutingProfileAllowed(["power-instant"], "power-instant"))
+}
+
+test("allowed power levels: a level is labelled by name and id, an unknown id by id alone") {
+  #expect(routingProfileLabel("power-instant", profiles()) == "Power level: Instant (power-instant)")
+  #expect(routingProfileLabel("rpf_fast", profiles()) == "Routing profile: Fast (rpf_fast)")
+  #expect(routingProfileLabel("power-gone", profiles()) == "Routing profile ID: power-gone")
+}
+
+test("allowed power levels: the summary names the allowed list, or says it is unrestricted") {
+  #expect(highlight(routingPolicyHighlights(policy(), profiles()), "Power levels allowed") == "Any (unrestricted)")
+  let instantOnly = routingPolicyHighlights(
+    policy(",\"allowedRoutingProfileIds\":[\"power-instant\"],\"defaultTarget\":{\"kind\":\"routing_profile_id\",\"routingProfileId\":\"power-instant\"}"),
+    profiles(),
+  )
+  #expect(highlight(instantOnly, "Power levels allowed") == "Power level: Instant (power-instant)")
+  #expect(highlight(instantOnly, "Default target") == "Power level: Instant (power-instant)")
+}
+
+func withProfiles(_ allowed: [String], _ target: RoutingTarget?) -> RoutingPolicyControls {
+  var controls = defaultRoutingPolicyControls()
+  controls.allowedRoutingProfileIds = allowed
+  controls.defaultTarget = target
+  return controls
+}
+
+test("routingPolicyControlIssues accepts Inbox: instant only, instant as the default") {
+  #expect(routingPolicyControlIssues(withProfiles(["power-instant"], .routingProfile("power-instant"))).isEmpty)
+}
+
+test("routingPolicyControlIssues accepts an unrestricted list with any default level") {
+  #expect(routingPolicyControlIssues(withProfiles([], .routingProfile("power-auto"))).isEmpty)
+}
+
+test("routingPolicyControlIssues refuses a default outside a non-empty allowed list") {
+  #expect(
+    routingPolicyControlIssues(withProfiles(["power-instant"], .routingProfile("power-high")))
+      == ["The default power level is not one of the allowed power levels. Allow it, or pick an allowed level as the default."],
+  )
+}
+
+test("routingPolicyControlIssues refuses a duplicated level") {
+  #expect(routingPolicyControlIssues(withProfiles(["power-instant", "power-instant"], none)) == ["Each power level can be allowed only once."])
+}
+
+test("routingPolicyControlIssues does not restrict an exact-model default by the allowed list") {
+  #expect(routingPolicyControlIssues(withProfiles(["power-instant"], .model("publisher/model"))).isEmpty)
+}
+
+test("routingPolicyControlIssues names the refinement's other contradictions by path") {
+  var controls = defaultRoutingPolicyControls()
+  controls.providerAllowlist = ["alpha"]
+  controls.providerDenylist = ["alpha"]
+  controls.oxyHostedOnly = true
+  controls.byokPreference = "require"
+  #expect(
+    routingPolicyControlIssues(controls)
+      == [
+        "providerAllowlist.0: provider alpha is both required by the allowlist and denied",
+        "byokPreference: an Oxy-hosted-only policy cannot also require a customer provider credential",
+      ],
+  )
+}
+
+// The form's decisions (RoutingPolicyForm.test.tsx), with the same profiles, shuffled as the API orders them.
+
+func formProfiles() -> [RoutingProfile] {
+  ["ultra", "auto", "pro", "instant", "xhigh", "high", "medium"].map { slug in profile(slug) }
+}
+
+func saved(_ submission: PolicySubmission) -> RoutingPolicyControls? {
+  switch submission {
+  case .controls(let controls):
+    return controls
+  case .problems(_):
+    return none
+  }
+}
+
+test("RoutingPolicyForm offers every published level, in ladder order, unticked = unrestricted") {
+  let controls = defaultRoutingPolicyControls()
+  let options = routingProfileOptions(formProfiles(), referencedProfileIds(controls))
+  #expect(
+    powerLevelOptions(options).map { o in o.routingProfileId }
+      == ["power-auto", "power-instant", "power-medium", "power-high", "power-xhigh", "power-pro", "power-ultra"],
+  )
+  #expect(controls.allowedRoutingProfileIds.isEmpty)
+}
+
+test("RoutingPolicyForm writes instant-only with instant as the default (Oxy Inbox)") {
+  var controls = withProfiles([], .routingProfile("power-instant"))
+  let options = routingProfileOptions(formProfiles(), referencedProfileIds(controls))
+  controls.allowedRoutingProfileIds = toggleAllowedRoutingProfile(controls.allowedRoutingProfileIds, "power-instant", options)
+  let out = saved(submitRoutingPolicy(controls, currency: "USD", perUnit: [], perRequest: ""))
+  #expect(out?.allowedRoutingProfileIds == ["power-instant"])
+  #expect(out?.defaultTarget == RoutingTarget.routingProfile("power-instant"))
+}
+
+test("RoutingPolicyForm writes every level with auto as the default (Alia), in ladder order") {
+  var controls = withProfiles([], .routingProfile("power-auto"))
+  let options = routingProfileOptions(formProfiles(), referencedProfileIds(controls))
+  for slug in ["ultra", "instant", "auto", "medium", "high", "xhigh", "pro"] {
+    controls.allowedRoutingProfileIds = toggleAllowedRoutingProfile(controls.allowedRoutingProfileIds, "power-\(slug)", options)
+  }
+  #expect(
+    saved(submitRoutingPolicy(controls, currency: "USD", perUnit: [], perRequest: ""))?.allowedRoutingProfileIds
+      == ["power-auto", "power-instant", "power-medium", "power-high", "power-xhigh", "power-pro", "power-ultra"],
+  )
+}
+
+test("RoutingPolicyForm refuses to save a default outside the allowed list, naming why") {
+  var controls = withProfiles([], .routingProfile("power-auto"))
+  let options = routingProfileOptions(formProfiles(), referencedProfileIds(controls))
+  controls.allowedRoutingProfileIds = toggleAllowedRoutingProfile(controls.allowedRoutingProfileIds, "power-instant", options)
+  #expect(isDefaultOutsideAllowed(controls))
+  #expect(
+    submitRoutingPolicy(controls, currency: "USD", perUnit: [], perRequest: "")
+      == PolicySubmission.problems([
+        PolicyProblem.contract("The default power level is not one of the allowed power levels. Allow it, or pick an allowed level as the default."),
+      ]),
+  )
+}
+
+test("RoutingPolicyForm keeps a saved level that is not currently published") {
+  let controls = withProfiles(["power-instant", "power-legacy"], none)
+  let options = routingProfileOptions(formProfiles(), referencedProfileIds(controls))
+  let legacy = options.first(where: { o in o.routingProfileId == "power-legacy" })
+  #expect(legacy?.listed == false)
+  #expect(powerLevelOptions(options).contains(where: { o in o.routingProfileId == "power-legacy" }))
+  #expect(saved(submitRoutingPolicy(controls, currency: "USD", perUnit: [], perRequest: ""))?.allowedRoutingProfileIds == ["power-instant", "power-legacy"])
+}
+
+test("RoutingPolicyForm clears back to unrestricted") {
+  var controls = withProfiles(["power-instant"], none)
+  controls.allowedRoutingProfileIds = []
+  #expect(saved(submitRoutingPolicy(controls, currency: "USD", perUnit: [], perRequest: ""))?.allowedRoutingProfileIds == [])
+}
+
+test("RoutingPolicyForm parses money exactly and names the field that does not parse") {
+  let controls = defaultRoutingPolicyControls()
+  let drafts = [PriceCeilingDraft(unit: "input_tokens", amount: "0.000003", per: "1"), PriceCeilingDraft(unit: "output_tokens", amount: "1e-6", per: "1")]
+  #expect(
+    submitRoutingPolicy(controls, currency: "usd", perUnit: drafts, perRequest: "0.5.0")
+      == PolicySubmission.problems([PolicyProblem.unitAmount("Output tokens"), PolicyProblem.requestAmount]),
+  )
+  #expect(
+    submitRoutingPolicy(controls, currency: "US", perUnit: [], perRequest: "0.05") == PolicySubmission.problems([PolicyProblem.currency]),
+  )
+  let ok = saved(submitRoutingPolicy(controls, currency: " usd ", perUnit: [drafts[0]], perRequest: "0.05"))
+  #expect(ok?.maxPricePerUnit == [CatalogueUnitPrice(unit: "input_tokens", amount: "0.000003", per: 1.0, currency: "USD")])
+  #expect(ok?.maxPricePerRequest == RequestPriceCeiling(amount: "0.05", currency: "USD"))
+  #expect(
+    submitRoutingPolicy(controls, currency: "USD", perUnit: [PriceCeilingDraft(unit: "requests", amount: "1", per: "0")], perRequest: "")
+      == PolicySubmission.problems([PolicyProblem.unitPer("Requests")]),
+  )
+}
+
+test("RoutingPolicyForm turning fallback off clears what it would have configured") {
+  let on = RoutingFallback(disabled: false, sameModelDeployment: true, authorizedCrossModel: ["publisher/a"])
+  #expect(fallbackDisabled(on, true) == RoutingFallback(disabled: true, sameModelDeployment: false, authorizedCrossModel: []))
+  #expect(fallbackDisabled(fallbackDisabled(on, true), false).disabled == false)
+}
+
+test("RoutingPolicyForm's default picker disables a level outside a non-empty allowed list, unless it is the default") {
+  let controls = withProfiles(["power-instant"], .routingProfile("power-ultra"))
+  let options = routingProfileOptions(formProfiles(), referencedProfileIds(controls))
+  let choices = defaultTargetChoices(controls, options, ["publisher/m"], noneLabel: "None", powerLevelPrefix: "Power level", profilePrefix: "Profile")
+  #expect(choices.first == TargetChoice(value: "none", label: "None"))
+  #expect(choices.first(where: { c in c.value == "profile:power-instant" })?.disabled == false)
+  #expect(choices.first(where: { c in c.value == "profile:power-high" })?.disabled == true)
+  #expect(choices.first(where: { c in c.value == "profile:power-ultra" })?.disabled == false)
+  #expect(choices.last == TargetChoice(value: "model:publisher/m", label: "publisher/m"))
+  #expect(defaultTargetFromValue(defaultTargetValue(.model("publisher/m"))) == RoutingTarget.model("publisher/m"))
+  #expect(defaultTargetFromValue("none") == none)
+}

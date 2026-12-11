@@ -1,0 +1,297 @@
+import ApiError
+import Applications
+import Dates
+import I18n
+import ModelCatalogueFilters
+import RoutingRules
+
+/// Past this many characters a highlight's value wraps under its label instead of beside it (`LONG_VALUE`).
+let LONG_VALUE = 32
+
+/// How many route switches show before "Show all" (`SWITCHES_SHOWN`).
+let SWITCHES_SHOWN = 8
+
+/// How many versions show before "Show all".
+let VERSIONS_SHOWN = 5
+
+/// The routing policy in force for one application, and the controls to change it (components/apps/inference/RoutingPolicy.tsx). It is
+/// built around the question a customer debugging a route asks: is this MY application's policy, or the floor it inherits from the
+/// account? An inherited policy is shown read-only with the offer to create an application policy that overrides it; editing it here
+/// would edit every sibling application at once. Permissions are the server's: `app:read` to see it, `app:update` to write one,
+/// `usage:read` for the route-switch record.
+public struct RoutingPolicySection: View {
+  public let application: Application
+  /// `view`, `create` or `edit`.
+  @State private var mode: String = "view"
+  @State private var confirmArchive: Bool = false
+  @State private var pending: Bool = false
+  @Query private var effective: EffectiveRoutingPolicy = effectiveRoutingPolicyQuery(application.id, enabled: application.access.can(.appRead))
+  @Query private var catalogue: [ModelCatalogueEntry] = modelCatalogueQuery()
+  @Query private var profiles: [RoutingProfile] = routingProfilesQuery()
+  private let locale = ConsoleLocale.shared
+
+  func canWrite() -> Bool { application.access.can(.appUpdate) }
+
+  /// Runs a write: pending while it runs, its toast after, the view mode on success.
+  func run(_ success: String, _ failure: String, _ write: () async throws -> Void) {
+    pending = true
+    Task {
+      do {
+        try await write()
+        mode = "view"
+        confirmArchive = false
+        toast(success)
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, failure))
+      } catch {
+        toast(failure)
+      }
+      pending = false
+    }
+  }
+
+  func create(_ controls: RoutingPolicyControls) {
+    run(String(localized: "appsInference.routing.created"), String(localized: "appsInference.routing.createFailed")) {
+      try await RoutingWrites.createApplicationPolicy(application.id, controls)
+    }
+  }
+
+  func edit(_ stored: StoredRoutingPolicy, _ controls: RoutingPolicyControls) {
+    run(String(localized: "appsInference.routing.versionSaved"), String(localized: "appsInference.routing.versionFailed")) {
+      try await RoutingWrites.appendVersion(stored.routingPolicyId, appId: application.id, controls)
+    }
+  }
+
+  func archive(_ stored: StoredRoutingPolicy) {
+    run(String(localized: "appsInference.routing.archived"), String(localized: "appsInference.routing.archiveFailed")) {
+      try await RoutingWrites.archive(stored.routingPolicyId, appId: application.id)
+    }
+  }
+
+  func loadFailure() -> String {
+    let fallback = String(localized: "appsInference.routing.loadFailedFallback")
+    guard let error = effective.error else { return fallback }
+    // The read's error as the console's (`getErrorMessage(error, fallback)`): rethrown and caught by its type.
+    do {
+      throw error
+    } catch let failed as ConsoleApiError {
+      return errorMessage(failed, fallback)
+    } catch {
+      return fallback
+    }
+  }
+
+  func form(_ initial: RoutingPolicyControls, _ label: String, _ submit: (RoutingPolicyControls) -> Void) -> View {
+    RoutingPolicyForm(
+      initial: initial,
+      submitLabel: label,
+      isPending: pending,
+      catalogue: catalogue.value ?? [],
+      routingProfiles: profiles.value ?? [],
+      onSubmit: submit,
+      onCancel: { mode = "view" },
+    )
+  }
+
+  func actions(_ stored: StoredRoutingPolicy?) -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      if let stored, effectivePolicyOrigin(stored) == "application" {
+        Button(String(localized: "appsInference.routing.archive")).style(.plain).size(.compact).onPress { confirmArchive = true }
+        Button(String(localized: "common.edit")).style(.outline).tint(.neutral).size(.compact).onPress { mode = "edit" }
+      } else {
+        Button(String(localized: stored == none ? "appsInference.routing.createPolicy" : "appsInference.routing.override"))
+          .size(.compact)
+          .onPress { mode = "create" }
+      }
+    }
+  }
+
+  func policy(_ stored: StoredRoutingPolicy) -> View {
+    let own = effectivePolicyOrigin(stored) == "application"
+    let scope = String(localized: own ? "appsInference.routing.scopeApplication" : "appsInference.routing.scopeAccount")
+    VStack(alignment: .leading, spacing: .lg) {
+      if !own {
+        Admonition(
+          Text(String(localized: "appsInference.routing.inherited.title")).weight(.semibold),
+          Text(String(localized: "appsInference.routing.inherited.body")),
+        )
+        .style(.info)
+      }
+      SettingsSection("\(String(localized: "appsInference.routing.version", args: ["version": "\(stored.policy.policyVersion)"])) · \(scope)") {
+        GroupedSection {
+          GroupedSectionItem(String(localized: "appsInference.routing.statusLabel"))
+            .trailing(Badge(stored.status).style(.subtle).tint(stored.status == "active" ? .success : .neutral).size(.labelSmall))
+          for highlight in routingPolicyHighlights(stored.policy, profiles.value ?? []) {
+            if highlight.value.count <= LONG_VALUE {
+              GroupedSectionItem(highlight.label).value(highlight.value).id(highlight.label)
+            } else {
+              // A list of allowed levels or ceilings must be read whole: its row wraps it under the label, never clamped.
+              GroupedSectionItem(highlight.label).description(highlight.value).descriptionLines(0).id(highlight.label)
+            }
+          }
+        }
+        .caption(String(localized: "appsInference.routing.updated", args: ["date": formatDateTime(stored.policy.updatedAt, locale: locale.locale)]))
+        .separator(.line)
+      }
+      PolicyVersionHistory(policyId: stored.routingPolicyId)
+    }
+  }
+
+  func archiveDialog(_ stored: StoredRoutingPolicy) -> View {
+    Dialog(
+      HStack(alignment: .center, spacing: .sm) {
+        Button(String.common(.cancel)).style(.subtle).tint(.neutral).disabled(pending).onPress { confirmArchive = false }
+        Button(String(localized: pending ? "appsInference.routing.archiveDialog.archiving" : "appsInference.routing.archive"))
+          .tint(.danger)
+          .loading(pending)
+          .onPress { archive(stored) }
+      }
+      .justify(.end)
+      .frame(width: .full)
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsInference.routing.archiveDialog.title"))
+    .message(String(localized: "appsInference.routing.archiveDialog.body"))
+    .presented(Binding(get: confirmArchive, set: { on in confirmArchive = on }))
+  }
+
+  func overview(_ stored: StoredRoutingPolicy?) -> View {
+    VStack(alignment: .leading, spacing: .xl) {
+      SettingsSection(String(localized: "appsInference.routing.title")) {
+        if let stored {
+          policy(stored)
+        } else {
+          EmptyState(String(localized: "appsInference.routing.none.title"))
+            .icon(.route)
+            .style(.compact)
+            .description(String(localized: "appsInference.routing.none.body"))
+        }
+      }
+      .description(String(localized: "appsInference.routing.description"))
+      .trailing(canWrite() ? actions(stored) : EmptyView())
+      RouteSwitchHistory(applicationId: application.id, enabled: application.access.can(.usageRead))
+      if let stored { archiveDialog(stored) }
+    }
+  }
+
+  public var body: some View {
+    if !application.access.can(.appRead) {
+      EmptyState(String(localized: "appsInference.routing.noPermission")).style(.compact)
+    } else if effective.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "224").corner(.lg) }
+    } else if effective.isFailed {
+      Admonition(Text(String(localized: "appsInference.routing.loadFailedTitle")).weight(.semibold), Text(loadFailure())).style(.error)
+    } else if mode == "create" {
+      // Starting an application policy from the account floor it is about to override is the honest default: the customer narrows a
+      // policy they already have.
+      let stored = effective.value?.stored
+      form(stored.map { s in controlsFromPolicy(s.policy) } ?? defaultRoutingPolicyControls(), String(localized: "appsInference.routing.createPolicy")) { c in create(c) }
+    } else if mode == "edit", let stored = effective.value?.stored {
+      form(controlsFromPolicy(stored.policy), String(localized: "appsInference.routing.saveVersion")) { c in edit(stored, c) }
+    } else {
+      overview(effective.value?.stored)
+    }
+  }
+}
+
+/// Every version of the policy, newest first (`PolicyVersionHistory`): what a receipt's `{routingPolicyId, policyVersion}` resolves
+/// through. Editing appends, so a settled charge is always read against the configuration that produced it.
+struct PolicyVersionHistory: View {
+  let policyId: String
+  @State private var expanded: Bool = false
+  @Query private var versions: [StoredRoutingPolicy] = routingPolicyVersionsQuery(policyId)
+  private let locale = ConsoleLocale.shared
+
+  var body: some View {
+    if versions.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "80").corner(.lg) }
+    } else if let all = versions.value, !all.isEmpty {
+      let shown = expanded ? all : Array(all.prefix(VERSIONS_SHOWN))
+      VStack(alignment: .leading, spacing: .md) {
+        SettingsSection(String(localized: "appsInference.routing.history.title")) {
+          GroupedSection {
+            for version in shown {
+              GroupedSectionItem(String(localized: "appsInference.routing.version", args: ["version": "\(version.policy.policyVersion)"]))
+                .description(String(localized: "appsInference.routing.history.optimiseFor", args: ["value": version.policy.controls.optimiseFor]))
+                .value(formatDateTime(version.policy.updatedAt, locale: locale.locale))
+                .id(version.versionId)
+            }
+          }
+          .caption(String(localized: "appsInference.routing.history.description"))
+          .separator(.line)
+        }
+        if all.count > VERSIONS_SHOWN {
+          Button(
+            expanded
+              ? String(localized: "appsInference.routing.history.showFewer")
+              : String(localized: "appsInference.routing.history.showAll", args: ["count": "\(all.count)"]),
+          )
+          .style(.plain)
+          .size(.compact)
+          .onPress { expanded = !expanded }
+        }
+      }
+    }
+  }
+}
+
+/// The customer-visible record of every allowed route switch (`RouteSwitchHistory`). A `model`-scoped entry exists only where the
+/// policy authorised that destination BY NAME, so the list is a record of substitutions the customer permitted, never of surprises.
+struct RouteSwitchHistory: View {
+  let applicationId: String
+  let enabled: Bool
+  @State private var expanded: Bool = false
+  @Query private var events: [RouteSwitchEvent] = routeSwitchesQuery(applicationId, limit: 50, enabled: enabled)
+  private let locale = ConsoleLocale.shared
+
+  func row(_ event: RouteSwitchEvent) -> View {
+    let substituted = event.scope == "model"
+    GroupedSectionItem(event.reason.replacingOccurrences(of: "_", with: " "))
+      .description(
+        "\(event.fromModelReference) → \(event.toModelReference) · \(event.toProvider) · \(formatDateTime(event.occurredAt, locale: locale.locale))",
+      )
+      .descriptionLines(0)
+      .trailing(
+        Badge(String(localized: substituted ? "appsInference.routing.switches.differentModel" : "appsInference.routing.switches.sameModel"))
+          .style(substituted ? .subtle : .outlined)
+          .tint(substituted ? .accent : .neutral)
+          .size(.labelSmall),
+      )
+      .id(event.eventId)
+  }
+
+  var body: some View {
+    if !enabled {
+      EmptyView()
+    } else if events.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "80").corner(.lg) }
+    } else if (events.value ?? []).isEmpty {
+      EmptyState(String(localized: "appsInference.routing.switches.title"))
+        .icon(.arrowUpDown)
+        .style(.compact)
+        .description(String(localized: "appsInference.routing.switches.empty"))
+    } else {
+      let all = events.value ?? []
+      VStack(alignment: .leading, spacing: .md) {
+        SettingsSection(String(localized: "appsInference.routing.switches.title")) {
+          GroupedSection {
+            for event in expanded ? all : Array(all.prefix(SWITCHES_SHOWN)) { row(event) }
+          }
+          .caption(String(localized: "appsInference.routing.switches.description"))
+          .separator(.line)
+        }
+        if all.count > SWITCHES_SHOWN {
+          Button(
+            expanded
+              ? String(localized: "appsInference.routing.switches.showFewer")
+              : String(localized: "appsInference.routing.switches.showAll", args: ["count": "\(all.count)"]),
+          )
+          .style(.plain)
+          .size(.compact)
+          .onPress { expanded = !expanded }
+        }
+      }
+    }
+  }
+}

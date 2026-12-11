@@ -1,0 +1,104 @@
+// The routing policy control plane and the model catalogue as reads by key and writes (the Expo app's hooks/use-routing-policy.ts and
+// hooks/use-models.ts). Nothing here routes a request: a customer configures which providers, regions, licences, prices and fallbacks
+// they accept, and the data plane executes it.
+//
+// Every read is fresh for 30 s and asked twice (`retry: 1`), as the original; every write is tried once (a write fails because the
+// policy is contradictory, names something Oxy does not serve, or the caller lacks the permission, none of which a second attempt
+// changes) and marks the keys it changed stale. Permissions are the server's: the routes gate on `app:read` / `app:update` (and
+// `usage:read` for the route-switch record, `inference:routing:*` for the limits) over the application.
+
+import InferenceLimits
+import ModelCatalogueFilters
+import RoutingRules
+import Session
+
+/// The policy in force for an application, or none (its own, the account floor it inherits, or neither): a value of its own so "no
+/// policy" is an answer and not a read still to come.
+public struct EffectiveRoutingPolicy: Equatable {
+  public var stored: StoredRoutingPolicy? = none
+}
+
+func routingPolicyPath(_ appId: String) -> String {
+  "/inference/routing-policies/applications/\(percentEncoded(appId))"
+}
+
+/// `GET /inference/routing-policies/applications/:id` (`useEffectiveRoutingPolicy`, `['routing-policy', appId]`).
+@MainActor
+public func effectiveRoutingPolicyQuery(_ appId: String, enabled: Bool = true) -> QuerySpec<EffectiveRoutingPolicy> {
+  QuerySpec(key: ["routing-policy", appId], enabled: enabled && !appId.isEmpty && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    EffectiveRoutingPolicy(stored: readStoredRoutingPolicy(try await Session.shared.api.get(routingPolicyPath(appId))))
+  }
+}
+
+/// Every version of a policy, newest first (`useRoutingPolicyVersions`, `['routing-policy-versions', policyId]`): the audit trail a
+/// charge is explained against.
+@MainActor
+public func routingPolicyVersionsQuery(_ policyId: String, enabled: Bool = true) -> QuerySpec<[StoredRoutingPolicy]> {
+  QuerySpec(key: ["routing-policy-versions", policyId], enabled: enabled && !policyId.isEmpty && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    readStoredRoutingPolicies(try await Session.shared.api.get("/inference/routing-policies/\(percentEncoded(policyId))/versions"))
+  }
+}
+
+/// The record of every allowed route switch on the application's requests (`useRouteSwitchEvents`, `['route-switches', appId]`).
+@MainActor
+public func routeSwitchesQuery(_ appId: String, limit: Int = 50, enabled: Bool = true) -> QuerySpec<[RouteSwitchEvent]> {
+  QuerySpec(key: ["route-switches", appId], enabled: enabled && !appId.isEmpty && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    readRouteSwitchEvents(try await Session.shared.api.get("\(routingPolicyPath(appId))/route-switches?limit=\(limit)"))
+  }
+}
+
+/// The application's inference limits (`useApplicationInferenceLimits`, `['inference-limits', appId]`).
+@MainActor
+public func inferenceLimitsQuery(_ appId: String, enabled: Bool = true) -> QuerySpec<ApplicationInferenceLimits> {
+  QuerySpec(key: ["inference-limits", appId], enabled: enabled && !appId.isEmpty && Session.shared.signedIn, staleTime: .seconds(30), retry: .count(1)) { _ in
+    readInferenceLimits(try await Session.shared.api.get("\(routingPolicyPath(appId))/limits"))
+  }
+}
+
+/// `GET /models`, the customer-safe catalogue (`useModelCatalogue`, `['model-catalogue']`): a public read, fresh for five minutes.
+public func modelCatalogueQuery() -> QuerySpec<[ModelCatalogueEntry]> {
+  QuerySpec(key: ["model-catalogue"], staleTime: .minutes(5), retry: .count(1)) { _ in
+    readModelCatalogue(try await Session.shared.api.get("/models"))
+  }
+}
+
+/// `GET /models/routing-profiles` (`useRoutingProfiles`, `['routing-profiles']`): policy objects, never models.
+public func routingProfilesQuery() -> QuerySpec<[RoutingProfile]> {
+  QuerySpec(key: ["routing-profiles"], staleTime: .minutes(5), retry: .count(1)) { _ in
+    readRoutingProfiles(try await Session.shared.api.get("/models/routing-profiles"))
+  }
+}
+
+/// The writes of the routing policy and the limits.
+public enum RoutingWrites {
+  /// Creates the application's own policy, which wins over the account floor at once (`useCreateApplicationRoutingPolicy`).
+  @MainActor
+  public static func createApplicationPolicy(_ appId: String, _ controls: RoutingPolicyControls) async throws {
+    _ = try await Session.shared.api.post(routingPolicyPath(appId), json: routingPolicyControlsBody(controls))
+    QueryCache.shared.invalidate(["routing-policy", appId])
+  }
+
+  /// The EDIT path (`useAppendRoutingPolicyVersion`): appends the next version and makes it current, the previous one left
+  /// byte-for-byte as it was, so a settled receipt still names the configuration that produced it.
+  @MainActor
+  public static func appendVersion(_ policyId: String, appId: String, _ controls: RoutingPolicyControls) async throws {
+    _ = try await Session.shared.api.post("/inference/routing-policies/\(percentEncoded(policyId))/versions", json: routingPolicyControlsBody(controls))
+    QueryCache.shared.invalidate(["routing-policy", appId])
+    QueryCache.shared.invalidate(["routing-policy-versions", policyId])
+  }
+
+  /// Retires a policy (`useArchiveRoutingPolicy`). There is deliberately no delete: it would make a past charge unexplainable.
+  @MainActor
+  public static func archive(_ policyId: String, appId: String) async throws {
+    _ = try await Session.shared.api.post("/inference/routing-policies/\(percentEncoded(policyId))/archive", json: jsonObject([:]))
+    QueryCache.shared.invalidate(["routing-policy", appId])
+    QueryCache.shared.invalidate(["routing-policy-versions", policyId])
+  }
+
+  /// Replaces the limits whole, a `null` clearing one (`useWriteApplicationInferenceLimits`).
+  @MainActor
+  public static func writeLimits(_ appId: String, _ limits: ApplicationInferenceLimits) async throws {
+    _ = try await Session.shared.api.put("\(routingPolicyPath(appId))/limits", json: inferenceLimitsBody(limits))
+    QueryCache.shared.invalidate(["inference-limits", appId])
+  }
+}
