@@ -424,7 +424,19 @@ jobs:
               const root = join(workspace, ...parts.slice(0, at + 1));
               if (!existsSync(root)) {
                 if (repo === caller) throw new Error(`${manifest}: ${name} reaches ${repo} outside its checkout (checkout-path)`);
-                execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, root], { stdio: 'inherit' });
+                // seldon's network drops new connections in bursts (a clone of Bloom waited 135 s for github.com, 2026-12-11):
+                // four tries, 20 s apart.
+                for (let attempt = 1; ; attempt++) {
+                  try {
+                    execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, root], { stdio: 'inherit' });
+                    break;
+                  } catch (error) {
+                    execFileSync('rm', ['-rf', root]);
+                    if (attempt === 4) throw error;
+                    console.log(`::warning::cloning ${repo} failed (try ${attempt} of 4); again in 20 s`);
+                    execFileSync('sleep', ['20']);
+                  }
+                }
                 cloned[repo] = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD']).toString().trim();
               }
               queue.push(target);
