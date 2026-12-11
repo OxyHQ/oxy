@@ -69,7 +69,7 @@ public struct BillingAuditTrail: View {
       DataColumn(id: "change", header: String(localized: "billingPage.audit.change"), cell: { row in
         VStack(alignment: .leading, spacing: .xs) {
           // The API's own token is the word a support conversation quotes.
-          HueBadge(label: humaniseAuditToken(row.kind), hue: "neutral")
+          HueChip(label: humaniseAuditToken(row.kind), hue: "neutral")
           Text(String(localized: "billingPage.audit.kinds.\(row.kind)")).font(.xs).foregroundStyle(.muted)
         }
       }, share: 1.6, sortable: false),
@@ -90,10 +90,11 @@ public struct BillingAuditTrail: View {
       }, sortable: false),
       DataColumn(id: "amount", header: String(localized: "billingPage.audit.amount"), cell: { row in
         // The words, for a screen reader: the sign alone is not one.
-        HueBadge(
+        HueChip(
           label: billingAuditAmount(row),
           hue: directionHue(billingAuditDirection(row.direction).tone),
           spoken: "\(billingAuditAmount(row)) \(String(localized: "billingPage.audit.directions.\(row.direction)"))",
+          large: true,
         )
       }, align: .end, sortable: false),
     ]

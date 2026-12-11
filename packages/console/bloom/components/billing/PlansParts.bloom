@@ -138,10 +138,10 @@ public struct SubscriptionsTable: View {
         .frame(width: .full)
       }, share: 1.6, sortsDescendingFirst: false),
       DataColumn(id: "kind", header: String(localized: "billingPage.plans.columns.type"), value: { row in .text(row.kind) }, cell: { row in
-        HueBadge(label: String(localized: "billingPage.plans.kinds.\(row.kind)"), hue: row.kind == "product" ? "purple" : "blue")
+        HueChip(label: String(localized: "billingPage.plans.kinds.\(row.kind)"), hue: row.kind == "product" ? "purple" : "blue")
       }),
       DataColumn(id: "status", header: String(localized: "billingPage.plans.columns.status"), value: { row in .text(row.status) }, cell: { row in
-        HueBadge(label: row.cancelsAtPeriodEnd ? String(localized: "billingPage.plans.cancelsAtPeriodEnd") : row.status, hue: subscriptionHue(row.status))
+        HueChip(label: row.cancelsAtPeriodEnd ? String(localized: "billingPage.plans.cancelsAtPeriodEnd") : row.status, hue: subscriptionHue(row.status))
       }),
       DataColumn(id: "period", header: String(localized: "billingPage.plans.columns.through"), value: { row in instantValue(row.periodEnd) }, cell: { row in
         Text(formatDate(row.periodEnd, locale: locale.locale)).foregroundStyle(.muted)
@@ -378,7 +378,7 @@ public struct TransactionsTable: View {
         Text(describeTransaction(row)).font(.sm).lines(1)
       }, share: 1.6, sortsDescendingFirst: false),
       DataColumn(id: "status", header: String(localized: "billingPage.plans.transactionsColumns.status"), value: { row in .text(row.status) }, cell: { row in
-        HueBadge(label: row.status, hue: transactionHue(row.status))
+        HueChip(label: row.status, hue: transactionHue(row.status))
       }),
       DataColumn(id: "credits", header: String(localized: "billingPage.plans.transactionsColumns.credits"), value: { row in .number(Double(row.credits)) }, cell: { row in
         Text(String(localized: "billingPage.plans.plusCredits", args: ["credits": formatCount(row.credits, locale: locale.locale)])).font(.sm).monospacedDigit()

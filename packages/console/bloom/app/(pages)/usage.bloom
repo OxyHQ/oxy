@@ -1,19 +1,95 @@
 import Accounts
+import AppSpend
 import Page
-import Workspace
+import Reporting
+import ReportingCharts
+import ReportKit
+import Usage
 
-/// `/usage` (app/(shell)/(pages)/usage.tsx): requests, errors and tokens of the account. Its body is the usage section's.
+/// The breakdowns the usage page offers (`BREAKDOWNS`): usage names the model that was ASKED for.
+let USAGE_BREAKDOWNS: [String] = ["application", "requestedModel", "provider", "environment"]
+
+/// `/usage` (app/(shell)/(pages)/usage.tsx): what the account consumed, requests, errors and tokens, from telemetry. There is no
+/// money on this page, and that is the point: these counts are kept outside the ledger transaction and can lag, which the banner says
+/// from the response's own stamp. What was actually charged is Billing, Spend.
 struct UsageScreen: View {
-  private let workspace = WorkspaceStore.shared
+  @State private var breakdown: String = "application"
+  @State private var includeDescendants: Bool = false
+  /// The window the figures cover: the chart's period pill (a Bloom gap until the chart cards land) chooses it.
+  @State private var period: Int = 30
+  @State private var wide: DayRange = lastCalendarDays(90)
+
+  @Query private var usage: UsageReport = accountUsageReportQuery(billingAccess().accountId, range: wide, groupBy: ["day", breakdown], includeDescendants: includeDescendants, enabled: billingAccess().canRead)
 
   func subtitle() -> String {
-    guard let account = workspace.currentAccount else { return String(localized: "usagePage.subtitleNone") }
+    guard let account = billingAccess().account else { return String(localized: "usagePage.subtitleNone") }
     return String(localized: "usagePage.subtitle", args: ["name": accountLabel(account)])
+  }
+
+  func days() -> [String] { calendarDays(wide) }
+
+  func labelOf(_ key: String) -> String { breakdown == "application" && key != "—" ? applicationName(key) : key }
+
+  func dimensionLabel() -> String { String(localized: "reporting.dimensions.\(breakdown)") }
+
+  /// The rows of the chosen period.
+  func periodRows(_ report: UsageReport) -> [UsageRow] {
+    let inPeriod = Array(days().suffix(period))
+    return report.rows.filter { row in
+      guard let day = row.day else { return false }
+      return inPeriod.contains(day)
+    }
+  }
+
+  func content(_ report: UsageReport) -> View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if report.truncated {
+        Admonition(Text(String(localized: "usagePage.truncated"))).style(.warning)
+      }
+      UsageStats(usage: report, days: days(), period: period)
+      UsageCharts(
+        requestsTitle: String(localized: "usagePage.requestsBy", args: ["dimension": dimensionLabel().lowercased()]),
+        breakdownTitle: dimensionLabel(),
+      )
+      UsageTable(
+        totals: usageTotals(periodRows(report), { row in usageDimensionValue(row, breakdown) }),
+        labelOf: { key in labelOf(key) },
+        dimensionLabel: dimensionLabel(),
+        linksToApplication: breakdown == "application",
+      )
+      .id(breakdown)
+    }
+    .frame(width: .full)
+  }
+
+  func report() -> View {
+    if usage.isLoading {
+      VStack(alignment: .leading, spacing: .lg) {
+        ReportOverviewSkeleton()
+        TableSkeleton()
+      }
+      .frame(width: .full)
+    } else if usage.isFailed {
+      ApiState(error: usage.error, retry: { Task { try? await usage.refetch() } })
+    } else if let value = usage.value, !value.rows.isEmpty {
+      content(value)
+    } else {
+      EmptyState(String(localized: "usagePage.empty.title"))
+        .icon(.barChart)
+        .description(String(localized: "usagePage.empty.body"))
+        .action(Button(String(localized: "usagePage.empty.action")).onPress { push(href: "/apps") })
+    }
   }
 
   var body: some View {
     ConsolePage(title: String(localized: "usagePage.title"), subtitle: subtitle(), leading: MenuButton()) {
-      PageSkeleton()
+      if !billingAccess().canRead {
+        NoBillingAccess()
+      } else {
+        ProvenanceBanner(provenance: TELEMETRY_PROVENANCE)
+        ReportToolbar(dimensions: USAGE_BREAKDOWNS, dimension: $breakdown, includeDescendants: $includeDescendants)
+        report()
+      }
     }
     .navigationBarBackButtonHidden()
   }

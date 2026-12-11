@@ -70,10 +70,10 @@ public struct BudgetsTable: View {
         Text(formatMoney(row.remaining, row.currency)).font(.sm).monospacedDigit().foregroundStyle(.muted)
       }),
       DataColumn(id: "enforcement", header: String(localized: "billingPage.budgets.columns.atCeiling"), value: { row in .text(row.enforcement) }, cell: { row in
-        HueBadge(label: String(localized: "billingPage.budgets.enforcement.\(row.enforcement)"), hue: "neutral")
+        HueChip(label: String(localized: "billingPage.budgets.enforcement.\(row.enforcement)"), hue: "neutral")
       }),
       DataColumn(id: "status", header: String(localized: "billingPage.budgets.columns.status"), value: { row in .text(row.status) }, cell: { row in
-        HueBadge(label: String(localized: budgetStatusKey(row)), hue: budgetStatusHue(row))
+        HueChip(label: String(localized: budgetStatusKey(row)), hue: budgetStatusHue(row))
       }),
     ]
   }
@@ -159,7 +159,7 @@ public struct BudgetAlertsTable: View {
         Text(budgetName(row.spendingLimitId)).font(.sm).lines(1)
       }, share: 1.4, sortsDescendingFirst: false),
       DataColumn(id: "threshold", header: String(localized: "billingPage.budgets.alerts.threshold"), value: { row in .number(Double(row.thresholdBps)) }, cell: { row in
-        HueBadge(label: formatBasisPoints(row.thresholdBps), hue: row.thresholdBps >= 10000 ? "rose" : "yellow")
+        HueChip(label: formatBasisPoints(row.thresholdBps), hue: row.thresholdBps >= 10000 ? "rose" : "yellow")
       }),
       DataColumn(id: "spend", header: String(localized: "billingPage.budgets.alerts.spend"), cell: { row in
         Text(budget(row.spendingLimitId).map { b in formatMoney(row.spendAmount, b.currency) } ?? formatAmount(row.spendAmount)).font(.sm).monospacedDigit()

@@ -112,8 +112,8 @@ public struct ChargesTable: View {
       }, sortsDescendingFirst: false),
       DataColumn(id: "outcome", header: String(localized: "billingPage.charges.outcome"), value: { row in .text(row.outcome) }, cell: { row in
         HStack(alignment: .center, spacing: "6") {
-          HueBadge(label: row.outcome, hue: row.outcome == "completed" ? "lime" : "gray")
-          if row.platformFeeOnly { HueBadge(label: String(localized: "billingPage.charges.feeOnly"), hue: "neutral") }
+          HueChip(label: row.outcome, hue: row.outcome == "completed" ? "lime" : "gray")
+          if row.platformFeeOnly { HueChip(label: String(localized: "billingPage.charges.feeOnly"), hue: "neutral") }
         }
         .wrap()
       }),

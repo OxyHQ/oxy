@@ -1,20 +1,73 @@
 import Accounts
+import AppSpend
+import Billing
+import Dashboard
 import Page
+import Reporting
+import ReportingCharts
+import ReportKit
 import Workspace
 
-/// `/`: the dashboard (the Expo app's app/(shell)/(pages)/index.tsx): the onboarding checklist and the 30-day overview. Its body is
-/// the dashboard section's.
+/// `/`: the dashboard (the Expo app's app/(shell)/(pages)/index.tsx). First run: the checklist. Once the account has traffic, the
+/// checklist shrinks to a section and the 30-day overview (figures, requests by application, tokens) takes the page.
 struct DashboardScreen: View {
   private let workspace = WorkspaceStore.shared
+  private let applications = ApplicationsStore.shared
+  @State private var wide: DayRange = lastCalendarDays(90)
+  @State private var month: DayRange = lastCalendarDays(30)
+
+  @Query private var credits: Credits = creditsQuery()
+  @Query private var usage: UsageReport = accountUsageReportQuery(billingAccess().accountId, range: wide, groupBy: ["day", "application"], enabled: billingAccess().canRead)
+  @Query private var spend: SpendReport = accountSpendReportQuery(billingAccess().accountId, range: month, groupBy: ["day"], enabled: billingAccess().canRead)
+  @Query private var balance: LedgerBalance = ledgerBalanceQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+
+  func workspaceName() -> String? { workspace.currentAccount.map { account in accountLabel(account) } }
 
   func subtitle() -> String {
-    guard let account = workspace.currentAccount else { return String(localized: "dashboard.subtitle") }
-    return String(localized: "dashboardPage.subtitleWorkspace", args: ["name": accountLabel(account)])
+    guard let name = workspaceName() else { return String(localized: "dashboard.subtitle") }
+    return String(localized: "dashboardPage.subtitleWorkspace", args: ["name": name])
+  }
+
+  func hasRequest() -> Bool { (usage.value?.rows ?? []).contains(where: { row in row.requestCount > 0 }) }
+  func hasCredits() -> Bool { (credits.value?.credits ?? 0) > 0 }
+  func hasApplication() -> Bool { !applications.applications.isEmpty }
+
+  /// The checklist is judged on all three answers; showing it before they arrive flashes steps that are already done.
+  func settled() -> Bool {
+    let creditsPending = credits.value == none && !credits.isFailed
+    let applicationsPending = applications.loading || applications.accountId != workspace.currentAccount?.accountId
+    return !creditsPending && !applicationsPending && !usage.isLoading
+  }
+
+  func overview() -> View? {
+    if !billingAccess().canRead {
+      NoBillingAccess()
+    } else if usage.isLoading {
+      ReportOverviewSkeleton()
+    } else if usage.isFailed {
+      ApiState(error: usage.error, retry: { Task { try? await usage.refetch() } })
+    } else if hasRequest(), let report = usage.value {
+      VStack(alignment: .leading, spacing: .lg) {
+        OverviewStats(usage: report, days: calendarDays(month), spend: spend.value, balance: balance.value)
+        OverviewCharts()
+      }
+      .frame(width: .full)
+    }
   }
 
   var body: some View {
+    let onboarded = hasCredits() && hasApplication() && hasRequest()
     ConsolePage(title: String(localized: "dashboard.title"), subtitle: subtitle(), leading: MenuButton()) {
-      PageSkeleton()
+      if !onboarded && settled() {
+        OnboardingChecklist(
+          hasCredits: hasCredits(),
+          hasApplication: hasApplication(),
+          hasRequest: hasRequest(),
+          compact: hasRequest(),
+          workspaceName: workspaceName(),
+        )
+      }
+      overview()
     }
     .navigationBarBackButtonHidden()
   }

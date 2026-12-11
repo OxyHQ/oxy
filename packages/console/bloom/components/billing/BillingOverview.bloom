@@ -10,31 +10,40 @@ import Page
 import Reporting
 import ReportingCharts
 
-/// A badge in one of the original chip hues: `lime`, `rose`, `yellow`, `cyan`, `blue`, `purple`, `gray`, `neutral`.
-public struct HueBadge: View {
+/// The chip hue of one of the original's hue names (`lime`, `rose`, `yellow`, `cyan`, `blue`, `purple`, `gray`, `neutral`).
+func chipHue(_ name: String) -> ChipHue {
+  switch name {
+  case "lime":
+    return .lime
+  case "rose":
+    return .rose
+  case "yellow":
+    return .yellow
+  case "cyan":
+    return .cyan
+  case "blue":
+    return .blue
+  case "purple":
+    return .purple
+  case "neutral":
+    return .neutral
+  default:
+    return .gray
+  }
+}
+
+/// A status chip in one of the original's hues (its `Chip size="md" hue=…`).
+public struct HueChip: View {
   public let label: String
   public let hue: String
   /// What assistive technology says, when the label alone does not (a sign is not a word).
   public var spoken: String? = none
+  /// The chip's size: `md`, the original's, by default.
+  public var large: Bool = false
 
-  func tone() -> Tone {
-    switch hue {
-    case "lime":
-      return .success
-    case "rose":
-      return .danger
-    case "yellow":
-      return .warning
-    case "cyan", "blue":
-      return .info
-    case "purple":
-      return .accent
-    default:
-      return .neutral
-    }
+  public var body: some View {
+    Chip(Text(label)).size(large ? .lg : .md).hue(chipHue(hue)).label(spoken)
   }
-
-  public var body: some View { Badge(label).size(.labelSmall).style(.subtle).tint(tone()).label(spoken) }
 }
 
 /// An ISO instant as a table sorts it: by its time; nothing when it is not one.
@@ -151,7 +160,7 @@ public struct ProfileSection: View {
         GroupedSectionItem(String(localized: "billingPage.overview.mode")).value(String(localized: "billingPage.mode.\(profile.billingMode)"))
         GroupedSectionItem(String(localized: "billingPage.overview.currency")).value(profile.currency)
         GroupedSectionItem(String(localized: "billingPage.overview.status"))
-          .trailing(HueBadge(label: profile.status, hue: profile.status == "active" ? "lime" : "gray"))
+          .trailing(HueChip(label: profile.status, hue: profile.status == "active" ? "lime" : "gray"))
         if profile.billingMode == "invoiced" {
           GroupedSectionItem(String(localized: "billingPage.overview.creditLimit")).value(formatMoney(profile.creditLimit, profile.currency))
         }
@@ -353,7 +362,7 @@ public struct InvoicesTable: View {
         Text(formatCount(row.receiptCount, locale: locale.locale)).font(.sm).monospacedDigit().foregroundStyle(.muted)
       }),
       DataColumn(id: "status", header: String(localized: "billingPage.invoices.status"), value: { row in .text(row.status) }, cell: { row in
-        HueBadge(label: String(localized: "billingPage.invoices.statuses.\(row.status)"), hue: hue(row.status))
+        HueChip(label: String(localized: "billingPage.invoices.statuses.\(row.status)"), hue: hue(row.status))
       }),
       // Sort order only; the cell shows the exact string.
       DataColumn(id: "total", header: String(localized: "billingPage.invoices.total"), value: { row in .number(plotNumber(row.totalAmount)) }, cell: { row in
@@ -403,7 +412,7 @@ public struct AutoRechargeAttempts: View {
         Text(formatMoney(row.balanceAtTrigger, row.currency)).font(.sm).monospacedDigit().foregroundStyle(.muted)
       }),
       DataColumn(id: "status", header: String(localized: "billingPage.attempts.status"), value: { row in .text(row.status) }, cell: { row in
-        HueBadge(label: row.failureCode ?? String(localized: "billingPage.attempts.statuses.\(row.status)"), hue: hue(row.status))
+        HueChip(label: row.failureCode ?? String(localized: "billingPage.attempts.statuses.\(row.status)"), hue: hue(row.status))
       }),
       DataColumn(id: "amount", header: String(localized: "billingPage.attempts.amount"), cell: { row in
         Text(formatMoney(row.requestedAmount, row.currency)).font(.sm).monospacedDigit()
