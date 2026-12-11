@@ -1,0 +1,146 @@
+// The console's view of a BYOK provider connection (the Expo app's lib/provider-connection.ts): the contract's shape with the opaque
+// Kaana handle and revision REMOVED. The handle is not credential material, but a customer screen has no use for an internal execution
+// reference, so it never enters a view, a clipboard or a screenshot.
+//
+// The view is read field by field from the API's answer (`providerConnectionView`): a field the contract adds does not exist here
+// until it is listed, and `credentialHandle` / `credentialRevision` are never read. No prefix or hash derived from the provider
+// credential is rendered: for short credentials either would make offline guessing practical, so recognition is by provider, scope
+// and environment only.
+
+import ApiError
+
+/// How widely a connection applies (`ProviderConnectionScope`): `account`, `project` or `application`.
+public struct ProviderConnectionScope: Equatable {
+  public let kind: String
+  public let accountId: String
+  /// Only on an `application` scope.
+  public var applicationId: String? = none
+}
+
+/// What is known of the credential's last check (`validation`).
+public struct ProviderConnectionValidation: Equatable {
+  /// `unvalidated`, `valid`, `invalid`, `expired`, `inconclusive`…
+  public let state: String
+  public var lastValidatedAt: String? = none
+  public var failureCode: String? = none
+}
+
+/// A connection as the console may render it (`ProviderConnectionView`).
+public struct ProviderConnectionView: Identifiable, Equatable {
+  public let schemaVersion: Int
+  public let connectionId: String
+  public let provider: String
+  public let ownerAccountId: String
+  public let scope: ProviderConnectionScope
+  /// `development`, `staging`, `production`.
+  public let environment: String
+  /// `active`, `disabled`, `revoked`, `pending_validation`…
+  public let status: String
+  /// `ready`, `reconcile`…
+  public let custodyState: String
+  public let validation: ProviderConnectionValidation
+  public let upstreamBillsCustomerDirectly: Bool
+  public var termsAcknowledgedAt: String? = none
+  public let createdAt: String
+  public var rotatedAt: String? = none
+
+  public var id: String { connectionId }
+}
+
+/// The scope of an answer, or none when it is not one.
+func readProviderConnectionScope(_ value: JSONValue?) -> ProviderConnectionScope? {
+  guard let o = value?.object, let kind = o["kind"]?.string else { return none }
+  return ProviderConnectionScope(kind: kind, accountId: o["accountId"]?.string ?? "", applicationId: o["applicationId"]?.string)
+}
+
+/// Projects a connection of the API into the shape the console is allowed to render (`toProviderConnectionView`), field by field:
+/// the Kaana handle and revision are never read. None when the answer is not a connection.
+public func providerConnectionView(_ value: JSONValue?) -> ProviderConnectionView? {
+  guard let o = value?.object, let connectionId = o["connectionId"]?.string else { return none }
+  guard let scope = readProviderConnectionScope(o["scope"]) else { return none }
+  let validation = o["validation"]?.object
+  return ProviderConnectionView(
+    schemaVersion: o["schemaVersion"]?.int ?? 0,
+    connectionId: connectionId,
+    provider: o["provider"]?.string ?? "",
+    ownerAccountId: o["ownerAccountId"]?.string ?? "",
+    scope: scope,
+    environment: o["environment"]?.string ?? "",
+    status: o["status"]?.string ?? "",
+    custodyState: o["custodyState"]?.string ?? "",
+    validation: ProviderConnectionValidation(
+      state: validation?["state"]?.string ?? "unvalidated",
+      lastValidatedAt: validation?["lastValidatedAt"]?.string,
+      failureCode: validation?["failureCode"]?.string,
+    ),
+    upstreamBillsCustomerDirectly: o["upstreamBillsCustomerDirectly"]?.bool ?? false,
+    termsAcknowledgedAt: o["termsAcknowledgedAt"]?.string,
+    createdAt: o["createdAt"]?.string ?? "",
+    rotatedAt: o["rotatedAt"]?.string,
+  )
+}
+
+/// The connections of a list answer, each projected; none that does not read.
+public func providerConnectionViews(_ payload: JSONValue?) -> [ProviderConnectionView] {
+  var out: [ProviderConnectionView] = []
+  for item in payload?.array ?? [] {
+    if let view = providerConnectionView(item) { out.append(view) }
+  }
+  return out
+}
+
+/// The machine-readable code the API answers with when this deployment has nowhere safe to put a customer credential (raised by
+/// create, application create and rotate before the parsed credential is validated, wrapped or handed to a service).
+public let KAANA_CREDENTIAL_CONTROL_UNAVAILABLE = "kaana_credential_control_unavailable"
+
+/// Whether the API refused because signed Kaana credential custody is unavailable: by the `code` it sends, never by its prose.
+public func isKaanaCredentialControlUnavailable(_ error: ConsoleApiError?) -> Bool {
+  error?.code == KAANA_CREDENTIAL_CONTROL_UNAVAILABLE
+}
+
+/// How widely a connection applies, in the words the customer chose. `account` and `project` differ by INHERITANCE: an account
+/// connection is inherited by every descendant project and application, a project one applies to that account alone.
+public func providerConnectionScopeLabel(_ scope: ProviderConnectionScope) -> String {
+  switch scope.kind {
+  case "account":
+    return "Account (inherited by projects and applications)"
+  case "project":
+    return "Project only"
+  default:
+    return "This application only"
+  }
+}
+
+/// Does this connection apply to `applicationId`, directly or by inheritance? An application-scoped one only to its own; a project-
+/// or account-scoped one to an application its account owns (an ancestor account's is not in the list at all).
+public func connectionAppliesToApplication(_ connection: ProviderConnectionView, _ applicationId: String, _ ownerAccountId: String) -> Bool {
+  if connection.scope.kind == "application" {
+    return connection.scope.applicationId == applicationId
+  }
+  return connection.scope.accountId == ownerAccountId
+}
+
+/// The badge tone of a connection's lifecycle state (`connectionStatusVariant`): `default` active, `destructive` revoked, `secondary`
+/// anything else.
+public func connectionStatusVariant(_ status: String) -> String {
+  if status == "active" { return "default" }
+  if status == "revoked" { return "destructive" }
+  return "secondary"
+}
+
+/// Who or what caused an audit event, in words, read from `actorKind`, never inferred from a null `actorUserId` (which says only "not
+/// a person": a service credential and the platform alike, and every `used` event is the platform's). Rows written before the column
+/// existed (`actorKind` none) fall back to the id.
+public func providerConnectionAuditAttribution(actorKind: String?, actorUserId: String?) -> String {
+  guard let kind = actorKind else {
+    return actorUserId == none ? "by a service credential" : "by a member"
+  }
+  switch kind {
+  case "user":
+    return "by a member"
+  case "service":
+    return "by a service credential"
+  default:
+    return "by the platform"
+  }
+}

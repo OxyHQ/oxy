@@ -1,0 +1,98 @@
+import ApiError
+import ProviderConnection
+
+let HANDLE = "kcred_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+/// A connection as the API sends it, the Kaana handle and revision included, with `scope` and the extra fields given.
+func connectionJSON(scope: String = "{\"kind\":\"application\",\"accountId\":\"acct_1\",\"applicationId\":\"app_1\"}", owner: String = "acct_1", extra: String = "") -> JSONValue? {
+  try? JSON.parse(
+    "{\"schemaVersion\":2,\"connectionId\":\"conn_1\",\"provider\":\"example-provider\",\"ownerAccountId\":\"\(owner)\",\"scope\":\(scope),\"environment\":\"production\",\"status\":\"active\",\"custodyState\":\"ready\",\"credentialHandle\":\"\(HANDLE)\",\"credentialRevision\":1,\"validation\":{\"state\":\"valid\",\"lastValidatedAt\":\"2026-08-01T00:00:00.000Z\"},\"upstreamBillsCustomerDirectly\":true,\"createdAt\":\"2026-07-01T00:00:00.000Z\"\(extra)}",
+  )
+}
+
+func viewOf(scope: String = "{\"kind\":\"application\",\"accountId\":\"acct_1\",\"applicationId\":\"app_1\"}", owner: String = "acct_1", extra: String = "") -> ProviderConnectionView {
+  providerConnectionView(connectionJSON(scope: scope, owner: owner, extra: extra))!
+}
+
+test("the view drops the Kaana handle and revision entirely") {
+  let projected = viewOf()
+  // The view is its listed fields and nothing else: the same connection without the handle projects to the same value.
+  let withoutHandle = providerConnectionView(
+    try? JSON.parse(
+      "{\"schemaVersion\":2,\"connectionId\":\"conn_1\",\"provider\":\"example-provider\",\"ownerAccountId\":\"acct_1\",\"scope\":{\"kind\":\"application\",\"accountId\":\"acct_1\",\"applicationId\":\"app_1\"},\"environment\":\"production\",\"status\":\"active\",\"custodyState\":\"ready\",\"validation\":{\"state\":\"valid\",\"lastValidatedAt\":\"2026-08-01T00:00:00.000Z\"},\"upstreamBillsCustomerDirectly\":true,\"createdAt\":\"2026-07-01T00:00:00.000Z\"}",
+    ),
+  )
+  #expect(withoutHandle == projected)
+  // No text the view holds is the reference, however it might have been renamed on the way through.
+  let texts = [projected.connectionId, projected.provider, projected.ownerAccountId, projected.scope.kind, projected.scope.accountId, projected.scope.applicationId ?? "", projected.environment, projected.status, projected.custodyState, projected.validation.state, projected.createdAt]
+  #expect(texts.allSatisfy { text in !text.contains("kcred_") })
+}
+
+test("the view keeps validation state without any credential-derived recognition field") {
+  let projected = viewOf(extra: ",\"keyPrefix\":\"sk-abc\",\"fingerprint\":\"ff00\"")
+  #expect(projected == viewOf())
+  #expect(projected.validation.state == "valid")
+}
+
+test("the view carries the optional fields through when the connection has them") {
+  let projected = viewOf(extra: ",\"rotatedAt\":\"2026-08-02T00:00:00.000Z\",\"termsAcknowledgedAt\":\"2026-07-01T00:00:00.000Z\"")
+  #expect(projected.rotatedAt == "2026-08-02T00:00:00.000Z")
+  #expect(projected.termsAcknowledgedAt == "2026-07-01T00:00:00.000Z")
+}
+
+test("custody is unavailable only for the API code, never for a lookalike message") {
+  let refused = ConsoleApiError(status: 503, code: KAANA_CREDENTIAL_CONTROL_UNAVAILABLE, message: "no store configured")
+  let somethingElse = ConsoleApiError(status: 500, code: "internal_error", message: "kaana_credential_control_unavailable happened, apparently")
+  #expect(isKaanaCredentialControlUnavailable(refused))
+  #expect(!isKaanaCredentialControlUnavailable(somethingElse))
+  #expect(!isKaanaCredentialControlUnavailable(ConsoleApiError(status: 500, message: "boom")))
+  #expect(!isKaanaCredentialControlUnavailable(none))
+}
+
+test("an application-scoped connection applies only to its own application") {
+  let own = viewOf()
+  let other = viewOf(scope: "{\"kind\":\"application\",\"accountId\":\"acct_1\",\"applicationId\":\"app_2\"}")
+  #expect(connectionAppliesToApplication(own, "app_1", "acct_1"))
+  #expect(!connectionAppliesToApplication(other, "app_1", "acct_1"))
+}
+
+test("account- and project-scoped connections apply on the owning account") {
+  let accountScoped = viewOf(scope: "{\"kind\":\"account\",\"accountId\":\"acct_1\"}")
+  let projectScoped = viewOf(scope: "{\"kind\":\"project\",\"accountId\":\"acct_1\"}")
+  let elsewhere = viewOf(scope: "{\"kind\":\"account\",\"accountId\":\"acct_2\"}", owner: "acct_2")
+  #expect(connectionAppliesToApplication(accountScoped, "app_1", "acct_1"))
+  #expect(connectionAppliesToApplication(projectScoped, "app_1", "acct_1"))
+  #expect(!connectionAppliesToApplication(elsewhere, "app_1", "acct_1"))
+}
+
+test("each scope is named by what it means for inheritance") {
+  #expect(providerConnectionScopeLabel(ProviderConnectionScope(kind: "account", accountId: "a")).contains("inherited"))
+  #expect(providerConnectionScopeLabel(ProviderConnectionScope(kind: "project", accountId: "a")) == "Project only")
+  #expect(providerConnectionScopeLabel(ProviderConnectionScope(kind: "application", accountId: "a", applicationId: "b")) == "This application only")
+}
+
+test("a revoked connection is toned differently from a disabled one") {
+  #expect(connectionStatusVariant("active") == "default")
+  #expect(connectionStatusVariant("revoked") == "destructive")
+  #expect(connectionStatusVariant("disabled") == "secondary")
+  #expect(connectionStatusVariant("pending_validation") == "secondary")
+}
+
+test("the platform is not called a service credential, though both have a null actor id") {
+  #expect(providerConnectionAuditAttribution(actorKind: "platform", actorUserId: none) == "by the platform")
+  #expect(providerConnectionAuditAttribution(actorKind: "service", actorUserId: none) == "by a service credential")
+  #expect(providerConnectionAuditAttribution(actorKind: "platform", actorUserId: none) != providerConnectionAuditAttribution(actorKind: "service", actorUserId: none))
+}
+
+test("attribution reads the KIND, not the id: a user row with no id is still a member") {
+  #expect(providerConnectionAuditAttribution(actorKind: "user", actorUserId: none) == "by a member")
+}
+
+test("a member action is attributed to a member") {
+  #expect(providerConnectionAuditAttribution(actorKind: "user", actorUserId: "usr_1") == "by a member")
+}
+
+test("attribution falls back to the id only for rows written before the column existed") {
+  #expect(providerConnectionAuditAttribution(actorKind: none, actorUserId: none) == "by a service credential")
+  #expect(providerConnectionAuditAttribution(actorKind: none, actorUserId: "usr_1") == "by a member")
+}

@@ -1,0 +1,217 @@
+// The budgets that can refuse THIS application's traffic (the Expo app's components/apps/inference/ApplicationBudgets.tsx).
+//
+// Three kinds bind an application: a budget scoped to it, one scoped to one of its credentials, and the owning account's own budget,
+// which bounds everything under it. Showing only the first would answer "no budgets" to an application one request from a hard stop.
+// The account's are marked inherited rather than merged in: they are not this application's to raise (editing one would change every
+// sibling application's ceiling at once).
+
+import Applications
+import ApiError
+import DataTable
+import Money
+import Reporting
+
+/// The budgets that name the application or one of its credentials, and the account's own (inherited).
+public struct ApplicationBudgetRows: Equatable {
+  public let own: [Budget]
+  public let inherited: [Budget]
+}
+
+public func applicationBudgetRows(_ rows: [Budget], applicationId: String, credentialIds: [String]) -> ApplicationBudgetRows {
+  ApplicationBudgetRows(
+    own: rows.filter { budget in
+      if budget.scopeApplicationId == applicationId { return true }
+      guard let credentialId = budget.scopeApplicationCredentialId else { return false }
+      return credentialIds.contains(credentialId)
+    },
+    inherited: rows.filter { budget in budget.scope == "account" },
+  )
+}
+
+/// The tone of a budget's utilisation badge (`budgetColor`): a hard-stopped one is an error.
+func budgetTone(_ budget: Budget) -> Tone {
+  let variant = budgetUtilizationVariant(budget)
+  if variant == "destructive" { return .danger }
+  if variant == "secondary" { return .neutral }
+  return .info
+}
+
+/// The section, for one application (the Inference tab's Budgets page).
+public struct ApplicationBudgets: View {
+  public let application: Application
+  /// Open with none: a new budget; open with one: that budget edited.
+  @State private var dialogOpen: Bool = false
+  @State private var editing: Budget? = none
+  @State private var saving: Bool = false
+
+  @Query private var budgets: [Budget] = budgetsQuery(application.ownerAccountId, enabled: application.access.can(.billingRead))
+  @Query private var balance: LedgerBalance = ledgerBalanceQuery(application.ownerAccountId, enabled: application.access.can(.billingRead))
+  @Query private var credentialIds: [String] = applicationCredentialIdsQuery(
+    application.id,
+    enabled: application.access.can(.billingRead) && application.access.can(.credentialsRead),
+  )
+
+  func canRead() -> Bool { application.access.can(.billingRead) }
+  func canManage() -> Bool { application.access.can(.billingManage) }
+
+  func rows() -> ApplicationBudgetRows {
+    applicationBudgetRows(budgets.value ?? [], applicationId: application.id, credentialIds: credentialIds.value ?? [])
+  }
+
+  func currencies() -> [String] { (balance.value?.balances ?? []).map { bucket in bucket.currency } }
+
+  func open(_ budget: Budget?) {
+    editing = budget
+    dialogOpen = true
+  }
+
+  func submit(_ values: BudgetFormValues) {
+    let target = editing
+    saving = true
+    Task {
+      do {
+        if let budget = target {
+          _ = try await BudgetsData.update(accountId: application.ownerAccountId, budgetId: budget.spendingLimitId, editBudgetBody(values))
+          toast(String(localized: "appsInference.budgets.updated"))
+        } else {
+          _ = try await BudgetsData.create(accountId: application.ownerAccountId, createApplicationBudgetBody(values, applicationId: application.id))
+          toast(String(localized: "appsInference.budgets.created"))
+        }
+        dialogOpen = false
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: target == none ? "appsInference.budgets.createFailed" : "appsInference.budgets.changeFailed")))
+      } catch {
+        toast(String(localized: target == none ? "appsInference.budgets.createFailed" : "appsInference.budgets.changeFailed"))
+      }
+      saving = false
+    }
+  }
+
+  func toggle(_ budget: Budget) {
+    let next = budget.status == "active" ? "disabled" : "active"
+    Task {
+      do {
+        _ = try await BudgetsData.update(accountId: application.ownerAccountId, budgetId: budget.spendingLimitId, jsonObject(["status": String.encode(next)]))
+        toast(String(localized: next == "active" ? "appsInference.budgets.rearmed" : "appsInference.budgets.disabled"))
+      } catch let failed as ConsoleApiError {
+        toast(errorMessage(failed, String(localized: "appsInference.budgets.changeFailed")))
+      } catch {
+        toast(String(localized: "appsInference.budgets.changeFailed"))
+      }
+    }
+  }
+
+  func baseColumns() -> [DataColumn<Budget>] {
+    [
+      DataColumn(id: "limit", header: String(localized: "appsInference.budgets.columns.limit"), cell: { row in
+        Text("\(periodLabel(row.period)) · \(formatMoney(row.limitAmount, row.currency))").font(.sm).weight(.medium)
+      }, minWidth: 150.0),
+      DataColumn(id: "status", header: String(localized: "appsInference.budgets.columns.status"), cell: { row in
+        HStack(alignment: .center, spacing: .xs) {
+          Badge(
+            row.status == "disabled"
+              ? String(localized: "appsInference.budgets.row.disabled")
+              : String(localized: "appsInference.budgets.row.used", args: ["percent": formatBasisPoints(row.utilizationBps)]),
+          )
+          .style(.subtle)
+          .tint(budgetTone(row))
+          .size(.labelSmall)
+          if row.scope == "credential" {
+            Badge(String(localized: "appsInference.budgets.row.credential")).style(.outlined).size(.labelSmall)
+          }
+        }
+        .wrap()
+      }, minWidth: 140.0),
+      DataColumn(id: "enforcement", header: String(localized: "appsInference.budgets.columns.enforcement"), cell: { row in
+        Text(enforcementLabel(row.enforcement)).font(.xs).foregroundStyle(.muted)
+      }, minWidth: 150.0),
+      DataColumn(id: "spent", header: String(localized: "appsInference.budgets.columns.spent"), cell: { row in
+        Text(String(localized: "appsInference.budgets.row.spent", args: [
+          "spent": formatMoney(row.currentSpend, row.currency),
+          "remaining": formatMoney(row.remaining, row.currency),
+        ]))
+        .font(.xs)
+        .foregroundStyle(.muted)
+      }, minWidth: 190.0),
+    ]
+  }
+
+  func columns() -> [DataColumn<Budget>] {
+    if !canManage() { return baseColumns() }
+    return baseColumns() + [
+      DataColumn(id: "actions", header: "", headerLabel: String(localized: "appsInference.budgets.columns.actions"), cell: { row in
+        RowActions(
+          name: "\(periodLabel(row.period)) \(formatMoney(row.limitAmount, row.currency))",
+          menu: [
+            RowActionItem(icon: .edit, label: String(localized: "common.edit"), onPress: { open(row) }),
+            row.status == "active"
+              ? RowActionItem(icon: .forbid, label: String(localized: "appsInference.budgets.row.disable"), onPress: { toggle(row) })
+              : RowActionItem(icon: .playCircle, label: String(localized: "appsInference.budgets.row.rearm"), onPress: { toggle(row) }),
+          ],
+          menuLabel: String(localized: "appsInference.budgets.columns.actions"),
+        )
+      }, width: 56.0, align: .end),
+    ]
+  }
+
+  func tables() -> View {
+    let split = rows()
+    VStack(alignment: .leading, spacing: .xl) {
+      VStack(alignment: .leading, spacing: .xs) {
+        ListItem(String(localized: "appsInference.budgets.own.title"))
+          .trailing(
+            canManage()
+              ? Button(Icon(.add), Text(String(localized: "appsInference.budgets.new"))).size(.compact).onPress { open(none) }
+              : none,
+          )
+        Text(String(localized: "appsInference.budgets.description")).font(.xs).foregroundStyle(.muted).padding(.horizontal, .lg)
+      }
+      if split.own.isEmpty {
+        EmptyState(String(localized: "appsInference.budgets.own.empty")).style(.compact)
+      } else {
+        DataTable(rows: split.own, columns: columns(), id: { b in b.spendingLimitId }, label: String(localized: "appsInference.budgets.own.title"), minWidth: 640.0)
+      }
+      if split.inherited.isEmpty {
+        ListItem(String(localized: "appsInference.budgets.inherited.title"))
+        EmptyState(String(localized: "appsInference.budgets.inherited.empty")).style(.compact)
+      } else {
+        ListItem(String(localized: "appsInference.budgets.inherited.title"))
+          .supporting(String(localized: "appsInference.budgets.inherited.note"))
+          .supportingLines(.adaptive)
+          .trailing(
+            Text(String(localized: "appsInference.budgets.inherited.link"))
+              .font(.xs)
+              .link("/billing/budgets")
+              .onPress { push(href: "/billing/budgets") },
+          )
+        DataTable(rows: split.inherited, columns: baseColumns(), id: { b in b.spendingLimitId }, label: String(localized: "appsInference.budgets.inherited.title"), minWidth: 640.0)
+      }
+    }
+  }
+
+  public var body: some View {
+    if !canRead() {
+      EmptyState(String(localized: "appsInference.budgets.noPermission")).style(.compact)
+    } else {
+      VStack(alignment: .leading, spacing: .xl) {
+        ProvenanceNotice(provenance: LEDGER_PROVENANCE)
+        if budgets.isLoading {
+          SkeletonGroup { Skeleton("rect").frame(width: .full, height: "160").corner(.md) }
+        } else if budgets.isFailed {
+          Admonition(Text(String(localized: "appsInference.budgets.loadFailed"))).style(.error)
+        } else {
+          tables()
+        }
+        BudgetDialog(
+          presented: $dialogOpen,
+          budget: editing,
+          currencies: currencies(),
+          isPending: saving,
+          onSubmit: { values in submit(values) },
+        )
+        .id(editing?.spendingLimitId ?? "new")
+      }
+      .frame(width: .full)
+    }
+  }
+}

@@ -1,0 +1,250 @@
+// BYOK provider connections (`/inference/provider-connections`, issue #972 workstream 10; the Expo app's
+// hooks/use-provider-connections.ts). A customer registers their own upstream provider credential; Oxy keeps an opaque Kaana handle
+// plus metadata. Nothing here returns a credential, and every read projects field by field (`providerConnectionView`) BEFORE the cache
+// holds it, dropping the internal handle and revision and the audit trail's open `metadata`.
+//
+// The customer's credential travels in one direction only, through create, rotate, or an exact recovery replay Kaana has proved
+// necessary. Those writes are plain calls, never a cached mutation: the secret exists only in the dialog's state and the request in
+// flight, and is never part of a key.
+
+import Accounts
+import ApiError
+import ProviderConnection
+import Session
+import Workspace
+
+/// What kind of principal caused an audit event: `user`, `service` or `platform` (two of them with a null `actorUserId`, which is why
+/// the kind travels).
+public struct ProviderConnectionAuditEvent: Identifiable, Equatable {
+  /// `created`, `validated`, `rotated`, `used`, `disabled`, `enabled`, `revoked`.
+  public let eventType: String
+  /// None on rows written before the column existed (`0049`).
+  public var actorKind: String? = none
+  /// Set only when `actorKind` is `user`.
+  public var actorUserId: String? = none
+  public let environment: String
+  public let createdAt: String
+
+  public var id: String { "\(eventType)-\(createdAt)" }
+}
+
+/// A trail entry of an answer, field by field: its `metadata` is projected away, not merely left unrendered (an open shape several
+/// code paths write, and a cache that holds it is one view away from printing it). `actorKind` is projected THROUGH.
+public func providerConnectionAuditEvent(_ value: JSONValue?) -> ProviderConnectionAuditEvent? {
+  guard let o = value?.object, let eventType = o["eventType"]?.string else { return none }
+  return ProviderConnectionAuditEvent(
+    eventType: eventType,
+    actorKind: o["actorKind"]?.string,
+    actorUserId: o["actorUserId"]?.string,
+    environment: o["environment"]?.string ?? "",
+    createdAt: o["createdAt"]?.string ?? "",
+  )
+}
+
+/// An exact customer-selectable catalogue deployment to validate against (`ProviderCredentialValidationDeployment`): its id is all a
+/// screen shows.
+public struct ProviderValidationDeployment: Identifiable, Equatable {
+  public let deploymentId: String
+  public var id: String { deploymentId }
+}
+
+/// A durable bootstrap outcome (`ProviderCredentialValidationOperation`), as far as a screen shows it.
+public struct ProviderValidationOperation: Equatable {
+  /// `pending`, `valid`, `invalid`, `inconclusive`…
+  public let state: String
+  public let deploymentId: String
+  public var failureCode: String? = none
+}
+
+public func providerValidationOperation(_ value: JSONValue?) -> ProviderValidationOperation? {
+  guard let o = value?.object, let state = o["state"]?.string else { return none }
+  return ProviderValidationOperation(state: state, deploymentId: o["deploymentId"]?.string ?? "", failureCode: o["failureCode"]?.string)
+}
+
+/// The latest bootstrap outcome for one connection and application: none before any.
+public struct LatestProviderValidation: Equatable {
+  public var operation: ProviderValidationOperation? = none
+}
+
+/// Keys (the Expo app's `queryKeys`).
+public func providerConnectionsKey(_ accountId: String) -> QueryKey { ["provider-connections", accountId] }
+public func providerConnectionAuditKey(_ connectionId: String) -> QueryKey { ["provider-connection-audit", connectionId] }
+public func providerValidationDeploymentsKey(_ connectionId: String, _ applicationId: String) -> QueryKey {
+  ["provider-connection-validation-deployments", connectionId, applicationId]
+}
+public func providerValidationKey(_ connectionId: String, _ applicationId: String) -> QueryKey {
+  ["provider-connection-validation", connectionId, applicationId]
+}
+
+let PROVIDER_CONNECTIONS = "/inference/provider-connections"
+
+func connectionPath(_ connectionId: String) -> String { "\(PROVIDER_CONNECTIONS)/\(percentEncoded(connectionId))" }
+
+/// Every connection an account owns, its own, its projects' and its applications' (`useAccountProviderConnections`). It needs the
+/// narrow `inference:providers:read` on that account, resolved by the caller from the server's membership (`enabled`).
+@MainActor
+public func accountProviderConnectionsQuery(_ accountId: String, enabled: Bool = true) -> QuerySpec<[ProviderConnectionView]> {
+  QuerySpec(
+    key: providerConnectionsKey(accountId),
+    enabled: !accountId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in
+    providerConnectionViews(try await Session.shared.api.get("\(PROVIDER_CONNECTIONS)/accounts/\(percentEncoded(accountId))"))
+  }
+}
+
+/// A connection's trail, newest first (`useProviderConnectionAudit`).
+@MainActor
+public func providerConnectionAuditQuery(_ connectionId: String, limit: Int = 50) -> QuerySpec<[ProviderConnectionAuditEvent]> {
+  QuerySpec(
+    key: providerConnectionAuditKey(connectionId),
+    enabled: !connectionId.isEmpty && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in
+    var out: [ProviderConnectionAuditEvent] = []
+    for item in (try await Session.shared.api.get("\(connectionPath(connectionId))/audit?limit=\(limit)"))?.array ?? [] {
+      if let event = providerConnectionAuditEvent(item) { out.append(event) }
+    }
+    return out
+  }
+}
+
+/// The exact customer-selectable catalogue rows for a connection and application (`useProviderValidationDeployments`). No default
+/// is selected.
+@MainActor
+public func providerValidationDeploymentsQuery(_ connectionId: String, _ applicationId: String, enabled: Bool = true) -> QuerySpec<[ProviderValidationDeployment]> {
+  QuerySpec(
+    key: providerValidationDeploymentsKey(connectionId, applicationId),
+    enabled: !connectionId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in
+    let path = "\(connectionPath(connectionId))/validation-deployments?applicationId=\(percentEncoded(applicationId))"
+    var out: [ProviderValidationDeployment] = []
+    for item in (try await Session.shared.api.get(path))?.array ?? [] {
+      if let id = item.object?["deploymentId"]?.string { out.append(ProviderValidationDeployment(deploymentId: id)) }
+    }
+    return out
+  }
+}
+
+/// The latest durable bootstrap outcome for the exact connection and application (`useProviderCredentialValidation`).
+@MainActor
+public func providerCredentialValidationQuery(_ connectionId: String, _ applicationId: String, enabled: Bool = true) -> QuerySpec<LatestProviderValidation> {
+  QuerySpec(
+    key: providerValidationKey(connectionId, applicationId),
+    enabled: !connectionId.isEmpty && enabled && Session.shared.signedIn,
+    staleTime: .seconds(5),
+    retry: .count(1),
+  ) { _ in
+    let path = "\(connectionPath(connectionId))/validation-bootstrap?applicationId=\(percentEncoded(applicationId))"
+    return LatestProviderValidation(operation: providerValidationOperation(try await Session.shared.api.get(path)))
+  }
+}
+
+/// The connection of a write's answer, projected; an answer that is not one is a failure.
+func answeredConnection(_ payload: JSONValue?) throws -> ProviderConnectionView {
+  guard let view = providerConnectionView(payload) else { throw ConsoleApiError(status: none) }
+  return view
+}
+
+/// The writes on provider connections. Each refreshes the reads the original's did.
+public enum ProviderConnectionsData {
+  /// Registers a credential scoped to one application (`POST …/applications/:id`); the owning account is resolved server-side,
+  /// `ownerAccountId` is only the list to read again. The list is read again even on failure: a lost Kaana acknowledgement returns an
+  /// error after Oxy persisted a quarantined row, and the screen must show its recovery action.
+  @MainActor
+  public static func createApplicationConnection(
+    applicationId: String,
+    ownerAccountId: String,
+    provider: String,
+    environment: String,
+    secret: String,
+    acknowledgeProviderTerms: Bool,
+  ) async throws -> ProviderConnectionView {
+    defer { QueryCache.shared.invalidate(providerConnectionsKey(ownerAccountId)) }
+    let payload = jsonObject([
+      "provider": String.encode(provider),
+      "environment": String.encode(environment),
+      "secret": String.encode(secret),
+      "acknowledgeProviderTerms": Bool.encode(acknowledgeProviderTerms),
+    ])
+    return try answeredConnection(try await Session.shared.api.post("\(PROVIDER_CONNECTIONS)/applications/\(percentEncoded(applicationId))", json: payload))
+  }
+
+  /// Replaces the credential behind a connection (`POST …/:id/rotate`): the reference is unchanged, the previous credential gone once
+  /// the store write lands.
+  @MainActor
+  public static func rotate(connectionId: String, ownerAccountId: String, secret: String) async throws -> ProviderConnectionView {
+    defer { refresh(connectionId, ownerAccountId) }
+    return try answeredConnection(try await Session.shared.api.post("\(connectionPath(connectionId))/rotate", json: jsonObject(["secret": String.encode(secret)])))
+  }
+
+  /// Resolves an outcome-uncertain Kaana operation under its original id (`POST …/:id/reconcile`): the first attempt may omit the
+  /// credential; only when Kaana reports no outcome does a create or rotate recovery need the original one.
+  @MainActor
+  public static func reconcile(connectionId: String, ownerAccountId: String, secret: String?) async throws -> ProviderConnectionView {
+    defer { refresh(connectionId, ownerAccountId) }
+    var fields: [String: JSONValue] = [:]
+    if let secret { fields["secret"] = String.encode(secret) }
+    return try answeredConnection(try await Session.shared.api.post("\(connectionPath(connectionId))/reconcile", json: jsonObject(fields)))
+  }
+
+  /// Takes a connection out of service, or puts it back (`POST …/:id/enable|disable`): pure database work on the server, so it works
+  /// where create and rotate refuse.
+  @MainActor
+  public static func setEnabled(connectionId: String, ownerAccountId: String, enabled: Bool) async throws -> ProviderConnectionView {
+    let view = try answeredConnection(try await Session.shared.api.post("\(connectionPath(connectionId))/\(enabled ? "enable" : "disable")", json: jsonObject([:])))
+    refresh(connectionId, ownerAccountId)
+    return view
+  }
+
+  /// Retires a connection permanently and destroys the stored credential (`POST …/:id/revoke`). There is no delete: a deleted
+  /// connection would make a past charge unexplainable and take its own trail with it.
+  @MainActor
+  public static func revoke(connectionId: String, ownerAccountId: String) async throws -> ProviderConnectionView {
+    let view = try answeredConnection(try await Session.shared.api.post("\(connectionPath(connectionId))/revoke", json: jsonObject([:])))
+    refresh(connectionId, ownerAccountId)
+    return view
+  }
+
+  /// Starts (or retries) a validation with the exact selected catalogue deployment (`POST …/:id/validation-bootstrap`).
+  @MainActor
+  public static func startValidation(connectionId: String, ownerAccountId: String, applicationId: String, deploymentId: String) async throws -> ProviderValidationOperation {
+    let payload = jsonObject(["applicationId": String.encode(applicationId), "deploymentId": String.encode(deploymentId)])
+    guard let operation = providerValidationOperation(try await Session.shared.api.post("\(connectionPath(connectionId))/validation-bootstrap", json: payload)) else {
+      throw ConsoleApiError(status: none)
+    }
+    refresh(connectionId, ownerAccountId)
+    QueryCache.shared.invalidate(providerValidationKey(connectionId, applicationId))
+    return operation
+  }
+
+  /// The account's list and the connection's trail are read again.
+  static func refresh(_ connectionId: String, _ ownerAccountId: String) {
+    QueryCache.shared.invalidate(providerConnectionsKey(ownerAccountId))
+    QueryCache.shared.invalidate(providerConnectionAuditKey(connectionId))
+  }
+}
+
+/// The owning account as the caller may act on it (`useAccount().accounts.find`), or none when the caller does not manage it.
+@MainActor
+public func managedAccount(_ accountId: String) -> AccountNode? {
+  WorkspaceStore.shared.accounts.first(where: { account in account.accountId == accountId })
+}
+
+/// Whether the caller may read the owning account's connections (`inference:providers:read`).
+@MainActor
+public func canReadOwnerProviderConnections(_ accountId: String) -> Bool {
+  guard let account = managedAccount(accountId) else { return false }
+  return canReadProviderConnections(account)
+}
+
+/// Whether the caller may manage the owning account's connections (`inference:providers:write`).
+@MainActor
+public func canManageOwnerProviderConnections(_ accountId: String) -> Bool {
+  guard let account = managedAccount(accountId) else { return false }
+  return canManageProviderConnections(account)
+}

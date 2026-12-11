@@ -1,0 +1,243 @@
+// One application's usage and spend (the Expo app's components/apps/inference/UsageSpend.tsx).
+//
+// Two views, never two columns of one table: units and money come from different tables with different consistency, and putting them
+// in one row would invite reading the token count and the amount beside it as two views of one record. So the section has a switch,
+// one lane at a time, each with its own banner. The lanes take the API's own permissions: `usage:read` for units, `billing:read` for
+// money.
+
+import Applications
+import DataTable
+import Money
+import Reporting
+
+/// A row and its place, for a stable id (the original's `getRowId(row, index)`).
+public struct ReportLine<Row> {
+  public let index: Int
+  public let row: Row
+}
+
+func lines<Row>(_ rows: [Row]) -> [ReportLine<Row>] {
+  var out: [ReportLine<Row>] = []
+  var index = 0
+  for row in rows {
+    out.append(ReportLine(index: index, row: row))
+    index += 1
+  }
+  return out
+}
+
+/// The next grouping after a chip press (`dimensionChips`): at least one dimension always stays selected (the API's `groupBy` has a
+/// minimum of one), and the canonical order is kept rather than the click order, so the columns do not rearrange themselves.
+public func toggledDimensions(_ all: [String], _ selected: [String], _ dimension: String) -> [String] {
+  if selected.contains(dimension) {
+    if selected.count == 1 { return selected }
+    return selected.filter { d in d != dimension }
+  }
+  return all.filter { d in d == dimension || selected.contains(d) }
+}
+
+/// The section, for one application (the Inference tab's Usage and spend page).
+public struct UsageSpend: View {
+  public let application: Application
+  @State private var lane: String = ""
+  @State private var rangeDays: Int = 30
+  @State private var usageGroupBy: [String] = ["day"]
+  @State private var spendGroupBy: [String] = ["day"]
+
+  func canReadUsage() -> Bool { application.access.can(.usageRead) }
+  func canReadSpend() -> Bool { application.access.can(.billingRead) }
+
+  /// The lane shown: the chosen one, else usage when it may be read, else spend.
+  func shownLane() -> String {
+    if !lane.isEmpty { return lane }
+    return canReadUsage() ? "usage" : "spend"
+  }
+
+  func range() -> DayRange { lastCalendarDays(rangeDays) }
+
+  public var body: some View {
+    if !canReadUsage() && !canReadSpend() {
+      EmptyState(String(localized: "appsInference.reporting.noPermission")).style(.compact)
+    } else {
+      VStack(alignment: .leading, spacing: .xl) {
+        if canReadUsage() && canReadSpend() {
+          HStack(spacing: .none) {
+            Segmented(Binding(get: shownLane(), set: { next in lane = next })) {
+              Option("usage", String(localized: "appsInference.reporting.lanes.usage"))
+              Option("spend", String(localized: "appsInference.reporting.lanes.spend"))
+            }
+            .size(.sm)
+            .label(String(localized: "appsInference.reporting.title"))
+          }
+        }
+        if shownLane() == "usage" && canReadUsage() {
+          ProvenanceNotice(provenance: TELEMETRY_PROVENANCE)
+          if canReadSpend() {
+            Text(String(localized: "reportKit.provenance.crossTelemetry")).font(.xs).foregroundStyle(.muted)
+          }
+          ReportControls(rangeDays: $rangeDays, dimensions: USAGE_DIMENSIONS, selected: $usageGroupBy)
+          UsageLane(applicationId: application.id, range: range(), groupBy: usageGroupBy).id("usage-\(rangeDays)-\(groupByParam(usageGroupBy))")
+        }
+        if shownLane() == "spend" && canReadSpend() {
+          ProvenanceNotice(provenance: LEDGER_PROVENANCE)
+          if canReadUsage() {
+            Text(String(localized: "reportKit.provenance.crossLedger")).font(.xs).foregroundStyle(.muted)
+          }
+          ReportControls(rangeDays: $rangeDays, dimensions: SPEND_DIMENSIONS, selected: $spendGroupBy)
+          SpendLane(applicationId: application.id, range: range(), groupBy: spendGroupBy).id("spend-\(rangeDays)-\(groupByParam(spendGroupBy))")
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
+/// The period and the grouping of a lane (`controls`).
+struct ReportControls: View {
+  @Binding var rangeDays: Int
+  let dimensions: [String]
+  @Binding var selected: [String]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      HStack(alignment: .center, spacing: .md) {
+        Text(String(localized: "reportKit.period")).font(.sm).foregroundStyle(.muted)
+        Segmented($rangeDays) {
+          for days in REPORT_RANGE_DAYS { Option(days, String(localized: "reportKit.days", args: ["count": "\(days)"])) }
+        }
+        .size(.sm)
+        .label(String(localized: "reportKit.period"))
+      }
+      .wrap()
+      HStack(alignment: .center, spacing: .md) {
+        Text(String(localized: "reportKit.groupBy")).font(.sm).foregroundStyle(.muted)
+        HStack(alignment: .center, spacing: .xs) {
+          for dimension in dimensions {
+            let isSelected = selected.contains(dimension)
+            let isLastSelected = isSelected && selected.count == 1
+            Chip(Text(dimensionLabel(dimension)))
+              .toggle(Binding(get: isSelected, set: { _ in selected = toggledDimensions(dimensions, selected, dimension) }))
+              .disabled(isLastSelected)
+              .label(isLastSelected ? "\(dimensionLabel(dimension)). \(String(localized: "reportKit.groupByMinimum"))" : dimensionLabel(dimension))
+              .id(dimension)
+          }
+        }
+        .wrap()
+      }
+      .wrap()
+    }
+  }
+}
+
+/// A lane's skeleton: three 44-point rows.
+struct LaneSkeleton: View {
+  var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .sm) {
+        for _ in range(3) { Skeleton("rect").frame(width: .full, height: "44") }
+      }
+    }
+  }
+}
+
+/// The usage lane's table.
+struct UsageLane: View {
+  let applicationId: String
+  let range: DayRange
+  let groupBy: [String]
+  @Query private var report: UsageReport = applicationUsageReportQuery(applicationId, range: range, groupBy: groupBy)
+
+  func columns() -> [DataColumn<ReportLine<UsageRow>>] {
+    var out: [DataColumn<ReportLine<UsageRow>>] = []
+    for dimension in groupBy {
+      out.append(DataColumn(id: dimension, header: dimensionLabel(dimension), cell: { line in
+        Text(usageDimensionValue(line.row, dimension)).font(.xs).font(.mono)
+      }, minWidth: 120.0))
+    }
+    out.append(DataColumn(id: "requests", header: String(localized: "appsInference.reporting.requests"), cell: { line in
+      Text(formatCount(line.row.requestCount)).font(.sm)
+    }, width: 110.0, align: .end))
+    out.append(DataColumn(id: "errors", header: String(localized: "appsInference.reporting.errors"), cell: { line in
+      Text(formatCount(line.row.errorCount)).font(.sm).foregroundStyle(.muted)
+    }, width: 100.0, align: .end))
+    out.append(DataColumn(id: "tokens", header: String(localized: "appsInference.reporting.tokens"), cell: { line in
+      Text("\(formatCount(line.row.units.input_tokens)) / \(formatCount(line.row.units.output_tokens))").font(.sm).foregroundStyle(.muted)
+    }, width: 180.0, align: .end))
+    return out
+  }
+
+  var body: some View {
+    if report.isLoading {
+      LaneSkeleton()
+    } else if report.isFailed {
+      Admonition(Text(String(localized: "appsInference.reporting.loadFailed"))).style(.error)
+    } else {
+      DataTable(
+        rows: lines(report.value?.rows ?? []),
+        columns: columns(),
+        id: { line in "\(groupBy.map { d in usageDimensionValue(line.row, d) }.joined(separator: "|"))-\(line.index)" },
+        label: String(localized: "appsInference.reporting.usageTable"),
+        emptyState: Text(String(localized: "appsInference.reporting.noUsage", args: ["from": range.from, "to": range.to])).font(.sm).foregroundStyle(.muted),
+      )
+    }
+  }
+}
+
+/// The spend lane: the totals per currency, then the table, the largest net amount first.
+struct SpendLane: View {
+  let applicationId: String
+  let range: DayRange
+  let groupBy: [String]
+  @Query private var report: SpendReport = applicationSpendReportQuery(applicationId, range: range, groupBy: groupBy)
+
+  func rows() -> [SpendRow] {
+    (report.value?.rows ?? []).sorted { left, right in compareExactDecimals(right.netAmount, left.netAmount) < 0 }
+  }
+
+  func columns() -> [DataColumn<ReportLine<SpendRow>>] {
+    var out: [DataColumn<ReportLine<SpendRow>>] = []
+    for dimension in groupBy {
+      out.append(DataColumn(id: dimension, header: dimensionLabel(dimension), cell: { line in
+        Text(spendDimensionValue(line.row, dimension)).font(.xs).font(.mono)
+      }, minWidth: 120.0))
+    }
+    out.append(DataColumn(id: "receipts", header: String(localized: "appsInference.reporting.receipts"), cell: { line in
+      Text(formatCount(line.row.receiptCount)).font(.sm).foregroundStyle(.muted)
+    }, width: 110.0, align: .end))
+    out.append(DataColumn(id: "net", header: String(localized: "appsInference.reporting.netCharged"), cell: { line in
+      Text(formatMoney(line.row.netAmount, line.row.currency)).font(.sm)
+    }, width: 150.0, align: .end))
+    return out
+  }
+
+  var body: some View {
+    if report.isLoading {
+      LaneSkeleton()
+    } else if report.isFailed {
+      Admonition(Text(String(localized: "appsInference.reporting.loadFailed"))).style(.error)
+    } else {
+      VStack(alignment: .leading, spacing: .lg) {
+        // Bloom gap: StatCards (DOM). The original draws one stat card per currency (coins icon, "Net charged", the amount, "net
+        // charged over N receipts"); until the DOM draws StatCards, the same figures are a grouped row each.
+        if !(report.value?.totals ?? []).isEmpty {
+          GroupedSection {
+            for total in report.value?.totals ?? [] {
+              GroupedSectionItem(String(localized: "appsInference.reporting.netCharged"))
+                .leadingView(Icon(.coins))
+                .value(formatMoney(total.netAmount, total.currency))
+                .description(String(localized: "appsInference.reporting.netOver", count: total.receiptCount))
+                .id(total.currency)
+            }
+          }
+        }
+        DataTable(
+          rows: lines(rows()),
+          columns: columns(),
+          id: { line in "\(groupBy.map { d in spendDimensionValue(line.row, d) }.joined(separator: "|"))-\(line.index)" },
+          label: String(localized: "appsInference.reporting.spendTable"),
+          emptyState: Text(String(localized: "appsInference.reporting.noSpend", args: ["from": range.from, "to": range.to])).font(.sm).foregroundStyle(.muted),
+        )
+      }
+    }
+  }
+}

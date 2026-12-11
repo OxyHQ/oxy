@@ -1,0 +1,97 @@
+import Reporting
+
+func parsed(_ text: String) -> JSONValue? { try? JSON.parse(text) }
+
+let UNITS = "{\"input_tokens\":10,\"cached_input_tokens\":0,\"output_tokens\":20,\"reasoning_tokens\":0,\"requests\":1,\"images\":0,\"audio_input_milliseconds\":0,\"audio_output_milliseconds\":0,\"video_milliseconds\":0,\"characters\":0,\"embeddings\":0,\"audio_input_tokens\":0,\"cached_audio_input_tokens\":0,\"audio_output_tokens\":0,\"session_milliseconds\":0,\"input_transcription_milliseconds\":0,\"cache_write_input_tokens\":0}"
+
+func usageRowJSON(_ extra: String = "") -> JSONValue? {
+  parsed("{\"day\":\"2026-08-01\",\"applicationId\":\"app_1\",\"requestCount\":3,\"errorCount\":1,\"units\":\(UNITS)\(extra)}")
+}
+
+func spendRowJSON(_ extra: String = "") -> JSONValue? {
+  parsed("{\"day\":\"2026-08-01\",\"applicationId\":\"app_1\",\"currency\":\"USD\",\"receiptCount\":3,\"billedAmount\":\"1.500000000000\",\"refundedAmount\":\"0.000000000000\",\"netAmount\":\"1.500000000000\"\(extra)}")
+}
+
+let BUDGET = "\"spendingLimitId\":\"lim_1\",\"accountId\":\"acct_1\",\"scope\":\"application\",\"scopeApplicationId\":\"app_1\",\"period\":\"monthly\",\"limitAmount\":\"100.000000000000\",\"currency\":\"USD\",\"enforcement\":\"hard_stop\",\"alertThresholdBps\":[7500],\"status\":\"active\",\"periodStart\":\"2026-08-01T00:00:00.000Z\",\"currentSpend\":\"25.000000000000\",\"remaining\":\"75.000000000000\",\"utilizationBps\":2500,\"createdAt\":\"2026-07-01T00:00:00.000Z\",\"updatedAt\":\"2026-08-01T00:00:00.000Z\""
+
+// The readers' whole job is to be an ALLOWLIST: a field the API adds that nobody listed must not reach a view. A row read from a
+// polluted answer equals the row read from the clean one, so nothing unlisted can have come through; the positive controls show the
+// listed fields did.
+test("the readers drop an unlisted field from a usage row") {
+  let view = toUsageRow(usageRowJSON(",\"upstreamWholesaleCost\":\"0.42\",\"internalRouteId\":\"route_secret\""))
+  #expect(view == toUsageRow(usageRowJSON()))
+  #expect(view.requestCount == 3)
+  #expect(view.units.output_tokens == 20)
+}
+
+test("the readers drop an unlisted field from a spend row") {
+  let view = toSpendRow(spendRowJSON(",\"upstreamWholesaleCost\":\"0.42\""))
+  #expect(view == toSpendRow(spendRowJSON()))
+  #expect(view.netAmount == "1.500000000000")
+}
+
+test("the readers drop an unlisted field from nested units") {
+  let polluted = toUsageRow(parsed("{\"requestCount\":1,\"errorCount\":0,\"units\":{\"input_tokens\":10,\"deploymentId\":\"deploy_secret\"}}"))
+  let clean = toUsageRow(parsed("{\"requestCount\":1,\"errorCount\":0,\"units\":{\"input_tokens\":10}}"))
+  #expect(polluted == clean)
+  #expect(polluted.units.input_tokens == 10)
+}
+
+test("the readers drop an unlisted field from a budget and a balance bucket") {
+  #expect(toBudget(parsed("{\(BUDGET),\"internalNote\":\"x\"}")) == toBudget(parsed("{\(BUDGET)}")))
+  let bucket = "\"currency\":\"USD\",\"purchased\":\"10.000000000000\",\"promotional\":\"5.000000000000\",\"reserved\":\"1.000000000000\",\"invoicedOutstanding\":\"0.000000000000\",\"availableToSpend\":\"15.000000000000\""
+  #expect(toLedgerBalanceBucket(parsed("{\(bucket),\"wholesaleCost\":\"1\"}")) == toLedgerBalanceBucket(parsed("{\(bucket)}")))
+}
+
+test("a budget keeps its alert thresholds") {
+  #expect(toBudget(parsed("{\(BUDGET)}")).alertThresholdBps == [7500])
+  #expect(toBudgets(parsed("{\"rows\":[{\(BUDGET)}]}")).map { b in b.spendingLimitId } == ["lim_1"])
+}
+
+test("provenance says two different things, and only the telemetry one warns off reconciliation") {
+  #expect(provenanceHeadline(LEDGER_PROVENANCE) != provenanceHeadline(TELEMETRY_PROVENANCE))
+  #expect(provenanceHeadline(LEDGER_PROVENANCE).contains("ledger"))
+  #expect(provenanceHeadline(TELEMETRY_PROVENANCE).contains("telemetry"))
+  #expect(provenanceExplanation(TELEMETRY_PROVENANCE).contains("Do not reconcile a bill"))
+  #expect(!provenanceExplanation(LEDGER_PROVENANCE).contains("Do not reconcile a bill"))
+  #expect(provenanceExplanation(LEDGER_PROVENANCE).contains("authoritative"))
+}
+
+test("the dimension vocabularies differ exactly in how they name the model") {
+  #expect(USAGE_DIMENSIONS.filter { d in !SPEND_DIMENSIONS.contains(d) } == ["requestedModel"])
+  #expect(SPEND_DIMENSIONS.filter { d in !USAGE_DIMENSIONS.contains(d) } == ["resolvedModel"])
+}
+
+test("a dimension the row was not grouped by reads as an em dash") {
+  #expect(usageDimensionValue(toUsageRow(usageRowJSON()), "application") == "app_1")
+  #expect(usageDimensionValue(toUsageRow(usageRowJSON()), "provider") == "—")
+  #expect(spendDimensionValue(toSpendRow(spendRowJSON()), "day") == "2026-08-01")
+  #expect(spendDimensionValue(toSpendRow(spendRowJSON()), "resolvedModel") == "—")
+}
+
+test("a full budget is toned differently from a disabled one") {
+  let base = toBudget(parsed("{\(BUDGET)}"))
+  #expect(budgetUtilizationVariant(base) == "default")
+  let full = toBudget(parsed("{\(BUDGET.replacingOccurrences(of: "\"utilizationBps\":2500", with: "\"utilizationBps\":10000"))}"))
+  #expect(budgetUtilizationVariant(full) == "destructive")
+  // A disabled budget refuses nothing, whatever its utilisation reads.
+  let disabled = toBudget(parsed("{\(BUDGET.replacingOccurrences(of: "\"utilizationBps\":2500", with: "\"utilizationBps\":10000").replacingOccurrences(of: "\"status\":\"active\"", with: "\"status\":\"disabled\""))}"))
+  #expect(budgetUtilizationVariant(disabled) == "secondary")
+}
+
+func instant(_ text: String) -> Date { Date.parse(iso8601: text) ?? Date.now }
+
+test("the last calendar days include today and span exactly the requested number of days") {
+  #expect(lastCalendarDays(1, now: instant("2026-08-15T12:00:00.000Z")) == DayRange(from: "2026-08-15", to: "2026-08-15"))
+  #expect(lastCalendarDays(7, now: instant("2026-08-15T12:00:00.000Z")) == DayRange(from: "2026-08-09", to: "2026-08-15"))
+}
+
+test("the last calendar days cross month and year boundaries") {
+  #expect(lastCalendarDays(7, now: instant("2026-03-03T00:30:00.000Z")) == DayRange(from: "2026-02-25", to: "2026-03-03"))
+  #expect(lastCalendarDays(30, now: instant("2026-01-05T23:59:00.000Z")) == DayRange(from: "2025-12-07", to: "2026-01-05"))
+}
+
+test("the last calendar days read the instant in UTC, not in the local zone") {
+  #expect(lastCalendarDays(1, now: instant("2026-08-15T23:59:59.000Z")).to == "2026-08-15")
+  #expect(lastCalendarDays(1, now: instant("2026-08-15T00:00:00.000Z")).to == "2026-08-15")
+}
