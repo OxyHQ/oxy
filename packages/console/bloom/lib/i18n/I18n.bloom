@@ -1,0 +1,96 @@
+// The console's language (the Expo app's lib/i18n/locale-context.tsx and types.ts): the locales it offers, the one a
+// person reads it in (what they chose, kept in `localStorage` under `oxy_console_locale`, else the device's, else
+// English) and the store the Language page sets. The strings themselves are locales/en.json and es.json (the Expo app's
+// dictionaries, same keys), read by Bloom's `String(localized:)`; a locale without its own reads English.
+
+/// The locales the console offers, in BCP 47 (`types.ts`, core's `translate()` locales).
+public let SUPPORTED_LOCALES: [String] = ["en-US", "es-ES", "ca-ES", "fr-FR", "de-DE", "it-IT", "pt-PT", "ja-JP", "ko-KR", "zh-CN", "ar-SA"]
+
+public let DEFAULT_LOCALE = "en-US"
+
+/// Where the person's choice is kept (`STORAGE_KEY`), the Expo app's key, so it is read raw.
+public let LOCALE_STORAGE_KEY = "oxy_console_locale"
+
+/// Each locale's name in its own script, for the picker.
+public func localeLabel(_ locale: String) -> String {
+  switch locale {
+  case "en-US":
+    return "English"
+  case "es-ES":
+    return "Español"
+  case "ca-ES":
+    return "Català"
+  case "fr-FR":
+    return "Français"
+  case "de-DE":
+    return "Deutsch"
+  case "it-IT":
+    return "Italiano"
+  case "pt-PT":
+    return "Português"
+  case "ja-JP":
+    return "日本語"
+  case "ko-KR":
+    return "한국어"
+  case "zh-CN":
+    return "中文"
+  case "ar-SA":
+    return "العربية"
+  default:
+    return locale
+  }
+}
+
+/// The base language of a tag (`getBaseLanguage`): `es` of `es-419`.
+func baseLanguage(_ tag: String) -> String {
+  tag.trimmed().lowercased().components(separatedBy: "-").first ?? ""
+}
+
+/// A tag in its canonical `language-REGION` form when it is a supported locale (`normalizeLocale`), else none.
+func canonicalLocale(_ tag: String) -> String? {
+  let parts = tag.trimmed().replacingOccurrences(of: "_", with: "-").components(separatedBy: "-")
+  if parts.count < 2 { return none }
+  let canonical = "\(parts[0].lowercased())-\(parts[parts.count - 1].uppercased())"
+  return SUPPORTED_LOCALES.contains(canonical) ? canonical : none
+}
+
+/// Any language tag as a supported locale (`coerceLocale`): itself when supported, else the supported locale of its base language
+/// (`en-GB` and `en` read `en-US`, `es-419` reads `es-ES`), else none.
+public func coerceLocale(_ value: String?) -> String? {
+  guard let tag = value, !tag.trimmed().isEmpty else { return none }
+  if let canonical = canonicalLocale(tag) { return canonical }
+  let base = baseLanguage(tag)
+  if base.isEmpty { return none }
+  return SUPPORTED_LOCALES.first(where: { locale in baseLanguage(locale) == base })
+}
+
+/// The locale the console opens in: the stored choice, else the first of the device's languages that is supported, else English.
+public func initialLocale(stored: String?, device: [String]) -> String {
+  if let chosen = coerceLocale(stored) { return chosen }
+  for candidate in device { if let found = coerceLocale(candidate) { return found } }
+  return DEFAULT_LOCALE
+}
+
+/// The locale the console reads in, read synchronously at launch so a Spanish reader never sees English first. `setLocale` is
+/// the Language page's.
+@Observable
+@MainActor
+public final class ConsoleLocale {
+  public static let shared = ConsoleLocale()
+
+  public private(set) var locale: String
+
+  init() {
+    let chosen = initialLocale(stored: RawLocalStorage.string(LOCALE_STORAGE_KEY), device: [Locale.current.identifier])
+    locale = chosen
+    Locale.prefer(Locale(identifier: chosen))
+  }
+
+  /// Chooses a supported locale and keeps it (best effort: the choice in memory is what is read).
+  public func setLocale(_ next: String) {
+    if !SUPPORTED_LOCALES.contains(next) { return }
+    locale = next
+    Locale.prefer(Locale(identifier: next))
+    RawLocalStorage.set(next, for: LOCALE_STORAGE_KEY)
+  }
+}

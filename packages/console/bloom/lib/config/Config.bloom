@@ -1,0 +1,22 @@
+// The console's public values (the Expo app's lib/config.ts), safe to commit: the Oxy website and its legal pages the
+// first-run welcome links to, the accounts site, the documentation, Clarity's API, and the console's own Oxy application.
+
+/// The Oxy website.
+public let CONSOLE_WEBSITE_URL = "https://oxy.so"
+
+/// The legal pages the first-run welcome links to (they open on the Oxy website).
+public let CONSOLE_TERMS_URL = "https://oxy.so/transparency/legal/terms"
+public let CONSOLE_AUP_URL = "https://oxy.so/transparency/legal/aup"
+public let CONSOLE_PRIVACY_URL = "https://oxy.so/transparency/legal/privacy"
+public let CONSOLE_DATA_USE_URL = "https://oxy.so/transparency/legal/llms"
+
+/// The Oxy API every section reads (`config.oxyUrl`; the Expo app's local override `EXPO_PUBLIC_API_URL` is no env here).
+public let CONSOLE_API_URL = "https://api.oxy.so"
+public let CONSOLE_ACCOUNTS_URL = "https://accounts.oxy.so"
+public let CONSOLE_DOCS_URL = "https://oxy.so/developers/docs"
+public let CONSOLE_CLARITY_URL = "https://api.clarity.surf"
+
+/// The console's Oxy application: the registered `ApplicationCredential` publicKey the registry classifies.
+/// Its bridge answers at the page's origin (`OxyAccount`'s default redirect), which is `authRedirectUri`
+/// (`https://console.oxy.so`) in production and the dev server's own origin locally.
+public let CONSOLE_CLIENT_ID = "oxy_dk_2bdf04f596037ac720f94a54df405b974f240e5392a2e668"

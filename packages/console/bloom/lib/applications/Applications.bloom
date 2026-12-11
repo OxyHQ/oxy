@@ -1,0 +1,47 @@
+// What the console reads of an application to list it (the sidebar's tree, the applications list): `GET
+// /applications?ownerAccountId=<id>` (`oxyServices.apps.list`), each `Application`'s id, name, icon and status. The
+// sections that edit an application read the whole record themselves.
+
+/// An application as a list shows it.
+public struct ApplicationSummary: Identifiable, Equatable {
+  /// `_id`.
+  public let id: String
+  public let name: String
+  /// Its logo: an Oxy Cloud file id or an absolute URL.
+  public var icon: String? = none
+  /// `active`, `suspended`, `deleted`…
+  public var status: String = "active"
+}
+
+/// The applications of an answer (`{ applications: [...] }`, the envelope already off or not); none that names no id.
+public func readApplicationSummaries(_ payload: JSONValue?) -> [ApplicationSummary] {
+  var list: [JSONValue] = []
+  if let items = payload?.object?["applications"]?.array {
+    list = items
+  } else if let items = payload?.array {
+    list = items
+  }
+  var out: [ApplicationSummary] = []
+  for item in list {
+    if let app = readApplicationSummary(item) { out.append(app) }
+  }
+  return out
+}
+
+/// One application (`{ application: {...} }` or the record itself), or none when it names no id.
+public func readApplicationSummary(_ payload: JSONValue?) -> ApplicationSummary? {
+  guard let o = payload?.object?["application"]?.object ?? payload?.object else { return none }
+  guard let id = o["_id"]?.string ?? o["id"]?.string else { return none }
+  return ApplicationSummary(id: id, name: o["name"]?.string ?? "", icon: o["icon"]?.string, status: o["status"]?.string ?? "active")
+}
+
+/// The path that lists an account's applications.
+public func applicationsPath(_ accountId: String) -> String {
+  "/applications?ownerAccountId=\(percentEncoded(accountId))"
+}
+
+/// Whether every application of the list is deleted (or there are none): the detail panel then invites creating one rather than
+/// choosing one (`apps/index.tsx`).
+public func noLiveApplications(_ apps: [ApplicationSummary]) -> Bool {
+  apps.allSatisfy { app in app.status == "deleted" }
+}

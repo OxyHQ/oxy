@@ -1,0 +1,178 @@
+// The unified account graph as the console reads it (`GET /accounts`, core's `AccountNode`): who the caller may act as,
+// what they may do on each account, what an account is called, and the workspace switcher's tree. Pure: the store that
+// holds the list and switches between accounts is `Workspace` (state/workspace).
+//
+// Ported from the Expo app's hooks/use-account.tsx (the permission checks, `accountLabel`, `pickDefaultAccount`),
+// lib/account-access.ts, components/settings/workspace-tree.ts and account-labels.ts, and core's
+// `canSwitchIntoAccount` (session/accountSwitchTargets.ts) with contracts' `isOperatorSwitchTargetKind`.
+
+import OxyClient
+
+/// The caller's membership in an account (`AccountMember`), as far as the console gates on it: the role, and the permissions the
+/// server derived from it (the console never re-derives them from the role).
+public struct AccountMembership: Equatable {
+  public let role: String
+  public let permissions: [String]
+}
+
+/// A node of the account graph (`AccountNode`).
+public struct AccountNode: Identifiable, Equatable {
+  /// The account's user id.
+  public let accountId: String
+  /// `personal`, `organization`, `project`, `bot`, `channel`, `community`.
+  public let kind: String
+  /// The parent account's id; none for a root (personal) account.
+  public var parentAccountId: String? = none
+  /// The user record behind the account.
+  public let account: OxyUser
+  /// `self`, `owner` or `member`.
+  public let relationship: String
+  /// The caller's effective membership, or none (their own `self` root, where ownership is implicit).
+  public var callerMembership: AccountMembership? = none
+
+  public var id: String { accountId }
+}
+
+/// The node of one entry of an answer, or none when it is not one.
+public func readAccountNode(_ value: JSONValue?) -> AccountNode? {
+  guard let o = value?.object else { return none }
+  guard let accountId = o["accountId"]?.string else { return none }
+  guard let account = readUser(o["account"]) else { return none }
+  var membership: AccountMembership? = none
+  if let m = o["callerMembership"]?.object {
+    var permissions: [String] = []
+    for p in m["permissions"]?.array ?? [] { if let s = p.string { permissions.append(s) } }
+    membership = AccountMembership(role: m["role"]?.string ?? "", permissions: permissions)
+  }
+  return AccountNode(
+    accountId: accountId,
+    kind: o["kind"]?.string ?? "personal",
+    parentAccountId: o["parentAccountId"]?.string,
+    account: account,
+    relationship: o["relationship"]?.string ?? "member",
+    callerMembership: membership,
+  )
+}
+
+/// The nodes of `GET /accounts` (`{ accounts: [...] }`), each that reads.
+public func readAccountNodes(_ payload: JSONValue?) -> [AccountNode] {
+  var out: [AccountNode] = []
+  for item in payload?.object?["accounts"]?.array ?? payload?.array ?? [] {
+    if let node = readAccountNode(item) { out.append(node) }
+  }
+  return out
+}
+
+/// The node of `POST /accounts` and `GET /accounts/:id` (`{ account: AccountNode }`).
+public func readAccountNodeAnswer(_ payload: JSONValue?) -> AccountNode? {
+  readAccountNode(payload?.object?["account"]) ?? readAccountNode(payload)
+}
+
+/// The one account whose permissions do not come from a membership row: the caller's OWN personal account (`relationship: 'self'`),
+/// where the server answers `callerMembership: null` while granting every owner permission (lib/account-access.ts).
+public func hasImplicitOwnership(_ relationship: String) -> Bool {
+  relationship == "self"
+}
+
+/// An account permission check over the embedded membership (`hasPermission`): any of `permissions`, or implicit ownership.
+public func hasAccountPermission(_ node: AccountNode, _ permissions: [String]) -> Bool {
+  if hasImplicitOwnership(node.relationship) { return true }
+  guard let granted = node.callerMembership?.permissions else { return false }
+  return permissions.contains(where: { p in granted.contains(p) })
+}
+
+public func canReadAccount(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["account:read"]) }
+public func canEditAccount(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["account:update"]) }
+public func canReadProviderConnections(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["inference:providers:read"]) }
+public func canManageProviderConnections(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["inference:providers:write"]) }
+public func canManageMembers(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["members:invite", "members:update", "members:remove"]) }
+public func canTransferOwnership(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["ownership:transfer"]) }
+public func canArchiveAccount(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["account:delete"]) }
+/// Creating an application is an ACCOUNT permission (owner, admin, editor): offering it to anyone else turns a sure 403 into an error after a form.
+public func canCreateApplications(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["apps:create"]) }
+/// `billing:read` sees the balance, the charges and the budgets; `billing:manage` moves money.
+public func canReadBilling(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["billing:read"]) }
+public func canManageBilling(_ node: AccountNode) -> Bool { hasAccountPermission(node, ["billing:manage"]) }
+
+/// The caller's role on an account (`getUserRole`), none on their own.
+public func accountRole(_ node: AccountNode) -> String? { node.callerMembership?.role }
+
+/// The account's label (`accountLabel`): its `name.displayName`, else its handle, else "Account".
+public func accountLabel(_ node: AccountNode) -> String {
+  node.account.name?.displayName ?? userHandle(node.account) ?? "Account"
+}
+
+/// First-letter initials for an avatar fallback.
+public func accountInitials(_ label: String) -> String {
+  let first = label.prefix(1).uppercased()
+  return first.isEmpty ? "A" : first
+}
+
+/// The default account (`pickDefaultAccount`): the personal one, else the first.
+public func pickDefaultAccount(_ accounts: [AccountNode]) -> AccountNode? {
+  accounts.first(where: { a in a.kind == "personal" }) ?? accounts.first
+}
+
+/// The account the console acts as: the selection when it is in the list, else the default (`currentAccount`).
+public func resolveCurrentAccount(_ accounts: [AccountNode], _ selectedId: String?) -> AccountNode? {
+  if accounts.isEmpty { return none }
+  if let id = selectedId {
+    if let selected = accounts.first(where: { a in a.accountId == id }) { return selected }
+  }
+  return pickDefaultAccount(accounts)
+}
+
+/// A kind a PERSON may switch into (contracts' `isOperatorSwitchTargetKind`): an organization or a project. Never a bot, a channel or
+/// a community.
+public func isOperatorSwitchTargetKind(_ kind: String) -> Bool {
+  kind == "organization" || kind == "project"
+}
+
+/// Whether the caller may become this account (core's `canSwitchIntoAccount`): their own, or a switchable kind they hold
+/// `account:act_as` on (an owner without a membership row keeps it).
+public func canSwitchIntoAccount(_ node: AccountNode) -> Bool {
+  if node.relationship == "self" { return true }
+  if !isOperatorSwitchTargetKind(node.kind) { return false }
+  if let permissions = node.callerMembership?.permissions { return permissions.contains("account:act_as") }
+  return node.relationship == "owner"
+}
+
+/// The workspace switcher's shape (`buildWorkspaceTree`): owned roots, roots shared through a membership, and each root's direct
+/// children, one level deep, disjoint from the roots.
+public struct WorkspaceTree: Equatable {
+  public let yourAccounts: [AccountNode]
+  public let sharedAccounts: [AccountNode]
+  let nested: [AccountNode]
+
+  /// Direct children of a root.
+  public func childrenOf(_ accountId: String) -> [AccountNode] {
+    nested.filter { a in a.parentAccountId == accountId }
+  }
+}
+
+/// The relationship-grouped, two-level tree of the accounts the caller may SWITCH INTO: a node is a root when its parent is not among
+/// them, so a descendant of a dropped channel is promoted to a root rather than nested under a row that is not drawn.
+public func buildWorkspaceTree(_ accounts: [AccountNode]) -> WorkspaceTree {
+  let switchable = accounts.filter { a in canSwitchIntoAccount(a) }
+  let present = switchable.map { a in a.accountId }
+  func isTopLevel(_ a: AccountNode) -> Bool {
+    guard let parent = a.parentAccountId else { return true }
+    return !present.contains(parent)
+  }
+  let topLevel = switchable.filter { a in isTopLevel(a) }
+  return WorkspaceTree(
+    yourAccounts: topLevel.filter { a in a.relationship == "self" || a.relationship == "owner" },
+    sharedAccounts: topLevel.filter { a in a.relationship == "member" },
+    nested: switchable.filter { a in !isTopLevel(a) },
+  )
+}
+
+/// The catalog key of the role badge an account row shows (`useAccountLabels().accountRole`), none for the caller's own.
+public func accountRoleKey(_ node: AccountNode) -> String? {
+  if node.relationship == "self" { return none }
+  if let role = node.callerMembership?.role, !role.isEmpty { return "settingsPage.roles.\(role)" }
+  return node.relationship == "owner" ? "settingsPage.roles.owner" : none
+}
+
+/// The catalog key of a kind's name (`settingsPage.kinds.*`).
+public func accountKindKey(_ kind: String) -> String { "settingsPage.kinds.\(kind)" }
