@@ -1,0 +1,305 @@
+import ApiError
+import DataTable
+import I18n
+import Updates
+
+/// One channel's releases (components/apps/updates/ChannelReleases.tsx): the head of each runtime × platform by default, or the
+/// whole history. Promote, rollout, rollback and rollback-to-embedded act on a head only, so history rows carry no menu; each action
+/// opens its own dialog for the row it was chosen on.
+struct ChannelReleases: View {
+  let appId: String
+  let channel: UpdateChannel
+  let channelNames: [String]
+  @Query private var updates: [ChannelUpdate] = channelUpdatesQuery(appId, channel.name)
+  @State private var shown: String = "heads"
+  @State private var promoteHead: ChannelUpdate? = none
+  @State private var rollbackHead: ChannelUpdate? = none
+  @State private var embeddedHead: ChannelUpdate? = none
+  @State private var rolloutHead: ChannelUpdate? = none
+  @State private var promoting: Bool = false
+  @State private var rollingBack: Bool = false
+  @State private var embedding: Bool = false
+  @State private var settingRollout: Bool = false
+  private let locale = ConsoleLocale.shared
+
+  /// "n ago", in the console's locale; a date that does not read is "—".
+  func age(_ iso: String) -> String {
+    guard let date = Date.parse(iso8601: iso) else { return "—" }
+    return date.formatted(.relativeTime(presentation: .named), locale: locale.locale)
+  }
+
+  func failure(_ error: Error, _ fallback: String) -> String {
+    do { throw error } catch let failed as ConsoleApiError {
+      return errorMessage(failed, fallback)
+    } catch { return fallback }
+  }
+
+  func promote(_ toChannel: String, _ rolloutPercent: Int) {
+    guard let head = promoteHead else { return }
+    promoting = true
+    Task {
+      do {
+        try await UpdateWrites.promote(
+          appId,
+          channel: channel.name,
+          updateId: head.id,
+          toChannel: toChannel,
+          rolloutPercent: rolloutPercent,
+        )
+        promoteHead = none
+        toast(String(localized: "appsUpdates.promote.done", args: ["channel": toChannel]))
+      } catch { toast(failure(error, String(localized: "appsUpdates.promote.failed"))) }
+      promoting = false
+    }
+  }
+
+  func setRollout(_ rolloutPercent: Int) {
+    guard let head = rolloutHead else { return }
+    settingRollout = true
+    Task {
+      do {
+        try await UpdateWrites.setRollout(appId, updateId: head.id, rolloutPercent: rolloutPercent)
+        rolloutHead = none
+        toast(String(localized: "appsUpdates.rollout.done"))
+      } catch { toast(failure(error, String(localized: "appsUpdates.rollout.failed"))) }
+      settingRollout = false
+    }
+  }
+
+  func rollback() {
+    guard let head = rollbackHead else { return }
+    rollingBack = true
+    Task {
+      do {
+        try await UpdateWrites.rollback(
+          appId,
+          channel: channel.name,
+          runtimeVersion: head.runtimeVersion,
+          platform: head.platform,
+        )
+        rollbackHead = none
+        toast(String(localized: "appsUpdates.rollback.done"))
+      } catch { toast(failure(error, String(localized: "appsUpdates.rollback.failed"))) }
+      rollingBack = false
+    }
+  }
+
+  func rollbackToEmbedded() {
+    guard let head = embeddedHead else { return }
+    embedding = true
+    Task {
+      do {
+        try await UpdateWrites.rollbackToEmbedded(
+          appId,
+          channel: channel.name,
+          runtimeVersion: head.runtimeVersion,
+          platform: head.platform,
+        )
+        embeddedHead = none
+        toast(String(localized: "appsUpdates.embedded.done"))
+      } catch { toast(failure(error, String(localized: "appsUpdates.embedded.failed"))) }
+      embedding = false
+    }
+  }
+
+  func statusTone(_ status: String) -> Tone {
+    switch updateStatusTone(status) {
+    case .success:
+      return .success
+    case .danger:
+      return .danger
+    case .neutral:
+      return .neutral
+    }
+  }
+
+  func actionsCell(_ row: ChannelUpdate, _ headIds: [String]) -> View {
+    if !headIds.contains(row.id) {
+      EmptyView()
+    } else {
+      var menu = [
+        RowActionItem(
+          icon: .arrowRightUp,
+          label: String(localized: "appsUpdates.actions.promote"),
+          onPress: { promoteHead = row },
+        ),
+        RowActionItem(
+          icon: .equalizer3,
+          label: String(localized: "appsUpdates.actions.rollout"),
+          onPress: { rolloutHead = row },
+        ),
+        RowActionItem(
+          icon: .arrowGoBack,
+          label: String(localized: "appsUpdates.actions.rollback"),
+          onPress: { rollbackHead = row },
+        ),
+      ]
+      // Offering it again would do nothing: the head is already pinned to embedded.
+      if !hasEmbeddedRollback(channel, row) {
+        menu
+        .append(
+          RowActionItem(
+            icon: .arrowUpDown,
+            label: String(localized: "appsUpdates.actions.rollbackEmbedded"),
+            onPress: { embeddedHead = row },
+          ),
+        )
+      }
+      RowActions(
+        name: "\(row.runtimeVersion) \(platformLabel(row.platform))",
+        menu: menu,
+        menuLabel: String(localized: "appsUpdates.actions.label"),
+      )
+    }
+  }
+
+  func columns(_ headIds: [String]) -> [DataColumn<ChannelUpdate>] {
+    [
+      DataColumn(
+        id: "runtime",
+        header: String(localized: "appsUpdates.columns.runtime"),
+        cell: {
+          row in
+          HStack(alignment: .center, spacing: .sm) {
+            Text(row.runtimeVersion).font(.sm).font(.mono)
+            Badge(platformLabel(row.platform)).style(.outlined).tint(.neutral).size(.labelSmall)
+          }
+        },
+        minWidth: 150.0,
+      ),
+      DataColumn(
+        id: "update",
+        header: String(localized: "appsUpdates.columns.update"),
+        cell: {
+          row in
+          VStack(alignment: .leading, spacing: .none) {
+            Text(shortId(row.id)).font(.xs).font(.mono)
+            Text(row.gitCommit.map { commit in shortCommit(commit) } ?? "—")
+            .font(.xs)
+            .font(.mono)
+            .foregroundStyle(.muted)
+          }
+        },
+        width: 120.0,
+      ),
+      DataColumn(
+        id: "message",
+        header: String(localized: "appsUpdates.columns.message"),
+        cell: {
+          row in
+          Text((row.message ?? "").isEmpty ? "—" : row.message ?? "").font(.sm).lineLimit(1)
+        },
+        minWidth: 120.0,
+      ),
+      DataColumn(
+        id: "age",
+        header: String(localized: "appsUpdates.columns.age"),
+        cell: { row in Text(age(row.createdAt)).font(.sm).foregroundStyle(.muted) },
+        width: 100.0,
+      ),
+      DataColumn(
+        id: "rollout",
+        header: String(localized: "appsUpdates.columns.rollout"),
+        cell: { row in Text("\(row.rolloutPercent)%").font(.sm) },
+        width: 80.0,
+      ),
+      DataColumn(
+        id: "status",
+        header: String(localized: "appsUpdates.columns.status"),
+        cell: {
+          row in
+          Badge(updateStatusText(row.status))
+          .style(.subtle)
+          .tint(statusTone(row.status))
+          .size(.labelSmall)
+        },
+        width: 110.0,
+      ),
+      DataColumn(
+        id: "actions",
+        header: "",
+        headerLabel: String(localized: "appsUpdates.actions.label"),
+        cell: { row in actionsCell(row, headIds) },
+        width: 56.0,
+        align: .end,
+      ),
+    ]
+  }
+
+  var body: some View {
+    let all = updates.value ?? []
+    let heads = computeHeads(all)
+    let headIds = heads.map { head in head.id }
+    if updates.isLoading {
+      SkeletonGroup { Skeleton("rect").frame(width: .full, height: "160").corner(.lg) }
+    } else {
+      VStack(alignment: .leading, spacing: .none) {
+        DataTable(
+          rows: shown == "heads" ? heads : all,
+          columns: columns(headIds),
+          id: { row in row.id },
+          label: String(localized: "appsUpdates.table", args: ["channel": channel.name]),
+          title: channel.name,
+          toolbar: Segmented($shown) {
+            Option("heads", String(localized: "appsUpdates.heads", count: heads.count))
+            Option(
+              "history",
+              String(localized: "appsUpdates.view.history", args: ["total": "\(all.count)"]),
+            )
+          }
+            .size(.sm)
+            .label(String(localized: "appsUpdates.view.label")),
+          pageSize: 20,
+          emptyState: EmptyState(
+            String(
+              localized: updates.isFailed ? "appsUpdates.loadFailed" : "appsUpdates.noPublished",
+            ),
+          ).style(.compact),
+          minWidth: 720.0,
+        )
+        PromoteDialog(
+          head: promoteHead,
+          channelNames: channelNames,
+          isPending: promoting,
+          onClose: { promoteHead = none },
+          onConfirm: { to, percent in promote(to, percent) },
+        )
+        .id(promoteHead?.id ?? "promote-none")
+        RolloutDialog(
+          head: rolloutHead,
+          isPending: settingRollout,
+          onClose: { rolloutHead = none },
+          onConfirm: { percent in setRollout(percent) },
+        )
+        .id(rolloutHead?.id ?? "rollout-none")
+        HeadConfirmDialog(
+          open: rollbackHead != none,
+          title: String(localized: "appsUpdates.rollback.title"),
+          message: headMessage(
+            "appsUpdates.rollback.body",
+            rollbackHead,
+            extra: ["channel": channel.name],
+          ),
+          actionLabel: String(
+            localized: rollingBack ? "appsUpdates.rollback.rollingBack" : "appsUpdates.rollback.submit",
+          ),
+          isPending: rollingBack,
+          onClose: { rollbackHead = none },
+          onConfirm: { rollback() },
+        )
+        HeadConfirmDialog(
+          open: embeddedHead != none,
+          title: String(localized: "appsUpdates.embedded.title"),
+          message: headMessage("appsUpdates.embedded.body", embeddedHead),
+          actionLabel: String(
+            localized: embedding ? "appsUpdates.rollback.rollingBack" : "appsUpdates.embedded.submit",
+          ),
+          isPending: embedding,
+          onClose: { embeddedHead = none },
+          onConfirm: { rollbackToEmbedded() },
+        )
+      }
+      .frame(width: .full)
+    }
+  }
+}

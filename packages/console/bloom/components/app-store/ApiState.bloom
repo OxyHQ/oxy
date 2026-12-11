@@ -1,0 +1,35 @@
+import ApiError
+
+/// A failed read, said once in fixed copy (components/loading/ApiState.tsx): a refusal (403) and a missing thing (404) are answers,
+/// an `EmptyState` with no retry (the same request is refused again); everything else an error `Admonition` with Try again. The
+/// error's own message is never shown.
+public struct ApiState: View {
+  public let error: Error?
+  public var onRetry: (() -> Void)? = none
+
+  func kind() -> ApiErrorKind {
+    guard let error else { return .unknown }
+    do { throw error } catch let failed as ConsoleApiError {
+      return classifyApiError(failed)
+    } catch { return .unknown }
+  }
+
+  public var body: some View {
+    let kind = kind()
+    if kind == .forbidden || kind == .missing {
+      EmptyState(String(localized: "state.\(kind.rawValue).title"))
+      .icon(kind == .forbidden ? .lock : .search)
+      .description(String(localized: "state.\(kind.rawValue).body"))
+    } else {
+      Admonition(
+        Text(String(localized: "state.\(kind.rawValue).title")).weight(.semibold),
+        Text(String(localized: "state.\(kind.rawValue).body")),
+        onRetry != none ? Button(Icon(.refresh), Text(String(localized: "state.retry")))
+          .style(.subtle)
+          .tint(.neutral)
+          .onPress { onRetry() } : none,
+      )
+      .style(.error)
+    }
+  }
+}

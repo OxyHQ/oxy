@@ -1,0 +1,129 @@
+// Oxy Updates' admin API (`/updates/v1/...` on api.oxy.so) as the console calls it (the Expo app's hooks/use-updates.ts): the
+// application's channels and one channel's updates, read by key, and the four writes on a head. Every endpoint needs the
+// `updates:manage` application permission; the page reads nothing for a caller without it.
+
+import Session
+import Updates
+
+let UPDATES_BASE = "/updates/v1"
+
+public func updateChannelsKey(_ appId: String) -> QueryKey { ["update-channels", appId] }
+
+/// A channel's head writes affect it and may target another channel, so a write reads the channels and every channel's updates
+/// again (`channelUpdatesPrefix`).
+public func channelUpdatesPrefix(_ appId: String) -> QueryKey { ["update-channel-updates", appId] }
+
+/// The application's release channels (`GET /updates/v1/channels?applicationId=`), fresh for 30 seconds, asked twice.
+@MainActor
+public func updateChannelsQuery(_ appId: String, enabled: Bool) -> QuerySpec<[UpdateChannel]> {
+  QuerySpec(
+    key: updateChannelsKey(appId),
+    enabled: enabled && !appId.isEmpty && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) {
+    _ in
+    readUpdateChannels(
+      try await Session.shared.api.get(
+        "\(UPDATES_BASE)/channels?applicationId=\(percentEncoded(appId))",
+      ),
+    )
+  }
+}
+
+/// The updates published to one channel, newest first, every status (`GET /updates/v1/channels/:channel/updates`, 200 of them).
+@MainActor
+public func channelUpdatesQuery(_ appId: String, _ channel: String) -> QuerySpec<[ChannelUpdate]> {
+  QuerySpec(
+    key: ["update-channel-updates", appId, channel],
+    enabled: !appId.isEmpty && !channel.isEmpty && Session.shared.signedIn,
+    staleTime: .seconds(30),
+    retry: .count(1),
+  ) { _ in
+    let path = "\(UPDATES_BASE)/channels/\(percentEncoded(channel))/updates?applicationId=\(percentEncoded(appId))&limit=200"
+    return readChannelUpdates(try await Session.shared.api.get(path))
+  }
+}
+
+/// The writes on a channel's head.
+public enum UpdateWrites {
+  @MainActor static func invalidate(_ appId: String) {
+    QueryCache.shared.invalidate(updateChannelsKey(appId))
+    QueryCache.shared.invalidate(channelUpdatesPrefix(appId))
+  }
+
+  /// Publishes a head's signed assets to `toChannel` at `rolloutPercent` (`POST …/channels/:channel/promote`).
+  @MainActor public static func promote(
+    _ appId: String,
+    channel: String,
+    updateId: String,
+    toChannel: String,
+    rolloutPercent: Int,
+  ) async throws {
+    let body = jsonObject(
+      [
+        "applicationId": String.encode(appId),
+        "updateId": String.encode(updateId),
+        "toChannel": String.encode(toChannel),
+        "rolloutPercent": Int.encode(rolloutPercent),
+      ],
+    )
+    _ = try await Session.shared.api.post(
+      "\(UPDATES_BASE)/channels/\(percentEncoded(channel))/promote",
+      json: body,
+    )
+    invalidate(appId)
+  }
+
+  /// Marks the head of a runtime × platform rolled back (`POST …/channels/:channel/rollback`).
+  @MainActor public static func rollback(
+    _ appId: String,
+    channel: String,
+    runtimeVersion: String,
+    platform: String,
+  ) async throws {
+    _ = try await Session.shared.api.post(
+      "\(UPDATES_BASE)/channels/\(percentEncoded(channel))/rollback",
+      json: target(appId, runtimeVersion, platform),
+    )
+    invalidate(appId)
+  }
+
+  /// Points a runtime × platform's devices at their embedded update (`POST …/channels/:channel/rollback-to-embedded`).
+  @MainActor public static func rollbackToEmbedded(
+    _ appId: String,
+    channel: String,
+    runtimeVersion: String,
+    platform: String,
+  ) async throws {
+    let path = "\(UPDATES_BASE)/channels/\(percentEncoded(channel))/rollback-to-embedded"
+    _ = try await Session.shared.api.post(path, json: target(appId, runtimeVersion, platform))
+    invalidate(appId)
+  }
+
+  /// Changes how much of the audience receives an update (`PATCH /updates/v1/updates/:id`).
+  @MainActor public static func setRollout(
+    _ appId: String,
+    updateId: String,
+    rolloutPercent: Int,
+  ) async throws {
+    let body = jsonObject(
+      ["applicationId": String.encode(appId), "rolloutPercent": Int.encode(rolloutPercent)],
+    )
+    _ = try await Session.shared.api.patch(
+      "\(UPDATES_BASE)/updates/\(percentEncoded(updateId))",
+      json: body,
+    )
+    invalidate(appId)
+  }
+
+  static func target(_ appId: String, _ runtimeVersion: String, _ platform: String) -> JSONValue {
+    jsonObject(
+      [
+        "applicationId": String.encode(appId),
+        "runtimeVersion": String.encode(runtimeVersion),
+        "platform": String.encode(platform),
+      ],
+    )
+  }
+}

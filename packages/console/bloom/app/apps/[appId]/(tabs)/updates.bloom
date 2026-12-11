@@ -1,8 +1,15 @@
-import Page
+import AppDetail
+import AppUpdates
+import Applications
+import Workspace
 
-/// `/apps/<appId>/updates` (app/(shell)/apps/[appId]/updates.tsx): OTA channels. Its body is the apps section's.
+/// `/apps/<appId>/updates` (app/(shell)/apps/[appId]/updates.tsx): the application's over-the-air update channels.
 struct AppUpdatesScreen: View {
   let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
 
-  var body: some View { PageSkeleton() }
+  var body: some View {
+    if let application = app.value { UpdateChannels(application: application).id(application.id) }
+  }
 }
