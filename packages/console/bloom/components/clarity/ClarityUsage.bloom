@@ -3,6 +3,7 @@ import DataTable
 import Dates
 import I18n
 import Loading
+import SettingsDialog
 import Money
 import Page
 
