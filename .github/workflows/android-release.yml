@@ -125,7 +125,7 @@ on:
           The line each repository a `bloom.json` app reads by path is cloned at, as
           `Repo=ref` pairs (OxyHQ/<Repo>); the caller itself is the released commit.
         type: string
-        default: 'Bloom=main oxy=bloom Gemies=bloom Allo=main Mention=main'
+        default: 'Bloom=main oxy=main Gemies=bloom Allo=main Mention=main'
 
 permissions:
   contents: write

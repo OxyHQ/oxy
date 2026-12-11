@@ -7,7 +7,7 @@
 
 Status: built on the branch `feat/g-web-session` (over `claude/oxy-bloom-native`), checked with `bloom check` and
 `bloom test`; **never run against `api.oxy.so` from a browser**. Lane: Gemies web (`beta.gemies.ai`), then
-Mention (`beta.mention.org`).
+Mention (`mention.org`, live since 2026-12-11).
 
 ## What was missing
 

@@ -39,7 +39,7 @@ test("a verifier is 43 to 128 unreserved characters") {
 }
 
 test("the bridge URL carries the five parameters, encoded") {
-  #expect(bridgeURL(clientId: "oxy_dk_1", redirectUri: "https://beta.mention.org/", state: "s t", codeChallenge: "abc") == "https://auth.oxy.so/bridge?client_id=oxy_dk_1&redirect_uri=https%3A%2F%2Fbeta.mention.org%2F&state=s%20t&code_challenge=abc&code_challenge_method=S256")
+  #expect(bridgeURL(clientId: "oxy_dk_1", redirectUri: "https://mention.org/", state: "s t", codeChallenge: "abc") == "https://auth.oxy.so/bridge?client_id=oxy_dk_1&redirect_uri=https%3A%2F%2Fmention.org%2F&state=s%20t&code_challenge=abc&code_challenge_method=S256")
 }
 
 test("only the bridge's own window, origin and state are heard") {

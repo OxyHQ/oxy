@@ -702,14 +702,14 @@ export const SEED_APPS: SeedAppSpec[] = [
     // mention.org becomes Mention's primary domain; mention.earth stays registered
     // forever (it also authorises Mention's federation signing, see
     // credentialDomainCache), so it is never removed or retired.
-    // TEMPORARY: beta.mention.org is the beta host of the new Bloom web app; remove it from
-    // both lists when the app moves to mention.org and the beta host is retired.
-    webOrigins: ['https://mention.earth', 'https://mention.org', 'https://beta.mention.org'],
+    webOrigins: ['https://mention.earth', 'https://mention.org'],
     // Mention erases a deleted Oxy account's data on this push (OxyHQ/Mention#1169),
     // and reconciles from GET /account-events when it misses one.
     webhookUrl: 'https://api.mention.earth/webhooks/oxy/account-events',
     type: 'first_party',
-    redirectUris: ['https://mention.earth', 'https://mention.org', 'https://beta.mention.org'],
+    redirectUris: ['https://mention.earth', 'https://mention.org'],
+    // The Bloom web app's beta host, retired once the app ran on mention.org (2026-12-11).
+    retiredRedirectUris: ['https://beta.mention.org'],
     // Mention federates: its service credential signs HTTP-Signatures and
     // resolves federated users. The mint intersects credential scopes with these
     // app scopes, so the app MUST carry federation:write for the credential's
