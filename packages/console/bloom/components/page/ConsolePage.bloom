@@ -90,3 +90,28 @@ public struct ConsoleCard: View {
     .frame(width: .full)
   }
 }
+
+/// Code with its file name (the original's `CodeBlock` with `filename`, `language`, no line numbers, wrapped): a request id to paste
+/// into a support message, a tool call's arguments.
+///
+/// BLOOM GAP (docs/engineering/bloom-apps-migration.md, B4): the DOM renderer does not draw `CodeBlock` yet (B0960). Until it does
+/// this is a placeholder that keeps the text there to read and select: the file name over an outlined card of the code in Bloom's
+/// monospaced face, wrapping, with no copy button and no highlighting. When it does, the body is
+/// `CodeBlock(code).filename(filename).language(language).wrap()`.
+public struct ConsoleCodeBlock: View {
+  public let code: String
+  public var filename: String? = none
+  public var language: String? = none
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      if let filename { Text(filename).font(.xs).foregroundStyle(.muted) }
+      Card {
+        Text(code).font(.sm).font(.mono).selectable().padding(.all, .md).frame(width: .full)
+      }
+      .style(.outline)
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+}

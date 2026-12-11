@@ -92,3 +92,16 @@ test("treats a 404 as \"no receipt\", never as an error") {
 test("percent-encodes the request id rather than interpolating it raw") {
   #expect(playgroundReceiptURL("../generations/other") == "\(CONSOLE_API_URL)/v1/generations/..%2Fgenerations%2Fother")
 }
+
+test("only an active machine credential can authenticate the edge") {
+  let list = readMachineCredentials(json("{\"credentials\":[{\"_id\":\"c1\",\"name\":\"CI\",\"type\":\"machine\",\"status\":\"active\",\"environment\":\"development\",\"tokenPrefix\":\"oxy_sk_0123456789abcdef\"},{\"_id\":\"c2\",\"name\":\"Web\",\"type\":\"public\",\"status\":\"active\",\"environment\":\"production\"},{\"_id\":\"c3\",\"name\":\"Old\",\"type\":\"machine\",\"status\":\"revoked\",\"environment\":\"production\"}]}"))
+  #expect(list.map { c in c.id } == ["c1"])
+  #expect(list[0].tokenPrefix == "oxy_sk_0123456789abcdef")
+}
+
+test("a pasted key is checked against the credential's public prefix only") {
+  #expect(!playgroundKeyMismatch(API_KEY, tokenPrefix: "oxy_sk_0123456789abcdef"))
+  #expect(playgroundKeyMismatch(API_KEY, tokenPrefix: "oxy_sk_fedcba9876543210"))
+  #expect(!playgroundKeyMismatch("", tokenPrefix: "oxy_sk_fedcba9876543210"))
+  #expect(!playgroundKeyMismatch(API_KEY, tokenPrefix: none))
+}

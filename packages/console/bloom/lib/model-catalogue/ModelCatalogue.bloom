@@ -1,0 +1,64 @@
+// The customer-safe model catalogue (`GET /models`, the Expo app's hooks/use-models.ts `useModelCatalogue`, contracts'
+// `ModelCatalogueEntry`), as far as the playground and the inference notice read it: each model's id, its name and its
+// publisher. An unauthenticated read that resolves the public audience; empty until models are seeded, which is an honest answer.
+
+/// The catalogue's cache key, shared by every reader (`queryKeys.catalogue`).
+public let MODEL_CATALOGUE_KEY: QueryKey = ["model-catalogue"]
+
+/// One model of the catalogue.
+public struct CatalogueModel: Identifiable, Equatable {
+  /// `<publisher>/<model>`.
+  public let modelId: String
+  public let displayName: String
+  public let publisherSlug: String
+  public let publisherName: String
+
+  public var id: String {
+    modelId
+  }
+}
+
+/// The models of an answer (an array of entries), each that names a model id.
+public func readModelCatalogue(_ payload: JSONValue?) -> [CatalogueModel] {
+  var out: [CatalogueModel] = []
+  for entry in payload?.array ?? payload?["data"]?.array ?? [] {
+    guard let modelId = entry["modelId"]?.string else { continue }
+    let slug = entry["publisher"]?["slug"]?.string ?? ""
+    out
+    .append(
+      CatalogueModel(
+        modelId: modelId,
+        displayName: entry["displayName"]?.string ?? modelId,
+        publisherSlug: slug,
+        publisherName: entry["publisher"]?["displayName"]?.string ?? slug,
+      ),
+    )
+  }
+  return out
+}
+
+/// A publisher and its models, in the catalogue's order (the composer's picker lists models by publisher).
+public struct CataloguePublisher: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public let models: [CatalogueModel]
+}
+
+/// The catalogue grouped by publisher, publishers in the order they first appear.
+public func catalogueByPublisher(_ models: [CatalogueModel]) -> [CataloguePublisher] {
+  var order: [String] = []
+  var names: [String: String] = [:]
+  var grouped: [String: [CatalogueModel]] = [:]
+  for model in models {
+    if grouped[model.publisherSlug] == none {
+      order.append(model.publisherSlug)
+      names[model.publisherSlug] = model.publisherName
+      grouped[model.publisherSlug] = []
+    }
+    grouped[model.publisherSlug] = (grouped[model.publisherSlug] ?? []) + [model]
+  }
+  return order.map {
+    slug in
+    CataloguePublisher(id: slug, name: names[slug] ?? slug, models: grouped[slug] ?? [])
+  }
+}

@@ -11,6 +11,9 @@ public struct ApplicationSummary: Identifiable, Equatable {
   public var icon: String? = none
   /// `active`, `suspended`, `deleted`…
   public var status: String = "active"
+  /// The permissions the caller's membership in the owning account carries (`callerMembership.permissions`), none when the record
+  /// embeds no membership: what an application's tools gate on (the playground's credentials need `credentials:read`).
+  public var callerPermissions: [String]? = none
 }
 
 /// The applications of an answer (`{ applications: [...] }`, the envelope already off or not); none that names no id.
@@ -32,7 +35,11 @@ public func readApplicationSummaries(_ payload: JSONValue?) -> [ApplicationSumma
 public func readApplicationSummary(_ payload: JSONValue?) -> ApplicationSummary? {
   guard let o = payload?.object?["application"]?.object ?? payload?.object else { return none }
   guard let id = o["_id"]?.string ?? o["id"]?.string else { return none }
-  return ApplicationSummary(id: id, name: o["name"]?.string ?? "", icon: o["icon"]?.string, status: o["status"]?.string ?? "active")
+  var permissions: [String]? = none
+  if let granted = o["callerMembership"]?["permissions"]?.array {
+    permissions = granted.compactMap { p in p.string }
+  }
+  return ApplicationSummary(id: id, name: o["name"]?.string ?? "", icon: o["icon"]?.string, status: o["status"]?.string ?? "active", callerPermissions: permissions)
 }
 
 /// The path that lists an account's applications.

@@ -261,3 +261,67 @@ public func fetchPlaygroundReceipt(apiKey: String, requestId: String) async thro
     return try playgroundReceiptOutcome(status: failed.status, body: try? JSON.parse(failed.body))
   }
 }
+
+/// A credential of an application, as the playground offers it (`ApplicationCredential`).
+public struct PlaygroundCredential: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public let environment: String
+  /// The public half of a machine token: the bearer is `<prefix>_<64 hex>`.
+  public var tokenPrefix: String? = none
+}
+
+/// The credentials of `GET /applications/:id/credentials` that can authenticate the edge: active `machine` ones only.
+public func readMachineCredentials(_ payload: JSONValue?) -> [PlaygroundCredential] {
+  var out: [PlaygroundCredential] = []
+  for item in payload?["credentials"]?.array ?? payload?.array ?? [] {
+    guard let id = item["_id"]?.string ?? item["id"]?.string else { continue }
+    if item["type"]?.string != "machine" || item["status"]?.string != "active" { continue }
+    out.append(PlaygroundCredential(id: id, name: item["name"]?.string ?? "", environment: item["environment"]?.string ?? "", tokenPrefix: item["tokenPrefix"]?.string))
+  }
+  return out
+}
+
+/// Whether the pasted key cannot be the chosen credential's: an exact offline check on the public prefix (the secret half is only
+/// ever validated by the server). Nothing pasted, or no prefix to compare, is no mismatch.
+public func playgroundKeyMismatch(_ apiKey: String, tokenPrefix: String?) -> Bool {
+  let trimmed = apiKey.trimmed()
+  guard let prefix = tokenPrefix, !trimmed.isEmpty else { return false }
+  return !trimmed.hasPrefix("\(prefix)_")
+}
+
+/// A token as the receipt shows it: its underscores spaced (`input_tokens` is "input tokens").
+public func spacedToken(_ token: String) -> String { token.replacingOccurrences(of: "_", with: " ") }
+
+/// The completed run of a result, or none.
+public func completedRun(_ result: PlaygroundResult?) -> PlaygroundRun? {
+  guard let r = result else { return none }
+  switch r {
+  case let .completed(run):
+    return run
+  case .refused:
+    return none
+  }
+}
+
+/// The edge's refusal of a result, or none.
+public func refusalOf(_ result: PlaygroundResult?) -> InferenceRefusal? {
+  guard let r = result else { return none }
+  switch r {
+  case let .refused(refusal):
+    return refusal
+  case .completed:
+    return none
+  }
+}
+
+/// The receipt a read found, or none (none read yet, or "no receipt").
+public func foundReceipt(_ result: PlaygroundReceiptResult?) -> PlaygroundReceipt? {
+  guard let r = result else { return none }
+  switch r {
+  case let .found(receipt):
+    return receipt
+  case .unavailable:
+    return none
+  }
+}

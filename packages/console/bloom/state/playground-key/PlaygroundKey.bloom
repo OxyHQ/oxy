@@ -1,0 +1,25 @@
+// The machine credential the playground is holding, in memory (the Expo app's lib/playground-key.ts).
+//
+// Two ways reach the playground and they are ONE code path: the person pastes an `oxy_sk_…` into the playground itself, or they
+// have just created or rotated a credential in an application's Credentials tab (where the secret shows the only time it ever
+// will) and press "try this key in the playground". The second crosses a route, and every way of carrying a value across one
+// either keeps it or puts it in a URL (history state, a search parameter); a store of the app's memory does neither.
+//
+// It deliberately keeps nothing: no `KeyValueStore`, no `localStorage`, no session storage. The value lives in the tab's memory and
+// is gone on reload, in a new tab, and whenever the person forgets it. It is never a query key, never cached, never logged and never
+// in a URL: lib/playground-edge puts it in one `Authorization` header and keeps no copy.
+
+/// The playground's credential.
+@Observable
+@MainActor
+public final class PlaygroundKey {
+  public static let shared = PlaygroundKey()
+
+  /// The full bearer string, or empty when the playground holds none.
+  public private(set) var apiKey: String = ""
+
+  public init() {}
+
+  /// Holds `apiKey` (what the person typed, or a credential handed over from its tab); empty forgets it.
+  public func setApiKey(_ apiKey: String) { self.apiKey = apiKey }
+}

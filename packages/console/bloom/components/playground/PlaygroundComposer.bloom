@@ -1,0 +1,29 @@
+import ModelCatalogue
+
+/// The prompt and its Run, the model picked by publisher: the original's Bloom `ComposerPanel` (`value`, `onSubmit`, `busy`,
+/// `disabled`, `placeholder`, `providers` and `model` with `onModelChange`; no effort levels, permissions or add menu).
+///
+/// BLOOM GAP (docs/engineering/bloom-apps-migration.md, B4): the DOM renderer does not draw `ComposerPanel` yet (B0960). Until it
+/// does this is a placeholder: the composer's surface with its placeholder line, taking no input, so the playground cannot run a
+/// prompt. Everything around it is wired: when Bloom draws it, the body becomes
+/// `ComposerPanel($prompt, { providers, model, onModelChange, busy, disabled, placeholder, onSubmit })` and nothing else changes.
+public struct PlaygroundComposer: View {
+  @Binding var prompt: String
+  let publishers: [CataloguePublisher]
+  let model: String?
+  let onModelChange: (String) -> Void
+  let busy: Bool
+  let disabled: Bool
+  let onSubmit: (String) -> Void
+
+  public var body: some View {
+    Card {
+      Text(String(localized: "playgroundPage.request.inputPlaceholder"))
+      .foregroundStyle(.muted)
+      .padding(.all, .lg)
+      .frame(width: .full, minHeight: "96")
+    }
+    .style(.outline)
+    .frame(width: .full)
+  }
+}
