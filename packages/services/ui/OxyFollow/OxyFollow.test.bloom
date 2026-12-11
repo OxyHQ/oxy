@@ -84,3 +84,9 @@ test("the compact button shows once the status is known and while the account is
   #expect(!followCompactVisible(known: true, following: true, pending: false))
   #expect(followCompactVisible(known: true, following: true, pending: true))
 }
+
+test("the viewer's graph names who they follow (followingIds), skipping what is no id") {
+  let ids = readViewerFollowing(try! JSON.parse("{\"followingIds\":[\"a\",\"\",7,\"b\"],\"mutualIds\":[\"c\"]}"))
+  #expect(ids == ["a", "b"])
+  #expect(readViewerFollowing(none).isEmpty)
+}

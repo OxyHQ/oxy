@@ -93,6 +93,17 @@ public func refusedFollowTargets(_ payload: JSONValue?) -> [String] {
   return out
 }
 
+/// The ids the viewer follows in a `/users/me/graph` answer (`ViewerGraph.followingIds`).
+public func readViewerFollowing(_ payload: JSONValue?) -> [String] {
+  var out: [String] = []
+  for row in payload?.object?["followingIds"]?.array ?? [] {
+    if let id = row.string, !id.isEmpty {
+      out.append(id)
+    }
+  }
+  return out
+}
+
 /// Ids a status request carries at most (the server's `MAX_BULK_FOLLOW`).
 let FOLLOW_STATUS_CHUNK = 200
 
@@ -188,6 +199,29 @@ public final class OxyFollows {
       }
     }
     self.statuses = next
+  }
+
+  /// Seeds every account the viewer follows, from one read of their graph (`useSeedViewerFollowStatuses` over `follows.viewerGraph()`,
+  /// `GET /users/me/graph`): every follow button then paints Following on its first frame with no status read of its own, and one a
+  /// screen seeds from a stale word (a profile's `relationship`) is already known. Seed-only-if-absent, as `seed`; an app calls it once
+  /// per signed-in account, from its root. Nothing signed out; a refusal leaves the store as it was.
+  public func seedViewerGraph(_ account: OxyAccount) async {
+    self.align(account)
+    if !account.session.canUsePrivateApi {
+      return
+    }
+    let owner = self.owner
+    guard let payload = try? authPayload(await account.send(.get, "/users/me/graph")) else {
+      return
+    }
+    if owner != self.owner {
+      return
+    }
+    var known: [String: Bool] = [:]
+    for id in readViewerFollowing(payload) {
+      known[id] = true
+    }
+    self.seed(account, known)
   }
 
   /// Asks for the unknown statuses among `ids`, in one read with every other ask of this turn (`resolveFollowStatuses`).
