@@ -158,7 +158,7 @@ interface FFprobeMetadata {
 }
 
 /** Persisted under `files.metadata.video` or probed from the source via ffprobe. */
-type VideoProbeMetadata = {
+export type VideoProbeMetadata = {
   duration?: number;
   width?: number;
   height?: number;
@@ -167,6 +167,19 @@ type VideoProbeMetadata = {
   codec?: string;
   audioCodec?: string;
 };
+
+/** What `metadata.video` records of a probe: its defined fields only. */
+export function videoProbeSummary(probed: VideoProbeMetadata): Record<string, number | string> {
+  const summary: Record<string, number | string> = {};
+  for (const key of ['duration', 'width', 'height', 'bitrate', 'fps'] as const) {
+    const value = probed[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) summary[key] = value;
+  }
+  if (typeof probed.codec === 'string' && probed.codec) summary.codec = probed.codec;
+  if (typeof probed.audioCodec === 'string' && probed.audioCodec)
+    summary.audioCodec = probed.audioCodec;
+  return summary;
+}
 
 // Get FFmpeg and FFprobe paths from the image first, then optional bundled binaries.
 function getFfmpegPath(): string {
@@ -795,15 +808,26 @@ export class VariantService {
           });
       } else if (file.mime.startsWith('video/')) {
         if (!reencode && skipsVideoLadder(file)) {
-          // A federated copy plays as stored (`federatedVideoRenditions.ts`).
-          // Nothing is encoded, uploaded or probed: the file stays exactly as
-          // every federated video waiting in the backlog already is, and an
-          // explicit re-encode (the repair workflows) still builds the ladder.
+          // A federated copy plays as stored (`federatedVideoRenditions.ts`):
+          // nothing is encoded or uploaded, and an explicit re-encode (the
+          // repair workflows) still builds the ladder. Its header is still
+          // probed (a range read), so the file says what it is: size, duration,
+          // codec and whether it has an audio track, which a relying app reads
+          // from `/assets/service/by-ids`. A probe that fails leaves the file as
+          // it was; `probe-video-metadata.ts` retries it later.
           logger.info('Federated video served as stored; no ladder encoded', {
             fileId,
             mime: file.mime,
             size: file.size,
           });
+          try {
+            await this.extractSourceMetadataOnly(file.id);
+          } catch (error) {
+            logger.warn('Federated video probe failed; served as stored without metadata', {
+              fileId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
           return;
         }
         await this.generateVideoVariants(file);
@@ -987,8 +1011,12 @@ export class VariantService {
   }
 
   /**
-   * Metadata-only backfill: ffprobe/sharp against the canonical S3 object, persist
-   * `metadata.media`, skip variant generation. Used by one-shot corpus backfills.
+   * Metadata-only: ffprobe/sharp against the canonical S3 object, persist
+   * `metadata.media` (and for a video `metadata.video`, the probe's summary:
+   * codec, audio codec, duration, size, bitrate), skip variant generation. A
+   * video is probed through a presigned URL, so ffprobe reads its header by
+   * range instead of downloading it. Used for a federated video, which gets no
+   * ladder (`skipsVideoLadder`), and by `probe-video-metadata.ts`.
    */
   async extractSourceMetadataOnly(fileId: string): Promise<boolean> {
     const file = await findFileById(fileId);
@@ -1010,6 +1038,15 @@ export class VariantService {
       }
       const durationSec =
         typeof probed.duration === 'number' && probed.duration > 0 ? probed.duration : undefined;
+      // The probe's summary, as a full generation records it: `audioCodec` absent
+      // with `codec` present is what says the video has no audio track
+      // (`resolveFileHasAudio`). Kept beside what the key already holds
+      // (a ladder's `storageRoots`).
+      const previousVideo = (file.metadata?.video ?? {}) as Record<string, unknown>;
+      file.metadata = {
+        ...(file.metadata ?? {}),
+        video: { ...previousVideo, ...videoProbeSummary(probed) },
+      };
       applyCanonicalMediaMetadata(file, { width, height, durationSec });
       await updateFile(file.id, { metadata: file.metadata });
       return true;

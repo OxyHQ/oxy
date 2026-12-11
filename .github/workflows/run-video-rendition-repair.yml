@@ -1,14 +1,16 @@
 name: Repair video renditions
 
-# Encode a bounded sample from originals in the production VPC; never deploys.
+# Encode a bounded sample from originals in the production VPC, seed the
+# backlog, or probe never-probed videos (no encoding: ffprobe reads each
+# original's header by range and records metadata.video); never deploys.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Encode a sample, or seed durable application backlog (no encoding in this task)'
+        description: 'Encode a sample, seed durable application backlog, or probe never-probed videos (no encoding in backlog or probe)'
         required: true
         type: choice
-        options: [encode, backlog]
+        options: [encode, backlog, probe]
         default: encode
       application_id:
         description: 'Required for backlog mode: only files owned/referenced by this application'
@@ -28,7 +30,7 @@ on:
         required: false
         type: string
       after:
-        description: 'Resume cursor from previous result for the selected mode'
+        description: 'Resume cursor from previous result for the selected mode (probe: resumeAfterTime, ISO 8601)'
         required: false
         type: string
       limit:
@@ -75,8 +77,14 @@ jobs:
           AFTER: ${{ inputs.after }}
         run: |
           set -euo pipefail
-          if [[ "$MODE" != encode && "$MODE" != backlog ]]; then
-            echo "::error::mode must be encode or backlog"; exit 1
+          if [[ "$MODE" != encode && "$MODE" != backlog && "$MODE" != probe ]]; then
+            echo "::error::mode must be encode, backlog or probe"; exit 1
+          fi
+          if [[ "$MODE" == probe && ( -n "$APPLICATION_ID" || -n "$MAX_GROUPS" || -n "$FILE_ID" || -n "$LIMIT" ) ]]; then
+            echo "::error::probe mode takes only dry_run and after"; exit 1
+          fi
+          if [[ "$MODE" == probe && -n "$AFTER" && ! "$AFTER" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]]; then
+            echo "::error::probe mode's after must be an ISO 8601 UTC time"; exit 1
           fi
           if [[ "$MODE" == backlog && ( -z "$APPLICATION_ID" || -n "$FILE_ID" ) ]]; then
             echo "::error::backlog mode requires application_id and no file_id"; exit 1
@@ -181,6 +189,8 @@ jobs:
           SCRIPT="packages/api/src/scripts/repair-video-renditions.ts"
           if [[ "$MODE" == backlog ]]; then
             SCRIPT="packages/api/src/scripts/seed-video-rendition-backlog.ts"
+          elif [[ "$MODE" == probe ]]; then
+            SCRIPT="packages/api/src/scripts/probe-video-metadata.ts"
           fi
           OVERRIDES=$(jq -nc \
             --arg script "$SCRIPT" \

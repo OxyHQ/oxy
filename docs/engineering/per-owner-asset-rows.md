@@ -309,6 +309,28 @@ Validate both a cold client and a resolver that has expired/revalidated; do not
 report instant convergence for clients still holding an earlier redirect.
 The repair adds no hydration request and no random query parameter.
 
+### Probe never-probed videos (no encoding)
+
+A federated video plays as stored (`skipsVideoLadder`): no ladder, so the full
+generation that records `metadata.video` never runs for it. Its background job
+now probes the original instead (`extractSourceMetadataOnly`: ffprobe through a
+presigned URL, reading the header by range) and records `metadata.video`
+(codec, audio codec, duration, width, height, bitrate) and `metadata.media`, so
+`/assets/service/by-ids` reports its duration and `hasAudio`. A failed probe
+leaves the file served as stored.
+
+For the files stored before that, use the same workflow with `mode=probe`
+(`probe-video-metadata.ts`): it selects active videos with no
+`metadata.video.codec`, oldest first on `files_created_at_idx`, probes at most
+two at once and encodes nothing. `dry_run=true` only counts them. A pass stops
+after the page that crosses 3000 s and logs `resumeAfterTime`; pass it as
+`after` to continue (exit 75 says there is more, or some probes failed). A probed
+video leaves the candidate set, so a rerun from any earlier time skips it.
+
+```bash
+gh workflow run run-video-rendition-repair.yml --repo OxyHQ/oxy --ref main -f mode=probe -f dry_run=true
+```
+
 ### Durable application-scoped backfill
 
 For a corpus, use the same workflow with `mode=backlog`. This task only inserts
