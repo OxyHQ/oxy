@@ -129,7 +129,6 @@
   "common.links.recoverAccount": "Hesabınızı kurtarın",
   "common.links.signUp": "Kaydol",
   "common.revoke": "İptal et",
-  "common.status.loading": "Yükleniyor…",
   "common.stepOf": "Adım {step}/{total}",
   "connectedApps.confirm.message": "{name} uygulamasının Oxy hesabınıza erişimi iptal edilsin mi?",
   "connectedApps.confirm.title": "Erişimi iptal et",
@@ -279,7 +278,6 @@
   "linkCommons.subtitle": "Anahtarınızı kendiniz saklayın: Commons'ı bağladığınızda bu hesap yalnızca size ait olur. Hesabın e-postası silinir ve hesaba yeniden erişmenin yolu Commons'taki kurtarma ifadeniz olur.",
   "linkCommons.title": "Commons'ı bağla",
   "linkCommons.waiting": "Commons bekleniyor…",
-  "manageAccount.title": "Oxy hesabınızı yönetin",
   "notifications.items.emailDigest.subtitle": "Hesap etkinliğinizin dönemsel özeti",
   "notifications.items.emailDigest.title": "E-posta özeti",
   "notifications.items.marketingEmails.subtitle": "Ürün haberleri ve ara sıra kampanyalar",
@@ -441,8 +439,6 @@
   "signin.link.otherDeviceDescription": "Bu bağlantı yalnızca giriş isteğinde bulunduğunuz tarayıcıda çalışır. Bağlantıyı orada açın veya e-postadaki kodu uygulamaya yazın.",
   "signin.link.otherDeviceTitle": "Bağlantıyı aynı tarayıcıda açın",
   "signin.noAccount": "Hesabınız yok mu?",
-  "signin.oneAccount": "Tek bir Oxy hesabı tüm Oxy uygulamalarında çalışır",
-  "signin.oneAccountInApp": "Tek bir Oxy hesabı {app} ve diğer Oxy uygulamalarında çalışır",
   "signin.orContinueWith": "veya şununla devam edin",
   "signin.password.forgot": "Unuttunuz mu? E-postayla kod alın",
   "signin.password.label": "Şifre",
@@ -481,10 +477,8 @@
   "signup.laterNote": "Daha sonra hesabınızın güvenlik ayarlarından şifre veya kimlik doğrulama uygulaması ekleyebilirsiniz.",
   "signup.subtitle": "Kullanıcı adınızı seçin. Ardından e-postanızı doğrulayalım.",
   "signup.title": "Hesabınızı oluşturun",
-  "signup.username.available": "Bu kullanıcı adı kullanılabilir.",
   "signup.username.label": "Kullanıcı adı",
   "signup.username.placeholder": "adiniz",
   "signup.username.required": "Bir kullanıcı adı seçin.",
-  "signup.username.taken": "Bu kullanıcı adı alınmış.",
-  "usernamePolicy.hint": "Harfler, rakamlar, - ve _. Boşluk yok."
+  "signup.username.taken": "Bu kullanıcı adı alınmış."
 }

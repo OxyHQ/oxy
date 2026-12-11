@@ -129,7 +129,6 @@
   "common.links.recoverAccount": "Recuperar el teu compte",
   "common.links.signUp": "Registrar-se",
   "common.revoke": "Revoke",
-  "common.status.loading": "S'està carregant…",
   "common.stepOf": "Pas {step} de {total}",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -279,7 +278,6 @@
   "linkCommons.subtitle": "Guarda la teva pròpia clau: vincula Commons i aquest compte serà només teu. El seu correu s'elimina, i la frase de recuperació de Commons és com hi tornes a entrar.",
   "linkCommons.title": "Vincula Commons",
   "linkCommons.waiting": "Esperant Commons…",
-  "manageAccount.title": "Gestiona el teu compte d'Oxy",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -485,6 +483,5 @@
   "signup.username.label": "Nom d'usuari",
   "signup.username.placeholder": "elteunom",
   "signup.username.required": "Tria un nom d'usuari.",
-  "signup.username.taken": "Aquest nom d'usuari ja està agafat.",
-  "usernamePolicy.hint": "Lletres, números, - i _. Sense espais."
+  "signup.username.taken": "Aquest nom d'usuari ja està agafat."
 }

@@ -10,7 +10,7 @@
  * The package is built for the web (`--platform web`): the screens choose their copy with
  * `#if os(web)`, and a build that names no platform refuses them.
  *
- * BLOOMC names the compiler; by default the one core pins (1.18.0 or later: `--lib` writes its own
+ * BLOOMC names the compiler; by default the one this package pins (2.0.0; 1.18.0 or later: `--lib` writes its own
  * `@Observable` store, #1297, and a member may be named `error`, #1295).
  *
  * Services' Bloom package (`bloom.json` beside package.json) is laid out by its folders (Bloom ADR 0012),
@@ -43,11 +43,12 @@ const core = join(pkg, '..', 'core');
 const expectedFile = join(here, 'expected.txt');
 const update = process.argv.includes('--update');
 
-// The compiler core pins (`packages/core`'s `@oxy.so/bloom-language-compiler`): one bloomc for
-// both Bloom lanes of this repository.
+// The compiler this package pins (its own `@oxy.so/bloom-language-compiler` devDependency): the Bloom
+// package's sources use the language of Bloom's first official release (2.0.0), which core's older pin
+// (1.19.0, for its generated `src/bloom`) does not read.
 const bloomc =
   process.env.BLOOMC ??
-  createRequire(join(core, 'package.json'))
+  createRequire(join(pkg, 'package.json'))
     .resolve('@oxy.so/bloom-language-compiler/package.json')
     .replace(/package\.json$/, 'js/bloomc.js');
 

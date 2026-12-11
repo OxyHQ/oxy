@@ -129,7 +129,6 @@
   "common.links.recoverAccount": "Восстановить аккаунт",
   "common.links.signUp": "Зарегистрироваться",
   "common.revoke": "Отозвать",
-  "common.status.loading": "Загрузка…",
   "common.stepOf": "Шаг {step} из {total}",
   "connectedApps.confirm.message": "Отозвать у {name} доступ к вашему аккаунту Oxy?",
   "connectedApps.confirm.title": "Отозвать доступ",
@@ -279,7 +278,6 @@
   "linkCommons.subtitle": "Храните ключ сами: привяжите Commons, и этот аккаунт будет принадлежать только вам. Его адрес почты будет удалён, а вернуться в аккаунт можно будет с помощью фразы восстановления в Commons.",
   "linkCommons.title": "Привязать Commons",
   "linkCommons.waiting": "Ожидание Commons…",
-  "manageAccount.title": "Управление аккаунтом Oxy",
   "notifications.items.emailDigest.subtitle": "Регулярная сводка активности в аккаунте",
   "notifications.items.emailDigest.title": "Сводка по почте",
   "notifications.items.marketingEmails.subtitle": "Новости продуктов и иногда специальные предложения",
@@ -441,8 +439,6 @@
   "signin.link.otherDeviceDescription": "Эта ссылка работает только в браузере, где вы запросили вход. Откройте её там или введите код из письма в приложении.",
   "signin.link.otherDeviceTitle": "Откройте ссылку в том же браузере",
   "signin.noAccount": "Нет аккаунта?",
-  "signin.oneAccount": "Один аккаунт Oxy для всех приложений Oxy",
-  "signin.oneAccountInApp": "Один аккаунт Oxy для {app} и других приложений Oxy",
   "signin.orContinueWith": "или продолжите через",
   "signin.password.forgot": "Забыли пароль? Получите код по почте",
   "signin.password.label": "Пароль",
@@ -481,10 +477,8 @@
   "signup.laterNote": "Пароль или приложение-аутентификатор можно добавить позже в настройках безопасности аккаунта.",
   "signup.subtitle": "Выберите имя пользователя. Затем мы подтвердим вашу почту.",
   "signup.title": "Создайте аккаунт",
-  "signup.username.available": "Это имя пользователя свободно.",
   "signup.username.label": "Имя пользователя",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "Выберите имя пользователя.",
-  "signup.username.taken": "Это имя пользователя уже занято.",
-  "usernamePolicy.hint": "Буквы, цифры, - и _. Без пробелов."
+  "signup.username.taken": "Это имя пользователя уже занято."
 }

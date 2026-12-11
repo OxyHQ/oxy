@@ -129,7 +129,6 @@
   "common.links.recoverAccount": "アカウントを回復",
   "common.links.signUp": "サインアップ",
   "common.revoke": "Revoke",
-  "common.status.loading": "読み込み中…",
   "common.stepOf": "ステップ {step}/{total}",
   "connectedApps.confirm.message": "Revoke {name}'s access to your Oxy account?",
   "connectedApps.confirm.title": "Revoke access",
@@ -279,7 +278,6 @@
   "linkCommons.subtitle": "自分の鍵を持ちましょう。Commons をリンクすると、このアカウントはあなただけのものになります。メールアドレスは削除され、Commons の復旧フレーズで戻れるようになります。",
   "linkCommons.title": "Commons をリンク",
   "linkCommons.waiting": "Commons を待っています…",
-  "manageAccount.title": "Oxy アカウントを管理",
   "notifications.items.emailDigest.subtitle": "Periodic summary of your account activity",
   "notifications.items.emailDigest.title": "Email digest",
   "notifications.items.marketingEmails.subtitle": "Product news and occasional offers",
@@ -441,8 +439,6 @@
   "signin.link.otherDeviceDescription": "このリンクは、サインインをリクエストしたブラウザでのみ使えます。そのブラウザで開くか、メールのコードをアプリに入力してください。",
   "signin.link.otherDeviceTitle": "同じブラウザでリンクを開いてください",
   "signin.noAccount": "アカウントをお持ちでない場合",
-  "signin.oneAccount": "1 つの Oxy アカウントですべての Oxy アプリを利用できます",
-  "signin.oneAccountInApp": "1 つの Oxy アカウントで {app} とその他の Oxy アプリを利用できます",
   "signin.orContinueWith": "または次で続行",
   "signin.password.forgot": "お忘れですか？メールでコードを受け取る",
   "signin.password.label": "パスワード",
@@ -481,10 +477,8 @@
   "signup.laterNote": "パスワードや認証アプリは、あとでアカウントのセキュリティ設定から追加できます。",
   "signup.subtitle": "ユーザー名を選んでください。次にメールアドレスを確認します。",
   "signup.title": "アカウントを作成",
-  "signup.username.available": "このユーザー名は使用できます。",
   "signup.username.label": "ユーザー名",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "ユーザー名を選んでください。",
-  "signup.username.taken": "そのユーザー名は使われています。",
-  "usernamePolicy.hint": "英字、数字、-、_ が使えます。スペースは使えません。"
+  "signup.username.taken": "そのユーザー名は使われています。"
 }

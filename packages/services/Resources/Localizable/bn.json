@@ -129,7 +129,6 @@
   "common.links.recoverAccount": "আপনার অ্যাকাউন্ট পুনরুদ্ধার করুন",
   "common.links.signUp": "সাইন আপ",
   "common.revoke": "প্রত্যাহার করুন",
-  "common.status.loading": "লোড হচ্ছে…",
   "common.stepOf": "ধাপ {step}/{total}",
   "connectedApps.confirm.message": "আপনার Oxy অ্যাকাউন্টে {name}-এর অ্যাক্সেস প্রত্যাহার করবেন?",
   "connectedApps.confirm.title": "অ্যাক্সেস প্রত্যাহার করুন",
@@ -279,7 +278,6 @@
   "linkCommons.subtitle": "নিজের কী নিজের কাছে রাখুন: Commons লিংক করলে এই অ্যাকাউন্ট শুধু আপনার। এর ইমেইল মুছে যাবে, আর Commons-এ থাকা আপনার রিকভারি ফ্রেজ দিয়েই আবার প্রবেশ করবেন।",
   "linkCommons.title": "Commons লিংক করুন",
   "linkCommons.waiting": "Commons-এর অপেক্ষায়…",
-  "manageAccount.title": "আপনার Oxy অ্যাকাউন্ট পরিচালনা করুন",
   "notifications.items.emailDigest.subtitle": "আপনার অ্যাকাউন্টের কার্যকলাপের নিয়মিত সারসংক্ষেপ",
   "notifications.items.emailDigest.title": "ইমেইল সারসংক্ষেপ",
   "notifications.items.marketingEmails.subtitle": "পণ্যের খবর ও মাঝেমধ্যে অফার",
@@ -441,8 +439,6 @@
   "signin.link.otherDeviceDescription": "এই লিংক শুধু সেই ব্রাউজারে কাজ করে যেখানে আপনি সাইন ইন করতে চেয়েছিলেন। সেখানে খুলুন, অথবা ইমেইলের কোডটি অ্যাপে লিখুন।",
   "signin.link.otherDeviceTitle": "একই ব্রাউজারে লিংকটি খুলুন",
   "signin.noAccount": "অ্যাকাউন্ট নেই?",
-  "signin.oneAccount": "একটি Oxy অ্যাকাউন্ট দিয়েই সব Oxy অ্যাপ ব্যবহার করা যায়",
-  "signin.oneAccountInApp": "একটি Oxy অ্যাকাউন্ট দিয়েই {app} ও অন্যান্য Oxy অ্যাপ ব্যবহার করা যায়",
   "signin.orContinueWith": "অথবা এর মাধ্যমে চালিয়ে যান",
   "signin.password.forgot": "ভুলে গেছেন? ইমেইলে কোড নিন",
   "signin.password.label": "পাসওয়ার্ড",
@@ -481,10 +477,8 @@
   "signup.laterNote": "পরে আপনার অ্যাকাউন্টের নিরাপত্তা সেটিংসে পাসওয়ার্ড বা অথেনটিকেটর অ্যাপ যোগ করতে পারবেন।",
   "signup.subtitle": "আপনার ইউজারনেম বেছে নিন। তারপর আমরা আপনার ইমেইল নিশ্চিত করব।",
   "signup.title": "আপনার অ্যাকাউন্ট তৈরি করুন",
-  "signup.username.available": "এই ইউজারনেমটি পাওয়া যাচ্ছে।",
   "signup.username.label": "ইউজারনেম",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "একটি ইউজারনেম বেছে নিন।",
-  "signup.username.taken": "এই ইউজারনেমটি আগেই নেওয়া হয়েছে।",
-  "usernamePolicy.hint": "অক্ষর, সংখ্যা, - এবং _। কোনো স্পেস নয়।"
+  "signup.username.taken": "এই ইউজারনেমটি আগেই নেওয়া হয়েছে।"
 }
