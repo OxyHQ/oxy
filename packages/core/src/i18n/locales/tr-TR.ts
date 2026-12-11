@@ -728,5 +728,32 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: 'Yükleme kalitesi',
+    section: 'Kalite',
+    standard: {
+      title: 'Standart kalite',
+      subtitle: 'Daha hızlı gönderim, daha küçük dosya boyutu',
+    },
+    hd: {
+      title: 'HD kalite',
+      subtitle: 'Daha yavaş gönderim, 6 kata kadar büyük olabilir',
+    },
+    original: {
+      title: 'Orijinal kalite',
+      subtitle: 'Mevcut en iyi kalite, gönderimi daha uzun sürebilir',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Gönderilerde paylaştığın fotoğraf ve videolar için varsayılan kaliteyi seç.',
+      chats: 'Sohbetlerde gönderdiğin fotoğraf ve videolar için varsayılan kaliteyi seç.',
+    },
+    saveFailed: 'Yükleme kalitesi kaydedilemedi. Tekrar dene.',
+  },
 };
 export default dict;

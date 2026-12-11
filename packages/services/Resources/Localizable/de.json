@@ -480,5 +480,20 @@
   "signup.username.label": "Benutzername",
   "signup.username.placeholder": "deinname",
   "signup.username.required": "Wähle einen Benutzernamen.",
-  "signup.username.taken": "Dieser Benutzername ist vergeben."
+  "signup.username.taken": "Dieser Benutzername ist vergeben.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "Wähle die Standardqualität für Fotos und Videos, die du in Chats sendest.",
+  "uploadQuality.footer.posts": "Wähle die Standardqualität für Fotos und Videos, die du in Beiträgen teilst.",
+  "uploadQuality.hd.subtitle": "Langsamer gesendet, bis zu 6-mal größer",
+  "uploadQuality.hd.title": "HD-Qualität",
+  "uploadQuality.original.subtitle": "Beste verfügbare Qualität, das Senden kann länger dauern",
+  "uploadQuality.original.title": "Originalqualität",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "Die Upload-Qualität konnte nicht gespeichert werden. Versuche es erneut.",
+  "uploadQuality.section": "Qualität",
+  "uploadQuality.standard.subtitle": "Schneller gesendet, kleinere Dateien",
+  "uploadQuality.standard.title": "Standardqualität",
+  "uploadQuality.title": "Upload-Qualität"
 }

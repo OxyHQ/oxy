@@ -734,5 +734,32 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: 'Kualitas unggahan',
+    section: 'Kualitas',
+    standard: {
+      title: 'Kualitas standar',
+      subtitle: 'Lebih cepat dikirim, ukuran file lebih kecil',
+    },
+    hd: {
+      title: 'Kualitas HD',
+      subtitle: 'Lebih lambat dikirim, bisa 6 kali lebih besar',
+    },
+    original: {
+      title: 'Kualitas asli',
+      subtitle: 'Kualitas terbaik yang tersedia, mungkin butuh waktu lebih lama untuk dikirim',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Pilih kualitas default untuk foto dan video yang kamu bagikan di postingan.',
+      chats: 'Pilih kualitas default untuk foto dan video yang kamu kirim di chat.',
+    },
+    saveFailed: 'Kualitas unggahan tidak dapat disimpan. Coba lagi.',
+  },
 };
 export default dict;

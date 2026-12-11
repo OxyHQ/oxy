@@ -1,0 +1,94 @@
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+
+test("each level has its encode policy: Standard 1280 / 720p 2 Mbps, HD 2560 / 1080p 6 Mbps, Original untouched") {
+  let standard = uploadEncoding(.standard)
+  #expect(standard.recompress)
+  #expect(standard.photoMaxSide == 1280)
+  #expect(standard.photoQuality == 0.8)
+  #expect(standard.videoMaxShortSide == 720)
+  #expect(standard.videoBitrate == 2000000)
+  let hd = uploadEncoding(.hd)
+  #expect(hd.recompress)
+  #expect(hd.photoMaxSide == 2560)
+  #expect(hd.photoQuality == 0.88)
+  #expect(hd.videoMaxShortSide == 1080)
+  #expect(hd.videoBitrate == 6000000)
+  #expect(!uploadEncoding(.original).recompress)
+  #expect(UPLOAD_QUALITY_DEFAULT == UploadQuality.hd)
+}
+
+test("Original is only for Plus: without it an upload sends HD, the other levels stay as chosen") {
+  #expect(effectiveUploadQuality(.original, plus: true) == UploadQuality.original)
+  #expect(effectiveUploadQuality(.original, plus: false) == UploadQuality.hd)
+  #expect(effectiveUploadQuality(.standard, plus: false) == UploadQuality.standard)
+  #expect(effectiveUploadQuality(.hd, plus: false) == UploadQuality.hd)
+  #expect(effectiveUploadQuality(.standard, plus: true) == UploadQuality.standard)
+}
+
+test("photos and videos are re-encoded, GIFs, SVGs, documents and anything at Original are sent as they are") {
+  #expect(uploadEncodeKind("image/jpeg", .standard) == UploadEncodeKind.photo)
+  #expect(uploadEncodeKind("IMAGE/HEIC", .hd) == UploadEncodeKind.photo)
+  #expect(uploadEncodeKind("image/png", .hd) == UploadEncodeKind.photo)
+  #expect(uploadEncodeKind("image/gif", .standard) == UploadEncodeKind.keep)
+  #expect(uploadEncodeKind("image/svg+xml", .standard) == UploadEncodeKind.keep)
+  #expect(uploadEncodeKind("video/mp4", .standard) == UploadEncodeKind.video)
+  #expect(uploadEncodeKind("video/quicktime", .hd) == UploadEncodeKind.video)
+  #expect(uploadEncodeKind("application/pdf", .standard) == UploadEncodeKind.keep)
+  #expect(uploadEncodeKind(none, .standard) == UploadEncodeKind.keep)
+  #expect(uploadEncodeKind("image/jpeg", .original) == UploadEncodeKind.keep)
+  #expect(uploadEncodeKind("video/mp4", .original) == UploadEncodeKind.keep)
+}
+
+test("a photo is re-encoded when larger than its level's side or heavier than its budget") {
+  let standard = uploadEncoding(.standard)
+  let hd = uploadEncoding(.hd)
+  #expect(photoNeedsEncoding(width: 4032, height: 3024, bytes: 3000000, standard))
+  #expect(photoNeedsEncoding(width: 4032, height: 3024, bytes: 3000000, hd))
+  #expect(!photoNeedsEncoding(width: 1280, height: 960, bytes: 400000, standard))
+  #expect(photoNeedsEncoding(width: 1280, height: 960, bytes: 2000000, standard))
+  #expect(!photoNeedsEncoding(width: 2560, height: 1440, bytes: 2000000, hd))
+  #expect(photoNeedsEncoding(width: 1000, height: 1000, bytes: none, standard))
+  #expect(!photoNeedsEncoding(width: 0, height: 0, bytes: 9000000, standard))
+}
+
+test("a video is re-encoded when its short side is above the cap or its bitrate well above the level's") {
+  let standard = uploadEncoding(.standard)
+  let hd = uploadEncoding(.hd)
+  // 1080p at 10 Mbps for 10 s: over Standard's side, over HD's bitrate.
+  #expect(videoNeedsEncoding(width: 1920, height: 1080, seconds: 10.0, bytes: 12500000, standard))
+  #expect(videoNeedsEncoding(width: 1920, height: 1080, seconds: 10.0, bytes: 12500000, hd))
+  // 1080p at 5 Mbps: within HD.
+  #expect(!videoNeedsEncoding(width: 1080, height: 1920, seconds: 10.0, bytes: 6250000, hd))
+  // 720p at 2.2 Mbps: within Standard's fifth of margin.
+  #expect(!videoNeedsEncoding(width: 1280, height: 720, seconds: 10.0, bytes: 2750000, standard))
+  // 720p at 4 Mbps: above Standard's bitrate.
+  #expect(videoNeedsEncoding(width: 1280, height: 720, seconds: 10.0, bytes: 5000000, standard))
+  #expect(videoNeedsEncoding(width: 640, height: 360, seconds: 0.0, bytes: 100, standard))
+  #expect(!videoNeedsEncoding(width: 0, height: 0, seconds: 10.0, bytes: 100, standard))
+}
+
+test("a re-encoded file is named for its new type") {
+  #expect(uploadFileName("IMG_0001.HEIC", "image/jpeg") == "IMG_0001.jpg")
+  #expect(uploadFileName("clip.mov", "video/mp4") == "clip.mp4")
+  #expect(uploadFileName("my.holiday.png", "image/png") == "my.holiday.png")
+  #expect(uploadFileName("noext", "image/jpeg") == "noext.jpg")
+  #expect(uploadFileName("a.bin", "application/octet-stream") == "a.bin")
+}
+
+test("the choice is kept per app on the account and read back as a level") {
+  #expect(uploadQualityPath("mention") == "/users/me/app-data/mention/upload-quality")
+  #expect(uploadQualityPath("allo") == "/users/me/app-data/allo/upload-quality")
+  #expect(readUploadQuality(try! JSON.parse("{\"value\":\"standard\"}")) == UploadQuality.standard)
+  #expect(readUploadQuality(try! JSON.parse("{\"value\":\"original\"}")) == UploadQuality.original)
+  #expect(readUploadQuality(try! JSON.parse("{\"value\":\"ultra\"}")) == none)
+  #expect(readUploadQuality(try! JSON.parse("{\"value\":null}")) == none)
+  #expect(readUploadQuality(none) == none)
+}
+
+test("a picker uploads as it is unless the app asks for a level") {
+  #expect(OxyFilePickOptions().uploadQuality == UploadQuality.original)
+  #expect(OxyFilePickOptions(uploadQuality: .standard).uploadQuality == UploadQuality.standard)
+  #expect(OxyFilePickOptions().videoUploadQuality == none)
+}

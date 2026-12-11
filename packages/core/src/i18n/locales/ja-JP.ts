@@ -724,5 +724,32 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: 'アップロード画質',
+    section: '画質',
+    standard: {
+      title: '標準画質',
+      subtitle: '送信が速く、ファイルサイズが小さい',
+    },
+    hd: {
+      title: 'HD画質',
+      subtitle: '送信に時間がかかり、最大6倍のサイズになることがあります',
+    },
+    original: {
+      title: 'オリジナル画質',
+      subtitle: '利用できる最高の画質。送信に時間がかかる場合があります',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: '投稿で共有する写真と動画のデフォルトの画質を選択します。',
+      chats: 'チャットで送信する写真と動画のデフォルトの画質を選択します。',
+    },
+    saveFailed: 'アップロード画質を保存できませんでした。もう一度お試しください。',
+  },
 };
 export default dict;

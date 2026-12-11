@@ -480,5 +480,20 @@
   "signup.username.label": "用户名",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "请选择用户名。",
-  "signup.username.taken": "该用户名已被占用。"
+  "signup.username.taken": "该用户名已被占用。",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "选择你在聊天中发送的照片和视频的默认画质。",
+  "uploadQuality.footer.posts": "选择你在帖子中分享的照片和视频的默认画质。",
+  "uploadQuality.hd.subtitle": "发送较慢，文件可能大 6 倍",
+  "uploadQuality.hd.title": "高清画质",
+  "uploadQuality.original.subtitle": "最佳可用画质，发送可能需要更长时间",
+  "uploadQuality.original.title": "原始画质",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "无法保存上传画质，请重试。",
+  "uploadQuality.section": "画质",
+  "uploadQuality.standard.subtitle": "发送更快，文件更小",
+  "uploadQuality.standard.title": "标准画质",
+  "uploadQuality.title": "上传画质"
 }

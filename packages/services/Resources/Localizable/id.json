@@ -480,5 +480,20 @@
   "signup.username.label": "Nama pengguna",
   "signup.username.placeholder": "namaanda",
   "signup.username.required": "Pilih nama pengguna.",
-  "signup.username.taken": "Nama pengguna itu sudah dipakai."
+  "signup.username.taken": "Nama pengguna itu sudah dipakai.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "Pilih kualitas default untuk foto dan video yang kamu kirim di chat.",
+  "uploadQuality.footer.posts": "Pilih kualitas default untuk foto dan video yang kamu bagikan di postingan.",
+  "uploadQuality.hd.subtitle": "Lebih lambat dikirim, bisa 6 kali lebih besar",
+  "uploadQuality.hd.title": "Kualitas HD",
+  "uploadQuality.original.subtitle": "Kualitas terbaik yang tersedia, mungkin butuh waktu lebih lama untuk dikirim",
+  "uploadQuality.original.title": "Kualitas asli",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "Kualitas unggahan tidak dapat disimpan. Coba lagi.",
+  "uploadQuality.section": "Kualitas",
+  "uploadQuality.standard.subtitle": "Lebih cepat dikirim, ukuran file lebih kecil",
+  "uploadQuality.standard.title": "Kualitas standar",
+  "uploadQuality.title": "Kualitas unggahan"
 }

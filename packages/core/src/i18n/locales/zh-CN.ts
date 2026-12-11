@@ -704,5 +704,32 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: '上传画质',
+    section: '画质',
+    standard: {
+      title: '标准画质',
+      subtitle: '发送更快，文件更小',
+    },
+    hd: {
+      title: '高清画质',
+      subtitle: '发送较慢，文件可能大 6 倍',
+    },
+    original: {
+      title: '原始画质',
+      subtitle: '最佳可用画质，发送可能需要更长时间',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: '选择你在帖子中分享的照片和视频的默认画质。',
+      chats: '选择你在聊天中发送的照片和视频的默认画质。',
+    },
+    saveFailed: '无法保存上传画质，请重试。',
+  },
 };
 export default dict;

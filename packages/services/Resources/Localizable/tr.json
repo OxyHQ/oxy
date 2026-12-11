@@ -480,5 +480,20 @@
   "signup.username.label": "Kullanıcı adı",
   "signup.username.placeholder": "adiniz",
   "signup.username.required": "Bir kullanıcı adı seçin.",
-  "signup.username.taken": "Bu kullanıcı adı alınmış."
+  "signup.username.taken": "Bu kullanıcı adı alınmış.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "Sohbetlerde gönderdiğin fotoğraf ve videolar için varsayılan kaliteyi seç.",
+  "uploadQuality.footer.posts": "Gönderilerde paylaştığın fotoğraf ve videolar için varsayılan kaliteyi seç.",
+  "uploadQuality.hd.subtitle": "Daha yavaş gönderim, 6 kata kadar büyük olabilir",
+  "uploadQuality.hd.title": "HD kalite",
+  "uploadQuality.original.subtitle": "Mevcut en iyi kalite, gönderimi daha uzun sürebilir",
+  "uploadQuality.original.title": "Orijinal kalite",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "Yükleme kalitesi kaydedilemedi. Tekrar dene.",
+  "uploadQuality.section": "Kalite",
+  "uploadQuality.standard.subtitle": "Daha hızlı gönderim, daha küçük dosya boyutu",
+  "uploadQuality.standard.title": "Standart kalite",
+  "uploadQuality.title": "Yükleme kalitesi"
 }

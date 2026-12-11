@@ -480,5 +480,20 @@
   "signup.username.label": "사용자 이름",
   "signup.username.placeholder": "yourname",
   "signup.username.required": "사용자 이름을 정하세요.",
-  "signup.username.taken": "이미 사용 중인 사용자 이름입니다."
+  "signup.username.taken": "이미 사용 중인 사용자 이름입니다.",
+  "uploadQuality.badges.hd": "HD",
+  "uploadQuality.badges.max": "MAX",
+  "uploadQuality.badges.sd": "SD",
+  "uploadQuality.footer.chats": "채팅에서 보내는 사진과 동영상의 기본 화질을 선택하세요.",
+  "uploadQuality.footer.posts": "게시물에 공유하는 사진과 동영상의 기본 화질을 선택하세요.",
+  "uploadQuality.hd.subtitle": "전송이 느리며 최대 6배 더 클 수 있음",
+  "uploadQuality.hd.title": "HD 화질",
+  "uploadQuality.original.subtitle": "최고 화질, 전송에 시간이 더 걸릴 수 있음",
+  "uploadQuality.original.title": "원본 화질",
+  "uploadQuality.plus": "Plus",
+  "uploadQuality.saveFailed": "업로드 화질을 저장하지 못했습니다. 다시 시도하세요.",
+  "uploadQuality.section": "화질",
+  "uploadQuality.standard.subtitle": "더 빠르게 전송, 더 작은 파일 크기",
+  "uploadQuality.standard.title": "표준 화질",
+  "uploadQuality.title": "업로드 화질"
 }

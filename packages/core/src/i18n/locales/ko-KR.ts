@@ -720,5 +720,32 @@ const dict = {
       },
     },
   },
+  uploadQuality: {
+    title: '업로드 화질',
+    section: '화질',
+    standard: {
+      title: '표준 화질',
+      subtitle: '더 빠르게 전송, 더 작은 파일 크기',
+    },
+    hd: {
+      title: 'HD 화질',
+      subtitle: '전송이 느리며 최대 6배 더 클 수 있음',
+    },
+    original: {
+      title: '원본 화질',
+      subtitle: '최고 화질, 전송에 시간이 더 걸릴 수 있음',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: '게시물에 공유하는 사진과 동영상의 기본 화질을 선택하세요.',
+      chats: '채팅에서 보내는 사진과 동영상의 기본 화질을 선택하세요.',
+    },
+    saveFailed: '업로드 화질을 저장하지 못했습니다. 다시 시도하세요.',
+  },
 };
 export default dict;
