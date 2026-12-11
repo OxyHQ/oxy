@@ -114,6 +114,12 @@ on:
           build before it goes to Play. Any signed-in GitHub user can download a public repository's.
         type: boolean
         default: false
+      release-notes:
+        description: >-
+          The release's "What's new" on Play, as a JSON list of `{ "language": "en-US", "text": "…" }`
+          (Play's language codes, 500 characters each). Empty: Play shows none.
+        type: string
+        default: ''
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
@@ -711,6 +717,7 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
           HIGHEST_ONLY: ${{ inputs.builder == 'bloom-native' }}
+          RELEASE_NOTES: ${{ inputs.release-notes }}
         run: |
           node - <<'EOF'
           const { createSign } = require('node:crypto');
@@ -745,7 +752,24 @@ jobs:
             return body.access_token;
           }
 
+          // "What's new", checked before anything is uploaded: a list of { language, text }, each text 500 characters or fewer.
+          function releaseNotes() {
+            if (!env.RELEASE_NOTES || !env.RELEASE_NOTES.trim()) return undefined;
+            const notes = JSON.parse(env.RELEASE_NOTES);
+            if (!Array.isArray(notes) || notes.length === 0) throw new Error('release-notes must be a JSON list of { language, text }');
+            for (const note of notes) {
+              if (typeof note?.language !== 'string' || !/^[a-z]{2,3}(-[A-Z0-9]{2,3})?$/.test(note.language)) {
+                throw new Error(`release-notes: "${note?.language}" is not a Play language code (en-US, es-ES)`);
+              }
+              if (typeof note.text !== 'string' || !note.text.trim() || note.text.length > 500) {
+                throw new Error(`release-notes: ${note.language}'s text must be 1 to 500 characters`);
+              }
+            }
+            return notes.map((note) => ({ language: note.language, text: note.text }));
+          }
+
           async function main() {
+            const notes = releaseNotes();
             const token = await accessToken();
             const call = async (method, url, body, headers = {}) => {
               const response = await fetch(url, {
@@ -807,7 +831,7 @@ jobs:
               `${editUrl}/tracks/${env.PLAY_TRACK}`,
               JSON.stringify({
                 track: env.PLAY_TRACK,
-                releases: [{ name: env.VERSION, versionCodes: [String(code)], status: 'completed' }],
+                releases: [{ name: env.VERSION, versionCodes: [String(code)], status: 'completed', ...(notes ? { releaseNotes: notes } : {}) }],
               }),
               { 'Content-Type': 'application/json' },
             );
