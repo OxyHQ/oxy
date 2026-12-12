@@ -213,3 +213,25 @@ public func agencyQuery(_ accountId: String) -> QuerySpec<AgencySettings> {
     account in try await loadAgencySettings(account, accountId: accountId)
   }
 }
+
+/// The ids of the people the account blocked and restricted (`privacy.blocked()`, `privacy.restricted()`), which the people search
+/// leaves out.
+@MainActor
+public func hiddenPeopleQuery() -> QuerySpec<[String]> {
+  accountQuery(["search", "hidden-people"]) {
+    account in
+    async let blocked = account.send(.get, "/privacy/blocked")
+    async let restricted = account.send(.get, "/privacy/restricted")
+    let blockedIds = readListedPeople(try authPayload(await blocked), field: "blockedId").map { $0.userId }
+    let restrictedIds = readListedPeople(try authPayload(await restricted), field: "restrictedId").map { $0.userId }
+    return blockedIds + restrictedIds
+  }
+}
+
+/// The people search's first ten for `query` (`users.search(query, { limit: 10 })`), read only for two letters or more.
+@MainActor
+public func profileSearchQuery(_ query: String) -> QuerySpec<[OxyUser]> {
+  accountQuery(["search", "profiles", query], enabled: query.count >= 2) {
+    account in try await searchProfiles(account, query, limit: 10).users
+  }
+}
