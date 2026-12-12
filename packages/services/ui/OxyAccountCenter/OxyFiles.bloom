@@ -6,7 +6,8 @@
 // (`POST /assets/:id/restore`) reports a file no longer in trash instead of failing. A picked file takes the picker's visibility
 // (`PATCH /assets/:id/visibility`) and its link (`POST /assets/:id/links`), a failure of either never failing the pick. An upload
 // is the multipart `POST /assets/upload` with the file's visibility; an end-to-end encrypted one (`uploadEncryptedOxyFile`) is the
-// app's sealed ciphertext sent as it is with the `encrypted` flag. `OxyFiles.test.bloom` holds them to the React rules.
+// app's sealed ciphertext sent as it is with the `encrypted` flag and the app's client id, and is never listed (its app opens it; the
+// account's storage shows it, by app, in `StorageCard`). `OxyFiles.test.bloom` holds them to the React rules.
 
 import OxyCore
 import OxyClient
@@ -76,9 +77,18 @@ public struct OxyFilesPage: Equatable {
   public let nextOffset: Int
 }
 
+/// Whether a raw file record is an end-to-end encrypted one (`metadata.encrypted`): its app's to open, never the person's to browse.
+/// The server leaves them out of the library and the trash; one an older server still lists is left out here too.
+public func isEncryptedOxyFileRecord(_ raw: JSONValue?) -> Bool {
+  raw?.object?["metadata"]?.object?["encrypted"]?.bool == true
+}
+
 public func readOxyFilesPage(_ payload: JSONValue?, offset: Int) -> OxyFilesPage {
   var files: [OxyFile] = []
   for raw in payload?.object?["files"]?.array ?? [] {
+    if isEncryptedOxyFileRecord(raw) {
+      continue
+    }
     if let file = readOxyFile(raw) {
       files.append(file)
     }
@@ -684,6 +694,9 @@ func uploadOxyFileAsIs(
   var fields: [String: String] = ["visibility": visibility]
   if encrypted {
     fields["encrypted"] = "true"
+    if let app = oxyEncryptedUploadApp(account.clientId) {
+      fields["app"] = app
+    }
   }
   let response = try await account.client(HTTPClient(baseURL: base)).upload(
     .post,
@@ -696,6 +709,13 @@ func uploadOxyFileAsIs(
     onProgress: onProgress,
   )
   return uploadedOxyFile(try? JSON.parse(response.text))
+}
+
+/// The app an encrypted upload names (the API's `app`: its public client id), so the person's storage shows it under that app when
+/// the session cannot say which app it is; none without one.
+public func oxyEncryptedUploadApp(_ clientId: String) -> String? {
+  let id = clientId.trimmed()
+  return id.isEmpty ? none : id
 }
 
 /// Uploads an end-to-end encrypted file (Allo's chat attachments): `document` is the ciphertext the app sealed, a local file under

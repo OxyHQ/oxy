@@ -1846,6 +1846,17 @@ const dict = {
       unavailable: 'Usage details unavailable',
       upgrade: 'Upgrade plan',
       manage: 'Manage storage',
+      encryptedApp: '{{app}} encrypted files',
+      encryptedOther: 'Other encrypted files',
+      encryptedNote:
+        'End-to-end encrypted. Only the app can open them, so they are not in your files.',
+      freeUp: 'Free up space',
+      freeUpTitle: 'Free up {{size}}?',
+      freeUpMessage:
+        'Everything in “{{name}}” is deleted for good. It can no longer be opened, in the app or anywhere else.',
+      freeUpConfirm: 'Delete',
+      freedUp: '{{size}} freed up',
+      freeUpFailed: "Couldn't free up the space. Try again.",
     },
     data: 'Your data in Oxy',
     settings: 'Oxy settings',

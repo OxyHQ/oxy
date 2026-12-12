@@ -14,7 +14,15 @@ import { withoutServerOwnedMetadata } from './serverOwnedMetadata';
  * - as `application/octet-stream`, whatever type the client declared;
  * - with the server-owned `metadata.encrypted = true` (a caller never sets or
  *   removes it through `metadata`, `serverOwnedMetadata.ts`);
- * - never processed: no renditions, probe or thumbnails, and never on the CDN.
+ * - never processed: no renditions, probe or thumbnails, and never on the CDN;
+ * - with the server-owned `metadata.encryptedApplicationId`: the application it
+ *   was uploaded from, when the request says which
+ *   (`services/encryptedFileStorage.service.ts`).
+ *
+ * Nobody but its app can open one, so it is not one of the owner's files to
+ * browse: the library and the trash (`GET /assets`) leave it out, and the
+ * owner's storage (`GET /storage/usage`) shows each application's encrypted
+ * files as one item they can free (`DELETE /storage/encrypted/:application`).
  *
  * Reading (`mediaPrivacyService.checkMediaAccess`): the owner as always, and any
  * SIGNED-IN person who has its id, subject to supervision, mutual block and
@@ -23,6 +31,9 @@ import { withoutServerOwnedMetadata } from './serverOwnedMetadata';
  * callers are refused.
  */
 export const ENCRYPTED_FILE_MIME = 'application/octet-stream';
+
+/** The server-owned metadata key naming the application an encrypted file was uploaded from. */
+export const ENCRYPTED_FILE_APPLICATION_KEY = 'encryptedApplicationId';
 
 /** The error code of an encrypted file asked to be anything but private. */
 export const ENCRYPTED_FILE_PRIVATE = 'ENCRYPTED_FILE_PRIVATE';
@@ -52,11 +63,27 @@ export function isEncryptedFile(file: EncryptedFileShape): boolean {
   );
 }
 
-/** The metadata an encrypted upload is stored with: the caller's, minus server keys, plus the mark. */
+/**
+ * The metadata an encrypted upload is stored with: the caller's, minus server
+ * keys, plus the mark and, when known, the application it came from.
+ */
 export function encryptedFileMetadata(
   metadata: Record<string, unknown> | null | undefined,
+  applicationId?: string | null,
 ): Record<string, unknown> {
-  return { ...(withoutServerOwnedMetadata(metadata) ?? {}), encrypted: true };
+  return {
+    ...(withoutServerOwnedMetadata(metadata) ?? {}),
+    encrypted: true,
+    ...(applicationId ? { [ENCRYPTED_FILE_APPLICATION_KEY]: applicationId } : {}),
+  };
+}
+
+/** The application an encrypted file was uploaded from, or null when none was recorded. */
+export function encryptedFileApplicationId(
+  metadata: Record<string, unknown> | null | undefined,
+): string | null {
+  const value = metadata?.[ENCRYPTED_FILE_APPLICATION_KEY];
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 /** 400 unless `visibility` is absent or `private`: an encrypted file is only ever private. */

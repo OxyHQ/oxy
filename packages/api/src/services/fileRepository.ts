@@ -52,6 +52,7 @@ import {
   notExists,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import { qualified } from '@oxy.so/db';
 import fileCache from '../utils/fileCache';
@@ -67,6 +68,7 @@ import {
 import { appListingScreenshots } from '../db/schema/appListingScreenshots';
 import { FILE_LIVE_STATUSES } from '../db/schema/files';
 import { messageAttachments } from '../db/schema/messageAttachments';
+import { ENCRYPTED_FILE_MIME } from '../utils/encryptedFiles';
 import type {
   FileAccessGrantRecord,
   FileReferenceRecord,
@@ -402,13 +404,24 @@ export async function findLiveFilesBySha256(
 export type OwnerFileListing = 'library' | 'trash';
 
 /**
+ * The rows `utils/encryptedFiles.isEncryptedFile` admits, as SQL: a person's
+ * private `application/octet-stream` file the server marked
+ * `metadata.encrypted`. Never NULL (a row without metadata is not one), so
+ * `not(encryptedFileCondition())` keeps every other row.
+ */
+export function encryptedFileCondition(): SQL {
+  return sql`coalesce(${files.metadata} @> '{"encrypted":true}'::jsonb, false) and ${files.visibility} = 'private' and ${files.mime} = ${ENCRYPTED_FILE_MIME} and ${files.ownerUserId} is not null and ${files.ownerApplicationId} is null`;
+}
+
+/**
  * One page of an ACCOUNT's files. `library` (the default) is what the person
  * keeps: `active` files, `blocked` ones (shown as removed after a claim) and
  * `lost` ones (shown as lost, ADR 0043 D13 — the person sees why the file no
  * longer opens, and deletes it when they want), newest first. `trash` is what they moved to trash and can restore or delete
  * for good (ADR 0043 D5), most recently trashed first. A trashed file is never
  * in the library: it is not served, and listing it among the person's files
- * would offer actions on something they put away.
+ * would offer actions on something they put away. Neither lists an end-to-end
+ * encrypted file ({@link encryptedFileCondition}).
  */
 export async function listFilesByOwner(
   ownerUserId: string,
@@ -424,6 +437,9 @@ export async function listFilesByOwner(
   const where = and(
     eq(files.ownerUserId, ownerUserId),
     trash ? eq(files.status, 'trash') : inArray(files.status, ['active', 'blocked', 'lost']),
+    // An end-to-end encrypted file is its app's to open, not the person's to
+    // browse: it is shown, by app, only in their storage (`GET /storage/usage`).
+    not(encryptedFileCondition()),
     options.inUse === undefined
       ? undefined
       : options.inUse

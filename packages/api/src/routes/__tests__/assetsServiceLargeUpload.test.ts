@@ -1121,6 +1121,37 @@ describe("POST /assets/uploads — a signed-in person's upload, straight to stor
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  it("records the application an encrypted upload came from: the client's, unless the session is an application's", async () => {
+    const person = await account();
+    const named = await application();
+    signedInAs(person);
+    const first = await uploadWhole('/assets/uploads', randomBytes(1024), {
+      mime: 'application/octet-stream',
+      filename: 'attachment',
+      encrypted: true,
+      app: named,
+      metadata: { encryptedApplicationId: 'forged' },
+    });
+    expect(first.complete.status).toBe(200);
+    expect((await fileRow(first.complete.body.data.file.id)).metadata).toMatchObject({
+      encrypted: true,
+      encryptedApplicationId: named,
+    });
+
+    const bound = await application();
+    signedInAs(person, bound);
+    const second = await uploadWhole('/assets/uploads', randomBytes(1024), {
+      mime: 'application/octet-stream',
+      filename: 'attachment',
+      encrypted: true,
+      app: named,
+    });
+    expect(second.complete.status).toBe(200);
+    expect((await fileRow(second.complete.body.data.file.id)).metadata).toMatchObject({
+      encryptedApplicationId: bound,
+    });
+  });
+
   it('refuses an encrypted upload that is not private, and never lets metadata mark a plain one', async () => {
     const person = await account();
     signedInAs(person);

@@ -1196,11 +1196,29 @@ an explicit flag (`utils/encryptedFiles.ts`):
   `ENCRYPTED_FILE_CONFLICT` (a fresh key makes this all but impossible); the
   plain file is neither opened up nor handed back as ciphertext.
 - **Deletion** stays the owner's (`DELETE /assets/:id`).
+- **Out of the library, one item in storage** (2026-12-12). Only its app can
+  open an encrypted file, so it is not the person's to browse: `GET /assets`
+  leaves it out of the library and the trash (and their counts). Each upload
+  records the application it came from as the server-owned
+  `metadata.encryptedApplicationId` (`services/encryptedFileStorage.service.ts`:
+  the session's application, an application token's, the registered `Origin`'s,
+  else the client's `app` — the shared device session cannot say which app it
+  is); `GET /storage/usage` shows each application's encrypted files, active and
+  in trash, as ONE item (`encryptedFiles`: `applicationId`, the registry `name`
+  and `icon`, `bytes`, `count`), counted in `totalUsedBytes` and in no category,
+  and `DELETE /storage/encrypted/:application` (`unattributed` for files no
+  application was recorded for) deletes them for good, a batch at a time —
+  never to trash: nobody can open them anyway, and the point is the space. Only
+  that account's encrypted files of that application go; the attachments that
+  named them show as no longer available in the app. No column or index: the
+  metadata and `files_owner_user_id_status_idx` serve both.
 
 The Bloom client (`@oxy.so/services`): `uploadEncryptedOxyFile` uploads a
-sealed local file as is, and `FileManagementScreen`'s `handOff` mode hands the
-picked documents to the app (which encodes and seals them) instead of
-uploading them.
+sealed local file as is (naming the app's client id as `app`), and
+`FileManagementScreen`'s `handOff` mode hands the picked documents to the app
+(which encodes and seals them) instead of uploading them. The account menu's
+storage card lists each app's encrypted files ("Allo encrypted files") with
+Free up space, confirmed.
 
 ### Required changes in other repositories (stage 4c)
 

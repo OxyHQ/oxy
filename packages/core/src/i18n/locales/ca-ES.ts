@@ -307,6 +307,17 @@ const dict = {
       unavailable: "Detalls d'ús no disponibles",
       upgrade: 'Millorar el pla',
       manage: "Gestionar l'emmagatzematge",
+      encryptedApp: 'Fitxers xifrats de {{app}}',
+      encryptedOther: 'Altres fitxers xifrats',
+      encryptedNote:
+        'Xifrats d’extrem a extrem. Només l’app els pot obrir, per això no són als teus fitxers.',
+      freeUp: 'Allibera espai',
+      freeUpTitle: 'Vols alliberar {{size}}?',
+      freeUpMessage:
+        'Tot el que hi ha a «{{name}}» s’eliminarà per sempre. Ja no es podrà obrir, ni a l’app ni enlloc.',
+      freeUpConfirm: 'Elimina',
+      freedUp: 'S’han alliberat {{size}}',
+      freeUpFailed: 'No s’ha pogut alliberar l’espai. Torna-ho a provar.',
     },
     data: 'Les teves dades a Oxy',
     settings: "Configuració d'Oxy",
