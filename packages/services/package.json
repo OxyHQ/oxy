@@ -36,7 +36,7 @@
     "test": "bun run check:bloom"
   },
   "devDependencies": {
-    "@oxy.so/bloom-language-compiler": "2.0.0",
+    "@oxy.so/bloom-language-compiler": "2.1.0",
     "@oxy.so/core": "workspace:*"
   },
   "//@oxy.so/core": "bloom.json reads core's Bloom package at `../core`: from npm that is `node_modules/@oxy.so/core`, installed beside this package. 7.81.0 supplies `isValidPersonName`, which the name fields check with.",

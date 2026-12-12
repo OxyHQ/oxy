@@ -261,7 +261,7 @@
     }
   },
   "devDependencies": {
-    "@oxy.so/bloom-language-compiler": "2.0.0",
+    "@oxy.so/bloom-language-compiler": "2.1.0",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@types/express": "catalog:",
     "@types/invariant": "^2.2.37",
