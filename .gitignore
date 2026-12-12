@@ -24,10 +24,6 @@ build/
 .turbo
 *.tsbuildinfo
 
-# test-app-vite ships a shadcn `src/lib/` SOURCE directory (the `cn()` helper),
-# which the broad `lib/` build-output rule above would otherwise swallow.
-!packages/test-app-vite/src/lib/
-!packages/test-app-vite/src/lib/**
 # A Bloom package's `lib/<Module>/` folders are its modules' SOURCE (Bloom ADR 0012): core's Bloom package
 # (packages/core/bloom.json) keeps its modules there, and core's TypeScript builds to dist/.
 !packages/core/lib/
@@ -117,8 +113,6 @@ jspm_packages/
 .vscode-test
 
 # Allow library wrappers
-!/packages/services/src/lib/
-!/packages/services/src/lib/sonner.ts
 !/packages/accounts/lib/
 !/packages/auth/lib/
 !/packages/console/src/lib/

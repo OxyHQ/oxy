@@ -19,7 +19,7 @@ assert(
   'Consumer must be outside the checkout so Bun cannot join its workspace',
 );
 assert(!fs.existsSync(output), 'Use a fresh consumer directory to prevent stale installed bytes');
-const packages = ['contracts', 'protocol', 'telemetry', 'core', 'services', 'mcp'];
+const packages = ['contracts', 'protocol', 'telemetry', 'core', 'mcp'];
 const tarballs = new Map();
 for (const name of packages) {
   const candidates = fs
@@ -48,14 +48,9 @@ run('bun', ['install', '--frozen-lockfile', '--minimum-release-age=0']);
 const requireConsumer = createRequire(manifestPath);
 const semver = requireConsumer('semver');
 // A tarball override must not hide a product's incompatible declared dependency
-// or peer range. Major upgrades require a compatible published product version,
-// except the pairs below, each a deliberate major a product has not followed yet.
-const KNOWN_MAJOR_LAG = new Map([
-  // services 16 removed the React account screens (use the Bloom packages); the
-  // published React Gemies SDK still peers services 15 and stays there until it
-  // is on Bloom. This consumer only reads its runtime API (session-composition).
-  ['@gemies/sdk', new Set(['@oxy.so/services'])],
-]);
+// or peer range. Major upgrades require a compatible published product version.
+// @oxy.so/services is not packed: since 17.0.0 it is the Bloom package alone, so
+// the React SDKs here take the 15.x they peer from npm, as React apps do.
 for (const product of Object.keys(manifest.dependencies).filter((name) => !tarballs.has(name))) {
   const productManifest = JSON.parse(
     fs.readFileSync(path.join(output, 'node_modules', product, 'package.json'), 'utf8'),
@@ -63,7 +58,6 @@ for (const product of Object.keys(manifest.dependencies).filter((name) => !tarba
   for (const section of ['dependencies', 'peerDependencies']) {
     for (const [name, range] of Object.entries(productManifest[section] ?? {})) {
       if (!tarballs.has(name)) continue;
-      if (section === 'peerDependencies' && KNOWN_MAJOR_LAG.get(product)?.has(name)) continue;
       const installed = JSON.parse(
         fs.readFileSync(path.join(output, 'node_modules', name, 'package.json'), 'utf8'),
       );

@@ -1140,7 +1140,7 @@ jobs:
           bunx tsc --noEmit -p .
       - name: 'Expo ESLint: env-var and DOM-export rules'
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run --filter accounts --filter commons --filter test-app lint:expo
+        run: bun run --filter accounts --filter commons lint:expo
 
       - name: 'API Checks: guard the Inbox Daily Brief read boundary'
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -1505,8 +1505,7 @@ jobs:
 
   # The app-facing packages' suites: services, auth, commons, accounts and
   # Console, on one runner with one install. Same rule as `packages-platform`:
-  # dependency order, each build once at the first suite that needs it, and
-  # services' own tests run before services is built, as they always did.
+  # dependency order, each build once at the first suite that needs it.
   packages-apps:
     name: Package Tests (apps)
     needs: scope
@@ -1549,59 +1548,33 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bunx turbo run build --filter=@oxy.so/contracts --filter=@oxy.so/protocol --filter=@oxy.so/core
 
-      # Services SDK tests (Jest — build workspace deps first)
+      # Services is the Bloom package alone (17.0.0): its checks build the
+      # sign-in models with the pinned Bloom compiler and hold its strings to
+      # core's dictionaries. Nothing to build or pack beyond the tarball.
       - name: 'Services Tests: test'
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
         run: bun run test
-        working-directory: ./packages/services
-      # `postbuild` runs scripts/verify-package.mjs, which packs the tarball and
-      # asserts every `exports` target is really in it. A named step of its own:
-      # a packaging gate that only runs as a side effect of an unrelated suite's
-      # build is one edit away from running nowhere, and no step name would say
-      # so. This is also the services build auth, commons and accounts use.
-      - name: 'Services Tests: build and verify the publishable package'
-        id: build-services
-        if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
-        run: bun run build
         working-directory: ./packages/services
       # PR/nightly composition lives in scaffold-smoke. Queue/push must also
       # exercise the exact tree release-packages will publish, inside this
       # existing required job rather than another runner or permissive release.
       - name: 'Core Tests: published product SDK composition'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' && github.event_name != 'pull_request' }}
         run: |
           bun run --cwd packages/mcp build
           mkdir -p "$RUNNER_TEMP/product-sdk-tarballs"
-          for package in contracts protocol telemetry core services mcp; do
+          for package in contracts protocol telemetry core mcp; do
             bun pm pack --ignore-scripts --cwd "packages/$package" --destination "$RUNNER_TEMP/product-sdk-tarballs"
           done
           node packages/core/scripts/test-product-sdk-composition.mjs "$RUNNER_TEMP/product-sdk-tarballs" "$RUNNER_TEMP/product-sdk-composition"
 
-      - name: 'Services Tests: enforce services web bundle budget'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' }}
-        run: bun run build && bun run check:bundle-budget
-        working-directory: ./packages/test-app-vite
-      # The oldest stack services declares: Expo SDK 58 (React Native 0.88,
-      # React 19.3), the first SDK with what Bloom 23 needs, plus
-      # react-native-web 0.21 and react-native-macos 0.83 (Astro). Installed
-      # from compat/expo-58's own lockfile in a directory
-      # outside the checkout, with the workspace packages packed as npm would
-      # ship them; then peers, a typecheck, renders on iOS/web/macOS and a Metro
-      # bundle for iOS (Hermes). No macOS bundle until react-native-macos 0.87
-      # exists (Astro's macOS target stays on services 14).
-      # compat/expo-58/check.mjs says how.
-      - name: 'Services Tests: Expo SDK 58 / react-native-macos 0.83 consumer'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' }}
-        run: bun run check:compat-expo-58
-        working-directory: ./packages/services
-
       # Auth IdP tests (bun test — NOT jest)
       - name: 'Auth Tests: test'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
         run: bun run test
         working-directory: ./packages/auth
       - name: 'Auth Tests: typecheck'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
         run: bunx tsc --noEmit
         working-directory: ./packages/auth
 
@@ -1614,15 +1587,15 @@ jobs:
       # Jest never compiles the root layout or any screen it does not import, so a
       # broken JSX tree can reach main green without this.
       - name: 'Commons Tests: typecheck'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' && steps.build-splash.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
         run: bunx tsc --noEmit -p tsconfig.json
         working-directory: ./packages/commons
       - name: 'Commons Tests: test'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' && steps.build-splash.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
         run: bun run test
         working-directory: ./packages/commons
       - name: 'Accounts Tests: test'
-        if: ${{ !cancelled() && steps.build-services.outcome == 'success' && steps.build-splash.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
         run: bun run test
         working-directory: ./packages/accounts
 
@@ -1683,8 +1656,8 @@ jobs:
   # The Android Kotlin nothing else compiles: Commons' identity host
   # (modules/oxy-identity-host: the key-holding provider, its crypto and the
   # JVM test that pins it to vectors.json, the same file @oxy.so/core's tests
-  # check) and @oxy.so/services' native modules (device-session hosts, the
-  # Commons client). A throwaway `expo prebuild` of Commons gives Gradle a real
+  # check) and the native modules of the @oxy.so/services 15.x Commons pins
+  # (device-session hosts, the Commons client). A throwaway `expo prebuild` of Commons gives Gradle a real
   # project; only the two library modules compile, and only the host's JVM unit
   # test runs — no app, no NDK, no emulator.
   #

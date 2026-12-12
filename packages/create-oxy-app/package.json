@@ -49,6 +49,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "typescript-native": "catalog:"
+    "typescript-native": "catalog:",
+    "@oxy.so/services": "npm:@oxy.so/services@15.4.0"
   }
 }

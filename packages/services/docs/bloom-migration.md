@@ -1,8 +1,10 @@
 # Services UI: migration to Bloom
 
-`@oxy.so/services`' React UI (`src/ui/`) moves into the package's Bloom modules (`ui/`, `bloom.json`), ported from the React code.
-On the `bloom` branch each React piece is deleted in the commit that lands its Bloom twin with its tests; the published npm
-versions are untouched until `bloom` merges into `main`. At the end `packages/services` has no React, Expo or React Native left.
+`@oxy.so/services`' React UI (`src/ui/`) moved into the package's Bloom modules (`ui/`, `bloom.json`), ported from the React code.
+**Done in 17.0.0:** `packages/services` has no React, Expo or React Native left. The pieces below still marked **twin**, **partial**
+or **none** were deleted with the rest: no consumer of 16.x needed them, and the React apps that use them (oxy's `accounts`,
+`auth`, `commons`, Gemies' React SDK and the other Expo apps) keep them from the 15.x they pin until they are on Bloom. Their Bloom
+port comes with the app that needs it. The tables are the record of what was ported.
 
 Who uses a piece on `main` today: **M** Mention (`packages/frontend`), **G** Gemies (`packages/app`, `packages/sdk`), **O** oxy's
 own apps (`accounts`, `commons`, `console`, `auth`). Status: **done** (Bloom twin with tests, React deleted), **twin** (Bloom twin,

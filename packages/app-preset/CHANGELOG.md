@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/app-preset`
 
+## 6.9.4
+
+### Fixed
+
+- The `@oxy.so/services` peer stops below 17.0.0 (`>=13.4.0 <17.0.0`). Services 17 is the Bloom package alone and ships none of the Expo plugins this preset applies (`plugins/withOxySharedPermissions`, `withOxyReleaseSigning`); an Expo app stays on Services 15.x.
+
 ## 6.9.3
 
 ### Fixed

@@ -9,16 +9,19 @@ const {
   writeFileSync,
 } = require('node:fs');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { dirname, join, resolve } = require('node:path');
 
 const withOxyAppPreset = require('../plugin/withOxyAppPreset');
 
-/** A throwaway app whose node_modules links the real `@oxy.so/services` of this workspace. */
+/**
+ * A throwaway app whose node_modules links the real `@oxy.so/services` an Expo app installs: the 15.x
+ * this package's devDependencies name (17.0.0 and later are the Bloom package alone, with no plugins).
+ */
 function fakeApp() {
   const root = mkdtempSync(join(tmpdir(), 'oxy-preset-app-'));
   mkdirSync(join(root, 'node_modules', '@oxy.so'), { recursive: true });
   symlinkSync(
-    resolve(__dirname, '../../services'),
+    dirname(require.resolve('@oxy.so/services/package.json')),
     join(root, 'node_modules', '@oxy.so', 'services'),
     'dir',
   );
@@ -199,7 +202,7 @@ test('Noxcturnal is opt-in, development-only, and explicit app experiments take 
 });
 
 const SDK58_BUILD_GRADLE = readFileSync(
-  resolve(__dirname, '../../services/__tests__/plugins/fixtures/expo-58-app-build.gradle'),
+  resolve(__dirname, 'fixtures/expo-58-app-build.gradle'),
   'utf8',
 );
 
