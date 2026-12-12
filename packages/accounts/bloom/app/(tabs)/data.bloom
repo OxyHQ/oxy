@@ -1,13 +1,135 @@
+import AccountReads
+import Config
+import OxyAccountCenter
+import OxyAccountData
 import Page
-import SettingsDialog
+import Sections
+import Session
 
-/// `/data` (app/(tabs)/data.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: privacy settings, the identity export (a file), the delete-account hand-off to Commons.
+/// `/data` (app/(tabs)/data.tsx): Data & privacy: download the account's signed data export (asked first, saved as a file), the
+/// privacy switches (data sharing, location, analytics, showing activity) and Delete account: an account without a key deletes itself
+/// in the account center; one with a Commons key is deleted in Commons, which holds the key (asked first, then Commons' link).
 struct DataScreen: View {
+  private let session = Session.shared
+  @Query private var settings: [String: Bool] = privacySettingsQuery()
+  @State private var pending: String? = none
+  @State private var downloading: Bool = false
+
+  func value(_ key: String, _ fallback: Bool) -> Bool { settings.value?[key] ?? fallback }
+
+  /// Saves one switch (`handlePrivacyUpdate`).
+  func update(_ key: String, _ on: Bool) {
+    pending = key
+    Task {
+      do { try await updatePrivacySetting(key, on) } catch {
+        toast.error(failureMessage(error, String(localized: "data.privacy.updateFailed")))
+      }
+      if pending == key { pending = none }
+    }
+  }
+
+  /// Asks, then saves the export (`handleDownloadData`, `downloadExport`).
+  func download() {
+    Task {
+      let sure = await confirm(
+        title: String(localized: "data.download.promptTitle"),
+        message: String(localized: "data.download.promptMessage"),
+        confirmLabel: String(localized: "data.download.confirm"),
+        cancelLabel: String(localized: "common.cancel"),
+      )
+      if !sure { return }
+      downloading = true
+      do {
+        if try await saveIdentityExport(session.account) { toast.success(String(localized: "data.download.successMessage")) }
+      } catch { toast.error(failureMessage(error, String(localized: "data.download.failedDefault"))) }
+      downloading = false
+    }
+  }
+
+  /// Delete account (`handleDeleteAccount`): the center's for an account without a key; Commons' for one with a key.
+  func deleteAccount() {
+    let keyed = !(session.user?.publicKey ?? "").isEmpty
+    if !keyed {
+      session.showScreen("DeleteAccount")
+      return
+    }
+    Task {
+      let sure = await confirm(
+        title: String(localized: "data.deleteAccount.title"),
+        message: String(localized: "data.deleteAccount.commonsMessage"),
+        confirmLabel: String(localized: "data.deleteAccount.openCommons"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      guard let url = URL(string: COMMONS_DELETE_ACCOUNT_URL), Browser.open(url) else {
+        toast.error(String(localized: "data.deleteAccount.commonsUnavailable"))
+        return
+      }
+    }
+  }
+
+  func toggleRow(_ key: String, _ fallback: Bool, titleKey: String, glyph: Glyph) -> View {
+    let on = value(key, fallback)
+    GroupedSectionItem(String(localized: titleKey))
+    .leadingView(AccountRowIcon(glyph: glyph, tint: .tertiary))
+    .description(String(localized: "\(titleKey)Subtitle"))
+    .trailing(
+      Toggle(Binding(get: on, set: { next in update(key, next) }))
+      .label(String(localized: titleKey))
+      .disabled(pending == key),
+    )
+  }
+
+  func content() -> View {
+    if settings.isLoading {
+      RowsSkeleton(rows: 6)
+    } else {
+      AccountsSections {
+        AccountsSection(
+          title: String(localized: "data.sections.download"),
+          subtitle: String(localized: "data.sections.downloadSubtitle"),
+        ) {
+          GroupedSection {
+            GroupedSectionItem(String(localized: "data.download.title"))
+            .leadingView(AccountRowIcon(glyph: .download, tint: .tertiary))
+            .description(String(localized: "data.download.subtitle"))
+            .trailing(Group { if downloading { Loading().size(.sm) } })
+            .chevron(!downloading)
+            .disabled(downloading)
+            .onPress { download() }
+          }
+        }
+        AccountsSection(
+          title: String(localized: "data.sections.privacy"),
+          subtitle: String(localized: "data.sections.privacySubtitle"),
+        ) {
+          GroupedSection {
+            toggleRow("dataSharing", true, titleKey: "data.privacy.dataSharing", glyph: .share)
+            toggleRow("locationSharing", false, titleKey: "data.privacy.locationSharing", glyph: .mapPin)
+            toggleRow("analyticsSharing", true, titleKey: "data.privacy.analytics", glyph: .lineChart)
+            toggleRow("showActivity", true, titleKey: "data.privacy.showActivity", glyph: .eye)
+          }
+        }
+        AccountsSection(
+          title: String(localized: "data.sections.account"),
+          subtitle: String(localized: "data.sections.accountSubtitle"),
+        ) {
+          GroupedSection {
+            accountRow(
+              String(localized: "data.deleteAccount.title"),
+              subtitle: String(localized: "data.deleteAccount.subtitle"),
+              glyph: .deleteBin,
+              tint: .error,
+              onPress: { deleteAccount() },
+            )
+          }
+        }
+      }
+    }
+  }
+
   var body: some View {
-    AccountsPage(
-      title: String(localized: "data.title"),
-      subtitle: String(localized: "data.subtitle"),
-    ) { ListSkeleton() }
+    AccountsPage(title: String(localized: "data.title"), subtitle: String(localized: "data.subtitle")) { content() }
   }
 }

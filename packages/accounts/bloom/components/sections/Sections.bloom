@@ -138,3 +138,45 @@ public struct RowsSkeleton: View {
 
   public var body: some View { AccountRowsSkeleton(rows: rows) }
 }
+
+/// One card of a grid (`AccountInfoCard`): its glyph in its tinted circle, its title over its value, pressable when `onPress` is given.
+public struct InfoCard {
+  public let id: String
+  public let glyph: Glyph
+  public let tint: ColorRole
+  public let title: String
+  public let value: String
+  public var onPress: (() -> Void)? = none
+}
+
+/// Cards two to a row (`AccountInfoGrid`): each at least about half the row, 12 apart, bordered, the glyph above the title (12,
+/// muted) and the value (20, bold).
+public struct InfoGrid: View {
+  public let cards: [InfoCard]
+
+  func card(_ item: InfoCard) -> View {
+    Card {
+      AccountRowIcon(glyph: item.glyph, tint: item.tint)
+      VStack(alignment: .leading, spacing: .xs) {
+        Text(item.title).font(.caption1).weight(.medium).foregroundStyle(.muted)
+        Text(item.value).font(.title3).weight(.bold)
+      }
+    }
+    .style(.outline)
+    .spacing(.xl)
+    .align(.leading)
+    .padding(.all, .lg)
+    .grow()
+    .frame(minWidth: "45%")
+    .label("\(item.title), \(item.value)")
+    .onPress(item.onPress)
+  }
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .md) {
+      for item in cards { card(item).id(item.id) }
+    }
+    .wrap()
+    .frame(width: .full)
+  }
+}
