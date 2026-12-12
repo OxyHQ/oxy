@@ -1,0 +1,46 @@
+import AppRoles
+
+test("roles: a permission key is 2 to 4 dot-separated lowercase segments of at most 64 characters") {
+  #expect(isApplicationPermissionKey("payments.operate"))
+  #expect(isApplicationPermissionKey("a.b_c.d1.e"))
+  #expect(isApplicationPermissionKey("a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
+  #expect(!isApplicationPermissionKey("payments"))
+  #expect(!isApplicationPermissionKey("Payments.operate"))
+  #expect(!isApplicationPermissionKey("a.b.c.d.e"))
+  #expect(!isApplicationPermissionKey("1a.b"))
+  #expect(!isApplicationPermissionKey("a..b"))
+  #expect(!isApplicationPermissionKey("a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
+}
+
+test("roles: a grant goes to the handle without its @ and sends a reason only when given") {
+  #expect(grantUsername("  @alice ") == "alice")
+  #expect(grantUsername("bob") == "bob")
+  let plain = grantBody(username: "alice", permission: "payments.operate", reason: "")
+  #expect(plain?["username"]?.string == "alice")
+  #expect(plain?["permission"]?.string == "payments.operate")
+  #expect(plain?["reason"] == none)
+  #expect(grantBody(username: "a", permission: "x.y", reason: "on call")?["reason"]?.string == "on call")
+}
+
+test("roles: the vocabulary is sent whole, each key with its description") {
+  let body = declarePermissionsBody([DeclaredPermission(key: "a.b", description: "A", heldByAccountRoles: ["owner"])])
+  let first = body?["permissions"]?.array?.first
+  #expect(first?["key"]?.string == "a.b")
+  #expect(first?["description"]?.string == "A")
+  #expect(first?["heldByAccountRoles"] == none)
+}
+
+test("roles: held-by names the owning account's roles in their order, holders count the grants of a key") {
+  #expect(orderedAccountRoles(["viewer", "owner", "stranger", "admin"]) == ["owner", "admin", "viewer"])
+  let grants = [RoleGrant(id: "1", permission: "a.b", userId: "u1"), RoleGrant(id: "2", permission: "a.b", userId: "u2"), RoleGrant(id: "3", permission: "c.d", userId: "u1")]
+  #expect(holdersOf("a.b", grants) == 2)
+  #expect(holdersOf("e.f", grants) == 0)
+}
+
+test("roles: the lists read the wire's items") {
+  let permissions = readDeclaredPermissions(try? JSON.parse("{\"items\":[{\"key\":\"a.b\",\"description\":\"A\",\"heldByAccountRoles\":[\"admin\"]},{\"description\":\"no key\"}]}"))
+  #expect(permissions == [DeclaredPermission(key: "a.b", description: "A", heldByAccountRoles: ["admin"])])
+  let grants = readRoleGrants(try? JSON.parse("{\"items\":[{\"id\":\"g1\",\"permission\":\"a.b\",\"userId\":\"u1\",\"username\":null,\"grantedAt\":\"2026-10-22T10:00:00Z\",\"grantReason\":\"why\"}]}"))
+  #expect(grants.first?.username == none)
+  #expect(grants.first?.grantReason == "why")
+}

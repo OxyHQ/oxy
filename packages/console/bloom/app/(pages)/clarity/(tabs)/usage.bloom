@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity/usage` (app/(shell)/(pages)/clarity/usage.tsx): quotas beside the measured usage (components/clarity/ClarityUsage.tsx).
+struct ClarityUsageScreen: View {
+  var body: some View { ClarityUsage() }
+}

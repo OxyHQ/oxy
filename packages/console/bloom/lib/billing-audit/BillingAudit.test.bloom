@@ -1,0 +1,101 @@
+import BillingAudit
+
+// The Expo app's lib/__tests__/billing-audit.test.ts. The fixtures are the rows `GET /accounts/:id/billing/audit` projects: a
+// non-negative exact `amount`, a separate `direction`, an `actorKind` with no id beside it, and three reference columns of which a
+// reversal is the only kind that fills two.
+
+func entry(_ id: String, kind: String, amount: String, actorKind: String = "machine", receiptId: String? = none, refundId: String? = none, invoiceId: String? = none) -> BillingAuditEntry {
+  BillingAuditEntry(
+    id: id,
+    kind: kind,
+    currency: "USD",
+    amount: amount,
+    direction: "in",
+    actorKind: actorKind,
+    receiptId: receiptId,
+    refundId: refundId,
+    invoiceId: invoiceId,
+    createdAt: "2026-08-18T10:00:00.000Z",
+  )
+}
+
+let TOP_UP = entry("entry_1", kind: "top_up", amount: "25.000000000000")
+let GRANT = entry("entry_2", kind: "promotional_grant", amount: "10.000000000000", actorKind: "staff")
+let REVERSAL = entry("entry_3", kind: "settlement_reversal", amount: "0.004212000000", receiptId: "receipt_1", refundId: "refund_1")
+let INVOICE_PAYMENT = entry("entry_4", kind: "invoice_payment", amount: "120.000000000000", invoiceId: "invoice_1")
+
+// THE load-bearing case: the fields fed in disagreement. Every customer-facing kind is `in` today, so a direction read from the kind
+// would look right on every row the ledger writes now, and be wrong on a money screen on the first kind that is not.
+test("the direction is read from the direction field, not from the kind that correlates with it") {
+  #expect(billingAuditDirection("out").sign == "-")
+  #expect(billingAuditAmount(amount: REVERSAL.amount, currency: REVERSAL.currency, direction: "out").hasPrefix("-"))
+  #expect(billingAuditAmount(REVERSAL).hasPrefix("+"))
+}
+
+test("the three directions read three distinct ways") {
+  let readings = ["in", "out", "none"].map { d in billingAuditDirection(d) }
+  #expect(readings.map { r in r.sign } == ["+", "-", ""])
+  #expect(Set(readings.map { r in r.tone }).count == 3)
+  #expect(Set(readings.map { r in r.label }).count == 3)
+}
+
+test("an unmoved entry has no sign") {
+  #expect(billingAuditDirection("none").sign == "")
+  #expect(billingAuditDirection("none").tone == "neutral")
+}
+
+test("an amount a Double would mangle comes through intact") {
+  let exact = billingAuditAmount(amount: "9007199254740993.000000000001", currency: "USD", direction: "in")
+  #expect(exact == "+9,007,199,254,740,993.000000000001 USD")
+  #expect(!exact.contains("9007199254740992"))
+}
+
+test("a tiny reversal stays legible instead of rounding to nothing") {
+  #expect(billingAuditAmount(REVERSAL) == "+0.004212 USD")
+}
+
+test("the amount is signed from the direction without negating the value") {
+  #expect(billingAuditAmount(amount: TOP_UP.amount, currency: "USD", direction: "out") == "-25.00 USD")
+  #expect(billingAuditAmount(amount: TOP_UP.amount, currency: "USD", direction: "none") == "25.00 USD")
+  #expect(billingAuditAmount(TOP_UP) == "+25.00 USD")
+}
+
+test("the author is a kind, never a person") {
+  #expect(billingAuditActorLabel("staff") == "by Oxy staff")
+  #expect(billingAuditActorLabel("machine") == "automatic")
+  #expect(billingAuditActorLabel("unknown") == "author not recorded")
+  for label in ["staff", "machine", "unknown"] {
+    for digit in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] { #expect(!billingAuditActorLabel(label).contains(digit)) }
+  }
+}
+
+test("an unrecorded author is kept apart from an automatic one") {
+  #expect(billingAuditActorLabel("unknown") != billingAuditActorLabel("machine"))
+}
+
+test("each of the four kinds is explained distinctly") {
+  #expect(Set(BILLING_AUDIT_KINDS.map { k in billingAuditKindDescription(k) }).count == 4)
+  #expect(billingAuditKindDescription("settlement_reversal").contains("returned"))
+}
+
+test("a reversal carries both its references, not the first") {
+  #expect(billingAuditReferences(REVERSAL) == [BillingAuditReference(label: "receipt", id: "receipt_1"), BillingAuditReference(label: "refund", id: "refund_1")])
+}
+
+test("an invoice payment carries its invoice") {
+  #expect(billingAuditReferences(INVOICE_PAYMENT) == [BillingAuditReference(label: "invoice", id: "invoice_1")])
+}
+
+test("no reference is invented for a kind that has none") {
+  #expect(billingAuditReferences(TOP_UP).isEmpty)
+  #expect(billingAuditReferences(GRANT).isEmpty)
+}
+
+test("a page keeps the server's order and its cursor, and the first page sends no cursor") {
+  let page = readBillingAuditPage(try? JSON.parse("{\"data\":[{\"id\":\"b\",\"kind\":\"top_up\",\"currency\":\"USD\",\"amount\":\"1\",\"direction\":\"in\",\"actorKind\":\"machine\",\"receiptId\":null,\"refundId\":null,\"invoiceId\":null,\"createdAt\":\"x\"},{\"id\":\"a\"}],\"count\":2,\"nextCursor\":\"c1\"}"))
+  #expect(page.entries.map { e in e.id } == ["b", "a"])
+  #expect(page.nextCursor == "c1")
+  #expect(page.entries[0].receiptId == none)
+  #expect(!billingAuditPath("acct_1", cursor: none).contains("cursor"))
+  #expect(billingAuditPath("acct_1", cursor: "c1").hasSuffix("&cursor=c1"))
+}

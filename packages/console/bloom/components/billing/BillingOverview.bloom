@@ -1,0 +1,440 @@
+// The billing overview's parts (the Expo app's components/billing/BalanceStats.tsx, ProfileSection.tsx, AutoRechargeSection.tsx,
+// AutoRechargeDialog.tsx, InvoicesTable.tsx, AutoRechargeAttempts.tsx, TopUpDialog.tsx and BillingSkeleton.tsx).
+
+import ApiError
+import ChartCards
+import DataTable
+import Dates
+import I18n
+import Money
+import Page
+import Reporting
+import ReportingCharts
+import StatCards
+
+/// The chip hue of one of the original's hue names (`lime`, `rose`, `yellow`, `cyan`, `blue`, `purple`, `gray`, `neutral`).
+func chipHue(_ name: String) -> ChipHue {
+  switch name {
+  case "lime":
+    return .lime
+  case "rose":
+    return .rose
+  case "yellow":
+    return .yellow
+  case "cyan":
+    return .cyan
+  case "blue":
+    return .blue
+  case "purple":
+    return .purple
+  case "neutral":
+    return .neutral
+  default:
+    return .gray
+  }
+}
+
+/// A status chip in one of the original's hues (its `Chip size="md" hue=…`).
+public struct HueChip: View {
+  public let label: String
+  public let hue: String
+  /// What assistive technology says, when the label alone does not (a sign is not a word).
+  public var spoken: String? = none
+  /// The chip's size: `md`, the original's, by default.
+  public var large: Bool = false
+
+  public var body: some View {
+    Chip(Text(label)).size(large ? .lg : .md).hue(chipHue(hue)).label(spoken)
+  }
+}
+
+/// An ISO instant as a table sorts it: by its time; nothing when it is not one.
+public func instantValue(_ iso: String) -> DataValue {
+  guard let date = Date.parse(iso8601: iso) else { return .empty }
+  return .instant(date)
+}
+
+/// A grouped section's skeleton: a title over rows of a label and a value (`GroupSkeleton`).
+public struct GroupSkeleton: View {
+  public var rows: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .md) {
+        Skeleton("text").frame(width: "30%", height: "14")
+        VStack(alignment: .leading, spacing: .md) {
+          for index in range(rows) {
+            HStack(alignment: .center, spacing: .lg) {
+              Skeleton("text").frame(width: "35%", height: "14")
+              Skeleton("text").frame(width: "25%", height: "14")
+            }
+            .justify(.between)
+            .frame(width: .full)
+            .id(index)
+          }
+        }
+        .padding(.all, .lg)
+        .border(.border, .hairline)
+        .corner(.xl)
+        .frame(width: .full)
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .grow()
+    .frame(minWidth: "288")
+  }
+}
+
+/// The overview's skeleton: the balance figures, two grouped sections side by side, a table (`OverviewSkeleton`).
+public struct BillingOverviewSkeleton: View {
+  public init() {}
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      StatsSkeleton()
+      HStack(alignment: .top, spacing: .lg) {
+        GroupSkeleton(rows: 5)
+        GroupSkeleton(rows: 3)
+      }
+      .wrap()
+      .frame(width: .full)
+      TableSkeleton(rows: 4, columns: 4)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// What the account holds, per currency, with the buckets kept apart (`BalanceStats`). There is no total: purchased, promotional and
+/// held money are three different things; "Available to spend" is the server's own headroom. An invoiced account also gets its
+/// credit line.
+public struct BalanceStats: View {
+  public let balance: LedgerBalance
+
+  func stats(_ bucket: LedgerBalanceBucket) -> [StatCardsItem] {
+    let money = { amount in formatMoneyHeadline(amount, bucket.currency) }
+    let note = { text in ChartDelta(label: text, tone: .neutral) }
+    return [
+      StatCardsItem(icon: .bankCard, label: String(localized: "billingPage.balance.available"), value: money(bucket.availableToSpend), delta: note(String(localized: "billingPage.mode.\(balance.billingMode ?? "prepaid")"))),
+      StatCardsItem(icon: .coins, label: String(localized: "billingPage.balance.purchased"), value: money(bucket.purchased), delta: note(String(localized: "billingPage.balance.chips.purchased"))),
+      StatCardsItem(icon: .gift, label: String(localized: "billingPage.balance.promotional"), value: money(bucket.promotional), delta: note(String(localized: "billingPage.balance.chips.promotional"))),
+      StatCardsItem(icon: .lock, label: String(localized: "billingPage.balance.reserved"), value: money(bucket.reserved), delta: note(String(localized: "billingPage.balance.chips.reserved"))),
+    ]
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      for bucket in balance.balances {
+        VStack(alignment: .leading, spacing: .lg) {
+          if balance.balances.count > 1 { Text(bucket.currency).font(.lg).weight(.semibold) }
+          StatCards(stats: stats(bucket))
+          if balance.billingMode == "invoiced", let limit = balance.creditLimit {
+            StatBar(
+              String(localized: "billingPage.balance.creditUsed", args: ["used": formatMoneyHeadline(bucket.invoicedOutstanding, bucket.currency)]),
+              plotNumber(bucket.invoicedOutstanding),
+              max(plotNumber(limit), 1.0),
+            )
+            .rangeLabels(
+              formatMoneyHeadline("0", bucket.currency),
+              String(localized: "billingPage.balance.creditLimitOf", args: ["limit": formatMoneyHeadline(limit, bucket.currency)]),
+            )
+          }
+        }
+        .id(bucket.currency)
+      }
+      Text(String(localized: "billingPage.balance.explainer")).foregroundStyle(.muted)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// Who pays for the account and on what terms: the billing profile, read-only (`ProfileSection`).
+public struct ProfileSection: View {
+  public let state: AccountBillingState
+  /// The account that pays, when this one inherits its profile.
+  public var payerName: String? = none
+  public let canManage: Bool
+
+  public var body: some View {
+    let profile = state.profile
+    SettingsSection(String(localized: "billingPage.overview.profile")) {
+      GroupedSection {
+        GroupedSectionItem(String(localized: "billingPage.overview.paidBy")).value(payerName ?? String(localized: "billingPage.overview.thisAccount"))
+        GroupedSectionItem(String(localized: "billingPage.overview.mode")).value(String(localized: "billingPage.mode.\(profile.billingMode)"))
+        GroupedSectionItem(String(localized: "billingPage.overview.currency")).value(profile.currency)
+        GroupedSectionItem(String(localized: "billingPage.overview.status"))
+          .trailing(HueChip(label: profile.status, hue: profile.status == "active" ? "lime" : "gray"))
+        if profile.billingMode == "invoiced" {
+          GroupedSectionItem(String(localized: "billingPage.overview.creditLimit")).value(formatMoney(profile.creditLimit, profile.currency))
+        }
+      }
+      .caption(canManage ? String(localized: "billingPage.overview.modeSetByOxy") : none)
+    }
+    .grow()
+    .frame(minWidth: "288")
+  }
+}
+
+/// The automatic top-up rule, and the dialog that changes it (`AutoRechargeSection`).
+public struct AutoRechargeSection: View {
+  public let accountId: String
+  public let profile: BillingProfile
+  public let canManage: Bool
+  @State private var editing: Bool = false
+  /// Each opening of the dialog is a fresh one, starting from what is saved.
+  @State private var opening: Int = 0
+
+  func rule() -> String {
+    let rule = profile.autoRecharge
+    if rule.enabled, let threshold = rule.threshold, let amount = rule.amount {
+      return String(localized: "billingPage.overview.autoRechargeRule", args: [
+        "amount": formatMoney(amount, profile.currency),
+        "threshold": formatMoney(threshold, profile.currency),
+      ])
+    }
+    return String(localized: "billingPage.overview.off")
+  }
+
+  public var body: some View {
+    SettingsSection(String(localized: "billingPage.overview.autoRecharge")) {
+      GroupedSection {
+        GroupedSectionItem(String(localized: "billingPage.autoRecharge.rule"))
+          .lines(0)
+          .value(rule())
+          .trailing(
+            canManage
+              ? Button(String(localized: "billingPage.autoRecharge.edit")).style(.outline).size(.compact).onPress {
+                opening += 1
+                editing = true
+              }
+              : none,
+          )
+      }
+      .caption(String(localized: "billingPage.autoRecharge.footer"))
+      AutoRechargeDialog(presented: $editing, accountId: accountId, profile: profile).id(opening)
+    }
+    .grow()
+    .frame(minWidth: "288")
+  }
+}
+
+/// Turns automatic top-ups on or off, and sets when and by how much (`AutoRechargeDialog`). Both amounts are checked as the ledger's
+/// exact decimals and sent as typed; an enabled rule needs both. Mounted afresh on every opening, so it starts from what is saved.
+public struct AutoRechargeDialog: View {
+  @Binding var presented: Bool
+  public let accountId: String
+  public let profile: BillingProfile
+  @State private var enabled: Bool = profile.autoRecharge.enabled
+  @State private var threshold: String = profile.autoRecharge.threshold ?? ""
+  @State private var amount: String = profile.autoRecharge.amount ?? ""
+  @State private var problem: String? = none
+  @State private var saving: Bool = false
+
+  func store(_ patch: JSONValue, turnedOn: Bool) {
+    saving = true
+    Task {
+      do {
+        try await AccountBillingData.updateAutoRecharge(accountId: accountId, patch)
+        toast(String(localized: turnedOn ? "billingPage.autoRecharge.saved" : "billingPage.autoRecharge.off"))
+        presented = false
+      } catch { toast(failureMessage(error, String(localized: "billingPage.autoRecharge.failed"))) }
+      saving = false
+    }
+  }
+
+  func submit() {
+    if !enabled {
+      store(autoRechargeBody(enabled: false), turnedOn: false)
+      return
+    }
+    let t = threshold.trimmed()
+    let a = amount.trimmed()
+    if !isExactDecimal(t) || !isExactDecimal(a) {
+      problem = String(localized: "billingPage.autoRecharge.errorExact")
+      return
+    }
+    if isZeroAmount(a) {
+      problem = String(localized: "billingPage.autoRecharge.errorZero")
+      return
+    }
+    store(autoRechargeBody(enabled: true, threshold: t, amount: a), turnedOn: true)
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        HStack(alignment: .center, spacing: .lg) {
+          Text(String(localized: "billingPage.autoRecharge.enable")).weight(.medium).grow()
+          Toggle($enabled).label(String(localized: "billingPage.autoRecharge.enable"))
+        }
+        .frame(width: .full)
+        if enabled {
+          Field(String(localized: "billingPage.autoRecharge.threshold")) {
+            TextField($threshold, String(localized: "billingPage.autoRecharge.threshold")).inputMode(.decimal).placeholder("10.00")
+          }
+          .error(problem)
+          Field(String(localized: "billingPage.autoRecharge.amount")) {
+            TextField($amount, String(localized: "billingPage.autoRecharge.amount")).inputMode(.decimal).placeholder("50.00")
+          }
+        }
+      }
+      .padding(.vertical, .sm),
+    )
+    .title(String(localized: "billingPage.autoRecharge.title"))
+    .message(String(localized: "billingPage.autoRecharge.description", args: ["currency": profile.currency]))
+    .buttons([
+      { label: String(localized: "common.cancel"), color: .cancel },
+      { label: String(localized: "common.save"), onPress: { submit() }, disabled: saving, loading: saving, shouldCloseOnPress: false },
+    ])
+    .presented($presented)
+  }
+}
+
+/// Starts a hosted top-up checkout for the account's prepaid balance (`TopUpDialog`): the amount checked as the ledger's exact
+/// decimal, then the processor's page in this tab. The balance moves when the provider confirms the charge.
+public struct TopUpDialog: View {
+  @Binding var presented: Bool
+  public let accountId: String
+  public var currency: String? = none
+  @State private var amount: String = ""
+  @State private var problem: String? = none
+  @State private var starting: Bool = false
+
+  func submit() {
+    let typed = amount.trimmed()
+    if !isExactDecimal(typed) {
+      problem = String(localized: "billingPage.overview.topUpExact")
+      return
+    }
+    if isZeroAmount(typed) {
+      problem = String(localized: "billingPage.overview.topUpZero")
+      return
+    }
+    problem = none
+    starting = true
+    Task {
+      do {
+        leaveFor(try await AccountBillingData.topUpCheckout(accountId: accountId, amount: typed))
+      } catch { toast(failureMessage(error, String(localized: "billingPage.overview.topUpFailed"))) }
+      starting = false
+    }
+  }
+
+  public var body: some View {
+    Dialog(
+      Field(String(localized: "billingPage.overview.amount")) {
+        TextField($amount, String(localized: "billingPage.overview.amount")).inputMode(.decimal).placeholder("50.00")
+      }
+      .error(problem)
+      .padding(.bottom, .lg),
+    )
+    .title(String(localized: "billingPage.overview.addFunds"))
+    .message(String(localized: "billingPage.overview.topUpDescription", args: ["currency": currency.map { code in " (\(code))" } ?? ""]))
+    .buttons([
+      { label: String(localized: "common.cancel"), color: .cancel },
+      { label: String(localized: "billingPage.overview.continueToPayment"), onPress: { submit() }, disabled: starting, loading: starting, shouldCloseOnPress: false },
+    ])
+    .presented($presented)
+  }
+}
+
+/// The account's invoices, newest period first; a prepaid account has none (`InvoicesTable`).
+public struct InvoicesTable: View {
+  public let invoices: [BillingInvoice]
+  private let locale = ConsoleLocale.shared
+
+  func hue(_ status: String) -> String {
+    switch status {
+    case "paid":
+      return "lime"
+    case "open":
+      return "yellow"
+    case "void":
+      return "rose"
+    default:
+      return "gray"
+    }
+  }
+
+  func columns() -> [DataColumn<BillingInvoice>] {
+    [
+      DataColumn(id: "period", header: String(localized: "billingPage.invoices.period"), value: { row in instantValue(row.periodStart) }, cell: { row in
+        Text("\(formatDate(row.periodStart, locale: locale.locale)) – \(formatDate(row.periodEnd, locale: locale.locale))").font(.sm)
+      }, share: 1.4),
+      DataColumn(id: "charges", header: String(localized: "billingPage.invoices.charges"), value: { row in .number(Double(row.receiptCount)) }, cell: { row in
+        Text(formatCount(row.receiptCount, locale: locale.locale)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "status", header: String(localized: "billingPage.invoices.status"), value: { row in .text(row.status) }, cell: { row in
+        HueChip(label: String(localized: "billingPage.invoices.statuses.\(row.status)"), hue: hue(row.status))
+      }),
+      // Sort order only; the cell shows the exact string.
+      DataColumn(id: "total", header: String(localized: "billingPage.invoices.total"), value: { row in .number(plotNumber(row.totalAmount)) }, cell: { row in
+        Text(formatMoney(row.totalAmount, row.currency)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  public var body: some View {
+    DataTable(
+      rows: invoices,
+      columns: columns(),
+      id: { row in row.id },
+      label: String(localized: "billingPage.invoices.label"),
+      title: String(localized: "billingPage.invoices.title"),
+      summary: String(localized: "billingPage.invoices.summary", count: invoices.count),
+      pageSize: 6,
+      emptyState: EmptyState(String(localized: "billingPage.invoices.emptyTitle")).icon(.receipt).description(String(localized: "billingPage.invoices.emptyBody")).style(.compact),
+      minWidth: 560.0,
+      layout: .inset,
+    )
+  }
+}
+
+/// What the automatic top-up sweep did, newest first, with the failure code when it failed (`AutoRechargeAttempts`).
+public struct AutoRechargeAttempts: View {
+  public let attempts: [AutoRechargeAttempt]
+  private let locale = ConsoleLocale.shared
+
+  func hue(_ status: String) -> String {
+    switch status {
+    case "succeeded":
+      return "lime"
+    case "failed":
+      return "rose"
+    default:
+      return "yellow"
+    }
+  }
+
+  func columns() -> [DataColumn<AutoRechargeAttempt>] {
+    [
+      DataColumn(id: "when", header: String(localized: "billingPage.attempts.when"), value: { row in instantValue(row.createdAt) }, cell: { row in
+        Text(formatDateTime(row.createdAt, locale: locale.locale)).font(.sm)
+      }, share: 1.2),
+      DataColumn(id: "trigger", header: String(localized: "billingPage.attempts.trigger"), cell: { row in
+        Text(formatMoney(row.balanceAtTrigger, row.currency)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "status", header: String(localized: "billingPage.attempts.status"), value: { row in .text(row.status) }, cell: { row in
+        HueChip(label: row.failureCode ?? String(localized: "billingPage.attempts.statuses.\(row.status)"), hue: hue(row.status))
+      }),
+      DataColumn(id: "amount", header: String(localized: "billingPage.attempts.amount"), cell: { row in
+        Text(formatMoney(row.requestedAmount, row.currency)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  public var body: some View {
+    DataTable(
+      rows: attempts,
+      columns: columns(),
+      id: { row in row.id },
+      label: String(localized: "billingPage.attempts.label"),
+      title: String(localized: "billingPage.attempts.title"),
+      summary: String(localized: "billingPage.attempts.summary", count: attempts.count),
+      pageSize: 5,
+      emptyState: EmptyState(String(localized: "billingPage.attempts.empty")).icon(.repeat).style(.compact),
+      minWidth: 560.0,
+      layout: .inset,
+    )
+  }
+}

@@ -1,0 +1,25 @@
+import ImageUpload
+import OxyCore
+
+test("an image is refused by its type, then by its size") {
+  #expect(imageProblem(mimeType: "image/png", size: 1024) == none)
+  #expect(imageProblem(mimeType: "image/svg+xml", size: MAX_IMAGE_UPLOAD_BYTES) == none)
+  #expect(imageProblem(mimeType: "image/gif", size: 10) == "Unsupported image type. Use PNG, JPEG, SVG, or WebP.")
+  #expect(imageProblem(mimeType: none, size: 10) == "Unsupported image type. Use PNG, JPEG, SVG, or WebP.")
+  #expect(imageProblem(mimeType: "image/webp", size: MAX_IMAGE_UPLOAD_BYTES + 1) == "Image is too large. The maximum size is 2 MB.")
+}
+
+test("a stored image URL never keeps a credential, and what is not a URL stays as written") {
+  #expect(strippedImageURL("https://cloud.oxy.so/abc?token=s3cret&variant=thumb") == "https://cloud.oxy.so/abc?variant=thumb")
+  #expect(strippedImageURL("https://cloud.oxy.so/abc?access_token=x&mt=y&authorization=z") == "https://cloud.oxy.so/abc")
+  #expect(strippedImageURL("  https://cloud.oxy.so/abc  ") == "https://cloud.oxy.so/abc")
+  #expect(strippedImageURL("") == "")
+  #expect(strippedImageURL("file-id-123") == "file-id-123")
+  #expect(strippedImageURL("not a url") == "not a url")
+  #expect(strippedImageURL("https://cloud.oxy.so/f1") == "https://cloud.oxy.so/f1")
+  #expect(strippedImageURL("https://cloud.oxy.so/f1?token=a#top") == "https://cloud.oxy.so/f1#top")
+}
+
+test("a public file's address is Oxy Cloud's, token-free") {
+  #expect(publicImageURL("f1") == "\(OXY_CLOUD_URL)/f1")
+}

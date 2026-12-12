@@ -1,0 +1,57 @@
+import AppWebhooks
+
+// Written against the server's `PATCH /applications/:appId`: `webhookUrl` and `devWebhookUrl` are a URL OR the literal `""` (no
+// `null` arm), `""` clears, and a production URL that differs from the stored one is written AND rotates the signing secret.
+let STORED = storedWebhookEndpoints(webhookUrl: "https://example.com/webhooks/oxy", devWebhookUrl: "https://localhost:3000/webhooks/oxy")
+
+test("webhooks: reads an unset endpoint as the empty string the form and the route share") {
+  #expect(storedWebhookEndpoints(webhookUrl: none, devWebhookUrl: none) == WebhookEndpointDraft(webhookUrl: "", devWebhookUrl: ""))
+}
+
+test("webhooks: sends nothing when neither endpoint changed") {
+  let patch = webhookPatch(STORED, STORED, canEdit: true)
+  #expect(patch == WebhookPatch())
+  #expect(!hasWebhookChanges(patch))
+}
+
+test("webhooks: sends an empty string, not an absent key, to clear an endpoint") {
+  let patch = webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: "", devWebhookUrl: STORED.devWebhookUrl), canEdit: true)
+  #expect(patch == WebhookPatch(webhookUrl: ""))
+  #expect(patch.webhookUrl == "")
+  #expect(webhookPatchBody(patch)?["webhookUrl"]?.string == "")
+}
+
+test("webhooks: omits the endpoint that did not change") {
+  let patch = webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: STORED.webhookUrl, devWebhookUrl: "https://staging.example.com/oxy"), canEdit: true)
+  #expect(patch == WebhookPatch(devWebhookUrl: "https://staging.example.com/oxy"))
+  #expect(patch.webhookUrl == none)
+  #expect(webhookPatchBody(patch)?["webhookUrl"] == none)
+}
+
+test("webhooks: does not send a URL that differs from the stored one only by whitespace") {
+  let patch = webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: "  \(STORED.webhookUrl)  ", devWebhookUrl: "\t\(STORED.devWebhookUrl)"), canEdit: true)
+  #expect(patch == WebhookPatch())
+  #expect(!rotatesSigningSecret(patch))
+}
+
+test("webhooks: sends the trimmed value, so the comparison and the request agree") {
+  let patch = webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: "  https://new.example.com/oxy  ", devWebhookUrl: STORED.devWebhookUrl), canEdit: true)
+  #expect(patch == WebhookPatch(webhookUrl: "https://new.example.com/oxy"))
+}
+
+test("webhooks: sends nothing at all when the caller may not edit webhooks") {
+  let patch = webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: "https://evil.example.com/oxy", devWebhookUrl: ""), canEdit: false)
+  #expect(patch == WebhookPatch())
+  #expect(!hasWebhookChanges(patch))
+}
+
+test("webhooks: rotation is true for every production change, clearing included") {
+  #expect(rotatesSigningSecret(webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: "", devWebhookUrl: STORED.devWebhookUrl), canEdit: true)))
+  #expect(rotatesSigningSecret(webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: "https://new.example.com/oxy", devWebhookUrl: STORED.devWebhookUrl), canEdit: true)))
+}
+
+test("webhooks: rotation is false when only the development endpoint changed") {
+  let patch = webhookPatch(STORED, WebhookEndpointDraft(webhookUrl: STORED.webhookUrl, devWebhookUrl: ""), canEdit: true)
+  #expect(hasWebhookChanges(patch))
+  #expect(!rotatesSigningSecret(patch))
+}

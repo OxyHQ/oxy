@@ -1,0 +1,26 @@
+import Clarity
+import Page
+
+/// The Clarity pages, one tab per address under `/clarity` (components/clarity/ClarityScreen.tsx): the product's toolbar, its beta
+/// badge and its sections stay while the section changes.
+struct ClarityTabs: View {
+  let content: View
+  @Environment(\.pathname) private var pathname
+
+  var body: some View {
+    ConsolePage(
+      title: String(localized: "clarityPage.title"),
+      subtitle: String(localized: "clarityPage.subtitle"),
+      leading: MenuButton(),
+      actions: Badge(String(localized: "clarityPage.beta")).style(.subtle).size(.labelMedium),
+      accessory: Tabs(Binding(get: claritySectionOf(pathname), set: { id in push(href: claritySectionHref(id)) })) {
+        for id in CLARITY_SECTIONS { TabItem(id, String(localized: "clarityPage.sections.\(id)")) }
+      }
+      .style(.underline)
+      .label(String(localized: "clarityPage.sectionsLabel")),
+    ) {
+      content
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

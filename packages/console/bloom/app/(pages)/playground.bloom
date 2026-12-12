@@ -1,0 +1,163 @@
+import Code
+import ComposerPanel
+import Config
+import ModelCatalogue
+import Notices
+import Page
+import Playground
+import PlaygroundEdge
+import PlaygroundKey
+
+/// `/playground` (app/(shell)/(pages)/playground.tsx): one real request to the public inference edge.
+///
+/// The credential is an `oxy_sk_` key pasted into `PlaygroundConnection` and read here from its in-memory store; it goes into one
+/// Authorization header and is never the session bearer, a query key or a URL (ADR 0010).
+struct PlaygroundScreen: View {
+  @Query private var catalogue: [ModelCatalogueEntry] = modelCatalogueQuery()
+  private let key = PlaygroundKey.shared
+  @State private var model: String? = none
+  @State private var input: String = ""
+  @State private var params = PlaygroundParams()
+  @State private var running: Bool = false
+  @State private var result: PlaygroundResult? = none
+  /// A transport failure: no server answer, so no request id to report (it is not a refusal).
+  @State private var runFailed: Bool = false
+  @State private var receipt: PlaygroundReceiptResult? = none
+  @State private var fetchingReceipt: Bool = false
+  @State private var receiptFailed: Bool = false
+  @Environment(\.openURL) private var openURL
+
+  /// The model a run asks for: the chosen one while the catalogue lists it, else the catalogue's first.
+  func selectedModel() -> String? {
+    let models = catalogue.value ?? []
+    return models.first(where: { m in m.modelId == model })?.modelId ??
+      catalogueByPublisher(models).first?.models.first?.modelId
+  }
+
+  /// The composer's models by provider (the original's `providers`): the catalogue grouped by publisher.
+  func providers() -> [ModelProvider] {
+    catalogueByPublisher(catalogue.value ?? []).map { publisher in
+      ModelProvider(id: publisher.id, name: publisher.name, models: publisher.models.map { entry in ModelOption(id: entry.modelId, name: entry.displayName) })
+    }
+  }
+
+  func run(_ prompt: String) {
+    let apiKey = key.apiKey.trimmed()
+    guard let chosen = selectedModel(), !apiKey.isEmpty, !prompt.trimmed().isEmpty else { return }
+    // A new run invalidates the previous receipt: it belonged to another request id.
+    receipt = none
+    receiptFailed = false
+    runFailed = false
+    running = true
+    let request = PlaygroundRunInput(
+      apiKey: apiKey,
+      model: chosen,
+      input: prompt.trimmed(),
+      temperature: params.temperature,
+      maxOutputTokens: params.maxOutputTokens,
+    )
+    Task {
+      do { result = try await runPlayground(request) } catch {
+        result = none
+        runFailed = true
+      }
+      running = false
+    }
+  }
+
+  func fetchReceipt(_ requestId: String) {
+    fetchingReceipt = true
+    receiptFailed = false
+    let apiKey = key.apiKey.trimmed()
+    Task {
+      do {
+        receipt = try await fetchPlaygroundReceipt(apiKey: apiKey, requestId: requestId)
+      } catch { receiptFailed = true }
+      fetchingReceipt = false
+    }
+  }
+
+  var body: some View {
+    ConsolePage(
+      title: String(localized: "playgroundPage.title"),
+      subtitle: String(localized: "playgroundPage.subtitle"),
+      leading: MenuButton(),
+      actions: Button(String(localized: "playgroundPage.readReference"))
+        .style(.outline)
+        .size(.sm)
+        .link(CONSOLE_DOCS_URL),
+    ) {
+      VStack(alignment: .leading, spacing: "2xl") {
+        // Ahead of every control: a run is a real request against a real credential.
+        InferenceAvailabilityNotice()
+        HStack(alignment: .top, spacing: "2xl") {
+          PlaygroundConnection().flex(1).basis("384").frame(minWidth: "288")
+          PlaygroundParameters(params: $params).flex(1).basis("288").frame(minWidth: "288")
+        }
+        .wrap()
+        .frame(width: .full)
+        if let models = catalogue.value, models.isEmpty {
+          Admonition { Text(String(localized: "playgroundPage.request.emptyCatalogue")) }
+          .style(.info)
+        }
+        ComposerPanel(
+          value: $input,
+          providers: providers(),
+          model: selectedModel(),
+          onModelChange: { id in model = id },
+          busy: running,
+          disabled: selectedModel() == none || key.apiKey.trimmed().isEmpty,
+          placeholder: String(localized: "playgroundPage.request.inputPlaceholder"),
+          onSubmit: { prompt in run(prompt) },
+        )
+        if runFailed {
+          Admonition {
+            Text(
+              "\(String(localized: "playgroundPage.error.title")) \(String(localized: "playgroundPage.error.generic"))",
+            )
+          }
+          .style(.error)
+        }
+        // A refusal is a real answer: the closed error code, whether an identical retry could ever succeed, and the request id,
+        // which is all a report needs.
+        if let refusal = refusalOf(result) {
+          Card {
+            CardHeader {
+              CardTitle(String(localized: "playgroundPage.refused.title"))
+              CardDescription(refusal.message)
+            }
+            CardBody {
+              VStack(alignment: .leading, spacing: .md) {
+                HStack(alignment: .center, spacing: .sm) {
+                  Badge(refusal.code).size(.labelSmall).style(.outlined)
+                  Badge(
+                    refusal.retryable ? String(
+                      localized: "playgroundPage.refused.retryable",
+                    ) : String(localized: "playgroundPage.refused.notRetryable"),
+                  )
+                  .size(.labelSmall)
+                  .style(.subtle)
+                }
+                .wrap()
+                CodeBlock(code: refusal.requestId, filename: String(localized: "playgroundPage.receipt.requestId"), lineNumbers: false, wrap: true)
+              }
+            }
+          }
+          .frame(width: .full)
+        }
+        if let completed = completedRun(result) {
+          PlaygroundOutput(output: completed.output)
+          PlaygroundReceiptCard(
+            run: completed,
+            receipt: receipt,
+            fetching: fetchingReceipt,
+            failed: receiptFailed,
+            onFetch: { fetchReceipt(completed.requestId) },
+          )
+        }
+      }
+      .frame(width: .full)
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

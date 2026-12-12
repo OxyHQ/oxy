@@ -1,0 +1,89 @@
+// An application's usage statistics (core's `ApplicationUsageStats`, read by the Expo app's `useApplicationUsage`): `GET
+// /applications/:id/usage?period=…`, keyed `['application-usage', appId, period]`, fresh for a minute and asked twice.
+
+import Applications
+import ChartCards
+import Session
+
+/// The periods the panel offers (`PERIODS`).
+public let USAGE_PERIODS: [String] = ["24h", "7d", "30d", "90d"]
+
+/// Aggregate totals over the period (`ApplicationUsageSummary`).
+public struct UsageSummary: Equatable {
+  public var totalRequests: Double = 0.0
+  public var totalTokens: Double = 0.0
+  public var totalCredits: Double = 0.0
+  public var avgResponseTime: Double = 0.0
+}
+
+/// One day's bucket (`ApplicationUsageByDay`): `day` is the `YYYY-MM-DD` key (`_id`).
+public struct UsageDay: Identifiable, Equatable {
+  public let day: String
+  public var requests: Double = 0.0
+  public var tokens: Double = 0.0
+  public var credits: Double = 0.0
+
+  public var id: String { day }
+}
+
+/// One endpoint's bucket (`ApplicationUsageByEndpoint`): `endpoint` is its `_id`.
+public struct UsageEndpoint: Identifiable, Equatable {
+  public let endpoint: String
+  public var requests: Double = 0.0
+  public var tokens: Double = 0.0
+
+  public var id: String { endpoint }
+}
+
+public struct UsageStats: Equatable {
+  public var summary: UsageSummary = UsageSummary()
+  public var byDay: [UsageDay] = []
+  public var byEndpoint: [UsageEndpoint] = []
+}
+
+/// The statistics of an answer (`{ summary, byDay, byEndpoint }`); a bucket without its key is left out.
+public func readUsageStats(_ payload: JSONValue?) -> UsageStats {
+  let s = payload?.object?["summary"]?.object
+  var out = UsageStats(
+    summary: UsageSummary(
+      totalRequests: s?["totalRequests"]?.number ?? 0.0,
+      totalTokens: s?["totalTokens"]?.number ?? 0.0,
+      totalCredits: s?["totalCredits"]?.number ?? 0.0,
+      avgResponseTime: s?["avgResponseTime"]?.number ?? 0.0,
+    ),
+  )
+  for item in payload?.object?["byDay"]?.array ?? [] {
+    guard let o = item.object, let day = o["_id"]?.string else { continue }
+    out.byDay.append(UsageDay(day: day, requests: o["requests"]?.number ?? 0.0, tokens: o["tokens"]?.number ?? 0.0, credits: o["credits"]?.number ?? 0.0))
+  }
+  for item in payload?.object?["byEndpoint"]?.array ?? [] {
+    guard let o = item.object, let endpoint = o["_id"]?.string else { continue }
+    out.byEndpoint.append(UsageEndpoint(endpoint: endpoint, requests: o["requests"]?.number ?? 0.0, tokens: o["tokens"]?.number ?? 0.0))
+  }
+  return out
+}
+
+/// The usage over `period` (`useApplicationUsage`), read only for a caller holding `usage:read`.
+@MainActor
+public func applicationUsageQuery(_ appId: String, period: String, enabled: Bool) -> QuerySpec<UsageStats> {
+  QuerySpec(key: ["application-usage", appId, period], enabled: enabled && !appId.isEmpty && Session.shared.signedIn, staleTime: .minutes(1), retry: .count(1)) { _ in
+    readUsageStats(try await Session.shared.api.get("\(applicationPath(appId))/usage?period=\(percentEncoded(period))"))
+  }
+}
+
+/// A count as the page writes it (`value.toLocaleString()`): grouped, up to three decimals, in the device's locale.
+public func usageCount(_ value: Double) -> String {
+  value.formatted(fractionDigits: 0...3)
+}
+
+/// A `YYYY-MM-DD` day is a calendar day, not an instant: read and written in one zone (UTC) so it never shifts (`dayStart`).
+public func usageDayText(_ day: String, locale: String, short: Bool = false) -> String {
+  guard let date = Date.parse(iso8601: "\(day)T00:00:00Z") else { return day }
+  if short { return date.formatted(.dateTime.month(.abbreviated).day(), locale: locale, timeZone: "UTC") }
+  return date.formatted(.dateTime.year().month(.abbreviated).day(), locale: locale, timeZone: "UTC")
+}
+
+/// The requests chart's days, in the order the answer lists them: each day's short date and its requests.
+public func usageDayPoints(_ days: [UsageDay], locale: String) -> [AreaPoint] {
+  days.map { day in AreaPoint(label: usageDayText(day.day, locale: locale, short: true), values: ["requests": day.requests]) }
+}

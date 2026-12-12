@@ -1,0 +1,208 @@
+// What the account consumed, from telemetry (the Expo app's components/usage/UsageStats.tsx, UsageCharts.tsx and UsageTable.tsx):
+// requests, errors and tokens. Counts only, never money: the usage rollups are kept outside the ledger transaction and can lag.
+
+import ChartCards
+import DataTable
+import I18n
+import Money
+import Reporting
+import ReportingCharts
+import StatCards
+
+/// What `usageDimensionValue` reads for a row that was not grouped by the dimension.
+let NO_VALUE = "—"
+
+/// Tokens of a row: input and output.
+public func tokensOf(_ row: UsageRow) -> Double { Double(row.units.input_tokens + row.units.output_tokens) }
+
+/// Requests, errors and tokens over the chosen period, each against the period before it (`UsageStats`).
+public struct UsageStats: View {
+  public let usage: UsageReport
+  /// Every day of the read window, oldest first.
+  public let days: [String]
+  public let period: Int
+  private let locale = ConsoleLocale.shared
+
+  func stat(_ icon: Glyph, _ label: String, _ better: String, _ pick: (UsageRow) -> Double) -> StatCardsItem {
+    let values = dailyTotals(usage.rows, days, pick)
+    let latest = Array(values.suffix(period))
+    var sum = 0.0
+    for value in latest { sum += value }
+    return StatCardsItem(
+      icon: icon,
+      label: label,
+      value: formatCount(Int(sum), locale: locale.locale),
+      delta: deltaChip(trendRatio(values, period), better),
+      accessory: { Sparkline(latest) },
+    )
+  }
+
+  public var body: some View {
+    StatCards(stats: [
+      stat(.pulse, String(localized: "usagePage.stats.requests"), "up", { row in Double(row.requestCount) }),
+      stat(.errorWarning, String(localized: "usagePage.stats.errors"), "down", { row in Double(row.errorCount) }),
+      stat(.flashlight, String(localized: "usagePage.stats.inputTokens"), "up", { row in Double(row.units.input_tokens) }),
+      stat(.robot2, String(localized: "usagePage.stats.outputTokens"), "up", { row in Double(row.units.output_tokens) }),
+    ])
+  }
+}
+
+/// How many keys keep a series of their own in the requests chart; the rest fold into Other.
+let SERIES_LIMIT = 4
+
+/// Requests over time stacked by a dimension, the same period ranked by that dimension, and tokens per day (`UsageCharts`). The area
+/// chart's period pill is the one control: the ranking and the token line follow whatever it chooses. Telemetry only, counts only:
+/// nothing here is money. `extraTabs` lets a caller rank the same keys by something else it already holds (the dashboard adds spend).
+public struct UsageCharts: View {
+  public let usage: UsageReport
+  /// Every day of the read window, oldest first.
+  public let days: [String]
+  public let period: Int
+  public let onPeriodChange: (Int) -> Void
+  public let keyOf: (UsageRow) -> String
+  public let labelOf: (String) -> String
+  /// The area chart's heading, and the ranking card's.
+  public let requestsTitle: String
+  public let breakdownTitle: String
+  public var extraTabs: [BarListTab] = []
+  private let locale = ConsoleLocale.shared
+
+  func count(_ value: Double) -> String { formatCount(Int(value), locale: locale.locale) }
+
+  func ranges() -> [AreaRange] {
+    stackedRanges(
+      usage.rows,
+      days,
+      StackedOptions(
+        keyOf: keyOf,
+        valueOf: { row in Double(row.requestCount) },
+        labelOf: labelOf,
+        limit: SERIES_LIMIT,
+        otherLabel: String(localized: "reporting.other"),
+        locale: locale.locale,
+      ),
+      { window in String(localized: "reporting.lastDays", args: ["count": "\(window)"]) },
+    )
+  }
+
+  func tabs(_ inWindow: [UsageRow]) -> [BarListTab] {
+    [
+      BarListTab(id: "requests", label: String(localized: "usageCharts.requests"), items: rankedItems(inWindow, keyOf, { row in Double(row.requestCount) }, labelOf)),
+      BarListTab(id: "tokens", label: String(localized: "usageCharts.tokens"), items: rankedItems(inWindow, keyOf, { row in tokensOf(row) }, labelOf)),
+      BarListTab(id: "errors", label: String(localized: "usageCharts.errors"), items: rankedItems(inWindow, keyOf, { row in Double(row.errorCount) }, labelOf)),
+    ] + extraTabs
+  }
+
+  public var body: some View {
+    let windowDays = Array(days.suffix(period))
+    let tokensPerDay = dailyPoints(usage.rows, windowDays, { row in tokensOf(row) }, locale: locale.locale)
+    VStack(alignment: .leading, spacing: .lg) {
+      VStack(alignment: .leading, spacing: .lg) {
+        AreaChartCard(
+          title: requestsTitle,
+          ranges: ranges(),
+          defaultRange: windowId(period),
+          onRangeChange: { id in onPeriodChange(windowFromId(id)) },
+          format: { value in count(value) },
+          accessibilityLabel: requestsTitle,
+        )
+        .when(.xl) { v in v.flex(1) }
+        BarListCard(
+          tabs: tabs(rowsInWindow(usage.rows, windowDays)),
+          title: breakdownTitle,
+          metricLabel: String(localized: "usageCharts.share"),
+          limit: 5,
+        )
+        .when(.xl) { v in v.flex(1) }
+      }
+      .when(.xl) { v in v.axis(.horizontal) }
+      .frame(width: .full)
+      TokensChartCard(
+        data: tokensPerDay,
+        title: String(localized: "usageCharts.tokensPerDay"),
+        format: { value in count(value) },
+        startLabel: tokensPerDay.first?.label,
+        endLabel: String(localized: "usageCharts.today"),
+        accessibilityLabel: String(localized: "usageCharts.tokensPerDay"),
+      )
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The period's counts per breakdown key (`UsageTable`). For applications each row opens that application's inference page, where
+/// its own usage and budgets live.
+public struct UsageTable: View {
+  public let totals: [UsageKeyTotals]
+  public let labelOf: (String) -> String
+  public let dimensionLabel: String
+  public let linksToApplication: Bool
+  @State private var query: String = ""
+  @State private var page: Int = 1
+  private let locale = ConsoleLocale.shared
+
+  func rows() -> [UsageKeyTotals] {
+    let needle = query.trimmed().lowercased()
+    if needle.isEmpty { return totals }
+    return totals.filter { row in labelOf(row.key).lowercased().contains(needle) }
+  }
+
+  func count(_ value: Int) -> String { formatCount(value, locale: locale.locale) }
+
+  func columns() -> [DataColumn<UsageKeyTotals>] {
+    var out: [DataColumn<UsageKeyTotals>] = [
+      DataColumn(id: "key", header: dimensionLabel, value: { row in .text(labelOf(row.key)) }, cell: { row in
+        Text(labelOf(row.key)).font(.sm).lines(1)
+      }, share: 1.5, sortsDescendingFirst: false),
+      DataColumn(id: "requests", header: String(localized: "usagePage.table.requests"), value: { row in .number(Double(row.requests)) }, cell: { row in
+        Text(count(row.requests)).font(.sm).monospacedDigit()
+      }),
+      DataColumn(id: "errors", header: String(localized: "usagePage.table.errors"), value: { row in .number(Double(row.errors)) }, cell: { row in
+        Text(count(row.errors)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "input", header: String(localized: "usagePage.table.inputTokens"), value: { row in .number(Double(row.inputTokens)) }, cell: { row in
+        Text(count(row.inputTokens)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "output", header: String(localized: "usagePage.table.outputTokens"), value: { row in .number(Double(row.outputTokens)) }, cell: { row in
+        Text(count(row.outputTokens)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+    ]
+    if linksToApplication {
+      out.append(DataColumn(id: "actions", header: String(localized: "usagePage.table.actions"), cell: { row in
+        Group {
+          if row.key != NO_VALUE {
+            RowActions(
+              name: labelOf(row.key),
+              actions: [
+                RowActionItem(icon: .externalLink, label: String(localized: "usagePage.table.openApplication"), onPress: { push(href: "/apps/\(row.key)/inference") }),
+              ],
+            )
+          }
+        }
+      }, width: 100.0))
+    }
+    return out
+  }
+
+  public var body: some View {
+    let visible = rows()
+    DataTable(
+      rows: visible,
+      columns: columns(),
+      id: { row in row.key },
+      label: String(localized: "usagePage.table.label"),
+      title: String(localized: "usagePage.table.title"),
+      summary: String(localized: "usagePage.table.summary", count: visible.count),
+      toolbar: DataTableSearch(text: Binding(get: query, set: { next in
+        query = next
+        page = 1
+      }), label: String(localized: "usagePage.table.search")),
+      page: page,
+      onPageChange: { next in page = next },
+      pageSize: 10,
+      emptyState: EmptyState(String(localized: "usagePage.table.empty")).style(.compact),
+      minWidth: 760.0,
+      layout: .inset,
+    )
+  }
+}

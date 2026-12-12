@@ -1,0 +1,143 @@
+import ClarityClient
+import DataTable
+import Dates
+import I18n
+import Page
+
+/// Register a verified site, and start a crawl of one already registered (ClaritySites.tsx).
+public struct ClaritySites: View {
+  @Query(key: ["clarity-sites"]) private var sites: [ClaritySite] = {
+    _ in
+    try await ClarityApi.shared.sites()
+  }
+  @State private var origin: String = ""
+  @State private var domainId: String = ""
+  @State private var registering: Bool = false
+  @State private var registerFailure: Error? = none
+  @State private var crawling: Bool = false
+  @State private var crawlFailure: Error? = none
+  @State private var crawled: ClarityOperation? = none
+  private let locale = ConsoleLocale.shared
+
+  public init() {}
+
+  func register() {
+    registering = true
+    registerFailure = none
+    Task {
+      do {
+        try await ClarityApi.shared.registerSite(
+          origin: origin.trimmed(),
+          verifiedDomainId: domainId.trimmed(),
+        )
+        origin = ""
+        domainId = ""
+        toast.success(String(localized: "clarityPage.sites.registered"))
+        QueryCache.shared.invalidate(["clarity-sites"])
+      } catch { registerFailure = error }
+      registering = false
+    }
+  }
+
+  func crawl(_ siteId: String) {
+    crawling = true
+    crawlFailure = none
+    Task {
+      do { crawled = try await ClarityApi.shared.crawlSite(siteId) } catch { crawlFailure = error }
+      crawling = false
+    }
+  }
+
+  func columns() -> [DataColumn<ClaritySite>] {
+    [
+      DataColumn(
+        id: "origin",
+        header: String(localized: "clarityPage.sites.origin"),
+        value: { s in .text(s.origin) },
+        basis: 280.0,
+      ),
+      DataColumn(
+        id: "status",
+        header: String(localized: "clarityPage.sites.statusColumn"),
+        value: { s in .text(s.status) },
+        cell: { s in Chip(s.status).size(.sm) },
+        basis: 120.0,
+      ),
+      DataColumn(
+        id: "next",
+        header: String(localized: "clarityPage.sites.nextCrawl"),
+        value: { s in s.nextCrawlAt == none ? .empty : .text(s.nextCrawlAt) },
+        cell: {
+          s in
+          Text(
+            s.nextCrawlAt == none ? String(
+              localized: "clarityPage.sites.notScheduled",
+            ) : formatDateTime(s.nextCrawlAt, locale: locale.locale),
+          )
+        },
+        basis: 200.0,
+      ),
+      DataColumn(
+        id: "crawl",
+        header: "",
+        headerLabel: String(localized: "clarityPage.sites.crawl"),
+        cell: {
+          s in
+          Button(String(localized: "clarityPage.sites.crawl"))
+          .style(.outline)
+          .size(.sm)
+          .disabled(crawling)
+          .onPress { crawl(s.id) }
+        },
+        width: 140.0,
+      ),
+    ]
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: "2xl") {
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.sites.title"))
+          CardDescription(String(localized: "clarityPage.sites.description"))
+        }
+        CardBody {
+          VStack(alignment: .leading, spacing: .lg) {
+            TextField($origin, String(localized: "clarityPage.sites.origin"))
+            .placeholder("https://example.com")
+            .autocapitalize(.none)
+            TextField($domainId, String(localized: "clarityPage.sites.domainId"))
+            .placeholder(String(localized: "clarityPage.sites.domainPlaceholder"))
+            .autocapitalize(.none)
+            Button(String(localized: "clarityPage.sites.register"))
+            .disabled(origin.trimmed().isEmpty || domainId.trimmed().isEmpty || registering)
+            .loading(registering)
+            .onPress { register() }
+          }
+        }
+      }
+      .frame(width: .full)
+      if let registerFailure { ApiState(error: registerFailure) }
+      if let crawlFailure { ApiState(error: crawlFailure) }
+      if let crawled { JobSummary(job: crawled) }
+      if sites.isLoading {
+        TableSkeleton(columns: 4)
+      } else if sites.isFailed {
+        ApiState(error: sites.error, retry: { Task { try? await sites.refetch() } })
+      } else {
+        DataTable(
+          rows: sites.value ?? [],
+          columns: columns(),
+          id: { s in s.id },
+          label: String(localized: "clarityPage.sections.sites"),
+          title: String(localized: "clarityPage.sections.sites"),
+          pageSize: 10,
+          emptyState: EmptyState(String(localized: "clarityPage.sites.none")).style(.compact),
+          minWidth: 640.0,
+          layout: .inset,
+        )
+      }
+    }
+    .frame(width: .full)
+  }
+}

@@ -1,0 +1,42 @@
+import AppSpend
+import Billing
+import Page
+import Reporting
+import ReportKit
+
+/// `/billing/charges` (app/(shell)/(pages)/billing/charges.tsx): two lists that are deliberately not one, money HELD and money
+/// CHARGED. Presenting a hold as a charge makes a balance look like it drops and recovers on every request with no way to tell why,
+/// so each has its own table and its own explanation. Both are read from the financial ledger.
+struct BillingChargesScreen: View {
+  @State private var rangeDays: Int = 7
+
+  @Query private var held: PendingReservations = pendingReservationsQuery(billingAccess().accountId, limit: 100, enabled: billingAccess().canRead)
+  @Query private var charges: SettledCharges = settledChargesQuery(billingAccess().accountId, range: lastCalendarDays(rangeDays), limit: 100, enabled: billingAccess().canRead)
+
+  var body: some View {
+    if billingAccess().resolving {
+      TableSkeleton(rows: 3)
+    } else if !billingAccess().canRead {
+      NoBillingAccess()
+    } else {
+      VStack(alignment: .leading, spacing: .lg) {
+        ProvenanceBanner(provenance: LEDGER_PROVENANCE)
+        if held.isLoading {
+          TableSkeleton(rows: 3)
+        } else if held.isFailed {
+          ApiState(error: held.error, retry: { Task { try? await held.refetch() } })
+        } else if let value = held.value {
+          HoldsTable(held: value)
+        }
+        if charges.isLoading {
+          TableSkeleton(rows: 6, columns: 6)
+        } else if charges.isFailed {
+          ApiState(error: charges.error, retry: { Task { try? await charges.refetch() } })
+        } else {
+          ChargesTable(charges: charges.value?.rows ?? [], rangeDays: $rangeDays, truncated: charges.value?.truncated == true)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

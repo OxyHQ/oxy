@@ -1,0 +1,101 @@
+import Config
+import PlaygroundEdge
+
+// The Expo app's hooks/__tests__/use-playground.test.ts, the same cases over what the requests are made of: the header set, the
+// body, and how each answer reads. What the original asserted of TanStack's options (`retry: false`, a constant mutation key) is
+// structural here: the calls are plain functions that send once, and nothing caches them.
+
+let API_KEY = "oxy_sk_0123456789abcdef_\(String.repeating("a", count: 64))"
+
+func json(_ text: String) -> JSONValue? { try? JSON.parse(text) }
+
+let COMPLETION_BODY = "{\"schemaVersion\":1,\"requestId\":\"req_01HZY\",\"model\":\"anthropic/claude-sonnet@2026-05-01\",\"servingProvider\":\"bedrock\",\"finishReason\":\"stop\",\"output\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}],\"usage\":[{\"unit\":\"input_tokens\",\"quantity\":12}],\"routingPolicy\":{\"routingPolicyId\":\"rp_default\",\"policyVersion\":3},\"latencyMs\":4321}"
+
+test("sends the pasted credential and nothing else that could authenticate") {
+  #expect(playgroundAuthorization(API_KEY) == ["Authorization": "Bearer \(API_KEY)"])
+  let body = playgroundRunBody(PlaygroundRunInput(apiKey: API_KEY, model: "anthropic/claude-sonnet", input: "hi"))
+  #expect(body == json("{\"model\":\"anthropic/claude-sonnet\",\"input\":\"hi\"}"))
+  // The credential travels in the header alone, never in the body.
+  #expect(!JSON.stringify(body).contains("oxy_sk"))
+}
+
+test("sends sampling parameters only when they are set") {
+  let body = playgroundRunBody(PlaygroundRunInput(apiKey: API_KEY, model: "anthropic/claude-sonnet", input: "hi", temperature: 0.0, maxOutputTokens: 256))
+  #expect(body == json("{\"model\":\"anthropic/claude-sonnet\",\"input\":\"hi\",\"temperature\":0,\"maxOutputTokens\":256}"))
+}
+
+test("reports the body's own fields and a round trip measured here") {
+  let result = try playgroundRunOutcome(status: 200, body: json(COMPLETION_BODY), roundTripMs: 3.5)
+  guard case let .completed(run) = result else {
+    #expect(false)
+    return
+  }
+  #expect(run.requestId == "req_01HZY")
+  #expect(run.model == "anthropic/claude-sonnet@2026-05-01")
+  #expect(run.servingProvider == "bedrock")
+  #expect(run.routingPolicyId == "rp_default")
+  #expect(run.policyVersion == 3)
+  #expect(run.usage == [EdgeUsage(unit: "input_tokens", quantity: 12)])
+  #expect(run.output[0].content[0].text == "hello")
+  // Two latencies, and the point of the pair is that they are not the same number.
+  #expect(run.latencyMs == 4321)
+  #expect(run.roundTripMs == 3.5)
+  #expect(Double(run.latencyMs ?? 0) != run.roundTripMs)
+}
+
+test("completes without a server latency, for an API deployed before the field") {
+  let without = COMPLETION_BODY.replacingOccurrences(of: ",\"latencyMs\":4321", with: "")
+  #expect(without != COMPLETION_BODY)
+  let result = try playgroundRunOutcome(status: 200, body: json(without), roundTripMs: 2.0)
+  guard case let .completed(run) = result else {
+    #expect(false)
+    return
+  }
+  #expect(run.latencyMs == none)
+  #expect(run.requestId == "req_01HZY")
+}
+
+test("RESOLVES a refusal instead of throwing it away") {
+  let refusal = "{\"schemaVersion\":1,\"code\":\"service_unavailable\",\"message\":\"No data plane is configured.\",\"retryable\":true,\"requestId\":\"req_refused\"}"
+  let result = try playgroundRunOutcome(status: 503, body: json(refusal), roundTripMs: 1.0)
+  #expect(result == PlaygroundResult.refused(InferenceRefusal(code: "service_unavailable", message: "No data plane is configured.", retryable: true, requestId: "req_refused")))
+}
+
+test("throws for a non-OK body that is not the edge's error shape") {
+  var message = ""
+  do {
+    _ = try playgroundRunOutcome(status: 502, body: json("{\"message\":\"bad gateway\"}"), roundTripMs: 1.0)
+  } catch let failed as PlaygroundFailure {
+    message = failed.message
+  }
+  #expect(message.contains("502"))
+}
+
+let RECEIPT = "{\"receiptId\":\"rcpt_1\",\"requestId\":\"req_01HZY\",\"environment\":\"development\",\"outcome\":\"completed\",\"usageSource\":\"provider_reported\",\"resolvedModelReference\":\"anthropic/claude-sonnet@2026-05-01\",\"servingProvider\":\"bedrock\",\"billedAmount\":\"0.000036000000\",\"currency\":\"USD\",\"platformFeeOnly\":false,\"settledAt\":\"2026-08-17T10:00:00.000Z\",\"priceSnapshot\":{\"priceVersionId\":\"pv_2026_08\",\"currency\":\"USD\",\"unitPrices\":[{\"unit\":\"input_tokens\",\"amount\":\"3.000000000000\",\"per\":1000000,\"currency\":\"USD\"}]}}"
+
+test("unwraps the { data } envelope and carries the exact decimal through") {
+  #expect(playgroundReceiptURL("req_01HZY") == "\(CONSOLE_API_URL)/v1/generations/req_01HZY")
+  let result = try playgroundReceiptOutcome(status: 200, body: json("{\"data\":\(RECEIPT)}"))
+  guard case let .found(receipt) = result else {
+    #expect(false)
+    return
+  }
+  #expect(receipt.billedAmount == "0.000036000000")
+  #expect(receipt.priceVersionId == "pv_2026_08")
+}
+
+test("treats a 404 as \"no receipt\", never as an error") {
+  let notFound = "{\"schemaVersion\":1,\"code\":\"model_not_found\",\"message\":\"No generation receipt with that id is available to you.\",\"retryable\":false,\"requestId\":\"req_lookup\"}"
+  #expect(try playgroundReceiptOutcome(status: 404, body: json(notFound)) == PlaygroundReceiptResult.unavailable)
+}
+
+test("percent-encodes the request id rather than interpolating it raw") {
+  #expect(playgroundReceiptURL("../generations/other") == "\(CONSOLE_API_URL)/v1/generations/..%2Fgenerations%2Fother")
+}
+
+test("a pasted key is checked against the credential's public prefix only") {
+  #expect(!playgroundKeyMismatch(API_KEY, tokenPrefix: "oxy_sk_0123456789abcdef"))
+  #expect(playgroundKeyMismatch(API_KEY, tokenPrefix: "oxy_sk_fedcba9876543210"))
+  #expect(!playgroundKeyMismatch("", tokenPrefix: "oxy_sk_fedcba9876543210"))
+  #expect(!playgroundKeyMismatch(API_KEY, tokenPrefix: none))
+}

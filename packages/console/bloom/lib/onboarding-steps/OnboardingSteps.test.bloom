@@ -1,0 +1,41 @@
+import OnboardingSteps
+
+// The Expo app's lib/__tests__/onboarding.test.ts.
+
+test("the terms come first, even when the use cases were answered under an older version") {
+  #expect(deriveOnboardingStep(OnboardingState(termsCurrent: false, useCasesAnswered: true)) == OnboardingStep.terms)
+  #expect(deriveOnboardingStep(OnboardingState(termsCurrent: false, useCasesAnswered: false)) == OnboardingStep.terms)
+}
+
+test("the question comes once the terms are current, and done when both are answered") {
+  #expect(deriveOnboardingStep(OnboardingState(termsCurrent: true, useCasesAnswered: false)) == OnboardingStep.useCases)
+  #expect(deriveOnboardingStep(OnboardingState(termsCurrent: true, useCasesAnswered: true)) == OnboardingStep.done)
+}
+
+test("Continue needs both required boxes") {
+  #expect(canAcceptTerms(adult: true, aup: true))
+  #expect(!canAcceptTerms(adult: true, aup: false))
+  #expect(!canAcceptTerms(adult: false, aup: true))
+  #expect(!canAcceptTerms(adult: false, aup: false))
+}
+
+test("a description is trimmed, capped, and blank is none") {
+  #expect(normalizeDescription("   \n ") == none)
+  #expect(normalizeDescription("  ship an app ") == "ship an app")
+  var long = ""
+  for _ in range(USE_CASE_DESCRIPTION_MAX_LENGTH + 50) { long += "a" }
+  #expect(normalizeDescription(long)?.count == USE_CASE_DESCRIPTION_MAX_LENGTH)
+}
+
+test("a use case is added in the catalogue's order and removed on a second toggle") {
+  let a = toggleUseCase([], "publish-apps")
+  let b = toggleUseCase(a, "build-with-api")
+  #expect(b == ["build-with-api", "publish-apps"])
+  #expect(toggleUseCase(b, "publish-apps") == ["build-with-api"])
+}
+
+test("the API's state is read") {
+  let state = readOnboardingState(try? JSON.parse("{\"termsCurrent\":true,\"useCasesAnswered\":false,\"useCases\":[]}"))
+  #expect(state == OnboardingState(termsCurrent: true, useCasesAnswered: false))
+  #expect(readOnboardingState(try? JSON.parse("{}")) == none)
+}

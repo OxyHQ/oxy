@@ -1,0 +1,28 @@
+// The skeleton a row of headline figures draws while it is read (BloomUI's `StatCards` draws the figures themselves).
+
+/// The skeleton of a row of figures (the original's `StatsSkeleton`): `count` tiles, each a label, a value and a note line.
+public struct StatsSkeleton: View {
+  public var count: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      HStack(alignment: .top, spacing: .md) {
+        for index in range(count) {
+          VStack(alignment: .leading, spacing: .md) {
+            Skeleton("text").frame(width: "45%", height: "md")
+            Skeleton("text").frame(width: "65%", height: "28")
+            Skeleton("text").frame(width: "35%", height: "md")
+          }
+          .padding(.all, .lg)
+          .border(.border, .hairline)
+          .corner(.xl)
+          .grow()
+          .frame(minWidth: "160")
+          .id(index)
+        }
+      }
+      .wrap()
+      .frame(width: .full)
+    }
+  }
+}

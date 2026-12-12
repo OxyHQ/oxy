@@ -1,0 +1,15 @@
+import ConsoleKit
+import Routes
+import SettingsDialog
+
+/// `/settings/audit` (app/(shell)/(pages)/settings/audit.tsx, `SettingsLink`): the settings dialog opens on Audit, and the address returns to the
+/// dashboard. Kept for links into the settings; the page draws nothing of its own.
+struct SettingsAuditScreen: View {
+  var body: some View {
+    EmptyView()
+      .task {
+        consoleSettings.open("audit")
+        replace(Route.dashboard)
+      }
+  }
+}

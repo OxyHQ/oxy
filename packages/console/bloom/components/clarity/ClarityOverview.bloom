@@ -1,0 +1,111 @@
+// Clarity's sections and its overview (the Expo app's components/clarity/sections.ts and ClarityOverview.tsx): what Oxy's
+// catalogue says about Clarity, and a way into each of its tools.
+
+import ClarityClient
+import Page
+
+/// The Clarity tabs, in order (components/clarity/sections.ts); each is its own route under `/clarity`.
+public let CLARITY_SECTIONS: [String] = [
+  "overview",
+  "search",
+  "news",
+  "indexing",
+  "sites",
+  "jobs",
+  "usage",
+]
+
+/// A section's address: `/clarity` for the overview.
+public func claritySectionHref(_ id: String) -> String {
+  id == "overview" ? "/clarity" : "/clarity/\(id)"
+}
+
+/// The section a path is on: the last whose address the path starts with, `/clarity` itself only exactly.
+public func claritySectionOf(_ pathname: String) -> String {
+  var found = "overview"
+  for id in CLARITY_SECTIONS {
+    if id != "overview" && pathname.hasPrefix(claritySectionHref(id)) { found = id }
+  }
+  return found
+}
+
+/// What Oxy's catalogue says about Clarity, and a way into each of its tools.
+public struct ClarityOverview: View {
+  @Query(key: ["oxy-product-catalogue"], staleTime: .minutes(5)) private var catalogue: [ClarityProduct] = { _ in
+    guard let product = try await readClarityCatalogueEntry() else { return [] }
+    return [product]
+  }
+
+  public init() {}
+
+  public var body: some View {
+    if catalogue.isLoading {
+      PageSkeleton()
+    } else if catalogue.isFailed {
+      ApiState(error: catalogue.error, retry: { Task { try? await catalogue.refetch() } })
+    } else {
+      HStack(alignment: .top, spacing: "2xl") {
+        Card {
+          CardHeader {
+            CardTitle(catalogue.value?.first?.name ??
+            String(localized: "clarityPage.overview.productFallback"))
+            CardDescription(String(localized: "clarityPage.overview.productDescription"))
+          }
+          CardBody {
+            if let product = catalogue.value?.first {
+              VStack(alignment: .leading, spacing: .md) {
+                Chip(product.status).size(.sm).tint(.success)
+                HStack(spacing: .xsPlus) {
+                  for scope in product.scopes { Chip(scope).size(.sm).hue(.soft).id(scope) }
+                }
+                .wrap()
+              }
+            } else {
+              Text(String(localized: "clarityPage.overview.notEnabled")).foregroundStyle(.muted)
+            }
+          }
+        }
+        .frame(width: .full)
+        .flex(1)
+        .basis("384")
+        .frame(minWidth: "288")
+        GroupedSection {
+          for id in CLARITY_SECTIONS.dropFirst() {
+            GroupedSectionItem(String(localized: "clarityPage.sections.\(id)"))
+            .role(.link)
+            .onPress { push(href: claritySectionHref(id)) }
+            .id(id)
+          }
+        }
+        .title(String(localized: "clarityPage.overview.resourcesTitle"))
+        .caption(String(localized: "clarityPage.overview.resourcesDescription"))
+        .separator(.line)
+        .flex(1)
+        .basis("384")
+        .frame(minWidth: "288")
+      }
+      .wrap()
+      .frame(width: .full)
+    }
+  }
+}
+
+/// A Clarity crawl/index operation: its kind, status, page progress and id (JobSummary.tsx).
+public struct JobSummary: View {
+  public let job: ClarityOperation
+
+  public var body: some View {
+    GroupedSection {
+      GroupedSectionItem(String(localized: "clarityPage.job.kind", args: ["kind": job.kind]))
+      .value(
+        String(
+          localized: "clarityPage.job.progress",
+          args: ["done": "\(job.pagesCompleted)", "total": "\(job.pagesDiscovered)"],
+        ),
+      )
+      .trailing(Chip(job.status).size(.sm))
+      GroupedSectionItem(String(localized: "clarityPage.jobs.id")).value(job.id)
+    }
+    .separator(.line)
+  }
+}

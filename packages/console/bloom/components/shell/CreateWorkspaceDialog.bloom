@@ -1,0 +1,57 @@
+import Accounts
+import ApiError
+import ConsoleKit
+import Workspace
+
+/// Creates an organization workspace and switches into it (components/shell/CreateWorkspaceDialog.tsx): its name and handle, Cancel
+/// and Create. Opened from the workspace menu and the palette.
+public struct CreateWorkspaceDialog: View {
+  @State private var name: String = ""
+  @State private var handle: String = ""
+  @State private var creating: Bool = false
+  private let chrome = ConsoleChrome.shared
+  private let workspace = WorkspaceStore.shared
+
+  func close() {
+    chrome.createWorkspaceOpen = false
+    name = ""
+    handle = ""
+  }
+
+  func submit() {
+    creating = true
+    let shown = name.trimmed()
+    Task {
+      do {
+        _ = try await workspace.createWorkspace(name: shown, handle: handle.trimmed())
+        toast(String(localized: "settingsPage.switcher.created", args: ["name": shown]))
+        close()
+      } catch { toast(failureMessage(error, String(localized: "settingsPage.switcher.createFailed"))) }
+      creating = false
+    }
+  }
+
+  public var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        TextField($name, String(localized: "settingsPage.switcher.accountName")).placeholder("My Team").maxLength(50)
+        TextField($handle, String(localized: "settingsPage.switcher.handle")).placeholder("my-team").maxLength(50).autocapitalize(.none)
+        HStack(spacing: .sm) {
+          Button(String.common(.cancel)).style(.subtle).tint(.neutral).onPress { close() }
+          Button(String(localized: "common.create"))
+            .disabled(creating || name.trimmed().isEmpty || handle.trimmed().isEmpty)
+            .loading(creating)
+            .onPress { submit() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      .padding(.horizontal, .xl)
+      .padding(.bottom, .xl),
+    )
+    .title(String(localized: "settingsPage.switcher.create"))
+    .message(String(localized: "settingsPage.switcher.createDescription"))
+    .label(String(localized: "settingsPage.switcher.create"))
+    .presented(Binding(get: chrome.createWorkspaceOpen, set: { on in if !on { close() } }))
+  }
+}

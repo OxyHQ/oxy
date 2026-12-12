@@ -1,0 +1,94 @@
+// The frame every page of the console draws (the original's `Screen` with its `PageHeader`): the top toolbar (the title,
+// its subtitle, the section's menu button, its actions and its accessory row, such as a page's tabs) over the page's
+// content, which scrolls with the document. A section's root is a destination of the menu: its route hides Back and leads
+// with the menu button; a page pushed over a section (a claim over the queue) keeps Back and has no menu button.
+//
+//     ConsolePage(title: String(localized: "usagePage.title"), subtitle: subtitle, leading: MenuButton()) {
+//       UsageBody()
+//     }
+//     .navigationBarBackButtonHidden()
+
+/// The console's page frame.
+public struct ConsolePage: View {
+  public let title: String
+  public var subtitle: String? = none
+  /// The toolbar's leading item: the section's `MenuButton()` on a menu destination; none on a page pushed over one (its Back).
+  public var leading: View? = none
+  /// The toolbar's trailing items (a badge, an action).
+  public var actions: View? = none
+  /// The row under the toolbar's row (the page's tabs, the original header's `accessory`): the top toolbar's own accessory, part of
+  /// the bar as the page scrolls.
+  public var accessory: View? = none
+  public let content: View
+
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) { content }
+        .padding(.all, .md)
+        .when(.md) { v in v.padding(.all, .lg) }
+        .frame(width: .full)
+    }
+    .topToolbar(
+      TopToolbar(title)
+        .subtitle(subtitle)
+        .toolbarLeading { if let leading { leading } }
+        .toolbar { if let actions { actions } }
+        .accessory { if let accessory { accessory } },
+    )
+    .scrollEdge(.soft)
+  }
+}
+
+/// The skeleton a page body draws while its section is read (the original's `DetailSkeleton`): a title line, a subtitle line, a
+/// card and four text lines. Never a spinner.
+public struct PageSkeleton: View {
+  public init() {}
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        Skeleton("text").frame(width: "60%", height: "28")
+        Skeleton("text").frame(width: "40%", height: "14")
+        Skeleton("rect").frame(width: .full, height: "160").corner(.lg)
+        Skeleton("text").frame(width: .full, height: "14")
+        Skeleton("text").frame(width: .full, height: "14")
+        Skeleton("text").frame(width: .full, height: "14")
+        Skeleton("text").frame(width: "65%", height: "14")
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
+/// The skeleton a table draws while it is read (the original's `TableSkeleton`; BloomUI has a list's and a form's, `ListSkeleton`
+/// and `FormSkeleton`, but no table's): a header row and `rows` rows of `columns` cells, the first cell wider.
+public struct TableSkeleton: View {
+  public var rows: Int = 6
+  public var columns: Int = 4
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .none) {
+        HStack(spacing: .lg) {
+          for column in range(columns) {
+            Skeleton("text").frame(width: "50%", height: "md").grow().id(column)
+          }
+        }
+        .padding(.horizontal, .lg)
+        .padding(.vertical, .md)
+        .border(.border, .hairline, .bottom)
+        for row in range(rows) {
+          HStack(spacing: .lg) {
+            for column in range(columns) {
+              Skeleton("text").frame(width: column == 0 ? "75%" : "55%", height: "14").grow().id(column)
+            }
+          }
+          .padding(.all, .lg)
+          .border(.border, .hairline, .bottom)
+          .id(row)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

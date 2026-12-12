@@ -1,0 +1,55 @@
+import Accounts
+import OxyClient
+import Session
+import Page
+import Workspace
+
+/// The billing pages, one tab per address under `/billing` (components/billing/BillingScreen.tsx): the page's toolbar and tabs stay
+/// while the tab changes. Plans and credits belong to the signed-in person; every other tab to the account.
+struct BillingTabs: View {
+  let content: View
+  @Environment(\.pathname) private var pathname
+  private let workspace = WorkspaceStore.shared
+  private let session = Session.shared
+
+  func active() -> String { billingTabOf(pathname) }
+
+  func subtitle() -> String {
+    if active() == "plans" {
+      guard let user = session.user else { return String(localized: "billingPage.subtitle.none") }
+      let name = user.name?.displayName ?? userHandle(user) ?? ""
+      return String(localized: "billingPage.subtitle.user", args: ["name": name])
+    }
+    guard let account = workspace.currentAccount else { return String(localized: "billingPage.subtitle.none") }
+    return String(localized: "billingPage.subtitle.account", args: ["name": accountLabel(account)])
+  }
+
+  var body: some View {
+    ConsolePage(
+      title: String(localized: "billingPage.title"),
+      subtitle: subtitle(),
+      leading: MenuButton(),
+      accessory: Tabs(Binding(get: active(), set: { id in push(href: billingTabHref(id)) })) {
+        for id in BILLING_TABS { TabItem(id, String(localized: "billingPage.tabs.\(id)")) }
+      }
+      .style(.underline)
+      .label(String(localized: "billingPage.tabs.label")),
+    ) {
+      content
+    }
+    .navigationBarBackButtonHidden()
+  }
+}
+
+/// The billing tabs, in order (`TABS`).
+let BILLING_TABS: [String] = ["overview", "spend", "charges", "budgets", "plans", "audit"]
+
+/// A tab's address: `/billing` for the overview.
+func billingTabHref(_ id: String) -> String { id == "overview" ? "/billing" : "/billing/\(id)" }
+
+/// The tab a path is on (`tabFromPath`).
+func billingTabOf(_ pathname: String) -> String {
+  let parts = pathname.components(separatedBy: "/").filter { part in !part.isEmpty }
+  let segment = parts.count > 1 ? parts[1] : ""
+  return BILLING_TABS.contains(segment) ? segment : "overview"
+}

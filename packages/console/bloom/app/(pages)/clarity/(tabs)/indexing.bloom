@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity/indexing` (app/(shell)/(pages)/clarity/indexing.tsx): queue public URLs for indexing (components/clarity/ClarityIndexing.tsx).
+struct ClarityIndexingScreen: View {
+  var body: some View { ClarityIndexing() }
+}

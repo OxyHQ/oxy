@@ -1,0 +1,19 @@
+import Dates
+
+// The Expo app's lib/__tests__/dates.test.ts.
+
+test("a date is formatted in the given locale") {
+  let at = "2026-10-22T15:19:00Z"
+  #expect(formatDate(at, locale: "en-US").contains("Oct 22, 2026"))
+  #expect(formatDate(at, locale: "es-ES").contains("2026"))
+  #expect(formatDateTime(at, locale: "en-US").contains("2026"))
+}
+
+test("the short style drops the year") {
+  #expect(formatDate("2026-10-22T12:00:00Z", locale: "en-US", short: true) == "Oct 22")
+}
+
+test("the raw input comes back when it is not a date") {
+  #expect(formatDate("not a date", locale: "en-US") == "not a date")
+  #expect(formatDateTime("", locale: "en-US") == "")
+}

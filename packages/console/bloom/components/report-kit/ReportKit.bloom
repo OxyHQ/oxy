@@ -1,0 +1,130 @@
+// What every reporting and billing page shares (the Expo app's components/reporting/ and hooks/use-billing-access.ts): what the
+// caller may do with the money of the account they work in, the refusal when they may not, where a page's figures come from, its
+// breakdown toolbar and its skeletons.
+
+import Accounts
+import Page
+import Reporting
+import Workspace
+
+/// What the caller may do with the money of the account they are working in (`useBillingAccess`): read off the account node the API
+/// serves (`callerMembership.permissions`), never re-derived from a role name.
+public struct BillingAccess {
+  public let account: AccountNode?
+  /// The accounts are still being read: a page draws its skeleton, never the refusal, until they answer.
+  public var resolving: Bool = false
+  public var accountId: String { account?.accountId ?? "" }
+  public var canRead: Bool { account.map { node in canReadBilling(node) } ?? false }
+  public var canManage: Bool { account.map { node in canManageBilling(node) } ?? false }
+}
+
+/// The access of the active workspace.
+@MainActor
+public func billingAccess() -> BillingAccess {
+  let workspace = WorkspaceStore.shared
+  return BillingAccess(account: workspace.currentAccount, resolving: workspace.currentAccount == none && !workspace.failed)
+}
+
+/// The answer for a member whose role does not carry `billing:read` on this account (`NoBillingAccess`).
+public struct NoBillingAccess: View {
+  public init() {}
+
+  public var body: some View {
+    EmptyState(String(localized: "reporting.denied.title"))
+      .icon(.lock)
+      .description(String(localized: "reporting.denied.body"))
+  }
+}
+
+/// Where a page's figures come from, stated on the page (`ProvenanceBanner`): taken from the response's own stamp, so a usage table
+/// can never sit under a ledger banner. The ledger is information, telemetry a warning.
+public struct ProvenanceBanner: View {
+  public let provenance: ReportProvenance
+
+  func kind() -> String { isLedger(provenance) ? "ledger" : "telemetry" }
+
+  public var body: some View {
+    Admonition {
+      Text(String(localized: "reporting.provenance.\(kind())Headline")).weight(.semibold)
+      Text(String(localized: "reporting.provenance.\(kind())Explanation"))
+      Text(String(localized: "reporting.provenance.\(kind())Cross"))
+    }
+    .style(isLedger(provenance) ? .info : .warning)
+  }
+}
+
+/// What a usage or spend report is broken down by, and over which scope (`ReportToolbar`): the dimension, the currency when the
+/// report came back in more than one (the ledger never adds one currency to another), and whether the projects under the account
+/// count too. Its dimensions are the caller's: usage groups by the model asked for, spend by the model that served.
+public struct ReportToolbar: View {
+  public let dimensions: [String]
+  @Binding public var dimension: String
+  @Binding public var includeDescendants: Bool
+  public var currencies: [String] = []
+  /// The chosen currency, when `currencies` holds more than one.
+  public var currency: Binding<String>? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .xl) {
+      HStack(alignment: .center, spacing: .md) {
+        Text(String(localized: "reporting.breakdown")).foregroundStyle(.muted)
+        // Four options are wider than a phone: the control takes its own line there (the original scrolls it inside itself).
+        Segmented($dimension) {
+          for value in dimensions { Option(value, String(localized: "reporting.dimensions.\(value)")) }
+        }
+        .size(.sm)
+        .label(String(localized: "reporting.breakdown"))
+      }
+      .wrap()
+      if currencies.count > 1, let currency {
+        Segmented(currency) {
+          for code in currencies { Option(code, code) }
+        }
+        .size(.sm)
+        .label(String(localized: "reporting.currency"))
+      }
+      Checkbox($includeDescendants, String(localized: "reporting.includeDescendants"))
+    }
+    .wrap()
+    .frame(width: .full)
+  }
+}
+
+/// A chart card's skeleton: a title and a readout over a plot (`ChartCardSkeleton`).
+public struct ChartCardSkeleton: View {
+  public var height: Double = 320.0
+
+  public var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .lg) {
+        VStack(alignment: .leading, spacing: .sm) {
+          Skeleton("text").frame(width: "30%", height: "14")
+          Skeleton("text").frame(width: "45%", height: "28")
+        }
+        Skeleton("rect").frame(width: .full, height: height - 96.0).corner(.lg)
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .grow()
+    .frame(minWidth: "288")
+  }
+}
+
+/// The overview's skeleton: a row of figures over two chart cards side by side (`OverviewSkeleton`).
+public struct ReportOverviewSkeleton: View {
+  public init() {}
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      StatsSkeleton()
+      HStack(alignment: .top, spacing: .lg) {
+        ChartCardSkeleton()
+        ChartCardSkeleton()
+      }
+      .wrap()
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+}

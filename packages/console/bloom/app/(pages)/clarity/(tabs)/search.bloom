@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity/search` (app/(shell)/(pages)/clarity/search.tsx): a live query against Clarity's index (components/clarity/ClaritySearch.tsx).
+struct ClaritySearchScreen: View {
+  var body: some View { ClaritySearch() }
+}

@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity/sites` (app/(shell)/(pages)/clarity/sites.tsx): register and crawl verified sites (components/clarity/ClaritySites.tsx).
+struct ClaritySitesScreen: View {
+  var body: some View { ClaritySites() }
+}

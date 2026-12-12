@@ -1,0 +1,246 @@
+// The Account page's dialogs (the Expo app's components/settings/InviteMemberDialog.tsx, ArchiveAccountDialog.tsx and
+// AccountAvatarField.tsx): invite someone with a role, archive the workspace after typing its name, and change its picture.
+
+import AccountMembers
+import Accounts
+import ApiError
+import FileUpload
+import ImageUpload
+import Media
+import Workspace
+
+/// Invite someone to the workspace by username or email, with a role (`POST /accounts/:id/invitations`).
+struct InviteMemberDialog: View {
+  let accountId: String
+  @Binding var presented: Bool
+  /// Called after the invite succeeded or failed, so the pending list can refresh.
+  let onInvited: () async -> Void
+  @State private var identifier: String = ""
+  @State private var role: String = "editor"
+  @State private var problem: String? = none
+  @State private var sending: Bool = false
+  private let workspace = WorkspaceStore.shared
+
+  func close() {
+    identifier = ""
+    role = "editor"
+    problem = none
+    presented = false
+  }
+
+  func submit() {
+    let usernameOrEmail = identifier.trimmed()
+    if usernameOrEmail.isEmpty {
+      problem = String(localized: "settingsPage.invite.required")
+      return
+    }
+    problem = none
+    sending = true
+    Task {
+      do {
+        _ = try await workspace.inviteMember(
+          accountId,
+          usernameOrEmail: usernameOrEmail,
+          role: role,
+        )
+        QueryCache.shared.invalidate(["account-members"])
+        QueryCache.shared.invalidate(["account-invitations"])
+        toast.success(String(localized: "settingsPage.invite.sent"))
+        close()
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.invite.failed"))) }
+      sending = false
+      await onInvited()
+    }
+  }
+
+  var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        Field(String(localized: "settingsPage.invite.email")) {
+          TextField(
+            Binding(
+              get: identifier,
+              set: { text in
+                identifier = text
+                if problem != none { problem = none }
+              },
+            ),
+            String(localized: "settingsPage.invite.email"),
+          )
+          .placeholder(String(localized: "settingsPage.invite.placeholder"))
+          .invalid(problem != none)
+          .autocapitalize(.none)
+          .onSubmit { submit() }
+        }
+        .error(problem)
+        Field(String(localized: "settingsPage.members.role")) {
+          SettingsSelect(
+            String(localized: "settingsPage.members.role"),
+            $role,
+            ASSIGNABLE_ROLES.map {
+              value in
+              ({ value: value, label: String(localized: "settingsPage.roles.\(value)") })
+            },
+          )
+        }
+        .description(String(localized: "settingsPage.roleDescriptions.\(role)"))
+      }
+        .padding(.horizontal, .xl)
+        .padding(.vertical, .sm),
+    )
+    .title(String(localized: "settingsPage.invite.title"))
+    .message(String(localized: "settingsPage.invite.description"))
+    .buttons(
+      [
+        ({ label: String.common(.cancel), color: "cancel" }),
+        ({
+          label: String(localized: "settingsPage.invite.send"),
+          onPress: { submit() },
+          loading: sending,
+          disabled: sending || identifier.trimmed().isEmpty,
+          shouldCloseOnPress: false,
+        }),
+      ],
+    )
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}
+
+/// Archive the workspace after typing its name (`DELETE /accounts/:id`); a 409 means it still owns applications. The console then
+/// acts as the caller's own account.
+struct ArchiveAccountDialog: View {
+  let accountId: String
+  let label: String
+  @Binding var presented: Bool
+  let onArchived: () -> Void
+  @State private var confirmation: String = ""
+  @State private var archiving: Bool = false
+  private let workspace = WorkspaceStore.shared
+
+  func close() {
+    confirmation = ""
+    presented = false
+  }
+
+  func archive() {
+    if confirmation != label {
+      toast.error(String(localized: "settingsPage.archive.confirmMismatch"))
+      return
+    }
+    archiving = true
+    Task {
+      do {
+        try await workspace.archiveAccount(accountId)
+        if workspace.currentAccount?.accountId == accountId {
+          if let personal = workspace.accounts.first(
+            where: { node in node.relationship == "self" },
+          ) {
+            try await workspace.setCurrentAccount(personal)
+          }
+        }
+        toast.success(String(localized: "settingsPage.archive.archived"))
+        close()
+        onArchived()
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.archive.failed"))) }
+      archiving = false
+    }
+  }
+
+  var body: some View {
+    Dialog(
+      Field(String(localized: "settingsPage.archive.typeToConfirm", args: ["name": label])) {
+        TextField($confirmation, String(localized: "settingsPage.archive.confirmLabel"))
+        .placeholder(label)
+      }.padding(.horizontal, .xl),
+    )
+    .title(String(localized: "settingsPage.archive.action"))
+    .message(String(localized: "settingsPage.archive.confirmBody", args: ["name": label]))
+    .buttons(
+      [
+        ({ label: String.common(.cancel), color: "cancel" }),
+        ({
+          label: String(localized: "settingsPage.archive.confirmAction"),
+          color: "destructive",
+          onPress: { archive() },
+          loading: archiving,
+          disabled: archiving || confirmation != label,
+          shouldCloseOnPress: false,
+        }),
+      ],
+    )
+    .presented(Binding(get: presented, set: { on in if !on { close() } }))
+  }
+}
+
+/// The avatar row's control: the current picture, Change (a dialog holding BloomUI's `FileUpload`: pick or drop, check, upload as a
+/// public asset) and Remove. `onChange` gets the stored URL, empty when removed. No URL paste.
+struct AccountAvatarField: View {
+  /// The current picture's URL (empty when none).
+  let value: String
+  let name: String
+  /// The upload control's name, and the dialog's title.
+  let label: String
+  var disabled: Bool = false
+  let onChange: (String) -> Void
+  @State private var open: Bool = false
+  @State private var uploading: Bool = false
+
+  func upload(_ picked: PickedDocument) {
+    if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
+      toast.error(problem)
+      picked.release()
+      return
+    }
+    uploading = true
+    Task {
+      do {
+        onChange(try await uploadPublicImage(picked))
+        open = false
+      } catch let failed as ConsoleApiError {
+        toast.error(failed.message ?? String(localized: "settingsPage.general.avatarUploadFailed"))
+      } catch { toast.error(String(localized: "settingsPage.general.avatarUploadFailed")) }
+      picked.release()
+      uploading = false
+    }
+  }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Avatar(storedImageURL(value), { name: name })
+      Button(String(localized: "settingsPage.general.changeAvatar"))
+      .size(.sm)
+      .style(.subtle)
+      .tint(.neutral)
+      .disabled(disabled)
+      .onPress { open = true }
+      if !value.isEmpty {
+        Button(String(localized: "settingsPage.general.removeAvatar"))
+        .size(.sm)
+        .style(.plain)
+        .tint(.neutral)
+        .disabled(disabled || uploading)
+        .onPress { onChange("") }
+      }
+    }
+    .dialog(
+      $open,
+      Dialog(
+        FileUpload(
+          allowedExtensions: AVATAR_EXTENSIONS,
+          maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+          label: label,
+          disabled: uploading,
+          onFileSelected: { picked in upload(picked) },
+          onReject: { message in toast.error(message) },
+        )
+          .padding(.horizontal, .xl)
+          .padding(.vertical, .sm),
+      )
+      .title(label)
+      .buttons([({ label: String.common(.cancel), color: "cancel" })]),
+    )
+  }
+}
+
+/// The picture types the avatar's drop zone takes (the original's `IMAGE_EXTENSIONS`).
+let AVATAR_EXTENSIONS: [String] = ["png", "jpg", "jpeg", "svg", "webp"]

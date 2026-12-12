@@ -1,0 +1,16 @@
+import AppDetail
+import AppStore
+import Applications
+import Workspace
+
+/// `/apps/<appId>/store` (app/(shell)/apps/[appId]/store.tsx): the application's store page, its listing, review state and
+/// screenshots.
+struct AppStoreScreen: View {
+  let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
+
+  var body: some View {
+    if let application = app.value { StoreListing(application: application).id(application.id) }
+  }
+}

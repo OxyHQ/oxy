@@ -1,0 +1,49 @@
+import Navigation
+
+// The Expo app's components/shell/__tests__/command-menu-items.test.ts, over a navigation of its own.
+let TEST_NAV: [ConsoleNavEntry] = [
+  ConsoleNavEntry(href: "/", labelKey: "nav.dashboard", icon: .dashboard),
+  ConsoleNavEntry(href: "/apps", labelKey: "nav.apps", icon: .key2),
+  ConsoleNavEntry(href: "/claims", labelKey: "nav.claims", icon: .shieldCheck, staff: true),
+  ConsoleNavEntry(href: "/docs", labelKey: "nav.documentation", icon: .bookOpen, external: "https://docs"),
+]
+
+test("the palette lists the actions, every section, Settings once each and staff sections only for staff") {
+  let ids = consoleCommands(false, nav: TEST_NAV).map { item in item.id }
+  #expect(ids == ["create-app", "create-workspace", "nav:/", "nav:/apps", "nav:/docs", "nav:settings"])
+  #expect(uniqued(ids).count == ids.count)
+}
+
+test("the palette adds the staff sections for staff") {
+  let ids = consoleCommands(true, nav: TEST_NAV).map { item in item.id }
+  #expect(ids.contains("nav:/claims"))
+}
+
+test("the palette groups actions apart from navigation") {
+  let items = consoleCommands(false, nav: TEST_NAV)
+  #expect(items[0].group == "actions")
+  #expect(items[1].group == "actions")
+  for item in items.dropFirst(2) { #expect(item.group == "navigation") }
+}
+
+test("each command routes to its action") {
+  let items = consoleCommands(false, nav: TEST_NAV)
+  #expect(items.first(where: { item in item.id == "nav:/apps" })?.action == ConsoleCommandAction.navigate("/apps"))
+  #expect(items.first(where: { item in item.id == "create-app" })?.action == ConsoleCommandAction.navigate("/apps"))
+  #expect(items.first(where: { item in item.id == "nav:/docs" })?.action == ConsoleCommandAction.openExternal("https://docs"))
+  #expect(items.first(where: { item in item.id == "nav:settings" })?.action == ConsoleCommandAction.openSettings)
+  #expect(items.first(where: { item in item.id == "create-workspace" })?.action == ConsoleCommandAction.createWorkspace)
+}
+
+test("a path belongs to its first segment's section") {
+  #expect(sectionOf("/") == "/")
+  #expect(sectionOf("") == "/")
+  #expect(sectionOf("/apps/abc/usage") == "/apps")
+  #expect(sectionOf("/billing") == "/billing")
+}
+
+test("the bottom bar carries the first four sections, and staff rows show only to staff") {
+  #expect(bottomBarNav().map { entry in entry.href } == ["/", "/apps", "/playground", "/usage"])
+  #expect(!visibleNav(false).contains(where: { entry in entry.href == "/claims" }))
+  #expect(visibleNav(true).contains(where: { entry in entry.href == "/claims" }))
+}

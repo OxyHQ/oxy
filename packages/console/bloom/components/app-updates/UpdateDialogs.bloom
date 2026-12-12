@@ -1,0 +1,155 @@
+import Updates
+
+/// The dialog's action row: Cancel, then its action (the original's `actions`, the action not closing on its press).
+func dialogActions(_ action: View, onCancel: () -> Void) -> View {
+  HStack(spacing: .sm) {
+    Button(String.common(.cancel)).style(.subtle).tint(.neutral).onPress { onCancel() }
+    action
+  }
+  .justify(.end)
+  .frame(width: .full)
+}
+
+/// The rollout control both dialogs draw: a 0–100 slider in whole steps, its value written under its label.
+func rolloutField(_ rollout: Binding<Double>, value: Double) -> View {
+  Field(String(localized: "appsUpdates.promote.rollout")) {
+    Slider(rollout)
+    .bounds(0.0, 100.0)
+    .step(1.0)
+    .label(String(localized: "appsUpdates.promote.rollout"))
+  }
+  .description("\(Int(value.rounded()))%")
+}
+
+/// A dialog's sentence about a head (its runtime and platform, and `extra` arguments), empty with none.
+func headMessage(_ key: String, _ head: ChannelUpdate?, extra: [String: String] = [:]) -> String {
+  guard let head else { return "" }
+  var args = extra
+  args["runtime"] = head.runtimeVersion
+  args["platform"] = platformLabel(head.platform)
+  return String(localized: key, args: args)
+}
+
+/// Copies a head to another channel at a chosen rollout (components/apps/updates/PromoteDialog.tsx). Drawn with an identity per head,
+/// so each head opens with a fresh form. The target is checked before the call: present, and a URL-safe channel name.
+struct PromoteDialog: View {
+  let head: ChannelUpdate?
+  let channelNames: [String]
+  let isPending: Bool
+  let onClose: () -> Void
+  let onConfirm: (String, Int) -> Void
+  @State private var toChannel: String = ""
+  @State private var rollout: Double = 100.0
+
+  func confirm() {
+    let trimmed = toChannel.trimmed()
+    if trimmed.isEmpty {
+      toast(String(localized: "appsUpdates.promote.enterChannel"))
+      return
+    }
+    if !isChannelName(trimmed) {
+      toast(String(localized: "appsUpdates.promote.invalidChannel"))
+      return
+    }
+    onConfirm(trimmed, Int(rollout.rounded()))
+  }
+
+  var body: some View {
+    let suggestions = channelNames.filter { name in head != none && name != head.channel }
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        VStack(alignment: .leading, spacing: .sm) {
+          Field(String(localized: "appsUpdates.promote.target")) {
+            TextField($toChannel, String(localized: "appsUpdates.promote.target"))
+            .placeholder("production")
+            .autocapitalize(.none)
+            .autocorrect(false)
+          }
+          if !suggestions.isEmpty {
+            HStack(spacing: .xs) {
+              for name in suggestions {
+                Chip(Text(name)).size(.sm).style(.outline).onPress { toChannel = name }
+              }
+            }
+            .wrap()
+          }
+        }
+        rolloutField($rollout, value: rollout)
+        dialogActions(
+          Button(
+            String(
+              localized: isPending ? "appsUpdates.promote.promoting" : "appsUpdates.promote.submit",
+            ),
+          )
+            .loading(isPending)
+            .disabled(toChannel.trimmed().isEmpty)
+            .onPress { confirm() },
+          onCancel: onClose,
+        )
+      }
+        .padding(.horizontal, .xl)
+        .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsUpdates.promote.title"))
+    .message(headMessage("appsUpdates.promote.body", head))
+    .presented(Binding(get: head != none, set: { on in if !on { onClose() } }))
+  }
+}
+
+/// Changes how much of the audience receives a head (components/apps/updates/RolloutDialog.tsx), starting at its current rollout.
+struct RolloutDialog: View {
+  let head: ChannelUpdate?
+  let isPending: Bool
+  let onClose: () -> Void
+  let onConfirm: (Int) -> Void
+  @State private var rollout: Double = Double(head?.rolloutPercent ?? 100)
+
+  var body: some View {
+    Dialog(
+      VStack(alignment: .leading, spacing: .lg) {
+        rolloutField($rollout, value: rollout)
+        dialogActions(
+          Button(
+            String(
+              localized: isPending ? "appsUpdates.rollout.saving" : "appsUpdates.rollout.submit",
+            ),
+          )
+            .loading(isPending)
+            .onPress { onConfirm(Int(rollout.rounded())) },
+          onCancel: onClose,
+        )
+      }
+        .padding(.horizontal, .xl)
+        .padding(.bottom, .xl),
+    )
+    .title(String(localized: "appsUpdates.rollout.title"))
+    .message(headMessage("appsUpdates.rollout.body", head))
+    .presented(Binding(get: head != none, set: { on in if !on { onClose() } }))
+  }
+}
+
+/// A destructive confirmation on a head (the original's rollback and rollback-to-embedded `Dialog`s): its title and sentence, Cancel
+/// and the action, which shows its pending label while it runs and does not close on its press.
+struct HeadConfirmDialog: View {
+  let open: Bool
+  let title: String
+  let message: String
+  let actionLabel: String
+  let isPending: Bool
+  let onClose: () -> Void
+  let onConfirm: () -> Void
+
+  var body: some View {
+    Dialog(
+      dialogActions(
+        Button(actionLabel).tint(.danger).loading(isPending).onPress { onConfirm() },
+        onCancel: onClose,
+      )
+        .padding(.horizontal, .xl)
+        .padding(.bottom, .xl),
+    )
+    .title(title)
+    .message(message)
+    .presented(Binding(get: open, set: { on in if !on { onClose() } }))
+  }
+}

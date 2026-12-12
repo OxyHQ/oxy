@@ -1,0 +1,74 @@
+// The console's signed-out gate, `RequireOxyAuth prompt="hard"` of @oxy.so/services 15.x (src/ui/components/RequireOxyAuth.tsx)
+// with the console's `auth.gate.title` and `subtitle`: while the session is said, the page waits (Bloom's skeleton where
+// the original turned a spinner); signed in, the console; signed out, a centred wall with Oxy's mark, the title, the line
+// under it and "Sign in with Oxy", which opens Oxy's sign-in dialog (`OxyAccountSheet`, drawn once at the root).
+
+import OxyAccountSheet
+import OxyAccountUI
+import Session
+
+/// The mark's circle (88), the subtitle's measure (340) and the button's (320), as `HardWall` sets them.
+let WALL_BADGE = 88.0
+let WALL_TEXT_WIDTH = 340.0
+let WALL_BUTTON_WIDTH = 320.0
+
+public struct RequireAuth: View {
+  public let content: View
+  private let session = Session.shared
+
+  public var body: some View {
+    if session.signedIn {
+      content
+    } else if session.resolving {
+      GateSkeleton()
+    } else {
+      SignedOutWall(title: String(localized: "auth.gate.title"), subtitle: String(localized: "auth.gate.subtitle"))
+    }
+  }
+}
+
+/// The wall (`HardWall`): the mark in an 88 circle of the accent's subtle fill, the title, the subtitle (at most 340 wide) and the
+/// contained "Sign in with Oxy" (at most 320 wide), 16 apart, centred in the window.
+struct SignedOutWall: View {
+  let title: String
+  let subtitle: String
+  private let session = Session.shared
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .lg) {
+      Spacer()
+      ZStack { OxyMark(size: 44.0) }
+        .frame(width: WALL_BADGE, height: WALL_BADGE)
+        .background(.primarySubtle)
+        .corner(.full)
+      Text(title).font(.title2).weight(.extrabold).tracking(.tight).textAlign(.center)
+      Text(subtitle).font(.body).foregroundStyle(.muted).textAlign(.center).frame(maxWidth: WALL_TEXT_WIDTH)
+      VStack(alignment: .center, spacing: .none) {
+        OxySignInButton(contained: true, fullWidth: true) { session.signIn() }
+      }
+      .frame(width: .full, maxWidth: WALL_BUTTON_WIDTH)
+      Spacer()
+    }
+    .padding(.all, .xl)
+    .frame(width: .full, minHeight: .full)
+    .grow()
+  }
+}
+
+/// What the gate draws while the session is said: the wall's shapes, still (never a spinner).
+struct GateSkeleton: View {
+  var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .center, spacing: .lg) {
+        Spacer()
+        Skeleton("circle").frame(width: WALL_BADGE, height: WALL_BADGE)
+        Skeleton("text").frame(width: "40%", height: "28")
+        Skeleton("text").frame(width: "60%", height: "14")
+        Spacer()
+      }
+      .padding(.all, .xl)
+      .frame(width: .full, minHeight: .full)
+    }
+    .grow()
+  }
+}

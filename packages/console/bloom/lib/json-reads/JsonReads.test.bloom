@@ -1,0 +1,7 @@
+import JsonReads
+
+test("a JSON list's strings, in order, without what is not a string") {
+  #expect(readStringList(try? JSON.parse("[\"a\",3,\"b\",null]")) == ["a", "b"])
+  #expect(readStringList(try? JSON.parse("{\"a\":\"b\"}")) == [])
+  #expect(readStringList(none) == [])
+}

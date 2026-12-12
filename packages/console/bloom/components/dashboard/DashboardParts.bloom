@@ -1,0 +1,207 @@
+// The dashboard's parts (the Expo app's components/dashboard/OnboardingChecklist.tsx, OverviewStats.tsx and OverviewCharts.tsx).
+
+import AppSpend
+import ChartCards
+import ConsoleKit
+import Config
+import I18n
+import Money
+import Reporting
+import ReportingCharts
+import SettingsDialog
+import Usage
+import StatCards
+
+/// One step of the first-run checklist.
+struct ChecklistStep {
+  let id: String
+  let completed: Bool
+  let action: String
+}
+
+/// The first-run checklist: credits, an application, a first request (`OnboardingChecklist`). Before any traffic it is the whole page
+/// (a welcome beside the steps); once the account has data the same steps shrink to one section above the overview.
+public struct OnboardingChecklist: View {
+  public let hasCredits: Bool
+  public let hasApplication: Bool
+  public let hasRequest: Bool
+  public let compact: Bool
+  /// The active workspace: the application step is about ITS applications.
+  public var workspaceName: String? = none
+  @Environment(\.openURL) private var openURL
+
+  func steps() -> [ChecklistStep] {
+    [
+      ChecklistStep(id: "credits", completed: hasCredits, action: String(localized: "dashboardPage.steps.creditsAction")),
+      ChecklistStep(id: "application", completed: hasApplication, action: String(localized: "dashboardPage.steps.applicationAction")),
+      ChecklistStep(id: "request", completed: hasRequest, action: String(localized: "dashboardPage.steps.requestAction")),
+    ]
+  }
+
+  func go(_ id: String) {
+    switch id {
+    case "credits":
+      push(href: "/billing")
+    case "application":
+      push(href: "/apps")
+    default:
+      if let url = URL(string: CONSOLE_DOCS_URL) { openURL(url) }
+    }
+  }
+
+  func title(_ step: ChecklistStep) -> String {
+    if step.id == "application", let workspace = workspaceName {
+      return String(localized: "dashboardPage.steps.applicationIn", args: ["workspace": workspace])
+    }
+    return String(localized: "dashboardPage.steps.\(step.id)")
+  }
+
+  func checklist() -> View {
+    GroupedSection {
+      for step in steps() {
+        GroupedSectionItem(title(step))
+          .leadingView(
+            step.completed
+              ? Icon(.checkboxCircleFill).size("lg").foregroundStyle(.success)
+              : Icon(.checkboxBlankCircle).size("lg").foregroundStyle(.muted),
+          )
+          .value(step.completed ? none : step.action)
+          .onPress(step.completed ? none : { go(step.id) })
+          .id(step.id)
+      }
+    }
+    .title(compact ? String(localized: "dashboardPage.checklistTitle") : none)
+  }
+
+  public var body: some View {
+    if compact {
+      checklist()
+    } else {
+      HStack(alignment: .center, spacing: "4xl") {
+        VStack(alignment: .leading, spacing: .lg) {
+          Text(String(localized: "dashboardPage.headline")).font(.title1).weight(.semibold)
+          Text(String(localized: "dashboardPage.welcome")).font(.lg).foregroundStyle(.muted)
+          HStack(spacing: .none) {
+            Button(Icon(.group), Text(String(localized: "dashboardPage.inviteTeam"))).style(.outline).onPress { consoleSettings.open("account") }
+          }
+          .padding(.top, .xl)
+        }
+        .frame(width: .full, maxWidth: "md")
+        VStack(alignment: .leading, spacing: .none) { checklist() }.frame(width: .full, maxWidth: "md")
+      }
+      .wrap()
+      .justify(.center)
+      .padding(.horizontal, .lg)
+      .padding(.vertical, "3xl")
+      .frame(width: .full)
+    }
+  }
+}
+
+/// The 30-day headline figures: requests, tokens, spend and what is left to spend (`OverviewStats`).
+public struct OverviewStats: View {
+  public let usage: UsageReport
+  /// The 30 days the figures cover, oldest first.
+  public let days: [String]
+  /// Net spend by day over the same 30 days; none while it is read or when it failed.
+  public var spend: SpendReport? = none
+  public var balance: LedgerBalance? = none
+  private let locale = ConsoleLocale.shared
+
+  func sum(_ values: [Double]) -> Double {
+    var total = 0.0
+    for value in values { total += value }
+    return total
+  }
+
+  func stats() -> [StatCardsItem] {
+    let requests = dailyTotals(usage.rows, days, { row in Double(row.requestCount) })
+    let tokens = dailyTotals(usage.rows, days, { row in tokensOf(row) })
+    // The first currency's exact total, straight from the ledger; a second currency is on the Spend page rather than added in here.
+    let total = spend?.totals.first
+    let spendDaily = total.map { first in
+      dailyTotals((spend?.rows ?? []).filter { row in row.currency == first.currency }, days, { row in plotNumber(row.netAmount) })
+    } ?? []
+    let bucket = balance?.balances.first
+    return [
+      StatCardsItem(
+        icon: .pulse,
+        label: String(localized: "dashboardPage.stats.requests"),
+        value: formatCount(Int(sum(requests)), locale: locale.locale),
+        delta: deltaChip(trendRatio(requests, 7), "up"),
+        accessory: { Sparkline(requests) },
+      ),
+      StatCardsItem(
+        icon: .flashlight,
+        label: String(localized: "dashboardPage.stats.tokens"),
+        value: formatCount(Int(sum(tokens)), locale: locale.locale),
+        delta: deltaChip(trendRatio(tokens, 7), "up"),
+        accessory: { Sparkline(tokens) },
+      ),
+      StatCardsItem(
+        icon: .moneyDollarCircle,
+        label: String(localized: "dashboardPage.stats.spend"),
+        value: total.map { first in formatMoneyHeadline(first.netAmount, first.currency) } ?? "—",
+        delta: deltaChip(trendRatio(spendDaily, 7), "neutral"),
+        accessory: { Sparkline(spendDaily) },
+      ),
+      StatCardsItem(
+        icon: .bankCard,
+        label: String(localized: "dashboardPage.stats.available"),
+        value: bucket.map { b in formatMoneyHeadline(b.availableToSpend, b.currency) } ?? "—",
+        delta: ChartDelta(
+          label: bucket.map { b in String(localized: "dashboardPage.stats.held", args: ["amount": formatMoneyHeadline(b.reserved, b.currency)]) } ?? "—",
+          tone: .neutral,
+        ),
+      ),
+    ]
+  }
+
+  public var body: some View { StatCards(stats: stats()) }
+}
+
+/// The dashboard's charts (`OverviewCharts`): usage by application, plus a spend ranking for the same period. The period is the
+/// requests chart's pill; the spend per application over it is the ledger's own roll-up, read for that period, and only the bar
+/// lengths are drawn from it.
+public struct OverviewCharts: View {
+  public let accountId: String
+  public let usage: UsageReport
+  /// Every day of the read window, oldest first.
+  public let days: [String]
+  @State private var period: Int = 30
+
+  @Query private var spend: SpendReport = accountSpendReportQuery(accountId, range: lastCalendarDays(period), groupBy: ["application"])
+
+  func labelOf(_ key: String) -> String { key.isEmpty ? String(localized: "dashboardPage.noApplication") : applicationName(key) }
+
+  /// The ranking's spend tab, in the report's first currency, once the report has one.
+  func extraTabs() -> [BarListTab] {
+    guard let report = spend.value, let currency = report.totals.first?.currency else { return [] }
+    return [
+      BarListTab(
+        id: "spend",
+        label: String(localized: "dashboardPage.spendTab", args: ["currency": currency]),
+        items: rankedItems(
+          report.rows.filter { row in row.currency == currency },
+          { row in row.applicationId ?? "" },
+          { row in plotNumber(row.netAmount) },
+          { key in labelOf(key) },
+        ),
+      ),
+    ]
+  }
+
+  public var body: some View {
+    UsageCharts(
+      usage: usage,
+      days: days,
+      period: period,
+      onPeriodChange: { next in period = next },
+      keyOf: { row in row.applicationId ?? "" },
+      labelOf: { key in labelOf(key) },
+      requestsTitle: String(localized: "dashboardPage.requestsByApplication"),
+      breakdownTitle: String(localized: "dashboardPage.byApplication"),
+      extraTabs: extraTabs(),
+    )
+  }
+}

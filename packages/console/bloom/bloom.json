@@ -1,0 +1,55 @@
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  // Oxy Console (console.oxy.so) as a Bloom web app: no React, React Native, Expo or NativeWind
+  // (docs/engineering/bloom-apps-migration.md, "console"). It lives in this folder, its own package root, beside the
+  // Expo app of packages/console, which keeps building and deploying until the switch: Expo Router reads ../app and
+  // Metro, Jest and tsc read no `.bloom` file, so nothing here reaches the React build. At the switch the React files
+  // go and this folder's contents take the package's place.
+  //
+  // The folders are the app: app/ its routes (the same paths as the Expo app's), components/ lib/ state/ its modules
+  // (each test `*.test.bloom` beside its module), assets/ its pictures, locales/ its strings (the Expo app's
+  // lib/i18n/locales, same keys).
+  "name": "OxyConsole",
+  "app": {
+    "id": "so.oxy.console",
+    "version": "1.0.0",
+    "build": 1,
+    // The original head (public/index.html, app/_layout.tsx's <title>): "Oxy Console", its social card and its alt.
+    "displayName": "Oxy Console",
+    // BloomProvider colorPreset="oxy": the page before any script and the root's preset.
+    "colorPreset": "oxy",
+    "url": "https://console.oxy.so",
+    "icon": "assets/images/icon-512.png",
+    "socialImage": "assets/images/social-image.jpg",
+    "socialImageAlt": "Two people work at a console on either side of the stacked purple Oxy Console mark.",
+    "platforms": { "web": true },
+  },
+  "dependencies": {
+    "Bloom": "3.0.0",
+    // BloomUI (AppShell, Sidebar, SettingsDialog) from the Bloom checkout beside oxy's (OxyHQ/Bloom/ui).
+    "BloomUI": { "path": "../../../../Bloom/ui" },
+    // The Oxy account (`OxyAccount` over the web's host), in oxy's core package.
+    "OxyCore": { "path": "../../core" },
+    // Oxy's sign-in dialog, account control, account center and terms notice (services' Bloom package).
+    "OxyServices": { "path": "../../services" },
+  },
+  "web": {
+    // The headers console.oxy.so has today (oxy.pages-headers.json over core's securityHeaders.ts baseline; not
+    // `sensitive`): the Oxy API over HTTPS and its socket, Oxy Cloud, the Files bucket uploads go to, Cloudflare's
+    // beacon (its script and where it reports), the API's images and media, and the Clarity client's API.
+    "security": {
+      "sensitive": false,
+      "connect": [
+        "https://api.oxy.so",
+        "wss://api.oxy.so",
+        "https://cloud.oxy.so",
+        "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com",
+        "https://cloudflareinsights.com",
+        "https://api.clarity.surf",
+      ],
+      "images": ["https://cloud.oxy.so", "https://api.oxy.so"],
+      "media": ["https://cloud.oxy.so", "https://api.oxy.so"],
+      "scripts": ["https://static.cloudflareinsights.com"],
+    },
+  },
+}

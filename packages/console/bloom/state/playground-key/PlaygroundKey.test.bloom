@@ -1,0 +1,10 @@
+import PlaygroundKey
+
+test("playground key: holds the handed-over key in memory, empty until one is set and once cleared") {
+  let holder = PlaygroundKey()
+  #expect(await holder.apiKey == "")
+  await holder.setApiKey("oxy_sk_abc")
+  #expect(await holder.apiKey == "oxy_sk_abc")
+  await holder.setApiKey("")
+  #expect(await holder.apiKey == "")
+}

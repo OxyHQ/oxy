@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity` (app/(shell)/(pages)/clarity/index.tsx): Clarity's overview (components/clarity/ClarityOverview.tsx).
+struct ClarityScreen: View {
+  var body: some View { ClarityOverview() }
+}

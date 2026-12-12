@@ -1,0 +1,59 @@
+// An application's scope ceiling for EXTERNAL credentials (the Expo app's lib/application-scopes.ts): which scopes a service or
+// API-key credential may be given, and the next ceiling after the Credentials tab's switches (Peable payments, the external Alia
+// API pair). Oxy workloads never use this list: their authority is the registry's (ADR 0056).
+
+import Applications
+
+/// Peable Gateway scopes, self-grantable on third-party applications (`PAYMENTS_SCOPES`).
+public let PAYMENTS_SCOPES: [String] = ["payments:read", "payments:write"]
+
+/// The API's self-service service-credential subset (not workload authority).
+let SELF_SERVICE_SCOPES: [String] = ["payments:read", "payments:write", "files:app:write", "files:app:delete", "files:references:write"]
+
+/// An application Oxy trusts (contracts' `isTrustedApplication`): staff-official, internal, or of a first-party, internal or system
+/// type.
+public func isTrustedApplication(type: String, isOfficial: Bool, isInternal: Bool) -> Bool {
+  isOfficial || isInternal || type == "first_party" || type == "internal" || type == "system"
+}
+
+/// The record's trust (`isTrustedApplication(application)`).
+public func isTrustedApplication(_ app: Application) -> Bool {
+  isTrustedApplication(type: app.type, isOfficial: app.isOfficial, isInternal: app.isInternal)
+}
+
+/// The scopes a `service` or `machine` credential may be given (`availableCredentialScopes`): an API key, or any credential of a
+/// trusted application, may take every scope of the ceiling; a third-party service credential only the self-service subset.
+public func availableCredentialScopes(_ app: Application, _ type: String) -> [String] {
+  app.scopes.filter { scope in type == "machine" || isTrustedApplication(app) || SELF_SERVICE_SCOPES.contains(scope) }
+}
+
+/// The ceiling after the payments switches (`mergePaymentsScopes`): unchanged when both already match, else without the payments
+/// scopes and with the chosen ones appended in order.
+public func mergePaymentsScopes(_ existing: [String], read: Bool, write: Bool) -> [String] {
+  if existing.contains("payments:read") == read && existing.contains("payments:write") == write { return existing }
+  var next = existing.filter { scope in !PAYMENTS_SCOPES.contains(scope) }
+  if read { next.append("payments:read") }
+  if write { next.append("payments:write") }
+  return next
+}
+
+/// External Alia chat keys also need the caller's hosted inference scope (`ALIA_MACHINE_SCOPES`).
+public let ALIA_MACHINE_SCOPES: [String] = ["alia:chat", "inference:invoke"]
+
+/// Whether the ceiling holds the whole Alia pair.
+public func hasAliaMachineScopes(_ scopes: [String]) -> Bool {
+  ALIA_MACHINE_SCOPES.allSatisfy { scope in scopes.contains(scope) }
+}
+
+/// The ceiling after the Alia switch (`mergeAliaMachineScopes`): none means untouched, so saving other fields keeps a partial grant
+/// as it is; on, the pair is appended after the other scopes; off, it is removed.
+public func mergeAliaMachineScopes(_ existing: [String], _ enabled: Bool?) -> [String] {
+  guard let on = enabled else { return existing }
+  let other = existing.filter { scope in !ALIA_MACHINE_SCOPES.contains(scope) }
+  return on ? other + ALIA_MACHINE_SCOPES : other
+}
+
+/// The external credential ceiling after the tab's choices (`nextApplicationScopes`).
+public func nextApplicationScopes(_ scopes: [String], paymentsRead: Bool, paymentsWrite: Bool, aliaMachineAccess: Bool?) -> [String] {
+  mergeAliaMachineScopes(mergePaymentsScopes(scopes, read: paymentsRead, write: paymentsWrite), aliaMachineAccess)
+}

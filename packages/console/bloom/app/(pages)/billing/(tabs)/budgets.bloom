@@ -1,0 +1,81 @@
+import AppSpend
+import ApiError
+import Billing
+import Page
+import Reporting
+import ReportKit
+
+/// `/billing/budgets` (app/(shell)/(pages)/billing/budgets.tsx): the ceilings that can refuse this account's traffic, and the
+/// thresholds that warn before they do. A budget is a ceiling on spend, never a pot of money: creating, raising, lowering or
+/// disabling one moves nothing.
+struct BillingBudgetsScreen: View {
+  /// Open with none: a new budget; open with one: that budget edited.
+  @State private var formOpen: Bool = false
+  @State private var editing: Budget? = none
+  /// Each opening of the form is a fresh one.
+  @State private var opening: Int = 0
+
+  @Query private var budgets: [Budget] = budgetsQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+  @Query private var alerts: [BudgetAlert] = budgetAlertsQuery(billingAccess().accountId, limit: 25, enabled: billingAccess().canRead)
+  @Query private var balance: LedgerBalance = ledgerBalanceQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+
+  func open(_ budget: Budget?) {
+    editing = budget
+    opening += 1
+    formOpen = true
+  }
+
+  func toggle(_ budget: Budget) {
+    let accountId = billingAccess().accountId
+    if accountId.isEmpty { return }
+    let next = budget.status == "active" ? "disabled" : "active"
+    Task {
+      do {
+        _ = try await BudgetsData.update(accountId: accountId, budgetId: budget.spendingLimitId, jsonObject(["status": String.encode(next)]))
+        toast(String(localized: next == "active" ? "billingPage.budgets.rearmed" : "billingPage.budgets.disabled"))
+      } catch { toast(failureMessage(error, String(localized: "billingPage.budgets.changeFailed"))) }
+    }
+  }
+
+  var body: some View {
+    let access = billingAccess()
+    if access.resolving {
+      TableSkeleton(rows: 4, columns: 6)
+    } else if !access.canRead {
+      NoBillingAccess()
+    } else {
+      VStack(alignment: .leading, spacing: .lg) {
+        ProvenanceBanner(provenance: LEDGER_PROVENANCE)
+        if access.canManage {
+          HStack(spacing: .none) {
+            Button(Icon(.add), Text(String(localized: "billingPage.budgets.new"))).onPress { open(none) }
+          }
+        }
+        if budgets.isLoading {
+          TableSkeleton(rows: 4, columns: 6)
+        } else if budgets.isFailed {
+          ApiState(error: budgets.error, retry: { Task { try? await budgets.refetch() } })
+        } else {
+          BudgetsTable(budgets: budgets.value ?? [], canManage: access.canManage, onEdit: { budget in open(budget) }, onToggle: { budget in toggle(budget) })
+        }
+        if alerts.isLoading {
+          TableSkeleton(rows: 3)
+        } else if alerts.isFailed {
+          ApiState(error: alerts.error, retry: { Task { try? await alerts.refetch() } })
+        } else {
+          BudgetAlertsTable(alerts: alerts.value ?? [], budgets: budgets.value ?? [])
+        }
+        if !access.accountId.isEmpty {
+          BudgetFormDialog(
+            presented: $formOpen,
+            accountId: access.accountId,
+            currencies: (balance.value?.balances ?? []).map { bucket in bucket.currency },
+            budget: editing,
+          )
+          .id("\(editing?.spendingLimitId ?? "new")-\(opening)")
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

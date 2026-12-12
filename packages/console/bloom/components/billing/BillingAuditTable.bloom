@@ -1,0 +1,159 @@
+// An account's billing changes, page by page (the Expo app's components/billing/BillingAuditTable.tsx and the page's
+// `useAccountBillingAudit`): every customer-facing change to what the account holds, newest first, in the server's order. The columns
+// do not sort (a client-side sort would be a second, disagreeing definition of that order). The amount is a non-negative exact string
+// and its sign comes from the entry's own `direction`, never from its kind.
+
+import ApiError
+import BillingAudit
+import CredentialAudit
+import DataTable
+import Dates
+import I18n
+import Page
+import Session
+
+/// The hue of a direction's tone.
+func directionHue(_ tone: String) -> String {
+  switch tone {
+  case "positive":
+    return "lime"
+  case "negative":
+    return "rose"
+  default:
+    return "gray"
+  }
+}
+
+/// The entries a kind and a search keep: the search reads the entry's id and its references.
+public func filterBillingAudit(_ entries: [BillingAuditEntry], kind: String, query: String) -> [BillingAuditEntry] {
+  let needle = query.trimmed().lowercased()
+  return entries.filter { entry in
+    (kind == "all" || entry.kind == kind)
+      && (needle.isEmpty
+        || entry.id.lowercased().contains(needle)
+        || billingAuditReferences(entry).contains(where: { reference in reference.id.lowercased().contains(needle) }))
+  }
+}
+
+/// The trail of an account the caller may read (`BillingAuditTable` with its page's read): the server's own cursor, handed back
+/// verbatim; a refusal is an answer, never asked again.
+public struct BillingAuditTrail: View {
+  public let accountId: String
+  @State private var kind: String = "all"
+  @State private var query: String = ""
+  @State private var page: Int = 1
+  private let locale = ConsoleLocale.shared
+
+  @PagedQuery(
+    key: ["account-billing-audit", accountId],
+    initialPage: none,
+    nextPage: { last, _ in last.nextCursor },
+    staleTime: .seconds(30),
+    retry: .never,
+    persists: false,
+  ) private var audit: BillingAuditPage = {
+    cursor, _ in
+    try await readOnceMoreUnlessRefused {
+      readBillingAuditPage(try await Session.shared.api.get(billingAuditPath(accountId, cursor: cursor)))
+    }
+  }
+
+  /// Every entry read, in arrival order: the server's `(created_at desc, id desc)` keyset.
+  func entries() -> [BillingAuditEntry] { audit.pages.flatMap { p in p.entries } }
+
+  func columns() -> [DataColumn<BillingAuditEntry>] {
+    [
+      DataColumn(id: "when", header: String(localized: "billingPage.audit.when"), cell: { row in
+        Text(formatDateTime(row.createdAt, locale: locale.locale)).foregroundStyle(.muted)
+      }, share: 1.1, sortable: false),
+      DataColumn(id: "change", header: String(localized: "billingPage.audit.change"), cell: { row in
+        VStack(alignment: .leading, spacing: .xs) {
+          // The API's own token is the word a support conversation quotes.
+          HueChip(label: humaniseAuditToken(row.kind), hue: "neutral")
+          Text(String(localized: "billingPage.audit.kinds.\(row.kind)")).font(.xs).foregroundStyle(.muted)
+        }
+      }, share: 1.6, sortable: false),
+      DataColumn(id: "reference", header: String(localized: "billingPage.audit.reference"), cell: { row in
+        VStack(alignment: .leading, spacing: "2xs") {
+          for reference in billingAuditReferences(row) {
+            HStack(alignment: .center, spacing: .xs) {
+              Text(String(localized: "billingPage.audit.references.\(reference.label)")).font(.xs).foregroundStyle(.muted)
+              Text(reference.id).font(.xs).font(.mono).lines(1)
+            }
+            .id(reference.id)
+          }
+          Text(String(localized: "billingPage.audit.entry", args: ["id": row.id])).font(.xs).font(.mono).foregroundStyle(.muted).lines(1)
+        }
+      }, share: 1.4, sortable: false),
+      DataColumn(id: "author", header: String(localized: "billingPage.audit.author"), cell: { row in
+        Text(String(localized: "billingPage.audit.actors.\(row.actorKind)")).foregroundStyle(.muted)
+      }, sortable: false),
+      DataColumn(id: "amount", header: String(localized: "billingPage.audit.amount"), cell: { row in
+        // The words, for a screen reader: the sign alone is not one.
+        HueChip(
+          label: billingAuditAmount(row),
+          hue: directionHue(billingAuditDirection(row.direction).tone),
+          spoken: "\(billingAuditAmount(row)) \(String(localized: "billingPage.audit.directions.\(row.direction)"))",
+          large: true,
+        )
+      }, align: .end, sortable: false),
+    ]
+  }
+
+  func toolbar() -> View {
+    HStack(alignment: .center, spacing: .smPlus) {
+      DataTableFilter(
+        value: Binding(get: kind, set: { next in
+          kind = next
+          page = 1
+        }),
+        label: String(localized: "billingPage.audit.change"),
+        options: [DataTableOption(value: "all", label: String(localized: "billingPage.audit.allKinds"))]
+          + BILLING_AUDIT_KINDS.map { value in DataTableOption(value: value, label: humaniseAuditToken(value)) },
+      )
+      DataTableSearch(text: Binding(get: query, set: { next in
+        query = next
+        page = 1
+      }), label: String(localized: "billingPage.audit.search"))
+    }
+    .wrap()
+  }
+
+  public var body: some View {
+    if audit.isLoading {
+      TableSkeleton(rows: 6, columns: 5)
+    } else if audit.isFailed {
+      ApiState(error: audit.error, retry: { Task { try? await audit.refetch() } })
+    } else {
+      let rows = filterBillingAudit(entries(), kind: kind, query: query)
+      VStack(alignment: .leading, spacing: .md) {
+        DataTable(
+          rows: rows,
+          columns: columns(),
+          id: { row in row.id },
+          label: String(localized: "billingPage.audit.tableLabel"),
+          title: String(localized: "billingPage.audit.title"),
+          summary: String(localized: "billingPage.audit.summary", count: rows.count),
+          toolbar: toolbar(),
+          page: page,
+          onPageChange: { next in page = next },
+          pageSize: 10,
+          emptyState: EmptyState(String(localized: "billingPage.audit.empty")).icon(.history).style(.compact),
+          minWidth: 820.0,
+          layout: .inset,
+        )
+        if audit.hasMore {
+          HStack(spacing: .none) {
+            Button(String(localized: "billingPage.audit.loadOlder"))
+              .style(.outline)
+              .size(.compact)
+              .loading(audit.isLoadingMore)
+              .onPress { Task { try? await audit.loadMore() } }
+          }
+          .padding(.horizontal, .md)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

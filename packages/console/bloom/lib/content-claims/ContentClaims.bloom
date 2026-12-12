@@ -1,0 +1,420 @@
+// The staff review of content claims (ADR 0043 D10), as pure rules, and the claims as the console reads them (the Expo app's
+// lib/content-claims.ts, hooks/use-content-claims.ts and contracts' contentClaims views).
+//
+// The API is the authority on every transition: each is a conditional write that answers 409 `CONTENT_CLAIM_STATE_CONFLICT`
+// when the claim moved on, so these only decide which buttons a reviewer is OFFERED. They mirror the server's state machine
+// exactly:
+//
+//   received → reviewing → actioned | rejected
+//   received → rejected
+//   actioned → counter_noticed → reinstated | upheld
+
+import JsonReads
+import OxyClient
+
+/// What a claim asserts (contracts' `CONTENT_CLAIM_KINDS`).
+public let CONTENT_CLAIM_KINDS: [String] = ["copyright", "trademark", "privacy", "illegal_content", "other"]
+
+/// Where a claim is in its review (`CONTENT_CLAIM_STATES`).
+public let CONTENT_CLAIM_STATES: [String] = ["received", "reviewing", "actioned", "rejected", "counter_noticed", "reinstated", "upheld"]
+
+/// The states in which a claim is still open (`OPEN_CONTENT_CLAIM_STATES`).
+public let OPEN_CONTENT_CLAIM_STATES: [String] = ["received", "reviewing", "actioned", "counter_noticed"]
+
+/// Why an Oxy service refers content to the review (`CONTENT_REFERRAL_REASONS`, ADR 0043 D14).
+public let CONTENT_REFERRAL_REASONS: [String] = ["child_safety"]
+
+/// The queue's deadline filters: past due, due soon, or any open erasure request.
+public let CLAIM_DEADLINE_FILTERS: [String] = ["overdue", "due_soon", "any"]
+
+/// Days before an erasure deadline the queue calls it "due soon" (the API's own window).
+public let DUE_SOON_DAYS = 7
+
+public func isOpenClaimState(_ state: String) -> Bool { OPEN_CONTENT_CLAIM_STATES.contains(state) }
+
+public func canStartReview(_ state: String) -> Bool { state == "received" }
+
+/// Blocking: the first block moves `reviewing → actioned`; more may follow while actioned.
+public func canBlock(_ state: String) -> Bool { state == "reviewing" || state == "actioned" }
+
+public func canReject(_ state: String) -> Bool { state == "received" || state == "reviewing" }
+
+public func canRecordCounterNotice(_ state: String) -> Bool { state == "actioned" }
+
+public func canReinstate(_ state: String) -> Bool { state == "counter_noticed" }
+
+public func canUphold(_ state: String) -> Bool { state == "counter_noticed" }
+
+/// Files can be attached while the claim can still lead to a block.
+public func canAttach(_ state: String) -> Bool { state == "received" || state == "reviewing" || state == "actioned" }
+
+/// Where a claim stands against its statutory deadline (an erasure request's one month): `none`, `ok`, `due_soon` or `overdue`.
+/// A closed claim has answered it, so it reads `none` like a claim without one.
+public func deadlineStatus(deadlineAt: String?, state: String, now: Date = Date()) -> String {
+  guard let at = deadlineAt, isOpenClaimState(state) else { return "none" }
+  guard let due = Date.parse(iso8601: at) else { return "none" }
+  let dueMs = due.millisecondsSince1970
+  let nowMs = now.millisecondsSince1970
+  if dueMs < nowMs { return "overdue" }
+  if dueMs <= nowMs + Double(DUE_SOON_DAYS) * 24.0 * 60.0 * 60.0 * 1000.0 { return "due_soon" }
+  return "ok"
+}
+
+/// The badge style a state reads in: `default`, `secondary`, `destructive` or `outline`.
+public func claimStateVariant(_ state: String) -> String {
+  switch state {
+  case "received", "counter_noticed":
+    return "default"
+  case "reviewing":
+    return "secondary"
+  case "actioned", "upheld":
+    return "destructive"
+  default:
+    return "outline"
+  }
+}
+
+/// The queue's filters, as the page holds them.
+public struct ClaimFilters: Equatable {
+  public var states: [String] = []
+  public var kinds: [String] = []
+  /// Only what an Oxy service referred, for one of these reasons.
+  public var referrals: [String] = []
+  /// Only open erasure requests: `overdue`, `due_soon`, `any`, or none.
+  public var deadline: String? = none
+}
+
+public let EMPTY_CLAIM_FILTERS = ClaimFilters()
+
+/// The query parameters `GET /content-claims` takes for these filters (empty ones omitted).
+public func claimQueryParams(_ filters: ClaimFilters, cursor: String? = none, limit: Int = 50) -> [String: String] {
+  var params: [String: String] = ["limit": "\(limit)"]
+  if !filters.states.isEmpty { params["state"] = filters.states.joined(separator: ",") }
+  if !filters.kinds.isEmpty { params["kind"] = filters.kinds.joined(separator: ",") }
+  if !filters.referrals.isEmpty { params["referral"] = filters.referrals.joined(separator: ",") }
+  if let deadline = filters.deadline { params["deadline"] = deadline }
+  if let cursor { params["cursor"] = cursor }
+  return params
+}
+
+/// `GET /content-claims` with these filters' parameters, in the order the Expo app sent them.
+public func claimsListPath(_ filters: ClaimFilters, cursor: String? = none) -> String {
+  let params = claimQueryParams(filters, cursor: cursor)
+  var parts: [String] = []
+  for key in ["limit", "state", "kind", "referral", "deadline", "cursor"] {
+    if let value = params[key] { parts.append("\(key)=\(percentEncoded(value))") }
+  }
+  return "/content-claims?\(parts.joined(separator: "&"))"
+}
+
+/// Add or remove one value from a filter list, keeping the list's order stable.
+public func toggleFilterValue(_ values: [String], _ value: String) -> [String] {
+  values.contains(value) ? values.filter { v in v != value } : values + [value]
+}
+
+/// File ids typed into the attach form: commas, spaces or new lines between them; repeats dropped.
+public func parseFileIds(_ text: String) -> [String] {
+  var out: [String] = []
+  for part in text.split(separator: Regex(pattern: "[\\s,]+")) {
+    let value = part.trimmed()
+    if !value.isEmpty && !out.contains(value) { out.append(value) }
+  }
+  return out
+}
+
+/// How a preview is shown: `image` and `video` inline, a `link` for anything else.
+public func previewKind(_ mime: String?) -> String {
+  guard let m = mime else { return "link" }
+  if m.hasPrefix("image/") { return "image" }
+  if m.hasPrefix("video/") { return "video" }
+  return "link"
+}
+
+// The claims as staff see them (contracts' `ContentClaimSummaryView`, `ContentClaimDetailView` and their parts). A claim carries
+// the claimant's name, email and statement: nothing of it is kept on the device.
+
+/// Set when an Oxy service referred the content: why, and which application (none once it is deleted).
+public struct ClaimReferral: Equatable {
+  public let reason: String
+  public var applicationId: String? = none
+}
+
+/// A row of the queue (`ContentClaimSummaryView`).
+public struct ClaimSummary: Identifiable, Equatable {
+  public let id: String
+  public let reference: String
+  public let kind: String
+  /// Who the claimant is to the content; none for a referral.
+  public var relationship: String? = none
+  public var referral: ClaimReferral? = none
+  public let state: String
+  /// The statutory deadline (an erasure request), or none.
+  public var deadlineAt: String? = none
+  public var targetCount: Int = 0
+  public var blockedTargetCount: Int = 0
+  public let receivedAt: String
+  public var updatedAt: String = ""
+  public var closedAt: String? = none
+}
+
+/// The file a target names, as it stands now.
+public struct ClaimTargetFile: Equatable {
+  public let id: String
+  public let status: String
+  public let visibility: String
+  public let mime: String
+  public let ownerKind: String
+}
+
+/// One target as staff see it (`ContentClaimTargetView`).
+public struct ClaimTarget: Identifiable, Equatable {
+  public let id: String
+  /// `claimant`, `staff` or `service`.
+  public let source: String
+  public var url: String? = none
+  /// `file` or `unresolved`.
+  public let resolution: String
+  public var fileId: String? = none
+  public var sha256: String? = none
+  public var file: ClaimTargetFile? = none
+  public var blockedAt: String? = none
+  public var unblockedAt: String? = none
+  public var createdAt: String = ""
+}
+
+/// A target staff may select for a block: it names bytes and is not blocked yet.
+public func isBlockableTarget(_ target: ClaimTarget) -> Bool {
+  target.resolution == "file" && target.sha256 != none && target.blockedAt == none
+}
+
+/// One audit entry (`ContentClaimEventView`).
+public struct ClaimEvent: Identifiable, Equatable {
+  public let id: String
+  public let action: String
+  public var actorUserId: String? = none
+  public var fromState: String? = none
+  public var toState: String? = none
+  public var note: String? = none
+  public let createdAt: String
+}
+
+/// The claimant's statement; none once the retention period erased it.
+public struct Claimant: Equatable {
+  public let name: String
+  public let email: String
+  public var organization: String? = none
+  public let signature: String
+  public let description: String
+  public var originalWorkUrl: String? = none
+}
+
+/// What an owner wrote in a counter-notice (17 U.S.C. § 512(g)(3)).
+public struct CounterNoticeStatement: Equatable {
+  public let name: String
+  public let address: String
+  public let phone: String
+  public let email: String
+  public let materialDescription: String
+  public let materialLocation: String
+  public let explanation: String
+  public let signature: String
+}
+
+/// An owner's counter-notice as staff see it on the claim (`ContentClaimCounterNoticeView`).
+public struct ClaimCounterNotice: Identifiable, Equatable {
+  public let id: String
+  public var submittedByUserId: String? = none
+  public var fileIds: [String] = []
+  public var statementVersion: String = ""
+  public var statement: CounterNoticeStatement? = none
+  public let createdAt: String
+}
+
+/// A claim in full, for its detail page (`ContentClaimDetailView`).
+public struct ContentClaim: Identifiable, Equatable {
+  public let summary: ClaimSummary
+  public var submittedByUserId: String? = none
+  public var claimant: Claimant? = none
+  /// When the claimant's statement is erased (set when the claim closes).
+  public var claimantExpiresAt: String? = none
+  public var targets: [ClaimTarget] = []
+  public var events: [ClaimEvent] = []
+  /// The owners' own counter-notices, oldest first.
+  public var counterNotices: [ClaimCounterNotice] = []
+
+  public var id: String { summary.id }
+  public var state: String { summary.state }
+}
+
+/// One page of the queue (`ContentClaimListResponse`): its claims and the server's cursor for the next (none on the last).
+public struct ClaimsPage: Equatable {
+  public let claims: [ClaimSummary]
+  public var nextCursor: String? = none
+}
+
+/// A queue row, or none when it names no id.
+public func readClaimSummary(_ value: JSONValue?) -> ClaimSummary? {
+  guard let o = value?.object, let id = o["id"]?.string else { return none }
+  var referral: ClaimReferral? = none
+  if let r = o["referral"]?.object, let reason = r["reason"]?.string {
+    referral = ClaimReferral(reason: reason, applicationId: r["applicationId"]?.string)
+  }
+  return ClaimSummary(
+    id: id,
+    reference: o["reference"]?.string ?? id,
+    kind: o["kind"]?.string ?? "other",
+    relationship: o["relationship"]?.string,
+    referral: referral,
+    state: o["state"]?.string ?? "received",
+    deadlineAt: o["deadlineAt"]?.string,
+    targetCount: o["targetCount"]?.int ?? 0,
+    blockedTargetCount: o["blockedTargetCount"]?.int ?? 0,
+    receivedAt: o["receivedAt"]?.string ?? "",
+    updatedAt: o["updatedAt"]?.string ?? "",
+    closedAt: o["closedAt"]?.string,
+  )
+}
+
+/// A page of `GET /content-claims`.
+public func readClaimsPage(_ value: JSONValue?) -> ClaimsPage {
+  var claims: [ClaimSummary] = []
+  for item in value?["claims"]?.array ?? [] {
+    if let claim = readClaimSummary(item) { claims.append(claim) }
+  }
+  return ClaimsPage(claims: claims, nextCursor: value?["nextCursor"]?.string)
+}
+
+func readTarget(_ value: JSONValue) -> ClaimTarget? {
+  guard let o = value.object, let id = o["id"]?.string else { return none }
+  var file: ClaimTargetFile? = none
+  if let f = o["file"]?.object, let fid = f["id"]?.string {
+    file = ClaimTargetFile(
+      id: fid,
+      status: f["status"]?.string ?? "",
+      visibility: f["visibility"]?.string ?? "",
+      mime: f["mime"]?.string ?? "",
+      ownerKind: f["ownerKind"]?.string ?? "",
+    )
+  }
+  return ClaimTarget(
+    id: id,
+    source: o["source"]?.string ?? "claimant",
+    url: o["url"]?.string,
+    resolution: o["resolution"]?.string ?? "unresolved",
+    fileId: o["fileId"]?.string,
+    sha256: o["sha256"]?.string,
+    file: file,
+    blockedAt: o["blockedAt"]?.string,
+    unblockedAt: o["unblockedAt"]?.string,
+    createdAt: o["createdAt"]?.string ?? "",
+  )
+}
+
+func readEvent(_ value: JSONValue) -> ClaimEvent? {
+  guard let o = value.object, let id = o["id"]?.string else { return none }
+  return ClaimEvent(
+    id: id,
+    action: o["action"]?.string ?? "",
+    actorUserId: o["actorUserId"]?.string,
+    fromState: o["fromState"]?.string,
+    toState: o["toState"]?.string,
+    note: o["note"]?.string,
+    createdAt: o["createdAt"]?.string ?? "",
+  )
+}
+
+func readCounterNotice(_ value: JSONValue) -> ClaimCounterNotice? {
+  guard let o = value.object, let id = o["id"]?.string else { return none }
+  var statement: CounterNoticeStatement? = none
+  if let s = o["statement"]?.object {
+    statement = CounterNoticeStatement(
+      name: s["name"]?.string ?? "",
+      address: s["address"]?.string ?? "",
+      phone: s["phone"]?.string ?? "",
+      email: s["email"]?.string ?? "",
+      materialDescription: s["materialDescription"]?.string ?? "",
+      materialLocation: s["materialLocation"]?.string ?? "",
+      explanation: s["explanation"]?.string ?? "",
+      signature: s["signature"]?.string ?? "",
+    )
+  }
+  return ClaimCounterNotice(
+    id: id,
+    submittedByUserId: o["submittedByUserId"]?.string,
+    fileIds: readStringList(o["fileIds"]),
+    statementVersion: o["statementVersion"]?.string ?? "",
+    statement: statement,
+    createdAt: o["createdAt"]?.string ?? "",
+  )
+}
+
+/// A claim in full, or none when it names no id.
+public func readClaimDetail(_ value: JSONValue?) -> ContentClaim? {
+  guard let summary = readClaimSummary(value), let o = value?.object else { return none }
+  var claimant: Claimant? = none
+  if let c = o["claimant"]?.object {
+    claimant = Claimant(
+      name: c["name"]?.string ?? "",
+      email: c["email"]?.string ?? "",
+      organization: c["organization"]?.string,
+      signature: c["signature"]?.string ?? "",
+      description: c["description"]?.string ?? "",
+      originalWorkUrl: c["originalWorkUrl"]?.string,
+    )
+  }
+  var targets: [ClaimTarget] = []
+  for item in o["targets"]?.array ?? [] { if let t = readTarget(item) { targets.append(t) } }
+  var events: [ClaimEvent] = []
+  for item in o["events"]?.array ?? [] { if let e = readEvent(item) { events.append(e) } }
+  var notices: [ClaimCounterNotice] = []
+  for item in o["counterNotices"]?.array ?? [] { if let n = readCounterNotice(item) { notices.append(n) } }
+  return ContentClaim(
+    summary: summary,
+    submittedByUserId: o["submittedByUserId"]?.string,
+    claimant: claimant,
+    claimantExpiresAt: o["claimantExpiresAt"]?.string,
+    targets: targets,
+    events: events,
+    counterNotices: notices,
+  )
+}
+
+/// What every action answers: the claim itself, or a result with the claim beside it (`claimOf`).
+public func claimOfAnswer(_ answer: JSONValue?) -> ContentClaim? {
+  if let beside = answer?["claim"] { return readClaimDetail(beside) }
+  return readClaimDetail(answer)
+}
+
+// The actions' requests (`useClaimAction`): `POST /content-claims/:id<path>` with these bodies, never retried (each is a state
+// transition the server applies once, and a replay would answer 409).
+
+/// The path of an action on a claim.
+public func claimActionPath(_ claimId: String, _ path: String) -> String {
+  "/content-claims/\(percentEncoded(claimId))\(path)"
+}
+
+/// `/targets`: attach files by id (what a page URL shows), the page only when given.
+public func attachTargetsBody(fileIds: [String], url: String?) -> JSONValue {
+  var fields: [String: JSONValue] = ["fileIds": Array.encode(fileIds, String.encode)]
+  if let u = url { if !u.isEmpty { fields["url"] = String.encode(u) } }
+  return jsonObject(fields)
+}
+
+/// `/block`: these targets, or every unblocked file target when none are named; the note only when written.
+public func blockTargetsBody(targetIds: [String]?, note: String?) -> JSONValue {
+  var fields: [String: JSONValue] = [:]
+  if let ids = targetIds { fields["targetIds"] = Array.encode(ids, String.encode) }
+  if let n = note { if !n.isEmpty { fields["note"] = String.encode(n) } }
+  return jsonObject(fields)
+}
+
+/// `/reject` (`reason`), `/counter-notice` and `/notes` (`note`): the text required.
+public func claimTextBody(_ key: String, _ text: String) -> JSONValue {
+  jsonObject([key: String.encode(text)])
+}
+
+/// `/reinstate` and `/uphold`: the note only when written.
+public func optionalNoteBody(_ note: String?) -> JSONValue {
+  guard let n = note, !n.isEmpty else { return jsonObject([:]) }
+  return jsonObject(["note": String.encode(n)])
+}

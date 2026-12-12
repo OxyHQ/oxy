@@ -1,0 +1,135 @@
+import ApiError
+import AppDetail
+import Applications
+import Clipboard
+import Code
+import Dates
+import I18n
+import Session
+
+/// Where Oxy tells this application about the files it uses (components/apps/FilesWebhookForm.tsx, ADR 0043 D9): `file.deleted`,
+/// `file.trashed`, `file.restored`, `file.visibility_changed`. A separate endpoint from the account-events webhook, set through `PUT
+/// /applications/:appId/files-webhook`: Oxy stores it only after it echoed a challenge, and every save issues a NEW signing secret the
+/// API returns once, so it is shown once here (this view's state only) and never again.
+public struct FilesWebhookForm: View {
+  public let application: Application
+  public let canEdit: Bool
+  @State private var url: String = application.filesWebhookUrl ?? ""
+  @State private var secret: String? = none
+  @State private var pending: Bool = false
+  private let session = Session.shared
+  private let locale = ConsoleLocale.shared
+
+  func path() -> String { "\(applicationPath(application.id))/files-webhook" }
+
+  func verify() {
+    pending = true
+    Task {
+      do {
+        let answer = try await session.api.put(
+          path(),
+          json: jsonObject(["url": String.encode(url.trimmed())]),
+        )
+        secret = answer?.object?["secret"]?.string
+        toast(String(localized: "applications.filesWebhook.verified"))
+        AppDetail.reload(application.id)
+      } catch { toast(failureMessage(error, String(localized: "applications.filesWebhook.verifyFailed"))) }
+      pending = false
+    }
+  }
+
+  func remove() {
+    pending = true
+    Task {
+      do {
+        _ = try await session.api.delete(path())
+        secret = none
+        url = ""
+        toast(String(localized: "applications.filesWebhook.stopped"))
+        AppDetail.reload(application.id)
+      } catch { toast(failureMessage(error, String(localized: "applications.filesWebhook.removeFailed"))) }
+      pending = false
+    }
+  }
+
+
+  func status() -> String {
+    guard let verifiedAt = application.filesWebhookVerifiedAt else {
+      return String(localized: "applications.filesWebhook.notSet")
+    }
+    return String(
+      localized: "applications.filesWebhook.verifiedAt",
+      args: ["when": formatDateTime(verifiedAt, locale: locale.locale)],
+    )
+  }
+
+  /// The new signing secret, shown once.
+  func secretBlock(_ value: String) -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      Admonition(
+        Text(String(localized: "applications.filesWebhook.secretTitle")).weight(.semibold),
+        Text(String(localized: "applications.filesWebhook.secretBody")),
+      )
+      .style(.warning)
+      CodeBlock(
+        code: value,
+        filename: String(localized: "applications.filesWebhook.secretTitle"),
+        lineNumbers: false,
+        wrap: true,
+        onCopy: { text in await copyText(text, String(localized: "applications.filesWebhook.secretCopied")) },
+      )
+      HStack(spacing: .sm) {
+        Button(String(localized: "applications.filesWebhook.secretDone"))
+        .style(.outline)
+        .tint(.neutral)
+        .size(.compact)
+        .onPress { secret = none }
+      }
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "applications.filesWebhook.title"))
+        CardDescription(String(localized: "applications.filesWebhook.body"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
+          Field(String(localized: "applications.filesWebhook.endpoint")) {
+            TextField($url, String(localized: "applications.filesWebhook.endpoint"))
+            .placeholder("https://example.com/webhooks/oxy/files")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .disabled(!canEdit || pending)
+          }
+          .description(
+            "\(status()) \(String(localized: "applications.filesWebhook.challengeHint"))",
+          )
+          if let value = secret { secretBlock(value) }
+        }
+        .frame(width: .full)
+      }
+      if canEdit {
+        CardFooter {
+          if application.filesWebhookUrl != none {
+            Button(String(localized: "applications.filesWebhook.stop"))
+            .style(.outline)
+            .tint(.neutral)
+            .disabled(pending)
+            .onPress { remove() }
+          }
+          Button(String(localized: "applications.filesWebhook.verify"))
+          .loading(pending)
+          .disabled(!url.trimmed().hasPrefix("https://"))
+          .onPress { verify() }
+        }
+      }
+    }
+    .style(.plain)
+    .outline(.thin)
+    .frame(width: .full)
+  }
+}

@@ -1,0 +1,122 @@
+import ContentClaims
+
+// The Expo app's lib/__tests__/content-claims.test.ts, the same cases; and of hooks/__tests__/use-content-claims.test.tsx what does
+// not need a server: the queue's parameters on the server's cursor, the action bodies and the answered claim.
+
+/// The server's state machine, written out once so every predicate is checked against it.
+let OFFERED: [String: [String]] = [
+  "received": ["review", "reject", "attach"],
+  "reviewing": ["block", "reject", "attach"],
+  "actioned": ["block", "counter", "attach"],
+  "rejected": [],
+  "counter_noticed": ["reinstate", "uphold"],
+  "reinstated": [],
+  "upheld": [],
+]
+
+func offered(_ state: String) -> [String] {
+  var out: [String] = []
+  if canStartReview(state) { out.append("review") }
+  if canBlock(state) { out.append("block") }
+  if canReject(state) { out.append("reject") }
+  if canRecordCounterNotice(state) { out.append("counter") }
+  if canReinstate(state) { out.append("reinstate") }
+  if canUphold(state) { out.append("uphold") }
+  if canAttach(state) { out.append("attach") }
+  return out.sorted()
+}
+
+test("offers exactly what the API allows from each state") {
+  for state in CONTENT_CLAIM_STATES {
+    #expect(offered(state) == (OFFERED[state] ?? []).sorted())
+  }
+}
+
+test("calls only the four non-final states open") {
+  #expect(CONTENT_CLAIM_STATES.filter { s in isOpenClaimState(s) } == ["received", "reviewing", "actioned", "counter_noticed"])
+}
+
+let NOW = Date.parse(iso8601: "2026-10-16T12:00:00.000Z") ?? Date()
+
+func at(_ days: Double) -> String { NOW.addingTimeInterval(days * 24.0 * 60.0 * 60.0).iso8601 }
+
+test("deadlineStatus reads overdue, due soon (7 days) and ok for an open claim") {
+  #expect(deadlineStatus(deadlineAt: at(-1.0), state: "reviewing", now: NOW) == "overdue")
+  #expect(deadlineStatus(deadlineAt: at(6.9), state: "received", now: NOW) == "due_soon")
+  #expect(deadlineStatus(deadlineAt: at(7.0), state: "received", now: NOW) == "due_soon")
+  #expect(deadlineStatus(deadlineAt: at(8.0), state: "received", now: NOW) == "ok")
+}
+
+test("deadlineStatus is none without a deadline, and none once the claim is closed") {
+  #expect(deadlineStatus(deadlineAt: none, state: "received", now: NOW) == "none")
+  #expect(deadlineStatus(deadlineAt: at(-10.0), state: "rejected", now: NOW) == "none")
+  #expect(deadlineStatus(deadlineAt: at(-10.0), state: "upheld", now: NOW) == "none")
+}
+
+test("claimQueryParams omits empty filters and joins lists with commas") {
+  #expect(claimQueryParams(EMPTY_CLAIM_FILTERS) == ["limit": "50"])
+  let filters = ClaimFilters(states: ["received", "reviewing"], kinds: ["privacy"], referrals: [], deadline: "overdue")
+  #expect(
+    claimQueryParams(filters, cursor: "cur_1", limit: 20)
+      == ["limit": "20", "state": "received,reviewing", "kind": "privacy", "deadline": "overdue", "cursor": "cur_1"],
+  )
+  #expect(claimQueryParams(ClaimFilters(referrals: ["child_safety"])) == ["limit": "50", "referral": "child_safety"])
+}
+
+test("toggles a filter value in place") {
+  #expect(toggleFilterValue(["received"], "reviewing") == ["received", "reviewing"])
+  #expect(toggleFilterValue(["received", "reviewing"], "received") == ["reviewing"])
+}
+
+test("parses file ids separated by commas, spaces and lines, once each") {
+  #expect(parseFileIds(" a1, b2\nc3  a1\n\n") == ["a1", "b2", "c3"])
+  #expect(parseFileIds("   ") == [])
+}
+
+test("previews images and videos inline and anything else as a link") {
+  #expect(previewKind("image/png") == "image")
+  #expect(previewKind("video/mp4") == "video")
+  #expect(previewKind("application/pdf") == "link")
+  #expect(previewKind(none) == "link")
+}
+
+test("offers to block only an unblocked target that names bytes") {
+  let base = ClaimTarget(
+    id: "t1",
+    source: "claimant",
+    url: "https://cloud.oxy.so/f1",
+    resolution: "file",
+    fileId: "f1",
+    sha256: String.repeating("a", count: 64),
+    createdAt: "2026-10-16T00:00:00.000Z",
+  )
+  #expect(isBlockableTarget(base))
+  #expect(!isBlockableTarget(ClaimTarget(id: "t1", source: "claimant", resolution: "file", fileId: "f1", sha256: base.sha256, blockedAt: "2026-10-16T01:00:00.000Z")))
+  #expect(!isBlockableTarget(ClaimTarget(id: "t1", source: "claimant", resolution: "unresolved")))
+}
+
+test("the queue is asked on the server's own cursor, never through a rebuilt one") {
+  let filters = ClaimFilters(states: ["received", "reviewing"])
+  #expect(claimsListPath(filters) == "/content-claims?limit=50&state=received%2Creviewing")
+  #expect(claimsListPath(filters, cursor: "cur_2") == "/content-claims?limit=50&state=received%2Creviewing&cursor=cur_2")
+  let page = readClaimsPage(try? JSON.parse("{\"claims\":[{\"id\":\"claim_1\",\"reference\":\"OXY-7K3M-9Q2D\",\"kind\":\"copyright\",\"state\":\"reviewing\",\"receivedAt\":\"2026-10-16T00:00:00.000Z\"}],\"nextCursor\":\"cur_2\"}"))
+  #expect(page.claims.count == 1)
+  #expect(page.claims[0].reference == "OXY-7K3M-9Q2D")
+  #expect(page.nextCursor == "cur_2")
+}
+
+test("an action's answer is the claim, directly or beside its result") {
+  let claim = "{\"id\":\"claim_1\",\"reference\":\"OXY-7K3M-9Q2D\",\"kind\":\"copyright\",\"state\":\"actioned\",\"receivedAt\":\"2026-10-16T00:00:00.000Z\",\"targets\":[],\"events\":[],\"counterNotices\":[]}"
+  #expect(claimOfAnswer(try? JSON.parse(claim))?.state == "actioned")
+  let beside = "{\"targetsBlocked\":1,\"hashesBlocked\":1,\"filesBlocked\":3,\"ownersNotified\":2,\"claim\":\(claim)}"
+  #expect(claimOfAnswer(try? JSON.parse(beside))?.state == "actioned")
+}
+
+test("the action bodies carry only what was written") {
+  #expect(claimActionPath("claim_1", "/block") == "/content-claims/claim_1/block")
+  #expect(blockTargetsBody(targetIds: ["t1"], note: "DMCA notice checked") == (try? JSON.parse("{\"targetIds\":[\"t1\"],\"note\":\"DMCA notice checked\"}")))
+  #expect(blockTargetsBody(targetIds: none, note: none) == (try? JSON.parse("{}")))
+  #expect(attachTargetsBody(fileIds: ["a1"], url: none) == (try? JSON.parse("{\"fileIds\":[\"a1\"]}")))
+  #expect(claimTextBody("reason", "Not ours") == (try? JSON.parse("{\"reason\":\"Not ours\"}")))
+  #expect(optionalNoteBody(none) == (try? JSON.parse("{}")))
+}

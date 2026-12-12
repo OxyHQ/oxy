@@ -1,0 +1,75 @@
+import AppSpend
+import Reporting
+
+func budgetOf(_ id: String, scope: String, application: String? = none, credential: String? = none) -> Budget {
+  Budget(
+    spendingLimitId: id,
+    accountId: "acct_1",
+    scope: scope,
+    scopeApplicationId: application,
+    scopeApplicationCredentialId: credential,
+    period: "monthly",
+    limitAmount: "100.00",
+    currency: "USD",
+    enforcement: "hard_stop",
+    alertThresholdBps: [],
+    status: "active",
+    periodStart: "",
+    currentSpend: "0",
+    remaining: "100.00",
+    utilizationBps: 0,
+    createdAt: "",
+    updatedAt: "",
+  )
+}
+
+test("a budget ceiling must be an exact, non-zero decimal and a currency an alpha-3 code") {
+  #expect(budgetFormProblem(limitAmount: " 250.00 ", currency: "USD") == none)
+  #expect(budgetFormProblem(limitAmount: "250", currency: "") == none)
+  #expect(budgetFormProblem(limitAmount: "1e3", currency: "USD") == "appsInference.budgets.form.errorExact")
+  #expect(budgetFormProblem(limitAmount: "-5", currency: "USD") == "appsInference.budgets.form.errorExact")
+  #expect(budgetFormProblem(limitAmount: "01.5", currency: "USD") == "appsInference.budgets.form.errorExact")
+  #expect(budgetFormProblem(limitAmount: "1.0000000000001", currency: "USD") == "appsInference.budgets.form.errorExact")
+  #expect(budgetFormProblem(limitAmount: "0", currency: "USD") == "appsInference.budgets.form.errorZero")
+  #expect(budgetFormProblem(limitAmount: "0.000000000000", currency: "USD") == "appsInference.budgets.form.errorZero")
+  #expect(budgetFormProblem(limitAmount: "10", currency: "usd") == "appsInference.budgets.form.errorCurrency")
+}
+
+test("alert thresholds stay in the closed set's order") {
+  #expect(toggledThresholds([7500, 10000], 2500) == [2500, 7500, 10000])
+  #expect(toggledThresholds([7500, 10000], 7500) == [10000])
+}
+
+test("a report keeps at least one dimension, in the canonical order") {
+  #expect(toggledDimensions(USAGE_DIMENSIONS, ["day"], "day") == ["day"])
+  #expect(toggledDimensions(USAGE_DIMENSIONS, ["provider"], "day") == ["day", "provider"])
+  #expect(toggledDimensions(USAGE_DIMENSIONS, ["day", "provider"], "day") == ["provider"])
+}
+
+test("an application's budgets are its own, its credentials', and the account's inherited ones") {
+  let rows = [
+    budgetOf("own", scope: "application", application: "app_1"),
+    budgetOf("cred", scope: "credential", credential: "cred_1"),
+    budgetOf("sibling", scope: "application", application: "app_2"),
+    budgetOf("otherCred", scope: "credential", credential: "cred_9"),
+    budgetOf("account", scope: "account"),
+  ]
+  let split = applicationBudgetRows(rows, applicationId: "app_1", credentialIds: ["cred_1"])
+  #expect(split.own.map { b in b.spendingLimitId } == ["own", "cred"])
+  #expect(split.inherited.map { b in b.spendingLimitId } == ["account"])
+}
+
+test("a new budget is application-scoped, and an edit never sends the scope") {
+  let values = BudgetFormValues(period: "weekly", limitAmount: "25.5", currency: "EUR", enforcement: "soft_stop", alertThresholdBps: [5000])
+  let created = createApplicationBudgetBody(values, applicationId: "app_1").object
+  #expect(created?["scope"]?.string == "application")
+  #expect(created?["scopeApplicationId"]?.string == "app_1")
+  #expect(created?["currency"]?.string == "EUR")
+  #expect(created?["alertThresholdBps"]?.array?.first?.int == 5000)
+  let edit = editBudgetBody(values).object
+  #expect(edit?["scope"] == none)
+  #expect(edit?["period"] == none)
+  #expect(edit?["limitAmount"]?.string == "25.5")
+  let noCurrency = createApplicationBudgetBody(BudgetFormValues(period: "daily", limitAmount: "1", enforcement: "hard_stop", alertThresholdBps: []), applicationId: "a").object
+  #expect(noCurrency?["currency"] == none)
+}

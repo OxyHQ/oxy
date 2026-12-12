@@ -1,0 +1,93 @@
+import Accounts
+import ApiError
+import ConsoleKit
+import SettingsDialog
+import Media
+import Sidebar
+import Workspace
+
+/// The active workspace as the sidebar's team (`team`, `teamPlacement="header"`): its picture (round for a person's own, the
+/// squircle for a workspace) and name, and its menu (`WorkspaceRows`). None until the workspace is known.
+@MainActor
+public func workspaceTeam() -> SidebarTeam? {
+  guard let current = WorkspaceStore.shared.currentAccount else { return none }
+  return SidebarTeam(
+    name: accountLabel(current),
+    avatar: workspaceAvatar(current),
+    person: current.kind == "personal",
+    menuLabel: String(localized: "settingsPage.switcher.label"),
+    menu: { WorkspaceRows(current: current) },
+  )
+}
+
+/// A workspace's picture (`avatarOf`): its stored avatar, else the initial of its name.
+func workspaceAvatar(_ node: AccountNode) -> DestinationAvatar {
+  DestinationAvatar(url: storedImageURL(node.account.avatar), name: accountLabel(node))
+}
+
+/// The switcher's menu: the workspaces the person may act as (their own, then those shared with them, each root with its direct
+/// children), each with its picture and the active one checked, then Workspace settings and Create workspace. Choosing one switches
+/// the session into it.
+struct WorkspaceRows: View {
+  let current: AccountNode
+  private let workspace = WorkspaceStore.shared
+  private let chrome = ConsoleChrome.shared
+
+  func activate(_ node: AccountNode) {
+    if node.accountId == current.accountId { return }
+    Task {
+      do {
+        try await workspace.setCurrentAccount(node)
+        toast.success(String(localized: "settingsPage.switcher.switched", args: ["name": accountLabel(node)]))
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.switcher.switchFailed"))) }
+    }
+  }
+
+  /// A row's second line: the role the person holds there, else the account's kind.
+  func describe(_ node: AccountNode) -> String {
+    String(localized: accountRoleKey(node) ?? accountKindKey(node.kind))
+  }
+
+  func rows(_ roots: [AccountNode], _ tree: WorkspaceTree) -> [AccountNode] {
+    var out: [AccountNode] = []
+    for root in roots {
+      out.append(root)
+      for child in tree.childrenOf(root.accountId) { out.append(child) }
+    }
+    return out
+  }
+
+  func row(_ node: AccountNode) -> View {
+    Item(accountLabel(node))
+      .subtitle(describe(node))
+      .avatar(workspaceAvatar(node), node.kind == "personal" ? .circle : .squircle)
+      .checked(node.accountId == current.accountId)
+      .onPress { activate(node) }
+  }
+
+  var body: some View {
+    let tree = buildWorkspaceTree(workspace.accounts)
+    Group {
+      Section {
+        for node in rows(tree.yourAccounts, tree) { row(node) }
+      }
+      .title(String(localized: "settingsPage.switcher.workspaces"))
+      if !tree.sharedAccounts.isEmpty {
+        Section {
+          for node in rows(tree.sharedAccounts, tree) { row(node) }
+        }
+        .title(String(localized: "settingsPage.switcher.shared"))
+      }
+      Section {
+        Item(String(localized: "settingsPage.switcher.settings")).icon(.settings3).onPress {
+          chrome.closeDrawer()
+          consoleSettings.open("account")
+        }
+        Item(String(localized: "settingsPage.switcher.create")).icon(.add).onPress {
+          chrome.closeDrawer()
+          chrome.openCreateWorkspace()
+        }
+      }
+    }
+  }
+}

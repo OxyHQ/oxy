@@ -1,0 +1,11 @@
+import AppUsage
+
+test("the requests chart has a point per day, its short date and its requests, in the answer's order") {
+  let stats = readUsageStats(try? JSON.parse(
+    "{\"summary\":{},\"byDay\":[{\"_id\":\"2026-10-22\",\"requests\":12},{\"_id\":\"2026-10-23\",\"requests\":3}],\"byEndpoint\":[]}",
+  ))
+  let points = usageDayPoints(stats.byDay, locale: "en-US")
+  #expect(points.map { p in p.label } == ["Oct 22", "Oct 23"])
+  #expect(points.map { p in p.values } == [["requests": 12.0], ["requests": 3.0]])
+  #expect(usageDayPoints([], locale: "en-US").isEmpty)
+}

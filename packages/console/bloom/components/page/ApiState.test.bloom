@@ -1,0 +1,10 @@
+import ApiError
+import Page
+
+test("a failed read is said by its status, anything that is not the console's failure as unknown") {
+  #expect(apiStateKind(ConsoleApiError(status: 403)) == ApiErrorKind.forbidden)
+  #expect(apiStateKind(ConsoleApiError(status: 404)) == ApiErrorKind.missing)
+  #expect(apiStateKind(ConsoleApiError(status: 503)) == ApiErrorKind.unavailable)
+  #expect(apiStateKind(ConsoleApiError(status: none)) == ApiErrorKind.unreachable)
+  #expect(apiStateKind(none) == ApiErrorKind.unknown)
+}

@@ -1,0 +1,67 @@
+// One application's page: its whole record read by key (the Expo app's `useApplication`, `['application', appId, accountId]`), so
+// the page's frame and every tab under it read the same one copy, and the writes on it (`useUpdateApplication`,
+// `useDeleteApplication`), which patch that copy and the lists.
+
+import ApiError
+import Applications
+import Session
+import Workspace
+
+/// The key of an application's record, read as one account (an account switch reads it again).
+public func applicationKey(_ appId: String, _ accountId: String?) -> QueryKey {
+  ["application", appId, accountId ?? ""]
+}
+
+/// The application's record (`GET /applications/:id`, `oxyServices.apps.get`), fresh for two minutes and asked twice (`retry: 1`); it
+/// waits for the active account. A refusal or a missing record is a failure the page draws.
+@MainActor
+public func applicationQuery(_ appId: String, _ accountId: String?) -> QuerySpec<Application> {
+  QuerySpec(
+    key: applicationKey(appId, accountId),
+    enabled: !appId.isEmpty && accountId != none && Session.shared.signedIn,
+    staleTime: .minutes(2),
+    retry: .count(1),
+  ) { _ in
+    guard let app = readApplication(try await Session.shared.api.get(applicationPath(appId))) else {
+      throw ConsoleApiError(status: none)
+    }
+    return app
+  }
+}
+
+/// The writes on an application.
+public enum AppDetail {
+  /// Updates the application's mutable fields (`PATCH /applications/:id`, `apps.update`) and answers the record: the page's copy and
+  /// every list take it.
+  @MainActor
+  public static func update(_ appId: String, _ fields: JSONValue) async throws -> Application {
+    guard let updated = readApplication(try await Session.shared.api.patch(applicationPath(appId), json: fields)) else {
+      throw ConsoleApiError(status: none)
+    }
+    saved(updated)
+    return updated
+  }
+
+  /// The page's copy and the lists take a record the API answered.
+  @MainActor
+  public static func saved(_ updated: Application) {
+    let accountId = WorkspaceStore.shared.currentAccount?.accountId
+    QueryCache.shared.set(applicationKey(updated.id, accountId), updated)
+    ApplicationsStore.shared.replaced(applicationSummary(updated))
+  }
+
+  /// Reads the application again (an action changed it on the server, a webhook verified).
+  public static func reload(_ appId: String) {
+    QueryCache.shared.invalidate(["application", appId])
+  }
+
+  /// Deletes the application and, at once, every file it owns and every reference it registered (`DELETE /applications/:id` with
+  /// `{ confirmName }`, ADR 0043 D8): it leaves every list and its page's copy goes.
+  @MainActor
+  public static func delete(_ appId: String, confirmName: String) async throws {
+    _ = try await Session.shared.api.delete(applicationPath(appId), json: jsonObject(["confirmName": String.encode(confirmName)]))
+    ApplicationsStore.shared.removed(appId)
+    QueryCache.shared.remove(["application", appId])
+    QueryCache.shared.remove(["application-credentials", appId])
+  }
+}

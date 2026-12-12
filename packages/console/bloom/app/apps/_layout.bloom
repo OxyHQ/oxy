@@ -1,0 +1,35 @@
+import AppShell
+import Apps
+import OxyAccountSheet
+import Session
+
+/// Applications (the Expo app's app/(shell)/apps/_layout.tsx): BloomUI's `AppShellPanels`, the list panel (380 wide, resizable from
+/// 320 to 520) beside the chosen application's panel, as Inbox's mailbox split. Below `lg` one panel shows at a time: the list at
+/// `/apps`, the detail once an application is open. The list panel carries Oxy's terms notice at its top.
+struct AppsLayout: View {
+  let content: View
+  @Environment(\.pathname) private var pathname
+
+  /// An application is open (`/apps/<id>`…).
+  func hasSelection() -> Bool { pathname.hasPrefix("/apps/") && pathname.count > 6 }
+
+  var body: some View {
+    AppShellPanels(
+      id: "applications",
+      width: 380.0,
+      minWidth: 320.0,
+      maxWidth: 520.0,
+      detailMinWidth: 420.0,
+      show: hasSelection() ? .detail : .list,
+      resizeLabel: String(localized: "applications.resize"),
+      list: {
+        VStack(alignment: .leading, spacing: .none) {
+          TermsNoticeBanner(account: Session.shared.account, inset: .sm)
+          ApplicationsListPanel()
+        }
+        .frame(width: .full)
+      },
+      detail: { content },
+    )
+  }
+}

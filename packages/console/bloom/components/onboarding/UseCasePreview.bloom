@@ -1,0 +1,60 @@
+import ChartCards
+import Code
+import StatCards
+import UsageCard
+
+/// The request the API's preview shows (the original's `REQUEST`).
+let PREVIEW_REQUEST = "curl https://api.oxy.so/v1/chat \\\n  -H \"Authorization: Bearer \$OXY_KEY\" \\\n  -d '{\"model\": \"alia\", \"input\": \"Hello\"}'"
+let PREVIEW_MODELS: [String] = ["Alia", "Kaana Fast", "Kaana Pro"]
+let PREVIEW_RELEASES: [String] = ["v1.4.0", "v1.3.2", "v1.3.1"]
+
+/// A small illustrative composition per use case (components/onboarding/UseCasePreview.tsx), drawn from the parts the console uses.
+struct UseCasePreview: View {
+  let useCase: String
+
+  var body: some View {
+    switch useCase {
+    case "build-with-api":
+      CodeBlock(code: PREVIEW_REQUEST, language: "bash", lineNumbers: false, copyable: false)
+    case "ai-models":
+      Card {
+        for (index, name) in PREVIEW_MODELS.enumerated() {
+          ListItem(name)
+            .subtitle(String(localized: "onboarding.preview.modelSubtitle"))
+            .prefix(Icon(.robot2).size("md"))
+            .trailing(index == 0 ? Chip(String(localized: "onboarding.preview.default")).size(.sm) : EmptyView())
+            .id(name)
+        }
+      }
+    case "publish-apps":
+      Card {
+        for (index, version) in PREVIEW_RELEASES.enumerated() {
+          ListItem(version)
+            .subtitle(String(localized: "onboarding.preview.releaseSubtitle"))
+            .prefix(Icon(.stack).size("md"))
+            .trailing(Chip(String(localized: index == 0 ? "onboarding.preview.live" : "onboarding.preview.previous")).size(.sm))
+            .id(version)
+        }
+      }
+    case "billing-credits":
+      UsageCard(
+        title: String(localized: "onboarding.preview.credits"),
+        usage: UsageData(
+          max: 100.0,
+          segments: [
+            UsageSegment(label: String(localized: "onboarding.preview.inference"), value: 38.0),
+            UsageSegment(label: String(localized: "onboarding.preview.storage"), value: 12.0),
+          ],
+        ),
+        limits: [UsageLimit(label: String(localized: "onboarding.preview.monthly"), used: 50.0, resets: "1 Nov")],
+      )
+    case "explore-platform":
+      StatCards(stats: [
+        StatCardsItem(icon: .stack, label: String(localized: "onboarding.preview.apps"), value: "3", delta: ChartDelta(label: "+1", tone: .positive)),
+        StatCardsItem(icon: .robot2, label: String(localized: "onboarding.preview.requests"), value: "12.4k", delta: ChartDelta(label: "+8%", tone: .positive)),
+      ], columns: 2)
+    default:
+      EmptyView()
+    }
+  }
+}

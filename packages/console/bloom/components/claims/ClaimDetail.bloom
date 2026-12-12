@@ -1,0 +1,371 @@
+// One content claim (ADR 0043 D10; the Expo app's components/claims/ClaimDetail.tsx, ClaimActions.tsx, ClaimOverview.tsx and
+// ClaimAudit.tsx): the actions its state allows, the claimant's statement, what it names, and the audit trail. Every action
+// answers with the claim as it now stands, which is written straight into the detail's cache; the queue is read again, as the
+// claim's state, and so its place in a filter, moved.
+
+import ApiError
+import ContentClaims
+import DataTable
+import Dates
+import I18n
+import Session
+
+/// The cache key of one claim in full.
+public func claimDetailKey(_ claimId: String) -> QueryKey { ["content-claims", "detail", claimId] }
+
+/// A claim's page body: its actions, overview, targets and audit trail, and the targets ticked for a block.
+public struct ClaimDetailBody: View {
+  public let claim: ContentClaim
+  @State private var selected: [String] = []
+
+  public var body: some View {
+    let offerBlock = canBlock(claim.state) && claim.targets.contains(where: { t in isBlockableTarget(t) })
+    VStack(alignment: .leading, spacing: "2xl") {
+      ClaimActions(claim: claim, selected: selected, offerBlock: offerBlock, onBlocked: { selected = [] })
+      ClaimOverview(claim: claim)
+      ClaimTargets(claim: claim, selectable: offerBlock, selected: selected, onSelectionChange: { ids in selected = ids })
+      ClaimAudit(events: claim.events)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// Which actions need a written note, which are destructive, and the field the note is sent as. The words live in the dictionary.
+func noteRequired(_ action: String) -> Bool { action == "reject" || action == "counter" || action == "note" }
+
+func noteDestructive(_ action: String) -> Bool { action == "block" }
+
+/// The actions a claim's state allows, mirroring the API's state machine (the API is the authority: a transition another reviewer
+/// already made answers 409). Everything that changes what is served, or writes to the claimant, confirms in a dialog.
+struct ClaimActions: View {
+  let claim: ContentClaim
+  /// Target ids ticked for a block; empty blocks every blockable target.
+  let selected: [String]
+  /// The state allows a block and at least one target can be blocked.
+  let offerBlock: Bool
+  let onBlocked: () -> Void
+  @State private var open: String? = none
+  @State private var note: String = ""
+  @State private var pending: Bool = false
+
+  func close() {
+    open = none
+    note = ""
+  }
+
+  /// Sends one action and writes the claim it answers into the cache; the queue is read again.
+  func send(_ path: String, _ body: JSONValue) async throws -> JSONValue? {
+    let answer = try await Session.shared.api.post(claimActionPath(claim.id, path), json: body)
+    if let updated = claimOfAnswer(answer) { QueryCache.shared.set(claimDetailKey(claim.id), updated) }
+    QueryCache.shared.invalidate(["content-claims", "list"])
+    return answer
+  }
+
+  func startReview() {
+    pending = true
+    Task {
+      do {
+        _ = try await send("/review", jsonObject([:]))
+        toast.success(String(localized: "claimsPage.toast.reviewStarted"))
+      } catch {
+        toast.error(String(localized: "claimsPage.toast.reviewFailed"))
+      }
+      pending = false
+    }
+  }
+
+  func run(_ action: String) {
+    let text = note.trimmed()
+    pending = true
+    Task {
+      do {
+        switch action {
+        case "block":
+          let answer = try await send("/block", blockTargetsBody(targetIds: selected.isEmpty ? none : selected, note: text))
+          onBlocked()
+          toast.success(String(localized: "claimsPage.toast.blocked", args: ["files": "\(answer?["filesBlocked"]?.int ?? 0)", "hashes": "\(answer?["hashesBlocked"]?.int ?? 0)"]))
+        case "reject":
+          _ = try await send("/reject", claimTextBody("reason", text))
+          toast.success(String(localized: "claimsPage.toast.rejected"))
+        case "counter":
+          _ = try await send("/counter-notice", claimTextBody("note", text))
+          toast.success(String(localized: "claimsPage.toast.counterRecorded"))
+        case "reinstate":
+          let answer = try await send("/reinstate", optionalNoteBody(text))
+          toast.success(String(localized: "claimsPage.toast.reinstated", args: ["files": "\(answer?["filesRestored"]?.int ?? 0)"]))
+        case "uphold":
+          _ = try await send("/uphold", optionalNoteBody(text))
+          toast.success(String(localized: "claimsPage.toast.upheld"))
+        default:
+          _ = try await send("/notes", claimTextBody("note", text))
+          toast.success(String(localized: "claimsPage.toast.noteAdded"))
+        }
+        close()
+      } catch {
+        let conflict = consoleFailure(error).map { f in classifyApiError(f) == ApiErrorKind.conflict } ?? false
+        toast.error(conflict ? String(localized: "state.conflict.body") : String(localized: "claimsPage.toast.actionFailed"))
+      }
+      pending = false
+    }
+  }
+
+  func dialogTitle(_ action: String) -> String {
+    if action == "block" && !selected.isEmpty {
+      return String(localized: "claimsPage.actions.block.titleWithCount", args: ["count": "\(selected.count)"])
+    }
+    return String(localized: "claimsPage.actions.\(action).title")
+  }
+
+  var body: some View {
+    let action = open ?? "note"
+    HStack(alignment: .center, spacing: .sm) {
+      if canStartReview(claim.state) {
+        Button(String(localized: "claimsPage.actions.startReview")).size(.sm).disabled(pending).onPress { startReview() }
+      }
+      if offerBlock && canBlock(claim.state) {
+        Button(
+          selected.isEmpty
+            ? String(localized: "claimsPage.actions.blockAll")
+            : String(localized: "claimsPage.actions.blockSelected", args: ["count": "\(selected.count)"]),
+        )
+        .tint(.danger)
+        .size(.sm)
+        .disabled(pending)
+        .onPress { open = "block" }
+      }
+      if canReject(claim.state) {
+        Button(String(localized: "claimsPage.actions.reject.button")).style(.outline).size(.sm).disabled(pending).onPress { open = "reject" }
+      }
+      if canRecordCounterNotice(claim.state) {
+        Button(String(localized: "claimsPage.actions.counter.button")).style(.outline).size(.sm).disabled(pending).onPress { open = "counter" }
+      }
+      if canReinstate(claim.state) {
+        Button(String(localized: "claimsPage.actions.reinstate.button")).style(.outline).size(.sm).disabled(pending).onPress { open = "reinstate" }
+      }
+      if canUphold(claim.state) {
+        Button(String(localized: "claimsPage.actions.uphold.button")).style(.outline).size(.sm).disabled(pending).onPress { open = "uphold" }
+      }
+      Button(String(localized: "claimsPage.actions.note.button")).style(.plain).size(.sm).disabled(pending).onPress { open = "note" }
+      Dialog(
+        TextEditor($note, String(localized: "claimsPage.actions.\(action).label")).rows(4).padding(.horizontal, .xl),
+      )
+      .title(dialogTitle(action))
+      .message(String(localized: "claimsPage.actions.\(action).description"))
+      .buttons([
+        ({ label: String.common(.cancel), color: "cancel", disabled: pending }),
+        ({
+          label: String(localized: "claimsPage.actions.\(action).confirm"),
+          color: noteDestructive(action) ? "destructive" : "default",
+          disabled: pending || (noteRequired(action) && note.trimmed().isEmpty),
+          loading: pending,
+          // Stays open until the request answers.
+          shouldCloseOnPress: false,
+          onPress: { run(action) },
+        }),
+      ])
+      .presented(Binding(get: open != none, set: { on in if !on { close() } }))
+    }
+    .wrap()
+    .frame(width: .full)
+  }
+}
+
+/// A labelled free-text statement, shown in full: it is someone's own words.
+struct ClaimStatement: View {
+  let label: String
+  let text: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text(label).weight(.medium)
+      Text(text).foregroundStyle(.muted).selectable()
+    }
+    .padding(.horizontal, .lg)
+    .frame(width: .full)
+  }
+}
+
+/// One owner's counter-notice (17 U.S.C. § 512(g)(3)), as they sent it.
+struct ClaimCounterNoticeCard: View {
+  let notice: ClaimCounterNotice
+  private let locale = ConsoleLocale.shared
+
+  var body: some View {
+    Card {
+      VStack(alignment: .leading, spacing: .lg) {
+        Text(
+          String(
+            localized: "claimsPage.counterNotice.sent",
+            args: [
+              "date": formatDateTime(notice.createdAt, locale: locale.locale),
+              "by": notice.submittedByUserId.map { user in String(localized: "claimsPage.counterNotice.by", args: ["user": user]) } ?? "",
+              "version": notice.statementVersion,
+            ],
+            count: notice.fileIds.count,
+          ),
+        )
+        .font(.xs)
+        .foregroundStyle(.muted)
+        if let statement = notice.statement {
+          VStack(alignment: .leading, spacing: .md) {
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.name"), text: statement.name)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.address"), text: statement.address)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.phone"), text: statement.phone)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.email"), text: statement.email)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.material"), text: statement.materialDescription)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.location"), text: statement.materialLocation)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.explanation"), text: statement.explanation)
+            ClaimStatement(label: String(localized: "claimsPage.counterNotice.signature"), text: statement.signature)
+          }
+        } else {
+          Text(String(localized: "claimsPage.counterNotice.erased")).foregroundStyle(.muted)
+        }
+        Text(String(localized: "claimsPage.counterNotice.files", args: ["ids": notice.fileIds.joined(separator: ", ")]))
+          .font(.xs)
+          .foregroundStyle(.muted)
+          .selectable()
+      }
+      .padding(.all, .lg)
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The claim itself: where it stands, who made it and what they said, and any counter-notices.
+struct ClaimOverview: View {
+  let claim: ContentClaim
+  private let locale = ConsoleLocale.shared
+
+  var body: some View {
+    let summary = claim.summary
+    VStack(alignment: .leading, spacing: "2xl") {
+      GroupedSection {
+        GroupedSectionItem(String(localized: "claimsPage.columns.state"))
+          .trailing(
+            HStack(alignment: .center, spacing: .sm) {
+              ClaimDeadlineBadge(deadlineAt: summary.deadlineAt, state: summary.state)
+              ClaimStateBadge(state: summary.state)
+            }
+            .justify(.end)
+            .wrap(),
+          )
+        GroupedSectionItem(String(localized: "claimsPage.columns.kind")).value(String(localized: "claimsPage.kinds.\(summary.kind)"))
+        if let referral = summary.referral {
+          GroupedSectionItem(String(localized: "claimsPage.detail.referredBy"))
+            .value(referral.applicationId ?? String(localized: "claimsPage.detail.referredByDeleted"))
+            .trailing(ClaimReferralBadge(referral: referral))
+        }
+        if let relationship = summary.relationship {
+          GroupedSectionItem(String(localized: "claimsPage.detail.relationship")).value(String(localized: "claimsPage.relationships.\(relationship)"))
+        }
+        GroupedSectionItem(String(localized: "claimsPage.columns.received")).value(formatDateTime(summary.receivedAt, locale: locale.locale))
+        if let closedAt = summary.closedAt {
+          GroupedSectionItem(String(localized: "claimsPage.detail.closedLabel")).value(formatDateTime(closedAt, locale: locale.locale))
+        }
+        if let submitted = claim.submittedByUserId {
+          GroupedSectionItem(String(localized: "claimsPage.detail.submittedLabel")).value(submitted)
+        }
+        if let deadlineAt = summary.deadlineAt {
+          GroupedSectionItem(String(localized: "claimsPage.columns.deadline"))
+            .description(String(localized: "claimsPage.detail.deadline", args: ["date": formatDate(deadlineAt, locale: locale.locale)]))
+        }
+      }
+      .separator(.line)
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "claimsPage.sections.claimant"))
+        }
+        CardBody {
+          if summary.referral != none {
+            Text(String(localized: "claimsPage.claimant.referral")).foregroundStyle(.muted)
+          } else if let claimant = claim.claimant {
+            VStack(alignment: .leading, spacing: .md) {
+              ListItem(String(localized: "claimsPage.claimant.name")).supporting(claimant.name).density(.compact)
+              ListItem(String(localized: "claimsPage.claimant.email")).supporting(claimant.email).density(.compact)
+              if let organization = claimant.organization {
+                ListItem(String(localized: "claimsPage.claimant.organization")).supporting(organization).density(.compact)
+              }
+              ListItem(String(localized: "claimsPage.claimant.signature")).supporting(claimant.signature).density(.compact)
+              if let original = claimant.originalWorkUrl {
+                ListItem(String(localized: "claimsPage.claimant.originalWork")).supporting(original).density(.compact)
+              }
+              ClaimStatement(label: String(localized: "claimsPage.claimant.statement"), text: claimant.description)
+            }
+          } else if let expires = claim.claimantExpiresAt {
+            Text(String(localized: "claimsPage.claimant.erasedOn", args: ["date": formatDate(expires, locale: locale.locale)])).foregroundStyle(.muted)
+          } else {
+            Text(String(localized: "claimsPage.claimant.erased")).foregroundStyle(.muted)
+          }
+        }
+      }
+      .frame(width: .full)
+      if !claim.counterNotices.isEmpty {
+        VStack(alignment: .leading, spacing: .md) {
+          Text(String(localized: "claimsPage.sections.counterNotices")).weight(.semibold)
+          for notice in claim.counterNotices {
+            ClaimCounterNoticeCard(notice: notice).id(notice.id)
+          }
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The claim's audit trail, oldest first as the API serves it.
+struct ClaimAudit: View {
+  let events: [ClaimEvent]
+  private let locale = ConsoleLocale.shared
+
+  func transition(_ event: ClaimEvent) -> String {
+    guard let to = event.toState, event.fromState != event.toState else { return "" }
+    guard let from = event.fromState else { return String(localized: "claimsPage.states.\(to)") }
+    return String(
+      localized: "claimsPage.audit.transition",
+      args: ["from": String(localized: "claimsPage.states.\(from)"), "to": String(localized: "claimsPage.states.\(to)")],
+    )
+  }
+
+  func columns() -> [DataColumn<ClaimEvent>] {
+    [
+      DataColumn(
+        id: "when",
+        header: String(localized: "claimsPage.audit.when"),
+        cell: { row in Text(formatDateTime(row.createdAt, locale: locale.locale)).foregroundStyle(.muted) },
+        basis: 180.0,
+      ),
+      DataColumn(
+        id: "action",
+        header: String(localized: "claimsPage.audit.action"),
+        cell: { row in Chip(String(localized: "claimsPage.events.\(row.action)")).size(.sm) },
+        basis: 200.0,
+      ),
+      DataColumn(id: "transition", header: String(localized: "claimsPage.audit.transitionLabel"), cell: { row in Text(transition(row)) }, basis: 200.0),
+      DataColumn(
+        id: "actor",
+        header: String(localized: "claimsPage.audit.actor"),
+        cell: { row in
+          Text(row.actorUserId.map { user in String(localized: "claimsPage.audit.byUser", args: ["user": user]) } ?? String(localized: "claimsPage.audit.anonymous"))
+            .foregroundStyle(.muted)
+            .selectable()
+        },
+        basis: 180.0,
+      ),
+      DataColumn(id: "note", header: String(localized: "claimsPage.audit.note"), cell: { row in Text(row.note ?? "").selectable() }, basis: 320.0),
+    ]
+  }
+
+  var body: some View {
+    DataTable(
+      rows: events,
+      columns: columns(),
+      id: { e in e.id },
+      label: String(localized: "claimsPage.sections.audit"),
+      title: String(localized: "claimsPage.sections.audit"),
+      pageSize: 25,
+      minWidth: 900.0,
+      layout: .inset,
+    )
+  }
+}

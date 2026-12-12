@@ -1,0 +1,15 @@
+import ConsoleKit
+import Routes
+import SettingsDialog
+
+/// `/settings` (app/(shell)/(pages)/settings/index.tsx, `SettingsLink`): the settings dialog opens on the list, and the address returns to the
+/// dashboard. Kept for links into the settings; the page draws nothing of its own.
+struct SettingsScreen: View {
+  var body: some View {
+    EmptyView()
+      .task {
+        consoleSettings.open(none)
+        replace(Route.dashboard)
+      }
+  }
+}

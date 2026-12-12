@@ -1,0 +1,36 @@
+import ConsoleKit
+import SettingsDialog
+import Navigation
+
+/// The phone's navigation (components/shell/ConsoleBottomBar.tsx): the first four sections and Settings, which opens the dialog;
+/// the rest live in the drawer. Settings is an action, never the selected section: the page behind stays highlighted.
+public struct ConsoleBottomBar: View {
+  @Environment(\.pathname) private var pathname
+
+  func selected() -> String {
+    let section = sectionOf(pathname)
+    return bottomBarNav().contains(where: { entry in entry.href == section }) ? section : ""
+  }
+
+  public var body: some View {
+    BottomBar(
+      Tab(route: "/", title: String(localized: "nav.dashboard"), icon: "dashboard"),
+      Tab(route: "/apps", title: String(localized: "nav.apps"), icon: "key2"),
+      Tab(route: "/playground", title: String(localized: "nav.playground"), icon: "playCircle"),
+      Tab(route: "/usage", title: String(localized: "nav.usage"), icon: "barChart"),
+      Tab(route: SETTINGS_NAV_KEY, title: String(localized: SETTINGS_NAV_LABEL_KEY), icon: "settings3"),
+    )
+    .selection(
+      Binding(
+        get: selected(),
+        set: { value in
+          if value == SETTINGS_NAV_KEY {
+            consoleSettings.open()
+          } else {
+            push(href: value)
+          }
+        },
+      ),
+    )
+  }
+}

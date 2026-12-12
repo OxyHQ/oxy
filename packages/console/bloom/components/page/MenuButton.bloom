@@ -1,0 +1,20 @@
+import ConsoleKit
+
+/// The button at the start of a section's toolbar that opens the drawer (`AppShellMenuButton`). From 768 the sidebar is docked (its
+/// rail, then its panel from `lg`), always on screen, so there is no button to open it; on a narrower window the drawer's.
+public struct MenuButton: View {
+  private let viewport = Viewport.shared
+  private let chrome = ConsoleChrome.shared
+
+  public init() {}
+
+  public var body: some View {
+    if viewport.regular {
+      EmptyView()
+    } else {
+      ButtonGroup {
+        Button(Icon(.menuLine)).label(String(localized: "shell.openMenu")).onPress { chrome.drawerOpen = true }
+      }
+    }
+  }
+}

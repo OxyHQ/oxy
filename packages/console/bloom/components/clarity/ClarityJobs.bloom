@@ -1,0 +1,116 @@
+import ClarityClient
+import Page
+
+/// Look an operation up by id, watch it progress (read every two seconds while it is queued or running), and cancel it while it
+/// is (ClarityJobs.tsx).
+public struct ClarityJobs: View {
+  @State private var id: String = ""
+  @State private var requestedId: String = ""
+  @State private var confirming: Bool = false
+  @State private var cancelling: Bool = false
+
+  public init() {}
+
+  func inspect() { requestedId = id.trimmed() }
+
+  func cancel() {
+    cancelling = true
+    let jobId = requestedId
+    Task {
+      do {
+        try await ClarityApi.shared.cancelOperation(jobId)
+        toast.success(String(localized: "clarityPage.jobs.cancelled"))
+        QueryCache.shared.invalidate(["clarity-job", jobId])
+      } catch { toast.error(String(localized: "clarityPage.jobs.cancelFailed")) }
+      cancelling = false
+    }
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: "2xl") {
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.jobs.title"))
+          CardDescription(String(localized: "clarityPage.jobs.description"))
+        }
+        CardBody {
+          HStack(alignment: .bottom, spacing: .md) {
+            TextField($id, String(localized: "clarityPage.jobs.id"))
+            .autocapitalize(.none)
+            .submitLabel(.go)
+            .onSubmit { inspect() }
+            .grow()
+            Button(String(localized: "clarityPage.jobs.inspect"))
+            .disabled(id.trimmed().isEmpty)
+            .onPress { inspect() }
+          }
+          .frame(width: .full)
+        }
+      }
+      .frame(width: .full)
+      if !requestedId.isEmpty {
+        ClarityJobStatus(jobId: requestedId, onCancel: { confirming = true }).id(requestedId)
+      }
+      Dialog()
+      .title(String(localized: "clarityPage.jobs.cancelTitle"))
+      .message(String(localized: "clarityPage.jobs.cancelBody"))
+      .buttons(
+        [
+          ({ label: String.common(.cancel), color: "cancel" }),
+          ({
+            label: String(localized: "clarityPage.jobs.cancel"),
+            color: "destructive",
+            onPress: { cancel() },
+            loading: cancelling,
+          }),
+        ],
+      )
+      .presented($confirming)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One operation, read every two seconds while it is queued or running (`useClarityJob`), and its Cancel while it is.
+struct ClarityJobStatus: View {
+  let jobId: String
+  let onCancel: () -> Void
+
+  @Query(key: ["clarity-job", jobId]) private var job: [ClarityOperation] = { _ in
+    guard let operation = try await ClarityApi.shared.operation(jobId) else { return [] }
+    return [operation]
+  }
+
+  /// What the poll waits on: the status and when it was read, so each answer while active asks again two seconds later.
+  func pollKey() -> String {
+    "\(job.value?.first?.status ?? "")-\(job.updatedAt?.millisecondsSince1970 ?? 0.0)"
+  }
+
+  func poll() async {
+    guard let operation = job.value?.first, isClarityOperationActive(operation.status) else {
+      return
+    }
+    try? await sleep(for: .seconds(2))
+    try? await job.refetch()
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if job.isLoading {
+        PageSkeleton()
+      } else if job.isFailed {
+        ApiState(error: job.error, retry: { Task { try? await job.refetch() } })
+      } else if let operation = job.value?.first {
+        JobSummary(job: operation).frame(width: .full)
+        if isClarityOperationActive(operation.status) {
+          Button(String(localized: "clarityPage.jobs.cancel"))
+          .tint(.danger)
+          .style(.outline)
+          .onPress { onCancel() }
+        }
+      }
+    }
+    .frame(width: .full)
+    .task(id: pollKey()) { await poll() }
+  }
+}

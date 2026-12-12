@@ -1,0 +1,32 @@
+// What the General tab edits, as the form holds it (the Expo app's components/apps/general-draft.ts): one draft, one Save.
+
+import Applications
+
+/// Everything General edits, as the form holds it (strings never none).
+public struct GeneralDraft: Equatable {
+  public var name: String
+  public var description: String
+  public var websiteUrl: String
+  public var privacyPolicyUrl: String
+  public var termsUrl: String
+  public var icon: String
+  public var redirectUris: [String]
+}
+
+/// The draft that equals what is stored, so an untouched form is not dirty (`draftFromApplication`).
+public func draftFromApplication(_ application: Application) -> GeneralDraft {
+  GeneralDraft(
+    name: application.name,
+    description: application.description ?? "",
+    websiteUrl: application.websiteUrl ?? "",
+    privacyPolicyUrl: application.privacyPolicyUrl ?? "",
+    termsUrl: application.termsUrl ?? "",
+    icon: application.icon ?? "",
+    redirectUris: application.redirectUris,
+  )
+}
+
+/// Whether the draft differs from what is stored (`isDraftDirty`).
+public func isDraftDirty(_ application: Application, _ draft: GeneralDraft) -> Bool {
+  draft != draftFromApplication(application)
+}

@@ -1,0 +1,414 @@
+// The plans and credits tab's parts (the Expo app's components/billing/CreditStats.tsx, SubscriptionsTable.tsx, PlanPicker.tsx,
+// PurchaseCredits.tsx, CreditGrantsTable.tsx and TransactionsTable.tsx): the signed-in PERSON's product access, API-credit plans and
+// purchases. Credits are their own unit, never added to inference money.
+
+import ApiError
+import ChartCards
+import DataTable
+import Dates
+import I18n
+import Money
+import StatCards
+import UsageCard
+
+/// The person's API credits: their totals, and how much of today's free refresh is left (`CreditStats`).
+public struct CreditStats: View {
+  public let credits: Credits
+  public let planName: String
+  private let locale = ConsoleLocale.shared
+
+  /// The share of today's free refresh already used, 0 to 1.
+  func used() -> Double {
+    if credits.dailyRefresh <= 0 { return 0.0 }
+    return min(max(1.0 - Double(credits.freeCredits) / Double(credits.dailyRefresh), 0.0), 1.0)
+  }
+
+  /// When the free refresh comes back: a day after the last one.
+  func resets() -> String {
+    guard let last = credits.lastRefresh, let at = Date.parse(iso8601: last) else { return String(localized: "billingPage.plans.resetsDaily") }
+    return String(localized: "billingPage.plans.resetsAt", args: ["when": formatDateTime(at.addingTimeInterval(86400.0).iso8601, locale: locale.locale)])
+  }
+
+  func count(_ value: Int) -> String { formatCount(value, locale: locale.locale) }
+
+  /// A card's note in place of a change (the original's `deltaColor: 'neutral'`).
+  func note(_ text: String) -> ChartDelta { ChartDelta(label: text, tone: .neutral) }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      StatCards(stats: [
+        StatCardsItem(icon: .wallet3, label: String(localized: "billingPage.plans.totalCredits"), value: count(credits.credits), delta: note(String(localized: "billingPage.plans.creditsUnit"))),
+        StatCardsItem(
+          icon: .gift,
+          label: String(localized: "billingPage.plans.freeCredits"),
+          value: count(credits.freeCredits),
+          delta: note(String(localized: "billingPage.plans.dailyRefresh", args: ["count": count(credits.dailyRefresh)])),
+        ),
+        StatCardsItem(icon: .coins, label: String(localized: "billingPage.plans.paidCredits"), value: count(credits.paidCredits), delta: note(String(localized: "billingPage.plans.creditsUnit"))),
+        StatCardsItem(icon: .vipCrown, label: String(localized: "billingPage.plans.currentPlan"), value: planName, delta: note(String(localized: "billingPage.plans.creditsPlan"))),
+      ], columns: 4)
+      UsageCard(plan: planName, limits: [UsageLimit(label: String(localized: "billingPage.plans.freeToday"), used: used(), resets: resets())])
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A row of the subscriptions table: a product source or an API-credit plan, listed together but never merged.
+public struct SubscriptionRow: Identifiable, Equatable {
+  /// `product` or `credit`.
+  public let kind: String
+  public let sourceId: String
+  public let name: String
+  public let detail: String
+  public let status: String
+  public let periodEnd: String
+  public let cancelsAtPeriodEnd: Bool
+  public let canCancel: Bool
+
+  public var id: String { "\(kind)-\(sourceId)" }
+}
+
+/// What a cancellation is asked for: the parent confirms it first.
+public struct PendingCancel: Equatable {
+  public let kind: String
+  public let id: String
+  public let name: String
+}
+
+/// The rows of both sources: products first, then credit plans (`SubscriptionsTable`'s `rows`).
+@MainActor
+public func subscriptionRows(products: [ProductSubscription], creditPlans: [CreditSubscription], locale: String) -> [SubscriptionRow] {
+  products.map { source in
+    SubscriptionRow(
+      kind: "product",
+      sourceId: source.sourceId,
+      name: source.offerNames.joined(separator: ", "),
+      detail: source.productNames.joined(separator: ", "),
+      status: source.status,
+      periodEnd: source.periodEnd,
+      cancelsAtPeriodEnd: source.cancelAtPeriodEnd,
+      canCancel: source.canCancel,
+    )
+  } + creditPlans.map { plan in
+    SubscriptionRow(
+      kind: "credit",
+      sourceId: plan.id,
+      name: plan.planName,
+      detail: String(localized: "billingPage.plans.creditsPerMonth", args: ["credits": formatCount(plan.creditsPerMonth, locale: locale)]),
+      status: plan.status,
+      periodEnd: plan.currentPeriodEnd,
+      cancelsAtPeriodEnd: plan.cancelAtPeriodEnd,
+      canCancel: true,
+    )
+  }
+}
+
+/// The hue of a subscription's status chip.
+func subscriptionHue(_ status: String) -> String {
+  switch status {
+  case "active":
+    return "lime"
+  case "trialing":
+    return "cyan"
+  case "past_due":
+    return "yellow"
+  case "unpaid":
+    return "rose"
+  default:
+    return "gray"
+  }
+}
+
+/// The person's named subscriptions: product access and API-credit plans (`SubscriptionsTable`).
+public struct SubscriptionsTable: View {
+  public let rows: [SubscriptionRow]
+  public let onCancel: (PendingCancel) -> Void
+  private let locale = ConsoleLocale.shared
+
+  func columns() -> [DataColumn<SubscriptionRow>] {
+    [
+      DataColumn(id: "name", header: String(localized: "billingPage.plans.columns.plan"), value: { row in .text(row.name) }, cell: { row in
+        VStack(alignment: .leading, spacing: .none) {
+          Text(row.name).font(.sm).lines(1)
+          if !row.detail.isEmpty { Text(row.detail).font(.xs).foregroundStyle(.muted).lines(1) }
+        }
+        .frame(width: .full)
+      }, share: 1.6, sortsDescendingFirst: false),
+      DataColumn(id: "kind", header: String(localized: "billingPage.plans.columns.type"), value: { row in .text(row.kind) }, cell: { row in
+        HueChip(label: String(localized: "billingPage.plans.kinds.\(row.kind)"), hue: row.kind == "product" ? "purple" : "blue")
+      }),
+      DataColumn(id: "status", header: String(localized: "billingPage.plans.columns.status"), value: { row in .text(row.status) }, cell: { row in
+        HueChip(label: row.cancelsAtPeriodEnd ? String(localized: "billingPage.plans.cancelsAtPeriodEnd") : row.status, hue: subscriptionHue(row.status))
+      }),
+      DataColumn(id: "period", header: String(localized: "billingPage.plans.columns.through"), value: { row in instantValue(row.periodEnd) }, cell: { row in
+        Text(formatDate(row.periodEnd, locale: locale.locale)).foregroundStyle(.muted)
+      }),
+      DataColumn(id: "actions", header: String(localized: "billingPage.plans.columns.actions"), cell: { row in
+        Group {
+          if !row.cancelsAtPeriodEnd && row.canCancel {
+            RowActions(
+              name: row.name,
+              actions: [
+                RowActionItem(
+                  icon: .closeCircle,
+                  label: String(localized: row.kind == "product" ? "billingPage.plans.cancelSubscription" : "billingPage.plans.cancelCreditPlan"),
+                  onPress: { onCancel(PendingCancel(kind: row.kind, id: row.sourceId, name: row.name)) },
+                ),
+              ],
+            )
+          }
+        }
+      }, width: 100.0),
+    ]
+  }
+
+  public var body: some View {
+    DataTable(
+      rows: rows,
+      columns: columns(),
+      id: { row in row.id },
+      label: String(localized: "billingPage.plans.subscriptionsLabel"),
+      title: String(localized: "billingPage.plans.subscriptionsTitle"),
+      summary: String(localized: "billingPage.plans.subscriptionsSummary", count: rows.count),
+      pageSize: 6,
+      emptyState: EmptyState(String(localized: "billingPage.plans.noSubscriptions")).icon(.vipCrown).description(String(localized: "billingPage.plans.freeRefresh")).style(.compact),
+      minWidth: 640.0,
+      layout: .inset,
+    )
+  }
+}
+
+/// A plan as `SubscriptionPlans` takes it.
+struct CreditPlanOption {
+  let id: String
+  let label: String
+  var amount: Double? = none
+  var currency: String? = none
+  var suffix: String? = none
+  var benefits: [CreditPlanBenefit] = []
+}
+
+struct CreditPlanBenefit {
+  let id: String
+  let title: String
+}
+
+/// Chooses an API-credit plan and continues to the provider's hosted checkout (`PlanPicker`): Bloom's `SubscriptionPlans` is the
+/// selector; the price and the credits per month are the plan the API serves.
+public struct PlanPicker: View {
+  public let plans: [SubscriptionPlan]
+  @State private var selected: String = plans.first?.id ?? ""
+  @State private var starting: Bool = false
+  private let locale = ConsoleLocale.shared
+
+  func subscribe() {
+    starting = true
+    let planId = selected
+    Task {
+      do {
+        let address = try await PersonalBillingData.subscriptionCheckout(planId: planId)
+        if !address.isEmpty { leaveFor(address) }
+      } catch { toast(failureMessage(error, String(localized: "billingPage.plans.subscriptionCheckoutFailed"))) }
+      starting = false
+    }
+  }
+
+  func options() -> [CreditPlanOption] {
+    plans.map { plan in
+      CreditPlanOption(
+        id: plan.id,
+        label: plan.name,
+        amount: Double(plan.price) / 100.0,
+        currency: plan.currency.uppercased(),
+        suffix: String(localized: "billingPage.plans.perMonth"),
+        benefits: [CreditPlanBenefit(id: "credits", title: String(localized: "billingPage.plans.planCredits", args: ["credits": formatCount(plan.creditsPerMonth, locale: locale.locale)]))],
+      )
+    }
+  }
+
+  public var body: some View {
+    if plans.isEmpty {
+      EmptyState(String(localized: "billingPage.plans.noPlans")).icon(.coins).style(.compact)
+    } else {
+      SubscriptionPlans($selected, {
+        productName: String(localized: "billingPage.plans.creditPlans"),
+        selectorLabel: String(localized: "billingPage.plans.chooseCreditPlan"),
+        plans: options(),
+        primaryAction: { label: String(localized: "billingPage.plans.subscribe"), onPress: { subscribe() }, loading: starting },
+      })
+    }
+  }
+}
+
+/// One-off credit packages, each with a button that opens the provider's checkout (`PurchaseCredits`).
+public struct PurchaseCredits: View {
+  public let packages: [CreditPackage]
+  @State private var pendingId: String? = none
+  private let locale = ConsoleLocale.shared
+
+  func purchase(_ packageId: String) {
+    pendingId = packageId
+    Task {
+      do {
+        let address = try await PersonalBillingData.creditsCheckout(packageId: packageId)
+        if !address.isEmpty { leaveFor(address) }
+      } catch { toast(failureMessage(error, String(localized: "billingPage.plans.checkoutFailed"))) }
+      pendingId = none
+    }
+  }
+
+  public var body: some View {
+    SettingsSection(String(localized: "billingPage.plans.purchaseTitle")) {
+      GroupedSection {
+        for pkg in packages {
+          GroupedSectionItem(String(localized: "billingPage.plans.creditsCount", args: ["credits": formatCount(pkg.credits, locale: locale.locale)]))
+            .description(centsText(pkg.price, pkg.currency))
+            .trailing(
+              Button(String(localized: "billingPage.plans.purchase"))
+                .style(.outline)
+                .size(.compact)
+                .loading(pendingId == pkg.id)
+                .disabled(pendingId != none)
+                .onPress { purchase(pkg.id) },
+            )
+            .id(pkg.id)
+        }
+      }
+    }
+  }
+}
+
+/// Where credits came from and how much of each is left (`CreditGrantsTable`): spending uses tracked grants in FIFO order, then
+/// historical paid credits, then free credits.
+public struct CreditGrantsTable: View {
+  public let grants: [CreditGrant]
+  private let locale = ConsoleLocale.shared
+
+  func count(_ value: Int) -> String { formatCount(value, locale: locale.locale) }
+
+  /// A card's note in place of a change (the original's `deltaColor: 'neutral'`).
+  func note(_ text: String) -> ChartDelta { ChartDelta(label: text, tone: .neutral) }
+
+  func columns() -> [DataColumn<CreditGrant>] {
+    [
+      DataColumn(id: "origin", header: String(localized: "billingPage.plans.grants.origin"), value: { row in .text(row.origin) }, cell: { row in
+        VStack(alignment: .leading, spacing: .none) {
+          Text(row.origin.replacingOccurrences(of: "_", with: " ")).font(.sm).lines(1)
+          Text(String(localized: "billingPage.plans.grantInvoice", args: [
+            "invoice": row.invoiceId,
+            "start": formatDate(row.periodStart, locale: locale.locale),
+            "end": formatDate(row.periodEnd, locale: locale.locale),
+          ]))
+          .font(.xs)
+          .foregroundStyle(.muted)
+          .lines(1)
+        }
+        .frame(width: .full)
+      }, share: 1.5, sortsDescendingFirst: false),
+      DataColumn(id: "granted", header: String(localized: "billingPage.plans.grants.granted"), value: { row in .number(Double(row.granted)) }, cell: { row in
+        Text(count(row.granted)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "consumed", header: String(localized: "billingPage.plans.grants.consumed"), value: { row in .number(Double(row.consumed)) }, cell: { row in
+        Text(count(row.consumed)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "refunded", header: String(localized: "billingPage.plans.grants.refunded"), value: { row in .number(Double(row.clawed)) }, cell: { row in
+        Text(count(row.clawed)).font(.sm).monospacedDigit().foregroundStyle(.muted)
+      }),
+      DataColumn(id: "remaining", header: String(localized: "billingPage.plans.grants.remaining"), value: { row in .number(Double(row.remaining)) }, cell: { row in
+        Text(count(row.remaining)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  public var body: some View {
+    DataTable(
+      rows: grants,
+      columns: columns(),
+      id: { row in row.id },
+      label: String(localized: "billingPage.plans.grants.label"),
+      title: String(localized: "billingPage.plans.grantsTitle"),
+      summary: String(localized: "billingPage.plans.grantsBody"),
+      pageSize: 6,
+      emptyState: EmptyState(String(localized: "billingPage.plans.noGrants")).icon(.gift).style(.compact),
+      minWidth: 680.0,
+      layout: .inset,
+    )
+  }
+}
+
+/// A transaction in words: its description, else its type.
+public func describeTransaction(_ transaction: Transaction) -> String {
+  guard let description = transaction.description, !description.isEmpty else { return transaction.type.replacingOccurrences(of: "_", with: " ") }
+  return description
+}
+
+/// The hue of a transaction's status.
+func transactionHue(_ status: String) -> String {
+  switch status {
+  case "completed":
+    return "lime"
+  case "pending":
+    return "yellow"
+  case "failed":
+    return "rose"
+  default:
+    return "gray"
+  }
+}
+
+/// Credit purchases, subscription payments and refunds; amounts are provider cents (`TransactionsTable`).
+public struct TransactionsTable: View {
+  public let transactions: [Transaction]
+  @State private var query: String = ""
+  @State private var page: Int = 1
+  private let locale = ConsoleLocale.shared
+
+  func rows() -> [Transaction] {
+    let needle = query.trimmed().lowercased()
+    if needle.isEmpty { return transactions }
+    return transactions.filter { row in describeTransaction(row).lowercased().contains(needle) }
+  }
+
+  func columns() -> [DataColumn<Transaction>] {
+    [
+      DataColumn(id: "date", header: String(localized: "billingPage.plans.transactionsColumns.date"), value: { row in instantValue(row.createdAt) }, cell: { row in
+        Text(formatDate(row.createdAt, locale: locale.locale)).foregroundStyle(.muted)
+      }),
+      DataColumn(id: "description", header: String(localized: "billingPage.plans.transactionsColumns.description"), value: { row in .text(describeTransaction(row)) }, cell: { row in
+        Text(describeTransaction(row)).font(.sm).lines(1)
+      }, share: 1.6, sortsDescendingFirst: false),
+      DataColumn(id: "status", header: String(localized: "billingPage.plans.transactionsColumns.status"), value: { row in .text(row.status) }, cell: { row in
+        HueChip(label: row.status, hue: transactionHue(row.status))
+      }),
+      DataColumn(id: "credits", header: String(localized: "billingPage.plans.transactionsColumns.credits"), value: { row in .number(Double(row.credits)) }, cell: { row in
+        Text(String(localized: "billingPage.plans.plusCredits", args: ["credits": formatCount(row.credits, locale: locale.locale)])).font(.sm).monospacedDigit()
+      }),
+      DataColumn(id: "amount", header: String(localized: "billingPage.plans.transactionsColumns.amount"), value: { row in .number(Double(row.amount)) }, cell: { row in
+        Text(centsText(row.amount, row.currency)).font(.sm).monospacedDigit()
+      }, align: .end),
+    ]
+  }
+
+  public var body: some View {
+    let visible = rows()
+    DataTable(
+      rows: visible,
+      columns: columns(),
+      id: { row in row.id },
+      label: String(localized: "billingPage.plans.transactionsLabel"),
+      title: String(localized: "billingPage.plans.transactions"),
+      summary: String(localized: "billingPage.plans.transactionsSummary", count: visible.count),
+      toolbar: DataTableSearch(text: Binding(get: query, set: { next in
+        query = next
+        page = 1
+      }), label: String(localized: "billingPage.plans.searchTransactions")),
+      defaultSort: DataSort(columnId: "date", direction: .descending),
+      page: page,
+      onPageChange: { next in page = next },
+      pageSize: 8,
+      emptyState: EmptyState(String(localized: "billingPage.plans.noTransactions")).icon(.receipt).style(.compact),
+      minWidth: 680.0,
+      layout: .inset,
+    )
+  }
+}

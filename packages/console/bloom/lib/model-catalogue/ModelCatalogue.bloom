@@ -1,0 +1,441 @@
+// The model catalogue as the console reads it (`GET /models`, `GET /models/routing-profiles`; the Expo app's hooks/use-models.ts and
+// lib/model-catalogue-filters.ts, with the wire shapes of `@oxy.so/contracts`' `ModelCatalogueEntry` and `RoutingProfile`): the
+// entries and profiles, their reads by key (one cache entry for every reader: the playground, the inference notice, an
+// application's routing policy and overview), the playground's grouping by publisher, and the catalogue's filters. Every filter
+// reads a field the catalogue contract actually carries.
+//
+// The PRICE filter exists because the catalogue serializer publishes the primary route's price snapshot; `catalogueFacets` reports
+// whether any entry actually carries an input-token price, and the page offers the control only when one does, so it never becomes a
+// filter whose every value returns the whole list.
+
+import JsonReads
+import Money
+import Session
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The wire shapes.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// A publisher (`{ slug, displayName }`).
+public struct CataloguePublisher: Equatable {
+  public let slug: String
+  public let displayName: String
+}
+
+/// What a model can do (`capabilities`).
+public struct CatalogueCapabilities: Equatable {
+  /// `text`, `image`, `audio`, `video`.
+  public var inputModalities: [String] = []
+  /// `text`, `image`, `audio`, `embedding`, `decisions`…
+  public var outputModalities: [String] = []
+  public var tools: Bool = false
+  public var parallelToolCalls: Bool = false
+  public var structuredOutput: Bool = false
+  public var jsonMode: Bool = false
+  public var reasoning: Bool = false
+  public var streaming: Bool = false
+  public var promptCaching: Bool = false
+  public var maxContextTokens: Int? = none
+  public var maxOutputTokens: Int? = none
+}
+
+/// A model's licence (`license`).
+public struct CatalogueLicense: Equatable {
+  public let licenseId: String
+  public let displayName: String
+  public var commercialUseAllowed: Bool = false
+  public var requiresAttribution: Bool = false
+}
+
+/// What a route does with the customer's data (`dataPolicy`), read off the primary deployment.
+public struct CatalogueDataPolicy: Equatable {
+  public var retainsPayloads: Bool = false
+  public var retentionDays: Int? = none
+  public var trainsOnCustomerData: Bool = false
+  public var zeroDataRetentionAvailable: Bool = false
+  /// Named subprocessors a payload may pass through, for compliance review.
+  public var subprocessors: [String] = []
+}
+
+/// One serving provider of a model (`servingProviders[]`).
+public struct CatalogueServingProvider: Equatable {
+  public let slug: String
+  public let displayName: String
+  public var regions: [String] = []
+}
+
+/// One quoted price (`UnitPrice`): an exact decimal `amount` per `per` of `unit`, in `currency`.
+public struct CatalogueUnitPrice: Equatable {
+  public let unit: String
+  public let amount: String
+  public let per: Double
+  public var currency: String = ""
+}
+
+/// The primary route's price snapshot (`pricing`), absent on an unpriced route.
+public struct CataloguePricing: Equatable {
+  public var priceVersionId: String = ""
+  public var currency: String = ""
+  public var unitPrices: [CatalogueUnitPrice] = []
+}
+
+/// One entry of the customer-safe catalogue (`ModelCatalogueEntry`, `GET /models`).
+public struct ModelCatalogueEntry: Identifiable, Equatable {
+  /// `<publisher>/<model>`.
+  public let modelId: String
+  public let publisher: CataloguePublisher
+  public let displayName: String
+  public var description: String? = none
+  public var currentRevision: String = ""
+  public var availableRevisions: [String] = []
+  public var capabilities: CatalogueCapabilities = CatalogueCapabilities()
+  public let license: CatalogueLicense
+  /// `provenance.releaseKind`: how the model came to be (`third_party`, `first_party_original`…).
+  public var releaseKind: String = ""
+  public var knowledgeCutoff: String? = none
+  public var regions: [String] = []
+  public var servingProviders: [CatalogueServingProvider] = []
+  public var dataPolicy: CatalogueDataPolicy = CatalogueDataPolicy()
+  public var pricing: CataloguePricing? = none
+  public var availabilityScope: String = ""
+  /// `deprecation.status`: `active`, `deprecated`, `retired`.
+  public var deprecationStatus: String = "active"
+  /// `deprecation.replacementModelReference`: what replaces a deprecated or retired model.
+  public var replacementModelReference: String? = none
+  /// `deprecation.sunsetAt`: when a deprecated model stops serving.
+  public var sunsetAt: String? = none
+  public var modelCardUrl: String? = none
+
+  public var id: String { modelId }
+}
+
+/// A routing profile (`RoutingProfile`, `GET /models/routing-profiles`): a policy object, never a model.
+public struct RoutingProfile: Identifiable, Equatable {
+  public let routingProfileId: String
+  public let slug: String
+  public let displayName: String
+  public var description: String? = none
+  /// `price`, `latency`, `throughput`, `quality`, `balanced`.
+  public var optimiseFor: String = "balanced"
+  public var isProductPreset: Bool = false
+  /// The models the profile may resolve to, each with its priority (lower sorts first).
+  public var candidates: [RoutingCandidate] = []
+  /// Present when the profile IS a power level: `auto`, `instant`, `medium`, `high`, `xhigh`, `pro`, `ultra`.
+  public var powerLevel: String? = none
+
+  public var id: String { routingProfileId }
+}
+
+/// One candidate a routing profile may resolve to (`routingProfileCandidateSchema`).
+public struct RoutingCandidate: Equatable {
+  public let modelReference: String
+  public var priority: Int = 0
+}
+
+/// A profile's candidates in preference order: lower priority first.
+public func candidatesByPriority(_ profile: RoutingProfile) -> [RoutingCandidate] {
+  profile.candidates.sorted { left, right in left.priority < right.priority }
+}
+
+func readUnitPrice(_ value: JSONValue) -> CatalogueUnitPrice? {
+  guard let o = value.object, let unit = o["unit"]?.string, let amount = o["amount"]?.string, let per = o["per"]?.number else {
+    return none
+  }
+  return CatalogueUnitPrice(unit: unit, amount: amount, per: per, currency: o["currency"]?.string ?? "")
+}
+
+func readDataPolicy(_ value: JSONValue?) -> CatalogueDataPolicy {
+  guard let o = value?.object else { return CatalogueDataPolicy() }
+  return CatalogueDataPolicy(
+    retainsPayloads: o["retainsPayloads"]?.bool ?? false,
+    retentionDays: o["retentionDays"]?.int,
+    trainsOnCustomerData: o["trainsOnCustomerData"]?.bool ?? false,
+    zeroDataRetentionAvailable: o["zeroDataRetentionAvailable"]?.bool ?? false,
+    subprocessors: readStringList(o["subprocessors"]),
+  )
+}
+
+/// One catalogue entry, or none when it does not name its model, publisher and licence.
+public func readCatalogueEntry(_ value: JSONValue) -> ModelCatalogueEntry? {
+  guard let o = value.object, let modelId = o["modelId"]?.string else { return none }
+  guard let p = o["publisher"]?.object, let l = o["license"]?.object else { return none }
+  let c = o["capabilities"]?.object ?? [:]
+  var providers: [CatalogueServingProvider] = []
+  for item in o["servingProviders"]?.array ?? [] {
+    if let s = item.object, let slug = s["slug"]?.string {
+      providers.append(CatalogueServingProvider(slug: slug, displayName: s["displayName"]?.string ?? slug, regions: readStringList(s["regions"])))
+    }
+  }
+  var pricing: CataloguePricing? = none
+  if let pr = o["pricing"]?.object {
+    var prices: [CatalogueUnitPrice] = []
+    for item in pr["unitPrices"]?.array ?? [] {
+      if let price = readUnitPrice(item) { prices.append(price) }
+    }
+    pricing = CataloguePricing(priceVersionId: pr["priceVersionId"]?.string ?? "", currency: pr["currency"]?.string ?? "", unitPrices: prices)
+  }
+  return ModelCatalogueEntry(
+    modelId: modelId,
+    publisher: CataloguePublisher(slug: p["slug"]?.string ?? "", displayName: p["displayName"]?.string ?? ""),
+    displayName: o["displayName"]?.string ?? modelId,
+    description: o["description"]?.string,
+    currentRevision: o["currentRevision"]?.string ?? "",
+    availableRevisions: readStringList(o["availableRevisions"]),
+    capabilities: CatalogueCapabilities(
+      inputModalities: readStringList(c["inputModalities"]),
+      outputModalities: readStringList(c["outputModalities"]),
+      tools: c["tools"]?.bool ?? false,
+      parallelToolCalls: c["parallelToolCalls"]?.bool ?? false,
+      structuredOutput: c["structuredOutput"]?.bool ?? false,
+      jsonMode: c["jsonMode"]?.bool ?? false,
+      reasoning: c["reasoning"]?.bool ?? false,
+      streaming: c["streaming"]?.bool ?? false,
+      promptCaching: c["promptCaching"]?.bool ?? false,
+      maxContextTokens: c["maxContextTokens"]?.int,
+      maxOutputTokens: c["maxOutputTokens"]?.int,
+    ),
+    license: CatalogueLicense(
+      licenseId: l["licenseId"]?.string ?? "",
+      displayName: l["displayName"]?.string ?? "",
+      commercialUseAllowed: l["commercialUseAllowed"]?.bool ?? false,
+      requiresAttribution: l["requiresAttribution"]?.bool ?? false,
+    ),
+    releaseKind: o["provenance"]?["releaseKind"]?.string ?? "",
+    knowledgeCutoff: o["knowledgeCutoff"]?.string,
+    regions: readStringList(o["regions"]),
+    servingProviders: providers,
+    dataPolicy: readDataPolicy(o["dataPolicy"]),
+    pricing: pricing,
+    availabilityScope: o["availabilityScope"]?.string ?? "",
+    deprecationStatus: o["deprecation"]?["status"]?.string ?? "active",
+    replacementModelReference: o["deprecation"]?["replacementModelReference"]?.string,
+    sunsetAt: o["deprecation"]?["sunsetAt"]?.string,
+    modelCardUrl: o["modelCardUrl"]?.string,
+  )
+}
+
+/// The entries of `GET /models` (the `{ data }` envelope already off), each that reads.
+public func readModelCatalogue(_ payload: JSONValue?) -> [ModelCatalogueEntry] {
+  var out: [ModelCatalogueEntry] = []
+  for item in payload?.array ?? payload?["data"]?.array ?? [] {
+    if let entry = readCatalogueEntry(item) { out.append(entry) }
+  }
+  return out
+}
+
+/// One routing profile, or none when it names no id.
+public func readRoutingProfile(_ value: JSONValue) -> RoutingProfile? {
+  guard let o = value.object, let id = o["routingProfileId"]?.string else { return none }
+  return RoutingProfile(
+    routingProfileId: id,
+    slug: o["slug"]?.string ?? id,
+    displayName: o["displayName"]?.string ?? id,
+    description: o["description"]?.string,
+    optimiseFor: o["optimiseFor"]?.string ?? "balanced",
+    isProductPreset: o["isProductPreset"]?.bool ?? false,
+    candidates: (o["candidates"]?.array ?? []).compactMap { item in
+      guard let c = item.object, let reference = c["modelReference"]?.string else { return none }
+      return RoutingCandidate(modelReference: reference, priority: c["priority"]?.int ?? 0)
+    },
+    powerLevel: o["powerLevel"]?.string,
+  )
+}
+
+/// The profiles of `GET /models/routing-profiles`, each that reads.
+public func readRoutingProfiles(_ payload: JSONValue?) -> [RoutingProfile] {
+  var out: [RoutingProfile] = []
+  for item in payload?.array ?? payload?["data"]?.array ?? [] {
+    if let profile = readRoutingProfile(item) { out.append(profile) }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The reads.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// `GET /models`, the customer-safe catalogue (`useModelCatalogue`, `['model-catalogue']`): a public read that resolves the public
+/// audience, fresh for five minutes; empty until models are seeded, which is an honest answer.
+public func modelCatalogueQuery() -> QuerySpec<[ModelCatalogueEntry]> {
+  QuerySpec(key: ["model-catalogue"], staleTime: .minutes(5), retry: .count(1)) { _ in
+    readModelCatalogue(try await Session.shared.api.get("/models"))
+  }
+}
+
+/// `GET /models/routing-profiles` (`useRoutingProfiles`, `['routing-profiles']`): policy objects, never models.
+public func routingProfilesQuery() -> QuerySpec<[RoutingProfile]> {
+  QuerySpec(key: ["routing-profiles"], staleTime: .minutes(5), retry: .count(1)) { _ in
+    readRoutingProfiles(try await Session.shared.api.get("/models/routing-profiles"))
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// By publisher.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// A publisher and its models, in the catalogue's order (the playground's composer picks a model by publisher).
+public struct PublisherModels: Identifiable, Equatable {
+  /// The publisher's slug.
+  public let id: String
+  public let name: String
+  public let models: [ModelCatalogueEntry]
+}
+
+/// The catalogue grouped by publisher, publishers in the order they first appear.
+public func catalogueByPublisher(_ entries: [ModelCatalogueEntry]) -> [PublisherModels] {
+  var order: [String] = []
+  var names: [String: String] = [:]
+  var grouped: [String: [ModelCatalogueEntry]] = [:]
+  for entry in entries {
+    let slug = entry.publisher.slug
+    if grouped[slug] == none {
+      order.append(slug)
+      names[slug] = entry.publisher.displayName.isEmpty ? slug : entry.publisher.displayName
+      grouped[slug] = []
+    }
+    grouped[slug] = (grouped[slug] ?? []) + [entry]
+  }
+  return order.map { slug in PublisherModels(id: slug, name: names[slug] ?? slug, models: grouped[slug] ?? []) }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The filters.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// How a price cap typed by a customer is denominated: per million tokens.
+public let PRICE_CAP_PER = 1000000.0
+
+/// The unit a price cap is compared against.
+let PRICE_CAP_UNIT = "input_tokens"
+
+/// What narrows the catalogue (`CatalogueFilters`).
+public struct CatalogueFilters: Equatable {
+  /// Free text over model id, display name and publisher.
+  public var query: String = ""
+  /// An input modality the model must accept.
+  public var inputModality: String? = none
+  /// An output modality the model must produce.
+  public var outputModality: String? = none
+  /// Only models that support tool calling.
+  public var toolsOnly: Bool = false
+  /// A region at least one serving deployment must cover.
+  public var region: String? = none
+  /// A serving provider slug.
+  public var provider: String? = none
+  /// Only routes offering zero data retention.
+  public var zeroRetentionOnly: Bool = false
+  /// Only routes that do not train on customer data.
+  public var noTrainingOnly: Bool = false
+  /// The most a customer will pay per `PRICE_CAP_PER` input tokens, as an exact decimal STRING in the catalogue's own currency: a
+  /// float would reintroduce at the boundary the error the ledger's representation prevents, and it is what a text input holds.
+  public var maxPricePerMillionInputTokens: String? = none
+}
+
+/// No filter at all (`EMPTY_CATALOGUE_FILTERS`).
+public let EMPTY_CATALOGUE_FILTERS = CatalogueFilters()
+
+/// True when no filter is narrowing the list.
+public func isEmptyFilterSet(_ filters: CatalogueFilters) -> Bool {
+  filters.query.trimmed().isEmpty
+    && filters.inputModality == none
+    && filters.outputModality == none
+    && !filters.toolsOnly
+    && filters.region == none
+    && filters.provider == none
+    && !filters.zeroRetentionOnly
+    && !filters.noTrainingOnly
+    && !isPriceCapActive(filters.maxPricePerMillionInputTokens)
+}
+
+/// Whether a typed price cap is narrowing anything yet. Blank and half-typed values (`''`, `'0.'`, `'abc'`) are NOT active: a text
+/// input passes through unparseable states on the way to every valid one, and a cap of zero there would empty the list under the
+/// customer's hands. `isUnitPriceAtMost` is the authority on what parses.
+func isPriceCapActive(_ cap: String?) -> Bool {
+  guard let cap, !cap.trimmed().isEmpty else { return false }
+  return isUnitPriceAtMost(amount: cap, per: PRICE_CAP_PER, capAmount: cap, capPer: PRICE_CAP_PER) != none
+}
+
+/// Does an entry's published input-token price fall at or under the cap? Two absences are NOT exclusions: no `pricing` at all (an
+/// unpriced route is not an expensive one), and priced but not per input token (outside the cap's units). An amount that does not
+/// read keeps the row: a filter must not hide a model because a price could not be read.
+func matchesPriceCap(_ entry: ModelCatalogueEntry, _ cap: String) -> Bool {
+  guard let pricing = entry.pricing else { return true }
+  guard let input = pricing.unitPrices.first(where: { price in price.unit == PRICE_CAP_UNIT }) else { return true }
+  return isUnitPriceAtMost(amount: input.amount, per: input.per, capAmount: cap, capPer: PRICE_CAP_PER) != false
+}
+
+func matchesQuery(_ entry: ModelCatalogueEntry, _ query: String) -> Bool {
+  let needle = query.trimmed().lowercased()
+  if needle.isEmpty { return true }
+  return entry.modelId.lowercased().contains(needle)
+    || entry.displayName.lowercased().contains(needle)
+    || entry.publisher.slug.lowercased().contains(needle)
+    || entry.publisher.displayName.lowercased().contains(needle)
+}
+
+/// The entries every filter keeps, in order. The data-policy filters read the ENTRY's policy, which the API derives from the primary
+/// deployment rather than from the provider organisation's default.
+public func filterCatalogue(_ entries: [ModelCatalogueEntry], _ filters: CatalogueFilters) -> [ModelCatalogueEntry] {
+  entries.filter { entry in
+    if !matchesQuery(entry, filters.query) { return false }
+    if let modality = filters.inputModality, !entry.capabilities.inputModalities.contains(modality) { return false }
+    if let modality = filters.outputModality, !entry.capabilities.outputModalities.contains(modality) { return false }
+    if filters.toolsOnly && !entry.capabilities.tools { return false }
+    if let region = filters.region, !entry.regions.contains(region) { return false }
+    if let provider = filters.provider, !entry.servingProviders.contains(where: { p in p.slug == provider }) { return false }
+    if filters.zeroRetentionOnly && !entry.dataPolicy.zeroDataRetentionAvailable { return false }
+    if filters.noTrainingOnly && entry.dataPolicy.trainsOnCustomerData { return false }
+    if let cap = filters.maxPricePerMillionInputTokens, isPriceCapActive(cap), !matchesPriceCap(entry, cap) { return false }
+    return true
+  }
+}
+
+/// A serving provider as a filter offers it.
+public struct CatalogueProviderFacet: Equatable {
+  public let slug: String
+  public let displayName: String
+}
+
+/// The filter options present in THIS catalogue (`CatalogueFacets`).
+public struct CatalogueFacets: Equatable {
+  public var inputModalities: [String] = []
+  public var outputModalities: [String] = []
+  public var regions: [String] = []
+  public var providers: [CatalogueProviderFacet] = []
+  /// Whether any entry publishes a price per input token: the price control's own facet. False means the cap could only ever match
+  /// everything, so the page hides the input.
+  public var hasInputTokenPricing: Bool = false
+}
+
+func appendingNew(_ list: [String], _ value: String) -> [String] {
+  list.contains(value) ? list : list + [value]
+}
+
+/// The filter options present in the entries, deduplicated and sorted: derived from the entries rather than from the contract's enums,
+/// so the page never offers a region or a provider that would select nothing. An empty catalogue has every facet empty.
+public func catalogueFacets(_ entries: [ModelCatalogueEntry]) -> CatalogueFacets {
+  var inputs: [String] = []
+  var outputs: [String] = []
+  var regions: [String] = []
+  var providerSlugs: [String] = []
+  var providerNames: [String: String] = [:]
+  var hasInputTokenPricing = false
+  for entry in entries {
+    for modality in entry.capabilities.inputModalities { inputs = appendingNew(inputs, modality) }
+    for modality in entry.capabilities.outputModalities { outputs = appendingNew(outputs, modality) }
+    for region in entry.regions { regions = appendingNew(regions, region) }
+    for provider in entry.servingProviders {
+      providerSlugs = appendingNew(providerSlugs, provider.slug)
+      providerNames[provider.slug] = provider.displayName
+    }
+    // The facet reads the same field the predicate reads: a price in some OTHER unit cannot enable an input-token cap.
+    if entry.pricing?.unitPrices.contains(where: { price in price.unit == PRICE_CAP_UNIT }) == true { hasInputTokenPricing = true }
+  }
+  return CatalogueFacets(
+    inputModalities: inputs.sorted(),
+    outputModalities: outputs.sorted(),
+    regions: regions.sorted(),
+    providers: providerSlugs.sorted().map { slug in CatalogueProviderFacet(slug: slug, displayName: providerNames[slug] ?? slug) },
+    hasInputTokenPricing: hasInputTokenPricing,
+  )
+}

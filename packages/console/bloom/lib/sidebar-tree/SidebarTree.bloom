@@ -1,0 +1,112 @@
+// The sidebar's Applications tree, as data (the Expo app's lib/sidebar-tree.ts): the active workspace's applications as
+// rows that open into their sub-pages, which row a path selects, and which applications show before "View all".
+
+import Applications
+
+/// The sub-pages of an application, in the order the detail screen's tabs show them.
+public let APP_TABS: [String] = ["general", "credentials", "roles", "webhooks", "usage", "inference", "store", "updates"]
+
+/// Applications shown before "View all".
+public let APP_TREE_LIMIT = 8
+
+/// An application's page: the bare route for `general`.
+public func appHref(_ appId: String, _ tab: String = "general") -> String {
+  tab == "general" ? "/apps/\(appId)" : "/apps/\(appId)/\(tab)"
+}
+
+/// Tree row keys: `app:<id>` for the application, `app:<id>:<tab>` for a sub-page.
+public func appTreeKey(_ appId: String, _ tab: String? = none) -> String {
+  if let tab { return "app:\(appId):\(tab)" }
+  return "app:\(appId)"
+}
+
+func segments(_ pathname: String) -> [String] {
+  pathname.components(separatedBy: "/").filter { part in !part.isEmpty }
+}
+
+/// The application a path is inside (`/apps/abc/usage` gives `abc`), if any.
+public func activeAppIdOf(_ pathname: String) -> String? {
+  let parts = segments(pathname)
+  if parts.count >= 2 && parts[0] == "apps" { return parts[1] }
+  return none
+}
+
+/// The tree row a path selects: the sub-page, `general` for the bare application route or an unknown tab.
+public func selectedTreeKeyOf(_ pathname: String) -> String? {
+  guard let appId = activeAppIdOf(pathname) else { return none }
+  let parts = segments(pathname)
+  let tab = parts.count >= 3 ? parts[2] : ""
+  return appTreeKey(appId, APP_TABS.contains(tab) ? tab : "general")
+}
+
+/// The primary row a path selects. Inside an application the tree row carries the selection, so the section row ("Apps") stays
+/// unselected rather than lighting twice.
+public func selectedNavKeyOf(_ pathname: String, _ sectionOf: (String) -> String) -> String? {
+  activeAppIdOf(pathname) != none ? none : sectionOf(pathname)
+}
+
+/// The applications shown and how many are left out.
+public struct VisibleApplications: Equatable {
+  public let shown: [ApplicationSummary]
+  public let hidden: Int
+}
+
+/// The first `limit` applications, plus the active one when it would fall past the cut.
+public func visibleApplications(_ apps: [ApplicationSummary], _ limit: Int, _ activeAppId: String? = none) -> VisibleApplications {
+  var shown: [ApplicationSummary] = []
+  for app in apps { if shown.count < limit { shown.append(app) } }
+  if let active = activeAppId {
+    if !shown.contains(where: { app in app.id == active }) {
+      if let found = apps.first(where: { app in app.id == active }) { shown.append(found) }
+    }
+  }
+  return VisibleApplications(shown: shown, hidden: apps.count - shown.count)
+}
+
+/// A sub-page row of an application.
+public struct ApplicationTabRow: Identifiable, Equatable {
+  public let id: String
+  public let tab: String
+  public let href: String
+}
+
+/// An application row (a Notion page): its key, link, whether it is open, and its sub-pages.
+public struct ApplicationRow: Identifiable, Equatable {
+  public let id: String
+  public let app: ApplicationSummary
+  public let href: String
+  public let open: Bool
+  public let tabs: [ApplicationTabRow]
+}
+
+/// The rows and how many applications are left out.
+public struct ApplicationRows: Equatable {
+  public let rows: [ApplicationRow]
+  public let hidden: Int
+}
+
+/// Applications as expandable rows, each holding its sub-pages. `open` is the explicit disclosure by application id; an id it does
+/// not name follows the active application.
+public func buildApplicationRows(
+  _ apps: [ApplicationSummary],
+  activeAppId: String? = none,
+  open: [String: Bool] = [:],
+  limit: Int = APP_TREE_LIMIT,
+) -> ApplicationRows {
+  let visible = visibleApplications(apps, limit, activeAppId)
+  var rows: [ApplicationRow] = []
+  for app in visible.shown {
+    var tabs: [ApplicationTabRow] = []
+    for tab in APP_TABS { tabs.append(ApplicationTabRow(id: appTreeKey(app.id, tab), tab: tab, href: appHref(app.id, tab))) }
+    rows.append(
+      ApplicationRow(
+        id: appTreeKey(app.id),
+        app: app,
+        href: appHref(app.id),
+        open: open[app.id] ?? (app.id == activeAppId),
+        tabs: tabs,
+      ),
+    )
+  }
+  return ApplicationRows(rows: rows, hidden: visible.hidden)
+}

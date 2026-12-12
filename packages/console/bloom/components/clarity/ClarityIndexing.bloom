@@ -1,0 +1,57 @@
+import ClarityClient
+import Page
+
+/// Queue up to 50 public URLs for indexing (ClarityIndexing.tsx): one per line or space, and the operation it queued.
+public struct ClarityIndexing: View {
+  @State private var value: String = ""
+  @State private var queuing: Bool = false
+  @State private var queued: ClarityOperation? = none
+  @State private var failure: Error? = none
+
+  public init() {}
+
+  func urls() -> [String] {
+    value.split(separator: Regex(pattern: "\\s+")).filter { u in !u.isEmpty }
+  }
+
+  func submit() {
+    let list = urls()
+    queuing = true
+    failure = none
+    Task {
+      do {
+        queued = try await ClarityApi.shared.indexUrls(list)
+        toast.success(String(localized: "clarityPage.indexing.queued"))
+      } catch { failure = error }
+      queuing = false
+    }
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: "2xl") {
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.indexing.title"))
+          CardDescription(String(localized: "clarityPage.indexing.description"))
+        }
+        CardBody {
+          VStack(alignment: .leading, spacing: .lg) {
+            TextEditor($value, String(localized: "clarityPage.indexing.urls"))
+            .rows(8)
+            .placeholder("https://example.com/page\nhttps://example.com/another")
+            .autocapitalize(.none)
+            .autocorrect(false)
+            Button(String(localized: "clarityPage.indexing.submit"))
+            .disabled(queuing || urls().isEmpty)
+            .loading(queuing)
+            .onPress { submit() }
+          }
+        }
+      }
+      .frame(width: .full)
+      if let failure { ApiState(error: failure) }
+      if let queued { JobSummary(job: queued) }
+    }
+    .frame(width: .full)
+  }
+}

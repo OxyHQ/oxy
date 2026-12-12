@@ -1,0 +1,84 @@
+import Applications
+import SidebarTree
+
+// The Expo app's lib/__tests__/sidebar-tree.test.ts.
+
+func twelve() -> [ApplicationSummary] {
+  var out: [ApplicationSummary] = []
+  for index in range(12) { out.append(ApplicationSummary(id: "a\(index)", name: "App \(index)")) }
+  return out
+}
+
+func firstSection(_ path: String) -> String {
+  let parts = path.components(separatedBy: "/")
+  return "/\(parts.count > 1 ? parts[1] : "")"
+}
+
+test("the active application and the selected row come from the path") {
+  #expect(activeAppIdOf("/apps") == none)
+  #expect(activeAppIdOf("/usage") == none)
+  #expect(activeAppIdOf("/apps/abc") == "abc")
+  #expect(selectedTreeKeyOf("/apps") == none)
+  #expect(selectedTreeKeyOf("/apps/abc") == "app:abc:general")
+  #expect(selectedTreeKeyOf("/apps/abc/credentials") == "app:abc:credentials")
+  #expect(selectedTreeKeyOf("/apps/abc/credentials/x") == "app:abc:credentials")
+  #expect(selectedTreeKeyOf("/apps/abc/nonsense") == "app:abc:general")
+}
+
+test("the section row stays unselected inside an application") {
+  #expect(selectedNavKeyOf("/apps", firstSection) == "/apps")
+  #expect(selectedNavKeyOf("/apps/abc/usage", firstSection) == none)
+  #expect(selectedNavKeyOf("/billing", firstSection) == "/billing")
+}
+
+test("the list is limited and the rest reported") {
+  #expect(visibleApplications(twelve(), 8).hidden == 4)
+  #expect(visibleApplications(twelve(), 8).shown.count == 8)
+}
+
+test("the active application is kept even past the limit") {
+  let result = visibleApplications(twelve(), 8, "a10")
+  #expect(result.shown.contains(where: { app in app.id == "a10" }))
+  #expect(result.hidden == 3)
+}
+
+test("everything under the limit shows") {
+  let three = Array(twelve().prefix(3))
+  #expect(visibleApplications(three, 8) == VisibleApplications(shown: three, hidden: 0))
+}
+
+test("a row per application with every sub-page linked") {
+  let built = buildApplicationRows(Array(twelve().prefix(2)))
+  #expect(built.hidden == 0)
+  #expect(built.rows.map { row in row.id } == ["app:a0", "app:a1"])
+  #expect(built.rows[0].href == "/apps/a0")
+  #expect(built.rows[0].tabs.map { row in row.href } == APP_TABS.map { tab in appHref("a0", tab) })
+  #expect(built.rows[0].tabs.map { row in row.id } == APP_TABS.map { tab in appTreeKey("a0", tab) })
+}
+
+test("the active application opens unless told otherwise") {
+  let two = Array(twelve().prefix(2))
+  let rows = buildApplicationRows(two, activeAppId: "a1", open: ["a0": true]).rows
+  #expect(rows[0].open == true)
+  #expect(rows[1].open == true)
+  let closed = buildApplicationRows(two, activeAppId: "a0", open: ["a0": false]).rows
+  #expect(closed[0].open == false)
+}
+
+test("the hidden count is reported") {
+  #expect(buildApplicationRows(twelve()).hidden == 4)
+}
+
+test("general is the bare route") {
+  #expect(appHref("x") == "/apps/x")
+  #expect(appHref("x", "webhooks") == "/apps/x/webhooks")
+}
+
+test("an application list answer is read, and the detail invites creating one when none is live") {
+  let apps = readApplicationSummaries(try? JSON.parse("{\"applications\":[{\"_id\":\"a\",\"name\":\"A\",\"status\":\"deleted\"},{\"name\":\"no id\"}]}"))
+  #expect(apps.count == 1)
+  #expect(apps[0].name == "A")
+  #expect(noLiveApplications(apps))
+  #expect(noLiveApplications([]))
+  #expect(!noLiveApplications([ApplicationSummary(id: "b", name: "B")]))
+}

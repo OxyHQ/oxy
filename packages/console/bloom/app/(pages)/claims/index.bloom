@@ -1,0 +1,25 @@
+import Claims
+import Page
+import Workspace
+
+/// `/claims` (app/(shell)/(pages)/claims/index.tsx): the content-claim queue (ADR 0043 D10), for the staff who hold `content:claims`;
+/// anyone else sees the refusal, never a spinner.
+struct ClaimsScreen: View {
+  private let access = ClaimsAccess.shared
+
+  var body: some View {
+    ConsolePage(title: String(localized: "claimsPage.title"), subtitle: String(localized: "claimsPage.subtitle"), leading: MenuButton()) {
+      VStack(alignment: .leading, spacing: .none) {
+        if !access.resolved {
+          PageSkeleton()
+        } else if access.canReview {
+          ClaimsQueue()
+        } else {
+          ClaimsRefusal()
+        }
+      }
+      .frame(width: .full)
+    }
+    .navigationBarBackButtonHidden()
+  }
+}

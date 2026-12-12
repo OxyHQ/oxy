@@ -1,0 +1,517 @@
+// The settings' Account page (the Expo app's components/settings/pages/AccountPage.tsx): the workspace's details, members, pending
+// invitations, billing and archive. Rows are Bloom's settings sections; every gate is the membership's (lib/accounts).
+
+import AccountMembers
+import Accounts
+import ApiError
+import Config
+import ConsoleKit
+import DataTable
+import Dates
+import I18n
+import ImageUpload
+import Media
+import OxyClient
+import Page
+import Routes
+import Session
+import SettingsDialog
+import Workspace
+
+struct AccountPage: View {
+  private let workspace = WorkspaceStore.shared
+
+  var body: some View {
+    if let account = workspace.currentAccount {
+      AccountSettings(node: account).id(account.accountId)
+    } else {
+      FormSkeleton()
+    }
+  }
+}
+
+/// A member action waiting for its confirmation: `remove` or `transfer`.
+struct PendingMemberAction: Equatable {
+  let kind: String
+  let member: AccountMember
+}
+
+/// The page for one account.
+struct AccountSettings: View {
+  let node: AccountNode
+  private let workspace = WorkspaceStore.shared
+  private let session = Session.shared
+  private let locale = ConsoleLocale.shared
+  @Environment(\.openURL) private var openURL
+  @State private var inviteOpen: Bool = false
+  @State private var archiveOpen: Bool = false
+  @State private var pending: PendingMemberAction? = none
+  @State private var confirming: Bool = false
+
+  @Query(key: ["account-members", node.accountId], enabled: node.kind != "personal", staleTime: .minutes(2), retry: .count(1)) private var members: [AccountMember] = {
+    _ in
+    readAccountMembers(try await WorkspaceStore.shared.members(node.accountId))
+  }
+
+  @Query(key: ["account-invitations", node.accountId], enabled: node.kind != "personal", persists: false) private var invitations: [AccountInvitation] = {
+    _ in
+    readAccountInvitations(
+      try await Session.shared.api.get("/accounts/\(percentEncoded(node.accountId))/invitations"),
+    )
+  }
+
+  func label() -> String { node.account.name?.displayName ?? userHandle(node.account) ?? "" }
+
+  /// Saves account fields; a refusal is toasted (`save`).
+  func save(_ fields: JSONValue, _ failure: String) {
+    Task {
+      do {
+        _ = try await workspace.updateAccount(node.accountId, fields)
+      } catch { toast.error(failureMessage(error, failure)) }
+    }
+  }
+
+  func commitName(_ value: String) {
+    let name = value.trimmed()
+    if name.isEmpty {
+      toast.error(String(localized: "settingsPage.general.nameRequired"))
+      return
+    }
+    save(
+      jsonObject(["name": jsonObject(["first": String.encode(name)])]),
+      String(localized: "settingsPage.general.updateFailed"),
+    )
+  }
+
+  func commitBio(_ value: String) {
+    let bio = value.trimmed()
+    save(
+      jsonObject(["bio": bio.isEmpty ? JSONValue.null : String.encode(bio)]),
+      String(localized: "settingsPage.general.updateFailed"),
+    )
+  }
+
+  func changeAvatar(_ url: String) {
+    let safe = strippedImageURL(url)
+    Task {
+      do {
+        _ = try await workspace.updateAccount(
+          node.accountId,
+          jsonObject(["avatar": safe.isEmpty ? JSONValue.null : String.encode(safe)]),
+        )
+        toast
+        .success(
+          safe.isEmpty ? String(localized: "settingsPage.general.avatarRemoved") : String(
+            localized: "settingsPage.general.avatarUpdated",
+          ),
+        )
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.general.avatarFailed"))) }
+    }
+  }
+
+  func membersChanged() {
+    QueryCache.shared.invalidate(["account-members"])
+    QueryCache.shared.invalidate(["account-invitations"])
+  }
+
+  func changeRole(_ member: AccountMember, _ role: String) {
+    if role == member.role { return }
+    Task {
+      do {
+        _ = try await workspace.updateMember(node.accountId, memberId: member.id, role: role)
+        membersChanged()
+        toast.success(String(localized: "settingsPage.members.roleUpdated"))
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.members.roleFailed"))) }
+    }
+  }
+
+  func confirmPending() {
+    guard let action = pending else { return }
+    confirming = true
+    Task {
+      let failure = action.kind == "remove" ? String(
+        localized: "settingsPage.members.removeFailed",
+      ) : String(localized: "settingsPage.members.transferFailed")
+      do {
+        if action.kind == "remove" {
+          try await workspace.removeMember(node.accountId, memberId: action.member.id)
+          toast.success(String(localized: "settingsPage.members.removed"))
+        } else {
+          try await workspace.transferOwnership(node.accountId, userId: action.member.memberUserId)
+          toast.success(String(localized: "settingsPage.members.transferred"))
+        }
+        membersChanged()
+        pending = none
+      } catch { toast.error(failureMessage(error, failure)) }
+      confirming = false
+    }
+  }
+
+  /// Resends or cancels an invitation (`POST …/invitations/:id/resend`, `DELETE …/invitations/:id`), then reads them again.
+  func invitationAction(_ invite: AccountInvitation, _ action: String) {
+    Task {
+      let path = "/accounts/\(percentEncoded(node.accountId))/invitations/\(percentEncoded(invite.id))"
+      let failure = action == "resend" ? String(
+        localized: "settingsPage.invitations.resendFailed",
+      ) : String(localized: "settingsPage.invitations.cancelFailed")
+      do {
+        if action == "resend" {
+          _ = try await session.api.post("\(path)/resend")
+        } else {
+          _ = try await session.api.delete(path)
+        }
+        try? await invitations.refetch()
+        toast
+        .success(
+          action == "resend" ? String(localized: "settingsPage.invitations.resent") : String(
+            localized: "settingsPage.invitations.cancelled",
+          ),
+        )
+      } catch { toast.error(failureMessage(error, failure)) }
+    }
+  }
+
+  var body: some View {
+    let canEdit = canEditAccount(node)
+    let canManage = canManageMembers(node)
+    let canTransfer = canTransferOwnership(node)
+    let isPersonal = node.kind == "personal"
+    let canArchive = canArchiveAccount(node) && !isPersonal
+    let account = node.account
+    let shown = label()
+    let active = (members.value ?? []).filter { m in m.status == "active" }
+    let pendingInvites = invitations.value ?? []
+    VStack(alignment: .leading, spacing: "2xl") {
+      SettingsSection(String(localized: "settingsPage.general.title")) {
+        GroupedSection {
+          if isPersonal {
+            GroupedSectionItem(String(localized: "settingsPage.general.avatar"))
+            .description(String(localized: "settingsPage.general.personalAvatar"))
+            .wrapControl()
+            .trailing(
+              HStack(alignment: .center, spacing: .sm) {
+                Avatar(avatarURL(session.user), { name: shown })
+                Button(String(localized: "settingsPage.general.managedInOxy"))
+                .size(.sm)
+                .style(.subtle)
+                .tint(.neutral)
+                .onPress { if let url = URL(string: CONSOLE_ACCOUNTS_URL) { openURL(url) } }
+              },
+            )
+          } else {
+            GroupedSectionItem(String(localized: "settingsPage.general.avatar"))
+            .wrapControl()
+            .trailing(
+              AccountAvatarField(
+                value: account.avatar ?? "",
+                name: shown,
+                label: String(localized: "settingsPage.general.accountAvatar"),
+                disabled: !canEdit,
+                onChange: { url in changeAvatar(url) },
+              ),
+            )
+          }
+          if isPersonal {
+            GroupedSectionItem(String(localized: "settingsPage.general.name"))
+            .description(String(localized: "settingsPage.general.personalNameLocked"))
+            .wrapControl()
+            .trailing(
+              SettingsTextField(
+                label: String(localized: "settingsPage.general.name"),
+                value: account.name?.displayName ?? "",
+                onCommit: { value in commitName(value) },
+                disabled: true,
+              ),
+            )
+          } else {
+            GroupedSectionItem(String(localized: "settingsPage.general.name"))
+            .wrapControl()
+            .trailing(
+              SettingsTextField(
+                label: String(localized: "settingsPage.general.name"),
+                value: account.name?.displayName ?? "",
+                onCommit: { value in commitName(value) },
+                disabled: !canEdit,
+              ),
+            )
+          }
+          if !isPersonal, let username = account.username {
+            GroupedSectionItem(String(localized: "settingsPage.general.handle"))
+            .wrapControl()
+            .trailing(SettingsValue("@\(username)").muted())
+          }
+          GroupedSectionItem(String(localized: "settingsPage.general.description"))
+          .wrapControl()
+          .trailing(
+            SettingsTextField(
+              label: String(localized: "settingsPage.general.description"),
+              value: account.bio ?? "",
+              onCommit: { value in commitBio(value) },
+              placeholder: String(localized: "settingsPage.general.descriptionPlaceholder"),
+              disabled: !canEdit,
+            ),
+          )
+        }
+        .separator(.line)
+      }
+      if !isPersonal {
+        if members.isLoading {
+          ListSkeleton(count: 3)
+        } else if members.isFailed {
+          ApiState(error: members.error, retry: { Task { try? await members.refetch() } })
+        } else {
+          AccountMembersSection(
+            members: active,
+            canManage: canManage,
+            canTransfer: canTransfer,
+            onInvite: { inviteOpen = true },
+            onRole: { member, role in changeRole(member, role) },
+            onPending: { action in pending = action },
+          )
+          if !pendingInvites.isEmpty {
+            SettingsSection(String(localized: "settingsPage.invitations.title")) {
+              GroupedSection {
+                for invite in pendingInvites {
+                  GroupedSectionItem(invite.email)
+                  .description(
+                    "\(String(localized: "settingsPage.roles.\(invite.role)"))\(invite.createdAt.map { at in " · \(formatDate(at, locale: locale.locale))" } ?? "")",
+                  )
+                  .trailing(
+                    HStack(spacing: .none) {
+                      if canManage {
+                        RowActions(
+                          name: invite.email,
+                          actions: [
+                            RowActionItem(
+                              icon: .refresh,
+                              label: String(localized: "settingsPage.invitations.resend"),
+                              onPress: { invitationAction(invite, "resend") },
+                            ),
+                            RowActionItem(
+                              icon: .close,
+                              label: String.common(.cancel),
+                              onPress: { invitationAction(invite, "cancel") },
+                            ),
+                          ],
+                        )
+                      }
+                    },
+                  )
+                  .id(invite.id)
+                }
+              }
+              .separator(.line)
+            }
+          }
+        }
+      }
+      SettingsSection(String(localized: "settingsPage.billing.title")) {
+        GroupedSection {
+          GroupedSectionItem(String(localized: "settingsPage.billing.heading"))
+          .description(String(localized: "settingsPage.billing.body"))
+          .wrapControl()
+          .trailing(
+            Button(String(localized: "settingsPage.billing.manage"))
+              .size(.sm)
+              .style(.subtle)
+              .tint(.neutral)
+              .onPress { consoleSettings.leave(Route.billing) },
+          )
+        }
+        .separator(.line)
+      }
+      if canArchive {
+        SettingsSection(String(localized: "settingsPage.archive.zone")) {
+          GroupedSection {
+            GroupedSectionItem(String(localized: "settingsPage.archive.heading"))
+            .description(String(localized: "settingsPage.archive.body"))
+            .wrapControl()
+            .trailing(
+              Button(String(localized: "settingsPage.archive.action"))
+                .size(.sm)
+                .style(.subtle)
+                .tint(.danger)
+                .onPress { archiveOpen = true },
+            )
+          }
+          .separator(.line)
+        }
+      }
+      InviteMemberDialog(
+        accountId: node.accountId,
+        presented: $inviteOpen,
+        onInvited: { try? await invitations.refetch() },
+      )
+      ArchiveAccountDialog(
+        accountId: node.accountId,
+        label: shown,
+        presented: $archiveOpen,
+        onArchived: { consoleSettings.leave(Route.dashboard) },
+      )
+      Dialog()
+      .title(
+        pending?.kind == "remove" ? String(localized: "settingsPage.members.remove") : String(
+          localized: "settingsPage.members.transfer",
+        ),
+      )
+      .message(
+        pending?.kind == "remove" ? String(localized: "settingsPage.members.removeBody") : String(
+          localized: "settingsPage.members.transferBody",
+        ),
+      )
+      .buttons(
+        [
+          ({ label: String.common(.cancel), color: "cancel" }),
+          ({
+            label: pending?.kind == "remove" ? String(
+              localized: "settingsPage.members.remove",
+            ) : String(localized: "settingsPage.members.transfer"),
+            color: pending?.kind == "remove" ? "destructive" : "default",
+            onPress: { confirmPending() },
+            loading: confirming,
+            disabled: confirming,
+            shouldCloseOnPress: false,
+          }),
+        ],
+      )
+      .presented(Binding(get: pending != none, set: { on in if !on { pending = none } }))
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The members section: each active member's name (once read), their role (a select for whoever manages members, a badge
+/// otherwise; the owner's crowned) and the transfer and removal the rules allow; Invite for whoever may.
+struct AccountMembersSection: View {
+  let members: [AccountMember]
+  let canManage: Bool
+  let canTransfer: Bool
+  let onInvite: () -> Void
+  let onRole: (AccountMember, String) -> Void
+  let onPending: (PendingMemberAction) -> Void
+
+  @Query(key: ["member-profiles", ..memberProfileIds(members)], enabled: !memberProfileIds(members).isEmpty, staleTime: .minutes(10)) private var profiles: [String: MemberProfile] = { _ in
+    // `lookupMany`, not `getMany`: a failed chunk is unknown, not absent, so the read fails and is asked again instead of naming
+    // nobody for ten minutes.
+    var found: [String: MemberProfile] = [:]
+    for chunk in memberProfileIds(members).chunked(into: USERS_BY_IDS_CHUNK_SIZE) {
+      let answer = try await Session.shared.api.post(
+        "/users/by-ids",
+        json: jsonObject(["ids": Array.encode(chunk, String.encode)]),
+      )
+      for (id, profile) in readMemberProfiles(answer) { found[id] = profile }
+    }
+    return found
+  }
+
+  var body: some View {
+    let ownerCount = directOwnerCount(members)
+    let names = profiles.value ?? [:]
+    SettingsSection(String(localized: "settingsPage.members.title")) {
+      if members.isEmpty {
+        EmptyState(String(localized: "settingsPage.members.none")).style(.compact)
+      } else {
+        GroupedSection {
+          for member in members {
+            let profile = names[member.memberUserId]
+            let name = profile?.name ?? profile?.handle ?? shortUserId(member.memberUserId)
+            let handle: String? = profile?.name != none ? profile?.handle.map {
+              h in
+              "@\(h)"
+            } : none
+            let description: String? = member.isDirect ? handle : String(
+              localized: "settingsPage.members.inherited",
+            )
+            GroupedSectionItem(name)
+            .description(description)
+            .wrapControl()
+            .trailing(
+              HStack(alignment: .center, spacing: .sm) {
+                if member.isOwner {
+                  Badge(String(localized: "settingsPage.roles.owner"))
+                  .icon(.vipCrown)
+                  .size(.labelSmall)
+                  .style(.solid)
+                  .tint(.neutral)
+                } else if canManage && member.isDirect {
+                  SettingsSelect(
+                    String(localized: "settingsPage.members.role"),
+                    Binding(get: member.role, set: { role in onRole(member, role) }),
+                    ASSIGNABLE_ROLES.map {
+                      role in
+                      ({ value: role, label: String(localized: "settingsPage.roles.\(role)") })
+                    },
+                  )
+                } else {
+                  Badge(String(localized: "settingsPage.roles.\(member.role)"))
+                  .size(.labelSmall)
+                  .style(.outlined)
+                  .tint(.neutral)
+                }
+                MemberRowActions(
+                  member: member,
+                  name: name,
+                  canManage: canManage,
+                  canTransfer: canTransfer,
+                  ownerCount: ownerCount,
+                  onPending: onPending,
+                )
+              },
+            )
+            .id(member.id)
+          }
+        }
+        .separator(.line)
+      }
+    }
+    .trailing(
+      HStack(spacing: .none) {
+        if canManage {
+          Button(Icon(.add), Text(String(localized: "settingsPage.members.invite")))
+          .size(.sm)
+          .onPress { onInvite() }
+        }
+      },
+    )
+  }
+}
+
+/// A member's transfer and removal, when the rules offer them.
+struct MemberRowActions: View {
+  let member: AccountMember
+  let name: String
+  let canManage: Bool
+  let canTransfer: Bool
+  let ownerCount: Int
+  let onPending: (PendingMemberAction) -> Void
+
+  func actions() -> [RowActionItem] {
+    var out: [RowActionItem] = []
+    if offersTransfer(member, canTransfer: canTransfer) {
+      out
+      .append(
+        RowActionItem(
+          icon: .exchange,
+          label: String(localized: "settingsPage.members.transfer"),
+          onPress: { onPending(PendingMemberAction(kind: "transfer", member: member)) },
+        ),
+      )
+    }
+    if offersRemoval(member, canManage: canManage, ownerCount: ownerCount) {
+      out
+      .append(
+        RowActionItem(
+          icon: .close,
+          label: String(localized: "settingsPage.members.remove"),
+          onPress: { onPending(PendingMemberAction(kind: "remove", member: member)) },
+        ),
+      )
+    }
+    return out
+  }
+
+  var body: some View {
+    let list = actions()
+    HStack(spacing: .none) { if !list.isEmpty { RowActions(name: name, actions: list) } }
+  }
+}

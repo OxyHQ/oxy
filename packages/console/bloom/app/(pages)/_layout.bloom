@@ -1,0 +1,17 @@
+import OxyAccountSheet
+import Session
+
+/// Every page of the console is one reading panel (the Expo app's app/(shell)/(pages)/_layout.tsx): Oxy's terms notice at its top,
+/// 8 from its edges while it shows, then the page.
+struct PagesLayout: View {
+  let content: View
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      TermsNoticeBanner(account: Session.shared.account, inset: .sm)
+      content.grow()
+    }
+    .frame(width: .full)
+    .grow()
+  }
+}

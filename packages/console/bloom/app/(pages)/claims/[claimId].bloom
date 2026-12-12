@@ -1,0 +1,44 @@
+import ApiError
+import Claims
+import ContentClaims
+import Page
+import Session
+import Workspace
+
+/// `/claims/<claimId>` (app/(shell)/(pages)/claims/[claimId].tsx): one content claim, behind the same `content:claims` gate as the
+/// queue, over it (its Back): the claim's reference as the title and its kind as the subtitle once read.
+struct ClaimScreen: View {
+  let claimId: String
+  private let access = ClaimsAccess.shared
+
+  @Query(key: claimDetailKey(claimId), enabled: ClaimsAccess.shared.canReview, staleTime: .seconds(10), retry: .never, persists: false)
+  private var claim: ContentClaim = { _ in
+    try await readOnceMoreUnlessRefused {
+      guard let read = readClaimDetail(try await Session.shared.api.get("/content-claims/\(percentEncoded(claimId))")) else {
+        throw ConsoleApiError(status: none)
+      }
+      return read
+    }
+  }
+
+  var body: some View {
+    ConsolePage(
+      title: claim.value?.summary.reference ?? String(localized: "claimsPage.title"),
+      subtitle: claim.value.map { c in String(localized: "claimsPage.kinds.\(c.summary.kind)") },
+    ) {
+      VStack(alignment: .leading, spacing: .none) {
+        if !access.resolved || (access.canReview && claim.isLoading) {
+          PageSkeleton()
+        } else if !access.canReview {
+          ClaimsRefusal()
+        } else if claim.isFailed {
+          ApiState(error: claim.error, retry: { Task { try? await claim.refetch() } })
+        } else if let read = claim.value {
+          ClaimDetailBody(claim: read)
+        }
+      }
+      .frame(width: .full)
+    }
+    .backLabel(String(localized: "claimsPage.detail.back"))
+  }
+}

@@ -1,0 +1,177 @@
+// The content-claim queue (ADR 0043 D10; the Expo app's components/claims/ClaimsQueue.tsx), newest first. The deadline filters
+// list only open erasure requests, soonest due first: the order the API returns, never re-sorted here. The server pages on its own
+// cursor, so Load more extends the table. Every read is behind `content:claims`; a claim carries the claimant's personal data, so
+// nothing of it is kept on the device.
+
+import ApiError
+import ContentClaims
+import DataTable
+import Dates
+import I18n
+import Page
+import Session
+
+/// Open claims are what a reviewer works through; the filter starts there.
+let INITIAL_CLAIM_FILTERS = ClaimFilters(states: ["received", "reviewing", "actioned", "counter_noticed"])
+
+/// The queue: its filters, the table, and Load more.
+public struct ClaimsQueue: View {
+  @State private var filters: ClaimFilters = INITIAL_CLAIM_FILTERS
+  @PagedQuery(
+    key: [
+      "content-claims",
+      "list",
+      filters.states.joined(separator: ","),
+      filters.kinds.joined(separator: ","),
+      filters.referrals.joined(separator: ","),
+      filters.deadline ?? "",
+    ],
+    initialPage: none,
+    nextPage: { last, _ in last.nextCursor },
+    staleTime: .seconds(15),
+    retry: .never,
+    persists: false,
+  )
+  private var queue: ClaimsPage = { cursor, _ in
+    try await readOnceMoreUnlessRefused { readClaimsPage(try await Session.shared.api.get(claimsListPath(filters, cursor: cursor))) }
+  }
+  private let locale = ConsoleLocale.shared
+
+  public init() {}
+
+  func claims() -> [ClaimSummary] { queue.pages.flatMap { page in page.claims } }
+
+  func columns() -> [DataColumn<ClaimSummary>] {
+    [
+      DataColumn(
+        id: "reference",
+        header: String(localized: "claimsPage.columns.reference"),
+        cell: { row in Button(row.reference).style(.plain).tint(.accent).size(.sm).link("/claims/\(row.id)").onPress { push(href: "/claims/\(row.id)") } },
+        basis: 170.0,
+      ),
+      DataColumn(
+        id: "kind",
+        header: String(localized: "claimsPage.columns.kind"),
+        cell: { row in
+          VStack(alignment: .leading, spacing: .xs) {
+            Text(String(localized: "claimsPage.kinds.\(row.kind)"))
+            ClaimReferralBadge(referral: row.referral)
+          }
+        },
+        basis: 130.0,
+      ),
+      DataColumn(id: "state", header: String(localized: "claimsPage.columns.state"), cell: { row in ClaimStateBadge(state: row.state) }, basis: 140.0),
+      DataColumn(
+        id: "received",
+        header: String(localized: "claimsPage.columns.received"),
+        value: { row in
+          guard let date = Date.parse(iso8601: row.receivedAt) else { return .empty }
+          return .instant(date)
+        },
+        cell: { row in Text(formatDateTime(row.receivedAt, locale: locale.locale)).foregroundStyle(.muted) },
+        basis: 180.0,
+      ),
+      DataColumn(
+        id: "deadline",
+        header: String(localized: "claimsPage.columns.deadline"),
+        cell: { row in ClaimDeadlineBadge(deadlineAt: row.deadlineAt, state: row.state) },
+        basis: 160.0,
+      ),
+      DataColumn(
+        id: "blocked",
+        header: String(localized: "claimsPage.columns.blocked"),
+        cell: { row in
+          Text(String(localized: "claimsPage.blockedOf", args: ["blocked": "\(row.blockedTargetCount)", "total": "\(row.targetCount)"])).foregroundStyle(.muted)
+        },
+        basis: 100.0,
+      ),
+    ]
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      VStack(alignment: .leading, spacing: .md) {
+        ClaimFilterRow(
+          label: String(localized: "claimsPage.filters.state"),
+          options: CONTENT_CLAIM_STATES,
+          labelKey: "claimsPage.states",
+          isOn: { v in filters.states.contains(v) },
+          toggle: { v in filters = ClaimFilters(states: toggleFilterValue(filters.states, v), kinds: filters.kinds, referrals: filters.referrals, deadline: filters.deadline) },
+        )
+        ClaimFilterRow(
+          label: String(localized: "claimsPage.filters.kind"),
+          options: CONTENT_CLAIM_KINDS,
+          labelKey: "claimsPage.kinds",
+          isOn: { v in filters.kinds.contains(v) },
+          toggle: { v in filters = ClaimFilters(states: filters.states, kinds: toggleFilterValue(filters.kinds, v), referrals: filters.referrals, deadline: filters.deadline) },
+        )
+        ClaimFilterRow(
+          label: String(localized: "claimsPage.filters.referral"),
+          options: CONTENT_REFERRAL_REASONS,
+          labelKey: "claimsPage.referrals",
+          isOn: { v in filters.referrals.contains(v) },
+          toggle: { v in filters = ClaimFilters(states: filters.states, kinds: filters.kinds, referrals: toggleFilterValue(filters.referrals, v), deadline: filters.deadline) },
+        )
+        ClaimFilterRow(
+          label: String(localized: "claimsPage.filters.deadline"),
+          options: CLAIM_DEADLINE_FILTERS,
+          labelKey: "claimsPage.deadlines",
+          isOn: { v in filters.deadline == v },
+          toggle: { v in filters = ClaimFilters(states: filters.states, kinds: filters.kinds, referrals: filters.referrals, deadline: filters.deadline == v ? none : v) },
+        )
+      }
+      if queue.isLoading {
+        TableSkeleton(columns: 6)
+      } else if queue.isFailed {
+        ApiState(error: queue.error, retry: { Task { try? await queue.refetch() } })
+      } else {
+        DataTable(
+          rows: claims(),
+          columns: columns(),
+          id: { row in row.id },
+          label: String(localized: "claimsPage.title"),
+          title: String(localized: "claimsPage.title"),
+          summary: String(localized: "claimsPage.count", count: claims().count),
+          pageSize: 50,
+          emptyState: EmptyState(String(localized: "claimsPage.empty")).style(.compact),
+          minWidth: 860.0,
+          layout: .inset,
+        )
+      }
+      if queue.hasMore {
+        Button(String(localized: "claimsPage.loadMore"))
+          .style(.outline)
+          .size(.sm)
+          .loading(queue.isLoadingMore)
+          .onPress { Task { try? await queue.loadMore() } }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One filter of the queue (the original's labelled `ChipRow` of checkbox chips): its label, then a chip per value, scrolling
+/// sideways.
+struct ClaimFilterRow: View {
+  let label: String
+  let options: [String]
+  let labelKey: String
+  let isOn: (String) -> Bool
+  let toggle: (String) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text(label).font(.xs).foregroundStyle(.muted)
+      ChipRow {
+        for option in options {
+          Chip(String(localized: "\(labelKey).\(option)"))
+            .size(.sm)
+            .toggle(Binding(get: isOn(option), set: { _ in toggle(option) }))
+            .id(option)
+        }
+      }
+      .label(label)
+    }
+    .frame(width: .full)
+  }
+}

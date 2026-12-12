@@ -1,0 +1,154 @@
+// Money, as the ledger hands it over: an exact decimal STRING (the Expo app's lib/money.ts). Every function here works on
+// the digits as text (grouping is splicing, comparison is a padded compare, "is this zero" a digit check) or on `BigInt`,
+// never on a `Double`: a float cannot hold `0.1 + 0.2`, and the wrong figure would still look like money. There is no
+// `add` or `sum`: totalling is the server's job, and a figure the ledger never produced is never drawn.
+
+/// The digits of an exact decimal, split at the point.
+struct DecimalParts: Equatable {
+  let integer: String
+  let fraction: String
+}
+
+func isDigits(_ text: String) -> Bool {
+  if text.isEmpty { return false }
+  for ch in text { if !"0123456789".contains(ch) { return false } }
+  return true
+}
+
+/// An exact decimal split at its point (`^\d+(?:\.\d+)?$`, trimmed), or none: refused rather than coerced.
+func splitDecimal(_ amount: String) -> DecimalParts? {
+  let trimmed = amount.trimmed()
+  let parts = trimmed.components(separatedBy: ".")
+  if parts.count == 1 && isDigits(parts[0]) { return DecimalParts(integer: parts[0], fraction: "") }
+  if parts.count == 2 && isDigits(parts[0]) && isDigits(parts[1]) { return DecimalParts(integer: parts[0], fraction: parts[1]) }
+  return none
+}
+
+/// The integer digits without their leading zeros, keeping the last one.
+func stripLeadingZeros(_ digits: String) -> String {
+  var out = digits
+  while out.count > 1 && out.hasPrefix("0") { out = String(out.dropFirst()) }
+  return out
+}
+
+/// The integer digits grouped in threes, from the right.
+func groupIntegerDigits(_ digits: String) -> String {
+  let stripped = stripLeadingZeros(digits)
+  var grouped = ""
+  var index = 0
+  for ch in stripped {
+    let fromRight = stripped.count - index
+    grouped += String(ch)
+    if fromRight > 1 && fromRight % 3 == 1 { grouped += "," }
+    index += 1
+  }
+  return grouped
+}
+
+/// The fraction as shown: trailing zeros dropped, never below two digits.
+func displayFraction(_ fraction: String) -> String {
+  var trimmed = fraction
+  while trimmed.hasSuffix("0") { trimmed = String(trimmed.dropLast()) }
+  while trimmed.count < 2 { trimmed += "0" }
+  return trimmed
+}
+
+func allZeros(_ digits: String) -> Bool {
+  for ch in digits { if ch != "0" { return false } }
+  return true
+}
+
+func padEnd(_ text: String, _ width: Int) -> String {
+  var out = text
+  while out.count < width { out += "0" }
+  return out
+}
+
+/// The number part of an amount, grouped for reading, no currency; an amount it cannot read verbatim (what the server said).
+public func formatAmount(_ amount: String) -> String {
+  guard let parts = splitDecimal(amount) else { return amount }
+  return "\(groupIntegerDigits(parts.integer)).\(displayFraction(parts.fraction))"
+}
+
+/// An amount with its currency code, the only form a customer sees.
+public func formatMoney(_ amount: String, _ currency: String) -> String {
+  "\(formatAmount(amount)) \(currency)"
+}
+
+/// An amount for a headline tile: rounded half-up to cents on the digits (never a float), and never an amount under a cent, which
+/// keeps its significant digits.
+public func formatMoneyHeadline(_ amount: String, _ currency: String) -> String {
+  guard let parts = splitDecimal(amount) else { return formatMoney(amount, currency) }
+  if parts.fraction.count <= 2 { return formatMoney(amount, currency) }
+  guard let cents = BigInt.parse("\(parts.integer)\(parts.fraction.prefix(2))") else { return formatMoney(amount, currency) }
+  if cents.isZero { return formatMoney(amount, currency) }
+  let third = String(parts.fraction.dropFirst(2).prefix(1))
+  let rounded = "56789".contains(third) ? cents + BigInt.one : cents
+  var digits = rounded.description
+  while digits.count < 3 { digits = "0\(digits)" }
+  return formatMoney("\(digits.dropLast(2)).\(digits.suffix(2))", currency)
+}
+
+/// The ledger's exact decimal (contracts' `exactDecimalSchema`): non-negative, no exponent, at most 18 integer and 12 fraction digits.
+let EXACT_DECIMAL_PATTERN = "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$"
+
+/// Whether text is an amount the ledger accepts as it is (`exactDecimalSchema.safeParse`): what a form checks before it sends the
+/// string typed, never a number made of it.
+public func isExactDecimal(_ text: String) -> Bool {
+  guard let expression = try? Regex(EXACT_DECIMAL_PATTERN) else { return false }
+  return text.wholeMatch(of: expression) != none
+}
+
+/// Whether an amount is exactly zero, however many zeros it was written with.
+public func isZeroAmount(_ amount: String) -> Bool {
+  guard let parts = splitDecimal(amount) else { return false }
+  return allZeros(parts.integer) && allZeros(parts.fraction)
+}
+
+/// Two exact decimals in order: -1, 0 or 1. Unreadable input falls back to a stable text order.
+public func compareExactDecimals(_ left: String, _ right: String) -> Int {
+  guard let a = splitDecimal(left), let b = splitDecimal(right) else {
+    return left == right ? 0 : (left < right ? -1 : 1)
+  }
+  let ai = stripLeadingZeros(a.integer)
+  let bi = stripLeadingZeros(b.integer)
+  if ai.count != bi.count { return ai.count < bi.count ? -1 : 1 }
+  if ai != bi { return ai < bi ? -1 : 1 }
+  let width = max(a.fraction.count, b.fraction.count)
+  let af = padEnd(a.fraction, width)
+  let bf = padEnd(b.fraction, width)
+  if af == bf { return 0 }
+  return af < bf ? -1 : 1
+}
+
+/// Whether a unit price is at most a cap quoted per a different denominator: the two ratios cross-multiplied in `BigInt` over the
+/// digits padded to one fractional width, never divided. None when either side is not an exact decimal or a denominator is not a
+/// positive whole number.
+public func isUnitPriceAtMost(amount: String, per: Double, capAmount: String, capPer: Double) -> Bool? {
+  guard let left = splitDecimal(amount), let right = splitDecimal(capAmount) else { return none }
+  guard let leftPer = wholePositive(per), let rightPer = wholePositive(capPer) else { return none }
+  let width = max(left.fraction.count, right.fraction.count)
+  guard let l = BigInt.parse("\(left.integer)\(padEnd(left.fraction, width))") else { return none }
+  guard let r = BigInt.parse("\(right.integer)\(padEnd(right.fraction, width))") else { return none }
+  return !(r * BigInt(leftPer) < l * BigInt(rightPer))
+}
+
+/// A positive whole number below 2^53 as an `Int`, or none.
+func wholePositive(_ value: Double) -> Int? {
+  if value <= 0.0 || value > 9007199254740991.0 { return none }
+  if trunc(value) != value { return none }
+  return Int(value)
+}
+
+/// Basis points of a budget consumed, as a percentage: a count bounded at 10000, so plain arithmetic is exact here.
+public func formatBasisPoints(_ bps: Int) -> String {
+  if bps % 100 == 0 { return "\(bps / 100)%" }
+  // One decimal, as `toFixed(1)`: the tenths of a percent, rounded half-up.
+  let tenths = (bps + 5) / 10
+  return "\(tenths / 10).\(tenths % 10)%"
+}
+
+/// A whole count (requests, tokens, images), grouped in the locale; never money.
+public func formatCount(_ value: Int, locale: String = "en-US") -> String {
+  value.formatted(locale: locale)
+}

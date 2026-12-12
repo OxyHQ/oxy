@@ -1,0 +1,10 @@
+// The small readings every API answer needs, written once for every reader of lib/.
+
+/// The strings of a JSON list, in order; an element that is not a string is left out, and anything that is not a list reads empty.
+public func readStringList(_ value: JSONValue?) -> [String] {
+  var out: [String] = []
+  for item in value?.array ?? [] {
+    if let s = item.string { out.append(s) }
+  }
+  return out
+}

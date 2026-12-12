@@ -1,0 +1,88 @@
+import AppDetail
+import Applications
+import Apps
+import Media
+import QueryContent
+import SidebarTree
+import Workspace
+
+/// An application's page, one tab per address under `/apps/<id>` (app/(shell)/apps/[appId]/_layout.tsx with
+/// components/apps/ApplicationHeader.tsx): the whole record read once (`useApplication`), its identity in the toolbar (logo, name,
+/// description, status) and the section tabs the caller's access allows as its accessory (the route IS the selection), the tab's body
+/// below.
+/// Back shows only while the detail is drawn alone (below `lg`); beside the list, the list is the way back. Every tab reads the same
+/// record by its key (`applicationQuery`), so none reads it again.
+struct AppDetailTabs: View {
+  let appId: String
+  let content: View
+  @Environment(\.pathname) private var pathname
+  private let viewport = Viewport.shared
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
+
+  /// The tab the address names, when the caller may open it; else General.
+  func active(_ tabs: [String]) -> String {
+    let parts = pathname.components(separatedBy: "/").filter { part in !part.isEmpty }
+    let tab = parts.count > 2 ? parts[2] : "general"
+    return tabs.contains(tab) ? tab : "general"
+  }
+
+  func tabs(_ application: Application) -> View {
+    let allowed = allowedAppTabs(application.access)
+    Tabs(Binding(get: active(allowed), set: { tab in push(href: appHref(appId, tab)) })) {
+      for tab in allowed { TabItem(tab, String(localized: "applications.tabs.\(tab)")) }
+    }
+    .style(.underline)
+    .label(String(localized: "applications.tabs.label"))
+  }
+
+  /// The original's loading frame: a title line and a card.
+  func skeleton() -> View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .lg) {
+        Skeleton("rect").frame(width: "240", height: "28")
+        Skeleton("rect").frame(width: .full, height: "160").corner(.xl)
+      }
+      .padding(.all, .md)
+      .frame(width: .full)
+    }
+  }
+
+  func failure() -> View {
+    EmptyState(String(localized: "applications.loadFailed"))
+      .action(Button(String(localized: "applications.retry")).onPress { Task { try? await app.refetch() } })
+      .secondaryAction(Button(String(localized: "applications.backToList")).style(.subtle).tint(.neutral).onPress { push(href: "/apps") })
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        QueryContent(loading: app.isLoading || app.value == none && !app.isFailed, failed: app.isFailed, retry: { try? await app.refetch() }, skeleton: skeleton(), failure: failure()) {
+          if app.value != none {
+            VStack(alignment: .leading, spacing: .xl) { content }
+              .padding(.all, .md)
+              .padding(.bottom, "3xl")
+              .frame(width: .full, maxWidth: "5xl")
+          }
+        }
+      }
+      .frame(width: .full)
+    }
+    .topToolbar(
+      TopToolbar(app.value?.name ?? "")
+        .subtitle(nonEmpty(app.value?.description))
+        .titleVisual(Avatar(storedImageURL(app.value?.icon) ?? "", { name: app.value?.name ?? "" }).size(.md))
+        .backLabel(String(localized: "applications.backToList"))
+        .toolbar { if let application = app.value { ApplicationStatusBadge(status: application.status) } }
+        .accessory { if let application = app.value { tabs(application) } },
+    )
+    .navigationBarBackButtonHidden(viewport.wide)
+    .scrollEdge(.soft)
+  }
+}
+
+/// A text, or none when it is empty (the original's `description || undefined`).
+func nonEmpty(_ text: String?) -> String? {
+  guard let text, !text.isEmpty else { return none }
+  return text
+}

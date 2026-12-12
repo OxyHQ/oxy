@@ -1,0 +1,118 @@
+// A workspace's members, invitations and the names shown for them, as the settings' Account page reads them (the Expo app's
+// components/settings/pages/AccountPage.tsx, InviteMemberDialog.tsx, hooks/use-account.tsx `AccountMember` and
+// hooks/use-member-profiles.ts). Members are grants; invitations are separate, consent-based deliveries.
+
+import OxyClient
+
+/// The roles a member may be given (never `owner`: ownership is transferred).
+public let ASSIGNABLE_ROLES: [String] = ["admin", "editor", "developer", "billing", "viewer"]
+
+/// One member of an account (`AccountMember`).
+public struct AccountMember: Identifiable, Equatable {
+  /// The membership's `_id`.
+  public let id: String
+  public let memberUserId: String
+  public let role: String
+  /// `active`, `pending`, `removed`…
+  public let status: String
+  /// `direct`, or inherited from a parent account (read-only here).
+  public var source: String = "direct"
+
+  public var isDirect: Bool {
+    source == "direct"
+  }
+  public var isOwner: Bool {
+    role == "owner"
+  }
+}
+
+/// One pending invitation (`AccountInvitation`).
+public struct AccountInvitation: Identifiable, Equatable {
+  public let id: String
+  public let email: String
+  public let role: String
+  public var createdAt: String? = none
+}
+
+/// The members of `GET /accounts/:id/members` (each that names an id).
+public func readAccountMembers(_ items: [JSONValue]) -> [AccountMember] {
+  var out: [AccountMember] = []
+  for m in items {
+    guard let id = m["_id"]?.string ?? m["id"]?.string else { continue }
+    out
+    .append(
+      AccountMember(
+        id: id,
+        memberUserId: m["memberUserId"]?.string ?? "",
+        role: m["role"]?.string ?? "viewer",
+        status: m["status"]?.string ?? "active",
+        source: m["source"]?.string ?? "direct",
+      ),
+    )
+  }
+  return out
+}
+
+/// The invitations of `GET /accounts/:id/invitations` (`{ invitations }`).
+public func readAccountInvitations(_ payload: JSONValue?) -> [AccountInvitation] {
+  var out: [AccountInvitation] = []
+  for i in payload?["invitations"]?.array ?? [] {
+    guard let id = i["id"]?.string ?? i["_id"]?.string else { continue }
+    out
+    .append(
+      AccountInvitation(
+        id: id,
+        email: i["email"]?.string ?? "",
+        role: i["role"]?.string ?? "viewer",
+        createdAt: i["createdAt"]?.string,
+      ),
+    )
+  }
+  return out
+}
+
+/// Short, readable handle for a member identified only by user id.
+public func shortUserId(_ userId: String) -> String {
+  userId.count > 10 ? "\(userId.prefix(6))…\(userId.suffix(4))" : userId
+}
+
+/// DIRECT owners among the active members: the last-owner rule is about the rows on THIS account, which is what the server's guard
+/// counts. An inherited owner must not make a child look like it has one.
+public func directOwnerCount(_ members: [AccountMember]) -> Int {
+  members.filter { m in m.status == "active" && m.isOwner && m.isDirect }.count
+}
+
+/// Whether ownership may be handed to this member: a direct member who is not an owner, by a caller who may transfer.
+public func offersTransfer(_ member: AccountMember, canTransfer: Bool) -> Bool {
+  canTransfer && member.isDirect && !member.isOwner
+}
+
+/// Whether this member may be removed: a direct non-owner, by a caller who manages members, never the last owner.
+public func offersRemoval(_ member: AccountMember, canManage: Bool, ownerCount: Int) -> Bool {
+  let isLastOwner = member.isOwner && ownerCount <= 1
+  return canManage && member.isDirect && !member.isOwner && !isLastOwner
+}
+
+/// A member's name and handle, once read.
+public struct MemberProfile: Equatable {
+  public var name: String? = none
+  public var handle: String? = none
+}
+
+/// What `POST /users/by-ids` answers for one chunk, by id.
+public func readMemberProfiles(_ payload: JSONValue?) -> [String: MemberProfile] {
+  var out: [String: MemberProfile] = [:]
+  for item in payload?.array ?? payload?["users"]?.array ?? [] {
+    guard let user = readUser(item) else { continue }
+    out[user.id] = MemberProfile(name: user.name?.displayName, handle: userHandle(user))
+  }
+  return out
+}
+
+/// How many ids one `/users/by-ids` request asks for (`USERS_BY_IDS_CHUNK_SIZE`).
+public let USERS_BY_IDS_CHUNK_SIZE = 100
+
+/// The ids to look up: each once, blanks dropped, sorted (the query's key).
+public func memberProfileIds(_ members: [AccountMember]) -> [String] {
+  Array(Set(members.map { m in m.memberUserId }.filter { id in !id.trimmed().isEmpty })).sorted()
+}

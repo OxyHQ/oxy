@@ -1,0 +1,47 @@
+import AppDetail
+import AppInference
+import AppProviders
+import AppRouting
+import AppSpend
+import Applications
+import Workspace
+
+/// `/apps/<appId>/inference` (app/(shell)/apps/[appId]/inference.tsx): how Oxy serves this application, in pill tabs: overview,
+/// routing policy and limits, provider connections (BYOK), usage and spend, budgets. The two reporting tabs take the API's own
+/// permissions (`usage:read` for units, `billing:read` for money) and each is offered only to a caller holding the one its endpoint
+/// enforces, so nobody presses into a guaranteed 403.
+struct AppInferenceScreen: View {
+  let appId: String
+  private let workspace = WorkspaceStore.shared
+  @Query private var app: Application = applicationQuery(appId, workspace.currentAccount?.accountId)
+  @State private var tab: String = "overview"
+
+  var body: some View {
+    if let application = app.value {
+      let showReporting = application.access.can(.usageRead) || application.access.can(.billingRead)
+      let showBudgets = application.access.can(.billingRead)
+      VStack(alignment: .leading, spacing: .xl) {
+        Tabs($tab) {
+          TabItem("overview", String(localized: "appsInference.tabs.overview")).icon(.sparkling)
+          TabItem("routing", String(localized: "appsInference.tabs.routing")).icon(.route)
+          TabItem("byok", String(localized: "appsInference.tabs.byok")).icon(.cloud)
+          if showReporting { TabItem("reporting", String(localized: "appsInference.tabs.reporting")).icon(.lineChart) }
+          if showBudgets { TabItem("budgets", String(localized: "appsInference.tabs.budgets")).icon(.equalizer) }
+        }
+        .style(.pill)
+        .label(String(localized: "appsInference.tabs.label"))
+
+        if tab == "overview" { InferenceOverview(application: application) }
+        if tab == "routing" {
+          RoutingPolicySection(application: application)
+          InferenceLimitsSection(application: application)
+        }
+        if tab == "byok" { ProviderConnections(application: application) }
+        if tab == "reporting" && showReporting { UsageSpend(application: application) }
+        if tab == "budgets" && showBudgets { ApplicationBudgets(application: application) }
+      }
+      .frame(width: .full)
+      .id(application.id)
+    }
+  }
+}

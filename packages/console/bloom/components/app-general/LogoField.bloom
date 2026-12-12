@@ -1,0 +1,71 @@
+import ApiError
+import FileUpload
+import ImageUpload
+import Media
+
+/// The extensions of the image types an upload takes (the original's `EXTENSIONS`, read from `ALLOWED_IMAGE_MIME_TYPES`).
+let LOGO_EXTENSIONS: [String] = ["png", "jpeg", "svg", "webp"]
+
+/// The upload-only logo widget (components/apps/LogoField.tsx): validate, upload as a public asset, hand the resolved URL to
+/// `onChange`. No URL paste. The current logo (its full rendition) or the name's initial beside BloomUI's drop zone, and Remove logo
+/// once there is one and the field is enabled.
+public struct LogoField: View {
+  /// The current image URL (empty when none).
+  public let value: String
+  /// The application's name, for the fallback initial.
+  public let name: String
+  public let onChange: (String) -> Void
+  public let onError: (String) -> Void
+  public var disabled: Bool = false
+  /// The image being uploaded, and how far it is (the drop zone's own `file` and `progress`).
+  @State private var file: PickedDocument? = none
+  @State private var progress: Double = 0.0
+
+  /// Checks the picked image's type and size, uploads it and hands its URL over; a refusal or a failure is told through `onError`.
+  func upload(_ picked: PickedDocument) {
+    if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
+      onError(problem)
+      picked.release()
+      return
+    }
+    file = picked
+    progress = 40.0
+    Task {
+      do {
+        let url = try await uploadPublicImage(picked)
+        progress = 100.0
+        onChange(url)
+      } catch let failed as ConsoleApiError {
+        onError(failed.message ?? String(localized: "applications.general.logoUploadFailed"))
+      } catch { onError(String(localized: "applications.general.logoUploadFailed")) }
+      file = none
+      progress = 0.0
+      picked.release()
+    }
+  }
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .lg) {
+      Avatar(storedImageURL(value, variant: "full") ?? "", { name: name })
+        .size(64)
+        .label(String(localized: "applications.general.logo"))
+      VStack(alignment: .leading, spacing: .sm) {
+        FileUpload(
+          file: file,
+          progress: progress,
+          allowedExtensions: LOGO_EXTENSIONS,
+          maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+          label: String(localized: "applications.general.logo"),
+          disabled: disabled,
+          onFileSelected: { picked in upload(picked) },
+          onReject: { message in onError(message) },
+        )
+        if !value.isEmpty && !disabled {
+          Button(String(localized: "applications.general.logoRemove")).style(.plain).size(.compact).onPress { onChange("") }
+        }
+      }
+      .grow()
+    }
+    .frame(width: .full)
+  }
+}

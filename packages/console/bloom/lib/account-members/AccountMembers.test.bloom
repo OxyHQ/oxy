@@ -1,0 +1,71 @@
+import AccountMembers
+
+// The Account page's member rules (components/settings/pages/AccountPage.tsx): the last-owner rule counts direct owners only, an
+// inherited row is read-only, and a member without a name reads as a short id.
+
+func member(
+  _ id: String,
+  role: String,
+  source: String = "direct",
+  status: String = "active",
+) -> AccountMember {
+  AccountMember(id: id, memberUserId: "user-\(id)", role: role, status: status, source: source)
+}
+
+test("the last-owner rule counts the direct, active owners of this account only") {
+  let members = [
+    member("1", role: "owner"),
+    member("2", role: "owner", source: "inherited"),
+    member("3", role: "admin"),
+    member("4", role: "owner", status: "removed"),
+  ]
+  #expect(directOwnerCount(members) == 1)
+}
+
+test("ownership goes to a direct non-owner, and only a direct non-owner is removed") {
+  #expect(offersTransfer(member("3", role: "admin"), canTransfer: true))
+  #expect(!offersTransfer(member("1", role: "owner"), canTransfer: true))
+  #expect(!offersTransfer(member("5", role: "admin", source: "inherited"), canTransfer: true))
+  #expect(!offersTransfer(member("3", role: "admin"), canTransfer: false))
+  #expect(offersRemoval(member("3", role: "editor"), canManage: true, ownerCount: 1))
+  #expect(!offersRemoval(member("1", role: "owner"), canManage: true, ownerCount: 2))
+  #expect(
+    !offersRemoval(
+      member("5", role: "editor", source: "inherited"),
+      canManage: true,
+      ownerCount: 1,
+    ),
+  )
+  #expect(!offersRemoval(member("3", role: "editor"), canManage: false, ownerCount: 1))
+}
+
+test("a member identified only by id reads as a short handle") {
+  #expect(shortUserId("0123456789abcdef") == "012345…cdef")
+  #expect(shortUserId("short") == "short")
+}
+
+test("members, invitations and profiles are read from the API's answers") {
+  let members = readAccountMembers(
+    (try? JSON.parse(
+      "[{\"_id\":\"m1\",\"memberUserId\":\"u1\",\"role\":\"owner\",\"status\":\"active\"},{\"_id\":\"m2\",\"memberUserId\":\"u2\",\"role\":\"viewer\",\"status\":\"active\",\"source\":\"inherited\"}]",
+    ))?.array ??
+      [],
+  )
+  #expect(members.count == 2)
+  #expect(members[0].isDirect)
+  #expect(!members[1].isDirect)
+  #expect(memberProfileIds(members + [member("x", role: "admin")]) == ["u1", "u2", "user-x"])
+  let invitations = readAccountInvitations(
+    try? JSON.parse(
+      "{\"invitations\":[{\"id\":\"i1\",\"email\":\"ana@example.com\",\"role\":\"editor\",\"createdAt\":\"2026-11-01T00:00:00.000Z\"}]}",
+    ),
+  )
+  #expect(invitations.map { i in i.email } == ["ana@example.com"])
+  let profiles = readMemberProfiles(
+    try? JSON.parse(
+      "[{\"id\":\"u1\",\"username\":\"ana\",\"name\":{\"first\":\"Ana\",\"displayName\":\"Ana\"}}]",
+    ),
+  )
+  #expect(profiles["u1"]?.name == "Ana")
+  #expect(profiles["u1"]?.handle == "ana")
+}

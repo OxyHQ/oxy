@@ -1,0 +1,24 @@
+import AppGeneral
+import Applications
+
+let ATLAS = Application(id: "a1", name: "Atlas", redirectUris: ["https://a.test/cb"], scopes: ["user:read", "payments:read"])
+
+test("General draft is clean when nothing was touched") {
+  #expect(!isDraftDirty(ATLAS, draftFromApplication(ATLAS)))
+}
+
+test("General draft is dirty after a field or a redirect URI changes") {
+  var renamed = draftFromApplication(ATLAS)
+  renamed.name = "Atlas 2"
+  #expect(isDraftDirty(ATLAS, renamed))
+  var cleared = draftFromApplication(ATLAS)
+  cleared.redirectUris = []
+  #expect(isDraftDirty(ATLAS, cleared))
+}
+
+test("General draft reads an unset optional column as the empty string") {
+  let draft = draftFromApplication(ATLAS)
+  #expect(draft.websiteUrl == "")
+  #expect(draft.privacyPolicyUrl == "")
+  #expect(draft.icon == "")
+}

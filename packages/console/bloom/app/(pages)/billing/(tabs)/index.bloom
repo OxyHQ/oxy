@@ -1,0 +1,131 @@
+import Accounts
+import ApiError
+import AppSpend
+import Billing
+import Page
+import Reporting
+import ReportKit
+import Workspace
+
+/// `/billing` (app/(shell)/(pages)/billing/index.tsx): the account's balance, billing profile, automatic top-ups and invoices.
+/// Everything here is ACCOUNT-scoped: when the account inherits a profile, the profile names whose money it spends. An account nobody
+/// has decided who pays for is not a balance of zero, so it gets a provisioning prompt instead of four empty figures.
+struct BillingScreen: View {
+  private let workspace = WorkspaceStore.shared
+  @State private var topUp: Bool = false
+  /// Each opening of the top-up is a fresh one.
+  @State private var topUps: Int = 0
+  @State private var provisioning: Bool = false
+  @State private var openingPortal: Bool = false
+
+  @Query private var balance: LedgerBalance = ledgerBalanceQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+  @Query private var state: AccountBillingAnswer = accountBillingStateQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+  @Query private var invoices: [BillingInvoice] = accountInvoicesQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+  @Query private var attempts: [AutoRechargeAttempt] = autoRechargeAttemptsQuery(billingAccess().accountId, enabled: billingAccess().canRead)
+
+  /// The account that pays, when this one inherits its profile.
+  func payerName(_ state: AccountBillingState) -> String? {
+    if !state.inherited { return none }
+    return workspace.accounts.first(where: { node in node.accountId == state.billingAccountId }).map { node in accountLabel(node) }
+  }
+
+  func provision() {
+    let accountId = billingAccess().accountId
+    if accountId.isEmpty { return }
+    provisioning = true
+    Task {
+      do {
+        try await AccountBillingData.provision(accountId: accountId)
+        toast(String(localized: "billingPage.overview.provisioned"))
+      } catch { toast(failureMessage(error, String(localized: "billingPage.overview.provisionFailed"))) }
+      provisioning = false
+    }
+  }
+
+  func openPortal() {
+    let accountId = billingAccess().accountId
+    if accountId.isEmpty { return }
+    openingPortal = true
+    Task {
+      do {
+        leaveFor(try await AccountBillingData.portal(accountId: accountId))
+      } catch { toast(failureMessage(error, String(localized: "billingPage.overview.portalFailed"))) }
+      openingPortal = false
+    }
+  }
+
+  func profileAndRule() -> View? {
+    // Nothing while the profile is read, as the original (`state.isLoading ? null`): the figures above are already drawn.
+    if state.isFailed {
+      ApiState(error: state.error, retry: { Task { try? await state.refetch() } })
+    } else if let current = state.value?.state {
+      HStack(alignment: .top, spacing: .lg) {
+        ProfileSection(state: current, payerName: payerName(current), canManage: billingAccess().canManage)
+        AutoRechargeSection(accountId: current.accountId, profile: current.profile, canManage: billingAccess().canManage)
+      }
+      .wrap()
+      .frame(width: .full)
+    } else if !state.isLoading {
+      EmptyState(String(localized: "billingPage.overview.noProfile")).icon(.bankCard).style(.compact)
+    }
+  }
+
+  func provisioned(_ ledger: LedgerBalance) -> View {
+    VStack(alignment: .leading, spacing: .lg) {
+      ProvenanceBanner(provenance: LEDGER_PROVENANCE)
+      if billingAccess().canManage {
+        HStack(alignment: .center, spacing: .sm) {
+          Button(Icon(.add), Text(String(localized: "billingPage.overview.addFunds"))).onPress {
+            topUps += 1
+            topUp = true
+          }
+          Button(Icon(.externalLink), Text(String(localized: "billingPage.overview.openPortal")))
+            .style(.outline)
+            .loading(openingPortal)
+            .onPress { openPortal() }
+        }
+        .wrap()
+      }
+      BalanceStats(balance: ledger)
+      profileAndRule()
+      if invoices.isFailed {
+        ApiState(error: invoices.error, retry: { Task { try? await invoices.refetch() } })
+      } else {
+        InvoicesTable(invoices: invoices.value ?? [])
+      }
+      if attempts.isFailed {
+        ApiState(error: attempts.error, retry: { Task { try? await attempts.refetch() } })
+      } else {
+        AutoRechargeAttempts(attempts: attempts.value ?? [])
+      }
+      TopUpDialog(presented: $topUp, accountId: ledger.accountId, currency: state.value?.state?.profile.currency).id(topUps)
+    }
+    .frame(width: .full)
+  }
+
+  var body: some View {
+    let access = billingAccess()
+    if access.resolving {
+      BillingOverviewSkeleton()
+    } else if !access.canRead {
+      NoBillingAccess()
+    } else if balance.isFailed {
+      ApiState(error: balance.error, retry: { Task { try? await balance.refetch() } })
+    } else if let ledger = balance.value {
+      if ledger.provisioned {
+        provisioned(ledger)
+      } else {
+        EmptyState(String(localized: "billingPage.balance.noProfileTitle"))
+          .icon(.bankCard)
+          .description(String(localized: "billingPage.balance.noProfileBody"))
+          .action(
+            access.canManage
+              ? Button(String(localized: "billingPage.overview.createProfile")).loading(provisioning).onPress { provision() }
+              : none,
+          )
+      }
+    } else {
+      BillingOverviewSkeleton()
+    }
+  }
+}

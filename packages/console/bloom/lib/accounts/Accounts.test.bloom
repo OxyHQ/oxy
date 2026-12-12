@@ -1,0 +1,123 @@
+import Accounts
+import OxyClient
+
+// The Expo app's lib/__tests__/account-access.test.ts and components/settings/__tests__/workspace-tree.test.ts.
+
+func user(_ id: String) -> OxyUser {
+  readUser(try? JSON.parse("{\"id\":\"\(id)\",\"username\":\"\(id)\",\"name\":{\"displayName\":\"\(id)\"}}"))!
+}
+
+func node(_ id: String, _ kind: String, _ relationship: String, _ parent: String? = none, _ permissions: [String]? = none) -> AccountNode {
+  let membership: AccountMembership? = relationship == "self"
+    ? none
+    : AccountMembership(role: relationship == "owner" ? "owner" : "admin", permissions: permissions ?? ["account:act_as", "account:read"])
+  return AccountNode(accountId: id, kind: kind, parentAccountId: parent, account: user(id), relationship: relationship, callerMembership: membership)
+}
+
+func ids(_ nodes: [AccountNode]) -> [String] { nodes.map { a in a.accountId } }
+
+test("implicit ownership is the caller's own personal account only") {
+  #expect(hasImplicitOwnership("self"))
+  #expect(!hasImplicitOwnership("owner"))
+  #expect(!hasImplicitOwnership("member"))
+}
+
+test("a permission is the membership's, and the caller's own account holds every one") {
+  #expect(canCreateApplications(node("me", "personal", "self")))
+  #expect(!canCreateApplications(node("org", "organization", "member", none, ["account:read"])))
+  #expect(canManageMembers(node("org", "organization", "member", none, ["members:remove"])))
+  #expect(!canReadBilling(AccountNode(accountId: "x", kind: "organization", account: user("x"), relationship: "owner")))
+}
+
+test("every switchable kind is listed, and neither a channel, a community nor a bot") {
+  let kinds = ["personal", "organization", "project", "bot", "channel", "community"]
+  let accounts = kinds.map { kind in node(kind, kind, kind == "personal" ? "self" : "owner") }
+  let yours = buildWorkspaceTree(accounts).yourAccounts
+  #expect(ids(yours) == ["personal", "organization", "project"])
+}
+
+test("the caller's own personal account is kept, another person's dropped") {
+  let tree = buildWorkspaceTree([node("me", "personal", "self"), node("someoneElse", "personal", "member"), node("alsoNotMe", "personal", "owner")])
+  #expect(ids(tree.yourAccounts) == ["me"])
+  #expect(tree.sharedAccounts.isEmpty)
+}
+
+test("accounts shared through a membership are apart from owned roots") {
+  let tree = buildWorkspaceTree([
+    node("me", "personal", "self"),
+    node("mine", "organization", "owner"),
+    node("theirs", "organization", "member"),
+    node("theirChannel", "channel", "member"),
+  ])
+  #expect(ids(tree.yourAccounts) == ["me", "mine"])
+  #expect(ids(tree.sharedAccounts) == ["theirs"])
+}
+
+test("a shared member without account:act_as is dropped") {
+  let tree = buildWorkspaceTree([node("me", "personal", "self"), node("billingOnly", "organization", "member", none, ["account:read", "billing:manage"])])
+  #expect(tree.sharedAccounts.isEmpty)
+}
+
+test("direct children nest one level under their root, channels excluded") {
+  let tree = buildWorkspaceTree([
+    node("me", "personal", "self"),
+    node("org", "organization", "owner", "me"),
+    node("proj", "project", "owner", "org"),
+    node("chan", "channel", "owner", "org"),
+  ])
+  #expect(ids(tree.yourAccounts) == ["me"])
+  #expect(ids(tree.childrenOf("me")) == ["org"])
+  #expect(ids(tree.childrenOf("org")) == ["proj"])
+}
+
+test("a descendant of a dropped channel is promoted to a root, exactly once") {
+  let tree = buildWorkspaceTree([node("me", "personal", "self"), node("chan", "channel", "owner", "me"), node("underChan", "project", "owner", "chan")])
+  #expect(ids(tree.yourAccounts) == ["me", "underChan"])
+  #expect(tree.childrenOf("chan").isEmpty)
+}
+
+test("each switchable account is drawn exactly once across the tree") {
+  let tree = buildWorkspaceTree([
+    node("me", "personal", "self"),
+    node("org", "organization", "owner", "me"),
+    node("bot", "bot", "owner", "me"),
+    node("chan", "channel", "owner", "me"),
+    node("underChan", "project", "owner", "chan"),
+    node("shared", "organization", "member"),
+  ])
+  var rendered: [String] = []
+  for root in tree.yourAccounts + tree.sharedAccounts {
+    rendered.append(root.accountId)
+    for child in tree.childrenOf(root.accountId) { rendered.append(child.accountId) }
+  }
+  #expect(rendered.sorted() == ["me", "org", "shared", "underChan"])
+  #expect(uniqued(rendered).count == rendered.count)
+}
+
+test("an empty list gives empty groups") {
+  let tree = buildWorkspaceTree([])
+  #expect(tree.yourAccounts.isEmpty)
+  #expect(tree.sharedAccounts.isEmpty)
+  #expect(tree.childrenOf("anything").isEmpty)
+}
+
+test("the current account is the selection when listed, else the personal one, else the first") {
+  let accounts = [node("org", "organization", "owner"), node("me", "personal", "self")]
+  #expect(resolveCurrentAccount(accounts, "org")?.accountId == "org")
+  #expect(resolveCurrentAccount(accounts, "gone")?.accountId == "me")
+  #expect(resolveCurrentAccount(accounts, none)?.accountId == "me")
+  #expect(resolveCurrentAccount([node("org", "organization", "owner")], none)?.accountId == "org")
+  #expect(resolveCurrentAccount([], "org") == none)
+}
+
+test("an account is called by its display name, its row by its role, and the answer is read") {
+  #expect(accountLabel(node("acme", "organization", "owner")) == "acme")
+  #expect(accountInitials("acme") == "A")
+  #expect(accountInitials("") == "A")
+  #expect(accountRoleKey(node("me", "personal", "self")) == none)
+  #expect(accountRoleKey(node("org", "organization", "member")) == "settingsPage.roles.admin")
+  let read = readAccountNodes(try? JSON.parse("{\"accounts\":[{\"accountId\":\"a\",\"kind\":\"organization\",\"relationship\":\"member\",\"parentAccountId\":null,\"account\":{\"id\":\"a\",\"username\":\"a\"},\"callerMembership\":{\"role\":\"viewer\",\"permissions\":[\"account:read\"]}},{\"kind\":\"x\"}]}"))
+  #expect(read.count == 1)
+  #expect(read[0].callerMembership?.role == "viewer")
+  #expect(read[0].parentAccountId == none)
+}

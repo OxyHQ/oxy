@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity/news` (app/(shell)/(pages)/clarity/news.tsx): the latest clustered stories (components/clarity/ClarityNews.tsx).
+struct ClarityNewsScreen: View {
+  var body: some View { ClarityNews() }
+}

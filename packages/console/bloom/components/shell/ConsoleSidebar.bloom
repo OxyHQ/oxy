@@ -1,0 +1,99 @@
+// The console's navigation (the Expo app's components/shell/useConsoleSidebar.tsx), laid out like Notion's: the active
+// workspace's switcher at the top, then Search (the ⌘K palette), the section rows, the Applications tree, and Settings
+// and Documentation as secondary rows above Oxy's account control. BloomUI's one `Sidebar` (`sm`) in the form the shell
+// asks for: docked, its rail, or the reveal drawer's.
+
+import Accounts
+import ConsoleKit
+import SettingsDialog
+import Navigation
+import OxyAccountSheet
+import Session
+import Sidebar
+import SidebarTree
+import Workspace
+
+public struct ConsoleSidebar: View {
+  public let form: SidebarForm
+  @Environment(\.pathname) private var pathname
+  @Environment(\.openURL) private var openURL
+  private let session = Session.shared
+  private let claims = ClaimsAccess.shared
+  private let chrome = ConsoleChrome.shared
+
+  /// After any navigation or action the compact drawer closes (`onAction`).
+  func done() { chrome.closeDrawer() }
+
+  func open(_ address: String) {
+    done()
+    if let url = URL(string: address) { openURL(url) }
+  }
+
+  /// Search, the sections (the staff ones only for staff, never the external one), then Settings and Documentation at the foot.
+  func items() -> [SidebarNavItem] {
+    var out: [SidebarNavItem] = [
+      SidebarNavItem(
+        id: "search",
+        label: String(localized: "sidebar.search"),
+        icon: { _, size in Icon(.search).size(size) },
+        onPress: {
+          done()
+          chrome.openCommandMenu()
+        },
+      ),
+    ]
+    for entry in visibleNav(claims.canReview) {
+      if entry.external == none {
+        out.append(SidebarNavItem(id: entry.href, label: String(localized: entry.labelKey), icon: { _, size in Icon(entry.icon).size(size) }, href: entry.href))
+      }
+    }
+    out.append(
+      SidebarNavItem(
+        id: SETTINGS_NAV_KEY,
+        label: String(localized: SETTINGS_NAV_LABEL_KEY),
+        icon: { _, size in Icon(SETTINGS_NAV_ICON).size(size) },
+        onPress: {
+          done()
+          consoleSettings.open()
+        },
+        secondary: true,
+      ),
+    )
+    for entry in CONSOLE_NAV {
+      if let external = entry.external {
+        out.append(
+          SidebarNavItem(
+            id: entry.href,
+            label: String(localized: entry.labelKey),
+            icon: { _, size in Icon(.bookOpen).size(size) },
+            onPress: { open(external) },
+            secondary: true,
+          ),
+        )
+      }
+    }
+    return out
+  }
+
+  public var body: some View {
+    Sidebar(
+      state: consoleSidebarState,
+      items: items(),
+      selected: selectedNavKeyOf(pathname, sectionOf),
+      onNavigate: { id in
+        done()
+        push(href: id)
+      },
+      size: .sm,
+      team: workspaceTeam(),
+      footer: { collapsed in
+        // Oxy's own account control: the person and the shared account menu (its switcher, Manage, Sign out), or Sign in.
+        ProfileButton(account: session.account, expanded: !collapsed, onBeforeAddAccount: { done() })
+      },
+      onClose: { done() },
+      messages: SidebarMessages(close: String(localized: "common.close")),
+      content: { ApplicationsTree(onAction: { done() }) },
+      form: form,
+    )
+  }
+}

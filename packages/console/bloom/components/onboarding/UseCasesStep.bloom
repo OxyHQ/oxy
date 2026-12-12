@@ -1,0 +1,76 @@
+import ApiError
+import OnboardingSteps
+import Workspace
+
+/// Step 2: what the console is for (components/onboarding/UseCasesStep.tsx): the use cases to pick, the one under the pointer
+/// previewed beside them, the person's own words, Skip (an empty answer) and Continue.
+struct UseCasesStep: View {
+  @State private var selected: [String] = []
+  @State private var highlighted: String = "build-with-api"
+  @State private var details: String = ""
+  private let store = OnboardingStore.shared
+
+  func save(_ useCases: [String], _ description: String?) {
+    Task {
+      do {
+        try await store.saveUseCases(useCases, description: description)
+      } catch { toast(failureMessage(error, String(localized: "onboarding.saveFailed"))) }
+    }
+  }
+
+  func icon(_ id: String) -> Glyph {
+    switch id {
+    case "build-with-api":
+      return .code
+    case "ai-models":
+      return .robot2
+    case "publish-apps":
+      return .stack
+    case "billing-credits":
+      return .bankCard
+    default:
+      return .compass3
+    }
+  }
+
+  var body: some View {
+    OnboardingFrame(
+      form: VStack(alignment: .leading, spacing: .xl) {
+        OnboardingProgress(current: 1)
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(String(localized: "onboarding.useCases.title")).font(.title1).weight(.bold)
+          Text(String(localized: "onboarding.useCases.subtitle")).foregroundStyle(.muted)
+        }
+        VStack(alignment: .leading, spacing: .xs) {
+          for id in CONSOLE_USE_CASES {
+            ListItem(String(localized: "onboarding.useCases.options.\(id)"))
+              .prefix(Icon(icon(id)).size("md"))
+              .trailing(Icon(selected.contains(id) ? .check : .add).size("md"))
+              .active(selected.contains(id) || highlighted == id)
+              .role(.checkbox)
+              .accessibilityState(checked: selected.contains(id))
+              .onHover({ highlighted = id }, none)
+              .onPress {
+                highlighted = id
+                selected = toggleUseCase(selected, id)
+              }
+              .id(id)
+          }
+        }
+        TextField($details, String(localized: "onboarding.useCases.descriptionLabel"))
+          .multiline()
+          .maxLength(USE_CASE_DESCRIPTION_MAX_LENGTH)
+        HStack(spacing: .sm) {
+          Button(String(localized: "onboarding.skip")).style(.subtle).tint(.neutral).disabled(store.saving).onPress { save([], none) }
+          Spacer()
+          Button(String(localized: "onboarding.continue"))
+            .loading(store.saving)
+            .disabled(store.saving)
+            .onPress { save(selected, normalizeDescription(details)) }
+        }
+        .frame(width: .full)
+      },
+      preview: UseCasePreview(useCase: highlighted),
+    )
+  }
+}

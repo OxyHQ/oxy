@@ -1,0 +1,6 @@
+import Clarity
+
+/// `/clarity/jobs` (app/(shell)/(pages)/clarity/jobs.tsx): look an operation up, watch it, cancel it (components/clarity/ClarityJobs.tsx).
+struct ClarityJobsScreen: View {
+  var body: some View { ClarityJobs() }
+}

@@ -1,0 +1,88 @@
+import AppSpend
+import Billing
+import BillingAudit
+import Reporting
+
+func parsed(_ text: String) -> JSONValue? { try? JSON.parse(text) }
+
+test("an account with no profile and none to inherit reads as none, not as an empty profile") {
+  #expect(readAccountBillingState(parsed("null")) == none)
+  let state = readAccountBillingState(parsed("{\"accountId\":\"proj\",\"billingAccountId\":\"org\",\"inherited\":true,\"profile\":{\"accountId\":\"org\",\"currency\":\"USD\",\"billingMode\":\"invoiced\",\"status\":\"active\",\"creditLimit\":\"500.00\",\"autoRecharge\":{\"enabled\":true,\"threshold\":\"10.00\",\"amount\":\"50.00\"}}}"))
+  #expect(state?.inherited == true)
+  #expect(state?.billingAccountId == "org")
+  #expect(state?.profile.creditLimit == "500.00")
+  #expect(state?.profile.autoRecharge == AutoRecharge(enabled: true, threshold: "10.00", amount: "50.00"))
+}
+
+test("turning automatic top-ups off sends enabled alone; turning them on sends both amounts as typed") {
+  let off = autoRechargeBody(enabled: false).object?["autoRecharge"]?.object
+  #expect(off?["enabled"]?.bool == false)
+  #expect(off?["threshold"] == none)
+  #expect(off?["amount"] == none)
+  let on = autoRechargeBody(enabled: true, threshold: "10.000000000001", amount: "50").object?["autoRecharge"]?.object
+  #expect(on?["threshold"]?.string == "10.000000000001")
+  #expect(on?["amount"]?.string == "50")
+  // Never the staff-only fields.
+  #expect(autoRechargeBody(enabled: true, threshold: "1", amount: "2").object?["billingMode"] == none)
+}
+
+test("provider cents read as the original wrote them, currency upper-cased") {
+  #expect(centsText(1999, "usd") == "19.99 USD")
+  #expect(centsText(5, "eur") == "0.05 EUR")
+  #expect(centsText(100000, "usd") == "1000.00 USD")
+}
+
+// The Expo app's hooks/__tests__/billing-subject.test.tsx: every read is keyed on the signed-in person, and a cancellation asked for
+// one person is refused once another has signed in.
+test("a cancellation asked for one person is refused once another has signed in") {
+  #expect(sameSubject(captured: "A", current: "A"))
+  #expect(!sameSubject(captured: "A", current: "B"))
+  #expect(!sameSubject(captured: "A", current: none))
+  #expect(productSubscriptionsKey("A") != productSubscriptionsKey("B"))
+  #expect(creditSubscriptionsKey("A") != creditSubscriptionsKey("B"))
+}
+
+test("a product source keeps its offers and products apart, never merged into one plan") {
+  let read = readProductSubscriptions(parsed("{\"subscriptions\":[{\"sourceId\":\"src_1\",\"status\":\"active\",\"period\":{\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-02-01T00:00:00Z\"},\"cancelAtPeriodEnd\":false,\"canCancel\":true,\"offers\":[{\"displayName\":\"Oxy One\",\"products\":[{\"id\":\"p1\",\"displayName\":\"Mention Plus\"},{\"id\":\"p2\",\"displayName\":\"Alia Pro\"}]}]}]}"))
+  #expect(read.count == 1)
+  #expect(read[0].offerNames == ["Oxy One"])
+  #expect(read[0].productNames == ["Mention Plus", "Alia Pro"])
+  #expect(read[0].periodEnd == "2026-02-01T00:00:00Z")
+}
+
+test("a transaction reads its description, else its type in words") {
+  let rows = readTransactions(parsed("{\"transactions\":[{\"_id\":\"t1\",\"type\":\"credit_purchase\",\"amount\":500,\"currency\":\"usd\",\"credits\":100,\"status\":\"completed\",\"createdAt\":\"x\"},{\"_id\":\"t2\",\"type\":\"refund\",\"amount\":500,\"currency\":\"usd\",\"credits\":0,\"status\":\"refunded\",\"description\":\"Refund of t1\",\"createdAt\":\"y\"}],\"total\":2}"))
+  #expect(rows.map { row in describeTransaction(row) } == ["credit purchase", "Refund of t1"])
+}
+
+test("a new budget names exactly the target its scope says") {
+  let values = BudgetFormValues(period: "monthly", limitAmount: "100", enforcement: "hard_stop", alertThresholdBps: [7500])
+  let account = createBudgetBody(values, scope: "account", targetId: budgetTargetId(scope: "account", accountId: "acct", applicationId: "app", credentialId: "cred")).object
+  #expect(account?["scopeAccountId"]?.string == "acct")
+  #expect(account?["scopeApplicationId"] == none)
+  let credential = createBudgetBody(values, scope: "credential", targetId: budgetTargetId(scope: "credential", accountId: "acct", applicationId: "app", credentialId: "cred")).object
+  #expect(credential?["scopeApplicationCredentialId"]?.string == "cred")
+  #expect(credential?["scopeAccountId"] == none)
+  #expect(budgetTargetProblem(scope: "application", applicationId: "", credentialId: "") == "billingPage.budgets.form.errorApplication")
+  #expect(budgetTargetProblem(scope: "credential", applicationId: "app", credentialId: "") == "billingPage.budgets.form.errorCredential")
+  #expect(budgetTargetProblem(scope: "account", applicationId: "", credentialId: "") == none)
+  #expect(budgetFormProblem(limitAmount: "0.00", currency: "USD", keys: "billingPage.budgets.form") == "billingPage.budgets.form.errorZero")
+}
+
+test("charges filter by outcome and by model, request or provider") {
+  let charges = [
+    toSettledCharge(parsed("{\"receiptId\":\"r1\",\"requestId\":\"req_a\",\"outcome\":\"completed\",\"resolvedModelReference\":\"acme/one@1\",\"servingProvider\":\"bedrock\"}")),
+    toSettledCharge(parsed("{\"receiptId\":\"r2\",\"requestId\":\"req_b\",\"outcome\":\"failed\",\"resolvedModelReference\":\"acme/two@1\",\"servingProvider\":\"vertex\"}")),
+  ]
+  #expect(chargeOutcomes(charges) == ["completed", "failed"])
+  #expect(filterCharges(charges, outcome: "failed", query: "").map { c in c.receiptId } == ["r2"])
+  #expect(filterCharges(charges, outcome: "all", query: "BEDROCK").map { c in c.receiptId } == ["r1"])
+  #expect(filterCharges(charges, outcome: "all", query: "req_b").map { c in c.receiptId } == ["r2"])
+}
+
+test("the billing trail filters by kind and finds an entry by its id or any of its references") {
+  let entries = readBillingAuditPage(parsed("{\"data\":[{\"id\":\"e1\",\"kind\":\"top_up\",\"currency\":\"USD\",\"amount\":\"5\",\"direction\":\"in\",\"actorKind\":\"machine\",\"createdAt\":\"x\"},{\"id\":\"e2\",\"kind\":\"settlement_reversal\",\"currency\":\"USD\",\"amount\":\"1\",\"direction\":\"in\",\"actorKind\":\"machine\",\"receiptId\":\"rcpt_9\",\"refundId\":\"ref_9\",\"createdAt\":\"y\"}],\"nextCursor\":null}")).entries
+  #expect(filterBillingAudit(entries, kind: "top_up", query: "").map { e in e.id } == ["e1"])
+  #expect(filterBillingAudit(entries, kind: "all", query: "ref_9").map { e in e.id } == ["e2"])
+  #expect(filterBillingAudit(entries, kind: "all", query: "E1").map { e in e.id } == ["e1"])
+}

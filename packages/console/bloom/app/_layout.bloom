@@ -1,0 +1,56 @@
+// The console's root (the Expo app's app/_layout.tsx and app/(shell)/_layout.tsx, a top `_layout` without `content`): Oxy's
+// sign-in dialog and account center once for the whole app (`OxyAccountSheet`, the `OxyProvider` of the original), the
+// signed-out gate (`RequireOxyAuth prompt="hard"`), the first-run welcome, and the shell around the stack of app/'s screens;
+// and what the whole app does once: the Oxy session's cold boot, the reads every page shares (the accounts, the active
+// workspace's applications, the staff check, the first-run state), the language and the theme.
+
+import ConsoleKit
+import Gate
+import I18n
+import Onboarding
+import OxyAccountSheet
+import Routes
+import Session
+import Shell
+import Workspace
+
+struct RootLayout: View {
+  private let session = Session.shared
+  private let workspace = WorkspaceStore.shared
+  private let locale = ConsoleLocale.shared
+  private let theme = ConsoleTheme.shared
+  private let appearance = Appearance.shared
+
+  var body: some View {
+    OxyAccountSheet(account: session.account) {
+      RequireAuth {
+        OnboardingGate {
+          ConsoleShell(main: NavigationStack(root: Route.dashboard) { route in RouteScreen(route: route) })
+        }
+      }
+    }
+    .documentTitle(String(localized: "app.title"))
+    .documentLanguage(locale.locale)
+    // The cold boot of the Oxy session: this origin's credential, or nobody. It never signs in.
+    .task { await session.start() }
+    // The reads every page shares, for the signed-in account (none signed out).
+    .task(id: session.accountId ?? "") {
+      await workspace.load()
+      await ClaimsAccess.shared.load()
+      await OnboardingStore.shared.load()
+    }
+    // The active workspace's applications (the sidebar's tree), read again when the workspace changes.
+    .task(id: workspace.currentAccount?.accountId ?? "") {
+      await ApplicationsStore.shared.load(workspace.currentAccount?.accountId)
+    }
+    // Every cached read is read again when the signed-in account switches to another (`ReadAgainOnAccountSwitch`), so none shows the
+    // previous account's answer; the first sign-in reads nothing again. Signed out, nothing of the account stays.
+    .onChange(of: session.accountId) { before, now in
+      if before != none && now != none && before != now { QueryCache.shared.invalidate([]) }
+      if now == none { workspace.clear() }
+    }
+    // The console's colour and the person's appearance, set once here and inherited by everything (the dialogs and sheets too).
+    .colorPreset(namedColorPreset(theme.preset))
+    .colorScope(appearance.scheme)
+  }
+}

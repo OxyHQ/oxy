@@ -1,0 +1,220 @@
+import ApiError
+import AppDetail
+import Applications
+import Apps
+import ImageUpload
+import TagField
+
+/// The application's identity, its OAuth redirect URIs, its id and its danger zone (components/apps/GeneralForm.tsx). One draft, one
+/// Save: the screen keys the form by the application's id, so moving between applications mounts a fresh draft. Every field is
+/// disabled without `app:update` (and Save and Discard are not drawn); the danger zone shows only with `app:delete`.
+public struct GeneralForm: View {
+  public let application: Application
+  @State private var draft: GeneralDraft? = none
+  @State private var saving: Bool = false
+  @State private var deleting: Bool = false
+
+  func canEdit() -> Bool { application.access.can(.appUpdate) }
+  func canDelete() -> Bool { application.access.can(.appDelete) }
+
+  /// The draft the form holds: what is stored until something is typed.
+  func current() -> GeneralDraft { draft ?? draftFromApplication(application) }
+
+  func patch(_ change: (GeneralDraft) -> GeneralDraft) {
+    draft = change(current())
+  }
+
+  func field(_ get: (GeneralDraft) -> String, _ set: (GeneralDraft, String) -> GeneralDraft) -> Binding<String> {
+    Binding(get: get(current()), set: { value in draft = set(current(), value) })
+  }
+
+  /// `PATCH /applications/:id` with the draft: the name trimmed, the description and website omitted when empty, the legal URLs sent
+  /// empty to clear them, the logo with any credential stripped (application metadata can be public) or empty to clear it.
+  func save() {
+    let d = current()
+    if d.name.trimmed().isEmpty {
+      toast.error(String(localized: "applications.general.nameRequired"))
+      return
+    }
+    var fields: [String: JSONValue] = [
+      "name": String.encode(d.name.trimmed()),
+      "privacyPolicyUrl": String.encode(d.privacyPolicyUrl.trimmed()),
+      "termsUrl": String.encode(d.termsUrl.trimmed()),
+      "icon": String.encode(strippedImageURL(d.icon)),
+      "redirectUris": Array.encode(d.redirectUris, String.encode),
+    ]
+    if !d.description.trimmed().isEmpty { fields["description"] = String.encode(d.description.trimmed()) }
+    if !d.websiteUrl.trimmed().isEmpty { fields["websiteUrl"] = String.encode(d.websiteUrl.trimmed()) }
+    saving = true
+    Task {
+      do {
+        let updated = try await AppDetail.update(application.id, jsonObject(fields))
+        draft = draftFromApplication(updated)
+        toast.success(String(localized: "applications.general.saved"))
+      } catch { toast.error(failureMessage(error, String(localized: "applications.general.saveFailed"))) }
+      saving = false
+    }
+  }
+
+  func copyId() {
+    Task {
+      await Pasteboard.general.setString(application.id)
+      toast.success(String(localized: "applications.general.idCopied"))
+    }
+  }
+
+  func urlField(_ label: String, _ placeholder: String, _ value: Binding<String>) -> View {
+    Field(label) {
+      TextField(value, label)
+        .placeholder(placeholder)
+        .keyboard(.url)
+        .autocapitalize(.none)
+        .autocorrect(false)
+        .disabled(!canEdit())
+    }
+  }
+
+  func identity() -> View {
+    let d = current()
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "applications.general.title"))
+        CardDescription(String(localized: "applications.general.subtitle"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
+          Field(String(localized: "applications.general.logo")) {
+            LogoField(
+              value: d.icon,
+              name: application.name,
+              onChange: { icon in
+                patch { d in
+                  var n = d
+                  n.icon = icon
+                  return n
+                }
+              },
+              onError: { message in toast.error(message) },
+              disabled: !canEdit(),
+            )
+          }
+          Field(String(localized: "applications.fields.name")) {
+            TextField(field({ x in x.name }, { x, v in
+              var n = x
+              n.name = v
+              return n
+            }), String(localized: "applications.fields.name"))
+              .placeholder(String(localized: "applications.fields.namePlaceholder"))
+              .maxLength(100)
+              .disabled(!canEdit())
+          }
+          TextField(field({ x in x.description }, { x, v in
+              var n = x
+              n.description = v
+              return n
+            }), String(localized: "applications.fields.description"))
+            .placeholder(String(localized: "applications.fields.descriptionPlaceholder"))
+            .maxLength(500)
+            .multiline()
+            .disabled(!canEdit())
+          urlField(String(localized: "applications.fields.websiteUrl"), "https://example.com", field({ x in x.websiteUrl }, { x, v in
+              var n = x
+              n.websiteUrl = v
+              return n
+            }))
+          urlField(
+            String(localized: "applications.general.privacyPolicyUrl"),
+            "https://example.com/privacy",
+            field({ x in x.privacyPolicyUrl }, { x, v in
+              var n = x
+              n.privacyPolicyUrl = v
+              return n
+            }),
+          )
+          urlField(String(localized: "applications.general.termsUrl"), "https://example.com/terms", field({ x in x.termsUrl }, { x, v in
+              var n = x
+              n.termsUrl = v
+              return n
+            }))
+        }
+      }
+    }
+    .style(.plain)
+    .outline(.thin)
+    .frame(width: .full)
+  }
+
+  func redirects() -> View {
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "applications.general.redirectTitle"))
+        CardDescription(String(localized: "applications.general.redirectBody"))
+      }
+      CardBody {
+        TagField(
+          tags: Binding(
+            get: current().redirectUris,
+            set: { uris in
+              patch { d in
+                var n = d
+                n.redirectUris = uris
+                return n
+              }
+            },
+          ),
+          label: String(localized: "applications.general.redirectTitle"),
+          placeholder: "https://example.com/callback",
+          disabled: !canEdit(),
+          removeLabel: { uri in String(localized: "applications.general.redirectRemove", args: ["uri": uri]) },
+        )
+      }
+    }
+    .style(.plain)
+    .outline(.thin)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    let dirty = isDraftDirty(application, current())
+    VStack(alignment: .leading, spacing: .xl) {
+      identity()
+      redirects()
+      if canEdit() {
+        HStack(alignment: .center, spacing: .sm) {
+          Button(String(localized: "applications.general.discard"))
+            .style(.outline)
+            .tint(.neutral)
+            .disabled(!dirty || saving)
+            .onPress { draft = none }
+          Button(String(localized: "applications.general.save"))
+            .loading(saving)
+            .disabled(!dirty || current().name.trimmed().isEmpty)
+            .onPress { save() }
+        }
+        .justify(.end)
+        .frame(width: .full)
+      }
+      GroupedSection {
+        GroupedSectionItem(application.id)
+          .leadingView(Icon(.fileCopy))
+          .trailing(ApplicationStatusBadge(status: application.status))
+          .label(String(localized: "applications.general.idCopy"))
+          .onPress { copyId() }
+      }
+      .title(String(localized: "applications.general.idTitle"))
+      .caption(String(localized: "applications.general.idBody"))
+      if canDelete() {
+        GroupedSection {
+          GroupedSectionItem(String(localized: "applications.general.deleteCta"))
+            .leadingView(Icon(.deleteBin))
+            .destructive()
+            .onPress { deleting = true }
+        }
+        .title(String(localized: "applications.general.dangerTitle"))
+        .caption(String(localized: "applications.general.dangerBody"))
+      }
+      DeleteApplicationDialog(application: application, presented: $deleting)
+    }
+    .frame(width: .full)
+  }
+}

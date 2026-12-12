@@ -1,0 +1,137 @@
+// An application's inference limits (the Expo app's lib/inference-limits.ts and the `ApplicationInferenceLimits` of
+// hooks/use-routing-policy.ts, Alia ADR 0017 §5): the application's own configuration of what the grant API lets it consume, never a
+// constant in Oxy, Alia or Kaana. The form edits each limit as text (empty is no limit) and is checked by the API's own rules before
+// it is sent.
+
+/// Every limit, none where the application set none (`GET`/`PUT /inference/routing-policies/applications/:id/limits`).
+public struct ApplicationInferenceLimits: Equatable {
+  public var maxConcurrentRealtimeSessions: Int? = none
+  public var maxConcurrentRealtimeSessionsPerCredential: Int? = none
+  public var maxConcurrentRequests: Int? = none
+  public var maxRequestsPerUtcDay: Int? = none
+}
+
+/// The limits' keys, in the form's order (`FIELD_KEYS`): each names its catalog strings (`appsInference.limits.fields.<key>`).
+public let INFERENCE_LIMIT_KEYS: [String] = [
+  "maxConcurrentRealtimeSessions",
+  "maxConcurrentRealtimeSessionsPerCredential",
+  "maxConcurrentRequests",
+  "maxRequestsPerUtcDay",
+]
+
+/// The largest value the API accepts for any limit (`MAX_APPLICATION_INFERENCE_LIMIT`).
+public let MAX_INFERENCE_LIMIT = 1000000
+
+/// The limits of an answer; a missing or `null` limit is none.
+public func readInferenceLimits(_ payload: JSONValue?) -> ApplicationInferenceLimits {
+  ApplicationInferenceLimits(
+    maxConcurrentRealtimeSessions: payload?["maxConcurrentRealtimeSessions"]?.int,
+    maxConcurrentRealtimeSessionsPerCredential: payload?["maxConcurrentRealtimeSessionsPerCredential"]?.int,
+    maxConcurrentRequests: payload?["maxConcurrentRequests"]?.int,
+    maxRequestsPerUtcDay: payload?["maxRequestsPerUtcDay"]?.int,
+  )
+}
+
+/// The `PUT` body: the limits whole, a `null` clearing one.
+public func inferenceLimitsBody(_ limits: ApplicationInferenceLimits) -> JSONValue {
+  jsonObject([
+    "maxConcurrentRealtimeSessions": Optional.encodeNull(limits.maxConcurrentRealtimeSessions, Int.encode),
+    "maxConcurrentRealtimeSessionsPerCredential": Optional.encodeNull(limits.maxConcurrentRealtimeSessionsPerCredential, Int.encode),
+    "maxConcurrentRequests": Optional.encodeNull(limits.maxConcurrentRequests, Int.encode),
+    "maxRequestsPerUtcDay": Optional.encodeNull(limits.maxRequestsPerUtcDay, Int.encode),
+  ])
+}
+
+/// The form's text for each limit (`LimitsForm`); an empty string is an unset limit.
+public struct LimitsForm: Equatable {
+  public var maxConcurrentRealtimeSessions: String = ""
+  public var maxConcurrentRealtimeSessionsPerCredential: String = ""
+  public var maxConcurrentRequests: String = ""
+  public var maxRequestsPerUtcDay: String = ""
+
+  /// The text of the limit `key` names.
+  public func text(_ key: String) -> String {
+    switch key {
+    case "maxConcurrentRealtimeSessions":
+      return maxConcurrentRealtimeSessions
+    case "maxConcurrentRealtimeSessionsPerCredential":
+      return maxConcurrentRealtimeSessionsPerCredential
+    case "maxConcurrentRequests":
+      return maxConcurrentRequests
+    default:
+      return maxRequestsPerUtcDay
+    }
+  }
+
+  /// The form with the limit `key` names written as `value`.
+  public func with(_ key: String, _ value: String) -> LimitsForm {
+    var next = self
+    switch key {
+    case "maxConcurrentRealtimeSessions":
+      next.maxConcurrentRealtimeSessions = value
+    case "maxConcurrentRealtimeSessionsPerCredential":
+      next.maxConcurrentRealtimeSessionsPerCredential = value
+    case "maxConcurrentRequests":
+      next.maxConcurrentRequests = value
+    default:
+      next.maxRequestsPerUtcDay = value
+    }
+    return next
+  }
+}
+
+func limitText(_ value: Int?) -> String {
+  guard let value else { return "" }
+  return "\(value)"
+}
+
+/// The form of a set of limits (`limitsToForm`).
+public func limitsToForm(_ limits: ApplicationInferenceLimits) -> LimitsForm {
+  LimitsForm(
+    maxConcurrentRealtimeSessions: limitText(limits.maxConcurrentRealtimeSessions),
+    maxConcurrentRealtimeSessionsPerCredential: limitText(limits.maxConcurrentRealtimeSessionsPerCredential),
+    maxConcurrentRequests: limitText(limits.maxConcurrentRequests),
+    maxRequestsPerUtcDay: limitText(limits.maxRequestsPerUtcDay),
+  )
+}
+
+/// What a form reads as (`limitsFromForm`): the limits, or the first rule it breaks.
+public enum LimitsParse: Equatable {
+  case limits(ApplicationInferenceLimits)
+  case error(String)
+}
+
+func allDigits(_ text: String) -> Bool {
+  if text.isEmpty { return false }
+  for ch in text { if !"0123456789".contains(ch) { return false } }
+  return true
+}
+
+/// The same rules the API and the table hold, so a mistake is shown before it is sent: whole numbers or empty, between 1 and
+/// `MAX_INFERENCE_LIMIT`, and a per-credential session limit never above the application's. The original's sentences, which have no
+/// catalog key.
+public func limitsFromForm(_ form: LimitsForm) -> LimitsParse {
+  var limits = ApplicationInferenceLimits()
+  for key in INFERENCE_LIMIT_KEYS {
+    let text = form.text(key).trimmed()
+    if text.isEmpty { continue }
+    if !allDigits(text) { return .error("Limits are whole numbers, or empty for none.") }
+    guard let value = Int(text), value >= 1, value <= MAX_INFERENCE_LIMIT else {
+      return .error("Limits are between 1 and 1,000,000.")
+    }
+    switch key {
+    case "maxConcurrentRealtimeSessions":
+      limits.maxConcurrentRealtimeSessions = value
+    case "maxConcurrentRealtimeSessionsPerCredential":
+      limits.maxConcurrentRealtimeSessionsPerCredential = value
+    case "maxConcurrentRequests":
+      limits.maxConcurrentRequests = value
+    default:
+      limits.maxRequestsPerUtcDay = value
+    }
+  }
+  if let app = limits.maxConcurrentRealtimeSessions, let perCredential = limits.maxConcurrentRealtimeSessionsPerCredential, perCredential > app {
+    return .error("A per-credential session limit cannot exceed the application’s.")
+  }
+  return .limits(limits)
+}

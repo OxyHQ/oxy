@@ -1,0 +1,37 @@
+import AppStore
+
+func shot(_ id: String, _ position: Int) -> StoreScreenshot {
+  StoreScreenshot(id: id, fileId: "f-\(id)", platform: "phone", position: position)
+}
+
+test("store slug from a name follows the API's rule") {
+  #expect(slugFromName("Mention") == "mention")
+  #expect(slugFromName("  My  Great App! 2 ") == "my-great-app-2")
+  #expect(slugFromName("--Oxy__Console--") == "oxy-console")
+  #expect(slugFromName("!!!") == "")
+}
+
+test("store screenshot moves swap a neighbouring pair and send every id") {
+  let shots = [shot("a", 0), shot("b", 1), shot("c", 2)]
+  #expect(moveScreenshot(shots, 1, -1) == ["b", "a", "c"])
+  #expect(moveScreenshot(shots, 1, 1) == ["a", "c", "b"])
+  #expect(moveScreenshot(shots, 0, -1) == ["a", "b", "c"])
+  #expect(moveScreenshot(shots, 2, 1) == ["a", "b", "c"])
+}
+
+test("store cleared fields round-trip as cleared") {
+  #expect(orNull("  ") == JSONValue.null)
+  #expect(orNull(" hi ") == String.encode("hi"))
+}
+
+test("store listing reads null as not listed yet") {
+  #expect(readPublisherListing(JSONValue.null) == none)
+  let listing = readPublisherListing(
+    try? JSON.parse(
+      "{\"id\":\"l1\",\"slug\":\"mail\",\"status\":\"published\",\"category\":{\"slug\":\"tools\",\"label\":\"Tools\"},\"tagline\":null}",
+    ),
+  )
+  #expect(listing?.status == "published")
+  #expect(listing?.category?.label == "Tools")
+  #expect(listing?.tagline == none)
+}

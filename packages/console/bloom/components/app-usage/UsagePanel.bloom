@@ -1,0 +1,114 @@
+import Applications
+import ChartCards
+import Code
+import DataTable
+import I18n
+
+/// The overview's skeleton: the original's 176-point box.
+let OVERVIEW_SKELETON_HEIGHT = 176.0
+
+/// Platform API calls made with this application's credentials, over a period (components/apps/UsagePanel.tsx): the period tabs,
+/// the requests chart, the overview (requests, tokens, credits, average response), the days and the endpoints.
+public struct UsagePanel: View {
+  public let application: Application
+  @State private var period: String = "7d"
+  private let locale = ConsoleLocale.shared
+  @Query private var usage: UsageStats = applicationUsageQuery(application.id, period: period, enabled: application.access.can(.usageRead))
+
+  func dayColumns() -> [DataColumn<UsageDay>] {
+    [
+      DataColumn(id: "day", header: String(localized: "applications.usage.day"), value: { row in .text(row.day) }, cell: { row in Text(usageDayText(row.day, locale: locale.locale)) }, minWidth: 140.0),
+      DataColumn(id: "requests", header: String(localized: "applications.usage.totalRequests"), value: { row in .number(row.requests) }, cell: { row in Text(usageCount(row.requests)).monospacedDigit() }, width: 140.0, align: .end),
+      DataColumn(id: "tokens", header: String(localized: "applications.usage.totalTokens"), value: { row in .number(row.tokens) }, cell: { row in Text(usageCount(row.tokens)).monospacedDigit().foregroundStyle(.muted) }, width: 140.0, align: .end),
+      DataColumn(id: "credits", header: String(localized: "applications.usage.credits"), value: { row in .number(row.credits) }, cell: { row in Text(usageCount(row.credits)).monospacedDigit().foregroundStyle(.muted) }, width: 140.0, align: .end),
+    ]
+  }
+
+  func endpointColumns() -> [DataColumn<UsageEndpoint>] {
+    [
+      DataColumn(id: "endpoint", header: String(localized: "applications.usage.endpoint"), value: { row in .text(row.endpoint) }, cell: { row in Code(row.endpoint) }, share: 2.0, minWidth: 220.0),
+      DataColumn(id: "requests", header: String(localized: "applications.usage.totalRequests"), value: { row in .number(row.requests) }, cell: { row in Text(usageCount(row.requests)).monospacedDigit() }, width: 140.0, align: .end),
+      DataColumn(id: "tokens", header: String(localized: "applications.usage.totalTokens"), value: { row in .number(row.tokens) }, cell: { row in Text(usageCount(row.tokens)).monospacedDigit().foregroundStyle(.muted) }, width: 140.0, align: .end),
+    ]
+  }
+
+  func skeleton() -> View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        Skeleton("rect").frame(width: .full, height: "260").corner(.xl)
+        Skeleton("rect").frame(width: .full, height: OVERVIEW_SKELETON_HEIGHT).corner(.xl)
+      }
+      .frame(width: .full)
+    }
+  }
+
+  func content(_ stats: UsageStats) -> View {
+    VStack(alignment: .leading, spacing: .xl) {
+      if !stats.byDay.isEmpty {
+        AreaChartCard(
+          title: String(localized: "applications.usage.totalRequests"),
+          data: usageDayPoints(stats.byDay, locale: locale.locale),
+          series: [AreaSeries(key: "requests", label: String(localized: "applications.usage.totalRequests"))],
+          variant: .overlap,
+          format: { value in usageCount(value) },
+          accessibilityLabel: String(localized: "applications.usage.byDay"),
+        )
+      }
+      GroupedSection {
+        GroupedSectionItem(String(localized: "applications.usage.totalRequests")).value(usageCount(stats.summary.totalRequests))
+        GroupedSectionItem(String(localized: "applications.usage.totalTokens")).value(usageCount(stats.summary.totalTokens))
+        GroupedSectionItem(String(localized: "applications.usage.credits")).value(usageCount(stats.summary.totalCredits))
+        GroupedSectionItem(String(localized: "applications.usage.avgResponse")).value("\(Int(stats.summary.avgResponseTime.rounded()))ms")
+      }
+      .title(String(localized: "applications.usage.overview"))
+      DataTable(
+        rows: stats.byDay,
+        columns: dayColumns(),
+        id: { row in row.day },
+        label: String(localized: "applications.usage.byDay"),
+        title: String(localized: "applications.usage.byDay"),
+        defaultSort: DataSort(columnId: "day", direction: .descending),
+        pageSize: 10,
+        emptyState: EmptyState(String(localized: "applications.usage.noData")),
+        minWidth: 560.0,
+      )
+      DataTable(
+        rows: stats.byEndpoint,
+        columns: endpointColumns(),
+        id: { row in row.endpoint },
+        label: String(localized: "applications.usage.byEndpoint"),
+        title: String(localized: "applications.usage.byEndpoint"),
+        pageSize: 10,
+        emptyState: EmptyState(String(localized: "applications.usage.noEndpointData")),
+        minWidth: 520.0,
+      )
+    }
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    if !application.access.can(.usageRead) {
+      EmptyState(String(localized: "applications.usage.noPermission")).icon(.barChart)
+    } else {
+      VStack(alignment: .leading, spacing: .xl) {
+        Tabs($period) {
+          for value in USAGE_PERIODS { TabItem(value, value) }
+        }
+        .style(.filled)
+        .label(String(localized: "applications.usage.period"))
+        if usage.error != none && usage.value == none {
+          Admonition(
+            Text(String(localized: "applications.usage.loadFailed")),
+            Button(String(localized: "applications.retry")).style(.plain).size(.compact).onPress { Task { try? await usage.refetch() } },
+          )
+          .style(.error)
+        } else if let stats = usage.value {
+          content(stats)
+        } else {
+          skeleton()
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

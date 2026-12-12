@@ -1,0 +1,116 @@
+import Accounts
+import Applications
+import ConsoleKit
+import Dates
+import I18n
+import Media
+import Page
+import SidebarTree
+import Workspace
+
+/// The applications list panel (components/apps/ApplicationsList.tsx): its toolbar (the title, the menu button, and "Create
+/// application" for a caller who holds `apps:create` on the active account, read from the server's permission list rather than the
+/// role's name) over the account's applications: a filter once there are more than five, their skeleton while the account or the
+/// list is read, the failure with Try again, the empty state (with its action for a caller who may create), "no matches", and a row
+/// per application (logo, name, description or the day it was created, status), the open one marked.
+public struct ApplicationsListPanel: View {
+  @Environment(\.pathname) private var pathname
+  @State private var query: String = ""
+  private let workspace = WorkspaceStore.shared
+  private let apps = ApplicationsStore.shared
+  private let chrome = ConsoleChrome.shared
+  private let locale = ConsoleLocale.shared
+
+  func canCreate() -> Bool {
+    guard let account = workspace.currentAccount else { return false }
+    return canCreateApplications(account)
+  }
+
+  /// The list waits for the active account, so it is idle (not loading) until the account list lands: without this the empty state
+  /// would flash first.
+  func loading() -> Bool { apps.loading || workspace.loading || (apps.applications.isEmpty && !apps.failed && apps.accountId == none && workspace.currentAccount != none) }
+
+  func skeleton() -> View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .lg) {
+        for _ in range(3) {
+          HStack(alignment: .center, spacing: .md) {
+            Skeleton("circle").frame(width: "4xl", height: "4xl")
+            VStack(alignment: .leading, spacing: .sm) {
+              Skeleton("rect").frame(width: "128", height: "14")
+              Skeleton("rect").frame(width: "192", height: "md")
+            }
+          }
+        }
+      }
+      .padding(.all, .md)
+    }
+  }
+
+  func row(_ app: ApplicationSummary, _ selectedId: String?) -> View {
+    let subtitle = (app.description ?? "").isEmpty
+      ? String(localized: "applications.createdOn", args: ["date": formatDate(app.createdAt, locale: locale.locale)])
+      : app.description ?? ""
+    ListItem(app.name)
+      .supporting(subtitle)
+      .prefix(Avatar(storedImageURL(app.icon) ?? "", { name: app.name }).size(.md))
+      .trailing(ApplicationStatusBadge(status: app.status))
+      .active(app.id == selectedId)
+      .label(app.name)
+      .onPress { push(href: appHref(app.id)) }
+  }
+
+  func list() -> View {
+    let listed = listedApplications(apps.applications, query: "")
+    let visible = listedApplications(apps.applications, query: query)
+    let selectedId = activeAppIdOf(pathname)
+    VStack(alignment: .leading, spacing: .sm) {
+      if listed.count > 5 {
+        Search($query)
+          .label(String(localized: "applications.search"))
+          .placeholder(String(localized: "applications.search"))
+          .padding(.horizontal, .sm)
+          .padding(.bottom, .xs)
+      }
+      if loading() {
+        skeleton()
+      } else if apps.failed {
+        Admonition(
+          Text(String(localized: "applications.listFailed")),
+          Button(String(localized: "applications.retry")).style(.plain).size(.compact).onPress { Task { await apps.reload() } },
+        )
+        .style(.error)
+      } else if listed.isEmpty {
+        EmptyState(String(localized: "applications.empty.title"))
+          .icon(.box3)
+          .description(String(localized: canCreate() ? "applications.empty.canCreate" : "applications.empty.cannotCreate"))
+          .action(
+            canCreate()
+              ? Button(Icon(.add), Text(String(localized: "applications.empty.cta"))).onPress { chrome.openNewApplication() }
+              : none,
+          )
+      } else if visible.isEmpty {
+        EmptyState(String(localized: "applications.noMatches"))
+      } else {
+        for app in visible { row(app, selectedId) }
+      }
+    }
+    .padding(.all, .sm)
+    .padding(.bottom, .lg)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    ConsolePage(
+      title: String(localized: "applications.title"),
+      subtitle: String(localized: "applications.subtitle"),
+      leading: MenuButton(),
+      actions: canCreate()
+        ? Button(Icon(.add)).shape(.circle).size(.compact).label(String(localized: "applications.create.cta")).onPress { chrome.openNewApplication() }
+        : none,
+    ) {
+      list()
+    }
+    .navigationBarBackButtonHidden()
+  }
+}
