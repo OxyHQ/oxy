@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.81.1
+
+Same `@oxy.so/contracts`.
+
+### Fixed
+
+- **A person's name, from the dry run of the stored names:** at most two generic (Inherited) marks on a letter, so zalgo no longer survives a clean three marks deep. `cleanDisplayName` turns the turned and reversed letters of upside-down text (`ᴉ`, `ᴎ`, `ᴧ`) and the modifier small capitals (`ᶦ`) into plain letters instead of splitting the word where they stood, and drops `º` and the Hangul compatibility jamo of emoticons (`ㅇㅅㅇ`) instead of mapping them to a stray `o` or a lone jamo.
+
 ## 7.81.0
 
 Same `@oxy.so/contracts`.

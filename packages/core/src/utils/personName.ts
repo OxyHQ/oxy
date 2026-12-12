@@ -54,24 +54,55 @@ const APOSTROPHE_LIKE = new Set([0x2018, 0x02b9, 0x02be, 0x02bf, 0x0060, 0x00b4,
 const DASH_LIKE = new Set([0x2012, 0x2013, 0x2014, 0x2015, 0x2212]);
 
 /**
- * Compatibility characters whose plain form reads as a word, not as the name: ™ ℠ ℡ № ℻ ℹ,
- * the squared and circled CJK units and ideographs (㎏ ㊙ 🈁). Never mapped; dropped.
+ * Compatibility characters whose plain form is not the name: º (a degree sign more often than an
+ * ordinal), ™ ℠ ℡ № ℻ ℹ, the Hangul compatibility jamo of emoticons (`ㅇㅅㅇ`, whose plain form is
+ * a lone conjoining jamo), the squared and circled CJK units and ideographs (㎏ ㊙ 🈁). Never
+ * mapped; dropped.
  */
 const NEVER_MAPPED_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x00ba, 0x00ba],
   [0x2116, 0x2116],
   [0x2120, 0x2122],
   [0x2139, 0x2139],
   [0x213b, 0x213b],
+  [0x3131, 0x318e],
   [0x3200, 0x33ff],
+  [0xffa1, 0xffdc],
   [0x1f200, 0x1f2ff],
 ];
 
 /**
- * Small capitals (`ᴀʙᴄ`), the one "fancy font" with no decomposition for NFKC to undo: each
- * becomes its lowercase letter.
+ * Small capitals (`ᴀʙᴄ`) and the turned, reversed and sideways letters of upside-down text
+ * (`ᴉ`, `ᴎ`): the "fancy fonts" with no decomposition for NFKC to undo. Each becomes its plain
+ * lowercase letter, so a word is not split where one stood.
  */
 const SMALL_CAPITALS: ReadonlyMap<number, string> = new Map([
   [0x1d00, 'a'],
+  [0x1d01, 'æ'],
+  [0x1d02, 'æ'],
+  [0x1d03, 'b'],
+  [0x1d06, 'ð'],
+  [0x1d08, 'ɛ'],
+  [0x1d09, 'i'],
+  [0x1d0c, 'ł'],
+  [0x1d0e, 'n'],
+  [0x1d10, 'ɔ'],
+  [0x1d11, 'o'],
+  [0x1d12, 'o'],
+  [0x1d13, 'ø'],
+  [0x1d14, 'œ'],
+  [0x1d19, 'r'],
+  [0x1d1a, 'r'],
+  [0x1d1d, 'u'],
+  [0x1d1e, 'u'],
+  [0x1d1f, 'm'],
+  [0x1d23, 'ʒ'],
+  [0x1d26, 'γ'],
+  [0x1d27, 'λ'],
+  [0x1d28, 'π'],
+  [0x1d29, 'ρ'],
+  [0x1d2a, 'ψ'],
+  [0x1d2b, 'л'],
   [0x0299, 'b'],
   [0x1d04, 'c'],
   [0x1d05, 'd'],
@@ -125,7 +156,10 @@ function plainForm(codePoint: number): string | undefined {
   }
   if (inRanges(NEVER_MAPPED_RANGES, codePoint)) return undefined;
   const character = String.fromCodePoint(codePoint);
-  const plain = character.normalize('NFKC');
+  // A modifier small capital (`ᶦ`) decomposes to a small capital (`ɪ`): take that one's letter too.
+  const plain = Array.from(character.normalize('NFKC'), (part) => {
+    return SMALL_CAPITALS.get(part.codePointAt(0) ?? 0) ?? part;
+  }).join('');
   if (plain === character || plain.trim() === '') return undefined;
   return holdsOnlyNameCharacters(plain) ? plain : undefined;
 }
@@ -176,7 +210,7 @@ function placed(text: string): string {
  *  3. NFC again (a mapped letter may compose with the accent after it), then the placement
  *     rules: a hyphen or separator only between letters, a period only after one, an
  *     apostrophe touching a letter, a mark only on a letter (never the same one twice, at most
- *     six, three of them generic), a joiner only inside a word. Spaces collapse, the ends trim,
+ *     six, two of them generic), a joiner only inside a word. Spaces collapse, the ends trim,
  *     and the name is capped at {@link MAX_DISPLAY_NAME_LENGTH}.
  *
  * `⏩︎VOTE⏪︎ ᶜʸⁿⁱᶜⁱˢᵐ⁼ᵃᶜᶜᵉᵖᵗᵃⁿᶜᵉ (Ben Royce)` → `VOTE cynicism acceptance Ben Royce`. An empty

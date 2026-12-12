@@ -10,7 +10,7 @@ export const PERSON_NAME_SEPARATOR = 6;
 export const PERSON_NAME_PERIOD = 7;
 export const PERSON_NAME_JOINER = 8;
 export const MAX_MARKS_PER_LETTER = 6;
-export const MAX_GENERIC_MARKS_PER_LETTER = 3;
+export const MAX_GENERIC_MARKS_PER_LETTER = 2;
 function decimalTable(text: string): readonly number[] {
 	let out: number[] = [];
 	let value = 0;
