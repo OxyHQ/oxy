@@ -16,6 +16,7 @@ const SUPPORTS = {
 
 const RESOLVED = {
   userId: 'user/1',
+  accountType: 'person',
   profile: { displayName: 'Nate', avatar: null, bio: 'Hi', links: [] },
   source: { displayName: 'app', avatar: 'oxy', bio: 'oxy', links: 'oxy' },
   supports: SUPPORTS,
