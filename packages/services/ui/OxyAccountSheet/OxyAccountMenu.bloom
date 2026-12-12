@@ -287,7 +287,6 @@ public struct OxyAccountMenu: View {
         .size(.compact)
         .label(text("accountMenu.switchAccount"))
         .disabled(account.deviceBusy)
-        .stopPropagation()
         .onPress { expanded = !expanded },
       )
       .disabled(account.deviceBusy)
