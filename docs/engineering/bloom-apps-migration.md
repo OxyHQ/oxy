@@ -259,7 +259,7 @@ the owner's yes; until then the job keeps deploying the React app pinned to serv
 | Phase | What | Status |
 | --- | --- | --- |
 | 1 | this plan | done |
-| 2a | Bloom B1, B2, B3, B4, B9 (split); console ported; local parity; production after the owner's yes | in progress: B1 (#1752), B2 (#1767), B3 (#1777, #1787) shipped in Bloom; console ported on the local branch `console-bloom` (`packages/console/bloom`); the stand-ins the DOM could not draw are being added to Bloom; parity waits for the owner's sign-in |
+| 2a | Bloom B1, B2, B3, B4, B9 (split); console ported; local parity; production after the owner's yes | in progress: B1 (#1752), B2 (#1767), B3 (#1777, #1787), B4 (#1846, #1810) and the `/apps` split of B9 (#1814) shipped in Bloom; console ported on the branch `console-bloom` (`packages/console/bloom`), every stand-in swapped for the Bloom piece that replaced it; parity waits for the owner's sign-in |
 | 2b | services S5, S6; accounts web ported (without `/authorize?token=` and `/scan-qr`); local parity; production after the owner's yes; then accounts Android | after 2a |
 | 3 | Bloom B5, B6, B8; services S1–S4; auth ported (allowlisted `/authorize` errors); security review; OAuth end-to-end on a test client; production after the owner's yes | after 2b |
 | 4 | commons: its own plan (key safety first) | after 3, with the owner |
