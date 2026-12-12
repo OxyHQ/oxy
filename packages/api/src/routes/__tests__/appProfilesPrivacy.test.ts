@@ -331,7 +331,11 @@ beforeAll(async () => {
       { id: APP_A, name: 'Mention', ownerAccountId: operator.id, type: 'first_party' },
       { id: APP_B, name: 'Allo', ownerAccountId: operator.id, type: 'first_party' },
     ])
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: applications.id,
+      // A row another suite left on this worker's database keeps its id but not its name or status.
+      set: { name: sql`excluded.name`, status: 'active', type: 'first_party' },
+    });
   // Both applications opted in to `profile:events`, so the tests prove B receives nothing of
   // A's writes even though it WOULD receive its own.
   await getDb()

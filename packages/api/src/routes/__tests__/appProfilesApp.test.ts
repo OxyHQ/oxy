@@ -42,7 +42,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { signServiceTokenEd25519 } from '../../config/serviceTokenSigning';
 import { applications, appProfileSurfaces, files, users } from '../../db/schema';
@@ -178,7 +178,11 @@ beforeAll(async () => {
         isOfficial: true,
       },
     ])
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: applications.id,
+      // A row another suite left on this worker's database keeps its id but not its name or status.
+      set: { name: sql`excluded.name`, status: 'active', type: 'first_party' },
+    });
   const [surfaceless, undeclared, thirdParty] = await getDb()
     .insert(applications)
     .values([

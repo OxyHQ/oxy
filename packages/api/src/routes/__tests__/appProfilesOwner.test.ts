@@ -10,7 +10,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 
 let currentUserId: string | undefined;
 
@@ -133,7 +133,11 @@ beforeAll(async () => {
       { id: MENTION_APPLICATION_ID, name: 'Mention', ownerAccountId: ownerId, type: 'first_party' },
       { id: ALLO_APPLICATION_ID, name: 'Allo', ownerAccountId: ownerId, type: 'first_party' },
     ])
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: applications.id,
+      // A row another suite left on this worker's database keeps its id but not its name or status.
+      set: { name: sql`excluded.name`, status: 'active', type: 'first_party' },
+    });
   const [plain] = await getDb()
     .insert(applications)
     .values({ name: `Plain ${randomUUID()}`, ownerAccountId: ownerId, type: 'first_party' })

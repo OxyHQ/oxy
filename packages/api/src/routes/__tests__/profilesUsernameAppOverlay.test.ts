@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 /**
  * `GET /profiles/username/:username` answers an APPLICATION with the profile it shows
  * (OxyHQ/oxy#2602): its override laid over the Oxy default, for the VERIFIED caller
@@ -67,7 +68,11 @@ beforeAll(async () => {
       { id: MENTION_APPLICATION_ID, name: 'Mention', ownerAccountId: userId, type: 'first_party' },
       { id: ALLO_APPLICATION_ID, name: 'Allo', ownerAccountId: userId, type: 'first_party' },
     ])
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: applications.id,
+      // A row another suite left on this worker's database keeps its id but not its name or status.
+      set: { name: sql`excluded.name`, status: 'active', type: 'first_party' },
+    });
   await ensureAppProfileSurfaces();
   await getDb()
     .insert(appProfiles)
