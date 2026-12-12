@@ -1,0 +1,68 @@
+// The account's devices (`oxy.devices.list`, `GET /devices`) and removing one (`oxy.devices.remove`, `DELETE /devices/:id`): what the
+// React package's `useUserDevices` and `useRemoveDevice` read and write. Accounts' devices page, its device detail and the security
+// page's devices row draw them.
+
+import OxyCore
+import OxyHost
+
+/// A device the account signed in on (`UserDevice`). The server has named its fields both ways over time (`name`/`deviceName`,
+/// `type`/`deviceType`), so each is kept as sent: the pages choose (`getDeviceDisplayName`, `groupDevicesByType`).
+public struct UserDevice: Equatable {
+  public var id: String? = none
+  public var deviceId: String? = none
+  public var name: String? = none
+  public var deviceName: String? = none
+  public var type: String? = none
+  public var deviceType: String? = none
+  public var lastActive: String? = none
+  public var createdAt: String? = none
+  public var isCurrent: Bool = false
+
+  /// The id `DELETE /devices/:id` and the detail's address take: `deviceId`, else `id`.
+  public var key: String? {
+    deviceId ?? id
+  }
+}
+
+/// One device of the answer, or none for a row that is not an object.
+public func readUserDevice(_ value: JSONValue?) -> UserDevice? {
+  guard let o = value?.object else { return none }
+  return UserDevice(
+    id: o["id"]?.string ?? o["_id"]?.string,
+    deviceId: o["deviceId"]?.string,
+    name: o["name"]?.string,
+    deviceName: o["deviceName"]?.string,
+    type: o["type"]?.string,
+    deviceType: o["deviceType"]?.string,
+    lastActive: o["lastActive"]?.string,
+    createdAt: o["createdAt"]?.string,
+    isCurrent: o["isCurrent"]?.bool ?? false,
+  )
+}
+
+/// The devices of a `/devices` answer (out of its envelope), in the server's order.
+public func readUserDevices(_ payload: JSONValue?) -> [UserDevice] {
+  var devices: [UserDevice] = []
+  for row in payload?.array ?? [] { if let device = readUserDevice(row) { devices.append(device) } }
+  return devices
+}
+
+/// The device whose `deviceId` or `id` is `key` (the detail's `[deviceId]`), or none.
+public func userDevice(_ devices: [UserDevice], key: String) -> UserDevice? {
+  devices.first { $0.deviceId == key || $0.id == key }
+}
+
+/// `DELETE /devices/:id`, the id percent-encoded.
+public func removeDevicePath(_ key: String) -> String { "/devices/\(percentEncoded(key))" }
+
+/// Reads the account's devices. A refusal or an unreachable server throws its `SignInFailure`.
+@MainActor
+public func loadUserDevices(_ account: OxyAccount) async throws -> [UserDevice] {
+  readUserDevices(try authPayload(await account.send(.get, "/devices")))
+}
+
+/// Removes a device from the account (signs it out). A refusal throws its `SignInFailure`.
+@MainActor
+public func removeUserDevice(_ account: OxyAccount, key: String) async throws {
+  _ = try authPayload(await account.send(.delete, removeDevicePath(key)))
+}

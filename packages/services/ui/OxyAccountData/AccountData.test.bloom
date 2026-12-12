@@ -1,0 +1,308 @@
+import OxyAccountCenter
+import OxyAccountData
+import OxyAccountSheet
+import OxyClient
+import OxyCore
+
+func json(_ text: String) -> JSONValue? { try! JSON.parse(text) }
+
+// Security activity (core's `devices.securityActivity`).
+
+test("a security page reads its events and the server's pagination, its cursor the next offset") {
+  let page = readSecurityActivityPage(
+    json(
+      "{\"data\":[{\"id\":\"e1\",\"eventType\":\"sign_in\",\"eventDescription\":\"Signed in\",\"severity\":\"low\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"metadata\":{\"deviceName\":\"Mac\"}},{\"eventType\":\"sign_out\"}],\"pagination\":{\"total\":42,\"limit\":30,\"offset\":0,\"hasMore\":true}}",
+    ),
+  )
+  #expect(page.events.count == 1)
+  #expect(page.events[0].eventType == "sign_in")
+  #expect(page.events[0].metadata?["deviceName"]?.string == "Mac")
+  #expect(page.total == 42)
+  #expect(page.nextOffset == 30)
+}
+
+test("a page without pagination counts its events and keeps what was asked; the last page has no cursor") {
+  let page = readSecurityActivityPage(
+    json("{\"data\":[{\"id\":\"e1\",\"eventType\":\"sign_in\"}]}"),
+    requestedLimit: 10,
+    requestedOffset: 20,
+  )
+  #expect(page.total == 1)
+  #expect(page.limit == 10)
+  #expect(page.offset == 20)
+  #expect(page.hasMore == false)
+  #expect(page.nextOffset == none)
+  #expect(readSecurityActivityPage(none).events.isEmpty)
+}
+
+test("the activity address names only what is given") {
+  #expect(securityActivityPath() == "/security/activity")
+  #expect(securityActivityPath(limit: 30, offset: 0) == "/security/activity?limit=30&offset=0")
+  #expect(
+    securityActivityPath(limit: 5, eventType: "sign_in") ==
+      "/security/activity?limit=5&eventType=sign_in",
+  )
+  #expect(SECURITY_EVENT_TYPES.count == 11)
+}
+
+// Devices.
+
+test("devices keep both spellings of their fields; the detail finds one by deviceId or id") {
+  let devices = readUserDevices(
+    json(
+      "[{\"id\":\"1\",\"deviceId\":\"d1\",\"deviceName\":\"Mac\",\"deviceType\":\"desktop\",\"isCurrent\":true},{\"_id\":\"2\",\"name\":\"Pixel\",\"type\":\"mobile\"},7]",
+    ),
+  )
+  #expect(devices.count == 2)
+  #expect(devices[0].deviceName == "Mac")
+  #expect(devices[0].isCurrent)
+  #expect(devices[0].key == "d1")
+  #expect(devices[1].id == "2")
+  #expect(devices[1].key == "2")
+  #expect(userDevice(devices, key: "d1")?.deviceName == "Mac")
+  #expect(userDevice(devices, key: "2")?.name == "Pixel")
+  #expect(userDevice(devices, key: "x") == none)
+  #expect(removeDevicePath("a/b") == "/devices/a%2Fb")
+}
+
+// Billing.
+
+test("a subscription reads its plan, status and features; none without a plan") {
+  let read = readAccountSubscription(
+    json(
+      "{\"plan\":\"pro\",\"status\":\"active\",\"autoRenew\":true,\"features\":{\"analytics\":true,\"premiumBadge\":false}}",
+    ),
+  )!
+  #expect(read.plan == "pro")
+  #expect(read.isActive)
+  #expect(read.features["analytics"] == true)
+  #expect(read.features["premiumBadge"] == false)
+  #expect(readAccountSubscription(json("{\"status\":\"active\"}")) == none)
+}
+
+test("payments, the wallet and its transactions read as the server sends them") {
+  let payments = readAccountPayments(
+    json(
+      "[{\"id\":\"p1\",\"type\":\"subscription\",\"amount\":4.99,\"status\":\"completed\"},{\"amount\":1}]",
+    ),
+  )
+  #expect(payments.count == 1)
+  #expect(payments[0].amount == 4.99)
+  let wallet = readAccountWallet(json("{\"userId\":\"u1\",\"balance\":12.5,\"address\":null}"))
+  #expect(wallet?.balance == 12.5)
+  #expect(wallet?.address == none)
+  #expect(readAccountWallet(json("{\"userId\":\"u1\"}")) == none)
+  let page = readWalletTransactionsPage(
+    json(
+      "{\"data\":[{\"id\":\"t1\",\"type\":\"deposit\",\"amount\":3,\"status\":\"completed\",\"recipientId\":{\"_id\":\"u2\",\"username\":\"bo\"}},{\"id\":\"t2\",\"type\":\"purchase\",\"amount\":1,\"status\":\"pending\",\"recipientId\":\"u3\"}],\"pagination\":{\"total\":9,\"limit\":2,\"offset\":0,\"hasMore\":true}}",
+    ),
+  )
+  #expect(page.transactions.map { $0.recipientId } == ["u2", "u3"])
+  #expect(page.total == 9)
+  #expect(page.hasMore)
+}
+
+test("the wallet's addresses take limit and offset only when they are more than 0") {
+  #expect(subscriptionPath("u 1") == "/subscription/u%201")
+  #expect(walletPath("u1") == "/wallet/u1")
+  #expect(walletTransactionsPath("u1") == "/wallet/transactions/u1")
+  #expect(walletTransactionsPath("u1", limit: 20, offset: 0) == "/wallet/transactions/u1?limit=20")
+  #expect(
+    walletTransactionsPath("u1", limit: 20, offset: 40) ==
+      "/wallet/transactions/u1?limit=20&offset=40",
+  )
+}
+
+test("the personal plans catalogue reads each plan, its price and benefits; a plan not on sale says so") {
+  let catalogue = readPersonalPlanCatalogue(
+    json(
+      "{\"schemaVersion\":1,\"state\":\"configured\",\"purchase\":\"available\",\"plans\":[{\"offerId\":\"one\",\"offerVersion\":2,\"displayName\":\"Oxy One\",\"audience\":\"personal\",\"kind\":\"oxy_one\",\"price\":{\"currency\":\"USD\",\"amountMinorUnits\":999,\"interval\":\"month\",\"trial\":\"none\",\"taxTreatment\":\"inclusive\",\"merchantTotal\":\"final\"},\"benefits\":[{\"displayName\":\"Storage\",\"benefit\":{}}]},{\"offerId\":\"biz\",\"offerVersion\":1,\"displayName\":\"Business\",\"audience\":\"business\",\"kind\":\"oxy_one\",\"purchasable\":false,\"benefits\":[]},{\"displayName\":\"no offer\"}]}",
+    ),
+  )
+  #expect(catalogue.state == "configured")
+  #expect(catalogue.purchase == "available")
+  #expect(catalogue.plans.map { $0.offerId } == ["one", "biz"])
+  #expect(
+    catalogue.plans[0].price ==
+      PlusPrice(currency: "USD", amountMinorUnits: 999, interval: "month"),
+  )
+  #expect(catalogue.plans[0].benefits == [PersonalPlanBenefit(displayName: "Storage")])
+  #expect(catalogue.plans[1].purchasable == false)
+  #expect(catalogue.plans[1].price == none)
+  #expect(readPersonalPlanCatalogue(none).state == "unconfigured")
+}
+
+test("a plan's price is its minor units in its currency; a USD price shows in USD and is unavailable in another display currency") {
+  let price = PlusPrice(currency: "USD", amountMinorUnits: 999, interval: "month")
+  #expect(
+    personalPlanPrice(price, locale: "en-US") == 9.99.formatted(currency: "USD", locale: "en-US"),
+  )
+  #expect(
+    displayPrice(usdMinorUnits: 999, displayCurrency: "USD", locale: "en-US") ==
+      personalPlanPrice(price, locale: "en-US"),
+  )
+  #expect(displayPrice(usdMinorUnits: 999, displayCurrency: "FAIR") == none)
+  #expect(displayPrice(usdMinorUnits: 999, displayCurrency: "EUR") == none)
+}
+
+test("a paid source keeps every offer and whether its portal may open") {
+  let sources = productPlusSubscriptions(
+    json(
+      "{\"subscriptions\":[{\"sourceId\":\"s1\",\"status\":\"active\",\"period\":{\"start\":\"a\",\"end\":\"b\"},\"cancelAtPeriodEnd\":false,\"canCancel\":true,\"canManage\":true,\"offers\":[{\"segmentId\":\"g1\",\"offerId\":\"one\",\"offerVersion\":2,\"displayName\":\"Oxy One\",\"origin\":\"individual\",\"period\":{},\"current\":true,\"products\":[{\"id\":\"mention\",\"displayName\":\"Mention\"}]}]}]}",
+    ),
+  )
+  #expect(sources[0].canManage)
+  #expect(sources[0].periodEnd == "b")
+  #expect(
+    sources[0].offers ==
+      [
+        ProductSubscriptionOffer(
+          segmentId: "g1",
+          offerId: "one",
+          offerVersion: 2,
+          displayName: "Oxy One",
+          origin: "individual",
+          current: true,
+          products: ["mention"],
+        ),
+      ],
+  )
+  #expect(sources[0].offerName == "Oxy One")
+}
+
+// Agency.
+
+test("the agency reads catalogues, grants, policies, authorizations and audit events") {
+  let catalogs = readCapabilityCatalogs(
+    json(
+      "{\"catalogs\":[{\"id\":\"c1\",\"appId\":\"mention\",\"version\":\"1\",\"digest\":\"x\",\"audience\":\"a\",\"catalog\":{\"accountResourceType\":\"account\",\"tools\":[{\"name\":\"post.create\",\"description\":\"Posts\",\"capabilityPackage\":\"publish\",\"requiredCapabilities\":[\"posts:write\"],\"resourceTypes\":[\"account\"],\"effect\":\"write\",\"exposure\":[\"internal\",\"mcp\"],\"limitKeys\":[{\"key\":\"maxPerDay\",\"kind\":\"maximum_number\"}]}]}}]}",
+    ),
+  )
+  #expect(catalogs[0].accountResourceType == "account")
+  #expect(
+    catalogs[0].tools[0].limitKeys == [CatalogLimitKey(key: "maxPerDay", kind: "maximum_number")],
+  )
+  #expect(catalogs[0].tools[0].exposure == ["internal", "mcp"])
+
+  let grants = readDelegationGrants(
+    json(
+      "{\"grants\":[{\"id\":\"g1\",\"ownerAccountId\":\"u1\",\"actor\":{\"type\":\"agent\",\"accountId\":\"bot\"},\"resource\":{\"appId\":\"mention\",\"effectiveAccountId\":\"u1\",\"resourceType\":\"account\",\"resourceId\":\"u1\"},\"catalog\":null,\"capabilityPackages\":[\"read\"],\"capabilities\":[\"posts:read\"],\"toolOverrides\":[{\"tool\":\"post.create\",\"decision\":\"deny\"}],\"limits\":[{\"tool\":\"post.create\",\"key\":\"maxPerDay\",\"value\":3}],\"maximumAutonomy\":\"draft\",\"canRedelegate\":false,\"expiresAt\":null,\"revokedAt\":\"2026-01-01T00:00:00Z\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"g2\",\"actor\":{\"type\":\"alia\",\"ownerAccountId\":\"u1\"}}]}",
+    ),
+  )
+  #expect(grants.count == 2)
+  #expect(grants[0].actorAccountId == "bot")
+  #expect(grants[0].resource?.appId == "mention")
+  #expect(grants[0].toolOverrides == [ToolGrantOverride(tool: "post.create", decision: "deny")])
+  #expect(grants[0].limits[0].value.int == 3)
+  #expect(grants[0].isLive == false)
+  #expect(grants[1].actorType == "alia")
+  #expect(grants[1].actorAccountId == none)
+  #expect(grants[1].isLive)
+
+  let policies = readCapabilityPolicies(
+    json(
+      "{\"policies\":[{\"id\":\"p1\",\"accountId\":\"u1\",\"appSlug\":\"mention\",\"maximumAutonomy\":\"autonomous\",\"deniedCapabilities\":[\"dm:send\"]}]}",
+    ),
+  )
+  #expect(policies[0].deniedCapabilities == ["dm:send"])
+  let authorizations = readExecutionAuthorizations(
+    json(
+      "{\"authorizations\":[{\"id\":\"x1\",\"kind\":\"automation\",\"actorType\":\"agent\",\"actorAccountId\":\"bot\",\"resourceApp\":\"mention\",\"tool\":\"post.create\",\"expiresAt\":\"e\",\"revokedAt\":null}]}",
+    ),
+  )
+  #expect(authorizations[0].kind == "automation")
+  #expect(authorizations[0].revokedAt == none)
+  let events = readAgencyAuditEvents(
+    json(
+      "{\"events\":[{\"eventId\":\"a1\",\"occurredAt\":\"t\",\"appId\":\"mention\",\"tool\":\"post.create\",\"capabilities\":[\"posts:write\"],\"executor\":{\"type\":\"alia\",\"ownerAccountId\":\"u1\"},\"policyDecision\":{\"allowed\":true,\"reason\":\"grant\"},\"result\":{\"status\":\"succeeded\"}}]}",
+    ),
+  )
+  #expect(events[0].executorType == "alia")
+  #expect(events[0].allowed)
+  #expect(events[0].resultStatus == "succeeded")
+  #expect(readDelegationGrants(none).isEmpty)
+}
+
+test("the agency's addresses carry the account, and its bodies what the contract takes") {
+  #expect(capabilityCatalogsPath("u 1") == "/capabilities/catalogs/available?accountId=u%201")
+  #expect(delegationGrantsPath("u1") == "/capabilities/grants?ownerAccountId=u1")
+  #expect(capabilityPoliciesPath("u1") == "/capabilities/account-policies?accountId=u1")
+  #expect(
+    executionAuthorizationsPath("u1") == "/capabilities/execution-authorizations?ownerAccountId=u1",
+  )
+  #expect(agencyAuditPath("u1") == "/capabilities/audit?accountId=u1")
+  let input = DelegationGrantInput(
+    ownerAccountId: "u1",
+    actorAccountId: "bot",
+    resource: GrantResource(
+      appId: "mention",
+      effectiveAccountId: "u1",
+      resourceType: "account",
+      resourceId: "u1",
+    ),
+    capabilityPackages: ["read"],
+    maximumAutonomy: "draft",
+  )
+  let create = delegationGrantCreateBody(input)
+  #expect(create["ownerAccountId"]?.string == "u1")
+  #expect(create["actorAccountId"]?.string == "bot")
+  #expect(create["resource"]?["appId"]?.string == "mention")
+  #expect(create["maximumAutonomy"]?.string == "draft")
+  let update = delegationGrantUpdateBody(input)
+  #expect(update["ownerAccountId"] == none)
+  #expect(update["capabilityPackages"]?.array?.count == 1)
+  let policy = capabilityPolicyBody(
+    accountId: "u1",
+    maximumAutonomy: "read_only",
+    deniedCapabilities: ["a"],
+  )
+  #expect(policy["deniedCapabilities"]?.array?.count == 1)
+  #expect(AUTONOMY_LEVELS.count == 4)
+  #expect(CAPABILITY_PACKAGES.count == 8)
+}
+
+// Connections.
+
+test("MCP clients and first-party activity read as the server sends them") {
+  let clients = readConnectedMcpClients(
+    json(
+      "{\"grants\":[{\"id\":\"m1\",\"appSlug\":\"mention\",\"resource\":\"https://mcp.mention.earth\",\"scopes\":[\"read\"],\"clientId\":\"c\",\"clientName\":\"Claude\",\"createdAt\":\"a\",\"lastUsedAt\":\"b\"},{\"clientName\":\"no id\"}]}",
+    ),
+  )
+  #expect(clients.count == 1)
+  #expect(clients[0].clientName == "Claude")
+  #expect(clients[0].scopes == ["read"])
+  let activity = readFirstPartyActivity(
+    json(
+      "{\"activity\":[{\"application\":{\"id\":\"gemies\",\"name\":null},\"accountId\":\"u1\",\"requesterAccountId\":\"u1\",\"receiver\":\"oxy:files\",\"effect\":\"write\",\"purpose\":null,\"day\":\"2026-01-01\",\"count\":4,\"firstAt\":\"f\",\"lastAt\":\"l\"}]}",
+    ),
+  )
+  #expect(activity[0].applicationName == none)
+  #expect(activity[0].count == 4)
+  #expect(readFirstPartyActivity(json("{}")).isEmpty)
+  #expect(firstPartyActivityPath() == "/capabilities/first-party-activity")
+  #expect(firstPartyActivityPath("o 1") == "/capabilities/first-party-activity?accountId=o%201")
+}
+
+// The account's records.
+
+test("the root status, the export's name and the managed accounts read as the server sends them") {
+  #expect(
+    readIdentityRootStatus(json("{\"rootLinked\":false,\"recoveryEmail\":\"ada@example.com\"}")) ==
+      IdentityRootStatus(rootLinked: false, recoveryEmail: "ada@example.com"),
+  )
+  #expect(
+    readIdentityRootStatus(json("{\"rootLinked\":true,\"recoveryEmail\":null}"))?.recoveryEmail ==
+      none,
+  )
+  #expect(readIdentityRootStatus(json("{}")) == none)
+  #expect(identityExportFileName(1700000000123.0) == "account-data-1700000000123.json")
+  let nodes = readManagedAccountNodes(
+    json(
+      "{\"accounts\":[{\"accountId\":\"o1\",\"kind\":\"organization\",\"relationship\":\"owner\",\"account\":{\"id\":\"o1\",\"username\":\"acme\"}},{\"accountId\":\"x\"}]}",
+    ),
+  )
+  #expect(nodes.map { $0.accountId } == ["o1"])
+  #expect(nodes[0].relationship == "owner")
+  #expect(readManagedAccountNodes(none).isEmpty)
+}

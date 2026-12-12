@@ -1,0 +1,83 @@
+// The account's own records Accounts reads: how it is kept (`oxy.identity.rootStatus`, `GET /identity/root-status`, ADR 0029 D3),
+// its signed data export (`oxy.identity.export`, `GET /users/me/export`) saved as a file, the counts of the people it blocked and
+// restricted (`GET /privacy/blocked`, `GET /privacy/restricted`, the center's `readListedPeople`), its storage (`GET /storage/usage`,
+// the account menu's `AccountStorage`) and the accounts it holds or operates (`oxy.accounts.list`, `GET /accounts`, the center's
+// `ManagedAccountNode`).
+
+import OxyAccountCenter
+import OxyAccountSheet
+import OxyCore
+import OxyHost
+
+/// How the account is kept (`IdentityRootStatus`): whether Commons' root is linked (self-custody), or the email of an account
+/// without a key (none once Commons is linked).
+public struct IdentityRootStatus: Equatable {
+  public let rootLinked: Bool
+  public var recoveryEmail: String? = none
+}
+
+/// How many people the account blocked and restricted (`usePrivacyCounts`).
+public struct PrivacyCounts: Equatable {
+  public let blocked: Int
+  public let restricted: Int
+}
+
+/// The data export's path (`GET /users/me/export`), as an `HTTPClient` path (no leading slash).
+public let IDENTITY_EXPORT_PATH = "users/me/export"
+
+/// The status of an answer, or none without `rootLinked`.
+public func readIdentityRootStatus(_ payload: JSONValue?) -> IdentityRootStatus? {
+  guard let linked = payload?["rootLinked"]?.bool else { return none }
+  return IdentityRootStatus(rootLinked: linked, recoveryEmail: payload?["recoveryEmail"]?.string)
+}
+
+/// The export's file name (`account-data-<ms>.json`).
+public func identityExportFileName(_ nowMs: Double) -> String { "account-data-\(Int(nowMs)).json" }
+
+/// The accounts of a `{ accounts }` answer, as the center reads one; a node it cannot read is left out.
+public func readManagedAccountNodes(_ payload: JSONValue?) -> [ManagedAccountNode] {
+  (payload?["accounts"]?.array ?? []).compactMap { readManagedAccountNode($0) }
+}
+
+/// Reads how the account is kept. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadIdentityRootStatus(_ account: OxyAccount) async throws -> IdentityRootStatus? {
+  readIdentityRootStatus(try authPayload(await account.send(.get, "/identity/root-status")))
+}
+
+/// Saves the account's signed data export as a JSON file the person keeps (the web downloads it): true once saved, false when the
+/// person backs out. A refusal throws the client's `HTTPError`, a network failure the platform's error.
+@MainActor
+public func saveIdentityExport(
+  _ account: OxyAccount,
+  nowMs: Double = Date.now.millisecondsSince1970,
+) async throws -> Bool {
+  let api = account.client(HTTPClient(baseURL: URL.parse(account.apiURL) ?? fatal("no API URL")))
+  return try await api.download(
+    IDENTITY_EXPORT_PATH,
+    name: identityExportFileName(nowMs),
+    type: "application/json",
+  )
+}
+
+/// Reads how many people the account blocked and restricted, both at once. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadPrivacyCounts(_ account: OxyAccount) async throws -> PrivacyCounts {
+  async let blocked = account.send(.get, "/privacy/blocked")
+  async let restricted = account.send(.get, "/privacy/restricted")
+  let blockedPeople = readListedPeople(try authPayload(await blocked), field: "blockedId")
+  let restrictedPeople = readListedPeople(try authPayload(await restricted), field: "restrictedId")
+  return PrivacyCounts(blocked: blockedPeople.count, restricted: restrictedPeople.count)
+}
+
+/// Reads the account's storage, none for an answer without both totals. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadAccountStorage(_ account: OxyAccount) async throws -> AccountStorage? {
+  readAccountStorage(try authPayload(await account.send(.get, "/storage/usage")))
+}
+
+/// Reads the accounts the person holds or operates. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadManagedAccounts(_ account: OxyAccount) async throws -> [ManagedAccountNode] {
+  readManagedAccountNodes(try authPayload(await account.send(.get, "/accounts")))
+}
