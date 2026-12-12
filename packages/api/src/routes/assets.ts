@@ -986,7 +986,7 @@ router.post(
       req.file.originalname || req.file.fieldname || 'upload',
       visibility,
       metadata,
-      { svg: 'sanitize', encrypted },
+      encrypted ? { svg: 'sanitize', encrypted } : { svg: 'sanitize' },
     );
 
     logger.info('File uploaded via direct endpoint', {
