@@ -1442,8 +1442,7 @@ router.get(
  *                             type: string
  *                             example: organization
  *                           displayName:
- *                             type: string
- *                             nullable: true
+ *                             type: [string, "null"]
  *                           otherOwners:
  *                             type: integer
  *                             example: 0
@@ -1457,8 +1456,7 @@ router.get(
  *                                 userId:
  *                                   type: string
  *                                 displayName:
- *                                   type: string
- *                                   nullable: true
+ *                                   type: [string, "null"]
  *                                 role:
  *                                   type: string
  *                                   example: admin

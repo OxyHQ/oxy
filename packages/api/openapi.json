@@ -344,17 +344,23 @@
         ],
         "properties": {
           "displayName": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "avatar": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "File id."
           },
           "bio": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "links": {
             "type": "array",
@@ -461,7 +467,7 @@
         "properties": {
           "appId": "{ type: string }",
           "name": "{ type: string }",
-          "icon": "{ type: string, nullable: true }",
+          "icon": "{ type: [string, \"null\"] }",
           "supports": {
             "$ref": "#/components/schemas/AppProfileSupport"
           },
@@ -82954,8 +82960,10 @@
                                 "example": "organization"
                               },
                               "displayName": {
-                                "type": "string",
-                                "nullable": true
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "otherOwners": {
                                 "type": "integer",
@@ -82973,8 +82981,10 @@
                                       "type": "string"
                                     },
                                     "displayName": {
-                                      "type": "string",
-                                      "nullable": true
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     },
                                     "role": {
                                       "type": "string",
