@@ -40,7 +40,7 @@ public struct FlowField: View {
   let content: View
 
   var body: some View {
-    VStack(alignment: .leading, spacing: "6") {
+    VStack(alignment: .leading, spacing: .xsPlus) {
       Text(label).font(.sm).leading("20px").weight(.medium).foregroundStyle(.foreground)
       content
       if let text = description {

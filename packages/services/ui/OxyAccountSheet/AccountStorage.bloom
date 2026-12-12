@@ -318,7 +318,7 @@ public struct StorageCard: View {
       .frame(width: .full)
       .label("\(text("accountMenu.storage.title")), \(readout) \(percent)")
       .onPress { expanded = !expanded }
-      HStack(alignment: .center, spacing: "1") {
+      HStack(alignment: .center, spacing: .xxs) {
         for segment in segments {
           VStack(alignment: .leading, spacing: .none) {}
             .frame(width: barWidth * min(1.0, segment.bytes / max(1.0, s.limitBytes)), height: storageSizes.space.bar)
@@ -330,7 +330,7 @@ public struct StorageCard: View {
       .background(.mutedFill)
       .corner(.full)
       .clipped()
-      .padding(.top, "6")
+      .padding(.top, .xsPlus)
       .onLayout { e in
         barWidth = e.nativeEvent.layout.width
       }
@@ -361,7 +361,7 @@ public struct StorageCard: View {
         if let s = storage, let segments = accountStorageSegments(storage) {
           usage(s, segments)
         } else {
-          VStack(alignment: .leading, spacing: "6") {
+          VStack(alignment: .leading, spacing: .xsPlus) {
             Text(text("accountMenu.storage.title")).font(.sm).weight(.medium).foregroundStyle(.muted)
             Text(text("accountMenu.storage.unavailable")).font(.sm).foregroundStyle(.muted)
           }
@@ -376,7 +376,7 @@ public struct StorageCard: View {
         }
       }
       .padding(.horizontal, .lg)
-      .padding(.top, "10")
+      .padding(.top, .smPlus)
       .padding(.bottom, .lg)
       .frame(width: .full)
     }
