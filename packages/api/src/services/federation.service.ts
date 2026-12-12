@@ -918,16 +918,27 @@ class FederationService {
     if (!user) return null;
     if (profile.avatarUrl) {
       const [source] = await getDb()
-        .select({ avatar: users.avatar })
+        .select({ avatar: users.avatar, avatarFetchedAt: users.federationLastAvatarFetchedAt })
         .from(users)
         .where(eq(users.id, result.identity.userId));
       const avatar = source?.avatar ?? undefined;
-      if (opts.forceAvatarRefresh || !isAvatarFileId(avatar)) {
+      // A stored mirror is re-checked once it is older than STALE_MS, whoever
+      // asked for this source: a changed picture is copied again, an unchanged
+      // one costs one conditional request. Without this a mirror was re-checked
+      // only on an explicit refresh, which `/federation/identities/resolve` (every
+      // Mention sync, an AP `Update` included) never sends, so a new picture
+      // never replaced the first one copied.
+      const mirrored = isAvatarFileId(avatar);
+      const mirrorStale =
+        mirrored &&
+        (!source?.avatarFetchedAt || Date.now() - source.avatarFetchedAt.getTime() >= STALE_MS);
+      const force = opts.forceAvatarRefresh === true || mirrorStale;
+      if (force || !mirrored) {
         this.scheduleAvatarRefresh(
           result.identity.userId,
           profile.avatarUrl,
           storedAvatarFileId(avatar),
-          { force: opts.forceAvatarRefresh === true },
+          { force },
         );
       }
     }
