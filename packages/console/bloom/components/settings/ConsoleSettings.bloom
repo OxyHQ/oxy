@@ -23,6 +23,7 @@ public struct ConsoleSettingsDialog: View {
 }
 
 /// The list (`PAGES` and the Oxy group): each page's title and glyph.
+@MainActor
 func consoleSettingsGroups() -> [SettingsDialogGroup] {
   [
     SettingsDialogGroup(
@@ -38,7 +39,14 @@ func consoleSettingsGroups() -> [SettingsDialogGroup] {
     SettingsDialogGroup(
       id: "oxy",
       title: "Oxy",
-      pages: [SettingsDialogPage(id: OXY_ACCOUNT_PAGE, title: String(localized: "settingsPage.manageOxyAccount"), icon: .accountCircle)],
+      pages: [
+        SettingsDialogPage(
+          id: OXY_ACCOUNT_PAGE,
+          title: String(localized: "settingsPage.manageOxyAccount"),
+          icon: .accountCircle,
+          action: { openOxyAccount() },
+        ),
+      ],
     ),
   ]
 }
@@ -53,8 +61,6 @@ struct ConsoleSettingsPage: View {
       AppearancePage()
     case "language":
       LanguagePage()
-    case "oxy-account":
-      OxyAccountPage()
     case "audit":
       AuditPage()
     default:
@@ -125,14 +131,13 @@ struct LanguagePage: View {
   }
 }
 
-/// "Manage your Oxy account": the dialog closes, and once it has, Oxy's account center opens (`showBottomSheet('ManageAccount')`).
-struct OxyAccountPage: View {
-  var body: some View {
-    EmptyView()
-      .task {
-        consoleSettings.close()
-        try? await sleep(for: .milliseconds(200))
-        Session.shared.manageAccount()
-      }
+/// "Manage your Oxy account", a row that runs an action: the dialog closes, and once it has, Oxy's account center opens
+/// (`showBottomSheet('ManageAccount')` after the dialog's close).
+@MainActor
+func openOxyAccount() {
+  consoleSettings.close()
+  Task {
+    try? await sleep(for: .milliseconds(200))
+    Session.shared.manageAccount()
   }
 }
