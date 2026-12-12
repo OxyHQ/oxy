@@ -193,6 +193,32 @@ export interface AvatarDownloadResult {
   source?: 'remote' | 'instagram_graph';
   /** The mirrored picture's seed colour (`#rrggbb`), when it has one. */
   color?: string;
+  /**
+   * The stored file this result's `fileId` replaces. Still live: the caller
+   * retires it ({@link retireReplacedAvatar}) once the user's row names the new
+   * file, never before.
+   */
+  replacedFileId?: string;
+}
+
+/**
+ * Delete a federated avatar file a new mirror replaced, once the user's row
+ * names the new one. Deleting it first (as the download once did) left the row,
+ * and every app's cached copy of the profile, naming a file that was gone: a
+ * Mention profile header drew an empty disc while the account's posts already
+ * showed the new picture (sam@neopaquita.es, 2026-12-12). Never throws.
+ */
+export async function retireReplacedAvatar(
+  replacedFileId: string | undefined,
+  currentFileId: string | null | undefined,
+): Promise<void> {
+  const replaced = storedAvatarFileId(replacedFileId);
+  if (replaced === undefined || replaced === currentFileId) return;
+  try {
+    await getAssetService().deleteFile(replaced, true);
+  } catch {
+    // Already gone: nothing is owed.
+  }
 }
 
 function avatarFailure(
@@ -240,11 +266,13 @@ export async function storedAvatarExists(fileId: unknown): Promise<boolean> {
  * still current — we skip the download+upload round-trip entirely and signal
  * `notModified: true` so the caller can still advance its throttle clock.
  *
- * If the user already has an avatar file, the old one is deleted before the
- * new upload (only when we actually downloaded a new image).
+ * The stored file is never deleted here: the user's row still names it, and
+ * every app that cached it still draws it. A result whose file replaces it
+ * carries `replacedFileId`; the caller retires that file with
+ * {@link retireReplacedAvatar} only once the row names the new one.
  *
  * @param avatarUrl              - Remote avatar URL to fetch.
- * @param existingAvatarFileId   - Current stored file id (deleted on replace).
+ * @param existingAvatarFileId   - Current stored file id (replaced, never deleted here).
  * @param conditional            - Stored validators to replay as conditional headers.
  */
 export async function fetchAndStoreAvatar(
@@ -467,19 +495,22 @@ async function downloadAndStoreAvatarWithLease(
 
     const fileId = file.id;
 
-    // Delete the replaced avatar only after the new durable file is present.
-    // If dedupe returned the same file, keep it.
+    // The replaced file stays until the row names this one (`retireReplacedAvatar`).
+    // If dedupe returned the same file, nothing is replaced.
     const priorFileId = storedAvatarFileId(existingAvatarFileId);
-    if (priorFileId !== undefined && priorFileId !== fileId) {
-      try {
-        await assetService.deleteFile(priorFileId, true);
-      } catch {
-        // Old file may already be gone — not critical
-      }
-    }
+    const replacedFileId =
+      priorFileId !== undefined && priorFileId !== fileId ? priorFileId : undefined;
 
     const color = (await avatarSeedColor(image.buffer)) ?? undefined;
-    return { fileId, etag, lastModified, notModified: false, source: 'remote', color };
+    return {
+      fileId,
+      etag,
+      lastModified,
+      notModified: false,
+      source: 'remote',
+      color,
+      ...(replacedFileId ? { replacedFileId } : {}),
+    };
   } catch (err) {
     logger.warn(`Failed to download/store federated avatar: ${err}`);
     return avatarFailure('transient', 'transport');

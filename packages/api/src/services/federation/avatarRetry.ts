@@ -29,6 +29,7 @@ import {
   type AvatarDownloadResult,
 } from '../federation.service';
 import { acquireAvatarOriginLease } from './avatarFetchBackpressure';
+import { retireReplacedAvatar } from './avatarDownload';
 import { fetchInstagramGraphProfile, instagramGraphUserIdFromActorUri } from './instagramGraph';
 
 /** A claimed row is re-claimable after this if the process dies mid-retry. */
@@ -186,18 +187,18 @@ export async function retryFederatedAvatar(userId: string): Promise<AvatarRetryO
     return { state: 'skipped', reason: 'already_mirrored' };
   }
   if (stored.fileId) {
-    publishIfChanged(
+    const mirrored = await persistFederatedAvatarObserved(
       userId,
-      await persistFederatedAvatarObserved(
-        userId,
-        { fileId: stored.fileId, color: stored.color },
-        {
-          federationLastAvatarFetchedAt: now,
-          federationAvatarETag: stored.etag ?? null,
-          federationAvatarLastModified: stored.lastModified ?? null,
-        },
-      ),
+      { fileId: stored.fileId, color: stored.color },
+      {
+        federationLastAvatarFetchedAt: now,
+        federationAvatarETag: stored.etag ?? null,
+        federationAvatarLastModified: stored.lastModified ?? null,
+      },
     );
+    publishIfChanged(userId, mirrored);
+    // The replaced copy goes only once the row names the new one.
+    if (mirrored.written) await retireReplacedAvatar(stored.replacedFileId, stored.fileId);
     return { state: 'mirrored', source: stored.source, host: host ?? '' };
   }
   const reason = stored.reason ?? 'unexpected';

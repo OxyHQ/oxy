@@ -93,6 +93,7 @@ import {
   fetchAndStoreAvatar,
   freshInstagramGraphAvatarUrl,
   releaseAvatarRefreshSlot,
+  retireReplacedAvatar,
   storedAvatarExists,
   storedAvatarFileId,
 } from './federation/avatarDownload';
@@ -1044,7 +1045,12 @@ class FederationService {
     });
     // The validators describe the Graph URL's bytes, not the bridge URL a later
     // conditional request is sent to, so none are carried forward.
-    return { fileId: fallback.fileId, notModified: false, source: 'instagram_graph' };
+    return {
+      fileId: fallback.fileId,
+      notModified: false,
+      source: 'instagram_graph',
+      ...(fallback.replacedFileId ? { replacedFileId: fallback.replacedFileId } : {}),
+    };
   }
 
   /**
@@ -1354,6 +1360,9 @@ class FederationService {
       // nothing.
       if (mirrored.changed) userCache.invalidate(userId);
       countIdentityWriteInvalidation('avatar', mirrored.changed);
+      // Only now that the row names the new copy (and the apps were told) does
+      // the replaced one go.
+      if (mirrored.written) await retireReplacedAvatar(stored.replacedFileId, stored.fileId);
 
       logger.info(`Background-refreshed federated avatar for ${userId}`);
     } catch (err) {
