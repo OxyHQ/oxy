@@ -759,36 +759,25 @@ public final class OxyAccount {
   /// account as the server now holds it takes its place (`reconcile:`), and a refusal puts back the account as it was before
   /// (`rollback:`) and throws its `SignInFailure`. Another account in front by then is left alone.
   public func updateProfile(_ updates: JSONValue) async throws -> OxyUser? {
-    let account = self.session.userId
     let before = self.user
-    let call = Mutation<JSONValue, OxyUser?>(
+    let call = Mutation(
       key: ["oxy-update-profile"],
-      optimistic: { _, edit in
-        guard let held = before, held.id == account else {
-          return
-        }
-        if let edited = readUser(editedUserRecord(held.raw, edit)) {
-          self.loaded = edited
-        }
-      },
-      reconcile: { _, saved, _ in
-        if let user = saved {
-          if user.id == self.session.userId {
-            self.loaded = user
-          }
-        }
-      },
-      rollback: { _, _, _ in
-        if let held = before {
-          if held.id == self.session.userId {
-            self.loaded = held
-          }
-        }
-      },
+      optimistic: { _, edit in self.holdOwn(before.flatMap { held in readUser(editedUserRecord(held.raw, edit)) }) },
+      reconcile: { _, saved, _ in self.holdOwn(saved) },
+      rollback: { _, _, _ in self.holdOwn(before) },
     ) { (edit: JSONValue) in
       readUser(try authPayload(await self.profileSend(edit)))
     }
     return try await call(updates)
+  }
+
+  /// `user` held as the account, while it is the account in front.
+  func holdOwn(_ user: OxyUser?) {
+    if let held = user {
+      if held.id == self.session.userId {
+        self.loaded = held
+      }
+    }
   }
 
   /// How `updateProfile` reaches Oxy: `PUT /users/me` as this account. The tests give their own.
