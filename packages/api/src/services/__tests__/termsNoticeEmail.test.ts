@@ -185,6 +185,10 @@ it('writes the effective date and every link into both parts, escaped', () => {
     expect(part).toContain('legal@oxy.so');
   }
   expect(mail.html).toContain('<a href="https://accounts.oxy.so/data">');
+  for (const part of [mail.text, mail.html]) {
+    expect(part).toContain('one set of Terms of Service for all Oxy services');
+    expect(part).toContain('no longer have a separate annex for each app');
+  }
   expect(mail.html).not.toContain('{{');
   expect(mail.html).not.toContain('<ana>');
   expect(
@@ -194,6 +198,32 @@ it('writes the effective date and every link into both parts, escaped', () => {
       effectiveAt: new Date('2027-01-02T23:00:00Z'),
     }).text,
   ).toContain('2 de enero de 2027');
+});
+
+it('says there is one Terms of Service and names no per-app annex, in either language', () => {
+  for (const language of ['en', 'es'] as const) {
+    const mail = renderTermsNoticeEmail({
+      language,
+      username: null,
+      effectiveAt: new Date('2027-01-02T23:00:00Z'),
+    });
+    // The one mention of an annex says there is none; the links name the Terms' sections.
+    const withoutDenial = mail.text.replace(
+      /separate annex for each app|un anexo para cada aplicación/,
+      '',
+    );
+    expect(withoutDenial).not.toMatch(/annex|anexo/i);
+    expect(mail.text).not.toMatch(/Terms & Conditions|Términos y Condiciones/);
+    expect(mail.text).toContain('#section-24');
+    expect(mail.text).toContain('#section-25');
+  }
+  expect(
+    renderTermsNoticeEmail({
+      language: 'es',
+      username: null,
+      effectiveAt: new Date('2027-01-02T23:00:00Z'),
+    }).text,
+  ).toContain('unos únicos Términos del Servicio para todos los servicios de Oxy');
 });
 
 it('sends only on an explicit --confirm', () => {

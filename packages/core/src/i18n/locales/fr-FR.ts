@@ -838,7 +838,7 @@ const dict = {
     immediateStart:
       'J’accepte les {{terms}} et je veux commencer maintenant ; si je me rétracte dans les 14 jours, la partie non utilisée me sera remboursée.',
     termsLink: 'Conditions',
-    annexD: 'Annexe D (Oxy One)',
+    oneTerms: "Conditions d'utilisation, section 25 (Oxy One)",
     signIn: 'Connectez-vous pour continuer',
     continue: 'Continuer vers le paiement',
     checkStatus: 'Vérifier l’état du paiement',

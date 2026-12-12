@@ -24,7 +24,7 @@ export const OXY_ONE_AUDIENCE_THEMES = {
   business: 'one-professional-theme',
 } as const;
 
-/** USD minor units. Monthly credits are Annex D2.2's, the legal source:
+/** USD minor units. Monthly credits are those of section 25.2 of the Terms of Service, the legal source:
  * `__tests__/oneAnnexD.test.ts` pins them. A higher allowance is a Terms change first. */
 export const OXY_ONE_PERSONAL_PLANS = {
   Free: { monthlyPrice: 0, monthlyCredits: 0, creditDiscount: 0, storageGB: 2 },
@@ -216,7 +216,7 @@ export const OXY_ONE_PERSONAL_BENEFITS = {
 } as const;
 
 /** Annual price of one billable line: twelve months less the annual discount,
- * rounded to the nearest minor unit (Annex D2.1). */
+ * rounded to the nearest minor unit (Terms of Service, section 25.2.1). */
 export function oneAnnualMinorUnits(monthlyMinorUnits: number): number {
   return Math.round(monthlyMinorUnits * 12 * (1 - OXY_ONE_ANNUAL_DISCOUNT / 100));
 }
@@ -258,7 +258,7 @@ export function onePlanQuote(
 /* -------------------------------------------------------------------------- *
  * ONE plan definition: every consumer (billing catalogue, accounts, website)
  * reads plan terms from here. The tables above are its data; the functions
- * below are its views. Annex D of the published Terms is the legal source, and
+ * below are its views. Section 25 of the published Terms of Service is the legal source, and
  * `__tests__/oneAnnexD.test.ts` pins this file to it number by number.
  * -------------------------------------------------------------------------- */
 
@@ -269,7 +269,7 @@ export interface OneIncludedApp {
   tier: string;
 }
 
-/** One plan with everything Annex D states about it, USD minor units. */
+/** One plan with everything section 25 of the Terms of Service states about it, USD minor units. */
 export interface OnePlanDefinition extends OnePlan {
   audience: OneAudience;
   mode: PersonalPlanMode;
@@ -304,7 +304,7 @@ function includedApps(audience: OneAudience, tier: OneTierName): OneIncludedApp[
     ...app('mention', subscriptions('mention')),
     ...app('noted', subscriptions('noted')),
   ];
-  // Annex D2.2 / D2.3 list Homiio Plus and no Mercaria for Personal.
+  // Section 25.2 of the Terms of Service lists Homiio Plus and no Mercaria for Personal.
   if (audience === 'personal')
     return [...common, ...app('homiio', subscriptions('homiio')), ...inboxAndClarity];
   // D2.4: Creator carries Mercaria Creator and never Homiio Plus.
@@ -352,7 +352,7 @@ export function getOnePlanDefinitions(
 }
 
 /**
- * The Business Mention Boost allowance (Annex D6.3). ONE configured amount: US$50 a
+ * The Business Mention Boost allowance (Terms of Service, section 25.6.3). ONE configured amount: US$50 a
  * month for each paid Business plan, in USD minor units. The table lists the fixed
  * equivalent in each supported Boost checkout currency. The subscription currency
  * does not restrict spending, and the allowance uses no live exchange rates.
