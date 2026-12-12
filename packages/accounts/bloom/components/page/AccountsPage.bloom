@@ -11,6 +11,7 @@
 // keeps it, with no menu button.
 
 import AccountsChrome
+import AskAlia
 import OxyAccountSheet
 import OxyClient
 import OxyCore
@@ -24,6 +25,9 @@ public struct AccountsPage: View {
   public var subtitle: String? = none
   /// A page pushed over a section (a device's detail): Back instead of the menu button.
   public var pushed: Bool = false
+  /// The home, whose hero says who is signed in in place of a large title (the original's home draws no `ScreenHeader`): the title
+  /// shows in the bar only once the page scrolls.
+  public var hero: Bool = false
   public let content: View
 
   public var body: some View {
@@ -45,10 +49,14 @@ public struct AccountsPage: View {
     }
     .topToolbar(
       TopToolbar(title)
-        .subtitle(subtitle)
-        .titleDisplay(.large)
+        .subtitle(hero ? none : subtitle)
+        .titleDisplay(hero ? .inline : .large)
+        .titleReveal(hero ? .onScroll : .auto)
         .toolbarLeading { if !pushed { MenuButton() } }
-        .toolbar { AccountAvatarButton() },
+        .toolbar {
+          AskAliaHeaderButton()
+          AccountAvatarButton()
+        },
     )
     .scrollEdge(.soft)
   }
@@ -70,6 +78,33 @@ public struct MenuButton: View {
         Button(Icon(.menuLine))
         .label(String(localized: "a11y.menu"))
         .onPress { chrome.openDrawer() }
+      }
+    }
+  }
+}
+
+/// "Ask Alia" (the header's `AskAlia`): Alia's sparkle, with her name beside it from 768 (the original's desktop), alone below; it
+/// opens the app's one sheet on Alia (`AskAlia.shared.ask()`), or Oxy's sign-in signed out.
+public struct AskAliaHeaderButton: View {
+  private let viewport = Viewport.shared
+
+  public init() {}
+
+  public var body: some View {
+    ButtonGroup {
+      if viewport.regular {
+        Button {
+          Icon(.sparkling)
+          Text(String(localized: "alia.ask"))
+        }
+        .label(String(localized: "alia.ask"))
+        .hint(String(localized: "alia.askHint"))
+        .onPress { AskAlia.shared.ask() }
+      } else {
+        Button(Icon(.sparkling))
+        .label(String(localized: "alia.ask"))
+        .hint(String(localized: "alia.askHint"))
+        .onPress { AskAlia.shared.ask() }
       }
     }
   }

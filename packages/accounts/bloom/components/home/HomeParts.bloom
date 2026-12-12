@@ -1,0 +1,286 @@
+// The home's parts (the Expo app's components/home/home-header.tsx, home-bottom-actions.tsx, components/quick-actions-section.tsx,
+// components/recent-activity-section.tsx and hooks/home/*): the hero, the quick actions, the recent activity cards, the identities
+// card, the security overview and the three round actions at its foot.
+
+import AccountReads
+import ManagedAccountGroups
+import OxyAccountCenter
+import OxyAccountData
+import OxyClient
+import OxyCore
+import RelativeTime
+import Sections
+import Security
+import Session
+
+/// The hero's avatar (`size={100}`) and the welcome animation's box behind it (600 by 100).
+let heroSizes = defineTokens({ avatarSize: { hero: 100 }, space: { heroWidth: 600, heroHeight: 100 } })
+
+/// The welcome animation behind the avatar (`welcomeheader_background_op1.json`, served from the page's own origin).
+let HERO_ANIMATION = "/lottie/welcomeheader_background_op1.json"
+
+/// The search's suggestions under the hero (`chips`): what each searches for.
+let SEARCH_CHIPS: [String] = ["devices", "security", "activity", "email", "alia"]
+
+/// The recent activity cards the home shows (`MAX_HOME_ACTIVITY_CARDS`).
+let HOME_ACTIVITY_CARDS = 3
+
+/// Opens the search with `query` (`handleSearch`): `/search?q=…`, or the empty search.
+func openSearch(_ query: String? = none) {
+  if let q = query { push(href: "/search?q=\(percentEncoded(q))") } else { push(href: "/search") }
+}
+
+/// The hero (`HomeHeader`): the welcome animation with the avatar over it (a press changes the picture), the name, the line under it,
+/// the search and its suggestions.
+public struct HomeHero: View {
+  public let name: String
+  public let avatar: String?
+  private let session = Session.shared
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      ZStack {
+        Lottie(HERO_ANIMATION).loop().decorative().frame(width: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight)
+        Button(Avatar(avatar ?? "", { name: name }).size(heroSizes.avatarSize.hero))
+        .style(.plain)
+        .label(String(localized: "a11y.avatar"))
+        .hint(String(localized: "a11y.avatarHint"))
+        .onPress { session.showScreen("ChangeAvatar") }
+      }
+      .frame(width: .full, maxWidth: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight)
+      .clipped()
+      VStack(alignment: .center, spacing: .sm) {
+        Text(name).font(.title2).weight(.semibold).textAlign(.center)
+        Text(String(localized: "home.subtitle")).foregroundStyle(.muted).textAlign(.center)
+      }
+      .padding(.top, .md)
+      VStack(alignment: .center, spacing: .none) {
+        Button {
+          Icon(.search)
+          Text(String(localized: "home.search")).grow()
+        }
+        .style(.outline)
+        .tint(.neutral)
+        .size(.large)
+        .label(String(localized: "home.search"))
+        .hint(String(localized: "a11y.searchHint"))
+        .onPress { openSearch() }
+        .frame(width: .full)
+      }
+      .padding(.top, .xl)
+      .frame(width: .full)
+      HStack(alignment: .center, spacing: .sm) {
+        for query in SEARCH_CHIPS {
+          let label = String(localized: "home.searchChips.\(query)")
+          Button(label)
+          .style(.outline)
+          .tint(.neutral)
+          .size(.sm)
+          .label(String(localized: "a11y.suggestion", args: ["title": label]))
+          .onPress { openSearch(query) }
+          .id(query)
+        }
+      }
+      .wrap()
+      .justify(.center)
+      .padding(.top, .lg)
+    }
+    .frame(width: .full, maxWidth: heroSizes.space.heroWidth)
+    .alignSelf(.center)
+  }
+}
+
+/// One quick action (`QuickAction`): where it goes, its glyph and colour, its words.
+public struct QuickAction {
+  public let id: String
+  public let glyph: Glyph
+  public let tint: ColorRole
+  public let title: String
+  public let href: String
+}
+
+/// The quick actions (`useQuickActions`), in the original's order.
+public func homeQuickActions() -> [QuickAction] {
+  [
+    QuickAction(id: "personal-info", glyph: .contactsBook, tint: .success, title: String(localized: "home.quickActions.personalInfo"), href: "/personal-info"),
+    QuickAction(id: "security", glyph: .shieldCheck, tint: .info, title: String(localized: "home.quickActions.security"), href: "/security"),
+    QuickAction(id: "devices", glyph: .computer, tint: .info, title: String(localized: "home.quickActions.devices"), href: "/devices"),
+    QuickAction(id: "data", glyph: .equalizer, tint: .tertiary, title: String(localized: "home.quickActions.data"), href: "/data"),
+    QuickAction(id: "sharing", glyph: .group, tint: .error, title: String(localized: "home.quickActions.sharing"), href: "/sharing"),
+    QuickAction(id: "payments", glyph: .wallet3, tint: .warning, title: String(localized: "home.quickActions.payments"), href: "/payments"),
+    QuickAction(id: "storage", glyph: .cloud, tint: .warning, title: String(localized: "home.quickActions.storage"), href: "/storage"),
+    QuickAction(id: "family", glyph: .share, tint: .error, title: String(localized: "drawer.thirdParty"), href: "/family"),
+  ]
+}
+
+/// The quick actions in a row that scrolls sideways (`QuickActionsSection`): each a pill with its glyph in its tinted circle.
+public struct QuickActionsRow: View {
+  public init() {}
+
+  public var body: some View {
+    ChipRow {
+      for action in homeQuickActions() {
+        Button {
+          AccountRowIcon(glyph: action.glyph, tint: action.tint)
+          Text(action.title)
+        }
+        .style(.outline)
+        .tint(.neutral)
+        .label(action.title)
+        .onPress { push(href: action.href) }
+        .id(action.id)
+      }
+    }
+    .spacing(.xsPlus)
+    .label(String(localized: "home.sections.quickActions"))
+  }
+}
+
+/// The newest events as cards in a row that scrolls sideways (`RecentActivitySection`), each going to the security page.
+public struct RecentActivityRow: View {
+  public let events: [SecurityEvent]
+
+  public var body: some View {
+    ScrollArea {
+      HStack(alignment: .center, spacing: .md) {
+        for event in events.prefix(HOME_ACTIVITY_CARDS) {
+          let title = eventDescription(event)
+          let time = formatRelativeTime(event.timestamp)
+          Card {
+            AccountRowIcon(glyph: eventGlyph(event.eventType), tint: severityTint(event.severity.isEmpty ? "low" : event.severity))
+            VStack(alignment: .leading, spacing: .xxs) {
+              Text(title).weight(.semibold).lines(1)
+              Text(time).font(.sm).foregroundStyle(.muted).lines(1)
+            }
+          }
+          .style(.outline)
+          .axis(.horizontal)
+          .align(.center)
+          .spacing(.md)
+          .padding(.all, .md)
+          .frame(minWidth: "200", maxWidth: "280")
+          .label("\(title), \(time)")
+          .onPress { push(href: "/security") }
+          .id(event.id)
+        }
+      }
+    }
+    .axis(.horizontal)
+    .scrollbar(.never)
+    .frame(width: .full)
+  }
+}
+
+/// The identities card (`useManagedAccountItems`): how many accounts the person manages and whether the app is signed in as one,
+/// Create account and Manage all; or, with none, Create account.
+@MainActor
+public func identityRows(_ accounts: [ManagedAccountNode], currentId: String?) -> View {
+  let session = Session.shared
+  let manageable = accounts.filter { $0.relationship != "self" }
+  let actingAs = manageable.contains(where: { $0.accountId == currentId })
+  Group {
+    if manageable.isEmpty {
+      accountRow(
+        String(localized: "home.identities.noManaged"),
+        subtitle: String(localized: "home.identities.noManagedSubtitle"),
+        glyph: .userAdd,
+        tint: .error,
+        chevron: true,
+        onPress: { session.showScreen("CreateAccount") },
+      )
+    } else {
+      accountRow(
+        String(localized: "home.identities.managedCount", count: Double(manageable.count)),
+        subtitle: String(localized: actingAs ? "home.identities.managedActingAs" : "home.identities.managedSubtitle"),
+        glyph: .team,
+        tint: .error,
+        chevron: true,
+        onPress: { push(href: "/managed-accounts") },
+      )
+      accountRow(String(localized: "home.identities.createNew"), glyph: .userAdd, tint: .success, chevron: true, onPress: {
+        session.showScreen("CreateAccount")
+      })
+      accountRow(String(localized: "home.identities.manageAll"), glyph: .settings3, tint: .tertiary, chevron: true, onPress: {
+        push(href: "/managed-accounts")
+      })
+    }
+  }
+}
+
+/// How the account's recovery reads on the home (`useSecurityOverviewItems`' recovery row): whether it needs attention (no Commons and
+/// no email), its line's key and the email it names, and whether Commons is linked; none while unknown ("Checking…").
+public struct RecoveryOverview: Equatable {
+  public let needsAttention: Bool
+  public let lineKey: String
+  public var email: String? = none
+  public let linked: Bool
+}
+
+/// The recovery row of `root` (none while unknown).
+public func recoveryOverview(_ root: IdentityRootStatus?) -> RecoveryOverview {
+  guard let status = root else {
+    return RecoveryOverview(needsAttention: false, lineKey: "home.securityOverview.recoveryChecking", linked: false)
+  }
+  if status.rootLinked {
+    return RecoveryOverview(needsAttention: false, lineKey: "home.securityOverview.recoveryInCommons", linked: true)
+  }
+  if let email = status.recoveryEmail, !email.isEmpty {
+    return RecoveryOverview(needsAttention: false, lineKey: "home.securityOverview.recoveryEmail", email: email, linked: false)
+  }
+  return RecoveryOverview(needsAttention: true, lineKey: "home.securityOverview.recoveryNotSecured", linked: false)
+}
+
+/// The security overview (`useSecurityOverviewItems`) on the web, where there is no biometric row: account recovery (Commons, an
+/// email, or not set up; a press links Commons when it is not linked) and the security status.
+@MainActor
+public func securityOverviewRows(_ root: IdentityRootStatus?) -> View {
+  let session = Session.shared
+  let overview = recoveryOverview(root)
+  let known = root != none
+  Group {
+    accountRow(
+      String(localized: "home.securityOverview.recovery"),
+      subtitle: String(localized: overview.lineKey, args: ["email": overview.email ?? ""]),
+      glyph: overview.linked ? .key2 : .mailCheck,
+      tint: overview.needsAttention ? .info : .success,
+      onPress: {
+        if known && !overview.linked { session.showScreen("LinkCommons") } else { push(href: "/security") }
+      },
+    )
+    accountRow(
+      String(localized: "home.securityOverview.securityStatus"),
+      subtitle: String(localized: overview.needsAttention ? "home.securityOverview.needsAttention" : "home.securityOverview.protected"),
+      glyph: .lock,
+      tint: overview.needsAttention ? .warning : .success,
+      onPress: { push(href: "/security") },
+    )
+  }
+}
+
+/// The three round actions at the home's foot (`HomeBottomActions`): read the account again, the devices, Manage your Oxy account.
+public struct HomeBottomActions: View {
+  private let session = Session.shared
+
+  public init() {}
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      Button(Icon(.refresh)).shape(.circle).style(.subtle).tint(.info).label(String(localized: "a11y.refresh")).onPress {
+        Task {
+          await session.refresh()
+          readAccountAgain()
+        }
+      }
+      Button(Icon(.computer)).shape(.circle).style(.subtle).tint(.info).label(String(localized: "drawer.devices")).onPress {
+        push(href: "/devices")
+      }
+      Button(Icon(.menu)).shape(.circle).style(.subtle).tint(.vivid).label(String(localized: "a11y.menu")).onPress {
+        session.manageAccount()
+      }
+    }
+    .justify(.center)
+    .padding(.top, .xxxl)
+    .padding(.bottom, .xxl)
+    .frame(width: .full)
+  }
+}

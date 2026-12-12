@@ -1,13 +1,132 @@
+import AccountReads
+import Formats
+import Home
+import OxyAccountCenter
+import OxyAccountData
+import OxyClient
+import OxyCore
 import Page
-import SettingsDialog
+import Sections
+import Session
 
-/// `/` (app/(tabs)/index.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: home: the hero (avatar, welcome, search), account cards, quick actions, security overview, recommendations, identity root, recent activity.
+/// `/` (app/(tabs)/index.tsx): the hero (the avatar over the welcome animation, the name, the search and its suggestions), then
+/// Recommendations (a username to set), Quick actions, Account info, Recent activity, Overview (devices, sessions, username), the
+/// accounts the person manages and Security (recovery and its status), and the three round actions at the foot.
 struct HomeScreen: View {
+  private let session = Session.shared
+  @Query private var devices: [UserDevice] = devicesQuery()
+  @Query private var recent: SecurityActivityPage = recentSecurityQuery(5)
+  @Query private var root: IdentityRootStatus? = identityRootQuery()
+  @Query private var accounts: [ManagedAccountNode] = managedAccountsQuery()
+  @Query private var sessions: [DeviceSessionInfo] = deviceSessionsQuery()
+
+  /// The name the home greets (`displayName`): the account's display name, else its handle, else "Unnamed".
+  func name() -> String {
+    session.user?.name?.displayName ?? userHandle(session.user) ?? String(localized: "common.unnamed")
+  }
+
+  func rootStatus() -> IdentityRootStatus? {
+    guard let read = root.value else { return none }
+    return read
+  }
+
+  func editName() { session.showScreen("EditProfileField", props: ["fieldType": "displayName"]) }
+
+  func setUsername() { session.showScreen("EditProfileField", props: ["fieldType": "username"]) }
+
+  /// Account info (`useAccountCards`): the name and when the account was made.
+  func accountCards() -> [InfoCard] {
+    let created = formatDate(session.user?.createdAt)
+    return [
+      InfoCard(id: "name", glyph: .user, tint: .success, title: String(localized: "home.accountInfo.fullName"), value: name(), onPress: {
+        editName()
+      }),
+      InfoCard(
+        id: "created",
+        glyph: .calendar,
+        tint: .tertiary,
+        title: String(localized: "home.accountInfo.accountCreated"),
+        value: created.isEmpty ? "—" : created,
+      ),
+    ]
+  }
+
+  /// Overview (`useQuickStatsCards`): the devices, this device's sessions (every one not marked another's), the username.
+  func statsCards() -> [InfoCard] {
+    let username = session.user?.username
+    let sessionCount = (sessions.value ?? []).count
+    return [
+      InfoCard(
+        id: "devices-count",
+        glyph: .computer,
+        tint: .info,
+        title: String(localized: "home.stats.activeDevices"),
+        value: String(localized: "home.stats.activeDevicesValue", count: Double(devices.value?.count ?? 0)),
+        onPress: { push(href: "/devices") },
+      ),
+      InfoCard(
+        id: "sessions-count",
+        glyph: .group,
+        tint: .info,
+        title: String(localized: "home.stats.activeSessions"),
+        value: String(localized: "home.stats.activeSessionsValue", count: Double(sessionCount)),
+        onPress: { push(href: "/security") },
+      ),
+      InfoCard(
+        id: "username-status",
+        glyph: .userFollow,
+        tint: .success,
+        title: String(localized: "home.stats.username"),
+        value: username.map { "@\($0)" } ?? String(localized: "common.notSet"),
+        onPress: { if username != none { push(href: "/personal-info") } else { setUsername() } },
+      ),
+    ]
+  }
+
+  func content() -> View {
+    let events = recent.value?.events ?? []
+    AccountsSections {
+      HomeHero(name: name(), avatar: avatarURL(session.user))
+      if session.user?.username == none {
+        AccountsSection(title: String(localized: "home.sections.recommendations")) {
+          GroupedSection {
+            accountRow(
+              String(localized: "home.recommendations.setUsername"),
+              subtitle: String(localized: "home.recommendations.setUsernameSubtitle"),
+              glyph: .user,
+              tint: .warning,
+              chevron: true,
+              onPress: { setUsername() },
+            )
+          }
+        }
+      }
+      AccountsSection(title: String(localized: "home.sections.quickActions")) { QuickActionsRow() }
+      AccountsSection(title: String(localized: "home.sections.accountInfo")) { InfoGrid(cards: accountCards()) }
+      if !events.isEmpty {
+        AccountsSection(title: String(localized: "home.sections.recentActivity")) { RecentActivityRow(events: events) }
+      }
+      AccountsSection(title: String(localized: "home.sections.overview")) { InfoGrid(cards: statsCards()) }
+      AccountsSection(
+        title: String(localized: "home.sections.yourIdentities"),
+        subtitle: String(localized: "home.sections.yourIdentitiesSubtitle"),
+      ) {
+        if accounts.isLoading {
+          RowsSkeleton(rows: 1)
+        } else {
+          GroupedSection { identityRows(accounts.value ?? [], currentId: session.accountId) }
+        }
+      }
+      AccountsSection(title: String(localized: "home.sections.security")) {
+        GroupedSection { securityOverviewRows(rootStatus()) }
+      }
+      HomeBottomActions()
+    }
+  }
+
   var body: some View {
-    AccountsPage(
-      title: String(localized: "drawer.home"),
-      subtitle: String(localized: "home.subtitle"),
-    ) { ListSkeleton() }
+    AccountsPage(title: String(localized: "drawer.home"), hero: true) {
+      if session.user == none { RowsSkeleton(rows: 6) } else { content() }
+    }
   }
 }

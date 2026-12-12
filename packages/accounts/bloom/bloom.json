@@ -34,6 +34,9 @@
     "OxyCore": { "path": "../../core" },
     // Oxy's sign-in dialog, account control, account center, terms notice and the account's data reads (services' Bloom package).
     "OxyServices": { "path": "../../services" },
+    // Alia (the Gemies SDK's Bloom package: `AskAlia`, its sheet and the API client), from the Gemies checkout beside oxy's
+    // (OxyHQ/Gemies), as Mention takes it: the original's `AccountsAskProvider` and the header's "Ask Alia".
+    "GemiesSDK": { "path": "../../../../Gemies/packages/sdk/bloom" },
   },
   "web": {
     // The headers accounts.oxy.so has today (oxy.pages-headers.ts over core's securityHeaders.ts baseline, not `sensitive`):

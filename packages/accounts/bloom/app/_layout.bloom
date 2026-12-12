@@ -5,11 +5,16 @@
 // reads read again when the account switches, the language and the theme.
 
 import AccountsChrome
+import Alia
+import AskAlia
 import I18n
 import OxyAccountSheet
 import Routes
 import Session
 import Shell
+import SettingsDialog
+
+import lazy { AskAliaSheet } from "AskAlia"
 
 struct RootLayout: View {
   private let session = Session.shared
@@ -25,10 +30,17 @@ struct RootLayout: View {
     OxyAccountSheet(account: session.account) {
       if shelled() { AccountsShell(main: stack) } else { stack }
     }
+    // Alia's one sheet for the whole app (`AccountsAskProvider`'s `GemieAskProvider`): the header's "Ask Alia" opens it with
+    // `AskAlia.shared.ask()`. Its chat is a chunk of its own, loaded once the page is idle or the sheet first opens.
+    .sheet(AskAlia.shared.presented, { Deferred { AskAliaSheet() } placeholder: { ListSkeleton() } }, { onDismiss: { AskAlia.shared.dismiss() } })
     .documentTitle(String(localized: "head.title"))
     .documentLanguage(locale.locale)
     // The cold boot of the Oxy session: this origin's credential, or nobody. It never signs in.
-    .task { await session.start() }
+    .task {
+      // Alia's one sheet (the Gemies SDK's `AskAlia`): signed out, asking opens Oxy's sign-in.
+      AskAlia.shared.configure(accountsAlia())
+      await session.start()
+    }
     // The account's language, or the guest's, is the app's the moment it is known (`LocaleProvider`).
     .task(id: locale.locale) { Locale.prefer(Locale(identifier: locale.locale)) }
     // Every cached read is read again when the signed-in account switches to another (`ReadAgainOnAccountSwitch`), so none shows the
