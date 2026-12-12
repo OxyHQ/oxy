@@ -85,13 +85,13 @@ public struct ConsoleSidebar: View {
         push(href: id)
       },
       size: .sm,
+      team: workspaceTeam(),
       footer: { collapsed in
         // Oxy's own account control: the person and the shared account menu (its switcher, Manage, Sign out), or Sign in.
         ProfileButton(account: session.account, expanded: !collapsed, onBeforeAddAccount: { done() })
       },
       onClose: { done() },
       messages: SidebarMessages(close: String(localized: "common.close")),
-      toolbar: { collapsed in WorkspaceSwitcher(collapsed: collapsed) },
       content: { ApplicationsTree(onAction: { done() }) },
       form: form,
     )

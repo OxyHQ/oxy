@@ -3,24 +3,43 @@ import ApiError
 import ConsoleKit
 import SettingsDialog
 import Media
+import Sidebar
 import Workspace
 
-/// The active workspace as the sidebar's switcher (`team`, `teamPlacement="header"`): its avatar and name; its menu lists the
-/// workspaces the person may act as (their own, then those shared with them, each root with its direct children), the row of the
-/// active one checked, then Workspace settings and Create workspace. Choosing one switches the session into it.
-public struct WorkspaceSwitcher: View {
-  public let collapsed: Bool
+/// The active workspace as the sidebar's team (`team`, `teamPlacement="header"`): its picture (round for a person's own, the
+/// squircle for a workspace) and name, and its menu (`WorkspaceRows`). None until the workspace is known.
+@MainActor
+public func workspaceTeam() -> SidebarTeam? {
+  guard let current = WorkspaceStore.shared.currentAccount else { return none }
+  return SidebarTeam(
+    name: accountLabel(current),
+    avatar: workspaceAvatar(current),
+    person: current.kind == "personal",
+    menuLabel: String(localized: "settingsPage.switcher.label"),
+    menu: { WorkspaceRows(current: current) },
+  )
+}
+
+/// A workspace's picture (`avatarOf`): its stored avatar, else the initial of its name.
+func workspaceAvatar(_ node: AccountNode) -> DestinationAvatar {
+  DestinationAvatar(url: storedImageURL(node.account.avatar), name: accountLabel(node))
+}
+
+/// The switcher's menu: the workspaces the person may act as (their own, then those shared with them, each root with its direct
+/// children), each with its picture and the active one checked, then Workspace settings and Create workspace. Choosing one switches
+/// the session into it.
+struct WorkspaceRows: View {
+  let current: AccountNode
   private let workspace = WorkspaceStore.shared
   private let chrome = ConsoleChrome.shared
 
   func activate(_ node: AccountNode) {
-    guard let current = workspace.currentAccount else { return }
     if node.accountId == current.accountId { return }
     Task {
       do {
         try await workspace.setCurrentAccount(node)
-        toast(String(localized: "settingsPage.switcher.switched", args: ["name": accountLabel(node)]))
-      } catch { toast(failureMessage(error, String(localized: "settingsPage.switcher.switchFailed"))) }
+        toast.success(String(localized: "settingsPage.switcher.switched", args: ["name": accountLabel(node)]))
+      } catch { toast.error(failureMessage(error, String(localized: "settingsPage.switcher.switchFailed"))) }
     }
   }
 
@@ -38,51 +57,35 @@ public struct WorkspaceSwitcher: View {
     return out
   }
 
-  func trigger(_ current: AccountNode) -> View {
-    Button(
-      HStack(alignment: .center, spacing: .sm) {
-        Avatar(storedImageURL(current.account.avatar) ?? "", { name: accountLabel(current) })
-          .size(.sm)
-          .shape(current.kind == "personal" ? .circle : .squircle)
-        if !collapsed {
-          Text(accountLabel(current)).font(.sm).weight(.semibold).lines(1).grow()
-          Icon(.arrowDownS).size("sm").foregroundStyle(.muted)
-        }
-      }
-      .frame(width: collapsed ? .auto : .full),
-    )
-    .style(.plain)
-    .tint(.neutral)
-    .label(String(localized: "settingsPage.switcher.label"))
+  func row(_ node: AccountNode) -> View {
+    Item(accountLabel(node))
+      .subtitle(describe(node))
+      .avatar(workspaceAvatar(node), node.kind == "personal" ? .circle : .squircle)
+      .checked(node.accountId == current.accountId)
+      .onPress { activate(node) }
   }
 
-  public var body: some View {
-    if let current = workspace.currentAccount {
-      let tree = buildWorkspaceTree(workspace.accounts)
-      Menu(trigger(current)) {
+  var body: some View {
+    let tree = buildWorkspaceTree(workspace.accounts)
+    Group {
+      Section {
+        for node in rows(tree.yourAccounts, tree) { row(node) }
+      }
+      .title(String(localized: "settingsPage.switcher.workspaces"))
+      if !tree.sharedAccounts.isEmpty {
         Section {
-          for node in rows(tree.yourAccounts, tree) {
-            Item(accountLabel(node)).subtitle(describe(node)).checked(node.accountId == current.accountId).onPress { activate(node) }
-          }
+          for node in rows(tree.sharedAccounts, tree) { row(node) }
         }
-        .title(String(localized: "settingsPage.switcher.workspaces"))
-        if !tree.sharedAccounts.isEmpty {
-          Section {
-            for node in rows(tree.sharedAccounts, tree) {
-              Item(accountLabel(node)).subtitle(describe(node)).checked(node.accountId == current.accountId).onPress { activate(node) }
-            }
-          }
-          .title(String(localized: "settingsPage.switcher.shared"))
+        .title(String(localized: "settingsPage.switcher.shared"))
+      }
+      Section {
+        Item(String(localized: "settingsPage.switcher.settings")).icon(.settings3).onPress {
+          chrome.closeDrawer()
+          consoleSettings.open("account")
         }
-        Section {
-          Item(String(localized: "settingsPage.switcher.settings")).icon(.settings3).onPress {
-            chrome.closeDrawer()
-            consoleSettings.open("account")
-          }
-          Item(String(localized: "settingsPage.switcher.create")).icon(.add).onPress {
-            chrome.closeDrawer()
-            chrome.openCreateWorkspace()
-          }
+        Item(String(localized: "settingsPage.switcher.create")).icon(.add).onPress {
+          chrome.closeDrawer()
+          chrome.openCreateWorkspace()
         }
       }
     }
