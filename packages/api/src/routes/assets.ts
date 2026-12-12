@@ -1033,6 +1033,16 @@ router.post(
 // keep a higher ceiling.
 const CACHE_RATE_WINDOW_MS = 60 * 1000;
 const CACHE_UPLOAD_MAX_PER_MINUTE = 30;
+/**
+ * Durable copies of federated media (`POST /service/federation`), per app. A
+ * synced post's media is stored like a native post's: owned by the federated
+ * author, deduplicated by content hash, and never evicted. Sharing the cache's
+ * 30/min with the cache and user media starved it: a relying app's ingestion
+ * fell back to its expiring cache queue, and Threads/Instagram posts lost their
+ * pictures when the signed URLs expired before a copy was made. Its own budget,
+ * eight times the cache's, bounds a runaway credential the same way.
+ */
+const FEDERATION_UPLOAD_MAX_PER_MINUTE = 240;
 const CACHE_DELETE_MAX_PER_MINUTE = 240;
 /** See {@link assetServiceLookupLimiter} for how this ceiling was chosen. */
 const SERVICE_LOOKUP_MAX_PER_MINUTE = 600;
@@ -1114,6 +1124,21 @@ const cacheUploadLimiter = rateLimit({
       return `asset-cache:upload:${serviceApp.appId}`;
     }
     return `asset-cache:upload:ip:${hashedIpKey(req)}`;
+  },
+});
+
+/** Per-app rate limit for durable federated copies ({@link FEDERATION_UPLOAD_MAX_PER_MINUTE}). */
+const federationUploadLimiter = rateLimit({
+  prefix: 'rl:asset-federation:upload:',
+  windowMs: CACHE_RATE_WINDOW_MS,
+  max: FEDERATION_UPLOAD_MAX_PER_MINUTE,
+  message: 'Too many federated media uploads. Please slow down.',
+  keyGenerator: (req: express.Request) => {
+    const serviceApp = (req as ServiceAuthRequest).serviceApp;
+    if (serviceApp?.appId) {
+      return `asset-federation:upload:${serviceApp.appId}`;
+    }
+    return `asset-federation:upload:ip:${hashedIpKey(req)}`;
   },
 });
 
@@ -1260,7 +1285,7 @@ router.post(
 router.post(
   '/service/federation',
   serviceAuthMiddleware,
-  cacheUploadLimiter,
+  federationUploadLimiter,
   asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
     requireServiceScope(req, 'files:write');
 
