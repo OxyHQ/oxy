@@ -17,7 +17,6 @@ on:
       - 'packages/protocol/**'
       - 'packages/telemetry/**'
       - 'packages/db/**'
-      - 'packages/services/**'
       - 'packages/mcp/**'
       - '.github/workflows/scaffold-smoke.yml'
 
@@ -111,9 +110,8 @@ jobs:
           bun run --filter @oxy.so/protocol build
           bun run --filter @oxy.so/core build
           bun run --cwd packages/db build
-          bun run --cwd packages/services build
           bun run --cwd packages/mcp build
-          for package in contracts protocol telemetry core db services mcp app-preset; do
+          for package in contracts protocol telemetry core db mcp app-preset; do
             bun pm pack --cwd "packages/$package" --destination "$RUNNER_TEMP"
           done
 
@@ -179,14 +177,13 @@ jobs:
               ["@oxy.so/telemetry", /^oxy\.so-telemetry-.*\.tgz$/],
               ["@oxy.so/core", /^oxy\.so-core-.*\.tgz$/],
               ["@oxy.so/db", /^oxy\.so-db-.*\.tgz$/],
-              ["@oxy.so/services", /^oxy\.so-services-.*\.tgz$/],
               ["@oxy.so/app-preset", /^oxy\.so-app-preset-.*\.tgz$/],
             ];
             const files = fs.readdirSync(dir);
             const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            // The public snapshot above stays on its published Services/Bloom
-            // pair. This install tests HEAD, whose Services may require a newer
-            // Bloom major. Override BOTH axes together, including transitive use.
+            // Services is not packed: since 17.0.0 it is the Bloom package
+            // alone, and the scaffold's React frontend takes the 15.x (or older)
+            // it pins from npm. Bloom follows the workspace catalog, as before.
             const workspace = JSON.parse(fs.readFileSync(path.join(process.env.GITHUB_WORKSPACE, "package.json"), "utf8"));
             const bloom = workspace.workspaces.catalog["@oxy.so/bloom"];
             if (typeof bloom !== "string" || !bloom) throw new Error("Missing workspace Bloom catalog range");

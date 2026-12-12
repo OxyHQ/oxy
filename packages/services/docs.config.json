@@ -10,9 +10,6 @@
   "deprecatedVersions": [],
   "defaultVersion": "main",
   "docsPath": "docs/",
-  "typedoc": {
-    "entry": "src/index.ts"
-  },
-  "description": "Expo / React Native SDK: components, screens, bottom-sheet navigation.",
-  "versionsNote": "Current docs are generated from the main branch for @oxy.so/services 10.2.0; only the active services docs are published."
+  "description": "Oxy's account UI as a Bloom package (web, Android, iOS).",
+  "versionsNote": "Docs from the main branch: @oxy.so/services 17, the Bloom package."
 }

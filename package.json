@@ -26,11 +26,9 @@
       "packages/auth",
       "packages/accounts",
       "packages/commons",
-      "packages/test-app-expo",
       "packages/console",
       "packages/doctor",
-      "packages/ship",
-      "packages/test-app-vite"
+      "packages/ship"
     ],
     "catalog": {
       "zod": "^4.6.7",
@@ -151,8 +149,6 @@
     "protocol:build": "bun run --filter @oxy.so/protocol build",
     "federation:build": "bun run --filter @oxy.so/federation build",
     "core:build": "bun run --filter @oxy.so/core build",
-    "services:build": "bun run --filter @oxy.so/services build",
-    "services:dev": "bun run --filter @oxy.so/services dev",
     "services:test": "bun run --filter @oxy.so/services test",
     "expo-splash:build": "bun run --filter @oxy.so/expo-splash build",
     "api:build": "bun run --filter @oxy.so/api build",
@@ -234,12 +230,11 @@
     "@expo/cli": "file:./vendor/expo-native/oxy.so-expo-cli-native-58.1.19+oxy.native.1.tgz",
     "@expo/code-signing-certificates": "file:./vendor/expo-native/oxy.so-expo-code-signing-native-0.1.2.tgz"
   },
-  "//dependencies": "@oxy.so/core and @oxy.so/services are root workspace links on purpose: bun's isolated install puts @gemies/sdk (it ships TypeScript source) in node_modules/.bun, and its imports of @oxy.so/core and @oxy.so/services/ui/client resolve by walking up to the ROOT node_modules, which otherwise holds neither. Without them accounts `tsc` fails inside the SDK's own files.",
+  "//dependencies": "@oxy.so/core is a root workspace link on purpose: bun's isolated install puts @gemies/sdk (it ships TypeScript source) in node_modules/.bun, and its imports of @oxy.so/core resolve by walking up to the ROOT node_modules, which otherwise holds none. Without it accounts `tsc` fails inside the SDK's own files. @oxy.so/services is not here: the workspace package is the Bloom package alone (17.0.0), and an npm alias of the same name at the root would replace the workspace; the SDK's `@oxy.so/services/ui/client` is the 15.x peer bun links beside it.",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@oxy.so/bloom": "catalog:",
     "@oxy.so/core": "workspace:*",
-    "@oxy.so/services": "workspace:*",
     "expo-contacts": "~58.0.11",
     "expo-image-picker": "~58.0.10",
     "expo-splash-screen": "~58.0.13",

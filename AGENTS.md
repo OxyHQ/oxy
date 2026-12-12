@@ -31,19 +31,17 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 
 **Package boundaries** — #package-boundaries
 - `@oxy.so/contracts` and `@oxy.so/core` never import `react`, `react-native` or `expo-*`.
-- `@oxy.so/services` never re-exports core or contracts; `@oxy.so/api` takes auth from `@oxy.so/core/server` only.
+- `@oxy.so/services` is the Bloom package alone (17.0.0: no JavaScript, React or Expo); React and Expo apps pin 15.x until they are on Bloom. `@oxy.so/api` takes auth from `@oxy.so/core/server` only.
 - A module naming an OPTIONAL peer never reaches the root barrel: own export subpath.
 - Never hand-write `declare module '<pkg>'` for a package with types or `@types/` — #ambient-shims
 - ESM builds of core and contracts contain no `require()` — #esm-builds
-- Client code (core's client entries, services) imports contract VALUES from `@oxy.so/contracts/client`, never Zod; root schemas are for servers — core `clientEntriesZodFree.test.ts`
+- Client code (core's client entries) imports contract VALUES from `@oxy.so/contracts/client`, never Zod; root schemas are for servers — core `clientEntriesZodFree.test.ts`
 - Client code loads the identity stack only via `import('@oxy.so/core/crypto')` (core: `../crypto/index`), one lazy root — core `rootEntryGraph.test.ts`
 - Peer ranges on third-party packages that ship breaking majors have an UPPER bound; first-party `@oxy.so/bloom` is deliberately open (`>=`) so apps always run the latest — #peer-ranges
-- A native module services/core/protocol need on a phone is a REQUIRED peer of services; Expo autolinking skips optional peers — #native-peers
 
 **Runtime traps**
 - Never ship a `\p{…}` regex atom in anything that runs on Hermes; transpile with `regexpu-core` — #hermes-property-escapes
 - `@oxy.so/core`'s crypto polyfill imports nothing that reaches `@noble/*`; it runs before anything else — #crypto-polyfill-order
-- Keep `packages/services/src/` React-Compiler-safe — #react-compiler
 - Align native-module versions UP and add them to `expo.install.exclude` — build-and-deploy.md#architecture
 
 **Identity, auth, privacy** — auth-and-identity.md#auth--session-contract
@@ -53,7 +51,7 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 - `displayName` is optional; the one fallback is the handle via `getNormalizedUserHandle` — #user-identity-contract
 - Zero cookies on every origin, `auth.oxy.so` included; no third-party cookies, iframes, FedCM, `prompt=none` or silent redirects.
 - The SDK never navigates the top-level window on its own; silent restore is deleted, not gated.
-- ONE `OxyProvider` from `@oxy.so/services` with a registered `clientId`; no app-local restore or sign-in screen.
+- ONE Oxy account root with a registered `clientId` (Bloom: core's `OxyAccount` and services' `OxyAccountSheet`; React on 15.x: `OxyProvider`); no app-local restore or sign-in screen.
 - An account without a key signs in inside the dialog by email code or link, optional password, optional TOTP; no passkey, no auth.oxy.so window but the bridge — docs/adr/0030
 - Passwords only through `password.service.ts` (scrypt); TOTP secrets sealed by `secretBox`, backup codes HMAC'd; never logged or returned — auth-and-identity.md#accounts-without-a-key--email-code-password-authenticator-adr-0030
 - Password, TOTP, Commons link and deletion need a fresh `reauth` for that action (password or emailed code, + TOTP) — docs/adr/0030

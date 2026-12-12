@@ -43,9 +43,10 @@ these tests do **not** verify signatures, live grants/revocation, production or
 native UI acceptance. Existing API/core authority tests cover those boundaries.
 Typechecking and both Node CJS/ESM imports run after the HTTP tests.
 
-For a local run, build and pack `contracts`, `protocol`, `telemetry`, `core`,
-`services` and `mcp` into a fresh directory using their package build commands
-and `bun pm pack`, then:
+For a local run, build and pack `contracts`, `protocol`, `telemetry`, `core`
+and `mcp` into a fresh directory using their package build commands and
+`bun pm pack`, then (`@oxy.so/services` comes from npm: 15.x, the React SDK the
+product SDKs peer; the workspace package is the Bloom package alone):
 
 ```sh
 node packages/core/scripts/test-product-sdk-composition.mjs /absolute/packed /absolute/new-consumer
