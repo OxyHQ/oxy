@@ -292,11 +292,7 @@ public struct RoutingProfilesTable: View {
 }
 
 /// Everything the catalogue serves about one model (`ModelDetailDialog`): each row a field of the customer-safe entry, prices kept
-/// exact through `formatMoney`.
-///
-/// BLOOM GAP: the original presents it from the bottom and as a side sheet from `md` (`placement={{ base: 'bottom', md: 'right' }}`);
-/// the DOM renderer does not draw `.presentAt` yet (B0960), so it is Bloom's dialog in its own placement until it does, then
-/// `.presentAt(.bottom, { md: "right" })`.
+/// exact through `formatMoney`. From the bottom, and a side sheet from `md`, as the original's `placement`.
 public struct ModelDetailDialog: View {
   @Binding var presented: Bool
   public let entry: ModelCatalogueEntry
@@ -422,6 +418,7 @@ public struct ModelDetailDialog: View {
     .message(String(localized: "modelsPage.entry.publishedBy", args: ["name": entry.publisher.displayName]))
     .scrollable()
     .buttons([{ label: String(localized: "common.close"), color: .cancel }])
+    .presentAt(.bottom, { md: .right })
     .presented($presented)
   }
 }
