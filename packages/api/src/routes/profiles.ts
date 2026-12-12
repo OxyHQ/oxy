@@ -291,20 +291,6 @@ function verifiedCallerApplicationId(req: OptionalUserOrServiceRequest): string 
 }
 
 /**
- * The profile as the calling application shows it: its override laid over the default,
- * one primary-key lookup (`loadAppProfileContext`). An application without a surface or
- * an override, and any account that has none, gets `response` itself, unchanged.
- */
-async function overlayCallerApplicationProfile<T extends Parameters<typeof overlayAppProfile>[0]>(
-  response: T,
-  accountId: string,
-  applicationId: string,
-): Promise<T> {
-  const { surface, override } = await loadAppProfileContext(accountId, applicationId);
-  return overlayAppProfile(response, appProfileOverrides(override, surface));
-}
-
-/**
  * A single-profile response: the public user DTO, its `_count` and its
  * `reputationTotal`. The total rides the profile so a profile screen renders it
  * with the follower counts instead of asking `GET /reputation/:userId/balance`
@@ -560,17 +546,21 @@ router.get(
     // its links are still loading: the request pays the round trips of the
     // longest, not of all of them in a row. The identities are keyed by the
     // response `id`, which is the account id (`userIdentityFields`).
+    // The calling application's override is one more of them (a primary-key lookup, issued
+    // with the rest so the request pays no extra round trip for it).
+    const callerApplicationId = verifiedCallerApplicationId(req);
     const reads = Promise.all([
       viewerId && viewerId !== targetId
         ? userService.getViewerRelationship(viewerId, targetId)
         : undefined,
       userService.externalIdentitiesOf(targetId),
       aliasesForUser(targetId),
+      callerApplicationId ? loadAppProfileContext(targetId, callerApplicationId) : undefined,
     ]);
     reads.catch(() => undefined);
     // The load first: its failure is the one the request has always reported.
     const loaded = await profile.loaded;
-    const [relationship, identities, alsoKnownAs] = await reads;
+    const [relationship, identities, alsoKnownAs, callerContext] = await reads;
 
     // Format response with stats
     const response = formatSingleProfile(loaded);
@@ -578,9 +568,11 @@ router.get(
     // The answer differs by calling application (an application shows its own override of
     // the profile), so no cache may serve one caller's answer to another.
     res.vary('Authorization');
-    const callerApplicationId = verifiedCallerApplicationId(req);
-    const shown = callerApplicationId
-      ? await overlayCallerApplicationProfile(response, targetId, callerApplicationId)
+    const shown = callerContext
+      ? overlayAppProfile(
+          response,
+          appProfileOverrides(callerContext.override, callerContext.surface),
+        )
       : response;
     sendSuccess(res, { ...shown, ...identities, alsoKnownAs });
   }),
