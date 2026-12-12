@@ -11,6 +11,7 @@
         "expo-contacts": "~58.0.11",
         "expo-image-picker": "~58.0.10",
         "expo-splash-screen": "~58.0.13",
+        "expo-sqlite": "catalog:",
         "is-arrayish": "^0.3.4",
         "react-native-worklets": "catalog:",
       },
