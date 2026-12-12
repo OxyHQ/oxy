@@ -1701,6 +1701,7 @@ export * from './appAssertions';
 export * from './platformSession';
 
 export * from './products/one';
+export * from './products/plus';
 export * from './products/creditPricing';
 export * from './mentionBoostCredit';
 

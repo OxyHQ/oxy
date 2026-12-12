@@ -756,5 +756,74 @@ const dict = {
     },
     saveFailed: 'Não foi possível guardar a qualidade de carregamento. Tente novamente.',
   },
+  productPlus: {
+    subscribe: 'Assinar',
+    exploreOxyOne: 'Conhecer o Oxy One',
+    title: 'Pagar com Peable',
+    taxInclusiveSuffix: {
+      month: '/ mês, impostos incluídos',
+      year: '/ ano, impostos incluídos',
+    },
+    pricingUnavailable: 'Preço indisponível',
+    comingSoon: 'Em breve',
+    included: 'Você já tem {{product}}.',
+    cadenceMonth: 'Mensal',
+    cadenceYearShort: 'Anual',
+    cadenceYear: 'Anual · poupe 20%',
+    cadenceLabel: 'Período de faturação',
+    annualDiscount: 'Poupe 20% com a faturação anual.',
+    signInRequired: 'Inicie sessão para assinar ou verificar se já tem {{product}}.',
+    pending:
+      'O pagamento está pendente. Fechar esta janela não cancela um pagamento já autorizado.',
+    closed:
+      'Este pagamento foi encerrado. Feche esta janela e assine novamente para iniciar um novo pagamento.',
+    fulfilled: 'A Oxy confirmou esta assinatura. O acesso é gerido pela sua conta Oxy.',
+    unavailable:
+      'Estamos a preparar as assinaturas do {{product}}. Em breve poderá pagar aqui com a Peable.',
+    notReady:
+      'Estamos a preparar as assinaturas do {{product}}. Em breve poderá pagar aqui com a Peable.',
+    unavailableInCountry:
+      'Ainda não podemos vender no Reino Unido. Abriremos assim que o nosso registo fiscal do Reino Unido estiver concluído.',
+    review:
+      'Este pagamento precisa de revisão. Não inicie outro pagamento. Verifique a sua conta antes de tentar novamente.',
+    rateLimited:
+      'Os pagamentos estão muito solicitados neste momento. Aguarde um instante e continue novamente para repetir o mesmo pagamento.',
+    providerUnavailable:
+      'O fornecedor de pagamentos está temporariamente indisponível. Tente novamente dentro de instantes para continuar o mesmo pagamento.',
+    failed:
+      'Não foi possível confirmar o estado do pagamento. Tente novamente para retomar o mesmo pagamento.',
+    monthlyPrice: '{{price}} / mês, impostos incluídos',
+    yearlyPrice: '{{price}} / ano, impostos incluídos',
+    immediateStart:
+      'Aceito os {{terms}} e quero começar agora; se eu desistir em até 14 dias, receberei de volta a parte não utilizada.',
+    termsLink: 'Termos',
+    annexD: 'Anexo D (Oxy One)',
+    signIn: 'Inicie sessão para continuar',
+    continue: 'Continuar para o pagamento',
+    checkStatus: 'Verificar estado do pagamento',
+    billingCountryChoose: 'Escolha um país',
+    billingCountry: 'País de faturação',
+    countrySearch: 'Pesquisar países',
+    noCountryMatches: 'Nenhum resultado',
+    checkout: {
+      dueToday: 'Total a pagar hoje',
+      cardHint: 'Você vai inserir seu cartão na página de pagamento segura da Peable.',
+      cancelAnytime: 'Cancele quando quiser em {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Primeira renovação se assinar hoje: {{date}}',
+      cancel: 'Cancelar assinatura',
+      renews: 'Renova em {{date}}',
+      canceled: 'Cancelamento agendado. O Plus termina em {{date}}.',
+      status: 'O pagamento precisa de atenção.',
+      noSubscription: 'Nenhuma assinatura independente do Plus.',
+      loadFailed: 'Não foi possível carregar sua assinatura Plus.',
+      cancelFailed: 'Não foi possível cancelar sua assinatura. Tente novamente.',
+      withdraw: 'Desistir do contrato aqui',
+      confirmWithdrawal: 'Confirmar desistência',
+      withdrawalReceived: 'Desistência recebida. Confira o comprovante no seu e-mail.',
+      withdrawalFailed: 'Não foi possível enviar a desistência. Tente novamente.',
+    },
+  },
 };
 export default dict;

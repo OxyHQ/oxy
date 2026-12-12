@@ -758,5 +758,74 @@ const dict = {
     },
     saveFailed: 'No s’ha pogut desar la qualitat de pujada. Torna-ho a provar.',
   },
+  productPlus: {
+    subscribe: 'Subscriu-t’hi',
+    exploreOxyOne: 'Descobreix Oxy One',
+    title: 'Paga amb Peable',
+    taxInclusiveSuffix: {
+      month: '/ mes, impostos inclosos',
+      year: '/ any, impostos inclosos',
+    },
+    pricingUnavailable: 'Preu no disponible',
+    comingSoon: 'Aviat',
+    included: 'Ja tens {{product}}.',
+    cadenceMonth: 'Mensual',
+    cadenceYearShort: 'Anual',
+    cadenceYear: 'Anual · estalvia un 20 %',
+    cadenceLabel: 'Període de facturació',
+    annualDiscount: 'Estalvia un 20 % amb la facturació anual.',
+    signInRequired: 'Inicia la sessió per subscriure-t’hi o comprovar si ja tens {{product}}.',
+    pending:
+      'El pagament està pendent. Tancar aquesta finestra no cancel·la un pagament ja autoritzat.',
+    closed:
+      'Aquest pagament s’ha tancat. Tanca aquesta finestra i torna-t’hi a subscriure per començar un pagament nou.',
+    fulfilled:
+      'Oxy ha confirmat aquesta subscripció. L’accés es gestiona des del teu compte d’Oxy.',
+    unavailable:
+      'Estem preparant les subscripcions a {{product}}. Aviat hi podràs pagar amb Peable.',
+    notReady: 'Estem preparant les subscripcions a {{product}}. Aviat hi podràs pagar amb Peable.',
+    unavailableInCountry:
+      "Encara no podem vendre al Regne Unit. L'obrirem tan bon punt acabem el nostre registre fiscal al Regne Unit.",
+    review:
+      'Aquest pagament s’ha de revisar. No en comencis cap altre. Revisa el teu compte abans de tornar-ho a provar.',
+    rateLimited:
+      'Ara mateix hi ha molta activitat als pagaments. Espera un moment i continua de nou per tornar a provar el mateix pagament.',
+    providerUnavailable:
+      'El proveïdor de pagaments no està disponible temporalment. Torna-ho a provar d’aquí a uns instants per continuar amb el mateix pagament.',
+    failed:
+      'No hem pogut confirmar l’estat del pagament. Torna-ho a provar per reprendre el mateix pagament.',
+    monthlyPrice: '{{price}} / mes, impostos inclosos',
+    yearlyPrice: '{{price}} / any, impostos inclosos',
+    immediateStart:
+      'Accepto les {{terms}} i vull començar ara; si desisteixo en un termini de 14 dies, em retornaran la part no utilitzada.',
+    termsLink: 'Condicions',
+    annexD: 'Annex D (Oxy One)',
+    signIn: 'Inicia la sessió per continuar',
+    continue: 'Continua cap al pagament',
+    checkStatus: 'Comprova l’estat del pagament',
+    billingCountryChoose: 'Tria un país',
+    billingCountry: 'País de facturació',
+    countrySearch: 'Cerca països',
+    noCountryMatches: 'No hi ha coincidències',
+    checkout: {
+      dueToday: 'Total a pagar avui',
+      cardHint: 'Introduiràs la targeta a la pàgina de pagament segura de Peable.',
+      cancelAnytime: 'Cancel·la quan vulguis a {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Primera renovació si et subscrius avui: {{date}}',
+      cancel: 'Cancel·la la subscripció',
+      renews: 'Es renova el {{date}}',
+      canceled: 'Baixa programada. Plus acaba el {{date}}.',
+      status: 'El pagament requereix atenció.',
+      noSubscription: 'No tens cap subscripció independent a Plus.',
+      loadFailed: 'No s’ha pogut carregar la subscripció a Plus.',
+      cancelFailed: 'No s’ha pogut cancel·lar la subscripció. Torna-ho a provar.',
+      withdraw: 'Desisteix del contracte aquí',
+      confirmWithdrawal: 'Confirma el desistiment',
+      withdrawalReceived: 'Hem rebut el desistiment. Consulta el justificant al correu electrònic.',
+      withdrawalFailed: 'No s’ha pogut enviar el desistiment. Torna-ho a provar.',
+    },
+  },
 };
 export default dict;

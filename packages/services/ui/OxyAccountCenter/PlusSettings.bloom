@@ -1,0 +1,183 @@
+// Settings → Plus (Mention's `pages/plus.bloom`): the reader's own subscriptions to an app's Plus, with cancel and withdrawal; the
+// skeleton while the account is read, and its one line signed out. Oxy One's Plus is managed in Oxy Accounts, never here.
+
+import OxyAccountUI
+import OxyClient
+import OxyCore
+import OxyHost
+import SettingsDialog
+
+/// `product`'s Plus subscriptions of `account`'s reader.
+public struct PlusSettings: View {
+  let product: PlusProduct
+  let account: OxyAccount
+
+  public var body: some View {
+    if account.phase == OxyAccountPhase.resolving {
+      SettingsSkeleton()
+    } else if let accountId = plusAccountId(account) {
+      // A new account starts over: nothing in flight carries across.
+      PlusSubscriptions(product: product, account: account, accountId: accountId).id(accountId)
+    } else {
+      Text(plusText("signInRequired", ["product": product.name]))
+    }
+  }
+}
+
+/// The subscriptions (`Subscriptions`): Oxy's named sources that are the product's Plus (`GET /billing/product-subscriptions`) and the
+/// open withdrawals (`GET /billing/product-plans/<product>/withdrawals`); the skeleton while read, the error line and Try again, "No
+/// standalone Plus subscription", or a group per subscription.
+struct PlusSubscriptions: View {
+  let product: PlusProduct
+  let account: OxyAccount
+  let accountId: String
+  @State private var sources: [ProductPlusSubscription]? = none
+  @State private var withdrawals: [ProductPlusWithdrawal] = []
+  @State private var failed = false
+
+  func load() async {
+    failed = false
+    sources = none
+    let reply = await sendPlusRequest(account, productPlusSubscriptionsRequest(accountId))
+    if !plusAnswered(reply) {
+      failed = true
+      return
+    }
+    let read = productPlusSubscriptions(plusPayload(reply))
+    let answer = await sendPlusRequest(account, productPlusWithdrawalsRequest(product, accountId))
+    if plusAnswered(answer) { withdrawals = productPlusWithdrawals(plusPayload(answer)) }
+    sources = read
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      if failed {
+        Text(plusText("settings.loadFailed"))
+        Button(String.common(.retry)).onPress { Task { await load() } }
+      } else if let all = sources {
+        let shown = visibleProductPlusSources(product, all, withdrawals)
+        if shown.isEmpty {
+          Text(plusText("settings.noSubscription"))
+        } else {
+          for source in shown {
+            PlusSubscriptionGroup(
+              product: product,
+              account: account,
+              source: source,
+              accountId: accountId,
+              withdrawal: withdrawals.first { $0.sourceId == source.sourceId },
+            )
+            .id(source.sourceId)
+          }
+        }
+      } else {
+        SettingsSkeleton()
+      }
+    }
+    .task { await load() }
+  }
+}
+
+/// One subscription (`Subscription`): its offer's name and how it stands (renews on, ends on, withdrawn, needs attention), Cancel
+/// subscription while it can be (`POST /billing/product-subscriptions/cancel`, its request id kept across retries), and, while a
+/// withdrawal is open, "Withdraw from contract here" then its confirmation (`POST /billing/product-plans/<product>/withdrawals`).
+struct PlusSubscriptionGroup: View {
+  let product: PlusProduct
+  let account: OxyAccount
+  let source: ProductPlusSubscription
+  let accountId: String
+  var withdrawal: ProductPlusWithdrawal? = none
+  /// `idle`, `saving`, `scheduled` or `failed`.
+  @State private var status = "idle"
+  /// `idle`, `confirm`, `saving`, `received` or `failed`.
+  @State private var withdrawalStep = "idle"
+  @State private var actionId: String? = none
+  @State private var pending = false
+
+  func cancel() {
+    if pending || !source.canCancel || source.cancelAtPeriodEnd { return }
+    pending = true
+    status = "saving"
+    let requestId = actionId ?? SecureRandom.hex(byteCount: 16)
+    actionId = requestId
+    Task {
+      let reply = await sendPlusRequest(account, productPlusCancelRequest(source.sourceId, accountId: accountId, actionId: requestId))
+      status = plusAnswered(reply) ? "scheduled" : "failed"
+      pending = false
+    }
+  }
+
+  func confirmWithdrawal() {
+    guard let open = withdrawal else { return }
+    if open.requestedAt != none || pending { return }
+    pending = true
+    withdrawalStep = "saving"
+    Task {
+      let reply = await sendPlusRequest(account, productPlusWithdrawRequest(product, accountId, sourceId: source.sourceId))
+      withdrawalStep = plusAnswered(reply) ? "received" : "failed"
+      pending = false
+    }
+  }
+
+  func description(scheduled: Bool, withdrawn: Bool) -> String {
+    if status == "failed" { return plusText("settings.cancelFailed") }
+    let date = (Date.parse(iso8601: source.periodEnd) ?? Date.now).formatted(date: .long, timeZone: "UTC")
+    switch productPlusDescriptionKey(source, scheduled: scheduled, withdrawn: withdrawn) {
+    case "withdrawalReceived":
+      return plusText("settings.withdrawalReceived")
+    case "canceled":
+      return plusText("settings.canceled", ["date": date])
+    case "renews":
+      return plusText("settings.renews", ["date": date])
+    default:
+      return plusText("settings.status")
+    }
+  }
+
+  var body: some View {
+    let scheduled = source.cancelAtPeriodEnd || status == "scheduled"
+    let withdrawn = withdrawalStep == "received" || withdrawal?.requestedAt != none
+    let withdrawLabel = plusText("settings.withdraw")
+    GroupedSection {
+      if source.canCancel && !scheduled && !withdrawn {
+        GroupedSectionItem(source.offerName ?? product.name)
+        .wrapControl()
+        .description(description(scheduled: scheduled, withdrawn: withdrawn))
+        .trailing(
+          Button(plusText("settings.cancel"))
+          .style(.subtle)
+          .tint(.danger)
+          .loading(status == "saving")
+          .disabled(status == "saving" || withdrawalStep == "saving")
+          .onPress { cancel() },
+        )
+      } else {
+        GroupedSectionItem(source.offerName ?? product.name)
+        .wrapControl()
+        .description(description(scheduled: scheduled, withdrawn: withdrawn))
+      }
+      if withdrawal != none && !withdrawn {
+        if withdrawalStep == "idle" {
+          Button(withdrawLabel).style(.subtle).onPress { withdrawalStep = "confirm" }
+        } else {
+          GroupedSectionItem(withdrawLabel)
+          .wrapControl()
+          .description(withdrawalStep == "failed" ? plusText("settings.withdrawalFailed") : "")
+          .trailing(
+            HStack(spacing: .sm) {
+              Button(String.common(.cancel))
+              .style(.subtle)
+              .disabled(withdrawalStep == "saving")
+              .onPress { withdrawalStep = "idle" }
+              Button(plusText("settings.confirmWithdrawal"))
+              .tint(.danger)
+              .loading(withdrawalStep == "saving")
+              .disabled(status == "saving" || withdrawalStep == "saving")
+              .onPress { confirmWithdrawal() }
+            },
+          )
+        }
+      }
+    }
+  }
+}

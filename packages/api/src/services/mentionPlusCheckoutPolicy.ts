@@ -1,8 +1,19 @@
+import { STANDALONE_PLUS_PRODUCTS, standalonePlusProductOfOffer } from '@oxy.so/contracts';
+
 export function isMentionPlusOffer(offerId: string): boolean {
-  return offerId === 'mention_plus_monthly' || offerId === 'mention_plus_annual';
+  return standalonePlusProductOfOffer(offerId) === STANDALONE_PLUS_PRODUCTS.mention;
 }
 
-/** An explicit product-level switch independent of the shared Peable runtime. */
+/** Any product's standalone Plus offer (`@oxy.so/contracts` products/plus): Mention's or Allo's. */
+export function isStandalonePlusOffer(offerId: string): boolean {
+  return standalonePlusProductOfOffer(offerId) !== undefined;
+}
+
+/**
+ * An explicit switch independent of the shared Peable runtime: the reviewed terms version every
+ * standalone Plus (Mention's, Allo's) is sold under, with the immediate start and the 14-day
+ * withdrawal. It opens no product by itself: a product sells only once the catalogue publishes it.
+ */
 export function mentionPlusTermsVersion(): string | undefined {
   const version = process.env.BILLING_MENTION_PLUS_TERMS_VERSION;
   return process.env.BILLING_MENTION_PLUS_CHECKOUT_ENABLED === 'true' &&

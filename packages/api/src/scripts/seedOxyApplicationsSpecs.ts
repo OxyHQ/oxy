@@ -510,6 +510,14 @@ export const CLARITY_OWNER_ACCOUNT_USERNAME = 'clarity';
 export const MENTION_APPLICATION_ID = '6a2f851751b784a86fd0e916';
 
 /**
+ * Exact opaque identity already assigned to Allo in production: the application Allo's backend
+ * attests as (OxyHQ/Allo `packages/backend/src/config/oxyApplication.ts`) and the safety
+ * consumers name (`config/safetyConsumers.ts`). Pinned so its registry entry can declare what
+ * Allo's backend does for people (ADR 0066): only an entry with its exact id may.
+ */
+export const ALLO_APPLICATION_ID = '6a2f851751b784a86fd0e92b';
+
+/**
  * Mention's backend task identity (its ECS task role's workload binding and the
  * credential materialised from it), read back from production. The scope seed
  * may widen this binding with the application's own scopes.
@@ -862,7 +870,16 @@ export const SEED_APPS: SeedAppSpec[] = [
     ownerAccountUsername: CLARITY_OWNER_ACCOUNT_USERNAME,
   },
   {
+    id: ALLO_APPLICATION_ID,
     name: 'Allo',
+    // ADR 0066: what Allo's backend does for the people who use it.
+    actsForPeople: [
+      {
+        on: platformReceiver('product-access'),
+        effect: 'read',
+        purpose: 'Checks Allo Plus for the original-quality photos and videos you send in chats.',
+      },
+    ],
     trustedPublishers: [otaPublisher('OxyHQ/Allo', '1097863886')],
     description: 'Official Oxy encrypted messaging app.',
     websiteUrl: 'https://allo.you',
