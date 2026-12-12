@@ -6,10 +6,12 @@
 // money.
 
 import Applications
+import ChartCards
 import DataTable
 import Money
 import Page
 import Reporting
+import StatCards
 
 /// A row and its place, for a stable id (the original's `getRowId(row, index)`).
 public struct ReportLine<Row> {
@@ -220,12 +222,12 @@ struct SpendLane: View {
       VStack(alignment: .leading, spacing: .lg) {
         // One stat card per currency (coins icon, "Net charged", the amount, "net charged over N receipts").
         if !(report.value?.totals ?? []).isEmpty {
-          ConsoleStats(stats: (report.value?.totals ?? []).map { total in
-            ConsoleStat(
+          StatCards(stats: (report.value?.totals ?? []).map { total in
+            StatCardsItem(
               icon: .coins,
               label: String(localized: "appsInference.reporting.netCharged"),
               value: formatMoney(total.netAmount, total.currency),
-              delta: String(localized: "appsInference.reporting.netOver", count: total.receiptCount),
+              delta: ChartDelta(label: String(localized: "appsInference.reporting.netOver", count: total.receiptCount), tone: .neutral),
             )
           })
         }

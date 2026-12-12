@@ -11,6 +11,7 @@ import Page
 import ProviderConnection
 import Reporting
 import RoutingRules
+import StatCards
 import Workspace
 
 /// The window the overview reads (`RANGE_DAYS`).
@@ -84,34 +85,34 @@ public struct InferenceOverview: View {
     }
   }
 
-  func window() -> String { String(localized: "appsInference.overview.stats.window", args: ["days": "\(RANGE_DAYS)"]) }
+  func window() -> ChartDelta { ChartDelta(label: String(localized: "appsInference.overview.stats.window", args: ["days": "\(RANGE_DAYS)"]), tone: .neutral) }
 
   /// A stat card each (`StatCards`): requests, errors, tokens in/out, and net spend per currency, each with the window or the
   /// receipt count.
   func stats() -> View {
     let totals = usageTotals(byDay.value?.rows ?? [])
-    var items: [ConsoleStat] = []
+    var items: [StatCardsItem] = []
     if canReadUsage() {
-      items.append(ConsoleStat(icon: .barChart, label: String(localized: "appsInference.overview.stats.requests"), value: formatCount(totals.requests), delta: window()))
-      items.append(ConsoleStat(icon: .errorWarning, label: String(localized: "appsInference.overview.stats.errors"), value: formatCount(totals.errors), delta: window()))
-      items.append(ConsoleStat(
+      items.append(StatCardsItem(icon: .barChart, label: String(localized: "appsInference.overview.stats.requests"), value: formatCount(totals.requests), delta: window()))
+      items.append(StatCardsItem(icon: .errorWarning, label: String(localized: "appsInference.overview.stats.errors"), value: formatCount(totals.errors), delta: window()))
+      items.append(StatCardsItem(
         icon: .cpu,
         label: String(localized: "appsInference.overview.stats.tokens"),
         value: "\(totals.input.compact(locale: "en-US")) / \(totals.output.compact(locale: "en-US"))",
-        delta: String(localized: "appsInference.overview.stats.tokensDetail"),
+        delta: ChartDelta(label: String(localized: "appsInference.overview.stats.tokensDetail"), tone: .neutral),
       ))
     }
     if canReadSpend() {
       for total in spend.value?.totals ?? [] {
-        items.append(ConsoleStat(
+        items.append(StatCardsItem(
           icon: .coins,
           label: String(localized: "appsInference.overview.stats.spend"),
           value: formatMoney(total.netAmount, total.currency),
-          delta: String(localized: "appsInference.overview.stats.receipts", count: total.receiptCount),
+          delta: ChartDelta(label: String(localized: "appsInference.overview.stats.receipts", count: total.receiptCount), tone: .neutral),
         ))
       }
     }
-    return ConsoleStats(stats: items)
+    return StatCards(stats: items)
   }
 
   func hasStats() -> Bool { canReadUsage() || (canReadSpend() && !(spend.value?.totals ?? []).isEmpty) }

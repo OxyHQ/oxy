@@ -3,6 +3,7 @@
 // cost; nothing in it has been charged. A charge is a receipt settled for the exact amount served.
 
 import AppSpend
+import ChartCards
 import DataTable
 import Dates
 import I18n
@@ -10,6 +11,7 @@ import Money
 import Page
 import Reporting
 import ReportingCharts
+import StatCards
 
 /// Money held against requests in flight, with what is held per currency above it (`HoldsTable`).
 public struct HoldsTable: View {
@@ -39,12 +41,12 @@ public struct HoldsTable: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: .lg) {
       if !held.totals.isEmpty {
-        ConsoleStats(stats: held.totals.map { total in
-          ConsoleStat(
+        StatCards(stats: held.totals.map { total in
+          StatCardsItem(
             icon: .lock,
             label: String(localized: "billingPage.charges.heldTitle"),
             value: formatMoneyHeadline(total.heldAmount, total.currency),
-            delta: String(localized: "billingPage.charges.heldAcross", count: total.reservationCount),
+            delta: ChartDelta(label: String(localized: "billingPage.charges.heldAcross", count: total.reservationCount), tone: .neutral),
           )
         })
       }

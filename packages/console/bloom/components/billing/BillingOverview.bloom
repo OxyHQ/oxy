@@ -2,6 +2,7 @@
 // AutoRechargeDialog.tsx, InvoicesTable.tsx, AutoRechargeAttempts.tsx, TopUpDialog.tsx and BillingSkeleton.tsx).
 
 import ApiError
+import ChartCards
 import DataTable
 import Dates
 import I18n
@@ -9,6 +10,7 @@ import Money
 import Page
 import Reporting
 import ReportingCharts
+import StatCards
 
 /// The chip hue of one of the original's hue names (`lime`, `rose`, `yellow`, `cyan`, `blue`, `purple`, `gray`, `neutral`).
 func chipHue(_ name: String) -> ChipHue {
@@ -109,13 +111,14 @@ public struct BillingOverviewSkeleton: View {
 public struct BalanceStats: View {
   public let balance: LedgerBalance
 
-  func stats(_ bucket: LedgerBalanceBucket) -> [ConsoleStat] {
+  func stats(_ bucket: LedgerBalanceBucket) -> [StatCardsItem] {
     let money = { amount in formatMoneyHeadline(amount, bucket.currency) }
+    let note = { text in ChartDelta(label: text, tone: .neutral) }
     return [
-      ConsoleStat(icon: .bankCard, label: String(localized: "billingPage.balance.available"), value: money(bucket.availableToSpend), delta: String(localized: "billingPage.mode.\(balance.billingMode ?? "prepaid")")),
-      ConsoleStat(icon: .coins, label: String(localized: "billingPage.balance.purchased"), value: money(bucket.purchased), delta: String(localized: "billingPage.balance.chips.purchased")),
-      ConsoleStat(icon: .gift, label: String(localized: "billingPage.balance.promotional"), value: money(bucket.promotional), delta: String(localized: "billingPage.balance.chips.promotional")),
-      ConsoleStat(icon: .lock, label: String(localized: "billingPage.balance.reserved"), value: money(bucket.reserved), delta: String(localized: "billingPage.balance.chips.reserved")),
+      StatCardsItem(icon: .bankCard, label: String(localized: "billingPage.balance.available"), value: money(bucket.availableToSpend), delta: note(String(localized: "billingPage.mode.\(balance.billingMode ?? "prepaid")"))),
+      StatCardsItem(icon: .coins, label: String(localized: "billingPage.balance.purchased"), value: money(bucket.purchased), delta: note(String(localized: "billingPage.balance.chips.purchased"))),
+      StatCardsItem(icon: .gift, label: String(localized: "billingPage.balance.promotional"), value: money(bucket.promotional), delta: note(String(localized: "billingPage.balance.chips.promotional"))),
+      StatCardsItem(icon: .lock, label: String(localized: "billingPage.balance.reserved"), value: money(bucket.reserved), delta: note(String(localized: "billingPage.balance.chips.reserved"))),
     ]
   }
 
@@ -124,7 +127,7 @@ public struct BalanceStats: View {
       for bucket in balance.balances {
         VStack(alignment: .leading, spacing: .lg) {
           if balance.balances.count > 1 { Text(bucket.currency).font(.lg).weight(.semibold) }
-          ConsoleStats(stats: stats(bucket))
+          StatCards(stats: stats(bucket))
           if balance.billingMode == "invoiced", let limit = balance.creditLimit {
             StatBar(
               String(localized: "billingPage.balance.creditUsed", args: ["used": formatMoneyHeadline(bucket.invoicedOutstanding, bucket.currency)]),

@@ -9,6 +9,7 @@ import Money
 import Page
 import Reporting
 import ReportingCharts
+import StatCards
 
 /// What a grouping value is when a row was not grouped by the dimension (`spendDimensionValue`'s em dash).
 let NO_VALUE = "—"
@@ -22,14 +23,14 @@ public struct SpendStats: View {
   public let period: Int
   private let locale = ConsoleLocale.shared
 
-  func stat(_ icon: Glyph, _ label: String, _ value: String, _ pick: (SpendRow) -> Double) -> ConsoleStat {
+  func stat(_ icon: Glyph, _ label: String, _ value: String, _ pick: (SpendRow) -> Double) -> StatCardsItem {
     let values = dailyTotals(daily, days, pick)
-    let chip = deltaChip(trendRatio(values, period), "neutral")
-    return ConsoleStat(icon: icon, label: label, value: value, delta: chip.delta, deltaColor: chip.deltaColor, spark: Array(values.suffix(period)))
+    let latest = Array(values.suffix(period))
+    return StatCardsItem(icon: icon, label: label, value: value, delta: deltaChip(trendRatio(values, period), "neutral"), accessory: { Sparkline(latest) })
   }
 
   public var body: some View {
-    ConsoleStats(stats: [
+    StatCards(stats: [
       stat(.moneyDollarCircle, String(localized: "billingPage.spend.netCharged"), formatMoneyHeadline(total.netAmount, total.currency), { row in plotNumber(row.netAmount) }),
       stat(.fileList3, String(localized: "billingPage.spend.beforeReversals"), formatMoneyHeadline(total.billedAmount, total.currency), { row in plotNumber(row.billedAmount) }),
       stat(.arrowGoBack, String(localized: "billingPage.spend.refundedTotal"), formatMoneyHeadline(total.refundedAmount, total.currency), { row in plotNumber(row.refundedAmount) }),

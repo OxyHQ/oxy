@@ -3,11 +3,14 @@
 // purchases. Credits are their own unit, never added to inference money.
 
 import ApiError
+import ChartCards
 import DataTable
 import Dates
 import I18n
 import Money
 import Page
+import StatCards
+import UsageCard
 
 /// The person's API credits: their totals, and how much of today's free refresh is left (`CreditStats`).
 public struct CreditStats: View {
@@ -29,28 +32,23 @@ public struct CreditStats: View {
 
   func count(_ value: Int) -> String { formatCount(value, locale: locale.locale) }
 
+  /// A card's note in place of a change (the original's `deltaColor: 'neutral'`).
+  func note(_ text: String) -> ChartDelta { ChartDelta(label: text, tone: .neutral) }
+
   public var body: some View {
     VStack(alignment: .leading, spacing: .lg) {
-      ConsoleStats(stats: [
-        ConsoleStat(icon: .wallet3, label: String(localized: "billingPage.plans.totalCredits"), value: count(credits.credits), delta: String(localized: "billingPage.plans.creditsUnit")),
-        ConsoleStat(icon: .gift, label: String(localized: "billingPage.plans.freeCredits"), value: count(credits.freeCredits), delta: String(localized: "billingPage.plans.dailyRefresh", args: ["count": count(credits.dailyRefresh)])),
-        ConsoleStat(icon: .coins, label: String(localized: "billingPage.plans.paidCredits"), value: count(credits.paidCredits), delta: String(localized: "billingPage.plans.creditsUnit")),
-        ConsoleStat(icon: .vipCrown, label: String(localized: "billingPage.plans.currentPlan"), value: planName, delta: String(localized: "billingPage.plans.creditsPlan")),
-      ])
-      // BLOOM GAP: the DOM renderer does not draw `UsageCard` yet (B0960). The original's card (the plan's name over one limit: "Free
-      // credits today", how much of it is used and when it resets) is the same reading on Bloom's Meter until it does; then it is
-      // `UsageCard({ plan: planName, limits: [{ label, used, resets }] })`.
-      ConsoleCard(title: planName, plain: true) {
-        VStack(alignment: .leading, spacing: .sm) {
-          HStack(alignment: .center, spacing: .md) {
-            Text(String(localized: "billingPage.plans.freeToday")).font(.sm).weight(.medium).grow()
-            Text(used().formatted(fractionDigits: 0...0, percent: true, locale: locale.locale)).font(.sm).monospacedDigit().foregroundStyle(.muted)
-          }
-          .frame(width: .full)
-          Meter(used()).valueText(used().formatted(fractionDigits: 0...0, percent: true, locale: locale.locale))
-          Text(resets()).font(.xs).foregroundStyle(.muted)
-        }
-      }
+      StatCards(stats: [
+        StatCardsItem(icon: .wallet3, label: String(localized: "billingPage.plans.totalCredits"), value: count(credits.credits), delta: note(String(localized: "billingPage.plans.creditsUnit"))),
+        StatCardsItem(
+          icon: .gift,
+          label: String(localized: "billingPage.plans.freeCredits"),
+          value: count(credits.freeCredits),
+          delta: note(String(localized: "billingPage.plans.dailyRefresh", args: ["count": count(credits.dailyRefresh)])),
+        ),
+        StatCardsItem(icon: .coins, label: String(localized: "billingPage.plans.paidCredits"), value: count(credits.paidCredits), delta: note(String(localized: "billingPage.plans.creditsUnit"))),
+        StatCardsItem(icon: .vipCrown, label: String(localized: "billingPage.plans.currentPlan"), value: planName, delta: note(String(localized: "billingPage.plans.creditsPlan"))),
+      ], columns: 4)
+      UsageCard(plan: planName, limits: [UsageLimit(label: String(localized: "billingPage.plans.freeToday"), used: used(), resets: resets())])
     }
     .frame(width: .full)
   }
@@ -288,6 +286,9 @@ public struct CreditGrantsTable: View {
   private let locale = ConsoleLocale.shared
 
   func count(_ value: Int) -> String { formatCount(value, locale: locale.locale) }
+
+  /// A card's note in place of a change (the original's `deltaColor: 'neutral'`).
+  func note(_ text: String) -> ChartDelta { ChartDelta(label: text, tone: .neutral) }
 
   func columns() -> [DataColumn<CreditGrant>] {
     [

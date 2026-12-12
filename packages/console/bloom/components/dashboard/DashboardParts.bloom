@@ -11,6 +11,7 @@ import Reporting
 import ReportingCharts
 import SettingsDialog
 import Usage
+import StatCards
 
 /// One step of the first-run checklist.
 struct ChecklistStep {
@@ -114,7 +115,7 @@ public struct OverviewStats: View {
     return total
   }
 
-  func stats() -> [ConsoleStat] {
+  func stats() -> [StatCardsItem] {
     let requests = dailyTotals(usage.rows, days, { row in Double(row.requestCount) })
     let tokens = dailyTotals(usage.rows, days, { row in tokensOf(row) })
     // The first currency's exact total, straight from the ledger; a second currency is on the Spend page rather than added in here.
@@ -123,30 +124,41 @@ public struct OverviewStats: View {
       dailyTotals((spend?.rows ?? []).filter { row in row.currency == first.currency }, days, { row in plotNumber(row.netAmount) })
     } ?? []
     let bucket = balance?.balances.first
-    let requestsChip = deltaChip(trendRatio(requests, 7), "up")
-    let tokensChip = deltaChip(trendRatio(tokens, 7), "up")
-    let spendChip = deltaChip(trendRatio(spendDaily, 7), "neutral")
     return [
-      ConsoleStat(icon: .pulse, label: String(localized: "dashboardPage.stats.requests"), value: formatCount(Int(sum(requests)), locale: locale.locale), delta: requestsChip.delta, deltaColor: requestsChip.deltaColor, spark: requests),
-      ConsoleStat(icon: .flashlight, label: String(localized: "dashboardPage.stats.tokens"), value: formatCount(Int(sum(tokens)), locale: locale.locale), delta: tokensChip.delta, deltaColor: tokensChip.deltaColor, spark: tokens),
-      ConsoleStat(
+      StatCardsItem(
+        icon: .pulse,
+        label: String(localized: "dashboardPage.stats.requests"),
+        value: formatCount(Int(sum(requests)), locale: locale.locale),
+        delta: deltaChip(trendRatio(requests, 7), "up"),
+        accessory: { Sparkline(requests) },
+      ),
+      StatCardsItem(
+        icon: .flashlight,
+        label: String(localized: "dashboardPage.stats.tokens"),
+        value: formatCount(Int(sum(tokens)), locale: locale.locale),
+        delta: deltaChip(trendRatio(tokens, 7), "up"),
+        accessory: { Sparkline(tokens) },
+      ),
+      StatCardsItem(
         icon: .moneyDollarCircle,
         label: String(localized: "dashboardPage.stats.spend"),
         value: total.map { first in formatMoneyHeadline(first.netAmount, first.currency) } ?? "—",
-        delta: spendChip.delta,
-        deltaColor: spendChip.deltaColor,
-        spark: spendDaily,
+        delta: deltaChip(trendRatio(spendDaily, 7), "neutral"),
+        accessory: { Sparkline(spendDaily) },
       ),
-      ConsoleStat(
+      StatCardsItem(
         icon: .bankCard,
         label: String(localized: "dashboardPage.stats.available"),
         value: bucket.map { b in formatMoneyHeadline(b.availableToSpend, b.currency) } ?? "—",
-        delta: bucket.map { b in String(localized: "dashboardPage.stats.held", args: ["amount": formatMoneyHeadline(b.reserved, b.currency)]) } ?? "—",
+        delta: ChartDelta(
+          label: bucket.map { b in String(localized: "dashboardPage.stats.held", args: ["amount": formatMoneyHeadline(b.reserved, b.currency)]) } ?? "—",
+          tone: .neutral,
+        ),
       ),
     ]
   }
 
-  public var body: some View { ConsoleStats(stats: stats()) }
+  public var body: some View { StatCards(stats: stats()) }
 }
 
 /// The dashboard's charts (`OverviewCharts`): usage by application, plus a spend ranking for the same period. The period is the

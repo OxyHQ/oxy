@@ -8,6 +8,7 @@ import Money
 import Page
 import Reporting
 import ReportingCharts
+import StatCards
 
 /// What `usageDimensionValue` reads for a row that was not grouped by the dimension.
 let NO_VALUE = "—"
@@ -23,17 +24,22 @@ public struct UsageStats: View {
   public let period: Int
   private let locale = ConsoleLocale.shared
 
-  func stat(_ icon: Glyph, _ label: String, _ better: String, _ pick: (UsageRow) -> Double) -> ConsoleStat {
+  func stat(_ icon: Glyph, _ label: String, _ better: String, _ pick: (UsageRow) -> Double) -> StatCardsItem {
     let values = dailyTotals(usage.rows, days, pick)
     let latest = Array(values.suffix(period))
     var sum = 0.0
     for value in latest { sum += value }
-    let chip = deltaChip(trendRatio(values, period), better)
-    return ConsoleStat(icon: icon, label: label, value: formatCount(Int(sum), locale: locale.locale), delta: chip.delta, deltaColor: chip.deltaColor, spark: latest)
+    return StatCardsItem(
+      icon: icon,
+      label: label,
+      value: formatCount(Int(sum), locale: locale.locale),
+      delta: deltaChip(trendRatio(values, period), better),
+      accessory: { Sparkline(latest) },
+    )
   }
 
   public var body: some View {
-    ConsoleStats(stats: [
+    StatCards(stats: [
       stat(.pulse, String(localized: "usagePage.stats.requests"), "up", { row in Double(row.requestCount) }),
       stat(.errorWarning, String(localized: "usagePage.stats.errors"), "down", { row in Double(row.errorCount) }),
       stat(.flashlight, String(localized: "usagePage.stats.inputTokens"), "up", { row in Double(row.units.input_tokens) }),

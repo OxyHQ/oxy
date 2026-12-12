@@ -182,27 +182,22 @@ public func stackedRanges<Row: DayRow>(_ rows: [Row], _ allDays: [String], _ opt
   }
 }
 
-/// A stat's change chip: the text, and its tone (`lime` good news, `rose` bad, `neutral` neither).
-public struct DeltaChip: Equatable {
-  public let delta: String
-  public let deltaColor: String
-}
-
 /// `5.3` written with exactly one decimal, as `toFixed(1)`.
 func oneDecimal(_ value: Double) -> String {
   let tenths = Int((abs(value) * 10.0).rounded())
   return "\(value < 0.0 ? "-" : "")\(tenths / 10).\(tenths % 10)"
 }
 
-/// The change chip of a ratio. `better` says which direction is good news: `up`, `down`, or `neutral` (spend: neither).
-public func deltaChip(_ ratio: Double?, _ better: String = "up") -> DeltaChip {
-  guard let ratio else { return DeltaChip(delta: "—", deltaColor: "neutral") }
+/// The change chip of a ratio (a stat card's `ChartDelta`). `better` says which direction is good news: `up`, `down`, or `neutral`
+/// (spend: neither); good news takes the positive tone, bad news the negative one.
+public func deltaChip(_ ratio: Double?, _ better: String = "up") -> ChartDelta {
+  guard let ratio else { return ChartDelta(label: "—", tone: .neutral) }
   let percent = ratio * 100.0
-  if abs(percent) < 0.05 { return DeltaChip(delta: "0%", deltaColor: "neutral") }
-  let delta = "\(percent > 0.0 ? "+" : "")\(oneDecimal(percent))%"
-  if better == "neutral" { return DeltaChip(delta: delta, deltaColor: "neutral") }
+  if abs(percent) < 0.05 { return ChartDelta(label: "0%", tone: .neutral) }
+  let label = "\(percent > 0.0 ? "+" : "")\(oneDecimal(percent))%"
+  if better == "neutral" { return ChartDelta(label: label, tone: .neutral) }
   let good = (percent > 0.0) == (better == "up")
-  return DeltaChip(delta: delta, deltaColor: good ? "lime" : "rose")
+  return ChartDelta(label: label, tone: good ? .positive : .negative)
 }
 
 /// A plot value as text: grouped, with as many decimals as it takes not to read as zero (a per-token price of `0.000003` must not

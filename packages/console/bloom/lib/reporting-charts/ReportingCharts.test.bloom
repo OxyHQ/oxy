@@ -1,3 +1,4 @@
+import ChartCards
 import Reporting
 import ReportingCharts
 
@@ -125,15 +126,15 @@ test("7, 30 and 90 day ranges are cut from one wide read") {
 }
 
 test("a change chip is coloured by whether its direction is good news") {
-  #expect(deltaChip(0.053, "up") == DeltaChip(delta: "+5.3%", deltaColor: "lime"))
-  #expect(deltaChip(0.053, "down") == DeltaChip(delta: "+5.3%", deltaColor: "rose"))
-  #expect(deltaChip(-0.2, "down") == DeltaChip(delta: "-20.0%", deltaColor: "lime"))
+  #expect(deltaChip(0.053, "up") == ChartDelta(label: "+5.3%", tone: .positive))
+  #expect(deltaChip(0.053, "down") == ChartDelta(label: "+5.3%", tone: .negative))
+  #expect(deltaChip(-0.2, "down") == ChartDelta(label: "-20.0%", tone: .positive))
 }
 
 test("spend-like figures stay neutral and nothing is said without a baseline") {
-  #expect(deltaChip(0.5, "neutral").deltaColor == "neutral")
-  #expect(deltaChip(none) == DeltaChip(delta: "—", deltaColor: "neutral"))
-  #expect(deltaChip(0.0001).delta == "0%")
+  #expect(deltaChip(0.5, "neutral").tone == ChartDeltaTone.neutral)
+  #expect(deltaChip(none) == ChartDelta(label: "—", tone: .neutral))
+  #expect(deltaChip(0.0001).label == "0%")
 }
 
 test("small chart amounts do not read as zero") {
