@@ -633,9 +633,6 @@ jobs:
           NATIVE_LIB: ${{ steps.native-libs.outputs.lib }}
           BLOOM_ANDROID_KEY_ALIAS: oxy
           BLOOM_ANDROID_CERT_SHA256: b8ab3746466ce4569d7a6a0ffa1eed91bc375174d503613987ca09cb33d6a58d
-          # Kotlin compiles inside this build's own Gradle JVM (below), not in a Kotlin daemon: one already running is reused
-          # whatever thread stack it was started with (its reuse compares memory only).
-          ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy: in-process
         run: |
           set -euo pipefail
           if [ "$BUILDER" = bloom ]; then
@@ -650,10 +647,6 @@ jobs:
             BLOOM_ANDROID_KEYSTORE_PASSWORD="$(cat "${ORG_GRADLE_PROJECT_OXY_UPLOAD_STORE_PASSWORD_FILE:?no store password}")"
           fi
           export BLOOM_ANDROID_KEYSTORE_PASSWORD
-          # A Gradle JVM of this build alone, its threads with a 64 MB stack (its heap the JVM's default, a quarter of the machine):
-          # Compose's applier inference walks a whole app's composable call graph, as deep as the run's ordering makes it, and
-          # overflowed Linux's 1 MB default on Mention's Bloom app (`StackOverflowError` in `compileReleaseKotlin`, 2026-12-11).
-          export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xss64m"
           if [ "$BUILDER" = bloom-native ] && [ -f bloom.json ]; then
             # The compiler built above from the Bloom laid out beside the app.
             bloom build android --store
