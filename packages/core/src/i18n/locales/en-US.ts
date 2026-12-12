@@ -661,7 +661,7 @@ const dict = {
         firstNamePlaceholder: 'Enter first name',
         lastName: 'Last Name',
         lastNamePlaceholder: 'Enter last name (optional)',
-        invalidChars: 'Use letters, spaces, apostrophes, and name separators only',
+        invalidChars: 'Use only letters, spaces, hyphens, apostrophes and periods',
         invalidTitle: 'Use plain text without < or > (up to 300 characters)',
       },
       username: {
@@ -1952,7 +1952,7 @@ const dict = {
       subtitle: 'Create an account you control. It will have its own profile, members, and apps.',
       displayName: {
         label: 'Display name',
-        invalidChars: 'Use letters, spaces, apostrophes, and name separators only',
+        invalidChars: 'Use only letters, spaces, hyphens, apostrophes and periods',
         invalidTitle: 'Use plain text without < or > (up to 300 characters)',
       },
       bio: {
@@ -2033,7 +2033,7 @@ const dict = {
       save: 'Save changes',
       displayName: {
         label: 'Display name',
-        invalidChars: 'Use letters, spaces, apostrophes, and name separators only',
+        invalidChars: 'Use only letters, spaces, hyphens, apostrophes and periods',
         invalidTitle: 'Use plain text without < or > (up to 300 characters)',
       },
       bio: {

@@ -73,7 +73,7 @@ import {
   type AccountRole,
 } from '../utils/accountRoles';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/error';
-import { accountNameInvalidMessage, isValidAccountName } from '@oxy.so/core';
+import { accountNameInvalidKey, accountNameInvalidMessage, isValidAccountName } from '@oxy.so/core';
 import {
   assertColorNotReserved,
   isAssignableUserColor,
@@ -130,12 +130,16 @@ function assertValidAccountName(
   kind: AccountKind,
 ): void {
   if (!name || typeof name !== 'object') return;
-  const valid =
-    accountNameSchema.safeParse(name).success &&
-    [name.first, name.last, name.displayName].every(
-      (value) => typeof value !== 'string' || isValidAccountName(value, kind),
-    );
-  if (!valid) throw new BadRequestError(accountNameInvalidMessage(kind));
+  const refused = (['first', 'last', 'displayName'] as const).find((part) => {
+    const value = name[part];
+    return typeof value === 'string' && !isValidAccountName(value, kind);
+  });
+  if (!accountNameSchema.safeParse(name).success || refused) {
+    throw new BadRequestError(accountNameInvalidMessage(kind), {
+      field: refused ? `name.${refused}` : 'name',
+      reason: accountNameInvalidKey(kind),
+    });
+  }
 }
 
 /**

@@ -631,7 +631,21 @@ const dict = {
       rateLimited: 'Terlalu banyak percobaan. Coba lagi sebentar lagi.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Hanya gunakan huruf, spasi, tanda hubung, apostrof, dan titik',
+        invalidTitle: 'Gunakan teks biasa tanpa < atau > (maksimal 300 karakter)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Hanya gunakan huruf, spasi, tanda hubung, apostrof, dan titik',
+        invalidTitle: 'Gunakan teks biasa tanpa < atau > (maksimal 300 karakter)',
+      },
+    },
     accountCategory: {
       news: 'Berita',
       politics: 'Politik & kebijakan',
@@ -689,7 +703,7 @@ const dict = {
       save: 'Simpan perubahan',
       displayName: {
         label: 'Nama tampilan',
-        invalidChars: 'Hanya gunakan huruf, spasi, apostrof, dan pemisah nama',
+        invalidChars: 'Hanya gunakan huruf, spasi, tanda hubung, apostrof, dan titik',
         invalidTitle: 'Gunakan teks biasa tanpa < atau > (maksimal 300 karakter)',
       },
       bio: {

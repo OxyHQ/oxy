@@ -107,7 +107,8 @@ try {
     if (taken.has(file)) continue;
     taken.add(file);
     const code = readFileSync(join(out, file), 'utf8');
-    for (const [, spec] of code.matchAll(/(?:from|import)\s+"(\.{1,2}\/[^"]+)"/g)) {
+    // `from "…"`, a bare `import "…"`, and a type-only `import("…")` (the 2.x std's `Glyph`).
+    for (const [, spec] of code.matchAll(/(?:from\s+|import\s+|import\()"(\.{1,2}\/[^"]+)"/g)) {
       const next = relative(out, resolve(dirname(join(out, file)), spec.replace(/\.js$/, '.ts')));
       if (next.startsWith('..')) throw new Error(`${file} imports ${spec}, outside the build`);
       pending.push(next);

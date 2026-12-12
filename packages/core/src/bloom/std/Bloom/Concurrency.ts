@@ -1,36 +1,38 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
-import type { Binding } from "./language/types.js";
-import * as __extern0 from "./runtime.js";
+import { actorQueue as __extern0$actorQueue, awaitAll as __extern0$awaitAll, channel as __extern0$channel, isCancellation as __extern0$isCancellation, refreshRun as __extern0$refreshRun, settlesWithin as __extern0$settlesWithin, sleepMs as __extern0$sleepMs, spawn as __extern0$spawn } from "./runtime.js";
 import { type Duration, Duration$milliseconds } from "./Time.js";
-async function sleepMs(ms: number, signal: AbortSignal | undefined): Promise<void> {
-	await __extern0.sleepMs(ms, signal);
+export async function sleepMs(ms: number, signal: AbortSignal | undefined): Promise<void> {
+	await __extern0$sleepMs(ms, signal);
 }
-function spawn<T>(work: (p0: AbortSignal) => Promise<T>): any {
-	return __extern0.spawn(work);
+export function spawn<T>(work: (p0: AbortSignal) => Promise<T>): any {
+	return __extern0$spawn(work);
 }
-async function awaitAll<T>(values: readonly Promise<any>[]): Promise<readonly T[]> {
-	return await __extern0.awaitAll(values) satisfies readonly T[];
+export async function awaitAll<T>(values: readonly Promise<any>[]): Promise<readonly T[]> {
+	return await __extern0$awaitAll(values) satisfies readonly T[];
 }
-function isCancellation(error: Error): boolean {
-	return __extern0.isCancellation(error) satisfies boolean;
+export function isCancellation(error: Error): boolean {
+	return __extern0$isCancellation(error) satisfies boolean;
 }
-function channel<T>(): any {
-	return __extern0.channel();
+export function channel<T>(): any {
+	return __extern0$channel();
 }
-function refreshRun(state: Binding<boolean>, action: () => Promise<void>): Binding<boolean> {
-	return __extern0.refreshRun(state, action) satisfies Binding<boolean>;
+export function refreshRun(state: readonly [boolean, (value: boolean) => void], action: () => Promise<void>): readonly [boolean, (value: boolean) => void] {
+	return __extern0$refreshRun(state, action) satisfies readonly [boolean, (value: boolean) => void];
 }
-async function actorQueue<
+export async function settlesWithin<T>(ms: number, handle: any): Promise<boolean> {
+	return await __extern0$settlesWithin(ms, handle) satisfies boolean;
+}
+export async function actorQueue<
 	A,
 	T
 >(actor: A, work: () => Promise<T>): Promise<T> {
-	return await __extern0.actorQueue(actor, work) satisfies T;
+	return await __extern0$actorQueue(actor, work) satisfies T;
 }
-async function actorQueueSync<
+export async function actorQueueSync<
 	A,
 	T
 >(actor: A, work: () => T): Promise<T> {
-	return await __extern0.actorQueue(actor, work) satisfies T;
+	return await __extern0$actorQueue(actor, work) satisfies T;
 }
 export type TaskSignal = AbortSignal;
 export type TaskHandle<T> = any;
@@ -41,6 +43,18 @@ export async function sleep(duration: Duration, cancellation: AbortSignal | unde
 }
 export function isCancelled(error: Error): boolean {
 	return isCancellation(error);
+}
+export interface TimeoutError {
+	readonly duration: Duration;
+}
+export async function withTimeout<T>(duration: Duration, work: (p0: AbortSignal) => Promise<T>): Promise<T> {
+	const running = Task$$run(work);
+	const settled = await settlesWithin(Duration$milliseconds(duration), running.handle);
+	if (!settled) {
+		Task$cancel(running);
+		throw { duration };
+	}
+	return await Task$value(running);
 }
 export interface Task<Success> {
 	readonly handle: any;
@@ -126,6 +140,6 @@ export async function actorIsolatedAsyncThrowing<
 >(actor: A, work: () => Promise<T>): Promise<T> {
 	return await actorQueue(actor, work);
 }
-export function refreshAction(state: Binding<boolean>, action: () => Promise<void>): Binding<boolean> {
+export function refreshAction(state: readonly [boolean, (value: boolean) => void], action: () => Promise<void>): readonly [boolean, (value: boolean) => void] {
 	return refreshRun(state, action);
 }

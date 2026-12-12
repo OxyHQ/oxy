@@ -1,45 +1,54 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
-import * as __extern0 from "./runtime.js";
+import { currentTimeZone as __extern0$currentTimeZone, dateFromParts as __extern0$dateFromParts, dateNow as __extern0$dateNow, dateOfMs as __extern0$dateOfMs, dateParts as __extern0$dateParts, formatDate as __extern0$formatDate, formatDateFields as __extern0$formatDateFields, formatRelative as __extern0$formatRelative, formatRelativeNumeric as __extern0$formatRelativeNumeric, isoString as __extern0$isoString, monotonicMs as __extern0$monotonicMs, msOfDate as __extern0$msOfDate, nowMs as __extern0$nowMs, parseISO as __extern0$parseISO, sameCalendarDay as __extern0$sameCalendarDay } from "./runtime.js";
 import { String$paddingStart } from "./Core.js";
 import { type Locale, type Locale$HourCycle } from "./Localization.js";
-function dateNow(): Date {
-	return __extern0.dateNow() satisfies Date;
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+	return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
-function dateOfMs(ms: number): Date {
-	return __extern0.dateOfMs(ms) satisfies Date;
+export function dateNow(): Date {
+	return __extern0$dateNow() satisfies Date;
 }
-function msOfDate(date: Date): number {
-	return __extern0.msOfDate(date) satisfies number;
+export function dateOfMs(ms: number): Date {
+	return __extern0$dateOfMs(ms) satisfies Date;
 }
-function nowMs(): number {
-	return __extern0.nowMs() satisfies number;
+export function msOfDate(date: Date): number {
+	return __extern0$msOfDate(date) satisfies number;
 }
-function monotonicMs(): number {
-	return __extern0.monotonicMs() satisfies number;
+export function nowMs(): number {
+	return __extern0$nowMs() satisfies number;
 }
-function parseISO(s: string): number | undefined {
-	return (__extern0.parseISO(s) ?? undefined) satisfies number | undefined;
+export function monotonicMs(): number {
+	return __extern0$monotonicMs() satisfies number;
 }
-function isoString(ms: number): string {
-	return __extern0.isoString(ms) satisfies string;
+export function parseISO(s: string): number | undefined {
+	return (__extern0$parseISO(s) ?? undefined) satisfies number | undefined;
 }
-function formatDate(ms: number, locale: string, date: string, time: string, timeZone: string): string {
-	return __extern0.formatDate(ms, locale, date, time, timeZone) satisfies string;
+export function isoString(ms: number): string {
+	return __extern0$isoString(ms) satisfies string;
 }
-function formatDateFields(ms: number, locale: string, options: Readonly<Record<string, string>>, timeZone: string): string {
-	return __extern0.formatDateFields(ms, locale, options, timeZone) satisfies string;
+export function formatDate(ms: number, locale: string, date: string, time: string, timeZone: string): string {
+	return __extern0$formatDate(ms, locale, date, time, timeZone) satisfies string;
 }
-function formatRelative(value: number, unit: string, locale: string, style: string): string {
-	return __extern0.formatRelative(value, unit, locale, style) satisfies string;
+export function formatDateFields(ms: number, locale: string, options: Readonly<Record<string, string>>, timeZone: string): string {
+	return __extern0$formatDateFields(ms, locale, options, timeZone) satisfies string;
 }
-function dateParts(ms: number, utc: boolean): DateComponents {
-	return __extern0.dateParts(ms, utc) satisfies DateComponents;
+export function formatRelative(value: number, unit: string, locale: string, style: string): string {
+	return __extern0$formatRelative(value, unit, locale, style) satisfies string;
 }
-function dateFromParts(year: number, month: number, day: number, hour: number, minute: number, second: number, utc: boolean): number {
-	return __extern0.dateFromParts(year, month, day, hour, minute, second, utc) satisfies number;
+export function formatRelativeNumeric(value: number, unit: string, locale: string, style: string): string {
+	return __extern0$formatRelativeNumeric(value, unit, locale, style) satisfies string;
 }
-function currentTimeZone(): string {
-	return __extern0.currentTimeZone() satisfies string;
+export function dateParts(ms: number, utc: boolean): DateComponents {
+	return __extern0$dateParts(ms, utc) satisfies DateComponents;
+}
+export function sameCalendarDay(a: Date, b: Date, utc: boolean): boolean {
+	return __extern0$sameCalendarDay(a, b, utc) satisfies boolean;
+}
+export function dateFromParts(year: number, month: number, day: number, hour: number, minute: number, second: number, utc: boolean): number {
+	return __extern0$dateFromParts(year, month, day, hour, minute, second, utc) satisfies number;
+}
+export function currentTimeZone(): string {
+	return __extern0$currentTimeZone() satisfies string;
 }
 export type DateParseStrategy = "iso8601";
 export interface DateParseError {
@@ -82,6 +91,8 @@ export function HourStyle$$get$twoDigitsNoAMPM(): HourStyle {
 }
 export type MonthStyle = "defaultDigits" | "twoDigits" | "wide" | "abbreviated" | "narrow";
 export type WeekdayStyle = "wide" | "abbreviated" | "narrow";
+export type RelativePresentation = "numeric" | "named";
+export type RelativeUnitsStyle = "wide" | "abbreviated" | "narrow";
 export interface DateFormat {
 	readonly kind: string;
 	readonly fields: Readonly<Record<string, string>>;
@@ -90,6 +101,16 @@ export function DateFormat$$get$relative(): DateFormat {
 	return {
 		kind: "relative",
 		fields: {}
+	};
+}
+export function DateFormat$$relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = "wide"): DateFormat {
+	const style = unitsStyle === "abbreviated" ? "short" : unitsStyle === "narrow" ? "narrow" : "long";
+	return {
+		kind: "relativeUnits",
+		fields: {
+			"presentation": presentation === "numeric" ? "numeric" : "named",
+			"style": style
+		}
 	};
 }
 export function DateFormat$$get$abbreviated(): DateFormat {
@@ -230,6 +251,8 @@ export function Date$formatted(self: Date, format: DateFormat = DateFormat$$get$
 	}
 	if (format.kind === "relative") {
 		return relativeText(Date$timeIntervalSince1970(self) - Date$timeIntervalSince1970(now), locale, "long");
+	} else if (format.kind === "relativeUnits") {
+		return relativeUnitsText(Date$timeIntervalSince1970(self) - Date$timeIntervalSince1970(now), locale, $own(format.fields, "style") ?? "long", $own(format.fields, "presentation") === "numeric");
 	} else if (format.kind === "abbreviated") {
 		return abbreviatedText(Date$timeIntervalSince1970(now) - Date$timeIntervalSince1970(self));
 	} else if (format.kind === "iso8601") {
@@ -287,6 +310,26 @@ function relativeText(seconds: number, locale: string, style: string): string {
 		return formatRelative(Math.round(seconds / 2629800), "month", locale, style);
 	}
 	return formatRelative(Math.round(seconds / 31557600), "year", locale, style);
+}
+function relativeUnitsText(seconds: number, locale: string, style: string, numeric: boolean): string {
+	const size = Math.abs(seconds);
+	const write = (value: number, unit: string) => numeric ? formatRelativeNumeric(value, unit, locale, style) : formatRelative(value, unit, locale, style);
+	if (size < 45) {
+		return write(0, "second");
+	}
+	if (size < 2700) {
+		return write(Math.round(seconds / 60), "minute");
+	}
+	if (size < 79200) {
+		return write(Math.round(seconds / 3600), "hour");
+	}
+	if (size < 2246400) {
+		return write(Math.round(seconds / 86400), "day");
+	}
+	if (size < 27648e3) {
+		return write(Math.round(seconds / 2592e3), "month");
+	}
+	return write(Math.round(seconds / 31536e3), "year");
 }
 function abbreviatedText(ago: number): string {
 	const s = Math.abs(ago);
@@ -367,7 +410,5 @@ export function Calendar$startOfDay(self: Calendar, date: Date): Date {
 	return Calendar$date(self, c.year, c.month, c.day);
 }
 export function Calendar$isSameDay(self: Calendar, a: Date, b: Date): boolean {
-	const $t2 = Calendar$startOfDay(self, a);
-	const $t3 = Calendar$startOfDay(self, b);
-	return $t2.getTime() === $t3.getTime();
+	return sameCalendarDay(a, b, self.utc);
 }

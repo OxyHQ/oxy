@@ -4,6 +4,8 @@ export * from './Sources/OxyCore/Auth.js';
 export * from './Sources/OxyCore/Credentials.js';
 export * from './Sources/OxyCore/Languages.js';
 export * from './Sources/OxyCore/LinkedClient.js';
+export * from './Sources/OxyCore/PersonName.js';
+export * from './Sources/OxyCore/PersonNameTables.js';
 export * from './Sources/OxyCore/ProfileLinks.js';
 export * from './Sources/OxyCore/RequestPolicy.js';
 export * from './Sources/OxyCore/Session.js';

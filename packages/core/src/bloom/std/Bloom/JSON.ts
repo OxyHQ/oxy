@@ -1,6 +1,7 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
-import * as __extern0 from "./runtime.js";
+import { errorValue as __extern0$errorValue, jsonAbsent as __extern0$jsonAbsent, jsonAsArray as __extern0$jsonAsArray, jsonAsBool as __extern0$jsonAsBool, jsonAsInt as __extern0$jsonAsInt, jsonAsNumber as __extern0$jsonAsNumber, jsonAsObject as __extern0$jsonAsObject, jsonAsString as __extern0$jsonAsString, jsonBool as __extern0$jsonBool, jsonItems as __extern0$jsonItems, jsonKeys as __extern0$jsonKeys, jsonKind as __extern0$jsonKind, jsonMember as __extern0$jsonMember, jsonNull as __extern0$jsonNull, jsonNumber as __extern0$jsonNumber, jsonOfArray as __extern0$jsonOfArray, jsonOfBool as __extern0$jsonOfBool, jsonOfCase as __extern0$jsonOfCase, jsonOfNumber as __extern0$jsonOfNumber, jsonOfObject as __extern0$jsonOfObject, jsonOfString as __extern0$jsonOfString, jsonOneOf as __extern0$jsonOneOf, jsonString as __extern0$jsonString, parseJSON as __extern0$parseJSON, stringifyJSON as __extern0$stringifyJSON } from "./runtime.js";
 import { Dictionary$mapValues } from "./Core.js";
+import { type Logger, Logger$debug } from "./Logger.js";
 import { Date$$fromMilliseconds, Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970, Date$$parse, Date$iso8601 } from "./Time.js";
 import { type URL, URL$$init$string, URL$$parse } from "./URL.js";
 function $mapOption<
@@ -9,81 +10,95 @@ function $mapOption<
 >(value: T | null | undefined, f: (value: T) => U): U | undefined {
 	return value == null ? undefined : f(value);
 }
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+	if (key === "__proto__") Object.defineProperty(map, key, {
+		value,
+		writable: true,
+		enumerable: true,
+		configurable: true
+	});
+	else map[key] = value;
+}
+function $setInserting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
+	const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
+	copy.add(value);
+	return copy;
+}
 export type JSONValue = unknown;
-function parseJSON(text: string): unknown {
-	return __extern0.parseJSON(text);
+export function parseJSON(text: string): unknown {
+	return __extern0$parseJSON(text);
 }
-function stringifyJSON(value: unknown, indent: number): string {
-	return __extern0.stringifyJSON(value, indent) satisfies string;
+export function stringifyJSON(value: unknown, indent: number): string {
+	return __extern0$stringifyJSON(value, indent) satisfies string;
 }
-function jsonKind(value: unknown): string {
-	return __extern0.jsonKind(value) satisfies string;
+export function jsonKind(value: unknown): string {
+	return __extern0$jsonKind(value) satisfies string;
 }
-function jsonMember(value: unknown, key: string): unknown {
-	return __extern0.jsonMember(value, key);
+export function jsonMember(value: unknown, key: string): unknown {
+	return __extern0$jsonMember(value, key);
 }
-function jsonKeys(value: unknown): readonly string[] {
-	return __extern0.jsonKeys(value) satisfies readonly string[];
+export function jsonKeys(value: unknown): readonly string[] {
+	return __extern0$jsonKeys(value) satisfies readonly string[];
 }
-function jsonItems(value: unknown): readonly unknown[] {
-	return __extern0.jsonItems(value) satisfies readonly unknown[];
+export function jsonItems(value: unknown): readonly unknown[] {
+	return __extern0$jsonItems(value) satisfies readonly unknown[];
 }
-function jsonString(value: unknown): string {
-	return __extern0.jsonString(value) satisfies string;
+export function jsonString(value: unknown): string {
+	return __extern0$jsonString(value) satisfies string;
 }
-function jsonNumber(value: unknown): number {
-	return __extern0.jsonNumber(value) satisfies number;
+export function jsonNumber(value: unknown): number {
+	return __extern0$jsonNumber(value) satisfies number;
 }
-function jsonBool(value: unknown): boolean {
-	return __extern0.jsonBool(value) satisfies boolean;
+export function jsonBool(value: unknown): boolean {
+	return __extern0$jsonBool(value) satisfies boolean;
 }
-function jsonOneOf<T>(value: unknown, cases: readonly T[]): T | undefined {
-	return (__extern0.jsonOneOf(value, cases) ?? undefined) satisfies T | undefined;
+export function jsonOneOf<T>(value: unknown, cases: readonly T[]): T | undefined {
+	return (__extern0$jsonOneOf(value, cases) ?? undefined) satisfies T | undefined;
 }
-function jsonOfCase<T>(value: T): unknown {
-	return __extern0.jsonOfCase(value);
+export function jsonOfCase<T>(value: T): unknown {
+	return __extern0$jsonOfCase(value);
 }
-function jsonOfString(s: string): unknown {
-	return __extern0.jsonOfString(s);
+export function jsonOfString(s: string): unknown {
+	return __extern0$jsonOfString(s);
 }
-function jsonOfNumber(n: number): unknown {
-	return __extern0.jsonOfNumber(n);
+export function jsonOfNumber(n: number): unknown {
+	return __extern0$jsonOfNumber(n);
 }
-function jsonOfBool(b: boolean): unknown {
-	return __extern0.jsonOfBool(b);
+export function jsonOfBool(b: boolean): unknown {
+	return __extern0$jsonOfBool(b);
 }
-function jsonNull(): unknown {
-	return __extern0.jsonNull();
+export function jsonNull(): unknown {
+	return __extern0$jsonNull();
 }
-function jsonAbsent(): unknown {
-	return __extern0.jsonAbsent();
+export function jsonAbsent(): unknown {
+	return __extern0$jsonAbsent();
 }
-function jsonOfArray(xs: readonly unknown[]): unknown {
-	return __extern0.jsonOfArray(xs);
+export function jsonOfArray(xs: readonly unknown[]): unknown {
+	return __extern0$jsonOfArray(xs);
 }
-function jsonOfObject(entries: Readonly<Record<string, unknown>>): unknown {
-	return __extern0.jsonOfObject(entries);
+export function jsonOfObject(entries: Readonly<Record<string, unknown>>): unknown {
+	return __extern0$jsonOfObject(entries);
 }
-function jsonAsString(value: unknown): string | undefined {
-	return (__extern0.jsonAsString(value) ?? undefined) satisfies string | undefined;
+export function jsonAsString(value: unknown): string | undefined {
+	return (__extern0$jsonAsString(value) ?? undefined) satisfies string | undefined;
 }
-function jsonAsNumber(value: unknown): number | undefined {
-	return (__extern0.jsonAsNumber(value) ?? undefined) satisfies number | undefined;
+export function jsonAsNumber(value: unknown): number | undefined {
+	return (__extern0$jsonAsNumber(value) ?? undefined) satisfies number | undefined;
 }
-function jsonAsInt(value: unknown): number | undefined {
-	return (__extern0.jsonAsInt(value) ?? undefined) satisfies number | undefined;
+export function jsonAsInt(value: unknown): number | undefined {
+	return (__extern0$jsonAsInt(value) ?? undefined) satisfies number | undefined;
 }
-function jsonAsBool(value: unknown): boolean | undefined {
-	return (__extern0.jsonAsBool(value) ?? undefined) satisfies boolean | undefined;
+export function jsonAsBool(value: unknown): boolean | undefined {
+	return (__extern0$jsonAsBool(value) ?? undefined) satisfies boolean | undefined;
 }
-function jsonAsArray(value: unknown): (readonly unknown[]) | undefined {
-	return (__extern0.jsonAsArray(value) ?? undefined) satisfies (readonly unknown[]) | undefined;
+export function jsonAsArray(value: unknown): (readonly unknown[]) | undefined {
+	return (__extern0$jsonAsArray(value) ?? undefined) satisfies (readonly unknown[]) | undefined;
 }
-function jsonAsObject(value: unknown): Readonly<Record<string, unknown>> | undefined {
-	return (__extern0.jsonAsObject(value) ?? undefined) satisfies Readonly<Record<string, unknown>> | undefined;
+export function jsonAsObject(value: unknown): Readonly<Record<string, unknown>> | undefined {
+	return (__extern0$jsonAsObject(value) ?? undefined) satisfies Readonly<Record<string, unknown>> | undefined;
 }
-function errorValue(error: Error): unknown | undefined {
-	return (__extern0.errorValue(error) ?? undefined) satisfies unknown | undefined;
+export function errorValue(error: Error): unknown | undefined {
+	return (__extern0$errorValue(error) ?? undefined) satisfies unknown | undefined;
 }
 export function JSONValue$string(self: unknown): string | undefined {
 	return jsonAsString(self);
@@ -103,6 +118,17 @@ export function JSONValue$array(self: unknown): (readonly unknown[]) | undefined
 export function JSONValue$object(self: unknown): Readonly<Record<string, unknown>> | undefined {
 	return jsonAsObject(self);
 }
+export const JSONValue$$null: unknown = jsonNull();
+export function JSONValue$$decode(value: unknown, at: string): unknown {
+	return value;
+}
+export function JSONValue$$encode(value: unknown): unknown {
+	return value;
+}
+export const JSONValue$$self: Codec<unknown> = {
+	decode: JSONValue$$decode,
+	encode: JSONValue$$encode
+};
 export function Error$jsValue(self: Error): unknown | undefined {
 	return errorValue(self);
 }
@@ -134,13 +160,17 @@ function described(value: unknown): string {
 		return "an object";
 	}
 }
+function decodingMessage(at: string, expected: string, found: string): string {
+	const what = `expected ${expected}, found ${found}`;
+	return at.length === 0 ? what : `${at}: ${what}`;
+}
 export function decodingFailure<T>(value: unknown, at: string, expected: string): T {
 	const found = described(value);
 	throw {
 		at,
 		expected,
 		found,
-		message: `${at}: expected ${expected}, found ${found}`
+		message: decodingMessage(at, expected, found)
 	};
 }
 export function jsonField(value: unknown, key: string, at: string): unknown {
@@ -149,8 +179,52 @@ export function jsonField(value: unknown, key: string, at: string): unknown {
 	}
 	return jsonMember(value, key);
 }
+export function jsonIsObject(value: unknown): boolean {
+	return jsonKind(value) === "object";
+}
+export function jsonIsAbsent(value: unknown): boolean {
+	return jsonKind(value) === "absent";
+}
+export function jsonIsAbsentOrNull(value: unknown): boolean {
+	const kind = jsonKind(value);
+	return kind === "absent" || kind === "null";
+}
+export function jsonFound(value: unknown): string {
+	return described(value);
+}
+export function jsonMemberOf(value: unknown, key: string): unknown {
+	return jsonKind(value) === "object" ? jsonMember(value, key) : jsonAbsent();
+}
+export function jsonKeysOf(value: unknown): readonly string[] {
+	return jsonKind(value) === "object" ? jsonKeys(value) : [];
+}
 export function jsonObject(entries: Readonly<Record<string, unknown>>): unknown {
 	return jsonOfObject(entries);
+}
+export function jsonRest(value: unknown, named: readonly string[], at: string): Readonly<Record<string, unknown>> {
+	if (jsonKind(value) !== "object") {
+		return decodingFailure(value, at, "an object");
+	}
+	return jsonKeys(value).filter(($0: string) => !named.includes($0)).reduce((out: Readonly<Record<string, unknown>>, key: string) => ({
+		...out,
+		[key]: jsonMember(value, key)
+	}), {});
+}
+export function jsonObjectWithRest(entries: Readonly<Record<string, unknown>>, rest: Readonly<Record<string, unknown>>, named: readonly string[]): unknown {
+	return jsonOfObject(Object.entries(rest).reduce((out: Readonly<Record<string, unknown>>, entry: readonly [key: string, value: unknown]) => named.includes(entry[0]) ? out : {
+		...out,
+		[entry[0]]: entry[1]
+	}, entries));
+}
+export function jsonTagged(value: unknown, key: string, tag: string): unknown {
+	let entries: Record<string, unknown> = { [key]: jsonOfString(tag) };
+	for (const [name, member] of Object.entries(jsonAsObject(value) ?? {})) {
+		if (!(name !== key)) continue;
+		{
+			$put(entries, name, member);
+		}
+	}
+	return jsonOfObject({ ...entries });
 }
 export function jsonCaseKey(value: unknown, at: string): string {
 	if (jsonKind(value) !== "object") {
@@ -270,7 +344,13 @@ export function Optional$$decode<Wrapped>(value: unknown, at: string, wrapped: (
 	return kind === "absent" || kind === "null" ? undefined : wrapped(value, at);
 }
 export function Optional$$encode<Wrapped>(value: Wrapped | undefined, wrapped: (p0: Wrapped) => unknown): unknown {
-	return $mapOption(value, ($0: Wrapped) => wrapped($0)) ?? (jsonAbsent() ?? undefined) satisfies unknown | undefined;
+	return $mapOption(value, ($0: Wrapped) => wrapped($0)) ?? jsonAbsent();
+}
+export function Optional$$encodeNull<Wrapped>(value: Wrapped | undefined, wrapped: (p0: Wrapped) => unknown): unknown {
+	if (!(value != null)) {
+		return jsonNull();
+	}
+	return wrapped(value);
 }
 export function Optional$$decoder<Wrapped>(wrapped: (p0: unknown, p1: string) => Wrapped): (p0: unknown, p1: string) => Wrapped | undefined {
 	return (value: unknown, at: string) => Optional$$decode(value, at, wrapped);
@@ -296,6 +376,128 @@ export function Dictionary$$decoder<Value>(element: (p0: unknown, p1: string) =>
 export function Dictionary$$encoder<Value>(element: (p0: Value) => unknown): (p0: Readonly<Record<string, Value>>) => unknown {
 	return (value: Readonly<Record<string, Value>>) => Dictionary$$encode(value, element);
 }
+function tupleItems(value: unknown, at: string, arity: number): readonly unknown[] {
+	if (jsonKind(value) !== "array") {
+		return decodingFailure(value, at, `an array of ${arity}`);
+	}
+	const items = jsonItems(value);
+	if (items.length !== arity) {
+		const expected = `an array of ${arity}`;
+		const found = `an array of ${items.length}`;
+		throw {
+			at,
+			expected,
+			found,
+			message: decodingMessage(at, expected, found)
+		};
+	}
+	return items;
+}
+export function decodeTuple2<
+	A,
+	B
+>(value: unknown, at: string, a: (p0: unknown, p1: string) => A, b: (p0: unknown, p1: string) => B): readonly [A, B] {
+	const items = tupleItems(value, at, 2);
+	return [a(items[0]!, `${at}[0]`), b(items[1]!, `${at}[1]`)] as const;
+}
+export function decodeTuple3<
+	A,
+	B,
+	C
+>(value: unknown, at: string, a: (p0: unknown, p1: string) => A, b: (p0: unknown, p1: string) => B, c: (p0: unknown, p1: string) => C): readonly [A, B, C] {
+	const items = tupleItems(value, at, 3);
+	return [
+		a(items[0]!, `${at}[0]`),
+		b(items[1]!, `${at}[1]`),
+		c(items[2]!, `${at}[2]`)
+	] as const;
+}
+export function decodeTuple4<
+	A,
+	B,
+	C,
+	D
+>(value: unknown, at: string, a: (p0: unknown, p1: string) => A, b: (p0: unknown, p1: string) => B, c: (p0: unknown, p1: string) => C, d: (p0: unknown, p1: string) => D): readonly [A, B, C, D] {
+	const items = tupleItems(value, at, 4);
+	return [
+		a(items[0]!, `${at}[0]`),
+		b(items[1]!, `${at}[1]`),
+		c(items[2]!, `${at}[2]`),
+		d(items[3]!, `${at}[3]`)
+	] as const;
+}
+export function tuple2Decoder<
+	A,
+	B
+>(a: (p0: unknown, p1: string) => A, b: (p0: unknown, p1: string) => B): (p0: unknown, p1: string) => readonly [A, B] {
+	return (value: unknown, at: string) => decodeTuple2(value, at, a, b);
+}
+export function tuple3Decoder<
+	A,
+	B,
+	C
+>(a: (p0: unknown, p1: string) => A, b: (p0: unknown, p1: string) => B, c: (p0: unknown, p1: string) => C): (p0: unknown, p1: string) => readonly [A, B, C] {
+	return (value: unknown, at: string) => decodeTuple3(value, at, a, b, c);
+}
+export function tuple4Decoder<
+	A,
+	B,
+	C,
+	D
+>(a: (p0: unknown, p1: string) => A, b: (p0: unknown, p1: string) => B, c: (p0: unknown, p1: string) => C, d: (p0: unknown, p1: string) => D): (p0: unknown, p1: string) => readonly [A, B, C, D] {
+	return (value: unknown, at: string) => decodeTuple4(value, at, a, b, c, d);
+}
+export function encodeTuple2<
+	A,
+	B
+>(value: readonly [A, B], a: (p0: A) => unknown, b: (p0: B) => unknown): unknown {
+	return jsonOfArray([a(value[0]), b(value[1])]);
+}
+export function encodeTuple3<
+	A,
+	B,
+	C
+>(value: readonly [A, B, C], a: (p0: A) => unknown, b: (p0: B) => unknown, c: (p0: C) => unknown): unknown {
+	return jsonOfArray([
+		a(value[0]),
+		b(value[1]),
+		c(value[2])
+	]);
+}
+export function encodeTuple4<
+	A,
+	B,
+	C,
+	D
+>(value: readonly [A, B, C, D], a: (p0: A) => unknown, b: (p0: B) => unknown, c: (p0: C) => unknown, d: (p0: D) => unknown): unknown {
+	return jsonOfArray([
+		a(value[0]),
+		b(value[1]),
+		c(value[2]),
+		d(value[3])
+	]);
+}
+export function tuple2Encoder<
+	A,
+	B
+>(a: (p0: A) => unknown, b: (p0: B) => unknown): (p0: readonly [A, B]) => unknown {
+	return (value: readonly [A, B]) => encodeTuple2(value, a, b);
+}
+export function tuple3Encoder<
+	A,
+	B,
+	C
+>(a: (p0: A) => unknown, b: (p0: B) => unknown, c: (p0: C) => unknown): (p0: readonly [A, B, C]) => unknown {
+	return (value: readonly [A, B, C]) => encodeTuple3(value, a, b, c);
+}
+export function tuple4Encoder<
+	A,
+	B,
+	C,
+	D
+>(a: (p0: A) => unknown, b: (p0: B) => unknown, c: (p0: C) => unknown, d: (p0: D) => unknown): (p0: readonly [A, B, C, D]) => unknown {
+	return (value: readonly [A, B, C, D]) => encodeTuple4(value, a, b, c, d);
+}
 export function decodeCase<T>(value: unknown, at: string, cases: readonly T[], expected: string): T {
 	if (jsonKind(value) !== "string") {
 		return decodingFailure(value, at, expected);
@@ -308,6 +510,37 @@ export function decodeCase<T>(value: unknown, at: string, cases: readonly T[], e
 }
 export function encodeCase<T>(value: T): unknown {
 	return jsonOfCase(value);
+}
+interface UnknownCases {}
+let UnknownCases$$logged: ReadonlySet<string> = new Set<string>([]);
+export function decodeCaseOr<T>(value: unknown, at: string, cases: readonly T[], expected: string, unknown: T, owner: string): T {
+	if (jsonKind(value) !== "string") {
+		return decodingFailure(value, at, expected);
+	}
+	const $t4 = jsonOneOf(value, cases);
+	if ($t4 != null) {
+		return $t4;
+	}
+	const raw = jsonString(value);
+	const key = `${owner}: ${raw}`;
+	if (!UnknownCases$$logged.has(key)) {
+		UnknownCases$$logged = $setInserting(UnknownCases$$logged, key);
+		Logger$debug({
+			subsystem: "bloom",
+			category: "codable"
+		}, `${at}: "${raw}" is no case of ${owner}, decoded as its unknown case`);
+	}
+	return unknown;
+}
+export interface EncodingError {
+	readonly at: string;
+	readonly message: string;
+}
+export function encodingFailure<T>(at: string, reason: string): T {
+	throw {
+		at,
+		message: `${at}: ${reason}`
+	};
 }
 export function JSON$$parse(text: string): unknown {
 	return parseJSON(text);

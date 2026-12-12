@@ -603,7 +603,21 @@ const dict = {
       rateLimited: '尝试次数过多，请稍后再试。',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: '只能使用字母、空格、连字符、撇号和句点',
+        invalidTitle: '请使用不含 < 或 > 的纯文本(最多 300 个字符)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: '只能使用字母、空格、连字符、撇号和句点',
+        invalidTitle: '请使用不含 < 或 > 的纯文本(最多 300 个字符)',
+      },
+    },
     accountCategory: {
       news: '新闻',
       politics: '政治与政策',
@@ -661,7 +675,7 @@ const dict = {
       save: '保存更改',
       displayName: {
         label: '显示名称',
-        invalidChars: '只能使用字母、空格、撇号和名称分隔符',
+        invalidChars: '只能使用字母、空格、连字符、撇号和句点',
         invalidTitle: '请使用不含 < 或 > 的纯文本(最多 300 个字符)',
       },
       bio: {

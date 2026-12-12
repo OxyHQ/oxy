@@ -98,7 +98,12 @@ import {
   isUserColorPreset,
 } from '../utils/profileColor';
 import { userIdentityFields, deriveIsFederated, toThemePreference } from '../utils/userTransform';
-import { accountNameInvalidMessage, isValidAccountName, normalizeLocale } from '@oxy.so/core';
+import {
+  accountNameInvalidKey,
+  accountNameInvalidMessage,
+  isValidAccountName,
+  normalizeLocale,
+} from '@oxy.so/core';
 import { buildUserDid } from './did.service';
 import {
   DATE_OF_BIRTH_REFUSALS,
@@ -964,11 +969,16 @@ export class UserService {
     // validation sees the user's raw input.
     if (updates.name && typeof updates.name === 'object') {
       const name = updates.name;
-      const valid = (['first', 'last', 'displayName'] as const).every((part) => {
+      const refused = (['first', 'last', 'displayName'] as const).find((part) => {
         const value = name[part];
-        return typeof value !== 'string' || isValidAccountName(value, existing.kind);
+        return typeof value === 'string' && !isValidAccountName(value, existing.kind);
       });
-      if (!valid) throw new BadRequestError(accountNameInvalidMessage(existing.kind));
+      if (refused) {
+        throw new BadRequestError(accountNameInvalidMessage(existing.kind), {
+          field: `name.${refused}`,
+          reason: accountNameInvalidKey(existing.kind),
+        });
+      }
     }
 
     // Sanitize text fields to prevent XSS

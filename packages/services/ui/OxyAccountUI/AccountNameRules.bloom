@@ -1,60 +1,26 @@
 // An account's name as `@oxy.so/contracts` (`accountName.ts`) and core (`isValidAccountName`, `accountNameInvalidKey`) hold it:
-// one of two policies, chosen by the account's kind alone. A person (`personal`, the default) is held to the display-name policy:
-// letters, combining marks riding them, spaces, the apostrophe and the four name separators (· ־ ་ ・) only between two letters,
-// up to 80 characters. Every other kind (an organization, project, bot, channel or community) is named by the title policy: plain
-// text without `<`, `>` or control characters, up to 300. An empty name is valid under both: it clears the name.
+// one of two policies, chosen by the account's kind alone. A person (`personal`, the default) is held to the person-name rule:
+// letters of a living script, the marks those scripts put on a letter, spaces, the hyphen, the apostrophe and the period, each
+// where it may stand, up to 80 characters. Every other kind (an organization, project, bot, channel or community) is named by
+// the title policy: plain text without `<`, `>` or control characters, up to 300. An empty name is valid under both: it clears
+// the name.
 //
-// Core's display-name check admits the letters of an allowlist of scripts, from generated code-point ranges; here a letter is
-// Bloom's (`isLetter`, of any script), the rest of the rule the same. The server holds the allowlist and refuses the rest with the
-// same sentence.
+// The person-name rule is core's own (`isValidPersonName`, OxyCore's `PersonName.bloom`): the very code the API runs to refuse a
+// name, so this screen and the server never disagree.
+
+import OxyCore
 
 /// The longest display name, after trimming (`MAX_DISPLAY_NAME_LENGTH`).
 public let MAX_DISPLAY_NAME_LENGTH = 80
 /// The longest title, after trimming (`ACCOUNT_TITLE_MAX_LENGTH`).
 public let ACCOUNT_TITLE_MAX_LENGTH = 300
 
-/// The name separators a person's name may hold between two letters (`DISPLAY_NAME_NAME_SEPARATORS`).
-let NAME_SEPARATORS: [String] = ["·", "־", "་", "・"]
-/// The whitespace a name never holds: a tab, a line break.
-let CONTROL_WHITESPACE = try! Regex("[\\t\\n\\r]")
 /// What a title never holds (`ACCOUNT_TITLE_DISALLOWED_SOURCE`): `<`, `>`, the C0 controls and DEL.
 let TITLE_DISALLOWED = try! Regex("[<>\\u0000-\\u001F\\u007F]")
 
 /// Whether `kind` is named as a person (`accountNamePolicyForKind(kind) === 'person'`): a missing kind is `personal`.
 public func namedAsPerson(_ kind: String?) -> Bool {
   (kind ?? "personal") == "personal"
-}
-
-/// `isValidDisplayName`: every character a letter, a space (never a tab or a line break), the apostrophe, or a name separator
-/// with a letter on each side.
-public func isValidDisplayName(_ raw: String) -> Bool {
-  let characters = raw.characters
-  var index = 0
-  for character in characters {
-    let ch = String(character)
-    if ch.isLetter || ch == "'" {
-      index += 1
-      continue
-    }
-    if ch.isWhitespace {
-      if ch.contains(CONTROL_WHITESPACE) {
-        return false
-      }
-      index += 1
-      continue
-    }
-    if NAME_SEPARATORS.contains(ch) {
-      let before = index > 0 ? String(characters[index - 1]).isLetter : false
-      let after = index + 1 < characters.count ? String(characters[index + 1]).isLetter : false
-      if !before || !after {
-        return false
-      }
-      index += 1
-      continue
-    }
-    return false
-  }
-  return true
 }
 
 /// `isPlainTextTitle`: no `<`, `>`, C0 control or DEL.
@@ -66,7 +32,7 @@ public func isPlainTextTitle(_ value: String) -> Bool {
 public func isValidAccountName(_ raw: String, kind: String?) -> Bool {
   let trimmed = raw.trimmed()
   if namedAsPerson(kind) {
-    return trimmed.utf16.count <= MAX_DISPLAY_NAME_LENGTH && isValidDisplayName(raw)
+    return trimmed.utf16.count <= MAX_DISPLAY_NAME_LENGTH && isValidPersonName(raw)
   }
   return trimmed.utf16.count <= ACCOUNT_TITLE_MAX_LENGTH && (trimmed.isEmpty || isPlainTextTitle(trimmed))
 }
