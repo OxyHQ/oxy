@@ -1,0 +1,157 @@
+name: Backfill colour palettes
+
+# Runs `packages/api/scripts/backfill-color-palettes.ts` against production
+# as an ECS one-shot on the LIVE service's task definition (same secrets, role,
+# subnets and security groups; only the image and command differ).
+#
+# WHAT IT DOES: solves, into `color_palettes` (migration 0299), the palette of
+# every colour already saved (profiles' `users.color`, accounts' theme presets)
+# that has none of the running engine. Additive and idempotent: a colour kept
+# already is left, and a second run solves nothing. Run it after the API that
+# carries migration 0299 is deployed, with `dry_run` first.
+#
+# OUTPUT: counts only (COLOR_PALETTE_BACKFILL={dryRun, colors, kept, solved,
+# unsolvable}). No ids and no colours.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Count the saved colours and the palettes it WOULD solve, write nothing'
+        required: true
+        type: boolean
+        default: true
+
+concurrency:
+  group: color-palette-backfill
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-west-2
+  APP: oxy-api
+  CLUSTER: oxy-cluster
+  SERVICE: oxy-api
+  DOCKERFILE: Dockerfile
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  backfill:
+    # This job receives production credentials. Only the protected main branch
+    # may select the code that runs in the production VPC, and the checkout is
+    # pinned to the commit that was dispatched.
+    if: github.ref == 'refs/heads/main'
+    # Same arch as the deployed image — the service runs linux/arm64.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Configure AWS credentials (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::237343248947:role/oxy-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the backfill image (its own tag; never `latest`)
+        id: image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          TAG="color-palettes-$(git rev-parse --short HEAD)"
+          IMG="$ECR_REGISTRY/oxy/$APP:$TAG"
+          docker build -f "$DOCKERFILE" -t "$IMG" .
+          docker push "$IMG"
+          echo "image=$IMG" >> "$GITHUB_OUTPUT"
+
+      - name: Run the backfill as an ECS one-shot task
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          SERVICE_JSON=$(aws ecs describe-services \
+            --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0]' --output json)
+
+          LIVE_TASK_DEF=$(echo "$SERVICE_JSON" | jq -r '.taskDefinition')
+          SUBNETS=$(echo "$SERVICE_JSON" | jq -r '.networkConfiguration.awsvpcConfiguration.subnets | join(",")')
+          SEC_GROUPS=$(echo "$SERVICE_JSON" | jq -r '.networkConfiguration.awsvpcConfiguration.securityGroups | join(",")')
+          ASSIGN_IP=$(echo "$SERVICE_JSON" | jq -r '.networkConfiguration.awsvpcConfiguration.assignPublicIp')
+
+          aws ecs describe-task-definition --task-definition "$LIVE_TASK_DEF" \
+            --query 'taskDefinition' --output json > live-taskdef.json
+          CONTAINER=$(jq -r '.containerDefinitions[0].name' live-taskdef.json)
+
+          # A throwaway revision differing from the live one ONLY by the image.
+          jq --arg img "$IMAGE" '
+            .containerDefinitions[0].image = $img
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                  .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
+          ' live-taskdef.json > backfill-taskdef.json
+
+          BACKFILL_TASK_DEF=$(aws ecs register-task-definition \
+            --cli-input-json file://backfill-taskdef.json \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
+
+          # `--dry-run` counts and writes nothing (scripts/backfill-color-palettes.ts).
+          if [ "$DRY_RUN" = "true" ]; then ARGS='["--dry-run"]'; else ARGS='[]'; fi
+          OVERRIDES=$(jq -nc \
+            --arg name "$CONTAINER" \
+            --argjson args "$ARGS" \
+            '{containerOverrides:[{
+               name: $name,
+               command: (["bun","packages/api/scripts/backfill-color-palettes.ts"] + $args)
+             }]}')
+
+          # Where SERVICE runs: its capacity provider strategy when it has one,
+          # otherwise its launch type.
+          placement_strategy=$(jq -c '.capacityProviderStrategy // []' <<<"$SERVICE_JSON")
+          if [[ "$placement_strategy" != "[]" ]]; then
+            placement=(--capacity-provider-strategy "$placement_strategy")
+          else
+            placement=(--launch-type "$(jq -r '.launchType // "FARGATE"' <<<"$SERVICE_JSON")")
+          fi
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$CLUSTER" \
+            --task-definition "$BACKFILL_TASK_DEF" \
+            "${placement[@]}" \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SEC_GROUPS],assignPublicIp=$ASSIGN_IP}" \
+            --overrides "$OVERRIDES" \
+            --started-by "gh-color-palettes" \
+            --query 'tasks[0].taskArn' --output text)
+
+          echo "task: $TASK_ARN"
+          aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$TASK_ARN"
+
+          TASK_ID="${TASK_ARN##*/}"
+          LOG_OPTS=$(jq -r '.containerDefinitions[0].logConfiguration.options' live-taskdef.json)
+          LOG_GROUP=$(echo "$LOG_OPTS" | jq -r '."awslogs-group"')
+          LOG_PREFIX=$(echo "$LOG_OPTS" | jq -r '."awslogs-stream-prefix"')
+
+          echo "──────── backfill summary ────────"
+          # The summary line only: counts.
+          aws logs get-log-events \
+            --log-group-name "$LOG_GROUP" \
+            --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" \
+            --start-from-head \
+            --query "events[?starts_with(message, 'COLOR_PALETTE_BACKFILL=')].message" --output text \
+            || echo "(no logs retrieved)"
+
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[0].exitCode' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::error::Backfill task exited with $EXIT_CODE"
+            exit 1
+          fi
