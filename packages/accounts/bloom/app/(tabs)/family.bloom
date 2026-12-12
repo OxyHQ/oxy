@@ -1,13 +1,145 @@
+import AccountReads
+import OxyAccountCenter
+import OxyAccountData
+import OxyClient
 import Page
-import SettingsDialog
+import RelativeTime
+import Sections
+import Session
 
-/// `/family` (app/(tabs)/family.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: third-party connections: OAuth grants and MCP clients, revoke.
+/// `/family` (app/(tabs)/family.tsx, the drawer's Third-party connections): the third-party apps the account authorized (`GET
+/// /auth/grants`), each with its logo, scopes, when it last used its access and Revoke; then the external MCP clients it connected,
+/// each with its app, resource and scopes and Revoke. Revoking asks first.
 struct FamilyScreen: View {
+  private let session = Session.shared
+  @Query private var apps: [ConnectedApp] = connectedAppsQuery()
+  @Query private var clients: [ConnectedMcpClient] = mcpClientsQuery()
+  /// The app or client being revoked (`revoke.variables`).
+  @State private var revoking: String? = none
+
+  /// Revokes an app's access after asking (`handleRevoke`).
+  func revoke(_ app: ConnectedApp) {
+    Task {
+      let sure = await confirm(
+        title: String(localized: "connectedApps.revokeConfirmTitle", args: ["name": app.name]),
+        message: String(localized: "connectedApps.revokeConfirmMessage", args: ["name": app.name]),
+        confirmLabel: String(localized: "connectedApps.revokeConfirmAction"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      revoking = app.applicationId
+      do {
+        try await revokeConnectedApp(session.account, applicationId: app.applicationId)
+        QueryCache.shared.invalidate(accountKey(["connected-apps"]))
+        toast.success(String(localized: "connectedApps.revokeSuccess"))
+      } catch { toast.error(failureMessage(error, String(localized: "connectedApps.revokeFailed"))) }
+      revoking = none
+    }
+  }
+
+  /// Disconnects an MCP client after asking (`handleRevokeMcp`).
+  func revokeClient(_ client: ConnectedMcpClient) {
+    Task {
+      let sure = await confirm(
+        title: String(localized: "connectedApps.revokeMcpConfirmTitle", args: ["name": client.clientName]),
+        message: String(localized: "connectedApps.revokeMcpConfirmMessage"),
+        confirmLabel: String(localized: "connectedApps.revokeConfirmAction"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      revoking = client.id
+      do {
+        try await revokeConnectedMcpClient(session.account, grantId: client.id)
+        QueryCache.shared.invalidate(accountKey(["mcp-clients"]))
+        toast.success(String(localized: "connectedApps.revokeSuccess"))
+      } catch { toast.error(failureMessage(error, String(localized: "connectedApps.revokeFailed"))) }
+      revoking = none
+    }
+  }
+
+  /// Revoke, outlined in the error colour (`revokeButton`), named for the app.
+  func revokeButton(_ name: String, busy: Bool, _ action: () -> Void) -> View {
+    Button(String(localized: "connectedApps.revoke"))
+    .style(.outline)
+    .tint(.danger)
+    .loading(busy)
+    .disabled(busy)
+    .label(String(localized: "connectedApps.revokeA11y", args: ["name": name]))
+    .onPress { action() }
+  }
+
+  /// One app (`ConnectedAppRow`): its logo (a file id is Oxy Cloud's thumbnail), name, scopes, when it last used its access, Revoke.
+  func appRow(_ app: ConnectedApp) -> View {
+    let scopes = app.scopes.isEmpty ? String(localized: "connectedApps.noScopes") : app.scopes.joined(separator: ", ")
+    let used = String(
+      localized: "connectedApps.lastUsed",
+      args: ["time": formatRelativeTime(app.lastUsedAt, fallback: String(localized: "common.unknown"))],
+    )
+    GroupedSectionItem(app.name)
+    .leadingView(Avatar(directoryAvatarURL(app.logoUrl) ?? "", { name: app.name }).size(.md))
+    .description("\(scopes)\n\(used)")
+    .descriptionLines(3)
+    .trailing(revokeButton(app.name, busy: revoking == app.applicationId) { revoke(app) })
+  }
+
+  func appsSection(_ list: [ConnectedApp]) -> View {
+    if list.isEmpty {
+      EmptyStateCard(art: .family, title: String(localized: "family.emptyTitle"), subtitle: String(localized: "family.emptySubtitle"))
+    } else {
+      AccountsSection(title: String(localized: "connectedApps.thirdPartyApps")) {
+        GroupedSection {
+          for app in list { appRow(app).id(app.applicationId) }
+        }
+      }
+    }
+  }
+
+  func clientsSection(_ list: [ConnectedMcpClient]) -> View {
+    AccountsSection(
+      title: String(localized: "connectedApps.externalMcp"),
+      subtitle: String(localized: "connectedApps.externalMcpHint"),
+    ) {
+      if list.isEmpty {
+        EmptyStateCard(
+          art: .family,
+          title: String(localized: "connectedApps.noMcpClients"),
+          subtitle: String(localized: "connectedApps.noMcpClientsHint"),
+        )
+      } else {
+        GroupedSection {
+          for client in list {
+            GroupedSectionItem(client.clientName)
+            .description("\(client.appSlug) · \(client.resource)\n\(client.scopes.joined(separator: " · "))")
+            .descriptionLines(0)
+            .trailing(revokeButton(client.clientName, busy: revoking == client.id) { revokeClient(client) })
+            .id(client.id)
+          }
+        }
+      }
+    }
+  }
+
+  func content() -> View {
+    if apps.isLoading || clients.isLoading {
+      RowsSkeleton(rows: 3)
+    } else if apps.isFailed || clients.isFailed {
+      LoadFailed(message: failureMessage(apps.error ?? clients.error, String(localized: "connectedApps.loadFailed"))) {
+        Task {
+          try? await apps.refetch()
+          try? await clients.refetch()
+        }
+      }
+    } else {
+      AccountsSections {
+        appsSection(apps.value ?? [])
+        clientsSection(clients.value ?? [])
+      }
+    }
+  }
+
   var body: some View {
-    AccountsPage(
-      title: String(localized: "family.title"),
-      subtitle: String(localized: "family.subtitle"),
-    ) { ListSkeleton() }
+    AccountsPage(title: String(localized: "family.title"), subtitle: String(localized: "family.subtitle")) { content() }
   }
 }

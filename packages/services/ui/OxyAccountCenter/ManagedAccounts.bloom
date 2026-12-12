@@ -25,6 +25,9 @@ public struct ManagedAccountNode: Equatable {
   public let user: OxyUser
   /// `account.accountCategories`, verbatim and in order: an id this build cannot name is kept.
   public let categories: [String]
+  /// The caller's membership's role (`callerMembership.role`: `owner`, `admin`, `editor`, `developer`, `billing`, `viewer`); none when
+  /// the caller holds no membership.
+  public var role: String? = none
 }
 
 /// The node an answer carries (`{ account: AccountNode }`, out of the envelope), or none.
@@ -57,7 +60,7 @@ public func readManagedAccountNode(_ payload: JSONValue?) -> ManagedAccountNode?
       }
     }
   }
-  return ManagedAccountNode(accountId: accountId, kind: node["kind"]?.string ?? (user.kind ?? ""), relationship: node["relationship"]?.string ?? "member", permissions: permissions, user: user, categories: categories)
+  return ManagedAccountNode(accountId: accountId, kind: node["kind"]?.string ?? (user.kind ?? ""), relationship: node["relationship"]?.string ?? "member", permissions: permissions, user: user, categories: categories, role: node["callerMembership"]?.object?["role"]?.string)
 }
 
 /// Whether the caller holds `permission` here (`can`): an owner or the account itself holds every one, a member those of its membership.

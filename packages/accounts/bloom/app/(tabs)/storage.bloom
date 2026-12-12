@@ -1,13 +1,135 @@
+import AccountReads
+import OxyAccountSheet
 import Page
-import SettingsDialog
+import RelativeTime
+import Sections
+import Session
+import StorageDetails
 
-/// `/storage` (app/(tabs)/storage.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: storage usage.
+/// `/storage` (app/(tabs)/storage.tsx): the account's storage: the overview (used of the quota, the share, the bar of the
+/// categories and the line that it is shared), the plan and when it was counted, each category with its size (a press tells its
+/// size, count and share), and Clean up space, which goes to Data & privacy.
 struct StorageScreen: View {
+  @Query private var usage: AccountStorage? = storageQuery()
+
+  /// A category's size, count and share (`handleCategoryPress`' alert).
+  func explain(_ storage: AccountStorage, _ row: StorageCategoryRow) {
+    let bytes = categoryBytes(storage, row.key)
+    let count = String(localized: row.countKey, count: Double(categoryCount(storage, row.key)))
+    let summary = String(
+      localized: "storage.detail.summary",
+      args: [
+        "size": formatStorageBytes(bytes),
+        "count": count,
+        "percent": String(categoryPercentage(storage, bytes)),
+      ],
+    )
+    Task { await alert(title: String(localized: "storage.categories.\(row.key)"), message: summary) }
+  }
+
+  func overview() -> View {
+    AccountsSection(title: String(localized: "storage.sections.overview")) {
+      if usage.isLoading {
+        RowsSkeleton(rows: 2)
+      } else if usage.isFailed {
+        LoadFailed(message: failureMessage(usage.error, String(localized: "storage.loadFailed"))) {
+          Task { try? await usage.refetch() }
+        }
+      } else if let value = usage.value, let storage = value {
+        VStack(alignment: .leading, spacing: .lg) {
+          HStack(alignment: .center, spacing: .md) {
+            Text(
+              String(
+                localized: "storage.usageSummary",
+                args: [
+                  "used": formatStorageBytes(storage.usedBytes),
+                  "total": formatStorageBytes(storage.limitBytes),
+                ],
+              ),
+            )
+            .font(.lg)
+            .weight(.semibold)
+            Text(
+              String(
+                localized: "storage.usagePercentage",
+                args: ["percent": String(storageUsagePercentage(storage))],
+              ),
+            )
+            .weight(.medium)
+            .foregroundStyle(.muted)
+          }
+          .justify(.between)
+          .frame(width: .full)
+          StorageBar(storage: storage)
+          Text(String(localized: "storage.usageShared")).font(.sm).foregroundStyle(.muted)
+        }
+        .padding(.all, .lg)
+        .background(.card)
+        .corner(.lg)
+        .frame(width: .full)
+      }
+    }
+  }
+
+  func details(_ storage: AccountStorage) -> View {
+    Group {
+      AccountsSection(title: String(localized: "storage.sections.accountInfo")) {
+        GroupedSection {
+          accountRow(
+            String(localized: "storage.info.plan"),
+            subtitle: storagePlanName(storage.plan),
+            glyph: .vipCrown,
+            tint: .warning,
+          )
+          accountRow(
+            String(localized: "storage.info.updated"),
+            subtitle: formatRelativeTime(storage.updatedAt, fallback: String(localized: "storage.info.never")),
+            glyph: .time,
+            tint: .textTertiary,
+          )
+        }
+      }
+      AccountsSection(title: String(localized: "storage.sections.byCategory")) {
+        GroupedSection {
+          for row in storageRows(storage) {
+            accountValueRow(
+              String(localized: "storage.categories.\(row.key)"),
+              subtitle: String(localized: row.countKey, count: Double(categoryCount(storage, row.key))),
+              value: formatStorageBytes(categoryBytes(storage, row.key)),
+              glyph: row.glyph,
+              tint: row.tint,
+              onPress: { explain(storage, row) },
+            )
+            .id(row.key)
+          }
+        }
+      }
+      Button(String(localized: "storage.cleanUp")).style(.plain).onPress { push(href: "/data") }
+    }
+  }
+
   var body: some View {
-    AccountsPage(
-      title: String(localized: "storage.title"),
-      subtitle: String(localized: "storage.subtitle"),
-    ) { ListSkeleton() }
+    AccountsPage(title: String(localized: "storage.title"), subtitle: String(localized: "storage.subtitle")) {
+      AccountsSections {
+        overview()
+        if let value = usage.value, let storage = value { details(storage) }
+      }
+    }
+  }
+}
+
+/// The usage bar (`usageBar`): the share of the quota used. The original stacks each category's share in its colour, then what is
+/// left; Bloom's DOM has no bar of several shares nor a width of a share the view computes (a Bloom gap), so it is Bloom's one `Meter`
+/// of the bytes used until it has one.
+private struct StorageBar: View {
+  let storage: AccountStorage
+
+  var body: some View {
+    Meter(storage.usedBytes, max(1.0, storage.limitBytes))
+    .tint(.info)
+    .trackTint(.border)
+    .thickness("10")
+    .label(String(localized: "storage.sections.overview"))
+    .frame(width: .full)
   }
 }

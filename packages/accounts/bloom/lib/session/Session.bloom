@@ -74,6 +74,23 @@ public final class Session {
   /// in front. Every read then reads again for it (the root's `ReadAgainOnAccountSwitch`).
   public func switchTo(contextId: String) async -> Bool { await account.activateContext(contextId) }
 
+  /// Switches into the account `accountId` (`switchToAccount`): the device's context of it, read again from the server when this
+  /// device does not hold it yet. False when there is none or the switch failed.
+  public func switchToAccount(_ accountId: String) async -> Bool {
+    if let context = contextOf(accountId) { return await account.activateContext(context) }
+    await account.refreshDirectory()
+    guard let context = contextOf(accountId) else { return false }
+    return await account.activateContext(context)
+  }
+
+  /// The device's context of `accountId`, or none.
+  func contextOf(_ accountId: String) -> String? {
+    for principal in account.directory?.principals ?? [] {
+      for context in principal.contexts where context.accountId == accountId { return context.id }
+    }
+    return none
+  }
+
   /// Reads the device's accounts and the signed-in account again (`refreshSessions`): the bottom bar's reload, the logo's double press.
   public func refresh() async {
     await account.refreshDirectory()

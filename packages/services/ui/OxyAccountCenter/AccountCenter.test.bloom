@@ -86,6 +86,12 @@ test("connected apps read the grants, leaving out a row with no id or name") {
   #expect(readConnectedApps(none).isEmpty)
 }
 
+test("a connected app keeps when it last used its access, none when the server did not say") {
+  let apps = readConnectedApps(try! JSON.parse("[{\"applicationId\":\"a1\",\"name\":\"Mention\",\"scopes\":[],\"lastUsedAt\":\"2026-02-03T00:00:00.000Z\"}]"))
+  #expect(apps[0].lastUsedAt == "2026-02-03T00:00:00.000Z")
+  #expect(readConnectedApps(try! JSON.parse("[{\"applicationId\":\"a1\",\"name\":\"Mention\"}]"))[0].lastUsedAt == none)
+}
+
 test("search settings are on when unset and read autoFilter and dataSharing") {
   #expect(readSearchPreferences(none) == SearchPreferences(safeSearch: true, personalization: true))
   #expect(readSearchPreferences(try! JSON.parse("{\"autoFilter\":false,\"dataSharing\":true}")) == SearchPreferences(safeSearch: false, personalization: true))

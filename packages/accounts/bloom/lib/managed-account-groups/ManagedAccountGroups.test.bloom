@@ -41,3 +41,39 @@ test("a membership is shared whatever its kind; owned projects and bots by kind"
   #expect(groups.organizations.isEmpty)
   #expect(groups.totalCount == 3)
 }
+
+func member(_ id: String, _ kind: String, role: String?, permissions: [String]) -> ManagedAccountNode {
+  let roleField = role.map { "\"role\":\"\($0)\"," } ?? ""
+  let granted = permissions.map { "\"\($0)\"" }.joined(separator: ",")
+  return readManagedAccountNode(
+    try! JSON.parse(
+      "{\"accountId\":\"\(id)\",\"kind\":\"\(kind)\",\"relationship\":\"member\",\"callerMembership\":{\(roleField)\"permissions\":[\(granted)]},\"account\":{\"id\":\"\(id)\",\"kind\":\"\(kind)\"}}",
+    ),
+  )!
+}
+
+test("switching into an account needs an organization or project and account:act_as; one's own always; an owner without a membership is the owner baseline") {
+  #expect(canSwitchIntoAccount(node("me", "personal", "self")))
+  #expect(canSwitchIntoAccount(node("org", "organization", "owner")))
+  #expect(!canSwitchIntoAccount(node("chan", "channel", "owner")))
+  #expect(!canSwitchIntoAccount(node("bot", "bot", "owner")))
+  #expect(canSwitchIntoAccount(member("p", "project", role: "admin", permissions: ["account:act_as"])))
+  #expect(!canSwitchIntoAccount(member("p", "project", role: "viewer", permissions: ["members:read"])))
+}
+
+test("a row's role is the membership's, else viewer for a membership and owner otherwise") {
+  #expect(managedAccountRole(member("o", "organization", role: "editor", permissions: [])) == "editor")
+  #expect(managedAccountRole(node("o", "organization", "member")) == "viewer")
+  #expect(managedAccountRole(node("o", "organization", "owner")) == "owner")
+}
+
+test("the caller holds a permission only through a membership that lists it") {
+  #expect(hasCallerPermission(member("o", "organization", role: "admin", permissions: ["members:invite"]), ["members:invite", "members:update"]))
+  #expect(!hasCallerPermission(node("o", "organization", "owner"), ["account:update"]))
+}
+
+test("the handle is @username, else the key's short handle, else none") {
+  #expect(publicKeyHandle("0x1234") == "0x1234")
+  #expect(publicKeyHandle("abcdef0123456789") == "0xabcdef01…")
+  #expect(managedAccountHandle(node("o", "organization", "owner")) == none)
+}

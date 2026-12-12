@@ -37,7 +37,8 @@
       "minutesAgo": "Hace {{count}} min",
       "hoursAgo": "Hace {{count}} h",
       "daysAgo": "Hace {{count}} d"
-    }
+    },
+    "unnamed": "Sin nombre"
   },
   "auth": {
     "signIn": {

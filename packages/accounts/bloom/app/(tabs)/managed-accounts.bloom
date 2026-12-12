@@ -1,13 +1,169 @@
+import AccountReads
+import ManagedAccountGroups
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+import OxyHost
 import Page
-import SettingsDialog
+import Sections
+import Session
 
-/// `/managed-accounts` (app/(tabs)/managed-accounts.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: the accounts the person holds or operates, grouped.
+/// `/managed-accounts` (app/(tabs)/managed-accounts.tsx, the drawer's Your identities): Create account, then the accounts the person
+/// owns by kind and those shared with them, each with its role, and, as the caller's membership allows, switch into it (the row's
+/// press too), manage its members, edit its profile and archive it; the account the app is signed in as wears the check.
 struct ManagedAccountsScreen: View {
+  private let session = Session.shared
+  @Query private var accounts: [ManagedAccountNode] = managedAccountsQuery()
+  /// The account being archived (`archivingId`).
+  @State private var archiving: String? = none
+
+  func name(_ node: ManagedAccountNode) -> String {
+    node.user.name?.displayName ?? userHandle(node.user) ?? String(localized: "common.unnamed")
+  }
+
+  /// A real session switch into the account (`handleSwitchTo`).
+  func switchTo(_ node: ManagedAccountNode) { Task { _ = await session.switchToAccount(node.accountId) } }
+
+  /// Its members and sharing (`AccountMembers`).
+  func manageMembers(_ node: ManagedAccountNode) { session.showScreen("AccountMembers", props: ["accountId": node.accountId]) }
+
+  /// Its profile (`handleEditProfile`): an account one cannot switch into is edited by id in its settings; else the app switches into
+  /// it and opens the profile editor on its name.
+  func editProfile(_ node: ManagedAccountNode) {
+    if !canSwitchIntoAccount(node) {
+      session.showScreen("AccountSettings", props: ["accountId": node.accountId])
+      return
+    }
+    Task {
+      if await session.switchToAccount(node.accountId) {
+        session.showScreen("EditProfileField", props: ["fieldType": "displayName"])
+      }
+    }
+  }
+
+  /// Archives it after asking (`handleArchiveAccount`: `DELETE /accounts/:id`), then reads the accounts again.
+  func archive(_ node: ManagedAccountNode) {
+    Task {
+      let sure = await confirm(
+        title: String(localized: "managedAccounts.archive.confirmTitle"),
+        message: String(localized: "managedAccounts.archive.confirmBody", args: ["name": name(node)]),
+        confirmLabel: String(localized: "managedAccounts.archive.confirm"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      archiving = node.accountId
+      do {
+        _ = try authPayload(await session.account.send(.delete, "/accounts/\(percentEncoded(node.accountId))"))
+        QueryCache.shared.invalidate(accountKey(["managed-accounts"]))
+        await session.refresh()
+      } catch { toast.error(String(localized: "managedAccounts.archive.error")) }
+      archiving = none
+    }
+  }
+
+  /// A small icon action of a row (`actionButton`), named for assistive technology.
+  func action(_ glyph: Glyph, _ label: String, danger: Bool = false, _ press: () -> Void) -> View {
+    Button(Icon(glyph)).size(.sm).style(.subtle).tint(danger ? .danger : .neutral).label(label).onPress { press() }
+  }
+
+  /// What ends a row (`AccountRowContent`): the role, then the check of the current account or its switch, members, edit and
+  /// archive, as the membership allows; archiving, its progress.
+  func trailing(_ node: ManagedAccountNode) -> View {
+    let current = session.accountId == node.accountId
+    HStack(alignment: .center, spacing: .sm) {
+      Chip(Text(managedAccountRole(node))).size(.sm).hue(roleHue(managedAccountRole(node)))
+      if archiving == node.accountId {
+        Loading().size(.sm)
+      } else {
+        HStack(alignment: .center, spacing: .xs) {
+          if current {
+            Icon(.check).foregroundStyle(.primary).label(String(localized: "a11y.stopActingAs"))
+          } else if canSwitchIntoAccount(node) {
+            action(.exchange, String(localized: "a11y.actAs")) { switchTo(node) }
+          }
+          if hasCallerPermission(node, ["members:invite", "members:update", "members:remove"]) {
+            action(.group, String(localized: "a11y.manageMembers")) { manageMembers(node) }
+          }
+          if hasCallerPermission(node, ["account:update"]) {
+            action(.pencil, String(localized: "a11y.editProfile")) { editProfile(node) }
+          }
+          if hasCallerPermission(node, ["account:delete"]) {
+            action(.archive, String(localized: "a11y.archiveAccount"), danger: true) { archive(node) }
+          }
+        }
+      }
+    }
+  }
+
+  /// One account (`buildItem`): its avatar, name and handle; its press switches into it (the current one is not pressable), else
+  /// opens its members, else nothing.
+  func row(_ node: ManagedAccountNode) -> View {
+    let current = session.accountId == node.accountId
+    let press: (() -> Void)? = current ? none
+      : canSwitchIntoAccount(node) ? { switchTo(node) }
+      : hasCallerPermission(node, ["members:invite", "members:update", "members:remove"]) ? { manageMembers(node) }
+      : none
+    GroupedSectionItem(name(node))
+    .leadingView(Avatar(avatarURL(node.user) ?? "", { name: name(node) }).size(.md))
+    .description(managedAccountHandle(node) ?? String(localized: "managedAccounts.noUsernameYet"))
+    .trailing(trailing(node))
+    .chevron(false)
+    .onPress(press)
+  }
+
+  func group(_ titleKey: String, _ nodes: [ManagedAccountNode]) -> View {
+    if nodes.isEmpty {
+      EmptyView()
+    } else {
+      AccountsSection(title: String(localized: titleKey)) {
+        GroupedSection { for node in nodes { row(node).id(node.accountId) } }
+      }
+    }
+  }
+
+  func list() -> View {
+    if accounts.isLoading {
+      RowsSkeleton(rows: 3)
+    } else if accounts.isFailed {
+      LoadFailed(message: failureMessage(accounts.error, String(localized: "common.error"))) {
+        Task { try? await accounts.refetch() }
+      }
+    } else {
+      let groups = managedAccountGroups(accounts.value ?? [])
+      if groups.totalCount == 0 {
+        EmptyStateCard(
+          art: .people,
+          title: String(localized: "managedAccounts.empty.title"),
+          subtitle: String(localized: "managedAccounts.empty.subtitle"),
+        )
+      } else {
+        Group {
+          group("managedAccounts.groups.organizations", groups.organizations)
+          group("managedAccounts.groups.projects", groups.projects)
+          group("managedAccounts.groups.bots", groups.bots)
+          group("managedAccounts.groups.channels", groups.channels)
+          group("managedAccounts.groups.shared", groups.shared)
+        }
+      }
+    }
+  }
+
   var body: some View {
     AccountsPage(
       title: String(localized: "managedAccounts.title"),
       subtitle: String(localized: "managedAccounts.subtitle"),
-    ) { ListSkeleton() }
+    ) {
+      AccountsSections {
+        Button {
+          Icon(.userAdd)
+          Text(String(localized: "managedAccounts.createNew"))
+        }
+        .style(.solid)
+        .label(String(localized: "managedAccounts.createNew"))
+        .onPress { session.showScreen("CreateAccount") }
+        list()
+      }
+    }
   }
 }

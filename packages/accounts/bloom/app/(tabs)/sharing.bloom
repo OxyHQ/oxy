@@ -1,13 +1,176 @@
+import AccountReads
+import OxyAccountCenter
+import OxyAccountData
 import Page
-import SettingsDialog
+import Sections
+import Session
 
-/// `/sharing` (app/(tabs)/sharing.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: visibility, blocked and restricted counts (contact sync is native only).
+/// `/sharing` (app/(tabs)/sharing.tsx): People & sharing: the account's followers and following (each opens the center's list) and
+/// Find people; About me (the profile's visibility switch, what others see, every privacy setting); blocking (blocked and restricted,
+/// both in the center's privacy settings); and location sharing. The web never syncs device contacts (the original's contact rows
+/// are native only).
 struct SharingScreen: View {
+  private let session = Session.shared
+  @Query private var settings: [String: Bool] = privacySettingsQuery()
+  @Query private var counts: PrivacyCounts = privacyCountsQuery()
+  @Query private var follows: FollowCounts = followCountsQuery()
+  /// The switch being saved (`pendingPrivacyKey`).
+  @State private var pending: String? = none
+
+  /// A switch's value: the server's, else its default (`profileVisibility` on, `locationSharing` off).
+  func value(_ key: String, _ fallback: Bool) -> Bool { settings.value?[key] ?? fallback }
+
+  /// Saves one switch (`handlePrivacyUpdate`); a refusal says why.
+  func update(_ key: String, _ on: Bool) {
+    pending = key
+    Task {
+      do { try await updatePrivacySetting(key, on) } catch {
+        toast.error(failureMessage(error, String(localized: "sharing.privacy.updateFailed")))
+      }
+      if pending == key { pending = none }
+    }
+  }
+
+  func openList(_ screen: String) {
+    if let id = session.accountId { session.showScreen(screen, props: ["userId": id]) }
+  }
+
+  func contacts() -> View {
+    AccountsSection(
+      title: String(localized: "sharing.sections.contacts"),
+      subtitle: String(localized: "sharing.sections.contactsSubtitle"),
+    ) {
+      GroupedSection {
+        accountRow(
+          String(localized: "sharing.contacts.followers"),
+          subtitle: follows.value?.followers.map {
+            String(localized: "sharing.contacts.followersFollowing", count: Double($0))
+          } ?? String(localized: "sharing.contacts.followersDefault"),
+          glyph: .group,
+          tint: .error,
+          chevron: true,
+          onPress: { openList("FollowersList") },
+        )
+        accountRow(
+          String(localized: "sharing.contacts.following"),
+          subtitle: follows.value?.following.map {
+            String(localized: "sharing.contacts.followingCount", count: Double($0))
+          } ?? String(localized: "sharing.contacts.followingDefault"),
+          glyph: .userHeart,
+          tint: .error,
+          chevron: true,
+          onPress: { openList("FollowingList") },
+        )
+        accountRow(
+          String(localized: "sharing.contacts.findPeople"),
+          subtitle: String(localized: "sharing.contacts.findPeopleSubtitle"),
+          glyph: .userSearch,
+          tint: .primary,
+          chevron: true,
+          onPress: { push(href: "/search") },
+        )
+      }
+    }
+  }
+
+  func aboutMe() -> View {
+    let visible = value("profileVisibility", true)
+    AccountsSection(
+      title: String(localized: "sharing.sections.aboutMe"),
+      subtitle: String(localized: "sharing.sections.aboutMeSubtitle"),
+    ) {
+      GroupedSection {
+        GroupedSectionItem(String(localized: "sharing.privacy.profileVisibility"))
+        .leadingView(AccountRowIcon(glyph: .eye, tint: .tertiary))
+        .description(
+          String(localized: visible ? "sharing.privacy.profileVisibilityOn" : "sharing.privacy.profileVisibilityOff"),
+        )
+        .trailing(
+          Toggle(Binding(get: visible, set: { on in update("profileVisibility", on) }))
+          .label(String(localized: "sharing.privacy.profileVisibility"))
+          .disabled(pending == "profileVisibility"),
+        )
+        accountRow(
+          String(localized: "sharing.privacy.aboutMe"),
+          subtitle: String(localized: "sharing.privacy.aboutMeSubtitle"),
+          glyph: .accountCircle,
+          tint: .tertiary,
+          chevron: true,
+          onPress: { push(href: "/personal-info") },
+        )
+        accountRow(
+          String(localized: "sharing.privacy.allSettings"),
+          subtitle: String(localized: "sharing.privacy.allSettingsSubtitle"),
+          glyph: .lock2,
+          tint: .tertiary,
+          chevron: true,
+          onPress: { session.showScreen("PrivacySettings") },
+        )
+      }
+    }
+  }
+
+  func blocking() -> View {
+    let blocked = counts.value?.blocked ?? 0
+    let restricted = counts.value?.restricted ?? 0
+    AccountsSection(
+      title: String(localized: "sharing.sections.blocking"),
+      subtitle: String(localized: "sharing.sections.blockingSubtitle"),
+    ) {
+      GroupedSection {
+        accountRow(
+          String(localized: "sharing.privacy.blocked"),
+          subtitle: blocked > 0
+            ? String(localized: "sharing.privacy.blockedCount", count: Double(blocked))
+            : String(localized: "sharing.privacy.blockedEmpty"),
+          glyph: .forbid,
+          tint: .error,
+          chevron: true,
+          onPress: { session.showScreen("PrivacySettings") },
+        )
+        accountRow(
+          String(localized: "sharing.privacy.restricted"),
+          subtitle: restricted > 0
+            ? String(localized: "sharing.privacy.restrictedCount", count: Double(restricted))
+            : String(localized: "sharing.privacy.restrictedEmpty"),
+          glyph: .userUnfollow,
+          tint: .warning,
+          chevron: true,
+          onPress: { session.showScreen("PrivacySettings") },
+        )
+      }
+    }
+  }
+
+  func location() -> View {
+    let sharing = value("locationSharing", false)
+    AccountsSection(
+      title: String(localized: "sharing.sections.location"),
+      subtitle: String(localized: "sharing.sections.locationSubtitle"),
+    ) {
+      GroupedSection {
+        GroupedSectionItem(String(localized: "sharing.privacy.locationSharing"))
+        .leadingView(AccountRowIcon(glyph: .mapPin, tint: .success))
+        .description(
+          String(localized: sharing ? "sharing.privacy.locationSharingOn" : "sharing.privacy.locationSharingOff"),
+        )
+        .trailing(
+          Toggle(Binding(get: sharing, set: { on in update("locationSharing", on) }))
+          .label(String(localized: "sharing.privacy.locationSharing"))
+          .disabled(pending == "locationSharing"),
+        )
+      }
+    }
+  }
+
   var body: some View {
-    AccountsPage(
-      title: String(localized: "sharing.title"),
-      subtitle: String(localized: "sharing.subtitle"),
-    ) { ListSkeleton() }
+    AccountsPage(title: String(localized: "sharing.title"), subtitle: String(localized: "sharing.subtitle")) {
+      AccountsSections {
+        contacts()
+        aboutMe()
+        blocking()
+        location()
+      }
+    }
   }
 }
