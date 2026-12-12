@@ -2,7 +2,7 @@
 //
 // The sheet names the order (the offer, its period and what is due today) and the renewal (the price per period, tax included, and the
 // first renewal if the payer subscribes today), asks the billing country, and asks the payer to accept the paid services' terms and an
-// immediate start, keeping the 14-day right of withdrawal for the unused part (with Oxy One's Annex D beside it for a Plus One
+// immediate start, keeping the 14-day right of withdrawal for the unused part (with Oxy One's section 25 of the Terms of Service beside it for a Plus One
 // includes). Continue re-reads the payer's access (Plus may already be included), keeps the operation's key before anything is sent
 // (an interrupted checkout is the same operation, never a second one), asks Oxy for the checkout and opens Peable's hosted checkout of
 // the session Oxy answers, where the payer pays. The sheet never grants Plus: Oxy's authoritative operation is read again each time the
@@ -268,11 +268,11 @@ public struct PlusCheckoutSheet: View {
         .grow()
       }
       if includedWithOxyOne {
-        Text(plusText("annexD"))
+        Text(plusText("oneTerms"))
         .underline()
         .foregroundStyle(.primary)
         .role(.link)
-        .onPress { open(OXY_ANNEX_D_TERMS_URL) }
+        .onPress { open(OXY_ONE_TERMS_URL) }
       }
       if !signedIn {
         Button(plusText("signIn")).onPress { account.openSignIn() }

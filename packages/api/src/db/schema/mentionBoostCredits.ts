@@ -26,7 +26,7 @@ export const MENTION_BOOST_CREDIT_EVENT_KINDS = [
 
 /**
  * One organisation's Mention Boost allowance for one allowance month of one active
- * Business subscription (Annex D6.3). All balances use the same integer units,
+ * Business subscription (Terms of Service, section 25.6.3). All balances use the same integer units,
  * each representing a fixed share of the original USD allowance. Dividing the
  * total units by any frozen currency equivalent gives an exact debit per minor
  * unit. This keeps spending in one currency from rounding away another's balance.

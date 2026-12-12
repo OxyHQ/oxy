@@ -1,5 +1,5 @@
-// Oxy One's commercial catalogue as the plans screen reads it, from `@oxy.so/contracts`' `products/one.ts` (Annex D of the published
-// Terms is its legal source; contracts' `oneAnnexD.test.ts` pins it): the plans of each audience in USD minor units, their annual
+// Oxy One's commercial catalogue as the plans screen reads it, from `@oxy.so/contracts`' `products/one.ts` (section 25 of the published
+// Terms of Service is its legal source; contracts' `oneAnnexD.test.ts` pins it): the plans of each audience in USD minor units, their annual
 // price, a plan's quote for a period and a team size, the app subscriptions an Oxy One level selects, and the personal tiers' app
 // benefits. Display terms grant nothing: fulfilment needs verified provider evidence. `OxyOne.test.bloom` holds it to the TS.
 

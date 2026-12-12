@@ -786,7 +786,7 @@ const dict = {
     immediateStart:
       '我接受{{terms}}并希望立即开始使用；如果我在14天内撤回合同，将获得未使用部分的退款。',
     termsLink: '条款',
-    annexD: '附件 D（Oxy One）',
+    oneTerms: '服务条款，第 25 节（Oxy One）',
     signIn: '登录以继续',
     continue: '继续付款',
     checkStatus: '查看付款状态',

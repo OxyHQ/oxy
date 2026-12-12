@@ -819,7 +819,7 @@ const dict = {
     immediateStart:
       'Accetto i {{terms}} e voglio iniziare subito; se recedo entro 14 giorni, ricevo il rimborso della parte non utilizzata.',
     termsLink: 'Termini',
-    annexD: 'Allegato D (Oxy One)',
+    oneTerms: 'Termini di servizio, sezione 25 (Oxy One)',
     signIn: 'Accedi per continuare',
     continue: 'Continua al pagamento',
     checkStatus: 'Controlla lo stato del pagamento',

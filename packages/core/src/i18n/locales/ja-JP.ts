@@ -818,7 +818,7 @@ const dict = {
     immediateStart:
       '{{terms}}に同意し、今すぐ利用を開始することを希望します。14日以内に契約を撤回した場合、未使用分の返金を受けます。',
     termsLink: '利用規約',
-    annexD: '付属書D（Oxy One）',
+    oneTerms: '利用規約、セクション25（Oxy One）',
     signIn: 'サインインして続行',
     continue: 'お支払いに進む',
     checkStatus: 'お支払い状況を確認',

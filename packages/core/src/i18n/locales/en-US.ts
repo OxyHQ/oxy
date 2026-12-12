@@ -2677,7 +2677,7 @@ const dict = {
     immediateStart:
       'I accept the {{terms}} and want to start now; if I withdraw within 14 days I get back the unused part.',
     termsLink: 'Terms',
-    annexD: 'Annex D (Oxy One)',
+    oneTerms: 'Terms of Service, section 25 (Oxy One)',
     signIn: 'Sign in to continue',
     continue: 'Continue to payment',
     checkStatus: 'Check payment status',

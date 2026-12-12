@@ -8,7 +8,7 @@ test("each audience lists contracts' plans, Free only for an individual") {
   #expect(oneAudiencePlans("creator")[3].monthlyCredits == 250000)
 }
 
-test("a quote takes the annual discount per line, rounded as Annex D2.1 does") {
+test("a quote takes the annual discount per line, rounded as section 25.2.1 of the Terms of Service does") {
   let pro = oneAudiencePlans("personal")[2]
   #expect(oneAnnualMinorUnits(2999) == 28790)
   #expect(onePlanQuote(pro, annual: true, seats: 1).totalMonthly == 2399)

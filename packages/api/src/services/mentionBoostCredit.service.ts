@@ -24,7 +24,7 @@ import { ApiError } from '../utils/error';
 import { readSubjectProductGrantSnapshot } from './productAccessPersistence.service';
 
 /**
- * The Business Mention Boost allowance (Annex D6.3): grant, balance and debit.
+ * The Business Mention Boost allowance (Terms of Service, section 25.6.3): grant, balance and debit.
  *
  * Oxy grants; Mention spends. Mention reads the balance, debits it under the checkout
  * key before any card charge, and reports the verified outcome of the card part. Nothing

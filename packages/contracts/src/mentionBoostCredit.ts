@@ -6,7 +6,7 @@ import { isoDateTime } from './stringChecks';
  * The Business Boost credit, as Oxy's Mention workload API serves it
  * (`/billing/mention-boost-credits`, receiver `oxy:mention-boost`).
  *
- * Oxy grants each paid Business plan a monthly Mention Boost allowance (Annex D6.3).
+ * Oxy grants each paid Business plan a monthly Mention Boost allowance (Terms of Service, section 25.6.3).
  * Mention reads the balance, takes it before any card charge under the checkout key,
  * and tells Oxy the verified outcome of the payable remainder. The allowance is
  * Boost-only, expires with its month, has no cash value, and is never restored on a

@@ -38,7 +38,7 @@ public struct PlusScreen: View {
   let settingsName: String
   /// What Plus gives, read through: the app may change it once it knows more of the reader.
   @Binding var benefits: [PlusBenefit]
-  /// Whether Oxy One includes this Plus (Mention's): Explore Oxy One under the action, Annex D in the checkout.
+  /// Whether Oxy One includes this Plus (Mention's): Explore Oxy One under the action, the Terms of Service, section 25, in the checkout.
   var includedWithOxyOne: Bool = false
   /// The billing country the app's server suggests (where the reader's address is), asked when the checkout opens.
   var suggestedCountry: (() async -> String?)? = none

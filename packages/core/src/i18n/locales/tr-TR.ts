@@ -820,7 +820,7 @@ const dict = {
     immediateStart:
       '{{terms}} kabul ediyorum ve hemen başlamak istiyorum; 14 gün içinde cayarsam kullanılmayan kısmın bedelini geri alırım.',
     termsLink: 'Koşulları',
-    annexD: 'Ek D (Oxy One)',
+    oneTerms: 'Hizmet Şartları, bölüm 25 (Oxy One)',
     signIn: 'Devam etmek için oturum açın',
     continue: 'Ödemeye devam et',
     checkStatus: 'Ödeme durumunu kontrol et',
