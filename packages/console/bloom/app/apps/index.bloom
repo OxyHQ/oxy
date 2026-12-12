@@ -1,21 +1,15 @@
 import Applications
-import Apps
 import Workspace
 
-/// `/apps` (app/(shell)/apps/index.tsx). From `lg` the detail panel, with nothing chosen, invites a choice from the list beside it (or,
-/// with no live application, says the list carries the way to create one); below `lg` the list panel itself is the page.
+/// `/apps` (app/(shell)/apps/index.tsx): the detail panel with nothing chosen invites a choice from the list beside it (or, with no
+/// live application, says the list carries the way to create one). Below `lg` the split shows the list panel instead.
 struct AppsScreen: View {
-  private let viewport = Viewport.shared
   private let apps = ApplicationsStore.shared
 
   var body: some View {
-    if viewport.wide {
-      let empty = noLiveApplications(apps.applications)
-      EmptyState(String(localized: empty ? "applications.detailEmptyTitle" : "applications.selectTitle"))
-        .icon(.box3)
-        .description(String(localized: empty ? "applications.detailEmptyBody" : "applications.selectBody"))
-    } else {
-      ApplicationsListPanel()
-    }
+    let empty = noLiveApplications(apps.applications)
+    EmptyState(String(localized: empty ? "applications.detailEmptyTitle" : "applications.selectTitle"))
+      .icon(.box3)
+      .description(String(localized: empty ? "applications.detailEmptyBody" : "applications.selectBody"))
   }
 }
