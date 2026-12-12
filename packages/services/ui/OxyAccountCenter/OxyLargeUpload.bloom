@@ -257,6 +257,9 @@ func uploadLargeOxyFileAsIs(
   ]
   if encrypted {
     request["encrypted"] = Bool.encode(true)
+    if let app = oxyEncryptedUploadApp(account.clientId) {
+      request["app"] = String.encode(app)
+    }
   }
   let opened = try await sessionCall(account, .post, "/assets/uploads", json: jsonObject(request))
   var finished = opened

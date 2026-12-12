@@ -302,6 +302,17 @@ const dict = {
       unavailable: 'Dettagli di utilizzo non disponibili',
       upgrade: 'Aggiorna piano',
       manage: 'Gestisci archiviazione',
+      encryptedApp: 'File crittografati di {{app}}',
+      encryptedOther: 'Altri file crittografati',
+      encryptedNote:
+        'Crittografati end-to-end. Solo l’app può aprirli, per questo non sono tra i tuoi file.',
+      freeUp: 'Libera spazio',
+      freeUpTitle: 'Liberare {{size}}?',
+      freeUpMessage:
+        'Tutto il contenuto di “{{name}}” verrà eliminato definitivamente. Non potrà più essere aperto, né nell’app né altrove.',
+      freeUpConfirm: 'Elimina',
+      freedUp: '{{size}} liberati',
+      freeUpFailed: 'Impossibile liberare lo spazio. Riprova.',
     },
     data: 'I tuoi dati in Oxy',
     settings: 'Impostazioni Oxy',

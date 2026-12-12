@@ -9679,7 +9679,7 @@
           "Files"
         ],
         "summary": "List the user's files",
-        "description": "Paginated list of files owned by the authenticated user, including upload status, deduplication info (`sha256`), variants (thumbnails, resized renditions), and any entity links. Each file says whether an application uses it (`inUse`) and, when none does, since when (`unreferencedSince`) — a file not in use is never removed for you (ADR 0043 D5). `inUse=false` lists only those. The list is your library — `active` files, and `blocked` ones removed after a legal claim — newest first; `status=trash` lists instead the files you moved to trash (`trashedAt`, most recently trashed first), which you can restore (`POST /assets/{id}/restore`) or delete for good.\n",
+        "description": "Paginated list of files owned by the authenticated user, including upload status, deduplication info (`sha256`), variants (thumbnails, resized renditions), and any entity links. Each file says whether an application uses it (`inUse`) and, when none does, since when (`unreferencedSince`) — a file not in use is never removed for you (ADR 0043 D5). `inUse=false` lists only those. The list is your library — `active` files, and `blocked` ones removed after a legal claim — newest first; `status=trash` lists instead the files you moved to trash (`trashedAt`, most recently trashed first), which you can restore (`POST /assets/{id}/restore`) or delete for good. Neither lists an end-to-end encrypted file (uploaded with `encrypted`): only its app can open it, so the owner's storage shows it by application instead (`GET /storage/usage` `encryptedFiles`).\n",
         "parameters": [
           {
             "name": "status",
@@ -15241,7 +15241,7 @@
           "Files"
         ],
         "summary": "Upload a file in a single request",
-        "description": "Convenience endpoint that wraps the init/PUT/complete flow into a single multipart upload. The backend computes the SHA-256 itself. Use this for small files where the round-trip cost outweighs the benefit of direct-to-S3 streaming. A file over 90 MiB is refused with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT to the presigned URL and `/assets/complete` (the SDK's `assets.upload` does so itself above 64 MiB). With `encrypted=true` the file is end-to-end encrypted ciphertext the client sealed: it is stored private, as `application/octet-stream`, with the server's `metadata.encrypted: true`, and never processed (no renditions, probe or thumbnails) nor put on the CDN. Any signed-in person who has its id may read its bytes (`/assets/:id/url`, `/assets/:id/stream`), subject to supervision, block and restriction; anonymous callers may not.\n",
+        "description": "Convenience endpoint that wraps the init/PUT/complete flow into a single multipart upload. The backend computes the SHA-256 itself. Use this for small files where the round-trip cost outweighs the benefit of direct-to-S3 streaming. A file over 90 MiB is refused with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT to the presigned URL and `/assets/complete` (the SDK's `assets.upload` does so itself above 64 MiB). With `encrypted=true` the file is end-to-end encrypted ciphertext the client sealed: it is stored private, as `application/octet-stream`, with the server's `metadata.encrypted: true`, and never processed (no renditions, probe or thumbnails) nor put on the CDN. Any signed-in person who has its id may read its bytes (`/assets/:id/url`, `/assets/:id/stream`), subject to supervision, block and restriction; anonymous callers may not. It is recorded with the application it came from (the session's, the registered `Origin`'s, else `app`'s) and is not listed by `GET /assets`: the owner's storage shows it by application (`GET /storage/usage` `encryptedFiles`).\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -15267,7 +15267,7 @@
                   },
                   "metadata": {
                     "type": "string",
-                    "description": "Optional JSON-encoded metadata object. `svg` and `encrypted` are the server's keys: a caller's are dropped.\n"
+                    "description": "Optional JSON-encoded metadata object. `svg`, `encrypted` and `encryptedApplicationId` are the server's keys: a caller's are dropped.\n"
                   },
                   "encrypted": {
                     "type": "string",
@@ -15277,6 +15277,10 @@
                     ],
                     "default": "false",
                     "description": "`true`: the file is end-to-end encrypted ciphertext (see above). Any visibility but `private` is then 400 `ENCRYPTED_FILE_PRIVATE`.\n"
+                  },
+                  "app": {
+                    "type": "string",
+                    "description": "With `encrypted=true`: the uploading app's public client id (or application id), when neither the session nor the request's `Origin` says which app it is. Ignored otherwise.\n"
                   }
                 }
               }
@@ -15309,7 +15313,7 @@
           "Files"
         ],
         "summary": "Open (or resume) a large upload of a file the SIGNED-IN PERSON will own.",
-        "description": "Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio?,\n      encrypted? }` (visibility defaults to `private`, as `/assets/complete`'s;\n      `encrypted: true` stores end-to-end encrypted ciphertext as\n      `POST /assets/upload`'s `encrypted` field does — private only, else 400\n      `ENCRYPTED_FILE_PRIVATE`; 409 `ENCRYPTED_FILE_CONFLICT` when the person\n      already holds the bytes as a plain file): any type\n      but executables, installers and active documents (415), at most 8 GiB\n      (413), never blocked bytes (451), within the person's storage plan (413\n      `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,\n      status: 'uploading', partSize, partCount, expiresAt, parts }` (the first\n      100 presigned part URLs; PUT exactly `size` bytes to each, straight to\n      storage). The same bytes already open answer that session with the parts\n      storage holds (`uploadedParts`) — the resume after a dropped connection.\n      Bytes the person already owns answer 200 `{ uploadId: null, status:\n      'completed', file, deduplicated: true }`. An upload not completed within\n      a day of its last part-URL request (a week at most) is aborted, and the\n      bucket's lifecycle discards any part left after ten days.",
+        "description": "Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio?,\n      encrypted?, app? }` (visibility defaults to `private`, as `/assets/complete`'s;\n      `encrypted: true` stores end-to-end encrypted ciphertext as\n      `POST /assets/upload`'s `encrypted` field does — private only, else 400\n      `ENCRYPTED_FILE_PRIVATE`; 409 `ENCRYPTED_FILE_CONFLICT` when the person\n      already holds the bytes as a plain file; `app` as that route's): any type\n      but executables, installers and active documents (415), at most 8 GiB\n      (413), never blocked bytes (451), within the person's storage plan (413\n      `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,\n      status: 'uploading', partSize, partCount, expiresAt, parts }` (the first\n      100 presigned part URLs; PUT exactly `size` bytes to each, straight to\n      storage). The same bytes already open answer that session with the parts\n      storage holds (`uploadedParts`) — the resume after a dropped connection.\n      Bytes the person already owns answer 200 `{ uploadId: null, status:\n      'completed', file, deduplicated: true }`. An upload not completed within\n      a day of its last part-URL request (a week at most) is aborted, and the\n      bucket's lifecycle discards any part left after ten days.",
         "parameters": [],
         "responses": {
           "200": {
@@ -15414,6 +15418,11 @@
                   },
                   "encrypted": {
                     "type": "boolean"
+                  },
+                  "app": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -80892,6 +80901,61 @@
         "operationId": "getSessionValidateSessionId"
       }
     },
+    "/storage/encrypted/{application}": {
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Free the space one application's encrypted files take",
+        "description": "Deletes for good (not to trash) the signed-in account's end-to-end encrypted files recorded for `application` — an application id from `GET /storage/usage` `encryptedFiles`, or `unattributed` for those no application was recorded for — active or in trash, a batch at a time. Nobody can open them afterwards, in the app or anywhere else. Never touches another account's files, plain files, or another application's. Call again while `hasMore` is true.\n",
+        "parameters": [
+          {
+            "name": "application",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What this call deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "deletedCount": {
+                      "type": "integer"
+                    },
+                    "deletedBytes": {
+                      "type": "integer"
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or overlong application."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          }
+        },
+        "operationId": "deleteStorageEncryptedApplication"
+      }
+    },
     "/storage/usage": {
       "get": {
         "tags": [
@@ -80921,6 +80985,39 @@
                       "type": "number",
                       "description": "Percentage used (0-1).",
                       "example": 0.1
+                    },
+                    "encryptedFiles": {
+                      "type": "array",
+                      "description": "The account's end-to-end encrypted files (uploaded with `encrypted`, active or in trash), one item per application they came from, most bytes first. They are in `totalUsedBytes` but in no category, and `GET /assets` does not list them. `applicationId` is null for files no application was recorded for; `name` is the application's registry name, null when unattributed or no longer registered. Free one with `DELETE /storage/encrypted/{application}`.\n",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "applicationId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "icon": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
                     }
                   }
                 }

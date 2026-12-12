@@ -97,9 +97,11 @@ import {
   assertEncryptedVisibility,
   assertSameEncryption,
   ENCRYPTED_FILE_MIME,
+  encryptedFileApplicationId,
   encryptedFileMetadata,
   isEncryptedFile,
 } from '../utils/encryptedFiles';
+import { freeableEncryptedFileIds } from './encryptedFileStorage.service';
 import {
   deleteFileReference,
   deleteVariant,
@@ -312,6 +314,13 @@ function repairUrlHost(remoteUrl: string): string | null {
     return null;
   }
 }
+
+/**
+ * Encrypted files one `freeEncryptedStorage` call deletes, each its own
+ * commit: small enough to answer well inside the load balancer's 60 seconds;
+ * the client calls again while `hasMore`.
+ */
+export const FREE_ENCRYPTED_STORAGE_BATCH = 200;
 
 export class AssetService {
   private variantService: VariantService;
@@ -966,7 +975,12 @@ export class AssetService {
     originalName: string,
     visibility?: FileVisibility,
     uploadedMetadata?: Record<string, unknown>,
-    options: { svg?: 'sanitize' | 'preserve'; encrypted?: boolean } = {},
+    options: {
+      svg?: 'sanitize' | 'preserve';
+      encrypted?: boolean;
+      /** The application an encrypted upload came from (`encryptedFileStorage.service.ts`). */
+      encryptedApplicationId?: string | null;
+    } = {},
   ): Promise<FileRecord> {
     // End-to-end encrypted ciphertext (`utils/encryptedFiles.ts`): private,
     // `application/octet-stream`, marked by the server, never processed.
@@ -981,7 +995,10 @@ export class AssetService {
     // keeps a mail attachment byte for byte — it is then served as a
     // download, never inline. Either way `metadata.svg` is the server's.
     const { bytes: fileBuffer, metadata } = encrypted
-      ? { bytes: uploadedBuffer, metadata: encryptedFileMetadata(uploadedMetadata) }
+      ? {
+          bytes: uploadedBuffer,
+          metadata: encryptedFileMetadata(uploadedMetadata, options.encryptedApplicationId),
+        }
       : options.svg === 'sanitize' && isSvgType(mimeType)
         ? sanitizedSvgUpload(uploadedBuffer, uploadedMetadata)
         : { bytes: uploadedBuffer, metadata: withoutServerOwnedMetadata(uploadedMetadata) };
@@ -2229,8 +2246,9 @@ export class AssetService {
         originalName: normalizeInlineText(request.originalName),
         size: admittedSize,
         mime: encrypted ? ENCRYPTED_FILE_MIME : request.mime,
+        // The application it came from stays the one recorded at upload.
         metadata: encrypted
-          ? encryptedFileMetadata(request.metadata)
+          ? encryptedFileMetadata(request.metadata, encryptedFileApplicationId(existing.metadata))
           : (withoutServerOwnedMetadata(request.metadata) ?? {}),
         ...(request.visibility && !encrypted ? { visibility: request.visibility } : {}),
       });
@@ -2888,6 +2906,44 @@ export class AssetService {
       logger.error('Error deleting file:', error);
       throw error;
     }
+  }
+
+  /**
+   * Free the space one application's end-to-end encrypted files take in a
+   * person's storage (`DELETE /storage/encrypted/:application`): up to
+   * `limit` of `ownerUserId`'s encrypted files recorded for `applicationId`
+   * (null: those no application was recorded for), active or in trash, are
+   * deleted for good — not moved to trash: nobody but their app can open
+   * them, and the point is the space. Each goes like any deleted file
+   * ({@link tombstoneAndOwePurge}: the purge owed in the same commit, the
+   * applications using it told), its bytes purged in the background. Never
+   * another account's file, a plain file, or another application's.
+   * `hasMore` says a further call has more to delete.
+   */
+  async freeEncryptedStorage(
+    ownerUserId: string,
+    applicationId: string | null,
+    limit = FREE_ENCRYPTED_STORAGE_BATCH,
+  ): Promise<{ deletedCount: number; deletedBytes: number; hasMore: boolean }> {
+    const due = await freeableEncryptedFileIds(ownerUserId, applicationId, limit + 1);
+    let deletedCount = 0;
+    let deletedBytes = 0;
+    for (const { id } of due.slice(0, limit)) {
+      const row = await this.tombstoneAndOwePurge((tx) => tombstoneFile(tx, id), {
+        awaitPurge: false,
+      });
+      // A concurrent delete got there first; it owns the purge.
+      if (!row) continue;
+      deletedCount += 1;
+      deletedBytes += row.size;
+    }
+    logger.info('Encrypted files deleted to free space', {
+      ownerUserId,
+      applicationId,
+      deletedCount,
+      deletedBytes,
+    });
+    return { deletedCount, deletedBytes, hasMore: due.length > limit };
   }
 
   /**

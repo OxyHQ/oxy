@@ -6,8 +6,11 @@
  * - `encrypted`: the file is end-to-end encrypted ciphertext (`encryptedFiles.ts`);
  *   it widens who may read a private file, so only the explicit `encrypted`
  *   upload flag sets it.
+ * - `encryptedApplicationId`: the application an encrypted file was uploaded
+ *   from (`encryptedFiles.ts`), which groups it in the owner's storage and
+ *   scopes "free up space".
  */
-export const SERVER_OWNED_METADATA_KEYS = ['svg', 'encrypted'] as const;
+export const SERVER_OWNED_METADATA_KEYS = ['svg', 'encrypted', 'encryptedApplicationId'] as const;
 
 /** A caller's file metadata without the server-owned keys: a caller-supplied one is dropped. */
 export function withoutServerOwnedMetadata(

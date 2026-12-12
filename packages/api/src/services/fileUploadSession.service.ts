@@ -112,6 +112,8 @@ export interface OpenLargeUploadRequest {
    * as `application/octet-stream`, marked `metadata.encrypted`, never processed.
    */
   encrypted?: boolean;
+  /** With `encrypted`: the application it came from (`encryptedFileStorage.service.ts`). */
+  encryptedApplicationId?: string | null;
 }
 
 export interface UploadPartUrl {
@@ -328,7 +330,7 @@ export class FileUploadSessionService {
           visibility,
           // `metadata.svg` and `metadata.encrypted` are the server's records, never the caller's.
           metadata: encrypted
-            ? encryptedFileMetadata(request.metadata)
+            ? encryptedFileMetadata(request.metadata, request.encryptedApplicationId)
             : (withoutServerOwnedMetadata(request.metadata) ?? null),
           reference: request.reference ?? null,
           stagingKey,

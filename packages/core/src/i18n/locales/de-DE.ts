@@ -309,6 +309,17 @@ const dict = {
       unavailable: 'Nutzungsdetails nicht verfügbar',
       upgrade: 'Plan upgraden',
       manage: 'Speicher verwalten',
+      encryptedApp: 'Verschlüsselte Dateien von {{app}}',
+      encryptedOther: 'Andere verschlüsselte Dateien',
+      encryptedNote:
+        'Ende-zu-Ende-verschlüsselt. Nur die App kann sie öffnen, deshalb sind sie nicht in deinen Dateien.',
+      freeUp: 'Speicherplatz freigeben',
+      freeUpTitle: '{{size}} freigeben?',
+      freeUpMessage:
+        'Alles in „{{name}}“ wird endgültig gelöscht. Es lässt sich danach nicht mehr öffnen, weder in der App noch anderswo.',
+      freeUpConfirm: 'Löschen',
+      freedUp: '{{size}} freigegeben',
+      freeUpFailed: 'Der Speicherplatz konnte nicht freigegeben werden. Versuche es erneut.',
     },
     data: 'Deine Daten bei Oxy',
     settings: 'Oxy-Einstellungen',

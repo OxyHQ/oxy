@@ -455,6 +455,7 @@ export type {
   CreatedRecordingTarget,
   AccountStorageCategoryUsage,
   AccountStorageUsageResponse,
+  AccountEncryptedStorageItem,
   SecurityEventType,
   SecurityEventSeverity,
   SecurityActivity,

@@ -307,6 +307,17 @@ const dict = {
       unavailable: 'Detail penggunaan tidak tersedia',
       upgrade: 'Upgrade paket',
       manage: 'Kelola penyimpanan',
+      encryptedApp: 'File terenkripsi {{app}}',
+      encryptedOther: 'File terenkripsi lainnya',
+      encryptedNote:
+        'Terenkripsi end-to-end. Hanya aplikasinya yang bisa membukanya, jadi file ini tidak ada di file Anda.',
+      freeUp: 'Kosongkan ruang',
+      freeUpTitle: 'Kosongkan {{size}}?',
+      freeUpMessage:
+        'Semua isi “{{name}}” akan dihapus permanen. Isinya tidak bisa dibuka lagi, di aplikasi maupun di tempat lain.',
+      freeUpConfirm: 'Hapus',
+      freedUp: '{{size}} dikosongkan',
+      freeUpFailed: 'Tidak dapat mengosongkan ruang. Coba lagi.',
     },
     data: 'Data Anda di Oxy',
     settings: 'Setelan Oxy',

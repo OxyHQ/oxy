@@ -8,7 +8,8 @@
 // left out. A row's press switches to it (`activateContext`) and closes the menu; its X removes that pair alone (`signOutContext`), confirmed.
 // One device change at a time: every row waits while one runs. Under the card, the account's storage (`StorageCard`, `GET /storage/usage`)
 // and its plan row, which open Oxy One (its page of the accounts app until the center draws it), the storage's clean-up page of the
-// accounts app. Its rows open the account center's screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows
+// accounts app; an app's encrypted files there are freed from the card, confirmed (`freeUp`). Its rows open the account center's
+// screens (`account.showScreen`, `OxyAuthChooser`'s `openSheet`): Manage, the data rows
 // of Manage, Preferences, Help and the legal documents.
 
 import OxyCore
@@ -27,6 +28,8 @@ public struct OxyAccountMenu: View {
   let close: () -> Void
   @State private var expanded = false
   @State private var storage: AccountStorage? = none
+  /// Free up space is deleting an app's encrypted files.
+  @State private var freeing = false
   @Environment(\.openURL) private var openURL
 
   func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
@@ -215,6 +218,36 @@ public struct OxyAccountMenu: View {
     }
   }
 
+  /// Frees an app's encrypted files (`freeEncryptedStorage`), confirmed: they are deleted for good and no longer open anywhere. The
+  /// storage is read again after, whatever happened.
+  func freeUp(_ item: EncryptedStorageItem) {
+    if freeing {
+      return
+    }
+    Task {
+      let name = encryptedStorageLabel(item, text: { text($0) }, phrase: { phrase($0, $1) })
+      let confirmed = await confirm(
+        title: phrase("accountMenu.storage.freeUpTitle", ["size": formatStorageSize(item.bytes)]),
+        message: phrase("accountMenu.storage.freeUpMessage", ["name": name]),
+        confirmLabel: text("accountMenu.storage.freeUpConfirm"),
+        cancelLabel: text("common.cancel"),
+        destructive: true,
+      )
+      if !confirmed {
+        return
+      }
+      freeing = true
+      let freed = await freeEncryptedStorage(account, item)
+      freeing = false
+      if let bytes = freed {
+        toast.success(phrase("accountMenu.storage.freedUp", ["size": formatStorageSize(bytes)]))
+      } else {
+        toast.error(text("accountMenu.storage.freeUpFailed"))
+      }
+      await loadStorage()
+    }
+  }
+
   func signOut() {
     close()
     Task { await account.signOut() }
@@ -283,7 +316,7 @@ public struct OxyAccountMenu: View {
         }
       }
       if account.user != none {
-        StorageCard(storage: storage, onGetStorage: { openPlan() }, onCleanUp: { manageStorage() })
+        StorageCard(storage: storage, onGetStorage: { openPlan() }, onCleanUp: { manageStorage() }, onFreeUp: { freeUp($0) }, freeing: freeing)
         let plan = accountPlanRow(storage?.plan, text: { text($0) }, phrase: { phrase($0, $1) })
         GroupedSection {
           GroupedSectionItem(plan.title)

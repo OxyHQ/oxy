@@ -12,6 +12,7 @@ import express from 'express';
 import recordingIngestRouter from './recordingIngest';
 import { withoutServerOwnedMetadata } from '../utils/serverOwnedMetadata';
 import { assertEncryptedVisibility, parseEncryptedField } from '../utils/encryptedFiles';
+import { resolveEncryptedUploadApplication } from '../services/encryptedFileStorage.service';
 import multer from 'multer';
 import { assetService } from '../services/assetServiceSingleton';
 import { AssetService } from '../services/assetService';
@@ -452,7 +453,10 @@ const completeUploadSchema = z.object({
  *       library — `active` files, and `blocked` ones removed after a legal
  *       claim — newest first; `status=trash` lists instead the files you moved
  *       to trash (`trashedAt`, most recently trashed first), which you can
- *       restore (`POST /assets/{id}/restore`) or delete for good.
+ *       restore (`POST /assets/{id}/restore`) or delete for good. Neither
+ *       lists an end-to-end encrypted file (uploaded with `encrypted`): only
+ *       its app can open it, so the owner's storage shows it by application
+ *       instead (`GET /storage/usage` `encryptedFiles`).
  *     parameters:
  *       - name: status
  *         in: query
@@ -873,6 +877,25 @@ router.post(
 );
 
 /**
+ * The application an encrypted upload came from (`encryptedFileStorage.service.ts`):
+ * the session's, the application token's, the registered `Origin`'s, else the
+ * client's own `app`.
+ */
+function encryptedUploadApplication(
+  req: AuthenticatedRequest,
+  claimed: unknown,
+  uploaderApplicationId: string | null = null,
+): Promise<string | null> {
+  const origin = req.headers.origin;
+  return resolveEncryptedUploadApplication({
+    boundApplicationId: uploaderApplicationId ?? req.oxyToken?.applicationId ?? null,
+    hostApplicationId: req.oxyToken?.host?.applicationId ?? null,
+    origin: typeof origin === 'string' && origin ? origin : null,
+    claimed: typeof claimed === 'string' ? claimed : null,
+  });
+}
+
+/**
  * @openapi
  * /assets/upload:
  *   post:
@@ -892,7 +915,11 @@ router.post(
  *       `metadata.encrypted: true`, and never processed (no renditions, probe
  *       or thumbnails) nor put on the CDN. Any signed-in person who has its id
  *       may read its bytes (`/assets/:id/url`, `/assets/:id/stream`), subject
- *       to supervision, block and restriction; anonymous callers may not.
+ *       to supervision, block and restriction; anonymous callers may not. It
+ *       is recorded with the application it came from (the session's, the
+ *       registered `Origin`'s, else `app`'s) and is not listed by `GET
+ *       /assets`: the owner's storage shows it by application
+ *       (`GET /storage/usage` `encryptedFiles`).
  *     requestBody:
  *       required: true
  *       content:
@@ -912,8 +939,9 @@ router.post(
  *               metadata:
  *                 type: string
  *                 description: >
- *                   Optional JSON-encoded metadata object. `svg` and
- *                   `encrypted` are the server's keys: a caller's are dropped.
+ *                   Optional JSON-encoded metadata object. `svg`, `encrypted`
+ *                   and `encryptedApplicationId` are the server's keys: a
+ *                   caller's are dropped.
  *               encrypted:
  *                 type: string
  *                 enum: ['true', 'false']
@@ -922,6 +950,13 @@ router.post(
  *                   `true`: the file is end-to-end encrypted ciphertext (see
  *                   above). Any visibility but `private` is then 400
  *                   `ENCRYPTED_FILE_PRIVATE`.
+ *               app:
+ *                 type: string
+ *                 description: >
+ *                   With `encrypted=true`: the uploading app's public client
+ *                   id (or application id), when neither the session nor the
+ *                   request's `Origin` says which app it is. Ignored
+ *                   otherwise.
  *     responses:
  *       200:
  *         description: File uploaded and committed.
@@ -986,7 +1021,13 @@ router.post(
       req.file.originalname || req.file.fieldname || 'upload',
       visibility,
       metadata,
-      encrypted ? { svg: 'sanitize', encrypted } : { svg: 'sanitize' },
+      encrypted
+        ? {
+            svg: 'sanitize',
+            encrypted,
+            encryptedApplicationId: await encryptedUploadApplication(req, req.body.app),
+          }
+        : { svg: 'sanitize' },
     );
 
     logger.info('File uploaded via direct endpoint', {
@@ -2562,7 +2603,10 @@ router.delete(
 // ---------------------------------------------------------------------------
 
 // `encrypted` is the signed-in person's own large upload's only (`ownLargeUploadBodySchema`).
-type LargeUploadBody = z.infer<typeof appLargeUploadBodySchema> & { encrypted?: boolean };
+type LargeUploadBody = z.infer<typeof appLargeUploadBodySchema> & {
+  encrypted?: boolean;
+  app?: string;
+};
 
 function serializeUserMediaFile(file: FileRecord) {
   return {
@@ -2671,7 +2715,7 @@ function largeUploadHandlers(
       const body = req.body as LargeUploadBody;
       assertExternalDocumentUpload(req.serviceExternalMedia, body);
       const { owner, uploaderApplicationId } = await admit(req, body.reference !== undefined);
-      const { audio, metadata, ...rest } = body;
+      const { audio, metadata, app, ...rest } = body;
       const withAudio = externalDocumentMetadata(
         req.serviceExternalMedia,
         withAudioOptions(metadata, audio),
@@ -2679,6 +2723,15 @@ function largeUploadHandlers(
       const view = await fileUploadSessionService.open(owner, uploaderApplicationId, {
         ...rest,
         ...(withAudio ? { metadata: withAudio } : {}),
+        ...(rest.encrypted === true
+          ? {
+              encryptedApplicationId: await encryptedUploadApplication(
+                req as unknown as AuthenticatedRequest,
+                app,
+                uploaderApplicationId,
+              ),
+            }
+          : {}),
         visibility: body.visibility ?? defaultVisibility,
       });
       if (req.serviceExternalMedia?.privateDocument && view.uploadId) {
@@ -2935,11 +2988,11 @@ const ownLargeUpload = largeUploadHandlers('account', admitOwnLargeUpload, 'priv
  * @route POST /api/assets/uploads
  * @desc Open (or resume) a large upload of a file the SIGNED-IN PERSON will own.
  *       Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio?,
- *       encrypted? }` (visibility defaults to `private`, as `/assets/complete`'s;
+ *       encrypted?, app? }` (visibility defaults to `private`, as `/assets/complete`'s;
  *       `encrypted: true` stores end-to-end encrypted ciphertext as
  *       `POST /assets/upload`'s `encrypted` field does — private only, else 400
  *       `ENCRYPTED_FILE_PRIVATE`; 409 `ENCRYPTED_FILE_CONFLICT` when the person
- *       already holds the bytes as a plain file): any type
+ *       already holds the bytes as a plain file; `app` as that route's): any type
  *       but executables, installers and active documents (415), at most 8 GiB
  *       (413), never blocked bytes (451), within the person's storage plan (413
  *       `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,

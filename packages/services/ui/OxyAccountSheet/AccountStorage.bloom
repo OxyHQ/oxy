@@ -2,24 +2,52 @@
 // storage read (`GET /storage/usage`), its breakdown by category with what the server did not attribute counted as Other, and the
 // card that draws it (Bloom's `UsageCard`, which neither the DOM nor Android draws yet): the title over "used / total (share)"
 // with its chevron, the bar of the categories in their colours, and, opened, a line per category, the free space, and above 85%
-// of the quota "Get storage" and "Clean up space". `AccountStorage.test.bloom` holds it to the React rules.
+// of the quota "Get storage" and "Clean up space". The account's end-to-end encrypted files (`encryptedFiles`), which only their app
+// can open and the files library leaves out, are one line per app ("Allo encrypted files") with Free up space, which deletes that
+// app's encrypted files for good (`DELETE /storage/encrypted/:application`), confirmed by the menu. `AccountStorage.test.bloom` holds
+// it to the React rules.
 
 import OxyCore
 import OxyClient
 import OxyHost
 import OxyAccountUI
 
-/// The account's storage (`AccountStorageModel`): bytes used and allowed, the plan, and the bytes of each category when the server
-/// sent them (a category it left out is 0).
+/// One app's end-to-end encrypted files in the storage (`encryptedFiles`): the app they came from (none when none was recorded), its
+/// name in Oxy's registry (none when unattributed or no longer registered), their bytes and how many.
+public struct EncryptedStorageItem: Equatable {
+  public let applicationId: String?
+  public let name: String?
+  public let bytes: Double
+  public let count: Int
+}
+
+/// The account's storage (`AccountStorageModel`): bytes used and allowed, the plan, the bytes of each category when the server
+/// sent them (a category it left out is 0), and each app's encrypted files (none from a server before them).
 public struct AccountStorage: Equatable {
   public let usedBytes: Double
   public let limitBytes: Double
   public let plan: String?
   public let categories: [String: Double]?
+  public var encrypted: [EncryptedStorageItem] = []
 }
 
-/// The storage of a `/storage/usage` answer (`totalUsedBytes`, `totalLimitBytes`, `plan`, `categories.<key>.bytes`), none without
-/// both totals.
+/// The encrypted items of a `/storage/usage` answer (`encryptedFiles`), an item without bytes left out.
+public func readEncryptedStorage(_ payload: JSONValue?) -> [EncryptedStorageItem] {
+  var items: [EncryptedStorageItem] = []
+  for raw in payload?.object?["encryptedFiles"]?.array ?? [] {
+    guard let o = raw.object, let bytes = o["bytes"]?.number else {
+      continue
+    }
+    if !bytes.isFinite || bytes <= 0 {
+      continue
+    }
+    items.append(EncryptedStorageItem(applicationId: o["applicationId"]?.string, name: o["name"]?.string, bytes: bytes, count: o["count"]?.int ?? 0))
+  }
+  return items
+}
+
+/// The storage of a `/storage/usage` answer (`totalUsedBytes`, `totalLimitBytes`, `plan`, `categories.<key>.bytes`,
+/// `encryptedFiles`), none without both totals.
 public func readAccountStorage(_ payload: JSONValue?) -> AccountStorage? {
   guard let o = payload?.object, let used = o["totalUsedBytes"]?.number, let limit = o["totalLimitBytes"]?.number else {
     return none
@@ -34,7 +62,55 @@ public func readAccountStorage(_ payload: JSONValue?) -> AccountStorage? {
     }
     categories = bytes
   }
-  return AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories)
+  return AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories, encrypted: readEncryptedStorage(payload))
+}
+
+/// An encrypted item's words: "<App> encrypted files" with its registry name, else "Other encrypted files".
+public func encryptedStorageLabel(_ item: EncryptedStorageItem, text: (String) -> String, phrase: (String, [String: String]) -> String) -> String {
+  if let name = item.name, !name.isEmpty {
+    return phrase("accountMenu.storage.encryptedApp", ["app": name])
+  }
+  return text("accountMenu.storage.encryptedOther")
+}
+
+/// The request that frees an item's space: its app's id, or `unattributed` for the files no app was recorded for.
+public func encryptedStoragePath(_ item: EncryptedStorageItem) -> String {
+  "/storage/encrypted/\(percentEncoded(item.applicationId ?? "unattributed"))"
+}
+
+/// One answer of `DELETE /storage/encrypted/:application`: the bytes it deleted and whether more are left.
+public struct FreedEncryptedStorage: Equatable {
+  public let bytes: Double
+  public let hasMore: Bool
+}
+
+public func readFreedEncryptedStorage(_ payload: JSONValue?) -> FreedEncryptedStorage? {
+  guard let o = payload?.object, let bytes = o["deletedBytes"]?.number else {
+    return none
+  }
+  return FreedEncryptedStorage(bytes: bytes, hasMore: o["hasMore"]?.bool ?? false)
+}
+
+/// The most batches one Free up space asks for (the server deletes up to 200 files a batch).
+let FREE_ENCRYPTED_STORAGE_ROUNDS = 100
+
+/// Deletes an item's encrypted files for good, a batch at a time while the server says more are left: the bytes freed, none when a
+/// request failed (what it freed before stays freed).
+@MainActor
+public func freeEncryptedStorage(_ account: OxyAccount, _ item: EncryptedStorageItem) async -> Double? {
+  var freed = 0.0
+  var round = 0
+  while round < FREE_ENCRYPTED_STORAGE_ROUNDS {
+    round += 1
+    guard let answer = readFreedEncryptedStorage(try? authPayload(await account.send(.delete, encryptedStoragePath(item)))) else {
+      return none
+    }
+    freed += answer.bytes
+    if !answer.hasMore {
+      break
+    }
+  }
+  return freed
 }
 
 /// A category of the breakdown (`CATEGORIES`): its key under `accountMenu.storage.categories` and its colour.
@@ -52,12 +128,16 @@ public let STORAGE_CATEGORIES: [StorageCategory] = [
   StorageCategory(key: "other", tint: .textTertiary),
 ]
 
-/// One part of the bar: its words' key, its bytes and its colour.
+/// One part of the bar: its words' key, its bytes and its colour; an app's encrypted files carry their item.
 public struct StorageSegment: Equatable {
   public let key: String
   public let bytes: Double
   public let tint: ColorRole
+  public var encrypted: EncryptedStorageItem? = none
 }
+
+/// The colour of the apps' encrypted files in the bar.
+public let ENCRYPTED_STORAGE_TINT: ColorRole = .tertiary
 
 /// The bar's parts (`accountStorageUsage`): none for an unknown quota; the server's total alone ("Used") when the breakdown is missing
 /// or does not add up; else each category with bytes, what is not attributed added to Other.
@@ -80,6 +160,9 @@ public func accountStorageSegments(_ storage: AccountStorage?) -> [StorageSegmen
     }
     categorized += bytes
   }
+  for item in s.encrypted {
+    categorized += item.bytes
+  }
   if categorized > s.usedBytes {
     return whole
   }
@@ -90,6 +173,9 @@ public func accountStorageSegments(_ storage: AccountStorage?) -> [StorageSegmen
     if bytes > 0 {
       segments.append(StorageSegment(key: "accountMenu.storage.categories.\(category.key)", bytes: bytes, tint: category.tint))
     }
+  }
+  for item in s.encrypted {
+    segments.append(StorageSegment(key: "accountMenu.storage.encrypted.\(item.applicationId ?? "unattributed")", bytes: item.bytes, tint: ENCRYPTED_STORAGE_TINT, encrypted: item))
   }
   return segments
 }
@@ -149,15 +235,27 @@ public func accountPlanRow(_ plan: String?, text: (String) -> String, phrase: (S
 /// The card's measures (`UsageCard`): the bar 6 tall with 1 between parts, a swatch 10, the share column 56, the card's corner 28.
 private let storageSizes = defineTokens({ space: { bar: 6, swatch: 10, share: 56 } })
 
-/// The storage card (`UsageCard` with the storage's breakdown): pressed, it opens the breakdown.
+/// The storage card (`UsageCard` with the storage's breakdown): pressed, it opens the breakdown. An app's encrypted files offer
+/// Free up space (`onFreeUp`, which confirms) while `freeing` is false.
 public struct StorageCard: View {
   let storage: AccountStorage?
   let onGetStorage: () -> Void
   let onCleanUp: () -> Void
+  var onFreeUp: ((EncryptedStorageItem) -> Void)? = none
+  var freeing: Bool = false
   @State private var expanded = false
   @State private var barWidth = 0.0
 
   func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+  func phrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
+
+  /// A part's words: an app's encrypted files by the app's name, a category by its key.
+  func label(_ segment: StorageSegment) -> String {
+    if let item = segment.encrypted {
+      return encryptedStorageLabel(item, text: { text($0) }, phrase: { phrase($0, $1) })
+    }
+    return text(segment.key)
+  }
 
   /// A line of the breakdown (`LegendRow`): the swatch, the words, the size and the share.
   func legend(_ label: String, _ bytes: Double, _ tint: ColorRole, limit: Double) -> View {
@@ -171,6 +269,26 @@ public struct StorageCard: View {
       Text(storageShareText(storageShare(bytes, of: limit))).font(.sm).weight(.medium).textAlign(.end).frame(width: storageSizes.space.share)
     }
     .padding(.vertical, .xs)
+    .frame(width: .full)
+  }
+
+  /// An app's encrypted files: its line, then why they are not in the files and Free up space.
+  func encryptedLegend(_ segment: StorageSegment, _ item: EncryptedStorageItem, limit: Double) -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      legend(label(segment), segment.bytes, segment.tint, limit: limit)
+      HStack(alignment: .center, spacing: .sm) {
+        Text(text("accountMenu.storage.encryptedNote")).font(.xs).foregroundStyle(.textTertiary).flex("1")
+        if let free = onFreeUp {
+          Button(text("accountMenu.storage.freeUp"))
+          .style(.plain)
+          .size(.compact)
+          .disabled(freeing)
+          .label("\(text("accountMenu.storage.freeUp")), \(label(segment))")
+          .onPress { free(item) }
+        }
+      }
+      .frame(width: .full)
+    }
     .frame(width: .full)
   }
 
@@ -221,7 +339,11 @@ public struct StorageCard: View {
       if expanded {
         VStack(alignment: .leading, spacing: .none) {
           for segment in segments {
-            legend(text(segment.key), segment.bytes, segment.tint, limit: s.limitBytes).id(segment.key)
+            if let item = segment.encrypted {
+              encryptedLegend(segment, item, limit: s.limitBytes).id(segment.key)
+            } else {
+              legend(text(segment.key), segment.bytes, segment.tint, limit: s.limitBytes).id(segment.key)
+            }
           }
           legend(text("accountMenu.storage.free"), free, .mutedFill, limit: s.limitBytes)
         }

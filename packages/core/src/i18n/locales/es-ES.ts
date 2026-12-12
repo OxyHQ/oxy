@@ -1856,6 +1856,17 @@ const dict = {
       unavailable: 'Detalles de uso no disponibles',
       upgrade: 'Mejorar plan',
       manage: 'Gestionar almacenamiento',
+      encryptedApp: 'Archivos cifrados de {{app}}',
+      encryptedOther: 'Otros archivos cifrados',
+      encryptedNote:
+        'Cifrados de extremo a extremo. Solo la app puede abrirlos, por eso no están en tus archivos.',
+      freeUp: 'Liberar espacio',
+      freeUpTitle: '¿Liberar {{size}}?',
+      freeUpMessage:
+        'Todo lo de «{{name}}» se elimina para siempre. Ya no se podrá abrir, ni en la app ni en ningún otro sitio.',
+      freeUpConfirm: 'Eliminar',
+      freedUp: '{{size}} liberados',
+      freeUpFailed: 'No se pudo liberar el espacio. Inténtalo de nuevo.',
     },
     data: 'Tus datos en Oxy',
     settings: 'Ajustes de Oxy',

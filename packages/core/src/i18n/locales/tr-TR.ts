@@ -303,6 +303,17 @@ const dict = {
       unavailable: 'Kullanım ayrıntıları alınamıyor',
       upgrade: 'Planı yükselt',
       manage: 'Depolama alanını yönet',
+      encryptedApp: '{{app}} şifreli dosyaları',
+      encryptedOther: 'Diğer şifreli dosyalar',
+      encryptedNote:
+        'Uçtan uca şifreli. Yalnızca uygulama açabildiği için dosyalarınızda yer almazlar.',
+      freeUp: 'Yer aç',
+      freeUpTitle: '{{size}} boşaltılsın mı?',
+      freeUpMessage:
+        '“{{name}}” içindeki her şey kalıcı olarak silinecek. Artık ne uygulamada ne de başka bir yerde açılabilecek.',
+      freeUpConfirm: 'Sil',
+      freedUp: '{{size}} boşaltıldı',
+      freeUpFailed: 'Yer açılamadı. Tekrar deneyin.',
     },
     data: "Oxy'deki verileriniz",
     settings: 'Oxy ayarları',

@@ -1388,7 +1388,23 @@ export interface AccountStorageUsageResponse {
     family: AccountStorageCategoryUsage;
     other: AccountStorageCategoryUsage;
   };
+  /**
+   * End-to-end encrypted files, one item per application they came from (in
+   * `totalUsedBytes`, in no category). Absent from servers before it.
+   */
+  encryptedFiles?: AccountEncryptedStorageItem[];
   updatedAt: string;
+}
+
+/** One application's end-to-end encrypted files in an account's storage (`GET /storage/usage`). */
+export interface AccountEncryptedStorageItem {
+  /** The application they came from; null when none was recorded. */
+  applicationId: string | null;
+  /** The application's registry name; null when unattributed or no longer registered. */
+  name: string | null;
+  icon: string | null;
+  bytes: number;
+  count: number;
 }
 
 /**

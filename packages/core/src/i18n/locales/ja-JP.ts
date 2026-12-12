@@ -303,6 +303,17 @@ const dict = {
       unavailable: '使用状況を取得できません',
       upgrade: 'プランをアップグレード',
       manage: 'ストレージを管理',
+      encryptedApp: '{{app}} の暗号化ファイル',
+      encryptedOther: 'その他の暗号化ファイル',
+      encryptedNote:
+        'エンドツーエンドで暗号化されています。開けるのはアプリだけなので、ファイルには表示されません。',
+      freeUp: '空き容量を増やす',
+      freeUpTitle: '{{size}} を解放しますか？',
+      freeUpMessage:
+        '「{{name}}」の内容はすべて完全に削除されます。アプリでもほかの場所でも開けなくなります。',
+      freeUpConfirm: '削除',
+      freedUp: '{{size}} を解放しました',
+      freeUpFailed: '容量を解放できませんでした。もう一度お試しください。',
     },
     data: 'Oxyのデータ',
     settings: 'Oxyの設定',
