@@ -230,7 +230,7 @@
     "@expo/cli": "file:./vendor/expo-native/oxy.so-expo-cli-native-58.1.19+oxy.native.1.tgz",
     "@expo/code-signing-certificates": "file:./vendor/expo-native/oxy.so-expo-code-signing-native-0.1.2.tgz"
   },
-  "//dependencies": "@oxy.so/core is a root workspace link on purpose: bun's isolated install puts @gemies/sdk (it ships TypeScript source) in node_modules/.bun, and its imports of @oxy.so/core resolve by walking up to the ROOT node_modules, which otherwise holds none. Without it accounts `tsc` fails inside the SDK's own files. @oxy.so/services is not here: the workspace package is the Bloom package alone (17.0.0), and an npm alias of the same name at the root would replace the workspace; the SDK's `@oxy.so/services/ui/client` is the 15.x peer bun links beside it.",
+  "//dependencies": "@oxy.so/core is a root workspace link on purpose: bun's isolated install puts @gemies/sdk (it ships TypeScript source) in node_modules/.bun, and its imports of @oxy.so/core resolve by walking up to the ROOT node_modules, which otherwise holds none. Without it accounts `tsc` fails inside the SDK's own files. @oxy.so/services is not here: the workspace package is the Bloom package alone (17.0.0), and an npm alias of the same name at the root would replace the workspace; the SDK's `@oxy.so/services/ui/client` is the 15.x peer bun links beside it. expo-sqlite is here because that 15.x services (the npm alias commons and accounts pin) imports it from `data/persister.native.ts` and declares it only as a peer (`peer = false` in bunfig.toml installs none): Metro resolves it from the root node_modules, and without it `expo export` fails for both apps.",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@oxy.so/bloom": "catalog:",
@@ -238,6 +238,7 @@
     "expo-contacts": "~58.0.11",
     "expo-image-picker": "~58.0.10",
     "expo-splash-screen": "~58.0.13",
+    "expo-sqlite": "catalog:",
     "is-arrayish": "^0.3.4",
     "react-native-worklets": "catalog:"
   }
