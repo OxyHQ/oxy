@@ -116,7 +116,8 @@ test("with no Commons, Sign in with Oxy shows the QR, and an approval on the pho
   await account.signInWithOxy()
   #expect(await account.commonsMissing == true)
   #expect(await account.qr?.authorizeCode == "ABCD-1234")
-  #expect(await account.qr?.code.size == 33)
+  #expect(await account.qr?.payload == "https://auth.oxy.so/device?user_code=ABCD-1234")
+  #expect(QRCode.encode(await account.qr?.payload ?? "", correction: .medium)?.size == 33)
   var waited = 0
   while await account.phase != OxyAccountPhase.signedIn("u7") && waited < 200 {
     try? await sleep(for: .milliseconds(5))
