@@ -2087,6 +2087,13 @@
       "when": 1797086364136,
       "tag": "0298_users_name_verified_at",
       "breakpoints": true
+    },
+    {
+      "idx": 299,
+      "version": "7",
+      "when": 1797100988858,
+      "tag": "0299_color_palettes",
+      "breakpoints": true
     }
   ]
 }

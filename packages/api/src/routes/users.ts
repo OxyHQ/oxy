@@ -1,3 +1,4 @@
+import { withColorPalettes } from '../services/colorPalettes.service';
 import { hasServiceAuthority } from '../utils/serviceAuthority';
 import type { NamedRouteParams } from '../types/routeParams';
 /**
@@ -330,10 +331,16 @@ router.get(
 
     logger.debug('GET /users/me', { userId: req.user.id });
     res.set('Cache-Control', 'no-store');
-    sendSuccess(res, {
-      ...userService.formatUserResponse(user, undefined, { includePrivateFields: true }),
-      personalization: await readProfilePersonalization(req.user.id),
-    });
+    sendSuccess(
+      res,
+      await withColorPalettes(
+        {
+          ...userService.formatUserResponse(user, undefined, { includePrivateFields: true }),
+          personalization: await readProfilePersonalization(req.user.id),
+        },
+        { theme: true },
+      ),
+    );
   }),
 );
 
@@ -505,10 +512,18 @@ router.put(
       await announceDefaultProfileWrite(req.user.id, req.body as Record<string, unknown>);
 
       res.set('Cache-Control', 'no-store');
-      sendSuccess(res, {
-        ...userService.formatUserResponse(updatedUser, undefined, { includePrivateFields: true }),
-        personalization: await readProfilePersonalization(req.user.id),
-      });
+      sendSuccess(
+        res,
+        await withColorPalettes(
+          {
+            ...userService.formatUserResponse(updatedUser, undefined, {
+              includePrivateFields: true,
+            }),
+            personalization: await readProfilePersonalization(req.user.id),
+          },
+          { theme: true },
+        ),
+      );
     } catch (error) {
       // Handle known errors from service layer
       if (error instanceof Error) {
@@ -924,7 +939,7 @@ router.get(
     if (relationship) response.relationship = relationship;
 
     logger.debug('GET /users/:userId', { userId });
-    sendSuccess(res, { ...response, ...identities });
+    sendSuccess(res, await withColorPalettes({ ...response, ...identities }));
   }),
 );
 
