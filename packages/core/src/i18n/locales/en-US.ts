@@ -2626,5 +2626,73 @@ const dict = {
     },
     saveFailed: 'Couldn’t save your upload quality. Try again.',
   },
+  productPlus: {
+    subscribe: 'Subscribe',
+    exploreOxyOne: 'Explore Oxy One',
+    title: 'Pay with Peable',
+    taxInclusiveSuffix: {
+      month: '/ month, tax included',
+      year: '/ year, tax included',
+    },
+    pricingUnavailable: 'Pricing unavailable',
+    comingSoon: 'Coming soon',
+    included: 'You already have {{product}}.',
+    cadenceMonth: 'Monthly',
+    cadenceYearShort: 'Annual',
+    cadenceYear: 'Annual · save 20%',
+    cadenceLabel: 'Billing period',
+    annualDiscount: 'Save 20% with annual billing.',
+    signInRequired: 'Sign in to subscribe or check whether you already have {{product}}.',
+    pending:
+      'Payment is pending. Closing this window does not cancel a payment already authorized.',
+    closed:
+      'This checkout has closed. Close this window and subscribe again to start a new checkout.',
+    fulfilled: 'Oxy has confirmed this subscription. Access is managed by your Oxy account.',
+    unavailable:
+      'We’re getting {{product}} subscriptions ready. You’ll be able to pay with Peable here.',
+    notReady:
+      'We’re getting {{product}} subscriptions ready. You’ll be able to pay with Peable here.',
+    unavailableInCountry:
+      "We can't sell to the United Kingdom yet. We'll open it as soon as our UK tax registration is done.",
+    review:
+      'This payment needs review. Do not start another payment. Check your account before trying again.',
+    rateLimited:
+      'Payments are busy right now. Wait a moment, then continue again to retry the same checkout.',
+    providerUnavailable:
+      'The payment provider is temporarily unavailable. Try again in a few moments to continue the same checkout.',
+    failed: 'We could not confirm the payment status. Try again to recover the same checkout.',
+    monthlyPrice: '{{price}} / month, tax included',
+    yearlyPrice: '{{price}} / year, tax included',
+    immediateStart:
+      'I accept the {{terms}} and want to start now; if I withdraw within 14 days I get back the unused part.',
+    termsLink: 'Terms',
+    annexD: 'Annex D (Oxy One)',
+    signIn: 'Sign in to continue',
+    continue: 'Continue to payment',
+    checkStatus: 'Check payment status',
+    billingCountryChoose: 'Choose a country',
+    billingCountry: 'Billing country',
+    countrySearch: 'Search countries',
+    noCountryMatches: 'Nothing matches',
+    checkout: {
+      dueToday: 'Total due today',
+      cardHint: "You'll enter your card on Peable's secure checkout page.",
+      cancelAnytime: 'Cancel anytime in {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'First renewal if you subscribe today: {{date}}',
+      cancel: 'Cancel subscription',
+      renews: 'Renews on {{date}}',
+      canceled: 'Cancellation scheduled. Plus ends on {{date}}.',
+      status: 'Payment needs attention.',
+      noSubscription: 'No standalone Plus subscription.',
+      loadFailed: 'Could not load your Plus subscription.',
+      cancelFailed: 'Could not cancel your subscription. Try again.',
+      withdraw: 'Withdraw from contract here',
+      confirmWithdrawal: 'Confirm withdrawal',
+      withdrawalReceived: 'Withdrawal received. Check your email for the acknowledgement.',
+      withdrawalFailed: 'Could not submit your withdrawal. Try again.',
+    },
+  },
 };
 export default dict;

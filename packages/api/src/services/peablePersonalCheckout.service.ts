@@ -1,4 +1,10 @@
-import { integerCheck, safeNumberCheck, urlCheck, utf16MinLength } from '@oxy.so/contracts';
+import {
+  integerCheck,
+  safeNumberCheck,
+  standalonePlusProductOfOffer,
+  urlCheck,
+  utf16MinLength,
+} from '@oxy.so/contracts';
 import type { Peable } from '@peable.to/sdk';
 import { z } from 'zod';
 import { billingNamespaceSchema } from '../config/billingNamespace';
@@ -191,6 +197,9 @@ export function createPeablePersonalCheckoutProvider(
       // No `payment_method_types`: Peable offers the merchant's fiat methods
       // AND FairCoin on every order (Peable ADR 0021), and a list without
       // `faircoin` is refused (`payment_method_locked`). The payer chooses.
+      // The product a standalone Plus offer belongs to (Mention's, Allo's); every other product
+      // plan this provider sells was Mention's.
+      const productId = standalonePlusProductOfOffer(snapshot.offerId)?.productId ?? 'mention';
       const session = await client.checkout.sessions.create(
         {
           mode: 'subscription',
@@ -207,12 +216,12 @@ export function createPeablePersonalCheckoutProvider(
           metadata: {
             oxy_checkout_intent: input.intentId,
             [PEABLE_CUSTOMER_ACCOUNT_KEY]: input.subjectAccountId,
-            oxy_product_id: 'mention',
+            oxy_product_id: productId,
             oxy_offer_id: snapshot.offerId,
           },
           payment_intent_data: {
             metadata: {
-              oxy_product_id: 'mention',
+              oxy_product_id: productId,
               oxy_offer_id: snapshot.offerId,
             },
           },

@@ -761,5 +761,74 @@ const dict = {
     },
     saveFailed: 'Kualitas unggahan tidak dapat disimpan. Coba lagi.',
   },
+  productPlus: {
+    subscribe: 'Berlangganan',
+    exploreOxyOne: 'Jelajahi Oxy One',
+    title: 'Bayar dengan Peable',
+    taxInclusiveSuffix: {
+      month: '/ bulan, termasuk pajak',
+      year: '/ tahun, termasuk pajak',
+    },
+    pricingUnavailable: 'Harga tidak tersedia',
+    comingSoon: 'Segera hadir',
+    included: 'Kamu sudah punya {{product}}.',
+    cadenceMonth: 'Bulanan',
+    cadenceYearShort: 'Tahunan',
+    cadenceYear: 'Tahunan · hemat 20%',
+    cadenceLabel: 'Periode penagihan',
+    annualDiscount: 'Hemat 20% dengan tagihan tahunan.',
+    signInRequired: 'Masuk untuk berlangganan atau memeriksa apakah kamu sudah punya {{product}}.',
+    pending:
+      'Pembayaran tertunda. Menutup jendela ini tidak membatalkan pembayaran yang sudah diotorisasi.',
+    closed:
+      'Pembayaran ini sudah ditutup. Tutup jendela ini dan berlangganan lagi untuk memulai pembayaran baru.',
+    fulfilled: 'Oxy telah mengonfirmasi langganan ini. Akses dikelola oleh akun Oxy kamu.',
+    unavailable:
+      'Kami sedang menyiapkan langganan {{product}}. Sebentar lagi kamu bisa membayar dengan Peable di sini.',
+    notReady:
+      'Kami sedang menyiapkan langganan {{product}}. Sebentar lagi kamu bisa membayar dengan Peable di sini.',
+    unavailableInCountry:
+      'Kami belum bisa menjual ke Inggris. Kami akan membukanya segera setelah pendaftaran pajak UK kami selesai.',
+    review:
+      'Pembayaran ini perlu ditinjau. Jangan memulai pembayaran lain. Periksa akunmu sebelum mencoba lagi.',
+    rateLimited:
+      'Pembayaran sedang sibuk. Tunggu sebentar, lalu lanjutkan lagi untuk mencoba ulang pembayaran yang sama.',
+    providerUnavailable:
+      'Penyedia pembayaran sedang tidak tersedia untuk sementara. Coba lagi beberapa saat lagi untuk melanjutkan pembayaran yang sama.',
+    failed:
+      'Kami tidak dapat mengonfirmasi status pembayaran. Coba lagi untuk melanjutkan pembayaran yang sama.',
+    monthlyPrice: '{{price}} / bulan, termasuk pajak',
+    yearlyPrice: '{{price}} / tahun, termasuk pajak',
+    immediateStart:
+      'Saya menerima {{terms}} dan ingin mulai sekarang; jika saya menarik diri dalam 14 hari, saya mendapat pengembalian dana untuk bagian yang belum digunakan.',
+    termsLink: 'Ketentuan',
+    annexD: 'Lampiran D (Oxy One)',
+    signIn: 'Masuk untuk melanjutkan',
+    continue: 'Lanjutkan ke pembayaran',
+    checkStatus: 'Periksa status pembayaran',
+    billingCountryChoose: 'Pilih negara',
+    billingCountry: 'Negara penagihan',
+    countrySearch: 'Cari negara',
+    noCountryMatches: 'Tidak ada yang cocok',
+    checkout: {
+      dueToday: 'Total yang dibayar hari ini',
+      cardHint: 'Kamu akan memasukkan kartu di halaman pembayaran aman Peable.',
+      cancelAnytime: 'Batalkan kapan saja di {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Perpanjangan pertama jika berlangganan hari ini: {{date}}',
+      cancel: 'Batalkan langganan',
+      renews: 'Diperpanjang pada {{date}}',
+      canceled: 'Pembatalan dijadwalkan. Plus berakhir pada {{date}}.',
+      status: 'Pembayaran perlu diperiksa.',
+      noSubscription: 'Tidak ada langganan Plus mandiri.',
+      loadFailed: 'Langganan Plus gagal dimuat.',
+      cancelFailed: 'Langganan gagal dibatalkan. Coba lagi.',
+      withdraw: 'Tarik diri dari kontrak di sini',
+      confirmWithdrawal: 'Konfirmasi penarikan diri',
+      withdrawalReceived: 'Permintaan penarikan diri diterima. Periksa email untuk tanda terima.',
+      withdrawalFailed: 'Permintaan penarikan diri gagal dikirim. Coba lagi.',
+    },
+  },
 };
 export default dict;

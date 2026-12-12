@@ -1,0 +1,619 @@
+// An app's Plus sold on its own, as data (the tests read it): which product it is (`PlusProduct`: Mention Plus, Allo Plus, the
+// identities `@oxy.so/contracts`' `products/plus.ts` declares), its offer in Oxy's public catalogue for a billing period, whether the
+// reader holds it (Oxy's access ledger), the reviewed checkout on Oxy (`/billing/product-plans/<product>/checkout`), the
+// subscriptions Settings → Plus lists with cancel and withdrawal, the billing country, and Peable's hosted checkout the payer pays on.
+// The paywall (`PlusScreen`), its checkout (`PlusCheckoutSheet`) and Settings → Plus (`PlusSettings`) beside this file draw it, the
+// same in every app that sells a Plus.
+//
+// Nothing here charges anything: a purchase is a durable operation on Oxy that answers with a Peable checkout session, and the
+// payment itself happens on Peable's own page, which only the payer completes. A product the catalogue publishes no plan for
+// (Allo Plus until its price is set) reads as "Coming soon" and cannot be bought.
+
+import OxyAccountUI
+import OxyClient
+import OxyCore
+import OxyHost
+
+/// The words of a Plus screen (core's `productPlus` dictionary).
+func plusText(_ key: String) -> String { centerText("productPlus.\(key)") }
+
+func plusText(_ key: String, _ args: [String: String]) -> String { centerText("productPlus.\(key)", args) }
+
+// MARK: - The product
+
+/// One app's Plus: its product and capability in Oxy's access ledger, the name a person reads, its monthly and annual offers, and
+/// where the app keeps its checkouts' operation keys.
+public struct PlusProduct: Equatable {
+  public let productId: String
+  public let capabilityKey: String
+  /// The app's name ("Mention"), the paywall's product.
+  public let appName: String
+  /// The name a person reads ("Mention Plus"); a brand, never translated.
+  public let name: String
+  public let monthlyOfferId: String
+  public let annualOfferId: String
+  public let offerVersion: Int
+  /// The store an interrupted checkout's key is kept in (`<app>.plus.checkout`), and every key's prefix.
+  public let checkoutStore: String
+
+  public init(
+    productId: String,
+    capabilityKey: String,
+    appName: String,
+    name: String,
+    monthlyOfferId: String,
+    annualOfferId: String,
+    offerVersion: Int,
+    checkoutStore: String,
+  ) {
+    self.productId = productId
+    self.capabilityKey = capabilityKey
+    self.appName = appName
+    self.name = name
+    self.monthlyOfferId = monthlyOfferId
+    self.annualOfferId = annualOfferId
+    self.offerVersion = offerVersion
+    self.checkoutStore = checkoutStore
+  }
+}
+
+/// Mention Plus (`STANDALONE_PLUS_PRODUCTS.mention`): product `mention`, capability `plus`, `mention_plus_monthly` and
+/// `mention_plus_annual` version 1.
+public let MENTION_PLUS = PlusProduct(
+  productId: "mention",
+  capabilityKey: "plus",
+  appName: "Mention",
+  name: "Mention Plus",
+  monthlyOfferId: "mention_plus_monthly",
+  annualOfferId: "mention_plus_annual",
+  offerVersion: 1,
+  checkoutStore: "mention.plus.checkout",
+)
+
+/// Allo Plus (`STANDALONE_PLUS_PRODUCTS.allo`): product `allo`, capability `plus`, `allo_plus_monthly` and `allo_plus_annual`
+/// version 1. Not on sale until the catalogue publishes its price.
+public let ALLO_PLUS = PlusProduct(
+  productId: "allo",
+  capabilityKey: "plus",
+  appName: "Allo",
+  name: "Allo Plus",
+  monthlyOfferId: "allo_plus_monthly",
+  annualOfferId: "allo_plus_annual",
+  offerVersion: 1,
+  checkoutStore: "allo.plus.checkout",
+)
+
+/// One thing Plus gives (`SubscriptionPlan`'s `benefits`), drawn as grouped rows: its glyph in the primary colour.
+public struct PlusBenefit: Equatable {
+  public let id: String
+  public let title: String
+  public var description: String? = none
+  public let glyph: Glyph
+}
+
+// MARK: - Requests
+
+/// One request on Oxy's API as the reader: its method, its path (its query in it) and its body.
+public struct PlusRequest: Equatable {
+  public let method: HTTPMethod
+  public let path: String
+  public var body: JSONValue? = none
+}
+
+/// Sends `request` as `account`. It never throws: `plusPayload` and `plusFailureCodes` read the answer.
+@MainActor
+public func sendPlusRequest(_ account: OxyAccount, _ request: PlusRequest) async -> AuthReply {
+  await account.send(request.method, request.path, json: request.body)
+}
+
+/// The body of a 2xx answer, out of the `{ data }` envelope when it is one (a page's envelope is told by its keys); none for anything
+/// else.
+public func plusPayload(_ reply: AuthReply) -> JSONValue? {
+  switch reply {
+  case .unreachable:
+    return none
+  case .answered(let status, let json, _):
+    if status < 200 || status > 299 { return none }
+    guard let doc = json, let keys = doc.object?.keys, keys.contains("data") else { return json }
+    if keys.contains("pagination") || keys.contains("nextCursor") { return json }
+    return doc["data"] ?? JSONValue.null
+  }
+}
+
+/// Whether an answer is a 2xx.
+public func plusAnswered(_ reply: AuthReply) -> Bool {
+  switch reply {
+  case .unreachable:
+    return false
+  case .answered(let status, _, _):
+    return status >= 200 && status <= 299
+  }
+}
+
+/// A refused answer's status (none when it never arrived).
+public func plusFailureStatus(_ reply: AuthReply) -> Int? {
+  switch reply {
+  case .unreachable:
+    return none
+  case .answered(let status, _, _):
+    return status
+  }
+}
+
+/// The error codes a refused answer carries (`codesOf`): `code`, `message`, a flat `error` and a nested `error.code`, in an API's
+/// `{ data }` envelope or not.
+public func plusFailureCodes(_ reply: AuthReply) -> [String] {
+  var answer: JSONValue? = none
+  switch reply {
+  case .unreachable:
+    return []
+  case .answered(_, let json, _):
+    answer = json
+  }
+  guard let doc = answer else { return [] }
+  var codes: [String] = []
+  for value in [doc["code"], doc["message"], doc["error"], doc["error"]?["code"], doc["data"]?["code"], doc["data"]?["error"]] {
+    if let code = value?.string { codes.append(code) }
+  }
+  return codes
+}
+
+// MARK: - Peable's hosted checkout
+
+/// Peable's checkout (`DEFAULT_CHECKOUT_URL`): the page that takes the payment.
+public let PEABLE_CHECKOUT_ORIGIN = "https://checkout.peable.to"
+
+/// The checkout session a Peable client secret names (`sessionIdFromClientSecret`: `cs_<hex>_secret_<hex>`), or none.
+public func peableSessionId(_ clientSecret: String) -> String? {
+  guard let pattern = try? Regex.compile("^(cs_[0-9a-f]{24,})_secret_[0-9a-f]{16,}$") else { return none }
+  guard let found = clientSecret.wholeMatch(of: pattern) else { return none }
+  return found.groups[0]
+}
+
+/// Peable's hosted page for the session a client secret names (`hostedUrlFor`): `/c/<cs_…>#cs=<secret>`, the secret in the fragment,
+/// which no server sees. The card path where secure fields cannot mount, and the one a Bloom app pays on.
+public func peableHostedCheckoutURL(clientSecret: String) -> String? {
+  guard let id = peableSessionId(clientSecret) else { return none }
+  return "\(PEABLE_CHECKOUT_ORIGIN)/c/\(percentEncoded(id))#cs=\(percentEncoded(clientSecret))"
+}
+
+/// The hosted checkout a URL from Oxy opens (`checkoutUrl` and `sheetSourceFromUrl`): https on Peable's origin with no user, port or
+/// query, the path `/c/<cs_…>` and a `#cs=` secret naming that same session; none for anything else, which is never opened.
+public func peableCheckoutURL(_ value: String) -> String? {
+  let prefix = "\(PEABLE_CHECKOUT_ORIGIN)/c/"
+  if !value.hasPrefix(prefix) || value.contains("?") { return none }
+  let rest = String(value.dropFirst(prefix.count))
+  let parts = rest.components(separatedBy: "#")
+  if parts.count != 2 || parts[0].isEmpty || parts[0].contains("/") { return none }
+  var secret: String? = none
+  for pair in parts[1].components(separatedBy: "&") {
+    if pair.hasPrefix("cs=") { secret = percentDecoded(String(pair.dropFirst(3))) }
+  }
+  guard let clientSecret = secret else { return none }
+  guard let id = peableSessionId(clientSecret) else { return none }
+  if id != percentDecoded(parts[0]) { return none }
+  return peableHostedCheckoutURL(clientSecret: clientSecret)
+}
+
+/// A request's id, kept across retries of one operation (`randomUUID`): an RFC 4122 version 4 UUID from the platform's secure random.
+public func paymentRequestId() -> String {
+  let hex = SecureRandom.string(length: 31, alphabet: "0123456789abcdef")
+  let variant = SecureRandom.string(length: 1, alphabet: "89ab")
+  return "\(hex[0..<8])-\(hex[8..<12])-4\(hex[12..<15])-\(variant)\(hex[15..<18])-\(hex[18..<30])"
+}
+
+/// An amount in minor units as the currency's major units (`plusPriceMajorUnits`): display only.
+public func plusMajorUnits(_ minorUnits: Int, currency: String) -> Double {
+  Double(minorUnits) / pow(10.0, Double(currencyMinorDigits(currency.uppercased())))
+}
+
+// MARK: - The offer
+
+/// One reviewed central offer (`PlusOfferBinding`): the product chooses it, never a label or a price.
+public struct PlusOfferBinding: Equatable {
+  public let productId: String
+  public let capabilityKey: String
+  public let offerId: String
+  public let offerVersion: Int
+}
+
+/// The binding of a billing period (`month` or `year`) of `product`.
+public func plusBinding(_ product: PlusProduct, _ cadence: String) -> PlusOfferBinding {
+  PlusOfferBinding(
+    productId: product.productId,
+    capabilityKey: product.capabilityKey,
+    offerId: cadence == "year" ? product.annualOfferId : product.monthlyOfferId,
+    offerVersion: product.offerVersion,
+  )
+}
+
+/// An offer's price (`ProductPlanCatalogue`'s `price`): tax included, final.
+public struct PlusPrice: Equatable {
+  public let currency: String
+  public let amountMinorUnits: Int
+  public let interval: String
+}
+
+/// One plan of the catalogue (`PlusOffer`).
+public struct PlusOffer: Equatable {
+  public let productId: String
+  public let offerId: String
+  public let offerVersion: Int
+  public var displayName: String = ""
+  public var price: PlusPrice? = none
+}
+
+/// The product's public catalogue (`billing.productPlans`): whether it is on sale and its plans.
+public struct PlusCatalogue: Equatable {
+  public let productId: String
+  public var purchase: String = "unavailable"
+  public var plans: [PlusOffer] = []
+}
+
+/// `GET /billing/product-plans/<product>` (`billing.productPlans`): public, read signed out too.
+public func plusCatalogueRequest(_ product: PlusProduct) -> PlusRequest {
+  PlusRequest(method: HTTPMethod.get, path: "/billing/product-plans/\(percentEncoded(product.productId))")
+}
+
+/// The catalogue an answer holds, or none for one that is not a catalogue.
+public func plusCatalogue(_ body: JSONValue?) -> PlusCatalogue? {
+  guard let doc = body, let productId = doc["productId"]?.string else { return none }
+  var catalogue = PlusCatalogue(productId: productId, purchase: doc["purchase"]?.string ?? "unavailable")
+  for plan in doc["plans"]?.array ?? [] {
+    guard let planProduct = plan["productId"]?.string, let offerId = plan["offerId"]?.string else { continue }
+    guard let version = plan["offerVersion"]?.number.flatMap({ Int(exactly: $0) }) else { continue }
+    var offer = PlusOffer(productId: planProduct, offerId: offerId, offerVersion: version, displayName: plan["displayName"]?.string ?? "")
+    if let price = plan["price"], let currency = price["currency"]?.string, let interval = price["interval"]?.string {
+      if let minor = price["amountMinorUnits"]?.number.flatMap({ Int(exactly: $0) }) {
+        offer.price = PlusPrice(currency: currency, amountMinorUnits: minor, interval: interval)
+      }
+    }
+    catalogue.plans.append(offer)
+  }
+  return catalogue
+}
+
+/// The one plan of the catalogue a binding names (`resolvePlusOffer`), with a priced ISO currency and a month or year; none otherwise.
+public func resolvePlusOffer(_ catalogue: PlusCatalogue, _ binding: PlusOfferBinding) -> PlusOffer? {
+  if catalogue.productId != binding.productId { return none }
+  let matches = catalogue.plans.filter { plan in
+    plan.productId == binding.productId && plan.offerId == binding.offerId && plan.offerVersion == binding.offerVersion
+  }
+  if matches.count != 1 { return none }
+  let offer = matches[0]
+  guard let price = offer.price else { return none }
+  guard let iso = try? Regex.compile("^[A-Z]{3}$") else { return none }
+  if price.currency.wholeMatch(of: iso) == none { return none }
+  return price.interval == "month" || price.interval == "year" ? offer : none
+}
+
+/// Twelve monthly payments less 20%, rounded half up to the minor unit (`annualPlusTotal`): it verifies a published annual total and
+/// never supplies a price.
+public func annualPlusTotal(_ monthlyMinorUnits: Int) -> Int? {
+  if monthlyMinorUnits <= 0 { return none }
+  return Int(((Double(monthlyMinorUnits) * 48.0 + 2.0) / 5.0).floor())
+}
+
+/// The offer of a billing period (`resolvePlusCadenceOffer`): the monthly one; the annual one only when it is the same product and
+/// currency and exactly twelve months less 20%.
+public func resolvePlusCadenceOffer(_ product: PlusProduct, _ catalogue: PlusCatalogue, _ cadence: String) -> PlusOffer? {
+  guard let monthly = resolvePlusOffer(catalogue, plusBinding(product, "month")), let monthPrice = monthly.price else { return none }
+  if monthPrice.interval != "month" { return none }
+  guard let annualTotal = annualPlusTotal(monthPrice.amountMinorUnits) else { return none }
+  if cadence != "year" { return monthly }
+  guard let annual = resolvePlusOffer(catalogue, plusBinding(product, "year")), let yearPrice = annual.price else { return none }
+  return yearPrice.interval == "year" && yearPrice.currency == monthPrice.currency && yearPrice.amountMinorUnits == annualTotal
+    ? annual
+    : none
+}
+
+/// What the Plus page offers for a billing period (`usePlusOffer`): the offer and whether it can be bought now.
+public struct PlusOfferState: Equatable {
+  public var offer: PlusOffer? = none
+  public var purchaseAvailable: Bool = false
+}
+
+/// The offer state a catalogue gives a billing period.
+public func plusOfferState(_ product: PlusProduct, _ catalogue: PlusCatalogue, cadence: String) -> PlusOfferState {
+  let offer = resolvePlusCadenceOffer(product, catalogue, cadence)
+  return PlusOfferState(offer: offer, purchaseAvailable: offer != none && catalogue.purchase == "available")
+}
+
+// MARK: - Access
+
+/// `GET /v1/products/<product>/access/:accountId` on Oxy (`billing.productAccess`): whether the reader holds the product's Plus.
+public func productPlusAccessRequest(_ product: PlusProduct, _ accountId: String) -> PlusRequest {
+  PlusRequest(method: HTTPMethod.get, path: "/v1/products/\(percentEncoded(product.productId))/access/\(percentEncoded(accountId))")
+}
+
+/// Whether an access answer for `accountId` grants the product's Plus (`includesPlus`): none when it is another account's or product's
+/// ("Account changed").
+public func productPlusAccessGranted(_ product: PlusProduct, _ body: JSONValue?, accountId: String) -> Bool? {
+  guard let doc = body else { return none }
+  if doc["subjectAccountId"]?.string != accountId || doc["productId"]?.string != product.productId { return none }
+  for capability in doc["capabilities"]?.array ?? [] {
+    if capability["key"]?.string == product.capabilityKey && !(capability["grantIds"]?.array ?? []).isEmpty { return true }
+  }
+  return false
+}
+
+/// Whether `account` holds `product`'s Plus now, read from Oxy's ledger: false on any refusal or failure (a product Oxy has not
+/// configured yet included), never a grant on a guess.
+@MainActor
+public func readPlusAccess(_ product: PlusProduct, _ account: OxyAccount, accountId: String) async -> Bool {
+  if accountId.isEmpty { return false }
+  let reply = await sendPlusRequest(account, productPlusAccessRequest(product, accountId))
+  return productPlusAccessGranted(product, plusPayload(reply), accountId: accountId) == true
+}
+
+// MARK: - The checkout
+
+/// What the checkout is reviewed against (`getPlusCheckoutReview`): the terms' version and the first renewal of each period.
+public struct PlusCheckoutReview: Equatable {
+  public let termsVersion: String
+  public let renewalMonth: String
+  public let renewalYear: String
+
+  /// The first renewal if the reader subscribes today, for a billing period.
+  public func renewal(_ cadence: String) -> String { cadence == "year" ? renewalYear : renewalMonth }
+}
+
+/// `GET /billing/product-plans/<product>/checkout` on Oxy.
+public func plusReviewRequest(_ product: PlusProduct) -> PlusRequest {
+  PlusRequest(method: HTTPMethod.get, path: "/billing/product-plans/\(percentEncoded(product.productId))/checkout")
+}
+
+/// The review an answer holds, none unless it names terms and two dates ("Invalid Plus checkout review").
+public func plusCheckoutReview(_ body: JSONValue?) -> PlusCheckoutReview? {
+  guard let doc = body, let terms = doc["termsVersion"]?.string, !terms.isEmpty else { return none }
+  guard let month = doc["renewalDates"]?["month"]?.string, Date.parse(iso8601: month) != none else { return none }
+  guard let year = doc["renewalDates"]?["year"]?.string, Date.parse(iso8601: year) != none else { return none }
+  return PlusCheckoutReview(termsVersion: terms, renewalMonth: month, renewalYear: year)
+}
+
+/// `POST /billing/product-plans/<product>/checkout` on Oxy (`startPlusCheckout`): the account it must be for, the offer, the
+/// operation's key (the same one on every retry, so an interrupted checkout is recovered and never doubled), the billing country and
+/// what the payer reviewed and accepted: an immediate start under those terms, that amount and the first renewal.
+public func plusCheckoutRequest(
+  _ product: PlusProduct,
+  accountId: String,
+  offer: PlusOffer,
+  price: PlusPrice,
+  idempotencyKey: String,
+  country: String?,
+  review: PlusCheckoutReview,
+  cadence: String,
+) -> PlusRequest {
+  var fields: [String: JSONValue] = [
+    "expectedSubjectAccountId": String.encode(accountId),
+    "offerId": String.encode(offer.offerId),
+    "offerVersion": Int.encode(offer.offerVersion),
+    "idempotencyKey": String.encode(idempotencyKey),
+    "review": jsonObject([
+      "immediateStart": Bool.encode(true),
+      "termsVersion": String.encode(review.termsVersion),
+      "amountMinorUnits": Int.encode(price.amountMinorUnits),
+      "currency": String.encode(price.currency),
+      "renewalDate": String.encode(review.renewal(cadence)),
+    ]),
+  ]
+  if let code = country { fields["country"] = String.encode(code.uppercased()) }
+  return PlusRequest(
+    method: HTTPMethod.post,
+    path: "/billing/product-plans/\(percentEncoded(product.productId))/checkout",
+    body: jsonObject(fields),
+  )
+}
+
+/// What Oxy says of a checkout (`personalPlanCheckoutResultCheck`): `pending` with Peable's hosted checkout, `closed`, `fulfilled`, or
+/// `unconfigured`.
+public struct PlusCheckoutResult: Equatable {
+  public let state: String
+  public var checkoutUrl: String? = none
+}
+
+public func plusCheckoutResult(_ body: JSONValue?) -> PlusCheckoutResult? {
+  guard let state = body?["state"]?.string else { return none }
+  if !["pending", "closed", "fulfilled", "unconfigured"].contains(state) { return none }
+  return PlusCheckoutResult(state: state, checkoutUrl: body?["checkoutUrl"]?.string)
+}
+
+/// The `productPlus.<key>` line a refused checkout shows (the provider's own wording never reaches the payer): the country Oxy
+/// cannot sell to yet, a payment that needs review, a provider that is rate limited (any 429) or down, else the generic failure.
+public func plusCheckoutFailureKey(status: Int?, codes: [String]) -> String {
+  if codes.contains("PURCHASES_UNAVAILABLE_IN_COUNTRY") { return "unavailableInCountry" }
+  if codes.contains("PAYMENT_REVIEW_REQUIRED") { return "review" }
+  if codes.contains("CHECKOUT_PROVIDER_RATE_LIMITED") { return "rateLimited" }
+  if codes.contains("CHECKOUT_PROVIDER_UNAVAILABLE") { return "providerUnavailable" }
+  if status == 429 { return "rateLimited" }
+  return "failed"
+}
+
+/// Where a checkout's operation key is kept for an account and offer (`checkoutStorageKey`), written before the request is sent.
+public func plusCheckoutStorageKey(_ product: PlusProduct, accountId: String, binding: PlusOfferBinding) -> String {
+  "\(product.checkoutStore).\(percentEncoded(accountId)).\(percentEncoded(binding.productId)).\(percentEncoded(binding.offerId)).\(binding.offerVersion)"
+}
+
+/// The operation's key, persisted before the request (`getPlusCheckoutKey`): an interruption or a dismissal keeps the same operation,
+/// across launches until it ends.
+public func plusCheckoutKey(_ product: PlusProduct, accountId: String, binding: PlusOfferBinding) -> String {
+  let store = KeyValueStore(name: product.checkoutStore)
+  let key = plusCheckoutStorageKey(product, accountId: accountId, binding: binding)
+  if let saved = store.string(key) { return saved }
+  let created = paymentRequestId()
+  store.set(created, for: key)
+  return created
+}
+
+/// Forgets the key of an operation that ended (`clearPlusCheckoutKey`), unless a newer one replaced it meanwhile.
+public func clearPlusCheckoutKey(_ product: PlusProduct, accountId: String, binding: PlusOfferBinding, completed: String) {
+  let store = KeyValueStore(name: product.checkoutStore)
+  let key = plusCheckoutStorageKey(product, accountId: accountId, binding: binding)
+  if store.string(key) == completed { store.remove(key) }
+}
+
+/// The paid services' terms a Plus is sold under (`OXY_PAID_SERVICES_TERMS_URL`) and Oxy One's Annex D (`OXY_ANNEX_D_TERMS_URL`).
+public let OXY_PAID_SERVICES_TERMS_URL = "https://oxy.so/transparency/legal/terms/#section-12"
+public let OXY_ANNEX_D_TERMS_URL = "https://oxy.so/transparency/legal/terms/#section-26"
+
+/// "Cancel anytime in {settings} → Plus", with the app's own name for its settings, so the path is the one the payer finds: under the
+/// price and before paying.
+public func plusCancelAnytimeLine(_ settingsName: String) -> String {
+  plusText("checkout.cancelAnytime", ["settings": settingsName])
+}
+
+// MARK: - The billing country
+
+/// The billing countries offered (Clarity's closed `COUNTRY_CODES`, ISO 3166-1 alpha-2).
+public let BILLING_COUNTRY_CODES: [String] = [
+  "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW", "AX", "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH",
+  "BI", "BJ", "BL", "BM", "BN", "BO", "BQ", "BR", "BS", "BT", "BV", "BW", "BY", "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL",
+  "CM", "CN", "CO", "CR", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ", "DK", "DM", "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES", "ET",
+  "FI", "FJ", "FK", "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF", "GG", "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GS", "GT", "GU",
+  "GW", "GY", "HK", "HM", "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR", "IS", "IT", "JE", "JM", "JO", "JP", "KE",
+  "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY", "MA", "MC",
+  "MD", "ME", "MF", "MG", "MH", "MK", "ML", "MM", "MN", "MO", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX", "MY", "MZ", "NA", "NC",
+  "NE", "NF", "NG", "NI", "NL", "NO", "NP", "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM", "PN", "PR", "PS", "PT",
+  "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW", "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR",
+  "SS", "ST", "SV", "SX", "SY", "SZ", "TC", "TD", "TF", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV", "TW", "TZ", "UA",
+  "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI", "VN", "VU", "WF", "WS", "YE", "YT", "ZA", "ZM", "ZW",
+]
+
+/// The country a suggestion names (the app's server's `{ country }`), none unless it is one of the billing countries offered.
+public func plusBillingCountry(_ body: JSONValue?) -> String? {
+  guard let code = body?["country"]?.string?.uppercased(), BILLING_COUNTRY_CODES.contains(code) else { return none }
+  return code
+}
+
+/// The billing country a locale suggests (`defaultCountryFrom`): the first two-letter subtag after the language that is a country
+/// (`zh-Hant-TW` is TW, `es_MX` is MX); a bare language (`es`) suggests none.
+public func defaultBillingCountry(_ locale: String) -> String? {
+  let segments = locale.replacingOccurrences(of: "_", with: "-").components(separatedBy: "-")
+  for segment in segments.dropFirst() {
+    let code = segment.uppercased()
+    if code.count == 2 && BILLING_COUNTRY_CODES.contains(code) { return code }
+  }
+  return none
+}
+
+/// The countries whose code starts with the query or whose name contains it, case and accents aside (`CodePickerDialog`'s filter).
+public func billingCountryMatches(_ query: String, names: (String) -> String) -> [String] {
+  let needle = query.trimmed()
+  if needle.isEmpty { return BILLING_COUNTRY_CODES }
+  return BILLING_COUNTRY_CODES.filter { code in
+    code.hasPrefix(needle.uppercased()) || names(code).localizedStandardContains(needle)
+  }
+}
+
+// MARK: - Settings → Plus
+
+/// One named commercial source (`ProductSubscriptionSummary`), as much of it as the page reads.
+public struct ProductPlusSubscription: Equatable {
+  public let sourceId: String
+  public var status: String = ""
+  public var canCancel: Bool = false
+  public var cancelAtPeriodEnd: Bool = false
+  public var periodEnd: String = ""
+  /// The current offer (`offers.at(-1)`): its display name, id, origin and products.
+  public var offerName: String? = none
+  public var offerId: String = ""
+  public var offerOrigin: String = ""
+  public var offerProducts: [String] = []
+}
+
+/// One withdrawal the viewer may ask for or asked for (`requestedAt`).
+public struct ProductPlusWithdrawal: Equatable {
+  public let sourceId: String
+  public var requestedAt: String? = none
+}
+
+/// `GET /billing/product-subscriptions?expectedSubjectAccountId=` on Oxy (`billing.productSubscriptions(accountId)`).
+public func productPlusSubscriptionsRequest(_ accountId: String) -> PlusRequest {
+  PlusRequest(method: HTTPMethod.get, path: "/billing/product-subscriptions?expectedSubjectAccountId=\(percentEncoded(accountId))")
+}
+
+/// `GET /billing/product-plans/<product>/withdrawals?expectedSubjectAccountId=` on Oxy (`getPlusWithdrawals`).
+public func productPlusWithdrawalsRequest(_ product: PlusProduct, _ accountId: String) -> PlusRequest {
+  PlusRequest(
+    method: HTTPMethod.get,
+    path: "/billing/product-plans/\(percentEncoded(product.productId))/withdrawals?expectedSubjectAccountId=\(percentEncoded(accountId))",
+  )
+}
+
+/// `POST /billing/product-subscriptions/cancel` on Oxy (`cancelProductSubscriptionWithStatus`): the source, the request's id (kept across
+/// retries) and the account it must belong to.
+public func productPlusCancelRequest(_ sourceId: String, accountId: String, actionId: String) -> PlusRequest {
+  PlusRequest(
+    method: HTTPMethod.post,
+    path: "/billing/product-subscriptions/cancel",
+    body: jsonObject([
+      "sourceId": String.encode(sourceId),
+      "actionId": String.encode(actionId),
+      "expectedSubjectAccountId": String.encode(accountId),
+    ]),
+  )
+}
+
+/// `POST /billing/product-plans/<product>/withdrawals` on Oxy (`withdrawPlus`).
+public func productPlusWithdrawRequest(_ product: PlusProduct, _ accountId: String, sourceId: String) -> PlusRequest {
+  PlusRequest(
+    method: HTTPMethod.post,
+    path: "/billing/product-plans/\(percentEncoded(product.productId))/withdrawals",
+    body: jsonObject(["expectedSubjectAccountId": String.encode(accountId), "sourceId": String.encode(sourceId)]),
+  )
+}
+
+/// The sources an answer lists (`{ subscriptions }`).
+public func productPlusSubscriptions(_ body: JSONValue?) -> [ProductPlusSubscription] {
+  var sources: [ProductPlusSubscription] = []
+  for item in body?["subscriptions"]?.array ?? [] {
+    guard let sourceId = item["sourceId"]?.string else { continue }
+    let offer = item["offers"]?.array?.last
+    sources.append(
+      ProductPlusSubscription(
+        sourceId: sourceId,
+        status: item["status"]?.string ?? "",
+        canCancel: item["canCancel"]?.bool ?? false,
+        cancelAtPeriodEnd: item["cancelAtPeriodEnd"]?.bool ?? false,
+        periodEnd: item["period"]?["end"]?.string ?? "",
+        offerName: offer?["displayName"]?.string,
+        offerId: offer?["offerId"]?.string ?? "",
+        offerOrigin: offer?["origin"]?.string ?? "",
+        offerProducts: (offer?["products"]?.array ?? []).compactMap { $0["id"]?.string },
+      ),
+    )
+  }
+  return sources
+}
+
+/// The withdrawals an answer lists (`{ withdrawals }`).
+public func productPlusWithdrawals(_ body: JSONValue?) -> [ProductPlusWithdrawal] {
+  var list: [ProductPlusWithdrawal] = []
+  for item in body?["withdrawals"]?.array ?? [] {
+    guard let sourceId = item["sourceId"]?.string else { continue }
+    list.append(ProductPlusWithdrawal(sourceId: sourceId, requestedAt: item["requestedAt"]?.string))
+  }
+  return list
+}
+
+/// A subscription the viewer bought for themselves whose current offer is the product's Plus (`isMentionPlusSource`).
+public func isPlusSource(_ product: PlusProduct, _ source: ProductPlusSubscription) -> Bool {
+  source.offerOrigin == "individual" && [product.monthlyOfferId, product.annualOfferId].contains(source.offerId)
+    && source.offerProducts.contains(product.productId)
+}
+
+/// The sources the page lists: the product's Plus ones, less those canceled or expired unless a withdrawal is open for them.
+public func visibleProductPlusSources(_ product: PlusProduct, _ sources: [ProductPlusSubscription], _ withdrawals: [ProductPlusWithdrawal]) -> [ProductPlusSubscription] {
+  sources.filter { source in
+    isPlusSource(product, source)
+      && (!["canceled", "incomplete_expired"].contains(source.status) || withdrawals.contains { $0.sourceId == source.sourceId })
+  }
+}
+
+/// Which line a subscription's row says (`productPlus.settings.<key>`): withdrawn, scheduled to end, renewing, or its plain status.
+public func productPlusDescriptionKey(_ source: ProductPlusSubscription, scheduled: Bool, withdrawn: Bool) -> String {
+  if withdrawn { return "withdrawalReceived" }
+  if scheduled { return "canceled" }
+  if source.status == "active" || source.status == "trialing" { return "renews" }
+  return "status"
+}

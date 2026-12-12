@@ -59,6 +59,8 @@ const SLICES = [
   'deleteAccount',
   // The upload quality choice (`UploadQualitySection`).
   'uploadQuality',
+  // An app's Plus: its paywall, checkout and Settings → Plus (`PlusScreen`, `PlusCheckoutSheet`, `PlusSettings`).
+  'productPlus',
   // The terms-change notice (`TermsNoticeBanner`).
   'termsNotice',
   // The account menu's switcher: a person's and an account's rows, their confirms and toasts (`OxyAccountMenu`).

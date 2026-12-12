@@ -7,12 +7,17 @@ import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications } from '../../db/schema';
 import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';
 import type { ServiceTokenPayload } from '../../middleware/serviceToken';
-import { HOMIIO_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
+import { ALLO_APPLICATION_ID, HOMIIO_APPLICATION_ID } from '../../scripts/seedOxyApplicationsSpecs';
 import { accessAccount } from '../__fixtures__/productAccessFixtures';
 import { registerOxyOneAccessCatalogue } from '../oxyOneAccessRegistration.service';
 import { readServiceAuthorizedSubjectProductGrantSnapshot } from '../productAccessAuthorization.service';
 import { readRegisteredProduct } from '../productAccessPersistence.service';
-import { EMPTY_PRODUCT_BILLING_CATALOGUE } from '../productBillingCatalogue.service';
+import {
+  EMPTY_PRODUCT_BILLING_CATALOGUE,
+  productBillingCatalogueSchema,
+} from '../productBillingCatalogue.service';
+import { accessOffers } from '../../db/schema';
+import { eq } from 'drizzle-orm';
 
 const workerDatabaseUrl = process.env.DATABASE_URL;
 let fixtureDatabaseUrl: string | undefined;
@@ -37,13 +42,14 @@ afterAll(async () => {
   }
 }, 60_000);
 
-it('registers the three backend audiences idempotently and gives each backend only its own access snapshot', async () => {
+it('registers the four backend audiences idempotently and gives each backend only its own access snapshot', async () => {
   const ownerAccountId = await accessAccount();
   const subjectAccountId = await accessAccount();
   const backends = [
     { productId: 'clarity', id: CLARITY_BACKEND_APPLICATION_ID, name: 'Clarity Backend' },
     { productId: 'homiio', id: HOMIIO_APPLICATION_ID, name: 'Homiio' },
     { productId: 'inbox', id: INBOX_APPLICATION_ID, name: 'Oxy Inbox' },
+    { productId: 'allo', id: ALLO_APPLICATION_ID, name: 'Allo' },
   ];
   await getDb()
     .insert(applications)
@@ -79,4 +85,73 @@ it('registers the three backend audiences idempotently and gives each backend on
       ),
     ).rejects.toMatchObject({ statusCode: 404 });
   }
+});
+
+it('registers Allo Plus offers only once the catalogue publishes their plans', async () => {
+  const [allo] = await getDb()
+    .select({ ownerAccountId: applications.ownerAccountId })
+    .from(applications)
+    .where(eq(applications.id, ALLO_APPLICATION_ID));
+  const ownerAccountId = allo?.ownerAccountId ?? (await accessAccount());
+  if (!allo)
+    await getDb()
+      .insert(applications)
+      .values({ id: ALLO_APPLICATION_ID, name: 'Allo', ownerAccountId });
+  const offer = (id: string) => ({
+    schemaVersion: 1 as const,
+    id,
+    version: 1,
+    kind: 'individual' as const,
+    benefits: [{ kind: 'capability' as const, productId: 'allo', key: 'plus' }],
+  });
+  const price = (interval: 'month' | 'year', amountMinorUnits: number) => ({
+    currency: 'USD',
+    amountMinorUnits,
+    interval,
+    trial: 'none' as const,
+    taxTreatment: 'inclusive' as const,
+    merchantTotal: 'final' as const,
+  });
+  const declared = {
+    ...EMPTY_PRODUCT_BILLING_CATALOGUE,
+    products: [
+      { schemaVersion: 1 as const, id: 'allo', ownerAccountId, applicationId: ALLO_APPLICATION_ID },
+    ],
+    offers: [offer('allo_plus_monthly'), offer('allo_plus_annual')],
+  };
+  const stored = async () =>
+    (await getDb().select().from(accessOffers).where(eq(accessOffers.version, 1)))
+      .map((row) => row.id)
+      .filter((id) => id.startsWith('allo_plus_'))
+      .sort();
+
+  // Declared but unpublished: the product reads, no offer can be bought or granted.
+  await registerOxyOneAccessCatalogue(productBillingCatalogueSchema.parse(declared));
+  await expect(readRegisteredProduct(getDb(), 'allo')).resolves.toMatchObject({
+    applicationId: ALLO_APPLICATION_ID,
+  });
+  expect(await stored()).toEqual([]);
+
+  await registerOxyOneAccessCatalogue(
+    productBillingCatalogueSchema.parse({
+      ...declared,
+      productPlans: [
+        {
+          productId: 'allo',
+          offerId: 'allo_plus_monthly',
+          offerVersion: 1,
+          displayName: 'Allo Plus',
+          price: price('month', 299),
+        },
+        {
+          productId: 'allo',
+          offerId: 'allo_plus_annual',
+          offerVersion: 1,
+          displayName: 'Allo Plus',
+          price: price('year', 2870),
+        },
+      ],
+    }),
+  );
+  expect(await stored()).toEqual(['allo_plus_annual', 'allo_plus_monthly']);
 });

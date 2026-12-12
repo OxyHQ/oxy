@@ -214,7 +214,7 @@ async function fixture(interval: 'month' | 'year' = 'month', elapsedDays = 15) {
         catalogue,
         provider: runtime.checkoutProvider,
         now: clock(),
-        mentionPlusReview: {
+        plusReview: {
           immediateStart: true,
           termsVersion: 'switch-fixture',
           renewalDate: mentionPlusFirstRenewal(clock(), interval),

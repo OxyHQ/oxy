@@ -1,0 +1,244 @@
+// An app's Plus paywall (Mention's `app/(app)/plus.tsx`, Allo's): Plus sold on its own. The app's free use is the account itself, not
+// something to buy, so only Plus is offered: its price from Oxy's public catalogue (`plusOfferState`) for the billing period chosen,
+// what it gives (the app's benefits), Subscribe, which opens the checkout (`PlusCheckoutSheet` beside this file), and, for a Plus Oxy
+// One includes, Explore Oxy One. Bloom's SubscriptionPlans lays it out. A product whose plans are not published reads "Coming soon".
+
+import OxyAccountUI
+import OxyClient
+import OxyCore
+import OxyHost
+
+/// The plan SubscriptionPlans offers: Plus, worded or priced.
+struct PlusPlan {
+  let id: String
+  let label: String
+  var subtitle: String? = none
+  var price: String? = none
+  var amount: Double? = none
+  var currency: String? = none
+  var locale: String? = none
+  var suffix: String? = none
+  var priceDescription: String? = none
+}
+
+/// The account signed in now, none while it resolves or signed out.
+@MainActor
+func plusAccountId(_ account: OxyAccount) -> String? {
+  if case let .signedIn(id) = account.phase { return id }
+  return none
+}
+
+/// The paywall of `product`'s Plus for `account`'s reader.
+public struct PlusScreen: View {
+  let product: PlusProduct
+  let account: OxyAccount
+  /// The line under the plan's name ("Subscribe to Plus on its own, or access it with Oxy One.").
+  let subtitle: String
+  /// The app's name for its settings, in "Cancel anytime in {settings} → Plus".
+  let settingsName: String
+  /// What Plus gives, read through: the app may change it once it knows more of the reader.
+  @Binding var benefits: [PlusBenefit]
+  /// Whether Oxy One includes this Plus (Mention's): Explore Oxy One under the action, Annex D in the checkout.
+  var includedWithOxyOne: Bool = false
+  /// The billing country the app's server suggests (where the reader's address is), asked when the checkout opens.
+  var suggestedCountry: (() async -> String?)? = none
+  /// The art of the empty state that says Plus is being readied.
+  var notReadyArt: View? = none
+
+  /// The billing period: `month` or `year`.
+  @State private var cadence: String = "month"
+  /// The plan SubscriptionPlans has chosen: the one plan, Plus.
+  @State private var plan: String = "plus"
+  @State private var catalogue: PlusCatalogue? = none
+  @State private var catalogueFailed = false
+  @State private var catalogueRead = false
+  @State private var hasAccess = false
+  @State private var paymentOpen = false
+
+  @Environment(\.locale) private var locale
+
+  /// The offer of the period chosen and whether it can be bought (`usePlusOffer`).
+  func offerState() -> PlusOfferState {
+    guard let read = catalogue else { return PlusOfferState() }
+    return plusOfferState(product, read, cadence: cadence)
+  }
+
+  func loading() -> Bool { !catalogueRead }
+
+  /// `GET /billing/product-plans/<product>`: public pricing, independent of sign-in.
+  func readCatalogue() async {
+    let reply = await sendPlusRequest(account, plusCatalogueRequest(product))
+    let next = plusCatalogue(plusPayload(reply))
+    catalogue = next
+    catalogueFailed = next == none
+    catalogueRead = true
+  }
+
+  /// Whether the reader already holds Plus, for the account signed in now.
+  func readAccess(_ accountId: String) async {
+    hasAccess = false
+    hasAccess = await readPlusAccess(product, account, accountId: accountId)
+  }
+
+  /// Plus as SubscriptionPlans draws it: its subtitle, its price (tax included, per period, the offer's name under it) or the words of a
+  /// price that is not there.
+  func plusPlan() -> PlusPlan {
+    let state = offerState()
+    var shown = PlusPlan(id: "plus", label: "Plus", subtitle: subtitle)
+    if let offer = state.offer, let price = offer.price {
+      shown.amount = plusMajorUnits(price.amountMinorUnits, currency: price.currency)
+      shown.currency = price.currency
+      shown.locale = locale.identifier
+      shown.suffix = price.interval == "year" ? plusText("taxInclusiveSuffix.year") : plusText("taxInclusiveSuffix.month")
+      shown.priceDescription = offer.displayName
+    } else if catalogueFailed {
+      shown.price = plusText("pricingUnavailable")
+    } else if loading() {
+      // While the catalogue is read the hero shows no price at all: never "Coming soon" or a word standing in for it.
+      shown.price = none
+    } else {
+      shown.price = plusText("comingSoon")
+    }
+    return shown
+  }
+
+  /// The purchase action's words: included, Subscribe, or why it cannot be bought.
+  func actionLabel(_ state: PlusOfferState) -> String {
+    if hasAccess { return plusText("included", ["product": product.name]) }
+    // Loading, the action is Subscribe, spinning and off, until the catalogue says whether Plus is on sale.
+    if state.purchaseAvailable || loading() { return plusText("subscribe") }
+    if catalogueFailed { return plusText("pricingUnavailable") }
+    return plusText("comingSoon")
+  }
+
+  public var body: some View {
+    let state = offerState()
+    let accountId = plusAccountId(account) ?? ""
+    ScrollView {
+      SubscriptionPlans($plan, {
+        productName: product.appName,
+        plans: [plusPlan()],
+        // The billing period, then "Save 20% with annual billing." under it while annual is chosen.
+        // SubscriptionPlans keeps the app's views of its first read: what they show is read through bindings, inside them.
+        controls: PlusCadenceControls(
+          cadence: Binding(get: cadence, set: { value in if !paymentOpen { cadence = value } }),
+          locked: Binding(get: paymentOpen, set: { _ in }),
+          benefits: $benefits,
+        ),
+        primaryAction: {
+          label: actionLabel(state),
+          disabled: hasAccess || loading() || !state.purchaseAvailable,
+          loading: loading(),
+          onPress: { if !hasAccess && !loading() && state.purchaseAvailable { paymentOpen = true } },
+        },
+        // How to cancel, beside Subscribe. SubscriptionPlans keeps its first read of `terms`, so the line is given from the first frame,
+        // not once the price arrives.
+        terms: plusCancelAnytimeLine(settingsName),
+        footer: PlusFooter(
+          product: product,
+          includedWithOxyOne: includedWithOxyOne,
+          art: notReadyArt,
+          notReady: Binding(get: !hasAccess && !offerState().purchaseAvailable && !catalogueFailed && !loading(), set: { _ in }),
+        ),
+      })
+    }
+    .topToolbar(TopToolbar("").inPage())
+    .sheet(
+      paymentOpen,
+      {
+        BottomSheet {
+          PlusCheckoutSheet(
+            product: product,
+            account: account,
+            cadence: cadence,
+            catalogue: catalogue,
+            hasAccess: hasAccess,
+            settingsName: settingsName,
+            includedWithOxyOne: includedWithOxyOne,
+            suggestedCountry: suggestedCountry,
+            onClose: { paymentOpen = false },
+          )
+          .id("\(accountId):\(cadence)")
+        }
+        .label(plusText("title"))
+      },
+      { onDismiss: { paymentOpen = false } },
+    )
+    .task { await readCatalogue() }
+    .task(id: accountId) { await readAccess(accountId) }
+  }
+}
+
+/// The billing period (`SegmentedControl`, small), then "Save 20% with annual billing." under it while annual is chosen (locked while the
+/// checkout is open), and what Plus gives as grouped rows, each title and description on as many lines as they take.
+struct PlusCadenceControls: View {
+  @Binding var cadence: String
+  @Binding var locked: Bool
+  @Binding var benefits: [PlusBenefit]
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .lg) {
+      Segmented(
+        $cadence,
+        Option("month", plusText("cadenceMonth")),
+        Option("year", plusText("cadenceYearShort")),
+      )
+      .size(.sm)
+      .label(plusText("cadenceLabel"))
+      .disabled(locked)
+      if cadence == "year" {
+        Text(plusText("annualDiscount")).font(.xs).textAlign(.center)
+      }
+      GroupedSection {
+        for benefit in benefits {
+          if let description = benefit.description {
+            GroupedSectionItem(benefit.title)
+            .description(description)
+            .leadingView(Icon(benefit.glyph).size(.lg).foregroundStyle(.primary))
+            .lines(0)
+            .descriptionLines(0)
+            .chevron(false)
+            .id(benefit.id)
+          } else {
+            GroupedSectionItem(benefit.title)
+            .leadingView(Icon(benefit.glyph).size(.lg).foregroundStyle(.primary))
+            .lines(0)
+            .chevron(false)
+            .id(benefit.id)
+          }
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// Under the purchase action: Explore Oxy One (for a Plus it includes), and while Plus is not on sale yet the empty state that says it is
+/// being readied.
+struct PlusFooter: View {
+  let product: PlusProduct
+  let includedWithOxyOne: Bool
+  let art: View?
+  @Binding var notReady: Bool
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    let readied = plusText("notReady", ["product": product.name])
+    VStack(alignment: .center, spacing: .lg) {
+      if includedWithOxyOne {
+        Button(plusText("exploreOxyOne"))
+        .style(.plain)
+        .tint(.neutral)
+        .onPress { if let url = URL(string: OXY_ONE_URL) { openURL(url) } }
+      }
+      if notReady {
+        if let illustration = art {
+          EmptyState().description(readied).style(.compact).illustration(illustration)
+        } else {
+          EmptyState().description(readied).style(.compact)
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}
