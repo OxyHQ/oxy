@@ -58,6 +58,12 @@ name: Android release
 # next run builds again). Production is refused: a release reaches it only by
 # promotion in Play Console.
 #
+# `version` releases a `bloom.json` app at a version its caller computed (Mention's and Allo's automatic betas:
+# the last `<tag-prefix>-v*` release's patch plus one): the job writes it, and its derived build, into the checked-out
+# bloom.json's `app` before anything reads it, so the repository never carries a bot commit per release. Empty: the
+# version bloom.json names. The release notes record the commit of every repository laid out beside the app
+# (`OxyHQ/<Repo>@<sha>`), so the next run can tell whether any of them moved since.
+#
 # The caller grants `contents: write` (to create the release) on its job.
 
 on:
@@ -118,6 +124,12 @@ on:
         description: >-
           The release's "What's new" on Play, as a JSON list of `{ "language": "en-US", "text": "…" }`
           (Play's language codes, 500 characters each). Empty: Play shows none.
+        type: string
+        default: ''
+      version:
+        description: >-
+          The version to release instead of the one bloom.json's `app` names (MAJOR.MINOR.PATCH; its build is derived), for a
+          `bloom-native` bloom.json app. Empty: bloom.json's own.
         type: string
         default: ''
       bloom-refs:
@@ -230,9 +242,43 @@ jobs:
           console.log('NODE_ENV=production');
           EOF
 
+      # The caller's computed version (`version`), written into the checkout's bloom.json `app` with its derived build. The plan
+      # below reads it back and fails unless it is exactly this version.
+      - name: The version the caller computed
+        if: inputs.version != ''
+        working-directory: ${{ env.APP_PATH }}
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILDER" != bloom-native ] || [ ! -f bloom.json ]; then
+            echo "::error::version is for a bloom.json app (builder bloom-native)."
+            exit 1
+          fi
+          node - <<'EOF'
+          const { readFileSync, writeFileSync } = require('node:fs');
+          const version = process.env.RELEASE_VERSION;
+          const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+          if (!parts || +parts[2] > 999 || +parts[3] > 999) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
+          const build = +parts[1] * 1000000 + +parts[2] * 1000 + +parts[3];
+          const src = readFileSync('bloom.json', 'utf8');
+          const at = src.search(/"app"\s*:\s*\{/);
+          if (at < 0) throw new Error('bloom.json has no `app`');
+          let found = 0;
+          const app = src
+            .slice(at)
+            .replace(/("version"\s*:\s*)"[^"]*"/, (_, key) => (found++, `${key}"${version}"`))
+            .replace(/("build"\s*:\s*)\d+/, (_, key) => (found++, `${key}${build}`));
+          if (found !== 2) throw new Error("bloom.json's app names no version or build to replace");
+          writeFileSync('bloom.json', src.slice(0, at) + app);
+          console.log(`::notice::Releasing version ${version} (build ${build}), computed by the caller.`);
+          EOF
+
       - name: Is this version released?
         id: plan
         working-directory: ${{ env.APP_PATH }}
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [ "$BUILDER" = bloom-native ] && [ -f bloom.json ]; then
@@ -309,6 +355,10 @@ jobs:
           ios_bundle_id="$(jq -r '.ios.bundleIdentifier // empty' <<<"$config")"
           if [ -n "$EXPECT_PACKAGE" ] && [ "$package" != "$EXPECT_PACKAGE" ]; then
             echo "::error::The app's id is $package, not $EXPECT_PACKAGE (expect-package)."
+            exit 1
+          fi
+          if [ -n "$RELEASE_VERSION" ] && [ "$version" != "$RELEASE_VERSION" ]; then
+            echo "::error::The app config names version $version, not $RELEASE_VERSION (version)."
             exit 1
           fi
           tag="${TAG_PREFIX}-v${version}"
@@ -473,6 +523,8 @@ jobs:
             }
           }
           const lines = Object.entries(cloned).map(([repo, sha]) => `| OxyHQ/${repo} | ${refs[repo]} | \`${sha}\` |`);
+          // The release notes name them, so a caller's next run can tell whether one moved since.
+          appendFileSync(process.env.GITHUB_OUTPUT, `heads=${Object.entries(cloned).map(([repo, sha]) => `OxyHQ/${repo}@${sha}`).join(' ')}\n`);
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bloom packages beside the app\n\n| repository | line | commit |\n| --- | --- | --- |\n${lines.join('\n')}\n`);
           console.log(`laid out: ${Object.keys(cloned).join(', ') || 'nothing'}`);
           EOF
@@ -884,13 +936,18 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
           TAG: ${{ steps.plan.outputs.tag }}
+          HEADS: ${{ steps.bloom-tree.outputs.heads }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           assets=()
+          built_with=""
+          [ -z "$HEADS" ] || built_with="Built with ${HEADS// /, }."
           if [ "$PUBLIC_APKS" != true ]; then
             cat > "$RUNNER_TEMP/notes.md" <<NOTES
           Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $GITHUB_SHA, on Google Play's \`$PLAY_TRACK\` testing track. It has no public APK: testers install it from Google Play.
+
+          $built_with
           NOTES
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
@@ -913,6 +970,8 @@ jobs:
           - \`$ARTIFACT_NAME-armeabi-v7a.apk\`: older phones, and Android TVs and TV boxes. If Android says the arm64-v8a app is not compatible with your device, use this one.
 
           Both are the same version of the same app, signed with the Oxy ecosystem key (certificate SHA-256 b8ab3746466ce4569d7a6a0ffa1eed91bc375174d503613987ca09cb33d6a58d); check a download against its \`.sha256\` file.
+
+          $built_with
           NOTES
           gh release create "$TAG" "${assets[@]}" \
             --target "$GITHUB_SHA" \
