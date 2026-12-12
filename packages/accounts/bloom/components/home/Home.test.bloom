@@ -1,0 +1,15 @@
+import Home
+import OxyAccountData
+
+// The recovery row of the Expo app's hooks/home/useSecurityOverviewItems.ts.
+
+test("recovery reads checking while unknown, Commons once linked, the email, else not set up and needing attention") {
+  #expect(recoveryOverview(none).lineKey == "home.securityOverview.recoveryChecking")
+  #expect(!recoveryOverview(none).needsAttention)
+  #expect(recoveryOverview(IdentityRootStatus(rootLinked: true)).linked)
+  let email = recoveryOverview(IdentityRootStatus(rootLinked: false, recoveryEmail: "a@b.c"))
+  #expect(email.lineKey == "home.securityOverview.recoveryEmail")
+  #expect(email.email == "a@b.c")
+  #expect(!email.needsAttention)
+  #expect(recoveryOverview(IdentityRootStatus(rootLinked: false)).needsAttention)
+}
