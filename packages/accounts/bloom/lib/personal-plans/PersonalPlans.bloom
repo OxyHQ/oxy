@@ -100,6 +100,11 @@ public final class PersonalPlansModel {
     self.scopeAccount = ports.accountId()
   }
 
+  /// The account the card is for.
+  public var scopeAccountId: String? {
+    scopeAccount
+  }
+
   /// The card is for another account now (the original remounts it): nothing started before answers, nothing waits for confirmation.
   public func accountChanged() {
     generation += 1

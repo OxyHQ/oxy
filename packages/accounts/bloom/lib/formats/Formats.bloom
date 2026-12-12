@@ -16,6 +16,9 @@ public func formatFairCoinBalance(_ balance: Double) -> String {
   "\(FAIRCOIN_SYMBOL) \(twoDecimals(balance))"
 }
 
+/// An amount with two decimals (`amount.toFixed(2)`), as the payment histories write it.
+public func twoDecimalsOf(_ value: Double) -> String { twoDecimals(value) }
+
 /// `value.toFixed(2)`: the hundredths rounded from the number's binary value (1.005 is 1.00), a minus for a negative one.
 func twoDecimals(_ value: Double) -> String {
   let cents = Int((abs(value) * 100.0).rounded())
