@@ -135,9 +135,5 @@ struct LanguagePage: View {
 /// (`showBottomSheet('ManageAccount')` after the dialog's close).
 @MainActor
 func openOxyAccount() {
-  consoleSettings.close()
-  Task {
-    try? await sleep(for: .milliseconds(200))
-    Session.shared.manageAccount()
-  }
+  consoleSettings.close(then: { Session.shared.manageAccount() })
 }

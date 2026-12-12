@@ -57,7 +57,7 @@ public struct BudgetsTable: View {
         .frame(width: .full)
       }, share: 1.4, sortsDescendingFirst: false),
       DataColumn(id: "used", header: String(localized: "billingPage.budgets.columns.used"), value: { row in .number(Double(row.utilizationBps)) }, cell: { row in
-        VStack(alignment: .leading, spacing: "6") {
+        VStack(alignment: .leading, spacing: .xsPlus) {
           Meter(Double(min(row.utilizationBps, 10000)), 10000.0).decorative()
           Text(String(localized: "billingPage.budgets.used", args: ["percent": formatBasisPoints(row.utilizationBps)])).font(.xs).foregroundStyle(.muted)
         }
@@ -96,7 +96,7 @@ public struct BudgetsTable: View {
   }
 
   func toolbar() -> View {
-    HStack(alignment: .center, spacing: "10") {
+    HStack(alignment: .center, spacing: .smPlus) {
       DataTableFilter(
         value: Binding(get: status, set: { next in
           status = next
@@ -362,7 +362,7 @@ public struct BudgetFormDialog: View {
         }
         Text(String(localized: "billingPage.budgets.enforcementHint.\(enforcement)")).foregroundStyle(.muted)
         Field(String(localized: "billingPage.budgets.form.alertAt")) {
-          HStack(alignment: .center, spacing: "6") {
+          HStack(alignment: .center, spacing: .xsPlus) {
             for bps in BUDGET_ALERT_THRESHOLDS_BPS {
               Chip(Text(formatBasisPoints(bps)))
                 .toggle(Binding(get: thresholds.contains(bps), set: { _ in thresholds = toggledThresholds(thresholds, bps) }))

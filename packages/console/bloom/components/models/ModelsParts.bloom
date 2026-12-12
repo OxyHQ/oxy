@@ -120,7 +120,7 @@ public struct ModelCatalogueTable: View {
   }
 
   func toolbar(_ facets: CatalogueFacets) -> View {
-    HStack(alignment: .center, spacing: "10") {
+    HStack(alignment: .center, spacing: .smPlus) {
       DataTableSearch(
         text: Binding(get: filters.query, set: { query in
           var next = filters
@@ -365,7 +365,7 @@ public struct ModelDetailDialog: View {
       VStack(alignment: .leading, spacing: "xl") {
         Text(entry.modelId).font(.xs).font(.mono).foregroundStyle(.muted).selectable()
         if let description = entry.description { Text(description).foregroundStyle(.muted) }
-        HStack(alignment: .center, spacing: "6") {
+        HStack(alignment: .center, spacing: .xsPlus) {
           for flag in flags() { CatalogueChip(label: flag).id(flag) }
         }
         .wrap()

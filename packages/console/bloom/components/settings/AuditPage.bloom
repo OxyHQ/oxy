@@ -81,7 +81,7 @@ struct AccountAuditTrail: View {
         header: String(localized: "settingsPage.audit.change"),
         cell: { item in
           let row = item.entry
-          HStack(alignment: .center, spacing: "6") {
+          HStack(alignment: .center, spacing: .xsPlus) {
             if accountAuditVariant(row.eventType) == "destructive" {
               Badge(humaniseAuditToken(row.eventType))
               .size(.labelSmall)

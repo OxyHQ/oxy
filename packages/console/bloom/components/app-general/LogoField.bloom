@@ -47,8 +47,7 @@ public struct LogoField: View {
   public var body: some View {
     HStack(alignment: .top, spacing: .lg) {
       Avatar(storedImageURL(value, variant: "full") ?? "", { name: name })
-        // The original's 64 diameter is no rung of Bloom's avatar sizes (an app's own needs `defineTokens`): the largest rung, 40.
-        .size(.xl)
+        .size(64)
         .label(String(localized: "applications.general.logo"))
       VStack(alignment: .leading, spacing: .sm) {
         FileUpload(

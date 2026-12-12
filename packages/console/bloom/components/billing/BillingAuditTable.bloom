@@ -101,7 +101,7 @@ public struct BillingAuditTrail: View {
   }
 
   func toolbar() -> View {
-    HStack(alignment: .center, spacing: "10") {
+    HStack(alignment: .center, spacing: .smPlus) {
       DataTableFilter(
         value: Binding(get: kind, set: { next in
           kind = next

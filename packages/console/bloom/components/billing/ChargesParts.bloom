@@ -112,7 +112,7 @@ public struct ChargesTable: View {
         Text(row.servingProvider).foregroundStyle(.muted)
       }, sortsDescendingFirst: false),
       DataColumn(id: "outcome", header: String(localized: "billingPage.charges.outcome"), value: { row in .text(row.outcome) }, cell: { row in
-        HStack(alignment: .center, spacing: "6") {
+        HStack(alignment: .center, spacing: .xsPlus) {
           HueChip(label: row.outcome, hue: row.outcome == "completed" ? "lime" : "gray")
           if row.platformFeeOnly { HueChip(label: String(localized: "billingPage.charges.feeOnly"), hue: "neutral") }
         }
@@ -128,7 +128,7 @@ public struct ChargesTable: View {
   }
 
   func toolbar() -> View {
-    HStack(alignment: .center, spacing: "10") {
+    HStack(alignment: .center, spacing: .smPlus) {
       DataTableFilter(
         value: Binding(get: "\(rangeDays)", set: { next in rangeDays = Int(next) ?? 7 }),
         label: String(localized: "reporting.period"),
