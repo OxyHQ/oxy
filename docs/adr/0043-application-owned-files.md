@@ -1160,6 +1160,48 @@ and 4.20.0/11.11.0 meanwhile); `@oxy.so/contracts` has nothing new and stays
   instead — the stream objects 60,000 per address per 15 min and 600 per
   session per minute.
 
+### End-to-end encrypted files (2026-12-12)
+
+Allo's chat (the Allo app and Mention's chat) sends photos, videos and files
+end-to-end encrypted, on Oxy files like any other app's: the same picker and
+upload API, with the client encoding, then sealing the file with a fresh key
+that travels only inside the MLS message, then uploading the CIPHERTEXT with
+an explicit flag (`utils/encryptedFiles.ts`):
+
+- **Upload.** `POST /assets/upload` multipart field `encrypted=true`, or
+  `POST /assets/uploads` body `encrypted: true` (a large upload, the same
+  flag carried by its session to the file). Anything but `true`/`false` in
+  the multipart field is 400.
+- **Stored** `private` (any other visibility is 400 `ENCRYPTED_FILE_PRIVATE`,
+  at upload and at every later change: `PATCH /assets/:id/visibility`, a
+  link's visibility, `/assets/complete` on the row), as
+  `application/octet-stream` whatever type the client declared, with the
+  server-owned `metadata.encrypted: true`. A caller never sets or removes
+  `encrypted` through `metadata` on any path, as with `metadata.svg`
+  (`withoutServerOwnedMetadata`, `utils/serverOwnedMetadata.ts`). Supervised
+  accounts may upload them (they stay private).
+- **Never processed.** No renditions, probe or thumbnails are queued
+  (`queueVariantGeneration` skips it), a `?variant=` is 404, and it never
+  reaches the CDN (a private key; `/stream` serves it as a sandboxed
+  `attachment`).
+- **Read.** `checkMediaAccess`: the owner as always, and any SIGNED-IN person
+  who has its id — the bytes are ciphertext, the key is in the message —
+  through the same ladder as an unlisted file: supervision's decision, mutual
+  block and restriction still refuse. An anonymous caller is refused. A
+  non-owner calls `GET /assets/:id/url` (an origin `/stream?mt=` URL with a
+  media token, 900 s) or `/assets/:id/stream` with their bearer. `GET
+  /assets/:id` stays the owner's (404 to anybody else, like any private
+  file), so a non-owner learns nothing but the bytes.
+- **Dedupe.** Encrypted bytes the owner already holds as a PLAIN file are 409
+  `ENCRYPTED_FILE_CONFLICT` (a fresh key makes this all but impossible); the
+  plain file is neither opened up nor handed back as ciphertext.
+- **Deletion** stays the owner's (`DELETE /assets/:id`).
+
+The Bloom client (`@oxy.so/services`): `uploadEncryptedOxyFile` uploads a
+sealed local file as is, and `FileManagementScreen`'s `handOff` mode hands the
+picked documents to the app (which encodes and seals them) instead of
+uploading them.
+
 ### Required changes in other repositories (stage 4c)
 
 - **Syra** (TODO(oxy-4b)): podcast and music audio into Oxy Files — the

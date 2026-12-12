@@ -15241,7 +15241,7 @@
           "Files"
         ],
         "summary": "Upload a file in a single request",
-        "description": "Convenience endpoint that wraps the init/PUT/complete flow into a single multipart upload. The backend computes the SHA-256 itself. Use this for small files where the round-trip cost outweighs the benefit of direct-to-S3 streaming. A file over 90 MiB is refused with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT to the presigned URL and `/assets/complete` (the SDK's `assets.upload` does so itself above 64 MiB).\n",
+        "description": "Convenience endpoint that wraps the init/PUT/complete flow into a single multipart upload. The backend computes the SHA-256 itself. Use this for small files where the round-trip cost outweighs the benefit of direct-to-S3 streaming. A file over 90 MiB is refused with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT to the presigned URL and `/assets/complete` (the SDK's `assets.upload` does so itself above 64 MiB). With `encrypted=true` the file is end-to-end encrypted ciphertext the client sealed: it is stored private, as `application/octet-stream`, with the server's `metadata.encrypted: true`, and never processed (no renditions, probe or thumbnails) nor put on the CDN. Any signed-in person who has its id may read its bytes (`/assets/:id/url`, `/assets/:id/stream`), subject to supervision, block and restriction; anonymous callers may not.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -15267,7 +15267,16 @@
                   },
                   "metadata": {
                     "type": "string",
-                    "description": "Optional JSON-encoded metadata object."
+                    "description": "Optional JSON-encoded metadata object. `svg` and `encrypted` are the server's keys: a caller's are dropped.\n"
+                  },
+                  "encrypted": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "default": "false",
+                    "description": "`true`: the file is end-to-end encrypted ciphertext (see above). Any visibility but `private` is then 400 `ENCRYPTED_FILE_PRIVATE`.\n"
                   }
                 }
               }
@@ -15279,10 +15288,13 @@
             "description": "File uploaded and committed."
           },
           "400": {
-            "description": "Missing file or malformed metadata."
+            "description": "Missing file, malformed metadata, or `ENCRYPTED_FILE_PRIVATE` (an encrypted file asked to be `public` or `unlisted`).\n"
           },
           "401": {
             "description": "Missing or invalid bearer token."
+          },
+          "409": {
+            "description": "`ENCRYPTED_FILE_CONFLICT` — an encrypted upload of bytes the caller already holds as a plain file.\n"
           },
           "413": {
             "description": "`USE_PRESIGNED_UPLOAD` — the file is over 90 MiB (`details.maxBytes`); upload it by presigned PUT (`/assets/init`, PUT, `/assets/complete`).\n"
@@ -15297,7 +15309,7 @@
           "Files"
         ],
         "summary": "Open (or resume) a large upload of a file the SIGNED-IN PERSON will own.",
-        "description": "Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio? }`\n      (visibility defaults to `private`, as `/assets/complete`'s): any type\n      but executables, installers and active documents (415), at most 8 GiB\n      (413), never blocked bytes (451), within the person's storage plan (413\n      `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,\n      status: 'uploading', partSize, partCount, expiresAt, parts }` (the first\n      100 presigned part URLs; PUT exactly `size` bytes to each, straight to\n      storage). The same bytes already open answer that session with the parts\n      storage holds (`uploadedParts`) — the resume after a dropped connection.\n      Bytes the person already owns answer 200 `{ uploadId: null, status:\n      'completed', file, deduplicated: true }`. An upload not completed within\n      a day of its last part-URL request (a week at most) is aborted, and the\n      bucket's lifecycle discards any part left after ten days.",
+        "description": "Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio?,\n      encrypted? }` (visibility defaults to `private`, as `/assets/complete`'s;\n      `encrypted: true` stores end-to-end encrypted ciphertext as\n      `POST /assets/upload`'s `encrypted` field does — private only, else 400\n      `ENCRYPTED_FILE_PRIVATE`; 409 `ENCRYPTED_FILE_CONFLICT` when the person\n      already holds the bytes as a plain file): any type\n      but executables, installers and active documents (415), at most 8 GiB\n      (413), never blocked bytes (451), within the person's storage plan (413\n      `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,\n      status: 'uploading', partSize, partCount, expiresAt, parts }` (the first\n      100 presigned part URLs; PUT exactly `size` bytes to each, straight to\n      storage). The same bytes already open answer that session with the parts\n      storage holds (`uploadedParts`) — the resume after a dropped connection.\n      Bytes the person already owns answer 200 `{ uploadId: null, status:\n      'completed', file, deduplicated: true }`. An upload not completed within\n      a day of its last part-URL request (a week at most) is aborted, and the\n      bucket's lifecycle discards any part left after ten days.",
         "parameters": [],
         "responses": {
           "200": {
@@ -15399,6 +15411,9 @@
                       "public",
                       "unlisted"
                     ]
+                  },
+                  "encrypted": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -15772,7 +15787,7 @@
           "Files"
         ],
         "summary": "Get file metadata",
-        "description": "Return metadata for the file (size, MIME, SHA-256, variants, links, usage count, status). The owner (the session's subject or its operator) gets every link. Anybody else gets a `public` or `unlisted` file — one already readable by whoever has its link — with only the links they created themselves, and a 404 for a `private` one. Signed URLs (`/assets/:id/url` or `/assets/:id/stream`) are the access path for bytes.\n",
+        "description": "Return metadata for the file (size, MIME, SHA-256, variants, links, usage count, status). The owner (the session's subject or its operator) gets every link. Anybody else gets a `public` or `unlisted` file — one already readable by whoever has its link — with only the links they created themselves, and a 404 for a `private` one — an end-to-end encrypted file included, whose bytes a signed-in non-owner may still read. Signed URLs (`/assets/:id/url` or `/assets/:id/stream`) are the access path for bytes.\n",
         "parameters": [
           {
             "name": "id",
@@ -16958,7 +16973,7 @@
           "Files"
         ],
         "summary": "Get a download URL for a file",
-        "description": "Return a CDN URL (for public files) or a pre-signed S3 URL (for private files) suitable for `<img src>` or direct download. The URL is valid for `expiresIn` seconds (default 3600). The bearer is optional: without one, a file anyone may read is answered and any other is 401.\n",
+        "description": "Return a CDN URL (for public files) or a pre-signed S3 URL (for private files) suitable for `<img src>` or direct download. The URL is valid for `expiresIn` seconds (default 3600). The bearer is optional: without one, a file anyone may read is answered and any other is 401. An end-to-end encrypted file (uploaded with `encrypted`) is answered to its owner and to any signed-in person who has its id, unless supervision, a block or a restriction stands between them: an origin `/stream` URL with a media token (`expiresIn` 900).\n",
         "parameters": [
           {
             "name": "id",
@@ -17029,8 +17044,8 @@
         "tags": [
           "Files"
         ],
-        "summary": "Update file visibility",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/assets.ts` to fill in summary, description, request/response examples.",
+        "summary": "Update file visibility.",
+        "description": "An end-to-end encrypted file is only ever private: any other\n      visibility is 400 `ENCRYPTED_FILE_PRIVATE`.",
         "parameters": [
           {
             "name": "id",

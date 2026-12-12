@@ -81,16 +81,6 @@ function invalidSvg(message: string): ApiError {
   return new ApiError(415, message, 'INVALID_SVG');
 }
 
-/** The `metadata.svg` key is the server's: a client-supplied one is dropped. */
-export function withoutServerSvgMetadata(
-  metadata: Record<string, unknown> | null | undefined,
-): Record<string, unknown> | undefined {
-  if (!metadata) return metadata ?? undefined;
-  if (!Object.hasOwn(metadata, 'svg')) return metadata;
-  const { svg: _dropped, ...rest } = metadata;
-  return rest;
-}
-
 /**
  * Whether a stored file is an SVG this module produced: the type is SVG and
  * the server recorded its sanitization. Only such a file is served inline; any

@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 import type { FileRecord } from '../types/file.types';
 import type { MediaAccessContext, MediaAccessResult } from '../types/mediaPrivacy.types';
 import { getEquivalentUserGroups } from './externalIdentityRegistry.service';
+import { isEncryptedFile } from '../utils/encryptedFiles';
 
 /**
  * Authorization for reading a stored asset.
@@ -96,7 +97,13 @@ export class MediaPrivacyService {
       // and retains its separately verified, live guardian-approved audience.
       // Exact application grants are checked
       // separately by the service routes (ADR 0021/0043).
-      if (file.visibility === 'private' && !supervised?.allowed) {
+      // An end-to-end encrypted file (`utils/encryptedFiles.ts`) is the one
+      // private file a non-owner may read: its bytes are ciphertext whose key
+      // only the people in its conversation hold, so any SIGNED-IN viewer with
+      // its id passes on to the block, restriction and context checks below,
+      // as for an unlisted file. Anonymous callers never do.
+      const encryptedForSignedInViewer = Boolean(viewerUserId) && isEncryptedFile(file);
+      if (file.visibility === 'private' && !supervised?.allowed && !encryptedForSignedInViewer) {
         return {
           allowed: false,
           reason: viewerUserId ? 'private_file' : 'authentication_required',
