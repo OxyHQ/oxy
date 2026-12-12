@@ -1,0 +1,63 @@
+import ActivityFormat
+import OxyAccountData
+
+// The activity page's rules (utils/activity-format.ts): labels, days, details.
+
+func event(_ type: String, _ timestamp: String, metadata: String? = none) -> SecurityEvent {
+  readSecurityEvent(
+    try! JSON.parse(
+      "{\"id\":\"e1\",\"eventType\":\"\(type)\",\"eventDescription\":\"Server says\",\"severity\":\"low\",\"timestamp\":\"\(timestamp)\"\(metadata.map { ",\"metadata\":\($0)" } ?? "")}",
+    ),
+  )!
+}
+
+test("each event type has its label key; an unknown one the generic label") {
+  #expect(eventLabelKey("sign_in") == "activity.events.signIn")
+  #expect(eventLabelKey("security_settings_changed") == "activity.events.privacyUpdate")
+  #expect(eventLabelKey("private_key_exported") == "activity.events.keyExported")
+  #expect(eventLabelKey("something_new") == "activity.events.unknown")
+}
+
+test("an unknown event is titled with the server's description") {
+  #expect(eventTitle(event("something_new", "2026-12-01T10:00:00.000Z")) == "Server says")
+}
+
+test("an event falls today, yesterday, in the last seven days, else on its date") {
+  let calendar = Calendar.current
+  let now = calendar.date(year: 2026, month: 12, day: 12, hour: 15)
+  #expect(activityDay(calendar.date(year: 2026, month: 12, day: 12, hour: 1), now: now).kind == "today")
+  #expect(activityDay(calendar.date(year: 2026, month: 12, day: 11, hour: 23), now: now).kind == "yesterday")
+  #expect(activityDay(calendar.date(year: 2026, month: 12, day: 6), now: now).kind == "last7Days")
+  let old = activityDay(calendar.date(year: 2026, month: 12, day: 5), now: now)
+  #expect(old.kind == "date")
+  #expect(old.id == "date-2026-12-5")
+}
+
+test("events group by day in the order read; one whose time does not parse is left out") {
+  let calendar = Calendar.current
+  let now = calendar.date(year: 2026, month: 12, day: 12, hour: 15)
+  let today = calendar.date(year: 2026, month: 12, day: 12, hour: 9).iso8601
+  let yesterday = calendar.date(year: 2026, month: 12, day: 11, hour: 9).iso8601
+  let groups = activityGroups([event("sign_in", today), event("sign_out", yesterday), event("sign_in", today), event("sign_in", "nope")], now: now)
+  #expect(groups.map { $0.day.kind } == ["today", "yesterday"])
+  #expect(groups[0].events.count == 2)
+}
+
+test("a moment under a minute ago is just now; a time that does not parse is empty") {
+  let now = Date.fromMilliseconds(1800000000000.0)
+  #expect(activityTime(now.addingTimeInterval(-20.0).iso8601, now: now) == String(localized: "activity.time.justNow"))
+  #expect(activityTime("nope", now: now) == "")
+}
+
+test("an event's line names its device when the server sent one") {
+  let now = Date.fromMilliseconds(1800000000000.0)
+  let line = eventSubtitle(event("sign_in", now.iso8601, metadata: "{\"deviceName\":\"Pixel\"}"), now: now)
+  #expect(line == "\(String(localized: "activity.time.justNow")) • Pixel")
+}
+
+test("the details list type, severity, browser and device, then each detail that is not null") {
+  let rows = activityDetails(event("sign_in", "nope", metadata: "{\"ip\":null,\"count\":3,\"ok\":true,\"where\":\"home\"}"))
+  #expect(rows.map { $0.key } == ["type", "severity", "meta-count", "meta-ok", "meta-where"])
+  #expect(rows[2].value == "3")
+  #expect(rows[3].value == "true")
+}

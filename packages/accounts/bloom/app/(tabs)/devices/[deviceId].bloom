@@ -1,16 +1,125 @@
+import AccountReads
+import DeviceUtils
+import Formats
+import OxyAccountCenter
+import OxyAccountData
 import Page
-import SettingsDialog
+import RelativeTime
+import Sections
+import Session
 
-/// `/devices/:deviceId` (app/(tabs)/devices/[deviceId].tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
-/// it reads. Its body: a device's details and removing it (a modal in the original: the DOM pushes a route's sheet, Bloom gap).
+/// `/devices/:deviceId` (app/(tabs)/devices/[deviceId].tsx): one device's details (its name and whether it is this one, its type, when
+/// it was last active and first seen) and, for another device, Remove (asked first), which goes back once done. A modal over the
+/// devices in the original: the DOM pushes a route listed among a stack's sheets instead of presenting it (a Bloom gap), so it is the
+/// page pushed over them, with Back.
 struct DeviceDetailScreen: View {
   /// The device's `deviceId` or `id` (the path's `[deviceId]`).
   let deviceId: String
+  private let session = Session.shared
+  @Query private var devices: [UserDevice] = devicesQuery()
+  @State private var removing: Bool = false
+
+  func device() -> UserDevice? { userDevice(devices.value ?? [], key: deviceId) }
+
+  /// Removes it after asking (`handleRemoveDevice`), then goes back; this device only warns.
+  func remove(_ device: UserDevice) {
+    if device.isCurrent {
+      toast.warning(String(localized: "devices.detail.removeCurrentWarning"))
+      return
+    }
+    let name = deviceDisplayName(device, fallback: String(localized: "common.unknown"))
+    Task {
+      let sure = await confirm(
+        title: String(localized: "devices.detail.removeTitle"),
+        message: String(localized: "devices.detail.removeMessage", args: ["name": name]),
+        confirmLabel: String(localized: "common.remove"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      removing = true
+      do {
+        try await removeUserDevice(session.account, key: deviceId)
+        QueryCache.shared.invalidate(accountKey(["devices"]))
+        removing = false
+        dismiss()
+      } catch {
+        removing = false
+        toast.error(failureMessage(error, String(localized: "devices.remove.failed")))
+      }
+    }
+  }
+
+  /// A type with its first letter in capitals (`deviceType.charAt(0).toUpperCase()`).
+  func typeName(_ type: String) -> String { type.prefix(1).uppercased() + type.dropFirst(1) }
+
+  func details(_ device: UserDevice) -> View {
+    let type = device.type ?? device.deviceType ?? "unknown"
+    AccountsSections {
+      AccountsSection(title: String(localized: "devices.detail.infoSection")) {
+        GroupedSection {
+          accountRow(
+            deviceDisplayName(device, fallback: String(localized: "common.unknown")),
+            subtitle: String(localized: device.isCurrent ? "devices.detail.currentDevice" : "devices.detail.otherDevice"),
+            glyph: deviceGlyph(type),
+            tint: device.isCurrent ? .success : .info,
+          )
+          accountRow(String(localized: "devices.detail.deviceType"), subtitle: typeName(type), glyph: .computer, tint: .info)
+          accountRow(
+            String(localized: "devices.detail.lastActive"),
+            subtitle: formatRelativeTime(device.lastActive ?? device.createdAt, fallback: String(localized: "common.unknown")),
+            glyph: .time,
+            tint: .info,
+          )
+          if let created = device.createdAt {
+            accountRow(String(localized: "devices.detail.firstSeen"), subtitle: formatDate(created), glyph: .calendar, tint: .info)
+          }
+        }
+      }
+      if !device.isCurrent {
+        AccountsSection(
+          title: String(localized: "devices.detail.actionsSection"),
+          subtitle: String(localized: "devices.detail.actionsSubtitle"),
+        ) {
+          GroupedSection {
+            GroupedSectionItem(String(localized: "devices.detail.removeAction"))
+            .leadingView(AccountRowIcon(glyph: .deleteBin, tint: .error))
+            .description(String(localized: "devices.detail.removeActionSubtitle"))
+            .trailing(Group { if removing { Loading().size(.sm) } })
+            .chevron(false)
+            .disabled(removing)
+            .onPress { remove(device) }
+          }
+        }
+      }
+    }
+  }
+
+  func content() -> View {
+    if devices.isLoading {
+      RowsSkeleton(rows: 4)
+    } else if let found = device() {
+      details(found)
+    } else {
+      EmptyState(
+        devices.isFailed
+          ? failureMessage(devices.error, String(localized: "devices.detail.loadFailed"))
+          : String(localized: "devices.detail.notFound"),
+      )
+      .icon(.errorWarning)
+      .description(String(localized: "devices.detail.notFoundSubtitle"))
+      .action(Button(String(localized: "devices.detail.goBack")).label(String(localized: "common.back")).onPress { dismiss() })
+      .background(.card)
+      .corner(.lg)
+      .frame(width: .full)
+    }
+  }
+
   var body: some View {
     AccountsPage(
       title: String(localized: "devices.detail.title"),
       subtitle: String(localized: "devices.detail.subtitle"),
       pushed: true,
-    ) { ListSkeleton() }
+    ) { content() }
   }
 }

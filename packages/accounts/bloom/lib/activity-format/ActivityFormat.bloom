@@ -1,0 +1,153 @@
+// How the activity page groups and words the account's security events (the Expo app's utils/activity-format.ts and
+// hooks/activity/useActivityGroups.ts): each event's label, its line (how long ago, and the device), the day it falls in (today,
+// yesterday, the last seven days, else its date) and the details its row opens.
+
+import OxyAccountData
+
+let ACTIVITY_MS_PER_DAY = 86400000.0
+
+/// An event type's label key (`getEventLabelKey`); an unknown type is `activity.events.unknown`.
+public func eventLabelKey(_ eventType: String) -> String {
+  switch eventType {
+  case "sign_in":
+    return "activity.events.signIn"
+  case "sign_out":
+    return "activity.events.signOut"
+  case "email_changed":
+    return "activity.events.emailChanged"
+  case "profile_updated":
+    return "activity.events.profileUpdate"
+  case "device_added":
+    return "activity.events.deviceAdded"
+  case "device_removed":
+    return "activity.events.deviceRemoved"
+  case "account_recovery":
+    return "activity.events.accountRecovery"
+  case "security_settings_changed":
+    return "activity.events.privacyUpdate"
+  case "private_key_exported":
+    return "activity.events.keyExported"
+  case "backup_created":
+    return "activity.events.backupCreated"
+  case "suspicious_activity":
+    return "activity.events.suspicious"
+  default:
+    return "activity.events.unknown"
+  }
+}
+
+/// An event's title (`getEventTitle`): its label; an unknown type the server's description, else the generic label.
+public func eventTitle(_ event: SecurityEvent) -> String {
+  let key = eventLabelKey(event.eventType)
+  if key == "activity.events.unknown" && !event.eventDescription.isEmpty { return event.eventDescription }
+  return String(localized: key)
+}
+
+/// The day an event falls in (`GroupKey`): `today`, `yesterday`, `last7Days`, else `date` with its local year, month and day.
+public struct ActivityDay: Equatable {
+  public let kind: String
+  public var year: Int = 0
+  public var month: Int = 0
+  public var day: Int = 0
+
+  /// Its id (`groupKeyToId`): the kind, or `date-<year>-<month>-<day>`.
+  public var id: String {
+    kind == "date" ? "date-\(year)-\(month)-\(day)" : kind
+  }
+}
+
+/// The day `date` falls in, seen from `now` (`getGroupKey`), by local calendar days.
+public func activityDay(_ date: Date, now: Date) -> ActivityDay {
+  let calendar = Calendar.current
+  let days = Int(
+    ((calendar.startOfDay(now).millisecondsSince1970 - calendar.startOfDay(date).millisecondsSince1970) / ACTIVITY_MS_PER_DAY)
+    .rounded(),
+  )
+  if days <= 0 { return ActivityDay(kind: "today") }
+  if days == 1 { return ActivityDay(kind: "yesterday") }
+  if days < 7 { return ActivityDay(kind: "last7Days") }
+  let c = date.components()
+  return ActivityDay(kind: "date", year: c.year, month: c.month, day: c.day)
+}
+
+/// The long day (`longDay`: weekday, month, day and year, in the reader's language).
+public func longDay(_ date: Date, locale: String = "") -> String {
+  date.formatted(DateFormat.dateTime.weekday(.wide).month(.wide).day().year(), locale: locale)
+}
+
+/// A group of the page (`ActivityGroup`): its day, title and events in the order read.
+public struct ActivityGroup: Equatable {
+  public let day: ActivityDay
+  public let title: String
+  public var events: [SecurityEvent] = []
+}
+
+/// The events by day (`useActivityGroups`' groups), in the order read; an event whose time does not parse is left out.
+public func activityGroups(_ events: [SecurityEvent], now: Date = Date.now, locale: String = "") -> [ActivityGroup] {
+  var groups: [ActivityGroup] = []
+  for event in events {
+    guard let date = Date.parse(iso8601: event.timestamp) else { continue }
+    let day = activityDay(date, now: now)
+    if let index = groups.firstIndex(where: { $0.day.id == day.id }) {
+      groups[index].events.append(event)
+    } else {
+      let title = day.kind == "date" ? longDay(date, locale: locale) : String(localized: "activity.groups.\(day.kind)")
+      groups.append(ActivityGroup(day: day, title: title, events: [event]))
+    }
+  }
+  return groups
+}
+
+/// How long ago an event was (`formatRelativeTime` of the activity page): under a minute "Just now", then minutes, hours and days in
+/// the reader's language, from a week its short date; empty for a time that does not parse.
+public func activityTime(_ text: String, now: Date = Date.now, locale: String = "") -> String {
+  guard let date = Date.parse(iso8601: text) else { return "" }
+  let minutes = Int((now.millisecondsSince1970 - date.millisecondsSince1970) / 60000.0)
+  if minutes < 1 { return String(localized: "activity.time.justNow") }
+  let named = DateFormat.relativeTime(presentation: .named)
+  if minutes < 60 { return now.addingTimeInterval(Double(-minutes) * 60.0).formatted(named, locale: locale, now: now) }
+  let hours = minutes / 60
+  if hours < 24 { return now.addingTimeInterval(Double(-hours) * 3600.0).formatted(named, locale: locale, now: now) }
+  let days = hours / 24
+  if days < 7 { return now.addingTimeInterval(Double(-days) * 86400.0).formatted(named, locale: locale, now: now) }
+  return date.formatted(DateFormat.dateTime.month(.abbreviated).day().year(), locale: locale)
+}
+
+/// An event's line (`getEventSubtitle`): how long ago, then the device's name when the server sent one.
+public func eventSubtitle(_ event: SecurityEvent, now: Date = Date.now, locale: String = "") -> String {
+  let relative = activityTime(event.timestamp, now: now, locale: locale)
+  if let device = event.metadata?["deviceName"]?.string { return "\(relative) • \(device)" }
+  return relative
+}
+
+/// One line of an event's details (`DetailRow`).
+public struct ActivityDetail: Equatable {
+  public let key: String
+  public let label: String
+  public let value: String
+}
+
+/// An event's details (`ActivityDetailsPanel`): its type, severity, time, browser and device, then each of the server's details
+/// that is not null (a string as it is, a number or a Boolean as text, anything else as JSON).
+public func activityDetails(_ event: SecurityEvent, locale: String = "") -> [ActivityDetail] {
+  var rows: [ActivityDetail] = [
+    ActivityDetail(key: "type", label: String(localized: "activity.details.type"), value: event.eventType),
+    ActivityDetail(key: "severity", label: String(localized: "activity.details.severity"), value: event.severity),
+  ]
+  if let date = Date.parse(iso8601: event.timestamp) {
+    let time = date.formatted(DateFormat.dateTime.hour().minute(.twoDigits), locale: locale)
+    rows.append(ActivityDetail(key: "time", label: String(localized: "activity.details.time"), value: "\(longDay(date, locale: locale)) — \(time)"))
+  }
+  if let agent = event.userAgent, !agent.isEmpty {
+    rows.append(ActivityDetail(key: "ua", label: String(localized: "activity.details.browser"), value: agent))
+  }
+  if let device = event.deviceId, !device.isEmpty {
+    rows.append(ActivityDetail(key: "deviceId", label: String(localized: "activity.details.deviceId"), value: device))
+  }
+  for (key, value) in event.metadata?.object ?? [:] {
+    if JSON.stringify(value) == "null" { continue }
+    let shown = value.string ?? value.number.map { "\($0)" } ?? value.bool.map { $0 ? "true" : "false" } ?? JSON.stringify(value)
+    rows.append(ActivityDetail(key: "meta-\(key)", label: key, value: shown))
+  }
+  return rows
+}
