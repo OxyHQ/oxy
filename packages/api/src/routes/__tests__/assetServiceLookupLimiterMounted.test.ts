@@ -149,4 +149,13 @@ describe('bulk service lookup routes carry their dedicated limiter', () => {
     // read); crossing them would silently throttle backfill reads at 30/min.
     expect(limiterPrefixesFor('/service/by-ids')).not.toContain('rl:asset-cache:upload:');
   });
+
+  it('/service/federation has its own upload budget, apart from the cache and user media', () => {
+    // Durable federated copies shared the cache's 30/min with the cache and user
+    // media, and a starved copy let a signed media URL expire before it was made.
+    const prefixes = limiterPrefixesFor('/service/federation');
+    expect(prefixes).toContain('rl:asset-federation:upload:');
+    expect(prefixes).not.toContain('rl:asset-cache:upload:');
+    expect(limiterPrefixesFor('/service/cache')).toContain('rl:asset-cache:upload:');
+  });
 });
