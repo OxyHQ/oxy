@@ -206,10 +206,10 @@ public func productSubscriptionsQuery() -> QuerySpec<[ProductPlusSubscription]> 
   }
 }
 
-/// Everything the agency page shows (`useAgencySettings`).
+/// Everything the agency page shows for `accountId` (`useAgencySettings`): the person's own or an account they hold.
 @MainActor
-public func agencyQuery() -> QuerySpec<AgencySettings> {
-  accountQuery(["agency"]) {
-    account in try await loadAgencySettings(account, accountId: Session.shared.accountId ?? "")
+public func agencyQuery(_ accountId: String) -> QuerySpec<AgencySettings> {
+  accountQuery(["agency", accountId], enabled: !accountId.isEmpty) {
+    account in try await loadAgencySettings(account, accountId: accountId)
   }
 }
