@@ -242,6 +242,25 @@ test('a release bundle refuses stale or unstamped output; development warns once
   );
 });
 
+test('a monorepo reached through a symlink is checked as the one it links to', () => {
+  const { root, pkg, entry } = makeWorkspace();
+  write(path.join(pkg, 'src/index.ts'), 'export const a = 2;');
+  // The guard compares the resolved file by its real path: the root it is given may be a link (a worktree linked into another
+  // checkout; macOS's temporary folder is one, /var -> /private/var).
+  const linked = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oxy-linked-root-')), 'repo');
+  fs.symlinkSync(root, linked);
+  const through = path.join(linked, path.relative(root, entry));
+  assert.throws(
+    () =>
+      guarded(linked, through, { production: true }).resolver.resolveRequest(
+        {},
+        '@oxy.so/core',
+        'android',
+      ),
+    /refusing to bundle packages\/core\/dist/,
+  );
+});
+
 test('a package that does not stamp is only ever warned about, by mtime', () => {
   const { root, pkg, entry } = makeWorkspace({ stamped: false });
   const t = Date.now() - 60_000;

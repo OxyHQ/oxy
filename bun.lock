@@ -240,7 +240,7 @@
     },
     "packages/app-preset": {
       "name": "@oxy.so/app-preset",
-      "version": "6.9.2",
+      "version": "6.9.3",
       "bin": {
         "oxy-check-keychain-entitlements": "./bin/oxy-check-keychain-entitlements.js",
         "oxy-web-pwa": "./bin/oxy-web-pwa.js",
