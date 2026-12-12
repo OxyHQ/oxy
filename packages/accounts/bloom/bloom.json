@@ -1,0 +1,67 @@
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  // Accounts by Oxy (accounts.oxy.so) as a Bloom web app: no React, React Native, Expo or NativeWind
+  // (docs/engineering/bloom-apps-migration.md, "accounts"). It lives in this folder, its own package root, beside the
+  // Expo app of packages/accounts, which keeps building and deploying until the switch: Expo Router reads ../app and
+  // Metro, Jest and tsc read no `.bloom` file, so nothing here reaches the React build. At the switch the React files
+  // go and this folder's contents take the package's place. Android comes after the web.
+  //
+  // The folders are the app: app/ its routes (the same paths as the Expo app's, without the retired `/authorize` and
+  // `/scan-qr`), components/ lib/ state/ its modules (each test `*.test.bloom` beside its module), assets/ its pictures,
+  // locales/ its strings (the Expo app's lib/i18n/locales, same keys, and `invitation.title`, which the React acceptance wrote inline).
+  "name": "OxyAccounts",
+  "app": {
+    "id": "so.oxy.accounts",
+    "version": "1.0.0",
+    "build": 1,
+    // The original head (app/+html.tsx): "Accounts by Oxy", its description, its social card and its alt; the running page's title
+    // is the app's `head.title`, as the original's AppHead sets it.
+    "displayName": "Accounts by Oxy",
+    "description": "Manage your Oxy account, identity, sessions, and security.",
+    // The Expo app's BloomProvider names no preset: Bloom's default, `oxy`.
+    "colorPreset": "oxy",
+    "url": "https://accounts.oxy.so",
+    "icon": "assets/images/icon-512.png",
+    "socialImage": "assets/images/social-image.jpg",
+    "socialImageAlt": "A woman reviews her Oxy identity and account settings on a tablet.",
+    "platforms": { "web": true },
+  },
+  "dependencies": {
+    "Bloom": "3.0.0",
+    // BloomUI (AppShell, Sidebar) from the Bloom checkout beside oxy's (OxyHQ/Bloom/ui).
+    "BloomUI": { "path": "../../../../Bloom/ui" },
+    // The Oxy account (`OxyAccount` over the web's host), in oxy's core package.
+    "OxyCore": { "path": "../../core" },
+    // Oxy's sign-in dialog, account control, account center, terms notice and the account's data reads (services' Bloom package).
+    "OxyServices": { "path": "../../services" },
+    // Alia (the Gemies SDK's Bloom package: `AskAlia`, its sheet and the API client), from the Gemies checkout beside oxy's
+    // (OxyHQ/Gemies), as Mention takes it: the original's `AccountsAskProvider` and the header's "Ask Alia".
+    "GemiesSDK": { "path": "../../../../Gemies/packages/sdk/bloom" },
+  },
+  "web": {
+    // The headers accounts.oxy.so has today (oxy.pages-headers.ts over core's securityHeaders.ts baseline, not `sensitive`):
+    // the Oxy API over HTTPS and its socket, Oxy Cloud, the Files bucket uploads go to, Cloudflare's beacon (its script and
+    // where it reports), `blob:` images and fetches, and what the embedded Gemies SDK loads (`withGemiesSdkCsp`: its API and
+    // voice socket, the web app's avatar runtime and worklets, which compile WebAssembly). `worker-src 'self'` is the page's own.
+    // PostHog (`https://eu.i.posthog.com`) is left out: no code of the app sends to it.
+    "security": {
+      "sensitive": false,
+      "webAssembly": true,
+      "connect": [
+        "https://api.oxy.so",
+        "wss://api.oxy.so",
+        "https://cloud.oxy.so",
+        "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com",
+        "https://cloudflareinsights.com",
+        "blob:",
+        "https://api.gemies.ai",
+        "wss://api.gemies.ai",
+        "https://gemies.ai",
+      ],
+      "images": ["data:", "https://cloud.oxy.so", "blob:", "https://api.gemies.ai"],
+      "media": ["https://cloud.oxy.so", "https://api.gemies.ai"],
+      "fonts": ["data:"],
+      "scripts": ["https://static.cloudflareinsights.com", "https://gemies.ai"],
+    },
+  },
+}

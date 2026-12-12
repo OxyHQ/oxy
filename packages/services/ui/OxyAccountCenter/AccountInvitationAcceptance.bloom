@@ -1,0 +1,170 @@
+// Accepting an invitation to an account (the React package's `AccountInvitationAcceptance.tsx`, services 15): the invitation a link
+// carries (`#<token>`, read by the app) is previewed for the account in front (`POST /accounts/invitations/preview`), and only a
+// press on Confirm and accept, by a personal account, accepts it for that account (`POST /accounts/invitations/accept` with
+// `selectedUserId` and `confirmed: true`). Opening the link, the preview, signing in and switching accounts never grant anything; a
+// new link starts over. Its words are the original's, in English as it wrote them.
+
+import OxyClient
+import OxyCore
+import OxyHost
+
+/// The original's words (it had no catalogue keys).
+public let INVITATION_TITLE = "Account invitation"
+public let INVITATION_LOADING = "Loading invitation…"
+public let INVITATION_ACCEPTED = "Invitation accepted. You can now access this account."
+public let INVITATION_EXPLAINER = "The selected account receives access. Its email can differ from the invitation address. No access is granted until you confirm."
+public let INVITATION_INCOMPLETE = "This invitation link is incomplete."
+public let INVITATION_CONFIRM = "Confirm and accept"
+public let INVITATION_SWITCH = "Change account"
+public let INVITATION_SIGN_IN = "Sign in or create account"
+public let INVITATION_UNAVAILABLE = "Invitation unavailable"
+public let INVITATION_ACCEPT_FAILED = "Could not accept invitation"
+
+/// What a preview says (`AccountInvitationPreview`): the role offered and the account it is to.
+public struct InvitationPreview: Equatable {
+  public let role: String
+  public let accountName: String
+}
+
+/// The preview of an answer (`{ invitation: { role }, account: { displayName, username } }`), or none.
+public func readInvitationPreview(_ payload: JSONValue?) -> InvitationPreview? {
+  guard let role = payload?["invitation"]?["role"]?.string else { return none }
+  let target = payload?["account"]
+  let name = target?["displayName"]?.string ?? target?["username"]?.string ?? ""
+  return InvitationPreview(role: role, accountName: name)
+}
+
+/// What the preview says in words (`Join … as …`).
+public func invitationJoinLine(_ preview: InvitationPreview) -> String { "Join \(preview.accountName) as \(preview.role)." }
+
+/// `POST /accounts/invitations/preview`'s body.
+public func invitationPreviewBody(_ token: String) -> JSONValue { jsonObject(["token": String.encode(token)]) }
+
+/// `POST /accounts/invitations/accept`'s body: the token, the account that receives access, and the confirmation.
+public func invitationAcceptBody(_ token: String, selectedUserId: String) -> JSONValue {
+  jsonObject(["token": String.encode(token), "selectedUserId": String.encode(selectedUserId), "confirmed": Bool.encode(true)])
+}
+
+/// The account that would receive access, in words (`Selected account: …`): its name (else handle, else id) and its email (else id).
+public func invitationSelectedLine(_ user: OxyUser?) -> String {
+  guard let u = user else { return "Selected account: Not signed in" }
+  let name = u.name?.displayName ?? userHandle(u) ?? u.id
+  return "Selected account: \(name) (\(u.email ?? u.id))"
+}
+
+/// Whether Confirm and accept can be pressed: a signed-in personal account, a preview, nothing in flight.
+public func canAcceptInvitation(_ user: OxyUser?, preview: InvitationPreview?, busy: Bool) -> Bool {
+  guard let u = user else { return false }
+  return !busy && preview != none && u.kind == "personal"
+}
+
+/// What the acceptance calls: the preview, the acceptance, and the account control (sign in, or switch account).
+public struct InvitationPorts {
+  public let preview: (String) async throws -> InvitationPreview
+  public let accept: (String, String) async throws -> Void
+  public let openAccounts: () -> Void
+}
+
+/// The acceptance's state for one link (`InvitationContent`): its preview, its error, whether it is in flight and whether it was
+/// accepted.
+@Observable
+public final class InvitationAcceptanceModel {
+  let ports: InvitationPorts
+  public let token: String
+  public var preview: InvitationPreview? = none
+  public var error: String = ""
+  public var busy: Bool = false
+  public var accepted: Bool = false
+
+  public init(token: String, ports: InvitationPorts) {
+    self.token = token
+    self.ports = ports
+  }
+
+  /// Reads the preview for the account in front (only signed in, only with a token); a failure is said, the preview stays none.
+  public func load(signedIn: Bool) async {
+    preview = none
+    error = ""
+    if !signedIn || token.isEmpty { return }
+    do { preview = try await ports.preview(token) } catch { self.error = failureDetail(error, INVITATION_UNAVAILABLE) }
+  }
+
+  /// Signing in or switching: the account control, never an acceptance.
+  public func changeAccount() { ports.openAccounts() }
+
+  /// Accepts for `user`, only on this press and only when it can.
+  public func accept(_ user: OxyUser?) async {
+    guard let u = user, canAcceptInvitation(u, preview: preview, busy: busy) else { return }
+    busy = true
+    error = ""
+    do {
+      try await ports.accept(token, u.id)
+      accepted = true
+    } catch { self.error = failureDetail(error, INVITATION_ACCEPT_FAILED) }
+    busy = false
+  }
+}
+
+/// A failure's own words (`reason.message`), else `fallback`.
+func failureDetail(_ error: Error, _ fallback: String) -> String {
+  do { throw error } catch let failed as SignInFailure {
+    return failed.detail ?? failed.code ?? fallback
+  } catch { return fallback }
+}
+
+/// The acceptance as drawn (`AccountInvitationAcceptance`): its title, the preview or its loading, the selected account and why it
+/// matters, Change account (or Sign in) and Confirm and accept; accepted, the line that says so; an error or an incomplete link under it.
+public struct AccountInvitationAcceptance: View {
+  let account: OxyAccount
+  let token: String
+  @State private var model: InvitationAcceptanceModel? = none
+
+  func ports() -> InvitationPorts {
+    InvitationPorts(
+      preview: { token in
+        guard let read = readInvitationPreview(try authPayload(await account.send(.post, "/accounts/invitations/preview", json: invitationPreviewBody(token)))) else {
+          throw signInFailure("INVALID_RESPONSE", 0)
+        }
+        return read
+      },
+      accept: { token, userId in
+        _ = try authPayload(await account.send(.post, "/accounts/invitations/accept", json: invitationAcceptBody(token, selectedUserId: userId)))
+      },
+      openAccounts: { if account.isSignedIn { account.openMenu() } else { account.openSignIn() } },
+    )
+  }
+
+  public var body: some View {
+    let user = account.user
+    VStack(alignment: .leading, spacing: .lg) {
+      Text(INVITATION_TITLE).weight(.semibold)
+      if let state = model {
+        if account.isSignedIn && !token.isEmpty && state.preview == none && state.error.isEmpty {
+          Text(INVITATION_LOADING).role(.progressbar)
+        }
+        if state.accepted {
+          Text(INVITATION_ACCEPTED)
+        } else {
+          if let preview = state.preview { Text(invitationJoinLine(preview)) }
+          Text(invitationSelectedLine(user))
+          Text(INVITATION_EXPLAINER)
+          Button(user != none ? INVITATION_SWITCH : INVITATION_SIGN_IN).disabled(state.busy).onPress { state.changeAccount() }
+          Button(INVITATION_CONFIRM)
+          .style(.solid)
+          .disabled(!canAcceptInvitation(user, preview: state.preview, busy: state.busy))
+          .onPress { Task { await state.accept(account.user) } }
+        }
+        if !state.error.isEmpty { Text(state.error).role(.alert) }
+      }
+      if token.isEmpty { Text(INVITATION_INCOMPLETE) }
+    }
+    .padding(.all, .xxl)
+    .frame(width: .full)
+    // One state per link and per account in front (`key={token}`): a new link or another account previews again, and nothing is accepted.
+    .task(id: "\(token)|\(account.user?.id ?? "")") {
+      let fresh = model?.token == token ? model! : InvitationAcceptanceModel(token: token, ports: ports())
+      model = fresh
+      await fresh.load(signedIn: account.isSignedIn)
+    }
+  }
+}

@@ -1,0 +1,35 @@
+// The small formats the pages share (the Expo app's utils/date-utils.ts and utils/payment-utils.ts): a day as "Feb 21, 2025",
+// a FairCoin balance, and which wallet transactions are money in.
+
+/// A day in US English (`formatDate`: `toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })`, in the
+/// device's time zone); empty for none, an empty string or one that does not parse.
+public func formatDate(_ text: String?) -> String {
+  guard let raw = text, !raw.isEmpty, let date = Date.parse(iso8601: raw) else { return "" }
+  return date.formatted(DateFormat.dateTime.month().day().year(), locale: "en-US")
+}
+
+/// FairCoin's sign (`FAIRCOIN_SYMBOL`).
+public let FAIRCOIN_SYMBOL = "⊜"
+
+/// A FairCoin balance (`formatFairCoinBalance`): the sign, a space, two decimals with no grouping (`toFixed(2)`).
+public func formatFairCoinBalance(_ balance: Double) -> String {
+  "\(FAIRCOIN_SYMBOL) \(twoDecimals(balance))"
+}
+
+/// An amount with two decimals (`amount.toFixed(2)`), as the payment histories write it.
+public func twoDecimalsOf(_ value: Double) -> String { twoDecimals(value) }
+
+/// `value.toFixed(2)`: the hundredths rounded from the number's binary value (1.005 is 1.00), a minus for a negative one.
+func twoDecimals(_ value: Double) -> String {
+  let cents = Int((abs(value) * 100.0).rounded())
+  let whole = cents / 100
+  let rest = cents % 100
+  let sign = value < 0.0 && cents > 0 ? "-" : ""
+  return "\(sign)\(whole).\(rest < 10 ? "0" : "")\(rest)"
+}
+
+/// Money in (`isCreditTransaction`): a credit, a deposit or a refund, in any case.
+public func isCreditTransaction(_ type: String?) -> Bool {
+  guard let raw = type, !raw.isEmpty else { return false }
+  return ["credit", "deposit", "refund"].contains(raw.lowercased())
+}

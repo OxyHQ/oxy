@@ -519,6 +519,22 @@ public struct ProductPlusSubscription: Equatable {
   public var offerId: String = ""
   public var offerOrigin: String = ""
   public var offerProducts: [String] = []
+  /// The payment provider's portal may open for it (`canManage`).
+  public var canManage: Bool = false
+  /// Every offer of the source, in the server's order (`offers`): what Accounts' Oxy One card lists.
+  public var offers: [ProductSubscriptionOffer] = []
+}
+
+/// One offer of a named source (`ProductSubscriptionSummary.offers[]`): its segment, offer, version, name, how it came (`individual` or
+/// `bundle`), whether it is the current one and the products it opens.
+public struct ProductSubscriptionOffer: Equatable {
+  public let segmentId: String
+  public let offerId: String
+  public var offerVersion: Int = 0
+  public var displayName: String = ""
+  public var origin: String = ""
+  public var current: Bool = false
+  public var products: [String] = []
 }
 
 /// One withdrawal the viewer may ask for or asked for (`requestedAt`).
@@ -580,10 +596,26 @@ public func productPlusSubscriptions(_ body: JSONValue?) -> [ProductPlusSubscrip
         offerId: offer?["offerId"]?.string ?? "",
         offerOrigin: offer?["origin"]?.string ?? "",
         offerProducts: (offer?["products"]?.array ?? []).compactMap { $0["id"]?.string },
+        canManage: item["canManage"]?.bool ?? false,
+        offers: (item["offers"]?.array ?? []).compactMap { readProductSubscriptionOffer($0) },
       ),
     )
   }
   return sources
+}
+
+/// One offer of a source, or none without its segment or offer id.
+func readProductSubscriptionOffer(_ value: JSONValue) -> ProductSubscriptionOffer? {
+  guard let segmentId = value["segmentId"]?.string, let offerId = value["offerId"]?.string else { return none }
+  return ProductSubscriptionOffer(
+    segmentId: segmentId,
+    offerId: offerId,
+    offerVersion: value["offerVersion"]?.int ?? 0,
+    displayName: value["displayName"]?.string ?? "",
+    origin: value["origin"]?.string ?? "",
+    current: value["current"]?.bool ?? false,
+    products: (value["products"]?.array ?? []).compactMap { $0["id"]?.string },
+  )
 }
 
 /// The withdrawals an answer lists (`{ withdrawals }`).

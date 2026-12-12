@@ -1,0 +1,281 @@
+import AccountReads
+import Agency
+import AgencyRules
+import OxyAccountCenter
+import OxyAccountData
+import Page
+import Sections
+import Session
+
+/// `/agency` (app/(tabs)/agency.tsx): what the person's agents may do, for them or an account they hold: the account, each app's
+/// maximum autonomy and its denied capabilities, the delegated grants (add, edit, revoke after asking), the runs in force (stop) and
+/// the last 50 audit events.
+struct AgencyScreen: View {
+  private let session = Session.shared
+  @Query private var accounts: [ManagedAccountNode] = managedAccountsQuery()
+  @State private var selected: String? = none
+  /// The composer: `new`, a grant's id, or none (`composerGrantId`).
+  @State private var composing: String? = none
+  @State private var now: Double = Date.now.millisecondsSince1970
+
+  func accountId() -> String { selected ?? session.accountId ?? "" }
+
+  func bots() -> [ManagedBot] {
+    (accounts.value ?? []).filter { $0.kind == "bot" }.map { ManagedBot(accountId: $0.accountId, name: agencyAccountName($0)) }
+  }
+
+  func name(_ id: String) -> String {
+    guard let node = (accounts.value ?? []).first(where: { $0.accountId == id }) else { return id }
+    return agencyAccountName(node)
+  }
+
+  func reread() { QueryCache.shared.invalidate(accountKey(["agency", accountId()])) }
+
+  /// Revokes a grant after asking (`confirmRevokeGrant`).
+  func revoke(_ grant: DelegationGrant) {
+    Task {
+      let sure = await confirm(
+        title: String(localized: "agency.revokeGrantTitle"),
+        message: String(localized: "agency.revokeGrantMessage"),
+        confirmLabel: String(localized: "agency.revoke"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      do {
+        try await revokeDelegationGrant(session.account, grantId: grant.id)
+        reread()
+        toast.success(String(localized: "agency.revoked"))
+      } catch { toast.error(failureMessage(error, String(localized: "agency.saveFailed"))) }
+    }
+  }
+
+  func setPolicy(_ appId: String, autonomy: String, denied: [String]) {
+    Task {
+      do {
+        try await putCapabilityPolicy(session.account, appId: appId, accountId: accountId(), maximumAutonomy: autonomy, deniedCapabilities: denied)
+        reread()
+      } catch { toast.error(failureMessage(error, String(localized: "agency.saveFailed"))) }
+    }
+  }
+
+  func useDefault(_ appId: String) {
+    Task {
+      do {
+        try await deleteCapabilityPolicy(session.account, appId: appId, accountId: accountId())
+        reread()
+      } catch { toast.error(failureMessage(error, String(localized: "agency.saveFailed"))) }
+    }
+  }
+
+  func stop(_ authorization: ExecutionAuthorization) {
+    Task {
+      do {
+        try await revokeExecutionAuthorization(session.account, authorizationId: authorization.id)
+        reread()
+      } catch { toast.error(failureMessage(error, String(localized: "agency.saveFailed"))) }
+    }
+  }
+
+  /// One app's ceiling (the catalogue's card): its autonomy, Use default once set, and its capabilities allowed or denied.
+  func appCard(_ catalog: CapabilityCatalog, _ data: AgencySettings) -> View {
+    let policy = data.policies.first { $0.appSlug == catalog.appId }
+    let current = policy?.maximumAutonomy ?? "autonomous"
+    let denied = policy?.deniedCapabilities ?? []
+    var capabilities: [String] = []
+    for tool in catalog.tools {
+      for capability in tool.requiredCapabilities where !capabilities.contains(capability) { capabilities.append(capability) }
+    }
+    return Card {
+      HStack(alignment: .center, spacing: .md) {
+        VStack(alignment: .leading, spacing: .xxs) {
+          Text(catalog.appId).font(.lg).weight(.semibold)
+          Text("v\(catalog.version) · \(catalog.tools.count) tools").font(.sm).foregroundStyle(.muted)
+        }
+        .grow()
+        if policy != none {
+          Button(String(localized: "agency.useDefault")).style(.plain).tint(.accent).onPress { useDefault(catalog.appId) }
+        }
+      }
+      .frame(width: .full)
+      HStack(alignment: .center, spacing: .sm) {
+        for level in AUTONOMY_LEVELS {
+          togglePill(String(localized: "agency.autonomy.\(level)"), active: level == current) {
+            setPolicy(catalog.appId, autonomy: level, denied: denied)
+          }
+          .id(level)
+        }
+      }
+      .wrap()
+      if !capabilities.isEmpty {
+        Text(String(localized: "agency.accountCapabilityPolicy")).weight(.medium)
+        Text(String(localized: "agency.accountCapabilityPolicyHint")).font(.sm).foregroundStyle(.muted)
+        HStack(alignment: .center, spacing: .sm) {
+          for capability in capabilities {
+            togglePill(capability, active: !denied.contains(capability)) {
+              setPolicy(catalog.appId, autonomy: current, denied: toggledDenied(denied, capability))
+            }
+            .id(capability)
+          }
+        }
+        .wrap()
+      }
+    }
+    .style(.outline)
+    .spacing(.md)
+    .align(.leading)
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+
+  func grantCard(_ grant: DelegationGrant) -> View {
+    Card {
+      HStack(alignment: .center, spacing: .md) {
+        VStack(alignment: .leading, spacing: .xxs) {
+          Text(name(grant.actorType == "agent" ? (grant.actorAccountId ?? "") : "")).font(.lg).weight(.semibold)
+          Text(
+            "\(grant.resource?.appId ?? "") · \(grant.resource?.resourceType ?? "") · \(String(localized: "agency.autonomy.\(grant.maximumAutonomy)"))",
+          )
+          .font(.sm)
+          .foregroundStyle(.muted)
+        }
+        .grow()
+        Icon(.shieldUser).foregroundStyle(.primary)
+      }
+      .frame(width: .full)
+      Text(grant.capabilityPackages.joined(separator: " · ")).font(.sm).foregroundStyle(.muted)
+      if !grant.toolOverrides.isEmpty {
+        Text(String(localized: "agency.exceptionsCount", count: Double(grant.toolOverrides.count))).font(.sm).foregroundStyle(.muted)
+      }
+      if !grant.limits.isEmpty {
+        Text(String(localized: "agency.limitsCount", count: Double(grant.limits.count))).font(.sm).foregroundStyle(.muted)
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        Button(String(localized: "common.edit")).style(.solid).onPress { composing = grant.id }
+        Button(String(localized: "agency.revoke")).style(.solid).tint(.danger).onPress { revoke(grant) }
+      }
+    }
+    .style(.outline)
+    .spacing(.sm)
+    .align(.leading)
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+
+  func body(_ data: AgencySettings) -> View {
+    let id = accountId()
+    let live = data.grants.filter { isActiveGrant($0, now: now) }
+    let runs = data.authorizations.filter { isLiveAuthorization($0, now: now) }
+    let agents = bots()
+    AccountsSections {
+      AccountsSection(title: String(localized: "agency.account")) {
+        ChipRow {
+          for node in (accounts.value ?? []).filter({ $0.kind != "bot" }) {
+            togglePill(agencyAccountName(node), active: node.accountId == id) {
+              selected = node.accountId
+              composing = none
+            }
+            .id(node.accountId)
+          }
+        }
+      }
+      AccountsSection(title: String(localized: "agency.appAutonomy"), subtitle: String(localized: "agency.appAutonomyHint")) {
+        for catalog in data.catalogs { appCard(catalog, data).id(catalog.id) }
+      }
+      AccountsSection(title: String(localized: "agency.delegatedAccess"), subtitle: String(localized: "agency.delegatedAccessHint")) {
+        if let editing = composing {
+          GrantComposer(
+            accountId: id,
+            bots: agents,
+            catalogs: data.catalogs,
+            grant: editing == "new" ? none : live.first { $0.id == editing },
+            onDone: { composing = none },
+          )
+          .id(editing)
+        } else {
+          Button(String(localized: agents.isEmpty ? "agency.noAgents" : "agency.addGrant"))
+          .style(.solid)
+          .disabled(agents.isEmpty || data.catalogs.isEmpty)
+          .onPress { composing = "new" }
+        }
+        if live.isEmpty {
+          EmptyStateCard(title: String(localized: "agency.noGrants"), subtitle: String(localized: "agency.noGrantsHint"))
+        } else {
+          for grant in live { grantCard(grant).id(grant.id) }
+        }
+      }
+      AccountsSection(title: String(localized: "agency.activeRuns")) {
+        if runs.isEmpty {
+          EmptyStateCard(title: String(localized: "agency.noActiveRuns"), subtitle: String(localized: "agency.noActiveRunsHint"))
+        } else {
+          for run in runs {
+            Card {
+              Text(run.tool).font(.lg).weight(.semibold)
+              Text("\(run.resourceApp) · \(run.actorType) · \(run.kind)").font(.sm).foregroundStyle(.muted)
+              Button(String(localized: "agency.stop")).style(.solid).tint(.danger).onPress { stop(run) }
+            }
+            .style(.outline)
+            .spacing(.sm)
+            .align(.leading)
+            .padding(.all, .lg)
+            .frame(width: .full)
+            .id(run.id)
+          }
+        }
+      }
+      AccountsSection(title: String(localized: "agency.history")) {
+        if data.auditEvents.isEmpty {
+          EmptyStateCard(title: String(localized: "agency.noHistory"), subtitle: String(localized: "agency.noHistoryHint"))
+        } else {
+          for event in data.auditEvents.prefix(50) {
+            Card {
+              HStack(alignment: .center, spacing: .md) {
+                Text(event.tool).font(.lg).weight(.semibold).grow()
+                Text(event.resultStatus).font(.sm).foregroundStyle(.muted)
+              }
+              .frame(width: .full)
+              Text("\(event.appId) · \(event.executorType == "agent" ? name(event.executorAccountId ?? "") : event.executorType)")
+              .font(.sm)
+              .foregroundStyle(.muted)
+              Text(event.reason).font(.sm).foregroundStyle(.muted)
+            }
+            .style(.outline)
+            .spacing(.xs)
+            .align(.leading)
+            .padding(.all, .lg)
+            .frame(width: .full)
+            .id(event.eventId)
+          }
+        }
+      }
+    }
+  }
+
+  var body: some View {
+    AccountsPage(title: String(localized: "agency.title"), subtitle: String(localized: "agency.subtitle")) {
+      AgencyBody(accountId: accountId(), accountsLoading: accounts.isLoading, accountsError: accounts.error) { data in body(data) }
+    }
+  }
+}
+
+/// The page's settings for one account, read as it changes, and the states before them (`renderContent`).
+private struct AgencyBody: View {
+  let accountId: String
+  let accountsLoading: Bool
+  let accountsError: Error?
+  let content: (AgencySettings) -> View
+  @Query private var settings: AgencySettings = agencyQuery(accountId)
+
+  var body: some View {
+    if accountsLoading || settings.isLoading {
+      RowsSkeleton(rows: 4)
+    } else if let data = settings.value, accountsError == none {
+      content(data)
+    } else {
+      EmptyStateCard(
+        title: String(localized: "agency.loadFailed"),
+        subtitle: failureMessage(accountsError ?? settings.error, String(localized: "common.error")),
+      )
+    }
+  }
+}

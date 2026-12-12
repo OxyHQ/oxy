@@ -1,0 +1,94 @@
+// Accounts' places (the Expo app's components/ui/sidebar-content.tsx `menuItems` and constants/drawer-screens.ts): the sidebar's
+// and the drawer's destinations in their order, each with its glyph in its tinted circle (the original's `sidebarIcon*` colours as
+// the theme's roles), and every route of the signed-in app with its title. `/search` is a route the sidebar does not list; the
+// retired `/authorize` and `/scan-qr` are gone (owner's decision, docs/engineering/bloom-apps-migration.md).
+
+/// One destination of the sidebar and the drawer (`MenuItem`).
+public struct AccountsNavItem: Equatable {
+  /// Its address (the Expo app's `/(tabs)/…` without the group).
+  public let href: String
+  /// The glyph in its circle (the original's MaterialCommunityIcons name, as Bloom's Remix glyph).
+  public let icon: Glyph
+  /// Its label's key (`drawer.*`).
+  public let labelKey: String
+  /// The circle's colour (`iconColor`, the original's `sidebarIcon*`).
+  public let tint: ColorRole
+}
+
+/// The sidebar's destinations, in the original's order (`menuItems`).
+public let ACCOUNTS_NAV: [AccountsNavItem] = [
+  AccountsNavItem(href: "/", icon: .home, labelKey: "drawer.home", tint: .info),
+  AccountsNavItem(
+    href: "/personal-info",
+    icon: .contactsBook,
+    labelKey: "drawer.personalInfo",
+    tint: .success,
+  ),
+  AccountsNavItem(href: "/security", icon: .lock, labelKey: "drawer.security", tint: .info),
+  AccountsNavItem(href: "/agency", icon: .robot2, labelKey: "drawer.agency", tint: .info),
+  AccountsNavItem(href: "/activity", icon: .pulse, labelKey: "drawer.activity", tint: .info),
+  AccountsNavItem(href: "/devices", icon: .computer, labelKey: "drawer.devices", tint: .info),
+  AccountsNavItem(href: "/data", icon: .shieldUser, labelKey: "drawer.data", tint: .tertiary),
+  AccountsNavItem(href: "/sharing", icon: .group, labelKey: "drawer.sharing", tint: .error),
+  AccountsNavItem(
+    href: "/managed-accounts",
+    icon: .team,
+    labelKey: "drawer.yourIdentities",
+    tint: .error,
+  ),
+  AccountsNavItem(href: "/family", icon: .share, labelKey: "drawer.thirdParty", tint: .error),
+  AccountsNavItem(href: "/payments", icon: .wallet3, labelKey: "drawer.payments", tint: .warning),
+  AccountsNavItem(href: "/storage", icon: .cloud, labelKey: "drawer.storage", tint: .warning),
+]
+
+/// One route of the signed-in app (`DrawerScreenConfig`): its file name under `app/(tabs)`, its drawer label and title keys, and
+/// whether the drawer leaves it out.
+public struct AccountsScreen: Equatable {
+  public let name: String
+  public var labelKey: String? = none
+  public var titleKey: String? = none
+  public var hidden: Bool = false
+}
+
+/// The signed-in app's routes (`DRAWER_SCREENS`), without the retired `authorize` and `scan-qr`.
+public let ACCOUNTS_SCREENS: [AccountsScreen] = [
+  AccountsScreen(name: "index", labelKey: "drawer.home", titleKey: "drawer.home"),
+  AccountsScreen(
+    name: "personal-info",
+    labelKey: "drawer.personalInfo",
+    titleKey: "drawer.personalInfo",
+  ),
+  AccountsScreen(name: "security", labelKey: "drawer.security", titleKey: "drawer.security"),
+  AccountsScreen(name: "agency", labelKey: "drawer.agency", titleKey: "drawer.agency"),
+  AccountsScreen(name: "activity", labelKey: "drawer.activity", titleKey: "drawer.activity"),
+  AccountsScreen(name: "devices", labelKey: "drawer.devices", titleKey: "drawer.devices"),
+  AccountsScreen(name: "data", labelKey: "drawer.data", titleKey: "drawer.data"),
+  AccountsScreen(name: "sharing", labelKey: "drawer.sharing", titleKey: "drawer.sharing"),
+  AccountsScreen(name: "family", labelKey: "drawer.thirdParty", titleKey: "drawer.thirdParty"),
+  AccountsScreen(name: "payments", labelKey: "drawer.payments", titleKey: "drawer.payments"),
+  AccountsScreen(name: "storage", labelKey: "drawer.storage", titleKey: "drawer.storage"),
+  AccountsScreen(
+    name: "managed-accounts",
+    labelKey: "drawer.yourIdentities",
+    titleKey: "drawer.yourIdentities",
+  ),
+  AccountsScreen(name: "search", hidden: true),
+]
+
+/// A screen's address (`index` is `/`).
+public func screenHref(_ screen: AccountsScreen) -> String {
+  screen.name == "index" ? "/" : "/\(screen.name)"
+}
+
+/// The destination an address belongs to (`isActive`): its first segment, so a device's detail keeps Your devices selected; `/` is Home.
+public func navSection(_ pathname: String) -> String {
+  let parts = pathname.components(separatedBy: "/").filter { !$0.isEmpty }
+  guard let first = parts.first else { return "/" }
+  return "/\(first)"
+}
+
+/// The selected destination for an address, or none when the address is no destination's (search).
+public func selectedNav(_ pathname: String) -> String? {
+  let section = navSection(pathname)
+  return ACCOUNTS_NAV.contains(where: { $0.href == section }) ? section : none
+}

@@ -1,0 +1,18 @@
+import OxyAccountCenter
+import Page
+import Session
+
+/// `/invitation#<token>` (app/invitation.tsx): accepting an invitation to an account (services' `AccountInvitationAcceptance`),
+/// outside the signed-in app's shell. The token arrives in the fragment, never in a request; it must leave the address bar at once,
+/// and Bloom reads the fragment (`Browser.fragment`) but cannot clear it without a navigation yet (Bloom gap B6: `history.replaceState`
+/// of the fragment alone). Until it can, the route reads no token, so the acceptance says the link is incomplete; once it can, the
+/// token is `Browser.fragment`, cleared as it is read.
+struct InvitationScreen: View {
+  private let session = Session.shared
+
+  var body: some View {
+    AccountsPage(title: String(localized: "invitation.title"), pushed: true) {
+      AccountInvitationAcceptance(account: session.account, token: "")
+    }
+  }
+}

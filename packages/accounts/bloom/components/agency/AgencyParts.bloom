@@ -1,0 +1,173 @@
+// The agency page's grant composer (the Expo app's app/(tabs)/agency.tsx `GrantComposer`, `TogglePill`, `ActionButton`): the agent,
+// the app, the capability packages, the tools excepted, the limits, the maximum autonomy, then Cancel and Save.
+
+import AccountReads
+import AgencyRules
+import OxyAccountData
+import Sections
+import Session
+
+/// A pill a press turns on or off (`TogglePill`): Bloom's chip, chosen while `active`.
+public func togglePill(_ label: String, active: Bool, _ press: () -> Void) -> View {
+  Chip(Text(label)).size(.md).toggle(Binding(get: active, set: { _ in press() }))
+}
+
+/// The composer of a new grant or of `grant` (`GrantComposer`).
+public struct GrantComposer: View {
+  public let accountId: String
+  /// The person's bots: (account id, name).
+  public let bots: [ManagedBot]
+  public let catalogs: [CapabilityCatalog]
+  public var grant: DelegationGrant? = none
+  public let onDone: () -> Void
+  @State private var draft: GrantDraft = GrantDraft()
+  @State private var started: Bool = false
+  @State private var saving: Bool = false
+
+  func catalog() -> CapabilityCatalog? { catalogs.first { $0.appId == draft.appId } }
+
+  /// One limit typed or chosen (`setLimitValues`).
+  func setLimit(_ id: String, _ value: String) {
+    var values = draft.limitValues
+    values[id] = value
+    draft.limitValues = values
+  }
+
+  /// Saves the grant (`submit`): an edit updates it, a new one is made for the account.
+  func save() {
+    guard let app = catalog(), canSaveGrant(app, draft) else { return }
+    let input = grantInput(app, draft, ownerAccountId: accountId, expiresAt: grant?.expiresAt)
+    saving = true
+    Task {
+      do {
+        if let held = grant {
+          _ = try await updateDelegationGrant(Session.shared.account, grantId: held.id, input)
+        } else {
+          _ = try await createDelegationGrant(Session.shared.account, input)
+        }
+        QueryCache.shared.invalidate(accountKey(["agency", accountId]))
+        toast.success(String(localized: grant == none ? "agency.grantCreated" : "agency.grantUpdated"))
+        saving = false
+        onDone()
+      } catch {
+        saving = false
+        toast.error(failureMessage(error, String(localized: "agency.saveFailed")))
+      }
+    }
+  }
+
+  func limitRow(_ definition: LimitDefinition) -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text("\(definition.tool) · \(definition.key)").font(.sm).foregroundStyle(.muted)
+      if definition.kind == "exact_boolean" {
+        HStack(alignment: .center, spacing: .sm) {
+          for value in ["", "true", "false"] {
+            togglePill(
+              value.isEmpty ? String(localized: "agency.noLimit") : String(localized: value == "true" ? "common.yes" : "common.no"),
+              active: (draft.limitValues[definition.id] ?? "") == value,
+            ) { setLimit(definition.id, value) }
+            .id(value.isEmpty ? "unset" : value)
+          }
+        }
+        .wrap()
+      } else {
+        TextField(
+          Binding(get: draft.limitValues[definition.id] ?? "", set: { text in setLimit(definition.id, text) }),
+          String(localized: "agency.noLimit"),
+        )
+        .keyboard(.numberPad)
+        .label("\(definition.tool) \(definition.key)")
+      }
+    }
+  }
+
+  public var body: some View {
+    let app = catalog()
+    let tools = selectedTools(app, draft)
+    let limits = limitDefinitions(app, draft)
+    Card {
+      Text(String(localized: grant == none ? "agency.newGrant" : "agency.editGrant")).font(.lg).weight(.semibold)
+      Text(String(localized: "agency.agent")).weight(.medium)
+      HStack(alignment: .center, spacing: .sm) {
+        for bot in bots {
+          togglePill(bot.name, active: bot.accountId == draft.actorAccountId) { if grant == none { draft.actorAccountId = bot.accountId } }
+          .id(bot.accountId)
+        }
+      }
+      .wrap()
+      Text(String(localized: "agency.app")).weight(.medium)
+      HStack(alignment: .center, spacing: .sm) {
+        for item in catalogs {
+          togglePill(item.appId, active: item.appId == draft.appId) {
+            if grant == none {
+              draft.appId = item.appId
+              draft.deniedTools = []
+            }
+          }
+          .id(item.id)
+        }
+      }
+      .wrap()
+      Text(String(localized: "agency.capabilityPackages")).weight(.medium)
+      HStack(alignment: .center, spacing: .sm) {
+        for capabilityPackage in CAPABILITY_PACKAGES {
+          togglePill(String(localized: "agency.packages.\(capabilityPackage)"), active: draft.packages.contains(capabilityPackage)) {
+            draft.packages = toggled(draft.packages, capabilityPackage)
+          }
+          .id(capabilityPackage)
+        }
+      }
+      .wrap()
+      if !tools.isEmpty {
+        Text(String(localized: "agency.toolExceptions")).weight(.medium)
+        Text(String(localized: "agency.toolExceptionsHint")).font(.sm).foregroundStyle(.muted)
+        HStack(alignment: .center, spacing: .sm) {
+          for tool in tools {
+            togglePill(tool.name, active: !draft.deniedTools.contains(tool.name)) { draft.deniedTools = toggled(draft.deniedTools, tool.name) }
+            .id(tool.name)
+          }
+        }
+        .wrap()
+      }
+      if !limits.isEmpty {
+        Text(String(localized: "agency.limits")).weight(.medium)
+        Text(String(localized: "agency.limitsHint")).font(.sm).foregroundStyle(.muted)
+        for definition in limits { limitRow(definition).id(definition.id) }
+      }
+      Text(String(localized: "agency.maximumAutonomy")).weight(.medium)
+      HStack(alignment: .center, spacing: .sm) {
+        for level in AUTONOMY_LEVELS {
+          togglePill(String(localized: "agency.autonomy.\(level)"), active: level == draft.autonomy) { draft.autonomy = level }.id(level)
+        }
+      }
+      .wrap()
+      if missingSensitiveLimits(app, draft) {
+        Text(String(localized: "agency.sensitiveLimitsRequired")).font(.sm).foregroundStyle(.error)
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        Button(String(localized: "common.cancel")).style(.outline).onPress { onDone() }
+        Button(String(localized: saving ? "common.loading" : "common.save"))
+        .style(.solid)
+        .disabled(saving || !canSaveGrant(app, draft))
+        .onPress { save() }
+      }
+    }
+    .style(.outline)
+    .spacing(.md)
+    .align(.leading)
+    .padding(.all, .lg)
+    .frame(width: .full)
+    .task {
+      if !started {
+        draft = grantDraft(grant, bots: bots.map { $0.accountId }, catalogs: catalogs)
+        started = true
+      }
+    }
+  }
+}
+
+/// One of the person's bots, the agents a grant can name.
+public struct ManagedBot: Equatable {
+  public let accountId: String
+  public let name: String
+}

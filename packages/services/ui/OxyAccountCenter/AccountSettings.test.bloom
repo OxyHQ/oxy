@@ -21,6 +21,12 @@ test("a node reads its account, kind, relationship, permissions and categories v
   #expect(readManagedAccountNode(try! JSON.parse("{}")) == none)
 }
 
+test("a node keeps the caller's membership role, none without a membership role") {
+  #expect(managed(ORG_NODE).role == none)
+  let editor = managed(ORG_NODE.replacingOccurrences(of: "\"callerMembership\":{", with: "\"callerMembership\":{\"role\":\"editor\","))
+  #expect(editor.role == "editor")
+}
+
 test("Save sends only a change, never an empty name, the bio's clear as null, and categories only when they moved") {
   let node = managed(ORG_NODE)
   #expect(managedAccountUpdate(node, name: "The Collective", bio: "We build", categories: ["cooperative", "retired_x"]) == none)

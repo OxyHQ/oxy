@@ -1,0 +1,85 @@
+// The accounts a person holds or operates, grouped as the identities page and the home's identities card draw them (the Expo
+// app's hooks/managed-accounts/useManagedAccountGroups.ts), over the center's `ManagedAccountNode` (`GET /accounts`, services'
+// `loadManagedAccounts`).
+
+import OxyAccountCenter
+
+/// The groups (`ManagedAccountGroups`): what the person owns, by kind (never their personal account), and what they are a member of.
+public struct ManagedAccountGroups: Equatable {
+  public var organizations: [ManagedAccountNode] = []
+  public var projects: [ManagedAccountNode] = []
+  public var bots: [ManagedAccountNode] = []
+  public var channels: [ManagedAccountNode] = []
+  public var shared: [ManagedAccountNode] = []
+
+  /// Every account in a group (`totalCount`).
+  public var totalCount: Int {
+    organizations.count + projects.count + bots.count + channels.count + shared.count
+  }
+}
+
+/// Groups the accounts (`useManagedAccountGroups`): owned ones (not a membership, not personal) by kind, memberships as shared.
+public func managedAccountGroups(_ accounts: [ManagedAccountNode]) -> ManagedAccountGroups {
+  let owned = accounts.filter { $0.relationship != "member" && $0.kind != "personal" }
+  return ManagedAccountGroups(
+    organizations: owned.filter { $0.kind == "organization" },
+    projects: owned.filter { $0.kind == "project" },
+    bots: owned.filter { $0.kind == "bot" },
+    channels: owned.filter { $0.kind == "channel" },
+    shared: accounts.filter { $0.relationship == "member" },
+  )
+}
+
+/// Whether the caller's membership holds any of `permissions` (`hasCallerPermission`): none without a membership.
+public func hasCallerPermission(_ node: ManagedAccountNode, _ permissions: [String]) -> Bool {
+  permissions.contains(where: { node.permissions.contains($0) })
+}
+
+/// Whether the caller may switch INTO the account (`canSwitchIntoAccount`): their own always; else an organization or a project
+/// (`isOperatorSwitchTargetKind`) whose membership grants `account:act_as`, or that they own when no membership was sent.
+public func canSwitchIntoAccount(_ node: ManagedAccountNode) -> Bool {
+  if node.relationship == "self" { return true }
+  if node.kind != "organization" && node.kind != "project" { return false }
+  if !node.permissions.isEmpty || node.role != none { return node.permissions.contains("account:act_as") }
+  return node.relationship == "owner"
+}
+
+/// The caller's role on the account (`getNodeRole`): the membership's, else `viewer` for a membership and `owner` otherwise.
+public func managedAccountRole(_ node: ManagedAccountNode) -> String {
+  if let role = node.role, !role.isEmpty { return role }
+  return node.relationship == "member" ? "viewer" : "owner"
+}
+
+/// A role's badge colour (`getRoleBadgeColor`: the sidebar's personal info, security, payments, data and storage colours, else the
+/// icon's grey), as Bloom's chip hues.
+public func roleHue(_ role: String) -> ChipHue {
+  switch role {
+  case "owner":
+    return .lime
+  case "admin":
+    return .blue
+  case "editor":
+    return .yellow
+  case "developer":
+    return .purple
+  case "billing":
+    return .orange
+  default:
+    return .gray
+  }
+}
+
+/// The line under a managed account's name (`subtitle`): `@username`, else the key's short handle (`0x12345678…`), else none (the
+/// page says it has no username yet).
+public func managedAccountHandle(_ node: ManagedAccountNode) -> String? {
+  if let name = node.user.username, !name.trimmed().isEmpty { return "@\(name)" }
+  if let key = node.user.publicKey, !key.isEmpty { return publicKeyHandle(key) }
+  return none
+}
+
+/// A key's short handle (`formatPublicKeyHandle`): `0x` and its first eight characters, an ellipsis after a longer one.
+public func publicKeyHandle(_ publicKey: String) -> String {
+  let cleaned = publicKey.hasPrefix("0x") ? String(publicKey.dropFirst(2)) : publicKey
+  if cleaned.count <= 8 { return "0x\(cleaned)" }
+  return "0x\(cleaned.prefix(8))…"
+}

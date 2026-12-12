@@ -1,0 +1,141 @@
+import AccountReads
+import ManagedAccountGroups
+import Navigation
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+import OxyFollow
+import Page
+import Sections
+import Session
+
+/// The least a query reads people for (`MIN_SEARCH_LENGTH`).
+private let MIN_SEARCH_LENGTH = 2
+/// How long the query rests before the people are read (`SEARCH_DEBOUNCE_MS`).
+private let SEARCH_DEBOUNCE_MS = 500.0
+
+/// `/search?q=` (app/(tabs)/search.tsx): the pages whose name holds the query and the people it finds (never the person, nor anyone
+/// they blocked or restricted), each with Follow and a press opening their profile; with no query, where to start and six pages to
+/// go to. The original's search field went with its header, so the query comes from the address (the home's search and its
+/// suggestions), as there.
+struct SearchScreen: View {
+  /// The query (`?q=`), none for an empty search.
+  let q: String?
+  private let session = Session.shared
+  /// The query once it has rested (`useDebounce`).
+  @State private var settled: String = ""
+
+  func query() -> String { (q ?? "").trimmed() }
+
+  func pages() -> [AccountsNavItem] {
+    let text = query().lowercased()
+    if text.isEmpty { return [] }
+    return ACCOUNTS_NAV.filter { String(localized: $0.labelKey).lowercased().contains(text) }
+  }
+
+  func start() -> View {
+    VStack(alignment: .center, spacing: .xl) {
+      Icon(.search).size(.xxxl)
+      VStack(alignment: .center, spacing: .sm) {
+        Text(String(localized: "search.startTitle")).font(.title2).weight(.bold).textAlign(.center)
+        Text(String(localized: "search.startSubtitle")).foregroundStyle(.muted).textAlign(.center)
+      }
+      VStack(alignment: .leading, spacing: .md) {
+        Text(String(localized: "search.suggestionsTitle")).weight(.semibold)
+        GroupedSection {
+          for item in ACCOUNTS_NAV.prefix(6) {
+            accountRow(String(localized: item.labelKey), glyph: item.icon, tint: item.tint, chevron: true, onPress: { push(href: item.href) })
+            .label(String(localized: "a11y.suggestion", args: ["title": String(localized: item.labelKey)]))
+            .id(item.href)
+          }
+        }
+      }
+      .frame(width: .full)
+    }
+    .padding(.vertical, .xxl)
+    .frame(width: .full)
+  }
+
+  var body: some View {
+    AccountsPage(title: String(localized: "home.search")) {
+      if query().isEmpty {
+        start()
+      } else {
+        SearchResults(query: query(), settled: settled, pages: pages())
+      }
+    }
+    .task(id: query()) {
+      do { try await sleep(for: .milliseconds(SEARCH_DEBOUNCE_MS)) } catch { return }
+      settled = query()
+    }
+  }
+}
+
+/// What a query found (`resultsCount`, Screens, People), the people read once the query rests.
+private struct SearchResults: View {
+  let query: String
+  let settled: String
+  let pages: [AccountsNavItem]
+  private let session = Session.shared
+  @Query private var people: [OxyUser] = profileSearchQuery(settled)
+  @Query private var hidden: [String] = hiddenPeopleQuery()
+
+  /// The people found, less the person and anyone they blocked or restricted.
+  func found() -> [OxyUser] {
+    if settled.count < MIN_SEARCH_LENGTH { return [] }
+    guard let me = session.accountId else { return [] }
+    let hide = hidden.value ?? []
+    return (people.value ?? []).filter { !$0.id.trimmed().isEmpty && $0.id != me && !hide.contains($0.id) }
+  }
+
+  /// A person's line (`subtitle`): their bio, else `@username`, else their key's short handle, else their name.
+  func line(_ user: OxyUser, _ name: String) -> String {
+    if let bio = user.bio, !bio.isEmpty { return bio }
+    if let username = user.username, !username.trimmed().isEmpty { return "@\(username.trimmed())" }
+    if let key = user.publicKey, !key.isEmpty { return publicKeyHandle(key) }
+    return name
+  }
+
+  var body: some View {
+    let list = found()
+    let searching = settled.count >= MIN_SEARCH_LENGTH && people.isFetching
+    VStack(alignment: .leading, spacing: .xxl) {
+      Text(String(localized: "search.resultsCount", args: ["query": query], count: Double(pages.count + list.count)))
+      .foregroundStyle(.muted)
+      if pages.isEmpty && list.isEmpty && !searching {
+        EmptyStateCard(art: .people, title: String(localized: "search.noResults"), subtitle: String(localized: "search.noResultsSubtitle"))
+      } else {
+        if !pages.isEmpty {
+          AccountsSection(title: String(localized: "search.screens")) {
+            GroupedSection {
+              for item in pages {
+                accountRow(String(localized: item.labelKey), glyph: item.icon, tint: item.tint, chevron: true, onPress: { push(href: item.href) })
+                .id(item.href)
+              }
+            }
+          }
+        }
+        if searching && list.isEmpty {
+          AccountsSection(title: String(localized: "search.searchingUsers")) { RowsSkeleton(rows: 2) }
+        }
+        if !list.isEmpty {
+          AccountsSection(title: String(localized: "search.people")) {
+            GroupedSection {
+              for user in list {
+                let name = user.name?.displayName ?? userHandle(user) ?? ""
+                GroupedSectionItem(name)
+                .leadingView(Avatar(avatarURL(user) ?? "", { name: name }).size(.lg))
+                .description(line(user, name))
+                .trailing(OxyFollowButton(account: session.account, userId: user.id, initiallyFollowing: false, username: user.username, size: .sm))
+                .chevron(true)
+                .onPress { session.showScreen("Profile", props: ["userId": user.id, "username": user.username ?? ""]) }
+                .id(user.id)
+              }
+            }
+          }
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}

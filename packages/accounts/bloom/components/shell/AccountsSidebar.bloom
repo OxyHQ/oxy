@@ -1,0 +1,65 @@
+// Accounts' navigation (the Expo app's components/ui/sidebar-content.tsx, in `DesktopSidebar` and the drawer's `DrawerContent`):
+// Oxy's mark (the header's logo: a press goes home), the destinations as one block centred in the room, each with its glyph in its
+// tinted circle, and Oxy's account control. BloomUI's one `Sidebar` in the form the shell asks for: docked, its rail, or the reveal
+// drawer's.
+
+import AccountsChrome
+import Navigation
+import OxyAccountCenter
+import OxyAccountSheet
+import OxyAccountUI
+import Session
+import Sidebar
+
+public struct AccountsSidebar: View {
+  public let form: SidebarForm
+  @Environment(\.pathname) private var pathname
+  private let session = Session.shared
+  private let chrome = AccountsChrome.shared
+
+  /// After any navigation the compact drawer closes (`onNavigate`).
+  func done() { chrome.closeDrawer() }
+
+  func items() -> [SidebarNavItem] {
+    ACCOUNTS_NAV
+    .map {
+      entry in
+      SidebarNavItem(
+        id: entry.href,
+        label: String(localized: entry.labelKey),
+        icon: { _, _ in AccountRowIcon(glyph: entry.icon, tint: entry.tint) },
+        href: entry.href,
+      )
+    }
+  }
+
+  public var body: some View {
+    Sidebar(
+      state: accountsSidebarState,
+      items: items(),
+      selected: selectedNav(pathname),
+      onNavigate: { id in
+        done()
+        push(href: id)
+      },
+      size: .sm,
+      contentAlignment: .center,
+      logo: SidebarLogo(
+        icon: { OxyMark(size: 32.0) },
+        label: String(localized: "a11y.logo"),
+        href: "/",
+      ),
+      footer: { collapsed in
+        // Oxy's account control: the person and the shared account menu (its switcher, Manage, Sign out), or Sign in.
+        ProfileButton(
+          account: session.account,
+          expanded: !collapsed,
+          onBeforeAddAccount: { done() },
+        )
+      },
+      onClose: { done() },
+      messages: SidebarMessages(close: String(localized: "a11y.close")),
+      form: form,
+    )
+  }
+}

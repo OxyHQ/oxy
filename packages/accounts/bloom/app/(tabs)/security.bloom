@@ -1,0 +1,66 @@
+import AccountReads
+import OxyAccountCenter
+import OxyAccountData
+import Page
+import Sections
+import Security
+import SecuritySections
+import Session
+
+/// `/security` (app/(tabs)/security.tsx): the recommendations, the recent security activity, Oxy's sign-in & security page (the
+/// email, password, authenticator and Commons, and every session: services' `SignInSecurityScreen`), the devices by type, what Oxy's
+/// apps did for the account and the connected apps. The biometric app lock and its "On this device" section are the phones' (the web
+/// never locks and the original draws neither there), so the web has none.
+struct SecurityScreen: View {
+  private let session = Session.shared
+  @Query private var devices: [UserDevice] = devicesQuery()
+  @Query private var recent: SecurityActivityPage = recentSecurityQuery(10)
+  @Query private var root: IdentityRootStatus? = identityRootQuery()
+  @Query private var sessions: [DeviceSessionInfo] = deviceSessionsQuery()
+  /// How a personal account without a key signs in (`useSignInMethods`), for the recommendations.
+  @State private var methods = AccountSecurityState()
+
+  /// A personal account without a key (`keylessPerson`): only it has sign-in methods to recommend.
+  func keyless() -> Bool { !isKeyedAccount(session.user) && isPersonalAccount(session.user) }
+
+  /// How the account is kept, none while unknown.
+  func rootStatus() -> IdentityRootStatus? {
+    guard let read = root.value else { return none }
+    return read
+  }
+
+  func input() -> SecurityRecommendationInput {
+    SecurityRecommendationInput(
+      rootStatus: rootStatus(),
+      signInMethods: keyless() ? methods.methods : none,
+      sessions: sessions.value,
+      deviceCount: devices.value?.count ?? 0,
+      securityActivities: recent.value?.events ?? [],
+    )
+  }
+
+  func content() -> View {
+    if devices.isLoading || session.user == none {
+      SecuritySkeleton()
+    } else {
+      AccountsSections {
+        let recommendations = selectSecurityRecommendations(input())
+        if !recommendations.isEmpty {
+          AccountsSection(title: String(localized: "security.sections.recommendations")) {
+            GroupedSection { recommendationRows(input()) }
+          }
+        }
+        SecurityActivitySection(events: recent.value?.events ?? [], loading: recent.isLoading)
+        SignInSecurityScreen(account: session.account)
+        DevicesSection(devices: devices.value ?? [])
+        FirstPartyActivitySection()
+        ConnectedAppsSection()
+      }
+    }
+  }
+
+  var body: some View {
+    AccountsPage(title: String(localized: "security.title"), subtitle: String(localized: "security.subtitle")) { content() }
+    .task(id: session.accountId) { if keyless() { await methods.load(session.account) } }
+  }
+}

@@ -22,13 +22,18 @@ public struct EncryptedStorageItem: Equatable {
 }
 
 /// The account's storage (`AccountStorageModel`): bytes used and allowed, the plan, the bytes of each category when the server
-/// sent them (a category it left out is 0), and each app's encrypted files (none from a server before them).
+/// sent them (a category it left out is 0), and each app's encrypted files (none from a server before them); how many items each
+/// category holds (`categories.<key>.count`) and when the server last counted (`updatedAt`), as Accounts' storage page lists them.
 public struct AccountStorage: Equatable {
   public let usedBytes: Double
   public let limitBytes: Double
   public let plan: String?
   public let categories: [String: Double]?
   public var encrypted: [EncryptedStorageItem] = []
+  /// Each category's count of items, where the server sent one.
+  public var counts: [String: Int] = [:]
+  /// When the server last counted (ISO), none when it did not say.
+  public var updatedAt: String? = none
 }
 
 /// The encrypted items of a `/storage/usage` answer (`encryptedFiles`), an item without bytes left out.
@@ -53,16 +58,25 @@ public func readAccountStorage(_ payload: JSONValue?) -> AccountStorage? {
     return none
   }
   var categories: [String: Double]? = none
+  var counts: [String: Int] = [:]
   if let held = o["categories"]?.object {
     var bytes: [String: Double] = [:]
     for (key, value) in held {
       if let n = value.object?["bytes"]?.number {
         bytes[key] = n
       }
+      if let n = value.object?["count"]?.int {
+        counts[key] = n
+      }
     }
     categories = bytes
   }
-  return AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories, encrypted: readEncryptedStorage(payload))
+  var read = AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories, encrypted: readEncryptedStorage(payload))
+  read.counts = counts
+  if let counted = o["updatedAt"]?.string {
+    read.updatedAt = counted
+  }
+  return read
 }
 
 /// An encrypted item's words: "<App> encrypted files" with its registry name, else "Other encrypted files".

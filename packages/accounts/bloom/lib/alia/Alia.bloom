@@ -1,0 +1,32 @@
+// Accounts' Alia (the Expo app's components/ask-alia.tsx `AccountsAskProvider`): the Gemies SDK's one sheet for the whole app on the
+// person's Oxy account. Her calls to the Gemies API carry the account's bearer (`client(_:)` refreshes it and answers a 401 once),
+// she is told she is in Accounts (`alia.clientContext`, which describes the app only: never a token, a code or another secret of the
+// account), and asking signed out opens Oxy's sign-in. The original also labels the conversations Accounts' (`app="accounts"`) and
+// greets with three suggestions of its own (`alia.suggestion.*`); the SDK's Bloom host takes neither yet (a Gemies SDK gap).
+
+import Api
+import AskAlia
+import ChatKit
+import OxyCore
+import OxyHost
+import Session
+
+/// How Accounts' Alia reaches the person.
+@MainActor
+public func accountsAlia() -> AskAliaHost {
+  let session = Session.shared
+  return AskAliaHost(
+    signedIn: { session.signedIn },
+    account: { session.accountId },
+    signIn: { session.signIn() },
+    access: {
+      TurnAccess(
+        api: clientAPI({ session.account.client(HTTPClient(baseURL: URL.parse(GEMIES_API_URL) ?? fatal("no URL"))) }),
+        authorization: { await session.account.session.authorization() },
+        refresh: { await session.account.session.credentials.refreshAccessToken("response-401") != none },
+      )
+    },
+    locale: { Locale.current.identifier },
+    context: { String(localized: "alia.clientContext") },
+  )
+}

@@ -1,0 +1,35 @@
+// The quick actions at the window's foot (the Expo app's components/ui/bottom-action-bar.tsx), the same at every width: read the
+// account again, open the account center (`drawer.devices`), and switch between light and dark. The scan-QR action and the
+// phone's scan/to-top FAB are gone with `/scan-qr` (owner's decision). Bloom's icon buttons, at the trailing end of the shell's
+// foot (AppShell's `footer`, held at the window's bottom), in flow.
+
+import AccountsChrome
+import Session
+
+public struct BottomActionBar: View {
+  private let session = Session.shared
+  private let appearance = Appearance.shared
+
+  public init() {}
+
+  /// What the page shows now. Bloom reads no system scheme yet (a Bloom gap): following the system, the toggle treats it as light.
+  func dark() -> Bool { showsDark(appearance.mode, systemDark: false) }
+
+  public var body: some View {
+    VStack(alignment: .trailing, spacing: .none) {
+      ButtonGroup {
+        Button(Icon(.refresh))
+        .label(String(localized: "a11y.refresh"))
+        .onPress { Task { await session.refresh() } }
+        Button(Icon(.computer))
+        .label(String(localized: "drawer.devices"))
+        .onPress { session.manageAccount() }
+        Button(Icon(dark() ? .sun : .moon))
+        .label(String(localized: "a11y.themeToggle"))
+        .onPress { appearance.setMode(toggledAppearance(appearance.mode, systemDark: false)) }
+      }
+    }
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+}

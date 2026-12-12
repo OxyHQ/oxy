@@ -1,0 +1,99 @@
+import AccountReads
+import ActivityFormat
+import I18n
+import OxyAccountCenter
+import OxyAccountData
+import Page
+import Security
+import Sections
+import Session
+
+/// `/activity` (app/(tabs)/activity.tsx): the account's security events, 30 at a time, grouped by day (today, yesterday, the last
+/// seven days, then each date), each with its glyph in its severity's colour, its label and its line; a press opens its details
+/// (one at a time); Load more reads the next page.
+struct ActivityScreen: View {
+  private let session = Session.shared
+  private let locale = AccountsLocale.shared
+  @PagedQuery(key: accountKey(["security-activity", "paged"]), initialPage: 0, nextPage: { last, _ in last.nextOffset }, enabled: Session.shared.signedIn)
+  private var pages: SecurityActivityPage = {
+    offset, _ in try await loadSecurityActivity(Session.shared.account, limit: SECURITY_ACTIVITY_PAGE_SIZE, offset: offset)
+  }
+  /// The event whose details are open (`expandedId`).
+  @State private var expanded: String? = none
+
+  func events() -> [SecurityEvent] { pages.pages.flatMap { $0.events } }
+
+  func toggle(_ id: String) { expanded = expanded == id ? none : id }
+
+  /// One event (`ActivityEventRow`): its glyph in its severity's colour, its label and line, the chevron that opens its details.
+  func row(_ event: SecurityEvent) -> View {
+    let open = expanded == event.id
+    let severity = event.severity.isEmpty ? eventSeverity(event.eventType) : event.severity
+    Group {
+      GroupedSectionItem(eventTitle(event))
+      .leadingView(AccountRowIcon(glyph: eventGlyph(event.eventType), tint: severityTint(severity)))
+      .description(eventSubtitle(event, locale: locale.locale))
+      .trailing(Icon(open ? .arrowUpS : .arrowDownS).foregroundStyle(.muted))
+      .chevron(false)
+      .hint(String(localized: open ? "a11y.activityCollapse" : "a11y.activityExpand"))
+      .onPress { toggle(event.id) }
+      if open {
+        VStack(alignment: .leading, spacing: .smPlus) {
+          for detail in activityDetails(event, locale: locale.locale) {
+            VStack(alignment: .leading, spacing: .xxs) {
+              Text(detail.label).font(.sm).foregroundStyle(.muted)
+              Text(detail.value).lines(3)
+            }
+            .id(detail.key)
+          }
+        }
+        .padding(.horizontal, .lg)
+        .padding(.bottom, .lg)
+        .frame(width: .full)
+        .label(String(localized: "a11y.activityDetails"))
+      }
+    }
+  }
+
+  func list() -> View {
+    let all = events()
+    if pages.isLoading && all.isEmpty {
+      RowsSkeleton(rows: 5)
+    } else if pages.isFailed {
+      EmptyState(String(localized: "activity.errorTitle"))
+      .icon(.errorWarning)
+      .description(failureMessage(pages.error, String(localized: "activity.errorMessage")))
+      .action(Button(String(localized: "activity.retry")).onPress { Task { try? await pages.refetch() } })
+      .style(.compact)
+      .background(.card)
+      .corner(.lg)
+      .frame(width: .full)
+    } else if all.isEmpty {
+      EmptyStateCard(art: .security, title: String(localized: "activity.empty.title"), subtitle: String(localized: "activity.empty.subtitle"))
+    } else {
+      AccountsSections {
+        for group in activityGroups(all, locale: locale.locale) {
+          AccountsSection(title: group.title) {
+            GroupedSection { for event in group.events { row(event).id(event.id) } }
+          }
+          .id(group.day.id)
+        }
+        if pages.hasMore {
+          VStack(alignment: .center, spacing: .none) {
+            Button(String(localized: "activity.loadMore"))
+            .style(.outline)
+            .tint(.neutral)
+            .loading(pages.isLoadingMore)
+            .disabled(pages.isLoadingMore)
+            .onPress { Task { try? await pages.loadMore() } }
+          }
+          .frame(width: .full)
+        }
+      }
+    }
+  }
+
+  var body: some View {
+    AccountsPage(title: String(localized: "activity.title"), subtitle: String(localized: "activity.subtitle")) { list() }
+  }
+}

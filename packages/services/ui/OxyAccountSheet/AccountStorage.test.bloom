@@ -14,6 +14,15 @@ test("a usage answer reads its totals, plan and categories; none without both to
   #expect(storage("{\"totalUsedBytes\":1,\"totalLimitBytes\":2}").categories == none)
 }
 
+test("a usage answer keeps each category's count and when the server counted; none of either when it sent none") {
+  let read = storage("{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"updatedAt\":\"2026-12-01T10:00:00.000Z\",\"categories\":{\"documents\":{\"bytes\":25,\"count\":3},\"mail\":{\"bytes\":5}}}")
+  #expect(read.counts == ["documents": 3])
+  #expect(read.updatedAt == "2026-12-01T10:00:00.000Z")
+  let bare = storage("{\"totalUsedBytes\":1,\"totalLimitBytes\":2}")
+  #expect(bare.counts.isEmpty)
+  #expect(bare.updatedAt == none)
+}
+
 test("the breakdown keeps each category's bytes and colour, leaves out empty ones and counts the unattributed bytes as Other") {
   let segments = accountStorageSegments(storage("{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"categories\":{\"photosVideos\":{\"bytes\":40},\"documents\":{\"bytes\":25},\"recordings\":{\"bytes\":10},\"mail\":{\"bytes\":5},\"family\":{\"bytes\":0},\"other\":{\"bytes\":10}}}"))!
   #expect(segments.map { $0.key } == ["accountMenu.storage.categories.photosVideos", "accountMenu.storage.categories.documents", "accountMenu.storage.categories.recordings", "accountMenu.storage.categories.mail", "accountMenu.storage.categories.other"])

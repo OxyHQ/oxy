@@ -1,0 +1,17 @@
+import AccountsChrome
+
+// The rule of the Expo app's contexts/theme-mode-context.tsx `toggleTheme`.
+
+test("from the system's scheme the toggle picks the opposite one; light and dark swap") {
+  #expect(toggledAppearance(.system, systemDark: true) == AppearanceMode.light)
+  #expect(toggledAppearance(.system, systemDark: false) == AppearanceMode.dark)
+  #expect(toggledAppearance(.light, systemDark: true) == AppearanceMode.dark)
+  #expect(toggledAppearance(.dark, systemDark: false) == AppearanceMode.light)
+}
+
+test("the page shows dark by the person's choice, else by the system's") {
+  #expect(showsDark(.system, systemDark: true))
+  #expect(!showsDark(.system, systemDark: false))
+  #expect(showsDark(.dark, systemDark: false))
+  #expect(!showsDark(.light, systemDark: true))
+}

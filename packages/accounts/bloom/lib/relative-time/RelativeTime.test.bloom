@@ -1,0 +1,20 @@
+import RelativeTime
+
+// The buckets of the Expo app's utils/relative-time.ts.
+
+test("under a minute is just now, then minutes, hours and days, and from a week the date") {
+  #expect(relativeBucket(elapsedMs: 59000.0) == RelativeBucket(unit: "justNow"))
+  #expect(relativeBucket(elapsedMs: 5.0 * 60000.0) == RelativeBucket(unit: "minutes", count: 5))
+  #expect(relativeBucket(elapsedMs: 3.0 * 3600000.0) == RelativeBucket(unit: "hours", count: 3))
+  #expect(relativeBucket(elapsedMs: 2.0 * 86400000.0) == RelativeBucket(unit: "days", count: 2))
+  #expect(relativeBucket(elapsedMs: 8.0 * 86400000.0) == RelativeBucket(unit: "date"))
+  #expect(relativeBucket(elapsedMs: -5000.0) == RelativeBucket(unit: "justNow"))
+}
+
+test("a missing or unreadable date is the fallback; a week-old one its day") {
+  #expect(formatRelativeTime(none, fallback: "Unknown") == "Unknown")
+  #expect(formatRelativeTime("", fallback: "Unknown") == "Unknown")
+  #expect(formatRelativeTime("not a date", fallback: "Never") == "Never")
+  let now = Date.parse(iso8601: "2026-12-12T12:00:00.000Z")!.millisecondsSince1970
+  #expect(formatRelativeTime("2026-11-01T12:00:00.000Z", now: now).contains("2026"))
+}

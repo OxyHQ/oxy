@@ -1,0 +1,21 @@
+// Accounts' public values (the Expo app's constants/oxy.ts and constants/auth), safe to commit: its Oxy application, the
+// Oxy API, the page Get the app opens and Commons' delete-account link.
+
+/// The web app's Oxy application (`WEB_OXY_CLIENT_ID`): the registered `ApplicationCredential` publicKey the registry
+/// classifies. Its bridge answers at the page's origin (`OxyAccount`'s default redirect), which is `OXY_AUTH_REDIRECT_URI`
+/// (`https://accounts.oxy.so`) in production and the dev server's own origin locally. Android's (`NATIVE_OXY_CLIENT_ID`)
+/// comes with the Android app.
+public let ACCOUNTS_CLIENT_ID = "oxy_dk_5f34d55165d830de8a06b2e41e3fb5756cb04df5667584d7"
+
+/// The Oxy API every page reads (`API_URL`; the Expo app's local override `EXPO_PUBLIC_API_URL` is no env here).
+public let ACCOUNTS_API_URL = "https://api.oxy.so"
+
+/// The app's own origin (`OXY_AUTH_REDIRECT_URI`).
+public let ACCOUNTS_URL = "https://accounts.oxy.so"
+
+/// Where "Get the app to create one" goes (`CREATE_ACCOUNT_HELP_URL`): identities are created in Commons.
+public let GET_THE_APP_URL = "https://oxy.so/download"
+
+/// Commons' delete-account flow (`COMMONS_DELETE_ACCOUNT_URL`): deleting a keyed account is signed with its key, which only
+/// Commons holds.
+public let COMMONS_DELETE_ACCOUNT_URL = "commons://delete-account"
