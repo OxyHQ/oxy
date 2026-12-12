@@ -73,6 +73,7 @@ public struct ClarityNews: View {
               }
               .frame(width: .full)
               .flex(1)
+              .basis("384")
               .frame(minWidth: "288")
               .id(story.id)
             }

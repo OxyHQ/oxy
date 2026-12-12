@@ -77,6 +77,7 @@ public struct ClarityUsage: View {
       }
       .frame(width: .full)
       .flex(1)
+      .basis("384")
       .frame(minWidth: "288")
       VStack(alignment: .leading, spacing: .none) {
         if usage.isLoading {
@@ -99,6 +100,7 @@ public struct ClarityUsage: View {
         }
       }
       .flex(1)
+      .basis("384")
       .frame(minWidth: "288")
     }
     .wrap()

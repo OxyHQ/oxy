@@ -151,7 +151,7 @@ public struct ClaimsQueue: View {
 }
 
 /// One filter of the queue (the original's labelled `ChipRow` of checkbox chips): its label, then a chip per value, scrolling
-/// sideways. The DOM renderer draws no `ChipRow` yet, so the chips sit in a sideways `ScrollArea`.
+/// sideways.
 struct ClaimFilterRow: View {
   let label: String
   let options: [String]
@@ -162,17 +162,14 @@ struct ClaimFilterRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .xs) {
       Text(label).font(.xs).foregroundStyle(.muted)
-      ScrollArea {
-        HStack(spacing: .sm) {
-          for option in options {
-            Chip(String(localized: "\(labelKey).\(option)"))
-              .size(.sm)
-              .toggle(Binding(get: isOn(option), set: { _ in toggle(option) }))
-              .id(option)
-          }
+      ChipRow {
+        for option in options {
+          Chip(String(localized: "\(labelKey).\(option)"))
+            .size(.sm)
+            .toggle(Binding(get: isOn(option), set: { _ in toggle(option) }))
+            .id(option)
         }
       }
-      .axis(.horizontal)
       .label(label)
     }
     .frame(width: .full)

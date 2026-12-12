@@ -83,8 +83,8 @@ struct PlaygroundScreen: View {
         // Ahead of every control: a run is a real request against a real credential.
         InferenceAvailabilityNotice()
         HStack(alignment: .top, spacing: "2xl") {
-          PlaygroundConnection().flex(1).frame(minWidth: "288")
-          PlaygroundParameters(params: $params).flex(1).frame(minWidth: "288")
+          PlaygroundConnection().flex(1).basis("384").frame(minWidth: "288")
+          PlaygroundParameters(params: $params).flex(1).basis("288").frame(minWidth: "288")
         }
         .wrap()
         .frame(width: .full)

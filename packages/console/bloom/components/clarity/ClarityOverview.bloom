@@ -67,6 +67,7 @@ public struct ClarityOverview: View {
         }
         .frame(width: .full)
         .flex(1)
+        .basis("384")
         .frame(minWidth: "288")
         GroupedSection {
           for id in CLARITY_SECTIONS.dropFirst() {
@@ -80,6 +81,7 @@ public struct ClarityOverview: View {
         .caption(String(localized: "clarityPage.overview.resourcesDescription"))
         .separator(.line)
         .flex(1)
+        .basis("384")
         .frame(minWidth: "288")
       }
       .wrap()
