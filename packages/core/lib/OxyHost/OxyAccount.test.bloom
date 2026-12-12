@@ -400,3 +400,48 @@ test("a first boot with nothing stored still ends signed out") {
   #expect(await account.signedOutReason == "no_session")
   lanes.forget("client-e")
 }
+
+/// The account as it reads while `PUT /users/me` is on the wire, and after.
+final class ProfileWire {
+  var refuse: Bool = false
+  var shownDuring: [String] = []
+}
+
+@MainActor
+func profileEdited(_ wire: ProfileWire) async -> (String, String?, Bool) {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s5\",\"accessToken\":\"tok5\",\"user\":{\"id\":\"u5\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  account.loaded = readUser(try! JSON.parse("{\"id\":\"u5\",\"username\":\"ana\",\"bio\":\"old\"}"))
+  account.profileWire = { _ in
+    wire.shownDuring.append(await account.user?.bio ?? "")
+    if wire.refuse {
+      return reply(400, "{\"message\":\"Bio too long\"}")
+    }
+    return reply(200, "{\"data\":{\"id\":\"u5\",\"username\":\"ana\",\"bio\":\"new, as stored\"}}")
+  }
+  var threw = false
+  do {
+    _ = try await account.updateProfile(try! JSON.parse("{\"bio\":\"new\"}"))
+  } catch {
+    threw = true
+  }
+  return (wire.shownDuring.joined(separator: ","), account.user?.bio, threw)
+}
+
+test("a profile edit shows on the account the moment it is sent, and the server's answer is what stays") {
+  let (during, after, threw) = await profileEdited(ProfileWire())
+  #expect(during == "new")
+  #expect(after == "new, as stored")
+  #expect(!threw)
+}
+
+test("a profile edit the server refuses shows while it is on the wire, then the account is as it was and the refusal is thrown") {
+  let wire = ProfileWire()
+  wire.refuse = true
+  let (during, after, threw) = await profileEdited(wire)
+  #expect(during == "new")
+  #expect(after == "old")
+  #expect(threw)
+}
