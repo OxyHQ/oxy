@@ -321,14 +321,18 @@ leaves the file served as stored.
 
 For the files stored before that, use the same workflow with `mode=probe`
 (`probe-video-metadata.ts`): it selects active videos with no
-`metadata.video.codec`, oldest first on `files_created_at_idx`, probes at most
-two at once and encodes nothing. `dry_run=true` only counts them. A pass stops
-after the page that crosses 3000 s and logs `resumeAfterTime`; pass it as
-`after` to continue (exit 75 says there is more, or some probes failed). A probed
-video leaves the candidate set, so a rerun from any earlier time skips it.
+`metadata.video.codec`, oldest first on `files_created_at_idx`, probes
+`concurrency` at once (1–8, default 2) and encodes nothing. `dry_run=true` only
+counts them. A pass stops after the page that crosses 3000 s and logs
+`resumeAfterTime`; when a pass ends that way the workflow dispatches the next
+one itself from that time (same concurrency), so the backlog finishes with no
+one watching. A complete pass, a dry run or any other exit stops the chain;
+`after` resumes it by hand. A probed video leaves the candidate set, so a rerun
+from any earlier time skips it.
 
 ```bash
 gh workflow run run-video-rendition-repair.yml --repo OxyHQ/oxy --ref main -f mode=probe -f dry_run=true
+gh workflow run run-video-rendition-repair.yml --repo OxyHQ/oxy --ref main -f mode=probe -f dry_run=false -f concurrency=6
 ```
 
 ### Durable application-scoped backfill
