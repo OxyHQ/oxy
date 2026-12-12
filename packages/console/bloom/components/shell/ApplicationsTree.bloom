@@ -1,18 +1,19 @@
 import Applications
+import Clipboard
 import ConsoleKit
 import Media
 import Sidebar
 import SidebarTree
 import Workspace
 
-/// The sidebar's Applications section (components/shell/useApplicationsTree.tsx): the ACTIVE workspace's applications as rows that
-/// open into their sub-pages, a "View all" row past the limit and a "New application" row; its heading folds it and carries the add
-/// button. A row's sub-pages show while it is open (the active application's by default).
+/// The sidebar's Applications section (components/shell/useApplicationsTree.tsx), BloomUI's `TreeSection`: the ACTIVE workspace's
+/// applications as rows that open into their sub-pages, with their hover actions, a "View all" row past the limit and a "New
+/// application" row; its heading folds it and carries the add button. A row's sub-pages show while it is open (the active
+/// application's by default).
 public struct ApplicationsTree: View {
   public let onAction: () -> Void
   @Environment(\.pathname) private var pathname
   @State private var open: [String: Bool] = [:]
-  @State private var folded: Bool = false
   private let apps = ApplicationsStore.shared
   private let chrome = ConsoleChrome.shared
 
@@ -47,120 +48,62 @@ public struct ApplicationsTree: View {
     }
   }
 
-  func heading() -> View {
-    HStack(alignment: .center, spacing: .xs) {
-      Button(
-        HStack(alignment: .center, spacing: .xs) {
-          Text(String(localized: "sidebar.applications")).font(.xs).weight(.medium).foregroundStyle(.muted)
-          Icon(folded ? .arrowRightS : .arrowDownS).size("xs").foregroundStyle(.muted)
-        },
-      )
-      .style(.plain)
-      .tint(.neutral)
-      .size(.compact)
-      .onPress { folded = !folded }
-      Spacer()
-      Button(Icon(.add)).style(.plain).tint(.neutral).shape(.circle).size(.compact).label(String(localized: "sidebar.newApplication")).onPress { newApplication() }
+  /// A row's hover actions: copy its id, open it.
+  func actions(_ row: ApplicationRow) -> View {
+    HStack(alignment: .center, spacing: .none) {
+      Button(Icon(.fileCopy)).style(.plain).tint(.neutral).shape(.circle).size(.compact).label(String(localized: "sidebar.copyId")).onPress {
+        Task { await copyText(row.app.id, String(localized: "sidebar.idCopied")) }
+      }
+      Button(Icon(.externalLink)).style(.plain).tint(.neutral).shape(.circle).size(.compact).label(String(localized: "sidebar.open")).onPress { go(row.href) }
     }
-    .frame(width: .full)
   }
 
-  func row(_ row: ApplicationRow, _ selected: String?) -> View {
-    VStack(alignment: .leading, spacing: .none) {
-      HStack(alignment: .center, spacing: .none) {
-        SidebarItem(
-          item: SidebarNavItem(
-            id: row.id,
-            label: row.app.name,
-            icon: { _, _ in EmptyView() },
-            avatar: DestinationAvatar(url: storedImageURL(row.app.icon), name: row.app.name),
-            href: row.href,
-          ),
-          selected: false,
-          collapsed: false,
-          size: .sm,
-          onPress: {
-            var next = open
-            next[row.app.id] = !row.open
-            open = next
-            go(row.href)
-          },
-        )
-        .grow()
-        Button(Icon(.fileCopy)).style(.plain).tint(.neutral).shape(.circle).size(.compact).label(String(localized: "sidebar.copyId")).onPress {
-          Task {
-            await Pasteboard.general.setString(row.app.id)
-            toast(String(localized: "sidebar.idCopied"))
-          }
-        }
-        Button(Icon(.externalLink)).style(.plain).tint(.neutral).shape(.circle).size(.compact).label(String(localized: "sidebar.open")).onPress { go(row.href) }
-      }
-      .frame(width: .full)
-      if row.open {
-        VStack(alignment: .leading, spacing: .none) {
-          for tab in row.tabs {
-            SidebarItem(
-              item: SidebarNavItem(
-                id: tab.id,
-                label: String(localized: "applications.tabs.\(tab.tab)"),
-                icon: { active, size in Icon(tabIcon(tab.tab)).size(size) },
-                href: tab.href,
-              ),
-              selected: tab.id == selected,
-              collapsed: false,
-              size: .sm,
-              onPress: { go(tab.href) },
-            )
-            .id(tab.id)
-          }
-        }
-        .padding(.leading, .lg)
-        .frame(width: .full)
-      }
+  /// The section's rows (`buildApplicationRows`): each application opening into its sub-pages, then "View all" past the limit and
+  /// "New application".
+  func items(_ built: ApplicationRows) -> [TreeItem] {
+    var out: [TreeItem] = built.rows.map { row in
+      TreeItem(
+        id: row.id,
+        label: row.app.name,
+        leading: { Avatar(storedImageURL(row.app.icon) ?? "", { name: row.app.name }).size(.xs).shape(.squircle) },
+        href: row.href,
+        onPress: { go(row.href) },
+        actions: { actions(row) },
+        actionsOnHover: true,
+        children: row.tabs.map { tab in
+          TreeItem(id: tab.id, label: String(localized: "applications.tabs.\(tab.tab)"), icon: tabIcon(tab.tab), href: tab.href, onPress: { go(tab.href) })
+        },
+        expanded: row.open,
+        onExpandedChange: { now in
+          var next = open
+          next[row.app.id] = now
+          open = next
+        },
+      )
     }
-    .frame(width: .full)
+    if built.hidden > 0 {
+      out.append(TreeItem(id: "apps:all", label: String(localized: "sidebar.viewAll"), icon: .arrowRightS, href: "/apps", onPress: { go("/apps") }))
+    }
+    if !built.rows.isEmpty {
+      out.append(TreeItem(id: "apps:new", label: String(localized: "sidebar.newApplication"), icon: .add, onPress: { newApplication() }))
+    }
+    return out
   }
 
   public var body: some View {
     let built = buildApplicationRows(apps.applications, activeAppId: activeAppIdOf(pathname), open: open)
-    let selected = selectedTreeKeyOf(pathname)
-    VStack(alignment: .leading, spacing: .xs) {
-      heading()
-      if !folded {
-        if apps.loading {
-          SkeletonGroup {
-            VStack(alignment: .leading, spacing: .sm) {
-              Skeleton("text").frame(width: "70%", height: "14")
-              Skeleton("text").frame(width: "55%", height: "14")
-              Skeleton("text").frame(width: "62%", height: "14")
-            }
-          }
-        } else if apps.failed {
-          Text(String(localized: "sidebar.loadFailed")).font(.xs).foregroundStyle(.muted)
-        } else if built.rows.isEmpty {
-          Text(String(localized: "sidebar.noApplications")).font(.xs).foregroundStyle(.muted)
-        } else {
-          for item in built.rows { row(item, selected).id(item.id) }
-          if built.hidden > 0 {
-            SidebarItem(
-              item: SidebarNavItem(id: "apps:all", label: String(localized: "sidebar.viewAll"), icon: { _, size in Icon(.arrowRightS).size(size) }, href: "/apps"),
-              selected: false,
-              collapsed: false,
-              size: .sm,
-              onPress: { go("/apps") },
-            )
-          }
-          SidebarItem(
-            item: SidebarNavItem(id: "apps:new", label: String(localized: "sidebar.newApplication"), icon: { _, size in Icon(.add).size(size) }),
-            selected: false,
-            collapsed: false,
-            size: .sm,
-            onPress: { newApplication() },
-          )
-        }
-      }
-    }
-    .padding(.top, .md)
-    .frame(width: .full)
+    TreeSection(
+      label: String(localized: "sidebar.applications"),
+      items: items(built),
+      selected: selectedTreeKeyOf(pathname),
+      collapsible: true,
+      actions: {
+        Button(Icon(.add)).style(.plain).tint(.neutral).shape(.circle).size(.compact).label(String(localized: "sidebar.newApplication")).onPress { newApplication() }
+      },
+      actionsOnHover: true,
+      loading: apps.loading,
+      error: apps.failed ? String(localized: "sidebar.loadFailed") : none,
+      emptyLabel: String(localized: "sidebar.noApplications"),
+    )
   }
 }
