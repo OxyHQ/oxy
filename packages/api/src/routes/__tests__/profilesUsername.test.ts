@@ -18,6 +18,7 @@
  * `isFediverseHandle`, `validate`, the serializer and every query are REAL.
  */
 
+import { PALETTE_ENGINE } from '@oxy.so/bloom-language/paint-engine';
 import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
@@ -227,6 +228,11 @@ describe('GET /profiles/username/:username — wire shape', () => {
       bio: 'hello',
       description: 'desc',
       color: 'orange',
+      // The colour's palette, solved where it was saved (`color_palettes`).
+      colorPalette: expect.objectContaining({
+        engine: PALETTE_ENGINE,
+        recipe: { preset: 'orange' },
+      }),
       linksMetadata: [],
       pronouns: 'unspecified',
       createdAt: stored.createdAt.toISOString(),

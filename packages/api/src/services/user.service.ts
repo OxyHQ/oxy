@@ -1,3 +1,4 @@
+import { saveColorPalettes } from './colorPalettes.service';
 import { externalIdentities, externalIdentityActors } from '../db/schema/externalIdentities';
 import { USERS_BY_IDS_INCLUDES, type UsersByIdsInclude } from '../schemas/users.schemas';
 /**
@@ -1233,6 +1234,16 @@ export class UserService {
         userId,
       });
     }
+
+    // A colour saved is solved here, once: its palette is sent with the profile and the account
+    // (`colorPalette`, `themePalette`), so an app draws it on its first frame.
+    const savedColours = [
+      typeof columnUpdates.color === 'string' ? columnUpdates.color : undefined,
+      typeof columnUpdates.themePreferenceColorPreset === 'string'
+        ? columnUpdates.themePreferenceColorPreset
+        : undefined,
+    ];
+    if (savedColours.some((c) => c !== undefined)) await saveColorPalettes(savedColours);
 
     // One transaction: the account row and its two child collections either all
     // move or none do. There is no non-transactional fallback.
