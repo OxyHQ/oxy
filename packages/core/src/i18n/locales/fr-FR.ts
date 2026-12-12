@@ -638,7 +638,23 @@ const dict = {
       rateLimited: 'Trop de tentatives. Réessayez dans un instant.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars:
+          'Utilisez uniquement des lettres, des espaces, des traits d’union, des apostrophes et des points',
+        invalidTitle: "Utilisez du texte brut sans < ni > (jusqu'à 300 caractères)",
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars:
+          'Utilisez uniquement des lettres, des espaces, des traits d’union, des apostrophes et des points',
+        invalidTitle: "Utilisez du texte brut sans < ni > (jusqu'à 300 caractères)",
+      },
+    },
     accountCategory: {
       news: 'Actualités',
       politics: 'Politique',
@@ -697,7 +713,7 @@ const dict = {
       displayName: {
         label: "Nom d'affichage",
         invalidChars:
-          'Utilisez uniquement des lettres, des espaces, des apostrophes et des séparateurs de nom',
+          'Utilisez uniquement des lettres, des espaces, des traits d’union, des apostrophes et des points',
         invalidTitle: "Utilisez du texte brut sans < ni > (jusqu'à 300 caractères)",
       },
       bio: {

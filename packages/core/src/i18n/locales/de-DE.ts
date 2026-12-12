@@ -636,7 +636,21 @@ const dict = {
       rateLimited: 'Zu viele Versuche. Versuche es gleich noch einmal.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Nur Buchstaben, Leerzeichen, Bindestriche, Apostrophe und Punkte verwenden',
+        invalidTitle: 'Nur einfachen Text ohne < oder > verwenden (bis zu 300 Zeichen)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Nur Buchstaben, Leerzeichen, Bindestriche, Apostrophe und Punkte verwenden',
+        invalidTitle: 'Nur einfachen Text ohne < oder > verwenden (bis zu 300 Zeichen)',
+      },
+    },
     accountCategory: {
       news: 'Nachrichten',
       politics: 'Politik',
@@ -694,7 +708,7 @@ const dict = {
       save: 'Änderungen speichern',
       displayName: {
         label: 'Anzeigename',
-        invalidChars: 'Nur Buchstaben, Leerzeichen, Apostrophe und Namenstrenner verwenden',
+        invalidChars: 'Nur Buchstaben, Leerzeichen, Bindestriche, Apostrophe und Punkte verwenden',
         invalidTitle: 'Nur einfachen Text ohne < oder > verwenden (bis zu 300 Zeichen)',
       },
       bio: {

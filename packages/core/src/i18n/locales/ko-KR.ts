@@ -618,7 +618,21 @@ const dict = {
       rateLimited: '시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: '문자, 공백, 하이픈, 아포스트로피, 마침표만 사용하세요',
+        invalidTitle: '< 또는 > 없이 일반 텍스트를 사용하세요(최대 300자)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: '문자, 공백, 하이픈, 아포스트로피, 마침표만 사용하세요',
+        invalidTitle: '< 또는 > 없이 일반 텍스트를 사용하세요(최대 300자)',
+      },
+    },
     accountCategory: {
       news: '뉴스',
       politics: '정치',
@@ -676,7 +690,7 @@ const dict = {
       save: '변경사항 저장',
       displayName: {
         label: '표시 이름',
-        invalidChars: '문자, 공백, 아포스트로피, 이름 구분자만 사용하세요',
+        invalidChars: '문자, 공백, 하이픈, 아포스트로피, 마침표만 사용하세요',
         invalidTitle: '< 또는 > 없이 일반 텍스트를 사용하세요(최대 300자)',
       },
       bio: {

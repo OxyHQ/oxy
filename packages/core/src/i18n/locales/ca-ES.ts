@@ -628,7 +628,21 @@ const dict = {
       rateLimited: 'Massa intents. Torna-ho a provar d’aquí a una estona.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Fes servir només lletres, espais, guionets, apòstrofs i punts',
+        invalidTitle: 'Fes servir text pla sense < ni > (fins a 300 caràcters)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Fes servir només lletres, espais, guionets, apòstrofs i punts',
+        invalidTitle: 'Fes servir text pla sense < ni > (fins a 300 caràcters)',
+      },
+    },
     accountCategory: {
       news: 'Notícies',
       politics: 'Política',
@@ -686,7 +700,7 @@ const dict = {
       save: 'Desa els canvis',
       displayName: {
         label: 'Nom visible',
-        invalidChars: 'Fes servir només lletres, espais, apòstrofs i separadors de nom',
+        invalidChars: 'Fes servir només lletres, espais, guionets, apòstrofs i punts',
         invalidTitle: 'Fes servir text pla sense < ni > (fins a 300 caràcters)',
       },
       bio: {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 16.1.0
+
+### Changed
+
+- **A person's name is checked with core's rule** (`isValidPersonName`, OxyCore 7.81.0, now the floor of the `@oxy.so/core` peer): the screens accept `Jean-Luc` and `J. R. R. Tolkien` and refuse superscripts, fancy fonts, emoji and digits, exactly as the API does. The name error reads "Use only letters, spaces, hyphens, apostrophes and periods" and is translated in every language, on the profile editor, the welcome screen and when creating an account.
+
 ## 16.0.0
 
 **Breaking.** React screens removed; use the Bloom packages. The account UI (the account dialog and sheet, the account center and menu, sign-in and sign-up, Oxy One and the payment wizard, supervision, privacy, domains, files, followers and following, creating an account and its members) is the Bloom package this npm package now ships (`bloom.json`, `ui/`, `Resources/`), which Bloom apps read by path. A React or Expo app that uses any of the following stays on 15.x until it moves to Bloom:

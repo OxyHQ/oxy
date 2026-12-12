@@ -627,7 +627,21 @@ const dict = {
       rateLimited: 'Demasiadas tentativas. Tente novamente daqui a pouco.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Use apenas letras, espaços, hífenes, apóstrofos e pontos',
+        invalidTitle: 'Use texto simples sem < nem > (até 300 caracteres)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Use apenas letras, espaços, hífenes, apóstrofos e pontos',
+        invalidTitle: 'Use texto simples sem < nem > (até 300 caracteres)',
+      },
+    },
     accountCategory: {
       news: 'Notícias',
       politics: 'Política',
@@ -685,7 +699,7 @@ const dict = {
       save: 'Guardar alterações',
       displayName: {
         label: 'Nome de apresentação',
-        invalidChars: 'Use apenas letras, espaços, apóstrofos e separadores de nome',
+        invalidChars: 'Use apenas letras, espaços, hífenes, apóstrofos e pontos',
         invalidTitle: 'Use texto simples sem < nem > (até 300 caracteres)',
       },
       bio: {

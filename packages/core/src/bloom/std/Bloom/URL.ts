@@ -1,5 +1,5 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
-import * as __extern0 from "./runtime.js";
+import { decodeComponent as __extern0$decodeComponent, encodeComponent as __extern0$encodeComponent, parseURL as __extern0$parseURL } from "./runtime.js";
 import { Dictionary$sortedEntries } from "./Core.js";
 function $mapOption<
 	T,
@@ -11,14 +11,14 @@ function $toInt(text: string): number | undefined {
 	const value = Number(text.trim());
 	return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
 }
-function parseURL(s: string, base: string): URLParts | undefined {
-	return (__extern0.parseURL(s, base) ?? undefined) satisfies URLParts | undefined;
+export function parseURL(s: string, base: string): URLParts | undefined {
+	return (__extern0$parseURL(s, base) ?? undefined) satisfies URLParts | undefined;
 }
-function encodeComponent(s: string): string {
-	return __extern0.encodeComponent(s) satisfies string;
+export function encodeComponent(s: string): string {
+	return __extern0$encodeComponent(s) satisfies string;
 }
-function decodeComponent(s: string): string {
-	return __extern0.decodeComponent(s) satisfies string;
+export function decodeComponent(s: string): string {
+	return __extern0$decodeComponent(s) satisfies string;
 }
 export interface URLParts {
 	readonly href: string;

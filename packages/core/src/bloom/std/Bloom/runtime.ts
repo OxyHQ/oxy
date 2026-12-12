@@ -11,6 +11,8 @@
 // The language's string helpers, written beside this file (`text.ts`, the same source): not the
 // language's index, which loads the whole UI runtime.
 import { characterCount, characterOffset, characters as segment, utf16Offset } from "./text.js";
+// Who hears the preferred locale change: the DOM runtime's signal on the web (`locale-signal.web.ts`), no one on Node.
+import { localeChanged, trackLocale } from "./locale-signal.js";
 // ---- strings ----------------------------------------------------------------
 //
 // Bloom's strings count user-perceived characters, as Swift's do: offsets and lengths here are
@@ -52,6 +54,11 @@ export function padEnd(s: string, length: number, pad: string): string {
 export function utf16Length(s: string): number {
 	return s.length;
 }
+export function utf16Units(s: string): number[] {
+	const units: number[] = new Array(s.length);
+	for (let i = 0; i < s.length; i++) units[i] = s.charCodeAt(i);
+	return units;
+}
 export function utf16Slice(s: string, start: number, end: number): string {
 	return s.slice(start, end);
 }
@@ -71,7 +78,11 @@ export function repeatString(s: string, count: number): string {
 	return count > 0 ? s.repeat(count) : "";
 }
 export function compareStrings(a: string, b: string, locale: string): number {
-	return a.localeCompare(b, locale || undefined);
+	return a.localeCompare(b, locale || preferredLocale());
+}
+/** `localizedStandardContains`'s text: its accents taken off (decomposed, the combining marks dropped) and lower-cased in the page's language. */
+export function foldedForSearch(s: string): string {
+	return s.normalize("NFD").replace(/\p{M}+/gu, "").toLocaleLowerCase();
 }
 export function trimStart(s: string): string {
 	return s.trimStart();
@@ -80,7 +91,7 @@ export function trimEnd(s: string): string {
 	return s.trimEnd();
 }
 export function formatNumber(n: number, locale: string, minFraction: number, maxFraction: number): string {
-	return n.toLocaleString(locale || undefined, {
+	return n.toLocaleString(locale || preferredLocale(), {
 		minimumFractionDigits: minFraction,
 		maximumFractionDigits: maxFraction
 	});
@@ -93,10 +104,10 @@ export function formatCurrency(n: number, locale: string, currency: string, minF
 	};
 	if (minFraction >= 0) options.minimumFractionDigits = minFraction;
 	if (maxFraction >= 0) options.maximumFractionDigits = maxFraction;
-	return n.toLocaleString(locale || undefined, options);
+	return n.toLocaleString(locale || preferredLocale(), options);
 }
 export function formatCompact(n: number, locale: string): string {
-	return new Intl.NumberFormat(locale || undefined, {
+	return new Intl.NumberFormat(locale || preferredLocale(), {
 		notation: "compact",
 		maximumFractionDigits: 1
 	}).format(n);
@@ -230,7 +241,7 @@ export function formatDate(ms: number, locale: string, date: string, time: strin
 		if (time !== "omitted") options.timeStyle = time as Intl.DateTimeFormatOptions["timeStyle"];
 	}
 	if (timeZone) options.timeZone = timeZone;
-	return new Intl.DateTimeFormat(locale || undefined, options).format(ms);
+	return new Intl.DateTimeFormat(locale || preferredLocale(), options).format(ms);
 }
 /**
 * `ms` with the fields `options` names (Intl's own options: `{ month: 'short', day: 'numeric' }`).
@@ -243,7 +254,7 @@ export function formatDateFields(ms: number, locale: string, options: Readonly<R
 	const all: Intl.DateTimeFormatOptions = { ...fields };
 	if (hourCycle) all.hourCycle = hourCycle as Intl.DateTimeFormatOptions["hourCycle"];
 	if (timeZone) all.timeZone = timeZone;
-	const format = new Intl.DateTimeFormat(styleLocale || locale || undefined, all);
+	const format = new Intl.DateTimeFormat(styleLocale || locale || preferredLocale(), all);
 	if (amPM !== "omitted") return format.format(ms);
 	// The parts without the day period, and the space that set it apart.
 	const parts = format.formatToParts(ms);
@@ -255,8 +266,15 @@ export function formatDateFields(ms: number, locale: string, options: Readonly<R
 	return kept.map((part) => part.value).join("").trim();
 }
 export function formatRelative(value: number, unit: string, locale: string, style: string): string {
-	return new Intl.RelativeTimeFormat(locale || undefined, {
+	return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
 		numeric: "auto",
+		style: style as Intl.RelativeTimeFormatStyle
+	}).format(value, unit as Intl.RelativeTimeFormatUnit);
+}
+/** `formatRelative` always with the number (`numeric: "always"`): "1 day ago", never "yesterday". */
+export function formatRelativeNumeric(value: number, unit: string, locale: string, style: string): string {
+	return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
+		numeric: "always",
 		style: style as Intl.RelativeTimeFormatStyle
 	}).format(value, unit as Intl.RelativeTimeFormatUnit);
 }
@@ -289,14 +307,39 @@ export function dateParts(ms: number, utc: boolean): {
 		weekday: d.getDay() + 1
 	};
 }
+/** Compare calendar fields on the original dates, including years before 100. */
+export function sameCalendarDay(a: Date, b: Date, utc: boolean): boolean {
+	if (utc) {
+		return a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate();
+	}
+	return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
 export function dateFromParts(year: number, month: number, day: number, hour: number, minute: number, second: number, utc: boolean): number {
 	return utc ? Date.UTC(year, month - 1, day, hour, minute, second) : new Date(year, month - 1, day, hour, minute, second).getTime();
 }
+// The device's locale and time zone, read once and again only when the browser says its languages changed: making an
+// `Intl.DateTimeFormat` to ask is a fraction of a millisecond on a phone, and every date a feed row formats asked (45 ms of
+// a Mention page's first load on the Pixel). A time zone changed under an open page is read again with the next language change
+// or the next time the page comes back to the front.
+let deviceOptions: Intl.ResolvedDateTimeFormatOptions | undefined;
+let listening = false;
+function resolvedDeviceOptions(): Intl.ResolvedDateTimeFormatOptions {
+	if (!listening) {
+		listening = true;
+		const forget = () => {
+			deviceOptions = undefined;
+		};
+		globalThis.addEventListener?.("languagechange", forget);
+		globalThis.document?.addEventListener?.("visibilitychange", forget);
+	}
+	deviceOptions ??= Intl.DateTimeFormat().resolvedOptions();
+	return deviceOptions;
+}
 export function currentLocale(): string {
-	return Intl.DateTimeFormat().resolvedOptions().locale;
+	return resolvedDeviceOptions().locale;
 }
 export function currentTimeZone(): string {
-	return Intl.DateTimeFormat().resolvedOptions().timeZone;
+	return resolvedDeviceOptions().timeZone;
 }
 // ---- URL ----------------------------------------------------------------------
 export type URLParts = {
@@ -425,13 +468,13 @@ export function jsonAbsent(): JSONValue {
 export function jsonOfArray(xs: readonly JSONValue[]): JSONValue {
 	return xs;
 }
-/** An object of `entries`; absent values (`undefined`) are left out, as `JSON.stringify` would. */
+/**
+* An object of `entries`; absent values (`undefined`) are left out, as `JSON.stringify` would.
+* Each an own key: a `"__proto__"` one too (`fromEntries` defines it, where `out[key] =` would set
+* the prototype).
+*/
 export function jsonOfObject(entries: Readonly<Record<string, JSONValue>>): JSONValue {
-	const out: Record<string, JSONValue> = {};
-	for (const key of Object.keys(entries)) {
-		if (entries[key] !== undefined) out[key] = entries[key];
-	}
-	return out;
+	return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
 }
 // ---- HTTP ---------------------------------------------------------------------
 export type HTTPReply = {
@@ -467,7 +510,269 @@ export async function request(method: string, url: string, headers: Readonly<Rec
 		signal?.removeEventListener("abort", abort);
 	}
 }
+/**
+* `HTTPClient.download`: `request`, its body (when the status is 200–299) saved as a file the browser downloads under `name` (an `<a download>`
+* over a `blob:` URL, as `saveFile` does), typed `mimeType` or the response's own type; the bytes stay a `Blob`, never text. `text` is
+* `'saved'` once handed to the browser (a browser says nothing of where the person put it); for any other status it is the body, read whole,
+* and nothing is saved.
+*/
+export async function requestDownload(method: string, url: string, headers: Readonly<Record<string, string>>, body: string | undefined, signal: AbortSignal | undefined, timeoutMs: number, name: string, mimeType: string): Promise<HTTPReply> {
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	signal?.addEventListener("abort", abort);
+	const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+	try {
+		const response = await fetch(url, {
+			method,
+			headers,
+			body,
+			signal: controller.signal
+		});
+		const out: Record<string, string> = {};
+		response.headers.forEach((value, key) => {
+			out[key] = value;
+		});
+		if (response.status < 200 || response.status > 299) {
+			return {
+				status: response.status,
+				text: await response.text(),
+				headers: out
+			};
+		}
+		const doc = (globalThis as {
+			document?: Document;
+		}).document;
+		if (!doc?.body) throw new Error("Bloom: nowhere to save a file here (no DOM)");
+		const received = await response.blob();
+		const blob = mimeType ? new Blob([received], { type: mimeType }) : received;
+		const link = doc.createElement("a");
+		const href = URL.createObjectURL(blob);
+		link.href = href;
+		link.download = name;
+		link.style.display = "none";
+		doc.body.appendChild(link);
+		link.click();
+		link.remove();
+		// Revoking at once can cancel the download the click has only just queued.
+		setTimeout(() => URL.revokeObjectURL(href), 0);
+		return {
+			status: response.status,
+			text: "saved",
+			headers: out
+		};
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+		signal?.removeEventListener("abort", abort);
+	}
+}
+/**
+* A request that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive`, which the browser sends even while the
+* page is torn down (a report flushed on `visibilitychange` or `pagehide`), with its headers, unlike `navigator.sendBeacon`.
+* Nothing of the answer is read and a failure (a network error, a body past the browser's 64 KB keepalive budget) is dropped.
+*/
+export function requestKeepalive(method: string, url: string, headers: Readonly<Record<string, string>>, body: string | undefined): void {
+	try {
+		fetch(url, {
+			method,
+			headers,
+			body,
+			keepalive: true
+		}).catch(() => undefined);
+	} catch {}
+}
+/**
+* `request`, the body handed to `onChunk` as it arrives: text a chunk at a time (decoded as a stream,
+* so a character is never split), over `fetch`'s `ReadableStream`. A status outside 200–299 has its
+* body read whole into `text`, and `onChunk` is never called. A `fetch` with no stream body (React
+* Native's) delivers the whole body as one chunk when it is there.
+*/
+export async function requestStream(method: string, url: string, headers: Readonly<Record<string, string>>, body: string | undefined, signal: AbortSignal | undefined, timeoutMs: number, onChunk: (chunk: string) => void): Promise<HTTPReply> {
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	signal?.addEventListener("abort", abort);
+	// The timeout is the connection's: a stream that is flowing is not cut off by it.
+	const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+	try {
+		const response = await fetch(url, {
+			method,
+			headers,
+			body,
+			signal: controller.signal
+		});
+		if (timer !== undefined) clearTimeout(timer);
+		const out: Record<string, string> = {};
+		response.headers.forEach((value, key) => {
+			out[key] = value;
+		});
+		if (response.status < 200 || response.status > 299) {
+			return {
+				status: response.status,
+				text: await response.text(),
+				headers: out
+			};
+		}
+		const reader = response.body?.getReader();
+		if (reader === undefined) {
+			const text = await response.text();
+			if (text.length > 0) onChunk(text);
+		} else {
+			const decoder = new TextDecoder();
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				const text = decoder.decode(value, { stream: true });
+				if (text.length > 0) onChunk(text);
+			}
+			const rest = decoder.decode();
+			if (rest.length > 0) onChunk(rest);
+		}
+		return {
+			status: response.status,
+			text: "",
+			headers: out
+		};
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+		signal?.removeEventListener("abort", abort);
+	}
+}
+/**
+* `HTTPClient.upload`: a `multipart/form-data` request over `XMLHttpRequest` (its upload events are the progress `fetch` has none of): the text `fields`
+* and the file at `fileURL` (a `blob:` URL a picker, the camera or the recorder gave) as the part `fileField` named `fileName`. The `content-type` is the
+* browser's own (it writes the boundary); `onProgress` hears the share sent, 0 to 1; an aborted `signal` or the timeout ends it.
+*/
+export async function requestUpload(method: string, url: string, headers: Readonly<Record<string, string>>, fields: Readonly<Record<string, string>>, fileField: string, fileURL: string, fileName: string, mimeType: string, signal: AbortSignal | undefined, timeoutMs: number, onProgress: (share: number) => void): Promise<HTTPReply> {
+	const blob = await (await fetch(fileURL)).blob();
+	const form = new FormData();
+	for (const [name, value] of Object.entries(fields)) form.append(name, value);
+	form.append(fileField, mimeType ? new Blob([blob], { type: mimeType }) : blob, fileName);
+	return new Promise<HTTPReply>((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open(method, url);
+		for (const [name, value] of Object.entries(headers)) {
+			if (name.toLowerCase() !== "content-type") xhr.setRequestHeader(name, value);
+		}
+		if (timeoutMs > 0) xhr.timeout = timeoutMs;
+		const abort = () => xhr.abort();
+		signal?.addEventListener("abort", abort);
+		const done = () => signal?.removeEventListener("abort", abort);
+		onProgress(0);
+		xhr.upload.onprogress = (event) => {
+			if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+		};
+		xhr.onload = () => {
+			done();
+			onProgress(1);
+			const out: Record<string, string> = {};
+			for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/)) {
+				const at = line.indexOf(":");
+				if (at > 0) out[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim();
+			}
+			resolve({
+				status: xhr.status,
+				text: xhr.responseText,
+				headers: out
+			});
+		};
+		xhr.onerror = () => {
+			done();
+			reject(new Error("network error"));
+		};
+		xhr.ontimeout = () => {
+			done();
+			reject(new Error("timeout"));
+		};
+		xhr.onabort = () => {
+			done();
+			reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+		};
+		xhr.send(form);
+	});
+}
+/**
+* `HTTPClient.putFileRange`: bytes `start..<end` of the file at `fileURL` (a `blob:` URL a picker gave) PUT to `url`, an absolute presigned URL,
+* over `XMLHttpRequest` (its upload events are the progress `fetch` has none of). Nothing else rides along: no header of the caller's, no
+* credentials (the URL signs exactly the part's length). `onProgress` hears the bytes sent; the status is the caller's to read, and a network
+* failure, the timeout or an aborted `signal` throws.
+*/
+export async function requestPutRange(url: string, fileURL: string, start: number, end: number, signal: AbortSignal | undefined, timeoutMs: number, onProgress: (sent: number) => void): Promise<HTTPReply> {
+	const blob = await (await fetch(fileURL)).blob();
+	const part = blob.slice(start, end);
+	return new Promise<HTTPReply>((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open("PUT", url);
+		xhr.withCredentials = false;
+		if (timeoutMs > 0) xhr.timeout = timeoutMs;
+		const abort = () => xhr.abort();
+		signal?.addEventListener("abort", abort);
+		const done = () => signal?.removeEventListener("abort", abort);
+		xhr.upload.onprogress = (event) => onProgress(event.loaded);
+		xhr.onload = () => {
+			done();
+			if (xhr.status >= 200 && xhr.status < 300) onProgress(part.size);
+			resolve({
+				status: xhr.status,
+				text: xhr.responseText,
+				headers: {}
+			});
+		};
+		xhr.onerror = () => {
+			done();
+			reject(new Error("network error"));
+		};
+		xhr.ontimeout = () => {
+			done();
+			reject(new Error("timeout"));
+		};
+		xhr.onabort = () => {
+			done();
+			reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+		};
+		if (signal?.aborted) {
+			abort();
+			return;
+		}
+		xhr.send(part);
+	});
+}
 /** The status of an `HTTPError` (thrown by `HTTPClient`), or `undefined`. */
+/** `HTTPClient`'s refresh after a 401, one at a time per authorization (`stdlib/Bloom/HTTP.bloom`'s `singleFlight`). */
+const flights = new WeakMap<object, {
+	generation: number;
+	running?: Promise<boolean>;
+}>();
+/** How many refreshes of `owner` have succeeded: a request notes it before it is sent. */
+export function flightGeneration(owner: object): number {
+	return flights.get(owner)?.generation ?? 0;
+}
+/**
+* The first caller runs `work`; whoever comes while it runs gets that same answer; a caller whose request was sent before
+* the last successful refresh (`seen` is older) needs none. A refresh that answers `false` or throws is shared the same way.
+*/
+export function singleFlight(owner: object, seen: number, work: () => Promise<boolean>): Promise<boolean> {
+	let state = flights.get(owner);
+	if (state === undefined) {
+		state = { generation: 0 };
+		flights.set(owner, state);
+	}
+	if (state.generation > seen) return Promise.resolve(true);
+	if (state.running !== undefined) return state.running;
+	const flight = state;
+	const running = (async () => {
+		let ok = false;
+		try {
+			ok = await work();
+		} catch {
+			ok = false;
+		} finally {
+			if (ok) flight.generation += 1;
+			flight.running = undefined;
+		}
+		return ok;
+	})();
+	flight.running = running;
+	return running;
+}
 export function errorStatus(error: unknown): number | undefined {
 	const status = error !== null && typeof error === "object" ? (error as {
 		status?: unknown;
@@ -583,6 +888,17 @@ export function spawn<T>(work: (signal: AbortSignal) => Promise<T>): TaskHandle<
 		signal: controller.signal,
 		cancel: () => controller.abort()
 	};
+}
+/** Whether `handle` ends (with a value or a throw) within `ms`: `withTimeout`'s race. */
+export function settlesWithin<T>(ms: number, handle: TaskHandle<T>): Promise<boolean> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => resolve(false), Math.max(0, ms));
+		const settle = () => {
+			clearTimeout(timer);
+			resolve(true);
+		};
+		handle.value.then(settle, settle);
+	});
 }
 export function awaitAll<T>(values: readonly Promise<T>[]): Promise<readonly T[]> {
 	return Promise.all(values);
@@ -762,6 +1078,71 @@ export function logLine(level: string, subsystem: string, category: string, mess
 		default: console.error(line);
 	}
 }
+/**
+* The running app's own version (`App(version:, build:)` of Package.bloom): what the host that builds
+* the app sets as `globalThis.__bloomApp` (the DOM build's entry does), and the version of an app that
+* has none otherwise.
+*/
+function bundle(): {
+	version?: string;
+	build?: number;
+} {
+	return (globalThis as {
+		__bloomApp?: {
+			version?: string;
+			build?: number;
+		};
+	}).__bloomApp ?? {};
+}
+export function bundleVersion(): string {
+	return bundle().version ?? "0.0.0";
+}
+export function bundleBuild(): number {
+	return bundle().build ?? 0;
+}
+/** A window the desktop's way fits: 768 CSS pixels wide (the web's `md`) and a fine pointer. */
+const REGULAR = "(min-width: 768px) and (pointer: fine)";
+/** A window wide enough for panels side by side: 1024 CSS pixels (the web's `lg`, where `AppShell` docks its sidebar). */
+const WIDE = "(min-width: 1024px)";
+type Media = (query: string) => MediaQueryList;
+export function viewportRegular(): boolean {
+	const match = (globalThis as {
+		matchMedia?: Media;
+	}).matchMedia;
+	return match ? match(REGULAR).matches : false;
+}
+export function viewportWide(): boolean {
+	const match = (globalThis as {
+		matchMedia?: Media;
+	}).matchMedia;
+	return match ? match(WIDE).matches : false;
+}
+/** The window's own listener (`Viewport.update`), which each threshold a view asks `viewportFits` about also tells. */
+let viewportChanged: (() => void) | undefined;
+/** One media query for each threshold asked, kept for the window's life. */
+const fitQueries = new Map<number, MediaQueryList>();
+export function observeViewport(onChange: () => void): void {
+	const match = (globalThis as {
+		matchMedia?: Media;
+	}).matchMedia;
+	viewportChanged = onChange;
+	match?.(REGULAR).addEventListener("change", onChange);
+	match?.(WIDE).addEventListener("change", onChange);
+}
+/** A window at least `width` CSS pixels wide. Without media queries (a test's document) everything fits. */
+export function viewportFits(width: number): boolean {
+	const match = (globalThis as {
+		matchMedia?: Media;
+	}).matchMedia;
+	if (!match) return true;
+	let query = fitQueries.get(width);
+	if (!query) {
+		query = match(`(min-width: ${width}px)`);
+		query.addEventListener("change", () => viewportChanged?.());
+		fitQueries.set(width, query);
+	}
+	return query.matches;
+}
 export function isDevelopment(): boolean {
 	return typeof __DEV__ !== "undefined" ? __DEV__ : false;
 }
@@ -780,14 +1161,100 @@ export function subscribeLocale(listener: () => void): () => void {
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
 	catalogs.set(locale, catalog as Catalog);
+	if (bootCatalog) return;
+	bootCatalog = catalog as Catalog;
+	// The page's first strings: its root says their language (`<html lang>`, `dir`) from the start.
+	localeChanged(currentPreferred());
 }
+/**
+* Where each locale's catalog is, relative to the page's base (`bloom build web` writes one file per locale, `en`'s and
+* the language's strings folded into each): the page loads the one of its locale before it is drawn, and another when
+* `Locale.prefer` names it.
+*/
+let catalogSources: Readonly<Record<string, string>> | undefined;
+/** The first catalog registered: what a key shows while the preferred locale's catalog loads. */
+let bootCatalog: Catalog | undefined;
+const catalogLoads = new Map<string, Promise<void>>();
+/** The locale the page's catalog was last chosen for, which the page's head loads first on the next visit. */
+const LOCALE_KEY = "bloom.locale";
+export function registerCatalogSources(sources: Readonly<Record<string, string>>): void {
+	catalogSources = sources;
+}
+/** The catalog file's locale for `locale`: its own, its language's, else `en`'s. */
+function catalogFor(locale: string): string | undefined {
+	if (!catalogSources) return undefined;
+	const language = locale.split("-")[0] ?? locale;
+	return [
+		locale,
+		language,
+		"en"
+	].find((l) => catalogSources?.[l] !== undefined);
+}
+/** Loads the catalog of `locale` when it is not loaded (the views reading the locale are told once it is). */
+export function loadCatalog(locale: string): Promise<void> {
+	const name = catalogFor(locale);
+	if (name === undefined || catalogs.has(name) || typeof fetch !== "function") return Promise.resolve();
+	const loading = catalogLoads.get(name);
+	if (loading) return loading;
+	const base = (globalThis as {
+		__bloomApp?: {
+			base?: string;
+		};
+	}).__bloomApp?.base ?? "/";
+	const load = fetch(`${base}${catalogSources?.[name]}`).then((reply) => reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`))).then((catalog: unknown) => {
+		registerCatalog(name, catalog);
+		// The strings of the locale shown: everything that read them draws again with them.
+		if (catalogFor(currentPreferred()) === name) announceLocale();
+	}).catch(() => {
+		// Offline or gone: the strings stay as they are, and the next preference asks again.
+		catalogLoads.delete(name);
+	});
+	catalogLoads.set(name, load);
+	return load;
+}
+/** Each `setPreferredLocale`'s turn: a preference whose catalog is still loading when another is made is not applied. */
+let preferring = 0;
+/**
+* `Locale.prefer`: strings are shown in `locale` from now on. Its catalog is loaded first when the page has none of it, and the
+* locale changes once it is there, so every string and format changes in one frame, never through the fallback's words.
+*/
 export function setPreferredLocale(locale: string): void {
-	const before = preferredLocale();
-	preferred = locale || undefined;
-	if (preferredLocale() !== before) for (const listener of [...localeListeners]) listener();
+	const next = locale || undefined;
+	const turn = ++preferring;
+	const shown = next ?? currentLocale();
+	if (catalogSources) {
+		try {
+			globalThis.localStorage?.setItem(LOCALE_KEY, shown);
+		} catch {}
+		const name = catalogFor(shown);
+		if (name !== undefined && !catalogs.has(name) && typeof fetch === "function") {
+			// Offline or gone, it is applied all the same, its strings the fallback's.
+			void loadCatalog(shown).then(() => {
+				if (turn === preferring) applyPreferredLocale(next);
+			});
+			return;
+		}
+	}
+	applyPreferredLocale(next);
 }
-export function preferredLocale(): string {
+function applyPreferredLocale(next: string | undefined): void {
+	const before = currentPreferred();
+	preferred = next;
+	if (currentPreferred() !== before) announceLocale();
+}
+/** The locale changed, or its strings arrived: the renderer's readers and the views' subscriptions draw again. */
+function announceLocale(): void {
+	localeChanged(currentPreferred());
+	for (const listener of [...localeListeners]) listener();
+}
+/** The locale strings are shown in, read where no renderer tracks it. */
+function currentPreferred(): string {
 	return preferred ?? currentLocale();
+}
+/** The locale strings are shown in: the one `Locale.prefer` set, else the device's. A binding that reads it draws again when it changes. */
+export function preferredLocale(): string {
+	trackLocale();
+	return currentPreferred();
 }
 function lookup(key: string, locale: string): string | Readonly<Record<string, string>> | undefined {
 	const exact = catalogs.get(locale)?.[key];
@@ -795,21 +1262,27 @@ function lookup(key: string, locale: string): string | Readonly<Record<string, s
 	const language = locale.split("-")[0] ?? locale;
 	const general = catalogs.get(language)?.[key];
 	if (general !== undefined) return general;
-	return catalogs.get("en")?.[key];
+	return catalogs.get("en")?.[key] ?? bootCatalog?.[key];
 }
 /** The string for `key` in the preferred locale, its `{name}`s replaced; the key itself when missing. */
 export function localize(key: string, args: Readonly<Record<string, string>>, count: number | undefined, inLocale?: string, defaultValue?: string): string {
-	const locale = inLocale ?? preferredLocale();
-	const found = lookup(key, locale);
+	// Read even with a locale given: a catalog that arrives, or a new preference, draws the string again wherever it was made.
+	trackLocale();
+	const locale = inLocale ?? currentPreferred();
+	// A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
+	// (the package's own where an app's entry of the same key replaced it), else the key alone.
+	const at = key.indexOf("::");
+	const own = at < 0 ? key : key.slice(at + 2);
+	const found = lookup(key, locale) ?? (at < 0 ? undefined : lookup(own, locale));
 	let text: string;
 	// A key no catalog has: its default (filled as a catalog's string is), else the key itself.
-	if (found === undefined) text = defaultValue ?? key;
+	if (found === undefined) text = defaultValue ?? own;
 	else if (typeof found === "string") text = found;
 	else {
 		// A count of exactly 0 takes a `zero` form where the catalog has one, in every language
 		// (as i18next's `_zero`), before the CLDR category (only Arabic's has `zero`).
 		const category = count === undefined ? "other" : count === 0 && found.zero !== undefined ? "zero" : pluralCategory(count, locale);
-		text = found[category] ?? found.other ?? key;
+		text = found[category] ?? found.other ?? own;
 	}
 	return text.replace(/\{(\w+)\}/g, (whole, name: string) => args[name] ?? (name === "count" && count !== undefined ? String(count) : whole));
 }
@@ -839,6 +1312,38 @@ function pluralRuleFor(locale: string): {
 export function pluralCategory(n: number, locale: string): string {
 	return pluralRuleFor(locale).select(n);
 }
+/**
+* Each locale's region names, made once (`Intl.DisplayNames`; `null` where the engine has none: React Native's Hermes ships
+* without it unless the app adds a polyfill).
+*/
+const regionNames = new Map<string, {
+	of(code: string): string | undefined;
+} | null>();
+/**
+* The name of the region `code` (an ISO 3166-1 alpha-2 code, `ES`, or a UN M.49 one, `419`) written in `locale`
+* (`""`: the device's): `Intl.DisplayNames`' region names. `undefined` for a code that names no region, a code that is not
+* one, and an engine with no `Intl.DisplayNames` (the caller shows the code). A code is read in either case, as Kotlin and Swift read it.
+*/
+export function regionName(code: string, locale: string): string | undefined {
+	let names = regionNames.get(locale);
+	if (names === undefined) {
+		try {
+			names = typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(locale === "" ? undefined : [locale], {
+				type: "region",
+				fallback: "none"
+			}) : null;
+		} catch {
+			names = null;
+		}
+		regionNames.set(locale, names);
+	}
+	try {
+		return names?.of(code.toUpperCase());
+	} catch {
+		// A RangeError: the code is not a region code (`Intl.DisplayNames` is strict about its shape).
+		return undefined;
+	}
+}
 // ---- actors -------------------------------------------------------------------
 /**
 * An actor's method, as Swift's actors run them: serialised and re-entrant at `await`.
@@ -862,11 +1367,23 @@ export function actorQueue<
 * `.refreshable { … }`'s binding: a pull writes `true`, which sets the view's refreshing
 * state and runs the action; its end (or failure) clears the state, ending the spinner.
 */
-export function refreshRun(state: readonly [boolean, (value: boolean) => void], action: () => Promise<void> | void): readonly [boolean, (value: boolean) => void] {
+export function refreshRun<V extends boolean | (() => boolean)>(state: readonly [V, (value: boolean) => void], action: () => Promise<void> | void): readonly [V, (value: boolean) => void] {
+	// The binding's value, or (on the DOM) a getter of it, read when the pull lands.
 	const [refreshing, set] = state;
+	const now = () => typeof refreshing === "function" ? refreshing() : refreshing;
 	return [refreshing, (next) => {
-		if (!next || refreshing) return;
+		if (!next || now()) return;
 		set(true);
 		Promise.resolve().then(action).catch(() => {}).finally(() => set(false));
 	}];
+}
+/** The preferred locale as a renderer-owned subscription. */
+export function observeLocalization(onChange: () => void, previous?: {
+	state(): string;
+	dispose(): void;
+}) {
+	return previous ?? {
+		state: preferredLocale,
+		dispose: subscribeLocale(onChange)
+	};
 }

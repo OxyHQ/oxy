@@ -626,7 +626,21 @@ const dict = {
       rateLimited: 'Çok fazla deneme yapıldı. Biraz sonra tekrar deneyin.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Yalnızca harf, boşluk, kısa çizgi, kesme işareti ve nokta kullanın',
+        invalidTitle: '< veya > içermeyen düz metin kullanın (en fazla 300 karakter)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Yalnızca harf, boşluk, kısa çizgi, kesme işareti ve nokta kullanın',
+        invalidTitle: '< veya > içermeyen düz metin kullanın (en fazla 300 karakter)',
+      },
+    },
     accountCategory: {
       news: 'Haberler',
       politics: 'Siyaset ve politika',
@@ -684,7 +698,7 @@ const dict = {
       save: 'Değişiklikleri kaydet',
       displayName: {
         label: 'Görünen ad',
-        invalidChars: 'Yalnızca harf, boşluk, kesme işareti ve ad ayırıcıları kullanın',
+        invalidChars: 'Yalnızca harf, boşluk, kısa çizgi, kesme işareti ve nokta kullanın',
         invalidTitle: '< veya > içermeyen düz metin kullanın (en fazla 300 karakter)',
       },
       bio: {

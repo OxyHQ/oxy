@@ -1,20 +1,23 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
-import * as __extern0 from "./runtime.js";
+import { localize as __extern0$localize, pluralCategory as __extern0$pluralCategory, preferredLocale as __extern0$preferredLocale, regionName as __extern0$regionName, registerCatalog as __extern0$registerCatalog, setPreferredLocale as __extern0$setPreferredLocale } from "./runtime.js";
 import { type JSONValue } from "./JSON.js";
-function localize(key: string, args: Readonly<Record<string, string>>, count: number | undefined, locale: string | undefined, defaultValue: string | undefined): string {
-	return __extern0.localize(key, args, count, locale, defaultValue) satisfies string;
+export function localize(key: string, args: Readonly<Record<string, string>>, count: number | undefined, locale: string | undefined, defaultValue: string | undefined): string {
+	return __extern0$localize(key, args, count, locale, defaultValue) satisfies string;
 }
-function registerCatalog(locale: string, catalog: unknown): void {
-	__extern0.registerCatalog(locale, catalog);
+export function registerCatalog(locale: string, catalog: unknown): void {
+	__extern0$registerCatalog(locale, catalog);
 }
-function setPreferredLocale(locale: string): void {
-	__extern0.setPreferredLocale(locale);
+export function setPreferredLocale(locale: string): void {
+	__extern0$setPreferredLocale(locale);
 }
-function preferredLocale(): string {
-	return __extern0.preferredLocale() satisfies string;
+export function preferredLocale(): string {
+	return __extern0$preferredLocale() satisfies string;
 }
-function pluralCategoryOf(n: number, locale: string): string {
-	return __extern0.pluralCategory(n, locale) satisfies string;
+export function pluralCategoryOf(n: number, locale: string): string {
+	return __extern0$pluralCategory(n, locale) satisfies string;
+}
+export function regionNameOf(code: string, locale: string): string | undefined {
+	return (__extern0$regionName(code, locale) ?? undefined) satisfies string | undefined;
 }
 export interface Locale {
 	readonly identifier: string;
@@ -36,6 +39,9 @@ export function Locale$regionCode(self: Locale): string | undefined {
 }
 export function Locale$pluralCategory(self: Locale, n: number): string {
 	return pluralCategoryOf(n, self.identifier);
+}
+export function Locale$localizedString(self: Locale, code: string): string | undefined {
+	return regionNameOf(code, self.identifier);
 }
 export function String$$localized(key: string, args: Readonly<Record<string, string>> = {}, count: number | undefined = undefined, locale: string | undefined = undefined, defaultValue: string | undefined = undefined): string {
 	return localize(key, args, count, locale, defaultValue);

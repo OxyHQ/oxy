@@ -97,14 +97,19 @@ test("the phone field moves the number under a new country and an international 
   #expect(editor.value("phone") == "")
 }
 
-test("a person's name takes letters, spaces, apostrophes and flanked separators; a title takes plain text") {
+test("a person's name is a real name (core's rule); a title takes plain text") {
   #expect(isValidAccountName("Renée O'Brien", kind: "personal"))
+  #expect(isValidAccountName("Jean-Luc Picard", kind: "personal"))
+  #expect(isValidAccountName("J. R. R. Tolkien", kind: "personal"))
+  #expect(isValidAccountName("佐々木 健太", kind: "personal"))
   #expect(isValidAccountName("Codeur·euses", kind: none))
   #expect(isValidAccountName("", kind: "personal"))
-  #expect(!isValidAccountName("Jean-Luc", kind: "personal"))
   #expect(!isValidAccountName("R2D2", kind: "personal"))
   #expect(!isValidAccountName("·Roberto", kind: "personal"))
   #expect(!isValidAccountName("Ana\tMaria", kind: "personal"))
+  #expect(!isValidAccountName("Ana-", kind: "personal"))
+  #expect(!isValidAccountName("ᶜʸⁿⁱᶜⁱˢᵐ", kind: "personal"))
+  #expect(!isValidAccountName("Ben \u{1F427}", kind: "personal"))
   #expect(isValidAccountName("Studio 54", kind: "organization"))
   #expect(!isValidAccountName("<b>Studio</b>", kind: "organization"))
   #expect(accountNameInvalidKey("bot") == "invalidTitle")

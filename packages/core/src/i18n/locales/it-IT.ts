@@ -624,7 +624,21 @@ const dict = {
       rateLimited: 'Troppi tentativi. Riprova tra poco.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Usa solo lettere, spazi, trattini, apostrofi e punti',
+        invalidTitle: 'Usa testo semplice senza < o > (fino a 300 caratteri)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Usa solo lettere, spazi, trattini, apostrofi e punti',
+        invalidTitle: 'Usa testo semplice senza < o > (fino a 300 caratteri)',
+      },
+    },
     accountCategory: {
       news: 'Notizie',
       politics: 'Politica',
@@ -682,7 +696,7 @@ const dict = {
       save: 'Salva modifiche',
       displayName: {
         label: 'Nome visualizzato',
-        invalidChars: 'Usa solo lettere, spazi, apostrofi e separatori di nome',
+        invalidChars: 'Usa solo lettere, spazi, trattini, apostrofi e punti',
         invalidTitle: 'Usa testo semplice senza < o > (fino a 300 caratteri)',
       },
       bio: {

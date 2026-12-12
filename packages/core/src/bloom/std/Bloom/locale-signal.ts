@@ -1,0 +1,7 @@
+// Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
+// Who hears the preferred locale change, where nothing draws (a library on Node, a test): no one. The web reads the DOM
+// runtime's signal instead (`locale-signal.web.ts`), so every binding that localized a string or formatted a date draws again.
+/** Reads the preferred locale where a renderer tracks reads: here, nothing does. */
+export function trackLocale(): void {}
+/** The preferred locale is now `identifier`, or its strings arrived: here, no one is told. */
+export function localeChanged(_identifier: string): void {}

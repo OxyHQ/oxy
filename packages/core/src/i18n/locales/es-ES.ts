@@ -363,7 +363,7 @@ const dict = {
         firstNamePlaceholder: 'Introduce tu nombre',
         lastName: 'Apellido',
         lastNamePlaceholder: 'Introduce tu apellido (opcional)',
-        invalidChars: 'Usa solo letras, espacios, apóstrofos y separadores de nombre',
+        invalidChars: 'Usa solo letras, espacios, guiones, apóstrofos y puntos',
         invalidTitle: 'Usa texto plano sin < ni > (hasta 300 caracteres)',
       },
       username: {
@@ -1963,7 +1963,7 @@ const dict = {
         'Crea una cuenta que tú controlas. Tendrá su propio perfil, miembros y aplicaciones.',
       displayName: {
         label: 'Nombre visible',
-        invalidChars: 'Usa solo letras, espacios, apóstrofos y separadores de nombre',
+        invalidChars: 'Usa solo letras, espacios, guiones, apóstrofos y puntos',
         invalidTitle: 'Usa texto plano sin < ni > (hasta 300 caracteres)',
       },
       bio: {
@@ -2044,7 +2044,7 @@ const dict = {
       save: 'Guardar cambios',
       displayName: {
         label: 'Nombre visible',
-        invalidChars: 'Usa solo letras, espacios, apóstrofos y separadores de nombre',
+        invalidChars: 'Usa solo letras, espacios, guiones, apóstrofos y puntos',
         invalidTitle: 'Usa texto plano sin < ni > (hasta 300 caracteres)',
       },
       bio: {

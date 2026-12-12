@@ -622,7 +622,21 @@ const dict = {
       rateLimited: '試行回数が多すぎます。しばらくしてからもう一度お試しください。',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: '文字、スペース、ハイフン、アポストロフィ、ピリオドのみ使用できます',
+        invalidTitle: '< や > を含まないプレーンテキストを使用してください(300文字まで)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: '文字、スペース、ハイフン、アポストロフィ、ピリオドのみ使用できます',
+        invalidTitle: '< や > を含まないプレーンテキストを使用してください(300文字まで)',
+      },
+    },
     accountCategory: {
       news: 'ニュース',
       politics: '政治',
@@ -680,7 +694,7 @@ const dict = {
       save: '変更を保存',
       displayName: {
         label: '表示名',
-        invalidChars: '文字、スペース、アポストロフィ、名前の区切り文字のみ使用できます',
+        invalidChars: '文字、スペース、ハイフン、アポストロフィ、ピリオドのみ使用できます',
         invalidTitle: '< や > を含まないプレーンテキストを使用してください(300文字まで)',
       },
       bio: {
