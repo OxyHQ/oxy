@@ -199,6 +199,17 @@
  *   a single link — to an address that may hold no Oxy account
  *   (`POST /apps/invitations/email`). PRIVILEGED — see
  *   {@link PRIVILEGED_APPLICATION_SCOPES}.
+ * - `profile:read` reads the RESOLVED profile of the calling application only
+ *   (`GET /app-profiles/self/users/:userId`): the values that application shows,
+ *   never another application's override. The four `profile:<field>:write` scopes
+ *   (`displayName`, `avatar`, `bio`, `links`) edit that one field of the calling
+ *   application's OWN profile for the person who consented; the application is
+ *   the verified credential's, never a request value, and a write naming a field
+ *   the token lacks the scope for is refused field by field. All four require the
+ *   person's consent ({@link USER_CONSENT_REQUIRED_SCOPES}). `profile:identity:write`
+ *   edits the Oxy DEFAULT profile — legal name, username, default avatar, bio and
+ *   links — and is PRIVILEGED: only Oxy's own accounts surfaces hold it, never an
+ *   application's per-app profile scopes.
  */
 export const APPLICATION_SCOPES = [
   'files:read',
@@ -259,6 +270,12 @@ export const APPLICATION_SCOPES = [
   'files:app:delete',
   'files:references:write',
   'invitations:email',
+  'profile:read',
+  'profile:displayName:write',
+  'profile:avatar:write',
+  'profile:bio:write',
+  'profile:links:write',
+  'profile:identity:write',
 ] as const;
 
 export type ApplicationScope = (typeof APPLICATION_SCOPES)[number];
@@ -463,6 +480,7 @@ export const PRIVILEGED_APPLICATION_SCOPES = [
   'files:app:delete',
   'files:references:write',
   'invitations:email',
+  'profile:identity:write',
 ] as const satisfies readonly ApplicationScope[];
 
 /**
@@ -533,6 +551,30 @@ const FOLLOW_APPLICATION_SCOPE_SET: ReadonlySet<string> = new Set<string>(
 export function isFollowScope(scope: string): boolean {
   return FOLLOW_APPLICATION_SCOPE_SET.has(scope);
 }
+
+/**
+ * The scopes that edit ONE field of the calling application's own profile
+ * (`profile:<field>:write`), keyed by the field they cover. Each needs the
+ * person's consent: what an application shows under someone's name is theirs to
+ * allow. `profile:identity:write` (the Oxy default profile) is not here: it is
+ * privileged, and staff — not the person's consent screen — decide who holds it.
+ */
+export const PROFILE_FIELD_WRITE_SCOPES = {
+  displayName: 'profile:displayName:write',
+  avatar: 'profile:avatar:write',
+  bio: 'profile:bio:write',
+  links: 'profile:links:write',
+} as const satisfies Record<string, ApplicationScope>;
+
+export const PROFILE_WRITE_APPLICATION_SCOPES = Object.values(
+  PROFILE_FIELD_WRITE_SCOPES,
+) satisfies readonly ApplicationScope[];
+
+/** The scope that reads the calling application's own resolved profile. */
+export const PROFILE_READ_SCOPE: ApplicationScope = 'profile:read';
+
+/** The privileged scope that edits the Oxy DEFAULT profile (legal name, username, default avatar, bio, links). */
+export const PROFILE_IDENTITY_WRITE_SCOPE: ApplicationScope = 'profile:identity:write';
 
 /**
  * Scopes the SUBJECT USER must consent to explicitly, for every application,
@@ -631,6 +673,7 @@ export const USER_CONSENT_REQUIRED_SCOPES = [
   'acting-as:offline',
   'podcasts:write',
   'chains:write',
+  ...PROFILE_WRITE_APPLICATION_SCOPES,
 ] as const satisfies readonly ApplicationScope[];
 
 const USER_CONSENT_REQUIRED_SCOPE_SET: ReadonlySet<string> = new Set<string>(

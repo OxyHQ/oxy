@@ -450,10 +450,10 @@ export const EXPIRY_SWEEP_TARGETS: readonly ExpirySweepTarget[] = [
     column: accountEvents.createdAt,
     retentionSeconds: ACCOUNT_EVENT_RETENTION_SECONDS,
     reason:
-      'Thirty days of account-deletion announcements to relying parties, far ' +
-      'past the push retry window, so a party reconciling from the pull feed ' +
-      'cannot miss one. After that the deleted account id itself is dropped; ' +
-      'deliveries cascade with their event.',
+      'Thirty days of account-deletion and profile-update announcements to ' +
+      'relying parties, far past the push retry window, so a party ' +
+      'reconciling from the pull feed cannot miss one. After that the ' +
+      'account id itself is dropped; deliveries cascade with their event.',
   },
   {
     table: storageObjectDeletions,

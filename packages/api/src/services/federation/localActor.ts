@@ -12,6 +12,7 @@ import {
 import type { ACCOUNT_KINDS } from '../../db/schema/users';
 import { logger } from '../../utils/logger';
 import { composeDisplayName } from '../../utils/displayName';
+import { unifiedBio } from '../profileResolution.service';
 import { getInstanceKeyPair, getUserKeyPair } from './actorKeys';
 import { getAssetService } from './avatarDownload';
 import { AP_DOMAIN } from './ownDomain';
@@ -200,6 +201,14 @@ export interface ActorSourceUser {
  * The `name` field is the canonical composed display name (identity contract),
  * composed here via the shared {@link composeDisplayName} rules — the model
  * virtual it used to be read from does not exist on a row.
+ *
+ * The summary is the account's single Oxy DEFAULT bio ({@link unifiedBio}: `bio`,
+ * else `description`, blank counting as absent), the same rule the profile
+ * resolver applies. The actor is a PUBLIC, anonymous document with no calling
+ * application, so it only ever carries the Oxy defaults: it never reads
+ * `app_profiles` and no per-application override of any kind reaches it (a person's
+ * profile in one app must not be discoverable, or linkable to another, from a
+ * federated actor).
  */
 export async function getUserActor(
   user: ActorSourceUser,
@@ -226,7 +235,7 @@ export async function getUserActor(
     publicKeyPem: keyPair.publicKeyPem,
     keyId: keyPair.keyId,
     name: displayName,
-    summary: user.bio ?? user.description ?? '',
+    summary: unifiedBio(user) ?? '',
     avatar,
     // A row's `kind` is NOT NULL, but `ActorSourceUser` accepts null so a
     // caller reading through a nullable projection needs no laundering of its

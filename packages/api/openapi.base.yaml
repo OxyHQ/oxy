@@ -376,5 +376,121 @@ components:
           type: integer
           description: Lifetime of `accessToken` in seconds.
           example: 900
+    AppProfileValues:
+      type: object
+      description: >
+        The public profile fields an application may hold of its own. The legal name
+        is not one of them.
+      required: [displayName, avatar, bio, links]
+      properties:
+        displayName:
+          type: [string, "null"]
+        avatar:
+          type: [string, "null"]
+          description: File id.
+        bio:
+          type: [string, "null"]
+        links:
+          type: array
+          items:
+            type: object
+            required: [url, title]
+            properties:
+              url: { type: string }
+              title: { type: string }
+    AppProfileSources:
+      type: object
+      required: [displayName, avatar, bio, links]
+      properties:
+        displayName: { type: string, enum: [oxy, app] }
+        avatar: { type: string, enum: [oxy, app] }
+        bio: { type: string, enum: [oxy, app] }
+        links: { type: string, enum: [oxy, app] }
+    AppProfileSupport:
+      type: object
+      description: What the application's registry surface lets it hold.
+      required: [displayName, avatar, bio, links, bioMaxLength, linksMax]
+      properties:
+        displayName: { type: boolean }
+        avatar: { type: boolean }
+        bio: { type: boolean }
+        links: { type: boolean }
+        bioMaxLength: { type: integer }
+        linksMax: { type: integer }
+    ResolvedAppProfile:
+      type: object
+      description: The profile one application shows for an account.
+      required: [userId, accountType, profile, source, supports, version]
+      properties:
+        userId: { type: string }
+        accountType:
+          type: string
+          enum: [person, organization]
+          description: Derived from the account kind (personal and bot are a person; the rest an organization).
+        profile:
+          $ref: '#/components/schemas/AppProfileValues'
+        source:
+          $ref: '#/components/schemas/AppProfileSources'
+        supports:
+          $ref: '#/components/schemas/AppProfileSupport'
+        version:
+          type: integer
+          description: The override's version; 0 when the account has none.
+    OwnerAppProfile:
+      type: object
+      description: One application as the account holder sees it.
+      required: [appId, name, icon, supports, defaults, override, source, effective, linkToOtherProfiles, version]
+      properties:
+        appId: { type: string }
+        name: { type: string }
+        icon: { type: [string, "null"] }
+        supports:
+          $ref: '#/components/schemas/AppProfileSupport'
+        defaults:
+          $ref: '#/components/schemas/AppProfileValues'
+        override:
+          $ref: '#/components/schemas/AppProfileValues'
+        source:
+          $ref: '#/components/schemas/AppProfileSources'
+        effective:
+          $ref: '#/components/schemas/AppProfileValues'
+        linkToOtherProfiles: { type: boolean }
+        version:
+          type: integer
+          description: Send back as `If-Match`; 0 when the account has no override.
+    AppProfileFieldPatch:
+      description: >
+        `{ "source": "oxy" }` returns the field to the Oxy default; `{ "source": "app", "value": ... }`
+        sets the override (a blank value still shows the default). The value of `avatar` is a file
+        id of the account's own file; of `links`, an array of `{ url, title? }` (https only).
+      oneOf:
+        - type: object
+          required: [source]
+          additionalProperties: false
+          properties:
+            source: { type: string, enum: [oxy] }
+        - type: object
+          required: [source, value]
+          additionalProperties: false
+          properties:
+            source: { type: string, enum: [app] }
+            value: {}
+    AppProfilePatch:
+      type: object
+      description: At least one key is required; an unknown key is refused.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayName:
+          $ref: '#/components/schemas/AppProfileFieldPatch'
+        avatar:
+          $ref: '#/components/schemas/AppProfileFieldPatch'
+        bio:
+          $ref: '#/components/schemas/AppProfileFieldPatch'
+        links:
+          $ref: '#/components/schemas/AppProfileFieldPatch'
+        linkToOtherProfiles:
+          type: boolean
+          description: The account holder's own privacy setting; refused on the application route.
 security:
   - bearerAuth: []

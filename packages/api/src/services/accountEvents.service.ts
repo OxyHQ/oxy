@@ -8,8 +8,9 @@
  * contract and verification recipe are in `docs/identity/account-events.md`.
  */
 
-import { and, asc, eq, gt, lt, sql } from 'drizzle-orm';
-import { getDb, type Transaction } from '../config/postgres';
+import type { AppProfileField } from '@oxy.so/contracts';
+import { and, asc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/postgres';
 import { signServiceTokenEd25519 } from '../config/serviceTokenSigning';
 import {
   accountEventDeliveries,
@@ -25,6 +26,12 @@ export const ACCOUNT_EVENT_ISSUER = 'oxy-auth';
 
 /** The SET `events` member for an account deletion. */
 export const ACCOUNT_DELETED_EVENT_URI = 'https://oxy.so/events/account.deleted';
+
+/**
+ * The SET `events` member for a profile change: the profile an application shows
+ * for a person changed in some presentation fields (OxyHQ/oxy#2602).
+ */
+export const PROFILE_UPDATED_EVENT_URI = 'https://oxy.so/events/profile.updated';
 
 /**
  * Applications that hear about every account deletion regardless of history.
@@ -110,12 +117,65 @@ export async function recordAccountDeletedEvent(
   return { eventId: event.id, recipients: recipients.length };
 }
 
+/**
+ * One `profile.updated` event for ONE application: `fields` are the fields whose
+ * EFFECTIVE value changed for it. Each target gets its own event row so a row can
+ * never name a field of, or a relationship with, any other application.
+ */
+export interface ProfileUpdatedTarget {
+  applicationId: string;
+  fields: readonly AppProfileField[];
+}
+
+/**
+ * Record `profile.updated` events for `userId`, one event row and one delivery row
+ * per target, addressed to that application alone. Targets with no fields are
+ * skipped (nothing changed for them). Returns the ids it created, in target order.
+ *
+ * Unlike a deletion this is recorded AFTER the profile write committed, by a
+ * best-effort caller (`appProfileEvents.service.ts`), so it opens its own
+ * transaction (a savepoint inside a caller's): every event row and its delivery
+ * row commit together or not at all. The row carries no username, no values and no other
+ * application. It is addressed only to applications that already know the account.
+ */
+export async function recordProfileUpdatedEvents(
+  db: DatabaseOrTransaction,
+  input: { userId: string; targets: readonly ProfileUpdatedTarget[] },
+): Promise<RecordedAccountEvent[]> {
+  const targets = input.targets.filter((target) => target.fields.length > 0);
+  if (targets.length === 0) return [];
+  const write = async (tx: Transaction): Promise<RecordedAccountEvent[]> => {
+    const recorded: RecordedAccountEvent[] = [];
+    for (const target of targets) {
+      const [event] = await tx
+        .insert(accountEvents)
+        .values({
+          type: 'profile.updated',
+          userId: input.userId,
+          username: null,
+          retained: false,
+          fields: [...new Set(target.fields)],
+        })
+        .returning({ id: accountEvents.id });
+      if (!event) throw new Error('account event insert returned no row');
+      await tx
+        .insert(accountEventDeliveries)
+        .values({ eventId: event.id, applicationId: target.applicationId });
+      recorded.push({ eventId: event.id, recipients: 1 });
+    }
+    return recorded;
+  };
+  return db.transaction(write);
+}
+
 export interface AccountEventForToken {
   id: string;
   type: AccountEventType;
   userId: string;
   username: string | null;
   retained: boolean;
+  /** `profile.updated` only: the fields that changed for the addressed application. */
+  fields: readonly string[] | null;
   createdAt: Date;
 }
 
@@ -125,6 +185,34 @@ export class AccountEventSigningUnavailableError extends Error {
     super('Oxy has no Ed25519 signing key configured; account events cannot be signed');
     this.name = 'AccountEventSigningUnavailableError';
   }
+}
+
+/**
+ * The SET `events` object for one event: exactly one member, by type. A
+ * `profile.updated` member is `{ userId, fields, occurredAt }` and nothing else:
+ * no username, no values, no other application.
+ */
+function accountEventMember(event: AccountEventForToken): Record<string, object> {
+  if (event.type === 'profile.updated') {
+    if (!event.fields || event.fields.length === 0) {
+      throw new Error(`profile.updated event ${event.id} names no fields`);
+    }
+    return {
+      [PROFILE_UPDATED_EVENT_URI]: {
+        userId: event.userId,
+        fields: [...event.fields],
+        occurredAt: event.createdAt.toISOString(),
+      },
+    };
+  }
+  return {
+    [ACCOUNT_DELETED_EVENT_URI]: {
+      userId: event.userId,
+      username: event.username,
+      occurredAt: event.createdAt.toISOString(),
+      retained: event.retained,
+    },
+  };
 }
 
 /**
@@ -139,14 +227,7 @@ export function signAccountEventToken(event: AccountEventForToken, applicationId
       aud: applicationId,
       iat: Math.floor(event.createdAt.getTime() / 1000),
       jti: event.id,
-      events: {
-        [ACCOUNT_DELETED_EVENT_URI]: {
-          userId: event.userId,
-          username: event.username,
-          occurredAt: event.createdAt.toISOString(),
-          retained: event.retained,
-        },
-      },
+      events: accountEventMember(event),
     },
     'secevent+jwt',
   );
@@ -154,15 +235,33 @@ export function signAccountEventToken(event: AccountEventForToken, applicationId
   return token;
 }
 
-export interface AccountEventFeedItem {
+export interface AccountDeletedFeedItem {
   eventId: string;
-  type: AccountEventType;
+  type: 'account.deleted';
   userId: string;
   username: string | null;
   occurredAt: string;
   retained: boolean;
   token: string;
 }
+
+export interface ProfileUpdatedFeedItem {
+  eventId: string;
+  type: 'profile.updated';
+  userId: string;
+  fields: string[];
+  occurredAt: string;
+  token: string;
+}
+
+export type AccountEventFeedItem = AccountDeletedFeedItem | ProfileUpdatedFeedItem;
+
+/**
+ * What the pull feed serves when the caller names no `types`: deletions only, the
+ * original contract. A consumer written before `profile.updated` existed (its
+ * verifier throws on an unknown event) must never be handed one it cannot parse.
+ */
+export const DEFAULT_ACCOUNT_EVENT_FEED_TYPES: readonly AccountEventType[] = ['account.deleted'];
 
 export interface AccountEventFeedPage {
   events: AccountEventFeedItem[];
@@ -175,12 +274,19 @@ export interface AccountEventFeedPage {
  */
 export async function listAccountEventsForApplication(
   applicationId: string,
-  options: { after?: string; limit?: number; now?: Date } = {},
+  options: {
+    after?: string;
+    limit?: number;
+    now?: Date;
+    types?: readonly AccountEventType[];
+  } = {},
 ): Promise<AccountEventFeedPage> {
   const limit = Math.min(Math.max(options.limit ?? 100, 1), ACCOUNT_EVENT_FEED_MAX_LIMIT);
   const settledBefore = new Date(
     (options.now ?? new Date()).getTime() - ACCOUNT_EVENT_FEED_SETTLE_MS,
   );
+  const types =
+    options.types && options.types.length > 0 ? options.types : DEFAULT_ACCOUNT_EVENT_FEED_TYPES;
   const rows = await getDb()
     .select({
       id: accountEvents.id,
@@ -188,6 +294,7 @@ export async function listAccountEventsForApplication(
       userId: accountEvents.userId,
       username: accountEvents.username,
       retained: accountEvents.retained,
+      fields: accountEvents.fields,
       createdAt: accountEvents.createdAt,
     })
     .from(accountEventDeliveries)
@@ -195,6 +302,7 @@ export async function listAccountEventsForApplication(
     .where(
       and(
         eq(accountEventDeliveries.applicationId, applicationId),
+        inArray(accountEvents.type, [...types]),
         lt(accountEvents.createdAt, settledBefore),
         options.after ? gt(accountEventDeliveries.eventId, options.after) : undefined,
       ),
@@ -202,15 +310,28 @@ export async function listAccountEventsForApplication(
     .orderBy(asc(accountEventDeliveries.eventId))
     .limit(limit);
 
-  const events = rows.map((row) => ({
-    eventId: row.id,
-    type: row.type,
-    userId: row.userId,
-    username: row.username,
-    occurredAt: row.createdAt.toISOString(),
-    retained: row.retained,
-    token: signAccountEventToken(row, applicationId),
-  }));
+  const events = rows.map((row): AccountEventFeedItem => {
+    const token = signAccountEventToken(row, applicationId);
+    if (row.type === 'profile.updated') {
+      return {
+        eventId: row.id,
+        type: 'profile.updated',
+        userId: row.userId,
+        fields: [...(row.fields ?? [])],
+        occurredAt: row.createdAt.toISOString(),
+        token,
+      };
+    }
+    return {
+      eventId: row.id,
+      type: 'account.deleted',
+      userId: row.userId,
+      username: row.username,
+      occurredAt: row.createdAt.toISOString(),
+      retained: row.retained,
+      token,
+    };
+  });
   return {
     events,
     nextCursor: events.at(-1)?.eventId ?? options.after ?? null,

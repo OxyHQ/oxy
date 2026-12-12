@@ -341,6 +341,14 @@ describe('requiredApplicationScope', () => {
     );
   });
 
+  it("declares the application's own profile (profile:read) and keeps the owner's listing closed", () => {
+    expect(requiredApplicationScope('GET', '/app-profiles/self/users/u1')).toBe('profile:read');
+    expect(requiredApplicationScope('PATCH', '/app-profiles/self/users/u1')).toBe('profile:read');
+    expect(requiredApplicationScope('DELETE', '/app-profiles/self/users/u1')).toBeNull();
+    expect(requiredApplicationScope('GET', '/users/me/app-profiles')).toBeNull();
+    expect(requiredApplicationScope('PATCH', '/users/me/app-profiles/app-1')).toBeNull();
+  });
+
   it('declares each route once', () => {
     const keys = APPLICATION_TOKEN_ROUTES.map((route) => `${route.method} ${route.path}`);
     expect(new Set(keys).size).toBe(keys.length);

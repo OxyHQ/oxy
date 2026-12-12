@@ -37,6 +37,10 @@
  *    other application). These need only the sign-in: {@link SIGN_IN}.
  *  - the person's own account, `GET /users/me`: `user:read`. The SDK falls back
  *    to the `user` of the token response when it is refused.
+ *  - the application's OWN profile of the person (`/app-profiles/self/users/:userId`):
+ *    `profile:read` for the route; a write also needs the `profile:<field>:write` scope of
+ *    each field it names, which the service checks per field. The person's own bearer only:
+ *    the owner's view of every application (`/users/me/app-profiles`) stays closed.
  *  - the follow graph and the follow-target registry: the `follows:*` and
  *    `follow-targets:register` scopes their handlers check against the grant.
  *
@@ -84,6 +88,13 @@ export const APPLICATION_TOKEN_ROUTES: readonly ApplicationTokenRoute[] = [
 
   // The person's own account (routes/users.ts).
   { method: 'GET', path: '/users/me', scope: 'user:read' },
+
+  // The application's own profile of the person (routes/appProfiles.ts). The route reads
+  // the profile; a write also names the per-field `profile:<field>:write` scopes, which
+  // the service checks field by field (`appProfiles.service.ts`) because they depend on
+  // the body.
+  { method: 'GET', path: '/app-profiles/self/users/:userId', scope: 'profile:read' },
+  { method: 'PATCH', path: '/app-profiles/self/users/:userId', scope: 'profile:read' },
 
   // The follow graph (routes/follows.v2.routes.ts). Each handler also checks the
   // grant, and asks for `follows:manage` when it acts on another application.

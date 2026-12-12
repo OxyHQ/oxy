@@ -46,6 +46,7 @@ import { OrganizationsApi } from './api/organizations';
 import { AccountsApi } from './api/accounts';
 import { AppsApi } from './api/apps';
 import { LinkedAccountsApi } from './api/linkedAccounts';
+import { AppProfilesApi } from './api/appProfiles';
 import { AgencyApi } from './api/agency';
 import { StoreApi } from './api/store';
 import { BillingApi } from './api/billing';
@@ -104,6 +105,7 @@ export type OxyCallScopeNamespace =
   | 'accounts'
   | 'apps'
   | 'linkedAccounts'
+  | 'appProfiles'
   | 'agency'
   | 'store'
   | 'billing'
@@ -391,6 +393,10 @@ export class OxyServices {
   /** External accounts (Mastodon, Bluesky) linked by OAuth. */
   get linkedAccounts(): LinkedAccountsApi {
     return this.namespace('linkedAccounts', (context) => new LinkedAccountsApi(context));
+  }
+  /** Per-application profile overrides of the current user (Accounts → Profiles). */
+  get appProfiles(): AppProfilesApi {
+    return this.namespace('appProfiles', (context) => new AppProfilesApi(context));
   }
   /** Delegated capabilities for agents. */
   get agency(): AgencyApi {

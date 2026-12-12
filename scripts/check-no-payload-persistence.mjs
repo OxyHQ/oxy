@@ -164,6 +164,13 @@ const BANNED_NAME_PATTERNS = [
  * completions Oxy would be storing on its own initiative.
  */
 const DECLARED_FREE_SHAPED_COLUMNS = [
+  // ---- per-application profiles (OxyHQ/oxy#2602) --------------------------------
+  {
+    table: 'app_profiles',
+    column: 'links',
+    holds:
+      'the profile links one person chose to show in one application: an array of at most 10 `{ url, title? }` entries (https URL, title cut at 40 characters) the person wrote, enforced by a CHECK; no inference payload.',
+  },
   // ---- aid reviews (ADR 0072) ---------------------------------------------------
   {
     table: 'aid_reviews',

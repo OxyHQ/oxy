@@ -2045,6 +2045,48 @@
       "when": 1796342960918,
       "tag": "0292_aid_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 293,
+      "version": "7",
+      "when": 1797085367100,
+      "tag": "0293_app_profile_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 294,
+      "version": "7",
+      "when": 1797085378036,
+      "tag": "0294_app_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 295,
+      "version": "7",
+      "when": 1797085394317,
+      "tag": "0295_account_events_profile_updated",
+      "breakpoints": true
+    },
+    {
+      "idx": 296,
+      "version": "7",
+      "when": 1797085420514,
+      "tag": "0296_app_profile_surfaces_seed",
+      "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "7",
+      "when": 1797085425481,
+      "tag": "0297_bio_from_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 298,
+      "version": "7",
+      "when": 1797086364136,
+      "tag": "0298_users_name_verified_at",
+      "breakpoints": true
     }
   ]
 }

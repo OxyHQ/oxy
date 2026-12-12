@@ -64,9 +64,22 @@ describe('@oxy.so/contracts userInvalidation', () => {
 
   it('carries no profile data', () => {
     // The channel is readable by every Oxy backend. This asserts the payload
-    // stays an id + a reason + a clock, so nobody can widen it into a
-    // profile-broadcast without the test saying so.
+    // stays an id + a reason + a clock + the NAMES of the presentation fields that
+    // changed (never a value, never an application id), so nobody can widen it
+    // into a profile-broadcast without the test saying so.
     const shape = oxyUserInvalidationEventSchema.shape;
-    expect(Object.keys(shape).sort()).toEqual(['at', 'reason', 'userId']);
+    expect(Object.keys(shape).sort()).toEqual(['at', 'fields', 'reason', 'userId']);
+  });
+
+  it('accepts the field names a change touched and refuses any other value', () => {
+    const base = { userId: 'u1', reason: 'profile', at: 1 };
+    expect(
+      oxyUserInvalidationEventSchema.safeParse({ ...base, fields: ['bio', 'links'] }).success,
+    ).toBe(true);
+    expect(oxyUserInvalidationEventSchema.safeParse({ ...base, fields: [] }).success).toBe(false);
+    // A free-text field is not a field name: values can never ride the channel.
+    expect(
+      oxyUserInvalidationEventSchema.safeParse({ ...base, fields: ['I am Alice'] }).success,
+    ).toBe(false);
   });
 });

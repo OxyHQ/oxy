@@ -22,6 +22,8 @@ import { logger } from '../utils/logger';
 import { asyncHandler, sendSuccess, sendPaginated } from '../utils/asyncHandler';
 import { NotFoundError, BadRequestError, UnauthorizedError } from '../utils/error';
 import { userService } from '../services/user.service';
+import { appProfileOverrides, loadAppProfileContext } from '../services/profileResolution.service';
+import { overlayAppProfile } from '../utils/appProfileOverlay';
 import { aliasesForUser } from '../services/linkedAccounts/linkedAccounts.service';
 import {
   canonicalExternalUserIdsQuery,
@@ -274,6 +276,18 @@ async function startProfileLoad(predicate: SQL): Promise<StartedProfile | null> 
   // is still awaiting its other reads; every path awaits `loaded` itself.
   loaded.catch(() => undefined);
   return { view: await toPublicUserView(row, { links: false }), loaded };
+}
+
+/**
+ * The application a VERIFIED credential on this request stands for: a live service
+ * principal (`serviceApp`, checked against the registry by the optional auth) or a user
+ * bearer bound to an application (`oxyToken.applicationId`, from the session row).
+ * Never a path, query, body or header value; `undefined` for an anonymous or unverified
+ * caller, who is shown the Oxy default.
+ */
+function verifiedCallerApplicationId(req: OptionalUserOrServiceRequest): string | undefined {
+  if (req.serviceApp) return req.serviceApp.appId;
+  return req.user && req.oxyToken?.applicationId ? req.oxyToken.applicationId : undefined;
 }
 
 /**
@@ -532,22 +546,35 @@ router.get(
     // its links are still loading: the request pays the round trips of the
     // longest, not of all of them in a row. The identities are keyed by the
     // response `id`, which is the account id (`userIdentityFields`).
+    // The calling application's override is one more of them (a primary-key lookup, issued
+    // with the rest so the request pays no extra round trip for it).
+    const callerApplicationId = verifiedCallerApplicationId(req);
     const reads = Promise.all([
       viewerId && viewerId !== targetId
         ? userService.getViewerRelationship(viewerId, targetId)
         : undefined,
       userService.externalIdentitiesOf(targetId),
       aliasesForUser(targetId),
+      callerApplicationId ? loadAppProfileContext(targetId, callerApplicationId) : undefined,
     ]);
     reads.catch(() => undefined);
     // The load first: its failure is the one the request has always reported.
     const loaded = await profile.loaded;
-    const [relationship, identities, alsoKnownAs] = await reads;
+    const [relationship, identities, alsoKnownAs, callerContext] = await reads;
 
     // Format response with stats
     const response = formatSingleProfile(loaded);
     if (relationship) response.relationship = relationship;
-    sendSuccess(res, { ...response, ...identities, alsoKnownAs });
+    // The answer differs by calling application (an application shows its own override of
+    // the profile), so no cache may serve one caller's answer to another.
+    res.vary('Authorization');
+    const shown = callerContext
+      ? overlayAppProfile(
+          response,
+          appProfileOverrides(callerContext.override, callerContext.surface),
+        )
+      : response;
+    sendSuccess(res, { ...shown, ...identities, alsoKnownAs });
   }),
 );
 

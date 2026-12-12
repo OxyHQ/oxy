@@ -11,7 +11,9 @@ import { integerCheck, utf16MaxLength, utf16MinLength } from '@oxy.so/contracts'
  *
  * Any application with a valid service token may call it, and each sees ONLY
  * the events it was a recipient of, so the feed discloses nothing the push did
- * not already send it. A user session is refused: this is server-to-server.
+ * not already send it. `?types=account.deleted,profile.updated` widens the
+ * default (`account.deleted` only); a `profile.updated` entry carries the fields
+ * that changed for THIS application and nothing about any other. A user session is refused: this is server-to-server.
  */
 
 import express from 'express';
@@ -19,8 +21,10 @@ import { z } from 'zod';
 import { serviceAuthMiddleware, type ServiceAuthRequest } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
+import { ACCOUNT_EVENT_TYPES, type AccountEventType } from '../db/schema/accountEvents';
 import {
   ACCOUNT_EVENT_FEED_MAX_LIMIT,
+  DEFAULT_ACCOUNT_EVENT_FEED_TYPES,
   listAccountEventsForApplication,
 } from '../services/accountEvents.service';
 import { asyncHandler, sendSuccess } from '../utils/asyncHandler';
@@ -36,6 +40,22 @@ const accountEventFeedLimiter = rateLimit({
   keyGenerator: (req) => (req as ServiceAuthRequest).serviceApp?.appId ?? 'unknown',
 });
 
+/**
+ * `types`: a comma list of event types to serve. Absent, the feed carries
+ * `account.deleted` only, so a consumer written before `profile.updated` existed
+ * (its verifier throws on an unknown event) never receives one it cannot parse.
+ */
+const accountEventTypesParam = z
+  .string()
+  .check(utf16MaxLength(128))
+  .refine(
+    (value) =>
+      value
+        .split(',')
+        .every((type) => (ACCOUNT_EVENT_TYPES as readonly string[]).includes(type.trim())),
+    { message: `types must be a comma list of: ${ACCOUNT_EVENT_TYPES.join(', ')}` },
+  );
+
 const accountEventFeedQuery = z.object({
   /** An event id previously returned as `nextCursor`. Opaque to the caller. */
   after: z.string().check(utf16MinLength(1)).check(utf16MaxLength(128)).optional(),
@@ -45,6 +65,7 @@ const accountEventFeedQuery = z.object({
     .min(1)
     .max(ACCOUNT_EVENT_FEED_MAX_LIMIT)
     .optional(),
+  types: accountEventTypesParam.optional(),
 });
 
 router.get(
@@ -55,8 +76,13 @@ router.get(
   asyncHandler(async (req: ServiceAuthRequest, res) => {
     const appId = req.serviceApp?.appId;
     if (!appId) throw new UnauthorizedError('Service authentication required');
-    const { after, limit } = accountEventFeedQuery.parse(req.query);
-    sendSuccess(res, await listAccountEventsForApplication(appId, { after, limit }));
+    const { after, limit, types } = accountEventFeedQuery.parse(req.query);
+    const served: readonly AccountEventType[] = types
+      ? ACCOUNT_EVENT_TYPES.filter((type) =>
+          types.split(',').some((requested) => requested.trim() === type),
+        )
+      : DEFAULT_ACCOUNT_EVENT_FEED_TYPES;
+    sendSuccess(res, await listAccountEventsForApplication(appId, { after, limit, types: served }));
   }),
 );
 

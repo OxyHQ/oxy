@@ -51,7 +51,8 @@ export interface ProfileLinkRowInsert {
   title: string | null;
 }
 
-function cleanTitle(value: unknown): string | null {
+/** The owner's title for a link: trimmed and cut to {@link TITLE_MAX}, or `null` when blank. */
+export function cleanTitle(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = Array.from(value.trim()).slice(0, TITLE_MAX).join('');
   return trimmed.length > 0 ? trimmed : null;

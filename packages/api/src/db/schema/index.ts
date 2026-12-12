@@ -23,6 +23,8 @@ export * from './accountMembers';
 export * from './accountTermsNotices';
 export * from './apiKeyUsageEvents';
 export * from './appAffinityEdges';
+export * from './appProfileSurfaces';
+export * from './appProfiles';
 export * from './applicationAccountRegistrations';
 export * from './appAffinitySeenEvents';
 export * from './appCategories';

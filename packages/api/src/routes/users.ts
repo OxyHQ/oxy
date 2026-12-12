@@ -29,6 +29,8 @@ import {
 } from '../utils/error';
 import { readProfilePersonalization } from '../services/profilePersonalization.service';
 import { userService } from '../services/user.service';
+import { announceDefaultProfileChange } from '../services/appProfileEvents.service';
+import type { AppProfileField } from '@oxy.so/contracts';
 import {
   upsertAutomatedAccount,
   type AutomatedAccountFields,
@@ -43,6 +45,10 @@ import { requireFirstPartyDeviceAccess } from '../middleware/firstPartyDeviceAcc
 import { isTotpEnabled, verifySecondFactor } from '../services/totp.service';
 import { verifyAccountReauth } from '../services/reauth.service';
 import { deleteAccount } from '../services/accountDeletion.service';
+import {
+  assertOrganizationChoicesValid,
+  checkDeletionOrganizations,
+} from '../services/organizationSuccession.service';
 import { validate } from '../middleware/validate';
 import {
   optionalUserOrServiceAuth,
@@ -331,6 +337,42 @@ router.get(
   }),
 );
 
+/** The presentation field each `PUT /users/me` key changes: what applications showing the Oxy default must hear about. */
+const DEFAULT_PROFILE_FIELD_OF_KEY: ReadonlyMap<string, AppProfileField> = new Map([
+  ['bio', 'bio'],
+  ['description', 'bio'],
+  ['avatar', 'avatar'],
+  ['name', 'displayName'],
+  ['linksMetadata', 'links'],
+]);
+
+/**
+ * Announce a write of the account's DEFAULT profile (best-effort, after it committed):
+ * a failed announcement never fails the edit the person just made.
+ */
+async function announceDefaultProfileWrite(
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  const fields = [
+    ...new Set(
+      Object.keys(body).flatMap((key) => {
+        const field = DEFAULT_PROFILE_FIELD_OF_KEY.get(key);
+        return field ? [field] : [];
+      }),
+    ),
+  ];
+  if (fields.length === 0) return;
+  try {
+    await announceDefaultProfileChange({ userId, fields });
+  } catch (error) {
+    logger.warn('Default profile change could not be announced', {
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /**
  * @openapi
  * /users/me:
@@ -371,8 +413,19 @@ router.get(
  *                   last:
  *                     type: string
  *                     example: Example
+ *               bio:
+ *                 type: string
+ *                 description: >-
+ *                   The account's default bio, shown wherever an application does not
+ *                   hold a bio of its own. An empty string clears it. For one release
+ *                   `description` is its deprecated mirror: a write naming either key
+ *                   stores the same sanitised text in both (`bio` wins when both are
+ *                   sent and differ), and responses carry both.
+ *                 example: Updated bio.
  *               description:
  *                 type: string
+ *                 deprecated: true
+ *                 description: Deprecated mirror of `bio`; send `bio`.
  *                 example: Updated bio.
  *               avatar:
  *                 type: string
@@ -448,6 +501,8 @@ router.put(
         userId: req.user.id,
         updatedFields: Object.keys(req.body),
       });
+
+      await announceDefaultProfileWrite(req.user.id, req.body as Record<string, unknown>);
 
       res.set('Cache-Control', 'no-store');
       sendSuccess(res, {
@@ -1347,6 +1402,88 @@ router.get(
 
 /**
  * @openapi
+ * /users/me/deletion-check:
+ *   get:
+ *     tags:
+ *       - Users
+ *     summary: Organizations the current person alone owns, before deleting the account
+ *     description: >
+ *       Read-only. Lists every non-personal account (organization, project, bot)
+ *       of which the authenticated person is the ONLY active owner, with the
+ *       active members who could take it over (admins first, then the longest
+ *       standing, at most 20). An account with another active owner is not
+ *       listed: there is nothing to decide. Each entry carries only what a
+ *       co-member already sees (id, public display name, role), never a legal
+ *       name or an email. Deleting the account is never blocked by these:
+ *       `DELETE /users/me` accepts an optional `organizations` object that
+ *       decides each one (`{ action: 'transfer', toUserId }` or
+ *       `{ action: 'delete' }`), and an organization not named there passes to
+ *       its best active member, or is closed when nobody else belongs to it.
+ *       A third-party application's token is refused. Never cached.
+ *     responses:
+ *       200:
+ *         description: The accounts the person alone owns.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     ownedOrganizations:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           accountId:
+ *                             type: string
+ *                           kind:
+ *                             type: string
+ *                             example: organization
+ *                           displayName:
+ *                             type: [string, "null"]
+ *                           otherOwners:
+ *                             type: integer
+ *                             example: 0
+ *                           otherMembers:
+ *                             type: integer
+ *                           transferCandidates:
+ *                             type: array
+ *                             items:
+ *                               type: object
+ *                               properties:
+ *                                 userId:
+ *                                   type: string
+ *                                 displayName:
+ *                                   type: [string, "null"]
+ *                                 role:
+ *                                   type: string
+ *                                   example: admin
+ *       401:
+ *         description: Not authenticated.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.get(
+  '/me/deletion-check',
+  authMiddleware,
+  // A third-party application's token never reads this.
+  requireFirstPartyDeviceAccess,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new UnauthorizedError('Authentication required');
+    }
+    res.set('Cache-Control', 'no-store');
+    sendSuccess(res, await checkDeletionOrganizations(userId));
+  }),
+);
+
+/**
+ * @openapi
  * /users/me:
  *   delete:
  *     tags:
@@ -1396,6 +1533,28 @@ router.get(
  *                 type: string
  *                 description: Must equal the account's username.
  *                 example: alice
+ *               organizations:
+ *                 type: object
+ *                 description: >
+ *                   Optional decision per account the person is the ONLY owner of
+ *                   (see `GET /users/me/deletion-check`), keyed by the account id:
+ *                   `{ "action": "transfer", "toUserId": "..." }` hands it to an
+ *                   active member, `{ "action": "delete" }` closes it with the
+ *                   person. One not named passes to its best active member (an
+ *                   admin first, else the longest standing) or, with nobody else,
+ *                   is closed. They are settled in the same transaction as the
+ *                   deletion; deleting is never refused because of one.
+ *                 additionalProperties:
+ *                   type: object
+ *                   required:
+ *                     - action
+ *                   properties:
+ *                     action:
+ *                       type: string
+ *                       enum: [transfer, delete]
+ *                     toUserId:
+ *                       type: string
+ *                       description: Required for `transfer`.
  *     responses:
  *       200:
  *         description: Account deleted.
@@ -1408,7 +1567,11 @@ router.get(
  *                   type: string
  *                   example: Account deleted successfully
  *       400:
- *         description: Missing field, expired signature, or mismatched confirmText.
+ *         description: >
+ *           Missing field, expired signature, mismatched confirmText, or an
+ *           organization decision that cannot be carried out
+ *           (`ORGANIZATION_NOT_SOLELY_OWNED`, `ORGANIZATION_TRANSFER_TARGET_INVALID`);
+ *           nothing is deleted and the request can be retried.
  *         content:
  *           application/json:
  *             schema:
@@ -1438,7 +1601,8 @@ router.delete(
       throw new UnauthorizedError('Authentication required');
     }
 
-    const { signature, timestamp, reauth, totpCode, confirmText } = req.body as DeleteAccountBody;
+    const { signature, timestamp, reauth, totpCode, confirmText, organizations } =
+      req.body as DeleteAccountBody;
 
     const [user] = await getDb()
       .select({ publicKey: users.publicKey, username: users.username })
@@ -1453,6 +1617,10 @@ router.delete(
     if (confirmText !== user.username) {
       throw new BadRequestError('Confirmation text does not match username');
     }
+    // Also before any factor is spent: a decision about an organization that
+    // cannot be carried out is a 400 the person fixes and retries, with nothing
+    // destroyed and no one-time code used up.
+    await assertOrganizationChoicesValid(userId, organizations);
 
     if (user.publicKey) {
       // A Commons account: the deletion is signed with its key.
@@ -1499,7 +1667,7 @@ router.delete(
 
     // Holds are checked before anything is destroyed; a live subscription,
     // an in-flight reservation or a live BYOK connection answers 409.
-    const outcome = await deleteAccount(userId, user.username ?? null);
+    const outcome = await deleteAccount(userId, user.username ?? null, { organizations });
     if (outcome.retained) {
       sendSuccess(res, {
         message:
@@ -1508,12 +1676,14 @@ router.delete(
           'been deleted.',
         retained: true,
         retainedRecords: outcome.retainedRecords,
+        organizations: outcome.organizations,
       });
       return;
     }
     sendSuccess(res, {
       message: 'Account deleted successfully',
       retained: false,
+      organizations: outcome.organizations,
     });
   }),
 );
