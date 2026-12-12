@@ -1,0 +1,16 @@
+// The QR of a "Sign in with Oxy" waiting for approval on another device (`OxyAccount.qr`), encoded here, where it is drawn: a file of its
+// own, so the QR encoder (Bloom's `QRCode`) loads with the sheets that show a code, never with the account every page reads.
+
+import OxyAccountCenter
+
+/// The code of `payload`, `side` wide with its quiet zone (nothing when it cannot be encoded).
+public struct SignInQRCode: View {
+  let payload: String
+  let side: Double
+
+  public var body: some View {
+    if let code = QRCode.encode(payload, correction: .medium) {
+      QRCodeView(code: code, moduleSize: qrModuleSize(code, side: side))
+    }
+  }
+}

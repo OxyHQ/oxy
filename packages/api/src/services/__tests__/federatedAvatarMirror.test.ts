@@ -411,6 +411,36 @@ describe('a stored mirror follows the source picture', () => {
     expect((await avatarOf(user.id)).avatar).toMatch(/^mirror-/);
   });
 
+  it('deletes the replaced copy only once the row names the new one', async () => {
+    const user = await mirroredUser(25 * 60 * 60_000);
+    const picture = `https://files.mastodon.social/${user.local}-new.png`;
+    route({ [picture]: image });
+    // What the row named when the old copy was deleted: never the old copy itself.
+    const avatarAtDelete: (string | null)[] = [];
+    mockAssetDeleteFile.mockImplementation(async () => {
+      avatarAtDelete.push((await avatarOf(user.id)).avatar);
+    });
+
+    await resolveWithPicture(user, picture);
+
+    const current = (await avatarOf(user.id)).avatar;
+    expect(current).toMatch(/^mirror-/);
+    expect(mockAssetDeleteFile).toHaveBeenCalledWith('old-mirror', true);
+    expect(avatarAtDelete).toEqual([current]);
+  });
+
+  it('keeps the old copy when the same picture comes back as the same file', async () => {
+    const user = await mirroredUser(25 * 60 * 60_000);
+    const picture = `https://files.mastodon.social/${user.local}-same.png`;
+    route({ [picture]: image });
+    mockAssetUploadFileDirect.mockResolvedValue({ id: 'old-mirror' });
+
+    await resolveWithPicture(user, picture);
+
+    expect((await avatarOf(user.id)).avatar).toBe('old-mirror');
+    expect(mockAssetDeleteFile).not.toHaveBeenCalled();
+  });
+
   it('leaves a mirror fetched today alone', async () => {
     const user = await mirroredUser(60 * 60_000);
     const picture = `https://files.mastodon.social/${user.local}-new.png`;
