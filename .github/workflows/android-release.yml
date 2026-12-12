@@ -581,6 +581,10 @@ jobs:
           NATIVE_LIB: ${{ steps.native-libs.outputs.lib }}
           BLOOM_ANDROID_KEY_ALIAS: oxy
           BLOOM_ANDROID_CERT_SHA256: b8ab3746466ce4569d7a6a0ffa1eed91bc375174d503613987ca09cb33d6a58d
+          # The Kotlin daemon's memory and thread stack for a whole app's release compile, above what the runner's Gradle home or the
+          # generated project says (an environment project property wins over both): Compose's inference on Mention's Bloom app
+          # overflowed the stack (`StackOverflowError` in `compileReleaseKotlin`, 2026-12-11).
+          ORG_GRADLE_PROJECT_kotlin.daemon.jvmargs: -Xmx8g -Xss32m
         run: |
           set -euo pipefail
           if [ "$BUILDER" = bloom ]; then
