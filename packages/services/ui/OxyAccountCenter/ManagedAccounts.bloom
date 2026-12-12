@@ -60,7 +60,11 @@ public func readManagedAccountNode(_ payload: JSONValue?) -> ManagedAccountNode?
       }
     }
   }
-  return ManagedAccountNode(accountId: accountId, kind: node["kind"]?.string ?? (user.kind ?? ""), relationship: node["relationship"]?.string ?? "member", permissions: permissions, user: user, categories: categories, role: node["callerMembership"]?.object?["role"]?.string)
+  var read = ManagedAccountNode(accountId: accountId, kind: node["kind"]?.string ?? (user.kind ?? ""), relationship: node["relationship"]?.string ?? "member", permissions: permissions, user: user, categories: categories)
+  if let role = node["callerMembership"]?.object?["role"]?.string {
+    read.role = role
+  }
+  return read
 }
 
 /// Whether the caller holds `permission` here (`can`): an owner or the account itself holds every one, a member those of its membership.

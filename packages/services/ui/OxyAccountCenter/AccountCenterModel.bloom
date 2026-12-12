@@ -187,7 +187,11 @@ public func readConnectedApps(_ payload: JSONValue?) -> [ConnectedApp] {
         scopes.append(text)
       }
     }
-    apps.append(ConnectedApp(applicationId: id, name: name, logoUrl: o["logoUrl"]?.string, scopes: scopes, firstGrantedAt: o["firstGrantedAt"]?.string ?? "", lastUsedAt: o["lastUsedAt"]?.string))
+    var app = ConnectedApp(applicationId: id, name: name, logoUrl: o["logoUrl"]?.string, scopes: scopes, firstGrantedAt: o["firstGrantedAt"]?.string ?? "")
+    if let used = o["lastUsedAt"]?.string {
+      app.lastUsedAt = used
+    }
+    apps.append(app)
   }
   return apps
 }

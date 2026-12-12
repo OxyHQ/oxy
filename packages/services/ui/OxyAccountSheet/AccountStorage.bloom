@@ -71,7 +71,12 @@ public func readAccountStorage(_ payload: JSONValue?) -> AccountStorage? {
     }
     categories = bytes
   }
-  return AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories, encrypted: readEncryptedStorage(payload), counts: counts, updatedAt: o["updatedAt"]?.string)
+  var read = AccountStorage(usedBytes: used, limitBytes: limit, plan: o["plan"]?.string, categories: categories, encrypted: readEncryptedStorage(payload))
+  read.counts = counts
+  if let counted = o["updatedAt"]?.string {
+    read.updatedAt = counted
+  }
+  return read
 }
 
 /// An encrypted item's words: "<App> encrypted files" with its registry name, else "Other encrypted files".

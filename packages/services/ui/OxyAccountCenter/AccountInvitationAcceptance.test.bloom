@@ -1,0 +1,86 @@
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+
+// The cases of the React package's AccountInvitationAcceptance.test.tsx, on the acceptance's model: the preview and the acceptance
+// are fakes that record what they were asked.
+
+final class InvitationFakes {
+  var accepted: [String] = []
+  var opened: Int = 0
+  var previewFails: String? = none
+
+  func ports() -> InvitationPorts {
+    InvitationPorts(
+      preview: { _ in
+        if let detail = self.previewFails { throw SignInFailure(code: "INVITATION_EXPIRED", status: 410, retryAfterSeconds: none, field: none, detail: detail) }
+        return InvitationPreview(role: "editor", accountName: "Community")
+      },
+      accept: { token, userId in self.accepted.append("\(token):\(userId)") },
+      openAccounts: { self.opened += 1 },
+    )
+  }
+}
+
+func invitee(_ id: String, email: String) -> OxyUser {
+  readUser(try! JSON.parse("{\"id\":\"\(id)\",\"username\":\"\(id)\",\"kind\":\"personal\",\"email\":\"\(email)\"}"))!
+}
+
+test("sign-in and switching never accept; confirmation names the displayed selected account") {
+  let fakes = InvitationFakes()
+  let model = InvitationAcceptanceModel(token: "secret", ports: fakes.ports())
+  await model.load(signedIn: false)
+  #expect(model.preview == none)
+  model.changeAccount()
+  #expect(fakes.opened == 1)
+  #expect(fakes.accepted.isEmpty)
+  let first = invitee("first", email: "different@example.com")
+  await model.load(signedIn: true)
+  #expect(invitationJoinLine(model.preview!) == "Join Community as editor.")
+  model.changeAccount()
+  #expect(fakes.accepted.isEmpty)
+  let second = invitee("second", email: "second@example.com")
+  #expect(invitationSelectedLine(second).hasPrefix("Selected account: second"))
+  #expect(invitationSelectedLine(first) == "Selected account: first (different@example.com)")
+  await model.accept(second)
+  #expect(fakes.accepted == ["secret:second"])
+  #expect(model.accepted)
+}
+
+test("a new link resets previous acceptance and does not auto-accept") {
+  let fakes = InvitationFakes()
+  let me = invitee("first", email: "first@example.com")
+  let old = InvitationAcceptanceModel(token: "old", ports: fakes.ports())
+  await old.load(signedIn: true)
+  await old.accept(me)
+  #expect(old.accepted)
+  let fresh = InvitationAcceptanceModel(token: "new", ports: fakes.ports())
+  await fresh.load(signedIn: true)
+  #expect(fresh.preview != none)
+  #expect(!fresh.accepted)
+  #expect(fakes.accepted.count == 1)
+}
+
+test("preview failure leaves confirmation disabled") {
+  let fakes = InvitationFakes()
+  fakes.previewFails = "Invitation expired"
+  let me = invitee("first", email: "first@example.com")
+  let model = InvitationAcceptanceModel(token: "expired", ports: fakes.ports())
+  await model.load(signedIn: true)
+  #expect(model.error == "Invitation expired")
+  #expect(!canAcceptInvitation(me, preview: model.preview, busy: false))
+  await model.accept(me)
+  #expect(fakes.accepted.isEmpty)
+}
+
+test("only a personal account can accept; the bodies carry the token, the account and the confirmation") {
+  let preview = InvitationPreview(role: "editor", accountName: "Community")
+  let org = readUser(try! JSON.parse("{\"id\":\"o1\",\"kind\":\"organization\"}"))
+  #expect(!canAcceptInvitation(org, preview: preview, busy: false))
+  #expect(!canAcceptInvitation(none, preview: preview, busy: false))
+  #expect(invitationAcceptBody("t", selectedUserId: "u")["confirmed"]?.bool == true)
+  #expect(invitationAcceptBody("t", selectedUserId: "u")["selectedUserId"]?.string == "u")
+  #expect(invitationPreviewBody("t")["token"]?.string == "t")
+  #expect(readInvitationPreview(try! JSON.parse("{\"invitation\":{\"role\":\"viewer\"},\"account\":{\"username\":\"club\",\"displayName\":null}}")) == InvitationPreview(role: "viewer", accountName: "club"))
+  #expect(invitationSelectedLine(none) == "Selected account: Not signed in")
+}
