@@ -4,6 +4,7 @@
 import AccountMembers
 import Accounts
 import ApiError
+import FileUpload
 import ImageUpload
 import Media
 import Workspace
@@ -171,33 +172,30 @@ struct ArchiveAccountDialog: View {
   }
 }
 
-/// The avatar row's control: the current picture, Change (pick an image, check it, upload it as a public asset) and Remove.
-/// `onChange` gets the stored URL, empty when removed. No URL paste.
-///
-/// BLOOM GAP: the original's Change opens a dialog holding Bloom's `FileUpload` (pick or drop). The DOM renderer does not draw
-/// `FileUpload`'s `.picker` yet (B0960) and its selected file is a TS object Bloom code cannot read, so Change opens the system's
-/// picker directly (`DocumentPicker`, images only); the same checks and upload follow. No drop target until then.
+/// The avatar row's control: the current picture, Change (a dialog holding BloomUI's `FileUpload`: pick or drop, check, upload as a
+/// public asset) and Remove. `onChange` gets the stored URL, empty when removed. No URL paste.
 struct AccountAvatarField: View {
   /// The current picture's URL (empty when none).
   let value: String
   let name: String
-  /// The upload control's name.
+  /// The upload control's name, and the dialog's title.
   let label: String
   var disabled: Bool = false
   let onChange: (String) -> Void
+  @State private var open: Bool = false
   @State private var uploading: Bool = false
 
-  func pick() {
+  func upload(_ picked: PickedDocument) {
+    if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
+      toast.error(problem)
+      picked.release()
+      return
+    }
+    uploading = true
     Task {
-      guard let picked = (try? await DocumentPicker.pick(imageUploadTypes()))?.first else { return }
-      if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
-        toast.error(problem)
-        picked.release()
-        return
-      }
-      uploading = true
       do {
         onChange(try await uploadPublicImage(picked))
+        open = false
       } catch let failed as ConsoleApiError {
         toast.error(failed.message ?? String(localized: "settingsPage.general.avatarUploadFailed"))
       } catch { toast.error(String(localized: "settingsPage.general.avatarUploadFailed")) }
@@ -213,10 +211,8 @@ struct AccountAvatarField: View {
       .size(.sm)
       .style(.subtle)
       .tint(.neutral)
-      .disabled(disabled || uploading)
-      .loading(uploading)
-      .label(label)
-      .onPress { pick() }
+      .disabled(disabled)
+      .onPress { open = true }
       if !value.isEmpty {
         Button(String(localized: "settingsPage.general.removeAvatar"))
         .size(.sm)
@@ -226,41 +222,25 @@ struct AccountAvatarField: View {
         .onPress { onChange("") }
       }
     }
-  }
-}
-
-/// A settings row's text field that commits (the original's `SettingsTextField` with `onCommit`): the text is a draft until Return
-/// or leaving the field, and only a changed draft is committed.
-///
-/// BLOOM GAP: the DOM renderer does not draw `SettingsTextField` yet (B0960); this is Bloom's `TextField` with the same commit, kept
-/// in one place so it becomes `SettingsTextField(label, binding)` when it does.
-struct SettingsCommitField: View {
-  let label: String
-  let value: String
-  var placeholder: String? = none
-  var disabled: Bool = false
-  let onCommit: (String) -> Void
-  @State private var draft: String = value
-  @State private var focused: Bool = false
-
-  func commit() { if draft != value { onCommit(draft) } }
-
-  var body: some View {
-    TextField($draft, label)
-    .placeholder(placeholder)
-    .size(.sm)
-    .disabled(disabled)
-    .submitLabel(.done)
-    .onSubmit { commit() }
-    .focused(
-      Binding(
-        get: focused,
-        set: { on in
-          if focused && !on { commit() }
-          focused = on
-        },
-      ),
+    .dialog(
+      $open,
+      Dialog(
+        FileUpload(
+          allowedExtensions: AVATAR_EXTENSIONS,
+          maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+          label: label,
+          disabled: uploading,
+          onFileSelected: { picked in upload(picked) },
+          onReject: { message in toast.error(message) },
+        )
+          .padding(.horizontal, .xl)
+          .padding(.vertical, .sm),
+      )
+      .title(label)
+      .buttons([({ label: String.common(.cancel), color: "cancel" })]),
     )
-    .onChange(of: value) { _, now in draft = now }
   }
 }
+
+/// The picture types the avatar's drop zone takes (the original's `IMAGE_EXTENSIONS`).
+let AVATAR_EXTENSIONS: [String] = ["png", "jpg", "jpeg", "svg", "webp"]

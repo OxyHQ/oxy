@@ -216,22 +216,22 @@ struct AccountSettings: View {
             .description(String(localized: "settingsPage.general.personalNameLocked"))
             .wrapControl()
             .trailing(
-              SettingsCommitField(
+              SettingsTextField(
                 label: String(localized: "settingsPage.general.name"),
                 value: account.name?.displayName ?? "",
-                disabled: true,
                 onCommit: { value in commitName(value) },
+                disabled: true,
               ),
             )
           } else {
             GroupedSectionItem(String(localized: "settingsPage.general.name"))
             .wrapControl()
             .trailing(
-              SettingsCommitField(
+              SettingsTextField(
                 label: String(localized: "settingsPage.general.name"),
                 value: account.name?.displayName ?? "",
-                disabled: !canEdit,
                 onCommit: { value in commitName(value) },
+                disabled: !canEdit,
               ),
             )
           }
@@ -243,12 +243,12 @@ struct AccountSettings: View {
           GroupedSectionItem(String(localized: "settingsPage.general.description"))
           .wrapControl()
           .trailing(
-            SettingsCommitField(
+            SettingsTextField(
               label: String(localized: "settingsPage.general.description"),
               value: account.bio ?? "",
+              onCommit: { value in commitBio(value) },
               placeholder: String(localized: "settingsPage.general.descriptionPlaceholder"),
               disabled: !canEdit,
-              onCommit: { value in commitBio(value) },
             ),
           )
         }

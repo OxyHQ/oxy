@@ -16,15 +16,6 @@ public let ALLOWED_IMAGE_MIME_TYPES: [String] = ["image/png", "image/jpeg", "ima
 public let MAX_IMAGE_UPLOAD_BYTES = 2 * 1024 * 1024
 public let MAX_IMAGE_UPLOAD_LABEL = "2 MB"
 
-/// The picker's types for those images (the input's `accept`).
-public func imageUploadTypes() -> [UTType] {
-  var types: [UTType] = []
-  for mime in ALLOWED_IMAGE_MIME_TYPES {
-    if let type = UTType(mimeType: mime) { types.append(type) }
-  }
-  return types
-}
-
 /// What is wrong with a candidate image before it is sent (`validateImageFile`), or none: its type, then its size. The original's
 /// sentences, which have no catalog key.
 public func imageProblem(mimeType: String?, size: Int?) -> String? {

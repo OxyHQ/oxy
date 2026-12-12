@@ -1,10 +1,11 @@
 import ApiError
+import FileUpload
 import ImageUpload
 import Media
 
-/// The pictures the store's file input takes (the original's `EXTENSIONS`: png, jpg, jpeg and webp; no SVG for a screenshot, which
-/// the input refused before the upload's own check).
-let SCREENSHOT_MIME_TYPES: [String] = ["image/png", "image/jpeg", "image/webp"]
+/// The pictures the store's drop zone takes (the original's `EXTENSIONS`; no SVG for a screenshot), and its most (`MAX_BYTES`).
+let SCREENSHOT_EXTENSIONS: [String] = ["png", "jpg", "jpeg", "webp"]
+let SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024
 
 /// The pictures on the listing (components/apps/store/StoreScreenshots.tsx), in order, each with its caption, platform and image; an
 /// editor moves one up or down (the whole order is sent, so a request cannot half-apply), removes one, and adds one (upload first,
@@ -13,41 +14,27 @@ struct StoreScreenshots: View {
   let appId: String
   let canEdit: Bool
   @Query private var screenshots: [StoreScreenshot] = storeScreenshotsQuery(appId)
-  @State private var uploading: Bool = false
+  /// The picture being uploaded (the drop zone's `file`, half way while it is).
+  @State private var uploading: PickedDocument? = none
   @State private var reordering: Bool = false
   @State private var deleting: Bool = false
 
-  func pickTypes() -> [UTType] {
-    var types: [UTType] = []
-    for mime in SCREENSHOT_MIME_TYPES {
-      if let type = UTType(mimeType: mime) { types.append(type) }
+  /// Uploads the picked picture, then attaches it: the store holds a reference to an asset, so its id has to exist first.
+  func add(_ picked: PickedDocument) {
+    if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
+      toast.error(problem)
+      picked.release()
+      return
     }
-    return types
-  }
-
-  // Bloom gap: FileUpload (DOM). The original's drop zone (`FileUpload`: drag a file in, or browse; its file name and progress while
-  // it uploads) is not drawn by the DOM renderer; a button opens the system's picker instead.
-  func add() {
+    uploading = picked
     Task {
-      guard let picked = (try? await DocumentPicker.pick(pickTypes()))?.first else { return }
-      if !SCREENSHOT_MIME_TYPES.contains(picked.mimeType ?? "") {
-        toast(String(localized: "appsStore.screenshots.unsupported"))
-        picked.release()
-        return
-      }
-      if let problem = imageProblem(mimeType: picked.mimeType, size: picked.size) {
-        toast(problem)
-        picked.release()
-        return
-      }
-      uploading = true
       do {
         let fileId = try await uploadPublicImageFileId(picked)
         try await StoreWrites.addScreenshot(appId, fileId: fileId)
-        toast(String(localized: "appsStore.screenshots.added"))
-      } catch { toast(failureMessage(error, String(localized: "appsStore.screenshots.addFailed"))) }
+        toast.success(String(localized: "appsStore.screenshots.added"))
+      } catch { toast.error(failureMessage(error, String(localized: "appsStore.screenshots.addFailed"))) }
+      uploading = none
       picked.release()
-      uploading = false
     }
   }
 
@@ -55,7 +42,7 @@ struct StoreScreenshots: View {
     let ids = moveScreenshot(screenshots.value ?? [], index, direction)
     reordering = true
     Task {
-      do { try await StoreWrites.reorder(appId, ids) } catch { toast(failureMessage(error, String(localized: "appsStore.screenshots.reorderFailed"))) }
+      do { try await StoreWrites.reorder(appId, ids) } catch { toast.error(failureMessage(error, String(localized: "appsStore.screenshots.reorderFailed"))) }
       reordering = false
     }
   }
@@ -65,8 +52,8 @@ struct StoreScreenshots: View {
     Task {
       do {
         try await StoreWrites.deleteScreenshot(appId, screenshot.id)
-        toast(String(localized: "appsStore.screenshots.removed"))
-      } catch { toast(failureMessage(error, String(localized: "appsStore.screenshots.removeFailed"))) }
+        toast.success(String(localized: "appsStore.screenshots.removed"))
+      } catch { toast.error(failureMessage(error, String(localized: "appsStore.screenshots.removeFailed"))) }
       deleting = false
     }
   }
@@ -130,11 +117,15 @@ struct StoreScreenshots: View {
       .caption(String(localized: "appsStore.screenshots.description"))
       .separator(.line)
       if canEdit {
-        Button(Icon(.imageAdd), Text(String(localized: "appsStore.screenshots.add")))
-        .style(.outline)
-        .loading(uploading)
-        .label(String(localized: "appsStore.screenshots.add"))
-        .onPress { add() }
+        FileUpload(
+          file: uploading,
+          progress: uploading != none ? 50.0 : 0.0,
+          allowedExtensions: SCREENSHOT_EXTENSIONS,
+          maxBytes: SCREENSHOT_MAX_BYTES,
+          label: String(localized: "appsStore.screenshots.add"),
+          onFileSelected: { picked in add(picked) },
+          onReject: { message in toast.error(message) },
+        )
       }
     }
     .frame(width: .full)
