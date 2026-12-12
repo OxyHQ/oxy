@@ -10,7 +10,8 @@ import { createSupervisedAssetPolicy, isSupervised } from '../services/supervisi
 import { firstPartyRequesterFor } from '../middleware/firstPartyRequester';
 import express from 'express';
 import recordingIngestRouter from './recordingIngest';
-import { withoutServerSvgMetadata } from '../utils/svgSanitizer';
+import { withoutServerOwnedMetadata } from '../utils/serverOwnedMetadata';
+import { assertEncryptedVisibility, parseEncryptedField } from '../utils/encryptedFiles';
 import multer from 'multer';
 import { assetService } from '../services/assetServiceSingleton';
 import { AssetService } from '../services/assetService';
@@ -885,7 +886,13 @@ router.post(
  *       benefit of direct-to-S3 streaming. A file over 90 MiB is refused
  *       with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT
  *       to the presigned URL and `/assets/complete` (the SDK's
- *       `assets.upload` does so itself above 64 MiB).
+ *       `assets.upload` does so itself above 64 MiB). With `encrypted=true`
+ *       the file is end-to-end encrypted ciphertext the client sealed: it is
+ *       stored private, as `application/octet-stream`, with the server's
+ *       `metadata.encrypted: true`, and never processed (no renditions, probe
+ *       or thumbnails) nor put on the CDN. Any signed-in person who has its id
+ *       may read its bytes (`/assets/:id/url`, `/assets/:id/stream`), subject
+ *       to supervision, block and restriction; anonymous callers may not.
  *     requestBody:
  *       required: true
  *       content:
@@ -904,12 +911,28 @@ router.post(
  *                 default: private
  *               metadata:
  *                 type: string
- *                 description: Optional JSON-encoded metadata object.
+ *                 description: >
+ *                   Optional JSON-encoded metadata object. `svg` and
+ *                   `encrypted` are the server's keys: a caller's are dropped.
+ *               encrypted:
+ *                 type: string
+ *                 enum: ['true', 'false']
+ *                 default: 'false'
+ *                 description: >
+ *                   `true`: the file is end-to-end encrypted ciphertext (see
+ *                   above). Any visibility but `private` is then 400
+ *                   `ENCRYPTED_FILE_PRIVATE`.
  *     responses:
  *       200:
  *         description: File uploaded and committed.
  *       400:
- *         description: Missing file or malformed metadata.
+ *         description: >
+ *           Missing file, malformed metadata, or `ENCRYPTED_FILE_PRIVATE` (an
+ *           encrypted file asked to be `public` or `unlisted`).
+ *       409:
+ *         description: >
+ *           `ENCRYPTED_FILE_CONFLICT` — an encrypted upload of bytes the
+ *           caller already holds as a plain file.
  *       401:
  *         description: Missing or invalid bearer token.
  *       413:
@@ -939,6 +962,9 @@ router.post(
       throw new BadRequestError('Empty file');
     }
 
+    // End-to-end encrypted ciphertext (`utils/encryptedFiles.ts`): always private.
+    const encrypted = parseEncryptedField(req.body.encrypted);
+    if (encrypted) assertEncryptedVisibility(req.body.visibility || undefined);
     const visibility = (req.body.visibility as FileVisibility) || 'private';
     if (visibility !== 'private' && (await isSupervised(user._id))) {
       throw new ForbiddenError('Supervised accounts must keep uploaded files private');
@@ -960,7 +986,7 @@ router.post(
       req.file.originalname || req.file.fieldname || 'upload',
       visibility,
       metadata,
-      { svg: 'sanitize' },
+      { svg: 'sanitize', encrypted },
     );
 
     logger.info('File uploaded via direct endpoint', {
@@ -1059,13 +1085,14 @@ function audioOptionsHeader(req: express.Request): AudioOptions | undefined {
 /**
  * A caller's file metadata with the server-owned keys put right: the caller
  * cannot set `audioOptions` (how renditions are made) through free-form
- * metadata — only through the dedicated option (ADR 0043 stage 4c).
+ * metadata — only through the dedicated option (ADR 0043 stage 4c) — nor any
+ * key only the server writes (`svg`, `encrypted`: `serverOwnedMetadata.ts`).
  */
 function withAudioOptions(
   metadata: Record<string, unknown> | undefined,
   audio: AudioOptions | undefined,
 ): Record<string, unknown> | undefined {
-  const { audioOptions: _ignored, ...rest } = metadata ?? {};
+  const { audioOptions: _ignored, ...rest } = withoutServerOwnedMetadata(metadata) ?? {};
   const options = audio && Object.keys(audio).length > 0 ? audio : undefined;
   if (!options && !metadata) return undefined;
   return options ? { ...rest, audioOptions: options } : rest;
@@ -2311,8 +2338,8 @@ function recordingTargetHandlers(
         visibility,
         ...(body.filename ? { filename: body.filename } : {}),
         // `metadata.svg` and `metadata.audioOptions` are the server's records, never the caller's.
-        ...(withAudioOptions(withoutServerSvgMetadata(body.metadata), body.audio)
-          ? { metadata: withAudioOptions(withoutServerSvgMetadata(body.metadata), body.audio) }
+        ...(withAudioOptions(withoutServerOwnedMetadata(body.metadata), body.audio)
+          ? { metadata: withAudioOptions(withoutServerOwnedMetadata(body.metadata), body.audio) }
           : {}),
         ...(body.reference ? { reference: body.reference } : {}),
         ...(body.maxBytes ? { maxBytes: body.maxBytes } : {}),
@@ -2509,7 +2536,8 @@ router.delete(
 // (`services/fileUploadSession.service.ts`).
 // ---------------------------------------------------------------------------
 
-type LargeUploadBody = z.infer<typeof appLargeUploadBodySchema>;
+// `encrypted` is the signed-in person's own large upload's only (`ownLargeUploadBodySchema`).
+type LargeUploadBody = z.infer<typeof appLargeUploadBodySchema> & { encrypted?: boolean };
 
 function serializeUserMediaFile(file: FileRecord) {
   return {
@@ -2881,8 +2909,12 @@ const ownLargeUpload = largeUploadHandlers('account', admitOwnLargeUpload, 'priv
 /**
  * @route POST /api/assets/uploads
  * @desc Open (or resume) a large upload of a file the SIGNED-IN PERSON will own.
- *       Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio? }`
- *       (visibility defaults to `private`, as `/assets/complete`'s): any type
+ *       Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio?,
+ *       encrypted? }` (visibility defaults to `private`, as `/assets/complete`'s;
+ *       `encrypted: true` stores end-to-end encrypted ciphertext as
+ *       `POST /assets/upload`'s `encrypted` field does — private only, else 400
+ *       `ENCRYPTED_FILE_PRIVATE`; 409 `ENCRYPTED_FILE_CONFLICT` when the person
+ *       already holds the bytes as a plain file): any type
  *       but executables, installers and active documents (415), at most 8 GiB
  *       (413), never blocked bytes (451), within the person's storage plan (413
  *       `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,
@@ -4725,9 +4757,10 @@ router.delete(
  *       usage count, status). The owner (the session's subject or its
  *       operator) gets every link. Anybody else gets a `public` or `unlisted`
  *       file — one already readable by whoever has its link — with only the
- *       links they created themselves, and a 404 for a `private` one. Signed
- *       URLs (`/assets/:id/url` or `/assets/:id/stream`) are the access path
- *       for bytes.
+ *       links they created themselves, and a 404 for a `private` one — an
+ *       end-to-end encrypted file included, whose bytes a signed-in non-owner
+ *       may still read. Signed URLs (`/assets/:id/url` or
+ *       `/assets/:id/stream`) are the access path for bytes.
  *     parameters:
  *       - name: id
  *         in: path
@@ -4829,7 +4862,11 @@ router.get(
  *       private files) suitable for `<img src>` or direct download. The URL
  *       is valid for `expiresIn` seconds (default 3600). The bearer is
  *       optional: without one, a file anyone may read is answered and any
- *       other is 401.
+ *       other is 401. An end-to-end encrypted file (uploaded with
+ *       `encrypted`) is answered to its owner and to any signed-in person who
+ *       has its id, unless supervision, a block or a restriction stands
+ *       between them: an origin `/stream` URL with a media token
+ *       (`expiresIn` 900).
  *     parameters:
  *       - name: id
  *         in: path
@@ -5685,7 +5722,9 @@ router.delete(
 
 /**
  * @route PATCH /api/assets/:id/visibility
- * @desc Update file visibility
+ * @desc Update file visibility.
+ *       An end-to-end encrypted file is only ever private: any other
+ *       visibility is 400 `ENCRYPTED_FILE_PRIVATE`.
  * @access Private
  */
 router.patch(

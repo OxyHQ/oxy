@@ -410,6 +410,8 @@ export const ownLargeUploadBodySchema = z
   .object({
     ...ownLargeUploadShape,
     visibility: z.enum(['private', 'public', 'unlisted']).optional(),
+    // End-to-end encrypted ciphertext (`utils/encryptedFiles.ts`): private only.
+    encrypted: z.boolean().optional(),
   })
   .strict();
 

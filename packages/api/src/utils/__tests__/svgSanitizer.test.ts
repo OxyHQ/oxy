@@ -7,13 +7,8 @@
 import crypto from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
-import {
-  isSanitizedSvgFile,
-  sanitizeCss,
-  sanitizeSvg,
-  SVG_MAX_BYTES,
-  withoutServerSvgMetadata,
-} from '../svgSanitizer';
+import { isSanitizedSvgFile, sanitizeCss, sanitizeSvg, SVG_MAX_BYTES } from '../svgSanitizer';
+import { withoutServerOwnedMetadata } from '../serverOwnedMetadata';
 import { ApiError } from '../error';
 
 const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
@@ -341,8 +336,10 @@ describe('sanitizeCss', () => {
 
 describe('the server owns metadata.svg', () => {
   it('drops a caller-supplied svg record', () => {
-    expect(withoutServerSvgMetadata({ svg: { sanitizer: 'dompurify@9' }, a: 1 })).toEqual({ a: 1 });
-    expect(withoutServerSvgMetadata(undefined)).toBeUndefined();
+    expect(withoutServerOwnedMetadata({ svg: { sanitizer: 'dompurify@9' }, a: 1 })).toEqual({
+      a: 1,
+    });
+    expect(withoutServerOwnedMetadata(undefined)).toBeUndefined();
   });
 
   it('serves inline only an SVG this module produced', () => {

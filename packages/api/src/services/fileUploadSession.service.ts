@@ -65,13 +65,16 @@ import {
   storedExtensionFor,
 } from '../utils/fileContentPolicy';
 import { logger } from '../utils/logger';
+import { isSvgType, readBounded, sanitizeSvg, SVG_MAX_BYTES } from '../utils/svgSanitizer';
+import { withoutServerOwnedMetadata } from '../utils/serverOwnedMetadata';
 import {
-  isSvgType,
-  readBounded,
-  sanitizeSvg,
-  SVG_MAX_BYTES,
-  withoutServerSvgMetadata,
-} from '../utils/svgSanitizer';
+  assertEncryptedVisibility,
+  assertSameEncryption,
+  ENCRYPTED_FILE_CONFLICT,
+  ENCRYPTED_FILE_MIME,
+  encryptedFileMetadata,
+  isEncryptedFile,
+} from '../utils/encryptedFiles';
 
 /** How long a presigned part URL is valid. */
 export const PART_URL_TTL_SECONDS = 60 * 60;
@@ -104,6 +107,11 @@ export interface OpenLargeUploadRequest {
   visibility: FileVisibility;
   metadata?: Record<string, unknown>;
   reference?: FileUploadSessionReference;
+  /**
+   * End-to-end encrypted ciphertext (`utils/encryptedFiles.ts`): stored private,
+   * as `application/octet-stream`, marked `metadata.encrypted`, never processed.
+   */
+  encrypted?: boolean;
 }
 
 export interface UploadPartUrl {
@@ -135,6 +143,7 @@ const FAILURE_STATUS: Record<string, number> = {
   INVALID_SVG: 415,
   PAYLOAD_TOO_LARGE: 413,
   SIZE_MISMATCH: 422,
+  [ENCRYPTED_FILE_CONFLICT]: 409,
   [CONTENT_BLOCKED_CODE]: 451,
   STORAGE_QUOTA_EXCEEDED: 413,
   OWNER_GONE: 410,
@@ -215,7 +224,10 @@ export class FileUploadSessionService {
     uploaderApplicationId: string | null,
     request: OpenLargeUploadRequest,
   ): Promise<LargeUploadView> {
-    const mime = normalizeContentType(request.mime);
+    const encrypted = request.encrypted === true;
+    if (encrypted) assertEncryptedVisibility(request.visibility);
+    // Ciphertext is stored as what it is, whatever type the client named.
+    const mime = encrypted ? ENCRYPTED_FILE_MIME : normalizeContentType(request.mime);
     if (!mime) throw new BadRequestError('mime must be a valid content type (type/subtype)');
     if (isDeniedUploadType(mime, request.filename)) {
       throw new ApiError(
@@ -236,6 +248,7 @@ export class FileUploadSessionService {
     const columns = ownerColumns(owner);
     const own = await findLiveFileBySha256ForOwner(request.sha256, columns);
     if (own) {
+      if (encrypted) assertSameEncryption(own);
       // The owner already holds these bytes: nothing to upload.
       const file = await this.assets.reuseOwnLiveFile(own, columns);
       // A person's file the application is storing for them: it may read it
@@ -257,13 +270,14 @@ export class FileUploadSessionService {
     }
 
     const resumed = await this.findOpen(owner, request.sha256);
-    if (resumed) return this.resume(resumed, uploaderApplicationId, request.size);
+    if (resumed) return this.resume(resumed, uploaderApplicationId, request.size, encrypted);
 
+    const visibility: FileVisibility = encrypted ? 'private' : request.visibility;
     const ext = storedExtensionFor(mime, request.filename);
     const partSize = largeUploadPartSize(request.size);
     const partCount = Math.ceil(request.size / partSize);
     const stagingKey = this.assets.largeUploadStagingKey(request.sha256, ext);
-    const finalKey = this.assets.largeUploadFinalKey(stagingKey, request.visibility);
+    const finalKey = this.assets.largeUploadFinalKey(stagingKey, visibility);
 
     // A metered owner with storage admission on: the whole file is reserved
     // against the plan before a byte is sent (ADR 0043 D3), at the key the row
@@ -311,9 +325,11 @@ export class FileUploadSessionService {
           mime,
           ext,
           originalName: request.filename ? normalizeInlineText(request.filename) : null,
-          visibility: request.visibility,
-          // `metadata.svg` is the server's record of a sanitization, never the caller's.
-          metadata: withoutServerSvgMetadata(request.metadata) ?? null,
+          visibility,
+          // `metadata.svg` and `metadata.encrypted` are the server's records, never the caller's.
+          metadata: encrypted
+            ? encryptedFileMetadata(request.metadata)
+            : (withoutServerOwnedMetadata(request.metadata) ?? null),
           reference: request.reference ?? null,
           stagingKey,
           s3UploadId: uploadId,
@@ -330,7 +346,7 @@ export class FileUploadSessionService {
       // Opened concurrently by another request: answer that session.
       const raced = await this.findOpen(owner, request.sha256);
       if (!raced) throw error;
-      return this.resume(raced, uploaderApplicationId, request.size);
+      return this.resume(raced, uploaderApplicationId, request.size, encrypted);
     }
 
     logger.info('Large upload opened', {
@@ -644,6 +660,16 @@ export class FileUploadSessionService {
       return;
     }
 
+    // Ciphertext never stands for, nor becomes, the owner's plain file of the
+    // same bytes (`assertSameEncryption`): the open checked, a race lands here.
+    if (row.metadata?.encrypted === true && !isEncryptedFile(stored.file)) {
+      await this.fail(row, {
+        code: ENCRYPTED_FILE_CONFLICT,
+        message: 'These bytes are already one of your files, not an encrypted one',
+      });
+      return;
+    }
+
     // A person's file the uploading application stored for them: it may read
     // it back (ADR 0043 stage 4c).
     // A person's own upload (no application) needs neither.
@@ -748,8 +774,13 @@ export class FileUploadSessionService {
     row: FileUploadSessionRow,
     uploaderApplicationId: string | null,
     size: number,
+    encrypted: boolean,
   ): Promise<LargeUploadView> {
-    if (row.uploaderApplicationId !== uploaderApplicationId || row.size !== size) {
+    if (
+      row.uploaderApplicationId !== uploaderApplicationId ||
+      row.size !== size ||
+      (row.metadata?.encrypted === true) !== encrypted
+    ) {
       throw new ApiError(
         409,
         'An upload of these bytes for this owner is already in progress',
