@@ -2,6 +2,7 @@
 // recommendations to surface and in what order, and how a security event is drawn (its glyph, its severity's colour, its line).
 // No icons, copy or navigation in the recommendations: the security page maps each to its row.
 
+import DeviceUtils
 import OxyAccountCenter
 import OxyAccountData
 
@@ -171,4 +172,45 @@ public func eventDescription(_ event: SecurityEvent) -> String {
     if let field = meta?["updatedFields"]?.string { return "Profile updated: \(field)" }
   }
   return event.eventDescription
+}
+
+/// One line of what Oxy's apps did for the account (`FirstPartyActivitySummary`): an app, where it went and whether it read or wrote,
+/// summed over its days.
+public struct FirstPartyActivitySummary: Equatable {
+  public let key: String
+  public let applicationName: String
+  public var purpose: String? = none
+  public let effect: String
+  public var count: Int = 0
+  public var lastAt: String = ""
+}
+
+/// The log summed by app, receiver and effect (`summarizeFirstPartyActivity`), the latest first; an app without a name is its id.
+public func summarizeFirstPartyActivity(_ entries: [FirstPartyActivityEntry]) -> [FirstPartyActivitySummary] {
+  var rows: [FirstPartyActivitySummary] = []
+  for entry in entries {
+    let key = "\(entry.applicationId):\(entry.receiver):\(entry.effect)"
+    if let index = rows.firstIndex(where: { $0.key == key }) {
+      rows[index].count += entry.count
+      if entry.lastAt > rows[index].lastAt { rows[index].lastAt = entry.lastAt }
+    } else {
+      rows.append(
+        FirstPartyActivitySummary(
+          key: key,
+          applicationName: entry.applicationName ?? entry.applicationId,
+          purpose: entry.purpose,
+          effect: entry.effect,
+          count: entry.count,
+          lastAt: entry.lastAt,
+        ),
+      )
+    }
+  }
+  return rows.sorted { $0.lastAt > $1.lastAt }
+}
+
+/// A device group's line (`useDeviceItems`' subtitle): the names it previews, an ellipsis when it holds more.
+public func deviceGroupNames(_ group: DeviceGroup) -> String {
+  if group.names.isEmpty { return "\(group.count) device(s)" }
+  return group.names.joined(separator: ", ") + (group.count > group.names.count ? "..." : "")
 }

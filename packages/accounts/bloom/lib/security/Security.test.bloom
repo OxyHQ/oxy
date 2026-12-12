@@ -1,3 +1,4 @@
+import DeviceUtils
 import OxyAccountCenter
 import OxyAccountData
 import Security
@@ -232,4 +233,21 @@ test("an event's line: the bare description, a device's name, an email change, t
     eventDescription(event("profile_updated", "Profile updated", "{\"updatedFields\":\"bio\"}")) ==
       "Profile updated: bio",
   )
+}
+
+test("what Oxy's apps did is summed by app, receiver and effect, the latest first; an app without a name is its id") {
+  let rows = summarizeFirstPartyActivity([
+    FirstPartyActivityEntry(applicationId: "mention", applicationName: "Mention", receiver: "oxy:profile", effect: "read", purpose: "Show you", day: "2026-12-01", count: 2, lastAt: "2026-12-01T10:00:00.000Z"),
+    FirstPartyActivityEntry(applicationId: "mention", applicationName: "Mention", receiver: "oxy:profile", effect: "read", purpose: "Show you", day: "2026-12-02", count: 3, lastAt: "2026-12-02T10:00:00.000Z"),
+    FirstPartyActivityEntry(applicationId: "allo", receiver: "oxy:contacts", effect: "write", day: "2026-12-03", count: 1, lastAt: "2026-12-03T10:00:00.000Z"),
+  ])
+  #expect(rows.map { $0.applicationName } == ["allo", "Mention"])
+  #expect(rows[1].count == 5)
+  #expect(rows[1].lastAt == "2026-12-02T10:00:00.000Z")
+  #expect(rows[0].purpose == none)
+}
+
+test("a device group's line previews its names, an ellipsis when it holds more") {
+  #expect(deviceGroupNames(DeviceGroup(type: "mobile", count: 4, names: ["A", "B", "C"])) == "A, B, C...")
+  #expect(deviceGroupNames(DeviceGroup(type: "mobile", count: 2, names: ["A", "B"])) == "A, B")
 }
