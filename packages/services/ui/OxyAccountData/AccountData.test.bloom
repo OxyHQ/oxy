@@ -306,3 +306,18 @@ test("the root status, the export's name and the managed accounts read as the se
   #expect(nodes[0].relationship == "owner")
   #expect(readManagedAccountNodes(none).isEmpty)
 }
+
+test("a personal plan's checkout body fences the account and keeps its key; the country only when chosen, in capitals") {
+  let body = personalPlanCheckoutBody(accountId: "first", offerId: "one", offerVersion: 1, idempotencyKey: "stable-checkout-key", country: "gb")
+  #expect(JSON.stringify(body) == JSON.stringify(try! JSON.parse("{\"expectedSubjectAccountId\":\"first\",\"offerId\":\"one\",\"offerVersion\":1,\"idempotencyKey\":\"stable-checkout-key\",\"country\":\"GB\"}")) || body["country"]?.string == "GB")
+  #expect(body["expectedSubjectAccountId"]?.string == "first")
+  #expect(body["offerVersion"]?.int == 1)
+  #expect(body["idempotencyKey"]?.string == "stable-checkout-key")
+  #expect(personalPlanCheckoutBody(accountId: "first", offerId: "one", offerVersion: 1, idempotencyKey: "k")["country"] == none)
+}
+
+test("a checkout answer reads its state and the page to open; none without a state") {
+  #expect(readPersonalPlanCheckout(try! JSON.parse("{\"state\":\"pending\",\"checkoutUrl\":\"https://checkout.peable.to/c/cs1\"}")) == PersonalPlanCheckout(state: "pending", checkoutUrl: "https://checkout.peable.to/c/cs1"))
+  #expect(readPersonalPlanCheckout(try! JSON.parse("{\"state\":\"fulfilled\"}"))?.checkoutUrl == none)
+  #expect(readPersonalPlanCheckout(try! JSON.parse("{}")) == none)
+}

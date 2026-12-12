@@ -302,3 +302,83 @@ public func loadProductSubscriptions(
   let request = productPlusSubscriptionsRequest(accountId)
   return productPlusSubscriptions(try authPayload(await sendPlusRequest(account, request)))
 }
+
+/// What starting a personal plan's checkout answered (`PersonalPlanCheckoutResult`): `pending` with the checkout page to open,
+/// `closed` or `fulfilled` (nothing left to pay), or `unconfigured`.
+public struct PersonalPlanCheckout: Equatable {
+  public let state: String
+  public var checkoutUrl: String? = none
+}
+
+/// `POST /billing/checkout/personal-plan`'s body (`PersonalPlanCheckoutRequest`): the account it must be for, the offer and its version,
+/// the request's key (kept across retries, so a lost answer never charges twice) and the billing country when one is chosen.
+public func personalPlanCheckoutBody(
+  accountId: String,
+  offerId: String,
+  offerVersion: Int,
+  idempotencyKey: String,
+  country: String? = none,
+) -> JSONValue {
+  var fields: [String: JSONValue] = [
+    "expectedSubjectAccountId": String.encode(accountId),
+    "offerId": String.encode(offerId),
+    "offerVersion": Int.encode(offerVersion),
+    "idempotencyKey": String.encode(idempotencyKey),
+  ]
+  if let code = country, !code.isEmpty { fields["country"] = String.encode(code.uppercased()) }
+  return jsonObject(fields)
+}
+
+/// The checkout of an answer, or none without a state.
+public func readPersonalPlanCheckout(_ payload: JSONValue?) -> PersonalPlanCheckout? {
+  guard let state = payload?["state"]?.string else { return none }
+  return PersonalPlanCheckout(state: state, checkoutUrl: payload?["checkoutUrl"]?.string)
+}
+
+/// Starts a personal plan's checkout (`billing.startPersonalPlanCheckout`). A refusal throws its `SignInFailure` (its `code`, as
+/// `PURCHASES_UNAVAILABLE_IN_COUNTRY`, says why).
+@MainActor
+public func startPersonalPlanCheckout(
+  _ account: OxyAccount,
+  accountId: String,
+  offerId: String,
+  offerVersion: Int,
+  idempotencyKey: String,
+  country: String? = none,
+) async throws -> PersonalPlanCheckout {
+  let body = personalPlanCheckoutBody(
+    accountId: accountId,
+    offerId: offerId,
+    offerVersion: offerVersion,
+    idempotencyKey: idempotencyKey,
+    country: country,
+  )
+  guard let result = readPersonalPlanCheckout(try authPayload(await account.send(.post, "/billing/checkout/personal-plan", json: body))) else {
+    throw SignInFailure(code: "INVALID_RESPONSE", status: 0, retryAfterSeconds: none, field: none, detail: none)
+  }
+  return result
+}
+
+/// Opens a named source's payment portal (`billing.openProductSubscriptionPortal`, `POST /billing/product-subscriptions/portal`): the
+/// portal's address, for the account it must belong to. A refusal throws its `SignInFailure`.
+@MainActor
+public func productSubscriptionPortalURL(_ account: OxyAccount, accountId: String, sourceId: String) async throws -> String {
+  let body = jsonObject(["expectedSubjectAccountId": String.encode(accountId), "sourceId": String.encode(sourceId)])
+  guard let url = try authPayload(await account.send(.post, "/billing/product-subscriptions/portal", json: body))?["url"]?.string else {
+    throw SignInFailure(code: "INVALID_RESPONSE", status: 0, retryAfterSeconds: none, field: none, detail: none)
+  }
+  return url
+}
+
+/// Cancels a named source at its period's end (`billing.cancelProductSubscriptionWithStatus`, `productPlusCancelRequest`): true when the
+/// server is still reconciling it (`reconciliationPending`), false when it is scheduled. A refusal throws its `SignInFailure`.
+@MainActor
+public func cancelProductSubscription(
+  _ account: OxyAccount,
+  sourceId: String,
+  accountId: String,
+  actionId: String,
+) async throws -> Bool {
+  let answer = try authPayload(await sendPlusRequest(account, productPlusCancelRequest(sourceId, accountId: accountId, actionId: actionId)))
+  return answer?["reconciliationPending"] != none && answer?["reconciliationPending"]?.bool != false
+}
