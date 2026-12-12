@@ -362,6 +362,67 @@ describe('registration never persists the source picture URL', () => {
   });
 });
 
+describe('a stored mirror follows the source picture', () => {
+  /** A registered federated user holding a mirror fetched `ageMs` ago. */
+  async function mirroredUser(ageMs: number) {
+    const user = await seedUser('mastodon.social', 'old-mirror', {
+      federationLastAvatarFetchedAt: new Date(Date.now() - ageMs),
+    });
+    await getDb()
+      .insert(externalIdentities)
+      .values({ canonicalAcct: user.acct, userId: user.id, network: 'mastodon.social' });
+    await getDb().insert(externalIdentityActors).values({
+      actorUri: user.actorUri,
+      canonicalAcct: user.acct,
+      transportAcct: user.acct,
+      protocol: 'activitypub',
+    });
+    return user;
+  }
+
+  /** The source answers with a new picture; resolved WITHOUT a refresh flag, as Mention's sync does. */
+  async function resolveWithPicture(user: { acct: string; actorUri: string }, picture: string) {
+    jest.spyOn(federationService, 'fetchActorProfileResult').mockResolvedValue({
+      ok: true,
+      profile: {
+        actorUri: user.actorUri,
+        transportAcct: user.acct,
+        protocol: 'activitypub',
+        evidenceLinks: [],
+        domain: 'mastodon.social',
+        username: user.acct,
+        displayName: 'Changed',
+        avatarUrl: picture,
+        bio: '',
+      },
+    });
+    await federationService.resolveExternalActorIdentity(user.actorUri);
+    await settle();
+  }
+
+  it('copies a changed picture once the mirror is older than a day', async () => {
+    const user = await mirroredUser(25 * 60 * 60_000);
+    const picture = `https://files.mastodon.social/${user.local}-new.png`;
+    route({ [picture]: image });
+
+    await resolveWithPicture(user, picture);
+
+    expect(fetchedUrls()).toContain(picture);
+    expect((await avatarOf(user.id)).avatar).toMatch(/^mirror-/);
+  });
+
+  it('leaves a mirror fetched today alone', async () => {
+    const user = await mirroredUser(60 * 60_000);
+    const picture = `https://files.mastodon.social/${user.local}-new.png`;
+    route({ [picture]: image });
+
+    await resolveWithPicture(user, picture);
+
+    expect(fetchedUrls()).not.toContain(picture);
+    expect((await avatarOf(user.id)).avatar).toBe('old-mirror');
+  });
+});
+
 describe('the avatar mirror worker', () => {
   it('a 403 from the source clears a legacy remote URL instead of keeping it', async () => {
     const picture = 'https://files.example.social/gone.png';
