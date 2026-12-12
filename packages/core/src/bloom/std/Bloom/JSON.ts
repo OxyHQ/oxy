@@ -324,6 +324,25 @@ export function Array$$decode<Element>(value: unknown, at: string, element: (p0:
 	}
 	return jsonItems(value).map(($0: unknown) => element($0, at));
 }
+export function Array$$decodeLenient<Element>(value: unknown, at: string, element: (p0: unknown, p1: string) => Element): readonly Element[] {
+	if (jsonKind(value) !== "array") {
+		return [];
+	}
+	let out: Element[] = [];
+	for (const item of jsonItems(value)) {
+		const $t3 = (() => {
+			try {
+				return element(item, at);
+			} catch {
+				return undefined;
+			}
+		})();
+		if ($t3 != null) {
+			out.push($t3);
+		}
+	}
+	return out;
+}
 export function Array$$encode<Element>(value: readonly Element[], element: (p0: Element) => unknown): unknown {
 	return jsonOfArray(value.map(($0: Element) => element($0)));
 }
@@ -502,11 +521,11 @@ export function decodeCase<T>(value: unknown, at: string, cases: readonly T[], e
 	if (jsonKind(value) !== "string") {
 		return decodingFailure(value, at, expected);
 	}
-	const $t3 = jsonOneOf(value, cases);
-	if (!($t3 != null)) {
+	const $t4 = jsonOneOf(value, cases);
+	if (!($t4 != null)) {
 		return decodingFailure(value, at, expected);
 	}
-	return $t3;
+	return $t4;
 }
 export function encodeCase<T>(value: T): unknown {
 	return jsonOfCase(value);
@@ -517,9 +536,9 @@ export function decodeCaseOr<T>(value: unknown, at: string, cases: readonly T[],
 	if (jsonKind(value) !== "string") {
 		return decodingFailure(value, at, expected);
 	}
-	const $t4 = jsonOneOf(value, cases);
-	if ($t4 != null) {
-		return $t4;
+	const $t5 = jsonOneOf(value, cases);
+	if ($t5 != null) {
+		return $t5;
 	}
 	const raw = jsonString(value);
 	const key = `${owner}: ${raw}`;

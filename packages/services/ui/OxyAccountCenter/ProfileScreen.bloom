@@ -113,7 +113,7 @@ public struct ProfileScreen: View {
           .link(site)
       }
       // `statsRow`: the counts 10 apart.
-      HStack(alignment: .center, spacing: "10") {
+      HStack(alignment: .center, spacing: .smPlus) {
         if let following = shown.following {
           count(following, "profile.following", to: "FollowingList")
         }
@@ -138,7 +138,7 @@ public struct ProfileScreen: View {
     VStack(alignment: .leading, spacing: .md) {
       CoverHeader {
         // The profile's info 10 under the avatar row (`header`'s `marginTop`).
-        VStack(alignment: .leading, spacing: "10") {
+        VStack(alignment: .leading, spacing: .smPlus) {
           HStack(alignment: .end, spacing: .sm) {
             ZStack { Avatar(avatarURL(user) ?? "", { name: name }).size(profileSizes.avatarSize.profile) }
               .padding(profileSizes.space.ring)

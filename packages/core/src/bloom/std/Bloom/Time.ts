@@ -375,6 +375,19 @@ export function Duration$plus(self: Duration, other: Duration): Duration {
 export function Duration$times(self: Duration, factor: number): Duration {
 	return { seconds: self.seconds * factor };
 }
+export function Duration$unitsText(self: Duration): string {
+	const total = Math.max(0, Math.trunc(Math.floor(self.seconds)));
+	const h = Math.trunc(total / 3600);
+	const m = Math.trunc(total % 3600 / 60);
+	const sec = total % 60;
+	if (h > 0) {
+		return `${h}h ${m}m`;
+	}
+	if (m > 0) {
+		return `${m}m ${sec}s`;
+	}
+	return `${sec}s`;
+}
 export function Duration$clockText(self: Duration): string {
 	const total = Math.trunc(Math.floor(self.seconds));
 	const h = Math.trunc(total / 3600);

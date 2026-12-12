@@ -15,7 +15,7 @@ public let OXY_ONE_URL = "https://oxy.so/one"
 
 /// A storage amount as the plans name it: GB below a thousand, else TB (`storage >= 1000 ? storage / 1000 : storage`).
 public func oneStorageText(_ gb: Int) -> String {
-  gb >= 1000 ? "\((gb.toFloat() / 1000.0).formatted(fractionDigits: 0...3)) TB" : "\(gb.toFloat().formatted(fractionDigits: 0...0)) GB"
+  gb >= 1000 ? "\((Double(gb) / 1000.0).formatted(fractionDigits: 0...3)) TB" : "\(Double(gb).formatted(fractionDigits: 0...0)) GB"
 }
 
 /// A typed team size held to one to a thousand members (`StepperRow`'s `min` and `max`).
@@ -62,11 +62,11 @@ public struct OxyOneScreen: View {
   }
 
   func money(_ minor: Int) -> String {
-    (minor.toFloat() / 100.0).formatted(currency: "USD")
+    (Double(minor) / 100.0).formatted(currency: "USD")
   }
 
   func count(_ n: Int) -> String {
-    n.toFloat().formatted(fractionDigits: 0...0)
+    Double(n).formatted(fractionDigits: 0...0)
   }
 
   func benefit(_ id: String, _ glyph: Glyph, _ title: String, _ description: String) -> OneBenefitCard {
