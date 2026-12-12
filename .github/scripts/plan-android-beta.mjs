@@ -15,6 +15,7 @@
 //   APP_PATHS    the caller's paths the app is built from, space-separated
 //   UPSTREAM     the repositories beside it, space-separated `Repo@line:path,path` (no paths: the whole repository)
 //   NOTES_EN, NOTES_ES   a dispatch's own "What's new" (empty: generated)
+//   FIRST_NOTES_EN, FIRST_NOTES_ES   the "What's new" of an app's first native release (empty: generated)
 //   GH_TOKEN, GITHUB_REPOSITORY, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
 
 import { execFileSync } from 'node:child_process';
@@ -227,6 +228,8 @@ function main() {
   }
 
   let notes = releaseNotes(subjects, moved.length > 0);
+  if (!last && env.FIRST_NOTES_EN?.trim()) notes[0].text = env.FIRST_NOTES_EN.trim();
+  if (!last && env.FIRST_NOTES_ES?.trim()) notes[1].text = env.FIRST_NOTES_ES.trim();
   if (env.NOTES_EN?.trim()) notes[0].text = env.NOTES_EN.trim();
   if (env.NOTES_ES?.trim()) notes[1].text = env.NOTES_ES.trim();
   notes = notes.map((note) => ({ ...note, text: note.text.slice(0, 500) }));
