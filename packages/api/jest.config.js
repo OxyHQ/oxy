@@ -37,6 +37,8 @@ const API_ESM_PACKAGES = [
   '@peculiar/asn1-schema',
   '@peculiar/asn1-x509',
   '@peculiar/utils',
+  // Bloom's paint engine (`@oxy.so/bloom-language/paint-engine`), published as its TypeScript source.
+  '@oxy.so/bloom-language',
 ];
 
 /** Every ESM-only package node_modules holds that the suites load, lowered to CommonJS below. */

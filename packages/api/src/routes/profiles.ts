@@ -1,3 +1,4 @@
+import { withColorPalettes } from '../services/colorPalettes.service';
 import { optionalUserOrServiceAuth } from '../middleware/optionalAuth';
 import type { NamedRouteParams } from '../types/routeParams';
 /**
@@ -574,7 +575,7 @@ router.get(
           appProfileOverrides(callerContext.override, callerContext.surface),
         )
       : response;
-    sendSuccess(res, { ...shown, ...identities, alsoKnownAs });
+    sendSuccess(res, await withColorPalettes({ ...shown, ...identities, alsoKnownAs }));
   }),
 );
 
@@ -845,7 +846,10 @@ router.get(
       }
 
       logger.debug('GET /profiles/resolve (local)', { handle });
-      return sendSuccess(res, await userService.withExternalIdentities(response));
+      return sendSuccess(
+        res,
+        await withColorPalettes(await userService.withExternalIdentities(response)),
+      );
     }
 
     // No local user → genuine discovery of an unknown handle. Enforce the strict
@@ -883,7 +887,7 @@ router.get(
     }
 
     logger.debug('GET /profiles/resolve', { handle });
-    sendSuccess(res, await userService.withExternalIdentities(response));
+    sendSuccess(res, await withColorPalettes(await userService.withExternalIdentities(response)));
   }),
 );
 
