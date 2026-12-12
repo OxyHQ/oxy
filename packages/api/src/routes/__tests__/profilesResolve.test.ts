@@ -15,6 +15,7 @@
  * mocks. `isFediverseHandle` and the serializer are REAL.
  */
 
+import { PALETTE_ENGINE } from '@oxy.so/bloom-language/paint-engine';
 import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
@@ -370,6 +371,8 @@ describe('GET /profiles/resolve — wire shape', () => {
       bio: 'remote bio',
       description: 'remote description',
       color: 'blue',
+      // The colour's palette, solved where it was saved (`color_palettes`).
+      colorPalette: expect.objectContaining({ engine: PALETTE_ENGINE, recipe: { preset: 'blue' } }),
       linksMetadata: [],
       pronouns: 'unspecified',
       externalIdentities: [],

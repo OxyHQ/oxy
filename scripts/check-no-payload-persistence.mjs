@@ -164,6 +164,14 @@ const BANNED_NAME_PATTERNS = [
  * completions Oxy would be storing on its own initiative.
  */
 const DECLARED_FREE_SHAPED_COLUMNS = [
+  // ---- saved colours' palettes (migration 0299) ------------------------------------
+  {
+    table: 'color_palettes',
+    column: 'palette',
+    holds:
+      "the palette Bloom's paint engine solves a saved colour (a preset name or a hex) to: its recipe and each scheme's CSS " +
+      'variables and theme colours, every value a colour string. Derived from the colour alone, never from a request.',
+  },
   // ---- per-application profiles (OxyHQ/oxy#2602) --------------------------------
   {
     table: 'app_profiles',
