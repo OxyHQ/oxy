@@ -18,6 +18,8 @@ import {
   type ContentReferralResponse,
   applicationAccountTotalSchema,
   type ApplicationAccountTotal,
+  APP_PROFILE_FIELDS,
+  type AppProfileField,
   type OxySessionRevocationEvent,
   serviceIntrospectionSchema,
   resourceIntrospectionSchema,
@@ -93,11 +95,16 @@ import {
   createOxyMiddleware,
   OXY_ACCOUNT_DELETED_EVENT_URI,
   OXY_JWT_ISSUER,
+  OXY_PROFILE_UPDATED_EVENT_URI,
   OxyAccountEventError,
   parseJsonSegment,
   resolveServiceTokenPublicKey,
   type OxyAccountEvent,
   type OxyAccountEventFeedPage,
+  type OxyAccountEventsList,
+  type OxyAccountEventType,
+  type OxyAccountEventTypedFeedPage,
+  type OxyAnyAccountEvent,
   type OxyMiddleware,
   type ServiceActingAsVerification,
   type ServiceTokenJwksCache,
@@ -115,6 +122,7 @@ import {
   ServerAccountsApi,
   ServerAppsApi,
   ServerAgencyApi,
+  ServerAppProfilesApi,
   ServerAssetsApi,
   ServerCivicApi,
   ServerLinkedAccountsApi,
@@ -663,6 +671,10 @@ export class OxyServer extends OxyServices {
   /** Linked external accounts, plus `forUser`. */
   override get linkedAccounts(): ServerLinkedAccountsApi {
     return this.namespace('linkedAccounts', (context) => new ServerLinkedAccountsApi(context));
+  }
+  /** Per-application profiles, plus this application's own profile of an account (`self`, `actingFor`). */
+  override get appProfiles(): ServerAppProfilesApi {
+    return this.namespace('appProfiles', (context) => new ServerAppProfilesApi(context));
   }
   /** Delegated capabilities, with the service-only authority calls. */
   override get agency(): ServerAgencyApi {
@@ -1327,31 +1339,52 @@ export class OxyServer extends OxyServices {
   }
 
   /**
-   * Account events addressed to this application (Oxy account deletions every
-   * relying application must honour, OxyHQ/Mention#1169).
+   * Account events addressed to this application: Oxy account deletions every
+   * relying application must honour (OxyHQ/Mention#1169) and `profile.updated`
+   * notices for the profile this application shows (OxyHQ/oxy#2602).
    */
   readonly accountEvents = {
     /**
-     * Verify an account event token — a webhook body, or a feed entry's `token`
-     * — and return the event. Throws {@link OxyAccountEventError} unless it is
-     * an EdDSA `secevent+jwt` from Oxy's key set, issued by `oxy-auth`,
-     * addressed to this application, carrying exactly one known event. Be
-     * idempotent on `eventId`: Oxy delivers at least once.
+     * Verify an account DELETION token — a webhook body, or a feed entry's
+     * `token` — and return the event. Throws {@link OxyAccountEventError} unless
+     * it is an EdDSA `secevent+jwt` from Oxy's key set, issued by `oxy-auth`,
+     * addressed to this application, carrying exactly one `account.deleted`
+     * event. Any other event type is refused, so a consumer written before
+     * `profile.updated` existed keeps working unchanged. Be idempotent on
+     * `eventId`: Oxy delivers at least once.
      */
     verify: (token: string, options: VerifyAccountEventOptions = {}): Promise<OxyAccountEvent> =>
       this.verifyAccountEvent(token, options),
     /**
+     * Verify a token of ANY account event type and return it as a discriminated
+     * union on `type` (`account.deleted` | `profile.updated`). Same checks as
+     * {@link verify}; use this once the application handles `profile.updated`.
+     */
+    verifyEvent: (
+      token: string,
+      options: VerifyAccountEventOptions = {},
+    ): Promise<OxyAnyAccountEvent> => this.verifyAnyAccountEvent(token, options),
+    /**
      * One page of account events for this application, oldest first — the pull
      * feed behind the webhook. Verify each entry's `token` before acting on it.
+     *
+     * Without `types` the feed carries `account.deleted` only (the original
+     * contract). Pass `types: ['account.deleted', 'profile.updated']` to receive
+     * profile notices too, and read them with {@link verifyEvent}.
      */
-    list: async (
-      options: { after?: string; limit?: number } = {},
-    ): Promise<OxyAccountEventFeedPage> => {
+    list: (async (
+      options: { after?: string; limit?: number; types?: readonly OxyAccountEventType[] } = {},
+    ): Promise<OxyAccountEventFeedPage | OxyAccountEventTypedFeedPage> => {
       const query: Record<string, string> = {};
       if (options.after) query.after = options.after;
       if (options.limit !== undefined) query.limit = String(options.limit);
-      return this.serviceRequest<OxyAccountEventFeedPage>('GET', '/account-events', query);
-    },
+      if (options.types && options.types.length > 0) query.types = options.types.join(',');
+      return this.serviceRequest<OxyAccountEventFeedPage | OxyAccountEventTypedFeedPage>(
+        'GET',
+        '/account-events',
+        query,
+      );
+    }) as OxyAccountEventsList,
   };
 
   // ── Internals ────────────────────────────────────────────────────────────
@@ -1663,10 +1696,21 @@ export class OxyServer extends OxyServices {
     }
   }
 
-  private async verifyAccountEvent(
+  /**
+   * Everything about an account event token that does not depend on WHICH event
+   * it carries: structure, `EdDSA`/`secevent+jwt` header, Oxy's signature,
+   * issuer, audience, `jti`, `iat`, and a single-member `events` object. Returns
+   * the verified claims; the caller decides which event member it accepts.
+   */
+  private async verifyAccountEventEnvelope(
     token: string,
     options: VerifyAccountEventOptions,
-  ): Promise<OxyAccountEvent> {
+  ): Promise<{
+    eventId: string;
+    applicationId: string;
+    issuedAt: number;
+    events: Record<string, unknown>;
+  }> {
     if (typeof token !== 'string' || token.length === 0 || token.length > 16 * 1024) {
       throw new OxyAccountEventError('Account event token is missing or oversized');
     }
@@ -1746,23 +1790,35 @@ export class OxyServer extends OxyServices {
     if (typeof events !== 'object' || events === null || Array.isArray(events)) {
       throw new OxyAccountEventError('Account event token carries no events');
     }
-    const entries = Object.entries(events as Record<string, unknown>);
-    const deleted = (events as Record<string, unknown>)[OXY_ACCOUNT_DELETED_EVENT_URI];
+    return {
+      eventId: payload.jti,
+      applicationId: payload.aud,
+      issuedAt: payload.iat,
+      events: events as Record<string, unknown>,
+    };
+  }
+
+  /** The body of the one event member `uri` of a verified envelope, or an "unknown event" refusal. */
+  private accountEventBody(events: Record<string, unknown>, uri: string): Record<string, unknown> {
+    const member = events[uri];
     if (
-      entries.length !== 1 ||
-      typeof deleted !== 'object' ||
-      deleted === null ||
-      Array.isArray(deleted)
+      Object.keys(events).length !== 1 ||
+      typeof member !== 'object' ||
+      member === null ||
+      Array.isArray(member)
     ) {
       throw new OxyAccountEventError('Account event token carries an unknown event');
     }
-    const body = deleted as Record<string, unknown>;
-    if (typeof body.userId !== 'string' || body.userId.length === 0 || body.userId.length > 128) {
-      throw new OxyAccountEventError('Account event names no account');
-    }
-    if (typeof body.occurredAt !== 'string' || Number.isNaN(Date.parse(body.occurredAt))) {
-      throw new OxyAccountEventError('Account event has no occurrence time');
-    }
+    return member as Record<string, unknown>;
+  }
+
+  private async verifyAccountEvent(
+    token: string,
+    options: VerifyAccountEventOptions,
+  ): Promise<OxyAccountEvent> {
+    const envelope = await this.verifyAccountEventEnvelope(token, options);
+    const body = this.accountEventBody(envelope.events, OXY_ACCOUNT_DELETED_EVENT_URI);
+    const { userId, occurredAt } = this.accountEventSubject(body);
     if (
       body.username !== undefined &&
       body.username !== null &&
@@ -1771,15 +1827,67 @@ export class OxyServer extends OxyServices {
       throw new OxyAccountEventError('Account event username is malformed');
     }
     return {
-      eventId: payload.jti,
+      eventId: envelope.eventId,
       type: 'account.deleted',
-      userId: body.userId,
+      userId,
       username: typeof body.username === 'string' ? body.username : null,
-      occurredAt: body.occurredAt,
+      occurredAt,
       retained: body.retained === true,
-      applicationId: payload.aud,
-      issuedAt: payload.iat,
+      applicationId: envelope.applicationId,
+      issuedAt: envelope.issuedAt,
     };
+  }
+
+  /**
+   * Like {@link verifyAccountEvent} but accepts every event type Oxy sends:
+   * `account.deleted` and `profile.updated`. An unknown event member is still
+   * refused.
+   */
+  private async verifyAnyAccountEvent(
+    token: string,
+    options: VerifyAccountEventOptions,
+  ): Promise<OxyAnyAccountEvent> {
+    const envelope = await this.verifyAccountEventEnvelope(token, options);
+    const members = Object.keys(envelope.events);
+    if (members.length === 1 && members[0] === OXY_PROFILE_UPDATED_EVENT_URI) {
+      const body = this.accountEventBody(envelope.events, OXY_PROFILE_UPDATED_EVENT_URI);
+      const { userId, occurredAt } = this.accountEventSubject(body);
+      const fields = body.fields;
+      if (
+        !Array.isArray(fields) ||
+        fields.length === 0 ||
+        !fields.every(
+          (field): field is AppProfileField =>
+            typeof field === 'string' && (APP_PROFILE_FIELDS as readonly string[]).includes(field),
+        )
+      ) {
+        throw new OxyAccountEventError('Account event profile fields are malformed');
+      }
+      return {
+        eventId: envelope.eventId,
+        type: 'profile.updated',
+        userId,
+        fields: [...new Set(fields)],
+        occurredAt,
+        applicationId: envelope.applicationId,
+        issuedAt: envelope.issuedAt,
+      };
+    }
+    return this.verifyAccountEvent(token, options);
+  }
+
+  /** The `userId` and `occurredAt` every account event body carries. */
+  private accountEventSubject(body: Record<string, unknown>): {
+    userId: string;
+    occurredAt: string;
+  } {
+    if (typeof body.userId !== 'string' || body.userId.length === 0 || body.userId.length > 128) {
+      throw new OxyAccountEventError('Account event names no account');
+    }
+    if (typeof body.occurredAt !== 'string' || Number.isNaN(Date.parse(body.occurredAt))) {
+      throw new OxyAccountEventError('Account event has no occurrence time');
+    }
+    return { userId: body.userId, occurredAt: body.occurredAt };
   }
 
   /** The `appId` claim of this service's own token. */

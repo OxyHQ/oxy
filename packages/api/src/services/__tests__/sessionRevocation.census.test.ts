@@ -46,6 +46,10 @@ const USER_ENDERS: Record<string, string> = {
   // Archive: revokes the account's sessions in the same transaction.
   'services/accountFinancialHolds.service.ts#establishAccountClosureFence':
     'announceUserSessionsRevoked(',
+  // A sole owner's organization closed with them: archived in the person's own
+  // transaction through the choke point, announced by the caller once it commits
+  // (`announceOrganizationSuccession`).
+  'services/organizationSuccession.service.ts#closeAccount': 'deactivateSessionRows(',
   // Federated accounts: remote actors that never sign in to Oxy, so they hold no
   // session. Each statement is restricted to a federated row.
   'services/user.service.ts#deleteFederatedActor': "eq(users.type, 'federated')",

@@ -40,7 +40,7 @@ import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 import { applications } from './applications';
 
 /** Closed set of account lifecycle events relying parties are told about. */
-export const ACCOUNT_EVENT_TYPES = ['account.deleted'] as const;
+export const ACCOUNT_EVENT_TYPES = ['account.deleted', 'profile.updated'] as const;
 
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -78,6 +78,15 @@ export const accountEvents = pgTable(
      * every relying party must still erase; the flag is informational.
      */
     retained: boolean().notNull(),
+    /**
+     * `profile.updated` only: the profile fields (`displayName`, `avatar`, `bio`,
+     * `links`) whose EFFECTIVE value changed for the one application this event
+     * is addressed to. NULL for `account.deleted`. A `profile.updated` event is
+     * recorded once per recipient application, so a row never names a field or an
+     * application other than its own: the event of one application says nothing
+     * about the person's profile in another (OxyHQ/oxy#2602, privacy rule 3).
+     */
+    fields: text().array(),
     createdAt: createdAt(),
   },
   (t) => [

@@ -426,3 +426,22 @@ export type {
   KeychainItemResponse,
   KeychainItemsResponse,
 } from './keychain';
+
+export {
+  APP_PROFILE_ACCOUNT_TYPES,
+  appProfileAccountType,
+  APP_PROFILE_BIO_MAX_LENGTH,
+  APP_PROFILE_DISPLAY_NAME_MAX_LENGTH,
+  APP_PROFILE_ERROR_CODES,
+  APP_PROFILE_FIELD_SOURCES,
+  APP_PROFILE_FIELDS,
+  APP_PROFILE_LINK_TITLE_MAX_LENGTH,
+  APP_PROFILE_LINK_URL_MAX_LENGTH,
+} from './appProfiles';
+export type {
+  AppProfileAccountType,
+  AppProfileErrorCode,
+  AppProfileField,
+  AppProfileFieldSource,
+  AppProfileLink,
+} from './appProfiles';

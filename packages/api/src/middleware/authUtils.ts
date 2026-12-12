@@ -15,6 +15,7 @@ import { isSupervised } from '../services/supervisionPolicy.service';
 import { OptionalAuthenticationPolicyError } from './optionalAuthError';
 import { requestPathOf, resolveApplicationTokenAccess } from './applicationTokenRoutes';
 import type { AccountDocument } from '../services/user.service';
+import type { AccessTokenIdentity } from '../utils/sessionUtils';
 
 export interface TokenDecoded {
   userId?: string;
@@ -50,6 +51,12 @@ export interface AuthenticatedRequest extends Request<NamedRouteParams> {
   /** Session already verified by optional auth. */
   sessionId?: string;
   user?: NormalizedUser;
+  /**
+   * What the verified bearer resolved to (as `AuthRequest.oxyToken`): the ONE place an
+   * optional-auth route learns which application a user bearer is bound to. Set only
+   * with `user`, from the session row, never from a request value.
+   */
+  oxyToken?: AccessTokenIdentity;
 }
 
 /**
@@ -156,7 +163,12 @@ export async function validateSessionToken(token: string): Promise<NormalizedUse
 export async function authenticateRequestNonBlocking(
   req: Request,
   requireAuth = false,
-): Promise<{ user: NormalizedUser | null; source: 'header' | null; sessionId?: string }> {
+): Promise<{
+  user: NormalizedUser | null;
+  source: 'header' | null;
+  sessionId?: string;
+  token?: AccessTokenIdentity;
+}> {
   const token = extractTokenFromRequest(req);
   const source = req.headers.authorization ? 'header' : null;
 
@@ -189,7 +201,12 @@ export async function authenticateRequestNonBlocking(
       if (!(await resolveApplicationTokenAccess(result.token, req.method, requestPathOf(req))).ok) {
         return { user: null, source };
       }
-      return { user: normalizeUser(result.user), source, sessionId: result.session.sessionId };
+      return {
+        user: normalizeUser(result.user),
+        source,
+        sessionId: result.session.sessionId,
+        ...(result.token ? { token: result.token } : {}),
+      };
     } catch (error) {
       if (error instanceof OptionalAuthenticationPolicyError) throw error;
       throw new OptionalAuthenticationPolicyError(503, 'Session authority is unavailable');
@@ -207,6 +224,7 @@ export async function authenticateRequestNonBlocking(
   }
 
   let user: NormalizedUser | null = null;
+  let identity: AccessTokenIdentity | undefined;
   try {
     const result = await sessionService.validateSession(token);
     if (
@@ -214,9 +232,15 @@ export async function authenticateRequestNonBlocking(
       (await resolveApplicationTokenAccess(result.token, req.method, requestPathOf(req))).ok
     ) {
       user = normalizeUser(result.user);
+      identity = result.token;
     }
   } catch (error) {
     logger.debug('Session validation error', { error });
   }
-  return { user, source, ...(user ? { sessionId: decoded.sessionId } : {}) };
+  return {
+    user,
+    source,
+    ...(user ? { sessionId: decoded.sessionId } : {}),
+    ...(user && identity ? { token: identity } : {}),
+  };
 }

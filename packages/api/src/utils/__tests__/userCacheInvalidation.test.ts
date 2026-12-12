@@ -77,6 +77,18 @@ describe('userCache.invalidate — cross-service broadcast', () => {
     expect(redis.publish).toHaveBeenCalledTimes(1);
   });
 
+  it('carries the changed presentation fields, and never an application id', () => {
+    userCache.invalidate('user-1', 'profile', ['bio', 'links']);
+
+    expect(redis.publish).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(redis.publish.mock.calls[0][1])).toEqual({
+      userId: 'user-1',
+      reason: 'profile',
+      fields: ['bio', 'links'],
+      at: expect.any(Number),
+    });
+  });
+
   it('publishes NOTHING for graph churn', () => {
     userCache.invalidate('user-1', 'graph');
     expect(redis.publish).not.toHaveBeenCalled();

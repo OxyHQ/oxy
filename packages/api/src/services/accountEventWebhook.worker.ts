@@ -1,6 +1,10 @@
 /**
  * Pushes account events (`account_event_deliveries`) to each recipient
- * application's registered webhook (OxyHQ/Mention#1169).
+ * application's registered webhook (OxyHQ/Mention#1169): account deletions and
+ * `profile.updated` notices (OxyHQ/oxy#2602). Both travel the same way — one signed
+ * token per delivery, `oxy-event-type` naming which — and a `profile.updated`
+ * delivery for an application without a webhook is finished like a deletion's (the
+ * pull feed, asked with `types=profile.updated`, still serves it).
  *
  * At least once. A delivery is claimed under a lease, POSTed as a signed
  * Security Event Token, and acknowledged only by a 2xx; anything else is retried
@@ -164,6 +168,7 @@ export async function runAccountEventWebhookBatch(
           userId: accountEvents.userId,
           username: accountEvents.username,
           retained: accountEvents.retained,
+          fields: accountEvents.fields,
           createdAt: accountEvents.createdAt,
         })
         .from(accountEvents)

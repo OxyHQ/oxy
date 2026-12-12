@@ -22,6 +22,8 @@ import { logger } from '../utils/logger';
 import { asyncHandler, sendSuccess, sendPaginated } from '../utils/asyncHandler';
 import { NotFoundError, BadRequestError, UnauthorizedError } from '../utils/error';
 import { userService } from '../services/user.service';
+import { appProfileOverrides, loadAppProfileContext } from '../services/profileResolution.service';
+import { overlayAppProfile } from '../utils/appProfileOverlay';
 import { aliasesForUser } from '../services/linkedAccounts/linkedAccounts.service';
 import {
   canonicalExternalUserIdsQuery,
@@ -274,6 +276,32 @@ async function startProfileLoad(predicate: SQL): Promise<StartedProfile | null> 
   // is still awaiting its other reads; every path awaits `loaded` itself.
   loaded.catch(() => undefined);
   return { view: await toPublicUserView(row, { links: false }), loaded };
+}
+
+/**
+ * The application a VERIFIED credential on this request stands for: a live service
+ * principal (`serviceApp`, checked against the registry by the optional auth) or a user
+ * bearer bound to an application (`oxyToken.applicationId`, from the session row).
+ * Never a path, query, body or header value; `undefined` for an anonymous or unverified
+ * caller, who is shown the Oxy default.
+ */
+function verifiedCallerApplicationId(req: OptionalUserOrServiceRequest): string | undefined {
+  if (req.serviceApp) return req.serviceApp.appId;
+  return req.user && req.oxyToken?.applicationId ? req.oxyToken.applicationId : undefined;
+}
+
+/**
+ * The profile as the calling application shows it: its override laid over the default,
+ * one primary-key lookup (`loadAppProfileContext`). An application without a surface or
+ * an override, and any account that has none, gets `response` itself, unchanged.
+ */
+async function overlayCallerApplicationProfile<T extends Parameters<typeof overlayAppProfile>[0]>(
+  response: T,
+  accountId: string,
+  applicationId: string,
+): Promise<T> {
+  const { surface, override } = await loadAppProfileContext(accountId, applicationId);
+  return overlayAppProfile(response, appProfileOverrides(override, surface));
 }
 
 /**
@@ -547,7 +575,14 @@ router.get(
     // Format response with stats
     const response = formatSingleProfile(loaded);
     if (relationship) response.relationship = relationship;
-    sendSuccess(res, { ...response, ...identities, alsoKnownAs });
+    // The answer differs by calling application (an application shows its own override of
+    // the profile), so no cache may serve one caller's answer to another.
+    res.vary('Authorization');
+    const callerApplicationId = verifiedCallerApplicationId(req);
+    const shown = callerApplicationId
+      ? await overlayCallerApplicationProfile(response, targetId, callerApplicationId)
+      : response;
+    sendSuccess(res, { ...shown, ...identities, alsoKnownAs });
   }),
 );
 

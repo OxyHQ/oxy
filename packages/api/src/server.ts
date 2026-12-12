@@ -128,6 +128,7 @@ import termsNoticeRouter from './routes/termsNotice';
 import userDataRouter from './routes/userData';
 import appSignalsRouter from './routes/appSignals';
 import applicationAccountsRouter from './routes/applicationAccounts';
+import { appAppProfilesRouter, ownerAppProfilesRouter } from './routes/appProfiles';
 import identityRoutes from './routes/identity';
 import chainsRoutes from './routes/chains';
 import identityBackupRoutes from './routes/identityBackup';
@@ -963,6 +964,10 @@ platform.use(
   userRateLimiter,
   termsNoticeRouter,
 );
+// The profile the account shows in each application (`routes/appProfiles.ts`, OxyHQ/oxy#2602).
+// Mounted before the generic `/users` router so `/users/me/app-profiles` is never read as a
+// `/users/:userId` path. Authenticates and rate-limits inside the router (per account).
+platform.use('/users/me/app-profiles', ownerAppProfilesRouter);
 // Password and authenticator of the signed-in account (`routes/accountSecurity.ts`).
 // Its own per-account limiters; not behind `userRateLimiter`, which `/users`
 // below applies, so no request is counted twice.
@@ -1131,6 +1136,9 @@ platform.use('/console/onboarding', userRateLimiter, consoleOnboardingRouter);
 // Service-token-only cross-app signal ingest (endorsements + interests).
 platform.use('/app-signals', appSignalsRouter);
 platform.use('/application-accounts', applicationAccountsRouter);
+// One application's own profile of a person (`routes/appProfiles.ts`): the application is
+// the verified credential's, never a request value.
+platform.use('/app-profiles', appAppProfilesRouter);
 // Encrypted off-device identity backup (b3 Feature 1). Mixed private (bearer
 // upsert/status/delete) + public (restore-by-locator) routes; each gates its own
 // auth. Mounted

@@ -332,6 +332,208 @@
             "example": 900
           }
         }
+      },
+      "AppProfileValues": {
+        "type": "object",
+        "description": "The public profile fields an application may hold of its own. The legal name is not one of them.",
+        "required": [
+          "displayName",
+          "avatar",
+          "bio",
+          "links"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "avatar": {
+            "type": "string",
+            "nullable": true,
+            "description": "File id."
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "url",
+                "title"
+              ],
+              "properties": {
+                "url": "{ type: string }",
+                "title": "{ type: string }"
+              }
+            }
+          }
+        }
+      },
+      "AppProfileSources": {
+        "type": "object",
+        "required": [
+          "displayName",
+          "avatar",
+          "bio",
+          "links"
+        ],
+        "properties": {
+          "displayName": "{ type: string, enum: [oxy, app] }",
+          "avatar": "{ type: string, enum: [oxy, app] }",
+          "bio": "{ type: string, enum: [oxy, app] }",
+          "links": "{ type: string, enum: [oxy, app] }"
+        }
+      },
+      "AppProfileSupport": {
+        "type": "object",
+        "description": "What the application's registry surface lets it hold.",
+        "required": [
+          "displayName",
+          "avatar",
+          "bio",
+          "links",
+          "bioMaxLength",
+          "linksMax"
+        ],
+        "properties": {
+          "displayName": "{ type: boolean }",
+          "avatar": "{ type: boolean }",
+          "bio": "{ type: boolean }",
+          "links": "{ type: boolean }",
+          "bioMaxLength": "{ type: integer }",
+          "linksMax": "{ type: integer }"
+        }
+      },
+      "ResolvedAppProfile": {
+        "type": "object",
+        "description": "The profile one application shows for an account.",
+        "required": [
+          "userId",
+          "accountType",
+          "profile",
+          "source",
+          "supports",
+          "version"
+        ],
+        "properties": {
+          "userId": "{ type: string }",
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "person",
+              "organization"
+            ],
+            "description": "Derived from the account kind (personal and bot are a person; the rest an organization)."
+          },
+          "profile": {
+            "$ref": "#/components/schemas/AppProfileValues"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AppProfileSources"
+          },
+          "supports": {
+            "$ref": "#/components/schemas/AppProfileSupport"
+          },
+          "version": {
+            "type": "integer",
+            "description": "The override's version; 0 when the account has none."
+          }
+        }
+      },
+      "OwnerAppProfile": {
+        "type": "object",
+        "description": "One application as the account holder sees it.",
+        "required": [
+          "appId",
+          "name",
+          "icon",
+          "supports",
+          "defaults",
+          "override",
+          "source",
+          "effective",
+          "linkToOtherProfiles",
+          "version"
+        ],
+        "properties": {
+          "appId": "{ type: string }",
+          "name": "{ type: string }",
+          "icon": "{ type: string, nullable: true }",
+          "supports": {
+            "$ref": "#/components/schemas/AppProfileSupport"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/AppProfileValues"
+          },
+          "override": {
+            "$ref": "#/components/schemas/AppProfileValues"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AppProfileSources"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/AppProfileValues"
+          },
+          "linkToOtherProfiles": "{ type: boolean }",
+          "version": {
+            "type": "integer",
+            "description": "Send back as `If-Match`; 0 when the account has no override."
+          }
+        }
+      },
+      "AppProfileFieldPatch": {
+        "description": "`{ \"source\": \"oxy\" }` returns the field to the Oxy default; `{ \"source\": \"app\", \"value\": ... }` sets the override (a blank value still shows the default). The value of `avatar` is a file id of the account's own file; of `links`, an array of `{ url, title? }` (https only).",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "source"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source": "{ type: string, enum: [oxy] }"
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "source",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source": "{ type: string, enum: [app] }",
+              "value": {}
+            }
+          }
+        ]
+      },
+      "AppProfilePatch": {
+        "type": "object",
+        "description": "At least one key is required; an unknown key is refused.",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "displayName": {
+            "$ref": "#/components/schemas/AppProfileFieldPatch"
+          },
+          "avatar": {
+            "$ref": "#/components/schemas/AppProfileFieldPatch"
+          },
+          "bio": {
+            "$ref": "#/components/schemas/AppProfileFieldPatch"
+          },
+          "links": {
+            "$ref": "#/components/schemas/AppProfileFieldPatch"
+          },
+          "linkToOtherProfiles": {
+            "type": "boolean",
+            "description": "The account holder's own privacy setting; refused on the application route."
+          }
+        }
       }
     }
   },
@@ -4497,6 +4699,162 @@
         "operationId": "getAnalyticsViewers"
       }
     },
+    "/app-profiles/self/users/{userId}": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "The profile the calling application shows for an account",
+        "description": "The values the CALLING application shows for the account (the Oxy default, or the application's own override, per field), where each came from, what the application supports and the override's `version` (0 when none). The application is the verified credential's: another application's override is never readable here. An application's own workload, or a service credential holding `profile:read`, reads any account; a user bearer bound to the application reads its own account (a third party's token needs `profile:read`). An application without a profile surface, an unknown account and an account that is not the bearer's all answer the same 404. Not stored by any cache.",
+        "security": [
+          {
+            "serviceTokenAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resolved profile for the calling application.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedAppProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credential."
+          },
+          "403": {
+            "description": "The credential lacks `profile:read`, or the session is not an application's."
+          },
+          "404": {
+            "description": "No such profile for this application (code APP_PROFILE_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getAppProfilesSelfUsersUserId"
+      },
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Edit the calling application's own profile of an account",
+        "description": "Edits ONLY the calling application's override, per field, with the same body as the account holder's edit except that `linkToOtherProfiles` is refused (400): that is the account holder's own setting. Allowed for (A) an Oxy workload acting for the person (`X-Oxy-User-Id`, declared as `oxy:app-profiles`) whose subject is `userId`, or (B) the person's own bearer bound to the application. A third party's token needs `profile:read` for the route and `profile:<field>:write` for each field named (403 APP_PROFILE_SCOPE_REQUIRED names the missing one); Oxy's own applications hold no scopes. A field the application's surface does not support is `400 FIELD_NOT_SUPPORTED_FOR_APP`, `{ \"source\": \"oxy\" }` included. `If-Match` works as on the account holder's edit. No surface, unknown account and not-your-account are one 404.",
+        "security": [
+          {
+            "serviceTokenAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "3"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProfilePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The resolved profile for the calling application, after the write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedAppProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, `linkToOtherProfiles` named, or a field the application does not support.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credential."
+          },
+          "403": {
+            "description": "Not allowed to write (no application session, undeclared service, or a missing field scope).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such profile for this application (code APP_PROFILE_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version changed (code APP_PROFILE_VERSION_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "patchAppProfilesSelfUsersUserId"
+      }
+    },
     "/app-signals/events": {
       "post": {
         "tags": [
@@ -5010,7 +5368,13 @@
                         "files:app:write",
                         "files:app:delete",
                         "files:references:write",
-                        "invitations:email"
+                        "invitations:email",
+                        "profile:read",
+                        "profile:displayName:write",
+                        "profile:avatar:write",
+                        "profile:bio:write",
+                        "profile:links:write",
+                        "profile:identity:write"
                       ]
                     }
                   }
@@ -5293,7 +5657,13 @@
                         "files:app:write",
                         "files:app:delete",
                         "files:references:write",
-                        "invitations:email"
+                        "invitations:email",
+                        "profile:read",
+                        "profile:displayName:write",
+                        "profile:avatar:write",
+                        "profile:bio:write",
+                        "profile:links:write",
+                        "profile:identity:write"
                       ]
                     }
                   },
@@ -5940,7 +6310,13 @@
                         "files:app:write",
                         "files:app:delete",
                         "files:references:write",
-                        "invitations:email"
+                        "invitations:email",
+                        "profile:read",
+                        "profile:displayName:write",
+                        "profile:avatar:write",
+                        "profile:bio:write",
+                        "profile:links:write",
+                        "profile:identity:write"
                       ]
                     }
                   },
@@ -71248,6 +71624,12 @@
                             "adult"
                           ]
                         },
+                        "nameVerifiedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "avatar": {
                           "type": [
                             "string",
@@ -81960,8 +82342,15 @@
                       }
                     }
                   },
+                  "bio": {
+                    "type": "string",
+                    "description": "The account's default bio, shown wherever an application does not hold a bio of its own. An empty string clears it. For one release `description` is its deprecated mirror: a write naming either key stores the same sanitised text in both (`bio` wins when both are sent and differ), and responses carry both.",
+                    "example": "Updated bio."
+                  },
                   "description": {
                     "type": "string",
+                    "deprecated": true,
+                    "description": "Deprecated mirror of `bio`; send `bio`.",
                     "example": "Updated bio."
                   },
                   "avatar": {
@@ -82060,6 +82449,29 @@
                     "type": "string",
                     "description": "Must equal the account's username.",
                     "example": "alice"
+                  },
+                  "organizations": {
+                    "type": "object",
+                    "description": "Optional decision per account the person is the ONLY owner of (see `GET /users/me/deletion-check`), keyed by the account id: `{ \"action\": \"transfer\", \"toUserId\": \"...\" }` hands it to an active member, `{ \"action\": \"delete\" }` closes it with the person. One not named passes to its best active member (an admin first, else the longest standing) or, with nobody else, is closed. They are settled in the same transaction as the deletion; deleting is never refused because of one.\n",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "action"
+                      ],
+                      "properties": {
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "transfer",
+                            "delete"
+                          ]
+                        },
+                        "toUserId": {
+                          "type": "string",
+                          "description": "Required for `transfer`."
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -82084,7 +82496,7 @@
             }
           },
           "400": {
-            "description": "Missing field, expired signature, or mismatched confirmText.",
+            "description": "Missing field, expired signature, mismatched confirmText, or an organization decision that cannot be carried out (`ORGANIZATION_NOT_SOLELY_OWNED`, `ORGANIZATION_TRANSFER_TARGET_INVALID`); nothing is deleted and the request can be retried.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -82320,6 +82732,279 @@
           }
         },
         "operationId": "deleteUsersMeAppDataNamespaceKey"
+      }
+    },
+    "/users/me/app-profiles": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "The profile the account has in each application that has one",
+        "description": "Every application whose registry surface supports at least one profile field (display name, avatar, bio, links), with what the account holds there: the Oxy default it falls back to, the stored override and its source per field, what the application actually shows, and the `version` to send back as `If-Match`. Only the account holder can read this list: no other caller can learn which applications an account uses. The legal name is never listed. Not stored by any cache.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account's application profiles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "profiles"
+                  ],
+                  "properties": {
+                    "profiles": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OwnerAppProfile"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          },
+          "404": {
+            "description": "The account has no profile to override (code APP_PROFILE_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getUsersMeAppProfiles"
+      }
+    },
+    "/users/me/app-profiles/{appId}": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Edit the profile the account shows in one application",
+        "description": "Sets, per field, either `{ \"source\": \"oxy\" }` (show the Oxy default; the stored override is cleared) or `{ \"source\": \"app\", \"value\": ... }` (show this value; a blank value still shows the default). Only the fields the application's surface supports can be named, `{ \"source\": \"oxy\" }` included: any other is `400 FIELD_NOT_SUPPORTED_FOR_APP`. The avatar value is the id of one of the account's own live files. `linkToOtherProfiles` is the account's own privacy setting. The legal name is not a field. Send the `version` you read as `If-Match` (`0` when the account has no override yet); a stale version is `409 APP_PROFILE_VERSION_CONFLICT`. Every write increments `version`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "3"
+            },
+            "description": "The version read, bare or quoted; `0` means no override yet."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProfilePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated application profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerAppProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or a field the application does not support (code FIELD_NOT_SUPPORTED_FOR_APP).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          },
+          "404": {
+            "description": "The application has no profile surface (code APP_PROFILE_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version changed (code APP_PROFILE_VERSION_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "patchUsersMeAppProfilesAppId"
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Reset the profile the account shows in one application to the Oxy default",
+        "description": "Deletes the override: every field shows the Oxy default again. Answers with the application profile as it now is (version 0). Idempotent.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The application profile after the reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerAppProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          },
+          "404": {
+            "description": "The application has no profile surface (code APP_PROFILE_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "deleteUsersMeAppProfilesAppId"
+      }
+    },
+    "/users/me/deletion-check": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Organizations the current person alone owns, before deleting the account",
+        "description": "Read-only. Lists every non-personal account (organization, project, bot) of which the authenticated person is the ONLY active owner, with the active members who could take it over (admins first, then the longest standing, at most 20). An account with another active owner is not listed: there is nothing to decide. Each entry carries only what a co-member already sees (id, public display name, role), never a legal name or an email. Deleting the account is never blocked by these: `DELETE /users/me` accepts an optional `organizations` object that decides each one (`{ action: 'transfer', toUserId }` or `{ action: 'delete' }`), and an organization not named there passes to its best active member, or is closed when nobody else belongs to it. A third-party application's token is refused. Never cached.\n",
+        "responses": {
+          "200": {
+            "description": "The accounts the person alone owns.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ownedOrganizations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "accountId": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "example": "organization"
+                              },
+                              "displayName": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "otherOwners": {
+                                "type": "integer",
+                                "example": 0
+                              },
+                              "otherMembers": {
+                                "type": "integer"
+                              },
+                              "transferCandidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "userId": {
+                                      "type": "string"
+                                    },
+                                    "displayName": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "role": {
+                                      "type": "string",
+                                      "example": "admin"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getUsersMeDeletionCheck"
       }
     },
     "/users/me/export": {

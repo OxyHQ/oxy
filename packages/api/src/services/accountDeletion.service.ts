@@ -22,6 +22,7 @@
  *     (OxyHQ/Mention#1178) commit in the same transaction.
  */
 import { eq } from 'drizzle-orm';
+import type { OrganizationDeletionChoices } from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { aidDecisions } from '../db/schema/aidDecisions';
 import { identityBackups } from '../db/schema/identityBackups';
@@ -55,10 +56,21 @@ import { emailService } from './email.service';
 import sessionService from './session.service';
 import deviceSessionService from './deviceSession.service';
 import { userService } from './user.service';
+import {
+  announceOrganizationSuccession,
+  settleSoleOwnedOrganizations,
+  type OrganizationOutcome,
+  type OrganizationSuccessionResult,
+} from './organizationSuccession.service';
 
 export type AccountDeletionResult =
-  | { retained: true; retainedRecords: readonly RetainedRecordCount[]; accountEventId?: string }
-  | { retained: false; accountEventId: string };
+  | {
+      retained: true;
+      retainedRecords: readonly RetainedRecordCount[];
+      accountEventId?: string;
+      organizations: readonly OrganizationOutcome[];
+    }
+  | { retained: false; accountEventId: string; organizations: readonly OrganizationOutcome[] };
 
 /**
  * Refuse, with the route's 409s, a deletion something must be dealt with
@@ -109,10 +121,15 @@ export function assertAccountDeletable(holds: AccountFinancialHolds): void {
 /**
  * Delete (or, with retained financial records, archive) `userId`. The caller
  * has already established that the deletion is wanted and allowed.
+ *
+ * Every account the person solely owns is settled in the same transaction as
+ * the deletion (`organizationSuccession.service.ts`): handed to its best member
+ * or closed, as `organizations` decides. They never block it.
  */
 export async function deleteAccount(
   userId: string,
   username: string | null,
+  options: { organizations?: OrganizationDeletionChoices } = {},
 ): Promise<AccountDeletionResult> {
   const holds = await describeAccountFinancialHolds(userId);
   assertAccountDeletable(holds);
@@ -155,8 +172,14 @@ export async function deleteAccount(
     let archivedEvent: RecordedAccountEvent | undefined;
     let archivedStorage: RecordedAccountStorageDeletion | undefined;
     let archivedApplications: DeletedApplicationContent[] = [];
+    let settledOrganizations: OrganizationSuccessionResult | undefined;
     await archiveAccountForRetention(userId, {
       withinTransaction: async (tx) => {
+        settledOrganizations = await settleSoleOwnedOrganizations(
+          tx,
+          userId,
+          options.organizations,
+        );
         archivedEvent = await recordAccountDeletedEvent(tx, { userId, username, retained: true });
         // Its applications go first, the way a developer's delete does (ADR 0043 D8).
         archivedApplications = await deleteAccountApplications(tx, userId);
@@ -167,6 +190,7 @@ export async function deleteAccount(
     await graphCache.invalidate(userId);
     fileCache.invalidateMany(archivedStorage?.fileIds ?? []);
     for (const content of archivedApplications) invalidateDeletedApplicationFiles(content);
+    announceOrganizationSuccession(settledOrganizations);
     logger.info('Account archived with retained financial records', {
       userId,
       username,
@@ -180,6 +204,7 @@ export async function deleteAccount(
       retained: true,
       retainedRecords: holds.retainedRecords,
       accountEventId: archivedEvent?.eventId,
+      organizations: settledOrganizations?.outcomes ?? [],
     };
   }
 
@@ -189,25 +214,30 @@ export async function deleteAccount(
   // uploads' asset rows cascade too, so their storage keys are recorded for
   // deletion first, in the same transaction; `accountStorageDeletion.worker.ts`
   // deletes the objects.
-  const { deletedEvent, storage, deletedApplications } = await getDb().transaction(async (tx) => {
-    const recorded = await recordAccountDeletedEvent(tx, { userId, username, retained: false });
-    // Its applications go first, the way a developer's delete does (ADR 0043
-    // D8): their references are removed and their files tombstoned and owed,
-    // so the rows below can go and the `users` cascade never meets
-    // `files.owner_application_id`'s RESTRICT.
-    const deletedApplications = await deleteAccountApplications(tx, userId);
-    const recordedStorage = await recordAccountStorageDeletion(tx, userId, {
-      removeAssetRows: false,
-    });
-    // An empty, never-used wallet is not a hold; it goes with the account.
-    await deleteDisposableWallets(tx, userId, holds.disposableWalletIds);
-    await tx.delete(users).where(eq(users.id, userId));
-    return { deletedEvent: recorded, storage: recordedStorage, deletedApplications };
-  });
+  const { deletedEvent, storage, deletedApplications, settled } = await getDb().transaction(
+    async (tx) => {
+      // Before the person's own rows go: it reads their memberships.
+      const settled = await settleSoleOwnedOrganizations(tx, userId, options.organizations);
+      const recorded = await recordAccountDeletedEvent(tx, { userId, username, retained: false });
+      // Its applications go first, the way a developer's delete does (ADR 0043
+      // D8): their references are removed and their files tombstoned and owed,
+      // so the rows below can go and the `users` cascade never meets
+      // `files.owner_application_id`'s RESTRICT.
+      const deletedApplications = await deleteAccountApplications(tx, userId);
+      const recordedStorage = await recordAccountStorageDeletion(tx, userId, {
+        removeAssetRows: false,
+      });
+      // An empty, never-used wallet is not a hold; it goes with the account.
+      await deleteDisposableWallets(tx, userId, holds.disposableWalletIds);
+      await tx.delete(users).where(eq(users.id, userId));
+      return { deletedEvent: recorded, storage: recordedStorage, deletedApplications, settled };
+    },
+  );
   userCache.invalidate(userId);
   await graphCache.invalidate(userId);
   fileCache.invalidateMany(storage.fileIds);
   for (const content of deletedApplications) invalidateDeletedApplicationFiles(content);
+  announceOrganizationSuccession(settled);
   logger.info('Account deleted', {
     userId,
     username,
@@ -216,5 +246,5 @@ export async function deleteAccount(
     storageDeletionFiles: storage.fileIds.length,
     storageDeletionTargets: storage.targets,
   });
-  return { retained: false, accountEventId: deletedEvent.eventId };
+  return { retained: false, accountEventId: deletedEvent.eventId, organizations: settled.outcomes };
 }

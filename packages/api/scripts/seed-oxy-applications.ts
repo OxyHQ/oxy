@@ -129,6 +129,7 @@ import {
   type SeedAppSpec,
   type SeedAppType,
 } from '../src/scripts/seedOxyApplicationsSpecs';
+import { ensureAppProfileSurfaces } from '../src/services/appProfileSurfaces.service';
 import type { ApplicationScope } from '../src/utils/applicationScopes';
 import { logger } from '../src/utils/logger';
 
@@ -831,6 +832,12 @@ async function main(): Promise<void> {
 
   try {
     await seed(seedApps);
+    // The profile surfaces of the applications just seeded (OxyHQ/oxy#2602). Insert-if-absent,
+    // and a no-op for an application that is not seeded, so it never depends on migration order.
+    if (process.env.DRY_RUN !== '1' && process.env.DRY_RUN !== 'true') {
+      const surfaces = await ensureAppProfileSurfaces();
+      logger.info('App profile surfaces ensured', { inserted: surfaces });
+    }
   } finally {
     await closePostgres();
     logger.info('Postgres connection closed');

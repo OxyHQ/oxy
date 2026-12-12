@@ -71,6 +71,7 @@ import {
 } from '../utils/profileTextNormalization';
 import { normalizeUsername } from '../utils/username';
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from '../utils/error';
+import { assertVerifiedNameUnchanged, isoInstantOrNull } from '../utils/nameVerification';
 import { accountService } from './account.service';
 import type { Request } from 'express';
 import type {
@@ -153,6 +154,11 @@ export interface SelfUserView extends PublicUserView {
   /** The structured date of birth. See `users.dateOfBirth`'s own comment. */
   dateOfBirth?: string;
   themePreference?: { mode: 'light' | 'dark' | 'system'; colorPreset: string };
+  /**
+   * When the first and last name were verified (ISO 8601), or `null` while they
+   * are editable. Owner-only: it never rides a public view.
+   */
+  nameVerifiedAt: string | null;
 }
 
 /**
@@ -209,6 +215,8 @@ export interface UserResponseSource {
   nameFirst?: unknown;
   nameLast?: unknown;
   nameDisplay?: unknown;
+  /** Owner-only: a `Date` (flat row) or ISO string (self view). */
+  nameVerifiedAt?: unknown;
   federationActorUri?: unknown;
   federationDomain?: unknown;
   privacyFediverseSharing?: unknown;
@@ -472,6 +480,7 @@ const selfUserColumns = {
   address: users.address,
   birthday: users.birthday,
   dateOfBirth: users.dateOfBirth,
+  nameVerifiedAt: users.nameVerifiedAt,
   themePreferenceMode: users.themePreferenceMode,
   themePreferenceColorPreset: users.themePreferenceColorPreset,
 } as const;
@@ -483,6 +492,7 @@ type SelfUserRow = PublicUserRow & {
   address: string | null;
   birthday: string | null;
   dateOfBirth: string | null;
+  nameVerifiedAt: Date | null;
   themePreferenceMode: 'light' | 'dark' | 'system' | null;
   themePreferenceColorPreset: string | null;
 };
@@ -503,6 +513,7 @@ async function toSelfUserView(row: SelfUserRow): Promise<SelfUserView> {
     address: row.address ?? undefined,
     birthday: row.birthday ?? undefined,
     dateOfBirth: row.dateOfBirth ?? undefined,
+    nameVerifiedAt: row.nameVerifiedAt?.toISOString() ?? null,
   };
   if (row.themePreferenceMode !== null && row.themePreferenceColorPreset !== null) {
     view.themePreference = {
@@ -982,8 +993,8 @@ export class UserService {
     }
 
     // Sanitize text fields to prevent XSS
-    const sanitizedUpdates = sanitizeProfileUpdate(
-      updates as Record<string, unknown>,
+    const sanitizedUpdates = unifyBioWrite(
+      sanitizeProfileUpdate(updates as Record<string, unknown>),
     ) as ProfileUpdateInput;
 
     // Filter and validate updates
@@ -1014,6 +1025,12 @@ export class UserService {
       // Canonicalize the value into EXACTLY the form that will be persisted,
       // before it is validated or compared — see `normalizeProfileField`.
       const normalizedValue = normalizeProfileField(key, value, existing.kind);
+
+      // A verified name stays as verified until it is verified again. Only a
+      // CHANGE to first/last is refused (see `assertVerifiedNameUnchanged`).
+      if (key === 'name') {
+        assertVerifiedNameUnchanged(existing.nameVerifiedAt, existing.name, value, normalizedValue);
+      }
 
       // Reserved colors are checked against the SAME normalized value the write
       // below persists (trim + lowercase), so ' oxy '/'OXY' cannot slip past the
@@ -2367,6 +2384,10 @@ export class UserService {
       // The band the same date falls in (ADR 0067), with the same "absent
       // means unknown" rule.
       response.ageBand = dateOfBirth ? ageBandOf(dateOfBirth) : undefined;
+      // When the legal name was verified (the lock on editing it). Owner-only:
+      // the date a name was verified says how the account was vetted. `null`
+      // while the name is editable.
+      response.nameVerifiedAt = isoInstantOrNull(user.nameVerifiedAt);
       // Portable theme preference — a personal setting, so it rides ONLY the
       // self payload (`GET /users/me`, `PUT /users/me`), which is what cold boot
       // loads. Gated with the other private fields so it never leaks onto other
@@ -2434,6 +2455,23 @@ function dedupeTargetIds(currentUserId: string, targetUserIds: string[]): string
     deduped.push(id);
   }
   return deduped;
+}
+
+/**
+ * `bio` is the account's one bio; `description` is its deprecated mirror, kept for
+ * one release so a client that still reads `description` sees the same text. A write
+ * naming either key writes BOTH with one value: `bio` wins when both are present and
+ * differ, and a blank value clears both. A write naming neither is untouched.
+ * Expects already-sanitized values, so the two columns hold identical text.
+ */
+function unifyBioWrite(updates: Record<string, unknown>): Record<string, unknown> {
+  const bio =
+    typeof updates.bio === 'string'
+      ? updates.bio
+      : typeof updates.description === 'string'
+        ? updates.description
+        : undefined;
+  return bio === undefined ? updates : { ...updates, bio, description: bio };
 }
 
 /**
