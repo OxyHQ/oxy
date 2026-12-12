@@ -1,0 +1,92 @@
+// The frame every page of Accounts draws (the original's `ScreenContentWrapper` with its `ScreenHeader`, under the shared
+// `Header`): the top toolbar with the page's title large over its subtitle (the header's 48/40 title that the bar takes as it
+// scrolls away), the menu button that opens the drawer below 768 and the account's avatar at its end; then the content, which
+// scrolls with the document: Oxy's terms notice first, then the page's sections, at most 800 wide and centred.
+//
+//     AccountsPage(title: String(localized: "storage.title"), subtitle: String(localized: "storage.subtitle")) {
+//       StorageBody()
+//     }
+//
+// A section is a destination of the menu, so it hides Back; a page pushed over one (a device's detail) passes `pushed: true` and
+// keeps it, with no menu button.
+
+import AccountsChrome
+import OxyAccountSheet
+import OxyClient
+import OxyCore
+import Session
+
+/// The content column's widest (`desktopContentWrapper`'s `maxWidth: 800`).
+let PAGE_MAX_WIDTH = 800.0
+
+public struct AccountsPage: View {
+  public let title: String
+  public var subtitle: String? = none
+  /// A page pushed over a section (a device's detail): Back instead of the menu button.
+  public var pushed: Bool = false
+  public let content: View
+
+  public var body: some View {
+    if pushed { frame() } else { frame().navigationBarBackButtonHidden() }
+  }
+
+  func frame() -> View {
+    ScrollView {
+      VStack(alignment: .center, spacing: .none) {
+        VStack(alignment: .leading, spacing: .lg) {
+          TermsNoticeBanner(account: Session.shared.account)
+          content
+        }
+        .padding(.all, .md)
+        .when(.md) { v in v.padding(.all, .xl) }
+        .frame(width: .full, maxWidth: PAGE_MAX_WIDTH)
+      }
+      .frame(width: .full)
+    }
+    .topToolbar(
+      TopToolbar(title)
+        .subtitle(subtitle)
+        .titleDisplay(.large)
+        .toolbarLeading { if !pushed { MenuButton() } }
+        .toolbar { AccountAvatarButton() },
+    )
+    .scrollEdge(.soft)
+  }
+}
+
+/// The button at the start of a section's toolbar that opens the drawer (the header's menu, `a11y.menu`). From 768 the sidebar is
+/// docked (its rail, then its panel from `lg`), so there is none.
+public struct MenuButton: View {
+  private let viewport = Viewport.shared
+  private let chrome = AccountsChrome.shared
+
+  public init() {}
+
+  public var body: some View {
+    if viewport.regular {
+      EmptyView()
+    } else {
+      ButtonGroup {
+        Button(Icon(.menuLine))
+        .label(String(localized: "a11y.menu"))
+        .onPress { chrome.openDrawer() }
+      }
+    }
+  }
+}
+
+/// The account's avatar at the toolbar's end (the header's avatar, `a11y.avatar`): it opens Manage your Oxy account.
+public struct AccountAvatarButton: View {
+  private let session = Session.shared
+
+  public init() {}
+
+  public var body: some View {
+    let user = session.user
+    ButtonGroup {
+      Button(Avatar(avatarURL(user) ?? "", { name: accountDisplayName(user) ?? "" }).size(.sm))
+      .label(String(localized: "a11y.avatar"))
+      .onPress { session.manageAccount() }
+    }
+  }
+}

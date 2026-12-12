@@ -1,0 +1,12 @@
+import Page
+import SettingsDialog
+
+/// `/invitation#<token>` (app/invitation.tsx): accepting an invitation to an account, outside the signed-in app's shell. The token
+/// arrives in the fragment and must leave the address bar at once (Bloom gap B6: reading and clearing the fragment), and the
+/// acceptance is services' `AccountInvitationAcceptance` (gap S5, not in services' Bloom package yet): until both land, the frame and
+/// its skeleton.
+struct InvitationScreen: View {
+  var body: some View {
+    AccountsPage(title: String(localized: "invitation.title"), pushed: true) { ListSkeleton() }
+  }
+}

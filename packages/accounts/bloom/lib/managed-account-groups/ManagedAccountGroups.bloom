@@ -1,0 +1,31 @@
+// The accounts a person holds or operates, grouped as the identities page and the home's identities card draw them (the Expo
+// app's hooks/managed-accounts/useManagedAccountGroups.ts), over the center's `ManagedAccountNode` (`GET /accounts`, services'
+// `loadManagedAccounts`).
+
+import OxyAccountCenter
+
+/// The groups (`ManagedAccountGroups`): what the person owns, by kind (never their personal account), and what they are a member of.
+public struct ManagedAccountGroups: Equatable {
+  public var organizations: [ManagedAccountNode] = []
+  public var projects: [ManagedAccountNode] = []
+  public var bots: [ManagedAccountNode] = []
+  public var channels: [ManagedAccountNode] = []
+  public var shared: [ManagedAccountNode] = []
+
+  /// Every account in a group (`totalCount`).
+  public var totalCount: Int {
+    organizations.count + projects.count + bots.count + channels.count + shared.count
+  }
+}
+
+/// Groups the accounts (`useManagedAccountGroups`): owned ones (not a membership, not personal) by kind, memberships as shared.
+public func managedAccountGroups(_ accounts: [ManagedAccountNode]) -> ManagedAccountGroups {
+  let owned = accounts.filter { $0.relationship != "member" && $0.kind != "personal" }
+  return ManagedAccountGroups(
+    organizations: owned.filter { $0.kind == "organization" },
+    projects: owned.filter { $0.kind == "project" },
+    bots: owned.filter { $0.kind == "bot" },
+    channels: owned.filter { $0.kind == "channel" },
+    shared: accounts.filter { $0.relationship == "member" },
+  )
+}

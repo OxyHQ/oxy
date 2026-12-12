@@ -1,0 +1,45 @@
+// Accounts' root (the Expo app's app/_layout.tsx and app/(tabs)/_layout.tsx, a top `_layout` without `content`): Oxy's sign-in
+// dialog and account center once for the whole app (`OxyAccountSheet`, the `OxyProvider` of the original) and the stack of app/'s
+// screens, inside the shell once someone is signed in (`(tabs)`); signed out, the `(tabs)` layout draws the sign-in wall in its
+// place, and `/invitation` stands alone as it did outside the groups. What the whole app does once: the Oxy session's cold boot, the
+// reads read again when the account switches, the language and the theme.
+
+import AccountsChrome
+import I18n
+import OxyAccountSheet
+import Routes
+import Session
+import Shell
+
+struct RootLayout: View {
+  private let session = Session.shared
+  private let locale = AccountsLocale.shared
+  private let appearance = Appearance.shared
+  @Environment(\.pathname) private var pathname
+
+  /// The shell is drawn around the stack for a signed-in person on any page but the invitation.
+  func shelled() -> Bool { session.signedIn && !pathname.hasPrefix("/invitation") }
+
+  var body: some View {
+    let stack = NavigationStack(root: Route.home) { route in RouteScreen(route: route) }
+    OxyAccountSheet(account: session.account) {
+      if shelled() { AccountsShell(main: stack) } else { stack }
+    }
+    .documentTitle(String(localized: "head.title"))
+    .documentLanguage(locale.locale)
+    // The cold boot of the Oxy session: this origin's credential, or nobody. It never signs in.
+    .task { await session.start() }
+    // The account's language, or the guest's, is the app's the moment it is known (`LocaleProvider`).
+    .task(id: locale.locale) { Locale.prefer(Locale(identifier: locale.locale)) }
+    // Every cached read is read again when the signed-in account switches to another (`ReadAgainOnAccountSwitch`), so none shows the
+    // previous account's answer; the first sign-in reads nothing again.
+    .onChange(of: session.accountId) {
+      before, now in
+      if before != none && now != none && before != now { QueryCache.shared.invalidate([]) }
+    }
+    // Bloom's default colour (the original's BloomProvider names none) and the person's appearance (`ThemeModeProvider`), set once
+    // here and inherited by everything, the dialogs and sheets too.
+    .colorPreset(namedColorPreset("oxy"))
+    .colorScope(appearance.scheme)
+  }
+}

@@ -1,0 +1,13 @@
+import Page
+import SettingsDialog
+
+/// `/security` (app/(tabs)/security.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: sign-in & security panel, methods, devices, activity, recommendations.
+struct SecurityScreen: View {
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "security.title"),
+      subtitle: String(localized: "security.subtitle"),
+    ) { ListSkeleton() }
+  }
+}

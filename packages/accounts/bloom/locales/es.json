@@ -1,0 +1,914 @@
+{
+  "common": {
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "ok": "Aceptar",
+    "continue": "Continuar",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "done": "Listo",
+    "close": "Cerrar",
+    "loading": "Cargando…",
+    "loadingShort": "Cargando...",
+    "error": "Error",
+    "success": "Listo",
+    "retry": "Reintentar",
+    "delete": "Eliminar",
+    "edit": "Editar",
+    "remove": "Quitar",
+    "confirm": "Confirmar",
+    "submit": "Enviar",
+    "search": "Buscar",
+    "yes": "Sí",
+    "no": "No",
+    "enable": "Activar",
+    "disable": "Desactivar",
+    "enabled": "Activado",
+    "disabled": "Desactivado",
+    "unknown": "Desconocido",
+    "notSet": "Sin configurar",
+    "set": "Configurado",
+    "tapToCopy": "Toca para copiar",
+    "copied": "Copiado",
+    "or": "o",
+    "and": "y",
+    "relativeTime": {
+      "justNow": "Ahora mismo",
+      "minutesAgo": "Hace {{count}} min",
+      "hoursAgo": "Hace {{count}} h",
+      "daysAgo": "Hace {{count}} d"
+    }
+  },
+  "auth": {
+    "signIn": {
+      "title": "Inicia sesión en tu cuenta",
+      "subtitle": "Usa tu cuenta de Oxy para gestionar tu perfil, seguridad y apps conectadas.",
+      "withOxy": "Iniciar sesión con Oxy",
+      "noAccount": "¿Aún no tienes una cuenta de Oxy?",
+      "getTheApp": "Descarga la app para crear una"
+    }
+  },
+  "home": {
+    "subtitle": "Gestiona tu cuenta de Oxy.",
+    "search": "Buscar en tu cuenta de Oxy",
+    "searchChips": {
+      "devices": "Dispositivos",
+      "security": "Seguridad",
+      "activity": "Actividad",
+      "email": "Correo",
+      "alia": "Alia"
+    },
+    "sections": {
+      "recommendations": "Recomendaciones",
+      "quickActions": "Acciones rápidas",
+      "accountInfo": "Información de la cuenta",
+      "recentActivity": "Actividad reciente",
+      "overview": "Resumen",
+      "yourIdentities": "Cuentas",
+      "yourIdentitiesSubtitle": "Gestiona las cuentas que posees y las que comparten contigo.",
+      "security": "Seguridad"
+    },
+    "recommendations": {
+      "setUsername": "Define tu nombre de usuario",
+      "setUsernameSubtitle": "Necesitas un nombre de usuario para usar el ecosistema Oxy. Sin él, solo puedes usar la app de cuentas de Oxy Identity."
+    },
+    "quickActions": {
+      "personalInfo": "Información personal",
+      "security": "Seguridad",
+      "devices": "Dispositivos",
+      "data": "Datos y privacidad",
+      "sharing": "Compartido",
+      "payments": "Pagos",
+      "storage": "Almacenamiento"
+    },
+    "accountInfo": {
+      "fullName": "Nombre completo",
+      "accountCreated": "Cuenta creada"
+    },
+    "activity": {
+      "noActivity": "Sin actividad reciente",
+      "noActivitySubtitle": "Tus eventos de seguridad aparecerán aquí",
+      "justNow": "Ahora mismo",
+      "minutesAgo": "Hace {{count}} min",
+      "hoursAgo": "Hace {{count}} h",
+      "daysAgo": "Hace {{count}} d"
+    },
+    "stats": {
+      "activeDevices": "Dispositivos activos",
+      "activeDevicesValue": "{{count}} dispositivos",
+      "activeDevicesValue_one": "{{count}} dispositivo",
+      "activeSessions": "Sesiones activas",
+      "activeSessionsValue": "{{count}} sesiones",
+      "activeSessionsValue_one": "{{count}} sesión",
+      "username": "Nombre de usuario"
+    },
+    "identities": {
+      "managedCount": "{{count}} cuentas gestionadas",
+      "managedCount_one": "{{count}} cuenta gestionada",
+      "managedSubtitle": "Toca para ver todas",
+      "managedActingAs": "Usando otra cuenta",
+      "createNew": "Crear cuenta",
+      "manageAll": "Gestionar todas",
+      "noManaged": "Aún no tienes cuentas gestionadas",
+      "noManagedSubtitle": "Crea cuentas para distintos contextos"
+    },
+    "securityOverview": {
+      "biometricChecking": "Comprobando...",
+      "biometricNotAvailable": "No disponible",
+      "biometricEnabled": "Activado",
+      "biometricAvailable": "Disponible",
+      "biometricNotSetUp": "No configurado",
+      "faceTouchId": "Face ID / Touch ID",
+      "biometricAuth": "Autenticación biométrica",
+      "recoveryChecking": "Comprobando…",
+      "recoveryNotSecured": "Sin configurar",
+      "recoveryInCommons": "Commons, con tu frase de recuperación",
+      "securityStatus": "Estado de seguridad",
+      "needsAttention": "Requiere atención",
+      "protected": "Protegida",
+      "recovery": "Recuperación de la cuenta",
+      "recoveryEmail": "Por correo: {{email}}"
+    }
+  },
+  "security": {
+    "title": "Seguridad e inicio de sesión",
+    "subtitle": "Gestiona tu configuración de seguridad y métodos de inicio de sesión.",
+    "loading": "Cargando configuración de seguridad...",
+    "signInRequired": "Inicia sesión para ver tu configuración de seguridad.",
+    "sections": {
+      "recommendations": "Recomendaciones de seguridad",
+      "recentActivity": "Actividad de seguridad reciente",
+      "thisDevice": "En este dispositivo",
+      "thisDeviceSubtitle": "Lo que esta app pide antes de abrirse",
+      "yourDevices": "Tus dispositivos",
+      "yourDevicesSubtitle": "Dónde tienes sesión iniciada ({{count}} dispositivos en total)",
+      "yourDevicesSubtitle_one": "Dónde tienes sesión iniciada ({{count}} dispositivo en total)",
+      "connectedApps": "Apps conectadas",
+      "firstPartyActivity": "Lo que las apps de Oxy hicieron por ti"
+    },
+    "recommendations": {
+      "biometric": "Activar autenticación biométrica",
+      "biometricSubtitle": "Añade una capa extra de seguridad a tu cuenta",
+      "biometricAlertTitle": "Activar autenticación biométrica",
+      "biometricAlertMessage": "Puedes activar la autenticación biométrica en la sección \"En este dispositivo\" más abajo. Añade una capa extra de seguridad a tu cuenta.",
+      "biometricGoToSettings": "Ir a Ajustes",
+      "oldSessions": "Revisa {{count}} sesiones inactivas",
+      "oldSessions_one": "Revisa {{count}} sesión inactiva",
+      "oldSessionsSubtitle": "Algunas sesiones llevan más de 30 días sin usarse",
+      "manyDevices": "Tienes sesión iniciada en {{count}} dispositivos",
+      "manyDevicesSubtitle": "Revisa tus dispositivos activos para asegurarte de que son tuyos",
+      "suspicious": "Detectados {{count}} eventos de seguridad críticos",
+      "suspicious_one": "Detectado {{count}} evento de seguridad crítico",
+      "suspiciousSubtitle": "Revisa tu actividad de seguridad de inmediato",
+      "suspiciousAlertTitle": "Eventos de seguridad críticos",
+      "suspiciousAlertMessage": "Tienes {{count}} evento(s) de seguridad críticos. Revisa tu actividad de seguridad y considera cambiar tu contraseña o cerrar sesión en todos los dispositivos si detectas actividad sospechosa.",
+      "linkCommons": "Vincula Commons",
+      "linkCommonsSubtitle": "Ten tu propia clave: la cuenta pasa a ser solo tuya y tu frase de recuperación sustituye a su correo.",
+      "addEmail": "Añade un email",
+      "addEmailSubtitle": "Sin él, no puedes recuperar tu cuenta si olvidas la contraseña.",
+      "authenticator": "Activa una app de autenticación",
+      "authenticatorSubtitle": "Pide un segundo código al iniciar sesión, para que no baste con robar tu contraseña o tu email."
+    },
+    "activity": {
+      "loading": "Cargando actividad de seguridad...",
+      "noActivity": "Sin actividad reciente",
+      "noActivitySubtitle": "Tus inicios de sesión y eventos de seguridad recientes aparecerán aquí",
+      "reviewCta": "Revisar actividad de seguridad",
+      "moreCount": "{{count}} más",
+      "allTitle": "Actividad de seguridad",
+      "allEmpty": "Sin actividad de seguridad.",
+      "viewDevice": "Ver dispositivo",
+      "detailType": "Tipo",
+      "detailSeverity": "Severidad",
+      "detailDevice": "Dispositivo",
+      "detailDeviceId": "ID de dispositivo",
+      "detailBrowser": "Navegador",
+      "detailTime": "Hora"
+    },
+    "signIn": {
+      "biometricChecking": "Comprobando...",
+      "biometricNoHardware": "No disponible en este dispositivo",
+      "biometricNotEnrolled": "Sin configurar - hazlo en los ajustes del sistema",
+      "biometricEnabledWithTypes": "Activado ({{types}})",
+      "biometricEnabled": "Activado",
+      "biometricAvailableToggle": "Disponible - toca para activar",
+      "biometricNotAvailable": "No disponible",
+      "faceTouchId": "Face ID / Touch ID",
+      "biometricAuthTitle": "Autenticación biométrica"
+    },
+    "recoveryWarning": {
+      "title": "Sin copia de la frase de recuperación",
+      "subtitle": "Si no has anotado tu frase de recuperación de 12 palabras, no podrás restaurar tu cuenta en otro dispositivo. Crea una copia cifrada o anota tu frase ahora.",
+      "cta": "Crear copia cifrada"
+    },
+    "devices": {
+      "groupTitle": "{{count}} dispositivos ({{type}})",
+      "groupTitle_one": "{{count}} dispositivo ({{type}})",
+      "manageAll": "Gestionar todos los dispositivos",
+      "noDevices": "No se encontraron dispositivos",
+      "noDevicesSubtitle": "Los dispositivos donde inicies sesión aparecerán aquí"
+    }
+  },
+  "data": {
+    "title": "Datos y privacidad",
+    "subtitle": "Gestiona tus datos y tu configuración de privacidad.",
+    "loading": "Cargando configuración de privacidad...",
+    "signInRequired": "Inicia sesión para ver tu configuración de privacidad.",
+    "sections": {
+      "download": "Descargar tus datos",
+      "downloadSubtitle": "Obtén una copia de los datos de tu cuenta",
+      "privacy": "Controles de privacidad",
+      "privacySubtitle": "Decide cómo se usan y comparten tus datos",
+      "account": "Gestión de la cuenta",
+      "accountSubtitle": "Acciones peligrosas que afectan a tu cuenta"
+    },
+    "download": {
+      "title": "Descargar tus datos",
+      "subtitle": "Obtén una copia de tus datos en un formato portable",
+      "promptTitle": "Descargar tus datos",
+      "promptMessage": "Tus datos se exportan en un único archivo JSON firmado que puedes verificar fuera de Oxy.",
+      "confirm": "Descargar",
+      "successTitle": "Descarga completada",
+      "successMessage": "Tus datos se han guardado correctamente.",
+      "failedTitle": "Descarga fallida",
+      "failedDefault": "No se pudieron descargar tus datos. Inténtalo de nuevo.",
+      "saveTitle": "Guarda tus datos de Oxy",
+      "noCacheDir": "La carpeta de caché no está disponible en este dispositivo",
+      "noSharing": "Compartir no está disponible en este dispositivo. Inténtalo desde un navegador web."
+    },
+    "privacy": {
+      "dataSharing": "Compartir datos",
+      "dataSharingSubtitle": "Permite compartir datos para mejorar los servicios",
+      "locationSharing": "Compartir ubicación",
+      "locationSharingSubtitle": "Comparte tu ubicación para funciones basadas en localización",
+      "analytics": "Analítica y diagnóstico",
+      "analyticsSubtitle": "Ayuda a mejorar nuestros servicios compartiendo datos de uso",
+      "showActivity": "Mostrar estado de actividad",
+      "showActivitySubtitle": "Permite que otros vean cuándo estás activo",
+      "updateFailed": "No se pudo actualizar la configuración de privacidad"
+    },
+    "deleteAccount": {
+      "title": "Eliminar cuenta",
+      "subtitle": "Elimina tu cuenta de Oxy y todos los datos asociados de forma permanente e irreversible.",
+      "commonsMessage": "La eliminación de la cuenta se realiza en la app Commons, donde está tu clave de identidad. La abriremos para terminar de eliminar tu cuenta.",
+      "openCommons": "Abrir Commons",
+      "commonsUnavailable": "No se pudo abrir la app Commons. Instálala para eliminar tu cuenta."
+    },
+    "backup": {
+      "title": "Crear copia de seguridad",
+      "subtitle": "Exporta una copia cifrada de tu cuenta",
+      "action": "Crear copia",
+      "creating": "Creando copia…"
+    },
+    "export": {
+      "title": "Descargar tus datos",
+      "subtitle": "Obtén una copia de los datos de tu cuenta de Oxy"
+    }
+  },
+  "activity": {
+    "title": "Actividad",
+    "subtitle": "Eventos de seguridad recientes en tu cuenta de Oxy",
+    "loading": "Cargando actividad…",
+    "loadMore": "Cargar más",
+    "retry": "Reintentar",
+    "errorTitle": "No se pudo cargar la actividad",
+    "errorMessage": "Ocurrió un error al cargar tu actividad. Desliza para actualizar o inténtalo de nuevo.",
+    "signInRequired": "Inicia sesión para ver tu actividad.",
+    "empty": {
+      "title": "Sin actividad todavía",
+      "subtitle": "Aquí aparecerán inicios de sesión, cambios de seguridad y eventos de dispositivos."
+    },
+    "groups": {
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "last7Days": "Últimos 7 días"
+    },
+    "time": {
+      "justNow": "Ahora mismo",
+      "minutesAgo": "Hace {{count}} min",
+      "hoursAgo": "Hace {{count}} h",
+      "daysAgo": "Hace {{count}} d"
+    },
+    "events": {
+      "signIn": "Inicio de sesión",
+      "signOut": "Cierre de sesión",
+      "emailChanged": "Correo electrónico cambiado",
+      "deviceAdded": "Nuevo dispositivo añadido",
+      "deviceRemoved": "Dispositivo eliminado",
+      "keyExported": "Clave de recuperación exportada",
+      "backupCreated": "Copia de seguridad creada",
+      "profileUpdate": "Perfil actualizado",
+      "privacyUpdate": "Ajuste de privacidad cambiado",
+      "accountRecovery": "Recuperación de cuenta usada",
+      "suspicious": "Actividad sospechosa detectada",
+      "unknown": "Actividad"
+    },
+    "details": {
+      "type": "Tipo de evento",
+      "severity": "Gravedad",
+      "time": "Hora",
+      "browser": "Navegador",
+      "device": "Dispositivo",
+      "deviceId": "ID del dispositivo"
+    }
+  },
+  "personalInfo": {
+    "title": "Información personal",
+    "subtitle": "Gestiona tu información personal y los datos de tu perfil.",
+    "loading": "Cargando información personal...",
+    "signInRequired": "Inicia sesión para ver tu información personal.",
+    "sections": {
+      "profileSummary": "Resumen del perfil",
+      "contactDetails": "Contacto y detalles",
+      "actions": "Acciones"
+    },
+    "fields": {
+      "fullName": "Nombre completo",
+      "username": "Nombre de usuario",
+      "email": "Correo electrónico",
+      "phone": "Número de teléfono",
+      "address": "Dirección",
+      "birthday": "Fecha de nacimiento",
+      "accountCreated": "Cuenta creada",
+      "noEmail": "Sin correo configurado"
+    },
+    "actions": {
+      "editProfile": "Editar perfil",
+      "editProfileSubtitle": "Nombre, nombre de usuario, biografía, enlaces y ubicaciones",
+      "manageSessions": "Gestionar dispositivos y sesiones",
+      "manageSessionsSubtitle": "Revisa los dispositivos activos y cierra sesión",
+      "identitySecurity": "Identidad y seguridad",
+      "identitySecuritySubtitle": "Claves, recuperación y estado de la cuenta"
+    }
+  },
+  "managedAccounts": {
+    "title": "Cuentas",
+    "subtitle": "Gestiona las cuentas que posees y las que comparten contigo. Cada una tiene su propio perfil, nombre de usuario y contenido.",
+    "createNew": "Crear cuenta",
+    "noUsernameYet": "Aún sin nombre de usuario",
+    "switchBackTitle": "Vuelve a tu cuenta personal",
+    "switchBackSubtitle": "Actualmente estás usando {{name}}",
+    "groups": {
+      "organizations": "Organizaciones",
+      "projects": "Proyectos",
+      "bots": "Bots",
+      "channels": "Canales",
+      "shared": "Compartidas contigo"
+    },
+    "empty": {
+      "title": "Aún no tienes cuentas",
+      "subtitle": "Crea una organización, proyecto o bot para distintos contextos, o consigue que te inviten a una cuenta compartida."
+    },
+    "archive": {
+      "confirmTitle": "Archivar cuenta",
+      "confirmBody": "¿Seguro que quieres archivar «{{name}}»? Se quitará de tus cuentas.",
+      "confirm": "Archivar",
+      "error": "No se pudo archivar la cuenta. Inténtalo de nuevo."
+    }
+  },
+  "payments": {
+    "one": {
+      "description": "Planes personales y suscripciones de tu cuenta Oxy.",
+      "loading": "Cargando planes…",
+      "unavailable": "Los planes no están disponibles temporalmente.",
+      "unconfigured": "La compra aún no está disponible.",
+      "monthlyPrice": "{{price}}/mes",
+      "annualPrice": "{{price}}/año",
+      "noTrial": "Facturación mensual · Sin prueba gratuita",
+      "finalTaxInclusive": "El precio final incluye los impuestos de compra aplicables. Sin cargos adicionales del vendedor.",
+      "sourceError": "No se pudieron cargar las suscripciones. Tu acceso no ha cambiado.",
+      "ends": "Finaliza",
+      "period": "El período actual finaliza",
+      "current": "Actual",
+      "history": "Historial",
+      "confirm": "¿Cancelar la renovación solo de esta suscripción? Las otras suscripciones no cambiarán.",
+      "confirmCancel": "Confirmar cancelación",
+      "keep": "Mantener suscripción",
+      "cancel": "Cancelar renovación",
+      "noSources": "Esta cuenta no tiene suscripciones de productos.",
+      "pending": "Cancelación aceptada. La conciliación de la cuenta está pendiente.",
+      "scheduled": "Cancelación programada para el final del período actual.",
+      "failed": "No se pudo confirmar la cancelación. Actualiza antes de intentarlo de nuevo.",
+      "refreshFailed": "No se pudo actualizar la lista de suscripciones. Tu cancelación no se ha visto afectada.",
+      "checkout": "Continuar al pago",
+      "manage": "Gestionar suscripción",
+      "manageFailed": "No se pudo abrir el portal de la suscripción. Inténtalo de nuevo.",
+      "checkoutComplete": "Pago confirmado. Se ha actualizado el acceso.",
+      "checkoutClosed": "Este pago está cerrado. Si enviaste fondos, consulta su estado antes de solicitar otro pago.",
+      "checkoutFailed": "No se pudo confirmar el pago. Reintenta para recuperar el mismo pago; si enviaste fondos, consulta su estado antes de volver a pagar.",
+      "unavailableInCountry": "Todavía no vendemos en el Reino Unido. Lo abriremos en cuanto terminemos nuestro registro fiscal allí.",
+      "billingCountry": "País de facturación",
+      "selectCountry": "Seleccionar país"
+    },
+    "title": "Pagos y suscripciones",
+    "subtitle": "Gestiona tus métodos de pago, suscripciones y monederos.",
+    "loading": "Cargando pagos…",
+    "sections": {
+      "subscription": "Suscripción",
+      "wallets": "Monederos",
+      "paymentMethods": "Métodos de pago",
+      "billingHistory": "Historial de facturación",
+      "transactionHistory": "Historial de transacciones",
+      "about": "Sobre los pagos"
+    },
+    "subscription": {
+      "noActive": "Sin suscripción activa",
+      "nextBilling": "Próxima facturación: {{date}}",
+      "renews": "Se renueva el {{date}}",
+      "active": "Activa",
+      "canceled": "Cancelada",
+      "expired": "Caducada",
+      "plans": {
+        "basic": "Básico",
+        "pro": "Oxy Pro",
+        "business": "Oxy Business"
+      }
+    },
+    "wallet": {
+      "subtitle": "Tu monedero dentro de la app para los servicios de Oxy",
+      "transactions": "Transacciones",
+      "payments": "Pagos",
+      "peable": "Peable",
+      "peableSubtitle": "Saldo: {{balance}} — Paga suscripciones, servicios y funciones",
+      "fairwallet": "FAIRWallet",
+      "fairwalletSubtitle": "Pagos directos en FairCoin escaneando códigos QR"
+    },
+    "methods": {
+      "card": "Tarjeta de crédito/débito",
+      "cardWithMethod": "{{method}} •••• — Pagos con tarjeta seguros",
+      "cardEmpty": "Pagos con tarjeta seguros — Sin tarjeta registrada",
+      "peable": "Peable",
+      "peableSubtitle": "Saldo: {{balance}} — Usa el saldo de tu monedero dentro de la app",
+      "fairwallet": "FAIRWallet",
+      "fairwalletSubtitle": "Paga con FairCoin mediante código QR"
+    },
+    "expanded": {
+      "cardBody": "Pagos con tarjeta seguros procesados a través de los servicios de Oxy. Los datos de tu tarjeta se cifran y se gestionan mediante procesadores de pago seguros. Se carga al adquirir suscripciones o servicios.",
+      "peableTitle": "Monedero Peable",
+      "peableBody": "Tu monedero dentro de la app usa FairCoin como moneda base. Usa tu saldo para pagar suscripciones, funciones premium y servicios del ecosistema Oxy. Tu saldo actual aparece en la parte superior.",
+      "fairwalletBody": "FAIRWallet permite pagos directos en FairCoin mediante código QR. Al pagar, elige FAIRWallet como método y escanea el QR con tu app de FairCoin. Las transacciones usan tecnología blockchain para transparencia y seguridad."
+    },
+    "history": {
+      "noBilling": "Sin historial de facturación",
+      "noBillingSubtitle": "Tus pagos y facturas aparecerán aquí",
+      "noTransactions": "Sin transacciones",
+      "noTransactionsSubtitle": "Las transacciones de tu monedero aparecerán aquí",
+      "unknownDate": "Fecha desconocida"
+    },
+    "status": {
+      "completed": "Completado",
+      "succeeded": "Realizado",
+      "paid": "Pagado",
+      "pending": "Pendiente",
+      "processing": "Procesando",
+      "failed": "Fallido",
+      "declined": "Rechazado"
+    },
+    "tx": {
+      "transaction": "Transacción",
+      "credit": "Ingreso",
+      "debit": "Cargo",
+      "transfer": "Transferencia",
+      "payment": "Pago",
+      "refund": "Reembolso",
+      "deposit": "Depósito",
+      "withdrawal": "Retirada",
+      "purchase": "Compra"
+    },
+    "info": {
+      "fairCoin": "FairCoin (⊜)",
+      "fairCoinBody": "FairCoin es la criptomoneda base de todos los servicios de Oxy. Todas las transacciones, incluidas suscripciones, servicios y compras dentro de la app, se realizan en FairCoin.",
+      "peable": "Peable",
+      "peableBody": "Peable es tu monedero dentro de la app que guarda tu saldo de FairCoin. Úsalo para pagar suscripciones, funciones premium y servicios del ecosistema Oxy. Tu saldo aparece en la parte superior.",
+      "fairwallet": "FAIRWallet",
+      "fairwalletBody": "FAIRWallet permite pagos directos en FairCoin mediante código QR. Al pagar, puedes elegir FAIRWallet como método y escanear el QR generado con tu app de FairCoin.",
+      "security": "Seguridad y privacidad",
+      "securityBody": "Todos los pagos se procesan de forma segura mediante los servicios de Oxy. Tu información de pago está cifrada y nunca se guarda en tu dispositivo. Los datos de tarjeta los gestionan procesadores seguros, y las transacciones de criptomoneda usan blockchain para transparencia y seguridad.",
+      "paymentMethods": "Métodos de pago",
+      "paymentMethodsBody": "Puedes pagar con tarjeta de crédito/débito, con el saldo de Peable o con FAIRWallet. Al comprar suscripciones o servicios, la pasarela de pago te guiará en el proceso y podrás elegir el método que prefieras."
+    },
+    "fairCoinBanner": {
+      "title": "Monedero FairCoin",
+      "description": "Un monedero de autocustodia para gestionar tu FairCoin. Controlas tus claves y fondos de forma independiente a los servicios de Oxy.",
+      "appStore": "App Store",
+      "playStore": "Play Store",
+      "download": "Descargar",
+      "openTitle": "Abrir FAIRWallet",
+      "openMessage": "Visita https://fairco.in/wallet para saber más sobre FAIRWallet."
+    }
+  },
+  "storage": {
+    "title": "Almacenamiento Oxy",
+    "subtitle": "Gestiona tu uso de almacenamiento y archivos.",
+    "signInRequired": "Inicia sesión para ver tu uso de almacenamiento.",
+    "loading": "Cargando uso de almacenamiento…",
+    "loadFailed": "No se pudo cargar el uso de almacenamiento",
+    "retry": "Reintentar",
+    "sections": {
+      "overview": "Resumen de almacenamiento",
+      "accountInfo": "Información de la cuenta",
+      "byCategory": "Almacenamiento por categoría"
+    },
+    "usageSummary": "{{used}} de {{total}} usado",
+    "usagePercentage": "{{percent}}% usado",
+    "usageShared": "Tu almacenamiento se comparte entre Oxy Photos, Oxy Drive y Oxy Mail.",
+    "cleanUp": "Liberar espacio",
+    "info": {
+      "plan": "Plan de almacenamiento",
+      "updated": "Última actualización",
+      "never": "Nunca"
+    },
+    "categories": {
+      "documents": "Documentos",
+      "mail": "Oxy Mail",
+      "photosVideos": "Fotos y vídeos",
+      "recordings": "Grabaciones",
+      "family": "Almacenamiento familiar",
+      "other": "Otros",
+      "files": "{{count}} archivos",
+      "files_one": "{{count}} archivo",
+      "messages": "{{count}} mensajes",
+      "messages_one": "{{count}} mensaje",
+      "items": "{{count}} elementos",
+      "items_one": "{{count}} elemento",
+      "recordingsCount": "{{count}} grabaciones",
+      "recordingsCount_one": "{{count}} grabación"
+    },
+    "detail": {
+      "summary": "{{size}} ({{count}})\n\nEsta categoría usa el {{percent}}% de tu almacenamiento total."
+    }
+  },
+  "family": {
+    "title": "Conexiones de terceros",
+    "subtitle": "Gestiona las apps y servicios conectados a tu cuenta.",
+    "signInRequired": "Inicia sesión para gestionar tus conexiones de terceros.",
+    "emptyTitle": "Aún no hay apps conectadas",
+    "emptySubtitle": "Cuando autorices a apps externas a acceder a tu cuenta de Oxy, aparecerán aquí."
+  },
+  "firstPartyActivity": {
+    "explainer": "Las apps de Oxy nunca te piden permisos. Lo que cada una hace por ti está fijado en el código de Oxy, y cada vez que lo hace aparece aquí. Para que deje de hacerlo, apaga esa función en la app.",
+    "row": "{{purpose}} · {{count}} veces · {{time}}",
+    "row_one": "{{purpose}} · una vez · {{time}}",
+    "noLongerDeclared": "Ya no lo hace",
+    "empty": "Ninguna app de Oxy ha actuado por ti todavía.",
+    "pending": "Cargando lo que las apps de Oxy hicieron por ti…"
+  },
+  "connectedApps": {
+    "loading": "Cargando apps conectadas...",
+    "lastUsed": "Usada por última vez {{time}}",
+    "noScopes": "Sin permisos específicos",
+    "revoke": "Revocar",
+    "revokeA11y": "Revocar el acceso de {{name}}",
+    "revokeConfirmTitle": "¿Revocar el acceso a {{name}}?",
+    "revokeConfirmMessage": "{{name}} ya no podrá acceder a tu cuenta de Oxy. Puedes volver a autorizarla cuando quieras.",
+    "revokeConfirmAction": "Revocar acceso",
+    "revokeSuccess": "Acceso revocado",
+    "revokeFailed": "No se pudo revocar el acceso. Inténtalo de nuevo.",
+    "loadFailed": "No se pudieron cargar las apps conectadas.",
+    "retry": "Reintentar",
+    "summary": "{{count}} apps tienen acceso",
+    "summary_one": "{{count}} app tiene acceso",
+    "summary_zero": "Ninguna app tiene acceso",
+    "summaryPending": "Apps que has autorizado a acceder a tu cuenta",
+    "manageRow": "Gestionar apps conectadas",
+    "manageRowSubtitle": "Revisa y revoca el acceso de las apps",
+    "thirdPartyApps": "Apps de terceros",
+    "externalMcp": "Clientes MCP externos",
+    "externalMcpHint": "Cada conexión se limita al recurso, cuenta y scopes exactos que aprobaste.",
+    "noMcpClients": "No hay clientes MCP externos",
+    "noMcpClientsHint": "Los clientes MCP autorizados aparecerán aquí con su recurso y scopes exactos.",
+    "revokeMcpConfirmTitle": "¿Revocar {{name}}?",
+    "revokeMcpConfirmMessage": "Todos los access y refresh tokens de esta conexión ligada al recurso dejarán de funcionar."
+  },
+  "agency": {
+    "title": "Alia y agentes",
+    "subtitle": "Controla el acceso delegado, la autonomía, el trabajo activo y el historial de auditoría.",
+    "account": "Cuenta o propietaria del recurso",
+    "appAutonomy": "Autonomía por app",
+    "appAutonomyHint": "Siempre prevalece la política más restrictiva. Una skill nunca concede acceso.",
+    "accountCapabilityPolicy": "Capacidades de la cuenta",
+    "accountCapabilityPolicyHint": "Desactiva una capacidad para denegarla en toda acción de Alia y agentes sobre esta cuenta.",
+    "delegatedAccess": "Acceso delegado a agentes",
+    "delegatedAccessHint": "Los agentes nacen sin acceso. Cada grant queda ligado a una cuenta, recurso y versión firmada del catálogo.",
+    "activeRuns": "Autoridad de ejecución activa",
+    "history": "Historial de decisiones",
+    "newGrant": "Dar acceso a un agente",
+    "editGrant": "Editar acceso delegado",
+    "agent": "Agente",
+    "app": "App Oxy",
+    "capabilityPackages": "Paquetes de capacidades",
+    "toolExceptions": "Tools permitidas",
+    "toolExceptionsHint": "Desactiva tools individuales para crear excepciones de denegación explícitas.",
+    "limits": "Límites",
+    "limitsHint": "Los topes opcionales por tool se vuelven a validar al ejecutar la acción.",
+    "noLimit": "Sin límite",
+    "sensitiveLimitsRequired": "Las acciones financieras y de seguridad autónomas exigen todos los límites de seguridad declarados.",
+    "maximumAutonomy": "Autonomía máxima",
+    "addGrant": "Dar acceso a un agente",
+    "noAgents": "Crea primero una cuenta de agente",
+    "noGrants": "No hay grants activos",
+    "noGrantsHint": "Los agentes no pueden leer ni actuar en esta cuenta hasta que les des acceso.",
+    "noActiveRuns": "No hay ejecuciones activas",
+    "noActiveRunsHint": "Aquí aparecerán las peticiones directas y automatizaciones con autoridad vigente.",
+    "noHistory": "No hay decisiones registradas",
+    "noHistoryHint": "Aquí aparecerán las acciones permitidas, denegadas, correctas y fallidas.",
+    "loadFailed": "No se pudo cargar la autoridad de agentes",
+    "saveFailed": "No se pudo guardar el cambio de autoridad.",
+    "grantCreated": "Acceso del agente concedido",
+    "grantUpdated": "Acceso del agente actualizado",
+    "revoke": "Revocar",
+    "revoked": "Acceso revocado",
+    "stop": "Detener autoridad",
+    "revokeGrantTitle": "¿Revocar el acceso de este agente?",
+    "revokeGrantMessage": "El trabajo pendiente que dependa de este grant será denegado al ejecutarse.",
+    "useDefault": "Usar predeterminado",
+    "exceptionsCount": "{{count}} excepciones de tools",
+    "limitsCount": "{{count}} límites aplicados",
+    "autonomy": {
+      "read_only": "Solo lectura",
+      "draft": "Borrador",
+      "execute_on_request": "Bajo petición",
+      "autonomous": "Autónoma"
+    },
+    "packages": {
+      "read": "Leer",
+      "create": "Crear",
+      "publish": "Publicar",
+      "communicate": "Comunicar",
+      "administer": "Administrar",
+      "finance": "Finanzas",
+      "security": "Seguridad",
+      "delegate": "Delegar"
+    }
+  },
+  "sharing": {
+    "title": "Personas y compartido",
+    "subtitle": "Gestiona tus conexiones y ajustes de compartido.",
+    "signInRequired": "Inicia sesión para gestionar tus conexiones y ajustes de compartido.",
+    "sections": {
+      "contacts": "Contactos",
+      "contactsSubtitle": "Gestiona tus conexiones y encuentra nuevas personas",
+      "aboutMe": "Sobre mí",
+      "aboutMeSubtitle": "Controla qué pueden ver los demás sobre ti",
+      "blocking": "Bloqueos y restricciones",
+      "blockingSubtitle": "Gestiona usuarios bloqueados y restringidos",
+      "location": "Ubicación",
+      "locationSubtitle": "Gestiona las preferencias de compartir ubicación"
+    },
+    "contacts": {
+      "syncTitle": "Sincronizar contactos del dispositivo",
+      "syncCountFound": "{{count}} contactos encontrados en el dispositivo",
+      "syncCountFound_one": "{{count}} contacto encontrado en el dispositivo",
+      "syncPermissionDenied": "Permiso denegado — toca para pedir acceso",
+      "syncDefault": "Encuentra amigos desde tus contactos",
+      "permissionTitle": "Permiso requerido",
+      "permissionMessage": "Permite el acceso a tus contactos para sincronizarlos con tu cuenta de Oxy.",
+      "noContactsTitle": "Sin contactos",
+      "noContactsMessage": "No se encontraron contactos en tu dispositivo.",
+      "foundTitle": "Contactos encontrados",
+      "foundMessage": "Se encontraron {{count}} contactos en tu dispositivo. Buscando cuáles están en Oxy…",
+      "foundMessage_one": "Se encontró {{count}} contacto en tu dispositivo. Buscando cuáles están en Oxy…",
+      "readFailed": "No se pudieron leer los contactos del dispositivo. Inténtalo de nuevo.",
+      "syncMatchesTitle": "En Oxy",
+      "syncMatchesSubtitle": "{{count}} de tus contactos ya están en Oxy",
+      "syncMatchesSubtitle_one": "{{count}} de tus contactos ya está en Oxy",
+      "syncNoMatchesSubtitle": "Ninguno de tus contactos está en Oxy aún — invítalos a unirse.",
+      "syncResultsSummary": "Se encontraron {{matches}} de {{scanned}} contactos en Oxy",
+      "syncFailed": "La sincronización de contactos falló. Inténtalo más tarde.",
+      "syncFollow": "Seguir",
+      "syncFollowing": "Siguiendo",
+      "syncRefresh": "Volver a sincronizar",
+      "followers": "Seguidores",
+      "followersFollowing": "{{count}} personas te siguen",
+      "followersFollowing_one": "{{count}} persona te sigue",
+      "followersDefault": "Personas que te siguen",
+      "following": "Siguiendo",
+      "followingCount": "Sigues a {{count}} personas",
+      "followingCount_one": "Sigues a {{count}} persona",
+      "followingDefault": "Personas a las que sigues",
+      "findPeople": "Encontrar personas",
+      "findPeopleSubtitle": "Busca personas con quien conectar"
+    },
+    "privacy": {
+      "blocked": "Usuarios bloqueados",
+      "blockedCount": "{{count}} usuarios bloqueados",
+      "blockedCount_one": "{{count}} usuario bloqueado",
+      "blockedEmpty": "Sin usuarios bloqueados",
+      "restricted": "Usuarios restringidos",
+      "restrictedCount": "{{count}} usuarios restringidos",
+      "restrictedCount_one": "{{count}} usuario restringido",
+      "restrictedEmpty": "Sin usuarios restringidos",
+      "profileVisibility": "Visibilidad del perfil",
+      "profileVisibilityOn": "Tu perfil es visible para todos",
+      "profileVisibilityOff": "Tu perfil está oculto de la vista pública",
+      "aboutMe": "Sobre mí",
+      "aboutMeSubtitle": "Gestiona qué información se ve en tu perfil",
+      "allSettings": "Todos los ajustes de privacidad",
+      "allSettingsSubtitle": "Controles detallados de privacidad e interacción",
+      "locationSharing": "Compartir ubicación",
+      "locationSharingOn": "Tu ubicación se está compartiendo",
+      "locationSharingOff": "Compartir ubicación está desactivado",
+      "updateFailed": "No se pudo actualizar la configuración de privacidad"
+    }
+  },
+  "devices": {
+    "title": "Tus dispositivos",
+    "subtitle": "Dispositivos donde tienes sesión iniciada en Oxy.",
+    "headerSubtitle": "Gestiona los dispositivos que tienen acceso a tu cuenta.",
+    "loading": "Cargando dispositivos...",
+    "unknownDevice": "Dispositivo desconocido",
+    "item": {
+      "currentBadge": "Actual",
+      "thisDeviceLastActive": "Este dispositivo • Última actividad: {{time}}",
+      "lastActive": "Última actividad: {{time}}"
+    },
+    "remove": {
+      "success": "Dispositivo eliminado",
+      "failed": "No se pudo quitar el dispositivo. Inténtalo de nuevo."
+    },
+    "empty": {
+      "title": "No se encontraron dispositivos",
+      "subtitle": "Los dispositivos en los que inicies sesión aparecerán aquí."
+    },
+    "detail": {
+      "title": "Detalles del dispositivo",
+      "subtitle": "Consulta y gestiona la información del dispositivo.",
+      "loading": "Cargando detalles del dispositivo…",
+      "loadFailed": "No se pudo cargar el dispositivo",
+      "notFound": "Dispositivo no encontrado",
+      "notFoundSubtitle": "El dispositivo que buscas no existe o ha sido eliminado.",
+      "goBack": "Volver",
+      "infoSection": "Información del dispositivo",
+      "currentDevice": "Dispositivo actual",
+      "otherDevice": "Otro dispositivo",
+      "deviceType": "Tipo de dispositivo",
+      "lastActive": "Última actividad",
+      "firstSeen": "Primera vez visto",
+      "actionsSection": "Acciones del dispositivo",
+      "actionsSubtitle": "Gestiona este dispositivo y sus sesiones activas",
+      "removeAction": "Eliminar dispositivo",
+      "removeActionSubtitle": "Cerrar todas las sesiones de este dispositivo",
+      "removeTitle": "Eliminar dispositivo",
+      "removeMessage": "¿Seguro que quieres eliminar \"{{name}}\"? Esto cerrará todas las sesiones de este dispositivo.",
+      "removeCurrentWarning": "No puedes eliminar tu dispositivo actual. Usa otro dispositivo para eliminar este."
+    }
+  },
+  "sidebar": {
+    "actingAs": "Usando {{name}}",
+    "managedAccountFallback": "Cuenta gestionada"
+  },
+  "search": {
+    "startTitle": "Empieza a buscar",
+    "startSubtitle": "Escribe en la barra de búsqueda para encontrar pantallas y navegar por las distintas secciones de tu cuenta.",
+    "suggestionsTitle": "Prueba a buscar:",
+    "resultsCount": "{{count}} resultados para \"{{query}}\"",
+    "resultsCount_one": "{{count}} resultado para \"{{query}}\"",
+    "noResults": "Sin resultados",
+    "noResultsSubtitle": "Prueba a buscar otra cosa",
+    "screens": "Pantallas",
+    "people": "Personas",
+    "searchingUsers": "Buscando usuarios..."
+  },
+  "drawer": {
+    "home": "Inicio",
+    "personalInfo": "Información personal",
+    "security": "Seguridad e inicio de sesión",
+    "agency": "Alia y agentes",
+    "activity": "Actividad",
+    "devices": "Tus dispositivos",
+    "data": "Datos y privacidad",
+    "sharing": "Personas y compartido",
+    "thirdParty": "Conexiones de terceros",
+    "payments": "Pagos y suscripciones",
+    "storage": "Almacenamiento Oxy",
+    "yourIdentities": "Cuentas",
+    "authorize": "Autorizar",
+    "scanQr": "Escanear código QR"
+  },
+  "head": {
+    "title": "Cuenta Oxy",
+    "description": "Gestiona tu cuenta, seguridad y privacidad en Oxy"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Algo salió mal",
+      "subtitle": "Ha ocurrido un error inesperado. Puedes reintentar o reiniciar la app.",
+      "retry": "Reintentar",
+      "details": "Detalles del error"
+    }
+  },
+  "a11y": {
+    "menu": "Abrir menú",
+    "menuHint": "Abre el cajón de navegación",
+    "home": "Ir al inicio",
+    "homeHint": "Navega a la pantalla de inicio",
+    "avatar": "Cuenta",
+    "avatarHint": "Abre el resumen de tu cuenta",
+    "logo": "Oxy",
+    "logoHint": "Toca para ir al inicio, doble toque para subir",
+    "close": "Cerrar",
+    "back": "Atrás",
+    "refresh": "Actualizar",
+    "scanQr": "Escanear código QR",
+    "scrollToTop": "Ir arriba",
+    "themeToggle": "Cambiar tema",
+    "removeDevice": "Quitar dispositivo",
+    "actAs": "Cambiar a esta cuenta",
+    "stopActingAs": "Cuenta actual",
+    "manageMembers": "Gestionar miembros y uso compartido",
+    "editProfile": "Editar perfil",
+    "deleteAccount": "Eliminar cuenta",
+    "archiveAccount": "Archivar cuenta",
+    "deviceDetails": "Ver detalles del dispositivo",
+    "deviceDetailsHint": "Muestra la información completa del dispositivo",
+    "sessionDetails": "Ver detalles de la sesión",
+    "viewSecurity": "Ver actividad de seguridad",
+    "activityExpand": "Mostrar detalles del evento",
+    "activityCollapse": "Ocultar detalles del evento",
+    "activityDetails": "Detalles del evento",
+    "selectLanguage": "Seleccionar idioma",
+    "expandSection": "Expandir sección",
+    "collapseSection": "Contraer sección",
+    "openBottomSheet": "Abrir {{title}}",
+    "search": "Buscar",
+    "searchHint": "Busca en tu cuenta Oxy",
+    "togglePaymentMethod": "Mostrar detalles del método de pago",
+    "openStore": "Abrir tienda",
+    "openStoreHint": "Abre la tienda de aplicaciones para instalar la cartera FairCoin",
+    "alertCancel": "Cancelar",
+    "alertConfirm": "Confirmar",
+    "settings": "Ajustes",
+    "retry": "Reintentar",
+    "suggestion": "Abrir {{title}}",
+    "languageSelector": "Idioma: {{language}}",
+    "userCard": "{{name}}, toca para ver el perfil",
+    "followToggle": "Seguir",
+    "unfollowToggle": "Dejar de seguir",
+    "lottieDecorative": "Animación decorativa de fondo"
+  },
+  "scanQr": {
+    "requestingPermission": "Solicitando permiso de cámara…",
+    "permissionTitle": "Acceso a la cámara requerido",
+    "permissionBody": "Para escanear códigos QR de autorización de inicio de sesión, necesitamos acceso a tu cámara.",
+    "grantPermission": "Conceder permiso",
+    "openSettings": "Abrir ajustes",
+    "cancel": "Cancelar",
+    "instructions": "Escanea el código QR que se muestra en la app en la que quieres iniciar sesión",
+    "flashOn": "Flash activado",
+    "flashOff": "Flash desactivado",
+    "scanAgain": "Escanear de nuevo",
+    "invalidTitle": "Código QR no válido",
+    "invalidBody": "Este código QR no es una solicitud de autorización de Oxy válida.",
+    "a11y": {
+      "grantPermission": "Conceder permiso de cámara",
+      "openSettings": "Abrir ajustes del dispositivo",
+      "cancel": "Cancelar",
+      "flashOn": "Activar flash",
+      "flashOff": "Desactivar flash",
+      "scanAgain": "Escanear de nuevo",
+      "close": "Cerrar escáner"
+    }
+  },
+  "authorize": {
+    "preparingSession": "Preparando sesión…",
+    "loadingRequest": "Cargando solicitud de autorización…",
+    "errorTitle": "Error de autorización",
+    "goBack": "Volver",
+    "appFallback": "Una app",
+    "appFallbackInline": "la app",
+    "wantsToAccess": "quiere acceder a tu cuenta",
+    "permissionsTitle": "Esta app podrá:",
+    "permissionVerify": "Verificar tu identidad",
+    "permissionProfile": "Acceder a la información de tu perfil público",
+    "cancel": "Cancelar",
+    "sessionNotReady": "Sesión no lista…",
+    "continue": "Continuar",
+    "authorizedSuccess": "Has autorizado a {{app}} a acceder a tu identidad de Oxy.",
+    "errors": {
+      "noToken": "No se proporcionó ningún token de autorización",
+      "alreadyProcessed": "Esta solicitud de autorización ya se ha procesado o ha caducado",
+      "loadFailed": "No se pudo cargar la solicitud de autorización",
+      "noSession": "No hay ninguna sesión activa. Inicia sesión primero.",
+      "authorizeFailed": "No se pudo autorizar"
+    }
+  },
+  "alia": {
+    "ask": "Preguntar a Alia",
+    "askHint": "Abre un chat con Alia, la asistente",
+    "clientContext": "La persona usa Oxy Accounts (accounts.oxy.so), la aplicación donde gestiona su cuenta de Oxy: información personal, seguridad e inicio de sesión, dispositivos y sesiones, aplicaciones conectadas, datos y privacidad, almacenamiento, pagos y cuentas familiares o gestionadas. Ayúdala a entender y usar estos ajustes. Desde aquí no puedes ver ni cambiar nada de su cuenta.",
+    "suggestion": {
+      "security": "¿Cómo hago mi cuenta más segura?",
+      "devices": "¿Qué dispositivos tienen la sesión iniciada en mi cuenta?",
+      "data": "¿Cómo puedo descargar o eliminar mis datos?"
+    }
+  },
+  "appLock": {
+    "title": "Accounts está bloqueada",
+    "subtitle": "Desbloquea con Face ID, Touch ID o tu huella para continuar.",
+    "unlock": "Desbloquear",
+    "reason": "Desbloquear Oxy Accounts"
+  },
+  "invitation": {
+    "title": "Invitación a la cuenta"
+  }
+}

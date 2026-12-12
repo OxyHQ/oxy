@@ -197,6 +197,12 @@ groups, push, signed OTA. 111 Jest files plus the Kotlin crypto test.
 
 Each gap lands in Bloom or services first with its tests; the app only uses it.
 
+S6 is services' `ui/OxyAccountData` (public models, decoders, addresses and calls over `OxyAccount.send`; additive, no endpoint or
+payload changes). Found while laying accounts' foundation (`packages/accounts/bloom`): Bloom reads no system colour scheme (the theme
+toggle from "system" cannot pick the opposite one), the DOM pushes a route listed in `sheets:` instead of presenting it (the device
+detail's modal), AppShell has no header row across the sidebar and the content (the original's logo, Ask Alia and avatar bar), and
+services lacks `LogoText` (the wordmark of the sign-in wall) and an `askAlia` on `OxyAccountSheet` (the center's Help asks Alia).
+
 Status: B1 is `web.security` in `bloom.json` (Bloom ADR 0013; Bloom PR #1752). B2 and B3 are ported from the React kit's own code, deleted
 from Bloom in #1731 and read at `git show 2f4d4f3d42^:src/data-table/DataTable.tsx` (and `src/chart-cards/AreaChartCard.tsx`,
 `BarListCard.tsx`, `TokensChartCard.tsx`, `primitives/`): only what console uses (`DataTable`, its column, row actions, search and filter;
@@ -260,7 +266,7 @@ the owner's yes; until then the job keeps deploying the React app pinned to serv
 | --- | --- | --- |
 | 1 | this plan | done |
 | 2a | Bloom B1, B2, B3, B4, B9 (split); console ported; local parity; production after the owner's yes | in progress: B1 (#1752), B2 (#1767), B3 (#1777, #1787) shipped in Bloom; console ported on the local branch `console-bloom` (`packages/console/bloom`); the stand-ins the DOM could not draw are being added to Bloom; parity waits for the owner's sign-in |
-| 2b | services S5, S6; accounts web ported (without `/authorize?token=` and `/scan-qr`); local parity; production after the owner's yes; then accounts Android | after 2a |
+| 2b | services S5, S6; accounts web ported (without `/authorize?token=` and `/scan-qr`); local parity; production after the owner's yes; then accounts Android | in progress: S6 done (`OxyAccountData`); accounts' foundation on the local branch `accounts-bloom` (`packages/accounts/bloom`: session, shell, sign-in wall, strings, every route's frame and skeleton, the pure `lib/` rules with their tests); the pages' bodies next |
 | 3 | Bloom B5, B6, B8; services S1–S4; auth ported (allowlisted `/authorize` errors); security review; OAuth end-to-end on a test client; production after the owner's yes | after 2b |
 | 4 | commons: its own plan (key safety first) | after 3, with the owner |
 

@@ -1,0 +1,43 @@
+import ManagedAccountGroups
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+
+// The case of the Expo app's __tests__/hooks/useManagedAccountGroups.test.ts, and the memberships.
+
+func node(_ id: String, _ kind: String, _ relationship: String) -> ManagedAccountNode {
+  readManagedAccountNode(
+    try! JSON.parse(
+      "{\"accountId\":\"\(id)\",\"kind\":\"\(kind)\",\"relationship\":\"\(relationship)\",\"account\":{\"id\":\"\(id)\",\"kind\":\"\(kind)\"}}",
+    ),
+  )!
+}
+
+test("owned channel accounts go in the channels group; the personal account in none") {
+  let groups = managedAccountGroups(
+    [
+      node("personal", "personal", "self"),
+      node("org1", "organization", "owner"),
+      node("chan1", "channel", "owner"),
+    ],
+  )
+  #expect(groups.channels.count == 1)
+  #expect(groups.channels[0].accountId == "chan1")
+  #expect(groups.organizations.count == 1)
+  #expect(groups.totalCount == 2)
+}
+
+test("a membership is shared whatever its kind; owned projects and bots by kind") {
+  let groups = managedAccountGroups(
+    [
+      node("p1", "project", "owner"),
+      node("b1", "bot", "owner"),
+      node("o2", "organization", "member"),
+    ],
+  )
+  #expect(groups.projects.map { $0.accountId } == ["p1"])
+  #expect(groups.bots.map { $0.accountId } == ["b1"])
+  #expect(groups.shared.map { $0.accountId } == ["o2"])
+  #expect(groups.organizations.isEmpty)
+  #expect(groups.totalCount == 3)
+}

@@ -1,0 +1,235 @@
+import OxyAccountCenter
+import OxyAccountData
+import Security
+
+/// A glyph by its case, to compare one with.
+func glyph(_ value: Glyph) -> Glyph { value }
+
+// The cases of the Expo app's __tests__/utils/security-recommendations.test.ts and security-utils.test.ts.
+
+let NOW = Date.parse(iso8601: "2026-01-01T00:00:00.000Z")!.millisecondsSince1970
+let DAY_MS = 1000.0 * 60.0 * 60.0 * 24.0
+
+func daysAgo(_ days: Int) -> String {
+  Date(millisecondsSince1970: NOW - Double(days) * DAY_MS).iso8601
+}
+
+func session(_ lastActive: String?) -> DeviceSessionInfo {
+  DeviceSessionInfo(
+    sessionId: "s",
+    deviceName: none,
+    isCurrent: true,
+    lastActive: lastActive,
+    user: none,
+  )
+}
+
+func activity(type: String = "sign_in", severity: String = "low") -> SecurityEvent {
+  SecurityEvent(
+    id: "a",
+    eventType: type,
+    eventDescription: "Signed in",
+    severity: severity,
+    timestamp: daysAgo(0),
+  )
+}
+
+func baseInput() -> SecurityRecommendationInput {
+  SecurityRecommendationInput(
+    rootStatus: IdentityRootStatus(rootLinked: true, recoveryEmail: none),
+    sessions: [],
+  )
+}
+
+func ids(_ input: SecurityRecommendationInput) -> [String] {
+  selectSecurityRecommendations(input, now: NOW).map { $0.id }
+}
+
+test("countStaleSessions: 0 for none or empty, only sessions older than the threshold, none without a date") {
+  #expect(countStaleSessions(none, now: NOW) == 0)
+  #expect(countStaleSessions([], now: NOW) == 0)
+  #expect(
+    countStaleSessions(
+      [
+        session(daysAgo(STALE_SESSION_DAYS + 1)),
+        session(daysAgo(STALE_SESSION_DAYS - 1)),
+        session(daysAgo(STALE_SESSION_DAYS + 100)),
+      ],
+      now: NOW,
+    ) ==
+      2,
+  )
+  #expect(countStaleSessions([session(none), session("not-a-date")], now: NOW) == 0)
+}
+
+test("countSuspiciousActivity counts critical and suspicious events") {
+  #expect(
+    countSuspiciousActivity(
+      [activity(severity: "critical"), activity(type: "suspicious_activity"), activity()],
+    ) ==
+      2,
+  )
+  #expect(countSuspiciousActivity([activity()]) == 0)
+}
+
+test("nothing for a fully secured account") {
+  #expect(ids(baseInput()).isEmpty)
+}
+
+test("biometric only when it can be enabled, is off and is not loading") {
+  var on = baseInput()
+  on.canEnableBiometric = true
+  #expect(ids(on).contains("biometric"))
+  var loading = on
+  loading.biometricLoading = true
+  #expect(!ids(loading).contains("biometric"))
+  var enabled = on
+  enabled.biometricEnabled = true
+  #expect(!ids(enabled).contains("biometric"))
+}
+
+test("linking Commons to an account without a key, and not on a guess (ADR 0029 D3)") {
+  var keyless = baseInput()
+  keyless.rootStatus = IdentityRootStatus(rootLinked: false, recoveryEmail: "ada@example.com")
+  #expect(ids(keyless) == ["link-commons"])
+  var unknown = baseInput()
+  unknown.rootStatus = none
+  #expect(ids(unknown).isEmpty)
+}
+
+test("the old-sessions recommendation carries the stale count") {
+  var input = baseInput()
+  input.sessions = [
+    session(daysAgo(STALE_SESSION_DAYS + 5)),
+    session(daysAgo(STALE_SESSION_DAYS + 5)),
+  ]
+  #expect(
+    selectSecurityRecommendations(input, now: NOW).first(
+      where: { $0.id == "old-sessions" },
+    )?.count ==
+      2,
+  )
+}
+
+test("reviewing devices only above the threshold") {
+  var at = baseInput()
+  at.deviceCount = MANY_DEVICES_THRESHOLD
+  #expect(!ids(at).contains("many-devices"))
+  var above = baseInput()
+  above.deviceCount = MANY_DEVICES_THRESHOLD + 1
+  #expect(
+    selectSecurityRecommendations(above, now: NOW).first(
+      where: { $0.id == "many-devices" },
+    )?.count ==
+      MANY_DEVICES_THRESHOLD + 1,
+  )
+}
+
+test("suspicious activity with its count") {
+  var input = baseInput()
+  input.securityActivities = [activity(severity: "critical")]
+  #expect(
+    selectSecurityRecommendations(input, now: NOW).first(
+      where: { $0.id == "suspicious-activity" },
+    )?.count ==
+      1,
+  )
+}
+
+test("an email to an account without one, an authenticator when it is off") {
+  var secured = baseInput()
+  secured.signInMethods = SignInMethods(
+    hasEmail: true,
+    hasPassword: true,
+    totpEnabled: true,
+    backupCodesRemaining: 10,
+  )
+  #expect(ids(secured).isEmpty)
+  var open = baseInput()
+  open.signInMethods = SignInMethods(
+    hasEmail: false,
+    hasPassword: true,
+    totpEnabled: false,
+    backupCodesRemaining: 10,
+  )
+  let recs = selectSecurityRecommendations(open, now: NOW)
+  #expect(recs.map { $0.id } == ["add-email", "authenticator"])
+  #expect(recs.map { $0.priority } == [1, 2])
+}
+
+test("ordered by ascending priority, the push order kept within a priority") {
+  var input = baseInput()
+  input.canEnableBiometric = true
+  input.rootStatus = IdentityRootStatus(rootLinked: false, recoveryEmail: "ada@example.com")
+  input.sessions = [session(daysAgo(STALE_SESSION_DAYS + 5))]
+  input.deviceCount = MANY_DEVICES_THRESHOLD + 1
+  input.securityActivities = [activity(severity: "critical")]
+  let recs = selectSecurityRecommendations(input, now: NOW)
+  #expect(
+    recs.map { $0.id } ==
+      ["suspicious-activity", "biometric", "link-commons", "old-sessions", "many-devices"],
+  )
+  #expect(recs.map { $0.priority } == [0, 1, 2, 2, 3])
+}
+
+test("every event type has a glyph; unknown types get the shield") {
+  for type in SECURITY_EVENT_TYPES { #expect(eventGlyph(type) != glyph(.shieldCheck)) }
+  #expect(eventGlyph("totally_unknown") == glyph(.shieldCheck))
+  #expect(eventGlyph("sign_in") == glyph(.loginBox))
+  #expect(eventGlyph("suspicious_activity") == glyph(.alert))
+}
+
+test("each severity has its own colour; an unknown one is low's") {
+  let tints = ["low", "medium", "high", "critical"].map { severityTint($0) }
+  #expect(Set(tints.map { "\($0)" }).count == 4)
+  #expect(severityTint("unknown") == severityTint("low"))
+}
+
+test("the server's severities, low by default") {
+  #expect(eventSeverity("sign_in") == "low")
+  #expect(eventSeverity("email_changed") == "medium")
+  #expect(eventSeverity("account_recovery") == "high")
+  #expect(eventSeverity("suspicious_activity") == "critical")
+  #expect(eventSeverity("totally_unknown") == "low")
+}
+
+func event(_ type: String, _ description: String, _ metadata: String? = none) -> SecurityEvent {
+  SecurityEvent(
+    id: "evt_1",
+    eventType: type,
+    eventDescription: description,
+    metadata: metadata.map { try! JSON.parse($0) },
+  )
+}
+
+test("an event's line: the bare description, a device's name, an email change, the updated fields") {
+  #expect(eventDescription(event("sign_in", "Signed in from web")) == "Signed in from web")
+  #expect(
+    eventDescription(event("device_added", "New device", "{\"deviceName\":\"Nate's iPhone\"}")) ==
+      "New device (Nate's iPhone)",
+  )
+  #expect(
+    eventDescription(event("device_removed", "Device removed", "{\"deviceName\":\"Old iPad\"}")) ==
+      "Device removed (Old iPad)",
+  )
+  #expect(
+    eventDescription(
+      event(
+        "email_changed",
+        "Email changed",
+        "{\"oldValue\":\"a@example.com\",\"newValue\":\"b@example.com\"}",
+      ),
+    ) ==
+      "Email changed from a@example.com to b@example.com",
+  )
+  #expect(
+    eventDescription(
+      event("profile_updated", "Profile updated", "{\"updatedFields\":[\"username\",\"avatar\"]}"),
+    ) ==
+      "Profile updated: username, avatar",
+  )
+  #expect(
+    eventDescription(event("profile_updated", "Profile updated", "{\"updatedFields\":\"bio\"}")) ==
+      "Profile updated: bio",
+  )
+}

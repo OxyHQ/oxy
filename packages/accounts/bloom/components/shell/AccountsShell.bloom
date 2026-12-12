@@ -1,0 +1,34 @@
+// Accounts' frame (the Expo app's app/(tabs)/_layout.tsx): BloomUI's `AppShell` owns the sidebar (docked from `lg`, its rail from
+// 768, the reveal drawer below, as the original's drawer below 768) and holds the quick actions at the window's foot. Each page is
+// one plain column (the original draws no cards).
+
+import AccountsChrome
+import AppShell
+import Sidebar
+
+public struct AccountsShell: View {
+  public let main: View
+  private let chrome = AccountsChrome.shared
+  private let sidebarState = accountsSidebarState
+
+  public var body: some View {
+    // Read here, so the column takes the folded sidebar's width the moment it folds and the drawer redraws when it opens.
+    let open = chrome.drawerOpen
+    let collapsed = sidebarState.collapsed
+    AppShell(
+      style: .docked,
+      presentation: .flat,
+      sidebar: AccountsSidebar(form: .docked),
+      main: main,
+      footer: BottomActionBar(),
+      footerBar: false,
+      mobileSidebar: AccountsSidebar(form: .drawer),
+      rail: AccountsSidebar(form: .rail),
+      railWidth: sidebarWidth(.sm, collapsed: true, hasAction: false),
+      drawer: .reveal,
+      drawerOpen: Binding(get: open, set: { on in chrome.drawerOpen = on }),
+      navWidth: sidebarWidth(.sm, collapsed: collapsed && !open, hasAction: false),
+      expandedNavWidth: sidebarWidth(.sm, collapsed: false, hasAction: false),
+    )
+  }
+}

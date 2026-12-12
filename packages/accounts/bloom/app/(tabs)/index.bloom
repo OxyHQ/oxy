@@ -1,0 +1,13 @@
+import Page
+import SettingsDialog
+
+/// `/` (app/(tabs)/index.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: home: the hero (avatar, welcome, search), account cards, quick actions, security overview, recommendations, identity root, recent activity.
+struct HomeScreen: View {
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "drawer.home"),
+      subtitle: String(localized: "home.subtitle"),
+    ) { ListSkeleton() }
+  }
+}

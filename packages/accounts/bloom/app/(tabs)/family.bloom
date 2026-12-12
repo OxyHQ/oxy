@@ -1,0 +1,13 @@
+import Page
+import SettingsDialog
+
+/// `/family` (app/(tabs)/family.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: third-party connections: OAuth grants and MCP clients, revoke.
+struct FamilyScreen: View {
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "family.title"),
+      subtitle: String(localized: "family.subtitle"),
+    ) { ListSkeleton() }
+  }
+}

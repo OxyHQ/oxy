@@ -1,0 +1,16 @@
+import Page
+import SettingsDialog
+
+/// `/devices/:deviceId` (app/(tabs)/devices/[deviceId].tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: a device's details and removing it (a modal in the original: the DOM pushes a route's sheet, Bloom gap).
+struct DeviceDetailScreen: View {
+  /// The device's `deviceId` or `id` (the path's `[deviceId]`).
+  let deviceId: String
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "devices.detail.title"),
+      subtitle: String(localized: "devices.detail.subtitle"),
+      pushed: true,
+    ) { ListSkeleton() }
+  }
+}

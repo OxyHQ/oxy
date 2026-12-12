@@ -1,0 +1,93 @@
+import Config
+import OxyClient
+import OxyCore
+import OxyHost
+import Session
+
+// No server answers here: every boot has no verdict and ends signed out, and every call is unreachable. What the account itself
+// decides (the registry, the restore, the refresh) is oxy's and tested there (core's `OxyAccount.test.bloom`).
+let NOWHERE = "http://127.0.0.1:1"
+
+func offlineSession() -> Session {
+  Session(account: OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }))
+}
+
+test("Accounts signs in on its own web Oxy application, on api.oxy.so") {
+  #expect(ACCOUNTS_CLIENT_ID == "oxy_dk_5f34d55165d830de8a06b2e41e3fb5756cb04df5667584d7")
+  #expect(Session.shared.account.clientId == ACCOUNTS_CLIENT_ID)
+  #expect(Session.shared.account.apiURL == "https://api.oxy.so")
+}
+
+test("the cold boot is resolving until the account answers, and a boot with no session ends signed out") {
+  let session = offlineSession()
+  #expect(await session.resolving == true)
+  await session.start()
+  #expect(await session.isSignedOut == true)
+  #expect(await session.signedIn == false)
+  #expect(await session.accountId == none)
+}
+
+test("Sign in with Oxy opens Oxy's sign-in dialog and signs nobody in") {
+  let session = offlineSession()
+  await session.start()
+  await session.signIn()
+  #expect(await session.account.signInOpen == true)
+  #expect(await session.signedIn == false)
+}
+
+test("a refusal the API wrote is said as it wrote it; a fault, an unreachable server or a stray error says the fallback") {
+  #expect(
+    failureMessage(
+      SignInFailure(
+        code: "X",
+        status: 400,
+        retryAfterSeconds: none,
+        field: none,
+        detail: "Name taken",
+      ),
+      "Try again",
+    ) ==
+      "Name taken",
+  )
+  #expect(
+    failureMessage(
+      SignInFailure(code: "X", status: 500, retryAfterSeconds: none, field: none, detail: "boom"),
+      "Try again",
+    ) ==
+      "Try again",
+  )
+  #expect(
+    failureMessage(
+      SignInFailure(
+        code: "NETWORK_ERROR",
+        status: 0,
+        retryAfterSeconds: none,
+        field: none,
+        detail: "offline",
+      ),
+      "Try again",
+    ) ==
+      "Try again",
+  )
+  #expect(
+    failureMessage(
+      SignInFailure(
+        code: "X",
+        status: 400,
+        retryAfterSeconds: none,
+        field: none,
+        detail: "[object Object]",
+      ),
+      "Try again",
+    ) ==
+      "Try again",
+  )
+  #expect(
+    failureMessage(
+      SignInFailure(code: "X", status: 400, retryAfterSeconds: none, field: none, detail: none),
+      "Try again",
+    ) ==
+      "Try again",
+  )
+  #expect(failureMessage(none, "Try again") == "Try again")
+}

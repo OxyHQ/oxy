@@ -1,0 +1,12 @@
+import Page
+import SettingsDialog
+
+/// `/search` (app/(tabs)/search.tsx): the page's frame with its title and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: the screens and the people search (`FollowButton` on each person).
+struct SearchScreen: View {
+  /// The query (`?q=`), none for an empty search.
+  let q: String?
+  var body: some View {
+    AccountsPage(title: String(localized: "home.search")) { ListSkeleton() }
+  }
+}

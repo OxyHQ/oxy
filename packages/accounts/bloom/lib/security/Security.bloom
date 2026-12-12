@@ -1,0 +1,174 @@
+// The security pages' pure rules (the Expo app's utils/security-recommendations.ts and utils/security-utils.ts): which
+// recommendations to surface and in what order, and how a security event is drawn (its glyph, its severity's colour, its line).
+// No icons, copy or navigation in the recommendations: the security page maps each to its row.
+
+import OxyAccountCenter
+import OxyAccountData
+
+/// Sessions older than this many days are flagged as stale (`STALE_SESSION_DAYS`).
+public let STALE_SESSION_DAYS = 30
+/// A device count above this is an informational recommendation (`MANY_DEVICES_THRESHOLD`).
+public let MANY_DEVICES_THRESHOLD = 5
+let MS_PER_DAY = 1000.0 * 60.0 * 60.0 * 24.0
+
+/// A recommendation the page surfaces (`SecurityRecommendationDescriptor`): its id, its sort priority (lower first) and its count.
+public struct SecurityRecommendation: Equatable {
+  /// `biometric`, `add-email`, `authenticator`, `link-commons`, `old-sessions`, `many-devices` or `suspicious-activity`.
+  public let id: String
+  public let priority: Int
+  public var count: Int? = none
+}
+
+/// What decides them (`SecurityRecommendationInput`). `rootStatus` is none while unknown; `signInMethods` none while unknown or for
+/// an account with a key.
+public struct SecurityRecommendationInput {
+  public var canEnableBiometric: Bool = false
+  public var biometricEnabled: Bool = false
+  public var biometricLoading: Bool = false
+  public var rootStatus: IdentityRootStatus? = none
+  public var signInMethods: SignInMethods? = none
+  public var sessions: [DeviceSessionInfo]? = none
+  public var deviceCount: Int = 0
+  public var securityActivities: [SecurityEvent] = []
+}
+
+/// The sessions whose last activity is older than `STALE_SESSION_DAYS` (`countStaleSessions`); one without a date, or with one that
+/// does not parse, is not counted.
+public func countStaleSessions(
+  _ sessions: [DeviceSessionInfo]?,
+  now: Double = Date.now.millisecondsSince1970,
+) -> Int {
+  guard let list = sessions else { return 0 }
+  return list.filter { session in
+    guard let text = session.lastActive, let date = Date.parse(iso8601: text) else { return false }
+    return (now - date.millisecondsSince1970) / MS_PER_DAY > Double(STALE_SESSION_DAYS)
+  }.count
+}
+
+/// The recent events that are critical or suspicious (`countSuspiciousActivity`).
+public func countSuspiciousActivity(_ events: [SecurityEvent]) -> Int {
+  events.filter { $0.severity == "critical" || $0.eventType == "suspicious_activity" }.count
+}
+
+/// Which recommendations to surface and in what order (`selectSecurityRecommendations`): ascending priority, the push order kept
+/// within a priority.
+public func selectSecurityRecommendations(
+  _ input: SecurityRecommendationInput,
+  now: Double = Date.now.millisecondsSince1970,
+) -> [SecurityRecommendation] {
+  var out: [SecurityRecommendation] = []
+  // 1. Biometric available but not enabled.
+  if input.canEnableBiometric && !input.biometricEnabled && !input.biometricLoading {
+    out.append(SecurityRecommendation(id: "biometric", priority: 1))
+  }
+  // 2. An account without a key can hold its own.
+  if let root = input.rootStatus, !root.rootLinked {
+    out.append(SecurityRecommendation(id: "link-commons", priority: 2))
+  }
+  // 2b. No email: nothing to recover the account with.
+  if let methods = input.signInMethods, !methods.hasEmail {
+    out.append(SecurityRecommendation(id: "add-email", priority: 1))
+  }
+  // 2c. No authenticator app.
+  if let methods = input.signInMethods, !methods.totpEnabled {
+    out.append(SecurityRecommendation(id: "authenticator", priority: 2))
+  }
+  // 3. Old sessions.
+  let stale = countStaleSessions(input.sessions, now: now)
+  if stale > 0 { out.append(SecurityRecommendation(id: "old-sessions", priority: 2, count: stale)) }
+  // 4. Many devices (informational).
+  if input.deviceCount > MANY_DEVICES_THRESHOLD {
+    out.append(SecurityRecommendation(id: "many-devices", priority: 3, count: input.deviceCount))
+  }
+  // 5. Suspicious activity (critical).
+  let suspicious = countSuspiciousActivity(input.securityActivities)
+  if suspicious > 0 {
+    out.append(SecurityRecommendation(id: "suspicious-activity", priority: 0, count: suspicious))
+  }
+  // A stable sort by priority: each priority's recommendations in the order they were pushed.
+  var sorted: [SecurityRecommendation] = []
+  for priority in [0, 1, 2, 3] { sorted.append(contentsOf: out.filter { $0.priority == priority }) }
+  return sorted
+}
+
+/// An event's severity (`getEventSeverity`, the server's map); an unknown type is `low`.
+public func eventSeverity(_ eventType: String) -> String {
+  switch eventType {
+  case "email_changed", "device_added", "device_removed", "security_settings_changed":
+    return "medium"
+  case "account_recovery", "private_key_exported", "backup_created":
+    return "high"
+  case "suspicious_activity":
+    return "critical"
+  default:
+    return "low"
+  }
+}
+
+/// An event's glyph (`getEventIcon`, its MaterialCommunityIcons name as Bloom's glyph); an unknown type is the shield.
+public func eventGlyph(_ eventType: String) -> Glyph {
+  switch eventType {
+  case "sign_in":
+    return .loginBox
+  case "sign_out":
+    return .logoutBoxR
+  case "email_changed":
+    return .mail
+  case "profile_updated":
+    return .edit
+  case "device_added":
+    return .smartphone
+  case "device_removed":
+    return .closeCircle
+  case "account_recovery":
+    return .key2
+  case "security_settings_changed":
+    return .settings3
+  case "private_key_exported":
+    return .printer
+  case "backup_created":
+    return .download2
+  case "suspicious_activity":
+    return .alert
+  default:
+    return .shieldCheck
+  }
+}
+
+/// A severity's colour (`getSeverityColor`): the theme's role, which is its own in light and dark. Normal operations are success,
+/// important changes a warning, critical actions the tertiary hue, threats danger; an unknown one is `low`'s.
+public func severityTint(_ severity: String) -> ColorRole {
+  switch severity {
+  case "medium":
+    return .warning
+  case "high":
+    return .tertiary
+  case "critical":
+    return .error
+  default:
+    return .success
+  }
+}
+
+/// An event's line (`formatEventDescription`): a device's name after a device event, the old and new email, the profile's changed
+/// fields; else the server's description.
+public func eventDescription(_ event: SecurityEvent) -> String {
+  let meta = event.metadata
+  if event.eventType == "device_added" || event.eventType == "device_removed" {
+    if let name = meta?["deviceName"]?.string, !name.isEmpty {
+      return "\(event.eventDescription) (\(name))"
+    }
+  }
+  if event.eventType == "email_changed" {
+    if let old = meta?["oldValue"]?.string, let new = meta?["newValue"]?.string, !old.isEmpty, !new.isEmpty {
+      return "Email changed from \(old) to \(new)"
+    }
+  }
+  if event.eventType == "profile_updated" {
+    if let fields = meta?["updatedFields"]?.array {
+      return "Profile updated: \(fields.compactMap { $0.string }.joined(separator: ", "))"
+    }
+    if let field = meta?["updatedFields"]?.string { return "Profile updated: \(field)" }
+  }
+  return event.eventDescription
+}

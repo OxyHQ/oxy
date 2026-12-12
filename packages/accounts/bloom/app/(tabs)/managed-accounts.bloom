@@ -1,0 +1,13 @@
+import Page
+import SettingsDialog
+
+/// `/managed-accounts` (app/(tabs)/managed-accounts.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: the accounts the person holds or operates, grouped.
+struct ManagedAccountsScreen: View {
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "managedAccounts.title"),
+      subtitle: String(localized: "managedAccounts.subtitle"),
+    ) { ListSkeleton() }
+  }
+}

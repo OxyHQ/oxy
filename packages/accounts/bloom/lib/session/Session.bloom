@@ -1,0 +1,97 @@
+// Accounts' one Oxy session: a thin face over ONE `OxyAccount` (core's `OxyHost` package; on the web `OxyWebHost`, this origin's
+// credential), the `OxyProvider` of the Expo app. The account boots, opens Oxy's sign-in dialog, signs out, switches between the
+// device's accounts, refreshes the bearer and loads `GET /users/me`; this names it as the pages read it. Every call to the Oxy API
+// is the account's (`account.send`, the bearer with one refresh and one retry after a 401; `authPayload` reads the answer and throws
+// a `SignInFailure`), and the account's data reads are services' public models (`OxyAccountData`: `loadUserDevices(account)`…).
+//
+// Everyone signs in once on the Bloom app (owner's decision, docs/engineering/bloom-apps-migration.md): its credential is under
+// Bloom's own keys, the React app's `oxy.auth.v1` is not migrated.
+
+import Config
+import OxyClient
+import OxyCore
+import OxyHost
+
+@Observable
+@MainActor
+public final class Session {
+  /// The app's one session, on Accounts' web Oxy application.
+  public static let shared = Session(
+    account: OxyAccount(clientId: ACCOUNTS_CLIENT_ID, apiURL: ACCOUNTS_API_URL),
+  )
+
+  /// The Oxy account every read and verb hands to (the sign-in dialog, the account control, the terms notice and the data reads take it).
+  public let account: OxyAccount
+
+  /// A session over `account`: the app's is `shared`; the tests give one that asks no server.
+  public init(account: OxyAccount) { self.account = account }
+
+  /// The cold boot (`isAuthResolved` false): the pages draw their skeleton, never a spinner.
+  public var resolving: Bool {
+    account.phase == .resolving
+  }
+
+  /// Signed in (`isAuthenticated`): what the `(tabs)` group lets through.
+  public var signedIn: Bool {
+    account.isSignedIn
+  }
+
+  /// The boot has decided nobody is: the sign-in wall.
+  public var isSignedOut: Bool {
+    account.phase == .signedOut
+  }
+
+  /// The signed-in account's id (`useOxy().user?.id`), or none.
+  public var accountId: String? {
+    if case let .signedIn(id) = account.phase { return id }
+    return none
+  }
+
+  /// The signed-in account (`GET /users/me`), once loaded.
+  public var user: OxyUser? {
+    account.user
+  }
+
+  /// The cold boot, once: the account this origin holds, or nobody. It never signs in by itself.
+  public func start() async { await account.start() }
+
+  /// Opens Oxy's sign-in dialog from the press (`openAccountDialog('signin')`): the browser bridge starts in the press.
+  public func signIn() { account.openSignIn() }
+
+  /// Opens the account menu (`openAccountDialog('accounts')`): the device's accounts to switch to, the storage card, Manage, Sign out.
+  public func openAccountMenu() { account.openMenu() }
+
+  /// Opens the account center on Manage your Oxy account (`showBottomSheet('ManageAccount')`): the header's avatar, the bottom
+  /// bar's devices.
+  public func manageAccount() { account.showScreen("ManageAccount") }
+
+  /// Opens one of the center's screens (`showBottomSheet(name)`): `EditProfile`, `PrivacySettings`, `LinkCommons`…
+  public func showScreen(_ name: String, props: [String: String] = [:]) {
+    account.showScreen(name, props: props)
+  }
+
+  /// Switches to another of the device's accounts (the account menu's switch, a managed account's Act as): true once it is the one
+  /// in front. Every read then reads again for it (the root's `ReadAgainOnAccountSwitch`).
+  public func switchTo(contextId: String) async -> Bool { await account.activateContext(contextId) }
+
+  /// Reads the device's accounts and the signed-in account again (`refreshSessions`): the bottom bar's reload, the logo's double press.
+  public func refresh() async {
+    await account.refreshDirectory()
+    await account.reloadUser()
+  }
+
+  /// Signs out of the device (`logout`).
+  public func signOut() async { await account.signOut() }
+}
+
+/// What to say for a failed call (`getErrorMessage`): the API's own sentence for a refusal it authored (4xx), the caller's fixed
+/// `fallback` for a server fault (5xx), an unreachable server, an empty message or anything that is not Oxy's `SignInFailure`.
+public func failureMessage(_ error: Error?, _ fallback: String) -> String {
+  guard let thrown = error else { return fallback }
+  do { throw thrown } catch let failed as SignInFailure {
+    guard let detail = failed.detail, !detail.isEmpty else { return fallback }
+    if failed.status <= 0 || failed.status >= 500 { return fallback }
+    if detail.contains("[object ") { return fallback }
+    return detail
+  } catch { return fallback }
+}

@@ -1,0 +1,43 @@
+import Navigation
+
+// The cases of the Expo app's __tests__/constants/drawer-screens.test.ts.
+
+test("declares at least the eleven visible primary screens") {
+  #expect(ACCOUNTS_SCREENS.filter { !$0.hidden }.count >= 11)
+}
+
+test("uses unique route names") {
+  let names = ACCOUNTS_SCREENS.map { $0.name }
+  #expect(Set(names).count == names.count)
+}
+
+test("gives every visible screen a drawer label, and every label a title") {
+  #expect(ACCOUNTS_SCREENS.filter { !$0.hidden && $0.labelKey == none }.isEmpty)
+  #expect(ACCOUNTS_SCREENS.filter { !$0.hidden && $0.titleKey == none }.isEmpty)
+}
+
+test("the retired authorize and scan-qr routes are gone; search stays hidden") {
+  let names = ACCOUNTS_SCREENS.map { $0.name }
+  #expect(!names.contains("authorize"))
+  #expect(!names.contains("scan-qr"))
+  #expect(ACCOUNTS_SCREENS.first(where: { $0.name == "search" })?.hidden == true)
+}
+
+test("every visible screen is a destination of the sidebar, with the same label, and every destination a screen") {
+  let visible = ACCOUNTS_SCREENS.filter { !$0.hidden }
+  #expect(visible.count == ACCOUNTS_NAV.count)
+  for screen in visible {
+    let item = ACCOUNTS_NAV.first(where: { $0.href == screenHref(screen) })
+    #expect(item?.labelKey == screen.labelKey)
+  }
+  #expect(Set(ACCOUNTS_NAV.map { $0.href }).count == ACCOUNTS_NAV.count)
+}
+
+test("an address selects its destination: Home at /, a device's detail its devices, search none") {
+  #expect(selectedNav("/") == "/")
+  #expect(selectedNav("/devices/abc") == "/devices")
+  #expect(selectedNav("/security") == "/security")
+  #expect(selectedNav("/search") == none)
+  #expect(selectedNav("/invitation") == none)
+  #expect(navSection("") == "/")
+}

@@ -1,0 +1,13 @@
+import Page
+import SettingsDialog
+
+/// `/data` (app/(tabs)/data.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: privacy settings, the identity export (a file), the delete-account hand-off to Commons.
+struct DataScreen: View {
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "data.title"),
+      subtitle: String(localized: "data.subtitle"),
+    ) { ListSkeleton() }
+  }
+}

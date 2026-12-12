@@ -1,0 +1,13 @@
+import Page
+import SettingsDialog
+
+/// `/activity` (app/(tabs)/activity.tsx): the page's frame with its title and subtitle and, until its body is ported, the skeleton it draws while
+/// it reads. Its body: security activity, grouped by day, a page at a time.
+struct ActivityScreen: View {
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "activity.title"),
+      subtitle: String(localized: "activity.subtitle"),
+    ) { ListSkeleton() }
+  }
+}
