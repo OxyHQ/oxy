@@ -1018,6 +1018,7 @@ jobs:
           node --test .github/actions/seldon-route/route.test.mjs
           node --test .github/scripts/pin-seldon-race.test.mjs
           node --test .github/scripts/plan-android-beta.test.mjs
+          bash scripts/test-sync-shared-checkout.sh
           bash .github/scripts/test-run-external-identity-reconciliation.sh
           bash .github/scripts/test-collect-external-identity-task.sh
           python3 .github/scripts/test-read-external-identity-api-logs.py
