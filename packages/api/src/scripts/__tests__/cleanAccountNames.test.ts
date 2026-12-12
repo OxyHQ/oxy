@@ -1,6 +1,6 @@
 /**
  * The account-name clean against a REAL Postgres: the dry run writes nothing, apply cleans a
- * person's name by the rule and leaves a title's, a name edited meanwhile is skipped, and a run
+ * person's name by the rule and leaves a title by the title rule, a name edited meanwhile is skipped, and a run
  * out of time stops with a cursor it can resume from.
  */
 
@@ -107,7 +107,8 @@ it('reports without writing, then cleans every stored name, and a second pass fi
     nameDisplay: 'VOTE cynicism acceptance Ben Royce',
   });
   expect(after[ids.native]).toEqual({ nameFirst: 'Ana', nameLast: null, nameDisplay: null });
-  expect(after[ids.channel]).toEqual({ nameFirst: null, nameLast: null, nameDisplay: 'Radio 3' });
+  // A title keeps the title rule: plain text, digits and emoji included.
+  expect(after[ids.channel]).toEqual(before[ids.channel]);
   expect(after[ids.clean]).toEqual(before[ids.clean]);
 
   const again = await cleanAccountNames({ apply: true, log: () => undefined });
