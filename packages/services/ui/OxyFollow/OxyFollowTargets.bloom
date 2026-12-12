@@ -7,7 +7,8 @@
 // - Every write shows its result at once and is put back when Oxy refuses (`PUT /v2/follows/:id`, `DELETE /v2/follows/:rel`,
 //   `PUT` / `DELETE /v2/follows/:rel/context`), resolving to whether the server accepted it, the refusal's code kept for the toast.
 //   An unfollow and a mode change name the relationship, so they wait for one.
-// - The statuses are the account's: another account signed in finds the store empty.
+// - The statuses are the account's: one store per account (Bloom's `AccountScoped`), so another account in front finds its own, an
+//   answer for an account that left lands in that account's store, and nothing is asked for one that is no longer in front.
 
 import OxyCore
 import OxyClient
@@ -17,28 +18,28 @@ import OxyAccountUI
 @Observable
 @MainActor
 public final class OxyFollowTargets {
-  /// The app's one store.
-  public static let shared = OxyFollowTargets()
+  /// One store per account, kept while another is in front.
+  static let scoped = AccountScoped { account in OxyFollowTargets(account: account) }
+  /// The store of the account in front.
+  public static var shared: OxyFollowTargets {
+    OxyFollowTargets.scoped.current
+  }
 
   public private(set) var statuses: [String: FollowStatus] = [:]
   public private(set) var pending: [String: Bool] = [:]
   /// Why the last read or write of a target failed (`followErrorCode`).
   public private(set) var errors: [String: String] = [:]
-  var owner: String? = none
+  /// The account the statuses are of (`AccountScope`'s key).
+  public let owner: String
   var reading: [String] = []
 
-  public init() {}
+  public init(account: String = "") {
+    self.owner = account
+  }
 
-  func align(_ account: OxyAccount) {
-    let me = account.session.userId
-    if me == owner {
-      return
-    }
-    owner = me
-    statuses = [:]
-    pending = [:]
-    errors = [:]
-    reading = []
+  /// Whether this store's account is in front: a store of an account that left asks nothing more.
+  func inFront() -> Bool {
+    AccountScope.shared.key == owner
   }
 
   func put(_ id: String, _ status: FollowStatus) {
@@ -65,13 +66,11 @@ public final class OxyFollowTargets {
 
   /// The status of `id` for `account`, none while unknown.
   public func status(_ account: OxyAccount, _ id: String) -> FollowStatus? {
-    align(account)
     return statuses[id]
   }
 
   /// Statuses already known (`seedFollowTargets`): a seed never replaces one held.
   public func seed(_ account: OxyAccount, _ known: [String: FollowStatus]) {
-    align(account)
     for (id, status) in known {
       if statuses[id] == none {
         put(id, status)
@@ -81,8 +80,7 @@ public final class OxyFollowTargets {
 
   /// Reads `id` unless what is held can be acted on; signed out, nothing is asked.
   public func resolve(_ account: OxyAccount, _ id: String) async {
-    align(account)
-    if !account.session.canUsePrivateApi || id.isEmpty || reading.contains(id) {
+    if !account.session.canUsePrivateApi || id.isEmpty || reading.contains(id) || !inFront() {
       return
     }
     if let held = statuses[id] {
@@ -95,26 +93,26 @@ public final class OxyFollowTargets {
 
   /// `GET /v2/follows/:id/status`.
   public func read(_ account: OxyAccount, _ id: String) async {
-    let me = account.session.userId
+    if !inFront() {
+      return
+    }
     reading = reading + [id]
     do {
       let payload = try authPayload(await account.send(.get, "/v2/follows/\(percentEncoded(id))/status"))
-      if me == owner {
-        put(id, readFollowStatus(payload) ?? UNKNOWN_FOLLOW_STATUS)
-        fail(id, none)
-      }
+      put(id, readFollowStatus(payload) ?? UNKNOWN_FOLLOW_STATUS)
+      fail(id, none)
     } catch {
-      if me == owner {
-        put(id, statuses[id] ?? UNKNOWN_FOLLOW_STATUS)
-        fail(id, followErrorCode(asFailure(error), action: "read_failed"))
-      }
+      put(id, statuses[id] ?? UNKNOWN_FOLLOW_STATUS)
+      fail(id, followErrorCode(asFailure(error), action: "read_failed"))
     }
     reading = reading.filter { $0 != id }
   }
 
   /// One write (`writeFollowTarget`): `shown` at once, `settled` from the answer, the status before put back on a refusal.
   func write(_ account: OxyAccount, _ id: String, shown: FollowStatus, failure: String, send: () async -> AuthReply, settled: (JSONValue?) -> FollowStatus) async -> Bool {
-    let me = account.session.userId
+    if !inFront() {
+      return false
+    }
     let before = statuses[id]
     put(id, shown)
     mark(id, true)
@@ -122,16 +120,10 @@ public final class OxyFollowTargets {
     do {
       let payload = try authPayload(await send())
       mark(id, false)
-      if me != owner {
-        return false
-      }
       put(id, settled(payload))
       return true
     } catch {
       mark(id, false)
-      if me != owner {
-        return false
-      }
       put(id, before ?? UNKNOWN_FOLLOW_STATUS)
       fail(id, followErrorCode(asFailure(error), action: failure))
       return false
@@ -140,7 +132,6 @@ public final class OxyFollowTargets {
 
   /// Follow (`PUT /v2/follows/:id`), for `expiresIn` seconds when timed; the server's answer carries the whole status.
   public func follow(_ account: OxyAccount, _ id: String, expiresIn: Int? = none) async -> Bool {
-    align(account)
     let current = statuses[id] ?? UNKNOWN_FOLLOW_STATUS
     let body = expiresIn.map { jsonObject(["expiresIn": Int.encode($0)]) } ?? jsonObject([:])
     return await write(account, id, shown: followedStatus(current, expiresIn: expiresIn, now: Date.now), failure: "update_failed", send: {
@@ -152,7 +143,6 @@ public final class OxyFollowTargets {
 
   /// Unfollow everywhere (`DELETE /v2/follows/:relationshipId`).
   public func unfollow(_ account: OxyAccount, _ id: String) async -> Bool {
-    align(account)
     guard let relationship = statuses[id]?.relationshipId else {
       return false
     }
@@ -163,7 +153,6 @@ public final class OxyFollowTargets {
 
   /// Off in this application (`disabled`: `PUT …/context`), or following the global follow again (`inherit`: `DELETE …/context`).
   public func setMode(_ account: OxyAccount, _ id: String, _ mode: String) async -> Bool {
-    align(account)
     guard let current = statuses[id], let relationship = current.relationshipId else {
       return false
     }

@@ -34,7 +34,6 @@ public struct OxyFollowTargetButton: View {
   /// A status the caller already holds (a list's payload).
   var initialStatus: FollowStatus? = none
   var onChange: ((Bool) -> Void)? = none
-  private let targets = OxyFollowTargets.shared
 
   func labels() -> FollowLabels {
     FollowLabels(
@@ -62,7 +61,7 @@ public struct OxyFollowTargetButton: View {
         changed(followActionLeavesActive(action))
       }
     } else {
-      toast.error(followText(followErrorKey(targets.errors[targetId])))
+      toast.error(followText(followErrorKey(OxyFollowTargets.shared.errors[targetId])))
     }
   }
 
@@ -70,19 +69,19 @@ public struct OxyFollowTargetButton: View {
     Task {
       switch action {
       case "follow-timed":
-        let ok = await targets.follow(account, targetId, expiresIn: seconds)
+        let ok = await OxyFollowTargets.shared.follow(account, targetId, expiresIn: seconds)
         settle(ok, action)
         if ok {
           toast.success(followText("follow.menu.forDuration", ["label": labels().active, "duration": durationLabel]))
         }
       case "enable-here":
-        settle(await targets.setMode(account, targetId, "inherit"), action)
+        settle(await OxyFollowTargets.shared.setMode(account, targetId, "inherit"), action)
       case "disable-here":
-        settle(await targets.setMode(account, targetId, "disabled"), action)
+        settle(await OxyFollowTargets.shared.setMode(account, targetId, "disabled"), action)
       case "unfollow":
-        settle(await targets.unfollow(account, targetId), action)
+        settle(await OxyFollowTargets.shared.unfollow(account, targetId), action)
       default:
-        settle(await targets.follow(account, targetId), action)
+        settle(await OxyFollowTargets.shared.follow(account, targetId), action)
       }
     }
   }
@@ -90,11 +89,11 @@ public struct OxyFollowTargetButton: View {
   public var body: some View {
     Group {
       if !targetId.isEmpty {
-        let held = targets.status(account, targetId)
+        let held = OxyFollowTargets.shared.status(account, targetId)
         let status = held ?? UNKNOWN_FOLLOW_STATUS
         let unknown = held == none
         let following = isFollowedGlobally(status)
-        let pending = targets.pending[targetId] == true
+        let pending = OxyFollowTargets.shared.pending[targetId] == true
         let words = labels()
         let label = followTargetLabel(status, words)
         let items = buildFollowMenuItems(
@@ -145,9 +144,9 @@ public struct OxyFollowTargetButton: View {
     }
     .task(id: targetId) {
       if let seeded = initialStatus {
-        targets.seed(account, [targetId: seeded])
+        OxyFollowTargets.shared.seed(account, [targetId: seeded])
       }
-      await targets.resolve(account, targetId)
+      await OxyFollowTargets.shared.resolve(account, targetId)
     }
   }
 }

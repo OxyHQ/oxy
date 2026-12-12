@@ -101,7 +101,6 @@ public struct OxyFollowButton: View {
   var onFollowChange: ((Bool) -> Void)? = none
   /// The labelled button, or the compact badge.
   var presentation: OxyFollowPresentation = .button
-  private let follows = OxyFollows.shared
 
   func target() -> String {
     userId.trimmed()
@@ -110,12 +109,12 @@ public struct OxyFollowButton: View {
   func press(_ following: Bool) {
     let id = target()
     Task {
-      if await follows.toggle(account, id) {
+      if await OxyFollows.shared.toggle(account, id) {
         if let changed = onFollowChange {
           changed(!following)
         }
       } else {
-        toast.error(followText(followErrorKey(follows.errors[id])))
+        toast.error(followText(followErrorKey(OxyFollows.shared.errors[id])))
       }
     }
   }
@@ -124,10 +123,10 @@ public struct OxyFollowButton: View {
     let id = target()
     Group {
       if account.session.canUsePrivateApi && !id.isEmpty && id != account.session.userId {
-      let status = follows.isFollowing(account, id)
+      let status = OxyFollows.shared.isFollowing(account, id)
       let known = status != none
       let following = status == true
-      let pending = follows.pending[id] == true
+      let pending = OxyFollows.shared.pending[id] == true
       let busy = pending || !known
       let spinner = showLoadingState && busy
       let idle = idleLabel ?? followText("follow.verbs.\(verb).idle")
@@ -152,9 +151,9 @@ public struct OxyFollowButton: View {
     }
     .task(id: id) {
       if let seeded = initiallyFollowing {
-        follows.seed(account, [id: seeded])
+        OxyFollows.shared.seed(account, [id: seeded])
       }
-      follows.resolve(account, [id])
+      OxyFollows.shared.resolve(account, [id])
     }
   }
 }
@@ -172,7 +171,6 @@ public struct OxyFollowAllButton: View {
   var showLoadingState: Bool = true
   var onFollowChange: ((Bool) -> Void)? = none
   @State private var submitting = false
-  private let follows = OxyFollows.shared
 
   func press(_ ids: [String], _ allFollowing: Bool) {
     if disabled || submitting {
@@ -181,7 +179,7 @@ public struct OxyFollowAllButton: View {
     submitting = true
     Task {
       do {
-        try await follows.setMany(account, ids, following: !allFollowing)
+        try await OxyFollows.shared.setMany(account, ids, following: !allFollowing)
         if let changed = onFollowChange {
           changed(!allFollowing)
         }
@@ -198,10 +196,10 @@ public struct OxyFollowAllButton: View {
     let ids = followTargets(userIds, me: account.session.userId)
     Group {
       if account.session.canUsePrivateApi && !ids.isEmpty {
-      let statuses = ids.map { follows.isFollowing(account, $0) }
+      let statuses = ids.map { OxyFollows.shared.isFollowing(account, $0) }
       let anyNotFollowing = statuses.contains { $0 == false }
       let allFollowing = statuses.allSatisfy { $0 == true } || (initiallyAllFollowing && !anyNotFollowing)
-      let busy = submitting || ids.contains { follows.pending[$0] == true }
+      let busy = submitting || ids.contains { OxyFollows.shared.pending[$0] == true }
       let idle = idleLabel ?? followText("follow.all.idle")
       let active = activeLabel ?? followText("follow.verbs.follow.active")
       let said = followAllAccessibility(allFollowing: allFollowing, pending: busy, count: ids.count, idle: idle, active: active)
@@ -220,7 +218,7 @@ public struct OxyFollowAllButton: View {
       }
     }
     .task(id: ids.joined(separator: ",")) {
-      follows.resolve(account, ids)
+      OxyFollows.shared.resolve(account, ids)
     }
   }
 }
