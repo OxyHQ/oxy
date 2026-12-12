@@ -4,7 +4,7 @@
 //     let account = OxyAccount(clientId: "<the app's Oxy client id>")   // on the web the bridge redirects to this page's origin
 //     .task { await account.start() }          // draw the skeleton while `phase` is `.resolving`
 //     Button("Sign in with Oxy") { account.pressSignInWithOxy() }   // from the press: the web's bridge window
-//     if let qr = account.qr { QRCodeView(code: qr.code) }          // the QR, when the device cannot prove an identity
+//     if let qr = account.qr { SignInQRCode(payload: qr.payload) }  // the QR, when the device cannot prove an identity
 //     account.auth.emailStart(...)             // the email screens, then `account.didSignIn()`
 //     let api = account.client(myAPI)          // the bearer on every request, one refresh after a 401
 //     let proof = await account.appAssertion() // which app this is (ADR 0045), for a service that asks (`X-Oxy-App-Assertion`)
@@ -63,10 +63,9 @@ public let SIGN_IN_CLAIM_FAILED = "claim-failed"
 /// every 12 s behind it; with no socket here, the poll is the only wake.
 public let OXY_QR_POLL_MS: Double = 4000.0
 
-/// The QR of a request waiting for Commons on another device (`signIn.qrPayload`, `approvalUrl`).
+/// The QR of a request waiting for Commons on another device (`signIn.qrPayload`, `approvalUrl`). Its code is drawn from `payload` where
+/// the QR is shown (`SignInQRCode`), never encoded here: the account is read by every page, the QR encoder only by the sheet that draws one.
 public struct OxyQRSignIn: Equatable {
-  /// The QR of `payload`, for `QRCodeView`.
-  public let code: QRCode
   /// What the QR encodes (`qrPayload`).
   public let payload: String
   /// The https approval page, for a device with no camera (`approvalUrl`).
@@ -529,10 +528,7 @@ public final class OxyAccount {
     if attempt != self.qrAttempt {
       return
     }
-    guard let code = QRCode.encode(handle.qrPayload, correction: .medium) else {
-      return
-    }
-    self.qr = OxyQRSignIn(code: code, payload: handle.qrPayload, approvalUrl: handle.approvalUrl, authorizeCode: handle.authorizeCode, expiresAt: handle.expiresAt)
+    self.qr = OxyQRSignIn(payload: handle.qrPayload, approvalUrl: handle.approvalUrl, authorizeCode: handle.authorizeCode, expiresAt: handle.expiresAt)
     self.qrTask = Task.run { signal in await self.pollQR(handle, attempt: attempt, signal: signal) }
   }
 

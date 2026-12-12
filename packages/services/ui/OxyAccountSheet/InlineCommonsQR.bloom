@@ -56,7 +56,7 @@ struct InlineQRPlate: View {
     VStack(alignment: .center, spacing: .md) {
       VStack(alignment: .center, spacing: .none) {
         if let qr = account.qr {
-          QRCodeView(code: qr.code, moduleSize: qrModuleSize(qr.code, side: INLINE_QR_SIZE))
+          SignInQRCode(payload: qr.payload, side: INLINE_QR_SIZE)
         } else if account.pending {
           ProgressView().label(String(localized: "common.status.loading", defaultValue: englishText("common.status.loading")))
         } else {

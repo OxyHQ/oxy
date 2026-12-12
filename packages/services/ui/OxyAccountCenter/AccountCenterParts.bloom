@@ -165,29 +165,6 @@ public struct AccountSummaryCard: View {
   }
 }
 
-/// A QR to scan with another device (the authenticator's, the Commons link's): the code's modules black on white whatever the
-/// theme, `side` wide, on a white plate with 12 around it and a hairline edge (`styles.plate`), scan reliability over theming.
-public struct QRPlate: View {
-  let payload: String
-  let side: Double
-
-  public var body: some View {
-    VStack(alignment: .center, spacing: .none) {
-      if let code = QRCode.encode(payload, correction: .medium) {
-        QRCodeView(code: code, moduleSize: qrModuleSize(code, side: side))
-      }
-    }
-    .padding(.md)
-    .background(.white)
-    .border(.border)
-    .corner(.xl)
-  }
-}
-
-/// A module's side for a QR drawn `side` wide with its four-module quiet zone on each side.
-public func qrModuleSize(_ code: QRCode, side: Double) -> Double {
-  side / Double(code.size + 8)
-}
 
 /// One line of what something gives (`BenefitRow`): its glyph in the accent and what it says.
 public struct BenefitRow: Equatable {
