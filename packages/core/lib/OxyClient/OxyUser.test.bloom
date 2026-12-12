@@ -82,3 +82,22 @@ test("switching A to B to A without a reload holds each account once /users/me a
   #expect(heldUserAfterRead(a, user("{\"id\":\"ua\",\"username\":\"ana\"}")!).color == "teal")
   #expect(heldUserAfterRead(none, b).id == "ub")
 }
+
+test("a profile edit is the account's record as the server will hold it: a field set, a field cleared, a name made from its parts") {
+  let held = try! JSON.parse("{\"id\":\"u1\",\"username\":\"ana\",\"bio\":\"old\",\"location\":\"Madrid\",\"name\":{\"first\":\"Ana\",\"last\":\"Ruiz\",\"displayName\":\"Ana Ruiz\"}}")
+  let bio = readUser(editedUserRecord(held, try! JSON.parse("{\"bio\":\"new\"}")))
+  #expect(bio?.bio == "new")
+  #expect(bio?.username == "ana")
+  #expect(bio?.name?.displayName == "Ana Ruiz")
+  // A field cleared leaves the record, as the server leaves it out.
+  let cleared = editedUserRecord(held, try! JSON.parse("{\"bio\":\"\"}"))
+  #expect(readUser(cleared)?.bio == none)
+  #expect(cleared["bio"] == none)
+  #expect(cleared["location"]?.string == "Madrid")
+  let renamed = readUser(editedUserRecord(held, try! JSON.parse("{\"name\":{\"first\":\"Ana María\",\"last\":\"\"}}")))
+  #expect(renamed?.name?.displayName == "Ana María")
+  #expect(renamed?.name?.first == "Ana María")
+  // Links are a list: an empty one is kept as no links.
+  let links = editedUserRecord(held, try! JSON.parse("{\"links\":[],\"linksMetadata\":[]}"))
+  #expect(links["links"]?.array?.count == 0)
+}

@@ -147,6 +147,38 @@ public func joinedUserRecord(_ held: JSONValue, _ incoming: JSONValue) -> JSONVa
   return jsonObject(members)
 }
 
+/// The account's record with a profile edit (`PUT /users/me`'s body) applied, as the server will hold it, for an app to show it the
+/// moment it is saved: each member the edit names takes its value, an empty one (`""`, `null`, as a field cleared) leaves the record
+/// (the server leaves an empty field out of the account it answers); a name's parts join the name held, and its shown name is made
+/// from them when the edit names no shown name. What the server answers takes its place.
+public func editedUserRecord(_ record: JSONValue, _ updates: JSONValue) -> JSONValue {
+  guard let base = record.object, let edit = updates.object else {
+    return record
+  }
+  var members = base
+  for (key, value) in edit {
+    if key == "name", let parts = value.object {
+      var name = base["name"]?.object ?? [:]
+      for (part, given) in parts {
+        name[part] = given
+      }
+      if parts["displayName"] == none, parts["first"] != none || parts["last"] != none {
+        let shown = "\(name["first"]?.string ?? "") \(name["last"]?.string ?? "")".trimmed()
+        name["displayName"] = shown.isEmpty ? JSONValue.null : String.encode(shown)
+        name["full"] = name["displayName"]
+      }
+      members["name"] = jsonObject(name)
+      continue
+    }
+    if !meaningfulMember(value) && value.array == none {
+      members.removeValue(forKey: key)
+      continue
+    }
+    members[key] = value
+  }
+  return jsonObject(members)
+}
+
 /// The account to hold once `GET /users/me` answered `fresh`: joined with what was held when it is the same person (`joinedUser`),
 /// else `fresh` itself. After a switch the held account is the one before it, and keeping it (as `joinedUser` keeps another person's
 /// record) left the new account unloaded until a reload: the app showed nobody signed in.
