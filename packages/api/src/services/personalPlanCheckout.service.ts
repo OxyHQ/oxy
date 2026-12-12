@@ -8,6 +8,7 @@ import {
   personalPlanCheckoutResultSchema,
   type PersonalPlanCheckoutRequest,
   type PersonalPlanCheckoutResult,
+  standalonePlusProduct,
 } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction } from '../config/postgres';
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
@@ -28,7 +29,7 @@ import {
   type ProductBillingCatalogue,
 } from './productBillingCatalogue.service';
 import {
-  isMentionPlusOffer,
+  isStandalonePlusOffer,
   mentionPlusFirstRenewal,
   mentionPlusSwitchUnavailable,
   mentionPlusTermsVersion,
@@ -153,7 +154,8 @@ export async function startPersonalPlanCheckout(
     now?: Date;
     /** Selected by the dedicated authenticated product route, never provider metadata. */
     productId?: string;
-    mentionPlusReview?: MentionPlusCheckoutReview;
+    /** What the payer reviewed and accepted for a product's standalone Plus (`@oxy.so/contracts` products/plus). */
+    plusReview?: MentionPlusCheckoutReview;
   } = {},
 ): Promise<PersonalPlanCheckoutResult> {
   const request = personalPlanCheckoutRequestSchema.parse(raw);
@@ -247,8 +249,10 @@ export async function startPersonalPlanCheckout(
   if (!prior && prices.length !== 1)
     throw new ConflictError('Approved checkout price selection is ambiguous');
   const price = prior ? frozenPrice(prior) : prices[0];
-  const review = dependencies.mentionPlusReview;
-  if (dependencies.productId === 'mention') {
+  const review = dependencies.plusReview;
+  // Every standalone Plus (Mention's, Allo's) is sold only on the payer's review of its terms and price.
+  const plus = dependencies.productId ? standalonePlusProduct(dependencies.productId) : undefined;
+  if (plus) {
     if (
       !review ||
       review.termsVersion !== mentionPlusTermsVersion() ||
@@ -256,7 +260,9 @@ export async function startPersonalPlanCheckout(
       review.currency !== price.currency.toUpperCase() ||
       (!prior && review.renewalDate !== mentionPlusFirstRenewal(now, price.interval))
     )
-      throw new ConflictError('Review the current Mention Plus terms and price before checkout');
+      throw new ConflictError(
+        `Review the current ${plus.displayName} terms and price before checkout`,
+      );
   }
   // The database refuses anything else; fail here with a domain error first.
   const offerKind = price.offerKind,
@@ -328,26 +334,28 @@ export async function startPersonalPlanCheckout(
         throw new ConflictError('Checkout idempotency key was reused for another selection');
       return prior;
     }
-    if (dependencies.productId === 'mention') {
+    if (plus && dependencies.productId) {
       const { grants } = await readSubjectProductGrantSnapshot(
         subjectAccountId,
         dependencies.productId,
         now,
         tx,
       );
-      const plus = grants.filter(
-        ({ benefit }) => benefit.kind === 'capability' && benefit.key === 'plus',
+      const plusGrants = grants.filter(
+        ({ benefit }) => benefit.kind === 'capability' && benefit.key === plus.capabilityKey,
       );
+      // Only Mention Plus is part of an Oxy One plan; no bundle grants another product's Plus.
       if (
-        plus.some(({ origin }) => origin === 'bundle') ||
-        (await mentionPlusSources(tx, subjectAccountId, namespace, 'bundle')).length
+        dependencies.productId === 'mention' &&
+        (plusGrants.some(({ origin }) => origin === 'bundle') ||
+          (await mentionPlusSources(tx, subjectAccountId, namespace, 'bundle')).length)
       )
         throw new ApiError(
           409,
           'Mention Plus is already included in Oxy One',
           'MENTION_PLUS_INCLUDED_IN_OXY_ONE',
         );
-      if (plus.length) throw new ConflictError('Mention Plus access already exists');
+      if (plusGrants.length) throw new ConflictError(`${plus.displayName} access already exists`);
     }
     const [pending] = await tx
       .select({ id: personalPlanCheckoutIntents.id })
@@ -502,7 +510,7 @@ export async function resumePersonalPlanCheckout(
   };
   let intent = await load();
   if (
-    isMentionPlusOffer(intent.offerId) &&
+    isStandalonePlusOffer(intent.offerId) &&
     (!intent.immediateStartTermsVersion ||
       intent.immediateStartTermsVersion !== mentionPlusTermsVersion()) &&
     (intent.state === 'reserved' || intent.state === 'pending')
@@ -731,7 +739,7 @@ export async function startProductPlanCheckout(
     offer.benefits.some((b) => b.productId !== productId)
   )
     return { state: 'unconfigured', reason: 'offer_unconfigured' };
-  if (productId === 'mention' && (!mentionPlusTermsVersion() || !dependencies.mentionPlusReview))
+  if (standalonePlusProduct(productId) && (!mentionPlusTermsVersion() || !dependencies.plusReview))
     return { state: 'unconfigured', reason: 'provider_unconfigured' };
   return startPersonalPlanCheckout(subjectAccountId, request, {
     ...dependencies,

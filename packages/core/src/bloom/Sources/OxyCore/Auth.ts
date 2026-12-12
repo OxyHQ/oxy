@@ -6,6 +6,18 @@ import { type OxySession, OxySession$commit, OxySession$deviceProof } from "./Se
 import { type SignInFailure, signInFailure, type EmailSignInStart, type SignInStep, type SessionGrant, type AccountOption, type SignInService, type EmailRequest, type SignUpRequest, type FirstFactor, AccountOption$$init$id$username$displayName$avatarUrl, EmailRequest$$init$identifier$requestId$requestSecret, EmailSignInStart$$init$requestId$requestSecret$retryLater, SessionGrant$$init$raw, SignInFailure$$init$code$status$retryAfterSeconds$field$detail, SignUpRequest$$init$username$email$emailTicket$dateOfBirth$languages } from "./SignIn.js";
 const $jsRaw: unique symbol = Symbol("jsRaw");
 type $Tail<F> = F extends (self: never, ...rest: infer R) => unknown ? R : never;
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+	return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+	if (key === "__proto__") Object.defineProperty(map, key, {
+		value,
+		writable: true,
+		enumerable: true,
+		configurable: true
+	});
+	else map[key] = value;
+}
 export const OxyAuth$$SignInService: import("./SignIn.js").SignInService$Witness<OxyAuth> = {
 	emailStart: OxyAuth$emailStart,
 	emailConfirm: OxyAuth$emailConfirm,
@@ -63,15 +75,15 @@ export function apiText(value: unknown | undefined): string | undefined {
 }
 export function authFailure(status: number, json: unknown | undefined, header: number | undefined): SignInFailure {
 	const top = (json == null ? undefined : JSONValue$object(json)) ?? {};
-	const $t1 = top["error"];
+	const $t1 = $own(top, "error");
 	const nested = $t1 == null ? undefined : JSONValue$object($t1);
-	const errorText = apiText(top["error"]);
-	const sibling = apiText(top["message"]) ?? apiText(top["error_description"]);
+	const errorText = apiText($own(top, "error"));
+	const sibling = apiText($own(top, "message")) ?? apiText($own(top, "error_description"));
 	let message: string | undefined = errorText;
-	let code: string | undefined = apiText(top["code"]);
+	let code: string | undefined = apiText($own(top, "code"));
 	if (nested != null) {
-		message = apiText(nested["message"]);
-		code = apiText(nested["code"]) ?? code;
+		message = apiText($own(nested, "message"));
+		code = apiText($own(nested, "code")) ?? code;
 	} else {
 		if (sibling != null && code == null) {
 			code = errorText;
@@ -80,14 +92,14 @@ export function authFailure(status: number, json: unknown | undefined, header: n
 	if (sibling != null) {
 		message = sibling;
 	}
-	const $t2 = top["details"];
+	const $t2 = $own(top, "details");
 	let details = $t2 == null ? undefined : JSONValue$object($t2);
 	if (details == null) {
-		const $t3 = nested?.["details"];
+		const $t3 = $own(nested, "details");
 		details = $t3 == null ? undefined : JSONValue$object($t3);
 	}
 	let wait: number | undefined = undefined;
-	const $t4 = details?.["retryAfterSeconds"];
+	const $t4 = $own(details, "retryAfterSeconds");
 	if ($t4 != null) {
 		wait = JSONValue$number($t4);
 	} else {
@@ -99,7 +111,7 @@ export function authFailure(status: number, json: unknown | undefined, header: n
 			wait = undefined;
 		}
 	}
-	const $t6 = details?.["field"];
+	const $t6 = $own(details, "field");
 	return SignInFailure$$init$code$status$retryAfterSeconds$field$detail(code ?? errorCodeOfStatus(status), status, wait, $t6 == null ? undefined : JSONValue$string($t6), message?.trim());
 }
 export function unexpectedAnswer(): SignInFailure {
@@ -117,7 +129,7 @@ export function authPayload(reply: AuthReply): unknown | undefined {
 			return reply.json;
 		}
 		if (Object.keys($t7).includes("data") && !Object.keys($t7).includes("pagination") && !Object.keys($t7).includes("nextCursor")) {
-			return $t7["data"];
+			return $own($t7, "data");
 		}
 		return reply.json;
 	}
@@ -168,16 +180,16 @@ export function optionalString(value: unknown | undefined, min: number): boolean
 }
 export function readEmailStart(payload: unknown | undefined): EmailSignInStart {
 	const o = (payload == null ? undefined : JSONValue$object(payload)) ?? {};
-	const $t12 = boundedString(o["requestId"], 1, 64);
+	const $t12 = boundedString($own(o, "requestId"), 1, 64);
 	let $t13: string | undefined;
-	if (!($t12 != null && ($t13 = ticketOf(o["requestSecret"])) != null)) {
+	if (!($t12 != null && ($t13 = ticketOf($own(o, "requestSecret"))) != null)) {
 		throw unexpectedAnswer();
 	}
-	if (!isPositiveInt(o["expiresAt"])) {
+	if (!isPositiveInt($own(o, "expiresAt"))) {
 		throw unexpectedAnswer();
 	}
 	let retryLater = false;
-	const $t14 = o["retryLater"];
+	const $t14 = $own(o, "retryLater");
 	if ($t14 != null) {
 		if (JSONValue$bool($t14) !== true) {
 			throw unexpectedAnswer();
@@ -191,30 +203,30 @@ export function readSession(payload: unknown | undefined): SignInStep {
 	if (!(payload != null && ($t15 = JSONValue$object(payload)) != null)) {
 		throw unexpectedAnswer();
 	}
-	const $t16 = $t15["sessionId"];
+	const $t16 = $own($t15, "sessionId");
 	let $t18: boolean = ($t16 == null ? undefined : JSONValue$string($t16)) == null;
 	if (!$t18) {
-		const $t17 = $t15["deviceId"];
+		const $t17 = $own($t15, "deviceId");
 		$t18 = ($t17 == null ? undefined : JSONValue$string($t17)) == null;
 	}
 	let $t20: boolean = $t18;
 	if (!$t20) {
-		const $t19 = $t15["expiresAt"];
+		const $t19 = $own($t15, "expiresAt");
 		$t20 = ($t19 == null ? undefined : JSONValue$string($t19)) == null;
 	}
 	if ($t20) {
 		throw unexpectedAnswer();
 	}
-	if (!optionalString($t15["accessToken"], 0) || !optionalString($t15["deviceSecret"], 0)) {
+	if (!optionalString($own($t15, "accessToken"), 0) || !optionalString($own($t15, "deviceSecret"), 0)) {
 		throw unexpectedAnswer();
 	}
-	const $t22 = $t15["user"];
+	const $t22 = $own($t15, "user");
 	const $t21 = $t22 == null ? undefined : JSONValue$object($t22);
 	if (!($t21 != null)) {
 		throw unexpectedAnswer();
 	}
-	const $t23 = $t21["id"];
-	if (($t23 == null ? undefined : JSONValue$string($t23)) == null || !optionalString($t21["username"], 0) || !optionalString($t21["avatar"], 0)) {
+	const $t23 = $own($t21, "id");
+	if (($t23 == null ? undefined : JSONValue$string($t23)) == null || !optionalString($own($t21, "username"), 0) || !optionalString($own($t21, "avatar"), 0)) {
 		throw unexpectedAnswer();
 	}
 	return {
@@ -223,11 +235,11 @@ export function readSession(payload: unknown | undefined): SignInStep {
 	};
 }
 export function readSecondFactor(o: Readonly<Record<string, unknown>>): SignInStep | undefined {
-	const $t24 = o["secondFactorRequired"];
-	if (($t24 == null ? undefined : JSONValue$bool($t24)) !== true || !isPositiveInt(o["expiresAt"])) {
+	const $t24 = $own(o, "secondFactorRequired");
+	if (($t24 == null ? undefined : JSONValue$bool($t24)) !== true || !isPositiveInt($own(o, "expiresAt"))) {
 		return undefined;
 	}
-	const $t25 = ticketOf(o["challengeId"]);
+	const $t25 = ticketOf($own(o, "challengeId"));
 	if (!($t25 != null)) {
 		return undefined;
 	}
@@ -244,11 +256,11 @@ export function readSignInStep(payload: unknown | undefined): SignInStep {
 	return readSession(payload);
 }
 export function readChoice(o: Readonly<Record<string, unknown>>, cloudURL: string): SignInStep | undefined {
-	const $t27 = o["chooseAccount"];
-	if (($t27 == null ? undefined : JSONValue$bool($t27)) !== true || !isPositiveInt(o["expiresAt"])) {
+	const $t27 = $own(o, "chooseAccount");
+	if (($t27 == null ? undefined : JSONValue$bool($t27)) !== true || !isPositiveInt($own(o, "expiresAt"))) {
 		return undefined;
 	}
-	const $t29 = o["accounts"];
+	const $t29 = $own(o, "accounts");
 	const $t28 = $t29 == null ? undefined : JSONValue$array($t29);
 	if (!($t28 != null)) {
 		return undefined;
@@ -260,20 +272,20 @@ export function readChoice(o: Readonly<Record<string, unknown>>, cloudURL: strin
 	for (const item of $t28) {
 		const $t30 = JSONValue$object(item);
 		let $t31: string | undefined;
-		if (!($t30 != null && ($t31 = boundedString($t30["id"], 1, 64)) != null)) {
+		if (!($t30 != null && ($t31 = boundedString($own($t30, "id"), 1, 64)) != null)) {
 			return undefined;
 		}
-		if (!optionalString($t30["username"], 1) || !optionalString($t30["displayName"], 1) || !optionalString($t30["avatar"], 1)) {
+		if (!optionalString($own($t30, "username"), 1) || !optionalString($own($t30, "displayName"), 1) || !optionalString($own($t30, "avatar"), 1)) {
 			return undefined;
 		}
 		let avatarUrl: string | undefined = undefined;
-		const $t33 = $t30["avatar"];
+		const $t33 = $own($t30, "avatar");
 		const $t32 = $t33 == null ? undefined : JSONValue$string($t33);
 		if ($t32 != null) {
 			avatarUrl = `${cloudURL}/${percentEncoded($t32)}?variant=thumb`;
 		}
-		const $t34 = $t30["username"];
-		const $t35 = $t30["displayName"];
+		const $t34 = $own($t30, "username");
+		const $t35 = $own($t30, "displayName");
 		options.push(AccountOption$$init$id$username$displayName$avatarUrl($t31, $t34 == null ? undefined : JSONValue$string($t34), $t35 == null ? undefined : JSONValue$string($t35), avatarUrl));
 	}
 	return {
@@ -355,10 +367,10 @@ export async function OxyAuth$proved(self: OxyAuth, fields: Readonly<Record<stri
 	const $t37 = await OxySession$deviceProof(self.session);
 	if ($t37 != null) {
 		const $t38 = "device";
-		out[$t38] = jsonObject({
+		$put(out, $t38, jsonObject({
 			"deviceId": String$$encode($t37.deviceId),
 			"deviceSecret": String$$encode($t37.deviceSecret)
-		});
+		}));
 	}
 	return out;
 }
@@ -375,7 +387,7 @@ export async function OxyAuth$emailStart(self: OxyAuth, identifier: string): Pro
 export async function OxyAuth$emailConfirm(self: OxyAuth, request: EmailRequest, code: string): Promise<SignInStep> {
 	let fields: Record<string, unknown> = { ...OxyAuth$requestFields(self, request) };
 	const $t39 = "code";
-	fields[$t39] = String$$encode(code);
+	$put(fields, $t39, String$$encode(code));
 	const sent = await OxyAuth$proved(self, { ...fields });
 	return readEmailStep(await OxyAuth$post(self, "/auth/signin/email/confirm", sent), self.cloudURL);
 }
@@ -384,8 +396,8 @@ export async function OxyAuth$emailCollect(self: OxyAuth, request: EmailRequest)
 	const payload = await OxyAuth$post(self, "/auth/signin/email/collect", sent);
 	const $t40 = payload == null ? undefined : JSONValue$object(payload);
 	if ($t40 != null) {
-		const $t41 = $t40["status"];
-		if (($t41 == null ? undefined : JSONValue$string($t41)) === "pending" && isPositiveInt($t40["expiresAt"])) {
+		const $t41 = $own($t40, "status");
+		if (($t41 == null ? undefined : JSONValue$string($t41)) === "pending" && isPositiveInt($own($t40, "expiresAt"))) {
 			return undefined;
 		}
 	}
@@ -394,7 +406,7 @@ export async function OxyAuth$emailCollect(self: OxyAuth, request: EmailRequest)
 export async function OxyAuth$emailChoose(self: OxyAuth, request: EmailRequest, userId: string): Promise<SignInStep> {
 	let fields: Record<string, unknown> = { ...OxyAuth$requestFields(self, request) };
 	const $t42 = "userId";
-	fields[$t42] = String$$encode(userId);
+	$put(fields, $t42, String$$encode(userId));
 	const sent = await OxyAuth$proved(self, { ...fields });
 	return readSignInStep(await OxyAuth$post(self, "/auth/signin/email/choose", sent));
 }
@@ -415,7 +427,7 @@ export async function OxyAuth$completeSecondFactor(self: OxyAuth, challengeId: s
 export async function OxyAuth$usernameAvailable(self: OxyAuth, username: string): Promise<boolean> {
 	const reply = await self.transport.w.send(self.transport.self, "GET", `/auth/check-username/${percentEncoded(username)}`, undefined);
 	const payload = authPayload(reply);
-	const $t44 = (payload == null ? undefined : JSONValue$object(payload))?.["available"];
+	const $t44 = $own(payload == null ? undefined : JSONValue$object(payload), "available");
 	const $t43 = $t44 == null ? undefined : JSONValue$bool($t44);
 	if (!($t43 != null)) {
 		throw unexpectedAnswer();
@@ -428,11 +440,11 @@ export async function OxyAuth$startSignupVerification(self: OxyAuth, email: stri
 		"email": String$$encode(email)
 	});
 	const o = (payload == null ? undefined : JSONValue$object(payload)) ?? {};
-	const $t45 = boundedString(o["verificationId"], 1, 64);
+	const $t45 = boundedString($own(o, "verificationId"), 1, 64);
 	if (!($t45 != null)) {
 		throw unexpectedAnswer();
 	}
-	if (!isPositiveInt(o["expiresAt"])) {
+	if (!isPositiveInt($own(o, "expiresAt"))) {
 		throw unexpectedAnswer();
 	}
 	return $t45;
@@ -443,11 +455,11 @@ export async function OxyAuth$confirmVerification(self: OxyAuth, verificationId:
 		"code": String$$encode(code)
 	});
 	const o = (payload == null ? undefined : JSONValue$object(payload)) ?? {};
-	const $t46 = ticketOf(o["ticket"]);
+	const $t46 = ticketOf($own(o, "ticket"));
 	if (!($t46 != null)) {
 		throw unexpectedAnswer();
 	}
-	if (!isPositiveInt(o["expiresAt"])) {
+	if (!isPositiveInt($own(o, "expiresAt"))) {
 		throw unexpectedAnswer();
 	}
 	return $t46;
@@ -461,7 +473,7 @@ export async function OxyAuth$signUp(self: OxyAuth, request: SignUpRequest): Pro
 	};
 	if (!(request.dateOfBirth.length === 0)) {
 		const $t47 = "dateOfBirth";
-		fields[$t47] = String$$encode(request.dateOfBirth);
+		$put(fields, $t47, String$$encode(request.dateOfBirth));
 	}
 	const sent = await OxyAuth$proved(self, { ...fields });
 	return readSession(await OxyAuth$post(self, "/auth/signup", sent));

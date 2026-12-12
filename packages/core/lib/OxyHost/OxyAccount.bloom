@@ -28,6 +28,11 @@
 // The device's other accounts are core's device directory (ADR 0002, `DeviceDirectory.bloom` of OxyClient): `refreshDirectory`,
 // `activateContext` (switch), `signOutContext` and `signOutPrincipal`, over the endpoints and the session model
 // `SessionClient` uses, and a deliberate sign-in becomes the device's active account (`registerAndActivate`).
+//
+// The account says who is in front to Bloom's `AccountScope` (`scopeKey`), which the app's per-account state hangs from: each
+// account's stores (`AccountScoped`), the screens drawn for it (`PerAccount`) and the clients made for it (`client(_:).scoped()`,
+// which send nothing once another account is in front). An account that leaves the device takes what was kept for it
+// (`AccountScope.forget`, `keep(only:)`).
 
 import OxyCore
 import OxyDeviceSession
@@ -174,6 +179,15 @@ public final class OxyAccount {
     self.clock = clock
     self.backend = AccountBackend(apiURL: apiURL, clock: clock, transport: transport)
     self.scheduler = TokenRefreshScheduler(session: self.backend.session, claims: decodeAccessTokenClaims, clock: clock)
+    AccountScope.shared.follow { self.scopeKey }
+  }
+
+  /// Who is in front for Bloom's `AccountScope`: the signed-in account's id, `""` for nobody, none during the cold boot.
+  public var scopeKey: String? {
+    if !self.session.isAuthResolved {
+      return none
+    }
+    return self.session.userId ?? ""
   }
 
   /// The session: its bearer, `canUsePrivateApi`, `isPrivateApiPending`.
@@ -673,9 +687,13 @@ public final class OxyAccount {
     self.pending = true
     self.error = none
     self.cancelSignIn()
+    let leaving = self.session.userId
     let ended = await self.backend.signOut()
     if !ended {
       self.error = signInFailure(SIGN_OUT_FAILED, 0)
+    } else if let gone = leaving {
+      // What was kept for the account goes with it; another account the server elected keeps its own.
+      AccountScope.shared.forget(gone)
     }
     await self.settle()
     // Signed out, the account center has no account to show.
@@ -893,6 +911,8 @@ public final class OxyAccount {
     if acceptsDirectory(self.directory, removal.directory) {
       self.directory = removal.directory
     }
+    // Only the accounts still on the device keep what was kept for them.
+    AccountScope.shared.keep(only: removal.sync.accounts.map { $0.accountId })
     if removal.sync.accounts.isEmpty {
       _ = await self.backend.endEmptied()
       return true
@@ -937,12 +957,9 @@ public final class OxyAccount {
     return await self.session.authorization()
   }
 
-  /// How this build proves which app it is: Play Integrity on Android, the browser's `Origin` on the web, none elsewhere yet
-  /// (iOS waits for App Attest).
+  /// How this build proves which app it is: the browser's `Origin` on the web, none elsewhere (Android names its client id to a
+  /// service that asks, Allo ADR 0003 B6; iOS waits for App Attest).
   public var appProof: AppProof {
-    if AppIntegrity.method == .playIntegrity {
-      return .playIntegrity
-    }
     if Browser.origin != none {
       return .origin
     }
@@ -1030,7 +1047,7 @@ public final class OxyAccount {
     guard let appId = self.applicationId else {
       return .unavailable("application_unresolved")
     }
-    return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) }, playIntegrity: { project, hash in await askPlayIntegrity(project, hash) })
+    return await obtainAppAssertion(applicationId: appId, proof: proof, send: { method, path, json in await self.send(method, path, json: json) })
   }
 
   /// The account and the refresh timer, from the session as it now stands. `GET /users/me` is read once for the account
@@ -1130,24 +1147,4 @@ public final class OxyAccount {
       self.userRetrying = false
     }
   }
-}
-
-/// The platform's Play Integrity token over `requestHash` in the cloud project `project`, as the exchange reads it.
-func askPlayIntegrity(_ project: String, _ requestHash: String) async -> PlayIntegrityAnswer {
-  var answer = PlayIntegrityAnswer.failed("failed")
-  do {
-    answer = .token(try await AppIntegrity.playIntegrityToken(cloudProjectNumber: project, requestHash: requestHash))
-  } catch let failure as AppIntegrityError {
-    switch failure {
-    case .unsupported:
-      answer = .failed("unsupported")
-    case .unavailable(let code):
-      answer = .failed(code)
-    case .refused(let code):
-      answer = .failed(code)
-    }
-  } catch {
-    answer = .failed("failed")
-  }
-  return answer
 }

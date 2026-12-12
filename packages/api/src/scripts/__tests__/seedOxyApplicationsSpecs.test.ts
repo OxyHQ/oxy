@@ -124,14 +124,14 @@ describe('the canonical official-application registry', () => {
     expect(specNamed('Mention').webOrigins).toEqual([
       'https://mention.earth',
       'https://mention.org',
-      'https://beta.mention.org',
     ]);
     // mention.earth stays registered forever: it also authorises Mention's federation signing.
     expect(specNamed('Mention').redirectUris).toEqual([
       'https://mention.earth',
       'https://mention.org',
-      'https://beta.mention.org',
     ]);
+    // The retired beta host is removed from the stored application by the seed.
+    expect(specNamed('Mention').retiredRedirectUris).toEqual(['https://beta.mention.org']);
   });
 
   it('pins the Oxy profile registrar with no OAuth public client or workload authority', () => {
@@ -1290,6 +1290,7 @@ describe('what Oxy services do for people (ADR 0066)', () => {
         '6a2f851751b784a86fd0e958 read',
       ],
       Homiio: ['oxy:files write', 'oxy:product-access read'],
+      Allo: ['oxy:product-access read'],
       Alia: [
         'oxy:product-credits write',
         'oxy:files write',

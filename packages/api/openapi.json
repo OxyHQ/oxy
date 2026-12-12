@@ -9679,7 +9679,7 @@
           "Files"
         ],
         "summary": "List the user's files",
-        "description": "Paginated list of files owned by the authenticated user, including upload status, deduplication info (`sha256`), variants (thumbnails, resized renditions), and any entity links. Each file says whether an application uses it (`inUse`) and, when none does, since when (`unreferencedSince`) — a file not in use is never removed for you (ADR 0043 D5). `inUse=false` lists only those. The list is your library — `active` files, and `blocked` ones removed after a legal claim — newest first; `status=trash` lists instead the files you moved to trash (`trashedAt`, most recently trashed first), which you can restore (`POST /assets/{id}/restore`) or delete for good.\n",
+        "description": "Paginated list of files owned by the authenticated user, including upload status, deduplication info (`sha256`), variants (thumbnails, resized renditions), and any entity links. Each file says whether an application uses it (`inUse`) and, when none does, since when (`unreferencedSince`) — a file not in use is never removed for you (ADR 0043 D5). `inUse=false` lists only those. The list is your library — `active` files, and `blocked` ones removed after a legal claim — newest first; `status=trash` lists instead the files you moved to trash (`trashedAt`, most recently trashed first), which you can restore (`POST /assets/{id}/restore`) or delete for good. Neither lists an end-to-end encrypted file (uploaded with `encrypted`): only its app can open it, so the owner's storage shows it by application instead (`GET /storage/usage` `encryptedFiles`).\n",
         "parameters": [
           {
             "name": "status",
@@ -15241,7 +15241,7 @@
           "Files"
         ],
         "summary": "Upload a file in a single request",
-        "description": "Convenience endpoint that wraps the init/PUT/complete flow into a single multipart upload. The backend computes the SHA-256 itself. Use this for small files where the round-trip cost outweighs the benefit of direct-to-S3 streaming. A file over 90 MiB is refused with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT to the presigned URL and `/assets/complete` (the SDK's `assets.upload` does so itself above 64 MiB).\n",
+        "description": "Convenience endpoint that wraps the init/PUT/complete flow into a single multipart upload. The backend computes the SHA-256 itself. Use this for small files where the round-trip cost outweighs the benefit of direct-to-S3 streaming. A file over 90 MiB is refused with 413 `USE_PRESIGNED_UPLOAD`: upload it with `/assets/init`, a PUT to the presigned URL and `/assets/complete` (the SDK's `assets.upload` does so itself above 64 MiB). With `encrypted=true` the file is end-to-end encrypted ciphertext the client sealed: it is stored private, as `application/octet-stream`, with the server's `metadata.encrypted: true`, and never processed (no renditions, probe or thumbnails) nor put on the CDN. Any signed-in person who has its id may read its bytes (`/assets/:id/url`, `/assets/:id/stream`), subject to supervision, block and restriction; anonymous callers may not. It is recorded with the application it came from (the session's, the registered `Origin`'s, else `app`'s) and is not listed by `GET /assets`: the owner's storage shows it by application (`GET /storage/usage` `encryptedFiles`).\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -15267,7 +15267,20 @@
                   },
                   "metadata": {
                     "type": "string",
-                    "description": "Optional JSON-encoded metadata object."
+                    "description": "Optional JSON-encoded metadata object. `svg`, `encrypted` and `encryptedApplicationId` are the server's keys: a caller's are dropped.\n"
+                  },
+                  "encrypted": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "default": "false",
+                    "description": "`true`: the file is end-to-end encrypted ciphertext (see above). Any visibility but `private` is then 400 `ENCRYPTED_FILE_PRIVATE`.\n"
+                  },
+                  "app": {
+                    "type": "string",
+                    "description": "With `encrypted=true`: the uploading app's public client id (or application id), when neither the session nor the request's `Origin` says which app it is. Ignored otherwise.\n"
                   }
                 }
               }
@@ -15279,10 +15292,13 @@
             "description": "File uploaded and committed."
           },
           "400": {
-            "description": "Missing file or malformed metadata."
+            "description": "Missing file, malformed metadata, or `ENCRYPTED_FILE_PRIVATE` (an encrypted file asked to be `public` or `unlisted`).\n"
           },
           "401": {
             "description": "Missing or invalid bearer token."
+          },
+          "409": {
+            "description": "`ENCRYPTED_FILE_CONFLICT` — an encrypted upload of bytes the caller already holds as a plain file.\n"
           },
           "413": {
             "description": "`USE_PRESIGNED_UPLOAD` — the file is over 90 MiB (`details.maxBytes`); upload it by presigned PUT (`/assets/init`, PUT, `/assets/complete`).\n"
@@ -15297,7 +15313,7 @@
           "Files"
         ],
         "summary": "Open (or resume) a large upload of a file the SIGNED-IN PERSON will own.",
-        "description": "Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio? }`\n      (visibility defaults to `private`, as `/assets/complete`'s): any type\n      but executables, installers and active documents (415), at most 8 GiB\n      (413), never blocked bytes (451), within the person's storage plan (413\n      `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,\n      status: 'uploading', partSize, partCount, expiresAt, parts }` (the first\n      100 presigned part URLs; PUT exactly `size` bytes to each, straight to\n      storage). The same bytes already open answer that session with the parts\n      storage holds (`uploadedParts`) — the resume after a dropped connection.\n      Bytes the person already owns answer 200 `{ uploadId: null, status:\n      'completed', file, deduplicated: true }`. An upload not completed within\n      a day of its last part-URL request (a week at most) is aborted, and the\n      bucket's lifecycle discards any part left after ten days.",
+        "description": "Body `{ sha256, size, mime, visibility?, filename?, metadata?, audio?,\n      encrypted?, app? }` (visibility defaults to `private`, as `/assets/complete`'s;\n      `encrypted: true` stores end-to-end encrypted ciphertext as\n      `POST /assets/upload`'s `encrypted` field does — private only, else 400\n      `ENCRYPTED_FILE_PRIVATE`; 409 `ENCRYPTED_FILE_CONFLICT` when the person\n      already holds the bytes as a plain file; `app` as that route's): any type\n      but executables, installers and active documents (415), at most 8 GiB\n      (413), never blocked bytes (451), within the person's storage plan (413\n      `STORAGE_QUOTA_EXCEEDED`, reserved for the whole file). 201 `{ uploadId,\n      status: 'uploading', partSize, partCount, expiresAt, parts }` (the first\n      100 presigned part URLs; PUT exactly `size` bytes to each, straight to\n      storage). The same bytes already open answer that session with the parts\n      storage holds (`uploadedParts`) — the resume after a dropped connection.\n      Bytes the person already owns answer 200 `{ uploadId: null, status:\n      'completed', file, deduplicated: true }`. An upload not completed within\n      a day of its last part-URL request (a week at most) is aborted, and the\n      bucket's lifecycle discards any part left after ten days.",
         "parameters": [],
         "responses": {
           "200": {
@@ -15399,6 +15415,14 @@
                       "public",
                       "unlisted"
                     ]
+                  },
+                  "encrypted": {
+                    "type": "boolean"
+                  },
+                  "app": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -15772,7 +15796,7 @@
           "Files"
         ],
         "summary": "Get file metadata",
-        "description": "Return metadata for the file (size, MIME, SHA-256, variants, links, usage count, status). The owner (the session's subject or its operator) gets every link. Anybody else gets a `public` or `unlisted` file — one already readable by whoever has its link — with only the links they created themselves, and a 404 for a `private` one. Signed URLs (`/assets/:id/url` or `/assets/:id/stream`) are the access path for bytes.\n",
+        "description": "Return metadata for the file (size, MIME, SHA-256, variants, links, usage count, status). The owner (the session's subject or its operator) gets every link. Anybody else gets a `public` or `unlisted` file — one already readable by whoever has its link — with only the links they created themselves, and a 404 for a `private` one — an end-to-end encrypted file included, whose bytes a signed-in non-owner may still read. Signed URLs (`/assets/:id/url` or `/assets/:id/stream`) are the access path for bytes.\n",
         "parameters": [
           {
             "name": "id",
@@ -16958,7 +16982,7 @@
           "Files"
         ],
         "summary": "Get a download URL for a file",
-        "description": "Return a CDN URL (for public files) or a pre-signed S3 URL (for private files) suitable for `<img src>` or direct download. The URL is valid for `expiresIn` seconds (default 3600). The bearer is optional: without one, a file anyone may read is answered and any other is 401.\n",
+        "description": "Return a CDN URL (for public files) or a pre-signed S3 URL (for private files) suitable for `<img src>` or direct download. The URL is valid for `expiresIn` seconds (default 3600). The bearer is optional: without one, a file anyone may read is answered and any other is 401. An end-to-end encrypted file (uploaded with `encrypted`) is answered to its owner and to any signed-in person who has its id, unless supervision, a block or a restriction stands between them: an origin `/stream` URL with a media token (`expiresIn` 900).\n",
         "parameters": [
           {
             "name": "id",
@@ -17029,8 +17053,8 @@
         "tags": [
           "Files"
         ],
-        "summary": "Update file visibility",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/assets.ts` to fill in summary, description, request/response examples.",
+        "summary": "Update file visibility.",
+        "description": "An end-to-end encrypted file is only ever private: any other\n      visibility is 400 `ENCRYPTED_FILE_PRIVATE`.",
         "parameters": [
           {
             "name": "id",
@@ -22044,8 +22068,8 @@
         "tags": [
           "Billing"
         ],
-        "summary": "Read the terms version and first renewal dates for the Plus checkout review.",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "summary": "Read the terms version and first renewal dates for the Plus checkout review (Mention Plus;",
+        "description": "`/product-plans/mention/checkout` is the same).",
         "parameters": [],
         "responses": {
           "200": {
@@ -22107,8 +22131,8 @@
         "tags": [
           "Billing"
         ],
-        "summary": "Start or resume a Mention Plus checkout using the customer's affirmative request.",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "summary": "Start or resume a Mention Plus checkout using the customer's affirmative request",
+        "description": "(`/product-plans/mention/checkout` is the same).",
         "parameters": [],
         "responses": {
           "200": {
@@ -22341,8 +22365,8 @@
         "tags": [
           "Billing"
         ],
-        "summary": "List the caller's eligible Plus subscriptions and recorded withdrawals.",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "summary": "List the caller's eligible Plus subscriptions and recorded withdrawals (Mention Plus;",
+        "description": "`/product-plans/mention/withdrawals` is the same).",
         "parameters": [
           {
             "name": "expectedSubjectAccountId",
@@ -22439,8 +22463,8 @@
         "tags": [
           "Billing"
         ],
-        "summary": "Record a withdrawal from a named Mention Plus subscription.",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "summary": "Record a withdrawal from a named Mention Plus subscription",
+        "description": "(`/product-plans/mention/withdrawals` is the same).",
         "parameters": [],
         "responses": {
           "202": {
@@ -22793,8 +22817,8 @@
         "tags": [
           "Billing"
         ],
-        "summary": "GET /billing/product-plans/{productId}",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "summary": "A product's published plans: public, signed out too. A standalone Plus (Mention's, Allo's) is",
+        "description": "`available` only with its reviewed checkout (terms, withdrawal) configured; a product the\ncatalogue publishes no plan for (Allo Plus until its price is set) is `unavailable` with none.",
         "parameters": [
           {
             "name": "productId",
@@ -22844,6 +22868,587 @@
           {}
         ],
         "operationId": "getBillingProductPlansProductId"
+      }
+    },
+    "/billing/product-plans/{productId}/checkout": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Read the terms version and first renewal dates for a product's Plus checkout review.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current review information.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "termsVersion": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9._-]{1,80}$"
+                    },
+                    "renewalDates": {
+                      "type": "object",
+                      "properties": {
+                        "month": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "year": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "year"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "termsVersion",
+                    "renewalDates"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "operationId": "getBillingProductPlansProductIdCheckout"
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Start or resume a product's Plus checkout using the customer's affirmative request.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Checkout operation state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "unconfigured"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "provider_unconfigured",
+                            "offer_unconfigured",
+                            "price_unconfigured"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "pending"
+                          ]
+                        },
+                        "intentId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "checkoutUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "intentId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "closed"
+                          ]
+                        },
+                        "intentId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "intentId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "fulfilled"
+                          ]
+                        },
+                        "intentId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "intentId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "state"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedSubjectAccountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "offerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "offerVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]+$",
+                    "minLength": 8,
+                    "maxLength": 160
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "immediateStart": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "termsVersion": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9._-]{1,80}$"
+                      },
+                      "amountMinorUnits": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$"
+                      },
+                      "renewalDate": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "immediateStart",
+                      "termsVersion",
+                      "amountMinorUnits",
+                      "currency",
+                      "renewalDate"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "expectedSubjectAccountId",
+                  "offerId",
+                  "offerVersion",
+                  "idempotencyKey",
+                  "review"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postBillingProductPlansProductIdCheckout"
+      }
+    },
+    "/billing/product-plans/{productId}/withdrawals": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "List the caller's eligible subscriptions to a product's Plus and recorded withdrawals.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedSubjectAccountId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Withdrawal eligibility and recorded declarations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "withdrawals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sourceId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 160
+                          },
+                          "requestedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "sourceId",
+                          "requestedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "withdrawals"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getBillingProductPlansProductIdWithdrawals"
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Record a withdrawal from a named subscription to a product's Plus.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/billing.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The recorded withdrawal declaration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sourceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "sourceId",
+                    "requestedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedSubjectAccountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "sourceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  }
+                },
+                "required": [
+                  "expectedSubjectAccountId",
+                  "sourceId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "postBillingProductPlansProductIdWithdrawals"
       }
     },
     "/billing/product-subscriptions": {
@@ -80296,6 +80901,61 @@
         "operationId": "getSessionValidateSessionId"
       }
     },
+    "/storage/encrypted/{application}": {
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Free the space one application's encrypted files take",
+        "description": "Deletes for good (not to trash) the signed-in account's end-to-end encrypted files recorded for `application` — an application id from `GET /storage/usage` `encryptedFiles`, or `unattributed` for those no application was recorded for — active or in trash, a batch at a time. Nobody can open them afterwards, in the app or anywhere else. Never touches another account's files, plain files, or another application's. Call again while `hasMore` is true.\n",
+        "parameters": [
+          {
+            "name": "application",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What this call deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "deletedCount": {
+                      "type": "integer"
+                    },
+                    "deletedBytes": {
+                      "type": "integer"
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or overlong application."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token."
+          }
+        },
+        "operationId": "deleteStorageEncryptedApplication"
+      }
+    },
     "/storage/usage": {
       "get": {
         "tags": [
@@ -80325,6 +80985,39 @@
                       "type": "number",
                       "description": "Percentage used (0-1).",
                       "example": 0.1
+                    },
+                    "encryptedFiles": {
+                      "type": "array",
+                      "description": "The account's end-to-end encrypted files (uploaded with `encrypted`, active or in trash), one item per application they came from, most bytes first. They are in `totalUsedBytes` but in no category, and `GET /assets` does not list them. `applicationId` is null for files no application was recorded for; `name` is the application's registry name, null when unattributed or no longer registered. Free one with `DELETE /storage/encrypted/{application}`.\n",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "applicationId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "icon": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
                     }
                   }
                 }

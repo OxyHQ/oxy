@@ -307,6 +307,17 @@ const dict = {
       unavailable: "Detalls d'ús no disponibles",
       upgrade: 'Millorar el pla',
       manage: "Gestionar l'emmagatzematge",
+      encryptedApp: 'Fitxers xifrats de {{app}}',
+      encryptedOther: 'Altres fitxers xifrats',
+      encryptedNote:
+        'Xifrats d’extrem a extrem. Només l’app els pot obrir, per això no són als teus fitxers.',
+      freeUp: 'Allibera espai',
+      freeUpTitle: 'Vols alliberar {{size}}?',
+      freeUpMessage:
+        'Tot el que hi ha a «{{name}}» s’eliminarà per sempre. Ja no es podrà obrir, ni a l’app ni enlloc.',
+      freeUpConfirm: 'Elimina',
+      freedUp: 'S’han alliberat {{size}}',
+      freeUpFailed: 'No s’ha pogut alliberar l’espai. Torna-ho a provar.',
     },
     data: 'Les teves dades a Oxy',
     settings: "Configuració d'Oxy",
@@ -628,7 +639,21 @@ const dict = {
       rateLimited: 'Massa intents. Torna-ho a provar d’aquí a una estona.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Fes servir només lletres, espais, guionets, apòstrofs i punts',
+        invalidTitle: 'Fes servir text pla sense < ni > (fins a 300 caràcters)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Fes servir només lletres, espais, guionets, apòstrofs i punts',
+        invalidTitle: 'Fes servir text pla sense < ni > (fins a 300 caràcters)',
+      },
+    },
     accountCategory: {
       news: 'Notícies',
       politics: 'Política',
@@ -686,7 +711,7 @@ const dict = {
       save: 'Desa els canvis',
       displayName: {
         label: 'Nom visible',
-        invalidChars: 'Fes servir només lletres, espais, apòstrofs i separadors de nom',
+        invalidChars: 'Fes servir només lletres, espais, guionets, apòstrofs i punts',
         invalidTitle: 'Fes servir text pla sense < ni > (fins a 300 caràcters)',
       },
       bio: {
@@ -728,6 +753,103 @@ const dict = {
         archived: 'Compte arxivat',
         archiveFailed: "No s'ha pogut arxivar el compte",
       },
+    },
+  },
+  uploadQuality: {
+    title: 'Qualitat de pujada',
+    section: 'Qualitat',
+    standard: {
+      title: 'Qualitat estàndard',
+      subtitle: 'Més ràpid d’enviar, fitxers més petits',
+    },
+    hd: {
+      title: 'Qualitat HD',
+      subtitle: 'Més lent d’enviar, pot ocupar fins a 6 vegades més',
+    },
+    original: {
+      title: 'Qualitat original',
+      subtitle: 'La millor qualitat disponible, pot trigar més a enviar-se',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts:
+        'Tria la qualitat predeterminada de les fotos i els vídeos que comparteixes a les publicacions.',
+      chats: 'Tria la qualitat predeterminada de les fotos i els vídeos que envies als xats.',
+    },
+    saveFailed: 'No s’ha pogut desar la qualitat de pujada. Torna-ho a provar.',
+  },
+  productPlus: {
+    subscribe: 'Subscriu-t’hi',
+    exploreOxyOne: 'Descobreix Oxy One',
+    title: 'Paga amb Peable',
+    taxInclusiveSuffix: {
+      month: '/ mes, impostos inclosos',
+      year: '/ any, impostos inclosos',
+    },
+    pricingUnavailable: 'Preu no disponible',
+    comingSoon: 'Aviat',
+    included: 'Ja tens {{product}}.',
+    cadenceMonth: 'Mensual',
+    cadenceYearShort: 'Anual',
+    cadenceYear: 'Anual · estalvia un 20 %',
+    cadenceLabel: 'Període de facturació',
+    annualDiscount: 'Estalvia un 20 % amb la facturació anual.',
+    signInRequired: 'Inicia la sessió per subscriure-t’hi o comprovar si ja tens {{product}}.',
+    pending:
+      'El pagament està pendent. Tancar aquesta finestra no cancel·la un pagament ja autoritzat.',
+    closed:
+      'Aquest pagament s’ha tancat. Tanca aquesta finestra i torna-t’hi a subscriure per començar un pagament nou.',
+    fulfilled:
+      'Oxy ha confirmat aquesta subscripció. L’accés es gestiona des del teu compte d’Oxy.',
+    unavailable:
+      'Estem preparant les subscripcions a {{product}}. Aviat hi podràs pagar amb Peable.',
+    notReady: 'Estem preparant les subscripcions a {{product}}. Aviat hi podràs pagar amb Peable.',
+    unavailableInCountry:
+      "Encara no podem vendre al Regne Unit. L'obrirem tan bon punt acabem el nostre registre fiscal al Regne Unit.",
+    review:
+      'Aquest pagament s’ha de revisar. No en comencis cap altre. Revisa el teu compte abans de tornar-ho a provar.',
+    rateLimited:
+      'Ara mateix hi ha molta activitat als pagaments. Espera un moment i continua de nou per tornar a provar el mateix pagament.',
+    providerUnavailable:
+      'El proveïdor de pagaments no està disponible temporalment. Torna-ho a provar d’aquí a uns instants per continuar amb el mateix pagament.',
+    failed:
+      'No hem pogut confirmar l’estat del pagament. Torna-ho a provar per reprendre el mateix pagament.',
+    monthlyPrice: '{{price}} / mes, impostos inclosos',
+    yearlyPrice: '{{price}} / any, impostos inclosos',
+    immediateStart:
+      'Accepto les {{terms}} i vull començar ara; si desisteixo en un termini de 14 dies, em retornaran la part no utilitzada.',
+    termsLink: 'Condicions',
+    annexD: 'Annex D (Oxy One)',
+    signIn: 'Inicia la sessió per continuar',
+    continue: 'Continua cap al pagament',
+    checkStatus: 'Comprova l’estat del pagament',
+    billingCountryChoose: 'Tria un país',
+    billingCountry: 'País de facturació',
+    countrySearch: 'Cerca països',
+    noCountryMatches: 'No hi ha coincidències',
+    checkout: {
+      dueToday: 'Total a pagar avui',
+      cardHint: 'Introduiràs la targeta a la pàgina de pagament segura de Peable.',
+      cancelAnytime: 'Cancel·la quan vulguis a {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Primera renovació si et subscrius avui: {{date}}',
+      cancel: 'Cancel·la la subscripció',
+      renews: 'Es renova el {{date}}',
+      canceled: 'Baixa programada. Plus acaba el {{date}}.',
+      status: 'El pagament requereix atenció.',
+      noSubscription: 'No tens cap subscripció independent a Plus.',
+      loadFailed: 'No s’ha pogut carregar la subscripció a Plus.',
+      cancelFailed: 'No s’ha pogut cancel·lar la subscripció. Torna-ho a provar.',
+      withdraw: 'Desisteix del contracte aquí',
+      confirmWithdrawal: 'Confirma el desistiment',
+      withdrawalReceived: 'Hem rebut el desistiment. Consulta el justificant al correu electrònic.',
+      withdrawalFailed: 'No s’ha pogut enviar el desistiment. Torna-ho a provar.',
     },
   },
 };

@@ -661,7 +661,7 @@ const dict = {
         firstNamePlaceholder: 'Enter first name',
         lastName: 'Last Name',
         lastNamePlaceholder: 'Enter last name (optional)',
-        invalidChars: 'Use letters, spaces, apostrophes, and name separators only',
+        invalidChars: 'Use only letters, spaces, hyphens, apostrophes and periods',
         invalidTitle: 'Use plain text without < or > (up to 300 characters)',
       },
       username: {
@@ -1846,6 +1846,17 @@ const dict = {
       unavailable: 'Usage details unavailable',
       upgrade: 'Upgrade plan',
       manage: 'Manage storage',
+      encryptedApp: '{{app}} encrypted files',
+      encryptedOther: 'Other encrypted files',
+      encryptedNote:
+        'End-to-end encrypted. Only the app can open them, so they are not in your files.',
+      freeUp: 'Free up space',
+      freeUpTitle: 'Free up {{size}}?',
+      freeUpMessage:
+        'Everything in “{{name}}” is deleted for good. It can no longer be opened, in the app or anywhere else.',
+      freeUpConfirm: 'Delete',
+      freedUp: '{{size}} freed up',
+      freeUpFailed: "Couldn't free up the space. Try again.",
     },
     data: 'Your data in Oxy',
     settings: 'Oxy settings',
@@ -1952,7 +1963,7 @@ const dict = {
       subtitle: 'Create an account you control. It will have its own profile, members, and apps.',
       displayName: {
         label: 'Display name',
-        invalidChars: 'Use letters, spaces, apostrophes, and name separators only',
+        invalidChars: 'Use only letters, spaces, hyphens, apostrophes and periods',
         invalidTitle: 'Use plain text without < or > (up to 300 characters)',
       },
       bio: {
@@ -2033,7 +2044,7 @@ const dict = {
       save: 'Save changes',
       displayName: {
         label: 'Display name',
-        invalidChars: 'Use letters, spaces, apostrophes, and name separators only',
+        invalidChars: 'Use only letters, spaces, hyphens, apostrophes and periods',
         invalidTitle: 'Use plain text without < or > (up to 300 characters)',
       },
       bio: {
@@ -2597,6 +2608,101 @@ const dict = {
       forbidden: 'This app isn’t allowed to do that',
       notFound: 'This is no longer available',
       rateLimited: 'Too many attempts. Try again in a moment.',
+    },
+  },
+  uploadQuality: {
+    title: 'Upload quality',
+    section: 'Quality',
+    standard: {
+      title: 'Standard quality',
+      subtitle: 'Faster to send, smaller file size',
+    },
+    hd: {
+      title: 'HD quality',
+      subtitle: 'Slower to send, can be 6 times larger',
+    },
+    original: {
+      title: 'Original quality',
+      subtitle: 'Best available quality, may take longer to send',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Select the default quality for photos and videos you share in posts.',
+      chats: 'Select the default quality for photos and videos you send in chats.',
+    },
+    saveFailed: 'Couldn’t save your upload quality. Try again.',
+  },
+  productPlus: {
+    subscribe: 'Subscribe',
+    exploreOxyOne: 'Explore Oxy One',
+    title: 'Pay with Peable',
+    taxInclusiveSuffix: {
+      month: '/ month, tax included',
+      year: '/ year, tax included',
+    },
+    pricingUnavailable: 'Pricing unavailable',
+    comingSoon: 'Coming soon',
+    included: 'You already have {{product}}.',
+    cadenceMonth: 'Monthly',
+    cadenceYearShort: 'Annual',
+    cadenceYear: 'Annual · save 20%',
+    cadenceLabel: 'Billing period',
+    annualDiscount: 'Save 20% with annual billing.',
+    signInRequired: 'Sign in to subscribe or check whether you already have {{product}}.',
+    pending:
+      'Payment is pending. Closing this window does not cancel a payment already authorized.',
+    closed:
+      'This checkout has closed. Close this window and subscribe again to start a new checkout.',
+    fulfilled: 'Oxy has confirmed this subscription. Access is managed by your Oxy account.',
+    unavailable:
+      'We’re getting {{product}} subscriptions ready. You’ll be able to pay with Peable here.',
+    notReady:
+      'We’re getting {{product}} subscriptions ready. You’ll be able to pay with Peable here.',
+    unavailableInCountry:
+      "We can't sell to the United Kingdom yet. We'll open it as soon as our UK tax registration is done.",
+    review:
+      'This payment needs review. Do not start another payment. Check your account before trying again.',
+    rateLimited:
+      'Payments are busy right now. Wait a moment, then continue again to retry the same checkout.',
+    providerUnavailable:
+      'The payment provider is temporarily unavailable. Try again in a few moments to continue the same checkout.',
+    failed: 'We could not confirm the payment status. Try again to recover the same checkout.',
+    monthlyPrice: '{{price}} / month, tax included',
+    yearlyPrice: '{{price}} / year, tax included',
+    immediateStart:
+      'I accept the {{terms}} and want to start now; if I withdraw within 14 days I get back the unused part.',
+    termsLink: 'Terms',
+    annexD: 'Annex D (Oxy One)',
+    signIn: 'Sign in to continue',
+    continue: 'Continue to payment',
+    checkStatus: 'Check payment status',
+    billingCountryChoose: 'Choose a country',
+    billingCountry: 'Billing country',
+    countrySearch: 'Search countries',
+    noCountryMatches: 'Nothing matches',
+    checkout: {
+      dueToday: 'Total due today',
+      cardHint: "You'll enter your card on Peable's secure checkout page.",
+      cancelAnytime: 'Cancel anytime in {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'First renewal if you subscribe today: {{date}}',
+      cancel: 'Cancel subscription',
+      renews: 'Renews on {{date}}',
+      canceled: 'Cancellation scheduled. Plus ends on {{date}}.',
+      status: 'Payment needs attention.',
+      noSubscription: 'No standalone Plus subscription.',
+      loadFailed: 'Could not load your Plus subscription.',
+      cancelFailed: 'Could not cancel your subscription. Try again.',
+      withdraw: 'Withdraw from contract here',
+      confirmWithdrawal: 'Confirm withdrawal',
+      withdrawalReceived: 'Withdrawal received. Check your email for the acknowledgement.',
+      withdrawalFailed: 'Could not submit your withdrawal. Try again.',
     },
   },
 };

@@ -1,17 +1,20 @@
-import { productDefinitionSchema } from '@oxy.so/contracts';
+import { productDefinitionSchema, standalonePlusProduct } from '@oxy.so/contracts';
 import { and, eq, inArray } from 'drizzle-orm';
 import { CLARITY_BACKEND_APPLICATION_ID } from '../config/firstPartyApplications';
 import { INBOX_APPLICATION_ID } from '../config/inboxInference';
 import { getDb } from '../config/postgres';
 import { applications } from '../db/schema';
-import { HOMIIO_APPLICATION_ID } from '../scripts/seedOxyApplicationsSpecs';
+import { ALLO_APPLICATION_ID, HOMIIO_APPLICATION_ID } from '../scripts/seedOxyApplicationsSpecs';
 import { registerProductAccessConfiguration } from './productAccessPersistence.service';
 import {
   loadProductBillingCatalogue,
   type ProductBillingCatalogue,
 } from './productBillingCatalogue.service';
 
+/** The products each registered under the backend application that reads its grants. */
 const backendApplications = {
+  // Allo Plus (`@oxy.so/contracts` products/plus): sold on its own, read by Allo's backend.
+  allo: ALLO_APPLICATION_ID,
   clarity: CLARITY_BACKEND_APPLICATION_ID,
   homiio: HOMIIO_APPLICATION_ID,
   inbox: INBOX_APPLICATION_ID,
@@ -41,7 +44,7 @@ export async function registerOxyOneAccessCatalogue(
         configured.applicationId !== applicationId ||
         configured.ownerAccountId !== app.ownerAccountId)
     )
-      throw new Error(`Oxy One product ${id} must use its active backend application`);
+      throw new Error(`Product ${id} must use its active backend application`);
     return app
       ? [
           productDefinitionSchema.parse({
@@ -57,6 +60,11 @@ export async function registerOxyOneAccessCatalogue(
   const published = new Set(
     catalogue.personalPlans.map((plan) => `${plan.offerId}@${plan.offerVersion}`),
   );
+  // A standalone Plus other than Mention's (Allo's) registers the offers its plans publish, so
+  // publishing them in the catalogue is all its sale needs. Standalone billing owns Mention.
+  for (const plan of catalogue.productPlans)
+    if (plan.productId !== 'mention' && standalonePlusProduct(plan.productId))
+      published.add(`${plan.offerId}@${plan.offerVersion}`);
   const offers = catalogue.offers.filter((offer) => published.has(`${offer.id}@${offer.version}`));
   const referenced = new Set(
     offers.flatMap((offer) => offer.benefits.map((benefit) => benefit.productId)),

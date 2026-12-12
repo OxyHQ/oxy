@@ -185,6 +185,7 @@ import { productAccessFixture } from '../../services/__fixtures__/productAccessF
 import { FREE_STORAGE_BYTES, reservedStorageBytes } from '../../services/storageQuota.service';
 import { insertFile } from '../../services/fileRepository';
 import { fileUploadSessionService } from '../../services/fileUploadSessionSingleton';
+import { enqueueAssetVariantGeneration } from '../../queue/assetVariants.queue';
 
 jest.setTimeout(60_000);
 
@@ -1087,6 +1088,102 @@ describe("POST /assets/uploads — a signed-in person's upload, straight to stor
       filename: 'setup.exe',
     });
     expect(program.status).toBe(415);
+  });
+
+  it('stores encrypted ciphertext private, as octet-stream, marked by the server, unprocessed', async () => {
+    const person = await account();
+    signedInAs(person);
+    const enqueue = jest.mocked(enqueueAssetVariantGeneration);
+    enqueue.mockClear();
+    const bytes = randomBytes(8 * 1024 * 1024 + 512);
+
+    const { open, complete } = await uploadWhole('/assets/uploads', bytes, {
+      mime: 'video/mp4',
+      filename: 'attachment',
+      encrypted: true,
+      metadata: { encrypted: false, kind: 'video' },
+    });
+
+    expect(open.status).toBe(201);
+    expect(complete.status).toBe(200);
+    const stored = await fileRow(complete.body.data.file.id);
+    expect(stored).toMatchObject({
+      ownerUserId: person,
+      visibility: 'private',
+      mime: 'application/octet-stream',
+      metadata: { kind: 'video', encrypted: true },
+    });
+    expect(stored.storageKey.startsWith('public/')).toBe(false);
+    expect(mockObjects.get(stored.storageKey)).toMatchObject({
+      contentType: 'application/octet-stream',
+      disposition: 'attachment',
+    });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("records the application an encrypted upload came from: the client's, unless the session is an application's", async () => {
+    const person = await account();
+    const named = await application();
+    signedInAs(person);
+    const first = await uploadWhole('/assets/uploads', randomBytes(1024), {
+      mime: 'application/octet-stream',
+      filename: 'attachment',
+      encrypted: true,
+      app: named,
+      metadata: { encryptedApplicationId: 'forged' },
+    });
+    expect(first.complete.status).toBe(200);
+    expect((await fileRow(first.complete.body.data.file.id)).metadata).toMatchObject({
+      encrypted: true,
+      encryptedApplicationId: named,
+    });
+
+    const bound = await application();
+    signedInAs(person, bound);
+    const second = await uploadWhole('/assets/uploads', randomBytes(1024), {
+      mime: 'application/octet-stream',
+      filename: 'attachment',
+      encrypted: true,
+      app: named,
+    });
+    expect(second.complete.status).toBe(200);
+    expect((await fileRow(second.complete.body.data.file.id)).metadata).toMatchObject({
+      encryptedApplicationId: bound,
+    });
+  });
+
+  it('refuses an encrypted upload that is not private, and never lets metadata mark a plain one', async () => {
+    const person = await account();
+    signedInAs(person);
+    const bytes = randomBytes(256);
+    for (const visibility of ['public', 'unlisted']) {
+      const refused = await request('POST', '/assets/uploads', {
+        sha256: sha(bytes),
+        size: bytes.length,
+        mime: 'application/octet-stream',
+        encrypted: true,
+        visibility,
+      });
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toBe('ENCRYPTED_FILE_PRIVATE');
+    }
+
+    const { complete } = await uploadWhole('/assets/uploads', bytes, {
+      mime: 'application/octet-stream',
+      metadata: { encrypted: true },
+    });
+    expect(complete.status).toBe(200);
+    expect((await fileRow(complete.body.data.file.id)).metadata).toEqual({ upload: 'multipart' });
+
+    // The same bytes now held plain: an encrypted upload of them is refused.
+    const conflict = await request('POST', '/assets/uploads', {
+      sha256: sha(bytes),
+      size: bytes.length,
+      mime: 'application/octet-stream',
+      encrypted: true,
+    });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error).toBe('ENCRYPTED_FILE_CONFLICT');
   });
 
   it('refuses more than 8 GiB before a byte is sent', async () => {

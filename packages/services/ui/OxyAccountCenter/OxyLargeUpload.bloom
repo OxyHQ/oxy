@@ -124,6 +124,19 @@ let OXY_UPLOAD_PART_URL_REFRESH = 3000.0
 let OXY_UPLOAD_VERIFY_TIMEOUT = 1800.0
 let OXY_UPLOAD_VERIFY_POLL = 2.0
 
+/// A large upload's progress as one share, 0 to 1: reading the file for its hash the first tenth, sending it the rest, verifying
+/// the end.
+public func oxyUploadShare(_ progress: OxyUploadProgress) -> Double {
+  switch progress.phase {
+  case .hash:
+    return progress.fraction * 0.1
+  case .upload:
+    return 0.1 + progress.fraction * 0.9
+  case .verify:
+    return 1.0
+  }
+}
+
 /// The wait before a part's next attempt, in milliseconds: a second, doubled each attempt, at most thirty.
 public func oxyUploadBackoff(_ attempt: Int) -> Double {
   var wait = 1000.0
@@ -174,38 +187,81 @@ func sessionCall(
 /// already open for the same bytes; the stored file. `onProgress` hears each phase: the hash read, the bytes sent, the verification.
 /// `cancellation` stops it and discards the session; a part that keeps failing throws an `OxyUploadFailure` whose session a later call
 /// resumes; any refusal of the API throws one with its code.
+/// The file is encoded at `quality` first (`encodedForUpload`; Original, the default, sends it as it is), heard as the hash phase
+/// ("preparing") in thousandths.
 @MainActor
 public func uploadLargeOxyFile(
   _ account: OxyAccount,
   _ document: PickedDocument,
   visibility: String,
+  quality: UploadQuality = .original,
   cancellation: TaskSignal? = none,
+  onProgress: (OxyUploadProgress) -> Void,
+) async throws -> OxyFile {
+  let sent = await encodedForUpload(
+    document,
+    quality: quality,
+    onProgress: {
+      share in
+      onProgress(OxyUploadProgress(phase: .hash, done: Int(share * 1000.0), total: 1000))
+    },
+  )
+  do {
+    let file = try await uploadLargeOxyFileAsIs(
+      account,
+      sent,
+      visibility: visibility,
+      cancellation: cancellation,
+      onProgress: onProgress,
+    )
+    releaseEncoded(sent, of: document)
+    return file
+  } catch {
+    releaseEncoded(sent, of: document)
+    throw error
+  }
+}
+
+/// Lets go of a file `encodedForUpload` made, never of the picked one itself.
+func releaseEncoded(_ sent: PickedDocument, of document: PickedDocument) {
+  if sent.url != document.url { sent.release() }
+}
+
+/// `document` sent as it is; `encrypted` sends it as end-to-end encrypted ciphertext (`uploadEncryptedOxyFile`: the API's `encrypted`,
+/// as `application/octet-stream`).
+@MainActor
+func uploadLargeOxyFileAsIs(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  visibility: String,
+  encrypted: Bool = false,
+  cancellation: TaskSignal?,
   onProgress: (OxyUploadProgress) -> Void,
 ) async throws -> OxyFile {
   guard let total = document.size, total > 0 else {
     throw OxyUploadFailure(code: "NO_SIZE", status: 0, uploadId: none)
   }
-  let mime = document.mimeType ?? "application/octet-stream"
+  let mime = encrypted ? OXY_ENCRYPTED_FILE_MIME : (document.mimeType ?? "application/octet-stream")
   onProgress(OxyUploadProgress(phase: .hash, done: 0, total: total))
   let sha = try await FileDigest.sha256(
     of: document.url,
     cancellation: cancellation,
     onProgress: { read in onProgress(OxyUploadProgress(phase: .hash, done: read, total: total)) },
   )
-  let opened = try await sessionCall(
-    account,
-    .post,
-    "/assets/uploads",
-    json: jsonObject(
-      [
-        "sha256": String.encode(sha),
-        "size": Int.encode(total),
-        "mime": String.encode(mime),
-        "filename": String.encode(document.name),
-        "visibility": String.encode(visibility),
-      ],
-    ),
-  )
+  var request: [String: JSONValue] = [
+    "sha256": String.encode(sha),
+    "size": Int.encode(total),
+    "mime": String.encode(mime),
+    "filename": String.encode(document.name),
+    "visibility": String.encode(visibility),
+  ]
+  if encrypted {
+    request["encrypted"] = Bool.encode(true)
+    if let app = oxyEncryptedUploadApp(account.clientId) {
+      request["app"] = String.encode(app)
+    }
+  }
+  let opened = try await sessionCall(account, .post, "/assets/uploads", json: jsonObject(request))
   var finished = opened
   if let uploadId = opened.uploadId {
     do {

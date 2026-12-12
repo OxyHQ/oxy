@@ -1,9 +1,11 @@
 /**
  * The native display-name character policy at the profile write path.
  *
- * `cleanDisplayName` allows letters, combining marks, spaces and the apostrophe
- * — nothing else. Federated names are STRIPPED on ingest; a native edit gets a
- * 400 so the user fixes it at the source. This suite is about the native half.
+ * A person's name is a real name (`@oxy.so/core` `personName.ts`): letters,
+ * the marks on them, spaces, hyphens, apostrophes and periods, each where it
+ * may stand. Federated names are CLEANED on ingest; a native edit gets a 400
+ * (with `details.field` naming the part) so the user fixes it at the source.
+ * This suite is about the native half.
  *
  * Asserting that a mocked call did not happen is a proxy for "before any DB
  * write", not proof that the column is unchanged. Here the account is seeded with a
@@ -61,14 +63,19 @@ describe('a name outside the policy is refused and nothing is stored', () => {
     ['a :shortcode:', { last: 'Laura :bongoCat:' }],
     ['a symbol', { first: 'Dabid ⁂', last: 'OK' }],
     ['a digit', { first: 'Agent007' }],
-    ['a hyphen', { first: 'Mary-Jane' }],
-    ['a full stop', { last: 'St. Clair' }],
+    ['a hanging hyphen', { first: 'Mary-' }],
+    ['a lone full stop', { last: '. Clair' }],
+    ['superscript letters', { first: 'ᶜʸⁿⁱᶜⁱˢᵐ' }],
+    ['a fancy font', { first: '𝓑𝓮𝓷' }],
+    ['the owner’s example', { first: '⏩︎VOTE⏪︎ ᶜʸⁿⁱᶜⁱˢᵐ⁼ᵃᶜᶜᵉᵖᵗᵃⁿᶜᵉ (Ben Royce)' }],
   ])('rejects %s with a 400', async (_label, name) => {
     const id = await makeUser();
+    const part = Object.keys(name)[0];
 
     await expect(userService.updateUserProfile(id, { name })).rejects.toMatchObject({
       statusCode: 400,
       message: INVALID_NAME_MESSAGE,
+      details: { field: `name.${part}`, reason: 'invalidChars' },
     });
     await expect(userService.updateUserProfile(id, { name })).rejects.toBeInstanceOf(
       BadRequestError,
@@ -102,6 +109,9 @@ describe('a name inside the policy is stored verbatim', () => {
     ['an accented letter', { first: 'Renée', last: 'Étienne' }],
     ['an apostrophe', { first: "N'Golo", last: "O'Brien" }],
     ['a non-Latin script', { first: 'Ольга', last: '中村' }],
+    ['a hyphen', { first: 'Mary-Jane', last: 'Smith-Jones' }],
+    ['initials and a full stop', { first: 'J. R. R.', last: 'St. Clair' }],
+    ['a kanji iteration mark', { first: '健太', last: '佐々木' }],
   ])('accepts %s', async (_label, name) => {
     const id = await makeUser();
 

@@ -307,6 +307,17 @@ const dict = {
       unavailable: 'Detail penggunaan tidak tersedia',
       upgrade: 'Upgrade paket',
       manage: 'Kelola penyimpanan',
+      encryptedApp: 'File terenkripsi {{app}}',
+      encryptedOther: 'File terenkripsi lainnya',
+      encryptedNote:
+        'Terenkripsi end-to-end. Hanya aplikasinya yang bisa membukanya, jadi file ini tidak ada di file Anda.',
+      freeUp: 'Kosongkan ruang',
+      freeUpTitle: 'Kosongkan {{size}}?',
+      freeUpMessage:
+        'Semua isi “{{name}}” akan dihapus permanen. Isinya tidak bisa dibuka lagi, di aplikasi maupun di tempat lain.',
+      freeUpConfirm: 'Hapus',
+      freedUp: '{{size}} dikosongkan',
+      freeUpFailed: 'Tidak dapat mengosongkan ruang. Coba lagi.',
     },
     data: 'Data Anda di Oxy',
     settings: 'Setelan Oxy',
@@ -631,7 +642,21 @@ const dict = {
       rateLimited: 'Terlalu banyak percobaan. Coba lagi sebentar lagi.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Hanya gunakan huruf, spasi, tanda hubung, apostrof, dan titik',
+        invalidTitle: 'Gunakan teks biasa tanpa < atau > (maksimal 300 karakter)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Hanya gunakan huruf, spasi, tanda hubung, apostrof, dan titik',
+        invalidTitle: 'Gunakan teks biasa tanpa < atau > (maksimal 300 karakter)',
+      },
+    },
     accountCategory: {
       news: 'Berita',
       politics: 'Politik & kebijakan',
@@ -689,7 +714,7 @@ const dict = {
       save: 'Simpan perubahan',
       displayName: {
         label: 'Nama tampilan',
-        invalidChars: 'Hanya gunakan huruf, spasi, apostrof, dan pemisah nama',
+        invalidChars: 'Hanya gunakan huruf, spasi, tanda hubung, apostrof, dan titik',
         invalidTitle: 'Gunakan teks biasa tanpa < atau > (maksimal 300 karakter)',
       },
       bio: {
@@ -732,6 +757,102 @@ const dict = {
         archived: 'Akun diarsipkan',
         archiveFailed: 'Gagal mengarsipkan akun',
       },
+    },
+  },
+  uploadQuality: {
+    title: 'Kualitas unggahan',
+    section: 'Kualitas',
+    standard: {
+      title: 'Kualitas standar',
+      subtitle: 'Lebih cepat dikirim, ukuran file lebih kecil',
+    },
+    hd: {
+      title: 'Kualitas HD',
+      subtitle: 'Lebih lambat dikirim, bisa 6 kali lebih besar',
+    },
+    original: {
+      title: 'Kualitas asli',
+      subtitle: 'Kualitas terbaik yang tersedia, mungkin butuh waktu lebih lama untuk dikirim',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Pilih kualitas default untuk foto dan video yang kamu bagikan di postingan.',
+      chats: 'Pilih kualitas default untuk foto dan video yang kamu kirim di chat.',
+    },
+    saveFailed: 'Kualitas unggahan tidak dapat disimpan. Coba lagi.',
+  },
+  productPlus: {
+    subscribe: 'Berlangganan',
+    exploreOxyOne: 'Jelajahi Oxy One',
+    title: 'Bayar dengan Peable',
+    taxInclusiveSuffix: {
+      month: '/ bulan, termasuk pajak',
+      year: '/ tahun, termasuk pajak',
+    },
+    pricingUnavailable: 'Harga tidak tersedia',
+    comingSoon: 'Segera hadir',
+    included: 'Kamu sudah punya {{product}}.',
+    cadenceMonth: 'Bulanan',
+    cadenceYearShort: 'Tahunan',
+    cadenceYear: 'Tahunan · hemat 20%',
+    cadenceLabel: 'Periode penagihan',
+    annualDiscount: 'Hemat 20% dengan tagihan tahunan.',
+    signInRequired: 'Masuk untuk berlangganan atau memeriksa apakah kamu sudah punya {{product}}.',
+    pending:
+      'Pembayaran tertunda. Menutup jendela ini tidak membatalkan pembayaran yang sudah diotorisasi.',
+    closed:
+      'Pembayaran ini sudah ditutup. Tutup jendela ini dan berlangganan lagi untuk memulai pembayaran baru.',
+    fulfilled: 'Oxy telah mengonfirmasi langganan ini. Akses dikelola oleh akun Oxy kamu.',
+    unavailable:
+      'Kami sedang menyiapkan langganan {{product}}. Sebentar lagi kamu bisa membayar dengan Peable di sini.',
+    notReady:
+      'Kami sedang menyiapkan langganan {{product}}. Sebentar lagi kamu bisa membayar dengan Peable di sini.',
+    unavailableInCountry:
+      'Kami belum bisa menjual ke Inggris. Kami akan membukanya segera setelah pendaftaran pajak UK kami selesai.',
+    review:
+      'Pembayaran ini perlu ditinjau. Jangan memulai pembayaran lain. Periksa akunmu sebelum mencoba lagi.',
+    rateLimited:
+      'Pembayaran sedang sibuk. Tunggu sebentar, lalu lanjutkan lagi untuk mencoba ulang pembayaran yang sama.',
+    providerUnavailable:
+      'Penyedia pembayaran sedang tidak tersedia untuk sementara. Coba lagi beberapa saat lagi untuk melanjutkan pembayaran yang sama.',
+    failed:
+      'Kami tidak dapat mengonfirmasi status pembayaran. Coba lagi untuk melanjutkan pembayaran yang sama.',
+    monthlyPrice: '{{price}} / bulan, termasuk pajak',
+    yearlyPrice: '{{price}} / tahun, termasuk pajak',
+    immediateStart:
+      'Saya menerima {{terms}} dan ingin mulai sekarang; jika saya menarik diri dalam 14 hari, saya mendapat pengembalian dana untuk bagian yang belum digunakan.',
+    termsLink: 'Ketentuan',
+    annexD: 'Lampiran D (Oxy One)',
+    signIn: 'Masuk untuk melanjutkan',
+    continue: 'Lanjutkan ke pembayaran',
+    checkStatus: 'Periksa status pembayaran',
+    billingCountryChoose: 'Pilih negara',
+    billingCountry: 'Negara penagihan',
+    countrySearch: 'Cari negara',
+    noCountryMatches: 'Tidak ada yang cocok',
+    checkout: {
+      dueToday: 'Total yang dibayar hari ini',
+      cardHint: 'Kamu akan memasukkan kartu di halaman pembayaran aman Peable.',
+      cancelAnytime: 'Batalkan kapan saja di {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Perpanjangan pertama jika berlangganan hari ini: {{date}}',
+      cancel: 'Batalkan langganan',
+      renews: 'Diperpanjang pada {{date}}',
+      canceled: 'Pembatalan dijadwalkan. Plus berakhir pada {{date}}.',
+      status: 'Pembayaran perlu diperiksa.',
+      noSubscription: 'Tidak ada langganan Plus mandiri.',
+      loadFailed: 'Langganan Plus gagal dimuat.',
+      cancelFailed: 'Langganan gagal dibatalkan. Coba lagi.',
+      withdraw: 'Tarik diri dari kontrak di sini',
+      confirmWithdrawal: 'Konfirmasi penarikan diri',
+      withdrawalReceived: 'Permintaan penarikan diri diterima. Periksa email untuk tanda terima.',
+      withdrawalFailed: 'Permintaan penarikan diri gagal dikirim. Coba lagi.',
     },
   },
 };

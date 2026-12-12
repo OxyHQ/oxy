@@ -303,6 +303,17 @@ const dict = {
       unavailable: '使用状況を取得できません',
       upgrade: 'プランをアップグレード',
       manage: 'ストレージを管理',
+      encryptedApp: '{{app}} の暗号化ファイル',
+      encryptedOther: 'その他の暗号化ファイル',
+      encryptedNote:
+        'エンドツーエンドで暗号化されています。開けるのはアプリだけなので、ファイルには表示されません。',
+      freeUp: '空き容量を増やす',
+      freeUpTitle: '{{size}} を解放しますか？',
+      freeUpMessage:
+        '「{{name}}」の内容はすべて完全に削除されます。アプリでもほかの場所でも開けなくなります。',
+      freeUpConfirm: '削除',
+      freedUp: '{{size}} を解放しました',
+      freeUpFailed: '容量を解放できませんでした。もう一度お試しください。',
     },
     data: 'Oxyのデータ',
     settings: 'Oxyの設定',
@@ -622,7 +633,21 @@ const dict = {
       rateLimited: '試行回数が多すぎます。しばらくしてからもう一度お試しください。',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: '文字、スペース、ハイフン、アポストロフィ、ピリオドのみ使用できます',
+        invalidTitle: '< や > を含まないプレーンテキストを使用してください(300文字まで)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: '文字、スペース、ハイフン、アポストロフィ、ピリオドのみ使用できます',
+        invalidTitle: '< や > を含まないプレーンテキストを使用してください(300文字まで)',
+      },
+    },
     accountCategory: {
       news: 'ニュース',
       politics: '政治',
@@ -680,7 +705,7 @@ const dict = {
       save: '変更を保存',
       displayName: {
         label: '表示名',
-        invalidChars: '文字、スペース、アポストロフィ、名前の区切り文字のみ使用できます',
+        invalidChars: '文字、スペース、ハイフン、アポストロフィ、ピリオドのみ使用できます',
         invalidTitle: '< や > を含まないプレーンテキストを使用してください(300文字まで)',
       },
       bio: {
@@ -722,6 +747,103 @@ const dict = {
         archived: 'アカウントをアーカイブしました',
         archiveFailed: 'アカウントをアーカイブできませんでした',
       },
+    },
+  },
+  uploadQuality: {
+    title: 'アップロード画質',
+    section: '画質',
+    standard: {
+      title: '標準画質',
+      subtitle: '送信が速く、ファイルサイズが小さい',
+    },
+    hd: {
+      title: 'HD画質',
+      subtitle: '送信に時間がかかり、最大6倍のサイズになることがあります',
+    },
+    original: {
+      title: 'オリジナル画質',
+      subtitle: '利用できる最高の画質。送信に時間がかかる場合があります',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: '投稿で共有する写真と動画のデフォルトの画質を選択します。',
+      chats: 'チャットで送信する写真と動画のデフォルトの画質を選択します。',
+    },
+    saveFailed: 'アップロード画質を保存できませんでした。もう一度お試しください。',
+  },
+  productPlus: {
+    subscribe: '登録する',
+    exploreOxyOne: 'Oxy One を見る',
+    title: 'Peable で支払う',
+    taxInclusiveSuffix: {
+      month: '／月（税込）',
+      year: '／年（税込）',
+    },
+    pricingUnavailable: '価格を表示できません',
+    comingSoon: '近日公開',
+    included: 'すでに {{product}} をご利用中です。',
+    cadenceMonth: '月払い',
+    cadenceYearShort: '年払い',
+    cadenceYear: '年払い · 20%お得',
+    cadenceLabel: '請求期間',
+    annualDiscount: '年払いなら20%お得です。',
+    signInRequired: '登録するか、すでに {{product}} をお持ちか確認するにはサインインしてください。',
+    pending:
+      'お支払いは保留中です。このウィンドウを閉じても、承認済みのお支払いは取り消されません。',
+    closed:
+      'このお支払い手続きは終了しました。このウィンドウを閉じて、もう一度登録すると新しい手続きを開始できます。',
+    fulfilled:
+      'Oxy がこのサブスクリプションを確認しました。アクセスは Oxy アカウントで管理されます。',
+    unavailable:
+      '{{product}} のサブスクリプションを準備しています。まもなくここで Peable で支払えるようになります。',
+    notReady:
+      '{{product}} のサブスクリプションを準備しています。まもなくここで Peable で支払えるようになります。',
+    unavailableInCountry:
+      'まだイギリスでは販売できません。英国の税務登録が完了次第、提供を開始します。',
+    review:
+      'このお支払いは確認が必要です。別のお支払いを開始しないでください。再度お試しになる前にアカウントをご確認ください。',
+    rateLimited:
+      '現在、お支払いが混み合っています。しばらく待ってから、もう一度続行すると同じお支払い手続きを再試行できます。',
+    providerUnavailable:
+      'お支払いプロバイダーが一時的に利用できません。しばらくしてからもう一度お試しいただくと、同じお支払い手続きを続行できます。',
+    failed:
+      'お支払いの状況を確認できませんでした。もう一度お試しいただくと、同じお支払い手続きを再開できます。',
+    monthlyPrice: '{{price}}／月（税込）',
+    yearlyPrice: '{{price}}／年（税込）',
+    immediateStart:
+      '{{terms}}に同意し、今すぐ利用を開始することを希望します。14日以内に契約を撤回した場合、未使用分の返金を受けます。',
+    termsLink: '利用規約',
+    annexD: '付属書D（Oxy One）',
+    signIn: 'サインインして続行',
+    continue: 'お支払いに進む',
+    checkStatus: 'お支払い状況を確認',
+    billingCountryChoose: '国を選択',
+    billingCountry: '請求先国',
+    countrySearch: '国を検索',
+    noCountryMatches: '一致するものはありません',
+    checkout: {
+      dueToday: '本日のお支払い合計',
+      cardHint: 'カード情報は Peable の安全な支払いページで入力します。',
+      cancelAnytime: '{{settings}} → Plus でいつでも解約できます',
+    },
+    settings: {
+      firstRenewal: '本日登録した場合の初回更新日：{{date}}',
+      cancel: 'サブスクリプションを解約',
+      renews: '{{date}}に更新',
+      canceled: '解約を予約しました。Plusは{{date}}に終了します。',
+      status: 'お支払いをご確認ください。',
+      noSubscription: 'Plus単体のサブスクリプションはありません。',
+      loadFailed: 'Plusのサブスクリプションを読み込めませんでした。',
+      cancelFailed: 'サブスクリプションを解約できませんでした。もう一度お試しください。',
+      withdraw: 'ここで契約を撤回する',
+      confirmWithdrawal: '契約の撤回を確定する',
+      withdrawalReceived: '契約の撤回を受け付けました。受領確認はメールでご確認ください。',
+      withdrawalFailed: '撤回を送信できませんでした。もう一度お試しください。',
     },
   },
 };

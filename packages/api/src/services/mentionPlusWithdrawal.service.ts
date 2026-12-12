@@ -1,5 +1,10 @@
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Peable } from '@peable.to/sdk';
+import {
+  standalonePlusOfferIds,
+  standalonePlusProduct,
+  standalonePlusProductOfOffer,
+} from '@oxy.so/contracts';
 import { getDb } from '../config/postgres';
 import { assertBillingDatabaseNamespace } from '../config/billingNamespace';
 import {
@@ -12,7 +17,6 @@ import {
 import { ApiError } from '../utils/error';
 import { logger } from '../utils/logger';
 import { sendMentionPlusWithdrawalAcknowledgement } from './mentionPlusWithdrawal.mail';
-import { isMentionPlusOffer } from './mentionPlusCheckoutPolicy';
 import { peableReference } from './peablePersonalBilling.service';
 import {
   voidMentionPlusSwitchCredit,
@@ -68,7 +72,21 @@ export function withdrawalRefundMinorUnits(
   return immediateStartAcceptedAt ? proratedWithdrawalRefund(paid, start, end, requestedAt) : paid;
 }
 
-async function initialPlusPayments(accountId: string) {
+/**
+ * The account's first payments for a standalone Plus it bought for itself: every product's
+ * (`@oxy.so/contracts` products/plus), or only `productId`'s. One table and one window for all of
+ * them (`mention_plus_withdrawals` keeps Allo Plus withdrawals too: its rows name a source, never a
+ * product).
+ */
+function plusOfferIds(productId?: string): string[] {
+  if (productId === undefined) return standalonePlusOfferIds();
+  const product = standalonePlusProduct(productId);
+  return product ? [product.offers.month.offerId, product.offers.year.offerId] : [];
+}
+
+async function initialPlusPayments(accountId: string, productId?: string) {
+  const offerIds = plusOfferIds(productId);
+  if (!offerIds.length) return [];
   const db = getDb();
   const namespace = await assertBillingDatabaseNamespace(db);
   const rows = await db
@@ -115,10 +133,7 @@ async function initialPlusPayments(accountId: string) {
         eq(personalPlanCheckoutIntents.priceProvider, 'peable'),
         eq(personalPlanCheckoutIntents.offerKind, 'individual'),
         eq(personalPlanCheckoutIntents.state, 'fulfilled'),
-        inArray(personalPlanCheckoutIntents.offerId, [
-          'mention_plus_monthly',
-          'mention_plus_annual',
-        ]),
+        inArray(personalPlanCheckoutIntents.offerId, offerIds),
       ),
     );
   return rows.map((row) => {
@@ -127,8 +142,15 @@ async function initialPlusPayments(accountId: string) {
   });
 }
 
-export async function listMentionPlusWithdrawals(accountId: string, now = new Date()) {
+/** The account's recorded withdrawals and the ones it may still declare, of every standalone Plus or `productId`'s. */
+export async function listMentionPlusWithdrawals(
+  accountId: string,
+  now = new Date(),
+  productId?: string,
+) {
   await assertBillingDatabaseNamespace(getDb());
+  const payments = await initialPlusPayments(accountId, productId);
+  const sources = new Set(payments.map((payment) => payment.sourceId));
   const recorded = await getDb()
     .select({
       sourceId: mentionPlusWithdrawals.sourceId,
@@ -136,22 +158,27 @@ export async function listMentionPlusWithdrawals(accountId: string, now = new Da
     })
     .from(mentionPlusWithdrawals)
     .where(eq(mentionPlusWithdrawals.accountId, accountId));
-  const result = recorded.map(({ sourceId, requestedAt }) => ({
-    sourceId,
-    requestedAt: requestedAt.toISOString() as string | null,
-  }));
+  const result = recorded
+    // A product's list holds its own sources only (a recorded row always has its first payment).
+    .filter(({ sourceId }) => productId === undefined || sources.has(sourceId))
+    .map(({ sourceId, requestedAt }) => ({
+      sourceId,
+      requestedAt: requestedAt.toISOString() as string | null,
+    }));
   const withdrawn = new Set(recorded.map((row) => row.sourceId));
-  for (const payment of await initialPlusPayments(accountId)) {
+  for (const payment of payments) {
     if (!withdrawn.has(payment.sourceId) && payment.deadline > now.getTime())
       result.push({ sourceId: payment.sourceId, requestedAt: null });
   }
   return result;
 }
 
+/** Record a withdrawal from `sourceId`, a standalone Plus of the account's (of `productId` when named). */
 export async function requestMentionPlusWithdrawal(
   accountId: string,
   sourceId: string,
   now = new Date(),
+  productId?: string,
 ) {
   const db = getDb();
   await assertBillingDatabaseNamespace(db);
@@ -161,7 +188,7 @@ export async function requestMentionPlusWithdrawal(
   );
   const [existing] = await db.select().from(mentionPlusWithdrawals).where(owned);
   if (existing) return existing;
-  const payments = (await initialPlusPayments(accountId)).filter(
+  const payments = (await initialPlusPayments(accountId, productId)).filter(
     (row) => row.sourceId === sourceId,
   );
   const [payment] = payments;
@@ -202,7 +229,25 @@ async function acknowledge(row: Withdrawal) {
     .from(users)
     .where(eq(users.id, row.accountId));
   if (!account?.email) throw new Error('Billing acknowledgement address unavailable');
-  await sendMentionPlusWithdrawalAcknowledgement(account.email, account.languages, row);
+  // The Plus the source is (its first payment's offer): the acknowledgement names it.
+  const [intent] = await getDb()
+    .select({ offerId: personalPlanCheckoutIntents.offerId })
+    .from(personalPlanCheckoutIntents)
+    .where(
+      and(
+        eq(personalPlanCheckoutIntents.fulfilledSourceId, row.sourceId),
+        eq(personalPlanCheckoutIntents.subjectAccountId, row.accountId),
+      ),
+    )
+    .limit(1);
+  const product = intent && standalonePlusProductOfOffer(intent.offerId);
+  if (!product) throw new Error('Withdrawal subscription product unavailable');
+  await sendMentionPlusWithdrawalAcknowledgement(
+    account.email,
+    account.languages,
+    row,
+    product.displayName,
+  );
   await getDb()
     .update(mentionPlusWithdrawals)
     .set({ acknowledgedAt: new Date() })
@@ -213,11 +258,8 @@ async function settle(row: Withdrawal, { client, contextFor }: Billing, now: Dat
   if (row.settledAt) return;
   const scope = eq(mentionPlusWithdrawals.sourceId, row.sourceId);
   const context = await contextFor(row.sourceId);
-  if (
-    context.accountId !== row.accountId ||
-    context.origin !== 'individual' ||
-    !isMentionPlusOffer(context.offerId)
-  )
+  const product = standalonePlusProductOfOffer(context.offerId);
+  if (context.accountId !== row.accountId || context.origin !== 'individual' || !product)
     throw new Error('Withdrawal subscription ownership differs');
   const invoice = await readPaidInvoice(client, context, row.invoiceId, now);
   if (
@@ -247,7 +289,8 @@ async function settle(row: Withdrawal, { client, contextFor }: Billing, now: Dat
     }
     if (subscription.status !== 'canceled') throw new Error('Withdrawal cancellation unconfirmed');
     if (row.refundMinorUnits) {
-      const externalRef = `oxy-mention-plus-withdrawal:${row.sourceId}`;
+      // `oxy-mention-plus-withdrawal:<source>` for Mention Plus, as every refund before Allo Plus.
+      const externalRef = `oxy-${product.productId}-plus-withdrawal:${row.sourceId}`;
       const refund = current.refundId
         ? await client.refunds.retrieve(current.refundId)
         : await client.refunds.create(
@@ -303,6 +346,6 @@ export async function processMentionPlusWithdrawals(billing: Billing, now = new 
       settle(claimed, billing, now),
     ]);
     if (outcomes.some((outcome) => outcome.status === 'rejected'))
-      logger.warn('Mention Plus withdrawal work deferred', { sourceId });
+      logger.warn('Plus withdrawal work deferred', { sourceId });
   }
 }

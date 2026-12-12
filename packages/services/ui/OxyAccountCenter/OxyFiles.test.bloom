@@ -32,6 +32,16 @@ test("a page says whether more follow and where the next starts; the trash asks 
   #expect(oxyFilesPath(.trash, offset: 40) == "/assets?limit=40&offset=40&status=trash")
 }
 
+test("an end-to-end encrypted file is never one of the listed files; an encrypted upload names the app's client id") {
+  let page = readOxyFilesPage(try! JSON.parse("{\"files\":[{\"id\":\"a\",\"metadata\":{\"encrypted\":true}},{\"id\":\"b\",\"metadata\":{\"encrypted\":false}},{\"id\":\"c\"}],\"hasMore\":false}"), offset: 0)
+  #expect(page.files.map { $0.id } == ["b", "c"])
+  #expect(isEncryptedOxyFileRecord(try! JSON.parse("{\"id\":\"a\",\"metadata\":{\"encrypted\":true}}")))
+  #expect(!isEncryptedOxyFileRecord(try! JSON.parse("{\"id\":\"a\",\"metadata\":{\"encrypted\":\"true\"}}")))
+  #expect(!isEncryptedOxyFileRecord(none))
+  #expect(oxyEncryptedUploadApp(" oxy_dk_allo ") == "oxy_dk_allo")
+  #expect(oxyEncryptedUploadApp("") == none)
+}
+
 test("each mode shows its files, a lost file only under all and documents") {
   let files = [
     file("p", "image/png"),

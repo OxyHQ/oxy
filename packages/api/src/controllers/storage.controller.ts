@@ -1,7 +1,7 @@
 import { loadProductBillingCatalogue } from '../services/productBillingCatalogue.service';
 import { storageCapacityDetail, reservedStorageBytes } from '../services/storageQuota.service';
 import type { Response } from 'express';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, not, sql } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { fileVariants, files } from '../db/schema';
 import { resolveUserSubscriptionPlan } from '../utils/subscriptionPlan';
@@ -9,6 +9,12 @@ import type { AuthRequest } from '../middleware/auth';
 import { logger } from '../utils/logger';
 import { storedMail } from '../services/folderCounts';
 import { sendIfDatabaseReadOnly } from '../utils/databaseReadOnly';
+import { encryptedFileCondition } from '../services/fileRepository';
+import {
+  encryptedStorageByApplication,
+  UNATTRIBUTED_ENCRYPTED_FILES,
+} from '../services/encryptedFileStorage.service';
+import { assetService } from '../services/assetServiceSingleton';
 
 const STORAGE_CATEGORIES = ['documents', 'photosVideos', 'recordings', 'other'] as const;
 type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
@@ -87,8 +93,20 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
         count: sql<string>`count(*)`,
       })
       .from(files)
-      .where(and(eq(files.ownerUserId, userId), eq(files.status, 'active')))
+      .where(
+        and(
+          eq(files.ownerUserId, userId),
+          eq(files.status, 'active'),
+          // Encrypted files are counted by application below, not by type.
+          not(encryptedFileCondition()),
+        ),
+      )
       .groupBy(CATEGORY);
+
+    // End-to-end encrypted files (`encryptedFileStorage.service.ts`): one item
+    // per application they came from, which the person can free.
+    const encryptedFiles = await encryptedStorageByApplication(userId);
+    const encryptedBytes = encryptedFiles.reduce((sum, item) => sum + item.bytes, 0);
 
     const breakdown: Record<StorageCategory, { bytes: number; count: number }> = {
       documents: { bytes: 0, count: 0 },
@@ -110,6 +128,7 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
       breakdown.photosVideos.bytes +
       breakdown.recordings.bytes +
       breakdown.other.bytes +
+      encryptedBytes +
       mail.bytes;
 
     return res.json({
@@ -135,6 +154,7 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
         family: { bytes: 0, count: 0 },
         other: breakdown.other,
       },
+      encryptedFiles,
       updatedAt: new Date().toISOString(),
     });
   } catch (error) {
@@ -147,5 +167,39 @@ export const getStorageUsage = async (req: AuthRequest, res: Response) => {
       message: 'Error computing storage usage',
       error: error instanceof Error ? error.message : 'Unknown error',
     });
+  }
+};
+
+/** The longest `:application` segment `freeEncryptedStorage` takes (an application id). */
+const MAX_APPLICATION_SEGMENT = 200;
+
+/**
+ * `DELETE /storage/encrypted/:application`: deletes, for good, the signed-in
+ * person's end-to-end encrypted files recorded for that application
+ * (`unattributed`: those no application was recorded for), a batch at a time
+ * (`AssetService.freeEncryptedStorage`). Never another account's file, a
+ * plain file, or another application's. `hasMore` asks the client to call
+ * again.
+ */
+export const freeEncryptedStorage = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?._id?.toString() || req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    const segment = String(req.params.application ?? '').trim();
+    if (!segment || segment.length > MAX_APPLICATION_SEGMENT) {
+      return res.status(400).json({ message: 'An application id is required' });
+    }
+    const applicationId = segment === UNATTRIBUTED_ENCRYPTED_FILES ? null : segment;
+    const freed = await assetService.freeEncryptedStorage(userId, applicationId);
+    return res.json({ applicationId, ...freed });
+  } catch (error) {
+    if (sendIfDatabaseReadOnly(res, error)) return;
+    logger.error(
+      'Error freeing encrypted storage',
+      error instanceof Error ? error : new Error(String(error)),
+    );
+    return res.status(500).json({ message: 'Error freeing encrypted storage' });
   }
 };

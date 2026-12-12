@@ -1160,6 +1160,66 @@ and 4.20.0/11.11.0 meanwhile); `@oxy.so/contracts` has nothing new and stays
   instead — the stream objects 60,000 per address per 15 min and 600 per
   session per minute.
 
+### End-to-end encrypted files (2026-12-12)
+
+Allo's chat (the Allo app and Mention's chat) sends photos, videos and files
+end-to-end encrypted, on Oxy files like any other app's: the same picker and
+upload API, with the client encoding, then sealing the file with a fresh key
+that travels only inside the MLS message, then uploading the CIPHERTEXT with
+an explicit flag (`utils/encryptedFiles.ts`):
+
+- **Upload.** `POST /assets/upload` multipart field `encrypted=true`, or
+  `POST /assets/uploads` body `encrypted: true` (a large upload, the same
+  flag carried by its session to the file). Anything but `true`/`false` in
+  the multipart field is 400.
+- **Stored** `private` (any other visibility is 400 `ENCRYPTED_FILE_PRIVATE`,
+  at upload and at every later change: `PATCH /assets/:id/visibility`, a
+  link's visibility, `/assets/complete` on the row), as
+  `application/octet-stream` whatever type the client declared, with the
+  server-owned `metadata.encrypted: true`. A caller never sets or removes
+  `encrypted` through `metadata` on any path, as with `metadata.svg`
+  (`withoutServerOwnedMetadata`, `utils/serverOwnedMetadata.ts`). Supervised
+  accounts may upload them (they stay private).
+- **Never processed.** No renditions, probe or thumbnails are queued
+  (`queueVariantGeneration` skips it), a `?variant=` is 404, and it never
+  reaches the CDN (a private key; `/stream` serves it as a sandboxed
+  `attachment`).
+- **Read.** `checkMediaAccess`: the owner as always, and any SIGNED-IN person
+  who has its id — the bytes are ciphertext, the key is in the message —
+  through the same ladder as an unlisted file: supervision's decision, mutual
+  block and restriction still refuse. An anonymous caller is refused. A
+  non-owner calls `GET /assets/:id/url` (an origin `/stream?mt=` URL with a
+  media token, 900 s) or `/assets/:id/stream` with their bearer. `GET
+  /assets/:id` stays the owner's (404 to anybody else, like any private
+  file), so a non-owner learns nothing but the bytes.
+- **Dedupe.** Encrypted bytes the owner already holds as a PLAIN file are 409
+  `ENCRYPTED_FILE_CONFLICT` (a fresh key makes this all but impossible); the
+  plain file is neither opened up nor handed back as ciphertext.
+- **Deletion** stays the owner's (`DELETE /assets/:id`).
+- **Out of the library, one item in storage** (2026-12-12). Only its app can
+  open an encrypted file, so it is not the person's to browse: `GET /assets`
+  leaves it out of the library and the trash (and their counts). Each upload
+  records the application it came from as the server-owned
+  `metadata.encryptedApplicationId` (`services/encryptedFileStorage.service.ts`:
+  the session's application, an application token's, the registered `Origin`'s,
+  else the client's `app` — the shared device session cannot say which app it
+  is); `GET /storage/usage` shows each application's encrypted files, active and
+  in trash, as ONE item (`encryptedFiles`: `applicationId`, the registry `name`
+  and `icon`, `bytes`, `count`), counted in `totalUsedBytes` and in no category,
+  and `DELETE /storage/encrypted/:application` (`unattributed` for files no
+  application was recorded for) deletes them for good, a batch at a time —
+  never to trash: nobody can open them anyway, and the point is the space. Only
+  that account's encrypted files of that application go; the attachments that
+  named them show as no longer available in the app. No column or index: the
+  metadata and `files_owner_user_id_status_idx` serve both.
+
+The Bloom client (`@oxy.so/services`): `uploadEncryptedOxyFile` uploads a
+sealed local file as is (naming the app's client id as `app`), and
+`FileManagementScreen`'s `handOff` mode hands the picked documents to the app
+(which encodes and seals them) instead of uploading them. The account menu's
+storage card lists each app's encrypted files ("Allo encrypted files") with
+Free up space, confirmed.
+
 ### Required changes in other repositories (stage 4c)
 
 - **Syra** (TODO(oxy-4b)): podcast and music audio into Oxy Files — the

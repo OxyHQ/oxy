@@ -34,6 +34,43 @@ test("the server's total stands alone when the breakdown is missing or does not 
   #expect(accountStorageSegments(storage("{\"totalUsedBytes\":0,\"totalLimitBytes\":100,\"categories\":{}}"))!.isEmpty)
 }
 
+test("each app's encrypted files read as one item; none from a server before them, an empty one left out") {
+  let read = storage("{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"encryptedFiles\":[{\"applicationId\":\"app-allo\",\"name\":\"Allo\",\"icon\":null,\"bytes\":30,\"count\":4},{\"applicationId\":null,\"name\":null,\"bytes\":5,\"count\":1},{\"applicationId\":\"app-x\",\"name\":\"X\",\"bytes\":0,\"count\":0}]}")
+  #expect(read.encrypted == [
+    EncryptedStorageItem(applicationId: "app-allo", name: "Allo", bytes: 30.0, count: 4),
+    EncryptedStorageItem(applicationId: none, name: none, bytes: 5.0, count: 1),
+  ])
+  #expect(storage("{\"totalUsedBytes\":1,\"totalLimitBytes\":2}").encrypted.isEmpty)
+}
+
+test("the bar shows each app's encrypted files after the categories, in their colour, and Other keeps only what is unattributed") {
+  let segments = accountStorageSegments(storage("{\"totalUsedBytes\":100,\"totalLimitBytes\":200,\"categories\":{\"photosVideos\":{\"bytes\":40},\"documents\":{\"bytes\":10}},\"encryptedFiles\":[{\"applicationId\":\"app-allo\",\"name\":\"Allo\",\"bytes\":30,\"count\":4},{\"applicationId\":null,\"name\":null,\"bytes\":5,\"count\":1}]}"))!
+  #expect(segments.map { $0.key } == ["accountMenu.storage.categories.photosVideos", "accountMenu.storage.categories.documents", "accountMenu.storage.categories.other", "accountMenu.storage.encrypted.app-allo", "accountMenu.storage.encrypted.unattributed"])
+  #expect(segments.map { $0.bytes } == [40.0, 10.0, 15.0, 30.0, 5.0])
+  #expect(segments[3].tint == ENCRYPTED_STORAGE_TINT)
+  #expect(segments[3].encrypted?.name == "Allo")
+  #expect(segments[0].encrypted == none)
+  // More encrypted bytes than the total: the server's total alone.
+  let over = accountStorageSegments(storage("{\"totalUsedBytes\":10,\"totalLimitBytes\":200,\"categories\":{},\"encryptedFiles\":[{\"applicationId\":\"a\",\"bytes\":20}]}"))!
+  #expect(over.map { $0.key } == ["accountMenu.storage.used"])
+}
+
+test("an item is named by its app, else as other encrypted files; freeing it asks for its app, a batch at a time") {
+  let allo = EncryptedStorageItem(applicationId: "app/allo", name: "Allo", bytes: 30.0, count: 4)
+  let other = EncryptedStorageItem(applicationId: none, name: none, bytes: 5.0, count: 1)
+  let gone = EncryptedStorageItem(applicationId: "app-gone", name: none, bytes: 5.0, count: 1)
+  let phrase: (String, [String: String]) -> String = { key, args in "\(key):\(args["app"] ?? "")" }
+  #expect(encryptedStorageLabel(allo, text: { $0 }, phrase: phrase) == "accountMenu.storage.encryptedApp:Allo")
+  #expect(encryptedStorageLabel(other, text: { $0 }, phrase: phrase) == "accountMenu.storage.encryptedOther")
+  #expect(encryptedStorageLabel(gone, text: { $0 }, phrase: phrase) == "accountMenu.storage.encryptedOther")
+  #expect(encryptedStoragePath(allo) == "/storage/encrypted/app%2Fallo")
+  #expect(encryptedStoragePath(other) == "/storage/encrypted/unattributed")
+  #expect(encryptedStoragePath(gone) == "/storage/encrypted/app-gone")
+  #expect(readFreedEncryptedStorage(try! JSON.parse("{\"applicationId\":\"a\",\"deletedCount\":3,\"deletedBytes\":3072,\"hasMore\":true}")) == FreedEncryptedStorage(bytes: 3072.0, hasMore: true))
+  #expect(readFreedEncryptedStorage(try! JSON.parse("{\"deletedBytes\":0}")) == FreedEncryptedStorage(bytes: 0.0, hasMore: false))
+  #expect(readFreedEncryptedStorage(try! JSON.parse("{\"message\":\"no\"}")) == none)
+}
+
 test("sizes read in readable units, shares with one decimal") {
   #expect([0.0, 32.0, 1024.0, 2.5 * 1024.0 * 1024.0, 15.0 * 1024.0 * 1024.0 * 1024.0, 2.0 * 1024.0 * 1024.0 * 1024.0 * 1024.0].map { formatStorageSize($0) } == ["0 B", "32 B", "1 KB", "2.5 MB", "15 GB", "2 TB"])
   #expect(storageShareText(storageShare(25.0, of: 200.0), locale: "en") == "12.5%")

@@ -63,7 +63,7 @@ test("the label says asked, idle, off here or active") {
 test("the store keeps a seed it already holds, and a refused follow puts the status back with its code") {
   let account = OxyAccount(clientId: "client-1", apiURL: TARGET_NOWHERE, clock: { 1000.0 })
   await account.start()
-  let store = OxyFollowTargets()
+  let store = OxyFollowTargets.shared
   await store.seed(account, ["t1": FollowStatus(globalState: "none")])
   await store.seed(account, ["t1": FollowStatus(globalState: "active")])
   #expect(await store.status(account, "t1")?.globalState == "none")

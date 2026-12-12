@@ -1,10 +1,10 @@
-import { isValidAccountName, isValidDisplayName } from '@oxy.so/core';
 import {
-  MAX_DISPLAY_NAME_LENGTH,
-  cleanAccountName,
   cleanDisplayName,
-  untrustedNameColumns,
-} from '../displayNameSanitize';
+  isValidAccountName,
+  isValidDisplayName,
+  MAX_DISPLAY_NAME_LENGTH,
+} from '@oxy.so/core';
+import { cleanAccountName, untrustedNameColumns } from '../displayNameSanitize';
 
 // Every non-ASCII fixture is spelled out with explicit \u escapes so its exact
 // code points (and thus NFC/combining behaviour) are unambiguous regardless of
@@ -153,12 +153,14 @@ describe('displayNameSanitize', () => {
       expect(cleanDisplayName('Agent007')).toBe('Agent');
     });
 
-    it('strips hyphens', () => {
-      expect(cleanDisplayName('Jean-Luc')).toBe('Jean Luc');
+    it('keeps a hyphen between letters and strips one that is not', () => {
+      expect(cleanDisplayName('Jean-Luc')).toBe('Jean-Luc');
+      expect(cleanDisplayName('Jean - Luc -')).toBe('Jean Luc');
     });
 
-    it('strips dots', () => {
-      expect(cleanDisplayName('J.R.R. Tolkien')).toBe('J R R Tolkien');
+    it('keeps a period after a letter and strips one that is not', () => {
+      expect(cleanDisplayName('J.R.R. Tolkien')).toBe('J.R.R. Tolkien');
+      expect(cleanDisplayName('... Tolkien ..')).toBe('Tolkien');
     });
 
     it('strips punctuation and symbols', () => {
@@ -346,9 +348,10 @@ describe('displayNameSanitize', () => {
       expect(cleanDisplayName('a\u{1f427}·b')).toBe('a b');
     });
 
-    it('does not reopen the ASCII hyphen', () => {
-      expect(cleanDisplayName('Jean-Luc')).toBe('Jean Luc');
-      expect(isValidDisplayName('Jean-Luc')).toBe(false);
+    it('takes the ASCII hyphen as a separator too (owner, 2026-12-12)', () => {
+      expect(cleanDisplayName('Jean-Luc')).toBe('Jean-Luc');
+      expect(isValidDisplayName('Jean-Luc')).toBe(true);
+      expect(isValidDisplayName('Jean-')).toBe(false);
     });
 
     it.each([
@@ -414,9 +417,11 @@ describe('displayNameSanitize', () => {
       expect(isValidDisplayName('Agent007')).toBe(false);
     });
 
-    it('returns false for hyphens and dots', () => {
-      expect(isValidDisplayName('Jean-Luc')).toBe(false);
-      expect(isValidDisplayName('J.R.')).toBe(false);
+    it('takes hyphens between letters and periods after one, nowhere else', () => {
+      expect(isValidDisplayName('Jean-Luc')).toBe(true);
+      expect(isValidDisplayName('J.R.')).toBe(true);
+      expect(isValidDisplayName('-Jean')).toBe(false);
+      expect(isValidDisplayName('J..R')).toBe(false);
     });
 
     it.each([
@@ -436,6 +441,25 @@ describe('displayNameSanitize', () => {
       ['山田　太郎', 'ideographic space'],
     ])('returns true for space separators (%s)', (name) => {
       expect(isValidDisplayName(name)).toBe(true);
+    });
+  });
+
+  describe('the owner’s example (2026-12-12)', () => {
+    it('cleans a synced name to its letters, dropping the brackets', () => {
+      const raw = '⏩︎VOTE⏪︎ ᶜʸⁿⁱᶜⁱˢᵐ⁼ᵃᶜᶜᵉᵖᵗᵃⁿᶜᵉ (Ben Royce)';
+      expect(isValidDisplayName(raw)).toBe(false);
+      expect(cleanAccountName(raw, 'personal')).toBe('VOTE cynicism acceptance Ben Royce');
+      expect(untrustedNameColumns(raw, 'personal').nameDisplay).toBe(
+        'VOTE cynicism acceptance Ben Royce',
+      );
+    });
+
+    it('leaves no name when nothing real is left, so apps show the handle', () => {
+      expect(untrustedNameColumns('🔥🔥 ⏩︎ 2024', 'personal')).toEqual({
+        nameFirst: null,
+        nameLast: null,
+        nameDisplay: null,
+      });
     });
   });
 

@@ -56,3 +56,13 @@ test("a failing part waits a second, doubled each attempt, at most thirty") {
   #expect(OxyUploadProgress(phase: .upload, done: 5, total: 20).fraction == 0.25)
   #expect(OxyUploadProgress(phase: .hash, done: 0, total: 0).fraction == 0.0)
 }
+
+test("a large upload's progress is one share: the hash the first tenth, the parts the rest, verified at the end") {
+  #expect(oxyUploadShare(OxyUploadProgress(phase: .hash, done: 50, total: 100)) == 0.05)
+  #expect(oxyUploadShare(OxyUploadProgress(phase: .upload, done: 0, total: 100)) == 0.1)
+  #expect(oxyUploadShare(OxyUploadProgress(phase: .upload, done: 100, total: 100)) == 1.0)
+  #expect(oxyUploadShare(OxyUploadProgress(phase: .verify, done: 100, total: 100)) == 1.0)
+  // One multipart upload takes what the API's multipart cap admits (90 MiB); ciphertext goes as octet-stream.
+  #expect(OXY_FILE_MULTIPART_MAX_BYTES == 90 * 1024 * 1024)
+  #expect(OXY_ENCRYPTED_FILE_MIME == "application/octet-stream")
+}

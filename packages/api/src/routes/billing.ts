@@ -1,4 +1,4 @@
-import { utf16MinLength } from '@oxy.so/contracts';
+import { standalonePlusProduct, utf16MinLength } from '@oxy.so/contracts';
 import {
   productSubscriptionPortalRequestSchema,
   productSubscriptionPortalResponseSchema,
@@ -511,6 +511,9 @@ router.post(
     }
   },
 );
+/** A product's published plans: public, signed out too. A standalone Plus (Mention's, Allo's) is
+ * `available` only with its reviewed checkout (terms, withdrawal) configured; a product the
+ * catalogue publishes no plan for (Allo Plus until its price is set) is `unavailable` with none. */
 router.get('/product-plans/:productId', async (req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store');
   try {
@@ -522,7 +525,7 @@ router.get('/product-plans/:productId', async (req: Request, res: Response) => {
         productId: req.params.productId,
         purchase:
           plans.length &&
-          (req.params.productId !== 'mention' || mentionPlusCheckoutRuntime()) &&
+          (!standalonePlusProduct(String(req.params.productId)) || mentionPlusCheckoutRuntime()) &&
           getPeablePersonalRuntime()?.checkoutProvider
             ? 'available'
             : 'unavailable',
@@ -534,6 +537,7 @@ router.get('/product-plans/:productId', async (req: Request, res: Response) => {
   }
 });
 
+/** The reviewed checkout every standalone Plus is sold through, when configured. */
 function mentionPlusCheckoutRuntime() {
   const runtime = getPeablePersonalRuntime();
   return runtime?.checkoutProvider &&
@@ -544,10 +548,18 @@ function mentionPlusCheckoutRuntime() {
     : undefined;
 }
 
-/** Read the terms version and first renewal dates for the Plus checkout review.
- * @response 200 mentionPlusCheckoutInformationSchema Current review information.
- */
-router.get('/mention-plus/checkout', (_req, res) => {
+/** The standalone Plus a product route names (`@oxy.so/contracts` products/plus): 404 for any other. */
+function plusProductOf(req: Request, res: Response): string | undefined {
+  const product = standalonePlusProduct(String(req.params.productId));
+  if (!product) {
+    res.set('Cache-Control', 'no-store');
+    res.status(404).json({ error: 'NOT_FOUND' });
+    return undefined;
+  }
+  return product.productId;
+}
+
+function sendPlusCheckoutInformation(res: Response) {
   res.set('Cache-Control', 'no-store');
   const termsVersion = mentionPlusTermsVersion();
   if (!termsVersion || !mentionPlusCheckoutRuntime())
@@ -560,9 +572,62 @@ router.get('/mention-plus/checkout', (_req, res) => {
       year: mentionPlusFirstRenewal(now, 'year'),
     },
   });
+}
+
+async function startPlusCheckout(req: AuthRequest, res: Response, productId: string) {
+  res.set('Cache-Control', 'no-store');
+  const subject = req.user?._id?.toString();
+  if (!subject) return res.status(401).json({ error: 'Authentication required' });
+  const { review, ...request } = mentionPlusCheckoutSchema.parse(req.body);
+  try {
+    return res.json(
+      await startProductPlanCheckout(
+        subject,
+        { ...request, productId },
+        { provider: mentionPlusCheckoutRuntime(), plusReview: review },
+      ),
+    );
+  } catch (error) {
+    return sendCheckoutFailure(
+      res,
+      error,
+      productId === 'mention'
+        ? '/billing/mention-plus/checkout'
+        : '/billing/product-plans/checkout',
+    );
+  }
+}
+
+/** Read the terms version and first renewal dates for a product's Plus checkout review.
+ * @response 200 mentionPlusCheckoutInformationSchema Current review information.
+ */
+router.get('/product-plans/:productId/checkout', (req, res) => {
+  if (plusProductOf(req, res)) sendPlusCheckoutInformation(res);
 });
 
-/** Start or resume a Mention Plus checkout using the customer's affirmative request.
+/** Start or resume a product's Plus checkout using the customer's affirmative request.
+ * @response 200 personalPlanCheckoutResultSchema Checkout operation state.
+ */
+router.post(
+  '/product-plans/:productId/checkout',
+  authMiddleware,
+  validate({ body: mentionPlusCheckoutSchema }),
+  async (req: AuthRequest, res: Response) => {
+    const productId = plusProductOf(req, res);
+    if (productId) await startPlusCheckout(req, res, productId);
+  },
+);
+
+/** Read the terms version and first renewal dates for the Plus checkout review (Mention Plus;
+ * `/product-plans/mention/checkout` is the same).
+ * @response 200 mentionPlusCheckoutInformationSchema Current review information.
+ */
+router.get('/mention-plus/checkout', (_req, res) => {
+  sendPlusCheckoutInformation(res);
+});
+
+/** Start or resume a Mention Plus checkout using the customer's affirmative request
+ * (`/product-plans/mention/checkout` is the same).
  * @response 200 personalPlanCheckoutResultSchema Checkout operation state.
  */
 router.post(
@@ -570,24 +635,7 @@ router.post(
   authMiddleware,
   validate({ body: mentionPlusCheckoutSchema }),
   async (req: AuthRequest, res: Response) => {
-    res.set('Cache-Control', 'no-store');
-    const subject = req.user?._id?.toString();
-    if (!subject) return res.status(401).json({ error: 'Authentication required' });
-    const { review, ...request } = mentionPlusCheckoutSchema.parse(req.body);
-    try {
-      return res.json(
-        await startProductPlanCheckout(
-          subject,
-          { ...request, productId: 'mention' },
-          {
-            provider: mentionPlusCheckoutRuntime(),
-            mentionPlusReview: review,
-          },
-        ),
-      );
-    } catch (error) {
-      return sendCheckoutFailure(res, error, '/billing/mention-plus/checkout');
-    }
+    await startPlusCheckout(req, res, 'mention');
   },
 );
 
@@ -776,11 +824,7 @@ router.get(
   ),
 );
 
-/** List the caller's eligible Plus subscriptions and recorded withdrawals.
- * @requestQuery mentionPlusWithdrawalQuerySchema
- * @response 200 mentionPlusWithdrawalListSchema Withdrawal eligibility and recorded declarations.
- */
-router.get('/mention-plus/withdrawals', authMiddleware, async (req: AuthRequest, res) => {
+async function listPlusWithdrawals(req: AuthRequest, res: Response, productId: string) {
   res.set('Cache-Control', 'no-store');
   const subject = req.user?._id?.toString();
   if (!subject || req.query.expectedSubjectAccountId !== subject)
@@ -788,13 +832,75 @@ router.get('/mention-plus/withdrawals', authMiddleware, async (req: AuthRequest,
   if (!mentionPlusWithdrawalEnabled() || !getPeablePersonalRuntime()?.configuration.recoveryEnabled)
     return res.json({ withdrawals: [] });
   try {
-    return res.json({ withdrawals: await listMentionPlusWithdrawals(subject) });
+    return res.json({
+      withdrawals: await listMentionPlusWithdrawals(subject, new Date(), productId),
+    });
   } catch {
     return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
   }
+}
+
+async function requestPlusWithdrawal(req: AuthRequest, res: Response, productId: string) {
+  res.set('Cache-Control', 'no-store');
+  const subject = req.user?._id?.toString();
+  const input = mentionPlusWithdrawalSchema.parse(req.body);
+  if (!subject || input.expectedSubjectAccountId !== subject)
+    return res.status(403).json({ error: 'SUBJECT_CHANGED' });
+  const runtime = getPeablePersonalRuntime();
+  if (!mentionPlusWithdrawalEnabled() || !runtime?.configuration.recoveryEnabled)
+    return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
+  try {
+    const { sourceId, requestedAt } = await requestMentionPlusWithdrawal(
+      subject,
+      input.sourceId,
+      new Date(),
+      productId,
+    );
+    void runtime.recoverWithdrawals().catch(() => logger.warn('Plus withdrawal worker deferred'));
+    return res.status(202).json({ sourceId, requestedAt: requestedAt.toISOString() });
+  } catch (error) {
+    if (error instanceof ApiError) return res.status(error.statusCode).json({ error: error.code });
+    return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
+  }
+}
+
+/** List the caller's eligible subscriptions to a product's Plus and recorded withdrawals.
+ * @requestQuery mentionPlusWithdrawalQuerySchema
+ * @response 200 mentionPlusWithdrawalListSchema Withdrawal eligibility and recorded declarations.
+ */
+router.get(
+  '/product-plans/:productId/withdrawals',
+  authMiddleware,
+  async (req: AuthRequest, res: Response) => {
+    const productId = plusProductOf(req, res);
+    if (productId) await listPlusWithdrawals(req, res, productId);
+  },
+);
+
+/** Record a withdrawal from a named subscription to a product's Plus.
+ * @response 202 mentionPlusWithdrawalReceiptSchema The recorded withdrawal declaration.
+ */
+router.post(
+  '/product-plans/:productId/withdrawals',
+  authMiddleware,
+  validate({ body: mentionPlusWithdrawalSchema }),
+  async (req: AuthRequest, res: Response) => {
+    const productId = plusProductOf(req, res);
+    if (productId) await requestPlusWithdrawal(req, res, productId);
+  },
+);
+
+/** List the caller's eligible Plus subscriptions and recorded withdrawals (Mention Plus;
+ * `/product-plans/mention/withdrawals` is the same).
+ * @requestQuery mentionPlusWithdrawalQuerySchema
+ * @response 200 mentionPlusWithdrawalListSchema Withdrawal eligibility and recorded declarations.
+ */
+router.get('/mention-plus/withdrawals', authMiddleware, async (req: AuthRequest, res) => {
+  await listPlusWithdrawals(req, res, 'mention');
 });
 
-/** Record a withdrawal from a named Mention Plus subscription.
+/** Record a withdrawal from a named Mention Plus subscription
+ * (`/product-plans/mention/withdrawals` is the same).
  * @response 202 mentionPlusWithdrawalReceiptSchema The recorded withdrawal declaration.
  */
 router.post(
@@ -802,25 +908,7 @@ router.post(
   authMiddleware,
   validate({ body: mentionPlusWithdrawalSchema }),
   async (req: AuthRequest, res) => {
-    res.set('Cache-Control', 'no-store');
-    const subject = req.user?._id?.toString();
-    const input = mentionPlusWithdrawalSchema.parse(req.body);
-    if (!subject || input.expectedSubjectAccountId !== subject)
-      return res.status(403).json({ error: 'SUBJECT_CHANGED' });
-    const runtime = getPeablePersonalRuntime();
-    if (!mentionPlusWithdrawalEnabled() || !runtime?.configuration.recoveryEnabled)
-      return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
-    try {
-      const { sourceId, requestedAt } = await requestMentionPlusWithdrawal(subject, input.sourceId);
-      void runtime
-        .recoverWithdrawals()
-        .catch(() => logger.warn('Mention Plus withdrawal worker deferred'));
-      return res.status(202).json({ sourceId, requestedAt: requestedAt.toISOString() });
-    } catch (error) {
-      if (error instanceof ApiError)
-        return res.status(error.statusCode).json({ error: error.code });
-      return res.status(503).json({ error: 'WITHDRAWAL_UNAVAILABLE' });
-    }
+    await requestPlusWithdrawal(req, res, 'mention');
   },
 );
 

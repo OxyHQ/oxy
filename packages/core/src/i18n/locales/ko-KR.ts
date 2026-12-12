@@ -300,6 +300,16 @@ const dict = {
       unavailable: '사용량 정보를 사용할 수 없음',
       upgrade: '플랜 업그레이드',
       manage: '저장소 관리',
+      encryptedApp: '{{app}} 암호화된 파일',
+      encryptedOther: '기타 암호화된 파일',
+      encryptedNote: '종단 간 암호화되어 앱에서만 열 수 있으므로 내 파일에 표시되지 않습니다.',
+      freeUp: '공간 확보',
+      freeUpTitle: '{{size}} 공간을 확보할까요?',
+      freeUpMessage:
+        '“{{name}}”의 모든 항목이 영구적으로 삭제됩니다. 앱이나 다른 곳에서 더 이상 열 수 없습니다.',
+      freeUpConfirm: '삭제',
+      freedUp: '{{size}} 확보됨',
+      freeUpFailed: '공간을 확보하지 못했습니다. 다시 시도하세요.',
     },
     data: 'Oxy의 데이터',
     settings: 'Oxy 설정',
@@ -618,7 +628,21 @@ const dict = {
       rateLimited: '시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: '문자, 공백, 하이픈, 아포스트로피, 마침표만 사용하세요',
+        invalidTitle: '< 또는 > 없이 일반 텍스트를 사용하세요(최대 300자)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: '문자, 공백, 하이픈, 아포스트로피, 마침표만 사용하세요',
+        invalidTitle: '< 또는 > 없이 일반 텍스트를 사용하세요(최대 300자)',
+      },
+    },
     accountCategory: {
       news: '뉴스',
       politics: '정치',
@@ -676,7 +700,7 @@ const dict = {
       save: '변경사항 저장',
       displayName: {
         label: '표시 이름',
-        invalidChars: '문자, 공백, 아포스트로피, 이름 구분자만 사용하세요',
+        invalidChars: '문자, 공백, 하이픈, 아포스트로피, 마침표만 사용하세요',
         invalidTitle: '< 또는 > 없이 일반 텍스트를 사용하세요(최대 300자)',
       },
       bio: {
@@ -718,6 +742,97 @@ const dict = {
         archived: '계정이 보관되었습니다',
         archiveFailed: '계정을 보관하지 못했습니다',
       },
+    },
+  },
+  uploadQuality: {
+    title: '업로드 화질',
+    section: '화질',
+    standard: {
+      title: '표준 화질',
+      subtitle: '더 빠르게 전송, 더 작은 파일 크기',
+    },
+    hd: {
+      title: 'HD 화질',
+      subtitle: '전송이 느리며 최대 6배 더 클 수 있음',
+    },
+    original: {
+      title: '원본 화질',
+      subtitle: '최고 화질, 전송에 시간이 더 걸릴 수 있음',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: '게시물에 공유하는 사진과 동영상의 기본 화질을 선택하세요.',
+      chats: '채팅에서 보내는 사진과 동영상의 기본 화질을 선택하세요.',
+    },
+    saveFailed: '업로드 화질을 저장하지 못했습니다. 다시 시도하세요.',
+  },
+  productPlus: {
+    subscribe: '구독하기',
+    exploreOxyOne: 'Oxy One 살펴보기',
+    title: 'Peable로 결제',
+    taxInclusiveSuffix: {
+      month: '/ 월, 세금 포함',
+      year: '/ 년, 세금 포함',
+    },
+    pricingUnavailable: '가격을 표시할 수 없음',
+    comingSoon: '곧 출시',
+    included: '이미 {{product}}을(를) 이용 중입니다.',
+    cadenceMonth: '월간',
+    cadenceYearShort: '연간',
+    cadenceYear: '연간 · 20% 할인',
+    cadenceLabel: '결제 주기',
+    annualDiscount: '연간 결제 시 20% 할인됩니다.',
+    signInRequired: '구독하거나 이미 {{product}}을(를) 이용 중인지 확인하려면 로그인하세요.',
+    pending: '결제가 대기 중입니다. 이 창을 닫아도 이미 승인된 결제는 취소되지 않습니다.',
+    closed: '이 결제는 종료되었습니다. 이 창을 닫고 다시 구독하여 새 결제를 시작하세요.',
+    fulfilled: 'Oxy가 이 구독을 확인했습니다. 이용 권한은 Oxy 계정에서 관리됩니다.',
+    unavailable: '{{product}} 구독을 준비하고 있습니다. 곧 여기에서 Peable로 결제할 수 있습니다.',
+    notReady: '{{product}} 구독을 준비하고 있습니다. 곧 여기에서 Peable로 결제할 수 있습니다.',
+    unavailableInCountry:
+      '아직 영국에서는 판매할 수 없습니다. 영국 세무 등록이 완료되는 대로 열겠습니다.',
+    review:
+      '이 결제는 검토가 필요합니다. 다른 결제를 시작하지 마세요. 다시 시도하기 전에 계정을 확인하세요.',
+    rateLimited:
+      '지금은 결제 요청이 많습니다. 잠시 기다린 뒤 다시 계속하면 같은 결제를 재시도합니다.',
+    providerUnavailable:
+      '결제 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하면 같은 결제를 계속할 수 있습니다.',
+    failed: '결제 상태를 확인하지 못했습니다. 다시 시도하면 같은 결제를 이어서 진행합니다.',
+    monthlyPrice: '{{price}} / 월, 세금 포함',
+    yearlyPrice: '{{price}} / 년, 세금 포함',
+    immediateStart:
+      '{{terms}}에 동의하며 지금 바로 시작하기를 원합니다. 14일 이내에 철회하면 사용하지 않은 부분을 환불받습니다.',
+    termsLink: '약관',
+    annexD: '부속서 D (Oxy One)',
+    signIn: '로그인하고 계속하기',
+    continue: '결제로 계속하기',
+    checkStatus: '결제 상태 확인',
+    billingCountryChoose: '국가 선택',
+    billingCountry: '청구 국가',
+    countrySearch: '국가 검색',
+    noCountryMatches: '일치하는 항목 없음',
+    checkout: {
+      dueToday: '오늘 결제 금액',
+      cardHint: '카드 정보는 Peable의 안전한 결제 페이지에서 입력합니다.',
+      cancelAnytime: '{{settings}} → Plus에서 언제든 해지할 수 있습니다',
+    },
+    settings: {
+      firstRenewal: '오늘 구독하면 첫 갱신일: {{date}}',
+      cancel: '구독 해지',
+      renews: '{{date}}에 갱신',
+      canceled: '해지가 예약되었습니다. Plus는 {{date}}에 종료됩니다.',
+      status: '결제를 확인해 주세요.',
+      noSubscription: '단독 Plus 구독이 없습니다.',
+      loadFailed: 'Plus 구독을 불러오지 못했습니다.',
+      cancelFailed: '구독을 해지하지 못했습니다. 다시 시도하세요.',
+      withdraw: '여기에서 계약 철회하기',
+      confirmWithdrawal: '철회 확인',
+      withdrawalReceived: '철회가 접수되었습니다. 이메일에서 접수 확인을 확인하세요.',
+      withdrawalFailed: '철회를 제출하지 못했습니다. 다시 시도하세요.',
     },
   },
 };

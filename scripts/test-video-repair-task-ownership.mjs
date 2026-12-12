@@ -81,6 +81,51 @@ exit ${workStatus}`,
     if (stopStatus) assert.match(result.stdout, /operator cleanup required/);
     checks++;
   }
+  // The probe chain: an incomplete pass dispatches the next from its cursor;
+  // a complete pass, a dry run or another exit dispatches nothing.
+  const chain = shell.slice(
+    shell.indexOf('if [[ "$MODE" == probe && "$DRY_RUN" == false'),
+    shell.indexOf('# 75 is the script'),
+  );
+  const summary = (reachedEnd) =>
+    JSON.stringify({
+      msg: 'Video metadata probe complete',
+      reachedEnd,
+      resumeAfterTime: '2026-11-24T09:46:43.835000Z',
+    });
+  for (const [mode, dry, exitCode, log, dispatched] of [
+    ['probe', 'false', '75', `noise\t${summary(false)}`, true],
+    ['probe', 'false', '75', `noise\t${summary(true)}`, false],
+    ['probe', 'true', '75', `noise\t${summary(false)}`, false],
+    ['probe', 'false', '1', `noise\t${summary(false)}`, false],
+    ['probe', 'false', '0', `noise\t${summary(false)}`, true],
+    ['probe', 'false', '0', `noise\t${summary(true)}`, false],
+    ['encode', 'false', '75', `noise\t${summary(false)}`, false],
+  ]) {
+    writeFileSync(join(cwd, 'repair-output.txt'), log.replaceAll('\\t', '\t'));
+    const result = spawnSync(
+      'bash',
+      [
+        '-c',
+        `set -euo pipefail
+gh() { echo "dispatch $*"; }
+MODE=${mode} DRY_RUN=${dry} EXIT_CODE=${exitCode} CONCURRENCY=6 GITHUB_REPOSITORY=OxyHQ/oxy
+${chain}
+echo "no dispatch"`,
+      ],
+      { cwd, env, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    if (dispatched) {
+      assert.match(
+        result.stdout,
+        /dispatch workflow run .* -f after=2026-11-24T09:46:43.835000Z -f concurrency=6/,
+      );
+    } else {
+      assert.match(result.stdout, /no dispatch/);
+    }
+    checks++;
+  }
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

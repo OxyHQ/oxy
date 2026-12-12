@@ -316,3 +316,89 @@ describe('supervised private media remains governed by live consent', () => {
     });
   });
 });
+
+describe('an end-to-end encrypted file: ciphertext any signed-in viewer with its id may read', () => {
+  const encrypted = (ownerUserId: string, values: Partial<typeof files.$inferInsert> = {}) =>
+    insertFile({
+      ownerUserId,
+      visibility: 'private',
+      mime: 'application/octet-stream',
+      ext: '',
+      metadata: { encrypted: true },
+      ...values,
+    });
+
+  it('serves it to a signed-in stranger, never to an anonymous caller', async () => {
+    const ownerId = await insertUser();
+    const viewerId = await insertUser();
+    const file = await encrypted(ownerId);
+
+    expect(await service.checkMediaAccess(file, viewerId)).toEqual({ allowed: true });
+    expect(await service.checkMediaAccess(file, undefined)).toEqual({
+      allowed: false,
+      reason: 'authentication_required',
+    });
+    expect(await service.checkMediaAccess(file, ownerId)).toEqual({
+      allowed: true,
+      reason: 'owner',
+    });
+  });
+
+  it('still refuses a blocked viewer (either direction) and a restricted one', async () => {
+    const ownerId = await insertUser();
+    const blockedId = await insertUser();
+    const blockerId = await insertUser();
+    const restrictedId = await insertUser();
+    await getDb().insert(blocks).values({ userId: ownerId, blockedId });
+    await getDb().insert(blocks).values({ userId: blockerId, blockedId: ownerId });
+    await getDb().insert(restrictions).values({ userId: ownerId, restrictedId });
+    const file = await encrypted(ownerId);
+
+    expect(await service.checkMediaAccess(file, blockedId)).toEqual({
+      allowed: false,
+      reason: 'blocked',
+    });
+    expect(await service.checkMediaAccess(file, blockerId)).toEqual({
+      allowed: false,
+      reason: 'blocked',
+    });
+    expect(await service.checkMediaAccess(file, restrictedId)).toEqual({
+      allowed: false,
+      reason: 'restricted',
+    });
+  });
+
+  it('is the server’s mark on a person’s private ciphertext only: anything else stays owner-only', async () => {
+    const ownerId = await insertUser();
+    const viewerId = await insertUser();
+    // A plain private file, and look-alikes the mark alone must not open.
+    const plain = await insertFile({ ownerUserId: ownerId, visibility: 'private' });
+    const markedImage = await insertFile({
+      ownerUserId: ownerId,
+      visibility: 'private',
+      metadata: { encrypted: true },
+    });
+    const markedString = await encrypted(ownerId, { metadata: { encrypted: 'true' } });
+
+    for (const file of [plain, markedImage, markedString]) {
+      expect(await service.checkMediaAccess(file, viewerId)).toEqual({
+        allowed: false,
+        reason: 'private_file',
+      });
+    }
+  });
+
+  it('keeps a supervised owner’s encrypted file behind the guardian’s approval', async () => {
+    const child = await insertUser({ kind: 'personal' }),
+      guardian = await insertUser({ kind: 'personal' }),
+      viewer = await insertUser({ kind: 'personal' });
+    const invitation = await inviteGuardian(child, guardian);
+    await acceptInvitation(invitation.id, guardian);
+    const file = await encrypted(child);
+
+    expect((await service.checkMediaAccess(file, viewer)).allowed).toBe(false);
+    await changeContact(child, viewer, guardian, true);
+    expect((await service.checkMediaAccess(file, viewer)).allowed).toBe(true);
+    expect((await service.checkMediaAccess(file, child)).allowed).toBe(true);
+  });
+});

@@ -1,14 +1,16 @@
 name: Repair video renditions
 
-# Encode a bounded sample from originals in the production VPC; never deploys.
+# Encode a bounded sample from originals in the production VPC, seed the
+# backlog, or probe never-probed videos (no encoding: ffprobe reads each
+# original's header by range and records metadata.video); never deploys.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Encode a sample, or seed durable application backlog (no encoding in this task)'
+        description: 'Encode a sample, seed durable application backlog, or probe never-probed videos (no encoding in backlog or probe)'
         required: true
         type: choice
-        options: [encode, backlog]
+        options: [encode, backlog, probe]
         default: encode
       application_id:
         description: 'Required for backlog mode: only files owned/referenced by this application'
@@ -28,11 +30,15 @@ on:
         required: false
         type: string
       after:
-        description: 'Resume cursor from previous result for the selected mode'
+        description: 'Resume cursor from previous result for the selected mode (probe: resumeAfterTime, ISO 8601)'
         required: false
         type: string
       limit:
         description: 'Content groups to repair (1–1000; default 100)'
+        required: false
+        type: string
+      concurrency:
+        description: 'Probe mode: probes in flight at once (1–8; default 2)'
         required: false
         type: string
 
@@ -51,6 +57,8 @@ env:
 permissions:
   id-token: write
   contents: read
+  # Probe mode re-dispatches itself while its backlog is incomplete.
+  actions: write
 
 jobs:
   repair:
@@ -73,10 +81,20 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           FILE_ID: ${{ inputs.file_id }}
           AFTER: ${{ inputs.after }}
+          CONCURRENCY: ${{ inputs.concurrency }}
         run: |
           set -euo pipefail
-          if [[ "$MODE" != encode && "$MODE" != backlog ]]; then
-            echo "::error::mode must be encode or backlog"; exit 1
+          if [[ -n "$CONCURRENCY" && ( "$MODE" != probe || ! "$CONCURRENCY" =~ ^[1-8]$ ) ]]; then
+            echo "::error::concurrency is for probe mode only, 1–8"; exit 1
+          fi
+          if [[ "$MODE" != encode && "$MODE" != backlog && "$MODE" != probe ]]; then
+            echo "::error::mode must be encode, backlog or probe"; exit 1
+          fi
+          if [[ "$MODE" == probe && ( -n "$APPLICATION_ID" || -n "$MAX_GROUPS" || -n "$FILE_ID" || -n "$LIMIT" ) ]]; then
+            echo "::error::probe mode takes only dry_run and after"; exit 1
+          fi
+          if [[ "$MODE" == probe && -n "$AFTER" && ! "$AFTER" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]]; then
+            echo "::error::probe mode's after must be an ISO 8601 UTC time"; exit 1
           fi
           if [[ "$MODE" == backlog && ( -z "$APPLICATION_ID" || -n "$FILE_ID" ) ]]; then
             echo "::error::backlog mode requires application_id and no file_id"; exit 1
@@ -125,6 +143,8 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           FILE_ID: ${{ inputs.file_id }}
           AFTER: ${{ inputs.after }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -181,6 +201,8 @@ jobs:
           SCRIPT="packages/api/src/scripts/repair-video-renditions.ts"
           if [[ "$MODE" == backlog ]]; then
             SCRIPT="packages/api/src/scripts/seed-video-rendition-backlog.ts"
+          elif [[ "$MODE" == probe ]]; then
+            SCRIPT="packages/api/src/scripts/probe-video-metadata.ts"
           fi
           OVERRIDES=$(jq -nc \
             --arg script "$SCRIPT" \
@@ -191,6 +213,7 @@ jobs:
             --arg name "$CONTAINER" \
             --arg dry "$DRY_RUN" \
             --arg batch "$LIMIT" \
+            --arg conc "$CONCURRENCY" \
             '{containerOverrides:[{
                name: $name,
                command: ["bun","run",$script],
@@ -199,7 +222,8 @@ jobs:
                  (if $max != "" then [{name:"MAX_GROUPS", value:$max}] else [] end) +
                  (if $batch != "" then [{name:"LIMIT", value:$batch}] else [] end) +
                  (if $file != "" then [{name:"FILE_ID", value:$file}] else [] end) +
-                 (if $after != "" then [{name:"AFTER", value:$after}] else [] end))
+                 (if $after != "" then [{name:"AFTER", value:$after}] else [] end) +
+                 (if $conc != "" then [{name:"CONCURRENCY", value:$conc}] else [] end))
              }]}')
 
           # The cluster runs at the edge of its Fargate on-demand vCPU quota, so a
@@ -301,7 +325,7 @@ jobs:
             --log-group-name "$LOG_GROUP" \
             --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" \
             --start-from-head \
-            --query 'events[].message' --output text || echo "(no logs retrieved)"
+            --query 'events[].message' --output text | tee repair-output.txt || echo "(no logs retrieved)"
           echo "───────────────────────────────"
 
           EXIT_CODE=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
@@ -310,6 +334,23 @@ jobs:
             --query 'tasks[0].stoppedReason' --output text)
 
           echo "exit code: $EXIT_CODE  (stopped reason: $REASON)"
+
+          # A probe pass that ran out of its time budget (its summary says
+          # reachedEnd false) hands the backlog to the next pass from its
+          # resumeAfterTime, so it finishes with no one watching. A COMPLETE
+          # pass, a dry run, an abort (exit 1) or a missing summary stops the
+          # chain. The summary decides, not the exit code alone: a pass that
+          # ran out of budget once exited 0.
+          if [[ "$MODE" == probe && "$DRY_RUN" == false && ( "$EXIT_CODE" == 75 || "$EXIT_CODE" == 0 ) ]]; then
+            SUMMARY=$(tr '\t' '\n' < repair-output.txt | grep '"msg":"Video metadata probe complete"' | tail -1 || true)
+            if jq -e '.reachedEnd == false and (.resumeAfterTime | type == "string")' <<<"$SUMMARY" >/dev/null 2>&1; then
+              NEXT=$(jq -r '.resumeAfterTime' <<<"$SUMMARY")
+              gh workflow run run-video-rendition-repair.yml --repo "$GITHUB_REPOSITORY" --ref main \
+                -f mode=probe -f dry_run=false -f after="$NEXT" ${CONCURRENCY:+-f concurrency="$CONCURRENCY"}
+              echo "::notice::Probe pass incomplete; dispatched the next pass after $NEXT"
+              exit 0
+            fi
+          fi
 
           # 75 is the script's own "some videos could not be repaired" exit — a
           # partial pass is a red run, not a quiet success.

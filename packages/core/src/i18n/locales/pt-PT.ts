@@ -304,6 +304,17 @@ const dict = {
       unavailable: 'Detalhes de utilização indisponíveis',
       upgrade: 'Atualizar plano',
       manage: 'Gerir armazenamento',
+      encryptedApp: 'Ficheiros encriptados de {{app}}',
+      encryptedOther: 'Outros ficheiros encriptados',
+      encryptedNote:
+        'Encriptados ponto a ponto. Só a app os consegue abrir, por isso não estão nos seus ficheiros.',
+      freeUp: 'Libertar espaço',
+      freeUpTitle: 'Libertar {{size}}?',
+      freeUpMessage:
+        'Tudo o que está em “{{name}}” será eliminado definitivamente. Deixará de poder ser aberto, na app ou em qualquer outro lado.',
+      freeUpConfirm: 'Eliminar',
+      freedUp: '{{size}} libertados',
+      freeUpFailed: 'Não foi possível libertar o espaço. Tente novamente.',
     },
     data: 'Os seus dados no Oxy',
     settings: 'Definições do Oxy',
@@ -627,7 +638,21 @@ const dict = {
       rateLimited: 'Demasiadas tentativas. Tente novamente daqui a pouco.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Use apenas letras, espaços, hífenes, apóstrofos e pontos',
+        invalidTitle: 'Use texto simples sem < nem > (até 300 caracteres)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Use apenas letras, espaços, hífenes, apóstrofos e pontos',
+        invalidTitle: 'Use texto simples sem < nem > (até 300 caracteres)',
+      },
+    },
     accountCategory: {
       news: 'Notícias',
       politics: 'Política',
@@ -685,7 +710,7 @@ const dict = {
       save: 'Guardar alterações',
       displayName: {
         label: 'Nome de apresentação',
-        invalidChars: 'Use apenas letras, espaços, apóstrofos e separadores de nome',
+        invalidChars: 'Use apenas letras, espaços, hífenes, apóstrofos e pontos',
         invalidTitle: 'Use texto simples sem < nem > (até 300 caracteres)',
       },
       bio: {
@@ -727,6 +752,102 @@ const dict = {
         archived: 'Conta arquivada',
         archiveFailed: 'Não foi possível arquivar a conta',
       },
+    },
+  },
+  uploadQuality: {
+    title: 'Qualidade de carregamento',
+    section: 'Qualidade',
+    standard: {
+      title: 'Qualidade padrão',
+      subtitle: 'Envio mais rápido, ficheiros mais pequenos',
+    },
+    hd: {
+      title: 'Qualidade HD',
+      subtitle: 'Envio mais lento, pode ser até 6 vezes maior',
+    },
+    original: {
+      title: 'Qualidade original',
+      subtitle: 'A melhor qualidade disponível, o envio pode demorar mais',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Escolha a qualidade predefinida das fotos e vídeos que partilha nas publicações.',
+      chats: 'Escolha a qualidade predefinida das fotos e vídeos que envia nos chats.',
+    },
+    saveFailed: 'Não foi possível guardar a qualidade de carregamento. Tente novamente.',
+  },
+  productPlus: {
+    subscribe: 'Assinar',
+    exploreOxyOne: 'Conhecer o Oxy One',
+    title: 'Pagar com Peable',
+    taxInclusiveSuffix: {
+      month: '/ mês, impostos incluídos',
+      year: '/ ano, impostos incluídos',
+    },
+    pricingUnavailable: 'Preço indisponível',
+    comingSoon: 'Em breve',
+    included: 'Você já tem {{product}}.',
+    cadenceMonth: 'Mensal',
+    cadenceYearShort: 'Anual',
+    cadenceYear: 'Anual · poupe 20%',
+    cadenceLabel: 'Período de faturação',
+    annualDiscount: 'Poupe 20% com a faturação anual.',
+    signInRequired: 'Inicie sessão para assinar ou verificar se já tem {{product}}.',
+    pending:
+      'O pagamento está pendente. Fechar esta janela não cancela um pagamento já autorizado.',
+    closed:
+      'Este pagamento foi encerrado. Feche esta janela e assine novamente para iniciar um novo pagamento.',
+    fulfilled: 'A Oxy confirmou esta assinatura. O acesso é gerido pela sua conta Oxy.',
+    unavailable:
+      'Estamos a preparar as assinaturas do {{product}}. Em breve poderá pagar aqui com a Peable.',
+    notReady:
+      'Estamos a preparar as assinaturas do {{product}}. Em breve poderá pagar aqui com a Peable.',
+    unavailableInCountry:
+      'Ainda não podemos vender no Reino Unido. Abriremos assim que o nosso registo fiscal do Reino Unido estiver concluído.',
+    review:
+      'Este pagamento precisa de revisão. Não inicie outro pagamento. Verifique a sua conta antes de tentar novamente.',
+    rateLimited:
+      'Os pagamentos estão muito solicitados neste momento. Aguarde um instante e continue novamente para repetir o mesmo pagamento.',
+    providerUnavailable:
+      'O fornecedor de pagamentos está temporariamente indisponível. Tente novamente dentro de instantes para continuar o mesmo pagamento.',
+    failed:
+      'Não foi possível confirmar o estado do pagamento. Tente novamente para retomar o mesmo pagamento.',
+    monthlyPrice: '{{price}} / mês, impostos incluídos',
+    yearlyPrice: '{{price}} / ano, impostos incluídos',
+    immediateStart:
+      'Aceito os {{terms}} e quero começar agora; se eu desistir em até 14 dias, receberei de volta a parte não utilizada.',
+    termsLink: 'Termos',
+    annexD: 'Anexo D (Oxy One)',
+    signIn: 'Inicie sessão para continuar',
+    continue: 'Continuar para o pagamento',
+    checkStatus: 'Verificar estado do pagamento',
+    billingCountryChoose: 'Escolha um país',
+    billingCountry: 'País de faturação',
+    countrySearch: 'Pesquisar países',
+    noCountryMatches: 'Nenhum resultado',
+    checkout: {
+      dueToday: 'Total a pagar hoje',
+      cardHint: 'Você vai inserir seu cartão na página de pagamento segura da Peable.',
+      cancelAnytime: 'Cancele quando quiser em {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Primeira renovação se assinar hoje: {{date}}',
+      cancel: 'Cancelar assinatura',
+      renews: 'Renova em {{date}}',
+      canceled: 'Cancelamento agendado. O Plus termina em {{date}}.',
+      status: 'O pagamento precisa de atenção.',
+      noSubscription: 'Nenhuma assinatura independente do Plus.',
+      loadFailed: 'Não foi possível carregar sua assinatura Plus.',
+      cancelFailed: 'Não foi possível cancelar sua assinatura. Tente novamente.',
+      withdraw: 'Desistir do contrato aqui',
+      confirmWithdrawal: 'Confirmar desistência',
+      withdrawalReceived: 'Desistência recebida. Confira o comprovante no seu e-mail.',
+      withdrawalFailed: 'Não foi possível enviar a desistência. Tente novamente.',
     },
   },
 };

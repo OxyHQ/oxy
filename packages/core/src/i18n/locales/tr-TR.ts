@@ -303,6 +303,17 @@ const dict = {
       unavailable: 'Kullanım ayrıntıları alınamıyor',
       upgrade: 'Planı yükselt',
       manage: 'Depolama alanını yönet',
+      encryptedApp: '{{app}} şifreli dosyaları',
+      encryptedOther: 'Diğer şifreli dosyalar',
+      encryptedNote:
+        'Uçtan uca şifreli. Yalnızca uygulama açabildiği için dosyalarınızda yer almazlar.',
+      freeUp: 'Yer aç',
+      freeUpTitle: '{{size}} boşaltılsın mı?',
+      freeUpMessage:
+        '“{{name}}” içindeki her şey kalıcı olarak silinecek. Artık ne uygulamada ne de başka bir yerde açılabilecek.',
+      freeUpConfirm: 'Sil',
+      freedUp: '{{size}} boşaltıldı',
+      freeUpFailed: 'Yer açılamadı. Tekrar deneyin.',
     },
     data: "Oxy'deki verileriniz",
     settings: 'Oxy ayarları',
@@ -626,7 +637,21 @@ const dict = {
       rateLimited: 'Çok fazla deneme yapıldı. Biraz sonra tekrar deneyin.',
     },
   },
+  editProfile: {
+    items: {
+      displayName: {
+        invalidChars: 'Yalnızca harf, boşluk, kısa çizgi, kesme işareti ve nokta kullanın',
+        invalidTitle: '< veya > içermeyen düz metin kullanın (en fazla 300 karakter)',
+      },
+    },
+  },
   accounts: {
+    create: {
+      displayName: {
+        invalidChars: 'Yalnızca harf, boşluk, kısa çizgi, kesme işareti ve nokta kullanın',
+        invalidTitle: '< veya > içermeyen düz metin kullanın (en fazla 300 karakter)',
+      },
+    },
     accountCategory: {
       news: 'Haberler',
       politics: 'Siyaset ve politika',
@@ -684,7 +709,7 @@ const dict = {
       save: 'Değişiklikleri kaydet',
       displayName: {
         label: 'Görünen ad',
-        invalidChars: 'Yalnızca harf, boşluk, kesme işareti ve ad ayırıcıları kullanın',
+        invalidChars: 'Yalnızca harf, boşluk, kısa çizgi, kesme işareti ve nokta kullanın',
         invalidTitle: '< veya > içermeyen düz metin kullanın (en fazla 300 karakter)',
       },
       bio: {
@@ -726,6 +751,101 @@ const dict = {
         archived: 'Hesap arşivlendi',
         archiveFailed: 'Hesap arşivlenemedi',
       },
+    },
+  },
+  uploadQuality: {
+    title: 'Yükleme kalitesi',
+    section: 'Kalite',
+    standard: {
+      title: 'Standart kalite',
+      subtitle: 'Daha hızlı gönderim, daha küçük dosya boyutu',
+    },
+    hd: {
+      title: 'HD kalite',
+      subtitle: 'Daha yavaş gönderim, 6 kata kadar büyük olabilir',
+    },
+    original: {
+      title: 'Orijinal kalite',
+      subtitle: 'Mevcut en iyi kalite, gönderimi daha uzun sürebilir',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts: 'Gönderilerde paylaştığın fotoğraf ve videolar için varsayılan kaliteyi seç.',
+      chats: 'Sohbetlerde gönderdiğin fotoğraf ve videolar için varsayılan kaliteyi seç.',
+    },
+    saveFailed: 'Yükleme kalitesi kaydedilemedi. Tekrar dene.',
+  },
+  productPlus: {
+    subscribe: 'Abone ol',
+    exploreOxyOne: 'Oxy One’ı keşfet',
+    title: 'Peable ile öde',
+    taxInclusiveSuffix: {
+      month: '/ ay, vergiler dahil',
+      year: '/ yıl, vergiler dahil',
+    },
+    pricingUnavailable: 'Fiyat kullanılamıyor',
+    comingSoon: 'Çok yakında',
+    included: '{{product}} zaten sizde.',
+    cadenceMonth: 'Aylık',
+    cadenceYearShort: 'Yıllık',
+    cadenceYear: 'Yıllık · %20 tasarruf',
+    cadenceLabel: 'Fatura dönemi',
+    annualDiscount: 'Yıllık faturalandırmayla %20 tasarruf edin.',
+    signInRequired:
+      'Abone olmak veya {{product}} sahibi olup olmadığınızı kontrol etmek için oturum açın.',
+    pending: 'Ödeme beklemede. Bu pencereyi kapatmak, onaylanmış bir ödemeyi iptal etmez.',
+    closed:
+      'Bu ödeme kapandı. Yeni bir ödeme başlatmak için bu pencereyi kapatıp yeniden abone olun.',
+    fulfilled: 'Oxy bu aboneliği onayladı. Erişim Oxy hesabınız üzerinden yönetilir.',
+    unavailable:
+      '{{product}} aboneliklerini hazırlıyoruz. Yakında burada Peable ile ödeme yapabileceksiniz.',
+    notReady:
+      '{{product}} aboneliklerini hazırlıyoruz. Yakında burada Peable ile ödeme yapabileceksiniz.',
+    unavailableInCountry:
+      "Henüz Birleşik Krallık'ta satış yapamıyoruz. İngiltere vergi kayıt işlemlerimiz tamamlandığında açacağız.",
+    review:
+      'Bu ödemenin incelenmesi gerekiyor. Başka bir ödeme başlatmayın. Yeniden denemeden önce hesabınızı kontrol edin.',
+    rateLimited:
+      'Ödemeler şu anda çok yoğun. Biraz bekleyin, ardından aynı ödemeyi yeniden denemek için devam edin.',
+    providerUnavailable:
+      'Ödeme sağlayıcısı geçici olarak kullanılamıyor. Aynı ödemeye devam etmek için birkaç dakika sonra yeniden deneyin.',
+    failed: 'Ödeme durumunu doğrulayamadık. Aynı ödemeye devam etmek için tekrar deneyin.',
+    monthlyPrice: '{{price}} / ay, vergiler dahil',
+    yearlyPrice: '{{price}} / yıl, vergiler dahil',
+    immediateStart:
+      '{{terms}} kabul ediyorum ve hemen başlamak istiyorum; 14 gün içinde cayarsam kullanılmayan kısmın bedelini geri alırım.',
+    termsLink: 'Koşulları',
+    annexD: 'Ek D (Oxy One)',
+    signIn: 'Devam etmek için oturum açın',
+    continue: 'Ödemeye devam et',
+    checkStatus: 'Ödeme durumunu kontrol et',
+    billingCountryChoose: 'Ülke seçin',
+    billingCountry: 'Fatura ülkesi',
+    countrySearch: 'Ülke ara',
+    noCountryMatches: 'Eşleşme yok',
+    checkout: {
+      dueToday: 'Bugün ödenecek toplam',
+      cardHint: "Kartını Peable'ın güvenli ödeme sayfasında gireceksin.",
+      cancelAnytime: 'İstediğin zaman {{settings}} → Plus bölümünden iptal edebilirsin',
+    },
+    settings: {
+      firstRenewal: 'Bugün abone olursanız ilk yenileme: {{date}}',
+      cancel: 'Aboneliği iptal et',
+      renews: 'Yenileme tarihi: {{date}}',
+      canceled: 'İptal planlandı. Plus {{date}} tarihinde sona erecek.',
+      status: 'Ödemenizi kontrol edin.',
+      noSubscription: 'Bağımsız bir Plus aboneliğiniz yok.',
+      loadFailed: 'Plus aboneliğiniz yüklenemedi.',
+      cancelFailed: 'Aboneliğiniz iptal edilemedi. Tekrar deneyin.',
+      withdraw: 'Sözleşmeden burada cayın',
+      confirmWithdrawal: 'Caymayı onayla',
+      withdrawalReceived: 'Cayma bildirimi alındı. Alındı onayı için e-postanızı kontrol edin.',
+      withdrawalFailed: 'Cayma bildirimi gönderilemedi. Tekrar deneyin.',
     },
   },
 };

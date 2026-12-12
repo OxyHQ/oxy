@@ -1,0 +1,202 @@
+// A person's name in Oxy is a real name (owner, 2026-12-12): letters of any living script, the marks those scripts put on a
+// letter, spaces, the hyphen, the apostrophe and the period. No emoji, digits, symbols, other punctuation, invisible characters,
+// superscripts, modifier letters, small capitals or "fancy font" letters. The classes are generated (PersonNameTables.bloom,
+// `scripts/generatePersonNameTables.mjs`); this file holds where each may stand.
+//
+// ONE rule for every Oxy surface: the API refuses a native name that breaks it (`isValidDisplayName` in `@oxy.so/core`, which
+// runs this on the NFC form), the account screens (`@oxy.so/services`' `AccountNameRules.bloom`) say so inline, and a name
+// synced from another network is cleaned with the same placement rules (`personNameRepaired`, under core's
+// `cleanDisplayName`, which first maps compatibility letters such as `ᶜʸⁿⁱᶜⁱˢᵐ` to plain ones).
+
+/// A letter of a living script.
+public let PERSON_NAME_LETTER = 1
+/// A combining mark of a script (Thai tone marks, Devanagari vowel signs, Hebrew points, …).
+public let PERSON_NAME_MARK = 2
+/// A combining mark of the Inherited script: the generic diacritics (acute, tilde, …) zalgo stacks.
+public let PERSON_NAME_GENERIC_MARK = 3
+/// A space separator (never a tab or a line break).
+public let PERSON_NAME_SPACE = 4
+/// ' ’ ʻ ʼ
+public let PERSON_NAME_APOSTROPHE = 5
+/// - ‐ ‑ · ־ ֊ ་ ゠ ・, only between two letters.
+public let PERSON_NAME_SEPARATOR = 6
+/// ., only after a letter.
+public let PERSON_NAME_PERIOD = 7
+/// ZWNJ / ZWJ, only inside a word of a script that shapes with them.
+public let PERSON_NAME_JOINER = 8
+
+/// The most marks one letter carries (Burmese `မြှို့` carries five).
+public let MAX_MARKS_PER_LETTER = 6
+/// The most generic (Inherited) marks one letter carries (`ệ` decomposed carries two).
+public let MAX_GENERIC_MARKS_PER_LETTER = 2
+
+/// The decimal numbers of `text` (`1,2,3`), in order.
+private func decimalTable(_ text: String) -> [Int] {
+  var out: [Int] = []
+  var value = 0
+  var digits = false
+  for unit in text.utf16.codeUnits {
+    if unit >= 48 && unit <= 57 {
+      value = value * 10 + (unit - 48)
+      digits = true
+    } else if digits {
+      out.append(value)
+      value = 0
+      digits = false
+    }
+  }
+  if digits {
+    out.append(value)
+  }
+  return out
+}
+
+private let PERSON_NAME_CLASS_RUNS: [Int] = decimalTable(PERSON_NAME_CLASS_RUNS_TEXT)
+private let PERSON_NAME_JOINING_RUNS: [Int] = decimalTable(PERSON_NAME_JOINING_RUNS_TEXT)
+private let PERSON_NAME_DROPPED_RUNS: [Int] = decimalTable(PERSON_NAME_DROPPED_RUNS_TEXT)
+
+/// The value of `codePoint` in flat `from,to,value` runs, 0 when it is in none.
+private func runValue(_ runs: [Int], _ codePoint: Int) -> Int {
+  var low = 0
+  var high = runs.count / 3 - 1
+  while low <= high {
+    let middle = (low + high) / 2
+    let from = runs[middle * 3]
+    let to = runs[middle * 3 + 1]
+    if codePoint < from {
+      high = middle - 1
+    } else if codePoint > to {
+      low = middle + 1
+    } else {
+      return runs[middle * 3 + 2]
+    }
+  }
+  return 0
+}
+
+/// The class of `codePoint` in a person's name (PERSON_NAME_LETTER …), 0 when a name never holds it.
+public func personNameClass(_ codePoint: Int) -> Int {
+  runValue(PERSON_NAME_CLASS_RUNS, codePoint)
+}
+
+/// Whether a clean drops `codePoint` without leaving a space: an invisible character (a variation selector, a zero-width
+/// space, a bidi control) or a combining mark the rule refuses (the overlays of `B̶e̶n̶`). Every other refused character
+/// becomes a space, so two words never fuse.
+public func personNameDrops(_ codePoint: Int) -> Bool {
+  runValue(PERSON_NAME_DROPPED_RUNS, codePoint) == 1
+}
+
+/// Whether `codePoint` is a letter or mark of a script that shapes words with ZWNJ / ZWJ.
+private func joinsWords(_ codePoint: Int) -> Bool {
+  runValue(PERSON_NAME_JOINING_RUNS, codePoint) == 1
+}
+
+/// The code points of `text` (UTF-16 pairs joined).
+public func personNameCodePoints(_ text: String) -> [Int] {
+  let units = text.utf16.codeUnits
+  var out: [Int] = []
+  var index = 0
+  while index < units.count {
+    let unit = units[index]
+    if unit >= 55296 && unit <= 56319 && index + 1 < units.count {
+      let next = units[index + 1]
+      if next >= 56320 && next <= 57343 {
+        out.append(65536 + (unit - 55296) * 1024 + (next - 56320))
+        index += 2
+        continue
+      }
+    }
+    out.append(unit)
+    index += 1
+  }
+  return out
+}
+
+private func isLetterLike(_ cls: Int) -> Bool {
+  cls == PERSON_NAME_LETTER || cls == PERSON_NAME_MARK || cls == PERSON_NAME_GENERIC_MARK
+}
+
+private func isNamePunctuation(_ cls: Int) -> Bool {
+  cls == PERSON_NAME_APOSTROPHE || cls == PERSON_NAME_SEPARATOR || cls == PERSON_NAME_PERIOD || cls == PERSON_NAME_JOINER
+}
+
+/// One pass of the placement rules over `codePoints`: what stands where the rule lets it stays; a mark with no letter under
+/// it, the same mark twice, or one past the per-letter limits is dropped; a joiner outside a word is dropped; a separator,
+/// period or apostrophe out of place becomes a space (32). Any code point a name never holds becomes a space too.
+private func repairedOnce(_ codePoints: [Int]) -> [Int] {
+  var out: [Int] = []
+  var lastClass = 0
+  var lastCodePoint = -1
+  var marks = 0
+  var genericMarks = 0
+  for index in 0..<codePoints.count {
+    let codePoint = codePoints[index]
+    let cls = personNameClass(codePoint)
+    let next = index + 1 < codePoints.count ? personNameClass(codePoints[index + 1]) : -1
+    var kept = codePoint
+    if cls == PERSON_NAME_MARK || cls == PERSON_NAME_GENERIC_MARK {
+      let generic = cls == PERSON_NAME_GENERIC_MARK
+      let rides = lastClass == PERSON_NAME_LETTER || ((lastClass == PERSON_NAME_MARK || lastClass == PERSON_NAME_GENERIC_MARK) && codePoint != lastCodePoint)
+      if !rides || marks >= MAX_MARKS_PER_LETTER || (generic && genericMarks >= MAX_GENERIC_MARKS_PER_LETTER) {
+        continue
+      }
+      marks += 1
+      if generic {
+        genericMarks += 1
+      }
+    } else {
+      marks = 0
+      genericMarks = 0
+      if cls == PERSON_NAME_JOINER {
+        if !(isLetterLike(lastClass) && joinsWords(lastCodePoint) && next == PERSON_NAME_LETTER) {
+          continue
+        }
+      } else if cls == PERSON_NAME_SEPARATOR {
+        if !(isLetterLike(lastClass) && next == PERSON_NAME_LETTER) {
+          kept = 32
+        }
+      } else if cls == PERSON_NAME_PERIOD {
+        if !(isLetterLike(lastClass) && (next == -1 || next == PERSON_NAME_SPACE || next == PERSON_NAME_LETTER)) {
+          kept = 32
+        }
+      } else if cls == PERSON_NAME_APOSTROPHE {
+        let touches = isLetterLike(lastClass) || next == PERSON_NAME_LETTER
+        if !touches || isNamePunctuation(lastClass) || (next != -1 && isNamePunctuation(next)) {
+          kept = 32
+        }
+      } else if cls == 0 {
+        kept = 32
+      }
+    }
+    out.append(kept)
+    lastCodePoint = kept
+    lastClass = personNameClass(kept)
+  }
+  return out
+}
+
+/// `codePoints` with every placement rule applied until nothing moves: the clean half of the rule, shared by core's
+/// `cleanDisplayName`. Spaces are left as they are (the caller collapses and trims them).
+public func personNameRepaired(_ codePoints: [Int]) -> [Int] {
+  var current = codePoints
+  for _ in 0..<8 {
+    let next = repairedOnce(current)
+    if next == current {
+      return next
+    }
+    current = next
+  }
+  return current
+}
+
+/// Whether `raw` already is a person's name by the rule: every character one a name holds, each where it may stand. An empty
+/// or all-space name is valid (it clears the name); a caller that needs one checks that apart, and the length apart.
+public func isValidPersonName(_ raw: String) -> Bool {
+  let codePoints = personNameCodePoints(raw)
+  for codePoint in codePoints {
+    if personNameClass(codePoint) == 0 {
+      return false
+    }
+  }
+  return repairedOnce(codePoints) == codePoints
+}

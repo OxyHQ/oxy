@@ -55,21 +55,30 @@ test("Follow all's hint carries the count, one or many") {
   #expect(followAllAccessibility(allFollowing: true, pending: true, count: 3, idle: "Follow all", active: "Following").hint == none)
 }
 
-test("a seed writes only unknown statuses, and another account finds the store empty") {
-  let follows = OxyFollows()
+test("a seed writes only unknown statuses, another account finds a store of its own, and the first finds its own again") {
   let me = await signedIn("u1")
+  let follows = OxyFollows.shared
+  #expect(follows.owner == "u1")
   await follows.seed(me, ["a": true])
   await follows.seed(me, ["a": false, "b": false])
   #expect(await follows.isFollowing(me, "a") == true)
   #expect(await follows.isFollowing(me, "b") == false)
   #expect(await follows.isFollowing(me, "c") == none)
   let other = await signedIn("u2")
-  #expect(await follows.isFollowing(other, "a") == none)
+  #expect(OxyFollows.shared.owner == "u2")
+  #expect(await OxyFollows.shared.isFollowing(other, "a") == none)
+  // The first account's store was kept while the other was in front, and asks nothing for it any more.
+  #expect(await follows.isFollowing(me, "a") == true)
+  #expect(await follows.toggle(me, "a") == false)
+  #expect(await follows.isFollowing(me, "a") == true)
+  let back = await signedIn("u1")
+  #expect(await OxyFollows.shared.isFollowing(back, "a") == true)
+  #expect(await OxyFollows.shared.isFollowing(back, "b") == false)
 }
 
 test("a follow Oxy cannot take flips back and keeps why") {
-  let follows = OxyFollows()
   let me = await signedIn("u3")
+  let follows = OxyFollows.shared
   await follows.seed(me, ["a": false])
   let accepted = await follows.toggle(me, "a")
   #expect(accepted == false)

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
+import { STANDALONE_PLUS_PRODUCTS } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { createTestDatabase, dropTestDatabase } from '../../db/testDatabase';
 import {
@@ -57,37 +58,42 @@ afterAll(async () => {
   if (temporary) await rm(temporary, { recursive: true, force: true });
 }, 20_000);
 
-/** One Mention Plus catalogue, merchant and runtime, shared by every purchase below. */
-async function plusFixture() {
+/** One standalone Plus catalogue, merchant and runtime (Mention's unless named), shared by every purchase below. */
+async function plusFixture(productId: 'mention' | 'allo' = 'mention') {
+  const plus = STANDALONE_PLUS_PRODUCTS[productId];
   const other = await accessAccount();
   const db = getDb();
   const [app] = await db
     .insert(applications)
-    .values({ name: 'Mention Plus fixture', ownerAccountId: other })
+    .values({ name: `${plus.displayName} fixture`, ownerAccountId: other })
     .returning();
-  const merchant = { id: 'merch_plus_fixture', oxy_app_id: app.id, environment: 'test' };
+  const merchant = {
+    id: productId === 'mention' ? 'merch_plus_fixture' : `merch_${productId}_plus_fixture`,
+    oxy_app_id: app.id,
+    environment: 'test',
+  };
   const namespace = { mode: 'test', environment: 'test' } as const;
   const peable = nativePeable({ merchant, livemode: false });
   const price = peable.price({ unitAmount: 599, interval: 'month' });
-  const offerId = 'mention_plus_monthly';
+  const offerId = plus.offers.month.offerId;
   const catalogue = productBillingCatalogueSchema.parse({
     ...EMPTY_PRODUCT_BILLING_CATALOGUE,
-    products: [{ schemaVersion: 1, id: 'mention', ownerAccountId: other, applicationId: app.id }],
+    products: [{ schemaVersion: 1, id: productId, ownerAccountId: other, applicationId: app.id }],
     offers: [
       {
         schemaVersion: 1,
         id: offerId,
         version: 1,
         kind: 'individual',
-        benefits: [{ kind: 'capability', productId: 'mention', key: 'plus' }],
+        benefits: [{ kind: 'capability', productId, key: 'plus' }],
       },
     ],
     productPlans: [
       {
-        productId: 'mention',
+        productId,
         offerId,
         offerVersion: 1,
-        displayName: 'Mention Plus',
+        displayName: plus.displayName,
         price: {
           currency: 'USD',
           amountMinorUnits: 599,
@@ -115,7 +121,7 @@ async function plusFixture() {
       },
     ],
   });
-  const cataloguePath = join(temporary, 'catalogue.json');
+  const cataloguePath = join(temporary, `${productId}-catalogue.json`);
   await writeFile(cataloguePath, JSON.stringify(catalogue));
   process.env.BILLING_PRODUCT_CATALOGUE_FILE = cataloguePath;
   await registerProductAccessConfiguration(catalogue);
@@ -172,11 +178,11 @@ it('stores consent with the reserved price and cancels, refunds and acknowledges
   await expect(
     startProductPlanCheckout(payer, request, {
       ...dependencies,
-      mentionPlusReview: { ...review, amountMinorUnits: 1 },
+      plusReview: { ...review, amountMinorUnits: 1 },
     }),
   ).rejects.toThrow('Review the current');
   expect(
-    await startProductPlanCheckout(payer, request, { ...dependencies, mentionPlusReview: review }),
+    await startProductPlanCheckout(payer, request, { ...dependencies, plusReview: review }),
   ).toMatchObject({ state: 'pending' });
   const [intent] = await db
     .select()
@@ -292,7 +298,7 @@ it('refunds the whole amount paid when no immediate-start consent was stored on 
       offerVersion: 1,
       idempotencyKey: randomUUID(),
     },
-    { catalogue, provider: runtime.checkoutProvider, now, mentionPlusReview: review },
+    { catalogue, provider: runtime.checkoutProvider, now, plusReview: review },
   );
   const [intent] = await db
     .select()
@@ -360,4 +366,105 @@ it('refunds the whole amount paid when no immediate-start consent was stored on 
     refundId: 're_plus_unconsented',
     settledAt: expect.any(Date),
   });
+});
+
+it('sells Allo Plus through the same reviewed checkout and withdrawal, kept apart from Mention Plus', async () => {
+  const { db, peable, runtime, catalogue, offerId } = await plusFixture('allo');
+  expect(offerId).toBe('allo_plus_monthly');
+  const payer = await accessAccount();
+  await db.update(users).set({ email: 'allo@example.test' }).where(eq(users.id, payer));
+  const now = new Date();
+  const request = {
+    expectedSubjectAccountId: payer,
+    productId: 'allo',
+    offerId,
+    offerVersion: 1,
+    idempotencyKey: randomUUID(),
+  };
+  const dependencies = { catalogue, provider: runtime.checkoutProvider, now };
+  // No review, no Allo Plus checkout: the same consumer-rights gate as Mention Plus.
+  expect(await startProductPlanCheckout(payer, request, dependencies)).toMatchObject({
+    state: 'unconfigured',
+  });
+  const review = {
+    immediateStart: true as const,
+    termsVersion: 'integration-fixture',
+    renewalDate: mentionPlusFirstRenewal(now, 'month'),
+    amountMinorUnits: 599,
+    currency: 'USD',
+  };
+  await expect(
+    startProductPlanCheckout(payer, request, {
+      ...dependencies,
+      plusReview: { ...review, termsVersion: 'older-terms' },
+    }),
+  ).rejects.toThrow('Review the current Allo Plus terms');
+  expect(
+    await startProductPlanCheckout(payer, request, { ...dependencies, plusReview: review }),
+  ).toMatchObject({ state: 'pending' });
+  const [intent] = await db
+    .select()
+    .from(personalPlanCheckoutIntents)
+    .where(eq(personalPlanCheckoutIntents.subjectAccountId, payer));
+  expect(intent).toMatchObject({ offerId, immediateStartTermsVersion: review.termsVersion });
+  if (!intent.providerSessionId) throw new Error('Checkout session missing');
+
+  const day = 86_400;
+  const start = Math.floor(now.getTime() / 1000) - 3 * day;
+  const { subscription, invoice } = peable.complete(intent.providerSessionId, {
+    start,
+    end: start + 30 * day,
+  });
+  await runtime.recoverCheckout(intent.id);
+  const [fulfilled] = await db
+    .select()
+    .from(personalPlanCheckoutIntents)
+    .where(eq(personalPlanCheckoutIntents.id, intent.id));
+  const sourceId = fulfilled.fulfilledSourceId;
+  if (!sourceId) throw new Error('Fulfilled source missing');
+  // Each product lists its own subscriptions only.
+  expect(await listMentionPlusWithdrawals(payer, now, 'allo')).toEqual([
+    { sourceId, requestedAt: null },
+  ]);
+  expect(await listMentionPlusWithdrawals(payer, now, 'mention')).toEqual([]);
+  await expect(requestMentionPlusWithdrawal(payer, sourceId, now, 'mention')).rejects.toThrow(
+    'Withdrawal unavailable',
+  );
+
+  Object.assign(peable.client.subscriptions, {
+    cancel: jest.fn(async () => {
+      const row = peable.raw.subscriptions.get(String(subscription.id));
+      if (!row) throw new Error('Subscription missing');
+      row.status = 'canceled';
+      return row;
+    }),
+  });
+  const createRefund = jest.fn(async ({ amount, external_ref, payment_intent }) => {
+    peable.refund(String(invoice.id), amount);
+    return {
+      id: 're_allo_plus_fixture',
+      amount,
+      external_ref,
+      payment_intent,
+      currency: 'usd',
+      livemode: false,
+      status: 'succeeded',
+    };
+  });
+  Object.assign(peable.client, { refunds: { create: createRefund } });
+  expect(await requestMentionPlusWithdrawal(payer, sourceId, now, 'allo')).toMatchObject({
+    accountId: payer,
+    sourceId,
+  });
+  await runtime.recoverWithdrawals();
+  expect(createRefund).toHaveBeenCalledWith(
+    expect.objectContaining({ external_ref: `oxy-allo-plus-withdrawal:${sourceId}` }),
+    expect.anything(),
+  );
+  expect(sendSystem).toHaveBeenCalledWith(
+    expect.objectContaining({
+      to: 'allo@example.test',
+      subject: 'Allo Plus withdrawal acknowledgement',
+    }),
+  );
 });

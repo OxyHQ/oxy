@@ -91,13 +91,17 @@ import type { MediaAccessContext } from '../types/mediaPrivacy.types';
 import fileCache from '../utils/fileCache';
 import { BadRequestError } from '../utils/error';
 import { isDeclaredImageContentValid } from '../utils/imageContentSignature';
+import { isSvgType, readBounded, sanitizeSvg, SVG_MAX_BYTES } from '../utils/svgSanitizer';
+import { withoutServerOwnedMetadata } from '../utils/serverOwnedMetadata';
 import {
-  isSvgType,
-  readBounded,
-  sanitizeSvg,
-  SVG_MAX_BYTES,
-  withoutServerSvgMetadata,
-} from '../utils/svgSanitizer';
+  assertEncryptedVisibility,
+  assertSameEncryption,
+  ENCRYPTED_FILE_MIME,
+  encryptedFileApplicationId,
+  encryptedFileMetadata,
+  isEncryptedFile,
+} from '../utils/encryptedFiles';
+import { freeableEncryptedFileIds } from './encryptedFileStorage.service';
 import {
   deleteFileReference,
   deleteVariant,
@@ -150,7 +154,7 @@ function sanitizedSvgUpload(
   const sanitized = sanitizeSvg(bytes);
   return {
     bytes: sanitized.bytes,
-    metadata: { ...(withoutServerSvgMetadata(metadata) ?? {}), svg: sanitized.record },
+    metadata: { ...(withoutServerOwnedMetadata(metadata) ?? {}), svg: sanitized.record },
   };
 }
 
@@ -310,6 +314,13 @@ function repairUrlHost(remoteUrl: string): string | null {
     return null;
   }
 }
+
+/**
+ * Encrypted files one `freeEncryptedStorage` call deletes, each its own
+ * commit: small enough to answer well inside the load balancer's 60 seconds;
+ * the client calls again while `hasMore`.
+ */
+export const FREE_ENCRYPTED_STORAGE_BATCH = 200;
 
 export class AssetService {
   private variantService: VariantService;
@@ -964,16 +975,33 @@ export class AssetService {
     originalName: string,
     visibility?: FileVisibility,
     uploadedMetadata?: Record<string, unknown>,
-    options: { svg?: 'sanitize' | 'preserve' } = {},
+    options: {
+      svg?: 'sanitize' | 'preserve';
+      encrypted?: boolean;
+      /** The application an encrypted upload came from (`encryptedFileStorage.service.ts`). */
+      encryptedApplicationId?: string | null;
+    } = {},
   ): Promise<FileRecord> {
+    // End-to-end encrypted ciphertext (`utils/encryptedFiles.ts`): private,
+    // `application/octet-stream`, marked by the server, never processed.
+    const encrypted = options.encrypted === true;
+    if (encrypted) {
+      assertEncryptedVisibility(visibility);
+      mimeType = ENCRYPTED_FILE_MIME;
+      visibility = 'private';
+    }
     // An SVG a person uploads is stored only as its sanitized document (ADR
     // 0043 stage 4c); the hash below is the hash of THOSE bytes. `preserve`
     // keeps a mail attachment byte for byte — it is then served as a
     // download, never inline. Either way `metadata.svg` is the server's.
-    const { bytes: fileBuffer, metadata } =
-      options.svg === 'sanitize' && isSvgType(mimeType)
+    const { bytes: fileBuffer, metadata } = encrypted
+      ? {
+          bytes: uploadedBuffer,
+          metadata: encryptedFileMetadata(uploadedMetadata, options.encryptedApplicationId),
+        }
+      : options.svg === 'sanitize' && isSvgType(mimeType)
         ? sanitizedSvgUpload(uploadedBuffer, uploadedMetadata)
-        : { bytes: uploadedBuffer, metadata: withoutServerSvgMetadata(uploadedMetadata) };
+        : { bytes: uploadedBuffer, metadata: withoutServerOwnedMetadata(uploadedMetadata) };
     try {
       // Calculate SHA256 hash on backend
       const sha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
@@ -997,6 +1025,7 @@ export class AssetService {
       const owner: FileOwner = { ownerUserId: userId, systemOwner: null };
       const own = await findLiveFileBySha256ForOwner(sha256, owner);
       if (own) {
+        if (encrypted) assertSameEncryption(own);
         return await this.returnExistingDirectUpload(own, fileBuffer, mimeType, 'direct upload');
       }
 
@@ -1033,6 +1062,7 @@ export class AssetService {
           // The same caller raced itself; its other request created the row.
           const raced = await findLiveFileBySha256ForOwner(sha256, owner);
           if (raced) {
+            if (encrypted) assertSameEncryption(raced);
             return await this.returnExistingDirectUpload(
               raced,
               fileBuffer,
@@ -1847,7 +1877,7 @@ export class AssetService {
           maxBytes: uploadedMaxBytes,
           options: {
             ...uploadedOptions,
-            metadata: withoutServerSvgMetadata(uploadedOptions.metadata) ?? {},
+            metadata: withoutServerOwnedMetadata(uploadedOptions.metadata) ?? {},
           },
         };
     if (
@@ -2181,6 +2211,9 @@ export class AssetService {
       if (isSvgType(request.mime) || request.mime.toLowerCase().startsWith('image/svg')) {
         throw svgRequiresSanitizationError();
       }
+      // An encrypted file stays one: private, ciphertext, marked by the server.
+      const encrypted = isEncryptedFile(existing);
+      if (encrypted) assertEncryptedVisibility(request.visibility);
 
       // Verify file exists in storage
       const exists = await this.s3Service.fileExists(existing.storageKey);
@@ -2212,9 +2245,12 @@ export class AssetService {
       const file = await updateFile(request.fileId, {
         originalName: normalizeInlineText(request.originalName),
         size: admittedSize,
-        mime: request.mime,
-        metadata: withoutServerSvgMetadata(request.metadata) ?? {},
-        ...(request.visibility ? { visibility: request.visibility } : {}),
+        mime: encrypted ? ENCRYPTED_FILE_MIME : request.mime,
+        // The application it came from stays the one recorded at upload.
+        metadata: encrypted
+          ? encryptedFileMetadata(request.metadata, encryptedFileApplicationId(existing.metadata))
+          : (withoutServerOwnedMetadata(request.metadata) ?? {}),
+        ...(request.visibility && !encrypted ? { visibility: request.visibility } : {}),
       });
       if (!file) {
         throw new Error('File not found');
@@ -2873,6 +2909,44 @@ export class AssetService {
   }
 
   /**
+   * Free the space one application's end-to-end encrypted files take in a
+   * person's storage (`DELETE /storage/encrypted/:application`): up to
+   * `limit` of `ownerUserId`'s encrypted files recorded for `applicationId`
+   * (null: those no application was recorded for), active or in trash, are
+   * deleted for good — not moved to trash: nobody but their app can open
+   * them, and the point is the space. Each goes like any deleted file
+   * ({@link tombstoneAndOwePurge}: the purge owed in the same commit, the
+   * applications using it told), its bytes purged in the background. Never
+   * another account's file, a plain file, or another application's.
+   * `hasMore` says a further call has more to delete.
+   */
+  async freeEncryptedStorage(
+    ownerUserId: string,
+    applicationId: string | null,
+    limit = FREE_ENCRYPTED_STORAGE_BATCH,
+  ): Promise<{ deletedCount: number; deletedBytes: number; hasMore: boolean }> {
+    const due = await freeableEncryptedFileIds(ownerUserId, applicationId, limit + 1);
+    let deletedCount = 0;
+    let deletedBytes = 0;
+    for (const { id } of due.slice(0, limit)) {
+      const row = await this.tombstoneAndOwePurge((tx) => tombstoneFile(tx, id), {
+        awaitPurge: false,
+      });
+      // A concurrent delete got there first; it owns the purge.
+      if (!row) continue;
+      deletedCount += 1;
+      deletedBytes += row.size;
+    }
+    logger.info('Encrypted files deleted to free space', {
+      ownerUserId,
+      applicationId,
+      deletedCount,
+      deletedBytes,
+    });
+    return { deletedCount, deletedBytes, hasMore: due.length > limit };
+  }
+
+  /**
    * Tombstone a row and record the storage it is owed IN THE SAME TRANSACTION
    * (`storage_object_deletions`, reason `file.deleted`), then work those ledger
    * rows off. Every per-asset delete goes through here.
@@ -3332,6 +3406,8 @@ export class AssetService {
       if (file.visibility === visibility) {
         return file;
       }
+      // An end-to-end encrypted file is only ever private.
+      if (isEncryptedFile(file)) assertEncryptedVisibility(visibility);
 
       if ((file.visibility === 'public') !== (visibility === 'public'))
         await assertPhysicalStoragePathSupported(
@@ -3457,6 +3533,9 @@ export class AssetService {
    * Synchronous by design so a caller cannot accidentally await a transcode.
    */
   private queueVariantGeneration(file: FileRecord): void {
+    // Ciphertext has nothing to render or probe, and its renditions would be
+    // derived from bytes only the people holding the key may see.
+    if (isEncryptedFile(file)) return;
     const lane = renditionLaneFor(file);
     logger.info('Queueing variant generation', {
       fileId: file.id,

@@ -1,0 +1,87 @@
+// The upload quality choice as an app's settings show it: a "Quality" section of three rows (Standard, HD, Original), each
+// with its badge (SD, HD, MAX) and what it costs, a check on the level in use, and a note under it of what the choice is for
+// (the photos and videos of posts, or of chats). Original carries the Plus badge: without the app's Plus a press opens the
+// app's Plus offer (`onUpsell`), or does nothing where the app has none to offer.
+
+import OxyAccountUI
+import OxyClient
+import OxyCore
+import OxyHost
+
+/// What the photos and videos go into, which the note under the choices names.
+public enum UploadQualitySubject: String, Equatable {
+  case posts
+  case chats
+}
+
+/// The badges' slot: as wide as MAX's pill.
+private let qualitySizes = defineTokens({ space: { badgeSlot: 44 } })
+
+func qualityText(_ key: String) -> String { centerText("uploadQuality.\(key)") }
+
+/// The choice's section, over the app's `setting` and the person's `account`; `plus` is whether they have the app's Plus.
+public struct UploadQualitySection: View {
+  let setting: UploadQualitySetting
+  let account: OxyAccount
+  let subject: UploadQualitySubject
+  let plus: Bool
+  var onUpsell: (() -> Void)? = none
+
+  func choose(_ quality: UploadQuality) {
+    if quality == .original && !plus {
+      if let upsell = onUpsell { upsell() }
+      return
+    }
+    Task {
+      if !(await setting.choose(quality, account: account)) {
+        toast.error(qualityText("saveFailed"))
+      }
+    }
+  }
+
+  /// A level's badge (SD, HD, MAX), centred in a slot as wide as the widest, so the three titles start together.
+  func badge(_ key: String) -> View {
+    ZStack {
+      Badge(qualityText("badges.\(key)")).style(.solid).tint(.neutral)
+    }
+    .frame(width: qualitySizes.space.badgeSlot)
+  }
+
+  func check(_ quality: UploadQuality) -> View {
+    Icon(.check).foregroundStyle(setting.effective(plus: plus) == quality ? .primary : .clear)
+  }
+
+  public var body: some View {
+    GroupedSection {
+      GroupedSectionItem(qualityText("standard.title"))
+      .leadingView(badge("sd"))
+      .description(qualityText("standard.subtitle"))
+      .chevron(false)
+      .trailing(check(.standard))
+      .disabled(!setting.loaded || setting.saving)
+      .onPress { choose(.standard) }
+      GroupedSectionItem(qualityText("hd.title"))
+      .leadingView(badge("hd"))
+      .description(qualityText("hd.subtitle"))
+      .chevron(false)
+      .trailing(check(.hd))
+      .disabled(!setting.loaded || setting.saving)
+      .onPress { choose(.hd) }
+      GroupedSectionItem(qualityText("original.title"))
+      .leadingView(badge("max"))
+      .description(qualityText("original.subtitle"))
+      .chevron(false)
+      .trailing(
+        HStack(spacing: .sm) {
+          Badge(qualityText("plus")).style(.subtle).tint(.accent)
+          check(.original)
+        },
+      )
+      .disabled(!setting.loaded || setting.saving || (!plus && onUpsell == none))
+      .onPress { choose(.original) }
+    }
+    .title(qualityText("section"))
+    .caption(qualityText("footer.\(subject.rawValue)"))
+    .task { await setting.load(account) }
+  }
+}

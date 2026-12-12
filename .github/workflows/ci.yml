@@ -7,10 +7,8 @@ on:
   # org's 20-job cap needed for the queue. Nothing reads a main-push run: the
   # deploy workflows trigger on `push` themselves, none uses `workflow_run`, and
   # the ruleset requires `CI complete` on the queue entry, not on main.
-  push:
-    branches: [develop]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     # ready_for_review: a draft runs no scoped suite (the scope job answers
     # false for all of them) and CI complete fails it, so marking it ready
     # starts the full run. scripts/check-ci-complete.mjs checks this list.
@@ -1019,6 +1017,7 @@ jobs:
           node --test .github/actions/seldon-race/race.test.mjs
           node --test .github/actions/seldon-route/route.test.mjs
           node --test .github/scripts/pin-seldon-race.test.mjs
+          node --test .github/scripts/plan-android-beta.test.mjs
           bash .github/scripts/test-run-external-identity-reconciliation.sh
           bash .github/scripts/test-collect-external-identity-task.sh
           python3 .github/scripts/test-read-external-identity-api-logs.py

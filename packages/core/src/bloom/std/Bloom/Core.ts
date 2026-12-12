@@ -1,6 +1,6 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { characterCount as $characterCount } from "./language/text.js";
-import * as __extern0 from "./runtime.js";
+import { arrayOfRange as __extern0$arrayOfRange, characters as __extern0$characters, compareStrings as __extern0$compareStrings, errorMessage as __extern0$errorMessage, foldedForSearch as __extern0$foldedForSearch, indexOf as __extern0$indexOf, intersection as __extern0$intersection, isOne as __extern0$isOne, jsErrorFrom as __extern0$jsErrorFrom, lastIndexOf as __extern0$lastIndexOf, padEnd as __extern0$padEnd, padStart as __extern0$padStart, repeatString as __extern0$repeatString, runtimeError as __extern0$runtimeError, setOf as __extern0$setOf, setValues as __extern0$setValues, sortedBy as __extern0$sortedBy, subtracting as __extern0$subtracting, trimEnd as __extern0$trimEnd, trimStart as __extern0$trimStart, union as __extern0$union, uniqueStrings as __extern0$uniqueStrings, utf16IndexOf as __extern0$utf16IndexOf, utf16LastIndexOf as __extern0$utf16LastIndexOf, utf16Length as __extern0$utf16Length, utf16PadEnd as __extern0$utf16PadEnd, utf16PadStart as __extern0$utf16PadStart, utf16Slice as __extern0$utf16Slice, utf16Units as __extern0$utf16Units } from "./runtime.js";
 type $Result<
 	T,
 	E
@@ -20,6 +20,9 @@ function $okValue<
 >(result: $Result<T, E>): T | undefined {
 	return result.ok ? result.value : undefined;
 }
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+	return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 function $setDeleting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
 	const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
 	copy.delete(value);
@@ -36,86 +39,92 @@ function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): reado
 function $suffix<T>(items: readonly T[], n: number): readonly T[] {
 	return n <= 0 ? [] : items.slice(Math.max(0, items.length - n));
 }
-function graphemes(s: string): readonly string[] {
-	return __extern0.characters(s) satisfies readonly string[];
+export function graphemes(s: string): readonly string[] {
+	return __extern0$characters(s) satisfies readonly string[];
 }
-function indexOf(s: string, sub: string, from: number): number {
-	return __extern0.indexOf(s, sub, from) satisfies number;
+export function indexOf(s: string, sub: string, from: number): number {
+	return __extern0$indexOf(s, sub, from) satisfies number;
 }
-function lastIndexOf(s: string, sub: string): number {
-	return __extern0.lastIndexOf(s, sub) satisfies number;
+export function lastIndexOf(s: string, sub: string): number {
+	return __extern0$lastIndexOf(s, sub) satisfies number;
 }
-function padStart(s: string, length: number, pad: string): string {
-	return __extern0.padStart(s, length, pad) satisfies string;
+export function padStart(s: string, length: number, pad: string): string {
+	return __extern0$padStart(s, length, pad) satisfies string;
 }
-function padEnd(s: string, length: number, pad: string): string {
-	return __extern0.padEnd(s, length, pad) satisfies string;
+export function padEnd(s: string, length: number, pad: string): string {
+	return __extern0$padEnd(s, length, pad) satisfies string;
 }
-function utf16Length(s: string): number {
-	return __extern0.utf16Length(s) satisfies number;
+export function utf16Length(s: string): number {
+	return __extern0$utf16Length(s) satisfies number;
 }
-function utf16Slice(s: string, start: number, end: number): string {
-	return __extern0.utf16Slice(s, start, end) satisfies string;
+export function utf16Units(s: string): readonly number[] {
+	return __extern0$utf16Units(s) satisfies readonly number[];
 }
-function utf16IndexOf(s: string, sub: string, from: number): number {
-	return __extern0.utf16IndexOf(s, sub, from) satisfies number;
+export function utf16Slice(s: string, start: number, end: number): string {
+	return __extern0$utf16Slice(s, start, end) satisfies string;
 }
-function utf16LastIndexOf(s: string, sub: string): number {
-	return __extern0.utf16LastIndexOf(s, sub) satisfies number;
+export function utf16IndexOf(s: string, sub: string, from: number): number {
+	return __extern0$utf16IndexOf(s, sub, from) satisfies number;
 }
-function utf16PadStart(s: string, length: number, pad: string): string {
-	return __extern0.utf16PadStart(s, length, pad) satisfies string;
+export function utf16LastIndexOf(s: string, sub: string): number {
+	return __extern0$utf16LastIndexOf(s, sub) satisfies number;
 }
-function utf16PadEnd(s: string, length: number, pad: string): string {
-	return __extern0.utf16PadEnd(s, length, pad) satisfies string;
+export function utf16PadStart(s: string, length: number, pad: string): string {
+	return __extern0$utf16PadStart(s, length, pad) satisfies string;
 }
-function repeatString(s: string, count: number): string {
-	return __extern0.repeatString(s, count) satisfies string;
+export function utf16PadEnd(s: string, length: number, pad: string): string {
+	return __extern0$utf16PadEnd(s, length, pad) satisfies string;
 }
-function isOne(s: string, kind: string): boolean {
-	return __extern0.isOne(s, kind) satisfies boolean;
+export function repeatString(s: string, count: number): string {
+	return __extern0$repeatString(s, count) satisfies string;
 }
-function compareStrings(a: string, b: string, locale: string): number {
-	return __extern0.compareStrings(a, b, locale) satisfies number;
+export function isOne(s: string, kind: string): boolean {
+	return __extern0$isOne(s, kind) satisfies boolean;
 }
-function trimStart(s: string): string {
-	return __extern0.trimStart(s) satisfies string;
+export function compareStrings(a: string, b: string, locale: string): number {
+	return __extern0$compareStrings(a, b, locale) satisfies number;
 }
-function trimEnd(s: string): string {
-	return __extern0.trimEnd(s) satisfies string;
+export function trimStart(s: string): string {
+	return __extern0$trimStart(s) satisfies string;
 }
-function sortedBy<T>(xs: readonly T[], before: (p0: T, p1: T) => boolean): readonly T[] {
-	return __extern0.sortedBy(xs, before) satisfies readonly T[];
+export function trimEnd(s: string): string {
+	return __extern0$trimEnd(s) satisfies string;
 }
-function uniqueStrings(xs: readonly string[]): readonly string[] {
-	return __extern0.uniqueStrings(xs) satisfies readonly string[];
+export function foldedForSearch(s: string): string {
+	return __extern0$foldedForSearch(s) satisfies string;
 }
-function arrayOfRange(from: number, to: number, step: number): readonly number[] {
-	return __extern0.arrayOfRange(from, to, step) satisfies readonly number[];
+export function sortedBy<T>(xs: readonly T[], before: (p0: T, p1: T) => boolean): readonly T[] {
+	return __extern0$sortedBy(xs, before) satisfies readonly T[];
 }
-function setOf<T>(xs: readonly T[]): ReadonlySet<T> {
-	return __extern0.setOf(xs) satisfies ReadonlySet<T>;
+export function uniqueStrings(xs: readonly string[]): readonly string[] {
+	return __extern0$uniqueStrings(xs) satisfies readonly string[];
 }
-function setValues<T>(s: ReadonlySet<T>): readonly T[] {
-	return __extern0.setValues(s) satisfies readonly T[];
+export function arrayOfRange(from: number, to: number, step: number): readonly number[] {
+	return __extern0$arrayOfRange(from, to, step) satisfies readonly number[];
 }
-function setUnion<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySet<T> {
-	return __extern0.union(a, b) satisfies ReadonlySet<T>;
+export function setOf<T>(xs: readonly T[]): ReadonlySet<T> {
+	return __extern0$setOf(xs) satisfies ReadonlySet<T>;
 }
-function setIntersection<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySet<T> {
-	return __extern0.intersection(a, b) satisfies ReadonlySet<T>;
+export function setValues<T>(s: ReadonlySet<T>): readonly T[] {
+	return __extern0$setValues(s) satisfies readonly T[];
 }
-function setSubtracting<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySet<T> {
-	return __extern0.subtracting(a, b) satisfies ReadonlySet<T>;
+export function setUnion<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySet<T> {
+	return __extern0$union(a, b) satisfies ReadonlySet<T>;
 }
-function errorMessage(error: Error): string {
-	return __extern0.errorMessage(error) satisfies string;
+export function setIntersection<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySet<T> {
+	return __extern0$intersection(a, b) satisfies ReadonlySet<T>;
 }
-function jsErrorFrom(error: Error): JSError | undefined {
-	return (__extern0.jsErrorFrom(error) ?? undefined) satisfies JSError | undefined;
+export function setSubtracting<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySet<T> {
+	return __extern0$subtracting(a, b) satisfies ReadonlySet<T>;
 }
-function runtimeError(message: string): RuntimeError {
-	return __extern0.runtimeError(message) satisfies RuntimeError;
+export function errorMessage(error: Error): string {
+	return __extern0$errorMessage(error) satisfies string;
+}
+export function jsErrorFrom(error: Error): JSError | undefined {
+	return (__extern0$jsErrorFrom(error) ?? undefined) satisfies JSError | undefined;
+}
+export function runtimeError(message: string): RuntimeError {
+	return __extern0$runtimeError(message) satisfies RuntimeError;
 }
 export type Character = string;
 export type UniqueID = string;
@@ -195,6 +204,10 @@ export function String$trimmingStart(self: string): string {
 export function String$trimmingEnd(self: string): string {
 	return trimEnd(self);
 }
+export function String$localizedStandardContains(self: string, other: string): boolean {
+	const needle = foldedForSearch(other);
+	return !(needle.length === 0) && foldedForSearch(self).includes(needle);
+}
 export function String$paddingStart(self: string, length: number, pad: string = " "): string {
 	return padStart(self, length, pad);
 }
@@ -222,6 +235,9 @@ export function UTF16View$count(self: UTF16View): number {
 }
 export function UTF16View$isEmpty(self: UTF16View): boolean {
 	return utf16Length(self) === 0;
+}
+export function UTF16View$codeUnits(self: UTF16View): readonly number[] {
+	return utf16Units(self);
 }
 export function UTF16View$slice(self: UTF16View, start: number, end: number): string {
 	return utf16Slice(self, start, end);
@@ -299,7 +315,7 @@ export function Array$grouped<Element>(self: readonly Element[], key: (p0: Eleme
 		const k = key(x);
 		return {
 			...groups,
-			[k]: [...groups[k] ?? [], x]
+			[k]: [...$own(groups, k) ?? [], x]
 		};
 	}, {});
 }
@@ -310,11 +326,11 @@ export function Array$keyed<Element>(self: readonly Element[], key: (p0: Element
 	}), {});
 }
 export function Array$uniqued<Element>(self: readonly Element[], key: (p0: Element) => string): readonly Element[] {
-	const firsts = self.map((x, i) => [i, x] as const).reduce((seen: Readonly<Record<string, number>>, pair: readonly [offset: number, element: Element]) => seen[key(pair[1])] == null ? {
+	const firsts = self.map((x, i) => [i, x] as const).reduce((seen: Readonly<Record<string, number>>, pair: readonly [offset: number, element: Element]) => $own(seen, key(pair[1])) == null ? {
 		...seen,
 		[key(pair[1])]: pair[0]
 	} : seen, {});
-	return self.map((x, i) => [i, x] as const).filter((pair: readonly [offset: number, element: Element]) => firsts[key(pair[1])] === pair[0]).map((pair: readonly [offset: number, element: Element]) => pair[1]);
+	return self.map((x, i) => [i, x] as const).filter((pair: readonly [offset: number, element: Element]) => $own(firsts, key(pair[1])) === pair[0]).map((pair: readonly [offset: number, element: Element]) => pair[1]);
 }
 export function Array$partitioned<Element>(self: readonly Element[], predicate: (p0: Element) => boolean): readonly [readonly Element[], readonly Element[]] {
 	return [self.filter((v0) => predicate(v0)), self.filter(($0: Element) => !predicate($0))] as const;
@@ -371,7 +387,7 @@ export function Dictionary$merging<Value>(self: Readonly<Record<string, Value>>,
 	}), self);
 }
 export function Dictionary$value<Value>(self: Readonly<Record<string, Value>>, key: string, fallback: Value): Value {
-	return self[key] ?? fallback;
+	return $own(self, key) ?? fallback;
 }
 export function Dictionary$sortedEntries<Value>(self: Readonly<Record<string, Value>>): readonly (readonly [string, Value])[] {
 	return $sorted(Object.entries(self), (a: readonly [key: string, value: Value], b: readonly [key: string, value: Value]) => a[0] < b[0]);

@@ -12,6 +12,10 @@
 // - Uploading: the system's document picker (several at once, images only for an image picker), the picked files checked (a name, a
 //   size, at most 100 MB) and reviewed before they go, each uploaded as `POST /assets/upload` with the picker's visibility (at most
 //   50 MB), its tile at the top of the library while it goes, with the count sent; a picker picks what it uploaded.
+// - Handing off (`handOff`, an app that seals what it sends, Allo's end-to-end encrypted chat): the same picker, but nothing it picks
+//   is uploaded here. The device's files, after the same review and size checks, and the library's, fetched to local copies, are
+//   handed to the app as `PickedDocument`s, which encodes, encrypts and uploads them itself (`uploadEncryptedOxyFile`); no file takes
+//   the picker's visibility or link.
 //
 // Removing a file moves it to trash, a blocked or lost one is deleted, asked again while an application uses it (`OxyFiles`).
 
@@ -57,6 +61,9 @@ public struct FileManagementScreen: View {
   var close: (() -> Void)? = none
   /// An app's pick: the files chosen (`OxyFilePicker` completes its presentation with them).
   var picked: ([OxyFile]) -> Void = { files in }
+  /// An app that seals what it sends: the chosen files handed over as local documents instead of `picked`, nothing uploaded here
+  /// (see the header). The documents are then the app's: it releases them (`release()`) once it is done with them.
+  var handOff: (([PickedDocument]) -> Void)? = none
 
   @State private var files: [OxyFile]? = none
   @State private var hasMore = false
@@ -74,6 +81,8 @@ public struct FileManagementScreen: View {
   @State private var uploading = false
   @State private var uploadCurrent = 0
   @State private var uploadTotal = 0
+  /// Library files being fetched to local copies for `handOff`.
+  @State private var fetching = false
   @Environment(\.openURL) private var openURL
 
   func selectMode() -> Bool {
@@ -174,6 +183,42 @@ public struct FileManagementScreen: View {
     picked(chosen)
   }
 
+  /// Library files handed off (`handOff`): each fetched to a local copy from its URL for the caller (`FileBytes.fetch`), so the app
+  /// seals and uploads it like a file of the device. One that cannot be fetched is said, and none is handed over.
+  func handOffLibrary(_ chosen: [OxyFile]) {
+    if fetching {
+      return
+    }
+    fetching = true
+    Task {
+      var documents: [PickedDocument] = []
+      var missed = false
+      for file in chosen {
+        busyId = file.id
+        if let held = await oxyFileURL(account, file.id), let url = URL.parse(held) {
+          if let document = try? await FileBytes.fetch(url, name: file.filename, mimeType: file.contentType) {
+            documents.append(document)
+            continue
+          }
+        }
+        missed = true
+        break
+      }
+      busyId = none
+      fetching = false
+      if missed {
+        for document in documents {
+          document.release()
+        }
+        toast.error(text("toasts.downloadFailed"))
+        return
+      }
+      if let give = handOff {
+        give(documents)
+      }
+    }
+  }
+
   /// A press in a picker or a selection (`toggleSelect`): a refused type is said; one file is picked at once; several are chosen
   /// up to the limit.
   func choose(_ file: OxyFile) {
@@ -185,6 +230,10 @@ public struct FileManagementScreen: View {
       return
     }
     if !options.multiSelect {
+      if handOff != none {
+        handOffLibrary([file])
+        return
+      }
       Task {
         await applyOxyFilePick(account, file, options)
         finish([file])
@@ -204,6 +253,10 @@ public struct FileManagementScreen: View {
     let held = files ?? []
     let chosen = selected.compactMap { id in held.first(where: { $0.id == id }) }
     if chosen.isEmpty {
+      return
+    }
+    if handOff != none {
+      handOffLibrary(chosen)
       return
     }
     Task {
@@ -393,6 +446,11 @@ public struct FileManagementScreen: View {
       }
       return
     }
+    // The app encodes, seals and uploads them itself: they leave the device only as it sends them.
+    if let give = handOff {
+      give(documents)
+      return
+    }
     uploading = true
     uploadTotal = documents.count
     uploadCurrent = 0
@@ -415,7 +473,14 @@ public struct FileManagementScreen: View {
         )
         addUpload(placeholder)
         do {
-          let file = try await uploadOxyFile(account, document, visibility: options.defaultVisibility, onProgress: { share in })
+          let file = try await uploadOxyFile(
+            account,
+            document,
+            visibility: options.defaultVisibility,
+            quality: options.uploadQuality,
+            videoQuality: options.videoUploadQuality,
+            onProgress: { share in },
+          )
           successes += 1
           if let held = file {
             stored.append(held)
@@ -501,6 +566,7 @@ public struct FileManagementScreen: View {
       return ScreenAction(
         label: imageOnly() ? text("doneWithCount", ["count": "\(selected.count)"]) : text("confirm"),
         disabled: selected.isEmpty,
+        loading: fetching,
         onPress: { confirmSelection() },
       )
     }

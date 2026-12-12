@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### A person's name is a real name
+
+- Native writes (`PUT /users/me`, account create and update) refuse a personal name the rule in `@oxy.so/core` 7.81.0 refuses (`isValidDisplayName`): letters, the marks on them, spaces, hyphens between letters, apostrophes and periods after a letter; no emoji, digits, symbols, superscripts or fancy fonts. Hyphens and periods, refused until now, are accepted. The 400 is unchanged and gains `details: { field: "name.first" | "name.last" | "name.displayName", reason: "invalidChars" | "invalidTitle" }`.
+- Synced names (ActivityPub, Bluesky, X, Threads, Instagram) are cleaned with core's `cleanDisplayName`, which maps compatibility letters to plain ones (`ᶜʸⁿⁱᶜⁱˢᵐ` → `cynicism`) instead of keeping them. A name with nothing real left is stored empty and apps show the handle.
+- `scripts/clean-account-names.ts` (workflow **Clean account names**) cleans every stored name, native and synced, by the same rule: dry run by default, resumable, time-budgeted, conditional writes and cache invalidation. No migration.
+
 ### Video captions and custom posters (`/assets/:id/captions`, `/assets/:id/poster`)
 
 - `GET /assets/:id/captions`, `PUT` and `DELETE /assets/:id/captions/:lang`: the owner uploads a WebVTT or SubRip file (converted to WebVTT, at most 512 KiB, 50 languages) per BCP 47 language. A track is a `captions_<lang>` rendition in a directory of the row's own, so `cloud.oxy.so/<id>?variant=captions_<lang>&revision=<readyAt>` serves it like any other.

@@ -363,7 +363,7 @@ const dict = {
         firstNamePlaceholder: 'Introduce tu nombre',
         lastName: 'Apellido',
         lastNamePlaceholder: 'Introduce tu apellido (opcional)',
-        invalidChars: 'Usa solo letras, espacios, apóstrofos y separadores de nombre',
+        invalidChars: 'Usa solo letras, espacios, guiones, apóstrofos y puntos',
         invalidTitle: 'Usa texto plano sin < ni > (hasta 300 caracteres)',
       },
       username: {
@@ -1856,6 +1856,17 @@ const dict = {
       unavailable: 'Detalles de uso no disponibles',
       upgrade: 'Mejorar plan',
       manage: 'Gestionar almacenamiento',
+      encryptedApp: 'Archivos cifrados de {{app}}',
+      encryptedOther: 'Otros archivos cifrados',
+      encryptedNote:
+        'Cifrados de extremo a extremo. Solo la app puede abrirlos, por eso no están en tus archivos.',
+      freeUp: 'Liberar espacio',
+      freeUpTitle: '¿Liberar {{size}}?',
+      freeUpMessage:
+        'Todo lo de «{{name}}» se elimina para siempre. Ya no se podrá abrir, ni en la app ni en ningún otro sitio.',
+      freeUpConfirm: 'Eliminar',
+      freedUp: '{{size}} liberados',
+      freeUpFailed: 'No se pudo liberar el espacio. Inténtalo de nuevo.',
     },
     data: 'Tus datos en Oxy',
     settings: 'Ajustes de Oxy',
@@ -1963,7 +1974,7 @@ const dict = {
         'Crea una cuenta que tú controlas. Tendrá su propio perfil, miembros y aplicaciones.',
       displayName: {
         label: 'Nombre visible',
-        invalidChars: 'Usa solo letras, espacios, apóstrofos y separadores de nombre',
+        invalidChars: 'Usa solo letras, espacios, guiones, apóstrofos y puntos',
         invalidTitle: 'Usa texto plano sin < ni > (hasta 300 caracteres)',
       },
       bio: {
@@ -2044,7 +2055,7 @@ const dict = {
       save: 'Guardar cambios',
       displayName: {
         label: 'Nombre visible',
-        invalidChars: 'Usa solo letras, espacios, apóstrofos y separadores de nombre',
+        invalidChars: 'Usa solo letras, espacios, guiones, apóstrofos y puntos',
         invalidTitle: 'Usa texto plano sin < ni > (hasta 300 caracteres)',
       },
       bio: {
@@ -2608,6 +2619,103 @@ const dict = {
       forbidden: 'Esta aplicación no tiene permiso para hacerlo',
       notFound: 'Esto ya no está disponible',
       rateLimited: 'Demasiados intentos. Vuelve a intentarlo en un momento.',
+    },
+  },
+  uploadQuality: {
+    title: 'Calidad de subida',
+    section: 'Calidad',
+    standard: {
+      title: 'Calidad estándar',
+      subtitle: 'Más rápido de enviar, archivos más pequeños',
+    },
+    hd: {
+      title: 'Calidad HD',
+      subtitle: 'Más lento de enviar, puede ocupar hasta 6 veces más',
+    },
+    original: {
+      title: 'Calidad original',
+      subtitle: 'La mejor calidad disponible, puede tardar más en enviarse',
+    },
+    plus: 'Plus',
+    badges: {
+      sd: 'SD',
+      hd: 'HD',
+      max: 'MAX',
+    },
+    footer: {
+      posts:
+        'Elige la calidad predeterminada de las fotos y los vídeos que compartes en tus publicaciones.',
+      chats: 'Elige la calidad predeterminada de las fotos y los vídeos que envías en los chats.',
+    },
+    saveFailed: 'No se pudo guardar la calidad de subida. Inténtalo de nuevo.',
+  },
+  productPlus: {
+    subscribe: 'Suscribirse',
+    exploreOxyOne: 'Descubre Oxy One',
+    title: 'Pagar con Peable',
+    taxInclusiveSuffix: {
+      month: '/ mes, impuestos incluidos',
+      year: '/ año, impuestos incluidos',
+    },
+    pricingUnavailable: 'Precio no disponible',
+    comingSoon: 'Próximamente',
+    included: 'Ya tienes {{product}}.',
+    cadenceMonth: 'Mensual',
+    cadenceYearShort: 'Anual',
+    cadenceYear: 'Anual · ahorra un 20 %',
+    cadenceLabel: 'Periodo de facturación',
+    annualDiscount: 'Ahorra un 20 % con el pago anual.',
+    signInRequired: 'Inicia sesión para suscribirte o comprobar si ya tienes {{product}}.',
+    pending: 'El pago está pendiente. Cerrar esta ventana no cancela un pago ya autorizado.',
+    closed:
+      'Este pago se ha cerrado. Cierra esta ventana y vuelve a suscribirte para iniciar otro.',
+    fulfilled: 'Oxy ha confirmado esta suscripción. Tu cuenta de Oxy gestiona el acceso.',
+    unavailable:
+      'Estamos preparando las suscripciones de {{product}}. Podrás pagar con Peable desde aquí.',
+    notReady:
+      'Estamos preparando las suscripciones de {{product}}. Podrás pagar con Peable desde aquí.',
+    unavailableInCountry:
+      'Todavía no vendemos en el Reino Unido. Lo abriremos en cuanto terminemos nuestro registro fiscal allí.',
+    review:
+      'Este pago necesita revisión. No inicies otro pago. Comprueba tu cuenta antes de intentarlo de nuevo.',
+    rateLimited:
+      'Hay mucha actividad en los pagos ahora mismo. Espera un momento y continúa de nuevo para reintentar el mismo pago.',
+    providerUnavailable:
+      'El proveedor de pagos no está disponible temporalmente. Inténtalo de nuevo en unos instantes para continuar con el mismo pago.',
+    failed:
+      'No pudimos confirmar el estado del pago. Inténtalo de nuevo para recuperar el mismo pago.',
+    monthlyPrice: '{{price}} / mes, impuestos incluidos',
+    yearlyPrice: '{{price}} / año, impuestos incluidos',
+    immediateStart:
+      'Acepto los {{terms}} y quiero empezar ya; si desisto en 14 días me devuelven la parte no usada.',
+    termsLink: 'Términos',
+    annexD: 'Anexo D (Oxy One)',
+    signIn: 'Iniciar sesión para continuar',
+    continue: 'Continuar al pago',
+    checkStatus: 'Comprobar estado del pago',
+    billingCountryChoose: 'Elegir un país',
+    billingCountry: 'País de facturación',
+    countrySearch: 'Buscar países',
+    noCountryMatches: 'No hay coincidencias',
+    checkout: {
+      dueToday: 'Total a pagar hoy',
+      cardHint: 'Introducirás tu tarjeta en la página de pago segura de Peable.',
+      cancelAnytime: 'Cancela cuando quieras en {{settings}} → Plus',
+    },
+    settings: {
+      firstRenewal: 'Primera renovación si te suscribes hoy: {{date}}',
+      cancel: 'Cancelar suscripción',
+      renews: 'Se renueva el {{date}}',
+      canceled: 'Baja programada. Plus termina el {{date}}.',
+      status: 'El pago requiere atención.',
+      noSubscription: 'No tienes una suscripción independiente a Plus.',
+      loadFailed: 'No se pudo cargar tu suscripción a Plus.',
+      cancelFailed: 'No se pudo cancelar tu suscripción. Inténtalo de nuevo.',
+      withdraw: 'Desistir del contrato aquí',
+      confirmWithdrawal: 'Confirmar desistimiento',
+      withdrawalReceived:
+        'Hemos recibido tu desistimiento. Consulta el acuse de recibo en tu correo.',
+      withdrawalFailed: 'No se pudo enviar el desistimiento. Inténtalo de nuevo.',
     },
   },
 };

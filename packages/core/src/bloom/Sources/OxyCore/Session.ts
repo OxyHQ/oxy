@@ -9,6 +9,9 @@ import { type FirstFactor, type SessionGrant, signInFailure, SessionGrant$$init$
 import { type ClaimsDecoder, Claim$known } from "./TokenClaims.js";
 const $jsRaw: unique symbol = Symbol("jsRaw");
 type $Tail<F> = F extends (self: never, ...rest: infer R) => unknown ? R : never;
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+	return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 export interface PersistedAuthState {
 	sessionId: string;
 	userId: string;
@@ -497,24 +500,24 @@ export async function OxySession$mintOnce(self: OxySession): Promise<MintOutcome
 }
 export async function OxySession$commit(self: OxySession, grant: SessionGrant, firstFactor: FirstFactor): Promise<void> {
 	const raw = JSONValue$object(grant.raw) ?? {};
-	const $t11 = raw["sessionId"];
+	const $t11 = $own(raw, "sessionId");
 	const session = ($t11 == null ? undefined : JSONValue$string($t11)) ?? "";
-	const $t12 = raw["accessToken"];
+	const $t12 = $own(raw, "accessToken");
 	const token = ($t12 == null ? undefined : JSONValue$string($t12)) ?? "";
-	const $t14 = raw["user"];
-	const $t13 = ($t14 == null ? undefined : JSONValue$object($t14))?.["id"];
+	const $t14 = $own(raw, "user");
+	const $t13 = $own($t14 == null ? undefined : JSONValue$object($t14), "id");
 	const user = ($t13 == null ? undefined : JSONValue$string($t13)) ?? "";
 	if (session.length === 0 || token.length === 0 || user.length === 0) {
 		throw signInFailure("invalid_session_grant", 0);
 	}
 	self.$set("transitions", self.transitions + 1);
 	await OxySession$plant(self, token);
-	const $t15 = raw["deviceId"];
+	const $t15 = $own(raw, "deviceId");
 	const deviceId = ($t15 == null ? undefined : JSONValue$string($t15)) ?? "";
-	const $t16 = raw["deviceSecret"];
+	const $t16 = $own(raw, "deviceSecret");
 	const deviceSecret = ($t16 == null ? undefined : JSONValue$string($t16)) ?? "";
 	if (!(deviceId.length === 0) && !(deviceSecret.length === 0)) {
-		const $t17 = raw["expiresAt"];
+		const $t17 = $own(raw, "expiresAt");
 		const expiresAt = ($t17 == null ? undefined : JSONValue$string($t17)) ?? "";
 		const next = {
 			sessionId: session,
