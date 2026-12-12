@@ -58,14 +58,11 @@ const ownFilesAuth: RequestHandler<NamedRouteParams> = (req, res, next) => {
  *                     type: object
  *                     properties:
  *                       applicationId:
- *                         type: string
- *                         nullable: true
+ *                         type: [string, 'null']
  *                       name:
- *                         type: string
- *                         nullable: true
+ *                         type: [string, 'null']
  *                       icon:
- *                         type: string
- *                         nullable: true
+ *                         type: [string, 'null']
  *                       bytes:
  *                         type: integer
  *                       count:
@@ -105,8 +102,7 @@ router.get('/usage', authMiddleware, getStorageUsage);
  *               type: object
  *               properties:
  *                 applicationId:
- *                   type: string
- *                   nullable: true
+ *                   type: [string, 'null']
  *                 deletedCount:
  *                   type: integer
  *                 deletedBytes:

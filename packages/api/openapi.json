@@ -80927,8 +80927,10 @@
                   "type": "object",
                   "properties": {
                     "applicationId": {
-                      "type": "string",
-                      "nullable": true
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "deletedCount": {
                       "type": "integer"
@@ -80991,16 +80993,22 @@
                         "type": "object",
                         "properties": {
                           "applicationId": {
-                            "type": "string",
-                            "nullable": true
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "name": {
-                            "type": "string",
-                            "nullable": true
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "icon": {
-                            "type": "string",
-                            "nullable": true
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "bytes": {
                             "type": "integer"

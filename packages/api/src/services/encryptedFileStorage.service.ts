@@ -132,7 +132,8 @@ export interface EncryptedStorageItem {
 }
 
 /**
- * The person's encrypted files by application, most bytes first. An
+ * The person's encrypted files by application, most bytes first (an unnamed
+ * item after a named one of the same size). An
  * encrypted file has no renditions, so its bytes are its size.
  */
 export async function encryptedStorageByApplication(
@@ -170,7 +171,12 @@ export async function encryptedStorageByApplication(
         count: Number(group.count ?? 0),
       };
     })
-    .sort((a, b) => b.bytes - a.bytes || (a.name ?? '').localeCompare(b.name ?? ''));
+    .sort(
+      (a, b) =>
+        b.bytes - a.bytes ||
+        Number(a.name === null) - Number(b.name === null) ||
+        (a.name ?? '').localeCompare(b.name ?? ''),
+    );
 }
 
 /** Up to `limit` of the person's encrypted files of one application, oldest first, with their sizes. */

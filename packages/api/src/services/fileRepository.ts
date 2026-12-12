@@ -410,7 +410,8 @@ export type OwnerFileListing = 'library' | 'trash';
  * `not(encryptedFileCondition())` keeps every other row.
  */
 export function encryptedFileCondition(): SQL {
-  return sql`coalesce(${files.metadata} @> '{"encrypted":true}'::jsonb, false) and ${files.visibility} = 'private' and ${files.mime} = ${ENCRYPTED_FILE_MIME} and ${files.ownerUserId} is not null and ${files.ownerApplicationId} is null`;
+  // Parenthesized whole: `not(...)` of it must negate all of it, not its first term.
+  return sql`(coalesce(${files.metadata} @> '{"encrypted":true}'::jsonb, false) and ${files.visibility} = 'private' and ${files.mime} = ${ENCRYPTED_FILE_MIME} and ${files.ownerUserId} is not null and ${files.ownerApplicationId} is null)`;
 }
 
 /**
