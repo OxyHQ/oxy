@@ -1,8 +1,8 @@
 import Applications
 import ChartCards
+import Code
 import DataTable
 import I18n
-import Page
 
 /// The overview's skeleton: the original's 176-point box.
 let OVERVIEW_SKELETON_HEIGHT = 176.0
@@ -26,8 +26,7 @@ public struct UsagePanel: View {
 
   func endpointColumns() -> [DataColumn<UsageEndpoint>] {
     [
-      // Bloom gap: `Code` on the DOM (the endpoint in Bloom's code face): a monospaced Text until the DOM draws it.
-      DataColumn(id: "endpoint", header: String(localized: "applications.usage.endpoint"), value: { row in .text(row.endpoint) }, cell: { row in Text(row.endpoint).font(.mono) }, share: 2.0, minWidth: 220.0),
+      DataColumn(id: "endpoint", header: String(localized: "applications.usage.endpoint"), value: { row in .text(row.endpoint) }, cell: { row in Code(row.endpoint) }, share: 2.0, minWidth: 220.0),
       DataColumn(id: "requests", header: String(localized: "applications.usage.totalRequests"), value: { row in .number(row.requests) }, cell: { row in Text(usageCount(row.requests)).monospacedDigit() }, width: 140.0, align: .end),
       DataColumn(id: "tokens", header: String(localized: "applications.usage.totalTokens"), value: { row in .number(row.tokens) }, cell: { row in Text(usageCount(row.tokens)).monospacedDigit().foregroundStyle(.muted) }, width: 140.0, align: .end),
     ]

@@ -96,23 +96,27 @@ public struct ClaritySites: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: "2xl") {
-      ConsoleCard(
-        title: String(localized: "clarityPage.sites.title"),
-        description: String(localized: "clarityPage.sites.description"),
-      ) {
-        VStack(alignment: .leading, spacing: .lg) {
-          TextField($origin, String(localized: "clarityPage.sites.origin"))
-          .placeholder("https://example.com")
-          .autocapitalize(.none)
-          TextField($domainId, String(localized: "clarityPage.sites.domainId"))
-          .placeholder(String(localized: "clarityPage.sites.domainPlaceholder"))
-          .autocapitalize(.none)
-          Button(String(localized: "clarityPage.sites.register"))
-          .disabled(origin.trimmed().isEmpty || domainId.trimmed().isEmpty || registering)
-          .loading(registering)
-          .onPress { register() }
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.sites.title"))
+          CardDescription(String(localized: "clarityPage.sites.description"))
+        }
+        CardBody {
+          VStack(alignment: .leading, spacing: .lg) {
+            TextField($origin, String(localized: "clarityPage.sites.origin"))
+            .placeholder("https://example.com")
+            .autocapitalize(.none)
+            TextField($domainId, String(localized: "clarityPage.sites.domainId"))
+            .placeholder(String(localized: "clarityPage.sites.domainPlaceholder"))
+            .autocapitalize(.none)
+            Button(String(localized: "clarityPage.sites.register"))
+            .disabled(origin.trimmed().isEmpty || domainId.trimmed().isEmpty || registering)
+            .loading(registering)
+            .onPress { register() }
+          }
         }
       }
+      .frame(width: .full)
       if let registerFailure { ApiState(error: registerFailure) }
       if let crawlFailure { ApiState(error: crawlFailure) }
       if let crawled { JobSummary(job: crawled) }

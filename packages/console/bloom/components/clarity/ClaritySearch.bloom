@@ -29,32 +29,36 @@ public struct ClaritySearch: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: "2xl") {
-      ConsoleCard(
-        title: String(localized: "clarityPage.search.title"),
-        description: String(localized: "clarityPage.search.description"),
-      ) {
-        VStack(alignment: .leading, spacing: .lg) {
-          TextField($query, String(localized: "clarityPage.search.query"))
-          .placeholder(String(localized: "clarityPage.search.placeholder"))
-          .submitLabel(.search)
-          .onSubmit { submit() }
-          HStack(alignment: .center, spacing: .md) {
-            Segmented($mode) {
-              for item in CLARITY_SEARCH_MODES {
-                Option(item, String(localized: "clarityPage.search.modes.\(item)"))
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.search.title"))
+          CardDescription(String(localized: "clarityPage.search.description"))
+        }
+        CardBody {
+          VStack(alignment: .leading, spacing: .lg) {
+            TextField($query, String(localized: "clarityPage.search.query"))
+            .placeholder(String(localized: "clarityPage.search.placeholder"))
+            .submitLabel(.search)
+            .onSubmit { submit() }
+            HStack(alignment: .center, spacing: .md) {
+              Segmented($mode) {
+                for item in CLARITY_SEARCH_MODES {
+                  Option(item, String(localized: "clarityPage.search.modes.\(item)"))
+                }
               }
+              .label(String(localized: "clarityPage.search.mode"))
+              Button(String(localized: "clarityPage.search.submit"))
+              .disabled(searching || query.trimmed().isEmpty)
+              .loading(searching)
+              .onPress { submit() }
             }
-            .label(String(localized: "clarityPage.search.mode"))
-            Button(String(localized: "clarityPage.search.submit"))
-            .disabled(searching || query.trimmed().isEmpty)
-            .loading(searching)
-            .onPress { submit() }
+            .justify(.between)
+            .wrap()
+            .frame(width: .full)
           }
-          .justify(.between)
-          .wrap()
-          .frame(width: .full)
         }
       }
+      .frame(width: .full)
       if let failure { ApiState(error: failure, retry: { submit() }) }
       if let answer {
         if answer.degraded {

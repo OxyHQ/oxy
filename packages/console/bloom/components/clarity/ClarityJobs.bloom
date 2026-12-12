@@ -28,22 +28,26 @@ public struct ClarityJobs: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: "2xl") {
-      ConsoleCard(
-        title: String(localized: "clarityPage.jobs.title"),
-        description: String(localized: "clarityPage.jobs.description"),
-      ) {
-        HStack(alignment: .bottom, spacing: .md) {
-          TextField($id, String(localized: "clarityPage.jobs.id"))
-          .autocapitalize(.none)
-          .submitLabel(.go)
-          .onSubmit { inspect() }
-          .grow()
-          Button(String(localized: "clarityPage.jobs.inspect"))
-          .disabled(id.trimmed().isEmpty)
-          .onPress { inspect() }
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.jobs.title"))
+          CardDescription(String(localized: "clarityPage.jobs.description"))
         }
-        .frame(width: .full)
+        CardBody {
+          HStack(alignment: .bottom, spacing: .md) {
+            TextField($id, String(localized: "clarityPage.jobs.id"))
+            .autocapitalize(.none)
+            .submitLabel(.go)
+            .onSubmit { inspect() }
+            .grow()
+            Button(String(localized: "clarityPage.jobs.inspect"))
+            .disabled(id.trimmed().isEmpty)
+            .onPress { inspect() }
+          }
+          .frame(width: .full)
+        }
       }
+      .frame(width: .full)
       if !requestedId.isEmpty {
         ClarityJobStatus(jobId: requestedId, onCancel: { confirming = true }).id(requestedId)
       }

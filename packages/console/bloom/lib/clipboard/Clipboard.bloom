@@ -1,0 +1,8 @@
+// Copying with its confirmation (the Expo app's lib/clipboard.ts): what a code block's copy does where the original said what was
+// copied.
+
+/// Puts `value` on the pasteboard and confirms with a toast saying `message`.
+public func copyText(_ value: String, _ message: String) async {
+  await Pasteboard.general.setString(value)
+  toast.success(message)
+}

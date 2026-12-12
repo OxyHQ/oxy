@@ -45,23 +45,27 @@ public struct ClarityOverview: View {
       ApiState(error: catalogue.error, retry: { Task { try? await catalogue.refetch() } })
     } else {
       HStack(alignment: .top, spacing: "2xl") {
-        ConsoleCard(
-          title: catalogue.value?.first?.name ??
-            String(localized: "clarityPage.overview.productFallback"),
-          description: String(localized: "clarityPage.overview.productDescription"),
-        ) {
-          if let product = catalogue.value?.first {
-            VStack(alignment: .leading, spacing: .md) {
-              Chip(product.status).size(.sm).tint(.success)
-              HStack(spacing: "6") {
-                for scope in product.scopes { Chip(scope).size(.sm).hue(.soft).id(scope) }
+        Card {
+          CardHeader {
+            CardTitle(catalogue.value?.first?.name ??
+            String(localized: "clarityPage.overview.productFallback"))
+            CardDescription(String(localized: "clarityPage.overview.productDescription"))
+          }
+          CardBody {
+            if let product = catalogue.value?.first {
+              VStack(alignment: .leading, spacing: .md) {
+                Chip(product.status).size(.sm).tint(.success)
+                HStack(spacing: "6") {
+                  for scope in product.scopes { Chip(scope).size(.sm).hue(.soft).id(scope) }
+                }
+                .wrap()
               }
-              .wrap()
+            } else {
+              Text(String(localized: "clarityPage.overview.notEnabled")).foregroundStyle(.muted)
             }
-          } else {
-            Text(String(localized: "clarityPage.overview.notEnabled")).foregroundStyle(.muted)
           }
         }
+        .frame(width: .full)
         .flex(1)
         .frame(minWidth: "288")
         GroupedSection {

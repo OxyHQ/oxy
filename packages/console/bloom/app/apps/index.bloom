@@ -1,6 +1,5 @@
 import Applications
 import Apps
-import Page
 import Workspace
 
 /// `/apps` (app/(shell)/apps/index.tsx). From `lg` the detail panel, with nothing chosen, invites a choice from the list beside it (or,

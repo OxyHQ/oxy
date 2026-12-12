@@ -1,3 +1,4 @@
+import Code
 import Config
 import ModelCatalogue
 import Notices
@@ -111,28 +112,29 @@ struct PlaygroundScreen: View {
         // A refusal is a real answer: the closed error code, whether an identical retry could ever succeed, and the request id,
         // which is all a report needs.
         if let refusal = refusalOf(result) {
-          ConsoleCard(
-            title: String(localized: "playgroundPage.refused.title"),
-            description: refusal.message,
-          ) {
-            VStack(alignment: .leading, spacing: .md) {
-              HStack(alignment: .center, spacing: .sm) {
-                Badge(refusal.code).size(.labelSmall).style(.outlined)
-                Badge(
-                  refusal.retryable ? String(
-                    localized: "playgroundPage.refused.retryable",
-                  ) : String(localized: "playgroundPage.refused.notRetryable"),
-                )
-                .size(.labelSmall)
-                .style(.subtle)
+          Card {
+            CardHeader {
+              CardTitle(String(localized: "playgroundPage.refused.title"))
+              CardDescription(refusal.message)
+            }
+            CardBody {
+              VStack(alignment: .leading, spacing: .md) {
+                HStack(alignment: .center, spacing: .sm) {
+                  Badge(refusal.code).size(.labelSmall).style(.outlined)
+                  Badge(
+                    refusal.retryable ? String(
+                      localized: "playgroundPage.refused.retryable",
+                    ) : String(localized: "playgroundPage.refused.notRetryable"),
+                  )
+                  .size(.labelSmall)
+                  .style(.subtle)
+                }
+                .wrap()
+                CodeBlock(code: refusal.requestId, filename: String(localized: "playgroundPage.receipt.requestId"), lineNumbers: false, wrap: true)
               }
-              .wrap()
-              ConsoleCodeBlock(
-                code: refusal.requestId,
-                filename: String(localized: "playgroundPage.receipt.requestId"),
-              )
             }
           }
+          .frame(width: .full)
         }
         if let completed = completedRun(result) {
           PlaygroundOutput(output: completed.output)

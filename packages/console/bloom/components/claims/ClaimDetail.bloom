@@ -8,7 +8,6 @@ import ContentClaims
 import DataTable
 import Dates
 import I18n
-import Page
 import Session
 
 /// The cache key of one claim in full.
@@ -273,28 +272,34 @@ struct ClaimOverview: View {
         }
       }
       .separator(.line)
-      ConsoleCard(title: String(localized: "claimsPage.sections.claimant")) {
-        if summary.referral != none {
-          Text(String(localized: "claimsPage.claimant.referral")).foregroundStyle(.muted)
-        } else if let claimant = claim.claimant {
-          VStack(alignment: .leading, spacing: .md) {
-            ListItem(String(localized: "claimsPage.claimant.name")).supporting(claimant.name).density(.compact)
-            ListItem(String(localized: "claimsPage.claimant.email")).supporting(claimant.email).density(.compact)
-            if let organization = claimant.organization {
-              ListItem(String(localized: "claimsPage.claimant.organization")).supporting(organization).density(.compact)
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "claimsPage.sections.claimant"))
+        }
+        CardBody {
+          if summary.referral != none {
+            Text(String(localized: "claimsPage.claimant.referral")).foregroundStyle(.muted)
+          } else if let claimant = claim.claimant {
+            VStack(alignment: .leading, spacing: .md) {
+              ListItem(String(localized: "claimsPage.claimant.name")).supporting(claimant.name).density(.compact)
+              ListItem(String(localized: "claimsPage.claimant.email")).supporting(claimant.email).density(.compact)
+              if let organization = claimant.organization {
+                ListItem(String(localized: "claimsPage.claimant.organization")).supporting(organization).density(.compact)
+              }
+              ListItem(String(localized: "claimsPage.claimant.signature")).supporting(claimant.signature).density(.compact)
+              if let original = claimant.originalWorkUrl {
+                ListItem(String(localized: "claimsPage.claimant.originalWork")).supporting(original).density(.compact)
+              }
+              ClaimStatement(label: String(localized: "claimsPage.claimant.statement"), text: claimant.description)
             }
-            ListItem(String(localized: "claimsPage.claimant.signature")).supporting(claimant.signature).density(.compact)
-            if let original = claimant.originalWorkUrl {
-              ListItem(String(localized: "claimsPage.claimant.originalWork")).supporting(original).density(.compact)
-            }
-            ClaimStatement(label: String(localized: "claimsPage.claimant.statement"), text: claimant.description)
+          } else if let expires = claim.claimantExpiresAt {
+            Text(String(localized: "claimsPage.claimant.erasedOn", args: ["date": formatDate(expires, locale: locale.locale)])).foregroundStyle(.muted)
+          } else {
+            Text(String(localized: "claimsPage.claimant.erased")).foregroundStyle(.muted)
           }
-        } else if let expires = claim.claimantExpiresAt {
-          Text(String(localized: "claimsPage.claimant.erasedOn", args: ["date": formatDate(expires, locale: locale.locale)])).foregroundStyle(.muted)
-        } else {
-          Text(String(localized: "claimsPage.claimant.erased")).foregroundStyle(.muted)
         }
       }
+      .frame(width: .full)
       if !claim.counterNotices.isEmpty {
         VStack(alignment: .leading, spacing: .md) {
           Text(String(localized: "claimsPage.sections.counterNotices")).weight(.semibold)

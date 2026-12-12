@@ -6,7 +6,6 @@ import ConsoleKit
 import Config
 import I18n
 import Money
-import Page
 import Reporting
 import ReportingCharts
 import SettingsDialog

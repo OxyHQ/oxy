@@ -3,7 +3,6 @@ import AppDetail
 import Applications
 import Apps
 import ImageUpload
-import Page
 
 /// The application's identity, its OAuth redirect URIs, its id and its danger zone (components/apps/GeneralForm.tsx). One draft, one
 /// Save: the screen keys the form by the application's id, so moving between applications mounts a fresh draft. Every field is
@@ -116,95 +115,113 @@ public struct GeneralForm: View {
 
   func identity() -> View {
     let d = current()
-    ConsoleCard(title: String(localized: "applications.general.title"), description: String(localized: "applications.general.subtitle"), plain: true) {
-      VStack(alignment: .leading, spacing: .lg) {
-        Field(String(localized: "applications.general.logo")) {
-          LogoField(
-            value: d.icon,
-            name: application.name,
-            onChange: { icon in
-              patch { d in
-                var n = d
-                n.icon = icon
-                return n
-              }
-            },
-            onError: { message in toast.error(message) },
-            disabled: !canEdit(),
-          )
-        }
-        Field(String(localized: "applications.fields.name")) {
-          TextField(field({ x in x.name }, { x, v in
-            var n = x
-            n.name = v
-            return n
-          }), String(localized: "applications.fields.name"))
-            .placeholder(String(localized: "applications.fields.namePlaceholder"))
-            .maxLength(100)
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "applications.general.title"))
+        CardDescription(String(localized: "applications.general.subtitle"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
+          Field(String(localized: "applications.general.logo")) {
+            LogoField(
+              value: d.icon,
+              name: application.name,
+              onChange: { icon in
+                patch { d in
+                  var n = d
+                  n.icon = icon
+                  return n
+                }
+              },
+              onError: { message in toast.error(message) },
+              disabled: !canEdit(),
+            )
+          }
+          Field(String(localized: "applications.fields.name")) {
+            TextField(field({ x in x.name }, { x, v in
+              var n = x
+              n.name = v
+              return n
+            }), String(localized: "applications.fields.name"))
+              .placeholder(String(localized: "applications.fields.namePlaceholder"))
+              .maxLength(100)
+              .disabled(!canEdit())
+          }
+          TextField(field({ x in x.description }, { x, v in
+              var n = x
+              n.description = v
+              return n
+            }), String(localized: "applications.fields.description"))
+            .placeholder(String(localized: "applications.fields.descriptionPlaceholder"))
+            .maxLength(500)
+            .multiline()
             .disabled(!canEdit())
+          urlField(String(localized: "applications.fields.websiteUrl"), "https://example.com", field({ x in x.websiteUrl }, { x, v in
+              var n = x
+              n.websiteUrl = v
+              return n
+            }))
+          urlField(
+            String(localized: "applications.general.privacyPolicyUrl"),
+            "https://example.com/privacy",
+            field({ x in x.privacyPolicyUrl }, { x, v in
+              var n = x
+              n.privacyPolicyUrl = v
+              return n
+            }),
+          )
+          urlField(String(localized: "applications.general.termsUrl"), "https://example.com/terms", field({ x in x.termsUrl }, { x, v in
+              var n = x
+              n.termsUrl = v
+              return n
+            }))
         }
-        TextField(field({ x in x.description }, { x, v in
-            var n = x
-            n.description = v
-            return n
-          }), String(localized: "applications.fields.description"))
-          .placeholder(String(localized: "applications.fields.descriptionPlaceholder"))
-          .maxLength(500)
-          .multiline()
-          .disabled(!canEdit())
-        urlField(String(localized: "applications.fields.websiteUrl"), "https://example.com", field({ x in x.websiteUrl }, { x, v in
-            var n = x
-            n.websiteUrl = v
-            return n
-          }))
-        urlField(
-          String(localized: "applications.general.privacyPolicyUrl"),
-          "https://example.com/privacy",
-          field({ x in x.privacyPolicyUrl }, { x, v in
-            var n = x
-            n.privacyPolicyUrl = v
-            return n
-          }),
-        )
-        urlField(String(localized: "applications.general.termsUrl"), "https://example.com/terms", field({ x in x.termsUrl }, { x, v in
-            var n = x
-            n.termsUrl = v
-            return n
-          }))
       }
     }
+    .style(.plain)
+    .outline(.thin)
+    .frame(width: .full)
   }
 
   func redirects() -> View {
     let uris = current().redirectUris
-    ConsoleCard(title: String(localized: "applications.general.redirectTitle"), description: String(localized: "applications.general.redirectBody"), plain: true) {
-      // Bloom gap: TagField (DOM). The original's tag input (the URIs as removable chips with the caret after them, a comma or Enter
-      // committing, Backspace on an empty field taking the last one back) is not drawn by the DOM renderer yet; the URIs are Bloom
-      // chips with their remove button and the field under them commits on Enter or a comma, by the same rule (trimmed, no empty,
-      // no duplicate ignoring case).
-      VStack(alignment: .leading, spacing: .sm) {
-        if !uris.isEmpty {
-          HStack(alignment: .center, spacing: .xs) {
-            for uri in uris {
-              if canEdit() {
-                Chip(Text(uri)).onClose({ removeRedirect(uri) }, String(localized: "applications.general.redirectRemove", args: ["uri": uri]))
-              } else {
-                Chip(Text(uri))
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "applications.general.redirectTitle"))
+        CardDescription(String(localized: "applications.general.redirectBody"))
+      }
+      CardBody {
+        // Bloom gap: TagField (DOM). The original's tag input (the URIs as removable chips with the caret after them, a comma or Enter
+        // committing, Backspace on an empty field taking the last one back) is not drawn by the DOM renderer yet; the URIs are Bloom
+        // chips with their remove button and the field under them commits on Enter or a comma, by the same rule (trimmed, no empty,
+        // no duplicate ignoring case).
+        VStack(alignment: .leading, spacing: .sm) {
+          if !uris.isEmpty {
+            HStack(alignment: .center, spacing: .xs) {
+              for uri in uris {
+                if canEdit() {
+                  Chip(Text(uri)).onClose({ removeRedirect(uri) }, String(localized: "applications.general.redirectRemove", args: ["uri": uri]))
+                } else {
+                  Chip(Text(uri))
+                }
               }
             }
+            .wrap()
           }
-          .wrap()
+          TextField(Binding(get: redirectText, set: { next in typeRedirect(next) }), String(localized: "applications.general.redirectTitle"))
+            .placeholder("https://example.com/callback")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .submitLabel(.done)
+            .onSubmit { commitRedirect() }
+            .disabled(!canEdit())
         }
-        TextField(Binding(get: redirectText, set: { next in typeRedirect(next) }), String(localized: "applications.general.redirectTitle"))
-          .placeholder("https://example.com/callback")
-          .keyboard(.url)
-          .autocapitalize(.none)
-          .autocorrect(false)
-          .submitLabel(.done)
-          .onSubmit { commitRedirect() }
-          .disabled(!canEdit())
       }
     }
+    .style(.plain)
+    .outline(.thin)
+    .frame(width: .full)
   }
 
   public var body: some View {

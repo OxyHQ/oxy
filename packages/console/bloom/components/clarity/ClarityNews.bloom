@@ -50,21 +50,28 @@ public struct ClarityNews: View {
         } else {
           HStack(alignment: .top, spacing: .lg) {
             for story in news.value ?? [] {
-              ConsoleCard(title: story.title, description: meta(story)) {
-                VStack(alignment: .leading, spacing: .md) {
-                  Text(story.summary ?? String(localized: "clarityPage.news.noSummary"))
-                  .foregroundStyle(.muted)
-                  GroupedSection {
-                    for article in story.articles.prefix(3) {
-                      GroupedSectionItem(article.publisher ?? article.title ?? article.canonicalUrl)
-                      .role(.link)
-                      .onPress { open(article.canonicalUrl) }
-                      .id(article.id)
+              Card {
+                CardHeader {
+                  CardTitle(story.title)
+                  CardDescription(meta(story))
+                }
+                CardBody {
+                  VStack(alignment: .leading, spacing: .md) {
+                    Text(story.summary ?? String(localized: "clarityPage.news.noSummary"))
+                    .foregroundStyle(.muted)
+                    GroupedSection {
+                      for article in story.articles.prefix(3) {
+                        GroupedSectionItem(article.publisher ?? article.title ?? article.canonicalUrl)
+                        .role(.link)
+                        .onPress { open(article.canonicalUrl) }
+                        .id(article.id)
+                      }
                     }
+                    .separator(.line)
                   }
-                  .separator(.line)
                 }
               }
+              .frame(width: .full)
               .flex(1)
               .frame(minWidth: "288")
               .id(story.id)

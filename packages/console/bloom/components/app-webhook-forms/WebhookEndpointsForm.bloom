@@ -2,7 +2,6 @@ import ApiError
 import AppDetail
 import AppWebhooks
 import Applications
-import Page
 
 /// The webhook endpoints (components/apps/WebhookEndpointsForm.tsx: `webhookUrl`, `devWebhookUrl`). They are stored and editable
 /// (`PATCH /applications/:appId`) and NOTHING reads them back yet: no Oxy service posts to them, and the warning says so. What a save
@@ -44,57 +43,64 @@ public struct WebhookEndpointsForm: View {
 
   public var body: some View {
     let next = patch()
-    ConsoleCard(
-      title: String(localized: "applications.webhooks.title"),
-      description: String(localized: "applications.webhooks.subtitle"),
-      plain: true,
-      footer: canEdit() ? HStack(spacing: .sm) {
-        Button(String(localized: "applications.webhooks.save"))
-        .loading(saving)
-        .disabled(!hasWebhookChanges(next))
-        .onPress { save() }
-      } : none,
-    ) {
-      VStack(alignment: .leading, spacing: .lg) {
-        Admonition(
-          Text(String(localized: "applications.webhooks.notDeliveredTitle")).weight(.semibold),
-          Text(String(localized: "applications.webhooks.notDeliveredBody")),
-        )
-        .style(.warning)
-        Field(String(localized: "applications.webhooks.production")) {
-          TextField(
-            Binding(get: draft.webhookUrl, set: { text in draft.webhookUrl = text }),
-            String(localized: "applications.webhooks.production"),
-          )
-          .placeholder("https://example.com/webhooks/oxy")
-          .keyboard(.url)
-          .autocapitalize(.none)
-          .autocorrect(false)
-          .disabled(!canEdit())
-        }
-        .description(String(localized: "applications.webhooks.productionHint"))
-        Field(String(localized: "applications.webhooks.development")) {
-          TextField(
-            Binding(get: draft.devWebhookUrl, set: { text in draft.devWebhookUrl = text }),
-            String(localized: "applications.webhooks.development"),
-          )
-          .placeholder("https://localhost:3000/webhooks/oxy")
-          .keyboard(.url)
-          .autocapitalize(.none)
-          .autocorrect(false)
-          .disabled(!canEdit())
-        }
-        .description(String(localized: "applications.webhooks.developmentHint"))
-        // Read from the patch about to be sent, so the warning cannot claim a rotation the request does not cause.
-        if rotatesSigningSecret(next) {
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "applications.webhooks.title"))
+        CardDescription(String(localized: "applications.webhooks.subtitle"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
           Admonition(
-            Text(String(localized: "applications.webhooks.rotateTitle")).weight(.semibold),
-            Text(String(localized: "applications.webhooks.rotateBody")),
+            Text(String(localized: "applications.webhooks.notDeliveredTitle")).weight(.semibold),
+            Text(String(localized: "applications.webhooks.notDeliveredBody")),
           )
           .style(.warning)
+          Field(String(localized: "applications.webhooks.production")) {
+            TextField(
+              Binding(get: draft.webhookUrl, set: { text in draft.webhookUrl = text }),
+              String(localized: "applications.webhooks.production"),
+            )
+            .placeholder("https://example.com/webhooks/oxy")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .disabled(!canEdit())
+          }
+          .description(String(localized: "applications.webhooks.productionHint"))
+          Field(String(localized: "applications.webhooks.development")) {
+            TextField(
+              Binding(get: draft.devWebhookUrl, set: { text in draft.devWebhookUrl = text }),
+              String(localized: "applications.webhooks.development"),
+            )
+            .placeholder("https://localhost:3000/webhooks/oxy")
+            .keyboard(.url)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .disabled(!canEdit())
+          }
+          .description(String(localized: "applications.webhooks.developmentHint"))
+          // Read from the patch about to be sent, so the warning cannot claim a rotation the request does not cause.
+          if rotatesSigningSecret(next) {
+            Admonition(
+              Text(String(localized: "applications.webhooks.rotateTitle")).weight(.semibold),
+              Text(String(localized: "applications.webhooks.rotateBody")),
+            )
+            .style(.warning)
+          }
+        }
+        .frame(width: .full)
+      }
+      if canEdit() {
+        CardFooter {
+          Button(String(localized: "applications.webhooks.save"))
+          .loading(saving)
+          .disabled(!hasWebhookChanges(next))
+          .onPress { save() }
         }
       }
-      .frame(width: .full)
     }
+    .style(.plain)
+    .outline(.thin)
+    .frame(width: .full)
   }
 }

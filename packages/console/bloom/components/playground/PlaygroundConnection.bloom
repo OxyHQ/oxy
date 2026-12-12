@@ -8,7 +8,6 @@
 import Accounts
 import AppCredentials
 import Applications
-import Page
 import PlaygroundEdge
 import PlaygroundKey
 import SettingsDialog
@@ -38,93 +37,97 @@ public struct PlaygroundConnection: View {
     let canReadCredentials = application?.access.can(.credentialsRead) ?? false
     let machine = machineCredentials(credentials.value ?? [])
     let credential = machine.first(where: { c in c.id == credentialId }) ?? machine.first
-    ConsoleCard(
-      title: String(localized: "playgroundPage.request.title"),
-      description: String(localized: "playgroundPage.request.description"),
-    ) {
-      VStack(alignment: .leading, spacing: .lg) {
-        ListItem(String(localized: "playgroundPage.request.account"))
-        .supporting(
-          workspace.currentAccount.map { a in accountLabel(a) } ??
-            String(localized: "playgroundPage.request.noAccount"),
-        )
-        .density(.compact)
-        if apps.loading {
-          FormSkeleton(count: 1)
-        } else if list.isEmpty {
-          Markdown(String(localized: "playgroundPage.request.noApplications"))
-          .size(.sm)
-          .onLinkPress { url in push(href: url) }
-        } else {
-          Field(String(localized: "playgroundPage.request.application")) {
-            Picker(
-              Binding(
-                get: application?.id,
-                set: { value in
-                  applicationId = value
-                  // Cleared, not remapped: the new application's credentials have not loaded, so there is no id here that could be right.
-                  credentialId = none
-                },
-              ),
-            ) { for candidate in list { Option(candidate.id, candidate.name) } }
-            .label(String(localized: "playgroundPage.request.application"))
-          }
-        }
-        if !canReadCredentials {
-          Markdown(String(localized: "playgroundPage.request.noCredentialAccess")).size(.sm)
-        } else if machine.isEmpty {
-          if !apps.loading && !credentials.isLoading, let chosen = application {
-            Markdown(String(localized: "playgroundPage.request.noKey", args: ["id": chosen.id]))
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "playgroundPage.request.title"))
+        CardDescription(String(localized: "playgroundPage.request.description"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
+          ListItem(String(localized: "playgroundPage.request.account"))
+          .supporting(
+            workspace.currentAccount.map { a in accountLabel(a) } ??
+              String(localized: "playgroundPage.request.noAccount"),
+          )
+          .density(.compact)
+          if apps.loading {
+            FormSkeleton(count: 1)
+          } else if list.isEmpty {
+            Markdown(String(localized: "playgroundPage.request.noApplications"))
             .size(.sm)
             .onLinkPress { url in push(href: url) }
+          } else {
+            Field(String(localized: "playgroundPage.request.application")) {
+              Picker(
+                Binding(
+                  get: application?.id,
+                  set: { value in
+                    applicationId = value
+                    // Cleared, not remapped: the new application's credentials have not loaded, so there is no id here that could be right.
+                    credentialId = none
+                  },
+                ),
+              ) { for candidate in list { Option(candidate.id, candidate.name) } }
+              .label(String(localized: "playgroundPage.request.application"))
+            }
           }
-        } else {
-          Field(String(localized: "playgroundPage.request.credential")) {
-            VStack(alignment: .leading, spacing: .sm) {
-              Picker(Binding(get: credential?.id, set: { value in credentialId = value })) {
-                for candidate in machine {
-                  Option(candidate.id, "\(candidate.name) · \(candidate.environment)")
+          if !canReadCredentials {
+            Markdown(String(localized: "playgroundPage.request.noCredentialAccess")).size(.sm)
+          } else if machine.isEmpty {
+            if !apps.loading && !credentials.isLoading, let chosen = application {
+              Markdown(String(localized: "playgroundPage.request.noKey", args: ["id": chosen.id]))
+              .size(.sm)
+              .onLinkPress { url in push(href: url) }
+            }
+          } else {
+            Field(String(localized: "playgroundPage.request.credential")) {
+              VStack(alignment: .leading, spacing: .sm) {
+                Picker(Binding(get: credential?.id, set: { value in credentialId = value })) {
+                  for candidate in machine {
+                    Option(candidate.id, "\(candidate.name) · \(candidate.environment)")
+                  }
                 }
-              }
-              .label(String(localized: "playgroundPage.request.credential"))
-              if let chosen = credential {
-                HStack(alignment: .center, spacing: .sm) {
-                  Chip(chosen.environment).size(.sm)
-                  if let prefix = chosen.tokenPrefix { Chip(prefix).size(.sm).hue(.soft) }
+                .label(String(localized: "playgroundPage.request.credential"))
+                if let chosen = credential {
+                  HStack(alignment: .center, spacing: .sm) {
+                    Chip(chosen.environment).size(.sm)
+                    if let prefix = chosen.tokenPrefix { Chip(prefix).size(.sm).hue(.soft) }
+                  }
+                  .wrap()
                 }
-                .wrap()
               }
             }
           }
-        }
-        HStack(alignment: .bottom, spacing: .sm) {
-          // A bearer token: masked, never autofilled, never offered to a password manager.
-          SecureField(
-            Binding(get: key.apiKey, set: { value in key.setApiKey(value) }),
-            String(localized: "playgroundPage.request.apiKey"),
-          )
-          .placeholder("oxy_sk_…")
-          .revealable()
-          .contentType(.off)
-          .autocapitalize(.none)
-          .autocorrect(false)
-          .grow()
-          if !key.apiKey.isEmpty {
-            Button(String(localized: "playgroundPage.request.forget"))
-            .style(.outline)
-            .onPress { key.setApiKey("") }
+          HStack(alignment: .bottom, spacing: .sm) {
+            // A bearer token: masked, never autofilled, never offered to a password manager.
+            SecureField(
+              Binding(get: key.apiKey, set: { value in key.setApiKey(value) }),
+              String(localized: "playgroundPage.request.apiKey"),
+            )
+            .placeholder("oxy_sk_…")
+            .revealable()
+            .contentType(.off)
+            .autocapitalize(.none)
+            .autocorrect(false)
+            .grow()
+            if !key.apiKey.isEmpty {
+              Button(String(localized: "playgroundPage.request.forget"))
+              .style(.outline)
+              .onPress { key.setApiKey("") }
+            }
           }
-        }
-        .frame(width: .full)
-        Text(String(localized: "playgroundPage.request.apiKeyHint"))
-        .font(.sm)
-        .foregroundStyle(.muted)
-        if playgroundKeyMismatch(key.apiKey, tokenPrefix: credential?.tokenPrefix) {
-          Admonition { Text(String(localized: "playgroundPage.request.keyMismatch")) }
-          .style(.warning)
+          .frame(width: .full)
+          Text(String(localized: "playgroundPage.request.apiKeyHint"))
+          .font(.sm)
+          .foregroundStyle(.muted)
+          if playgroundKeyMismatch(key.apiKey, tokenPrefix: credential?.tokenPrefix) {
+            Admonition { Text(String(localized: "playgroundPage.request.keyMismatch")) }
+            .style(.warning)
+          }
         }
       }
     }
+    .frame(width: .full)
   }
 }
 

@@ -29,22 +29,26 @@ public struct ClarityIndexing: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: "2xl") {
-      ConsoleCard(
-        title: String(localized: "clarityPage.indexing.title"),
-        description: String(localized: "clarityPage.indexing.description"),
-      ) {
-        VStack(alignment: .leading, spacing: .lg) {
-          TextEditor($value, String(localized: "clarityPage.indexing.urls"))
-          .rows(8)
-          .placeholder("https://example.com/page\nhttps://example.com/another")
-          .autocapitalize(.none)
-          .autocorrect(false)
-          Button(String(localized: "clarityPage.indexing.submit"))
-          .disabled(queuing || urls().isEmpty)
-          .loading(queuing)
-          .onPress { submit() }
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.indexing.title"))
+          CardDescription(String(localized: "clarityPage.indexing.description"))
+        }
+        CardBody {
+          VStack(alignment: .leading, spacing: .lg) {
+            TextEditor($value, String(localized: "clarityPage.indexing.urls"))
+            .rows(8)
+            .placeholder("https://example.com/page\nhttps://example.com/another")
+            .autocapitalize(.none)
+            .autocorrect(false)
+            Button(String(localized: "clarityPage.indexing.submit"))
+            .disabled(queuing || urls().isEmpty)
+            .loading(queuing)
+            .onPress { submit() }
+          }
         }
       }
+      .frame(width: .full)
       if let failure { ApiState(error: failure) }
       if let queued { JobSummary(job: queued) }
     }

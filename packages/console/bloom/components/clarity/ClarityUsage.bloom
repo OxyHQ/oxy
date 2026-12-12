@@ -48,30 +48,34 @@ public struct ClarityUsage: View {
 
   public var body: some View {
     HStack(alignment: .top, spacing: "2xl") {
-      ConsoleCard(
-        title: String(localized: "clarityPage.usage.quotasTitle"),
-        description: String(localized: "clarityPage.usage.quotasDescription"),
-      ) {
-        VStack(alignment: .leading, spacing: .none) {
-          if quotas.isLoading {
-            FormSkeleton(count: 3)
-          } else if quotas.isFailed {
-            ApiState(error: quotas.error, retry: { Task { try? await quotas.refetch() } })
-          } else {
-            GroupedSection {
-              for quota in quotas.value ?? [] {
-                // `none` is "no limit" (one of Oxy's own applications): a dash, where the Expo app's `toLocaleString()` threw.
-                GroupedSectionItem(String(localized: "clarityPage.usage.quota.\(quota.key)"))
-                .value(quota.value == none ? "—" : formatCount(quota.value, locale: locale.locale))
-                .id(quota.key)
-              }
-            }
-            .separator(.line)
-            .style(.plain)
-          }
+      Card {
+        CardHeader {
+          CardTitle(String(localized: "clarityPage.usage.quotasTitle"))
+          CardDescription(String(localized: "clarityPage.usage.quotasDescription"))
         }
-        .frame(width: .full)
+        CardBody {
+          VStack(alignment: .leading, spacing: .none) {
+            if quotas.isLoading {
+              FormSkeleton(count: 3)
+            } else if quotas.isFailed {
+              ApiState(error: quotas.error, retry: { Task { try? await quotas.refetch() } })
+            } else {
+              GroupedSection {
+                for quota in quotas.value ?? [] {
+                  // `none` is "no limit" (one of Oxy's own applications): a dash, where the Expo app's `toLocaleString()` threw.
+                  GroupedSectionItem(String(localized: "clarityPage.usage.quota.\(quota.key)"))
+                  .value(quota.value == none ? "—" : formatCount(quota.value, locale: locale.locale))
+                  .id(quota.key)
+                }
+              }
+              .separator(.line)
+              .style(.plain)
+            }
+          }
+          .frame(width: .full)
+        }
       }
+      .frame(width: .full)
       .flex(1)
       .frame(minWidth: "288")
       VStack(alignment: .leading, spacing: .none) {

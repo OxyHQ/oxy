@@ -1,5 +1,6 @@
 import ApiError
 import Applications
+import Code
 import DataTable
 import Dates
 import I18n
@@ -64,8 +65,7 @@ public struct RolesPanel: View {
 
   func permissionColumns(_ grantItems: [RoleGrant]) -> [DataColumn<DeclaredPermission>] {
     var columns: [DataColumn<DeclaredPermission>] = [
-      // Bloom gap: `Code` on the DOM (the key in Bloom's code face): a monospaced Text until the DOM draws it.
-      DataColumn(id: "key", header: String(localized: "applications.roles.key"), value: { row in .text(row.key) }, cell: { row in Text(row.key).font(.mono) }, minWidth: 200.0),
+      DataColumn(id: "key", header: String(localized: "applications.roles.key"), value: { row in .text(row.key) }, cell: { row in Code(row.key) }, minWidth: 200.0),
       DataColumn(id: "description", header: String(localized: "applications.roles.description"), cell: { row in Text(row.description).foregroundStyle(.muted) }, share: 2.0, minWidth: 240.0),
     ]
     if ownApplication() {
@@ -88,8 +88,7 @@ public struct RolesPanel: View {
   func grantColumns() -> [DataColumn<RoleGrant>] {
     var columns: [DataColumn<RoleGrant>] = [
       DataColumn(id: "person", header: String(localized: "applications.roles.person"), value: { row in .text(row.username ?? row.userId) }, cell: { row in Text(row.username.map { name in "@\(name)" } ?? row.userId) }, minWidth: 180.0),
-      // Bloom gap: `Code` on the DOM, as above.
-      DataColumn(id: "permission", header: String(localized: "applications.roles.permission"), value: { row in .text(row.permission) }, cell: { row in Text(row.permission).font(.mono) }, minWidth: 180.0),
+      DataColumn(id: "permission", header: String(localized: "applications.roles.permission"), value: { row in .text(row.permission) }, cell: { row in Code(row.permission) }, minWidth: 180.0),
       DataColumn(id: "reason", header: String(localized: "applications.roles.reason"), cell: { row in Text(row.grantReason ?? "").foregroundStyle(.muted) }, share: 2.0, minWidth: 200.0),
       DataColumn(id: "since", header: String(localized: "applications.roles.sinceColumn"), value: { row in Date.parse(iso8601: row.grantedAt).map { at in DataValue.instant(at) } ?? .empty }, cell: { row in
         Text(formatDate(row.grantedAt, locale: locale.locale)).foregroundStyle(.muted)

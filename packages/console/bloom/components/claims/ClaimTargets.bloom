@@ -5,7 +5,6 @@ import ContentClaims
 import DataTable
 import Dates
 import I18n
-import Page
 import Session
 
 /// A preview minted for one target: the short-lived URL (it is itself the credential, so never cached) and the file's type.
@@ -197,16 +196,23 @@ struct AttachClaimFiles: View {
   }
 
   var body: some View {
-    ConsoleCard(title: String(localized: "claimsPage.attach.title"), description: String(localized: "claimsPage.attach.hint")) {
-      VStack(alignment: .leading, spacing: .lg) {
-        TextEditor($fileIds, String(localized: "claimsPage.attach.fileIds")).rows(2).autocapitalize(.none).autocorrect(false)
-        TextField($url, String(localized: "claimsPage.attach.page")).placeholder("https://").autocapitalize(.none).autocorrect(false)
-        Button(String(localized: "claimsPage.attach.submit"))
-          .size(.sm)
-          .disabled(parseFileIds(fileIds).isEmpty)
-          .loading(attaching)
-          .onPress { submit() }
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "claimsPage.attach.title"))
+        CardDescription(String(localized: "claimsPage.attach.hint"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
+          TextEditor($fileIds, String(localized: "claimsPage.attach.fileIds")).rows(2).autocapitalize(.none).autocorrect(false)
+          TextField($url, String(localized: "claimsPage.attach.page")).placeholder("https://").autocapitalize(.none).autocorrect(false)
+          Button(String(localized: "claimsPage.attach.submit"))
+            .size(.sm)
+            .disabled(parseFileIds(fileIds).isEmpty)
+            .loading(attaching)
+            .onPress { submit() }
+        }
       }
     }
+    .frame(width: .full)
   }
 }

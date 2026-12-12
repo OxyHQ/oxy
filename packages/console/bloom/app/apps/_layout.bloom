@@ -1,7 +1,6 @@
 import Apps
 import OxyAccountSheet
 import Session
-import Page
 
 /// Applications (the Expo app's app/(shell)/apps/_layout.tsx): the list panel (380 wide) beside the chosen application's panel, as
 /// Inbox's mailbox split. Below `lg` one panel shows at a time: the list at `/apps`, the detail once an application is open. The list

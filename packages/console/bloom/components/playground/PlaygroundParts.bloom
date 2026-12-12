@@ -1,10 +1,10 @@
 // The playground's sampling controls, its output and its receipt (the Expo app's components/playground/PlaygroundParameters.tsx,
 // PlaygroundOutput.tsx and PlaygroundReceipt.tsx).
 
+import Code
 import Dates
 import I18n
 import Money
-import Page
 import PlaygroundEdge
 
 /// Sampling controls; a parameter left `none` is not sent and the route's default applies.
@@ -20,88 +20,92 @@ public struct PlaygroundParameters: View {
   @Binding var params: PlaygroundParams
 
   public var body: some View {
-    ConsoleCard(
-      title: String(localized: "playgroundPage.params.title"),
-      description: String(localized: "playgroundPage.params.description"),
-    ) {
-      VStack(alignment: .leading, spacing: "2xl") {
-        VStack(alignment: .leading, spacing: .md) {
-          HStack(alignment: .center, spacing: .md) {
-            Text(String(localized: "playgroundPage.params.temperature")).weight(.medium)
-            Toggle(
-              Binding(
-                get: params.temperature != none,
-                set: {
-                  on in
-                  params = PlaygroundParams(
-                    temperature: on ? DEFAULT_TEMPERATURE : none,
-                    maxOutputTokens: params.maxOutputTokens,
-                  )
-                },
-              ),
-            )
-            .label(String(localized: "playgroundPage.params.temperature"))
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "playgroundPage.params.title"))
+        CardDescription(String(localized: "playgroundPage.params.description"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: "2xl") {
+          VStack(alignment: .leading, spacing: .md) {
+            HStack(alignment: .center, spacing: .md) {
+              Text(String(localized: "playgroundPage.params.temperature")).weight(.medium)
+              Toggle(
+                Binding(
+                  get: params.temperature != none,
+                  set: {
+                    on in
+                    params = PlaygroundParams(
+                      temperature: on ? DEFAULT_TEMPERATURE : none,
+                      maxOutputTokens: params.maxOutputTokens,
+                    )
+                  },
+                ),
+              )
+              .label(String(localized: "playgroundPage.params.temperature"))
+            }
+            .justify(.between)
+            .frame(width: .full)
+            if let temperature = params.temperature {
+              Slider(
+                Binding(
+                  get: temperature,
+                  set: {
+                    value in
+                    params = PlaygroundParams(
+                      temperature: value,
+                      maxOutputTokens: params.maxOutputTokens,
+                    )
+                  },
+                ),
+              )
+              .bounds(0.0, 2.0)
+              .step(0.1)
+              .valueFormat { value in value.formatted(fractionDigits: 1) }
+              .label(String(localized: "playgroundPage.params.temperature"))
+            }
           }
-          .justify(.between)
-          .frame(width: .full)
-          if let temperature = params.temperature {
-            Slider(
-              Binding(
-                get: temperature,
-                set: {
-                  value in
-                  params = PlaygroundParams(
-                    temperature: value,
-                    maxOutputTokens: params.maxOutputTokens,
-                  )
-                },
-              ),
-            )
-            .bounds(0.0, 2.0)
-            .step(0.1)
-            .valueFormat { value in value.formatted(fractionDigits: 1) }
-            .label(String(localized: "playgroundPage.params.temperature"))
-          }
-        }
-        VStack(alignment: .leading, spacing: .md) {
-          HStack(alignment: .center, spacing: .md) {
-            Text(String(localized: "playgroundPage.params.maxOutputTokens")).weight(.medium)
-            Toggle(
-              Binding(
-                get: params.maxOutputTokens != none,
-                set: {
-                  on in
-                  params = PlaygroundParams(
-                    temperature: params.temperature,
-                    maxOutputTokens: on ? DEFAULT_MAX_OUTPUT_TOKENS : none,
-                  )
-                },
-              ),
-            )
-            .label(String(localized: "playgroundPage.params.maxOutputTokens"))
-          }
-          .justify(.between)
-          .frame(width: .full)
-          if let tokens = params.maxOutputTokens {
-            Slider(
-              Binding(
-                get: Double(tokens),
-                set: {
-                  value in
-                  params = PlaygroundParams(
-                    temperature: params.temperature,
-                    maxOutputTokens: Int(value),
-                  )
-                },
-              ),
-            )
-            .bounds(16.0, 4096.0)
-            .step(16.0)
-            .label(String(localized: "playgroundPage.params.maxOutputTokens"))
+          VStack(alignment: .leading, spacing: .md) {
+            HStack(alignment: .center, spacing: .md) {
+              Text(String(localized: "playgroundPage.params.maxOutputTokens")).weight(.medium)
+              Toggle(
+                Binding(
+                  get: params.maxOutputTokens != none,
+                  set: {
+                    on in
+                    params = PlaygroundParams(
+                      temperature: params.temperature,
+                      maxOutputTokens: on ? DEFAULT_MAX_OUTPUT_TOKENS : none,
+                    )
+                  },
+                ),
+              )
+              .label(String(localized: "playgroundPage.params.maxOutputTokens"))
+            }
+            .justify(.between)
+            .frame(width: .full)
+            if let tokens = params.maxOutputTokens {
+              Slider(
+                Binding(
+                  get: Double(tokens),
+                  set: {
+                    value in
+                    params = PlaygroundParams(
+                      temperature: params.temperature,
+                      maxOutputTokens: Int(value),
+                    )
+                  },
+                ),
+              )
+              .bounds(16.0, 4096.0)
+              .step(16.0)
+              .label(String(localized: "playgroundPage.params.maxOutputTokens"))
+            }
           }
         }
       }
     }
+    .frame(width: .full)
   }
 }
 
@@ -111,29 +115,35 @@ public struct PlaygroundOutput: View {
   public let output: [EdgeMessage]
 
   public var body: some View {
-    ConsoleCard(title: String(localized: "playgroundPage.output.title")) {
-      VStack(alignment: .leading, spacing: .lg) {
-        for (index, message) in output.enumerated() {
-          VStack(alignment: .leading, spacing: .sm) {
-            Text(message.role.capitalized).font(.xs).foregroundStyle(.muted)
-            for (partIndex, part) in message.content.enumerated() {
-              if part.type == "text" {
-                Markdown(part.text ?? "").id(partIndex)
-              } else {
-                Chip(String(localized: "playgroundPage.output.nonText", args: ["type": part.type]))
-                .size(.sm)
-                .id(partIndex)
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "playgroundPage.output.title"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: .lg) {
+          for (index, message) in output.enumerated() {
+            VStack(alignment: .leading, spacing: .sm) {
+              Text(message.role.capitalized).font(.xs).foregroundStyle(.muted)
+              for (partIndex, part) in message.content.enumerated() {
+                if part.type == "text" {
+                  Markdown(part.text ?? "").id(partIndex)
+                } else {
+                  Chip(String(localized: "playgroundPage.output.nonText", args: ["type": part.type]))
+                  .size(.sm)
+                  .id(partIndex)
+                }
+              }
+              for call in message.toolCalls {
+                CodeBlock(code: call.arguments, language: "json", filename: call.name, lineNumbers: false, wrap: true)
+                .id(call.id)
               }
             }
-            for call in message.toolCalls {
-              ConsoleCodeBlock(code: call.arguments, filename: call.name, language: "json")
-              .id(call.id)
-            }
+            .id(index)
           }
-          .id(index)
         }
       }
     }
+    .frame(width: .full)
   }
 }
 
@@ -154,92 +164,93 @@ public struct PlaygroundReceiptCard: View {
   }
 
   public var body: some View {
-    ConsoleCard(
-      title: String(localized: "playgroundPage.receipt.title"),
-      description: String(localized: "playgroundPage.receipt.subtitle"),
-    ) {
-      VStack(alignment: .leading, spacing: "2xl") {
-        // A request id exists to be pasted into a support message.
-        ConsoleCodeBlock(
-          code: run.requestId,
-          filename: String(localized: "playgroundPage.receipt.requestId"),
-        )
-        GroupedSection {
-          // The exact revision that ran, even when the request named none.
-          GroupedSectionItem(String(localized: "playgroundPage.receipt.modelRevision"))
-          .value(run.model)
-          GroupedSectionItem(String(localized: "playgroundPage.receipt.providerRoute"))
-          .value(run.servingProvider)
-          GroupedSectionItem(String(localized: "playgroundPage.receipt.routingPolicy"))
-          .value("\(run.routingPolicyId)@\(run.policyVersion)")
-          GroupedSectionItem(String(localized: "playgroundPage.receipt.finishReason"))
-          .value(spacedToken(run.finishReason))
-          // Two latencies, never merged or subtracted: they are different clocks.
-          if let latency = run.latencyMs {
-            GroupedSectionItem(String(localized: "playgroundPage.receipt.serverLatency"))
-            .description(String(localized: "playgroundPage.receipt.serverLatencyHint"))
-            .value(ms(latency))
-          }
-          GroupedSectionItem(String(localized: "playgroundPage.receipt.roundTrip"))
-          .description(String(localized: "playgroundPage.receipt.roundTripHint"))
-          .value(ms(Int(run.roundTripMs.rounded())))
-          if let generation = run.generationId {
-            GroupedSectionItem(String(localized: "playgroundPage.receipt.generation"))
-            .value(generation)
-          }
-        }
-        .separator(.line)
-        if run.usage.isEmpty {
-          Text(String(localized: "playgroundPage.receipt.noUnits")).foregroundStyle(.muted)
-        } else {
+    Card {
+      CardHeader {
+        CardTitle(String(localized: "playgroundPage.receipt.title"))
+        CardDescription(String(localized: "playgroundPage.receipt.subtitle"))
+      }
+      CardBody {
+        VStack(alignment: .leading, spacing: "2xl") {
+          // A request id exists to be pasted into a support message.
+          CodeBlock(code: run.requestId, filename: String(localized: "playgroundPage.receipt.requestId"), lineNumbers: false, wrap: true)
           GroupedSection {
-            for quantity in run.usage {
-              GroupedSectionItem(spacedToken(quantity.unit))
-              .value(formatCount(quantity.quantity, locale: locale.locale))
-              .id(quantity.unit)
+            // The exact revision that ran, even when the request named none.
+            GroupedSectionItem(String(localized: "playgroundPage.receipt.modelRevision"))
+            .value(run.model)
+            GroupedSectionItem(String(localized: "playgroundPage.receipt.providerRoute"))
+            .value(run.servingProvider)
+            GroupedSectionItem(String(localized: "playgroundPage.receipt.routingPolicy"))
+            .value("\(run.routingPolicyId)@\(run.policyVersion)")
+            GroupedSectionItem(String(localized: "playgroundPage.receipt.finishReason"))
+            .value(spacedToken(run.finishReason))
+            // Two latencies, never merged or subtracted: they are different clocks.
+            if let latency = run.latencyMs {
+              GroupedSectionItem(String(localized: "playgroundPage.receipt.serverLatency"))
+              .description(String(localized: "playgroundPage.receipt.serverLatencyHint"))
+              .value(ms(latency))
+            }
+            GroupedSectionItem(String(localized: "playgroundPage.receipt.roundTrip"))
+            .description(String(localized: "playgroundPage.receipt.roundTripHint"))
+            .value(ms(Int(run.roundTripMs.rounded())))
+            if let generation = run.generationId {
+              GroupedSectionItem(String(localized: "playgroundPage.receipt.generation"))
+              .value(generation)
             }
           }
-          .title(String(localized: "playgroundPage.receipt.unitsMetered"))
           .separator(.line)
-        }
-        VStack(alignment: .leading, spacing: .md) {
-          HStack(alignment: .center, spacing: .md) {
-            Markdown(String(localized: "playgroundPage.receipt.billedAmountHint"))
-            .size(.sm)
-            .flex(1)
-            .frame(minWidth: "192")
-            Button(
-              fetching ? String(localized: "playgroundPage.receipt.fetching") : String(
-                localized: "playgroundPage.receipt.fetch",
-              ),
-            )
-            .style(.outline)
-            .size(.sm)
-            .disabled(fetching)
-            .loading(fetching)
-            .onPress { onFetch() }
-          }
-          .justify(.between)
-          .wrap()
-          .frame(width: .full)
-          if failed {
-            Admonition { Text(String(localized: "playgroundPage.receipt.failed")) }.style(.error)
-          }
-          // "No receipt" is a normal answer, not an error: under shadow metering none is written for any request, and a key without
-          // `inference:usage:read` or another application's request get the identical answer by design. The endpoint's own refusal
-          // says the MODEL was not found, which is false, so it is never shown.
-          if receipt == PlaygroundReceiptResult.unavailable {
-            Admonition {
-              Text(
-                "\(String(localized: "playgroundPage.receipt.noReceiptTitle")) \(String(localized: "playgroundPage.receipt.noReceiptBody"))",
-              )
+          if run.usage.isEmpty {
+            Text(String(localized: "playgroundPage.receipt.noUnits")).foregroundStyle(.muted)
+          } else {
+            GroupedSection {
+              for quantity in run.usage {
+                GroupedSectionItem(spacedToken(quantity.unit))
+                .value(formatCount(quantity.quantity, locale: locale.locale))
+                .id(quantity.unit)
+              }
             }
-            .style(.info)
+            .title(String(localized: "playgroundPage.receipt.unitsMetered"))
+            .separator(.line)
           }
-          if let found = foundReceipt(receipt) { PlaygroundBilled(receipt: found) }
+          VStack(alignment: .leading, spacing: .md) {
+            HStack(alignment: .center, spacing: .md) {
+              Markdown(String(localized: "playgroundPage.receipt.billedAmountHint"))
+              .size(.sm)
+              .flex(1)
+              .frame(minWidth: "192")
+              Button(
+                fetching ? String(localized: "playgroundPage.receipt.fetching") : String(
+                  localized: "playgroundPage.receipt.fetch",
+                ),
+              )
+              .style(.outline)
+              .size(.sm)
+              .disabled(fetching)
+              .loading(fetching)
+              .onPress { onFetch() }
+            }
+            .justify(.between)
+            .wrap()
+            .frame(width: .full)
+            if failed {
+              Admonition { Text(String(localized: "playgroundPage.receipt.failed")) }.style(.error)
+            }
+            // "No receipt" is a normal answer, not an error: under shadow metering none is written for any request, and a key without
+            // `inference:usage:read` or another application's request get the identical answer by design. The endpoint's own refusal
+            // says the MODEL was not found, which is false, so it is never shown.
+            if receipt == PlaygroundReceiptResult.unavailable {
+              Admonition {
+                Text(
+                  "\(String(localized: "playgroundPage.receipt.noReceiptTitle")) \(String(localized: "playgroundPage.receipt.noReceiptBody"))",
+                )
+              }
+              .style(.info)
+            }
+            if let found = foundReceipt(receipt) { PlaygroundBilled(receipt: found) }
+          }
         }
       }
     }
+    .frame(width: .full)
   }
 }
 
