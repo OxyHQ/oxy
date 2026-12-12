@@ -3,6 +3,7 @@ import AppDetail
 import Applications
 import Apps
 import ImageUpload
+import TagField
 
 /// The application's identity, its OAuth redirect URIs, its id and its danger zone (components/apps/GeneralForm.tsx). One draft, one
 /// Save: the screen keys the form by the application's id, so moving between applications mounts a fresh draft. Every field is
@@ -10,7 +11,6 @@ import ImageUpload
 public struct GeneralForm: View {
   public let application: Application
   @State private var draft: GeneralDraft? = none
-  @State private var redirectText: String = ""
   @State private var saving: Bool = false
   @State private var deleting: Bool = false
 
@@ -26,45 +26,6 @@ public struct GeneralForm: View {
 
   func field(_ get: (GeneralDraft) -> String, _ set: (GeneralDraft, String) -> GeneralDraft) -> Binding<String> {
     Binding(get: get(current()), set: { value in draft = set(current(), value) })
-  }
-
-  /// The redirect field's text: a comma commits what comes before it, wherever it comes from (a paste of several), as `TagField` does.
-  func typeRedirect(_ next: String) {
-    if !next.contains(",") {
-      redirectText = next
-      return
-    }
-    var parts = next.components(separatedBy: ",")
-    let rest = parts.removeLast()
-    var list = current().redirectUris
-    for part in parts {
-      if let committed = committingRedirectUri(list, part) { list = committed }
-    }
-    patch { d in
-      var n = d
-      n.redirectUris = list
-      return n
-    }
-    redirectText = rest
-  }
-
-  func commitRedirect() {
-    if let committed = committingRedirectUri(current().redirectUris, redirectText) {
-      patch { d in
-        var n = d
-        n.redirectUris = committed
-        return n
-      }
-    }
-    redirectText = ""
-  }
-
-  func removeRedirect(_ uri: String) {
-    patch { d in
-      var n = d
-      n.redirectUris = d.redirectUris.filter { existing in existing != uri }
-      return n
-    }
   }
 
   /// `PATCH /applications/:id` with the draft: the name trimmed, the description and website omitted when empty, the legal URLs sent
@@ -184,39 +145,28 @@ public struct GeneralForm: View {
   }
 
   func redirects() -> View {
-    let uris = current().redirectUris
     Card {
       CardHeader {
         CardTitle(String(localized: "applications.general.redirectTitle"))
         CardDescription(String(localized: "applications.general.redirectBody"))
       }
       CardBody {
-        // Bloom gap: TagField (DOM). The original's tag input (the URIs as removable chips with the caret after them, a comma or Enter
-        // committing, Backspace on an empty field taking the last one back) is not drawn by the DOM renderer yet; the URIs are Bloom
-        // chips with their remove button and the field under them commits on Enter or a comma, by the same rule (trimmed, no empty,
-        // no duplicate ignoring case).
-        VStack(alignment: .leading, spacing: .sm) {
-          if !uris.isEmpty {
-            HStack(alignment: .center, spacing: .xs) {
-              for uri in uris {
-                if canEdit() {
-                  Chip(Text(uri)).onClose({ removeRedirect(uri) }, String(localized: "applications.general.redirectRemove", args: ["uri": uri]))
-                } else {
-                  Chip(Text(uri))
-                }
+        TagField(
+          tags: Binding(
+            get: current().redirectUris,
+            set: { uris in
+              patch { d in
+                var n = d
+                n.redirectUris = uris
+                return n
               }
-            }
-            .wrap()
-          }
-          TextField(Binding(get: redirectText, set: { next in typeRedirect(next) }), String(localized: "applications.general.redirectTitle"))
-            .placeholder("https://example.com/callback")
-            .keyboard(.url)
-            .autocapitalize(.none)
-            .autocorrect(false)
-            .submitLabel(.done)
-            .onSubmit { commitRedirect() }
-            .disabled(!canEdit())
-        }
+            },
+          ),
+          label: String(localized: "applications.general.redirectTitle"),
+          placeholder: "https://example.com/callback",
+          disabled: !canEdit(),
+          removeLabel: { uri in String(localized: "applications.general.redirectRemove", args: ["uri": uri]) },
+        )
       }
     }
     .style(.plain)
@@ -235,10 +185,7 @@ public struct GeneralForm: View {
             .style(.outline)
             .tint(.neutral)
             .disabled(!dirty || saving)
-            .onPress {
-              draft = none
-              redirectText = ""
-            }
+            .onPress { draft = none }
           Button(String(localized: "applications.general.save"))
             .loading(saving)
             .disabled(!dirty || current().name.trimmed().isEmpty)

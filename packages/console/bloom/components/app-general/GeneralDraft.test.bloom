@@ -22,10 +22,3 @@ test("General draft reads an unset optional column as the empty string") {
   #expect(draft.privacyPolicyUrl == "")
   #expect(draft.icon == "")
 }
-
-test("General draft commits a typed redirect URI trimmed, never empty, never twice") {
-  #expect(committingRedirectUri([], "  https://a.test/cb ") == ["https://a.test/cb"])
-  #expect(committingRedirectUri(["https://a.test/cb"], "https://b.test/cb") == ["https://a.test/cb", "https://b.test/cb"])
-  #expect(committingRedirectUri(["https://a.test/cb"], "   ") == none)
-  #expect(committingRedirectUri(["https://a.test/cb"], "HTTPS://A.TEST/CB") == none)
-}

@@ -30,14 +30,3 @@ public func draftFromApplication(_ application: Application) -> GeneralDraft {
 public func isDraftDirty(_ application: Application, _ draft: GeneralDraft) -> Bool {
   draft != draftFromApplication(application)
 }
-
-/// The redirect URIs after committing one typed string, as Bloom's `TagField` commits a tag (`commitTag`): surrounding whitespace is
-/// not part of it, an empty one is nothing, and one already in the list (ignoring case) is quietly not added again. None when nothing
-/// changes.
-public func committingRedirectUri(_ list: [String], _ raw: String) -> [String]? {
-  let uri = raw.trimmed()
-  if uri.isEmpty { return none }
-  let key = uri.lowercased()
-  if list.contains(where: { existing in existing.lowercased() == key }) { return none }
-  return list + [uri]
-}
