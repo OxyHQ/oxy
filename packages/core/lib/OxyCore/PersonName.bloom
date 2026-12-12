@@ -28,7 +28,7 @@ public let PERSON_NAME_JOINER = 8
 /// The most marks one letter carries (Burmese `မြှို့` carries five).
 public let MAX_MARKS_PER_LETTER = 6
 /// The most generic (Inherited) marks one letter carries (`ệ` decomposed carries two).
-public let MAX_GENERIC_MARKS_PER_LETTER = 3
+public let MAX_GENERIC_MARKS_PER_LETTER = 2
 
 /// The decimal numbers of `text` (`1,2,3`), in order.
 private func decimalTable(_ text: String) -> [Int] {
