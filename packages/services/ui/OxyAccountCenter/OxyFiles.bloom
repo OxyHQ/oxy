@@ -5,7 +5,8 @@
 // application still uses the file (409 with `details.summary.remainingLinks`, then `DELETE /assets/:id?force=true`); restoring
 // (`POST /assets/:id/restore`) reports a file no longer in trash instead of failing. A picked file takes the picker's visibility
 // (`PATCH /assets/:id/visibility`) and its link (`POST /assets/:id/links`), a failure of either never failing the pick. An upload
-// is the multipart `POST /assets/upload` with the file's visibility. `OxyFiles.test.bloom` holds them to the React rules.
+// is the multipart `POST /assets/upload` with the file's visibility; an end-to-end encrypted one (`uploadEncryptedOxyFile`) is the
+// app's sealed ciphertext sent as it is with the `encrypted` flag. `OxyFiles.test.bloom` holds them to the React rules.
 
 import OxyCore
 import OxyClient
@@ -18,6 +19,13 @@ public let OXY_FILES_PAGE_SIZE = 40
 /// The largest file a selection takes (`MAX_FILE_SIZE`, 100 MB) and the largest an upload sends (`maxSize`, 50 MB).
 public let OXY_FILE_PICK_MAX_BYTES = 104857600
 public let OXY_FILE_UPLOAD_MAX_BYTES = 52428800
+
+/// The largest file one multipart upload (`POST /assets/upload`) sends (the API's `ASSET_MULTIPART_FILE_MAX_BYTES`, 90 MiB); a larger
+/// one goes straight to storage (`uploadLargeOxyFile`'s session).
+public let OXY_FILE_MULTIPART_MAX_BYTES = 94371840
+
+/// The type an end-to-end encrypted file is sent and stored as: ciphertext, whatever it seals.
+public let OXY_ENCRYPTED_FILE_MIME = "application/octet-stream"
 
 /// One of the person's files (`FileMetadata`): its record, and while it uploads, the local copy its tile shows.
 public struct OxyFile: Equatable {
@@ -646,28 +654,84 @@ public func uploadOxyFile(
   videoQuality: UploadQuality? = none,
   onProgress: (Double) -> Void,
 ) async throws -> OxyFile? {
-  guard let base = URL.parse(account.apiURL) else {
-    throw unexpectedAnswer()
-  }
   let video = (document.mimeType ?? "").lowercased().hasPrefix("video/")
   let sent = await encodedForUpload(document, quality: video ? videoQuality ?? quality : quality)
-  let client = account.client(HTTPClient(baseURL: base))
   do {
-    let response = try await client.upload(
-      .post,
-      "/assets/upload",
-      file: sent.url,
-      name: sent.name,
-      mimeType: sent.mimeType ?? "application/octet-stream",
-      fields: ["visibility": visibility],
-      onProgress: onProgress,
-    )
+    let file = try await uploadOxyFileAsIs(account, sent, visibility: visibility, onProgress: onProgress)
     releaseEncoded(sent, of: document)
-    return uploadedOxyFile(try? JSON.parse(response.text))
+    return file
   } catch {
     releaseEncoded(sent, of: document)
     throw error
   }
+}
+
+/// A document sent as it is in one multipart upload (`POST /assets/upload`) with `visibility`: the stored file, or none when the
+/// answer names none. `encrypted` sends it as end-to-end encrypted ciphertext (the API's `encrypted` field, as
+/// `application/octet-stream`).
+@MainActor
+func uploadOxyFileAsIs(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  visibility: String,
+  encrypted: Bool = false,
+  cancellation: TaskSignal? = none,
+  onProgress: (Double) -> Void,
+) async throws -> OxyFile? {
+  guard let base = URL.parse(account.apiURL) else {
+    throw unexpectedAnswer()
+  }
+  var fields: [String: String] = ["visibility": visibility]
+  if encrypted {
+    fields["encrypted"] = "true"
+  }
+  let response = try await account.client(HTTPClient(baseURL: base)).upload(
+    .post,
+    "/assets/upload",
+    file: document.url,
+    name: document.name,
+    mimeType: encrypted ? OXY_ENCRYPTED_FILE_MIME : (document.mimeType ?? "application/octet-stream"),
+    fields: fields,
+    cancellation: cancellation,
+    onProgress: onProgress,
+  )
+  return uploadedOxyFile(try? JSON.parse(response.text))
+}
+
+/// Uploads an end-to-end encrypted file (Allo's chat attachments): `document` is the ciphertext the app sealed, a local file under
+/// the neutral name it gave, sent as it is (never encoded) as `application/octet-stream` with the API's `encrypted` flag. Oxy keeps
+/// it private and never processes it; the owner and any signed-in person with its id read its bytes (`oxyFileURL`), the key being
+/// only in the message that names it. Up to `OXY_FILE_MULTIPART_MAX_BYTES` (or of a size not known) in one multipart upload, a
+/// larger one straight to storage (`uploadLargeOxyFile`'s session, which a later call with the same bytes resumes). `onProgress`
+/// hears the share done, 0 to 1. A refusal throws (a large upload's as an `OxyUploadFailure`), and so does `cancellation`.
+@MainActor
+public func uploadEncryptedOxyFile(
+  _ account: OxyAccount,
+  _ document: PickedDocument,
+  cancellation: TaskSignal? = none,
+  onProgress: (Double) -> Void,
+) async throws -> OxyFile {
+  if (document.size ?? 0) > OXY_FILE_MULTIPART_MAX_BYTES {
+    return try await uploadLargeOxyFileAsIs(
+      account,
+      document,
+      visibility: "private",
+      encrypted: true,
+      cancellation: cancellation,
+      onProgress: { progress in onProgress(oxyUploadShare(progress)) },
+    )
+  }
+  guard let file = try await uploadOxyFileAsIs(
+    account,
+    document,
+    visibility: "private",
+    encrypted: true,
+    cancellation: cancellation,
+    onProgress: onProgress,
+  ) else {
+    throw unexpectedAnswer()
+  }
+  return file
 }
 
 /// The props a file's viewer is opened with (`FileViewer` on the center's stack), and the file they carry.
