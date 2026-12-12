@@ -1,4 +1,5 @@
 import Code
+import ComposerPanel
 import Config
 import ModelCatalogue
 import Notices
@@ -31,6 +32,13 @@ struct PlaygroundScreen: View {
     let models = catalogue.value ?? []
     return models.first(where: { m in m.modelId == model })?.modelId ??
       catalogueByPublisher(models).first?.models.first?.modelId
+  }
+
+  /// The composer's models by provider (the original's `providers`): the catalogue grouped by publisher.
+  func providers() -> [ModelProvider] {
+    catalogueByPublisher(catalogue.value ?? []).map { publisher in
+      ModelProvider(id: publisher.id, name: publisher.name, models: publisher.models.map { entry in ModelOption(id: entry.modelId, name: entry.displayName) })
+    }
   }
 
   func run(_ prompt: String) {
@@ -92,13 +100,14 @@ struct PlaygroundScreen: View {
           Admonition { Text(String(localized: "playgroundPage.request.emptyCatalogue")) }
           .style(.info)
         }
-        PlaygroundComposer(
-          prompt: $input,
-          publishers: catalogueByPublisher(catalogue.value ?? []),
+        ComposerPanel(
+          value: $input,
+          providers: providers(),
           model: selectedModel(),
           onModelChange: { id in model = id },
           busy: running,
           disabled: selectedModel() == none || key.apiKey.trimmed().isEmpty,
+          placeholder: String(localized: "playgroundPage.request.inputPlaceholder"),
           onSubmit: { prompt in run(prompt) },
         )
         if runFailed {
