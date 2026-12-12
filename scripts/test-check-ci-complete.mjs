@@ -416,8 +416,8 @@ for (const job of workflowJobs) {
   const root = createFixture();
   edit(root, 'a-path-filtered-workflow-fails-the-gate', (yaml) =>
     yaml.replace(
-      '  pull_request:\n    branches: [main, develop]\n',
-      "  pull_request:\n    branches: [main, develop]\n    paths: ['packages/**']\n",
+      '  pull_request:\n    branches: [main]\n',
+      "  pull_request:\n    branches: [main]\n    paths: ['packages/**']\n",
     ),
   );
   expectVerdict(
@@ -433,8 +433,8 @@ for (const job of workflowJobs) {
   const root = createFixture();
   edit(root, 'a-workflow-that-skips-main-fails-the-gate', (yaml) =>
     yaml.replace(
-      '  pull_request:\n    branches: [main, develop]\n',
-      '  pull_request:\n    branches: [develop]\n',
+      '  pull_request:\n    branches: [main]\n',
+      '  pull_request:\n    branches: [release]\n',
     ),
   );
   expectVerdict(
