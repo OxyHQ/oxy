@@ -335,11 +335,13 @@ jobs:
 
           echo "exit code: $EXIT_CODE  (stopped reason: $REASON)"
 
-          # A probe pass that ran out of its time budget (exit 75, reachedEnd
-          # false) hands the backlog to the next pass from its resumeAfterTime,
-          # so it finishes with no one watching. A COMPLETE pass, a dry run, or
-          # any other exit stops the chain.
-          if [[ "$MODE" == probe && "$DRY_RUN" == false && "$EXIT_CODE" == 75 ]]; then
+          # A probe pass that ran out of its time budget (its summary says
+          # reachedEnd false) hands the backlog to the next pass from its
+          # resumeAfterTime, so it finishes with no one watching. A COMPLETE
+          # pass, a dry run, an abort (exit 1) or a missing summary stops the
+          # chain. The summary decides, not the exit code alone: a pass that
+          # ran out of budget once exited 0.
+          if [[ "$MODE" == probe && "$DRY_RUN" == false && ( "$EXIT_CODE" == 75 || "$EXIT_CODE" == 0 ) ]]; then
             SUMMARY=$(tr '\t' '\n' < repair-output.txt | grep '"msg":"Video metadata probe complete"' | tail -1 || true)
             if jq -e '.reachedEnd == false and (.resumeAfterTime | type == "string")' <<<"$SUMMARY" >/dev/null 2>&1; then
               NEXT=$(jq -r '.resumeAfterTime' <<<"$SUMMARY")

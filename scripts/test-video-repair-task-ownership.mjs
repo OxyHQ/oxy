@@ -98,6 +98,8 @@ exit ${workStatus}`,
     ['probe', 'false', '75', `noise\t${summary(true)}`, false],
     ['probe', 'true', '75', `noise\t${summary(false)}`, false],
     ['probe', 'false', '1', `noise\t${summary(false)}`, false],
+    ['probe', 'false', '0', `noise\t${summary(false)}`, true],
+    ['probe', 'false', '0', `noise\t${summary(true)}`, false],
     ['encode', 'false', '75', `noise\t${summary(false)}`, false],
   ]) {
     writeFileSync(join(cwd, 'repair-output.txt'), log.replaceAll('\\t', '\t'));

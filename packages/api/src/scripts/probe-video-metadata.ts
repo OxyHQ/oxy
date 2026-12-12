@@ -29,7 +29,12 @@ async function main() {
   }
 }
 
-main().catch((error: unknown) => {
-  logger.error('Video metadata probe aborted', { error });
-  process.exitCode = 1;
-});
+// The exit code is set explicitly: left to `process.exitCode`, a pass that ran
+// out of its budget exited 0 in production (a closing client ends the process
+// first), so the workflow could not tell an incomplete pass from a complete one.
+main()
+  .then(() => process.exit(process.exitCode ?? 0))
+  .catch((error: unknown) => {
+    logger.error('Video metadata probe aborted', { error });
+    process.exit(1);
+  });
