@@ -64,6 +64,11 @@ name: Android release
 # version bloom.json names. The release notes record the commit of every repository laid out beside the app
 # (`OxyHQ/<Repo>@<sha>`), so the next run can tell whether any of them moved since.
 #
+# `tv` releases a `bloom.json` app's TV bundle (`bloom build android --store --tv`, Bloom's docs/tv.mdx): the same package
+# and version as the phone's, its versionCode the phone's plus 1,000,000,000 (so the two lines never meet), uploaded to the
+# track's Android TV form factor (`tv:<play-track>`, set up once in Play Console). The caller gives it a `tag-prefix` of its
+# own (Mention: `android-tv`), so its tag, archive and run are apart from the phone's.
+#
 # The caller grants `contents: write` (to create the release) on its job.
 
 on:
@@ -132,6 +137,12 @@ on:
           `bloom-native` bloom.json app. Empty: bloom.json's own.
         type: string
         default: ''
+      tv:
+        description: >-
+          The app's TV bundle instead of its phone one (a `bloom-native` bloom.json app with `app.tv`): built with
+          `--tv`, its versionCode the phone's plus 1,000,000,000, uploaded to the track's TV form factor (`tv:<play-track>`).
+        type: boolean
+        default: false
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
@@ -163,6 +174,7 @@ jobs:
       TAG_PREFIX: ${{ inputs.tag-prefix }}
       BUILDER: ${{ inputs.builder }}
       PLAY_TRACK: ${{ inputs.play-track }}
+      TV: ${{ inputs.tv }}
       EXPECT_PACKAGE: ${{ inputs.expect-package }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -351,6 +363,14 @@ jobs:
           fi
           version="$(jq -r '.version' <<<"$config")"
           version_code="$(jq -r '.android.versionCode' <<<"$config")"
+          # The TV bundle's line is the phone's plus a fixed offset (Bloom's TV_VERSION_OFFSET), which its build writes.
+          if [ "$TV" = true ]; then
+            if [ "$BUILDER" != bloom-native ] || [ ! -f bloom.json ]; then
+              echo "::error::tv is for a bloom.json app (builder bloom-native)."
+              exit 1
+            fi
+            version_code=$((version_code + 1000000000))
+          fi
           package="$(jq -r '.android.package' <<<"$config")"
           ios_bundle_id="$(jq -r '.ios.bundleIdentifier // empty' <<<"$config")"
           if [ -n "$EXPECT_PACKAGE" ] && [ "$package" != "$EXPECT_PACKAGE" ]; then
@@ -655,8 +675,8 @@ jobs:
           # overflowed Linux's 1 MB default on Mention's Bloom app (`StackOverflowError` in `compileReleaseKotlin`, 2026-12-11).
           export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xss64m"
           if [ "$BUILDER" = bloom-native ] && [ -f bloom.json ]; then
-            # The compiler built above from the Bloom laid out beside the app.
-            bloom build android --store
+            # The compiler built above from the Bloom laid out beside the app; the TV bundle with `--tv`.
+            if [ "$TV" = true ]; then bloom build android --store --tv; else bloom build android --store; fi
           elif [ "$BUILDER" = bloom-native ]; then
             bunx --no-install bloomc build android --target native --store
           else
@@ -667,7 +687,9 @@ jobs:
           rm -rf "$out"
           mkdir -p "$out/apk/release" "$out/bundle/release"
           shopt -s nullglob
-          aabs=(.bloom/dist/android/*.aab)
+          dist=android
+          [ "$TV" = true ] && dist=android-tv
+          aabs=(.bloom/dist/$dist/*.aab)
           [ "${#aabs[@]}" -eq 1 ] || { echo "::error::bloomc wrote ${#aabs[@]} app bundles, not one."; exit 1; }
           cp "${aabs[0]}" "$out/bundle/release/app-release.aab"
           for abi in ${BLOOM_ANDROID_ABIS//,/ }; do
@@ -776,6 +798,8 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
           HIGHEST_ONLY: ${{ inputs.builder == 'bloom-native' }}
+          # The TV bundle goes to the track's Android TV form factor.
+          PLAY_TRACK: ${{ inputs.tv && format('tv:{0}', inputs.play-track) || inputs.play-track }}
           RELEASE_NOTES: ${{ inputs.release-notes }}
         run: |
           node - <<'EOF'
@@ -862,11 +886,15 @@ jobs:
               if (apks.status !== 200 || tracks.status !== 200) {
                 throw new Error(`Play apks/tracks: ${apks.status}/${tracks.status}; the highest versionCode is unknown`);
               }
+              // The phone's line and the TV's (its codes from 1,000,000,000 up) each rise on their own.
+              const TV_OFFSET = 1000000000;
               const codes = [
                 ...(bundles.json.bundles ?? []).map((bundle) => bundle.versionCode),
                 ...(apks.json.apks ?? []).map((apk) => apk.versionCode),
                 ...(tracks.json.tracks ?? []).flatMap((t) => (t.releases ?? []).flatMap((r) => r.versionCodes ?? [])),
-              ].map(Number);
+              ]
+                .map(Number)
+                .filter((held) => held >= TV_OFFSET === code >= TV_OFFSET);
               const highest = Math.max(0, ...codes);
               if (code <= highest) {
                 throw new Error(
