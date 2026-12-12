@@ -1,6 +1,7 @@
 {
   "csp": {
     "imgSrc": ["https://api.oxy.so"],
-    "mediaSrc": ["https://api.oxy.so"]
+    "mediaSrc": ["https://api.oxy.so"],
+    "connectSrc": ["https://api.clarity.surf"]
   }
 }
