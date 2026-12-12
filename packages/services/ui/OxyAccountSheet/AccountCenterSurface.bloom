@@ -8,8 +8,10 @@ import OxyAccountCenter
 /// The account center, which `OxyAccountSheet` draws in its sheet and its dialog.
 struct AccountCenterSurface: View {
   let account: OxyAccount
+  /// The app's Alia, for the center's Help & Support.
+  var askAlia: (() -> Void)? = none
 
   var body: some View {
-    OxyAccountCenter(account: account)
+    OxyAccountCenter(account: account, askAlia: askAlia)
   }
 }

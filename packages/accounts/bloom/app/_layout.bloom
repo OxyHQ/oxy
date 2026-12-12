@@ -9,6 +9,7 @@ import Alia
 import AskAlia
 import I18n
 import OxyAccountSheet
+import OxyHost
 import Routes
 import Session
 import Shell
@@ -27,7 +28,11 @@ struct RootLayout: View {
 
   var body: some View {
     let stack = NavigationStack(root: Route.home) { route in RouteScreen(route: route) }
-    OxyAccountSheet(account: session.account) {
+    // The center's Help & Support asks Alia (`OxyProvider`'s `onAskAlia`): the center closes and her sheet opens.
+    OxyAccountSheet(account: session.account, askAlia: {
+      session.account.closeScreens()
+      AskAlia.shared.ask()
+    }) {
       if shelled() { AccountsShell(main: stack) } else { stack }
     }
     // Alia's one sheet for the whole app (`AccountsAskProvider`'s `GemieAskProvider`): the header's "Ask Alia" opens it with
