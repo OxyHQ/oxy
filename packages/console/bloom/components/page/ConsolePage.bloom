@@ -1,5 +1,5 @@
 // The frame every page of the console draws (the original's `Screen` with its `PageHeader`): the top toolbar (the title,
-// its subtitle, the section's menu button, its actions and an accessory row such as a page's tabs) over the page's
+// its subtitle, the section's menu button, its actions and its accessory row, such as a page's tabs) over the page's
 // content, which scrolls with the document. A section's root is a destination of the menu: its route hides Back and leads
 // with the menu button; a page pushed over a section (a claim over the queue) keeps Back and has no menu button.
 //
@@ -16,27 +16,24 @@ public struct ConsolePage: View {
   public var leading: View? = none
   /// The toolbar's trailing items (a badge, an action).
   public var actions: View? = none
-  /// The row under the toolbar (the page's tabs, the original header's `accessory`): the page's first row, docked under the toolbar
-  /// as the page scrolls, the two reading as one bar (the toolbar contract, §4).
+  /// The row under the toolbar's row (the page's tabs, the original header's `accessory`): the top toolbar's own accessory, part of
+  /// the bar as the page scrolls.
   public var accessory: View? = none
   public let content: View
 
   public var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: .none) {
-        if let accessory { accessory.padding(.horizontal, .md).frame(width: .full).sticky() }
-        VStack(alignment: .leading, spacing: .lg) { content }
-          .padding(.all, .md)
-          .when(.md) { v in v.padding(.all, .lg) }
-          .frame(width: .full)
-      }
-      .frame(width: .full)
+      VStack(alignment: .leading, spacing: .lg) { content }
+        .padding(.all, .md)
+        .when(.md) { v in v.padding(.all, .lg) }
+        .frame(width: .full)
     }
     .topToolbar(
       TopToolbar(title)
         .subtitle(subtitle)
         .toolbarLeading { if let leading { leading } }
-        .toolbar { if let actions { actions } },
+        .toolbar { if let actions { actions } }
+        .accessory { if let accessory { accessory } },
     )
     .scrollEdge(.soft)
   }
