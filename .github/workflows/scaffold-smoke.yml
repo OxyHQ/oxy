@@ -182,8 +182,8 @@ jobs:
             const files = fs.readdirSync(dir);
             const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
             // Services is not packed: since 17.0.0 it is the Bloom package
-            // alone, and the scaffold's React frontend takes the 15.x (or older)
-            // it pins from npm. Bloom follows the workspace catalog, as before.
+            // alone, and the React frontend of the scaffold takes the 15.x (or
+            // older) it pins from npm. Bloom follows the workspace catalog.
             const workspace = JSON.parse(fs.readFileSync(path.join(process.env.GITHUB_WORKSPACE, "package.json"), "utf8"));
             const bloom = workspace.workspaces.catalog["@oxy.so/bloom"];
             if (typeof bloom !== "string" || !bloom) throw new Error("Missing workspace Bloom catalog range");
