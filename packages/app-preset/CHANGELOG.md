@@ -1,5 +1,17 @@
 # Changelog: `@oxy.so/app-preset`
 
+## 6.9.3
+
+### Fixed
+
+- The stale-workspace-build guard checks a monorepo reached through a symlink.
+  It compared the real path of each resolved file with the packages folder as
+  given, so under a linked root (a worktree linked into another checkout, or
+  macOS's temporary folder, `/var` -> `/private/var`) no file was ever inside
+  it: a release bundle took stale or unstamped `dist/` output without a word,
+  and two of the guard's own tests failed on macOS while passing on Linux CI.
+  The packages folder is compared by its real path too.
+
 ## 6.9.2
 
 ### Fixed

@@ -107,7 +107,17 @@ function withFreshWorkspaceBuilds(config, monorepoRoot, deps = {}) {
   const isProduction = (context) =>
     deps.production ?? (context.dev === false || process.env.NODE_ENV === 'production');
   const warn = deps.warn ?? ((message) => console.warn(message));
-  const packagesDir = `${path.resolve(monorepoRoot, 'packages')}${path.sep}`;
+  // The resolved file is compared by its real path, so the packages folder is too: a monorepo reached through a symlink (macOS's
+  // /var -> /private/var under the temporary folder, a worktree linked into another checkout) put every file outside it, and the
+  // guard passed every build unchecked.
+  const packagesRoot = path.resolve(monorepoRoot, 'packages');
+  let realPackagesRoot = packagesRoot;
+  try {
+    realPackagesRoot = fs.realpathSync(packagesRoot);
+  } catch {
+    // no packages/ folder: nothing resolves into it
+  }
+  const packagesDir = `${realPackagesRoot}${path.sep}`;
   const parentResolveRequest = config.resolver.resolveRequest;
   const verdicts = new Map();
   const warned = new Set();
