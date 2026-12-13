@@ -149,7 +149,8 @@ public struct OxyFollowButton: View {
       }
       }
     }
-    .task(id: id) {
+    // Keyed on the session too: a button drawn before it lands asks once it has.
+    .task(id: "\(account.session.canUsePrivateApi)|\(id)") {
       if let seeded = initiallyFollowing {
         OxyFollows.shared.seed(account, [id: seeded])
       }
@@ -217,7 +218,7 @@ public struct OxyFollowAllButton: View {
       .loading(showLoadingState && busy)
       }
     }
-    .task(id: ids.joined(separator: ",")) {
+    .task(id: "\(account.session.canUsePrivateApi)|\(ids.joined(separator: ","))") {
       OxyFollows.shared.resolve(account, ids)
     }
   }
