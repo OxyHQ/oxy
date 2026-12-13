@@ -1,0 +1,43 @@
+// The identity provider's language picker (auth.oxy.so's `LanguagePicker`, under every sign-in page): "Language" and the locales
+// Accounts reads in, each in its own name; choosing one is Accounts' `setLocale` (the account's languages signed in, the device's
+// guest list signed out). Drawn under `/login`'s panel and, through services' `authPageFooter`, under every other sign-in page.
+
+import I18n
+
+/// Each locale in its own language (`LOCALE_LABELS`).
+func localeLabel(_ tag: String) -> String {
+  switch tag {
+  case "en-US": return "English"
+  case "es-ES": return "Español"
+  case "ca-ES": return "Català"
+  case "fr-FR": return "Français"
+  case "de-DE": return "Deutsch"
+  case "it-IT": return "Italiano"
+  case "pt-PT": return "Português"
+  case "ja-JP": return "日本語"
+  case "ko-KR": return "한국어"
+  case "zh-CN": return "中文"
+  case "ar-SA": return "العربية"
+  default: return tag
+  }
+}
+
+public struct LanguagePicker: View {
+  private let locale = AccountsLocale.shared
+
+  public init() {}
+
+  public var body: some View {
+    // `inline-flex items-center gap-2 text-sm`: the label muted, 8 from the menu.
+    HStack(alignment: .center, spacing: .sm) {
+      Text(String(localized: "language.picker.label")).font("14").foregroundStyle(.muted)
+      Picker(Binding(get: locale.locale, set: { next in Task { try? await locale.setLocale(next) } })) {
+        for tag in SUPPORTED_LOCALES {
+          Option(tag, localeLabel(tag))
+        }
+      }
+      .label(String(localized: "language.picker.ariaLabel"))
+      .size(.sm)
+    }
+  }
+}

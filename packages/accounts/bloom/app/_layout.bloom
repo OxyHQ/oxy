@@ -6,10 +6,12 @@
 
 import AccountsChrome
 import Alia
+import Gate
 import AskAlia
 import I18n
 import Navigation
 import OxyAccountSheet
+import OxyAccountUI
 import OxyHost
 import Routes
 import Session
@@ -42,6 +44,9 @@ struct RootLayout: View {
     // Alia's one sheet for the whole app (`AccountsAskProvider`'s `GemieAskProvider`): the header's "Ask Alia" opens it with
     // `AskAlia.shared.ask()`. Its chat is a chunk of its own, loaded once the page is idle or the sheet first opens.
     .sheet(AskAlia.shared.presented, { Deferred { AskAliaSheet() } placeholder: { ListSkeleton() } }, { onDismiss: { AskAlia.shared.dismiss() } })
+    // Every other sign-in page (services' screens in their `AuthScreen`) draws the identity provider's language picker under its
+    // column, as auth.oxy.so's layout did.
+    .environment(authPageFooter, AuthPageFooter(draw: { LanguagePicker() }))
     .documentTitle(String(localized: "head.title"))
     .documentLanguage(locale.locale)
     // The cold boot of the Oxy session: this origin's credential, or nobody. It never signs in.

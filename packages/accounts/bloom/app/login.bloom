@@ -1,4 +1,5 @@
 import Authorization
+import Gate
 import OxyAccountSheet
 import Routes
 import Session
@@ -58,8 +59,10 @@ struct LoginScreen: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .center, spacing: .none) {
+      // The panel and, 24 under it, the language picker (`AuthLayout`).
+      VStack(alignment: .center, spacing: .xxl) {
         OxySignInPanel(account: session.account, loginHint: login_hint, startsAtSignUp: startsAt == "signup") { next() }
+        LanguagePicker()
       }
       // The identity provider's page (`AuthLayout`): 24 from the window's edges below 768, 40 from it, centred both ways.
       .padding(.xxl)

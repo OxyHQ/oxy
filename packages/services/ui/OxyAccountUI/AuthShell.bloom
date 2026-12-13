@@ -36,6 +36,14 @@ public struct AuthHeader: View {
   }
 }
 
+/// What an identity provider's page draws under its column (`AuthLayout`'s footer: the IdP's language picker), which the host app
+/// gives once at its root with `.environment(authPageFooter, AuthPageFooter(draw: { … }))`; nothing by default (the dialog has none).
+public struct AuthPageFooter {
+  public var draw: (() -> View)? = none
+}
+
+public let authPageFooter = EnvironmentKey("authPageFooter", default: AuthPageFooter())
+
 /// A sign-in screen's column: its blocks 24 apart, at most 448 wide, scrolled when the keyboard
 /// or a small phone leaves it no room. It paints the theme's background over all the room it has,
 /// so its ink reads in light and dark whatever the host draws behind it. `bare` inside a surface that
@@ -43,6 +51,7 @@ public struct AuthHeader: View {
 public struct AuthScreen: View {
   var bare: Bool = false
   let content: View
+  @Environment(\.authPageFooter) private var footer
 
   var body: some View {
     if bare {
@@ -54,11 +63,12 @@ public struct AuthScreen: View {
       // The identity provider's page (`AuthLayout`): the column centred in the window both ways, 24 from its edges below 768 and
       // 40 from it.
       ScrollView {
-        VStack(alignment: .center, spacing: .none) {
+        VStack(alignment: .center, spacing: .xxl) {
           VStack(alignment: .leading, spacing: .xxl) {
             content
           }
           .frame(maxWidth: "448")
+          if let draw = footer.draw { draw() }
         }
         .padding(.xxl)
         .when(.md) { v in v.padding(.xxxxl) }
