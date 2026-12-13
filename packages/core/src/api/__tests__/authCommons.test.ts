@@ -94,6 +94,23 @@ describe('OxyServices — "Sign in with Oxy" handoff', () => {
       expect(handle.approvalUrl).not.toContain('secret-session-token');
     });
 
+    it("carries the server's short userCode when it sends one", async () => {
+      jest.spyOn(SignatureService, 'generateChallenge').mockResolvedValue('tok');
+      makeRequestSpy.mockResolvedValue({
+        authorizeCode: 'code-1',
+        userCode: 'BCDF-2345',
+        qrPayload: 'oxycommons://approve?v=1&code=code-1',
+        approvalUrl: 'https://auth.oxy.so/device?user_code=BCDF-2345',
+        status: 'pending',
+        expiresAt: 1700000300000,
+      });
+
+      const handle = await oxy.auth.commons.start({ clientId: 'oxy_dk_test' });
+
+      expect(handle.userCode).toBe('BCDF-2345');
+      expect(handle.authorizeCode).toBe('code-1');
+    });
+
     it('omits the oauth key entirely when no OAuth binding is given (body byte-identical to a plain device sign-in)', async () => {
       jest.spyOn(Date, 'now').mockReturnValue(1700000000000);
       jest.spyOn(SignatureService, 'generateChallenge').mockResolvedValue('tok');

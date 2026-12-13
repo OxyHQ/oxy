@@ -481,6 +481,8 @@
   "signin.createAccount": "Создать аккаунт",
   "signin.createAccountLink": "Впервые в Oxy? Создайте аккаунт",
   "signin.device.codeHint": "Убедитесь, что на телефоне тот же код",
+  "signin.device.scan": "Отсканируйте в Commons на телефоне",
+  "signin.device.typeCode": "Или откройте {address} на телефоне и введите этот код",
   "signin.emailAccounts.description": "С адресом {identifier} связано несколько аккаунтов. Выберите, в какой войти.",
   "signin.emailAccounts.title": "Выберите аккаунт",
   "signin.errors.codeInvalid": "Код неверный, или срок его действия истёк.",

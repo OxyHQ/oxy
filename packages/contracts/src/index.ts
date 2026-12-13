@@ -1666,6 +1666,16 @@ export {
 
 export { isTrustedApplication } from './client/trustedApplication';
 
+// The short code a device sign-in shows for a person to type (`BCDF-2345`).
+export {
+  DEVICE_USER_CODE_ALPHABET,
+  DEVICE_USER_CODE_LENGTH,
+  formatDeviceUserCode,
+  formatDeviceUserCodeInput,
+  isDeviceUserCode,
+  normalizeDeviceUserCode,
+} from './client/deviceUserCode';
+
 export * from './agentKeys';
 export * from './organizationIdentityKey';
 export {

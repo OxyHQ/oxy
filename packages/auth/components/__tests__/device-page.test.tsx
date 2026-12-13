@@ -203,7 +203,7 @@ describe('DevicePage', () => {
     unmount();
   });
 
-  test('a malformed code sends no request at all', async () => {
+  test('a missing or malformed code asks for the code and sends no request at all', async () => {
     // `?code=` is the old name, and deliberately NOT read: the SDK's cold boot
     // consumes any `?code=` as an OAuth return and strips it (see device.tsx).
     for (const query of [
@@ -212,14 +212,77 @@ describe('DevicePage', () => {
       'user_code=CODE123',
       `user_code=${CODE.toUpperCase()}`,
       `user_code=${CODE}0`,
+      'user_code=BCDF-234O',
     ]) {
       const { container, unmount } = renderPage(query);
       await flush();
-      expect(container.textContent).toMatch(/no sign-in request/i);
+      expect(container.textContent).toMatch(/enter the code/i);
+      expect(byTestId(container, 'device-code-input')).not.toBeNull();
       unmount();
     }
     expect(getCommonsApprovalInfo).not.toHaveBeenCalled();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('the short code from the link is read in any case, with or without its hyphen', async () => {
+    for (const query of ['user_code=BCDF-2345', 'user_code=bcdf2345', 'user_code=bcdf%202345']) {
+      getCommonsApprovalInfo.mockClear();
+      const { container, unmount } = renderPage(query);
+      await flush();
+      expect(getCommonsApprovalInfo).toHaveBeenCalledWith('BCDF-2345');
+      // The page prints the code the device prints.
+      expect(byTestId(container, 'device-code')?.textContent).toBe('BCDF-2345');
+      unmount();
+    }
+  });
+
+  test('a short code is approved by that code, once, with the bearer', async () => {
+    const { container, unmount } = renderPage('user_code=bcdf-2345');
+    await flush();
+    act(() => {
+      (container.querySelector('input[type="checkbox"]') as HTMLInputElement | null)?.click();
+    });
+    await flush();
+    click(byTestId(container, 'consent-allow'));
+    await flush();
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    const [url] = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0] as [string, RequestInit];
+    expect(url).toContain('/session/authorize-code/BCDF-2345');
+    expect(container.textContent).toMatch(/you're signed in/i);
+    unmount();
+  });
+
+  test('the code typed in is formatted XXXX-XXXX and, once valid, opens its request', async () => {
+    const { container, unmount } = renderPage('');
+    await flush();
+    const input = byTestId(container, 'device-code-input') as unknown as HTMLInputElement;
+    const type = (value: string) =>
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const submit = () =>
+      act(() => {
+        input.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+
+    type('bcdf 23');
+    expect(input.value).toBe('BCDF-23');
+    submit();
+    await flush();
+    expect(byTestId(container, 'device-code-invalid')).not.toBeNull();
+    expect(getCommonsApprovalInfo).not.toHaveBeenCalled();
+
+    type('bcdf2345');
+    expect(input.value).toBe('BCDF-2345');
+    submit();
+    await flush();
+    expect(getCommonsApprovalInfo).toHaveBeenCalledWith('BCDF-2345');
+    expect(byTestId(container, 'device-code')?.textContent).toBe('BCDF-2345');
+    unmount();
   });
 
   test('an expired or used request is reported and offers nothing to approve', async () => {

@@ -2,7 +2,8 @@
 // its one route here, the QR: "Sign in with your Oxy identity" over the fixed-contrast plate, the status line
 // under it, the way out for someone with no account, and the alternatives behind "Having trouble?". While the
 // request is being made, Bloom's spinner and "Preparing request"; once it failed, "Try again" (its reason was
-// a toast). The plate encodes the request's public payload and shows nothing derived from it.
+// a toast). The plate encodes the request's public payload; under it, the device sign-in's address and short code
+// (`OxyDeviceSignInCode`), for a phone without Commons.
 
 import OxyCore
 import OxyHost
@@ -47,6 +48,7 @@ struct SignInRequest: View {
             .corner(.lg)
             .clipped()
           Text(String(localized: "accountSwitcher.progress.scanWithCommons", defaultValue: englishText("accountSwitcher.progress.scanWithCommons"))).font(.sm).foregroundStyle(.muted).textAlign(.center).liveRegion(.polite)
+          OxyDeviceSignInCode(qr: qr)
         } else if failed() {
           Button(String(localized: "common.actions.tryAgain", defaultValue: englishText("common.actions.tryAgain")))
             .onPress { retry() }

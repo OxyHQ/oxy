@@ -114,7 +114,7 @@ authentication (app lock), sharing, file system. 21 Jest files.
 | `/login`, `/auth/login` | sign-in panel; `?screen=signup` the sign-up panel; then on to `/authorize`, `/device` or `/mcp/link` |
 | `/authorize`, `/auth/authorize` | OAuth authorize and consent, its MCP variant, and the no-session Commons QR lane |
 | `/mcp/link`, `/auth/mcp/link` | add an account to an MCP connection (`?intent=`) |
-| `/device`, `/auth/device` | approve a CLI/device sign-in (`?user_code=`, comparison code, acknowledgement) |
+| `/device`, `/auth/device` | approve a CLI/device sign-in (`?user_code=XXXX-XXXX` or typed, the code printed for comparison, acknowledgement) |
 | `/email-signin` | the sign-in email link (`#t=`), approved in this browser only |
 | `/settings`, `/settings/sessions`, `/` | redirects (accounts.oxy.so/security, accounts.oxy.so/sessions, oxy.so) |
 | `/bridge` (`bridge.html`, no React) | the device-session bridge (ADR 0029 D2): join code to `window.opener` at the exact redirect origin, then close |

@@ -19508,6 +19508,24 @@
                     "sessionToken": {
                       "type": "string"
                     },
+                    "authorizeCode": {
+                      "type": "string",
+                      "description": "The long public approval handle (32 hex characters), carried in `qrPayload` for Commons.\n"
+                    },
+                    "userCode": {
+                      "type": "string",
+                      "description": "The short approval handle a person types, shown `XXXX-XXXX` (consonants and digits 2-9). Accepted wherever `authorizeCode` is; resolves only while the request is pending and unexpired.\n",
+                      "example": "BCDF-2345"
+                    },
+                    "qrPayload": {
+                      "type": "string",
+                      "description": "The Commons deep link (`oxycommons://approve?v=1&code=…`)."
+                    },
+                    "approvalUrl": {
+                      "type": "string",
+                      "description": "The https approval page with the short code (`<auth web origin>/device?user_code=XXXX-XXXX`).",
+                      "example": "https://auth.oxy.so/device?user_code=BCDF-2345"
+                    },
                     "expiresAt": {
                       "type": "string",
                       "format": "date-time"

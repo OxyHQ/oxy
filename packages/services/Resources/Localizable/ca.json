@@ -481,6 +481,8 @@
   "signin.createAccount": "Crea un compte",
   "signin.createAccountLink": "Ets nou a Oxy? Crea'n una",
   "signin.device.codeHint": "Comprova que el mòbil mostra aquest codi",
+  "signin.device.scan": "Escaneja amb Commons al mòbil",
+  "signin.device.typeCode": "O obre {address} al mòbil i escriu aquest codi",
   "signin.emailAccounts.description": "{identifier} té diversos comptes. Tria amb quin vols entrar.",
   "signin.emailAccounts.title": "Tria un compte",
   "signin.errors.codeInvalid": "Aquest codi no és correcte o ha caducat.",

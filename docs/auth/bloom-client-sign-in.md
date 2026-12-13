@@ -39,7 +39,7 @@ let api = account.client(HTTPClient(baseURL: myAPI))   // bearer on every reques
 
 `OxyAccount` exposes `phase` (`resolving`, `signedOut`, `signedIn(id)`, read from the session), `user`
 (`OxyUser` from `GET /users/me`), `pending`, `commonsMissing`, `qr` (`OxyQRSignIn`: the `QRCode` of the
-request's `qrPayload`, its `approvalUrl`, `authorizeCode` and expiry), `error` (`SignInFailure`; the QR's
+request's `qrPayload`, its `approvalUrl`, `authorizeCode`, its short `userCode` (`XXXX-XXXX`, none from an older server) and expiry), `error` (`SignInFailure`; the QR's
 `denied`, `expired`, `unsupported-flow`, `claim-failed`), `signedOutReason` (`deadline` when the boot passed
 12 s), `session` and `auth`.
 

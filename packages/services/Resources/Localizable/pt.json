@@ -481,6 +481,8 @@
   "signin.createAccount": "Criar conta",
   "signin.createAccountLink": "Novo no Oxy? Crie uma conta",
   "signin.device.codeHint": "Confirme que o telemóvel mostra este código",
+  "signin.device.scan": "Digitalize com o Commons no telemóvel",
+  "signin.device.typeCode": "Ou abra {address} no telemóvel e escreva este código",
   "signin.emailAccounts.description": "{identifier} tem várias contas. Escolhe com qual queres entrar.",
   "signin.emailAccounts.title": "Escolhe uma conta",
   "signin.errors.codeInvalid": "Esse código não está certo ou expirou.",

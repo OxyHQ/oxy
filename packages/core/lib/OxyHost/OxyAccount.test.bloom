@@ -100,7 +100,7 @@ func reply(_ status: Int, _ text: String) -> AuthReply {
 }
 
 let REGISTRY = "{\"data\":{\"clientId\":\"client-1\",\"lane\":\"device\",\"kind\":\"first-party\"}}"
-let CREATED = "{\"data\":{\"authorizeCode\":\"ABCD-1234\",\"qrPayload\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"approvalUrl\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"status\":\"pending\",\"expiresAt\":2000000}}"
+let CREATED = "{\"data\":{\"authorizeCode\":\"ABCD-1234\",\"userCode\":\"BCDF-2345\",\"qrPayload\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"approvalUrl\":\"https://auth.oxy.so/device?user_code=ABCD-1234\",\"status\":\"pending\",\"expiresAt\":2000000}}"
 
 test("with no Commons, Sign in with Oxy shows the QR, and an approval on the phone signs the page in") {
   let wire = Wire([
@@ -116,6 +116,7 @@ test("with no Commons, Sign in with Oxy shows the QR, and an approval on the pho
   await account.signInWithOxy()
   #expect(await account.commonsMissing == true)
   #expect(await account.qr?.authorizeCode == "ABCD-1234")
+  #expect(await account.qr?.userCode == "BCDF-2345")
   #expect(await account.qr?.payload == "https://auth.oxy.so/device?user_code=ABCD-1234")
   #expect(QRCode.encode(await account.qr?.payload ?? "", correction: .medium)?.size == 33)
   var waited = 0

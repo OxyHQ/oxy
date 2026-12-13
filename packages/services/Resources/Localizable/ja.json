@@ -481,6 +481,8 @@
   "signin.createAccount": "アカウントを作成",
   "signin.createAccountLink": "Oxyは初めてですか？アカウントを作成",
   "signin.device.codeHint": "スマートフォンに同じコードが表示されていることを確認してください",
+  "signin.device.scan": "スマートフォンの Commons でスキャンしてください",
+  "signin.device.typeCode": "または、スマートフォンで {address} を開いてこのコードを入力してください",
   "signin.emailAccounts.description": "{identifier} には複数のアカウントがあります。サインインするアカウントを選んでください。",
   "signin.emailAccounts.title": "アカウントを選択",
   "signin.errors.codeInvalid": "コードが正しくないか、有効期限が切れています。",

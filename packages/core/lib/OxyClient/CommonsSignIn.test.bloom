@@ -30,6 +30,16 @@ test("the request registers the app's own secret token and reads the QR") {
   #expect(t.sent == ["POST /auth/session/create {\"sessionToken\":\"tok\",\"expiresAt\":1000300000,\"clientId\":\"oxy_dk_1\"}"])
 }
 
+test("the short code a person types is read when the server sends it, none when it does not") {
+  let t = Replies([answered(200, "{\"data\":{\"authorizeCode\":\"0123456789abcdef0123456789abcdef\",\"userCode\":\"BCDF-2345\",\"qrPayload\":\"oxycommons://approve?v=1&code=0123456789abcdef0123456789abcdef\",\"approvalUrl\":\"https://auth.oxy.so/device?user_code=BCDF-2345\",\"status\":\"pending\",\"expiresAt\":1000300000}}")])
+  let handle = await startCommonsSignIn(clientId: "oxy_dk_1", sessionToken: "tok", nowMs: 1000000000.0, transport: t)
+  #expect(handle?.userCode == "BCDF-2345")
+  #expect(handle?.authorizeCode == "0123456789abcdef0123456789abcdef")
+  #expect(handle?.approvalUrl == "https://auth.oxy.so/device?user_code=BCDF-2345")
+  let older = Replies([answered(200, "{\"data\":{\"authorizeCode\":\"A\",\"qrPayload\":\"oxycommons://approve?code=A\",\"status\":\"pending\"}}")])
+  #expect(await startCommonsSignIn(clientId: "c", sessionToken: "t", nowMs: 0.0, transport: older)?.userCode == none)
+}
+
 test("a refused or incomplete request is none") {
   #expect(await startCommonsSignIn(clientId: "c", sessionToken: "t", nowMs: 0.0, transport: Replies([answered(400, "{\"error\":\"bad\"}")])) == none)
   #expect(await startCommonsSignIn(clientId: "c", sessionToken: "t", nowMs: 0.0, transport: Replies([answered(200, "{\"authorizeCode\":\"A\"}")])) == none)

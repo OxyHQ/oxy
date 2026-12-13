@@ -20,6 +20,8 @@ const dict = {
     },
     device: {
       codeHint: '请确认手机上显示的是这个代码',
+      scan: '用手机上的 Commons 扫描',
+      typeCode: '或在手机上打开 {{address}} 并输入此代码',
     },
     errors: {
       rateLimited: '尝试次数过多。请在 {{seconds}} 秒后重试。',

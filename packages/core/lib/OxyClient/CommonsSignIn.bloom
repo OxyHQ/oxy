@@ -20,16 +20,29 @@ public struct CommonsSignInHandle: Equatable {
   public let sessionToken: String
   /// The public code the approver resolves.
   public let authorizeCode: String
+  /// The short code a person types on the approval page, shown `XXXX-XXXX`; none from a server that predates it.
+  public let userCode: String?
   /// What the QR encodes (the web's inline QR, `InlineCommonsQr`).
   public let qrPayload: String
-  /// The IdP's https approval page (`auth.oxy.so/device?user_code=…`), for a device with no keyboard.
+  /// The IdP's https approval page (`auth.oxy.so/device?user_code=XXXX-XXXX`), for a device with no keyboard.
   public let approvalUrl: String
   /// The server's expiry, else the one proposed, in epoch milliseconds.
   public let expiresAt: Double
 
+  public init(sessionToken: String, authorizeCode: String, qrPayload: String, approvalUrl: String, expiresAt: Double, userCode: String?) {
+    self.sessionToken = sessionToken
+    self.authorizeCode = authorizeCode
+    self.userCode = userCode
+    self.qrPayload = qrPayload
+    self.approvalUrl = approvalUrl
+    self.expiresAt = expiresAt
+  }
+
+  /// A request from a server that sends no short code.
   public init(sessionToken: String, authorizeCode: String, qrPayload: String, approvalUrl: String, expiresAt: Double) {
     self.sessionToken = sessionToken
     self.authorizeCode = authorizeCode
+    self.userCode = none
     self.qrPayload = qrPayload
     self.approvalUrl = approvalUrl
     self.expiresAt = expiresAt
@@ -77,6 +90,7 @@ public func startCommonsSignIn(clientId: String, sessionToken: String, nowMs: Do
       qrPayload: qr,
       approvalUrl: o["approvalUrl"]?.string ?? "",
       expiresAt: o["expiresAt"]?.number ?? proposed,
+      userCode: o["userCode"]?.string,
     )
   } catch {
     return none

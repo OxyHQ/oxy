@@ -200,6 +200,8 @@ const dict = {
     },
     device: {
       codeHint: 'Comprueba que tu móvil muestra este código',
+      scan: 'Escanea con Commons en tu móvil',
+      typeCode: 'O abre {{address}} en tu móvil y escribe este código',
     },
     terms: {
       before: 'Al continuar, aceptas nuestros',

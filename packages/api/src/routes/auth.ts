@@ -42,7 +42,9 @@ import {
   userConsentRequiredScopes,
 } from '../utils/applicationScopes';
 import { isCredentialUsable } from '../utils/credentialUsability';
-import { isTrustedApplication } from '@oxy.so/contracts';
+import { formatDeviceUserCode, isDeviceUserCode, isTrustedApplication } from '@oxy.so/contracts';
+import { isUniqueViolation } from '@oxy.so/db';
+import { generateDeviceUserCode, resolveDeviceUserCode } from '../services/deviceUserCode.service';
 import { authMiddleware, type AuthRequest } from '../middleware/auth';
 import { refuseApplicationToken } from '../middleware/firstPartyDeviceAccess';
 import { rateLimit } from '../middleware/rateLimiter';
@@ -584,6 +586,9 @@ router.get('/user/:publicKey', validate({ params: getUserByPublicKeyParams }), S
 // Cross-App Authentication (OAuth-like flow)
 // ============================================
 
+/** How many short codes `POST /auth/session/create` draws before it gives up on a collision. */
+const USER_CODE_DRAWS = 5;
+
 /**
  * @openapi
  * /auth/session/create:
@@ -641,6 +646,26 @@ router.get('/user/:publicKey', validate({ params: getUserByPublicKeyParams }), S
  *               properties:
  *                 sessionToken:
  *                   type: string
+ *                 authorizeCode:
+ *                   type: string
+ *                   description: >
+ *                     The long public approval handle (32 hex characters), carried
+ *                     in `qrPayload` for Commons.
+ *                 userCode:
+ *                   type: string
+ *                   description: >
+ *                     The short approval handle a person types, shown `XXXX-XXXX`
+ *                     (consonants and digits 2-9). Accepted wherever
+ *                     `authorizeCode` is; resolves only while the request is
+ *                     pending and unexpired.
+ *                   example: BCDF-2345
+ *                 qrPayload:
+ *                   type: string
+ *                   description: The Commons deep link (`oxycommons://approve?v=1&code=…`).
+ *                 approvalUrl:
+ *                   type: string
+ *                   description: The https approval page with the short code (`<auth web origin>/device?user_code=XXXX-XXXX`).
+ *                   example: https://auth.oxy.so/device?user_code=BCDF-2345
  *                 expiresAt:
  *                   type: string
  *                   format: date-time
@@ -881,6 +906,12 @@ router.post('/session/create', validate({ body: authSessionCreateSchema }), asyn
   // `authorizeCode` is a SEPARATE public single-use handle that travels in the
   // QR / deep link so the Commons vault can approve without ever seeing the
   // secret sessionToken.
+  //
+  // The `userCode` is the SHORT handle of the same request, the one a person
+  // types (`BCDF-2345`, `deviceUserCode.service.ts`). It is what the approval
+  // page and the https QR carry; the long code stays in the Commons deep link
+  // (today's Commons sends it back verbatim) and in the response for clients
+  // that read it.
   const authorizeCode = crypto.randomBytes(16).toString('hex');
   const qrNonce = crypto.randomBytes(8).toString('hex');
 
@@ -897,12 +928,18 @@ router.post('/session/create', validate({ body: authSessionCreateSchema }), asyn
   // insert, because `auth_sessions_oauth_binding_check` and
   // `auth_sessions_oauth_purpose_check` require the whole group and the purpose
   // to agree. There is no half-bound row to write.
-  const [authSession] = await getDb()
+  //
+  // `user_code` is UNIQUE and short, so a draw can collide with a live code:
+  // that insert fails on `auth_sessions_user_code_key` (no row was written)
+  // and the code is drawn again. With ~3.8 × 10^11 codes a retry is already
+  // rare; a run of them means something else is wrong, so it is bounded.
+  const insertRequest = (userCode: string) => getDb()
     .insert(authSessions)
     .values({
       sessionToken,
       applicationId: resolvedApp.id,
       authorizeCode,
+      userCode,
       boundOrigin: boundOrigin ?? null,
       originVerified,
       requesterLabel,
@@ -920,11 +957,23 @@ router.post('/session/create', validate({ body: authSessionCreateSchema }), asyn
     .onConflictDoNothing({ target: authSessions.sessionToken })
     .returning({
       authorizeCode: authSessions.authorizeCode,
+      userCode: authSessions.userCode,
       expiresAt: authSessions.expiresAt,
       status: authSessions.status,
     });
 
-  if (!authSession) {
+  let authSession: Awaited<ReturnType<typeof insertRequest>>[number] | undefined;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      [authSession] = await insertRequest(generateDeviceUserCode());
+      break;
+    } catch (error) {
+      if (attempt < USER_CODE_DRAWS && isUniqueViolation(error, 'auth_sessions_user_code_key')) continue;
+      throw error;
+    }
+  }
+
+  if (!authSession?.userCode) {
     throw new BadRequestError('Unable to create session');
   }
 
@@ -938,9 +987,11 @@ router.post('/session/create', validate({ body: authSessionCreateSchema }), asyn
   // approval page (`packages/auth/src/pages/device.tsx`), for a device whose
   // QR is scanned by someone who may not have Commons (a TV, a photo frame, a
   // terminal). `user_code`, never `code`: `OxyProvider`'s cold boot on that page
-  // consumes and strips any `?code=`. Only the PUBLIC handle travels.
+  // consumes and strips any `?code=`. It carries the SHORT code, shown as the
+  // person would type it, so the page prints what the device prints.
+  const userCode = formatDeviceUserCode(authSession.userCode);
   const approvalUrl = new URL('/device', getAuthWebOrigin());
-  approvalUrl.searchParams.set('user_code', authorizeCode);
+  approvalUrl.searchParams.set('user_code', userCode);
 
   logger.debug('Auth session created', {
     sessionToken: sessionToken.substring(0, 8) + '...',
@@ -955,6 +1006,9 @@ router.post('/session/create', validate({ body: authSessionCreateSchema }), asyn
     // (`protectedColumns.ts`).
     sessionToken,
     authorizeCode: authSession.authorizeCode,
+    // The short code, shown `XXXX-XXXX`: what a device prints for a person to
+    // type, and what every approval endpoint accepts in place of `authorizeCode`.
+    userCode,
     expiresAt: authSession.expiresAt.toISOString(),
     status: authSession.status,
     qrPayload,
@@ -1490,6 +1544,77 @@ router.post('/session/cancel/:sessionToken', validate({ params: authSessionToken
 // approves by SIGNING a challenge with its local key — no bearer token. The
 // originator then claims the result with its secret `sessionToken` as usual.
 
+// ---- The short code (`userCode`) in place of the long one ----------------
+//
+// Every endpoint keyed on the public approval handle (approve-info, opened,
+// authorize-signed, authorize-code, deny) takes either the long `authorizeCode`
+// or the short `userCode` a person typed (`BCDF-2345`, any case, spaces and
+// hyphens ignored). A short code is resolved to its request's long code here,
+// before the handler runs, so every handler keeps one key. It resolves only
+// while the request is pending and unexpired; anything else (unknown, expired,
+// used) is the same 404 as an unknown long code.
+//
+// A short code is guessable where the long one is not (about 38 bits against
+// 128), so its lookups carry two budgets of their own, per client
+// (`hashedIpKey`), on top of each endpoint's limiter:
+//   - a RATE: 20 short-code lookups a minute. A real approval makes three or
+//     four (approve-info, then the approval or the denial);
+//   - a LOCKOUT: 10 refused short-code requests (a code that resolves to no
+//     live request, or an approval it refuses) lock that client out of
+//     short-code lookups for the rest of a 15-minute window. Lookups that
+//     succeed give their count back.
+// Both answer 429 with `Retry-After`. Long codes are not counted by either.
+//
+// TODO(long authorize codes): the endpoints accept the 32-hex `authorizeCode`
+// only because 15.x apps (React `@oxy.so/services`, `@oxy.so/core` 7.x) and
+// today's Commons still send it. Remove the long code from the approval
+// endpoints (and `authorizeCode` from `POST /auth/session/create`'s answer)
+// once 15.x clients have updated to the short code.
+
+const SHORT_CODE_WINDOW_MS = 60 * 1000;
+const SHORT_CODE_LOOKUPS_PER_WINDOW = 20;
+const SHORT_CODE_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const SHORT_CODE_MISSES_BEFORE_LOCKOUT = 10;
+
+/** Whether this request names its approval handle by the short code. */
+function namesUserCode(req: express.Request): boolean {
+  const handle = req.params.authorizeCode;
+  return typeof handle === 'string' && isDeviceUserCode(handle);
+}
+
+const deviceUserCodeLookupLimiter = rateLimit({
+  prefix: 'rl:auth:device-user-code:',
+  windowMs: SHORT_CODE_WINDOW_MS,
+  max: process.env.NODE_ENV === 'development' ? 100 : SHORT_CODE_LOOKUPS_PER_WINDOW,
+  skip: (req) => !namesUserCode(req),
+});
+
+const deviceUserCodeLockout = rateLimit({
+  prefix: 'rl:auth:device-user-code-miss:',
+  windowMs: SHORT_CODE_LOCKOUT_WINDOW_MS,
+  max: process.env.NODE_ENV === 'development' ? 100 : SHORT_CODE_MISSES_BEFORE_LOCKOUT,
+  skipSuccessfulRequests: true,
+  skip: (req) => !namesUserCode(req),
+  message: 'Too many codes that matched no sign-in request. Try again later.',
+});
+
+/** A short code in `:authorizeCode` becomes its live request's long code; a long code passes through. */
+const resolveUserCodeParam = asyncHandler(async (req, _res, next) => {
+  if (!namesUserCode(req)) {
+    next();
+    return;
+  }
+  const authorizeCode = await resolveDeviceUserCode(req.params.authorizeCode);
+  if (!authorizeCode) {
+    throw new NotFoundError('Auth session not found');
+  }
+  req.params.authorizeCode = authorizeCode;
+  next();
+});
+
+/** The short code's budgets and its resolution, in order: after `validate`, before the handler. */
+const acceptUserCode = [deviceUserCodeLookupLimiter, deviceUserCodeLockout, resolveUserCodeParam];
+
 // Public — read-only resolution of the app identity behind an authorizeCode.
 const authSessionApproveInfoLimiter = rateLimit({
   prefix: 'rl:auth:session-approve-info:',
@@ -1529,6 +1654,7 @@ router.get(
   '/session/approve-info/:authorizeCode',
   authSessionApproveInfoLimiter,
   validate({ params: authorizeCodeParams }),
+  ...acceptUserCode,
   asyncHandler(async (req, res) => {
     const { authorizeCode } = req.params;
 
@@ -1649,6 +1775,7 @@ router.post(
   '/session/authorize-signed/:authorizeCode',
   authSessionAuthorizeSignedLimiter,
   validate({ params: authorizeCodeParams, body: authSessionAuthorizeSignedSchema }),
+  ...acceptUserCode,
   asyncHandler(async (req, res) => {
     const { authorizeCode } = req.params;
     const { publicKey, challenge, signature, timestamp, deviceName, deviceFingerprint } = req.body as {
@@ -1746,6 +1873,7 @@ router.post(
   refuseApplicationToken,
   authSessionAuthorizeCodeLimiter,
   validate({ params: authorizeCodeParams, body: authorizeSessionBodySchema }),
+  ...acceptUserCode,
   asyncHandler(async (req: AuthRequest, res) => {
     const { authorizeCode } = req.params;
     const { deviceName, deviceFingerprint } = req.body;
@@ -1834,6 +1962,7 @@ router.post(
   '/session/deny/:authorizeCode',
   authSessionDenyLimiter,
   validate({ params: authorizeCodeParams, body: authSessionDenySchema }),
+  ...acceptUserCode,
   asyncHandler(async (req, res) => {
     const { authorizeCode } = req.params;
     // Whitelisted single field off the VALIDATED body — never a spread of
@@ -1987,6 +2116,7 @@ router.post(
   '/session/opened/:authorizeCode',
   authSessionOpenedLimiter,
   validate({ params: authorizeCodeParams }),
+  ...acceptUserCode,
   asyncHandler(async (req, res) => {
     const { authorizeCode } = req.params;
 

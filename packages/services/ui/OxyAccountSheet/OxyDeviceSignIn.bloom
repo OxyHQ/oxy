@@ -1,0 +1,110 @@
+// The device sign-in: one screen for every platform (a TV, the web, a phone) that signs this app in from another device. It
+// shows the request `OxyAccount.qr` holds: the QR (Commons on the phone scans it), and for a phone without Commons the approval
+// page's address and the short code to type there, `XXXX-XXXX`, drawn large enough to read across a room. The account's one QR
+// request drives it (`account.requestQR()`): asked for when the screen shows, replaced when it expires, ended when it goes.
+//
+// It draws in the theme the app sets (a TV's dark scheme included); only the QR's plate is white, which a scanner needs. Nothing
+// on it takes the focus until a request fails, when "Show a new code" is the one control, so a D-pad lands on it.
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+import OxyAccountCenter
+
+/// The QR's side on the device sign-in, in points: a phone across a room reads it.
+public let OXY_DEVICE_SIGN_IN_QR_SIDE = 200.0
+
+/// The address `approvalUrl` names, as a person types it: its host and path, without `https://` or the code it carries
+/// (`https://accounts.oxy.so/device?user_code=BCDF-2345` is `accounts.oxy.so/device`).
+public func deviceSignInAddress(_ approvalUrl: String) -> String {
+  guard let url = URL.parse(approvalUrl) else { return approvalUrl }
+  let path = url.path == "/" ? "" : url.path
+  return "\(url.host)\(path)"
+}
+
+/// The device sign-in screen: an optional title, the QR, and the address with the code.
+public struct OxyDeviceSignIn: View {
+  /// The app's account: its QR request is what this screen shows.
+  public let account: OxyAccount
+  /// What is being signed in to ("Sign in to Mention"); none draws no title.
+  public var title: String? = none
+  /// The QR's side, in points.
+  public var qrSide: Double = OXY_DEVICE_SIGN_IN_QR_SIDE
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+
+  /// The request ended without a session, or could not be made: a new code is the way forward.
+  func failed() -> Bool {
+    account.qr == none && !account.pending
+  }
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .xl) {
+      if let title {
+        Text(title).font(.display3).weight(.semibold).textAlign(.center).lines(2)
+      }
+      VStack(alignment: .center, spacing: .none) {
+        if let qr = account.qr {
+          SignInQRCode(payload: qr.payload, side: qrSide)
+        } else if failed() {
+          Button(text("signin.qr.renew"))
+            .onPress { Task { await account.requestQR() } }
+            .style(.solid)
+            .tint(.accent)
+            .size(.lg)
+        } else {
+          Skeleton("box").frame(width: qrSide, height: qrSide)
+        }
+      }
+      .justify(.center)
+      .frame(minWidth: qrSide, minHeight: qrSide)
+      .padding(.md)
+      .background(.white)
+      .corner(.xl)
+      Text(text("signin.device.scan")).font(.title2).foregroundStyle(.muted).textAlign(.center)
+      if let qr = account.qr {
+        OxyDeviceSignInCode(qr: qr, prominent: true)
+      }
+    }
+    .justify(.center)
+    .frame(width: .full)
+    .task {
+      if account.qr == none && !account.pending {
+        await account.requestQR()
+      }
+    }
+    // A code only lives a few minutes: an expired one is replaced, not reported.
+    .onChange(of: account.error) { _, failure in
+      if failure?.code == SIGN_IN_EXPIRED {
+        Task { await account.requestQR() }
+      }
+    }
+    .onDisappear { account.cancelSignIn() }
+  }
+}
+
+/// The approval page's address and the short code to type there, under a request's QR (this screen's, and the sign-in
+/// dialog's). Nothing from a server that sends no short code.
+public struct OxyDeviceSignInCode: View {
+  public let qr: OxyQRSignIn
+  /// Drawn for reading across a room (the device sign-in) rather than in a dialog.
+  public var prominent: Bool = false
+
+  public var body: some View {
+    if let code = qr.userCode {
+      VStack(alignment: .center, spacing: .sm) {
+        Text(String(localized: "signin.device.typeCode", args: ["address": deviceSignInAddress(qr.approvalUrl)], defaultValue: englishText("signin.device.typeCode")))
+          .font(prominent ? .headline : .sm)
+          .foregroundStyle(.muted)
+          .textAlign(.center)
+        Text(code)
+          .font(prominent ? .display3 : .xl)
+          .weight(.bold)
+          .tracking(.wide)
+          .textAlign(.center)
+          .selectable()
+          .label(code)
+      }
+    }
+  }
+}

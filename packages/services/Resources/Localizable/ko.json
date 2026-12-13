@@ -481,6 +481,8 @@
   "signin.createAccount": "계정 만들기",
   "signin.createAccountLink": "Oxy가 처음이신가요? 계정 만들기",
   "signin.device.codeHint": "휴대폰에 이 코드가 표시되는지 확인하세요",
+  "signin.device.scan": "휴대폰의 Commons로 스캔하세요",
+  "signin.device.typeCode": "또는 휴대폰에서 {address}을(를) 열고 이 코드를 입력하세요",
   "signin.emailAccounts.description": "{identifier}에 여러 계정이 있습니다. 로그인할 계정을 선택하세요.",
   "signin.emailAccounts.title": "계정 선택",
   "signin.errors.codeInvalid": "코드가 올바르지 않거나 만료되었습니다.",

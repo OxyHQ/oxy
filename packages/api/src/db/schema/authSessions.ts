@@ -93,6 +93,18 @@ export const authSessions = pgTable(
      * for real.
      */
     authorizeCode: text(),
+    /**
+     * The SHORT public approval handle a person types (`BCDF2345`, shown
+     * `BCDF-2345`; `@oxy.so/contracts`' `deviceUserCode`): eight characters
+     * drawn by the server from 28 unambiguous symbols. It names the same request
+     * as `authorizeCode` and resolves only while the request is pending and
+     * unexpired (`resolveDeviceUserCode`), behind a per-client lookup rate and a
+     * lockout after repeated misses. Stored canonical (upper case, no hyphen).
+     *
+     * Nullable + plain `UNIQUE`, like `authorize_code`: rows created before it
+     * existed hold NULL, and a collision at create is drawn again.
+     */
+    userCode: text(),
     /** Browser Origin the request was started from; shown on the approval screen. */
     boundOrigin: text(),
     /**
@@ -227,6 +239,7 @@ export const authSessions = pgTable(
   (t) => [
     unique('auth_sessions_session_token_key').on(t.sessionToken),
     unique('auth_sessions_authorize_code_key').on(t.authorizeCode),
+    unique('auth_sessions_user_code_key').on(t.userCode),
     index('auth_sessions_application_id_idx').on(t.applicationId),
     // Supports the expiry sweep in `db/expiry.ts`.
     index('auth_sessions_expires_at_idx').on(t.expiresAt),
