@@ -1,5 +1,4 @@
 import Authorization
-import Config
 import OxyAccountSheet
 import Routes
 import Session
@@ -50,10 +49,7 @@ struct LoginScreen: View {
     case .mcpLink(let intent):
       replace(Route.mcpLink(intent: intent))
     case .device(let code):
-      // `/device` waits on the shared device-code flow (oxy #2624); until it is here its address is the one a sign-in continues to.
-      if let device = URL(string: "\(Browser.origin ?? ACCOUNTS_URL)/device?user_code=\(percentEncoded(code))") {
-        _ = Browser.open(device, target: .sameTab)
-      }
+      replace(Route.device(user_code: code))
     case .authorize(let query, let failure):
       replace(authorizeRoute(query, error: failure))
     }
@@ -105,7 +101,7 @@ func authorizeRoute(_ query: OAuthQuery, error: String? = none) -> Route {
 
 /// `/login` with `query`, a `login_hint`, a known `error` code or the screen to open on.
 /// The screen a request asks for (`startsAt`) is not carried yet (the Bloom gap of `screen`, above).
-func loginRoute(_ query: OAuthQuery, hint: String? = none, error: String? = none, startsAt: String? = none, mcpLinkIntent: String? = none) -> Route {
+func loginRoute(_ query: OAuthQuery, hint: String? = none, error: String? = none, startsAt: String? = none, mcpLinkIntent: String? = none, userCode: String? = none) -> Route {
   Route.login(
     error: error,
     login_hint: hint,
@@ -119,6 +115,6 @@ func loginRoute(_ query: OAuthQuery, hint: String? = none, error: String? = none
     response_type: query.responseType,
     response_mode: query.responseMode,
     mcp_link_intent: mcpLinkIntent,
-    user_code: none,
+    user_code: userCode,
   )
 }

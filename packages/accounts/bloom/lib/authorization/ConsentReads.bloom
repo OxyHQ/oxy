@@ -4,6 +4,8 @@
 // the page cannot assemble a plausible but different summary from the address), `publicApplicationSchema` and
 // `mcpOAuthClientInfoResponseSchema`.
 
+import OxyClient
+
 /// The body's `data` when it is the API's envelope, else the body.
 public func unwrappedBody(_ body: JSONValue?) -> JSONValue? {
   guard let o = body?.object else {
@@ -197,7 +199,7 @@ public func readMcpClientInfo(_ payload: JSONValue?) -> PublicApplication? {
 /// A trusted application (`isTrustedApplication`): official, internal, or of a first-party, internal or system type. Its own sign-in
 /// has no permissions to grant.
 public func isTrustedApplication(_ app: PublicApplication) -> Bool {
-  app.isOfficial || app.isInternal || app.type == "first_party" || app.type == "internal" || app.type == "system"
+  isTrustedApplicationKind(isOfficial: app.isOfficial, isInternal: app.isInternal, type: app.type)
 }
 
 /// The account an MCP grant is bound to.

@@ -11,7 +11,7 @@
   // locales/ its strings (the Expo app's lib/i18n/locales, same keys, and `invitation.title`, which the React acceptance wrote inline).
   //
   // auth.oxy.so joins this app (owner's decision; docs/engineering/bloom-apps-migration.md, auth): `/login`, `/authorize`,
-  // `/mcp/link` and `/email-signin` are its pages, thin hosts of OxyServices' sign-in, consent and approval screens that handle the
+  // `/mcp/link`, `/email-signin` and `/device` are its pages, thin hosts of OxyServices' sign-in, consent and approval screens that handle the
   // request (lib/authorization); `/bridge` is a page of its own (web/, `web.pages` below); the old addresses redirect (`web.redirects`).
   "name": "OxyAccounts",
   "app": {
