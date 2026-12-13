@@ -28,8 +28,21 @@ function key(): Buffer {
 
 /** Encrypt `plaintext`, bound to `context`. */
 export function sealSecret(plaintext: string, context: string): string {
+  return sealWithKey(key(), plaintext, context);
+}
+
+/** Decrypt what {@link sealSecret} produced for the same `context`; throws on any tampering. */
+export function openSecret(sealed: string, context: string): string {
+  return openWithKey(key(), sealed, context);
+}
+
+/**
+ * {@link sealSecret} under a caller's own 32-byte key, for secrets that must not
+ * share the server key (atproto rotation keys: `utils/atprotoKeyBox.ts`).
+ */
+export function sealWithKey(secretKey: Buffer, plaintext: string, context: string): string {
   const iv = crypto.randomBytes(IV_BYTES);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', secretKey, iv);
   cipher.setAAD(Buffer.from(context, 'utf8'));
   const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
@@ -41,13 +54,13 @@ export function sealSecret(plaintext: string, context: string): string {
   ].join('.');
 }
 
-/** Decrypt what {@link sealSecret} produced for the same `context`; throws on any tampering. */
-export function openSecret(sealed: string, context: string): string {
+/** Decrypt what {@link sealWithKey} produced under the same key and `context`. */
+export function openWithKey(secretKey: Buffer, sealed: string, context: string): string {
   const [version, iv, ciphertext, tag] = sealed.split('.');
   if (version !== VERSION || !iv || !ciphertext || !tag) {
     throw new Error('secretBox: unrecognised sealed value');
   }
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
+  const decipher = crypto.createDecipheriv('aes-256-gcm', secretKey, Buffer.from(iv, 'base64url'));
   decipher.setAAD(Buffer.from(context, 'utf8'));
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([

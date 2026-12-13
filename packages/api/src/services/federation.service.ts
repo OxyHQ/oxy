@@ -13,6 +13,7 @@
  * `refreshThrottle`. Everything this module exported before is re-exported here.
  */
 
+import { isOwnAtprotoDid } from './federation/atprotoIdentity.service';
 import { replaceSourceProfileLinks } from './profileLinks.service';
 import { eq } from 'drizzle-orm';
 import {
@@ -798,6 +799,8 @@ class FederationService {
         return null;
       }
     }
+    // A local account's own Bluesky identity is never a remote one.
+    if (actorUri.startsWith('did:') && (await isOwnAtprotoDid(actorUri))) return null;
     const startedAt = new Date();
     const observed = actorUri.startsWith('did:')
       ? await fetchAtprotoSource(actorUri)

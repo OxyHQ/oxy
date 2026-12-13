@@ -72,6 +72,11 @@ export interface RequiredEnvVars {
   // Read directly by `services/updates/signing.service.ts`.
   UPDATES_CODE_SIGNING_PRIVATE_KEY?: string;
 
+  // Seals the atproto rotation keys Oxy holds for Mention's Bluesky accounts:
+  // 32 random bytes, base64 (`openssl rand -base64 32`). Unset, those routes
+  // answer 503. Read directly by `utils/atprotoKeyBox.ts`.
+  ATPROTO_KEY_ENCRYPTION_KEY?: string;
+
   // When `true`, `POST /federation/domain-purge` with `dryRun:false` may execute
   // deletions. Defaults to disabled; read per request in `routes/federation.ts`.
   FEDERATION_DOMAIN_PURGE_ENABLED?: string;

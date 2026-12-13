@@ -241,3 +241,14 @@ export type FederationMoveBody = z.infer<typeof federationMoveSchema>;
 export type FederationActorGoneBody = z.infer<typeof federationActorGoneSchema>;
 export type FederationActorDeleteBody = z.infer<typeof federationActorDeleteSchema>;
 export type FederationDomainPurgeBody = z.infer<typeof federationDomainPurgeSchema>;
+
+// Mention's Bluesky identities (services/federation/atprotoIdentity.service.ts)
+export const atprotoIdentityParamsSchema = z.object({ userId: z.string().min(1).max(64) });
+export const atprotoIdentityRegisterSchema = z.object({
+  did: z.string().min(1).max(64),
+  handle: z.string().min(1).max(253),
+});
+export const atprotoIdentityByDidParamsSchema = z.object({ did: z.string().min(1).max(64) });
+export type AtprotoIdentityParams = z.infer<typeof atprotoIdentityParamsSchema>;
+export type AtprotoIdentityRegisterBody = z.infer<typeof atprotoIdentityRegisterSchema>;
+export type AtprotoIdentityByDidParams = z.infer<typeof atprotoIdentityByDidParamsSchema>;
