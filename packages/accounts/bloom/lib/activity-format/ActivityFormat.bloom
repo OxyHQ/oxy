@@ -98,18 +98,16 @@ public func activityGroups(_ events: [SecurityEvent], now: Date = Date.now, loca
   return groups
 }
 
-/// How long ago an event was (`formatRelativeTime` of the activity page): under a minute "Just now", then minutes, hours and days in
-/// the reader's language, from a week its short date; empty for a time that does not parse.
+/// How long ago an event was (`formatRelativeTime` of the activity page): under a minute "Just now", then the whole minutes, hours or
+/// days that have passed in the reader's language (`Intl.RelativeTimeFormat` of `Math.floor`ed counts: fifty minutes are "50 minutes
+/// ago", never "1 hour ago"), from a week its short date; empty for a time that does not parse.
 public func activityTime(_ text: String, now: Date = Date.now, locale: String = "") -> String {
   guard let date = Date.parse(iso8601: text) else { return "" }
   let minutes = Int((now.millisecondsSince1970 - date.millisecondsSince1970) / 60000.0)
   if minutes < 1 { return String(localized: "activity.time.justNow") }
-  let named = DateFormat.relativeTime(presentation: .named)
-  if minutes < 60 { return now.addingTimeInterval(Double(-minutes) * 60.0).formatted(named, locale: locale, now: now) }
-  let hours = minutes / 60
-  if hours < 24 { return now.addingTimeInterval(Double(-hours) * 3600.0).formatted(named, locale: locale, now: now) }
-  let days = hours / 24
-  if days < 7 { return now.addingTimeInterval(Double(-days) * 86400.0).formatted(named, locale: locale, now: now) }
+  if minutes < 7 * 24 * 60 {
+    return date.formatted(.relativeTime(presentation: .named, allowedFields: [.minute, .hour, .day]), locale: locale, now: now)
+  }
   return date.formatted(DateFormat.dateTime.month(.abbreviated).day().year(), locale: locale)
 }
 

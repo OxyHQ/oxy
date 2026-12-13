@@ -37,7 +37,8 @@ struct ActivityScreen: View {
       .chevron(false)
       .hint(String(localized: open ? "a11y.activityCollapse" : "a11y.activityExpand"))
       .onPress { toggle(event.id) }
-      if open {
+      // Its details under it (`ActivityDetailsPanel`), revealed and hidden in place as a row of the section.
+      GroupedSectionCollapse(open) {
         VStack(alignment: .leading, spacing: .smPlus) {
           for detail in activityDetails(event, locale: locale.locale) {
             VStack(alignment: .leading, spacing: .xxs) {
