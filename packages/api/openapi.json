@@ -13131,6 +13131,78 @@
         "operationId": "postAssetsServiceLinkedUrl"
       }
     },
+    "/assets/service/media-changes": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Files whose playable media changed, for the calling application",
+        "description": "Service-token-only, scope `files:read`. The files this application owns or references whose HLS master, poster, captions or video probe changed, oldest change first. Re-read each with `POST /assets/service/by-ids`. Pass the returned `cursor` back to read what changed since; without one the feed starts at its beginning. A change may be listed more than once.\n",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "changedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "cursor": {
+                      "type": "string"
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or limit."
+          },
+          "401": {
+            "description": "Missing or expired service token."
+          },
+          "403": {
+            "description": "Not a service token, or missing the files:read scope."
+          }
+        },
+        "operationId": "getAssetsServiceMediaChanges"
+      }
+    },
     "/assets/service/references": {
       "post": {
         "tags": [

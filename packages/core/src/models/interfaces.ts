@@ -862,6 +862,16 @@ export interface AssetPosterState {
   posterUrl?: string;
 }
 
+/** One page of `GET /assets/service/media-changes`. */
+export interface ServiceAssetMediaChanges {
+  /** Files whose playable media changed, oldest change first. */
+  changes: Array<{ id: string; changedAt: string }>;
+  /** Pass back as `cursor` to read what changed since. */
+  cursor: string;
+  /** Another page is ready now. */
+  hasMore: boolean;
+}
+
 export interface ServiceAssetMetadata {
   id: string;
   sha256: string;

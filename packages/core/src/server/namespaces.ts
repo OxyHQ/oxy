@@ -62,6 +62,7 @@ import type {
   PlaySessionOptions,
   RecordingTarget,
   RecordingTargetOptions,
+  ServiceAssetMediaChanges,
   ServiceAssetMetadata,
   ServiceAssetMetadataBySha,
   ServiceFileReference,
@@ -739,6 +740,28 @@ export class ServerAssetsApi extends AssetsApi {
       throw new ServiceAssetMetadataError(unresolvedIds, statuses, firstError);
     }
     return settled.flat();
+  }
+
+  /**
+   * One page of the files this application owns or references whose playable
+   * media changed — a published HLS rung, a poster, captions, a video probe —
+   * since `cursor` (`GET /assets/service/media-changes`, `files:read`). Re-read
+   * them with {@link metadataByIds}, then keep the returned `cursor`. A change
+   * may be listed more than once.
+   */
+  async mediaChanges(
+    options: { cursor?: string; limit?: number } = {},
+  ): Promise<ServiceAssetMediaChanges> {
+    const params = new URLSearchParams();
+    if (options.limit !== undefined) params.set('limit', String(options.limit));
+    if (options.cursor) params.set('cursor', options.cursor);
+    const query = params.toString();
+    return lane(this.ctx).request<ServiceAssetMediaChanges>(
+      'GET',
+      `/assets/service/media-changes${query ? `?${query}` : ''}`,
+      undefined,
+      { cache: false },
+    );
   }
 
   /**

@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.83.0
+
+Same `@oxy.so/contracts`.
+
+### Added
+
+- **`oxy.assets.mediaChanges({ cursor, limit })`** on the server lane (`OxyServer`) lists the files the calling application owns or references whose playable media changed (a published HLS rung, a poster, captions, a video probe) since `cursor` (`GET /assets/service/media-changes`, `files:read`). Re-read them with `metadataByIds`.
+
 ## 7.82.0
 
 `@oxy.so/contracts` 7.22.0.
