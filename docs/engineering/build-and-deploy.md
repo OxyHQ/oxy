@@ -105,6 +105,14 @@ within 2 minutes if the task dies; 3 failed claims give the job up
 (`PermanentJobFailures`). A task holding a large encode sets ECS scale-in
 protection.
 
+**A video plays before it is finished.** Its ladder is encoded lowest rung
+first, segments upload 16 at a time, and each rung but the last is published at
+once under a master listing the rungs so far (`partial` in the master row; a new
+object each time, masters being cached as immutable). A partial ladder plays but
+counts as unfinished everywhere (`hasCurrentVideoRenditions`, twin copying, the
+repair and backlog scripts), and a retry resumes from its rungs. A working ladder
+is only ever replaced whole.
+
 **Flood media is rendered on read.** Images from other servers (federation) and
 images an application imports by URL get only their dimensions recorded; each
 size renders on its first `?variant=` request (`ensureImageVariant`). Federated

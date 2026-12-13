@@ -59,7 +59,8 @@ export async function seedVideoRenditionBacklog(options: {
             where r.file_id = f.id and r.application_id = ${applicationId}))
           and not exists (select 1 from file_variants v where v.file_id = f.id
             and v.type = 'hls_master' and v.ready_at is not null
-            and v.metadata->>'encodingProfile' = ${VIDEO_RENDITION_PROFILE})
+            and v.metadata->>'encodingProfile' = ${VIDEO_RENDITION_PROFILE}
+            and v.metadata->>'partial' is null)
         group by f.sha256, f.visibility
       ) select * from candidates where ${cursorPredicate}
       order by orientation_rank, sha256, visibility

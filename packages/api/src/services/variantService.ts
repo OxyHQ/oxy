@@ -15,6 +15,7 @@ import {
   storageKeyForVisibility,
   HLS_MASTER_PLAYLIST_CACHE_CONTROL,
   IMMUTABLE_ASSET_CACHE_CONTROL,
+  isPublicKey,
 } from '../config/cdn';
 import { logger } from '../utils/logger';
 import sharp from 'sharp';
@@ -29,6 +30,7 @@ import type {
   NewFileVariant,
 } from '../types/file.types';
 import { applyCanonicalMediaMetadata, resolveFileMediaMetadata } from '../utils/fileMediaMetadata';
+import { mapWithConcurrency } from '../utils/mapWithConcurrency';
 import {
   deleteVariant,
   deleteVariantsByIds,
@@ -54,6 +56,7 @@ import fileCache from '../utils/fileCache';
 import { NotFoundError } from '../utils/error';
 import {
   hasCurrentVideoRenditions,
+  isCompleteHlsMaster,
   videoDisplayDimensions,
   videoRungs,
   videoScaleFilter,
@@ -109,6 +112,20 @@ const INTRINSIC_METADATA_KEYS: ReadonlySet<string> = new Set(['media', 'image', 
 
 /** Cap on a preview clip's bytes buffered from ffmpeg (30 s of AAC is ~0.5 MiB). */
 const AUDIO_PREVIEW_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+/**
+ * Segments of one rung uploaded at once. One at a time was a third of a film's
+ * transcode (2026-12-13, `paywall.mp4`: 28 of 86 minutes for 3 x 1,945).
+ */
+export const HLS_SEGMENT_UPLOAD_CONCURRENCY = 16;
+
+/** Renditions a failed or stopped generation already published, and their directory. */
+interface ResumableLadder {
+  /** The storage root they are under, so the rest join them in one directory. */
+  root: string;
+  profile: string;
+  variants: NewFileVariant[];
+}
+
 const VIDEO_TRANSCODE_MIN_TIMEOUT_MS = 60 * 60_000;
 /** The slowest a rung may encode, in multiples of the video's own length. */
 const VIDEO_TRANSCODE_TIMEOUT_PER_DURATION = 4;
@@ -856,7 +873,8 @@ export class VariantService {
           }
           return;
         }
-        await this.generateVideoVariants(file);
+        // An explicit re-encode repairs lost objects, so it takes nothing over.
+        await this.generateVideoVariants(file, { resume: !reencode });
       } else if (file.mime.startsWith('audio/')) {
         await this.generateAudioVariants(file);
       } else if (file.mime === 'application/pdf') {
@@ -1305,7 +1323,10 @@ export class VariantService {
    * Generate video variants with FFmpeg
    * Generates poster frame, multiple bitrate variants, and HLS streams
    */
-  private async generateVideoVariants(file: FileRecord): Promise<void> {
+  private async generateVideoVariants(
+    file: FileRecord,
+    { resume }: { resume: boolean },
+  ): Promise<void> {
     await assertPhysicalStoragePathSupported(await meteredOwnerId(file), 'generateVideoVariants');
     // One bounded original acquisition per background generation. On-demand
     // poster requests retain their bounded remote range-read path.
@@ -1322,13 +1343,17 @@ export class VariantService {
       const metadata = await this.probeVideoMetadata(source);
       if (!metadata.width || !metadata.height) throw new Error(`Cannot probe video ${file.id}`);
       const rungs = videoRungs({ width: metadata.width, height: metadata.height });
-      // A generation never overwrites playable objects, even when a retry fails halfway.
-      const profile = `${VIDEO_RENDITION_PROFILE}/${randomUUID()}`;
+      // A generation never overwrites playable objects, even when a retry fails
+      // halfway. One that goes on from published rungs keeps their directory.
+      const spelling = spellingOf(file);
+      const resumed = resume ? await this.resumableLadder(file, rungs, spelling) : undefined;
+      const profile = resumed?.profile ?? `${VIDEO_RENDITION_PROFILE}/${randomUUID()}`;
       const storageRoots = videoStorageRoots(
         file,
         file.variants.map((variant) => variant.key),
       );
       const root =
+        resumed?.root ??
         storageRoots[0] ??
         variantStorageRoot(
           this.generateVariantKey(file.sha256, 'hls_master', 'm3u8', spellingOf(file), profile),
@@ -1358,43 +1383,116 @@ export class VariantService {
           ),
         );
       }
-      variants.push(
-        ...(await this.generateVideoRenditions(
-          source,
-          file.sha256,
-          rungs,
-          spellingOf(file),
-          profile,
-          root,
-          metadata.duration,
-        )),
-      );
-      file.metadata = {
-        ...file.metadata,
-        video: {
-          ...metadata,
-          storageRoots: videoStorageRoots(file, [
-            ...storageRoots,
-            ...variants.map((variant) => variant.key),
-          ]),
+      const publish = (renditions: NewFileVariant[]) =>
+        this.publishVideoSet(file, spelling, metadata, storageRoots, [...variants, ...renditions]);
+      const renditions = await this.generateVideoRenditions(
+        source,
+        file.sha256,
+        rungs,
+        spelling,
+        profile,
+        root,
+        metadata.duration,
+        {
+          resumed: resumed?.variants,
+          // A first ladder is published rung by rung, so the video plays as
+          // soon as its smallest one is ready. A working ladder is only ever
+          // replaced whole.
+          publish: file.variants.some(isCompleteHlsMaster) ? undefined : publish,
         },
-      };
-      applyCanonicalMediaMetadata(file, {
-        width: metadata.width,
-        height: metadata.height,
-        durationSec: metadata.duration,
-      });
-      // Nothing is visible until every rendition, segment and playlist is uploaded.
-      await this.commitVariants(file, variants, true);
+      );
+      await publish(renditions);
       logger.info('Video rendition set generated', {
         fileId: file.id,
         profile,
-        variantCount: variants.length,
+        variantCount: variants.length + renditions.length,
       });
       await this.generateAutoCaptions(file, source, metadata.duration);
     } finally {
       await fs.promises.rm(sourceDirectory, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * Make a video's renditions so far the file's: rows and the dimensions and
+   * duration the same probe read, in one write. The row is read again first,
+   * because an encode takes hours: a file that left the state it was encoded
+   * for is not written to (the job fails, and its retry decides afresh), and a
+   * poster its owner chose meanwhile stays.
+   */
+  private async publishVideoSet(
+    file: FileRecord,
+    spelling: FileVisibility,
+    probed: VideoProbeMetadata,
+    storageRoots: string[],
+    variants: NewFileVariant[],
+  ): Promise<void> {
+    const current = await findFileById(file.id);
+    if (!current || current.status !== 'active' || spellingOf(current) !== spelling) {
+      throw new Error('File changed while its video was being encoded');
+    }
+    const keptPoster = customPosterVariant(current);
+    const rows = keptPoster ? variants.filter((variant) => variant.type !== 'poster') : variants;
+    current.metadata = {
+      ...current.metadata,
+      video: {
+        ...probed,
+        storageRoots: videoStorageRoots(current, [
+          ...storageRoots,
+          ...rows.map((variant) => variant.key),
+        ]),
+      },
+    };
+    applyCanonicalMediaMetadata(current, {
+      width: probed.width,
+      height: probed.height,
+      durationSec: probed.duration,
+    });
+    await this.commitVariants(current, rows, true);
+    file.metadata = current.metadata;
+    file.variants = current.variants;
+  }
+
+  /**
+   * The leading rungs a partial ladder already holds, whole: what a retry or
+   * another worker need not encode again.
+   */
+  private async resumableLadder(
+    file: FileRecord,
+    rungs: VideoRung[],
+    spelling: FileVisibility,
+  ): Promise<ResumableLadder | undefined> {
+    const master = file.variants.find(
+      (variant) =>
+        variant.type === 'hls_master' &&
+        variant.readyAt &&
+        variant.metadata?.partial === true &&
+        variant.metadata.encodingProfile === VIDEO_RENDITION_PROFILE,
+    );
+    const profile = master?.metadata?.profile;
+    if (typeof profile !== 'string') return undefined;
+    const published = (type: string) =>
+      file.variants.find(
+        (variant) =>
+          variant.type === type &&
+          variant.readyAt &&
+          variant.key.includes(`/${profile}/`) &&
+          isPublicKey(variant.key) === (spelling === 'public'),
+      );
+    const variants: NewFileVariant[] = [];
+    const root = variantStorageRoot(master?.key ?? '', file.sha256);
+    if (!root) return undefined;
+    for (const rung of rungs) {
+      const mp4 = published(rung.type);
+      const playlist = published(`hls_${rung.type}`);
+      if (!mp4 || !playlist || typeof playlist.metadata?.bandwidth !== 'number') break;
+      if (!(await this.s3Service.fileExists(mp4.key))) break;
+      if (!(await this.s3Service.fileExists(playlist.key))) break;
+      for (const { type, key, width, height, readyAt, size, metadata } of [mp4, playlist]) {
+        variants.push({ type, key, width, height, readyAt, size, metadata });
+      }
+    }
+    return variants.length > 0 ? { root, profile, variants } : undefined;
   }
 
   /**
@@ -2105,7 +2203,12 @@ export class VariantService {
     };
   }
 
-  /** Encode each rung once, remux its MP4 to HLS, and publish the master last. */
+  /**
+   * Encode each rung once, lowest first, and remux its MP4 to HLS. With
+   * `publish`, every rung but the last is made playable as soon as its segments
+   * are stored, under a master listing the rungs so far; the returned set ends
+   * with the master of all of them. Rungs in `resumed` are not made again.
+   */
   private async generateVideoRenditions(
     source: string,
     sha256: string,
@@ -2114,12 +2217,53 @@ export class VariantService {
     profile: string,
     root?: string,
     durationSec?: number,
+    {
+      resumed = [],
+      publish,
+    }: {
+      resumed?: NewFileVariant[];
+      publish?: (variants: NewFileVariant[]) => Promise<void>;
+    } = {},
   ): Promise<NewFileVariant[]> {
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'oxy-hls-'));
-    const variants: NewFileVariant[] = [];
-    const masterRenditions: Array<{ resolution: string; bitrate: string; playlist: string }> = [];
+    const variants: NewFileVariant[] = [...resumed];
+    const playlistOf = (rung: VideoRung) =>
+      variants.find((variant) => variant.type === `hls_${rung.type}`);
+    // A master object is never rewritten (it is cached as immutable): each
+    // one, partial or whole, has a name of its own in the ladder's directory.
+    const storeMaster = async (name: string, partial: boolean): Promise<NewFileVariant> => {
+      const listed = rungs.flatMap((rung) => {
+        const row = playlistOf(rung);
+        return row
+          ? [
+              {
+                resolution: `${row.width}x${row.height}`,
+                bitrate: String(row.metadata?.bandwidth),
+                playlist: row.key,
+              },
+            ]
+          : [];
+      });
+      const key = this.generateVariantKey(sha256, name, 'm3u8', visibility, profile, root);
+      await this.s3Service.uploadBuffer(key, Buffer.from(this.generateMasterPlaylist(listed)), {
+        contentType: 'application/vnd.apple.mpegurl',
+        cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+      });
+      return {
+        type: 'hls_master',
+        key,
+        readyAt: new Date(),
+        metadata: {
+          format: 'hls',
+          variantCount: listed.length,
+          encodingProfile: VIDEO_RENDITION_PROFILE,
+          ...(partial ? { partial: true, profile } : {}),
+        },
+      };
+    };
     try {
       for (const rung of rungs) {
+        if (playlistOf(rung)) continue;
         const encodedPath = path.join(tempDir, `video_${rung.type}.mp4`);
         variants.push(
           await this.encodeAndUploadVideoVariant(
@@ -2175,17 +2319,20 @@ export class VariantService {
         );
         const segments = mediaPlaylistSegments(playlist.toString());
         if (segments.length === 0) throw new Error(`Video HLS ${rung.type} has no segments`);
-        const segmentMetrics: Array<{ duration: number; bytes: number }> = [];
-        for (const segment of segments) {
-          const segmentPath = path.join(tempDir, segment.uri);
-          const stat = await fs.promises.stat(segmentPath);
-          segmentMetrics.push({ duration: segment.duration, bytes: stat.size });
-          await this.s3Service.uploadFile(playlistSiblingKey(key, segment.uri), segmentPath, {
-            contentType: 'video/mp2t',
-            cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
-          });
-          await fs.promises.unlink(segmentPath);
-        }
+        const segmentMetrics = await mapWithConcurrency(
+          segments,
+          HLS_SEGMENT_UPLOAD_CONCURRENCY,
+          async (segment) => {
+            const segmentPath = path.join(tempDir, segment.uri);
+            const stat = await fs.promises.stat(segmentPath);
+            await this.s3Service.uploadFile(playlistSiblingKey(key, segment.uri), segmentPath, {
+              contentType: 'video/mp2t',
+              cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
+            });
+            await fs.promises.unlink(segmentPath);
+            return { duration: segment.duration, bytes: stat.size };
+          },
+        );
         await this.s3Service.uploadBuffer(key, playlist, {
           contentType: 'application/vnd.apple.mpegurl',
           cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
@@ -2199,36 +2346,22 @@ export class VariantService {
           metadata: {
             format: 'hls',
             bitrate: rung.bitrate,
+            // The peak rate a master advertises for this rung.
+            bandwidth: measureBandwidth(segmentMetrics, this.parseBitrate(rung.bitrate)).peak,
             segments: segments.length,
             encodingProfile: VIDEO_RENDITION_PROFILE,
           },
         });
-        const bandwidth = measureBandwidth(segmentMetrics, this.parseBitrate(rung.bitrate));
-        masterRenditions.push({
-          resolution: `${rung.width}x${rung.height}`,
-          bitrate: String(bandwidth.peak),
-          playlist: key,
-        });
+        if (publish && rung !== rungs.at(-1)) {
+          await publish([...variants, await storeMaster(`hls_master_${rung.type}`, true)]);
+          logger.info('Video rendition published', {
+            rung: rung.type,
+            rungs: rungs.length,
+            profile,
+          });
+        }
       }
-      const key = this.generateVariantKey(sha256, 'hls_master', 'm3u8', visibility, profile, root);
-      await this.s3Service.uploadBuffer(
-        key,
-        Buffer.from(this.generateMasterPlaylist(masterRenditions)),
-        {
-          contentType: 'application/vnd.apple.mpegurl',
-          cacheControl: IMMUTABLE_ASSET_CACHE_CONTROL,
-        },
-      );
-      variants.push({
-        type: 'hls_master',
-        key,
-        readyAt: new Date(),
-        metadata: {
-          format: 'hls',
-          variantCount: rungs.length,
-          encodingProfile: VIDEO_RENDITION_PROFILE,
-        },
-      });
+      variants.push(await storeMaster('hls_master', false));
       return variants;
     } finally {
       await fs.promises.rm(tempDir, { recursive: true, force: true });

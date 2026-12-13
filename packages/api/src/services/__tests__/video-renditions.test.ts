@@ -231,9 +231,12 @@ it.each([
       const object = uploads.get(variant.key);
       expect(object).toBeDefined();
       const key = variant.type.startsWith('hls_')
-        ? [...uploads.keys()].find(
-            (key) => key.endsWith('.ts') && key.includes(`segment_${variant.type.slice(4)}_`),
-          )
+        ? // The rung's first segment by name: segments upload side by side.
+          [...uploads.keys()]
+            .filter(
+              (key) => key.endsWith('.ts') && key.includes(`segment_${variant.type.slice(4)}_`),
+            )
+            .sort()[0]
         : variant.key;
       if (!key) throw new Error('No encoded object');
       const bytes = uploads.get(key);

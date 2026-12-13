@@ -49,7 +49,8 @@ export async function repairVideoRenditions(
         options.fileId ? eq(files.id, options.fileId) : undefined,
         sql`not exists (select 1 from ${fileVariants} where ${fileVariants.fileId} = ${files.id}
       and ${fileVariants.type} = 'hls_master' and ${fileVariants.readyAt} is not null
-      and ${fileVariants.metadata}->>'encodingProfile' = ${VIDEO_RENDITION_PROFILE})`,
+      and ${fileVariants.metadata}->>'encodingProfile' = ${VIDEO_RENDITION_PROFILE}
+      and ${fileVariants.metadata}->>'partial' is null)`,
       ),
     )
     .orderBy(asc(files.sha256), asc(files.visibility), asc(files.id))
