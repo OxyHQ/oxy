@@ -118,17 +118,19 @@ struct StorageScreen: View {
   }
 }
 
-/// The usage bar (`usageBar`): the share of the quota used. The original stacks each category's share in its colour, then what is
-/// left; Bloom's DOM has no bar of several shares nor a width of a share the view computes (a Bloom gap), so it is Bloom's one `Meter`
-/// of the bytes used until it has one.
+/// The usage bar (`usageBar`): each category's share of the quota stacked in its colour, then what is left in the track's (a part of
+/// 0.2% or less left out, `storageBarParts`), 10 tall, 6 round: Bloom's `Meter` of the bytes used, its fill drawn as those shares.
 private struct StorageBar: View {
   let storage: AccountStorage
 
   var body: some View {
-    Meter(storage.usedBytes, max(1.0, storage.limitBytes))
-    .tint(.info)
+    let parts = storageBarParts(storage)
+    // In percent of the quota, as the parts are.
+    Meter(storage.limitBytes > 0.0 ? (storage.usedBytes / storage.limitBytes) * 100.0 : 0.0, 100.0)
+    .segments(parts.map { $0.pct }, parts.map { $0.tint })
     .trackTint(.border)
     .thickness("10")
+    .barCorner(.xsPlus)
     .label(String(localized: "storage.sections.overview"))
     .frame(width: .full)
   }
