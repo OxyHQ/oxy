@@ -160,7 +160,8 @@ on:
       promote-version-code:
         description: >-
           Build nothing and release this versionCode, which Play already holds (a testing track's upload), on `play-track` (the
-          TV form factor's with `tv`) for every user, with the "What's new" it had. Empty: build and release as usual.
+          TV form factor's with `tv`, where a phone's versionCode stands for its TV bundle's, plus 1,000,000,000) for every user,
+          with the "What's new" it had. Empty: build and release as usual.
         type: string
         default: ''
       bloom-refs:
@@ -1157,7 +1158,9 @@ jobs:
         env:
           PACKAGE: ${{ inputs.expect-package }}
           PLAY_TRACK: ${{ inputs.tv && format('tv:{0}', inputs.play-track) || inputs.play-track }}
+          # With `tv`, a phone's versionCode stands for its TV bundle's (plus 1,000,000,000), so a caller names one code for both.
           CODE: ${{ inputs.promote-version-code }}
+          TV: ${{ inputs.tv }}
         run: |
           node - <<'EOF'
           const { createSign } = require('node:crypto');
@@ -1180,6 +1183,8 @@ jobs:
           }
           async function main() {
             if (!env.PACKAGE) throw new Error('promote needs expect-package: the application whose versionCode is released');
+            const TV_OFFSET = 1000000000;
+            if (env.TV === 'true' && Number(env.CODE) < TV_OFFSET) env.CODE = String(Number(env.CODE) + TV_OFFSET);
             const token = await accessToken(JSON.parse(readFileSync(env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE, 'utf8')));
             const call = async (method, url, body, headers = {}) => {
               const response = await fetch(url, { method, headers: { Authorization: `Bearer ${token}`, ...headers }, body });
