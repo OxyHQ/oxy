@@ -141,13 +141,23 @@ jobs:
           LOG_PREFIX=$(echo "$LOG_OPTS" | jq -r '."awslogs-stream-prefix"')
 
           echo "──────── backfill summary ────────"
-          # The summary line only: counts.
-          aws logs get-log-events \
+          # The summary line only: counts. `contains`, not `starts_with`: the log driver may wrap a line (`{"log": …}`).
+          SUMMARY=$(aws logs get-log-events \
             --log-group-name "$LOG_GROUP" \
             --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" \
             --start-from-head \
-            --query "events[?starts_with(message, 'COLOR_PALETTE_BACKFILL=')].message" --output text \
-            || echo "(no logs retrieved)"
+            --query "events[?contains(message, 'COLOR_PALETTE_BACKFILL=')].message" --output text) \
+            || SUMMARY=""
+          if [ -n "$SUMMARY" ]; then
+            echo "$SUMMARY"
+          else
+            # No summary line: how many lines the task wrote, never what they say.
+            EVENTS=$(aws logs get-log-events --log-group-name "$LOG_GROUP" \
+              --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" --start-from-head \
+              --query 'length(events)' --output text 2>/dev/null || echo "?")
+            echo "::error::No summary line in the task's log ($EVENTS line(s) in $LOG_PREFIX/$CONTAINER/<task>)"
+            exit 1
+          fi
 
           EXIT_CODE=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" \
             --query 'tasks[0].containers[0].exitCode' --output text)
