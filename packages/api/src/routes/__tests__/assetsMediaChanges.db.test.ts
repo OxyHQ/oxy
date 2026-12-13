@@ -23,7 +23,13 @@ import { randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, fileMediaChanges, users } from '../../db/schema';
-import { insertFile, insertFileReference, upsertVariantSet } from '../../services/fileRepository';
+import {
+  deleteVariantsByIds,
+  insertFile,
+  insertFileReference,
+  upsertVariant,
+  upsertVariantSet,
+} from '../../services/fileRepository';
 import assetsRouter from '../assets';
 import { errorHandler } from '../../middleware/errorHandler';
 
@@ -110,6 +116,23 @@ it('lists a published ladder to the apps using the file, and again for a later r
 
   await publish(fileId, 'hls_master');
   expect((await changes(user, { cursor: first.cursor })).ids).toEqual([fileId]);
+});
+
+it('lists a caption track written on its own, and its removal', async () => {
+  const app = await application();
+  const fileId = await video();
+  await reference(fileId, app);
+  const track = await upsertVariant(fileId, {
+    type: 'captions_es',
+    key: `public/${fileId}/captions_es`,
+    readyAt: new Date(),
+  });
+  expect((await changes(app)).ids).toEqual([fileId]);
+
+  await age(fileId, 3_600);
+  const before = await changes(app);
+  await deleteVariantsByIds(fileId, [track.id]);
+  expect((await changes(app, { cursor: before.cursor })).ids).toEqual([fileId]);
 });
 
 it('lists a change published before the app first referenced the file', async () => {

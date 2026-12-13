@@ -1799,6 +1799,7 @@ export async function upsertVariant(
         .insert(fileVariants)
         .values({ ...variant, fileId })
         .returning();
+      if (isPlayableVariantType(variant.type)) await noteFileMediaChange(tx, fileId);
 
       return row;
     });
