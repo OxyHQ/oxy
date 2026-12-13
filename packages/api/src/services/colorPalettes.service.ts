@@ -46,6 +46,8 @@ async function solveMissing(keys: readonly string[]): Promise<Map<string, Palett
  */
 const held = new Map<string, Palette>();
 const HELD_LIMIT = 5_000;
+/** The colours one read asks for at most. */
+const READ_BATCH = 1_000;
 
 /** The palettes of the running engine kept for these colours, by colour. */
 async function keptPalettes(keys: readonly string[]): Promise<Map<string, Palette>> {
@@ -55,15 +57,23 @@ async function keptPalettes(keys: readonly string[]): Promise<Map<string, Palett
     if (palette) found.set(key, palette);
   }
   const unread = keys.filter((key) => !found.has(key));
-  if (unread.length === 0) return found;
-  const rows = await getDb()
-    .select({ color: colorPalettes.color, palette: colorPalettes.palette })
-    .from(colorPalettes)
-    .where(and(eq(colorPalettes.engine, PALETTE_ENGINE), inArray(colorPalettes.color, unread)));
-  for (const row of rows) {
-    found.set(row.color, row.palette);
-    held.set(row.color, row.palette);
-    if (held.size > HELD_LIMIT) held.delete(held.keys().next().value as string);
+  // In batches: a statement takes at most 65,534 parameters, and the backfill asks for every saved colour at once (a dry run
+  // failed with a RangeError).
+  for (let at = 0; at < unread.length; at += READ_BATCH) {
+    const rows = await getDb()
+      .select({ color: colorPalettes.color, palette: colorPalettes.palette })
+      .from(colorPalettes)
+      .where(
+        and(
+          eq(colorPalettes.engine, PALETTE_ENGINE),
+          inArray(colorPalettes.color, unread.slice(at, at + READ_BATCH)),
+        ),
+      );
+    for (const row of rows) {
+      found.set(row.color, row.palette);
+      held.set(row.color, row.palette);
+      if (held.size > HELD_LIMIT) held.delete(held.keys().next().value as string);
+    }
   }
   return found;
 }
