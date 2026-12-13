@@ -105,6 +105,10 @@ const ALLOWED: ReadonlyMap<string, string> = new Map([
     'First-party Instagram and Threads profile URL handles bind official page owners and reciprocal platform badges; these external source namespaces never allocate or validate local Oxy usernames.',
   ],
   [
+    'packages/api/src/services/federation/atprotoIdentity.service.ts',
+    "A DNS label under mention.earth: the AT Protocol handle Mention derived for an account (Mention docs/bluesky-native.md), checked when Mention registers the account's DID. That is the atproto handle namespace; it never validates or allocates local Oxy usernames.",
+  ],
+  [
     'packages/api/src/services/federation/instagramGraph.ts',
     "Instagram's own username grammar, used to bound the Graph API Business Discovery field expansion for a remote instagram.com account; that is Meta's namespace and never validates or allocates local Oxy usernames.",
   ],
