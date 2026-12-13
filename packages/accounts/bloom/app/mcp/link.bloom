@@ -1,0 +1,27 @@
+import Authorization
+import OxyAuthorize
+import Routes
+import Session
+
+/// `/mcp/link?intent=…` (auth.oxy.so's `mcp-link.tsx`, `/auth/mcp/link` moved here): adding an account to an existing MCP connection,
+/// OxyServices' `OxyMcpLinkScreen`. Not an OAuth request: no relying party and no redirect; the person approves here, by a press, and
+/// returns to their assistant. With no session here the page signs in first and comes back to this exact intent; the account signed
+/// in as IS the account that is added.
+struct McpLinkScreen: View {
+  let intent: String?
+  private let session = Session.shared
+
+  func signIn() {
+    replace(loginRoute(OAuthQuery(), mcpLinkIntent: intent))
+  }
+
+  var body: some View {
+    OxyMcpLinkScreen(account: session.account, intent: intent, signIn: { signIn() })
+      .navigationBarBackButtonHidden()
+      .task(id: session.isSignedOut) {
+        if intent != none && session.isSignedOut {
+          signIn()
+        }
+      }
+  }
+}

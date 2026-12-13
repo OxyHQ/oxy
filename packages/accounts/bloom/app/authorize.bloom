@@ -1,0 +1,359 @@
+import Authorization
+import Config
+import OxyAccountUI
+import OxyAuthorize
+import OxyClient
+import OxyCore
+import OxyHost
+import Routes
+import Session
+
+/// `/authorize` (auth.oxy.so's `authorize.tsx`, `/auth/authorize` moved here): a third party's OAuth authorize and consent, its
+/// external MCP variant, and the no-session Commons lane. The page hosts OxyServices' screens (`OxyConsentScreen`, `OxyAccountPicker`,
+/// `OxySignInRequestSurface`) and handles the request: its parameters, the redirects and the delivery (`AuthorizeModel`).
+///
+/// `prompt=none` and a retired `?token=` link are refused here, before anything else is made: no client lookup, no session read, no
+/// consent probe, nothing redirected, the same answer whoever is signed in.
+struct AuthorizeScreen: View {
+  let redirect_uri: String?
+  let state: String?
+  let client_id: String?
+  let code_challenge: String?
+  let code_challenge_method: String?
+  let scope: String?
+  let resource: String?
+  let response_type: String?
+  let response_mode: String?
+  let status: String?
+  let error: String?
+  let prompt: String?
+  let token: String?
+
+  var body: some View {
+    Group {
+      switch authorizeGate(prompt: prompt, token: token) {
+      case .silentRefused:
+        OxyAuthMessage(title: String(localized: "authorize.silentUnsupportedTitle"), description: String(localized: "authorize.silentUnsupportedDesc"))
+      case .tokenRefused:
+        OxyAuthMessage(title: String(localized: "authorize.tokenLinkRetiredTitle"), description: String(localized: "authorize.tokenLinkRetiredDesc"))
+      case .request:
+        AuthorizeRequestView(
+          query: OAuthQuery(
+            redirectUri: redirect_uri,
+            state: state,
+            clientId: client_id,
+            codeChallenge: code_challenge,
+            codeChallengeMethod: code_challenge_method,
+            scope: scope,
+            resource: resource,
+            responseType: response_type,
+            responseMode: response_mode,
+          ),
+          status: status,
+          error: error,
+        )
+      }
+    }
+    .navigationBarBackButtonHidden()
+  }
+}
+
+/// This page's window for the delivery: a redirect leaves it for the relying party. Bloom has no way yet for a page to post to the
+/// window that opened it, or to close itself (`opener` is none), so `response_mode=web_message` takes the redirect the original takes
+/// without an opener (a Bloom gap: docs/engineering/bloom-apps-migration.md, auth).
+private struct PageWindow: OAuthWindow {
+  var opener: OAuthOpener? { none }
+
+  func navigate(_ url: String) {
+    if let target = URL(string: url) {
+      _ = Browser.open(target, target: .sameTab)
+    }
+  }
+
+  func close() -> Bool { false }
+}
+
+/// The account's calls: the bearer's (`account.send`) and the public ones.
+private struct AccountWire: AuthorizeWire {
+  let account: OxyAccount
+  let transport: HttpAuthTransport
+
+  func publicSend(_ method: String, _ path: String) async -> AuthReply {
+    await transport.send(method, path, none)
+  }
+
+  func send(_ method: HTTPMethod, _ path: String, json: JSONValue?) async -> AuthReply {
+    await account.send(method, path, json: json)
+  }
+}
+
+private struct AuthorizeRequestView: View {
+  let query: OAuthQuery
+  let status: String?
+  let error: String?
+  private let session = Session.shared
+  @State private var model = AuthorizeModel(
+    query: query,
+    status: status,
+    error: error,
+    // `?screen=` cannot be read yet (`screen` is a Bloom keyword: no route takes a query value of that name).
+    screen: none,
+    wire: AccountWire(account: Session.shared.account, transport: HttpAuthTransport(baseURL: ACCOUNTS_API_URL)),
+    window: PageWindow(),
+  )
+
+  /// What the device session says now.
+  func facts() -> AuthorizeSessionFacts {
+    let directory = session.account.directory
+    let active = activeDeviceContext(directory)
+    return AuthorizeSessionFacts(
+      isAuthResolved: !session.resolving,
+      hasUsableBearer: session.signedIn || active != none,
+      directoryLoading: session.signedIn && directory == none && !session.account.directoryFailed,
+      activeAccountId: active?.context.accountId,
+      contextCount: accountContextCount(switcherRows(directory)),
+    )
+  }
+
+  func pageError() -> String? {
+    guard let failure = model.error else {
+      return none
+    }
+    return authorizeErrorText(failure)
+  }
+
+  var body: some View {
+    let now = facts()
+    Group {
+      switch model.surface(now) {
+      case .relay(let outcome):
+        OxyAuthMessage(title: relayTitle(outcome), description: String(localized: "authorize.completeDesc"))
+      case .loading:
+        OxyAuthSkeleton()
+      case .autoApproving:
+        OxyAuthMessage(title: String(localized: "authorize.signingIn"))
+      case .noRequest:
+        AuthScreen {
+          AuthHeader(title: String(localized: "authorize.noRequestTitle"), description: String(localized: "authorize.noRequestDesc"))
+          Button(String(localized: "authorize.goToSignIn")).style(.solid).tint(.accent).size(.lg).frame(width: .full).onPress {
+            replace(loginRoute(OAuthQuery()))
+          }
+        }
+      case .toLogin(_):
+        OxyAuthSkeleton()
+      case .commonsLane:
+        if let binding = model.commonsBinding() {
+          CommonsLaneView(binding: binding, appName: model.application?.name, onOutcome: { outcome in model.commonsOutcome(outcome) }, onSignInHere: { model.goToLogin() })
+        }
+      case .chooser:
+        OxyAccountPicker(
+          principals: switcherRows(session.account.directory),
+          appName: model.application?.name,
+          onSelectContext: { context in Task { await model.chooseContext(context, activate: { id in await session.switchTo(contextId: id) }) } },
+          onUseAnother: { model.goToLogin() },
+          pendingContextId: model.pendingContextId,
+          isLoading: model.submitting || model.pendingContextId != none,
+        )
+      case .completed(let approved):
+        OxyAuthMessage(
+          title: String(localized: approved ? "authorize.completeTitle" : "authorize.deniedTitle"),
+          description: String(localized: approved ? "authorize.completeDesc" : "authorize.deniedDesc"),
+        )
+      case .consent:
+        consent(now)
+      case .unavailable:
+        OxyAuthMessage(title: String(localized: "authorize.requestTitle"), description: String(localized: "authorize.requestUnavailable"), error: pageError())
+      }
+    }
+    .task { await model.load() }
+    // The device's directory, once, for the chooser and the account in front.
+    .task(id: session.signedIn) {
+      if session.signedIn && session.account.directory == none {
+        await session.account.refreshDirectory()
+      }
+    }
+    // The auto-approval, once the account choice is done and the request is live.
+    .task(id: autoApproveKey(now)) { await model.autoApproveIfReady(facts()) }
+    // No session here: on to the sign-in page, carrying the request so the person lands back here.
+    .task(id: model.surface(now)) {
+      if case .toLogin(let asked) = model.surface(facts()) {
+        replace(loginRoute(oauthQueryKept(query), startsAt: asked))
+      }
+    }
+    .onChange(of: model.hop) { _, next in
+      guard let hop = next else {
+        return
+      }
+      model.hopTaken()
+      switch hop {
+      case .login(let carried, let hint, let failure, let asked):
+        replace(loginRoute(carried, hint: hint, error: failure, startsAt: asked))
+      case .denied:
+        replace(Route.authorize(redirect_uri: none, state: none, client_id: none, code_challenge: none, code_challenge_method: none, scope: none, resource: none, response_type: none, response_mode: none, status: "denied", error: none, prompt: none, token: none))
+      }
+    }
+  }
+
+  func autoApproveKey(_ now: AuthorizeSessionFacts) -> String {
+    "\(model.loading)|\(now.directoryLoading)|\(now.activeAccountId ?? "")|\(now.contextCount)|\(model.chooserDismissed)"
+  }
+
+  func relayTitle(_ outcome: RelayOutcome) -> String {
+    switch outcome {
+    case .approved:
+      return String(localized: "authorize.completeTitle")
+    case .denied:
+      return String(localized: "authorize.deniedTitle")
+    case .failed:
+      return String(localized: "authorize.relayFailedTitle")
+    }
+  }
+
+  /// The consent for the resolved application, or the MCP grant's exact client, account and resource.
+  func consent(_ now: AuthorizeSessionFacts) -> View {
+    let mcp = model.mcpConsent
+    let app = mcp?.client ?? model.application
+    let user = session.user
+    OxyConsentScreen(
+      mode: !query.isMcp && model.application.map { isTrustedApplication($0) } == true ? .signIn : .consent,
+      application: consentApplication(app),
+      scopes: mcp?.capabilities ?? requestedScopes(query.scope, fallback: app?.scopes ?? []),
+      user: mcp.map { context in consentUserOf(context.account) } ?? user.map { held in
+        ConsentUser(accountId: none, displayName: held.name?.displayName, handle: held.username, avatarURL: oxyAvatarURL(held.avatar))
+      },
+      resource: mcp.map { context in
+        ConsentResource(
+          appName: context.resourceApplication.name,
+          appIconURL: oxyAvatarURL(context.resourceApplication.icon),
+          uri: context.resourceUri,
+          writeActions: context.writeActions.map { action in ConsentWriteAction(name: action.name, version: action.version, description: action.description, effect: action.effect) },
+        )
+      },
+      onAllow: { Task { await model.decide(approve: true, facts: facts()) } },
+      onDeny: { Task { await model.decide(approve: false, facts: facts()) } },
+      busy: model.submitting,
+      error: pageError(),
+    )
+  }
+}
+
+/// The consent's application, from the API's projection.
+func consentApplication(_ app: PublicApplication?) -> ConsentApplication {
+  guard let held = app else {
+    return ConsentApplication(name: "", iconURL: none, websiteURL: none, privacyPolicyURL: none, termsURL: none, developerName: none, isOfficial: false)
+  }
+  return ConsentApplication(
+    name: held.name,
+    iconURL: oxyAvatarURL(held.icon),
+    websiteURL: held.websiteUrl,
+    privacyPolicyURL: held.privacyPolicyUrl,
+    termsURL: held.termsUrl,
+    developerName: held.developerName,
+    isOfficial: held.isOfficial,
+  )
+}
+
+/// The MCP grant's account as the consent names it, with its exact id.
+func consentUserOf(_ account: McpConsentAccount) -> ConsentUser {
+  ConsentUser(accountId: account.id, displayName: account.displayName, handle: account.handle, avatarURL: oxyAvatarURL(account.avatar))
+}
+
+/// An Oxy file's thumbnail (`getAvatarUrl`: `/assets/:id/stream?variant=thumb&fallback=placeholderVisible`), or none.
+func oxyAvatarURL(_ fileId: String?) -> String? {
+  guard let file = fileId else {
+    return none
+  }
+  if file.isEmpty {
+    return none
+  }
+  return "\(ACCOUNTS_API_URL)/assets/\(percentEncoded(file))/stream?variant=thumb&fallback=placeholderVisible"
+}
+
+/// The page's error in its own copy: an address's `?error=` only as the allow-listed code's fixed copy.
+func authorizeErrorText(_ failure: AuthorizePageError) -> String {
+  switch failure {
+  case .address(let code):
+    return String(localized: authorizeErrorKey(code))
+  case .invalidMcpRequest:
+    return String(localized: "authorize.errors.invalidMcpRequest")
+  case .unresolvedApplication:
+    return String(localized: "authorize.errors.unresolvedApplication")
+  case .mcpBindingMissing:
+    return String(localized: "authorize.errors.mcpBindingMissing")
+  case .mcpUnverified:
+    return String(localized: "authorize.errors.mcpUnverified")
+  case .mcpAccountNotChosen:
+    return String(localized: "authorize.errors.mcpAccountNotChosen")
+  case .signInRequired:
+    return String(localized: "authorize.errors.signInRequired")
+  case .authorizationFailed:
+    return String(localized: "authorize.errors.authorizationFailed")
+  case .server(let message):
+    return message ?? String(localized: "authorize.errors.authorizationFailedReturn")
+  }
+}
+
+/// The no-session Commons lane (`CommonsOAuthLane` of auth.oxy.so): one OAuth-bound request, its QR, its progress and its
+/// failures, over OxyServices' `OxySignInRequestSurface`.
+private struct CommonsLaneView: View {
+  let binding: CommonsOAuthBinding
+  let appName: String?
+  let onOutcome: (CommonsOAuthOutcome) -> Void
+  let onSignInHere: () -> Void
+  @State private var lane = CommonsOAuthLane(
+    client: HttpCommonsOAuthClient(transport: HttpAuthTransport(baseURL: ACCOUNTS_API_URL), clock: { Date.now.millisecondsSince1970 }),
+    binding: binding,
+    onOutcome: { outcome in onOutcome(outcome) },
+  )
+
+  func alternatives() -> [SignInSurfaceAction] {
+    var out: [SignInSurfaceAction] = []
+    if let payload = lane.qrPayload, lane.phase != .failed {
+      out.append(SignInSurfaceAction(label: String(localized: "authorize.commons.openOnThisDevice"), disabled: false, onPress: {
+        if let url = URL(string: payload) {
+          _ = Browser.open(url, target: .sameTab)
+        }
+      }))
+    }
+    out.append(SignInSurfaceAction(label: String(localized: "authorize.commons.signInHere"), disabled: false, onPress: { onSignInHere() }))
+    return out
+  }
+
+  var body: some View {
+    AuthScreen {
+      AuthHeader(
+        title: appName.map { app in String(localized: "authorize.title", args: ["app": app]) } ?? String(localized: "authorize.requestTitle"),
+        description: String(localized: "authorize.commons.description"),
+      )
+      if let failure = lane.failure {
+        Admonition(Text(commonsFailureText(failure))).style(.error)
+      }
+      OxySignInRequestSurface(
+        progress: lane.progress,
+        qrPayload: lane.qrPayload,
+        failed: lane.phase == .failed,
+        onRetry: lane.failure != none && lane.failure != .redirectMismatch ? { Task { await lane.start() } } : none,
+        subordinate: [SignInSurfaceAction(label: String(localized: "authorize.cancel"), disabled: false, onPress: { Task { await lane.cancel() } })],
+        alternatives: alternatives(),
+      )
+    }
+    .task { await lane.start() }
+    .onDisappear { lane.dispose() }
+  }
+}
+
+/// A lane's failure in the page's copy.
+func commonsFailureText(_ failure: CommonsOAuthFailure) -> String {
+  switch failure {
+  case .startFailed:
+    return String(localized: "authorize.commons.errors.startFailed")
+  case .requestExpired:
+    return String(localized: "authorize.commons.errors.requestExpired")
+  case .unreachable:
+    return String(localized: "authorize.commons.errors.unreachable")
+  case .finalizeFailed:
+    return String(localized: "authorize.commons.errors.finalizeFailed")
+  case .redirectMismatch:
+    return String(localized: "authorize.commons.errors.redirectMismatch")
+  }
+}

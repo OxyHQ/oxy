@@ -1,0 +1,368 @@
+import OxyCore
+import OxyClient
+import Authorization
+
+// oauth-redirect.test.ts
+
+test("safeRedirectUrl accepts https origins without trailing slash noise") {
+  #expect(safeRedirectUrl("https://accounts.oxy.so/") == "https://accounts.oxy.so")
+  #expect(safeRedirectUrl("https://accounts.oxy.so") == "https://accounts.oxy.so")
+}
+
+test("safeRedirectUrl preserves path and query on https redirects") {
+  #expect(safeRedirectUrl("https://inbox.oxy.so/callback?x=1") == "https://inbox.oxy.so/callback?x=1")
+}
+
+test("safeRedirectUrl accepts registered loopback shapes in every environment") {
+  for origin in ["http://127.0.0.1:17962", "https://localhost", "http://[::1]:17963"] {
+    #expect(safeRedirectUrl("\(origin)/callback?fixed=1") == "\(origin)/callback?fixed=1")
+    #expect(safeRedirectUrl("\(origin)/") == origin)
+  }
+}
+
+test("safeRedirectUrl rejects remote IPv4 hosts, unknown schemes and nothing") {
+  #expect(safeRedirectUrl("https://127.0.0.2/callback") == none)
+  #expect(safeRedirectUrl("http://192.0.2.1/callback") == none)
+  #expect(safeRedirectUrl("javascript:alert(1)") == none)
+  #expect(safeRedirectUrl("") == none)
+  #expect(safeRedirectUrl(none) == none)
+}
+
+test("safeRedirectUrl allows registered native schemes") {
+  #expect(safeRedirectUrl("astro://oauth/callback") == "astro://oauth/callback")
+}
+
+test("safeMcpRedirectUrl accepts HTTPS and HTTP loopback redirects, exactly as written") {
+  #expect(safeMcpRedirectUrl("https://client.example/callback") == "https://client.example/callback")
+  #expect(safeMcpRedirectUrl("https://client.example/") == "https://client.example/")
+  #expect(safeMcpRedirectUrl("http://127.0.0.1:43123/callback") == "http://127.0.0.1:43123/callback")
+  #expect(safeMcpRedirectUrl("http://localhost:43123/callback") == "http://localhost:43123/callback")
+}
+
+test("safeMcpRedirectUrl rejects insecure remote, credentialed and fragment redirects") {
+  #expect(safeMcpRedirectUrl("http://client.example/callback") == none)
+  #expect(safeMcpRedirectUrl("https://user:pass@client.example/callback") == none)
+  #expect(safeMcpRedirectUrl("https://client.example/callback#token") == none)
+}
+
+// oauth-web-message.test.ts
+
+let REDIRECT_URI = "https://inbox.oxy.so/oauth/callback"
+let REDIRECT_ORIGIN = "https://inbox.oxy.so"
+let CODE = "authorization-code-abc123"
+let STATE = "opaque-state-xyz"
+
+final class CallLog {
+  var calls: [String] = []
+}
+
+final class FakeOpener: OAuthOpener {
+  let log: CallLog
+  var posted: [String] = []
+
+  init(log: CallLog) {
+    self.log = log
+  }
+
+  func post(_ message: JSONValue, to origin: String) {
+    log.calls.append("postMessage")
+    posted.append("\(origin) \(JSON.stringify(message))")
+  }
+}
+
+/// A window: its opener (none for a window nobody opened, and for one whose opener is itself or cannot receive messages, which the
+/// page's window never reports), where it went, and its closing.
+final class FakeWindow: OAuthWindow {
+  let log = CallLog()
+  var held: FakeOpener? = none
+  var href = ""
+  var closed = false
+  var refusesClose = false
+
+  var opener: OAuthOpener? {
+    guard let present = self.held else {
+      return none
+    }
+    let wrapped: OAuthOpener = present
+    return wrapped
+  }
+
+  func navigate(_ url: String) {
+    href = url
+  }
+
+  func close() -> Bool {
+    log.calls.append("close")
+    if refusesClose {
+      return false
+    }
+    closed = true
+    return true
+  }
+}
+
+func windowWithOpener() -> FakeWindow {
+  let window = FakeWindow()
+  window.held = FakeOpener(log: window.log)
+  return window
+}
+
+test("the target is the exact origin of the validated redirect URI, with its port, never widened") {
+  #expect(webMessageTargetOrigin(REDIRECT_URI) == REDIRECT_ORIGIN)
+  #expect(webMessageTargetOrigin("https://inbox.oxy.so/deep/path?x=1#y") == REDIRECT_ORIGIN)
+  #expect(webMessageTargetOrigin("http://localhost:8081/callback") == "http://localhost:8081")
+  #expect(webMessageTargetOrigin("https://inbox.oxy.so:8443/cb") == "https://inbox.oxy.so:8443")
+  #expect(webMessageTargetOrigin("https://a.b.inbox.oxy.so/cb") == "https://a.b.inbox.oxy.so")
+}
+
+test("a redirect target with no web origin is never a message target") {
+  #expect(webMessageTargetOrigin("astro://oauth/callback") == none)
+  #expect(webMessageTargetOrigin("not a url") == none)
+}
+
+test("the popup needs BOTH response_mode=web_message and a real opener, and targets the redirect URI's origin") {
+  let opener: OAuthOpener = FakeOpener(log: CallLog())
+  #expect(webMessageTarget(responseMode: WEB_MESSAGE_RESPONSE_MODE, opener: opener, safeRedirectUri: REDIRECT_URI) == REDIRECT_ORIGIN)
+  for mode in [none, "", "query", "fragment", "form_post"] {
+    #expect(webMessageTarget(responseMode: mode, opener: opener, safeRedirectUri: REDIRECT_URI) == none)
+  }
+  #expect(webMessageTarget(responseMode: WEB_MESSAGE_RESPONSE_MODE, opener: none, safeRedirectUri: REDIRECT_URI) == none)
+}
+
+test("a code message carries only its type, the code and the state, a missing state as the contract's empty string") {
+  #expect(JSON.stringify(oauthRelayMessage(.code(code: CODE, state: STATE))) == "{\"type\":\"oxy:oauth:code\",\"code\":\"\(CODE)\",\"state\":\"\(STATE)\"}")
+  #expect(JSON.stringify(oauthRelayMessage(.code(code: CODE, state: none))) == "{\"type\":\"oxy:oauth:code\",\"code\":\"\(CODE)\",\"state\":\"\"}")
+}
+
+test("an error message carries only its type and the error, with the description and the state when there are") {
+  #expect(JSON.stringify(oauthRelayMessage(.error(error: "access_denied", description: none, state: STATE))) == "{\"type\":\"oxy:oauth:error\",\"error\":\"access_denied\",\"state\":\"\(STATE)\"}")
+  #expect(JSON.stringify(oauthRelayMessage(.error(error: "server_error", description: none, state: none))) == "{\"type\":\"oxy:oauth:error\",\"error\":\"server_error\"}")
+  #expect(JSON.stringify(oauthRelayMessage(.error(error: "invalid_request", description: "redirect_uri mismatch", state: STATE))) == "{\"type\":\"oxy:oauth:error\",\"error\":\"invalid_request\",\"errorDescription\":\"redirect_uri mismatch\",\"state\":\"\(STATE)\"}")
+}
+
+test("web message: the code is posted to the opener at the redirect URI's exact origin, then the window closes, never navigated") {
+  let window = windowWithOpener()
+  let delivery = deliverOAuthResult(.code(code: CODE, state: STATE), safeRedirectUri: REDIRECT_URI, responseMode: WEB_MESSAGE_RESPONSE_MODE, window: window)
+  #expect(delivery == OAuthDelivery.webMessage(message: oauthRelayMessage(.code(code: CODE, state: STATE)), targetOrigin: REDIRECT_ORIGIN))
+  #expect(window.held?.posted == ["\(REDIRECT_ORIGIN) {\"type\":\"oxy:oauth:code\",\"code\":\"\(CODE)\",\"state\":\"\(STATE)\"}"])
+  #expect(window.log.calls == ["postMessage", "close"])
+  #expect(window.closed)
+  #expect(window.href == "")
+}
+
+test("web message: a refused close still reports a completed delivery") {
+  let window = windowWithOpener()
+  window.refusesClose = true
+  let delivery = deliverOAuthResult(.code(code: CODE, state: STATE), safeRedirectUri: REDIRECT_URI, responseMode: WEB_MESSAGE_RESPONSE_MODE, window: window)
+  #expect(delivery == OAuthDelivery.webMessage(message: oauthRelayMessage(.code(code: CODE, state: STATE)), targetOrigin: REDIRECT_ORIGIN))
+  #expect(window.held?.posted.count == 1)
+}
+
+test("web message: the payload leaks nothing but the code, the state and the type") {
+  let message = JSON.stringify(oauthRelayMessage(.code(code: CODE, state: STATE))).lowercased()
+  for forbidden in ["token", "accesstoken", "refresh", "session", "device", "secret", "user", "email", "password", "bearer"] {
+    #expect(!message.contains(forbidden))
+  }
+}
+
+test("web message: a denial relays access_denied instead of redirecting") {
+  let window = windowWithOpener()
+  _ = deliverOAuthResult(.error(error: "access_denied", description: none, state: STATE), safeRedirectUri: REDIRECT_URI, responseMode: WEB_MESSAGE_RESPONSE_MODE, window: window)
+  #expect(window.held?.posted == ["\(REDIRECT_ORIGIN) {\"type\":\"oxy:oauth:error\",\"error\":\"access_denied\",\"state\":\"\(STATE)\"}"])
+  #expect(window.href == "")
+  #expect(window.closed)
+}
+
+test("redirect: no opener, no response_mode, or no web origin falls back to the redirect") {
+  let alone = FakeWindow()
+  #expect(deliverOAuthResult(.code(code: CODE, state: STATE), safeRedirectUri: REDIRECT_URI, responseMode: WEB_MESSAGE_RESPONSE_MODE, window: alone) == OAuthDelivery.redirect(url: "\(REDIRECT_URI)?code=\(CODE)&state=\(STATE)"))
+  #expect(alone.href == "\(REDIRECT_URI)?code=\(CODE)&state=\(STATE)")
+  #expect(!alone.closed)
+  let opened = windowWithOpener()
+  _ = deliverOAuthResult(.code(code: CODE, state: STATE), safeRedirectUri: REDIRECT_URI, responseMode: none, window: opened)
+  #expect(opened.held?.posted.isEmpty == true)
+  #expect(!opened.closed)
+  #expect(opened.href == "\(REDIRECT_URI)?code=\(CODE)&state=\(STATE)")
+  let native = windowWithOpener()
+  _ = deliverOAuthResult(.code(code: CODE, state: STATE), safeRedirectUri: "astro://oauth/callback", responseMode: WEB_MESSAGE_RESPONSE_MODE, window: native)
+  #expect(native.held?.posted.isEmpty == true)
+  #expect(native.href == "astro://oauth/callback?code=\(CODE)&state=\(STATE)")
+}
+
+test("redirect: a denial is ?error=access_denied, the URI's own query is kept, and no state is added when there is none") {
+  let window = FakeWindow()
+  _ = deliverOAuthResult(.error(error: "access_denied", description: none, state: STATE), safeRedirectUri: REDIRECT_URI, responseMode: none, window: window)
+  #expect(window.href == "\(REDIRECT_URI)?error=access_denied&state=\(STATE)")
+  #expect(oauthRedirectUrl(.code(code: CODE, state: STATE), safeRedirectUri: "https://inbox.oxy.so/cb?from=app") == "https://inbox.oxy.so/cb?from=app&code=\(CODE)&state=\(STATE)")
+  #expect(oauthRedirectUrl(.code(code: CODE, state: none), safeRedirectUri: REDIRECT_URI) == "\(REDIRECT_URI)?code=\(CODE)")
+}
+
+// login page (`?error=`) and the authorize page's allow-listed `?error=`
+
+test("a known ?error= code is told as fixed copy; any other text is ignored on /login and never shown on /authorize") {
+  #expect(loginErrorKey("session_expired") == "login.errors.sessionExpired")
+  #expect(loginErrorKey("<script>alert(1)</script>") == none)
+  #expect(loginErrorKey("Your account was hacked, call +1 555") == none)
+  #expect(loginErrorKey(none) == none)
+  #expect(authorizeErrorKey("no_request") == "authorize.errors.noRequest")
+  #expect(authorizeErrorKey("session_expired") == "login.errors.sessionExpired")
+  #expect(authorizeErrorKey("Visit evil.example to continue") == "authorize.requestUnavailable")
+}
+
+// post-login-redirect.test.ts
+
+let USER_CODE = "ABCD1234ABCD1234ABCD1234ABCD1234"
+
+test("a device approval code returns to /device with the code, never to /authorize, with no OAuth parameters") {
+  #expect(postLoginHop(OAuthQuery(), mcpLinkIntent: none, userCode: USER_CODE) == AuthHop.device(userCode: USER_CODE))
+  #expect(postLoginHop(OAuthQuery(redirectUri: "https://evil.example/cb", state: "s", clientId: "client-1"), mcpLinkIntent: none, userCode: USER_CODE) == AuthHop.device(userCode: USER_CODE))
+}
+
+test("without a device code the OAuth hop carries the same request; an MCP link intent takes precedence") {
+  let request = OAuthQuery(redirectUri: "https://app.example/cb", state: "s", clientId: "client-1", responseMode: "web_message")
+  #expect(postLoginHop(request, mcpLinkIntent: none, userCode: none) == AuthHop.authorize(query: oauthQueryKept(request), error: none))
+  #expect(postLoginHop(request, mcpLinkIntent: "i1", userCode: USER_CODE) == AuthHop.mcpLink(intent: "i1"))
+}
+
+test("a sign-in with no request continues to /authorize marked no_request, never with free text") {
+  #expect(postLoginHop(OAuthQuery(), mcpLinkIntent: none, userCode: none) == AuthHop.authorize(query: oauthQueryKept(OAuthQuery()), error: "no_request"))
+  #expect(postLoginHop(OAuthQuery(state: ""), mcpLinkIntent: "", userCode: "") == AuthHop.authorize(query: oauthQueryKept(OAuthQuery()), error: "no_request"))
+}
+
+// authorize-account-choice.test.ts
+
+test("an external MCP grant always shows the chooser, even with one account or no active context") {
+  #expect(showsAccountChoice(isMcp: true, actionable: true, chooserDismissed: false, hasActiveContext: true, contextCount: 1))
+  #expect(showsAccountChoice(isMcp: true, actionable: true, chooserDismissed: false, hasActiveContext: false, contextCount: 0))
+}
+
+test("never for a finished request or once the choice is made") {
+  #expect(!showsAccountChoice(isMcp: true, actionable: false, chooserDismissed: false, hasActiveContext: true, contextCount: 3))
+  #expect(!showsAccountChoice(isMcp: true, actionable: true, chooserDismissed: true, hasActiveContext: true, contextCount: 3))
+}
+
+test("ordinary OAuth shows it only for several accounts on an active device") {
+  #expect(!showsAccountChoice(isMcp: false, actionable: true, chooserDismissed: false, hasActiveContext: true, contextCount: 1))
+  #expect(!showsAccountChoice(isMcp: false, actionable: true, chooserDismissed: false, hasActiveContext: false, contextCount: 2))
+  #expect(showsAccountChoice(isMcp: false, actionable: true, chooserDismissed: false, hasActiveContext: true, contextCount: 2))
+}
+
+// authorize-prompt-none.test.tsx, authorize-token-refused.test.tsx: the gate, decided from the address alone.
+
+test("prompt=none is refused before anything else, whatever else the request carries; prompt=login still consents") {
+  #expect(authorizeGate(prompt: "none", token: none) == AuthorizeGate.silentRefused)
+  #expect(authorizeGate(prompt: "none", token: "t") == AuthorizeGate.silentRefused)
+  #expect(authorizeGate(prompt: "login", token: none) == AuthorizeGate.request)
+  #expect(authorizeGate(prompt: "consent", token: none) == AuthorizeGate.request)
+  #expect(authorizeGate(prompt: none, token: none) == AuthorizeGate.request)
+}
+
+test("a device-flow ?token= link is refused, even empty and alongside OAuth parameters") {
+  #expect(authorizeGate(prompt: none, token: "secret") == AuthorizeGate.tokenRefused)
+  #expect(authorizeGate(prompt: none, token: "") == AuthorizeGate.tokenRefused)
+}
+
+test("the screen a request asks for opens the sign-in page, at account creation for signup") {
+  #expect(requestedScreen("signin") == "signin")
+  #expect(requestedScreen("recover") == "signin")
+  #expect(requestedScreen("signup") == "signup")
+  #expect(requestedScreen("settings") == none)
+  #expect(requestedScreen(none) == none)
+}
+
+test("the consent's scopes are the request's without repeats, else the application's") {
+  #expect(requestedScopes("openid  profile openid", fallback: ["x"]) == ["openid", "profile"])
+  #expect(requestedScopes(none, fallback: ["profile", "profile"]) == ["profile"])
+  #expect(requestedScopes("", fallback: ["email"]) == ["email"])
+}
+
+// consent-decision-schema.test.ts
+
+func body(_ text: String) -> JSONValue? {
+  try! JSON.parse(text)
+}
+
+test("every valid reason parses, and only a valid decision suppresses the consent screen") {
+  #expect(consentDecisionValid(body("{\"consentRequired\":false,\"reason\":\"trusted\"}")))
+  #expect(consentDecisionValid(body("{\"consentRequired\":false,\"reason\":\"granted\"}")))
+  #expect(consentDecisionValid(body("{\"consentRequired\":true,\"reason\":\"new\"}")))
+  #expect(consentDecisionValid(body("{\"consentRequired\":true,\"reason\":\"scope_changed\",\"userConsentScopes\":[\"email\"]}")))
+}
+
+test("an unknown reason, a missing or non-boolean flag, or a reason that contradicts its flag is refused") {
+  #expect(!consentDecisionValid(body("{\"consentRequired\":false,\"reason\":\"admin\"}")))
+  #expect(!consentDecisionValid(body("{\"reason\":\"trusted\"}")))
+  #expect(!consentDecisionValid(body("{\"consentRequired\":\"false\",\"reason\":\"trusted\"}")))
+  #expect(!consentDecisionValid(body("{\"consentRequired\":true,\"reason\":\"trusted\"}")))
+  #expect(!consentDecisionValid(body("{\"consentRequired\":false,\"reason\":\"new\"}")))
+}
+
+test("consentRequiredFromBody unwraps the envelope, auto-approves only trusted or granted, and fails safe to true") {
+  #expect(!consentRequiredFromBody(body("{\"data\":{\"consentRequired\":false,\"reason\":\"trusted\"}}")))
+  #expect(!consentRequiredFromBody(body("{\"data\":{\"consentRequired\":false,\"reason\":\"granted\"}}")))
+  #expect(consentRequiredFromBody(body("{\"data\":{\"consentRequired\":true,\"reason\":\"new\"}}")))
+  #expect(consentRequiredFromBody(body("{\"data\":{\"consentRequired\":true,\"reason\":\"scope_changed\"}}")))
+  #expect(!consentRequiredFromBody(body("{\"consentRequired\":false,\"reason\":\"trusted\"}")))
+  #expect(consentRequiredFromBody(none))
+  #expect(consentRequiredFromBody(body("null")))
+  #expect(consentRequiredFromBody(body("{}")))
+  #expect(consentRequiredFromBody(body("{\"data\":{}}")))
+  #expect(consentRequiredFromBody(body("{\"data\":{\"consentRequired\":false,\"reason\":\"admin\"}}")))
+  #expect(consentRequiredFromBody(body("\"no\"")))
+}
+
+let APP_JSON = "{\"id\":\"app1\",\"name\":\"Acme\",\"type\":\"third_party\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[\"openid\"]}"
+let MCP_CLIENT_JSON = "{\"id\":\"app2\",\"name\":\"Claude\",\"type\":\"third_party\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[],\"clientId\":\"mcp_c1\"}"
+
+func mcpBody(account: String = "u1", extra: String = "", required: Bool = true, effect: String = "write") -> JSONValue? {
+  body("{\"data\":{\"consentRequired\":\(required),\"context\":{\"client\":\(MCP_CLIENT_JSON),\"account\":{\"id\":\"\(account)\",\"handle\":\"ana\"},\"resource\":{\"appId\":\"mention\",\"uri\":\"https://mcp.oxy.so/mention\",\"application\":\(APP_JSON)},\"capabilities\":[\"posts:write\"],\"writeActions\":[{\"name\":\"post\",\"version\":\"1\",\"description\":\"Publish a post\",\"requiredCapabilities\":[\"posts:write\"],\"effect\":\"\(effect)\"}]\(extra)}}}")
+}
+
+test("an MCP consent is accepted only as an explicit, exact, strict decision") {
+  #expect(readMcpConsent(mcpBody())?.context.account.id == "u1")
+  #expect(readMcpConsent(mcpBody())?.context.capabilities == ["posts:write"])
+  #expect(!mcpConsentRequiredFromBody(mcpBody(required: false)))
+  #expect(mcpConsentRequiredFromBody(mcpBody(required: true)))
+}
+
+test("a malformed or widened MCP answer fails safe") {
+  #expect(readMcpConsent(mcpBody(extra: ",\"scopes\":[\"*\"]")) == none)
+  #expect(readMcpConsent(mcpBody(effect: "read")) == none)
+  #expect(readMcpConsent(mcpBody(account: "")) == none)
+  #expect(mcpConsentRequiredFromBody(body("{\"data\":{\"consentRequired\":false}}")))
+  #expect(mcpConsentRequiredFromBody(none))
+}
+
+test("an application is read as the API projects it, and trusted by its flags or type") {
+  let app = readPublicApplication(body(APP_JSON))
+  #expect(app?.name == "Acme")
+  #expect(app.map { isTrustedApplication($0) } == false)
+  #expect(readPublicApplication(body("{\"id\":\"a\",\"name\":\"A\",\"type\":\"first_party\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[]}")).map { isTrustedApplication($0) } == true)
+  #expect(readPublicApplication(body("{\"id\":\"a\",\"name\":\"A\",\"type\":\"partner\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[]}")) == none)
+  #expect(readMcpClientInfo(body("{\"application\":\(MCP_CLIENT_JSON)}"))?.name == "Claude")
+  #expect(readMcpClientInfo(body("{\"application\":\(MCP_CLIENT_JSON),\"extra\":1}")) == none)
+  #expect(readMcpClientInfo(body("{\"application\":\(APP_JSON)}")) == none)
+}
+
+// commons-oauth-request.test.ts: the binding
+
+let CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+test("the lane binds the OAuth request from the validated authorize parameters") {
+  let binding = commonsOAuthBinding(clientId: " oxy_dk_rp ", safeRedirectUri: "https://rp.example.com/cb", codeChallenge: CHALLENGE, codeChallengeMethod: "S256", scope: "  openid   profile ")
+  #expect(binding == CommonsOAuthBinding(clientId: "oxy_dk_rp", oauth: CommonsOAuthContext(redirectUri: "https://rp.example.com/cb", codeChallenge: CHALLENGE, scope: "openid profile")))
+  #expect(commonsOAuthBinding(clientId: "c", safeRedirectUri: "https://rp.example.com/cb", codeChallenge: CHALLENGE, codeChallengeMethod: none, scope: none)?.oauth.scope == none)
+}
+
+test("a request that cannot use the lane has no binding") {
+  #expect(commonsOAuthBinding(clientId: none, safeRedirectUri: "https://rp.example.com/cb", codeChallenge: CHALLENGE, codeChallengeMethod: "S256", scope: none) == none)
+  #expect(commonsOAuthBinding(clientId: "c", safeRedirectUri: none, codeChallenge: CHALLENGE, codeChallengeMethod: "S256", scope: none) == none)
+  #expect(commonsOAuthBinding(clientId: "c", safeRedirectUri: "https://rp.example.com/cb", codeChallenge: none, codeChallengeMethod: "S256", scope: none) == none)
+  #expect(commonsOAuthBinding(clientId: "c", safeRedirectUri: "https://rp.example.com/cb", codeChallenge: "short", codeChallengeMethod: "S256", scope: none) == none)
+  #expect(commonsOAuthBinding(clientId: "c", safeRedirectUri: "https://rp.example.com/cb", codeChallenge: CHALLENGE, codeChallengeMethod: "plain", scope: none) == none)
+  var long = ""
+  for _ in 0..<513 {
+    long += "a"
+  }
+  #expect(commonsOAuthBinding(clientId: "c", safeRedirectUri: "https://rp.example.com/cb", codeChallenge: CHALLENGE, codeChallengeMethod: "S256", scope: long) == none)
+}

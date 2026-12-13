@@ -144,6 +144,20 @@ port shows only allowlisted codes, as `/login` does: Decisions); `?status=approv
 `credentials:'include'` on the IdP fetches is vestigial; `/settings/sessions` redirects to an accounts route that does
 not exist; `docs/index.mdx` and `docs/recovery.mdx` describe routes that are not routed.
 
+Port (2026-12-13, owner's decision: auth joins accounts as one app on accounts.oxy.so; the clean cut is later). Accounts'
+`app/login`, `app/authorize`, `app/mcp/link` and `app/email-signin` host OxyServices' screens (`OxySignInPanel`, the
+dialog's own sign-in; `ui/OxyAuthorize`: `OxyConsentScreen`, `OxyAccountPicker`, `OxySignInRequestSurface`,
+`OxyMcpLinkScreen`, `OxyEmailLinkScreen`) and handle the request in `lib/authorization` (its tests port each original
+case); `/bridge` is `web/bridge.html` (`web.pages`) over the same credential store as the app's session;
+`web.security.routes` makes every sign-in page `sensitive`; `/auth/*` and `/settings*` are `web.redirects`. The store is
+`oxy.auth.v1` as before, so nothing migrates. Open:
+
+- `/device` waits on the shared device-code flow (#2624) and is built on its screen.
+- Bloom gaps: a page cannot post to `window.opener` or close itself (popup `web_message` takes the redirect the original
+  takes with no opener); a sensitive route only adds sources, so the app's beacon (`cloudflareinsights.com`) and
+  `gemies.ai` stay in its CSP, where auth.oxy.so removed them and sent `no-transform` (`smoke-idp.ts` fails on it);
+  `screen` is a keyword, so no route takes `?screen=` (`/login?screen=signup`, `/authorize?screen=`).
+
 ### commons (`packages/commons`)
 
 Identity vault, civic ID card, reputation and aid; ~60 routes (onboarding: create/import/restore/link the key; tabs ID,

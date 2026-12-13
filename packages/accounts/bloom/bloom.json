@@ -6,9 +6,13 @@
   // Metro, Jest and tsc read no `.bloom` file, so nothing here reaches the React build. At the switch the React files
   // go and this folder's contents take the package's place. Android comes after the web.
   //
-  // The folders are the app: app/ its routes (the same paths as the Expo app's, without the retired `/authorize` and
-  // `/scan-qr`), components/ lib/ state/ its modules (each test `*.test.bloom` beside its module), assets/ its pictures,
+  // The folders are the app: app/ its routes (the same paths as the Expo app's, without the retired `/scan-qr` and the retired
+  // `/authorize?token=` lane), components/ lib/ state/ its modules (each test `*.test.bloom` beside its module), assets/ its pictures,
   // locales/ its strings (the Expo app's lib/i18n/locales, same keys, and `invitation.title`, which the React acceptance wrote inline).
+  //
+  // auth.oxy.so joins this app (owner's decision; docs/engineering/bloom-apps-migration.md, auth): `/login`, `/authorize`,
+  // `/mcp/link` and `/email-signin` are its pages, thin hosts of OxyServices' sign-in, consent and approval screens that handle the
+  // request (lib/authorization); `/bridge` is a page of its own (web/, `web.pages` below); the old addresses redirect (`web.redirects`).
   "name": "OxyAccounts",
   "app": {
     "id": "so.oxy.accounts",
@@ -62,6 +66,34 @@
       "media": ["https://cloud.oxy.so", "https://api.gemies.ai"],
       "fonts": ["data:"],
       "scripts": ["https://static.cloudflareinsights.com", "https://gemies.ai"],
+      // The sign-in pages that came from auth.oxy.so (docs/engineering/bloom-apps-migration.md, auth): an identity provider's policy
+      // (`sensitive`: no referrer, no form posts, every powerful feature off WebAuthn included, CORP same-origin), never COOP, since a
+      // sign-in popup answers the window that opened it. `/auth/*` are the original's second addresses (redirected below).
+      "routes": {
+        "/login": { "sensitive": true },
+        "/auth/login": { "sensitive": true },
+        "/authorize": { "sensitive": true },
+        "/auth/authorize": { "sensitive": true },
+        "/device": { "sensitive": true },
+        "/auth/device": { "sensitive": true },
+        "/mcp/link": { "sensitive": true },
+        "/auth/mcp/link": { "sensitive": true },
+        "/email-signin": { "sensitive": true },
+        "/bridge": { "sensitive": true },
+      },
     },
+    // auth.oxy.so's other addresses, moved for good, the query kept: `/auth/…` the same pages; `/settings` and `/settings/sessions` are
+    // accounts' security page (accounts has no sessions page).
+    "redirects": {
+      "/auth/login": "/login",
+      "/auth/authorize": "/authorize",
+      "/auth/device": "/device",
+      "/auth/mcp/link": "/mcp/link",
+      "/settings": "/security",
+      "/settings/sessions": "/security",
+    },
+    // The device-session bridge (ADR 0029 D2): a page of its own, no app and no UI, which a sign-in popup opens, runs, answers its
+    // opener and closes (web/bridge.ts, over the same credential store as the app's session).
+    "pages": { "/bridge": "web/bridge.html" },
   },
 }

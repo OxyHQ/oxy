@@ -1,0 +1,443 @@
+// The authorize page's request (`AuthorizeRequest` of auth.oxy.so's `authorize.tsx`), as a model the page draws and a test drives:
+// the requesting application resolved from its `client_id`, the consent probe and the trusted or already-granted auto-approval, the
+// account choice, Allow and Deny, and the one delivery funnel (`deliverOAuthResult`) every result goes through, the Commons lane's
+// too. The page passes what the device session says (`AuthorizeSessionFacts`); the model never reads a session of its own.
+//
+// SECURITY:
+// - Auto-approval happens only after the API said consent is not required (`consentRequiredFromBody`, fail-safe: any failure shows the
+//   consent screen) for a redirect URI the API validated; a 400 or 403 on the probe (a redirect URI the application never registered)
+//   fails closed with the API's error, never falling through to a consent screen.
+// - An MCP grant binds the exact account chosen: the server's resolved account must equal it, before an auto-approval and before Allow.
+// - A 401 on authorize sends the person to sign in again, carrying the request (`/login?error=session_expired`), never a retry.
+// - A 2xx without a code is a contract violation: nothing is delivered.
+
+import OxyCore
+import OxyClient
+
+/// The calls the page makes: `public` (no bearer: resolving the client) and `send` (the account's bearer).
+public protocol AuthorizeWire {
+  func publicSend(_ method: String, _ path: String) async -> AuthReply
+  func send(_ method: HTTPMethod, _ path: String, json: JSONValue?) async -> AuthReply
+}
+
+/// What the device session says, read by the page where it draws.
+public struct AuthorizeSessionFacts: Equatable {
+  /// The cold boot has decided.
+  public var isAuthResolved: Bool = true
+  /// A session is usable here (signed in, or an active device context).
+  public var hasUsableBearer: Bool = false
+  /// The device's directory is still being read.
+  public var directoryLoading: Bool = false
+  /// The account of the device's active context, when there is one.
+  public var activeAccountId: String? = none
+  /// How many pairs the device offers.
+  public var contextCount: Int = 0
+}
+
+/// Why the page cannot go on; each said with the page's own copy (an API's 4xx message as the API wrote it).
+public enum AuthorizePageError: Equatable {
+  /// `?error=` of the address: its copy is `authorizeErrorKey`, never the address's text.
+  case address(String)
+  case invalidMcpRequest
+  case unresolvedApplication
+  case mcpBindingMissing
+  case mcpUnverified
+  case mcpAccountNotChosen
+  case signInRequired
+  case authorizationFailed
+  /// The API refused (a 400 or 403 on the probe, a failed authorize): its own sentence, or none for the fixed fallback.
+  case server(String?)
+}
+
+/// Where the page sends the person.
+public enum AuthorizePageHop: Equatable {
+  /// `/login` with the request, a `login_hint`, a known `error` code, or the screen the request asked for.
+  case login(query: OAuthQuery, hint: String?, error: String?, startsAt: String?)
+  /// `/authorize?status=denied`: a denial with no redirect URI to deliver it to.
+  case denied
+}
+
+/// A delivered popup result still on screen (the browser refused the close).
+public enum RelayOutcome: Equatable {
+  case approved
+  case denied
+  case failed
+}
+
+/// What the page draws, in the original's order.
+public enum AuthorizeSurface: Equatable {
+  case relay(RelayOutcome)
+  case loading
+  case autoApproving
+  case noRequest
+  /// No session here: to the sign-in page (with the screen the request asked for).
+  case toLogin(startsAt: String?)
+  /// No session here, a full PKCE binding, a resolved application and a live request: approve in Commons, no sign-in here.
+  case commonsLane
+  case chooser
+  case completed(approved: Bool)
+  case consent
+  case unavailable
+}
+
+@Observable
+public final class AuthorizeModel {
+  public let query: OAuthQuery
+  /// `?status=` of the address.
+  public let status: String?
+  /// `?screen=` of the address (the screen a request asks the sign-in to open on). The page cannot read it yet: `screen` is a Bloom
+  /// keyword, so a route's query value of that name cannot be generated (a Bloom gap); the page passes none.
+  public let screen: String?
+  public private(set) var application: PublicApplication? = none
+  public private(set) var error: AuthorizePageError? = none
+  public private(set) var loading = true
+  public private(set) var submitting = false
+  /// The probe and the authorize of a trusted or granted request are in flight: a neutral backdrop, never a flash of consent.
+  public private(set) var autoApproving = false
+  /// The server-resolved MCP context (exact account, resource, capabilities, actions).
+  public private(set) var mcpConsent: McpConsentContext? = none
+  public private(set) var chooserDismissed = false
+  /// The pair being switched to (its row spins, the others are inert).
+  public private(set) var pendingContextId: String? = none
+  public private(set) var relayOutcome: RelayOutcome? = none
+  /// Where the page must go now; the page navigates and calls `hopTaken`.
+  public private(set) var hop: AuthorizePageHop? = none
+  @ObservationIgnored var autoApproveAttempted = false
+  @ObservationIgnored let wire: AuthorizeWire
+  @ObservationIgnored let window: OAuthWindow
+
+  public init(query: OAuthQuery, status: String?, error: String?, screen: String?, wire: AuthorizeWire, window: OAuthWindow) {
+    self.query = query
+    self.status = status
+    self.screen = screen
+    self.wire = wire
+    self.window = window
+    if let code = error {
+      self.error = .address(code)
+    }
+  }
+
+  var clientId: String? { kept(query.clientId) }
+
+  /// The redirect URI as the page accepts its shape, by the request's kind.
+  public func safeRequestRedirect() -> String? {
+    query.isMcp ? safeMcpRedirectUrl(query.redirectUri) : safeRedirectUrl(query.redirectUri)
+  }
+
+  /// The Commons lane's binding, or none: never for an MCP request.
+  public func commonsBinding() -> CommonsOAuthBinding? {
+    if query.isMcp {
+      return none
+    }
+    return commonsOAuthBinding(clientId: query.clientId, safeRedirectUri: safeRequestRedirect(), codeChallenge: query.codeChallenge, codeChallengeMethod: query.codeChallengeMethod, scope: query.scope)
+  }
+
+  public func hopTaken() {
+    hop = none
+  }
+
+  /// The sign-in page with this request (`gotoLoginWithHint`).
+  public func goToLogin(hint: String? = none) {
+    hop = .login(query: oauthQueryKept(query), hint: kept(hint), error: none, startsAt: none)
+  }
+
+  /// Resolves the requesting application from its `client_id`, the page's one identity source.
+  public func load() async {
+    mcpConsent = none
+    let app = clientId == none ? none : await resolveApplication()
+    application = app
+    let mcpInvalid = query.isMcp && (query.responseType != "code" || kept(query.resource) == none || kept(query.scope) == none || kept(query.codeChallenge) == none || query.codeChallengeMethod != "S256")
+    if error == none {
+      if mcpInvalid {
+        error = .invalidMcpRequest
+      } else if clientId != none && app == none {
+        error = .unresolvedApplication
+      }
+    }
+    loading = false
+  }
+
+  /// `GET /auth/oauth/client/:clientId`, or for an MCP client `GET /auth/mcp/oauth/client/:clientId?resource=&redirectUri=`; none for
+  /// an unknown client, a redirect URI the page refuses, or an answer the contract refuses.
+  func resolveApplication() async -> PublicApplication? {
+    guard let client = clientId else {
+      return none
+    }
+    guard let redirect = safeRequestRedirect() else {
+      return none
+    }
+    if let resource = query.resource {
+      let path = "/auth/mcp/oauth/client/\(percentEncoded(client))?resource=\(percentEncoded(resource))&redirectUri=\(percentEncoded(redirect))"
+      do {
+        return readMcpClientInfo(try authPayload(await wire.publicSend("GET", path)))
+      } catch {
+        return none
+      }
+    }
+    do {
+      return readOAuthClientApplication(try authPayload(await wire.publicSend("GET", "/auth/oauth/client/\(percentEncoded(client))")))
+    } catch {
+      return none
+    }
+  }
+
+  /// The auto-approval, once per page, when the account choice is done and the request is live (`useEffect` on the directory).
+  public func autoApproveIfReady(_ facts: AuthorizeSessionFacts) async {
+    if facts.directoryLoading || !facts.isAuthResolved || autoApproveAttempted || error != none || loading {
+      return
+    }
+    if let held = status {
+      if held != "pending" {
+        return
+      }
+    }
+    guard let accountId = facts.activeAccountId else {
+      return
+    }
+    if !facts.hasUsableBearer {
+      return
+    }
+    if query.isMcp ? !chooserDismissed : facts.contextCount > 1 {
+      return
+    }
+    autoApproveAttempted = true
+    await maybeAutoApprove(accountId: accountId)
+  }
+
+  /// A row of the chooser: the pair is activated (the device's uniform switch), then consent for that exact account (or its
+  /// auto-approval). A refused or failed switch goes to sign in, with the account's handle as the hint.
+  public func chooseContext(_ context: SwitcherContextRow, activate: (String) async -> Bool) async {
+    pendingContextId = context.contextId
+    if !context.isActive && !(await activate(context.contextId)) {
+      pendingContextId = none
+      goToLogin(hint: context.handle)
+      return
+    }
+    chooserDismissed = true
+    autoApproveAttempted = true
+    await maybeAutoApprove(accountId: context.accountId)
+    pendingContextId = none
+  }
+
+  /// Asks whether consent is needed for this account (`maybeAutoApprove`) and mints the code when it is not.
+  public func maybeAutoApprove(accountId: String?) async {
+    guard let client = clientId else {
+      return
+    }
+    guard let redirect = safeRequestRedirect() else {
+      return
+    }
+    autoApproving = true
+    var params = "clientId=\(percentEncoded(client))&redirectUri=\(percentEncoded(redirect))"
+    if let scope = kept(query.scope) {
+      params += "&scope=\(percentEncoded(scope))"
+    }
+    if query.isMcp {
+      guard let resource = kept(query.resource), let account = kept(accountId) else {
+        autoApproving = false
+        return
+      }
+      params += "&resource=\(percentEncoded(resource))&accountId=\(percentEncoded(account))"
+    }
+    let path = query.isMcp ? "/auth/mcp/oauth/consent" : "/auth/oauth/consent"
+    var answer: JSONValue? = none
+    switch await wire.send(.get, "\(path)?\(params)", json: none) {
+    case .unreachable:
+      answer = none
+    case .answered(let code, let json, _):
+      if code >= 200 && code <= 299 {
+        answer = json
+      } else if code == 400 || code == 403 {
+        // A redirect URI the application never registered answers here before any trusted branch: fail closed, visibly.
+        autoApproving = false
+        error = .server(json?.object?["message"]?.string)
+        return
+      }
+    }
+    var consentRequired = consentRequiredFromBody(answer)
+    var capabilities: [String]? = none
+    if query.isMcp {
+      guard let consent = readMcpConsent(answer) else {
+        autoApproving = false
+        error = .mcpUnverified
+        return
+      }
+      if consent.context.account.id != accountId {
+        autoApproving = false
+        error = .mcpUnverified
+        return
+      }
+      mcpConsent = consent.context
+      consentRequired = consent.consentRequired
+      capabilities = consent.context.capabilities
+    }
+    if consentRequired {
+      autoApproving = false
+      return
+    }
+    await authorize(redirect: redirect, accountId: accountId, capabilities: capabilities)
+  }
+
+  /// `POST /auth/oauth/authorize` (or the MCP one): one code, delivered; shared by Allow and the auto-approval.
+  func authorize(redirect: String, accountId: String?, capabilities: [String]?) async {
+    guard let client = clientId else {
+      return
+    }
+    var fields: [String: JSONValue] = ["clientId": String.encode(client), "redirectUri": String.encode(redirect)]
+    if let challenge = kept(query.codeChallenge) {
+      fields["codeChallenge"] = String.encode(challenge)
+      fields["codeChallengeMethod"] = String.encode(kept(query.codeChallengeMethod) ?? "S256")
+    }
+    if let scope = kept(query.scope) {
+      fields["scope"] = String.encode(scope)
+    }
+    if let state = kept(query.state) {
+      fields["state"] = String.encode(state)
+    }
+    if query.isMcp {
+      guard let resource = kept(query.resource), let account = kept(accountId) else {
+        autoApproving = false
+        submitting = false
+        error = .mcpBindingMissing
+        return
+      }
+      fields["responseType"] = String.encode(kept(query.responseType) ?? "code")
+      fields["resource"] = String.encode(resource)
+      fields["accountId"] = String.encode(account)
+      if let granted = capabilities {
+        fields["scope"] = String.encode(granted.joined(separator: " "))
+      }
+    }
+    let path = query.isMcp ? "/auth/mcp/oauth/authorize" : "/auth/oauth/authorize"
+    let reply = await wire.send(.post, path, json: jsonObject(fields))
+    if case .answered(let code, let json, _) = reply {
+      if code == 401 {
+        hop = .login(query: oauthQueryKept(query), hint: none, error: LOGIN_ERROR_SESSION_EXPIRED, startsAt: none)
+        return
+      }
+      if code < 200 || code > 299 {
+        autoApproving = false
+        submitting = false
+        error = .server(json?.object?["message"]?.string)
+        return
+      }
+    }
+    var minted: String? = none
+    do {
+      minted = authorizedCode(try authPayload(reply))
+    } catch {
+      minted = none
+    }
+    guard let issued = minted else {
+      autoApproving = false
+      submitting = false
+      error = .authorizationFailed
+      return
+    }
+    deliver(.code(code: issued, state: kept(query.state)), redirect: redirect)
+  }
+
+  /// Allow or Deny on the consent screen.
+  public func decide(approve: Bool, facts: AuthorizeSessionFacts) async {
+    if clientId == none {
+      return
+    }
+    submitting = true
+    let redirect = safeRequestRedirect()
+    if !approve {
+      if let target = redirect {
+        deliver(.error(error: "access_denied", description: none, state: kept(query.state)), redirect: target)
+      } else {
+        hop = .denied
+      }
+      submitting = false
+      return
+    }
+    if !facts.hasUsableBearer {
+      error = .signInRequired
+      submitting = false
+      return
+    }
+    guard let target = redirect else {
+      error = .authorizationFailed
+      submitting = false
+      return
+    }
+    if query.isMcp {
+      guard let held = mcpConsent else {
+        error = .mcpAccountNotChosen
+        submitting = false
+        return
+      }
+      if held.account.id != facts.activeAccountId {
+        error = .mcpAccountNotChosen
+        submitting = false
+        return
+      }
+    }
+    await authorize(redirect: target, accountId: facts.activeAccountId, capabilities: mcpConsent?.capabilities)
+  }
+
+  /// The Commons lane settled: through the SAME funnel as the consent's results, never a second mechanism.
+  public func commonsOutcome(_ outcome: CommonsOAuthOutcome) {
+    guard let target = safeRequestRedirect() else {
+      error = .authorizationFailed
+      return
+    }
+    switch outcome {
+    case .code(let code):
+      deliver(.code(code: code, state: kept(query.state)), redirect: target)
+    case .denied:
+      deliver(.error(error: "access_denied", description: none, state: kept(query.state)), redirect: target)
+    }
+  }
+
+  func deliver(_ result: OAuthResult, redirect: String) {
+    let delivery = deliverOAuthResult(result, safeRedirectUri: redirect, responseMode: query.responseMode, window: window)
+    if case .webMessage(_, _) = delivery {
+      switch result {
+      case .code(_, _):
+        relayOutcome = .approved
+      case .error(let code, _, _):
+        relayOutcome = code == "access_denied" ? .denied : .failed
+      }
+    }
+  }
+
+  /// What to draw now (the original's render order).
+  public func surface(_ facts: AuthorizeSessionFacts) -> AuthorizeSurface {
+    if let relay = relayOutcome {
+      return .relay(relay)
+    }
+    if loading || facts.directoryLoading || !facts.isAuthResolved {
+      return .loading
+    }
+    if autoApproving {
+      return .autoApproving
+    }
+    if clientId == none {
+      return .noRequest
+    }
+    let actionable = status == none || status == "pending"
+    if !facts.hasUsableBearer {
+      if let asked = requestedScreen(screen) {
+        return .toLogin(startsAt: asked == "signup" ? "signup" : none)
+      }
+      if commonsBinding() != none && error == none && application != none && actionable {
+        return .commonsLane
+      }
+      return .toLogin(startsAt: none)
+    }
+    if showsAccountChoice(isMcp: query.isMcp, actionable: actionable, chooserDismissed: chooserDismissed, hasActiveContext: facts.activeAccountId != none, contextCount: facts.contextCount) {
+      return .chooser
+    }
+    if status == "approved" || status == "denied" {
+      return .completed(approved: status == "approved")
+    }
+    let hasConsentApplication = mcpConsent != none || application != none
+    if hasConsentApplication && actionable && (!query.isMcp || mcpConsent != none) {
+      return .consent
+    }
+    return .unavailable
+  }
+}

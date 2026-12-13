@@ -1,0 +1,354 @@
+// The OAuth-bound "Sign in with Oxy" lane of the authorize page (issue #691; `lib/commons-oauth-request.ts` of auth.oxy.so): for a
+// visitor with no session here, ONE request is created with the OAuth request already bound to it, approved in Commons on their
+// phone, and finalized into a single-use authorization CODE, with no sign-in step on this origin. The page never gets a session of
+// its own on this path; the relying party still exchanges the code with the PKCE verifier it never sent anywhere.
+//
+// SECURITY INVARIANTS:
+//  1. The secret session token never leaves this object: it is private, absent from everything the page draws, encodes into a QR or
+//     posts; only the PUBLIC approval code and QR payload are exposed.
+//  2. Finalization is attempted at most once per request, ever: the server spends the request atomically, so the latch is set BEFORE
+//     the call and never cleared; recovery is a brand-new request (a new token), never a second finalize.
+//  3. The code is delivered only to the redirect URI the request was bound to: the server echoes the URI it bound the code to, and a
+//     mismatch fails closed.
+//  4. The outcome is emitted exactly once: no race (a late poll, a cancel pressed while the code is minted) delivers twice, or a code
+//     and an error.
+
+import OxyCore
+import OxyClient
+import OxyAuthorize
+
+/// The fallback poll cadence: this page holds no socket, so the poll is the mechanism.
+public let COMMONS_OAUTH_POLL_INTERVAL_MS: Double = 3000.0
+/// Consecutive failed polls before the lane gives up visibly (never an endless retry).
+let MAX_CONSECUTIVE_POLL_FAILURES = 4
+
+/// The calls the lane makes, structural so a test double needs nothing else.
+public protocol CommonsOAuthClient {
+  /// Creates the request with its binding (`POST /auth/session/create`, with a secret token drawn here); none when refused.
+  func start(clientId: String, oauth: CommonsOAuthContext) async -> CommonsSignInHandle?
+  func poll(_ sessionToken: String) async -> CommonsOAuthPoll?
+  func finalize(_ sessionToken: String) async -> CommonsOAuthCode?
+  func deny(_ authorizeCode: String) async -> Bool
+}
+
+/// The client over the Oxy API (every call public).
+public struct HttpCommonsOAuthClient: CommonsOAuthClient {
+  let transport: AuthTransport
+  let clock: () -> Double
+
+  public init(transport: AuthTransport, clock: () -> Double) {
+    self.transport = transport
+    self.clock = clock
+  }
+
+  public func start(clientId: String, oauth: CommonsOAuthContext) async -> CommonsSignInHandle? {
+    await startCommonsSignIn(clientId: clientId, sessionToken: SecureRandom.hex(byteCount: 32), nowMs: clock(), transport: transport, oauth: oauth)
+  }
+
+  public func poll(_ sessionToken: String) async -> CommonsOAuthPoll? {
+    await pollCommonsOAuth(sessionToken: sessionToken, transport: transport)
+  }
+
+  public func finalize(_ sessionToken: String) async -> CommonsOAuthCode? {
+    await finalizeCommonsOAuth(sessionToken: sessionToken, transport: transport)
+  }
+
+  public func deny(_ authorizeCode: String) async -> Bool {
+    await denyCommonsSignIn(authorizeCode: authorizeCode, transport: transport)
+  }
+}
+
+/// A scheduled poll that can be called off.
+public protocol CommonsLaneTimer {
+  func cancel()
+}
+
+/// Runs `run` after `delayMs` (injected so a test drives the polls).
+public typealias CommonsLaneScheduler = (Double, () async -> Void) -> CommonsLaneTimer
+
+struct TaskTimer: CommonsLaneTimer {
+  let running: Task<Void>
+
+  func cancel() { running.cancel() }
+}
+
+/// The default scheduler: a task that sleeps, then runs.
+public func commonsLaneSleep(_ delayMs: Double, _ run: () async -> Void) -> CommonsLaneTimer {
+  TaskTimer(running: Task.run { signal in
+    do {
+      try await sleep(for: .milliseconds(delayMs), cancellation: signal)
+    } catch {
+      return
+    }
+    await run()
+  })
+}
+
+/// Where the lane's one request stands. `confirmed` and `denied` are terminal and delivered; `failed` is terminal and NOT delivered
+/// (the page offers a fresh request).
+public enum CommonsOAuthPhase: Equatable {
+  case idle
+  case starting
+  case waiting
+  case finalizing
+  case confirmed
+  case denied
+  case failed
+}
+
+/// Why the lane stopped; said with the page's own copy, never raw.
+public enum CommonsOAuthFailure: Equatable {
+  /// The request could not be created (any server refusal arrives as this one, so nothing about the application can be probed).
+  case startFailed
+  case requestExpired
+  /// Its state could not be read for several polls in a row.
+  case unreachable
+  /// Finalizing failed: the request may be spent, so a new one is the only way on.
+  case finalizeFailed
+  /// The server bound the code to another redirect URI: never delivered.
+  case redirectMismatch
+}
+
+/// The lane's one deliverable outcome.
+public enum CommonsOAuthOutcome: Equatable {
+  case code(String)
+  case denied
+}
+
+/// The lane: its observed facts (never the secret token, never the code) and its three verbs.
+@Observable
+public final class CommonsOAuthLane {
+  public private(set) var phase: CommonsOAuthPhase = .idle
+  /// PUBLIC single-use approval code: safe to show, deep-link and encode.
+  public private(set) var authorizeCode: String? = none
+  /// PUBLIC `oxycommons://approve?…` payload of the QR.
+  public private(set) var qrPayload: String? = none
+  /// The server's expiry (epoch ms).
+  public private(set) var expiresAt: Double? = none
+  /// The approver opened the request in Commons (their own signal).
+  public private(set) var openedInCommons: Bool = false
+  /// Set only while `failed`.
+  public private(set) var failure: CommonsOAuthFailure? = none
+
+  @ObservationIgnored let client: CommonsOAuthClient
+  @ObservationIgnored let clientId: String
+  @ObservationIgnored let oauth: CommonsOAuthContext
+  @ObservationIgnored let onOutcome: (CommonsOAuthOutcome) -> Void
+  @ObservationIgnored let pollIntervalMs: Double
+  @ObservationIgnored let schedule: CommonsLaneScheduler
+  @ObservationIgnored let now: () -> Double
+  /// The SECRET finalize credential.
+  @ObservationIgnored var sessionToken: String? = none
+  /// Bumped by every start and by dispose: a step of a superseded attempt abandons itself.
+  @ObservationIgnored var generation = 0
+  @ObservationIgnored var timer: CommonsLaneTimer? = none
+  @ObservationIgnored var consecutivePollFailures = 0
+  /// Latched before the finalize call and never cleared for that request.
+  @ObservationIgnored var finalizeStarted = false
+  /// Latched by the one outcome.
+  @ObservationIgnored var settled = false
+  @ObservationIgnored var disposed = false
+
+  public init(client: CommonsOAuthClient, binding: CommonsOAuthBinding, onOutcome: (CommonsOAuthOutcome) -> Void, pollIntervalMs: Double = COMMONS_OAUTH_POLL_INTERVAL_MS, schedule: CommonsLaneScheduler = commonsLaneSleep, now: () -> Double = { Date.now.millisecondsSince1970 }) {
+    self.client = client
+    self.clientId = binding.clientId
+    self.oauth = binding.oauth
+    self.onOutcome = onOutcome
+    self.pollIntervalMs = pollIntervalMs
+    self.schedule = schedule
+    self.now = now
+  }
+
+  /// The progress the page reports, derived from what the lane observed; none when there is nothing honest to say.
+  public var progress: SignInRequestProgress? {
+    switch phase {
+    case .idle, .failed, .denied:
+      return none
+    case .starting:
+      return .preparing
+    case .waiting:
+      if openedInCommons {
+        return .openedInCommons
+      }
+      return .awaitingApproval
+    case .finalizing:
+      return .confirmingIdentity
+    case .confirmed:
+      return .identityConfirmed
+    }
+  }
+
+  /// Ensures a live request: a no-op while one is starting, waiting, finalizing or delivered; from `idle` the first, from `failed` a
+  /// BRAND-NEW one (a new secret, a new approval), the only recovery from a spent request.
+  public func start() async {
+    if disposed || settled {
+      return
+    }
+    if phase != .idle && phase != .failed {
+      return
+    }
+    generation += 1
+    let attempt = generation
+    clearTimer()
+    sessionToken = none
+    consecutivePollFailures = 0
+    finalizeStarted = false
+    reset(.starting)
+    await createRequest(attempt)
+  }
+
+  /// The person backed out: the denial is reported once, at once, and the pending request withdrawn by its PUBLIC code, best effort
+  /// (a failed withdrawal changes nothing: the request expires on its own).
+  public func cancel() async {
+    if disposed || settled {
+      return
+    }
+    clearTimer()
+    let code = authorizeCode
+    emit(.denied)
+    if let withdrawn = code {
+      _ = await client.deny(withdrawn)
+    }
+  }
+
+  /// Stops everything without an outcome: the page is going away. The pending request is NOT withdrawn (the person may be approving
+  /// it on their phone); it expires on its own.
+  public func dispose() {
+    disposed = true
+    generation += 1
+    clearTimer()
+  }
+
+  func reset(_ next: CommonsOAuthPhase) {
+    phase = next
+    authorizeCode = none
+    qrPayload = none
+    expiresAt = none
+    openedInCommons = false
+    failure = none
+  }
+
+  func fail(_ why: CommonsOAuthFailure) {
+    clearTimer()
+    phase = .failed
+    failure = why
+  }
+
+  func emit(_ outcome: CommonsOAuthOutcome) {
+    if settled {
+      return
+    }
+    settled = true
+    clearTimer()
+    switch outcome {
+    case .code(_):
+      phase = .confirmed
+    case .denied:
+      phase = .denied
+    }
+    failure = none
+    onOutcome(outcome)
+  }
+
+  func clearTimer() {
+    timer?.cancel()
+    timer = none
+  }
+
+  func isCurrent(_ attempt: Int) -> Bool {
+    !disposed && attempt == generation
+  }
+
+  func createRequest(_ attempt: Int) async {
+    let handle = await client.start(clientId: clientId, oauth: oauth)
+    if !isCurrent(attempt) {
+      return
+    }
+    guard let made = handle else {
+      fail(.startFailed)
+      return
+    }
+    sessionToken = made.sessionToken
+    phase = .waiting
+    authorizeCode = made.authorizeCode
+    qrPayload = made.qrPayload
+    expiresAt = made.expiresAt
+    openedInCommons = false
+    failure = none
+    schedulePoll(attempt)
+  }
+
+  func schedulePoll(_ attempt: Int) {
+    clearTimer()
+    timer = schedule(pollIntervalMs, { await self.poll(attempt) })
+  }
+
+  func poll(_ attempt: Int) async {
+    if !isCurrent(attempt) {
+      return
+    }
+    guard let token = sessionToken else {
+      return
+    }
+    if let expiry = expiresAt {
+      if now() >= expiry {
+        fail(.requestExpired)
+        return
+      }
+    }
+    let answer = await client.poll(token)
+    if !isCurrent(attempt) {
+      return
+    }
+    guard let status = answer else {
+      consecutivePollFailures += 1
+      if consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES {
+        fail(.unreachable)
+        return
+      }
+      schedulePoll(attempt)
+      return
+    }
+    consecutivePollFailures = 0
+    switch status.state {
+    case .authorized:
+      await finalize(attempt, token)
+      return
+    case .cancelled:
+      emit(.denied)
+      return
+    case .expired:
+      fail(.requestExpired)
+      return
+    case .pending:
+      if status.opened && !openedInCommons {
+        openedInCommons = true
+      }
+      schedulePoll(attempt)
+    }
+  }
+
+  /// The code, once per request: the latch is set before the call and never cleared, so an ambiguous failure ends the lane.
+  func finalize(_ attempt: Int, _ token: String) async {
+    if finalizeStarted {
+      return
+    }
+    finalizeStarted = true
+    clearTimer()
+    phase = .finalizing
+    let minted = await client.finalize(token)
+    if !isCurrent(attempt) {
+      // The page went (or restarted) while the code was in flight: an orphaned code expires unused.
+      return
+    }
+    guard let result = minted else {
+      fail(.finalizeFailed)
+      return
+    }
+    if result.redirectUri != oauth.redirectUri {
+      fail(.redirectMismatch)
+      return
+    }
+    emit(.code(result.code))
+  }
+}

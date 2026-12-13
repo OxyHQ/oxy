@@ -8,6 +8,7 @@ import AccountsChrome
 import Alia
 import AskAlia
 import I18n
+import Navigation
 import OxyAccountSheet
 import OxyHost
 import Routes
@@ -23,8 +24,9 @@ struct RootLayout: View {
   private let appearance = Appearance.shared
   @Environment(\.pathname) private var pathname
 
-  /// The shell is drawn around the stack for a signed-in person on any page but the invitation.
-  func shelled() -> Bool { session.signedIn && !pathname.hasPrefix("/invitation") }
+  /// The shell is drawn around the stack for a signed-in person on any page but those that stand alone (the invitation, the sign-in
+  /// pages).
+  func shelled() -> Bool { session.signedIn && !standsAlone(pathname) }
 
   var body: some View {
     // A device's details are a modal over the devices in the original's stack (`devices/_layout.tsx`, `presentation: 'modal'`): a sheet,

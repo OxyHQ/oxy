@@ -41,3 +41,16 @@ test("an address selects its destination: Home at /, a device's detail its devic
   #expect(selectedNav("/invitation") == none)
   #expect(navSection("") == "/")
 }
+
+test("the invitation and the sign-in pages stand alone; the app's pages are in the shell") {
+  #expect(standsAlone("/invitation"))
+  #expect(standsAlone("/login"))
+  #expect(standsAlone("/authorize"))
+  #expect(standsAlone("/mcp/link"))
+  #expect(standsAlone("/email-signin"))
+  #expect(standsAlone("/device"))
+  #expect(!standsAlone("/"))
+  #expect(!standsAlone("/security"))
+  #expect(!standsAlone("/devices/abc"))
+  #expect(!standsAlone("/loginx"))
+}

@@ -871,26 +871,45 @@
     }
   },
   "authorize": {
-    "preparingSession": "Preparing session…",
-    "loadingRequest": "Loading authorization request…",
-    "errorTitle": "Authorization Error",
-    "goBack": "Go Back",
-    "appFallback": "An app",
-    "appFallbackInline": "the app",
-    "wantsToAccess": "wants to access your account",
-    "permissionsTitle": "This app will be able to:",
-    "permissionVerify": "Verify your identity",
-    "permissionProfile": "Access your public profile information",
+    "title": "Continue to {{app}}",
     "cancel": "Cancel",
-    "sessionNotReady": "Session Not Ready…",
-    "continue": "Continue",
-    "authorizedSuccess": "Authorized {{app}} to access your Oxy identity.",
+    "signingIn": "Signing you in…",
+    "relayFailedTitle": "Sign-in could not be completed",
+    "silentUnsupportedTitle": "Oxy always asks you first",
+    "silentUnsupportedDesc": "This app asked to sign you in without showing you anything. Oxy does not authorize access that way. Go back to the app and start sign-in again.",
+    "tokenLinkRetiredTitle": "Nothing was approved",
+    "tokenLinkRetiredDesc": "This kind of sign-in link can't approve anything. To sign in on another device, scan the code it shows or open its link, then check that the code matches before you approve.",
+    "requestTitle": "Authorization request",
+    "requestUnavailable": "We couldn't load the details of this request.",
+    "completeTitle": "Authorization complete",
+    "deniedTitle": "Authorization denied",
+    "completeDesc": "You can close this window.",
+    "deniedDesc": "The request was denied. You can close this window.",
+    "noRequestTitle": "No authorization request",
+    "noRequestDesc": "Open the app you want to sign in to and try again. The authorization request starts there.",
+    "goToSignIn": "Go to sign in",
+    "commons": {
+      "description": "Approve this in Oxy on your phone. You do not need to sign in here first.",
+      "openOnThisDevice": "I have Oxy on this device",
+      "signInHere": "Sign in on this device instead",
+      "errors": {
+        "startFailed": "We couldn't start this request. Please try again.",
+        "requestExpired": "This request expired before it was approved.",
+        "unreachable": "We lost contact with this request and couldn't tell whether it was approved.",
+        "finalizeFailed": "We couldn't complete this authorization. Start a new request to try again.",
+        "redirectMismatch": "This authorization couldn't be delivered safely. Go back to the app and start again."
+      }
+    },
     "errors": {
-      "noToken": "No authorization token provided",
-      "alreadyProcessed": "This authorization request has already been processed or expired",
-      "loadFailed": "Failed to load authorization request",
-      "noSession": "No active session. Please sign in first.",
-      "authorizeFailed": "Failed to authorize"
+      "noRequest": "No authorization request found. Return to the app and try again.",
+      "invalidMcpRequest": "The MCP authorization request is missing a required secure binding.",
+      "unresolvedApplication": "Unable to identify the requesting application.",
+      "mcpBindingMissing": "The MCP account or resource binding is missing.",
+      "mcpUnverified": "Unable to verify the exact MCP account and resource request.",
+      "mcpAccountNotChosen": "Select and verify the MCP account before allowing access.",
+      "signInRequired": "Sign in required to authorize this request.",
+      "authorizationFailed": "Authorization failed",
+      "authorizationFailedReturn": "Authorization failed. Return to the app and try again."
     }
   },
   "alia": {
@@ -911,5 +930,10 @@
   },
   "invitation": {
     "title": "Account invitation"
+  },
+  "login": {
+    "errors": {
+      "sessionExpired": "Your session expired. Please sign in again."
+    }
   }
 }

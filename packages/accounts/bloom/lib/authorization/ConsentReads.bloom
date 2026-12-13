@@ -1,0 +1,343 @@
+// The API's answers the authorize page decides on, read fail-safe (`lib/schemas.ts` of auth.oxy.so over `@oxy.so/contracts`):
+// `oauthConsentDecisionSchema` (a body that does not validate shows the consent screen, never an auto-approval),
+// `mcpOAuthConsentResponseSchema` (strict: the exact account, resource, capabilities and catalog actions travel as one contract, so
+// the page cannot assemble a plausible but different summary from the address), `publicApplicationSchema` and
+// `mcpOAuthClientInfoResponseSchema`.
+
+/// The body's `data` when it is the API's envelope, else the body.
+public func unwrappedBody(_ body: JSONValue?) -> JSONValue? {
+  guard let o = body?.object else {
+    return body
+  }
+  if o.keys.contains("data") {
+    return o["data"]
+  }
+  return body
+}
+
+/// Whether the consent screen must be shown (`consentRequiredFromBody`): false only for a decision the contract admits, `false` with
+/// `trusted` or `granted`; `true` with `new` or `scope_changed` (its `userConsentScopes`, when there, a list of text). Anything else,
+/// a malformed body, an unknown reason, a reason that contradicts its flag, nothing at all, is `true`.
+public func consentRequiredFromBody(_ body: JSONValue?) -> Bool {
+  guard let o = unwrappedBody(body)?.object else {
+    return true
+  }
+  guard let required = o["consentRequired"]?.bool else {
+    return true
+  }
+  let reason = o["reason"]?.string ?? ""
+  if !required {
+    return !(reason == "trusted" || reason == "granted")
+  }
+  return true
+}
+
+/// Whether the decision itself validates (the contract's discriminated union), whatever it says.
+public func consentDecisionValid(_ body: JSONValue?) -> Bool {
+  guard let o = unwrappedBody(body)?.object else {
+    return false
+  }
+  guard let required = o["consentRequired"]?.bool else {
+    return false
+  }
+  let reason = o["reason"]?.string ?? ""
+  if !required {
+    return reason == "trusted" || reason == "granted"
+  }
+  if reason != "new" && reason != "scope_changed" {
+    return false
+  }
+  if let scopes = o["userConsentScopes"] {
+    return textList(scopes, minimum: 0) != none
+  }
+  return true
+}
+
+/// A list of text (each at least one character), at least `minimum` long; none otherwise.
+func textList(_ value: JSONValue?, minimum: Int) -> [String]? {
+  guard let items = value?.array else {
+    return none
+  }
+  var out: [String] = []
+  for item in items {
+    guard let text = item.string else {
+      return none
+    }
+    if text.isEmpty {
+      return none
+    }
+    out.append(text)
+  }
+  return out.count >= minimum ? out : none
+}
+
+/// An optional text field: absent is none, present must be text (one character at least when `nonEmpty`).
+func optionalText(_ o: [String: JSONValue], _ key: String, nonEmpty: Bool = false) -> (ok: Bool, value: String?) {
+  guard let held = o[key] else {
+    return (true, none)
+  }
+  guard let text = held.string else {
+    return (false, none)
+  }
+  if nonEmpty && text.isEmpty {
+    return (false, none)
+  }
+  return (true, text)
+}
+
+/// Whether `o` has only `allowed` keys (a strict schema).
+func onlyKeys(_ o: [String: JSONValue], _ allowed: [String]) -> Bool {
+  for key in o.keys {
+    if !allowed.contains(key) {
+      return false
+    }
+  }
+  return true
+}
+
+/// A requesting application as the API projects it (`publicApplicationSchema`).
+public struct PublicApplication: Equatable {
+  public let id: String
+  public let name: String
+  public let description: String?
+  public let icon: String?
+  public let websiteUrl: String?
+  public let privacyPolicyUrl: String?
+  public let termsUrl: String?
+  /// `first_party`, `third_party`, `internal` or `system`.
+  public let type: String
+  public let isOfficial: Bool
+  public let isInternal: Bool
+  public let scopes: [String]
+  public let developerName: String?
+}
+
+let PUBLIC_APPLICATION_KEYS: [String] = ["id", "name", "description", "icon", "websiteUrl", "privacyPolicyUrl", "termsUrl", "type", "isOfficial", "isInternal", "scopes", "developerName"]
+let APPLICATION_TYPES: [String] = ["first_party", "third_party", "internal", "system"]
+
+/// The application, or none for anything the contract refuses.
+public func readPublicApplication(_ value: JSONValue?) -> PublicApplication? {
+  guard let o = value?.object else {
+    return none
+  }
+  guard let id = o["id"]?.string, let name = o["name"]?.string, let type = o["type"]?.string else {
+    return none
+  }
+  if !APPLICATION_TYPES.contains(type) {
+    return none
+  }
+  guard let official = o["isOfficial"]?.bool, let internal = o["isInternal"]?.bool else {
+    return none
+  }
+  guard let scopeItems = o["scopes"]?.array else {
+    return none
+  }
+  var scopes: [String] = []
+  for item in scopeItems {
+    guard let scope = item.string else {
+      return none
+    }
+    scopes.append(scope)
+  }
+  let description = optionalText(o, "description")
+  let icon = optionalText(o, "icon")
+  let website = optionalText(o, "websiteUrl")
+  let privacy = optionalText(o, "privacyPolicyUrl")
+  let terms = optionalText(o, "termsUrl")
+  let developer = optionalText(o, "developerName")
+  if !description.ok || !icon.ok || !website.ok || !privacy.ok || !terms.ok || !developer.ok {
+    return none
+  }
+  return PublicApplication(
+    id: id,
+    name: name,
+    description: description.value,
+    icon: icon.value,
+    websiteUrl: website.value,
+    privacyPolicyUrl: privacy.value,
+    termsUrl: terms.value,
+    type: type,
+    isOfficial: official,
+    isInternal: internal,
+    scopes: scopes,
+    developerName: developer.value,
+  )
+}
+
+/// `GET /auth/oauth/client/:clientId`'s application (`payload.application`).
+public func readOAuthClientApplication(_ payload: JSONValue?) -> PublicApplication? {
+  readPublicApplication(payload?.object?["application"])
+}
+
+/// An external MCP client's application (`mcpOAuthClientApplicationSchema`: the public projection and its `clientId`, strict).
+public func readMcpClientApplication(_ value: JSONValue?) -> PublicApplication? {
+  guard let o = value?.object else {
+    return none
+  }
+  if !onlyKeys(o, PUBLIC_APPLICATION_KEYS + ["clientId"]) {
+    return none
+  }
+  if (o["clientId"]?.string ?? "").isEmpty {
+    return none
+  }
+  return readPublicApplication(value)
+}
+
+/// `GET /auth/mcp/oauth/client/:clientId`'s application (`mcpOAuthClientInfoResponseSchema`, strict).
+public func readMcpClientInfo(_ payload: JSONValue?) -> PublicApplication? {
+  guard let o = payload?.object else {
+    return none
+  }
+  if !onlyKeys(o, ["application"]) {
+    return none
+  }
+  return readMcpClientApplication(o["application"])
+}
+
+/// A trusted application (`isTrustedApplication`): official, internal, or of a first-party, internal or system type. Its own sign-in
+/// has no permissions to grant.
+public func isTrustedApplication(_ app: PublicApplication) -> Bool {
+  app.isOfficial || app.isInternal || app.type == "first_party" || app.type == "internal" || app.type == "system"
+}
+
+/// The account an MCP grant is bound to.
+public struct McpConsentAccount: Equatable {
+  public let id: String
+  public let displayName: String?
+  public let handle: String?
+  public let avatar: String?
+}
+
+/// An effectful action of the catalog (never a `read` one).
+public struct McpWriteAction: Equatable {
+  public let name: String
+  public let version: String
+  public let description: String
+  public let requiredCapabilities: [String]
+  public let effect: String
+}
+
+/// The exact, server-resolved context shown before an external MCP grant.
+public struct McpConsentContext: Equatable {
+  public let client: PublicApplication
+  public let account: McpConsentAccount
+  public let resourceAppId: String
+  public let resourceUri: String
+  public let resourceApplication: PublicApplication
+  public let capabilities: [String]
+  public let writeActions: [McpWriteAction]
+}
+
+/// The MCP consent decision and its context.
+public struct McpConsent: Equatable {
+  public let consentRequired: Bool
+  public let context: McpConsentContext
+}
+
+/// The MCP consent answer (`mcpConsentFromBody`), or none for anything the strict contract refuses.
+public func readMcpConsent(_ body: JSONValue?) -> McpConsent? {
+  guard let o = unwrappedBody(body)?.object else {
+    return none
+  }
+  if !onlyKeys(o, ["consentRequired", "context"]) {
+    return none
+  }
+  guard let required = o["consentRequired"]?.bool else {
+    return none
+  }
+  guard let c = o["context"]?.object else {
+    return none
+  }
+  if !onlyKeys(c, ["client", "account", "resource", "capabilities", "writeActions"]) {
+    return none
+  }
+  guard let client = readMcpClientApplication(c["client"]) else {
+    return none
+  }
+  guard let a = c["account"]?.object else {
+    return none
+  }
+  if !onlyKeys(a, ["id", "displayName", "handle", "avatar"]) {
+    return none
+  }
+  let accountId = a["id"]?.string ?? ""
+  let displayName = optionalText(a, "displayName", nonEmpty: true)
+  let handle = optionalText(a, "handle", nonEmpty: true)
+  let avatar = optionalText(a, "avatar", nonEmpty: true)
+  if accountId.isEmpty || !displayName.ok || !handle.ok || !avatar.ok {
+    return none
+  }
+  guard let r = c["resource"]?.object else {
+    return none
+  }
+  if !onlyKeys(r, ["appId", "uri", "application"]) {
+    return none
+  }
+  let appId = r["appId"]?.string ?? ""
+  let uri = r["uri"]?.string ?? ""
+  if appId.isEmpty || URL(string: uri) == none {
+    return none
+  }
+  guard let resourceApplication = readPublicApplication(r["application"]) else {
+    return none
+  }
+  guard let capabilities = textList(c["capabilities"], minimum: 1) else {
+    return none
+  }
+  guard let actionItems = c["writeActions"]?.array else {
+    return none
+  }
+  var actions: [McpWriteAction] = []
+  for item in actionItems {
+    guard let action = readMcpWriteAction(item) else {
+      return none
+    }
+    actions.append(action)
+  }
+  return McpConsent(
+    consentRequired: required,
+    context: McpConsentContext(
+      client: client,
+      account: McpConsentAccount(id: accountId, displayName: displayName.value, handle: handle.value, avatar: avatar.value),
+      resourceAppId: appId,
+      resourceUri: uri,
+      resourceApplication: resourceApplication,
+      capabilities: capabilities,
+      writeActions: actions,
+    ),
+  )
+}
+
+let EFFECTFUL: [String] = ["write", "external", "financial", "security"]
+
+/// One effectful action, strict; a `read` action is refused (consent lists only what changes something).
+func readMcpWriteAction(_ value: JSONValue) -> McpWriteAction? {
+  guard let o = value.object else {
+    return none
+  }
+  if !onlyKeys(o, ["name", "version", "description", "requiredCapabilities", "effect"]) {
+    return none
+  }
+  let name = o["name"]?.string ?? ""
+  let version = o["version"]?.string ?? ""
+  let description = o["description"]?.string ?? ""
+  let effect = o["effect"]?.string ?? ""
+  if name.isEmpty || version.isEmpty || description.trimmed().isEmpty || !EFFECTFUL.contains(effect) {
+    return none
+  }
+  guard let required = textList(o["requiredCapabilities"], minimum: 1) else {
+    return none
+  }
+  return McpWriteAction(name: name, version: version, description: description, requiredCapabilities: required, effect: effect)
+}
+
+/// Only an entirely valid MCP context may suppress the consent screen.
+public func mcpConsentRequiredFromBody(_ body: JSONValue?) -> Bool {
+  readMcpConsent(body)?.consentRequired ?? true
+}
+
+/// The code `POST /auth/oauth/authorize` minted, or none: a 2xx without a code violates the contract and is never delivered.
+public func authorizedCode(_ payload: JSONValue?) -> String? {
+  let code = payload?.object?["code"]?.string ?? ""
+  return code.isEmpty ? none : code
+}

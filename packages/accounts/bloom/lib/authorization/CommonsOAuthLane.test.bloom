@@ -1,0 +1,267 @@
+import OxyCore
+import OxyClient
+import OxyAuthorize
+import Authorization
+
+// commons-oauth-request.test.ts: the no-session lane.
+
+let LANE_BINDING = CommonsOAuthBinding(clientId: "oxy_dk_rp", oauth: CommonsOAuthContext(redirectUri: "https://rp.example.com/cb", codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", scope: "openid"))
+
+/// A client that answers in turn and keeps what it was asked.
+final class FakeCommonsClient: CommonsOAuthClient {
+  var calls: [String] = []
+  var started: [CommonsSignInHandle?] = []
+  var polls: [CommonsOAuthPoll?] = []
+  var finals: [CommonsOAuthCode?] = []
+  var denies = true
+
+  func start(clientId: String, oauth: CommonsOAuthContext) async -> CommonsSignInHandle? {
+    calls.append("start \(clientId) \(JSON.stringify(commonsOAuthJSON(oauth)))")
+    return started.isEmpty ? none : started.removeFirst()
+  }
+
+  func poll(_ sessionToken: String) async -> CommonsOAuthPoll? {
+    calls.append("poll \(sessionToken)")
+    return polls.isEmpty ? none : polls.removeFirst()
+  }
+
+  func finalize(_ sessionToken: String) async -> CommonsOAuthCode? {
+    calls.append("finalize \(sessionToken)")
+    return finals.isEmpty ? none : finals.removeFirst()
+  }
+
+  func deny(_ authorizeCode: String) async -> Bool {
+    calls.append("deny \(authorizeCode)")
+    return denies
+  }
+}
+
+final class ManualTimer: CommonsLaneTimer {
+  var cancelled = false
+
+  func cancel() {
+    cancelled = true
+  }
+}
+
+/// The polls the lane scheduled, run by the test one at a time.
+final class ManualClock {
+  var runs: [() async -> Void] = []
+  var timers: [ManualTimer] = []
+  var nowMs = 1000.0
+
+  func schedule(_ delayMs: Double, _ run: () async -> Void) -> CommonsLaneTimer {
+    let timer = ManualTimer()
+    runs.append(run)
+    timers.append(timer)
+    return timer
+  }
+
+  /// Runs the newest scheduled poll that was not called off.
+  func fire() async {
+    guard let run = runs.last, let timer = timers.last else {
+      return
+    }
+    runs = []
+    timers = []
+    if !timer.cancelled {
+      await run()
+    }
+  }
+}
+
+func handle(_ token: String, code: String = "AB-CD", expiresAt: Double = 100000.0) -> CommonsSignInHandle {
+  CommonsSignInHandle(sessionToken: token, authorizeCode: code, qrPayload: "oxycommons://approve?code=\(code)", approvalUrl: "", expiresAt: expiresAt)
+}
+
+final class Outcomes {
+  var list: [CommonsOAuthOutcome] = []
+}
+
+func lane(_ client: FakeCommonsClient, _ clock: ManualClock, _ outcomes: Outcomes) -> CommonsOAuthLane {
+  CommonsOAuthLane(
+    client: client,
+    binding: LANE_BINDING,
+    onOutcome: { outcome in outcomes.list.append(outcome) },
+    schedule: { delay, run in clock.schedule(delay, run) },
+    now: { clock.nowMs },
+  )
+}
+
+test("creates the request with the OAuth context already bound, and exposes only the PUBLIC handle") {
+  let client = FakeCommonsClient()
+  client.started = [handle("secret-token")]
+  let clock = ManualClock()
+  let subject = lane(client, clock, Outcomes())
+  await subject.start()
+  #expect(client.calls == ["start oxy_dk_rp {\"redirectUri\":\"https://rp.example.com/cb\",\"codeChallenge\":\"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM\",\"codeChallengeMethod\":\"S256\",\"scope\":\"openid\"}"])
+  #expect(subject.phase == CommonsOAuthPhase.waiting)
+  #expect(subject.authorizeCode == "AB-CD")
+  #expect(subject.qrPayload == "oxycommons://approve?code=AB-CD")
+  #expect(subject.progress == SignInRequestProgress.awaitingApproval)
+  #expect(!(subject.qrPayload ?? "").contains("secret-token"))
+}
+
+test("'opened in Commons' is reported only from the approver's own signal") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [CommonsOAuthPoll(state: .pending, opened: false), CommonsOAuthPoll(state: .pending, opened: true)]
+  let clock = ManualClock()
+  let subject = lane(client, clock, Outcomes())
+  await subject.start()
+  await clock.fire()
+  #expect(!subject.openedInCommons)
+  await clock.fire()
+  #expect(subject.openedInCommons)
+  #expect(subject.progress == SignInRequestProgress.openedInCommons)
+}
+
+test("finalizes exactly once on authorization and emits the code") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [CommonsOAuthPoll(state: .authorized, opened: true)]
+  client.finals = [CommonsOAuthCode(code: "code-1", redirectUri: "https://rp.example.com/cb", expiresIn: 60.0)]
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  await clock.fire()
+  await clock.fire()
+  #expect(outcomes.list == [CommonsOAuthOutcome.code("code-1")])
+  #expect(subject.phase == CommonsOAuthPhase.confirmed)
+  #expect(client.calls.filter { $0.hasPrefix("finalize") } == ["finalize t1"])
+}
+
+test("a finalize failure fails closed: no retry, no outcome; 'try again' is a BRAND-NEW request, never a second finalize") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1"), handle("t2", code: "EF-GH")]
+  client.polls = [CommonsOAuthPoll(state: .authorized, opened: false)]
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  await clock.fire()
+  #expect(subject.phase == CommonsOAuthPhase.failed)
+  #expect(subject.failure == CommonsOAuthFailure.finalizeFailed)
+  #expect(outcomes.list.isEmpty)
+  await clock.fire()
+  #expect(client.calls.filter { $0.hasPrefix("finalize") } == ["finalize t1"])
+  await subject.start()
+  #expect(subject.authorizeCode == "EF-GH")
+  #expect(client.calls.filter { $0.hasPrefix("start") }.count == 2)
+  #expect(client.calls.filter { $0.hasPrefix("finalize") } == ["finalize t1"])
+}
+
+test("a mismatched redirect binding fails closed instead of delivering the code") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [CommonsOAuthPoll(state: .authorized, opened: false)]
+  client.finals = [CommonsOAuthCode(code: "code-1", redirectUri: "https://evil.example/cb", expiresIn: 60.0)]
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  await clock.fire()
+  #expect(subject.failure == CommonsOAuthFailure.redirectMismatch)
+  #expect(outcomes.list.isEmpty)
+}
+
+test("a denial ends the lane with access denied and never finalizes") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [CommonsOAuthPoll(state: .cancelled, opened: true)]
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  await clock.fire()
+  #expect(outcomes.list == [CommonsOAuthOutcome.denied])
+  #expect(client.calls.filter { $0.hasPrefix("finalize") }.isEmpty)
+}
+
+test("a server-reported expiry ends the lane without delivering anything") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [CommonsOAuthPoll(state: .expired, opened: false)]
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  await clock.fire()
+  #expect(subject.failure == CommonsOAuthFailure.requestExpired)
+  #expect(outcomes.list.isEmpty)
+}
+
+test("a request that outlives its own expiry stops before asking the server again") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1", expiresAt: 2000.0)]
+  let clock = ManualClock()
+  let subject = lane(client, clock, Outcomes())
+  await subject.start()
+  clock.nowMs = 2000.0
+  await clock.fire()
+  #expect(subject.failure == CommonsOAuthFailure.requestExpired)
+  #expect(client.calls.filter { $0.hasPrefix("poll") }.isEmpty)
+}
+
+test("cancelling reports the denial once and withdraws with the PUBLIC code; a failed withdrawal still reports it") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.denies = false
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  await subject.cancel()
+  await subject.cancel()
+  #expect(outcomes.list == [CommonsOAuthOutcome.denied])
+  #expect(client.calls.filter { $0.hasPrefix("deny") } == ["deny AB-CD"])
+}
+
+test("disposing stops the lane without delivering anything or withdrawing the request") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [CommonsOAuthPoll(state: .authorized, opened: false)]
+  let clock = ManualClock()
+  let outcomes = Outcomes()
+  let subject = lane(client, clock, outcomes)
+  await subject.start()
+  subject.dispose()
+  await clock.fire()
+  await subject.start()
+  #expect(outcomes.list.isEmpty)
+  #expect(client.calls.filter { $0.hasPrefix("poll") || $0.hasPrefix("deny") }.isEmpty)
+}
+
+test("bounded poll failures end in a visible failure, not a retry storm; a transient one does not end the lane") {
+  let client = FakeCommonsClient()
+  client.started = [handle("t1")]
+  client.polls = [none, CommonsOAuthPoll(state: .pending, opened: false), none, none, none, none]
+  let clock = ManualClock()
+  let subject = lane(client, clock, Outcomes())
+  await subject.start()
+  await clock.fire()
+  #expect(subject.phase == CommonsOAuthPhase.waiting)
+  await clock.fire()
+  await clock.fire()
+  await clock.fire()
+  await clock.fire()
+  #expect(subject.phase == CommonsOAuthPhase.waiting)
+  await clock.fire()
+  #expect(subject.failure == CommonsOAuthFailure.unreachable)
+}
+
+test("a request that cannot be created reports a failure and delivers nothing; start is idempotent while one is live") {
+  let failing = FakeCommonsClient()
+  let outcomes = Outcomes()
+  let refused = lane(failing, ManualClock(), outcomes)
+  await refused.start()
+  #expect(refused.failure == CommonsOAuthFailure.startFailed)
+  #expect(outcomes.list.isEmpty)
+  let client = FakeCommonsClient()
+  client.started = [handle("t1"), handle("t2")]
+  let live = lane(client, ManualClock(), Outcomes())
+  await live.start()
+  await live.start()
+  #expect(client.calls.filter { $0.hasPrefix("start") }.count == 1)
+}

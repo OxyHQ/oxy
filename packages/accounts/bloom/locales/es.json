@@ -871,26 +871,45 @@
     }
   },
   "authorize": {
-    "preparingSession": "Preparando sesión…",
-    "loadingRequest": "Cargando solicitud de autorización…",
-    "errorTitle": "Error de autorización",
-    "goBack": "Volver",
-    "appFallback": "Una app",
-    "appFallbackInline": "la app",
-    "wantsToAccess": "quiere acceder a tu cuenta",
-    "permissionsTitle": "Esta app podrá:",
-    "permissionVerify": "Verificar tu identidad",
-    "permissionProfile": "Acceder a la información de tu perfil público",
+    "title": "Continuar a {{app}}",
     "cancel": "Cancelar",
-    "sessionNotReady": "Sesión no lista…",
-    "continue": "Continuar",
-    "authorizedSuccess": "Has autorizado a {{app}} a acceder a tu identidad de Oxy.",
+    "signingIn": "Iniciando sesión…",
+    "relayFailedTitle": "No se pudo completar el inicio de sesión",
+    "silentUnsupportedTitle": "Oxy siempre te pregunta antes",
+    "silentUnsupportedDesc": "Esta app pidió iniciar tu sesión sin mostrarte nada. Oxy no autoriza el acceso de esa forma. Vuelve a la app e inicia sesión de nuevo.",
+    "tokenLinkRetiredTitle": "No se aprobó nada",
+    "tokenLinkRetiredDesc": "Este tipo de enlace de inicio de sesión no puede aprobar nada. Para iniciar sesión en otro dispositivo, escanea el código que muestra o abre su enlace y comprueba que el código coincide antes de aprobar.",
+    "requestTitle": "Solicitud de autorización",
+    "requestUnavailable": "No pudimos cargar los detalles de esta solicitud.",
+    "completeTitle": "Autorización completada",
+    "deniedTitle": "Autorización denegada",
+    "completeDesc": "Puedes cerrar esta ventana.",
+    "deniedDesc": "La solicitud fue denegada. Puedes cerrar esta ventana.",
+    "noRequestTitle": "Sin solicitud de autorización",
+    "noRequestDesc": "Abre la app en la que quieres iniciar sesión e inténtalo de nuevo. La solicitud de autorización empieza ahí.",
+    "goToSignIn": "Ir a iniciar sesión",
+    "commons": {
+      "description": "Apruébalo en Oxy desde tu móvil. No hace falta que inicies sesión aquí primero.",
+      "openOnThisDevice": "Tengo Oxy en este dispositivo",
+      "signInHere": "Iniciar sesión en este dispositivo",
+      "errors": {
+        "startFailed": "No pudimos iniciar esta solicitud. Inténtalo de nuevo.",
+        "requestExpired": "Esta solicitud caducó antes de que se aprobara.",
+        "unreachable": "Perdimos el contacto con esta solicitud y no pudimos saber si se aprobó.",
+        "finalizeFailed": "No pudimos completar esta autorización. Inicia una solicitud nueva para volver a intentarlo.",
+        "redirectMismatch": "Esta autorización no se pudo entregar de forma segura. Vuelve a la app y empieza de nuevo."
+      }
+    },
     "errors": {
-      "noToken": "No se proporcionó ningún token de autorización",
-      "alreadyProcessed": "Esta solicitud de autorización ya se ha procesado o ha caducado",
-      "loadFailed": "No se pudo cargar la solicitud de autorización",
-      "noSession": "No hay ninguna sesión activa. Inicia sesión primero.",
-      "authorizeFailed": "No se pudo autorizar"
+      "noRequest": "No se encontró ninguna solicitud de autorización. Vuelve a la app e inténtalo de nuevo.",
+      "invalidMcpRequest": "A la solicitud de autorización MCP le falta un vínculo seguro obligatorio.",
+      "unresolvedApplication": "No se pudo identificar la aplicación que lo solicita.",
+      "mcpBindingMissing": "Falta la cuenta o el recurso al que se vincula la solicitud MCP.",
+      "mcpUnverified": "No se pudo verificar la cuenta y el recurso exactos de la solicitud MCP.",
+      "mcpAccountNotChosen": "Elige y verifica la cuenta MCP antes de permitir el acceso.",
+      "signInRequired": "Inicia sesión para autorizar esta solicitud.",
+      "authorizationFailed": "La autorización falló",
+      "authorizationFailedReturn": "La autorización falló. Vuelve a la app e inténtalo de nuevo."
     }
   },
   "alia": {
@@ -911,5 +930,10 @@
   },
   "invitation": {
     "title": "Invitación a la cuenta"
+  },
+  "login": {
+    "errors": {
+      "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión."
+    }
   }
 }

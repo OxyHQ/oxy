@@ -1,0 +1,222 @@
+// What a sign-in page reads of its address before anything runs (auth.oxy.so's `authorize.tsx`, `login-errors.ts`, `auth-utils.ts`,
+// `authorize-account-choice.ts`, `commons-oauth-request.ts`'s binding), as plain functions of the request.
+
+import OxyCore
+import OxyClient
+
+/// An authorize request's parameters, as the address carries them (none when absent).
+public struct OAuthQuery: Equatable {
+  public var redirectUri: String? = none
+  public var state: String? = none
+  public var clientId: String? = none
+  public var codeChallenge: String? = none
+  public var codeChallengeMethod: String? = none
+  public var scope: String? = none
+  public var resource: String? = none
+  public var responseType: String? = none
+  public var responseMode: String? = none
+
+  /// An external MCP client's request: it names the protected `resource`.
+  public var isMcp: Bool { resource != none }
+}
+
+/// What the authorize page answers before any of its machinery runs.
+public enum AuthorizeGate: Equatable {
+  /// `prompt=none`: refused on the page. Never reported to the relying party: the redirect URI has passed only the page's shape
+  /// check, and delivering there would make the page a gesture-less redirector to any https target the link's author picks.
+  case silentRefused
+  /// `?token=`: a retired device-flow link (someone else's secret request). It approves and touches nothing.
+  case tokenRefused
+  case request
+}
+
+/// The gate, decided first and from the address alone, so a refused request does no work at all (no client lookup, no session
+/// read, no consent probe) and answers the same whoever is signed in here.
+public func authorizeGate(prompt: String?, token: String?) -> AuthorizeGate {
+  if prompt == "none" {
+    return .silentRefused
+  }
+  if token != none {
+    return .tokenRefused
+  }
+  return .request
+}
+
+/// `/login?error=session_expired`: the one failure a previous hop reports to the sign-in page.
+public let LOGIN_ERROR_SESSION_EXPIRED = "session_expired"
+/// `/authorize?error=no_request`: a sign-in that carried no request on to the authorize page.
+public let AUTHORIZE_ERROR_NO_REQUEST = "no_request"
+
+/// The copy of a `/login?error=` code, only for a known code: anything else in the address is ignored, so a crafted link cannot put
+/// its own words on the sign-in page.
+public func loginErrorKey(_ code: String?) -> String? {
+  if code == LOGIN_ERROR_SESSION_EXPIRED {
+    return "login.errors.sessionExpired"
+  }
+  return none
+}
+
+/// The copy of an `/authorize?error=` code: a known code's fixed copy, any other value the page's generic "couldn't load" copy. The
+/// address's text is never shown; any `error` at all still stops the request, as before.
+public func authorizeErrorKey(_ code: String) -> String {
+  if code == AUTHORIZE_ERROR_NO_REQUEST {
+    return "authorize.errors.noRequest"
+  }
+  if code == LOGIN_ERROR_SESSION_EXPIRED {
+    return "login.errors.sessionExpired"
+  }
+  return "authorize.requestUnavailable"
+}
+
+/// Where a sign-in on `/login` continues.
+public enum AuthHop: Equatable {
+  /// Back to `/authorize` with the same request (`error` set when the sign-in carried none).
+  case authorize(query: OAuthQuery, error: String?)
+  /// Back to a device approval, by its PUBLIC code, with nothing of an OAuth request.
+  case device(userCode: String)
+  /// Back to adding this account to an MCP connection.
+  case mcpLink(intent: String)
+}
+
+/// Where a sign-in continues (`buildPostLoginRedirect`): an MCP link intent first, then a device code, else the authorize request,
+/// marked `no_request` when it has neither a redirect URI nor a client. A device-flow `token` is never carried on.
+public func postLoginHop(_ query: OAuthQuery, mcpLinkIntent: String?, userCode: String?) -> AuthHop {
+  if let intent = mcpLinkIntent {
+    if !intent.isEmpty {
+      return .mcpLink(intent: intent)
+    }
+  }
+  if let code = userCode {
+    if !code.isEmpty {
+      return .device(userCode: code)
+    }
+  }
+  let hasRequest = !(query.redirectUri ?? "").isEmpty || !(query.clientId ?? "").isEmpty
+  return .authorize(query: oauthQueryKept(query), error: hasRequest ? none : AUTHORIZE_ERROR_NO_REQUEST)
+}
+
+/// The request with its empty values dropped, as a query built from them leaves them out.
+public func oauthQueryKept(_ query: OAuthQuery) -> OAuthQuery {
+  OAuthQuery(
+    redirectUri: kept(query.redirectUri),
+    state: kept(query.state),
+    clientId: kept(query.clientId),
+    codeChallenge: kept(query.codeChallenge),
+    codeChallengeMethod: kept(query.codeChallengeMethod),
+    scope: kept(query.scope),
+    resource: kept(query.resource),
+    responseType: kept(query.responseType),
+    responseMode: kept(query.responseMode),
+  )
+}
+
+func kept(_ value: String?) -> String? {
+  guard let text = value else {
+    return none
+  }
+  return text.isEmpty ? none : text
+}
+
+/// The screen a request asks to open on when this browser has no session here (`screen=signin|signup|recover`): the sign-in page,
+/// starting at account creation for `signup` (recovery is signing in with a code by email). None for anything else.
+public func requestedScreen(_ screen: String?) -> String? {
+  if screen == "signin" || screen == "recover" {
+    return "signin"
+  }
+  if screen == "signup" {
+    return "signup"
+  }
+  return none
+}
+
+/// Whether the authorize page shows the account chooser before consent (`showsAccountChoice`): an external MCP grant always needs an
+/// explicit choice (its consent is resolved for the exact account picked, whatever the device's active context); an ordinary request
+/// only when the device offers more than one account, which implies an active one. Never for a finished request, or once chosen.
+public func showsAccountChoice(isMcp: Bool, actionable: Bool, chooserDismissed: Bool, hasActiveContext: Bool, contextCount: Int) -> Bool {
+  if !actionable || chooserDismissed {
+    return false
+  }
+  if isMcp {
+    return true
+  }
+  return hasActiveContext && contextCount > 1
+}
+
+/// The scopes the consent shows (`parseRequestedScopes`): the request's, whitespace-separated and without repeats, else the
+/// application's own.
+public func requestedScopes(_ scope: String?, fallback: [String]) -> [String] {
+  var raw: [String] = fallback
+  if let text = scope {
+    if !text.isEmpty {
+      raw = text.components(separatedBy: " ").filter { !$0.isEmpty }
+    }
+  }
+  var out: [String] = []
+  for item in raw {
+    if !out.contains(item) {
+      out.append(item)
+    }
+  }
+  return out
+}
+
+/// The OAuth binding a no-session Commons approval is created with.
+public struct CommonsOAuthBinding: Equatable {
+  public let clientId: String
+  public let oauth: CommonsOAuthContext
+}
+
+/// The allowed characters of an RFC 7636 code challenge (43 to 128 of them, as the server's binding schema).
+let CODE_CHALLENGE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+/// The longest normalized scope the server accepts.
+let MAX_SCOPE_LENGTH = 512
+
+/// The scope with its runs of whitespace collapsed, or none when nothing is left.
+func normalizedScope(_ value: String?) -> String? {
+  guard let text = value else {
+    return none
+  }
+  let words = text.trimmed().components(separatedBy: " ").map { $0.trimmed() }.filter { !$0.isEmpty }
+  return words.isEmpty ? none : words.joined(separator: " ")
+}
+
+func isCodeChallenge(_ value: String) -> Bool {
+  if value.count < 43 || value.count > 128 {
+    return false
+  }
+  for ch in value {
+    if !CODE_CHALLENGE_ALPHABET.contains(String(ch)) {
+      return false
+    }
+  }
+  return true
+}
+
+/// The binding of the no-session Commons lane (`buildCommonsOAuthBinding`), or none when the request cannot use it, which is a normal
+/// answer (the visitor signs in here instead): no client, no redirect URI the page accepted, no PKCE challenge or one of another shape,
+/// a method other than S256 (`plain` is refused outright), or a scope longer than the server takes (never truncated into another grant).
+public func commonsOAuthBinding(clientId: String?, safeRedirectUri: String?, codeChallenge: String?, codeChallengeMethod: String?, scope: String?) -> CommonsOAuthBinding? {
+  let client = (clientId ?? "").trimmed()
+  if client.isEmpty {
+    return none
+  }
+  let redirect = (safeRedirectUri ?? "").trimmed()
+  if redirect.isEmpty {
+    return none
+  }
+  let challenge = (codeChallenge ?? "").trimmed()
+  if !isCodeChallenge(challenge) {
+    return none
+  }
+  let method = (codeChallengeMethod ?? "").trimmed()
+  if !method.isEmpty && method != "S256" {
+    return none
+  }
+  let normalized = normalizedScope(scope)
+  if let held = normalized {
+    if held.count > MAX_SCOPE_LENGTH {
+      return none
+    }
+  }
+  return CommonsOAuthBinding(clientId: client, oauth: CommonsOAuthContext(redirectUri: redirect, codeChallenge: challenge, scope: normalized))
+}

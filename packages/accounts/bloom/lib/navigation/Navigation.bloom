@@ -92,3 +92,12 @@ public func selectedNav(_ pathname: String) -> String? {
   let section = navSection(pathname)
   return ACCOUNTS_NAV.contains(where: { $0.href == section }) ? section : none
 }
+
+/// The pages that stand alone, outside the signed-in shell, whoever is signed in: the invitation, and the sign-in pages that came
+/// from auth.oxy.so (each draws its own screen: sign-in, authorize and consent, the MCP link, the email link, a device's approval).
+let STANDALONE_SECTIONS: [String] = ["/invitation", "/login", "/authorize", "/mcp", "/email-signin", "/device"]
+
+/// Whether the page at `pathname` stands alone, outside the shell.
+public func standsAlone(_ pathname: String) -> Bool {
+  STANDALONE_SECTIONS.contains(navSection(pathname))
+}
