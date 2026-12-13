@@ -829,9 +829,64 @@ expectScope(
     if (androidVerdict(output) !== 'true')
       failures.push(`android-a-move-out-of-the-kotlin-runs: expected android=true.\n${output}`);
   }
-  if (JSON.stringify(Object.keys(PATH_SUITES)) !== JSON.stringify(['android']))
+}
+
+// ── Path-decided suites (PATH_SUITES): bloom-packages ──────────────────────
+// `bloom check` on core and services: any change under either package or this
+// workflow runs it; bun.lock never does (the check installs nothing).
+{
+  const bloomVerdict = (output) => output.match(/^bloom=(true|false)$/m)?.[1];
+  for (const [name, mutate, expected] of [
+    [
+      'bloom-services-bloom-runs',
+      (root) => write(root, 'packages/services/ui/OxyAccountSheet/A.bloom', '// b\n'),
+      'true',
+    ],
+    [
+      'bloom-services-manifest-runs',
+      (root) => write(root, 'packages/services/bloom.json', '{ "name": "OxyServices" }\n'),
+      'true',
+    ],
+    [
+      'bloom-core-bloom-runs',
+      (root) => write(root, 'packages/core/lib/OxyCore/A.bloom', '// b\n'),
+      'true',
+    ],
+    [
+      'bloom-core-typescript-runs',
+      (root) => write(root, 'packages/core/src/a.ts', '// c\n'),
+      'true',
+    ],
+    [
+      'bloom-ci-workflow-runs',
+      (root) => write(root, WORKFLOW_PATH, `${read(root, WORKFLOW_PATH)}\n# edit\n`),
+      'true',
+    ],
+    ['bloom-lockfile-skips', (root) => bumpIntegrity(root, 'react-native'), 'false'],
+    [
+      'bloom-accounts-skips',
+      (root) => write(root, 'packages/accounts/app/index.tsx', '// a\n'),
+      'false',
+    ],
+    ['bloom-api-skips', (root) => write(root, 'packages/api/src/server.ts', '// api\n'), 'false'],
+    ['bloom-docs-skip', (root) => write(root, 'docs/README.md', '# edited\n'), 'false'],
+  ]) {
+    cases += 1;
+    const root = createFixture();
+    if (mutate(root) === false) {
+      failures.push(`${name}: the mutation matched nothing — the case proves nothing.`);
+      continue;
+    }
+    commit(root);
+    const output = runScope(root, ['--base', 'HEAD~1', '--head', 'HEAD']);
+    if (bloomVerdict(output) !== expected)
+      failures.push(
+        `${name}: expected bloom=${expected}, got ${bloomVerdict(output) ?? 'no verdict'}.\n${output}`,
+      );
+  }
+  if (JSON.stringify(Object.keys(PATH_SUITES)) !== JSON.stringify(['android', 'bloom']))
     failures.push(
-      `path-suites: expected exactly the android path suite, got ${Object.keys(PATH_SUITES)}.`,
+      `path-suites: expected exactly the android and bloom path suites, got ${Object.keys(PATH_SUITES)}.`,
     );
 }
 

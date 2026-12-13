@@ -55,6 +55,7 @@ concurrency:
 #                    platform  `packages-platform`
 #                    apps      `packages-apps`
 #                    android   `android-kotlin` (by path, not closure)
+#                    bloom     `bloom-packages` (by path, not closure)
 #                  and never `api-image`, which is queue-only.
 #   merge_group    everything, unconditionally. `CI complete` refuses to pass
 #   (and push)     there if ANY job was skipped (scripts/check-ci-complete.mjs),
@@ -62,8 +63,8 @@ concurrency:
 #                  the exact merged tree — the same guarantee as before, now
 #                  paid once instead of twice.
 #
-# Jobs per run (each holds one of the org's concurrent runners; 20 on the Free plan the org was on before Team, 60 on Team): 12 on
-# merge_group/push (4 shards + 8), 11 on a pull request that reaches everything;
+# Jobs per run (each holds one of the org's concurrent runners; 20 on the Free plan the org was on before Team, 60 on Team): 13 on
+# merge_group/push (4 shards + 9), 12 on a pull request that reaches everything;
 # a pull request that touches one package runs `scope`, `guards`, the one suite
 # that reaches it and `CI complete` — 4 — and a docs-only one runs 3 (a skipped
 # job or matrix holds no runner). `android-kotlin` used to take a runner on
@@ -119,17 +120,18 @@ jobs:
       platform: ${{ steps.full.outputs.platform || steps.draft.outputs.platform || steps.scope.outputs.platform }}
       apps: ${{ steps.full.outputs.apps || steps.draft.outputs.apps || steps.scope.outputs.apps }}
       android: ${{ steps.full.outputs.android || steps.draft.outputs.android || steps.scope.outputs.android }}
+      bloom: ${{ steps.full.outputs.bloom || steps.draft.outputs.bloom || steps.scope.outputs.bloom }}
     steps:
       - name: Not a pull request, so the complete suite runs
         id: full
         if: ${{ github.event_name != 'pull_request' }}
-        run: printf 'api=true\nplatform=true\napps=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
+        run: printf 'api=true\nplatform=true\napps=true\nandroid=true\nbloom=true\n' >> "$GITHUB_OUTPUT"
       # A draft runs no scoped suite, to spare the shared runners; CI complete
       # fails it (IS_DRAFT), and ready_for_review starts the full run.
       - name: A draft pull request, so no scoped suite runs
         id: draft
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
-        run: printf 'api=false\nplatform=false\napps=false\nandroid=false\n' >> "$GITHUB_OUTPUT"
+        run: printf 'api=false\nplatform=false\napps=false\nandroid=false\nbloom=false\n' >> "$GITHUB_OUTPUT"
       - name: Checkout code
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
         uses: actions/checkout@v7
@@ -1738,6 +1740,91 @@ jobs:
           grep -q 'so.oxy.commons.identityhost.OxyIdentityHostProvider' "$merged"
           grep -q 'so.oxy.devicesession.OxyDeviceSessionProvider' "$merged"
 
+  # oxy's Bloom packages, OxyCore (`packages/core`) and OxyServices
+  # (`packages/services`), held to every platform each draws on. `bloom check`
+  # with no `--platform` checks the platforms the manifest lists: core lists
+  # android and web; services lists none, so all three (web, android, ios). Each
+  # through its backend: the DOM build for the web, the Compose and SwiftUI
+  # programs for Android and iOS (no Gradle, no Xcode). The step also fails when
+  # a package's check did not reach Android.
+  #
+  # Why: services gained `.frame` on `Deferred` (OxySignInPanel), which Bloom's
+  # Android backend did not draw. Nothing here ran `bloom check` on these
+  # packages (deploy-cloudflare.yml checks the Accounts app for the web only, and
+  # packages-platform's services checks use the npm compiler), so it merged green
+  # and every Mention pull request then failed its Android Kotlin compile.
+  #
+  # The tree is the owner's: oxy beside OxyHQ/Bloom's `main`, so services'
+  # `bloom.json` finds BloomUI at `../../../Bloom/ui`. The compiler is built from
+  # that Bloom commit (~3 minutes hosted) unless ci-build-cache.yml or
+  # deploy-cloudflare.yml already saved it under main's scope, by Bloom's commit.
+  # This file only restores it (scripts/check-ci-build-cache.mjs).
+  #
+  # A pull request skips it when nothing under packages/core, packages/services
+  # or this file changed (scripts/ci-scope.mjs PATH_SUITES.bloom); the merge
+  # queue always runs it, so a Bloom change that breaks these packages stops
+  # the next queue entry, as it stops Mention's.
+  bloom-packages:
+    name: Bloom packages (core, services) on every platform
+    needs: scope
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.scope.outputs.bloom != 'false') }}
+    runs-on: ubuntu-latest
+    # Only reads the checkouts (CodeQL `actions/missing-workflow-permissions`).
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    env:
+      # The compiler's pinned toolchain, as deploy-cloudflare.yml and Bloom's CI pin it.
+      RUST_TOOLCHAIN: 1.99.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: oxy
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: OxyHQ/Bloom
+          ref: main
+          path: Bloom
+          persist-credentials: false
+      - name: The Bloom commit checked against
+        id: sources
+        run: |
+          set -euo pipefail
+          bloom_sha="$(git -C Bloom rev-parse HEAD)"
+          echo "bloom=$bloom_sha" >>"$GITHUB_OUTPUT"
+          echo "OxyHQ/Bloom main: \`$bloom_sha\`" >>"$GITHUB_STEP_SUMMARY"
+      - name: Restore the compiler of this Bloom commit
+        id: bloom-bin
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ steps.sources.outputs.bloom }}
+      - name: Build the Bloom compiler from source
+        if: steps.bloom-bin.outputs.cache-hit != 'true'
+        working-directory: Bloom
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo build -p bloomc --bins --locked --release
+          mkdir -p "$RUNNER_TEMP/bloom-bin"
+          install -m 755 target/release/bloom target/release/bloomc "$RUNNER_TEMP/bloom-bin/"
+      - name: Put the compiler on PATH
+        run: echo "$RUNNER_TEMP/bloom-bin" >>"$GITHUB_PATH"
+      - name: Check core and services on every platform they declare
+        run: |
+          set -uo pipefail
+          status=0
+          for package in core services; do
+            echo "::group::packages/$package"
+            log="$RUNNER_TEMP/bloom-check-$package.log"
+            (cd "oxy/packages/$package" && bloom check) 2>&1 | tee "$log" || status=1
+            echo "::endgroup::"
+            grep -q '^bloom: android: ' "$log" || { echo "::error::packages/$package: bloom check did not check Android"; status=1; }
+          done
+          exit "$status"
+
   # THE one status check `main` requires. Everything above it reports here.
   #
   # Requiring the test jobs by name cannot work: a required check that never
@@ -1768,6 +1855,7 @@ jobs:
       - packages-apps
       - packages-apps-rescue
       - android-kotlin
+      - bloom-packages
     if: always()
     # The light lane (see scope).
     runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}

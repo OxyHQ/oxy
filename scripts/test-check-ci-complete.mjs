@@ -88,7 +88,13 @@ function needsFor(root, overrides = {}) {
   }
   // The scope job's outputs are part of the verdict: a real run reports them.
   if (needs.scope)
-    needs.scope.outputs = { api: 'true', platform: 'true', apps: 'true', android: 'true' };
+    needs.scope.outputs = {
+      api: 'true',
+      platform: 'true',
+      apps: 'true',
+      android: 'true',
+      bloom: 'true',
+    };
   for (const [id, result] of Object.entries(overrides)) {
     if (result === undefined) delete needs[id];
     else if (typeof result === 'object') needs[id] = { outputs: {}, ...result };
@@ -354,6 +360,7 @@ const REQUIRED_JOBS = [
   'packages-platform',
   'packages-apps',
   'android-kotlin',
+  'bloom-packages',
 ];
 const workflowJobs = Object.keys(
   Bun.YAML.parse(readFileSync(join(repoRoot, WORKFLOW), 'utf8'))?.jobs ?? {},
@@ -514,6 +521,7 @@ for (const [job, output] of [
   ['packages-platform', 'platform'],
   ['packages-apps', 'apps'],
   ['android-kotlin', 'android'],
+  ['bloom-packages', 'bloom'],
 ]) {
   // Wired to another suite's output, the job would skip on the wrong word.
   const root = createFixture();
@@ -677,6 +685,52 @@ for (const [job, output] of [
     needsFor(root),
     1,
     '`android-kotlin` must need `scope`',
+  );
+}
+// ── bloom-packages: decided by `scope` (PATH_SUITES), skippable only on its word
+{
+  const root = createFixture();
+  expectVerdict(
+    'pr-a-scoped-out-bloom-check-passes',
+    root,
+    needsFor(root, {
+      scope: {
+        result: 'success',
+        outputs: { api: 'true', platform: 'true', apps: 'true', android: 'true', bloom: 'false' },
+      },
+      'bloom-packages': 'skipped',
+    }),
+    0,
+    '1 skipped for a declared reason',
+  );
+}
+{
+  // The scope said core or services changed: a skip then has no excuse.
+  const root = createFixture();
+  expectVerdict(
+    'pr-a-bloom-skip-the-scope-did-not-order-fails',
+    root,
+    needsFor(root, { 'bloom-packages': 'skipped' }),
+    1,
+    '`bloom-packages` was skipped, but `scope` did not decide it could be',
+  );
+}
+{
+  // The queue runs it always: a Bloom change reaches no diff, only the queue.
+  const root = createFixture();
+  expectVerdict(
+    'merge-group-refuses-a-scoped-out-bloom-check',
+    root,
+    needsFor(root, {
+      scope: {
+        result: 'success',
+        outputs: { api: 'true', platform: 'true', apps: 'true', android: 'true', bloom: 'false' },
+      },
+      'bloom-packages': 'skipped',
+    }),
+    1,
+    '`bloom-packages` was skipped on a `merge_group` run',
+    'merge_group',
   );
 }
 {

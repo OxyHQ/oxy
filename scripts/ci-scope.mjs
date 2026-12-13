@@ -15,6 +15,7 @@
  *   apps       `packages-apps`
  *   android    `android-kotlin` (decided by PATH, plus the lockfile walk below
  *              for `bun.lock`: see PATH_SUITES)
+ *   bloom      `bloom-packages` (decided by PATH alone: see PATH_SUITES)
  *
  * `api-image` (the Bun runtime image smoke) is not a suite: no pull request
  * runs it, and the merge queue always does (QUEUE_ONLY_JOBS).
@@ -170,6 +171,21 @@ export const PATH_SUITES = {
       'packages/expo-splash',
       'packages/app-preset',
     ],
+  },
+  /**
+   * `bloom-packages` holds oxy's two Bloom packages, OxyCore (`packages/core`)
+   * and OxyServices (`packages/services`), to every platform each draws on,
+   * with a compiler built from Bloom's `main`. `bloom check` reads the
+   * packages' own files (`.bloom`, `bloom.json`, the locales) and Bloom's
+   * checkout, never `node_modules`, so `bun.lock` never reaches it: no
+   * `lockfileRoots`, and a lockfile change is outside its reach. A change to
+   * Bloom itself reaches no pull request's diff; the merge queue runs the job
+   * on every entry regardless.
+   */
+  bloom: {
+    jobs: ['bloom-packages'],
+    pattern: /^(packages\/(core|services)\/|\.github\/workflows\/ci\.yml)/,
+    lockfileRoots: [],
   },
 };
 
@@ -697,7 +713,10 @@ export function decide({ cwd, base, head }) {
     const reasons = changed.filter((path) => pattern.test(path)).map((path) => `${path} matches`);
     const ignored = changed.filter((path) => !pattern.test(path) && path !== LOCKFILE);
     let closure = [];
-    if (changed.includes(LOCKFILE)) {
+    // A suite with no lockfile roots resolves nothing from npm.
+    if (changed.includes(LOCKFILE) && lockfileRoots.length === 0) {
+      ignored.push(`${LOCKFILE} (this suite installs nothing)`);
+    } else if (changed.includes(LOCKFILE)) {
       if (reasons.length > 0) {
         reasons.push(`${LOCKFILE} changed (not analysed: the suite already runs)`);
       } else {
@@ -780,7 +799,7 @@ if (import.meta.main) {
       lines.push(
         '',
         byPath
-          ? `[${suite}] ${run ? 'RUN' : 'SKIP'} — by path: ${PATH_SUITES[suite].pattern.source}; ${LOCKFILE} by the walk from ${roots.join(', ')}`
+          ? `[${suite}] ${run ? 'RUN' : 'SKIP'} — by path: ${PATH_SUITES[suite].pattern.source}; ${roots.length > 0 ? `${LOCKFILE} by the walk from ${roots.join(', ')}` : `${LOCKFILE} never`}`
           : `[${suite}] ${run ? 'RUN' : 'SKIP'} — roots: ${roots.join(', ')}`,
         ...(byPath && closure.length === 0 ? [] : [`  closure: ${closure.join(', ')}`]),
         ...(run
