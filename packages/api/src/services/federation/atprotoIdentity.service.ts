@@ -36,6 +36,7 @@ export class AtprotoIdentityRefused extends Error {
   constructor(
     readonly reason:
       | 'not_local_account'
+      | 'linked_atproto_account'
       | 'no_rotation_key'
       | 'invalid_did'
       | 'invalid_handle'
@@ -80,6 +81,15 @@ export async function ensureRotationKey(userId: string): Promise<string> {
   const db = getDb();
   const existing = await readRotationKey(userId);
   if (existing) return existing;
+  // Someone who proved they own a Bluesky account brings THAT identity to
+  // Mention (the migration, Mention docs/bluesky-native.md phase 2); a second,
+  // new identity would duplicate them on Bluesky.
+  if (await hasLiveAtprotoLink(userId)) {
+    throw new AtprotoIdentityRefused(
+      'linked_atproto_account',
+      'The account has linked its own Bluesky account',
+    );
+  }
   const pair = generateSecp256k1KeyPair();
   await db
     .insert(atprotoIdentities)
@@ -92,6 +102,22 @@ export async function ensureRotationKey(userId: string): Promise<string> {
   const stored = await readRotationKey(userId);
   if (!stored) throw new Error('atproto rotation key was not stored');
   return stored;
+}
+
+/** Whether the account holds a live, proved link to a Bluesky (atproto) account. */
+async function hasLiveAtprotoLink(userId: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: userLinkedAccounts.id })
+    .from(userLinkedAccounts)
+    .where(
+      and(
+        eq(userLinkedAccounts.userId, userId),
+        eq(userLinkedAccounts.network, 'atproto'),
+        isNull(userLinkedAccounts.revokedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 async function readRotationKey(userId: string): Promise<string | null> {

@@ -163,6 +163,30 @@ describe('rotation key', () => {
     expect(openRotationKey(userId, row.rotationKeySealed)).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('refuses an account that has linked its own Bluesky account (it migrates instead)', async () => {
+    const userId = await account();
+    const did = randomDid();
+    await getDb()
+      .insert(userLinkedAccounts)
+      .values({
+        userId,
+        network: 'atproto',
+        accountKey: did,
+        actorUri: did,
+        handle: `own${suffix()}.bsky.social`,
+        host: 'bsky.social',
+        proofMethod: 'oauth',
+        verifiedAt: new Date(),
+      });
+    const response = await rotationKey(userId);
+    expect(response.status).toBe(409);
+    const [row] = await getDb()
+      .select()
+      .from(atprotoIdentities)
+      .where(eq(atprotoIdentities.userId, userId));
+    expect(row).toBeUndefined();
+  });
+
   it('refuses an account that is not local', async () => {
     expect((await rotationKey(await account('federated'))).status).toBe(404);
   });

@@ -1001,6 +1001,7 @@ function atprotoRefusal(error: AtprotoIdentityRefused): ApiError {
     case 'no_rotation_key':
       return new NotFoundError(error.message, { reason: error.reason });
     case 'did_taken':
+    case 'linked_atproto_account':
       return new ConflictError(error.message, { reason: error.reason });
     case 'plc_unavailable':
       return new ServiceUnavailableError(error.message, { reason: error.reason });
