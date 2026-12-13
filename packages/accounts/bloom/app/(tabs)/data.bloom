@@ -105,7 +105,7 @@ struct DataScreen: View {
           subtitle: String(localized: "data.sections.privacySubtitle"),
         ) {
           GroupedSection {
-            toggleRow("dataSharing", true, titleKey: "data.privacy.dataSharing", glyph: .share)
+            toggleRow("dataSharing", true, titleKey: "data.privacy.dataSharing", glyph: .share2)
             toggleRow("locationSharing", false, titleKey: "data.privacy.locationSharing", glyph: .mapPin)
             toggleRow("analyticsSharing", true, titleKey: "data.privacy.analytics", glyph: .lineChart)
             toggleRow("showActivity", true, titleKey: "data.privacy.showActivity", glyph: .eye)

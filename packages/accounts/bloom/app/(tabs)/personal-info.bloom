@@ -122,7 +122,7 @@ struct PersonalInfoScreen: View {
             accountRow(
               String(localized: "personalInfo.actions.editProfile"),
               subtitle: String(localized: "personalInfo.actions.editProfileSubtitle"),
-              glyph: .edit,
+              glyph: .userEdit,
               tint: .success,
               chevron: true,
               onPress: { session.showScreen("EditProfile") },
@@ -138,7 +138,7 @@ struct PersonalInfoScreen: View {
             accountRow(
               String(localized: "personalInfo.actions.identitySecurity"),
               subtitle: String(localized: "personalInfo.actions.identitySecuritySubtitle"),
-              glyph: .shieldUser,
+              glyph: .shieldLock,
               tint: .info,
               chevron: true,
               onPress: { push(href: "/security") },

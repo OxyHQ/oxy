@@ -20,7 +20,7 @@ public let ACCOUNTS_NAV: [AccountsNavItem] = [
   AccountsNavItem(href: "/", icon: .home, labelKey: "drawer.home", tint: .info),
   AccountsNavItem(
     href: "/personal-info",
-    icon: .contactsBook,
+    icon: .idCard,
     labelKey: "drawer.personalInfo",
     tint: .success,
   ),
@@ -28,15 +28,15 @@ public let ACCOUNTS_NAV: [AccountsNavItem] = [
   AccountsNavItem(href: "/agency", icon: .robot2, labelKey: "drawer.agency", tint: .info),
   AccountsNavItem(href: "/activity", icon: .pulse, labelKey: "drawer.activity", tint: .info),
   AccountsNavItem(href: "/devices", icon: .computer, labelKey: "drawer.devices", tint: .info),
-  AccountsNavItem(href: "/data", icon: .shieldUser, labelKey: "drawer.data", tint: .tertiary),
+  AccountsNavItem(href: "/data", icon: .toggle, labelKey: "drawer.data", tint: .tertiary),
   AccountsNavItem(href: "/sharing", icon: .group, labelKey: "drawer.sharing", tint: .error),
   AccountsNavItem(
     href: "/managed-accounts",
-    icon: .team,
+    icon: .supervisorAccount,
     labelKey: "drawer.yourIdentities",
     tint: .error,
   ),
-  AccountsNavItem(href: "/family", icon: .share, labelKey: "drawer.thirdParty", tint: .error),
+  AccountsNavItem(href: "/family", icon: .share2, labelKey: "drawer.thirdParty", tint: .error),
   AccountsNavItem(href: "/payments", icon: .wallet3, labelKey: "drawer.payments", tint: .warning),
   AccountsNavItem(href: "/storage", icon: .cloud, labelKey: "drawer.storage", tint: .warning),
 ]

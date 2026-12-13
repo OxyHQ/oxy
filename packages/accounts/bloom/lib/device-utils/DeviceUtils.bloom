@@ -22,7 +22,7 @@ public func deviceGlyph(_ deviceType: String?) -> Glyph {
     type.contains("mac") ||
     type.contains("windows") ||
     type.contains("linux") {
-    return .macbook
+    return .laptop
   }
   return .computer
 }

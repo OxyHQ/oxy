@@ -25,7 +25,7 @@ test("tablet-like types are tablets; a type with both hints is a phone") {
 
 test("desktop-class types are laptops; unknown ones the generic glyph") {
   for type in ["MacBook", "Windows", "linux", "desktop"] {
-    #expect(deviceGlyph(type) == glyph(.macbook))
+    #expect(deviceGlyph(type) == glyph(.laptop))
   }
   #expect(deviceGlyph("toaster") == glyph(.computer))
 }

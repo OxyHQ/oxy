@@ -101,7 +101,7 @@ struct SharingScreen: View {
         accountRow(
           String(localized: "sharing.privacy.allSettings"),
           subtitle: String(localized: "sharing.privacy.allSettingsSubtitle"),
-          glyph: .lock2,
+          glyph: .lockPerson,
           tint: .tertiary,
           chevron: true,
           onPress: { session.showScreen("PrivacySettings") },
@@ -123,7 +123,7 @@ struct SharingScreen: View {
           subtitle: blocked > 0
             ? String(localized: "sharing.privacy.blockedCount", count: Double(blocked))
             : String(localized: "sharing.privacy.blockedEmpty"),
-          glyph: .forbid,
+          glyph: .userOff,
           tint: .error,
           chevron: true,
           onPress: { session.showScreen("PrivacySettings") },

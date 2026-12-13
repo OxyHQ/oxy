@@ -67,19 +67,21 @@
       "fonts": ["data:"],
       "scripts": ["https://static.cloudflareinsights.com", "https://gemies.ai"],
       // The sign-in pages that came from auth.oxy.so (docs/engineering/bloom-apps-migration.md, auth): an identity provider's policy
-      // (`sensitive`: no referrer, no form posts, every powerful feature off WebAuthn included, CORP same-origin), never COOP, since a
-      // sign-in popup answers the window that opened it. `/auth/*` are the original's second addresses (redirected below).
+      // (`sensitive`: no referrer, no form posts, every powerful feature off WebAuthn included, CORP same-origin, `base-uri 'none'`,
+      // `no-transform`), never COOP, since a sign-in popup answers the window that opened it. Each states exactly what it reaches
+      // (`appSources: false`), auth.oxy.so's sources: the Oxy API and its socket, Oxy Cloud and the Files bucket, `data:` pictures
+      // and fonts; no analytics beacon, no Gemies, no WebAssembly. `/auth/*` are the original's second addresses (redirected below).
       "routes": {
-        "/login": { "sensitive": true },
-        "/auth/login": { "sensitive": true },
-        "/authorize": { "sensitive": true },
-        "/auth/authorize": { "sensitive": true },
-        "/device": { "sensitive": true },
-        "/auth/device": { "sensitive": true },
-        "/mcp/link": { "sensitive": true },
-        "/auth/mcp/link": { "sensitive": true },
-        "/email-signin": { "sensitive": true },
-        "/bridge": { "sensitive": true },
+        "/login": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/auth/login": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/authorize": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/auth/authorize": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/device": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/auth/device": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/mcp/link": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/auth/mcp/link": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/email-signin": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
+        "/bridge": { "sensitive": true, "webAssembly": false, "appSources": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://cloud.oxy.so", "https://oxy-files.fa4392797e57d4e63ceaaf7b1dc687ed.r2.cloudflarestorage.com"], "images": ["data:", "https://cloud.oxy.so"], "media": ["https://cloud.oxy.so"], "fonts": ["data:"] },
       },
     },
     // auth.oxy.so's other addresses, moved for good, the query kept: `/auth/…` the same pages; `/settings` and `/settings/sessions` are

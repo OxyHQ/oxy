@@ -8,9 +8,8 @@
 //     }
 //
 // Every page hides Back, as the original's header has none (`headerShown: false`, a device's details too): below 768 the menu button
-// opens the drawer. From 768 the shell's top toolbar (`AccountsTopBar`) holds Ask Alia and the account's avatar, so the page's toolbar
-// draws them only below it. A page outside the shell (the invitation, `inShell: false`) has no drawer to open and no top toolbar: no
-// menu button, and its own Ask Alia and avatar at every width.
+// opens the drawer. The page's toolbar holds Ask Alia and the account's avatar at every width (Oxy's mark is the sidebar's). A page
+// outside the shell (the invitation, `inShell: false`) has no drawer to open: no menu button.
 
 import AccountsChrome
 import AskAlia
@@ -25,7 +24,7 @@ let PAGE_MAX_WIDTH = 800.0
 public struct AccountsPage: View {
   public let title: String
   public var subtitle: String? = none
-  /// Drawn inside the signed-in shell (its drawer, its top toolbar from 768); `false` for the invitation, which stands alone.
+  /// Drawn inside the signed-in shell (its drawer); `false` for the invitation, which stands alone.
   public var inShell: Bool = true
   /// The home, whose hero says who is signed in in place of a large title (the original's home draws no `ScreenHeader`): the title
   /// shows in the bar only once the page scrolls.
@@ -56,14 +55,8 @@ public struct AccountsPage: View {
         .titleReveal(hero ? .onScroll : .auto)
         .toolbarLeading { if inShell { MenuButton() } }
         .toolbar {
-          // From 768 they are the shell's top toolbar's.
-          if inShell {
-            AskAliaHeaderButton().when(.md) { v in v.hidden() }
-            AccountAvatarButton().when(.md) { v in v.hidden() }
-          } else {
-            AskAliaHeaderButton()
-            AccountAvatarButton()
-          }
+          AskAliaHeaderButton()
+          AccountAvatarButton()
         },
     )
     .scrollEdge(.soft)
@@ -118,16 +111,16 @@ public struct AskAliaHeaderButton: View {
   }
 }
 
-/// The account's avatar at the toolbar's end (the header's avatar, `a11y.avatar`): it opens Manage your Oxy account. `diameter`: a
-/// page's toolbar draws it at 24, the shell's top toolbar at the original desktop header's 36.
+/// The account's avatar at the toolbar's end (the header's avatar, `a11y.avatar`): it opens Manage your Oxy account.
 public struct AccountAvatarButton: View {
-  public var diameter: Double = 24.0
   private let session = Session.shared
+
+  public init() {}
 
   public var body: some View {
     let user = session.user
     ButtonGroup {
-      Button(Avatar(avatarURL(user) ?? "", { name: accountDisplayName(user) ?? "" }).size(diameter))
+      Button(Avatar(avatarURL(user) ?? "", { name: accountDisplayName(user) ?? "" }).size(.sm))
       .label(String(localized: "a11y.avatar"))
       .onPress { session.manageAccount() }
     }
