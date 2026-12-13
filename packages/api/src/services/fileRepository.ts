@@ -539,6 +539,8 @@ export async function findVariantTwin(
               eq(fileVariants.type, 'hls_master'),
               isNotNull(fileVariants.readyAt),
               sql`${fileVariants.metadata}->>'encodingProfile' = ${videoProfile}`,
+              // A ladder still being encoded is not one to copy.
+              sql`${fileVariants.metadata}->>'partial' is null`,
             )
           : undefined,
       ),

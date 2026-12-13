@@ -1,4 +1,4 @@
-import type { FileRecord } from '../types/file.types';
+import type { FileRecord, FileVariantRecord } from '../types/file.types';
 
 /** Advance when playback compatibility requires regenerating existing renditions. */
 export const VIDEO_RENDITION_PROFILE = 'video-v2';
@@ -84,12 +84,19 @@ export function videoRungs(source: VideoDimensions): VideoRung[] {
   return rungs;
 }
 
+/**
+ * A video's ladder is published rung by rung (`VariantService`): the master
+ * stored after each one but the last is marked `partial`. A player takes it as
+ * it is; nothing that means "this file has its renditions" may.
+ */
+export function isCompleteHlsMaster(variant: FileVariantRecord): boolean {
+  return variant.type === 'hls_master' && !!variant.readyAt && variant.metadata?.partial !== true;
+}
+
 export function hasCurrentVideoRenditions(file: Pick<FileRecord, 'variants'>): boolean {
   return file.variants.some(
     (variant) =>
-      variant.type === 'hls_master' &&
-      variant.readyAt &&
-      variant.metadata?.encodingProfile === VIDEO_RENDITION_PROFILE,
+      isCompleteHlsMaster(variant) && variant.metadata?.encodingProfile === VIDEO_RENDITION_PROFILE,
   );
 }
 

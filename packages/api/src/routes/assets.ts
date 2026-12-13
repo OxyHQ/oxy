@@ -3689,9 +3689,13 @@ router.post(
  *                         type: string
  *                         format: date-time
  *                         description: >
- *                           When the adaptive HLS ladder for this asset finished
- *                           transcoding. ABSENT when there is none or an
- *                           explicit hlsRejectedReadyAt rejects its geometry.
+ *                           When the current adaptive HLS master of this asset was
+ *                           published: present as soon as it is playable. A
+ *                           video is published rung by rung, lowest first, so the
+ *                           first master may list only that one; each later rung
+ *                           publishes a new master and advances this timestamp.
+ *                           ABSENT when there is none or an explicit
+ *                           hlsRejectedReadyAt rejects its geometry.
  *                           Transcoding is asynchronous. Consumers
  *                           must treat absence as "no adaptive stream" and play
  *                           the progressive original: the `?variant=hls_master`
