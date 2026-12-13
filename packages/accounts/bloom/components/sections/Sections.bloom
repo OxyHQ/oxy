@@ -60,7 +60,8 @@ public func accountRow(
   .onPress(onPress)
 }
 
-/// A row with a value at its trailing edge (`customContent` of a formatted size, a count).
+/// A row with a value at its trailing edge (`customContent` of a formatted size, a count): 15 semibold in the text's colour, as the
+/// original's `storageValueText`, not the row's muted value.
 public func accountValueRow(
   _ title: String,
   subtitle: String? = none,
@@ -72,7 +73,7 @@ public func accountValueRow(
   GroupedSectionItem(title)
   .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
   .description(subtitle)
-  .value(value)
+  .trailing(Text(value).font(.md).weight(.semibold))
   .chevron(false)
   .onPress(onPress)
 }
@@ -159,7 +160,7 @@ public struct InfoGrid: View {
       AccountRowIcon(glyph: item.glyph, tint: item.tint)
       VStack(alignment: .leading, spacing: .xs) {
         Text(item.title).font(.caption1).weight(.medium).foregroundStyle(.muted)
-        Text(item.value).font(.title3).weight(.bold)
+        Text(item.value).font(.xl).weight(.bold)
       }
     }
     .style(.outline)

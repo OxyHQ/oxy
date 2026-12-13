@@ -47,7 +47,7 @@ struct StorageScreen: View {
                 ],
               ),
             )
-            .font(.lg)
+            .font("18")
             .weight(.semibold)
             Text(
               String(
@@ -55,6 +55,7 @@ struct StorageScreen: View {
                 args: ["percent": String(storageUsagePercentage(storage))],
               ),
             )
+            .font(.md)
             .weight(.medium)
             .foregroundStyle(.muted)
           }
