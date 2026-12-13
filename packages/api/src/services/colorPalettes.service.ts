@@ -144,10 +144,15 @@ export async function backfillColorPalettes(
 ): Promise<ColorPaletteBackfillResult> {
   const step = options.onStep ?? (() => {});
   step('reading the saved colours');
-  const rows = await getDb().execute<{ color: string }>(
-    sql`select distinct lower(trim(color)) as color from users where color is not null
-      union select distinct lower(trim(theme_preference_color_preset)) from users where theme_preference_color_preset is not null`,
-  );
+  // Every saved colour, once: a read of the whole `users` table, which the pool's statement timeout (meant for a request) is too
+  // short for, so this one read is given its own, in a transaction of its own.
+  const rows = await getDb().transaction(async (tx) => {
+    await tx.execute(sql`set local statement_timeout = '600s'`);
+    return tx.execute<{ color: string }>(
+      sql`select distinct lower(trim(color)) as color from users where color is not null
+        union select distinct lower(trim(theme_preference_color_preset)) from users where theme_preference_color_preset is not null`,
+    );
+  });
   const keys = [...new Set(rows.map((row) => row.color))].filter((color) => color !== '');
   step(`colours=${keys.length}`);
   const kept = await keptPalettes(keys);
