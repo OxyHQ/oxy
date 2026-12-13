@@ -108,3 +108,18 @@ test("the viewer's graph names who they follow (followingIds), skipping what is 
   #expect(ids == ["a", "b"])
   #expect(readViewerFollowing(none).isEmpty)
 }
+
+test("the viewer's graph keeps its order, and someone known as not followed is not in it") {
+  let me = await signedIn("u4")
+  let follows = OxyFollows.shared
+  #expect(await follows.viewerFollowing().isEmpty)
+  await follows.seed(me, ["a": false])
+  await follows.seedViewerFollowing(me, ["c", "a", "b"])
+  #expect(await follows.viewerFollowing() == ["c", "b"])
+  #expect(await follows.isFollowing(me, "c") == true)
+  // Another account's store has a graph of its own.
+  #expect(OxyFollows.shared.owner == "u4")
+  let other = await signedIn("u5")
+  #expect(await OxyFollows.shared.viewerFollowing().isEmpty)
+  #expect(await OxyFollows.shared.isFollowing(other, "c") == none)
+}
