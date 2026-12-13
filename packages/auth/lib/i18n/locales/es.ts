@@ -40,9 +40,12 @@ const es: LocaleDict = {
     },
   },
   device: {
-    noRequestTitle: 'No hay ninguna solicitud de inicio de sesión',
-    noRequestDesc:
-      'Esta página se abre desde el enlace que muestra un dispositivo al pedirte que inicies sesión; por ejemplo, "codea login" en una terminal.',
+    enterTitle: 'Introduce el código',
+    enterDesc:
+      'Escribe el código que muestra tu dispositivo; por ejemplo, una tele o una terminal que te pide iniciar sesión.',
+    enterLabel: 'Código',
+    enterSubmit: 'Continuar',
+    enterInvalid: 'Ese código no es válido. Compruébalo en tu dispositivo y vuelve a intentarlo.',
     unavailableTitle: 'Esta solicitud de inicio de sesión no se puede usar',
     loadFailed:
       'No se encontró esta solicitud de inicio de sesión. Vuelve a empezar en tu dispositivo.',

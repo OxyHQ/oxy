@@ -1398,6 +1398,8 @@
   "signin.createAccount": "Create account",
   "signin.createAccountLink": "New to Oxy? Create one",
   "signin.device.codeHint": "Check that your phone shows this code",
+  "signin.device.scan": "Scan with Commons on your phone",
+  "signin.device.typeCode": "Or open {address} on your phone and enter this code",
   "signin.emailAccounts.description": "{identifier} has several accounts. Choose the one to sign in with.",
   "signin.emailAccounts.title": "Choose an account",
   "signin.errors.codeInvalid": "That code isn't right, or it has expired.",

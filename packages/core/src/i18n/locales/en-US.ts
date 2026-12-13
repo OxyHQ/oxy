@@ -199,6 +199,8 @@ const dict = {
     },
     device: {
       codeHint: 'Check that your phone shows this code',
+      scan: 'Scan with Commons on your phone',
+      typeCode: 'Or open {{address}} on your phone and enter this code',
     },
     terms: {
       before: 'By continuing, you agree to our',

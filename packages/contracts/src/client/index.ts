@@ -104,6 +104,15 @@ export { isTrustedApplication } from './trustedApplication';
 
 export { loginResultCheck } from './deviceBoot';
 
+export {
+  DEVICE_USER_CODE_ALPHABET,
+  DEVICE_USER_CODE_LENGTH,
+  formatDeviceUserCode,
+  formatDeviceUserCodeInput,
+  isDeviceUserCode,
+  normalizeDeviceUserCode,
+} from './deviceUserCode';
+
 export { externalIdentityReferenceCheck } from './externalIdentity';
 
 export { signedRecordEnvelopeCheck } from './identity';

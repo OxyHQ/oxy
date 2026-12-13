@@ -479,6 +479,8 @@
   "signin.createAccount": "अकाउंट बनाएं",
   "signin.createAccountLink": "Oxy पर नए हैं? अकाउंट बनाएं",
   "signin.device.codeHint": "जाँचें कि आपके फ़ोन पर यही कोड दिख रहा है",
+  "signin.device.scan": "अपने फ़ोन पर Commons से स्कैन करें",
+  "signin.device.typeCode": "या अपने फ़ोन पर {address} खोलें और यह कोड डालें",
   "signin.emailAccounts.description": "{identifier} से कई अकाउंट जुड़े हैं। जिससे साइन इन करना है, उसे चुनें।",
   "signin.emailAccounts.title": "अकाउंट चुनें",
   "signin.errors.codeInvalid": "यह कोड सही नहीं है या इसकी समय-सीमा खत्म हो गई है।",

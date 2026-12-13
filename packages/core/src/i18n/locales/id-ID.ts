@@ -20,6 +20,8 @@ const dict = {
     },
     device: {
       codeHint: 'Pastikan ponsel Anda menampilkan kode ini',
+      scan: 'Pindai dengan Commons di ponsel Anda',
+      typeCode: 'Atau buka {{address}} di ponsel Anda dan masukkan kode ini',
     },
     errors: {
       rateLimited: 'Terlalu banyak percobaan. Coba lagi dalam {{seconds}} dtk.',

@@ -479,6 +479,8 @@
   "signin.createAccount": "Buat akun",
   "signin.createAccountLink": "Baru di Oxy? Buat akun",
   "signin.device.codeHint": "Pastikan ponsel Anda menampilkan kode ini",
+  "signin.device.scan": "Pindai dengan Commons di ponsel Anda",
+  "signin.device.typeCode": "Atau buka {address} di ponsel Anda dan masukkan kode ini",
   "signin.emailAccounts.description": "{identifier} memiliki beberapa akun. Pilih akun yang ingin digunakan untuk masuk.",
   "signin.emailAccounts.title": "Pilih akun",
   "signin.errors.codeInvalid": "Kode tidak benar, atau sudah kedaluwarsa.",

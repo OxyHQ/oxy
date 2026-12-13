@@ -479,6 +479,8 @@
   "signin.createAccount": "إنشاء حساب",
   "signin.createAccountLink": "جديد على Oxy؟ أنشئ حسابًا",
   "signin.device.codeHint": "تأكد من أن هاتفك يعرض هذا الرمز",
+  "signin.device.scan": "امسح باستخدام Commons على هاتفك",
+  "signin.device.typeCode": "أو افتح {address} على هاتفك وأدخل هذا الرمز",
   "signin.emailAccounts.description": "لدى {identifier} عدة حسابات. اختر الحساب الذي تريد تسجيل الدخول به.",
   "signin.emailAccounts.title": "اختر حسابًا",
   "signin.errors.codeInvalid": "الرمز غير صحيح أو انتهت صلاحيته.",

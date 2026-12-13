@@ -20,6 +20,8 @@ const dict = {
     },
     device: {
       codeHint: 'Telefonunda bu kodun göründüğünü kontrol et',
+      scan: 'Telefonundaki Commons ile tara',
+      typeCode: 'Ya da telefonunda {{address}} adresini aç ve bu kodu gir',
     },
     errors: {
       rateLimited: 'Çok fazla deneme yapıldı. {{seconds}} sn sonra tekrar deneyin.',

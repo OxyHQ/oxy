@@ -40,9 +40,12 @@ const en: LocaleDict = {
     },
   },
   device: {
-    noRequestTitle: 'No sign-in request',
-    noRequestDesc:
-      'This page opens from the link a device shows you when it asks you to sign in — for example "codea login" in a terminal.',
+    enterTitle: 'Enter the code',
+    enterDesc:
+      'Type the code your device is showing, for example a TV or a terminal asking you to sign in.',
+    enterLabel: 'Code',
+    enterSubmit: 'Continue',
+    enterInvalid: "That isn't a valid code. Check it on your device and try again.",
     unavailableTitle: "This sign-in request can't be used",
     loadFailed: 'This sign-in request could not be found. Start the sign-in again on your device.',
     codeHint: 'Only continue if this code matches the one your device is showing:',

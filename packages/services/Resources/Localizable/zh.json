@@ -479,6 +479,8 @@
   "signin.createAccount": "创建账号",
   "signin.createAccountLink": "初次使用 Oxy？创建账户",
   "signin.device.codeHint": "请确认手机上显示的是这个代码",
+  "signin.device.scan": "用手机上的 Commons 扫描",
+  "signin.device.typeCode": "或在手机上打开 {address} 并输入此代码",
   "signin.emailAccounts.description": "{identifier} 有多个账号。请选择要登录的账号。",
   "signin.emailAccounts.title": "选择账号",
   "signin.errors.codeInvalid": "验证码不正确或已过期。",

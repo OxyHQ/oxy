@@ -20,6 +20,8 @@ const dict = {
     },
     device: {
       codeHint: '휴대폰에 이 코드가 표시되는지 확인하세요',
+      scan: '휴대폰의 Commons로 스캔하세요',
+      typeCode: '또는 휴대폰에서 {{address}}을(를) 열고 이 코드를 입력하세요',
     },
     errors: {
       rateLimited: '시도 횟수가 너무 많습니다. {{seconds}}초 후에 다시 시도하세요.',
