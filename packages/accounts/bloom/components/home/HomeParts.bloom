@@ -50,8 +50,9 @@ public struct HomeHero: View {
       .frame(maxWidth: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight)
       .clipped()
       VStack(alignment: .center, spacing: .sm) {
-        Text(name).font(.title2).weight(.semibold).textAlign(.center)
-        Text(String(localized: "home.subtitle")).foregroundStyle(.muted).textAlign(.center)
+        // The original's welcomeText (24, semibold) and welcomeSubtext (16 at 0.6).
+        Text(name).font("24").weight(.semibold).textAlign(.center)
+        Text(String(localized: "home.subtitle")).font("16").opacity("60").textAlign(.center)
       }
       .padding(.top, .md)
       VStack(alignment: .center, spacing: .none) {
@@ -122,7 +123,8 @@ public struct QuickActionsRow: View {
       for action in homeQuickActions() {
         Button {
           AccountRowIcon(glyph: action.glyph, tint: action.tint)
-          Text(action.title)
+          // The chip's words (`chipText`): 13, medium.
+          Text(action.title).font(.sm).weight(.medium)
         }
         .style(.outline)
         .tint(.neutral)
@@ -149,8 +151,9 @@ public struct RecentActivityRow: View {
           Card {
             AccountRowIcon(glyph: eventGlyph(event.eventType), tint: severityTint(event.severity.isEmpty ? "low" : event.severity))
             VStack(alignment: .leading, spacing: .xxs) {
-              Text(title).weight(.semibold).lines(1)
-              Text(time).font(.sm).foregroundStyle(.muted).lines(1)
+              // `activityTitle` (14, semibold) over `activitySubtitle` (12).
+              Text(title).font("14").weight(.semibold).lines(1)
+              Text(time).font(.xs).foregroundStyle(.muted).lines(1)
             }
           }
           .style(.outline)
