@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.22.0
+
+Additive only: no export removed.
+
+- Per-application profiles (oxy ADR 0073, #2607): `@oxy.so/contracts` and `@oxy.so/contracts/client` export the wire types and schemas of `GET|PATCH /users/me/app-profiles` and `GET|PATCH /app-profiles/self/users/:userId` (`appProfilePatchSchema`, `resolvedAppProfileSchema`, `OwnerAppProfile`, `ResolvedAppProfile`, `APP_PROFILE_FIELDS`, `APP_PROFILE_ERROR_CODES`), the `profile.updated` account event, and the optional `fields` of the user-invalidation event.
+
 ## 7.21.0
 
 Additive only: no export removed.

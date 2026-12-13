@@ -1,5 +1,15 @@
 # Changelog — `@oxy.so/core`
 
+## 7.82.0
+
+`@oxy.so/contracts` 7.22.0.
+
+### Added
+
+- **Per-application profiles** (oxy ADR 0073, #2607): `oxy.appProfiles` lists, edits and resets the account holder's profile in each application (`list`, `update`, `reset`), and on the server lane (`OxyServer`) `oxy.appProfiles.self.get|update(userId, …)` reads and edits the calling application's OWN profile of an account, with `oxy.appProfiles.actingFor({ accountId })` for a first-party service acting for the person (ADR 0066). `isAppProfileVersionConflict` and `isAppProfileFieldNotSupported` name the refusals.
+- **`oxy.accountEvents.verifyEvent(token)`** verifies a token of any account event Oxy sends (`account.deleted`, `profile.updated`) and returns it discriminated on `type`; `verify` still accepts deletions only. `accountEvents.list({ types })` asks the pull feed for `profile.updated` too, and `OxyProfileUpdatedEvent` and the typed feed items are exported.
+- The user-invalidation handler passes the optional `fields` of an event on.
+
 ## 7.81.1
 
 Same `@oxy.so/contracts`.
