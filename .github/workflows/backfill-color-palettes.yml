@@ -144,12 +144,19 @@ jobs:
 
           echo "──────── backfill summary ────────"
           # The summary line only: counts. `contains`, not `starts_with`: the log driver may wrap a line (`{"log": …}`).
-          SUMMARY=$(aws logs get-log-events \
-            --log-group-name "$LOG_GROUP" \
-            --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" \
-            --start-from-head \
-            --query "events[?contains(message, 'COLOR_PALETTE_BACKFILL=')].message" --output text) \
-            || SUMMARY=""
+          # CloudWatch takes the task's last lines some seconds after it stopped: the summary is asked for until it is there
+          # (runs 49055986745 to 49071401600 asked once, at once, and found only the first lines).
+          SUMMARY=""
+          for attempt in $(seq 1 18); do
+            SUMMARY=$(aws logs get-log-events \
+              --log-group-name "$LOG_GROUP" \
+              --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" \
+              --start-from-head \
+              --query "events[?contains(message, 'COLOR_PALETTE_BACKFILL=') || contains(message, 'COLOR_PALETTE_BACKFILL_FAILED=')].message" \
+              --output text 2>/dev/null) || SUMMARY=""
+            [ -n "$SUMMARY" ] && break
+            sleep 10
+          done
           if [ -n "$SUMMARY" ]; then
             echo "$SUMMARY"
           else
