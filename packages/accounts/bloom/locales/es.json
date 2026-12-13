@@ -935,5 +935,11 @@
     "errors": {
       "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión."
     }
+  },
+  "language": {
+    "picker": {
+      "label": "Idioma",
+      "ariaLabel": "Elegir idioma"
+    }
   }
 }

@@ -148,6 +148,7 @@ struct SignInStartStep: View {
             .frame(height: FLOW_FIELD_HEIGHT)
             .placeholder(String(localized: "signin.identifier.placeholder", defaultValue: englishText("signin.identifier.placeholder")))
             .contentType(.username)
+            .autoFocus()
             .keyboard(.emailAddress)
             .autocapitalize(.none)
             .autocorrect(false)

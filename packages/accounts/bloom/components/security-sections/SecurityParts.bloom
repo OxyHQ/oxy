@@ -78,7 +78,7 @@ func recommendationRow(_ item: SecurityRecommendation, _ session: Session) -> Vi
     return accountRow(
       String(localized: "security.recommendations.authenticator"),
       subtitle: String(localized: "security.recommendations.authenticatorSubtitle"),
-      glyph: .smartphone,
+      glyph: .phoneLock,
       tint: .warning,
       chevron: true,
       onPress: { session.showScreen("SignInAuthenticator") },
@@ -87,7 +87,7 @@ func recommendationRow(_ item: SecurityRecommendation, _ session: Session) -> Vi
     return accountRow(
       String(localized: "security.recommendations.linkCommons"),
       subtitle: String(localized: "security.recommendations.linkCommonsSubtitle"),
-      glyph: .key2,
+      glyph: .shieldLock,
       tint: .warning,
       chevron: true,
       onPress: { session.showScreen("LinkCommons") },
@@ -105,7 +105,7 @@ func recommendationRow(_ item: SecurityRecommendation, _ session: Session) -> Vi
     return accountRow(
       String(localized: "security.recommendations.manyDevices", count: count),
       subtitle: String(localized: "security.recommendations.manyDevicesSubtitle"),
-      glyph: .computer,
+      glyph: .devices,
       tint: .info,
       chevron: true,
       onPress: { push(href: "/devices") },
@@ -318,7 +318,7 @@ public struct ConnectedAppsSection: View {
         accountRow(
           String(localized: "connectedApps.manageRow"),
           subtitle: String(localized: "connectedApps.manageRowSubtitle"),
-          glyph: .layoutGrid,
+          glyph: .apps,
           tint: .error,
           chevron: true,
           onPress: { push(href: "/family") },

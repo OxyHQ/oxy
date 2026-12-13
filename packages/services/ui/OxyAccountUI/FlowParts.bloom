@@ -20,7 +20,7 @@ public struct LabeledDivider: View {
   var body: some View {
     HStack(alignment: .center, spacing: .md) {
       VStack {}.frame(height: HAIRLINE).flex("1").background(.border)
-      Text(label).font(.sm).weight(.medium).foregroundStyle(.muted).lines(1)
+      Text(label).font("14").weight(.medium).foregroundStyle(.muted).lines(1)
       VStack {}.frame(height: HAIRLINE).flex("1").background(.border)
     }
     .frame(width: .full)
@@ -41,10 +41,10 @@ public struct FlowField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: .xsPlus) {
-      Text(label).font(.sm).leading("20px").weight(.medium).foregroundStyle(.foreground)
+      Text(label).font("14").leading("20px").weight(.medium).foregroundStyle(.foreground)
       content
       if let text = description {
-        Text(text).font(.sm).leading("20px").foregroundStyle(.muted)
+        Text(text).font("14").leading("20px").foregroundStyle(.muted)
       }
       FieldError(text: error)
     }
@@ -97,7 +97,7 @@ public struct FlowAction: View {
     Button(label) { action() }
       .style(.solid)
       .tint(.action)
-      .size(.large)
+      .size(.lg)
       .loading(pending)
       .disabled(pending || disabled)
       .frame(width: .full)
@@ -113,7 +113,7 @@ public struct FlowSecondaryAction: View {
     Button(label) { action() }
       .style(.outline)
       .tint(.neutral)
-      .size(.large)
+      .size(.lg)
       .frame(width: .full)
   }
 }

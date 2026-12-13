@@ -1,5 +1,5 @@
 // The signed-out wall (the Expo app's app/(auth)/index.tsx, the only `(auth)` route): Accounts owns no sign-in of its own, so it
-// is a branded shell, Oxy's mark, the title and the line under it, and "Sign in with Oxy", which opens Oxy's sign-in dialog
+// is a branded shell, Oxy's wordmark, the title and the line under it, and "Sign in with Oxy", which opens Oxy's sign-in dialog
 // (`OxyAccountSheet`, drawn once at the root); at its foot, "Don't have an Oxy account yet?" and "Get the app to create one", which
 // opens oxy.so/download (identities are created in Commons). At most 420 wide, centred. While the session is said, the page's own
 // background and nothing else, as the original (a returning person never sees the wall flash before their account).
@@ -23,42 +23,51 @@ public struct SignedOutScreen: View {
   func wall() -> View {
     ScrollView {
       VStack(alignment: .center, spacing: .none) {
-        VStack(alignment: .center, spacing: .lg) {
-          OxyMark(size: 40.0)
-          Text(String(localized: "auth.signIn.title"))
-          .font(.title2)
-          .weight(.bold)
-          .textAlign(.center)
-          Text(String(localized: "auth.signIn.subtitle"))
-          .font(.body)
-          .foregroundStyle(.muted)
-          .textAlign(.center)
-          OxySignInButton(
-            contained: true,
-            fullWidth: true,
-            title: String(localized: "auth.signIn.withOxy"),
-          ) { session.signIn() }
+        // The welcome, centred in the room: the wordmark 32 over the title, the title 12 over the line under it, that line 32 over
+        // the button (the original's `marginBottom`s, as the stacks' gaps).
+        VStack(alignment: .center, spacing: .xxxl) {
+          OxyWordmark(height: 40.0)
+          VStack(alignment: .center, spacing: .md) {
+            Text(String(localized: "auth.signIn.title")).font("28").weight(.bold).textAlign(.center)
+            Text(String(localized: "auth.signIn.subtitle"))
+            .font(.headline)
+            .weight(.regular)
+            .foregroundStyle(.muted)
+            .textAlign(.center)
+          }
+          .frame(width: .full)
+          Button(String(localized: "auth.signIn.withOxy"))
+          .style(.solid)
+          .tint(.accent)
+          .size(.md)
+          .frame(width: .full)
+          .onPress { session.signIn() }
         }
-        .padding(.horizontal, .xl)
-        .padding(.top, .xxxl)
-        .frame(width: .full, maxWidth: WALL_WIDTH)
+        .padding(.horizontal, .xxl)
+        .padding(.top, .xxxxl)
+        .frame(maxWidth: WALL_WIDTH)
         .grow()
         .justify(.center)
+        // At the foot: "Don't have an Oxy account yet?" 8 over "Get the app to create one".
         VStack(alignment: .center, spacing: .sm) {
           Text(String(localized: "auth.signIn.noAccount"))
-          .font(.sm)
+          .font(.body)
           .foregroundStyle(.muted)
           .textAlign(.center)
           Button(String(localized: "auth.signIn.getTheApp"))
           .style(.subtle)
+          .tint(.accent)
+          .size(.md)
+          .frame(minWidth: "200")
           .onPress { if let url = URL(string: GET_THE_APP_URL) { openURL(url) } }
         }
-        .padding(.horizontal, .xl)
-        .padding(.top, .xl)
-        .padding(.bottom, .xxxl)
-        .frame(width: .full, maxWidth: WALL_WIDTH)
+        .padding(.horizontal, .xxl)
+        .padding(.top, .xxl)
+        .padding(.bottom, .xxxxl)
+        .frame(maxWidth: WALL_WIDTH)
       }
-      .frame(width: .full, minHeight: .full)
+      .frame(width: .full)
+      .grow()
     }
     .grow()
   }

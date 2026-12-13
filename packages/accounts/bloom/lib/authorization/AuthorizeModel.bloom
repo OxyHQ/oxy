@@ -85,8 +85,7 @@ public final class AuthorizeModel {
   public let query: OAuthQuery
   /// `?status=` of the address.
   public let status: String?
-  /// `?screen=` of the address (the screen a request asks the sign-in to open on). The page cannot read it yet: `screen` is a Bloom
-  /// keyword, so a route's query value of that name cannot be generated (a Bloom gap); the page passes none.
+  /// `?screen=` of the address (the screen a request asks the sign-in to open on).
   public let screen: String?
   public private(set) var application: PublicApplication? = none
   public private(set) var error: AuthorizePageError? = none

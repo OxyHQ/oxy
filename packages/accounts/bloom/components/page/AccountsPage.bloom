@@ -8,9 +8,8 @@
 //     }
 //
 // Every page hides Back, as the original's header has none (`headerShown: false`, a device's details too): below 768 the menu button
-// opens the drawer. From 768 the shell's top toolbar (`AccountsTopBar`) holds Ask Alia and the account's avatar, so the page's toolbar
-// draws them only below it. A page outside the shell (the invitation, `inShell: false`) has no drawer to open and no top toolbar: no
-// menu button, and its own Ask Alia and avatar at every width.
+// opens the drawer. The page's toolbar holds Ask Alia and the account's avatar at every width (Oxy's mark is the sidebar's). A page
+// outside the shell (the invitation, `inShell: false`) has no drawer to open: no menu button.
 
 import AccountsChrome
 import AskAlia
@@ -25,7 +24,7 @@ let PAGE_MAX_WIDTH = 800.0
 public struct AccountsPage: View {
   public let title: String
   public var subtitle: String? = none
-  /// Drawn inside the signed-in shell (its drawer, its top toolbar from 768); `false` for the invitation, which stands alone.
+  /// Drawn inside the signed-in shell (its drawer); `false` for the invitation, which stands alone.
   public var inShell: Bool = true
   /// The home, whose hero says who is signed in in place of a large title (the original's home draws no `ScreenHeader`): the title
   /// shows in the bar only once the page scrolls.
@@ -41,32 +40,58 @@ public struct AccountsPage: View {
       VStack(alignment: .center, spacing: .none) {
         VStack(alignment: .leading, spacing: .lg) {
           TermsNoticeBanner(account: Session.shared.account)
-          content
+          // The page's title over its sections (`ScreenHeader`), 20 above them below 768 and 24 from it; the home's hero says who
+          // is signed in in its place.
+          VStack(alignment: .leading, spacing: .xl) {
+            if !hero { PageHeader(title: title, subtitle: subtitle) }
+            content
+          }
+          .frame(width: .full)
+          .when(.md) { v in v.spacing(.xxl) }
         }
-        .padding(.all, .md)
-        .when(.md) { v in v.padding(.all, .xl) }
-        .frame(width: .full, maxWidth: PAGE_MAX_WIDTH)
+        // 16 from the window's sides and below the toolbar under 768 (`mobileContent`'s padding), 24 from 768 (`desktopContentPadding`).
+        .padding(.all, .lg)
+        .when(.md) { v in v.padding(.all, .xxl) }
+        .frame(maxWidth: PAGE_MAX_WIDTH)
       }
       .frame(width: .full)
     }
+    // The toolbar draws no title (the original's header has none): the page's title is its content's first row.
     .topToolbar(
-      TopToolbar(title)
-        .subtitle(hero ? none : subtitle)
-        .titleDisplay(hero ? .inline : .large)
-        .titleReveal(hero ? .onScroll : .auto)
+      TopToolbar("")
+        .titleDisplay(.inline)
         .toolbarLeading { if inShell { MenuButton() } }
         .toolbar {
-          // From 768 they are the shell's top toolbar's.
-          if inShell {
-            AskAliaHeaderButton().when(.md) { v in v.hidden() }
-            AccountAvatarButton().when(.md) { v in v.hidden() }
-          } else {
-            AskAliaHeaderButton()
-            AccountAvatarButton()
-          }
+          AskAliaHeaderButton()
+          AccountAvatarButton()
         },
     )
     .scrollEdge(.soft)
+  }
+}
+
+/// A page's title and the line under it (`ScreenHeader`): 40 bold on 48 below 768 and 48 on 56 from it, the line 16 under it at 15
+/// on 21 (16 on 22 from 768), softened (0.6, 0.7 from 768); 24 above the title and 4 below the line.
+struct PageHeader: View {
+  let title: String
+  let subtitle: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      Text(title)
+      .font(.xxxxxl)
+      .weight(.bold)
+      .when(.md) { v in v.font("48") }
+      if let line = subtitle {
+        Text(line)
+        .font(.md)
+        .opacity("60")
+        .when(.md) { v in v.font("16").opacity("70") }
+      }
+    }
+    .padding(.top, .xxl)
+    .padding(.bottom, .xs)
+    .frame(width: .full)
   }
 }
 
@@ -118,16 +143,16 @@ public struct AskAliaHeaderButton: View {
   }
 }
 
-/// The account's avatar at the toolbar's end (the header's avatar, `a11y.avatar`): it opens Manage your Oxy account. `diameter`: a
-/// page's toolbar draws it at 24, the shell's top toolbar at the original desktop header's 36.
+/// The account's avatar at the toolbar's end (the header's avatar, `a11y.avatar`): it opens Manage your Oxy account.
 public struct AccountAvatarButton: View {
-  public var diameter: Double = 24.0
   private let session = Session.shared
+
+  public init() {}
 
   public var body: some View {
     let user = session.user
     ButtonGroup {
-      Button(Avatar(avatarURL(user) ?? "", { name: accountDisplayName(user) ?? "" }).size(diameter))
+      Button(Avatar(avatarURL(user) ?? "", { name: accountDisplayName(user) ?? "" }).size(.sm))
       .label(String(localized: "a11y.avatar"))
       .onPress { session.manageAccount() }
     }

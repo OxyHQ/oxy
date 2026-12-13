@@ -58,7 +58,7 @@ struct HomeScreen: View {
     return [
       InfoCard(
         id: "devices-count",
-        glyph: .computer,
+        glyph: .devices,
         tint: .info,
         title: String(localized: "home.stats.activeDevices"),
         value: String(localized: "home.stats.activeDevicesValue", count: Double(devices.value?.count ?? 0)),

@@ -21,7 +21,7 @@ public struct AuthHeader: View {
     VStack(alignment: .leading, spacing: .xxl) {
       OxyMark()
       VStack(alignment: .leading, spacing: .sm) {
-        Text(title).font(.display2).weight(.extrabold).leading(.tight).foregroundStyle(.foreground).role(.header)
+        Text(title).font(.display2).weight(.extrabold).leading(.tight).tracking(.tight).foregroundStyle(.foreground).role(.header)
         if let text = description {
           Text(text).font("18").leading("28px").foregroundStyle(.muted)
         }
@@ -29,10 +29,20 @@ public struct AuthHeader: View {
           Text(text).font("16").leading("24px").foregroundStyle(.muted)
         }
       }
+      // The title and its lines take at most 90% of the column (`titleBlock`).
+      .frame(maxWidth: "90%")
     }
     .frame(width: .full)
   }
 }
+
+/// What an identity provider's page draws under its column (`AuthLayout`'s footer: the IdP's language picker), which the host app
+/// gives once at its root with `.environment(authPageFooter, AuthPageFooter(draw: { … }))`; nothing by default (the dialog has none).
+public struct AuthPageFooter {
+  public var draw: (() -> View)? = none
+}
+
+public let authPageFooter = EnvironmentKey("authPageFooter", default: AuthPageFooter())
 
 /// A sign-in screen's column: its blocks 24 apart, at most 448 wide, scrolled when the keyboard
 /// or a small phone leaves it no room. It paints the theme's background over all the room it has,
@@ -41,6 +51,7 @@ public struct AuthHeader: View {
 public struct AuthScreen: View {
   var bare: Bool = false
   let content: View
+  @Environment(\.authPageFooter) private var footer
 
   var body: some View {
     if bare {
@@ -49,14 +60,23 @@ public struct AuthScreen: View {
       }
       .frame(width: .full)
     } else {
+      // The identity provider's page (`AuthLayout`): the column centred in the window both ways, 24 from its edges below 768 and
+      // 40 from it.
       ScrollView {
-        VStack(alignment: .leading, spacing: .xxl) {
-          content
+        VStack(alignment: .center, spacing: .xxl) {
+          VStack(alignment: .leading, spacing: .xxl) {
+            content
+          }
+          .frame(maxWidth: "448")
+          if let draw = footer.draw { draw() }
         }
-        .frame(maxWidth: "448")
         .padding(.xxl)
+        .when(.md) { v in v.padding(.xxxxl) }
+        .frame(width: .full)
+        .grow()
+        .justify(.center)
       }
-      .frame(width: .full, height: .full)
+      .grow()
       .background(.background)
     }
   }
@@ -65,20 +85,24 @@ public struct AuthScreen: View {
 /// "By continuing, you agree to our Terms of Service and Privacy Policy."
 public struct AuthTerms: View {
   var body: some View {
-    Text(
-      Text(String(localized: "signin.terms.before", defaultValue: englishText("signin.terms.before"))),
-      Text(" "),
-      Text(String(localized: "signin.terms.termsLink", defaultValue: englishText("signin.terms.termsLink"))).link(OXY_TERMS_URL).foregroundStyle(.foreground),
-      Text(" "),
-      Text(String(localized: "signin.terms.and", defaultValue: englishText("signin.terms.and"))),
-      Text(" "),
-      Text(String(localized: "signin.terms.privacyLink", defaultValue: englishText("signin.terms.privacyLink"))).link(OXY_PRIVACY_URL).foregroundStyle(.foreground),
-      Text(".")
-    )
-    .font(.sm)
-    .leading("20px")
-    .foregroundStyle(.muted)
-    .textAlign(.center)
+    // 24 in from the column's sides (`TERMS`): the line is centred in what is left.
+    VStack(alignment: .center, spacing: .none) {
+      Text(
+        Text(String(localized: "signin.terms.before", defaultValue: englishText("signin.terms.before"))),
+        Text(" "),
+        Text(String(localized: "signin.terms.termsLink", defaultValue: englishText("signin.terms.termsLink"))).link(OXY_TERMS_URL).foregroundStyle(.foreground),
+        Text(" "),
+        Text(String(localized: "signin.terms.and", defaultValue: englishText("signin.terms.and"))),
+        Text(" "),
+        Text(String(localized: "signin.terms.privacyLink", defaultValue: englishText("signin.terms.privacyLink"))).link(OXY_PRIVACY_URL).foregroundStyle(.foreground),
+        Text(".")
+      )
+      .font("14")
+      .leading("20px")
+      .foregroundStyle(.muted)
+      .textAlign(.center)
+    }
+    .padding(.horizontal, .xxl)
     .frame(width: .full)
   }
 }

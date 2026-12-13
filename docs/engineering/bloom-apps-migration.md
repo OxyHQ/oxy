@@ -151,12 +151,10 @@ Port (2026-12-13, owner's decision: auth joins accounts as one app on accounts.o
 `XXXX-XXXX` code, whose rules are core's `DeviceApproval.bloom`) and handle the request in `lib/authorization` (its tests port each original
 case); `/bridge` is `web/bridge.html` (`web.pages`) over the same credential store as the app's session;
 `web.security.routes` makes every sign-in page `sensitive`; `/auth/*` and `/settings*` are `web.redirects`. The store is
-`oxy.auth.v1` as before, so nothing migrates. Open:
-
-- Bloom gaps: a page cannot post to `window.opener` or close itself (popup `web_message` takes the redirect the original
-  takes with no opener); a sensitive route only adds sources, so the app's beacon (`cloudflareinsights.com`) and
-  `gemies.ai` stay in its CSP, where auth.oxy.so removed them and sent `no-transform` (`smoke-idp.ts` fails on it);
-  `screen` is a keyword, so no route takes `?screen=` (`/login?screen=signup`, `/authorize?screen=`).
+`oxy.auth.v1` as before, so nothing migrates. A popup's `web_message` posts to its opener at the redirect URI's exact origin
+and the page closes itself (Bloom's `OpenerPage`); each sign-in route states exactly auth.oxy.so's sources (`appSources:
+false`: no beacon, no `gemies.ai`) with `base-uri 'none'` and `no-transform`; `/login?screen=signup` and `/authorize?screen=`
+read their value (`@query("screen")`).
 
 ### commons (`packages/commons`)
 

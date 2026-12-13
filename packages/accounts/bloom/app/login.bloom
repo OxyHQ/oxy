@@ -1,4 +1,5 @@
 import Authorization
+import Gate
 import OxyAccountSheet
 import Routes
 import Session
@@ -6,8 +7,7 @@ import Session
 /// `/login` (auth.oxy.so's `login.tsx`, `/auth/login` moved here): Oxy's own sign-in, the one every Oxy app's account dialog draws
 /// (OxyServices' `OxySignInPanel`), and its account creation (`?screen=signup` starts there). The page only decides where a sign-in
 /// continues: the request in its address (`/authorize`, `/device`, `/mcp/link`). A known `?error=` code is said once as fixed copy;
-/// any other text in the address is never shown. `?screen=signup` is not read yet: `screen` is a Bloom keyword, so no route can take a
-/// query value of that name (a Bloom gap); the page opens on the sign-in.
+/// any other text in the address is never shown. `?screen=signup` opens it on the account creation (`startsAt`, the address's `screen`).
 struct LoginScreen: View {
   let error: String?
   let login_hint: String?
@@ -22,6 +22,8 @@ struct LoginScreen: View {
   let response_mode: String?
   let mcp_link_intent: String?
   let user_code: String?
+  /// `?screen=` (`signup` opens on the account creation; anything else on the sign-in).
+  @query("screen") let startsAt: String?
   private let session = Session.shared
   @State private var continued = false
 
@@ -57,13 +59,19 @@ struct LoginScreen: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .center, spacing: .none) {
-        OxySignInPanel(account: session.account, loginHint: login_hint) { next() }
+      // The panel and, 24 under it, the language picker (`AuthLayout`).
+      VStack(alignment: .center, spacing: .xxl) {
+        OxySignInPanel(account: session.account, loginHint: login_hint, startsAtSignUp: startsAt == "signup") { next() }
+        LanguagePicker()
       }
+      // The identity provider's page (`AuthLayout`): 24 from the window's edges below 768, 40 from it, centred both ways.
       .padding(.xxl)
-      .frame(width: .full, minHeight: .full)
+      .when(.md) { v in v.padding(.xxxxl) }
+      .frame(width: .full)
+      .grow()
       .justify(.center)
     }
+    .grow()
     .background(.background)
     .navigationBarBackButtonHidden()
     .task {
@@ -96,11 +104,11 @@ func authorizeRoute(_ query: OAuthQuery, error: String? = none) -> Route {
     error: error,
     prompt: none,
     token: none,
+    startsAt: none,
   )
 }
 
-/// `/login` with `query`, a `login_hint`, a known `error` code or the screen to open on.
-/// The screen a request asks for (`startsAt`) is not carried yet (the Bloom gap of `screen`, above).
+/// `/login` with `query`, a `login_hint`, a known `error` code or the screen to open on (`startsAt`: `?screen=`).
 func loginRoute(_ query: OAuthQuery, hint: String? = none, error: String? = none, startsAt: String? = none, mcpLinkIntent: String? = none, userCode: String? = none) -> Route {
   Route.login(
     error: error,
@@ -116,5 +124,6 @@ func loginRoute(_ query: OAuthQuery, hint: String? = none, error: String? = none
     response_mode: query.responseMode,
     mcp_link_intent: mcpLinkIntent,
     user_code: userCode,
+    startsAt: startsAt,
   )
 }

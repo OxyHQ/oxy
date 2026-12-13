@@ -28,6 +28,8 @@ struct AuthorizeScreen: View {
   let error: String?
   let prompt: String?
   let token: String?
+  /// `?screen=`: the screen a request asks the sign-in to open on when this browser has no session (`signup`, `signin`, `recover`).
+  @query("screen") let startsAt: String?
 
   var body: some View {
     Group {
@@ -51,6 +53,7 @@ struct AuthorizeScreen: View {
           ),
           status: status,
           error: error,
+          screen: startsAt,
         )
       }
     }
@@ -58,11 +61,23 @@ struct AuthorizeScreen: View {
   }
 }
 
-/// This page's window for the delivery: a redirect leaves it for the relying party. Bloom has no way yet for a page to post to the
-/// window that opened it, or to close itself (`opener` is none), so `response_mode=web_message` takes the redirect the original takes
-/// without an opener (a Bloom gap: docs/engineering/bloom-apps-migration.md, auth).
+/// The window that opened this page as a popup (`OpenerPage`): the result is posted to it once, at exactly the redirect URI's origin.
+private struct PageOpener: OAuthOpener {
+  func post(_ message: JSONValue, to origin: String) {
+    _ = OpenerPage.answer(message, to: origin)
+  }
+}
+
+/// This page's window for the delivery: a popup (`response_mode=web_message` with a live opener) answers its opener and closes
+/// itself; otherwise a redirect leaves it for the relying party.
 private struct PageWindow: OAuthWindow {
-  var opener: OAuthOpener? { none }
+  var opener: OAuthOpener? {
+    if !OpenerPage.hasOpener {
+      return none
+    }
+    let page: OAuthOpener = PageOpener()
+    return page
+  }
 
   func navigate(_ url: String) {
     if let target = URL(string: url) {
@@ -70,7 +85,11 @@ private struct PageWindow: OAuthWindow {
     }
   }
 
-  func close() -> Bool { false }
+  /// The browser closes a window a script opened; the page says the window may be closed if it stays (`relay`).
+  func close() -> Bool {
+    OpenerPage.close()
+    return true
+  }
 }
 
 /// The account's calls: the bearer's (`account.send`) and the public ones.
@@ -91,13 +110,13 @@ private struct AuthorizeRequestView: View {
   let query: OAuthQuery
   let status: String?
   let error: String?
+  let screen: String?
   private let session = Session.shared
   @State private var model = AuthorizeModel(
     query: query,
     status: status,
     error: error,
-    // `?screen=` cannot be read yet (`screen` is a Bloom keyword: no route takes a query value of that name).
-    screen: none,
+    screen: screen,
     wire: AccountWire(account: Session.shared.account, transport: HttpAuthTransport(baseURL: ACCOUNTS_API_URL)),
     window: PageWindow(),
   )
@@ -189,7 +208,7 @@ private struct AuthorizeRequestView: View {
       case .login(let carried, let hint, let failure, let asked):
         replace(loginRoute(carried, hint: hint, error: failure, startsAt: asked))
       case .denied:
-        replace(Route.authorize(redirect_uri: none, state: none, client_id: none, code_challenge: none, code_challenge_method: none, scope: none, resource: none, response_type: none, response_mode: none, status: "denied", error: none, prompt: none, token: none))
+        replace(Route.authorize(redirect_uri: none, state: none, client_id: none, code_challenge: none, code_challenge_method: none, scope: none, resource: none, response_type: none, response_mode: none, status: "denied", error: none, prompt: none, token: none, startsAt: none))
       }
     }
   }
