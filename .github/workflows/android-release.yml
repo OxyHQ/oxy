@@ -920,10 +920,15 @@ jobs:
               }),
               { 'Content-Type': 'application/json' },
             );
+            // The TV form factor's production needs Play's Android TV terms accepted (and a TV release on a testing track once):
+            // a refusal there says which step is the owner's, and nothing falls back to another track.
+            const tvTerms = env.PLAY_TRACK.startsWith('tv:')
+              ? ' For the TV: accept the Android TV terms in Play Console (Setup > Advanced settings > Form factors > Android TV) and set up its track; the phone release is not affected.'
+              : '';
             if (track.status === 404) {
-              throw new Error(`Play has no track "${env.PLAY_TRACK}" for ${env.PACKAGE}: set up that testing track in Play Console first`);
+              throw new Error(`Play has no track "${env.PLAY_TRACK}" for ${env.PACKAGE}: set it up in Play Console first.${tvTerms}`);
             }
-            if (track.status !== 200) throw new Error(`Play track: ${track.status} ${JSON.stringify(track.json.error)}`);
+            if (track.status !== 200) throw new Error(`Play track ${env.PLAY_TRACK}: ${track.status} ${JSON.stringify(track.json.error)}.${tvTerms}`);
             // While an app has changes Play will not send for review on its own
             // (an app still in setup, or with managed publishing), a commit is
             // refused until it says so. The edit stays open, so it is committed
@@ -935,7 +940,7 @@ jobs:
             if (heldForReview) {
               commit = await call('POST', `${editUrl}:commit?changesNotSentForReview=true`, '', { 'Content-Length': '0' });
             }
-            if (commit.status !== 200) throw new Error(`Play commit: ${commit.status} ${JSON.stringify(commit.json.error)}`);
+            if (commit.status !== 200) throw new Error(`Play commit: ${commit.status} ${JSON.stringify(commit.json.error)}.${tvTerms}`);
             if (heldForReview) {
               console.log(
                 `::warning::${env.PACKAGE} ${env.VERSION} (versionCode ${code}) is committed to Google Play track ${env.PLAY_TRACK} ` +
