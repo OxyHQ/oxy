@@ -1,6 +1,6 @@
 // Generated from lib/OxyCore/ by scripts/bloom.mjs (bloomc --lib --emit ts); do not edit.
 import { characterCount as $characterCount } from "./language/text.js";
-import { arrayOfRange as __extern0$arrayOfRange, characters as __extern0$characters, compareStrings as __extern0$compareStrings, errorMessage as __extern0$errorMessage, foldedForSearch as __extern0$foldedForSearch, indexOf as __extern0$indexOf, intersection as __extern0$intersection, isOne as __extern0$isOne, jsErrorFrom as __extern0$jsErrorFrom, lastIndexOf as __extern0$lastIndexOf, padEnd as __extern0$padEnd, padStart as __extern0$padStart, repeatString as __extern0$repeatString, runtimeError as __extern0$runtimeError, setOf as __extern0$setOf, setValues as __extern0$setValues, sortedBy as __extern0$sortedBy, subtracting as __extern0$subtracting, trimEnd as __extern0$trimEnd, trimStart as __extern0$trimStart, union as __extern0$union, uniqueStrings as __extern0$uniqueStrings, utf16IndexOf as __extern0$utf16IndexOf, utf16LastIndexOf as __extern0$utf16LastIndexOf, utf16Length as __extern0$utf16Length, utf16PadEnd as __extern0$utf16PadEnd, utf16PadStart as __extern0$utf16PadStart, utf16Slice as __extern0$utf16Slice, utf16Units as __extern0$utf16Units } from "./runtime.js";
+import { arrayOfRange as __extern0$arrayOfRange, characters as __extern0$characters, compareStrings as __extern0$compareStrings, emojiOnlyCount as __extern0$emojiOnlyCount, errorMessage as __extern0$errorMessage, foldedForSearch as __extern0$foldedForSearch, indexOf as __extern0$indexOf, intersection as __extern0$intersection, isOne as __extern0$isOne, jsErrorFrom as __extern0$jsErrorFrom, lastIndexOf as __extern0$lastIndexOf, padEnd as __extern0$padEnd, padStart as __extern0$padStart, repeatString as __extern0$repeatString, runtimeError as __extern0$runtimeError, setOf as __extern0$setOf, setValues as __extern0$setValues, sortedBy as __extern0$sortedBy, subtracting as __extern0$subtracting, trimEnd as __extern0$trimEnd, trimStart as __extern0$trimStart, union as __extern0$union, uniqueStrings as __extern0$uniqueStrings, utf16IndexOf as __extern0$utf16IndexOf, utf16LastIndexOf as __extern0$utf16LastIndexOf, utf16Length as __extern0$utf16Length, utf16PadEnd as __extern0$utf16PadEnd, utf16PadStart as __extern0$utf16PadStart, utf16Slice as __extern0$utf16Slice, utf16Units as __extern0$utf16Units } from "./runtime.js";
 type $Result<
 	T,
 	E
@@ -80,6 +80,9 @@ export function repeatString(s: string, count: number): string {
 }
 export function isOne(s: string, kind: string): boolean {
 	return __extern0$isOne(s, kind) satisfies boolean;
+}
+export function emojiOnlyCount(s: string, max: number): number {
+	return __extern0$emojiOnlyCount(s, max) satisfies number;
 }
 export function compareStrings(a: string, b: string, locale: string): number {
 	return __extern0$compareStrings(a, b, locale) satisfies number;
@@ -164,6 +167,9 @@ export function String$utf16(self: string): UTF16View {
 }
 export function String$isBlank(self: string): boolean {
 	return self.trim().length === 0;
+}
+export function String$onlyEmojiCount(self: string, max: number): number {
+	return emojiOnlyCount(self, max);
 }
 export function String$firstIndex(self: string, sub: string, from: number = 0): number | undefined {
 	const at = indexOf(self, sub, from);
@@ -453,6 +459,10 @@ export interface EdgeInsets {
 	readonly leading: number;
 	readonly bottom: number;
 	readonly trailing: number;
+}
+export type ScreensaverHost = "app" | "system";
+export interface ScreensaverContext {
+	readonly host: ScreensaverHost;
 }
 export class Ref<T> {
 	value!: T;

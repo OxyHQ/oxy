@@ -11,6 +11,9 @@
 // The language's string helpers, written beside this file (`text.ts`, the same source): not the
 // language's index, which loads the whole UI runtime.
 import { characterCount, characterOffset, characters as segment, utf16Offset } from "./text.js";
+// Whether a text is only emoji, and how many (Core.bloom's `onlyEmojiCount`): the language's text
+// helpers' own, the same rules and table Android and iOS read.
+export { emojiOnlyCount } from "./text.js";
 // Who hears the preferred locale change: the DOM runtime's signal on the web (`locale-signal.web.ts`), no one on Node.
 import { localeChanged, trackLocale } from "./locale-signal.js";
 // ---- strings ----------------------------------------------------------------
@@ -1211,6 +1214,13 @@ export function observeViewport(onChange: () => void): void {
 	viewportChanged = onChange;
 	match?.(REGULAR).addEventListener("change", onChange);
 	match?.(WIDE).addEventListener("change", onChange);
+}
+/** A TV: a screen with no pointer at all, which a remote's D-pad drives (a TV's browser). Without media queries (a test's document), not one. */
+export function viewportTv(): boolean {
+	const match = (globalThis as {
+		matchMedia?: Media;
+	}).matchMedia;
+	return match ? match("(pointer: none)").matches : false;
 }
 /** A window at least `width` CSS pixels wide. Without media queries (a test's document) everything fits. */
 export function viewportFits(width: number): boolean {

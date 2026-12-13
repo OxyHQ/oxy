@@ -5,6 +5,15 @@ import { type Locale, type Locale$HourCycle } from "./Localization.js";
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
 	return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+	if (key === "__proto__") Object.defineProperty(map, key, {
+		value,
+		writable: true,
+		enumerable: true,
+		configurable: true
+	});
+	else map[key] = value;
+}
 export function dateNow(): Date {
 	return __extern0$dateNow() satisfies Date;
 }
@@ -93,6 +102,7 @@ export type MonthStyle = "defaultDigits" | "twoDigits" | "wide" | "abbreviated" 
 export type WeekdayStyle = "wide" | "abbreviated" | "narrow";
 export type RelativePresentation = "numeric" | "named";
 export type RelativeUnitsStyle = "wide" | "abbreviated" | "narrow";
+export type RelativeField = "year" | "month" | "week" | "day" | "hour" | "minute" | "second";
 export interface DateFormat {
 	readonly kind: string;
 	readonly fields: Readonly<Record<string, string>>;
@@ -103,14 +113,19 @@ export function DateFormat$$get$relative(): DateFormat {
 		fields: {}
 	};
 }
-export function DateFormat$$relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = "wide"): DateFormat {
+export function DateFormat$$relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = "wide", allowedFields: readonly RelativeField[] = []): DateFormat {
 	const style = unitsStyle === "abbreviated" ? "short" : unitsStyle === "narrow" ? "narrow" : "long";
+	let fields: Record<string, string> = {
+		"presentation": presentation === "numeric" ? "numeric" : "named",
+		"style": style
+	};
+	if (!(allowedFields.length === 0)) {
+		const $t0 = "allowed";
+		$put(fields, $t0, "," + allowedFields.map(($0: RelativeField) => relativeFieldName($0)).join(",") + ",");
+	}
 	return {
 		kind: "relativeUnits",
-		fields: {
-			"presentation": presentation === "numeric" ? "numeric" : "named",
-			"style": style
-		}
+		fields: { ...fields }
 	};
 }
 export function DateFormat$$get$abbreviated(): DateFormat {
@@ -198,11 +213,11 @@ export function Date$$init$millisecondsSince1970(ms: number): Date {
 }
 export function Date$$init$_$strategy(text: string, strategy: DateParseStrategy): Date {
 	let self!: Date;
-	const $t0 = parseISO(text);
-	if (!($t0 != null)) {
+	const $t1 = parseISO(text);
+	if (!($t1 != null)) {
 		throw { text };
 	}
-	self = dateOfMs($t0);
+	self = dateOfMs($t1);
 	return self;
 }
 export function Date$$get$now(): Date {
@@ -212,11 +227,11 @@ export function Date$$fromMilliseconds(ms: number): Date {
 	return dateOfMs(ms);
 }
 export function Date$$parse(text: string): Date | undefined {
-	const $t1 = parseISO(text);
-	if (!($t1 != null)) {
+	const $t2 = parseISO(text);
+	if (!($t2 != null)) {
 		return undefined;
 	}
-	return dateOfMs($t1);
+	return dateOfMs($t2);
 }
 export function Date$timeIntervalSince1970(self: Date): number {
 	return msOfDate(self) / 1e3;
@@ -252,6 +267,10 @@ export function Date$formatted(self: Date, format: DateFormat = DateFormat$$get$
 	if (format.kind === "relative") {
 		return relativeText(Date$timeIntervalSince1970(self) - Date$timeIntervalSince1970(now), locale, "long");
 	} else if (format.kind === "relativeUnits") {
+		const $t3 = $own(format.fields, "allowed");
+		if ($t3 != null) {
+			return relativeFieldsText(Date$timeIntervalSince1970(self) - Date$timeIntervalSince1970(now), locale, $own(format.fields, "style") ?? "long", $own(format.fields, "presentation") === "numeric", $t3);
+		}
 		return relativeUnitsText(Date$timeIntervalSince1970(self) - Date$timeIntervalSince1970(now), locale, $own(format.fields, "style") ?? "long", $own(format.fields, "presentation") === "numeric");
 	} else if (format.kind === "abbreviated") {
 		return abbreviatedText(Date$timeIntervalSince1970(now) - Date$timeIntervalSince1970(self));
@@ -330,6 +349,36 @@ function relativeUnitsText(seconds: number, locale: string, style: string, numer
 		return write(Math.round(seconds / 2592e3), "month");
 	}
 	return write(Math.round(seconds / 31536e3), "year");
+}
+function relativeFieldName(field: RelativeField): string {
+	return field === "year" ? "year" : field === "month" ? "month" : field === "week" ? "week" : field === "day" ? "day" : field === "hour" ? "hour" : field === "minute" ? "minute" : "second";
+}
+function relativeFieldSeconds(unit: string): number {
+	return unit === "year" ? 31536e3 : unit === "month" ? 2592e3 : unit === "week" ? 604800 : unit === "day" ? 86400 : unit === "hour" ? 3600 : unit === "minute" ? 60 : 1;
+}
+function relativeFieldsText(seconds: number, locale: string, style: string, numeric: boolean, allowed: string): string {
+	const write = (value: number, unit: string) => numeric ? formatRelativeNumeric(value, unit, locale, style) : formatRelative(value, unit, locale, style);
+	const size = Math.abs(seconds);
+	let smallest = "second";
+	for (const unit of [
+		"year",
+		"month",
+		"week",
+		"day",
+		"hour",
+		"minute",
+		"second"
+	]) {
+		if (!allowed.includes(`,${unit},`)) {
+			continue;
+		}
+		smallest = unit;
+		const whole = Math.floor(size / relativeFieldSeconds(unit));
+		if (whole >= 1) {
+			return write(seconds < 0 ? 0 - whole : whole, unit);
+		}
+	}
+	return write(0, smallest);
 }
 function abbreviatedText(ago: number): string {
 	const s = Math.abs(ago);

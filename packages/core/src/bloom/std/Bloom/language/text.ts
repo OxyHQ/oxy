@@ -12,6 +12,8 @@
 * unit, read without segmenting.
 */
 import { ruleBoundaries } from "./grapheme-rules.js";
+// Whether a text is only emoji, and how many (`String.onlyEmojiCount`): jumbo emoji.
+export { emojiOnlyCount } from "./emoji.js";
 type Segmenter = {
 	segment(s: string): Iterable<{
 		segment: string;
