@@ -13,23 +13,26 @@ import { backfillColorPalettes } from '../src/services/colorPalettes.service';
 import { logger } from '../src/utils/logger';
 
 async function main(): Promise<void> {
+  const dryRun = process.argv.includes('--dry-run');
   await connectPostgres();
   try {
-    const result = await backfillColorPalettes({ dryRun: process.argv.includes('--dry-run') });
-    process.stdout.write(
-      `COLOR_PALETTE_BACKFILL=${JSON.stringify({ dryRun: process.argv.includes('--dry-run'), ...result })}\n`,
-    );
+    const result = await backfillColorPalettes({ dryRun });
+    const line = `COLOR_PALETTE_BACKFILL=${JSON.stringify({ dryRun, ...result })}`;
+    // On both streams: the one-shot's log keeps what the task wrote to either.
+    process.stdout.write(`${line}\n`);
+    process.stderr.write(`${line}\n`);
   } finally {
     await closePostgres();
   }
 }
 
-if (require.main === module) {
-  main().catch((error: unknown) => {
-    logger.error(
-      'Colour palette backfill failed',
-      error instanceof Error ? error.message : String(error),
-    );
-    process.exit(1);
+main().catch((error: unknown) => {
+  // The kind of error only: a failed query's message can carry its parameters.
+  process.stderr.write(
+    `COLOR_PALETTE_BACKFILL_FAILED=${error instanceof Error ? error.name : typeof error}\n`,
+  );
+  logger.error('Colour palette backfill failed', {
+    errorName: error instanceof Error ? error.name : typeof error,
   });
-}
+  process.exitCode = 1;
+});

@@ -151,11 +151,13 @@ jobs:
           if [ -n "$SUMMARY" ]; then
             echo "$SUMMARY"
           else
-            # No summary line: how many lines the task wrote, never what they say.
-            EVENTS=$(aws logs get-log-events --log-group-name "$LOG_GROUP" \
+            # No summary line: what the task wrote, each line cut to 200 characters with every number, hex run and address
+            # masked, so a failure says what kind it is and nothing about anyone.
+            aws logs get-log-events --log-group-name "$LOG_GROUP" \
               --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" --start-from-head \
-              --query 'length(events)' --output text 2>/dev/null || echo "?")
-            echo "::error::No summary line in the task's log ($EVENTS line(s) in $LOG_PREFIX/$CONTAINER/<task>)"
+              --query 'events[].message' --output text 2>/dev/null \
+              | sed -E 's/[0-9a-fA-F]{6,}/<hex>/g; s/[0-9]+/<n>/g; s/[^[:space:]]+@[^[:space:]]+/<address>/g' | cut -c1-200 || true
+            echo "::error::No summary line in the task's log ($LOG_PREFIX/$CONTAINER/<task>)"
             exit 1
           fi
 
