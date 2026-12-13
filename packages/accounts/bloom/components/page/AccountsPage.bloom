@@ -96,36 +96,39 @@ struct PageHeader: View {
 }
 
 /// The button at the start of a section's toolbar that opens the drawer (the header's menu, `a11y.menu`). From 768 the sidebar is
-/// docked (its rail, then its panel from `lg`), so there is none.
+/// docked (its rail, then its panel from `lg`), so there is none: the window's width decides, as it decides the shell's docking (a
+/// media query, not the pointer: a touch screen 768 wide has the docked rail too).
 public struct MenuButton: View {
-  private let viewport = Viewport.shared
   private let chrome = AccountsChrome.shared
 
   public init() {}
 
   public var body: some View {
-    if viewport.regular {
-      EmptyView()
-    } else {
-      ButtonGroup {
-        Button(Icon(.menuLine))
-        .label(String(localized: "a11y.menu"))
-        .onPress { chrome.openDrawer() }
-      }
+    ButtonGroup {
+      Button(Icon(.menuLine))
+      .label(String(localized: "a11y.menu"))
+      .onPress { chrome.openDrawer() }
     }
+    .when(.md) { v in v.hidden() }
   }
 }
 
-/// "Ask Alia" (the header's `AskAlia`): Alia's sparkle, with her name beside it from 768 (the original's desktop), alone below; it
-/// opens the app's one sheet on Alia (`AskAlia.shared.ask()`), or Oxy's sign-in signed out.
+/// "Ask Alia" (the header's `AskAlia`): Alia's sparkle, with her name beside it from 768 (the original's desktop header, by the
+/// window's width), alone below; it opens the app's one sheet on Alia (`AskAlia.shared.ask()`), or Oxy's sign-in signed out.
 public struct AskAliaHeaderButton: View {
-  private let viewport = Viewport.shared
-
   public init() {}
 
   public var body: some View {
-    ButtonGroup {
-      if viewport.regular {
+    // Both forms are drawn and the window's width shows one (CSS, right from the first paint).
+    Group {
+      ButtonGroup {
+        Button(Icon(.sparkling))
+        .label(String(localized: "alia.ask"))
+        .hint(String(localized: "alia.askHint"))
+        .onPress { AskAlia.shared.ask() }
+      }
+      .when(.md) { v in v.hidden() }
+      ButtonGroup {
         Button {
           Icon(.sparkling)
           Text(String(localized: "alia.ask"))
@@ -133,12 +136,9 @@ public struct AskAliaHeaderButton: View {
         .label(String(localized: "alia.ask"))
         .hint(String(localized: "alia.askHint"))
         .onPress { AskAlia.shared.ask() }
-      } else {
-        Button(Icon(.sparkling))
-        .label(String(localized: "alia.ask"))
-        .hint(String(localized: "alia.askHint"))
-        .onPress { AskAlia.shared.ask() }
       }
+      .hidden()
+      .when(.md) { v in v.hidden(false) }
     }
   }
 }

@@ -251,6 +251,9 @@ struct AccountDeviceWire: DeviceApprovalWire {
   }
 }
 
+/// The code box's height (the original's `p-space-12` around `text-2xl`'s 32 line).
+let DEVICE_CODE_FIELD_HEIGHT = 56.0
+
 /// The field a person types the device's code into: formatted `XXXX-XXXX` as they type, any case, spaces or no hyphen; a code that
 /// is not one is said so here, before anything is asked of the API.
 public struct OxyDeviceCodeEntry: View {
@@ -276,8 +279,12 @@ public struct OxyDeviceCodeEntry: View {
           value = formatDeviceUserCodeInput(typed)
           invalid = false
         }), deviceText("device.enterLabel"))
-          .shape(.pill)
-          .frame(height: FLOW_FIELD_HEIGHT)
+          // The code's own box, as the original draws it: 12 round, 24 in the monospaced face, centred, 56 tall (its 12 above and
+          // below a 32 line).
+          .font("24")
+          .font(.mono)
+          .textAlign(.center)
+          .frame(height: DEVICE_CODE_FIELD_HEIGHT)
           .placeholder("XXXX-XXXX")
           .contentType(.oneTimeCode)
           .autocapitalize(.characters)

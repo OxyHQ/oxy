@@ -254,6 +254,16 @@ Bloom (over `Table`, `Search`, `Picker`, `Sparkline`) so every backend draws the
   Commons lane, deny, expired) against a **non-production client** registered for the test with a loopback redirect,
   on the local dev server, with the API's real validation (loopback origins are trusted in every environment).
 
+### Accounts: differences kept on purpose, and what is still open (2026-12-13)
+
+- Kept: the page toolbar's controls are Bloom's one `Button` (the glass button, owner's standing decision), so the menu, Ask
+  Alia and the avatar sit in glass capsules where the original drew bare icons; the avatar inside is 24, not the original's 32/36.
+- Kept: no toolbar across the window (owner, #2634): Oxy's mark is the sidebar's, so the phone's toolbar has no centred mark.
+- Kept: Bloom's outline buttons (the search and its suggestion chips, the quick actions) draw the surface fill without the
+  original's 1 px border (Bloom's Button paint).
+- Open: the sign-in split card's photo carousel beside the QR (the original's `AuthMediaCarousel` drum) waits for BloomUI's
+  `Carousel` (Bloom #1985) and a 3D turn the language has no modifier for yet; the QR's half is its surface fill meanwhile.
+
 ## Deploy targets
 
 No betas (owner, 2026-12-11): no beta Workers, domains or registry origins. Each app is tested locally (dev server and
