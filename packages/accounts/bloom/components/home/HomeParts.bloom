@@ -56,9 +56,10 @@ public struct HomeHero: View {
       }
       .padding(.top, .md)
       VStack(alignment: .center, spacing: .none) {
+        // The bar's glyph and words are a placeholder's (`searchPlaceholder`: 16 regular, `colors.icon`), not a button's label.
         Button {
-          Icon(.search)
-          Text(String(localized: "home.search")).grow()
+          Icon(.search).foregroundStyle(.muted)
+          Text(String(localized: "home.search")).weight(.regular).foregroundStyle(.muted).grow()
         }
         .style(.outline)
         .tint(.neutral)

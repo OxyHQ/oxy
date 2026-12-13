@@ -8,12 +8,15 @@
 //     }
 //
 // Every page hides Back, as the original's header has none (`headerShown: false`, a device's details too): below 768 the menu button
-// opens the drawer. The page's toolbar holds Ask Alia and the account's avatar at every width (Oxy's mark is the sidebar's). A page
-// outside the shell (the invitation, `inShell: false`) has no drawer to open: no menu button.
+// opens the drawer and Oxy's mark sits in the middle of the toolbar, its title (the header's `logoCenterContainer`); from 768 the mark is
+// the sidebar's. The page's toolbar holds Ask Alia and the account's avatar at every width. A page outside the shell (the invitation,
+// `inShell: false`) has no drawer to open: no menu button and no mark.
 
 import AccountsChrome
 import AskAlia
+import Navigation
 import OxyAccountSheet
+import OxyAccountUI
 import OxyClient
 import OxyCore
 import Session
@@ -56,10 +59,13 @@ public struct AccountsPage: View {
       }
       .frame(width: .full)
     }
-    // The toolbar draws no title (the original's header has none): the page's title is its content's first row.
+    // The toolbar's title is no text (the original's header has none: the page's title is its content's first row) but, below 768,
+    // Oxy's mark in its middle.
     .topToolbar(
       TopToolbar("")
         .titleDisplay(.inline)
+        .titleVisual { if inShell { ToolbarMark() } }
+        .titleAlign(.center)
         .toolbarLeading { if inShell { MenuButton() } }
         .toolbar {
           AskAliaHeaderButton()
@@ -92,6 +98,20 @@ struct PageHeader: View {
     .padding(.top, .xxl)
     .padding(.bottom, .xs)
     .frame(width: .full)
+  }
+}
+
+/// Oxy's mark in the middle of the toolbar below 768 (the header's `LogoIcon`, 28 tall, `a11y.logo`): a plain Button, the mark alone,
+/// whose press goes home. From 768 the docked sidebar holds the mark, so the toolbar has none (the window's width decides, a media
+/// query, from the first paint).
+struct ToolbarMark: View {
+  var body: some View {
+    Button(OxyMark(size: 28.0))
+    .style(.plain)
+    .iconOnly()
+    .label(String(localized: "a11y.logo"))
+    .onPress { push(href: "/") }
+    .when(.md) { v in v.hidden() }
   }
 }
 
