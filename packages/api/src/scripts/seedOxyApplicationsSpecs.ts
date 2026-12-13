@@ -712,8 +712,8 @@ export const SEED_APPS: SeedAppSpec[] = [
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Mention', '899773466')],
     description: 'Official Oxy social media app with fediverse support.',
-    websiteUrl: 'https://mention.earth',
-    // mention.org becomes Mention's primary domain; mention.earth stays registered
+    websiteUrl: 'https://mention.org',
+    // mention.org is Mention's primary domain (live since 2026-12-11); mention.earth stays registered
     // forever (it also authorises Mention's federation signing, see
     // credentialDomainCache), so it is never removed or retired.
     webOrigins: ['https://mention.earth', 'https://mention.org'],
