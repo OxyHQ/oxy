@@ -233,6 +233,12 @@ export const listApplicationFilesQuerySchema = z.object({
   cursor: z.string().check(utf16MinLength(1)).check(utf16MaxLength(512)).optional(),
 });
 
+// GET /assets/service/media-changes
+export const mediaChangesQuerySchema = z.object({
+  limit: z.string().regex(/^\d+$/).optional(),
+  cursor: z.string().check(utf16MinLength(1)).check(utf16MaxLength(512)).optional(),
+});
+
 /** References per `POST`/`DELETE /assets/service/references` call. */
 export const MAX_SERVICE_REFERENCES = 100;
 

@@ -416,6 +416,7 @@ export type {
   AssetUpdateVisibilityRequest,
   AssetUpdateVisibilityResponse,
   ServiceAssetMetadata,
+  ServiceAssetMediaChanges,
   AssetCaptionTrack,
   AssetCaptionFormat,
   AssetPosterChoice,

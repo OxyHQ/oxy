@@ -14,6 +14,7 @@ import { withoutServerOwnedMetadata } from '../utils/serverOwnedMetadata';
 import { assertEncryptedVisibility, parseEncryptedField } from '../utils/encryptedFiles';
 import { resolveEncryptedUploadApplication } from '../services/encryptedFileStorage.service';
 import multer from 'multer';
+import { listMediaChanges, type MediaChangePosition } from '../services/fileRepository';
 import { assetService } from '../services/assetServiceSingleton';
 import { AssetService } from '../services/assetService';
 import { s3Service } from '../services/s3ServiceSingleton';
@@ -80,6 +81,7 @@ import {
   type federatedAssetBatchDeleteResponse,
   type federatedMediaUploadResponse,
   listApplicationFilesQuerySchema,
+  mediaChangesQuerySchema,
   serviceReferencesBodySchema,
   appImportBodySchema,
   appImportBatchBodySchema,
@@ -3836,6 +3838,129 @@ router.post(
     });
 
     sendSuccess(res, data);
+  }),
+);
+
+/** Page size of `GET /assets/service/media-changes`: what one `by-ids` call resolves. */
+const MEDIA_CHANGES_MAX_LIMIT = 100;
+
+/**
+ * How far behind the clock an exhausted feed's cursor stays. A change is stamped
+ * when its transaction starts and visible when it commits, so a reader at the
+ * very tip would step over one still committing.
+ */
+const MEDIA_CHANGES_OVERLAP_MS = 60_000;
+
+function encodeMediaChangesCursor(position: MediaChangePosition): string {
+  return Buffer.from(`${position.changedAt.toISOString()}|${position.fileId}`, 'utf8').toString(
+    'base64url',
+  );
+}
+
+function decodeMediaChangesCursor(cursor: string): MediaChangePosition {
+  const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+  const separator = decoded.indexOf('|');
+  const changedAt = new Date(decoded.slice(0, separator));
+  if (separator <= 0 || Number.isNaN(changedAt.getTime())) {
+    throw new BadRequestError('Invalid cursor');
+  }
+  return { changedAt, fileId: decoded.slice(separator + 1) };
+}
+
+/**
+ * @openapi
+ * /assets/service/media-changes:
+ *   get:
+ *     tags:
+ *       - Files
+ *     summary: Files whose playable media changed, for the calling application
+ *     description: >
+ *       Service-token-only, scope `files:read`. The files this application owns
+ *       or references whose HLS master, poster, captions or video probe changed,
+ *       oldest change first. Re-read each with `POST /assets/service/by-ids`.
+ *       Pass the returned `cursor` back to read what changed since; without one
+ *       the feed starts at its beginning. A change may be listed more than once.
+ *     parameters:
+ *       - in: query
+ *         name: cursor
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *     responses:
+ *       200:
+ *         description: One page of changes.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 changes:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                       changedAt:
+ *                         type: string
+ *                         format: date-time
+ *                 cursor:
+ *                   type: string
+ *                 hasMore:
+ *                   type: boolean
+ *       400:
+ *         description: Invalid cursor or limit.
+ *       401:
+ *         description: Missing or expired service token.
+ *       403:
+ *         description: Not a service token, or missing the files:read scope.
+ */
+router.get(
+  '/service/media-changes',
+  serviceAuthMiddleware,
+  assetServiceLookupLimiter,
+  validate({ query: mediaChangesQuerySchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    requireServiceScope(req, 'files:read');
+    const appId = req.serviceApp?.appId;
+    if (!appId) throw new ForbiddenError('Service token carries no application identity');
+
+    const rawLimit = singleQueryValue(req.query.limit);
+    const limit = Math.min(
+      Math.max(rawLimit ? Number.parseInt(rawLimit, 10) : MEDIA_CHANGES_MAX_LIMIT, 1),
+      MEDIA_CHANGES_MAX_LIMIT,
+    );
+    const rawCursor = singleQueryValue(req.query.cursor);
+    const after = rawCursor
+      ? decodeMediaChangesCursor(rawCursor)
+      : { changedAt: new Date(0), fileId: '' };
+
+    // One row past the page says whether another page exists.
+    const { changes, asOf } = await listMediaChanges(appId, after, limit + 1);
+    const page = changes.slice(0, limit);
+    const hasMore = changes.length > limit;
+    const settled = new Date(asOf.getTime() - MEDIA_CHANGES_OVERLAP_MS);
+    const last = page.at(-1);
+    const next =
+      hasMore && last
+        ? last
+        : settled > after.changedAt
+          ? { changedAt: settled, fileId: '' }
+          : after;
+
+    sendSuccess(res, {
+      changes: page.map((change) => ({
+        id: change.fileId,
+        changedAt: change.changedAt.toISOString(),
+      })),
+      cursor: encodeMediaChangesCursor(next),
+      hasMore,
+    });
   }),
 );
 
