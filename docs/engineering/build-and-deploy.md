@@ -113,6 +113,12 @@ counts as unfinished everywhere (`hasCurrentVideoRenditions`, twin copying, the
 repair and backlog scripts), and a retry resumes from its rungs. A working ladder
 is only ever replaced whole.
 
+**A relying app learns of it from a feed.** Every write of a ladder, poster,
+caption track or video probe stamps `file_media_changes` in its own transaction,
+and `GET /assets/service/media-changes` (`oxy.assets.mediaChanges`) lists the
+stamped files an application owns or references, after a cursor. A new reference
+re-stamps the file, so what was published before it is not missed.
+
 **Flood media is rendered on read.** Images from other servers (federation) and
 images an application imports by URL get only their dimensions recorded; each
 size renders on its first `?variant=` request (`ensureImageVariant`). Federated

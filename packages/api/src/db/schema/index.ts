@@ -90,6 +90,7 @@ export * from './fileAccessGrants';
 export * from './fileEventDeliveries';
 export * from './fileIngests';
 export * from './fileLifecycleSweeps';
+export * from './fileMediaChanges';
 export * from './filePlaySessions';
 export * from './fileReferenceReconciliations';
 export * from './fileReferences';

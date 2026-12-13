@@ -60,6 +60,7 @@ import { getDb, type DatabaseOrTransaction, type Transaction } from '../config/p
 import {
   applications,
   fileAccessGrants,
+  fileMediaChanges,
   fileReferences,
   fileVariants,
   files,
@@ -684,6 +685,10 @@ export async function updateFile(
     return withStorageQuota(tx, await quotaAccountsFor(tx, old, patch), async () => {
       const rows = await tx.update(files).set(patch).where(eq(files.id, fileId)).returning();
       const [record] = await withChildren(rows, tx);
+      // A video's probe: the dimensions, duration and audio track by-ids reports.
+      if (record && patch.metadata !== undefined && record.mime.startsWith('video/')) {
+        await noteFileMediaChange(tx, record.id);
+      }
       if (record && options.afterUpdate) await options.afterUpdate(tx, record);
       return record ?? null;
     });
@@ -1051,6 +1056,11 @@ export async function addFileReferences(
     .where(and(inArray(files.id, createdFileIds), eq(files.status, 'trash')))
     .returning({ id: files.id });
   await refreshUnreferencedSince(tx, createdFileIds);
+  // A new user of the file reads its changes from here on: send it the last one.
+  await tx
+    .update(fileMediaChanges)
+    .set({ changedAt: changedNow })
+    .where(inArray(fileMediaChanges.fileId, createdFileIds));
   await recordFileEvents(
     tx,
     'file.restored',
@@ -1756,6 +1766,8 @@ export async function upsertVariantSet(
         await tx.update(files).set(patch).where(eq(files.id, fileId));
       }
 
+      if (types.some(isPlayableVariantType)) await noteFileMediaChange(tx, fileId);
+
       return inserted;
     });
   });
@@ -1811,10 +1823,77 @@ export async function deleteVariant(fileId: string, type: string, key: string): 
  */
 export async function deleteVariantsByIds(fileId: string, variantIds: string[]): Promise<void> {
   if (variantIds.length === 0) return;
-  await getDb()
-    .delete(fileVariants)
-    .where(and(eq(fileVariants.fileId, fileId), inArray(fileVariants.id, variantIds)));
+  await getDb().transaction(async (tx) => {
+    const removed = await tx
+      .delete(fileVariants)
+      .where(and(eq(fileVariants.fileId, fileId), inArray(fileVariants.id, variantIds)))
+      .returning({ type: fileVariants.type });
+    if (removed.some((row) => isPlayableVariantType(row.type))) {
+      await noteFileMediaChange(tx, fileId);
+    }
+  });
   fileCache.invalidate(fileId);
+}
+
+/** The variants whose presence `POST /assets/service/by-ids` reports. */
+function isPlayableVariantType(type: string): boolean {
+  return type === 'hls_master' || type === 'poster' || type.startsWith('captions_');
+}
+
+const changedNow = sql`date_trunc('milliseconds', now())`;
+
+/** Record, in `tx`, that a file's playable media changed (`file_media_changes`). */
+async function noteFileMediaChange(tx: DatabaseOrTransaction, fileId: string): Promise<void> {
+  await tx
+    .insert(fileMediaChanges)
+    .values({ fileId })
+    .onConflictDoUpdate({ target: fileMediaChanges.fileId, set: { changedAt: changedNow } });
+}
+
+/** A position in the media-change feed: everything after it is still unread. */
+export interface MediaChangePosition {
+  changedAt: Date;
+  fileId: string;
+}
+
+/**
+ * The files `applicationId` owns or references whose playable media changed
+ * after `after`, oldest change first, with the database's clock as of the read.
+ */
+export async function listMediaChanges(
+  applicationId: string,
+  after: MediaChangePosition,
+  limit: number,
+): Promise<{ changes: MediaChangePosition[]; asOf: Date }> {
+  const db = getDb();
+  const [clock] = await db.execute<{ now: string | Date }>(sql`select now() as now`);
+  const changes = await db
+    .select({ fileId: fileMediaChanges.fileId, changedAt: fileMediaChanges.changedAt })
+    .from(fileMediaChanges)
+    .innerJoin(files, eq(files.id, fileMediaChanges.fileId))
+    .where(
+      and(
+        sql`(${fileMediaChanges.changedAt}, ${fileMediaChanges.fileId}) > (${after.changedAt.toISOString()}::timestamptz, ${after.fileId})`,
+        ne(files.status, 'deleted'),
+        or(
+          eq(files.ownerApplicationId, applicationId),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(fileReferences)
+              .where(
+                and(
+                  eq(fileReferences.fileId, fileMediaChanges.fileId),
+                  eq(fileReferences.applicationId, applicationId),
+                ),
+              ),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(fileMediaChanges.changedAt), asc(fileMediaChanges.fileId))
+    .limit(limit);
+  return { changes, asOf: new Date(clock.now) };
 }
 
 /** Point one rendition at a new object key (a visibility relocation). */
