@@ -94,9 +94,11 @@ jobs:
             --query 'taskDefinition' --output json > live-taskdef.json
           CONTAINER=$(jq -r '.containerDefinitions[0].name' live-taskdef.json)
 
-          # A throwaway revision differing from the live one ONLY by the image.
+          # A throwaway revision differing from the live one by the image and by having no health check: the live one asks the
+          # server's /health/ready, which a one-shot never serves, so ECS stopped the backfill about a minute in (run 49055986745).
           jq --arg img "$IMAGE" '
             .containerDefinitions[0].image = $img
+            | del(.containerDefinitions[0].healthCheck)
             | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
                   .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
           ' live-taskdef.json > backfill-taskdef.json
@@ -157,7 +159,7 @@ jobs:
               --log-stream-name "$LOG_PREFIX/$CONTAINER/$TASK_ID" --start-from-head \
               --query 'events[].message' --output text 2>/dev/null \
               | sed -E 's/[0-9a-fA-F]{6,}/<hex>/g; s/[0-9]+/<n>/g; s/[^[:space:]]+@[^[:space:]]+/<address>/g' | cut -c1-200 || true
-            echo "::error::No summary line in the task's log ($LOG_PREFIX/$CONTAINER/<task>)"
+            echo "::error::No summary line in the task's log ($LOG_PREFIX/$CONTAINER/<task>); stopped: $(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].[stoppedReason, containers[0].exitCode]' --output text)"
             exit 1
           fi
 
