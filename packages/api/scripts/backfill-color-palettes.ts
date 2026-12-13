@@ -41,17 +41,20 @@ async function main(): Promise<number> {
 // The process is held until the run settles (a pending query is not always something the runtime waits for), and ends with its
 // outcome, never silently.
 const alive = setInterval(() => {}, 60_000);
-main()
-  .then((code) => {
+/** The task's log driver keeps a line only once it has read it: the run waits a moment before it ends, so its last lines are kept. */
+const end = (code: number) =>
+  setTimeout(() => {
     clearInterval(alive);
     process.exitCode = code;
-  })
+  }, 5_000);
+
+main()
+  .then(end)
   .catch((error: unknown) => {
     // The kind of error only: a failed query's message can carry its parameters.
     say(`COLOR_PALETTE_BACKFILL_FAILED=${error instanceof Error ? error.name : typeof error}`);
     logger.error('Colour palette backfill failed', {
       errorName: error instanceof Error ? error.name : typeof error,
     });
-    clearInterval(alive);
-    process.exitCode = 1;
+    end(1);
   });
