@@ -22,7 +22,7 @@
  *    up on instead of looping.
  */
 
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { type DatabaseOrTransaction, getDb } from '../config/postgres';
 import { FEDERATION_MEDIA_CACHE_PURPOSE } from '../constants/federationCache';
 import { fileRenditionRequests } from '../db/schema';
@@ -237,13 +237,22 @@ export async function renditionBacklog(
   return { light: row?.light ?? 0, heavy: row?.heavy ?? 0 };
 }
 
-/** When the oldest open request was made — how long the backlog's head has waited. */
+/**
+ * When the oldest request no worker holds was made: how long work has waited.
+ * A film being encoded for two hours is not waiting.
+ */
 export async function oldestRenditionRequestAt(
   db: DatabaseOrTransaction = getDb(),
 ): Promise<Date | null> {
   const [row] = await db
     .select({ requestedAt: fileRenditionRequests.requestedAt })
     .from(fileRenditionRequests)
+    .where(
+      or(
+        isNull(fileRenditionRequests.enqueuedUntil),
+        lt(fileRenditionRequests.enqueuedUntil, sql`now()`),
+      ),
+    )
     .orderBy(asc(fileRenditionRequests.requestedAt), asc(fileRenditionRequests.fileId))
     .limit(1);
   return row?.requestedAt ?? null;

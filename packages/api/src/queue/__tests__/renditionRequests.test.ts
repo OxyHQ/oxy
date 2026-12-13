@@ -19,6 +19,7 @@ import { fileRenditionRequests, files, users } from '../../db/schema';
 import {
   claimRenditionRequests,
   extendRenditionClaims,
+  oldestRenditionRequestAt,
   recordRenditionRequest,
   releaseRenditionClaim,
   renditionBacklog,
@@ -131,6 +132,14 @@ describe('claiming', () => {
       .set({ enqueuedUntil: sql`now() - interval '1 second'` });
 
     expect((await light(1))[0]).toMatchObject({ fileId: id, attempts: 2 });
+  });
+
+  it('does not count claimed work as waiting', async () => {
+    const [running, waiting] = await fileIds(2);
+    await requestInOrder([running, waiting]);
+    expect(await light(1)).toHaveLength(1);
+
+    expect(await oldestRenditionRequestAt()).toEqual((await rowOf(waiting)).requestedAt);
   });
 
   it('renews a claim that is still running', async () => {
