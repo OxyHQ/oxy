@@ -15,6 +15,7 @@
  */
 
 import { logger } from '../utils/logger';
+import { tracedFetch } from '../utils/tracedFetch';
 
 /** How long one protection lasts unless renewed: past a crash, it expires. */
 export const TASK_PROTECTION_MINUTES = 120;
@@ -22,7 +23,7 @@ const REQUEST_TIMEOUT_MS = 5_000;
 
 export async function setTaskProtection(
   enabled: boolean,
-  request: typeof fetch = fetch,
+  request: typeof tracedFetch = tracedFetch,
 ): Promise<void> {
   const agent = process.env.ECS_AGENT_URI;
   if (!agent) return;
