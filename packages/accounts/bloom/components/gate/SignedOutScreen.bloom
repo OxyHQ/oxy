@@ -63,7 +63,8 @@ public struct SignedOutScreen: View {
         }
         .padding(.horizontal, .xxl)
         .padding(.top, .xxl)
-        .padding(.bottom, .xxxxl)
+        // 48 above the window's bottom (the original's `paddingBottom: 48`).
+        .padding(.bottom, .xxxxlPlus)
         .frame(maxWidth: WALL_WIDTH)
       }
       .frame(width: .full)

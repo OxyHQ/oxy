@@ -89,7 +89,7 @@ struct AgencyScreen: View {
     return Card {
       HStack(alignment: .center, spacing: .md) {
         VStack(alignment: .leading, spacing: .xxs) {
-          Text(catalog.appId).font(.lg).weight(.semibold)
+          Text(catalog.appId).font("16").weight(.semibold)
           Text("v\(catalog.version) · \(catalog.tools.count) tools").font(.sm).foregroundStyle(.muted)
         }
         .grow()
@@ -132,7 +132,7 @@ struct AgencyScreen: View {
     Card {
       HStack(alignment: .center, spacing: .md) {
         VStack(alignment: .leading, spacing: .xxs) {
-          Text(name(grant.actorType == "agent" ? (grant.actorAccountId ?? "") : "")).font(.lg).weight(.semibold)
+          Text(name(grant.actorType == "agent" ? (grant.actorAccountId ?? "") : "")).font("16").weight(.semibold)
           Text(
             "\(grant.resource?.appId ?? "") · \(grant.resource?.resourceType ?? "") · \(String(localized: "agency.autonomy.\(grant.maximumAutonomy)"))",
           )
@@ -210,7 +210,7 @@ struct AgencyScreen: View {
         } else {
           for run in runs {
             Card {
-              Text(run.tool).font(.lg).weight(.semibold)
+              Text(run.tool).font("16").weight(.semibold)
               Text("\(run.resourceApp) · \(run.actorType) · \(run.kind)").font(.sm).foregroundStyle(.muted)
               Button(String(localized: "agency.stop")).style(.solid).tint(.danger).onPress { stop(run) }
             }
@@ -230,7 +230,7 @@ struct AgencyScreen: View {
           for event in data.auditEvents.prefix(50) {
             Card {
               HStack(alignment: .center, spacing: .md) {
-                Text(event.tool).font(.lg).weight(.semibold).grow()
+                Text(event.tool).font("16").weight(.semibold).grow()
                 Text(event.resultStatus).font(.sm).foregroundStyle(.muted)
               }
               .frame(width: .full)
