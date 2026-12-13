@@ -20,6 +20,7 @@ import request from 'supertest';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applicationWorkloadIdentities, applications, users } from '../../db/schema';
 import { atprotoIdentities } from '../../db/schema/atprotoIdentities';
+import { userLinkedAccounts } from '../../db/schema/userLinkedAccounts';
 import { errorHandler } from '../../middleware/errorHandler';
 import {
   MENTION_APPLICATION_ID,
@@ -224,6 +225,29 @@ describe('registration', () => {
     expect((await register(other, { did: randomDid(), handle: 'x.bsky.social' })).status).toBe(400);
     expect((await register(await account(), { did: randomDid(), handle })).status).toBe(404);
     expect((await register(owner, { did, handle }, stranger)).status).toBe(403);
+  });
+
+  it('refuses a DID another account has linked as its own Bluesky account', async () => {
+    const did = randomDid();
+    const linker = await account();
+    await getDb()
+      .insert(userLinkedAccounts)
+      .values({
+        userId: linker,
+        network: 'atproto',
+        accountKey: did,
+        actorUri: did,
+        handle: `linked${suffix()}.bsky.social`,
+        host: 'bsky.social',
+        proofMethod: 'oauth',
+        verifiedAt: new Date(),
+      });
+    const userId = await account();
+    const key = (await rotationKey(userId)).body.data.rotationKey as string;
+    const handle = `t${suffix()}.mention.earth`;
+    plcDocument = plcFor(key, handle);
+    const response = await register(userId, { did, handle });
+    expect(response.status).toBe(409);
   });
 
   it('answers 404 for a DID nobody registered', async () => {

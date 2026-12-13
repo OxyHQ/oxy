@@ -11,11 +11,12 @@
  *   federation domain is never one.
  */
 
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { getDb } from '../../config/postgres';
 import { atprotoIdentities } from '../../db/schema/atprotoIdentities';
 import { users } from '../../db/schema/users';
+import { userLinkedAccounts } from '../../db/schema/userLinkedAccounts';
 import { sealRotationKey } from '../../utils/atprotoKeyBox';
 import { secp256k1PublicKeyToMultikey } from '../../utils/multikey';
 import { readFederationJson, safeFederationFetch } from './transport';
@@ -159,6 +160,21 @@ export async function registerAtprotoIdentity(
   const holder = await atprotoIdentityByDid(did);
   if (holder && holder.userId !== userId) {
     throw new AtprotoIdentityRefused('did_taken', 'The DID belongs to another account');
+  }
+  // A DID another person proved they own (a linked Bluesky account) is theirs.
+  const [linked] = await getDb()
+    .select({ userId: userLinkedAccounts.userId })
+    .from(userLinkedAccounts)
+    .where(
+      and(
+        eq(userLinkedAccounts.network, 'atproto'),
+        eq(userLinkedAccounts.accountKey, did),
+        isNull(userLinkedAccounts.revokedAt),
+      ),
+    )
+    .limit(1);
+  if (linked && linked.userId !== userId) {
+    throw new AtprotoIdentityRefused('did_taken', 'Another account has linked this DID');
   }
   if (!plcDataMatches(await readPlcData(did), rotationKey, handle)) {
     throw new AtprotoIdentityRefused('plc_mismatch', 'The PLC document does not match');
