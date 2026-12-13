@@ -39,6 +39,7 @@ public struct SignedOutScreen: View {
           Button(String(localized: "auth.signIn.withOxy"))
           .style(.solid)
           .tint(.accent)
+          .size(.md)
           .frame(width: .full)
           .onPress { session.signIn() }
         }
@@ -56,6 +57,7 @@ public struct SignedOutScreen: View {
           Button(String(localized: "auth.signIn.getTheApp"))
           .style(.subtle)
           .tint(.accent)
+          .size(.md)
           .frame(minWidth: "200")
           .onPress { if let url = URL(string: GET_THE_APP_URL) { openURL(url) } }
         }

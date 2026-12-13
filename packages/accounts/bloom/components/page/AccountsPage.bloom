@@ -56,12 +56,10 @@ public struct AccountsPage: View {
       }
       .frame(width: .full)
     }
-    // The toolbar holds no title of its own (the original's header has none): the page's title shows in it once the page scrolled
-    // the title away.
+    // The toolbar draws no title (the original's header has none): the page's title is its content's first row.
     .topToolbar(
-      TopToolbar(title)
+      TopToolbar("")
         .titleDisplay(.inline)
-        .titleReveal(.onScroll)
         .toolbarLeading { if inShell { MenuButton() } }
         .toolbar {
           AskAliaHeaderButton()

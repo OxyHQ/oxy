@@ -34,7 +34,7 @@ struct InlineCommonsQR: View {
     .padding(.xxxl)
     // The theme's secondary background (`backgroundSecondary`), a tile with 20 corners in the dialog (`asideBare`) and the card's
     // right half on the page.
-    .background(.mutedFill)
+    .background(.surface)
     .corner(onPage ? .none : .xl)
     // Only while the dialog is open: its content is built with the page and kept while closed (Bloom's `Dialog`),
     // and the React card asks only once it is mounted in the open dialog, so loading a page asks nothing.
