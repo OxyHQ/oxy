@@ -159,6 +159,10 @@ jobs:
           done
           if [ -n "$SUMMARY" ]; then
             echo "$SUMMARY"
+            if echo "$SUMMARY" | grep -q 'COLOR_PALETTE_BACKFILL_FAILED='; then
+              echo "::error::The backfill failed"
+              exit 1
+            fi
           else
             # No summary line: what the task wrote, each line cut to 200 characters with every number, hex run and address
             # masked, so a failure says what kind it is and nothing about anyone.
