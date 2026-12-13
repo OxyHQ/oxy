@@ -126,9 +126,10 @@ public struct OxyFollowTargetButton: View {
           .loading(pending || unknown)
           if showOptions && !items.isEmpty {
             Menu(
+              // Beside Follow, in its tint: the tertiary while it offers to follow, the neutral glass once followed.
               Button(Icon(.arrowDownS))
-                .style(.subtle)
-                .tint(.support)
+                .style(following ? .glass : .solid)
+                .tint(following ? .neutral : .action)
                 .size(.compact)
                 .disabled(disabled || unknown)
                 .label(followText("follow.menu.options", ["label": label])),
