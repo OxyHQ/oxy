@@ -601,8 +601,13 @@ export const SEED_APPS: SeedAppSpec[] = [
   // ── OxyHQServices first-party web apps (CF Pages) ──
   {
     name: 'Oxy Accounts',
+    // The auth app joined accounts (owner, 2026-12-12): its record is retired
+    // here, suspended and its credentials revoked, and Accounts is the one
+    // identity carrier (it declares `getAuthWebOrigin()`, accounts.oxy.so).
+    legacyNames: ['Oxy Auth'],
     trustedPublishers: [otaPublisher('OxyHQ/oxy', '973881060')],
-    description: 'Official Oxy account management app (My Account).',
+    description:
+      'Official Oxy account management app (My Account), the third-party OAuth Identity Provider and the browser bridge.',
     websiteUrl: 'https://accounts.oxy.so',
     webOrigins: ['https://accounts.oxy.so'],
     type: 'first_party',
@@ -643,18 +648,6 @@ export const SEED_APPS: SeedAppSpec[] = [
     redirectUris: ['https://inbox.oxy.so', 'https://inbo.sh'],
     scopes: ['user:read', 'inference:invoke', 'catalogs:write', 'capability-events:publish'],
     capabilities: [catalogApplicationCapability('inbox')],
-  },
-  {
-    name: 'Oxy Auth',
-    description: 'Official Oxy authentication app and third-party OAuth Identity Provider.',
-    websiteUrl: 'https://auth.oxy.so',
-    webOrigins: ['https://auth.oxy.so'],
-    type: 'first_party',
-    // The auth app is the third-party OAuth IdP, the browser bridge and the
-    // page an email sign-in link opens (ADR 0030), and it consumes
-    // Sign-in-with-Oxy as its own Relying Party, so it registers its own origin
-    // as the redirect surface.
-    redirectUris: ['https://auth.oxy.so'],
   },
   // ── Ecosystem first-party apps ──
   {
