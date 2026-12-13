@@ -1,0 +1,135 @@
+// The OAuth-bound "Sign in with Oxy" of the identity provider's authorize page (issue #691; `AuthCommonsApi.start({ clientId,
+// oauth })`, `.poll`, `.finalizeOAuth` and `.deny` of `api/auth.ts`): a visitor with no session on the provider's origin approves a
+// third party's authorization in Commons on their phone, and the request finalizes into a single-use authorization CODE for the
+// redirect URI and PKCE challenge it was created with. The provider never gets a session of its own on this path.
+//
+// The request is created by `startCommonsSignIn(…, oauth:)` (`CommonsSignIn.bloom`), with the secret token the caller drew. These
+// are the rest: where it stands, the code, and withdrawing it. Every call is public (no bearer): the path's secret token, or the
+// public approval code, is the credential.
+
+import OxyCore
+
+/// The OAuth request a Commons approval is bound to (`CommonsOAuthContext`): the redirect URI as the page validated it, the PKCE
+/// S256 challenge, and the normalized scope when the request named one.
+public struct CommonsOAuthContext: Equatable {
+  public let redirectUri: String
+  public let codeChallenge: String
+  /// Always `S256`: `plain` is refused before a binding is made, as `POST /auth/oauth/authorize` refuses it.
+  public let codeChallengeMethod: String
+  public let scope: String?
+
+  public init(redirectUri: String, codeChallenge: String, scope: String?) {
+    self.redirectUri = redirectUri
+    self.codeChallenge = codeChallenge
+    self.codeChallengeMethod = "S256"
+    self.scope = scope
+  }
+}
+
+/// The binding as `POST /auth/session/create` takes it under `oauth`, the scope left out when there is none.
+public func commonsOAuthJSON(_ binding: CommonsOAuthContext) -> JSONValue {
+  var fields: [String: JSONValue] = [
+    "redirectUri": String.encode(binding.redirectUri),
+    "codeChallenge": String.encode(binding.codeChallenge),
+    "codeChallengeMethod": String.encode(binding.codeChallengeMethod),
+  ]
+  if let scope = binding.scope {
+    fields["scope"] = String.encode(scope)
+  }
+  return jsonObject(fields)
+}
+
+/// Where an OAuth-bound request stands.
+public enum CommonsOAuthState: Equatable {
+  case pending
+  /// Approved: finalize it, once.
+  case authorized
+  /// The approver declined, or the request was withdrawn.
+  case cancelled
+  case expired
+}
+
+/// One poll's answer: the state, and whether the approver has opened the request in Commons (its own `openedAt` signal, never a guess).
+public struct CommonsOAuthPoll: Equatable {
+  public let state: CommonsOAuthState
+  public let opened: Bool
+
+  public init(state: CommonsOAuthState, opened: Bool) {
+    self.state = state
+    self.opened = opened
+  }
+}
+
+/// `GET /auth/session/status/:token`, read fail-safe: `authorized` only as a literal `true`; none when this poll failed (the
+/// next one tries again). The status's `sessionId`, `userId` and `publicKey` are `null` while pending and are not read here.
+public func pollCommonsOAuth(sessionToken: String, transport: AuthTransport) async -> CommonsOAuthPoll? {
+  let reply = await transport.send("GET", "/auth/session/status/\(percentEncoded(sessionToken))", none)
+  do {
+    guard let o = try authPayload(reply)?.object else {
+      return none
+    }
+    let opened = !(o["openedAt"]?.string ?? "").isEmpty
+    if o["authorized"]?.bool ?? false {
+      return CommonsOAuthPoll(state: .authorized, opened: opened)
+    }
+    let status = o["status"]?.string ?? ""
+    if status == "cancelled" {
+      return CommonsOAuthPoll(state: .cancelled, opened: opened)
+    }
+    if status == "expired" {
+      return CommonsOAuthPoll(state: .expired, opened: opened)
+    }
+    return CommonsOAuthPoll(state: .pending, opened: opened)
+  } catch {
+    return none
+  }
+}
+
+/// A minted authorization code (`CommonsOAuthFinalizeResult`): the code, the exact redirect URI the server bound it to, and its
+/// lifetime in seconds.
+public struct CommonsOAuthCode: Equatable {
+  public let code: String
+  public let redirectUri: String
+  public let expiresIn: Double
+
+  public init(code: String, redirectUri: String, expiresIn: Double) {
+    self.code = code
+    self.redirectUri = redirectUri
+    self.expiresIn = expiresIn
+  }
+}
+
+/// `POST /auth/session/finalize/:token`: the code of an approved OAuth-bound request, or none for any failure or an answer that
+/// lacks any of its three fields (each is load-bearing for the exchange that follows, so a partial answer is no code). The server
+/// spends the request atomically: a caller never asks twice for the same one.
+public func finalizeCommonsOAuth(sessionToken: String, transport: AuthTransport) async -> CommonsOAuthCode? {
+  let reply = await transport.send("POST", "/auth/session/finalize/\(percentEncoded(sessionToken))", none)
+  do {
+    guard let o = try authPayload(reply)?.object else {
+      return none
+    }
+    let code = o["code"]?.string ?? ""
+    let redirectUri = o["redirectUri"]?.string ?? ""
+    guard let expiresIn = o["expiresIn"]?.number else {
+      return none
+    }
+    if code.isEmpty || redirectUri.isEmpty {
+      return none
+    }
+    return CommonsOAuthCode(code: code, redirectUri: redirectUri, expiresIn: expiresIn)
+  } catch {
+    return none
+  }
+}
+
+/// `POST /auth/session/deny/:authorizeCode`: withdraws a pending request by its PUBLIC code. Best effort: true once the server
+/// took it; the request expires on its own either way.
+public func denyCommonsSignIn(authorizeCode: String, transport: AuthTransport) async -> Bool {
+  let reply = await transport.send("POST", "/auth/session/deny/\(percentEncoded(authorizeCode))", none)
+  do {
+    _ = try authPayload(reply)
+    return true
+  } catch {
+    return false
+  }
+}
