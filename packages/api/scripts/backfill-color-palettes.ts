@@ -8,12 +8,16 @@
  *
  * Env: DATABASE_URL (required).
  */
+import { writeSync } from 'node:fs';
 import { closePostgres, connectPostgres } from '../src/config/postgres';
 import { backfillColorPalettes } from '../src/services/colorPalettes.service';
 import { logger } from '../src/utils/logger';
 
-/** A line on stderr: what the one-shot's log keeps of the run (counts and steps only). */
-const say = (line: string) => process.stderr.write(`${line}\n`);
+/**
+ * A line on stderr, written synchronously: what the one-shot's log keeps of the run (counts and steps only). A stream write to a
+ * pipe is buffered, and the task's log lost every line written after the connection (runs 49055986745, 49060792543).
+ */
+const say = (line: string) => writeSync(2, `${line}\n`);
 
 async function main(): Promise<number> {
   const dryRun = process.argv.includes('--dry-run');
@@ -26,7 +30,7 @@ async function main(): Promise<number> {
       onStep: (step) => say(`COLOR_PALETTE_BACKFILL_STEP=${step}`),
     });
     const line = `COLOR_PALETTE_BACKFILL=${JSON.stringify({ dryRun, ...result })}`;
-    process.stdout.write(`${line}\n`);
+    writeSync(1, `${line}\n`);
     say(line);
     return 0;
   } finally {
@@ -40,7 +44,7 @@ const alive = setInterval(() => {}, 60_000);
 main()
   .then((code) => {
     clearInterval(alive);
-    process.exit(code);
+    process.exitCode = code;
   })
   .catch((error: unknown) => {
     // The kind of error only: a failed query's message can carry its parameters.
@@ -49,5 +53,5 @@ main()
       errorName: error instanceof Error ? error.name : typeof error,
     });
     clearInterval(alive);
-    process.exit(1);
+    process.exitCode = 1;
   });
