@@ -163,6 +163,8 @@ public struct OxyConsentScreen: View {
   var allowDisabled: Bool = false
   /// The request's blocking error, shown above the actions so the person can try again.
   var error: String? = none
+  /// What the host must show above everything (a device approval's code and its acknowledgement).
+  var lead: View? = none
   @Environment(\.openURL) private var openURL
 
   func open(_ address: String) {
@@ -194,6 +196,9 @@ public struct OxyConsentScreen: View {
 
   public var body: some View {
     AuthScreen {
+      if let first = lead {
+        first
+      }
       VStack(alignment: .center, spacing: .md) {
         HStack(alignment: .center, spacing: .sm) {
           Avatar(application.iconURL ?? "", { name: application.name }).size(56)

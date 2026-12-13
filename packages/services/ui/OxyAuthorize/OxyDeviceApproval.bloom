@@ -1,0 +1,419 @@
+// Approving another device's sign-in in a normal tab (the identity provider's `/device`, `device.tsx` as #2624 left it): a client
+// with no browser of its own (a TV, `codea login` in a terminal) shows a QR and a short PUBLIC code, `BCDF-2345`; the QR's link
+// (`approvalUrl`, `/device?user_code=BCDF-2345`) opens this screen with the code, and opened without one it asks for it. The
+// approval lands server-side (`POST /auth/session/authorize-code/:code`, the signed-in account's bearer) and the requesting device
+// finishes by polling; its secret token never comes near this screen. The requesting side is `OxyDeviceSignIn`.
+//
+// SECURITY, not relaxed: a code is a bearer-free handle anyone can mint for their OWN request, so a signed-in person who opens an
+// attacker's link must not approve it by reflex (login CSRF). Approval is always a press, behind a MANDATORY, un-defaulted
+// acknowledgement, whatever `originVerified` says (a non-browser caller can forge the `Origin` it rests on; it only picks the
+// warning's words), and the screen prints the request's code so the person checks it against their own device's, the one thing a
+// forged link cannot match. A code that is missing or malformed asks for the code and sends nothing; an expired or used one is
+// reported before anyone is sent to sign in; switching accounts takes the acknowledgement back.
+//
+// It draws OxyServices' own consent (`OxyConsentScreen`): a trusted application's own sign-in is presented as a sign-in, anything else
+// as a consent, with the same Allow and Deny.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// The calls the approval makes: public (`approve-info`, `deny`) and the account's (`authorize-code`).
+public protocol DeviceApprovalWire {
+  func publicSend(_ method: String, _ path: String) async -> AuthReply
+  func send(_ method: HTTPMethod, _ path: String, json: JSONValue?) async -> AuthReply
+}
+
+/// How a request ended on this screen.
+public enum DeviceApprovalOutcome: Equatable {
+  case approved
+  case denied
+}
+
+/// Why the screen says it cannot go on, each in its own copy.
+public enum DeviceApprovalProblem: Equatable {
+  case blocked(ApprovalBlock)
+  case loadFailed
+}
+
+/// Why an approval press failed, in the screen's copy (never the server's English).
+public enum DeviceApprovalFailure: Equatable {
+  case approveFailed
+  case noSession
+  case switchFailed
+}
+
+/// What the screen draws, in the original's order.
+public enum DeviceApprovalSurface: Equatable {
+  /// No code, or one that is not a code: the field.
+  case enterCode
+  case outcome(DeviceApprovalOutcome)
+  case unavailable(DeviceApprovalProblem)
+  case loading
+  /// No session here: the host signs in and comes back to this exact code.
+  case signIn
+  case chooser
+  case approval
+}
+
+/// What the device session says, read where the screen draws.
+public struct DeviceApprovalFacts: Equatable {
+  public var isAuthResolved: Bool = true
+  public var hasUsableBearer: Bool = false
+  public var directoryLoading: Bool = false
+  public var hasActiveContext: Bool = false
+  public var contextCount: Int = 0
+}
+
+/// One request's approval: the code it names, what `approve-info` said, the acknowledgement, and the two verbs.
+@Observable
+public final class DeviceApproval {
+  /// The request's code (`readDeviceCode`): none shows the field and asks nothing of the API.
+  public let code: String?
+  public private(set) var info: CommonsApprovalInfo? = none
+  public private(set) var problem: DeviceApprovalProblem? = none
+  /// The un-defaulted acknowledgement: false until the person checks it, and again after a switch of account.
+  public var acknowledged = false
+  public private(set) var submitting = false
+  public private(set) var failure: DeviceApprovalFailure? = none
+  public private(set) var outcome: DeviceApprovalOutcome? = none
+  public private(set) var chooserDismissed = false
+  public private(set) var pendingContextId: String? = none
+  @ObservationIgnored var completing = false
+  @ObservationIgnored let wire: DeviceApprovalWire
+  @ObservationIgnored let now: () -> Double
+
+  public init(code: String?, wire: DeviceApprovalWire, now: () -> Double = { Date.now.millisecondsSince1970 }) {
+    self.code = code
+    self.wire = wire
+    self.now = now
+  }
+
+  /// `approve-info` (public): an expired or used code is reported before anyone is sent to sign in for nothing.
+  public func load() async {
+    guard let held = code else {
+      return
+    }
+    var answer: CommonsApprovalInfo? = none
+    do {
+      answer = readCommonsApprovalInfo(try authPayload(await wire.publicSend("GET", "/auth/session/approve-info/\(percentEncoded(held))")))
+    } catch {
+      answer = none
+    }
+    guard let read = answer else {
+      problem = .loadFailed
+      return
+    }
+    if let block = approvalBlock(read, nowMs: now()) {
+      problem = .blocked(block)
+      return
+    }
+    info = read
+  }
+
+  /// The code the person compares with their device's: the short code itself, an older long code's comparison code.
+  public var shownCode: String {
+    deviceComparisonCode(code ?? "")
+  }
+
+  /// A trusted application's own sign-in is presented as a sign-in; anything else as a consent.
+  public var signInPresentation: Bool {
+    guard let app = info?.application else {
+      return false
+    }
+    return isTrustedApplicationKind(isOfficial: app.isOfficial, isInternal: app.isInternal, type: app.type)
+  }
+
+  /// The ONLY call to `authorize-code`: an explicit press, after the acknowledgement, at most once at a time.
+  public func allow(signedIn: Bool) async {
+    guard let held = code else {
+      return
+    }
+    // Only a request `approve-info` showed approvable: never one that is blocked, failed to load or was never read.
+    if info == none || problem != none || !acknowledged || completing {
+      return
+    }
+    if !signedIn {
+      failure = .noSession
+      return
+    }
+    completing = true
+    submitting = true
+    failure = none
+    do {
+      _ = try authPayload(await wire.send(.post, "/auth/session/authorize-code/\(percentEncoded(held))", json: jsonObject([:])))
+      outcome = .approved
+    } catch {
+      completing = false
+      failure = .approveFailed
+    }
+    submitting = false
+  }
+
+  /// Declines the request (best effort, by its PUBLIC code); never an approval.
+  public func deny() async {
+    outcome = .denied
+    if let held = code {
+      _ = await wire.publicSend("POST", "/auth/session/deny/\(percentEncoded(held))")
+    }
+  }
+
+  /// A row of the chooser: the pair activated, the acknowledgement taken back (it was given as another account).
+  public func chooseContext(_ context: SwitcherContextRow, activate: (String) async -> Bool) async {
+    pendingContextId = context.contextId
+    failure = none
+    if !context.isActive && !(await activate(context.contextId)) {
+      failure = .switchFailed
+      pendingContextId = none
+      return
+    }
+    acknowledged = false
+    chooserDismissed = true
+    pendingContextId = none
+  }
+
+  /// What to draw now.
+  public func surface(_ facts: DeviceApprovalFacts) -> DeviceApprovalSurface {
+    if code == none {
+      return .enterCode
+    }
+    if let done = outcome {
+      return .outcome(done)
+    }
+    if let why = problem {
+      return .unavailable(why)
+    }
+    if info?.application == none || !facts.isAuthResolved {
+      return .loading
+    }
+    if !facts.hasUsableBearer {
+      return .signIn
+    }
+    if facts.directoryLoading {
+      return .loading
+    }
+    if !chooserDismissed && facts.hasActiveContext && facts.contextCount > 1 {
+      return .chooser
+    }
+    return .approval
+  }
+}
+
+public func deviceText(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+public func devicePhrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
+
+/// The copy of a problem.
+public func deviceProblemText(_ problem: DeviceApprovalProblem) -> String {
+  switch problem {
+  case .loadFailed:
+    return deviceText("device.loadFailed")
+  case .blocked(let block):
+    switch block {
+    case .unresolvedApplication:
+      return deviceText("device.blocked.unresolvedApplication")
+    case .notPending:
+      return deviceText("device.blocked.notPending")
+    case .expired:
+      return deviceText("device.blocked.expired")
+    }
+  }
+}
+
+/// The copy of a failed press.
+public func deviceFailureText(_ failure: DeviceApprovalFailure) -> String {
+  switch failure {
+  case .approveFailed:
+    return deviceText("device.errors.approveFailed")
+  case .noSession:
+    return deviceText("device.errors.noToken")
+  case .switchFailed:
+    return deviceText("device.errors.switchFailed")
+  }
+}
+
+/// The acknowledgement's words: the verified wording only when the server verified the origin, else the alarm.
+public func deviceAcknowledgementKey(originVerified: Bool) -> String {
+  originVerified ? "device.ackVerified" : "device.ackUnverified"
+}
+
+/// The account's calls over the Oxy API.
+struct AccountDeviceWire: DeviceApprovalWire {
+  let account: OxyAccount
+  let transport: HttpAuthTransport
+
+  func publicSend(_ method: String, _ path: String) async -> AuthReply {
+    await transport.send(method, path, none)
+  }
+
+  func send(_ method: HTTPMethod, _ path: String, json: JSONValue?) async -> AuthReply {
+    await account.send(method, path, json: json)
+  }
+}
+
+/// The field a person types the device's code into: formatted `XXXX-XXXX` as they type, any case, spaces or no hyphen; a code that
+/// is not one is said so here, before anything is asked of the API.
+public struct OxyDeviceCodeEntry: View {
+  /// What the address carried, shown in the field (and said to be invalid when there was something).
+  let initial: String
+  let onSubmit: (String) -> Void
+  @State private var value: String = formatDeviceUserCodeInput(initial)
+  @State private var invalid: Bool = !initial.isEmpty
+
+  func submit() {
+    if !isDeviceUserCode(value) {
+      invalid = true
+      return
+    }
+    onSubmit(formatDeviceUserCode(value))
+  }
+
+  public var body: some View {
+    AuthScreen {
+      AuthHeader(title: deviceText("device.enterTitle"), description: deviceText("device.enterDesc"))
+      FlowField(label: deviceText("device.enterLabel"), error: invalid ? deviceText("device.enterInvalid") : none) {
+        TextField(Binding(get: value, set: { typed in
+          value = formatDeviceUserCodeInput(typed)
+          invalid = false
+        }), deviceText("device.enterLabel"))
+          .shape(.pill)
+          .frame(height: FLOW_FIELD_HEIGHT)
+          .placeholder("XXXX-XXXX")
+          .contentType(.oneTimeCode)
+          .autocapitalize(.characters)
+          .autocorrect(false)
+          .submitLabel(.go)
+          .onSubmit { submit() }
+          .maxLength(DEVICE_USER_CODE_LENGTH + 1)
+          .invalid(invalid)
+          .focused(true)
+      }
+      FlowAction(label: deviceText("device.enterSubmit"), pending: false) { submit() }
+    }
+  }
+}
+
+public struct OxyDeviceApproval: View {
+  let account: OxyAccount
+  /// `?user_code=` as the address carried it.
+  let rawCode: String?
+  /// Sign in on this page and come back to this code (no session here, "Use another account").
+  let signIn: () -> Void
+  /// The person typed a valid code: the host opens its request (`/device?user_code=…`).
+  let enterCode: (String) -> Void
+  @State private var model = DeviceApproval(code: readDeviceCode(rawCode), wire: AccountDeviceWire(account: account, transport: HttpAuthTransport(baseURL: account.apiURL)))
+
+  func facts() -> DeviceApprovalFacts {
+    let directory = account.directory
+    let active = activeDeviceContext(directory)
+    return DeviceApprovalFacts(
+      isAuthResolved: account.phase != .resolving,
+      hasUsableBearer: account.isSignedIn || active != none,
+      directoryLoading: account.isSignedIn && directory == none && !account.directoryFailed,
+      hasActiveContext: active != none,
+      contextCount: accountContextCount(switcherRows(directory)),
+    )
+  }
+
+  func iconURL(_ file: String?) -> String? {
+    guard let id = file else {
+      return none
+    }
+    return "\(account.apiURL)/assets/\(percentEncoded(id))/stream?variant=thumb&fallback=placeholderVisible"
+  }
+
+  func consentUser() -> ConsentUser? {
+    guard let user = account.user else {
+      return none
+    }
+    return ConsentUser(accountId: none, displayName: user.name?.displayName, handle: user.username, avatarURL: iconURL(user.avatar))
+  }
+
+  public var body: some View {
+    let now = facts()
+    let appName = model.info?.application?.name ?? ""
+    Group {
+      switch model.surface(now) {
+      case .enterCode:
+        OxyDeviceCodeEntry(initial: rawCode ?? "", onSubmit: { typed in enterCode(typed) })
+      case .outcome(let done):
+        if done == .approved {
+          OxyAuthMessage(title: deviceText("device.approvedTitle"), description: devicePhrase("device.approvedDesc", ["app": appName]))
+        } else {
+          OxyAuthMessage(title: deviceText("device.deniedTitle"), description: deviceText("device.deniedDesc"))
+        }
+      case .unavailable(let problem):
+        OxyAuthMessage(title: deviceText("device.unavailableTitle"), description: deviceProblemText(problem))
+      case .loading, .signIn:
+        OxyAuthSkeleton()
+      case .chooser:
+        OxyAccountPicker(
+          principals: switcherRows(account.directory),
+          appName: appName,
+          onSelectContext: { context in Task { await model.chooseContext(context, activate: { id in await account.activateContext(id) }) } },
+          onUseAnother: { signIn() },
+          pendingContextId: model.pendingContextId,
+          isLoading: model.submitting || model.pendingContextId != none,
+        )
+      case .approval:
+        approval(appName)
+      }
+    }
+    .task { await model.load() }
+    .task(id: account.isSignedIn) {
+      if account.isSignedIn && account.directory == none {
+        await account.refreshDirectory()
+      }
+    }
+    // No session here: sign in first, then back to this exact request; the account signed in as is the one that approves.
+    .task(id: model.surface(now) == .signIn) {
+      if model.surface(facts()) == .signIn {
+        signIn()
+      }
+    }
+  }
+
+  /// The code to compare and the un-defaulted acknowledgement, above the consent whose Allow waits for it.
+  func codeBox(_ appName: String) -> View {
+    let words = devicePhrase(deviceAcknowledgementKey(originVerified: model.info?.originVerified == true), ["app": appName])
+    VStack(alignment: .leading, spacing: .md) {
+      Text(deviceText("device.codeHint")).font(.sm).foregroundStyle(.muted)
+      Text(model.shownCode).font(.mono).weight(.semibold)
+      HStack(alignment: .top, spacing: .sm) {
+        Checkbox(Binding(get: model.acknowledged, set: { on in model.acknowledged = on }))
+          .disabled(model.submitting)
+          .label(words)
+        Text(words).font(.sm).flex("1")
+      }
+    }
+    .padding(.lg)
+    .background(.muted)
+    .corner(.lg)
+    .frame(width: .full)
+  }
+
+  func approval(_ appName: String) -> View {
+    let app = model.info?.application
+    OxyConsentScreen(
+      mode: model.signInPresentation ? .signIn : .consent,
+      application: ConsentApplication(
+        name: appName,
+        iconURL: iconURL(app?.icon),
+        websiteURL: app?.websiteUrl,
+        privacyPolicyURL: app?.privacyPolicyUrl,
+        termsURL: app?.termsUrl,
+        developerName: app?.developerName,
+        isOfficial: app?.isOfficial ?? false,
+      ),
+      scopes: model.info?.scopes ?? [],
+      user: consentUser(),
+      resource: none,
+      onAllow: { Task { await model.allow(signedIn: account.isSignedIn) } },
+      onDeny: { Task { await model.deny() } },
+      busy: model.submitting,
+      allowDisabled: !model.acknowledged,
+      error: model.failure.map { deviceFailureText($0) },
+      lead: codeBox(appName),
+    )
+  }
+}

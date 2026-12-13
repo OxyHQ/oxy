@@ -103,6 +103,8 @@ const SLICES = [
   // A third party's authorize and consent (`OxyConsentScreen`), and adding an account to an MCP connection (`OxyMcpLinkScreen`).
   'consent',
   'mcpLink',
+  // Approving another device's sign-in by its code (`OxyDeviceApproval`).
+  'device',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
