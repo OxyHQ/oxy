@@ -21,6 +21,8 @@ public struct AccountsShell: View {
       sidebar: AccountsSidebar(form: .docked),
       main: main,
       footer: BottomActionBar(),
+      // From 768 the toolbar across the window (the original's header): the mark, Ask Alia and the account's avatar.
+      topBar: AccountsTopBar(),
       footerBar: false,
       mobileSidebar: AccountsSidebar(form: .drawer),
       rail: AccountsSidebar(form: .rail),

@@ -10,8 +10,8 @@ import Session
 
 /// `/devices/:deviceId` (app/(tabs)/devices/[deviceId].tsx): one device's details (its name and whether it is this one, its type, when
 /// it was last active and first seen) and, for another device, Remove (asked first), which goes back once done. A modal over the
-/// devices in the original: the DOM pushes a route listed among a stack's sheets instead of presenting it (a Bloom gap), so it is the
-/// page pushed over them, with Back.
+/// devices in the original's stack, listed among the root stack's sheets: on the web, as Expo Router's web stack draws a modal, the
+/// page in place of the list at its address (the original's header and no Back of its own: `headerShown: false`).
 struct DeviceDetailScreen: View {
   /// The device's `deviceId` or `id` (the path's `[deviceId]`).
   let deviceId: String
@@ -119,7 +119,6 @@ struct DeviceDetailScreen: View {
     AccountsPage(
       title: String(localized: "devices.detail.title"),
       subtitle: String(localized: "devices.detail.subtitle"),
-      pushed: true,
     ) { content() }
   }
 }

@@ -27,7 +27,9 @@ struct RootLayout: View {
   func shelled() -> Bool { session.signedIn && !pathname.hasPrefix("/invitation") }
 
   var body: some View {
-    let stack = NavigationStack(root: Route.home) { route in RouteScreen(route: route) }
+    // A device's details are a modal over the devices in the original's stack (`devices/_layout.tsx`, `presentation: 'modal'`): a sheet,
+    // which the web draws as Expo Router's web stack does, the page in place of the list at its address.
+    let stack = NavigationStack(root: Route.home, sheets: [Route.deviceDetail(deviceId: "")]) { route in RouteScreen(route: route) }
     // The center's Help & Support asks Alia (`OxyProvider`'s `onAskAlia`): the center closes and her sheet opens.
     OxyAccountSheet(account: session.account, askAlia: {
       session.account.closeScreens()

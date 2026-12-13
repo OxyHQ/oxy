@@ -1,7 +1,7 @@
 // Accounts' navigation (the Expo app's components/ui/sidebar-content.tsx, in `DesktopSidebar` and the drawer's `DrawerContent`):
-// Oxy's mark (the header's logo: a press goes home), the destinations as one block centred in the room, each with its glyph in its
-// tinted circle, and Oxy's account control. BloomUI's one `Sidebar` in the form the shell asks for: docked, its rail, or the reveal
-// drawer's.
+// the destinations as one block centred in the room, each with its glyph in its tinted circle, and Oxy's account control (Oxy's mark is
+// the top toolbar's from 768, `AccountsTopBar`, as the original's header holds it). BloomUI's one `Sidebar` in the form the shell asks
+// for: docked, its rail, or the reveal drawer's.
 
 import AccountsChrome
 import Navigation
@@ -44,11 +44,6 @@ public struct AccountsSidebar: View {
       },
       size: .sm,
       contentAlignment: .center,
-      logo: SidebarLogo(
-        icon: { OxyMark(size: 32.0) },
-        label: String(localized: "a11y.logo"),
-        href: "/",
-      ),
       footer: { collapsed in
         // Oxy's account control: the person and the shared account menu (its switcher, Manage, Sign out), or Sign in.
         ProfileButton(
