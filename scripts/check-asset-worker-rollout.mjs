@@ -38,9 +38,12 @@ if (!/\$service\.runningCount == \$service\.desiredCount/.test(code)) {
 if (!/\(\$service\.deployments \| length\) == 1/.test(code)) {
   throw new Error('worker rollout must require one consolidated deployment');
 }
+// The `start` phase's own condition: the `wait` phase repeats the clause, so a
+// search of the whole script would let `start` lose it.
+const startPhase = code.slice(0, code.indexOf('drain_polls='));
 if (
   !/all\(\$service\.deployments\[\] \| select\(\.status != "PRIMARY"\); \.desiredCount == 0\)/.test(
-    code,
+    startPhase,
   )
 ) {
   throw new Error('the API may only move once every old worker deployment is scaled to zero');

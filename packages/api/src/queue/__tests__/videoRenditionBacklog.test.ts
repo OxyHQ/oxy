@@ -1,30 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { inArray } from 'drizzle-orm';
 
-jest.mock('../../services/s3ServiceSingleton', () => ({ s3Service: {} }));
-jest.mock('../../services/variantService', () => ({
-  VariantService: class {
-    generateVariants = jest.fn(async () => {});
-  },
-}));
-
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applications, fileReferences, fileRenditionRequests, users } from '../../db/schema';
 import { insertFile, upsertVariantSet } from '../../services/fileRepository';
-import { recordRenditionRequest } from '../../services/renditionRequests';
+import { claimRenditionRequests, recordRenditionRequest } from '../../services/renditionRequests';
 import { VIDEO_RENDITION_PROFILE } from '../../services/video-renditions';
 import { seedVideoRenditionBacklog } from '../../scripts/video-rendition-backlog';
-import {
-  ASSET_VARIANT_JOB_PRIORITY,
-  ASSET_VARIANT_QUEUE_TARGET_DEPTH,
-  runAssetVariantSchedulerPass,
-} from '../assetVariants.queue';
 
 beforeAll(connectPostgres);
 afterAll(closePostgres);
-// The scheduler owns a fleet-wide backlog, not an application-scoped queue.
-// Each case must own the disposable database's request table: an older fixture
-// otherwise correctly consumes the repair lane's single outstanding lease.
+// The request table is one fleet-wide queue: each case owns it.
 beforeEach(async () => {
   await getDb().delete(fileRenditionRequests);
 });
@@ -163,7 +149,7 @@ it('deduplicates twins, resumes portrait-first pages and preserves an existing r
     after: first.nextCursor,
   });
   expect(second).toMatchObject({ considered: 1, inserted: 1, reachedLimit: false });
-  await recordRenditionRequest(landscape.id, 60000);
+  await claimRenditionRequests({ heavy: true, limit: 10, leaseMs: 60000 });
   const before = await requests([landscape.id]);
   expect(await seedVideoRenditionBacklog({ applicationId: app, dryRun: false })).toMatchObject({
     considered: 2,
@@ -173,40 +159,12 @@ it('deduplicates twins, resumes portrait-first pages and preserves an existing r
   expect(await requests([landscape.id])).toEqual(before);
 });
 
-it('feeds the existing bounded scheduler at backlog priority without bypassing backpressure', async () => {
+it('queues repairs for the encoder slots, behind fresh work', async () => {
   const app = await application();
   const row = await video(app);
   await seedVideoRenditionBacklog({ applicationId: app, dryRun: false });
-  type QueuedJob = {
-    data: { fileId: string; requestedAt?: string };
-    opts: { jobId: string };
-  };
-  const queued = new Map<string, QueuedJob>();
-  const addBulk = jest.fn(async (jobs: QueuedJob[]) => {
-    for (const job of jobs) queued.set(job.opts.jobId, job);
-  });
-  let depth = ASSET_VARIANT_QUEUE_TARGET_DEPTH;
-  const queue = {
-    getJobs: async () => [],
-    getJob: async (jobId: string) => queued.get(jobId),
-    getJobCounts: async (...states: string[]) =>
-      Object.fromEntries(states.map((s) => [s, s === 'prioritized' ? depth : 0])),
-    addBulk,
-  };
-  const asQueue = queue as unknown as Parameters<typeof runAssetVariantSchedulerPass>[0];
-  await runAssetVariantSchedulerPass(asQueue);
-  expect(addBulk).not.toHaveBeenCalled();
-  expect((await requests([row.id]))[0].enqueuedUntil).toBeNull();
-  depth = 0;
-  await runAssetVariantSchedulerPass(asQueue);
-  expect(addBulk).toHaveBeenCalledTimes(1);
-  expect(addBulk).toHaveBeenCalledWith([
-    expect.objectContaining({
-      data: expect.objectContaining({ fileId: row.id }),
-      opts: expect.objectContaining({ priority: ASSET_VARIANT_JOB_PRIORITY }),
-    }),
-  ]);
-  expect((await requests([row.id]))[0].enqueuedUntil).not.toBeNull();
+
+  expect((await requests([row.id]))[0]).toMatchObject({ lane: 'repair', heavy: true });
 });
 
 it('promotes an existing leased bulk request, preserving its identity and a fresh request', async () => {
@@ -218,7 +176,7 @@ it('promotes an existing leased bulk request, preserving its identity and a fres
   await getDb()
     .insert(fileRenditionRequests)
     .values({ fileId: bulk.id, requestedAt: at, enqueuedUntil: until });
-  await recordRenditionRequest(fresh.id, 60000);
+  await recordRenditionRequest(fresh.id);
   const beforeFresh = await requests([fresh.id]);
   const result = await seedVideoRenditionBacklog({ applicationId: app, dryRun: false });
   expect(result).toMatchObject({ inserted: 0, promoted: 1, alreadyPending: 2 });

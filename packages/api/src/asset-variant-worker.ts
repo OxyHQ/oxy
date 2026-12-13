@@ -2,8 +2,8 @@
  * Standalone consumer for CPU-heavy asset rendition jobs.
  *
  * This process deliberately starts no HTTP server or unrelated scheduler. The
- * API fleet only produces BullMQ jobs; this worker performs sharp/ffmpeg work
- * with bounded concurrency independently of API replica count.
+ * API fleet only writes rendition requests; this worker performs sharp/ffmpeg
+ * work with bounded concurrency independently of API replica count.
  */
 
 import { startWorkerActivity, stopWorkerActivity } from './services/workerActivity.service';
@@ -14,11 +14,12 @@ import { startAssetVariantWorker, stopAssetVariantWorker } from './queue/assetVa
 import { logger } from './utils/logger';
 import { waitForDatabaseConnection } from './utils/dbConnection';
 
-const WORKER_MAX_POOL_SIZE = 5;
+/** The light slots, the encoder slot, the heartbeat and the metrics. */
+const WORKER_MAX_POOL_SIZE = 10;
 const CONNECT_TIMEOUT_MS = 30_000;
 
 // The object store is R2 (ADR 0047); its token is checked with it at load.
-const missingEnvironment = ['DATABASE_URL', 'QUEUE_REDIS_URL'].filter((name) => !process.env[name]);
+const missingEnvironment = ['DATABASE_URL'].filter((name) => !process.env[name]);
 
 if (missingEnvironment.length > 0) {
   logger.error('Asset-variant worker environment is incomplete', {

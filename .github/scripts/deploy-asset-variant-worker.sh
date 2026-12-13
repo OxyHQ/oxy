@@ -171,6 +171,12 @@ if [[ "$phase" == "start" ]]; then
 fi
 
 # phase == wait: the exact steady state, on the revision `start` registered.
+#
+# A task holding a long encode is protected from scale-in and keeps its old
+# deployment alive (desiredCount 0, still running) until the job ends, which may
+# be hours. ECS stops an unprotected task within its 30 s stop timeout, so old
+# tasks still running after `drain_polls` polls with the new deployment healthy
+# are finishing protected work, and the rollout is done.
 # That revision is identified by what the service now runs AND by its image,
 # so a worker that a circuit breaker quietly returned to the previous revision
 # can never pass.
@@ -186,8 +192,31 @@ if [[ "$running_image" != "$IMAGE_URI" ]]; then
   exit 1
 fi
 
+# 24 x 5 s: four times the stop timeout of an unprotected task.
+drain_polls="${WORKER_ROLLOUT_DRAIN_POLLS:-24}"
+draining=0
+
 for attempt in $(seq 1 "$attempts"); do
   stable_json="$(describe_worker)"
+  if jq -e --arg task "$new_task_definition" '
+    .services[0] as $service
+    | $service.taskDefinition == $task
+      and ($service.deployments | length) > 1
+      and ($service.deployments[] | select(.status == "PRIMARY") | .taskDefinition == $task
+            and .desiredCount > 0
+            and .runningCount == .desiredCount
+            and .pendingCount == 0
+            and (.failedTasks // 0) == 0)
+      and all($service.deployments[] | select(.status != "PRIMARY"); .desiredCount == 0)
+  ' <<<"$stable_json" >/dev/null; then
+    draining=$((draining + 1))
+    if ((draining >= drain_polls)); then
+      echo "Asset-variant worker runs $new_task_definition; old tasks are finishing protected jobs."
+      exit 0
+    fi
+  else
+    draining=0
+  fi
   if jq -e --arg task "$new_task_definition" '
     .services[0] as $service
     | $service.taskDefinition == $task
