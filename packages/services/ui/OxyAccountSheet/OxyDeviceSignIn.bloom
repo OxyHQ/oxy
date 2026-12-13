@@ -31,47 +31,75 @@ public struct OxyDeviceSignIn: View {
   /// The QR's side, in points.
   public var qrSide: Double = OXY_DEVICE_SIGN_IN_QR_SIDE
 
+  /// A request was made since the screen showed: until then its place is a skeleton, never "Show a new code".
+  @State private var asked = false
+
   func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
 
   /// The request ended without a session, or could not be made: a new code is the way forward.
   func failed() -> Bool {
-    account.qr == none && !account.pending
+    asked && account.qr == none && !account.pending
+  }
+
+  /// The QR on its white plate, as wide as it is tall; the request's place while there is none.
+  func plate() -> View {
+    // In the plate's middle, whatever it holds (the QR, its skeleton, the Button for a new code).
+    ZStack {
+      if let qr = account.qr {
+        SignInQRCode(payload: qr.payload, side: qrSide)
+      } else if failed() {
+        Button(text("signin.qr.renew"))
+          .onPress { Task { await account.requestQR() } }
+          .style(.solid)
+          .tint(.accent)
+          .size(.lg)
+      } else {
+        Skeleton("box").frame(width: qrSide, height: qrSide)
+      }
+    }
+    .frame(minWidth: qrSide, minHeight: qrSide)
+    .padding(.md)
+    .background(.white)
+    .corner(.xl)
+    .shrink(.never)
+  }
+
+  /// The title, what to do with the QR, and the address with the code, aligned as the screen lays them out.
+  func words(leading: Bool) -> View {
+    VStack(alignment: leading ? .leading : .center, spacing: .lg) {
+      if let title {
+        Text(title).font(.display3).weight(.semibold).textAlign(leading ? .start : .center).lines(2)
+      }
+      Text(text("signin.device.scan")).font(.title2).foregroundStyle(.muted).textAlign(leading ? .start : .center)
+      if let qr = account.qr {
+        OxyDeviceSignInCode(qr: qr, prominent: true, leading: leading)
+      }
+    }
   }
 
   public var body: some View {
-    VStack(alignment: .center, spacing: .xl) {
-      if let title {
-        Text(title).font(.display3).weight(.semibold).textAlign(.center).lines(2)
-      }
-      VStack(alignment: .center, spacing: .none) {
-        if let qr = account.qr {
-          SignInQRCode(payload: qr.payload, side: qrSide)
-        } else if failed() {
-          Button(text("signin.qr.renew"))
-            .onPress { Task { await account.requestQR() } }
-            .style(.solid)
-            .tint(.accent)
-            .size(.lg)
-        } else {
-          Skeleton("box").frame(width: qrSide, height: qrSide)
+    // A TV's screen is wide and short: the words beside the QR. Elsewhere one above the other.
+    ZStack {
+      if Viewport.shared.tv {
+        HStack(alignment: .center, spacing: .xxxl) {
+          words(leading: true).shrink(.normal)
+          plate()
         }
-      }
-      .justify(.center)
-      .frame(minWidth: qrSide, minHeight: qrSide)
-      .padding(.md)
-      .background(.white)
-      .corner(.xl)
-      Text(text("signin.device.scan")).font(.title2).foregroundStyle(.muted).textAlign(.center)
-      if let qr = account.qr {
-        OxyDeviceSignInCode(qr: qr, prominent: true)
+        .justify(.center)
+        .frame(width: .full, height: .full)
+      } else {
+        VStack(alignment: .center, spacing: .xl) {
+          words(leading: false)
+          plate()
+        }
+        .frame(width: .full)
       }
     }
-    .justify(.center)
-    .frame(width: .full)
     .task {
       if account.qr == none && !account.pending {
         await account.requestQR()
       }
+      asked = true
     }
     // A code only lives a few minutes: an expired one is replaced, not reported.
     .onChange(of: account.error) { _, failure in
@@ -89,19 +117,21 @@ public struct OxyDeviceSignInCode: View {
   public let qr: OxyQRSignIn
   /// Drawn for reading across a room (the device sign-in) rather than in a dialog.
   public var prominent: Bool = false
+  /// Its lines at the leading side (beside a QR); else centred (under one).
+  public var leading: Bool = false
 
   public var body: some View {
     if let code = qr.userCode {
-      VStack(alignment: .center, spacing: .sm) {
+      VStack(alignment: leading ? .leading : .center, spacing: .sm) {
         Text(String(localized: "signin.device.typeCode", args: ["address": deviceSignInAddress(qr.approvalUrl)], defaultValue: englishText("signin.device.typeCode")))
           .font(prominent ? .headline : .sm)
           .foregroundStyle(.muted)
-          .textAlign(.center)
+          .textAlign(leading ? .start : .center)
         Text(code)
           .font(prominent ? .display3 : .xl)
           .weight(.bold)
           .tracking(.wide)
-          .textAlign(.center)
+          .textAlign(leading ? .start : .center)
           .selectable()
           .label(code)
       }
