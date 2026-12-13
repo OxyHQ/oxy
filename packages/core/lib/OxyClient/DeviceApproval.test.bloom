@@ -1,0 +1,68 @@
+import OxyCore
+import OxyClient
+
+// The short code's rules (`deviceUserCode.test.ts` of @oxy.so/contracts) and the approval info's reading.
+
+test("a short code is read in any case, with or without its hyphen or spaces, and shown XXXX-XXXX") {
+  #expect(normalizeDeviceUserCode("bcdf-2345") == "BCDF2345")
+  #expect(normalizeDeviceUserCode("BCDF 2345") == "BCDF2345")
+  #expect(normalizeDeviceUserCode("bcdf–2345") == "BCDF2345")
+  #expect(formatDeviceUserCode("bcdf2345") == "BCDF-2345")
+}
+
+test("anything else is no short code: a wrong length, a vowel, 0/O, 1/I") {
+  #expect(normalizeDeviceUserCode("BCDF-234") == none)
+  #expect(normalizeDeviceUserCode("BCDF-23456") == none)
+  #expect(normalizeDeviceUserCode("BCDF-234O") == none)
+  #expect(normalizeDeviceUserCode("ACDF-2345") == none)
+  #expect(normalizeDeviceUserCode("BCDF-2341") == none)
+  #expect(formatDeviceUserCode("nope") == "nope")
+}
+
+test("the field formats as it is typed") {
+  #expect(formatDeviceUserCodeInput("bcdf 23") == "BCDF-23")
+  #expect(formatDeviceUserCodeInput("bcdf2345") == "BCDF-2345")
+  #expect(formatDeviceUserCodeInput("bcd") == "BCD")
+  #expect(formatDeviceUserCodeInput("bcdf-2345-xyz") == "BCDF-2345")
+}
+
+let LONG = "0123456789abcdef0123456789abcdef"
+
+test("a ?user_code= is a short code as the device shows it, or an older client's long code, else none") {
+  #expect(readDeviceCode("BCDF-2345") == "BCDF-2345")
+  #expect(readDeviceCode("bcdf2345") == "BCDF-2345")
+  #expect(readDeviceCode("bcdf 2345") == "BCDF-2345")
+  #expect(readDeviceCode(LONG) == LONG)
+  for bad in ["", "CODE123", "0123456789ABCDEF0123456789ABCDEF", "\(LONG)0", "BCDF-234O"] {
+    #expect(readDeviceCode(bad) == none)
+  }
+  #expect(readDeviceCode(none) == none)
+}
+
+test("the comparison code is a long code's first eight, grouped; a short code as it is") {
+  #expect(deviceComparisonCode(LONG) == "0123-4567")
+  #expect(deviceComparisonCode("BCDF-2345") == "BCDF-2345")
+}
+
+test("approve-info is read fail-safe: verified only as a literal true") {
+  let info = readCommonsApprovalInfo(try! JSON.parse("{\"application\":{\"id\":\"app\",\"name\":\"Codea\",\"type\":\"first_party\",\"isOfficial\":true},\"scopes\":[\"openid\"],\"originVerified\":\"true\",\"status\":\"pending\",\"expiresAt\":2000}"))
+  #expect(info?.application?.name == "Codea")
+  #expect(info?.originVerified == false)
+  #expect(info?.expiresAt == 2000.0)
+  #expect(readCommonsApprovalInfo(try! JSON.parse("{\"application\":null,\"scopes\":[],\"originVerified\":true,\"status\":\"pending\",\"expiresAt\":\"2030-01-01T00:00:00.000Z\"}"))?.originVerified == true)
+}
+
+test("a request that cannot be approved says why: no application, not pending, expired") {
+  let app = ApprovalApplication(id: "a", name: "A", type: none, isOfficial: false, isInternal: false, icon: none, websiteUrl: none, privacyPolicyUrl: none, termsUrl: none, developerName: none)
+  #expect(approvalBlock(CommonsApprovalInfo(application: none, scopes: [], originVerified: false, status: "pending", expiresAt: none), nowMs: 0.0) == ApprovalBlock.unresolvedApplication)
+  #expect(approvalBlock(CommonsApprovalInfo(application: app, scopes: [], originVerified: false, status: "expired", expiresAt: none), nowMs: 0.0) == ApprovalBlock.notPending)
+  #expect(approvalBlock(CommonsApprovalInfo(application: app, scopes: [], originVerified: false, status: "pending", expiresAt: 100.0), nowMs: 200.0) == ApprovalBlock.expired)
+  #expect(approvalBlock(CommonsApprovalInfo(application: app, scopes: [], originVerified: false, status: "pending", expiresAt: 300.0), nowMs: 200.0) == none)
+}
+
+test("the trusted-application rule") {
+  #expect(isTrustedApplicationKind(isOfficial: false, isInternal: false, type: "first_party"))
+  #expect(isTrustedApplicationKind(isOfficial: true, isInternal: false, type: "third_party"))
+  #expect(!isTrustedApplicationKind(isOfficial: false, isInternal: false, type: "third_party"))
+  #expect(!isTrustedApplicationKind(isOfficial: false, isInternal: false, type: none))
+}

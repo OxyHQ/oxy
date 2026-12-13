@@ -2397,6 +2397,36 @@ const dict = {
       switchFailed: 'No se pudo seleccionar esa cuenta. Vuelve a iniciar sesión para continuar.',
     },
   },
+  device: {
+    enterTitle: 'Introduce el código',
+    enterDesc:
+      'Escribe el código que muestra tu dispositivo; por ejemplo, una tele o una terminal que te pide iniciar sesión.',
+    enterLabel: 'Código',
+    enterSubmit: 'Continuar',
+    enterInvalid: 'Ese código no es válido. Compruébalo en tu dispositivo y vuelve a intentarlo.',
+    unavailableTitle: 'Esta solicitud de inicio de sesión no se puede usar',
+    loadFailed:
+      'No se encontró esta solicitud de inicio de sesión. Vuelve a empezar en tu dispositivo.',
+    codeHint: 'Continúa solo si este código coincide con el que muestra tu dispositivo:',
+    ackVerified: 'He iniciado yo este inicio de sesión en {{app}}.',
+    ackUnverified:
+      'No pudimos verificar de dónde viene esta solicitud. Entiendo el riesgo y he iniciado yo este inicio de sesión en {{app}}.',
+    approvedTitle: 'Sesión iniciada',
+    approvedDesc: '{{app}} continuará por su cuenta. Ya puedes cerrar esta pestaña.',
+    deniedTitle: 'Inicio de sesión rechazado',
+    deniedDesc: 'No se ha autorizado nada. Ya puedes cerrar esta pestaña.',
+    blocked: {
+      unresolvedApplication: 'No se pudo identificar la aplicación que lo solicita.',
+      notPending: 'Esta solicitud de inicio de sesión no es válida, ya se usó o caducó.',
+      expired: 'Esta solicitud de inicio de sesión caducó. Pide un código QR nuevo.',
+    },
+    errors: {
+      approveFailed:
+        'No se pudo completar el inicio de sesión. Vuelve a empezar en tu dispositivo.',
+      noToken: 'Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.',
+      switchFailed: 'No se pudo seleccionar esa cuenta. Vuelve a iniciar sesión para continuar.',
+    },
+  },
   emailCode: {
     title: 'Revisa tu email',
     sentTo: 'Hemos enviado un código de 6 dígitos a {{email}}.',

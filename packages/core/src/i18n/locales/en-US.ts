@@ -2385,6 +2385,34 @@ const dict = {
       switchFailed: 'That account could not be selected. Sign in again to continue.',
     },
   },
+  device: {
+    enterTitle: 'Enter the code',
+    enterDesc:
+      'Type the code your device is showing, for example a TV or a terminal asking you to sign in.',
+    enterLabel: 'Code',
+    enterSubmit: 'Continue',
+    enterInvalid: "That isn't a valid code. Check it on your device and try again.",
+    unavailableTitle: "This sign-in request can't be used",
+    loadFailed: 'This sign-in request could not be found. Start the sign-in again on your device.',
+    codeHint: 'Only continue if this code matches the one your device is showing:',
+    ackVerified: 'I started this sign-in myself in {{app}}.',
+    ackUnverified:
+      "We couldn't verify where this request came from. I understand the risk and started this sign-in myself in {{app}}.",
+    approvedTitle: "You're signed in",
+    approvedDesc: '{{app}} will continue on its own. You can close this tab.',
+    deniedTitle: 'Sign-in declined',
+    deniedDesc: 'Nothing was authorized. You can close this tab.',
+    blocked: {
+      unresolvedApplication: 'The requesting application could not be resolved.',
+      notPending: 'This sign-in request is invalid, already used, or expired.',
+      expired: 'This sign-in request has expired. Ask for a new QR code.',
+    },
+    errors: {
+      approveFailed: 'Could not complete sign-in. Start it again on your device.',
+      noToken: 'Your session expired. Sign in again to continue.',
+      switchFailed: 'That account could not be selected. Sign in again to continue.',
+    },
+  },
   emailCode: {
     title: 'Check your email',
     sentTo: 'We sent a 6-digit code to {{email}}.',

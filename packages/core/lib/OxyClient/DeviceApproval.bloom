@@ -1,0 +1,217 @@
+// Approving another device's sign-in by its PUBLIC code (the identity provider's `/device`): the short code a device shows,
+// `XXXX-XXXX` (`@oxy.so/contracts/client`'s `deviceUserCode.ts`, #2624), or an older client's long code; what the public
+// `GET /auth/session/approve-info/:code` says of the request (`AuthCommonsApi.approvalInfo`), and whether it can still be approved
+// (`getCommonsApprovalBlockingReason`). The approval itself is the signed-in account's (`POST /auth/session/authorize-code/:code`,
+// with its bearer), made by OxyServices' `OxyDeviceApproval` from a press only.
+
+import OxyCore
+
+/// The short code's alphabet: no vowels (no words), no 0/O, 1/I/L or U/V (`DEVICE_USER_CODE_ALPHABET`).
+public let DEVICE_USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ23456789"
+/// Characters of the short code, without its hyphen (`DEVICE_USER_CODE_LENGTH`).
+public let DEVICE_USER_CODE_LENGTH = 8
+let DEVICE_USER_CODE_GROUP = 4
+/// What a person may type between the groups: spaces and dashes of any kind.
+let DEVICE_USER_CODE_SEPARATORS = " \t\n-‐‑‒–—―−"
+
+/// The short code as typed, its separators dropped and upper-cased (`normalizeDeviceUserCode`), or none when it is not one.
+public func normalizeDeviceUserCode(_ input: String) -> String? {
+  var code = ""
+  for ch in input {
+    let piece = String(ch)
+    if !DEVICE_USER_CODE_SEPARATORS.contains(piece) {
+      code += piece.uppercased()
+    }
+  }
+  if code.count != DEVICE_USER_CODE_LENGTH {
+    return none
+  }
+  for ch in code {
+    if !DEVICE_USER_CODE_ALPHABET.contains(String(ch)) {
+      return none
+    }
+  }
+  return code
+}
+
+/// The short code as a device shows it, `BCDF-2345` (`formatDeviceUserCode`); the input unchanged when it is not one.
+public func formatDeviceUserCode(_ input: String) -> String {
+  guard let code = normalizeDeviceUserCode(input) else {
+    return input
+  }
+  return "\(String(code.prefix(DEVICE_USER_CODE_GROUP)))-\(String(code.dropFirst(DEVICE_USER_CODE_GROUP)))"
+}
+
+/// The field's text as a person types (`formatDeviceUserCodeInput`): letters and digits only, upper-cased, at most eight, the hyphen
+/// after the fourth.
+public func formatDeviceUserCodeInput(_ input: String) -> String {
+  var typed = ""
+  for ch in input.uppercased() {
+    let piece = String(ch)
+    if "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".contains(piece) && typed.count < DEVICE_USER_CODE_LENGTH {
+      typed += piece
+    }
+  }
+  if typed.count > DEVICE_USER_CODE_GROUP {
+    return "\(String(typed.prefix(DEVICE_USER_CODE_GROUP)))-\(String(typed.dropFirst(DEVICE_USER_CODE_GROUP)))"
+  }
+  return typed
+}
+
+/// An older client's long code: 16 random bytes, lowercase hex. Accepted while 15.x clients still link with it.
+public func isLongAuthorizeCode(_ value: String) -> Bool {
+  if value.count != 32 {
+    return false
+  }
+  for ch in value {
+    if !"0123456789abcdef".contains(String(ch)) {
+      return false
+    }
+  }
+  return true
+}
+
+/// The code a `?user_code=` names (`readDeviceCode`): a long code as it is, a short one as the device shows it; none for anything
+/// else, so a mangled or hostile value never reaches the API.
+public func readDeviceCode(_ raw: String?) -> String? {
+  guard let text = raw else {
+    return none
+  }
+  if text.isEmpty {
+    return none
+  }
+  if isLongAuthorizeCode(text) {
+    return text
+  }
+  if normalizeDeviceUserCode(text) == none {
+    return none
+  }
+  return formatDeviceUserCode(text)
+}
+
+/// What the approver compares with the requesting device's own screen (`deviceComparisonCode`): a long code's first eight
+/// characters, upper-cased and grouped (`CE7F-B31F`); a short code is printed as it is.
+public func deviceComparisonCode(_ code: String) -> String {
+  if !isLongAuthorizeCode(code) {
+    return code
+  }
+  let head = String(code.prefix(8)).uppercased()
+  return "\(String(head.prefix(4)))-\(String(head.dropFirst(4)))"
+}
+
+/// The trusted-application rule (`isTrustedApplication`): official, internal, or of a first-party, internal or system type. Its own
+/// sign-in has no permissions to grant, and is presented as a sign-in, not a consent.
+public func isTrustedApplicationKind(isOfficial: Bool, isInternal: Bool, type: String?) -> Bool {
+  isOfficial || isInternal || type == "first_party" || type == "internal" || type == "system"
+}
+
+/// The requesting application as `approve-info` projects it.
+public struct ApprovalApplication: Equatable {
+  public let id: String
+  public let name: String
+  public let type: String?
+  public let isOfficial: Bool
+  public let isInternal: Bool
+  public let icon: String?
+  public let websiteUrl: String?
+  public let privacyPolicyUrl: String?
+  public let termsUrl: String?
+  public let developerName: String?
+}
+
+/// What `approve-info` says of a request (`CommonsApprovalInfo`).
+public struct CommonsApprovalInfo: Equatable {
+  /// None when the bound application could not be resolved.
+  public let application: ApprovalApplication?
+  public let scopes: [String]
+  /// Only a literal `true` counts: an older server, or a malformed answer, never implies trust. It only chooses the warning's words.
+  public let originVerified: Bool
+  public let status: String
+  /// Epoch ms, or none when the server named none (or one that does not read).
+  public let expiresAt: Double?
+}
+
+/// Why a request cannot be approved (`getCommonsApprovalBlockingReason`).
+public enum ApprovalBlock: Equatable {
+  case unresolvedApplication
+  case notPending
+  case expired
+}
+
+/// The block of `info` at `nowMs`, or none when it can be approved.
+public func approvalBlock(_ info: CommonsApprovalInfo, nowMs: Double) -> ApprovalBlock? {
+  if info.application == none {
+    return .unresolvedApplication
+  }
+  if info.status != "pending" {
+    return .notPending
+  }
+  if let expiry = info.expiresAt {
+    if expiry < nowMs {
+      return .expired
+    }
+  }
+  return none
+}
+
+func approvalText(_ o: [String: JSONValue], _ key: String) -> String? {
+  let value = o[key]?.string ?? ""
+  return value.isEmpty ? none : value
+}
+
+/// The answer of `approve-info` (its `{ data }` envelope or bare), or none for one that does not read.
+public func readCommonsApprovalInfo(_ payload: JSONValue?) -> CommonsApprovalInfo? {
+  guard let o = payload?.object else {
+    return none
+  }
+  var application: ApprovalApplication? = none
+  if let a = o["application"]?.object {
+    if let id = approvalText(a, "id"), let name = approvalText(a, "name") {
+      application = ApprovalApplication(
+        id: id,
+        name: name,
+        type: approvalText(a, "type"),
+        isOfficial: a["isOfficial"]?.bool ?? false,
+        isInternal: a["isInternal"]?.bool ?? false,
+        icon: approvalText(a, "icon"),
+        websiteUrl: approvalText(a, "websiteUrl"),
+        privacyPolicyUrl: approvalText(a, "privacyPolicyUrl"),
+        termsUrl: approvalText(a, "termsUrl"),
+        developerName: approvalText(a, "developerName"),
+      )
+    }
+  }
+  var scopes: [String] = []
+  for item in o["scopes"]?.array ?? [] {
+    if let scope = item.string {
+      scopes.append(scope)
+    }
+  }
+  var expiresAt: Double? = o["expiresAt"]?.number
+  if expiresAt == none {
+    if let text = o["expiresAt"]?.string {
+      expiresAt = Date.parse(iso8601: text)?.millisecondsSince1970
+    }
+  }
+  return CommonsApprovalInfo(
+    application: application,
+    scopes: scopes,
+    originVerified: o["originVerified"]?.bool == true,
+    status: o["status"]?.string ?? "",
+    expiresAt: expiresAt,
+  )
+}
+
+/// `GET /auth/session/approve-info/:code` (public): none when it failed or did not read.
+public func commonsApprovalInfo(code: String, transport: AuthTransport) async -> CommonsApprovalInfo? {
+  do {
+    return readCommonsApprovalInfo(try authPayload(await transport.send("GET", "/auth/session/approve-info/\(percentEncoded(code))", none)))
+  } catch {
+    return none
+  }
+}
+
+/// Whether `input` is a short code (`isDeviceUserCode`).
+public func isDeviceUserCode(_ input: String) -> Bool {
+  normalizeDeviceUserCode(input) != none
+}
