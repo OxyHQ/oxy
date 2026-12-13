@@ -13,7 +13,8 @@
     "NOTICE",
     "bloom.json",
     "ui",
-    "Resources"
+    "Resources",
+    "assets"
   ],
   "keywords": [
     "bloom",
