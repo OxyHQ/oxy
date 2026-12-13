@@ -62,6 +62,10 @@ name: Android release
 # offering it; what is installed stays), for an emergency. A fix is a new
 # version.
 #
+# `promote-version-code` builds nothing: it releases a versionCode Play already
+# holds (an upload to a testing track) on `play-track`, for every user, with the
+# "What's new" it had there.
+#
 # `version` releases a `bloom.json` app at a version its caller computed (Mention's and Allo's automatic betas:
 # the last `<tag-prefix>-v*` release's patch plus one): the job writes it, and its derived build, into the checked-out
 # bloom.json's `app` before anything reads it, so the repository never carries a bot commit per release. Empty: the
@@ -153,6 +157,12 @@ on:
           anyone who has not installed it. For an emergency; a fix is a new version.
         type: boolean
         default: false
+      promote-version-code:
+        description: >-
+          Build nothing and release this versionCode, which Play already holds (a testing track's upload), on `play-track` (the
+          TV form factor's with `tv`) for every user, with the "What's new" it had. Empty: build and release as usual.
+        type: string
+        default: ''
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
@@ -166,7 +176,7 @@ permissions:
 jobs:
   release:
     name: Build and release
-    if: ${{ !inputs.halt }}
+    if: ${{ !inputs.halt && inputs.promote-version-code == '' }}
     runs-on: [self-hosted, seldon]
     timeout-minutes: 90
     concurrency:
@@ -1104,6 +1114,115 @@ jobs:
             }
             if (commit.status !== 200) throw new Error(`Play commit: ${commit.status} ${JSON.stringify(commit.json.error)}; halt it in Play Console`);
             console.log(`::notice::${env.PACKAGE} ${live.name} (versionCode ${newest(live)}) is halted on Google Play track ${env.PLAY_TRACK}.`);
+          }
+          main().catch((error) => {
+            console.log(`::error::${error.message}`);
+            process.exit(1);
+          });
+          EOF
+
+  # `promote-version-code`: a versionCode Play already holds, released on the track for every user, with the "What's new" it had
+  # on the track it came from. Nothing is built. On seldon, the one place the Play key is.
+  promote:
+    name: Promote a versionCode
+    if: ${{ !inputs.halt && inputs.promote-version-code != '' }}
+    runs-on: [self-hosted, seldon]
+    timeout-minutes: 10
+    concurrency:
+      group: android-release-${{ github.repository }}-${{ inputs.tag-prefix }}-${{ inputs.builder }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Only the default branch promotes
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PLAY_TRACK: ${{ inputs.play-track }}
+          CODE: ${{ inputs.promote-version-code }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::A release is promoted only from $DEFAULT_BRANCH, not $GITHUB_REF."
+            exit 1
+          fi
+          if ! [[ "$PLAY_TRACK" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || [ "$PLAY_TRACK" = none ]; then
+            echo "::error::play-track is '$PLAY_TRACK': the track the versionCode is released on."
+            exit 1
+          fi
+          if ! [[ "$CODE" =~ ^[0-9]{1,10}$ ]]; then
+            echo "::error::promote-version-code is '$CODE': a versionCode."
+            exit 1
+          fi
+      - name: Release it on Google Play
+        env:
+          PACKAGE: ${{ inputs.expect-package }}
+          PLAY_TRACK: ${{ inputs.tv && format('tv:{0}', inputs.play-track) || inputs.play-track }}
+          CODE: ${{ inputs.promote-version-code }}
+        run: |
+          node - <<'EOF'
+          const { createSign } = require('node:crypto');
+          const { readFileSync } = require('node:fs');
+          const env = process.env;
+          const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
+          const b64url = (value) => Buffer.from(value).toString('base64url');
+          async function accessToken(key) {
+            const now = Math.floor(Date.now() / 1000);
+            const claims = { iss: key.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 };
+            const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(claims))}`;
+            const signature = createSign('RSA-SHA256').update(unsigned).sign(key.private_key, 'base64url');
+            const response = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${signature}` }),
+            });
+            const body = await response.json();
+            if (!response.ok) throw new Error(`Google token: ${body.error_description ?? body.error}`);
+            return body.access_token;
+          }
+          async function main() {
+            if (!env.PACKAGE) throw new Error('promote needs expect-package: the application whose versionCode is released');
+            const token = await accessToken(JSON.parse(readFileSync(env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE, 'utf8')));
+            const call = async (method, url, body, headers = {}) => {
+              const response = await fetch(url, { method, headers: { Authorization: `Bearer ${token}`, ...headers }, body });
+              const text = await response.text();
+              return { status: response.status, json: text ? JSON.parse(text) : {} };
+            };
+            const app = `${API}/${env.PACKAGE}`;
+            const edit = await call('POST', `${app}/edits`, '', { 'Content-Length': '0' });
+            if (edit.status !== 200) throw new Error(`Play edit: ${edit.status} ${JSON.stringify(edit.json.error)}`);
+            const editUrl = `${app}/edits/${edit.json.id}`;
+            const bundles = await call('GET', `${editUrl}/bundles`);
+            if (bundles.status !== 200) throw new Error(`Play bundles: ${bundles.status} ${JSON.stringify(bundles.json.error)}`);
+            if (!(bundles.json.bundles ?? []).some((b) => String(b.versionCode) === env.CODE)) {
+              throw new Error(`Play holds no bundle with versionCode ${env.CODE} for ${env.PACKAGE}`);
+            }
+            // The release it came from, on any track: its name and "What's new" go with it.
+            const tracks = await call('GET', `${editUrl}/tracks`);
+            if (tracks.status !== 200) throw new Error(`Play tracks: ${tracks.status} ${JSON.stringify(tracks.json.error)}`);
+            const source = (tracks.json.tracks ?? [])
+              .flatMap((t) => t.releases ?? [])
+              .find((r) => (r.versionCodes ?? []).map(String).includes(env.CODE));
+            const release = {
+              name: source?.name ?? env.CODE,
+              versionCodes: [env.CODE],
+              status: 'completed',
+              ...(source?.releaseNotes ? { releaseNotes: source.releaseNotes } : {}),
+            };
+            const tvTerms = env.PLAY_TRACK.startsWith('tv:')
+              ? ' For the TV: accept the Android TV terms in Play Console (Setup > Advanced settings > Form factors > Android TV) and set up its track.'
+              : '';
+            const put = await call('PUT', `${editUrl}/tracks/${env.PLAY_TRACK}`, JSON.stringify({ track: env.PLAY_TRACK, releases: [release] }), {
+              'Content-Type': 'application/json',
+            });
+            if (put.status !== 200) throw new Error(`Play track ${env.PLAY_TRACK}: ${put.status} ${JSON.stringify(put.json.error)}.${tvTerms}`);
+            let commit = await call('POST', `${editUrl}:commit`, '', { 'Content-Length': '0' });
+            const heldForReview = commit.status === 400 && String(commit.json.error?.message).includes('changesNotSentForReview');
+            if (heldForReview) commit = await call('POST', `${editUrl}:commit?changesNotSentForReview=true`, '', { 'Content-Length': '0' });
+            if (commit.status !== 200) throw new Error(`Play commit: ${commit.status} ${JSON.stringify(commit.json.error)}.${tvTerms}`);
+            console.log(
+              heldForReview
+                ? `::warning::${env.PACKAGE} ${release.name} (versionCode ${env.CODE}) is committed to ${env.PLAY_TRACK} but waits for "Send for review" in Play Console.`
+                : `::notice::${env.PACKAGE} ${release.name} (versionCode ${env.CODE}) is released on Google Play track ${env.PLAY_TRACK}.`,
+            );
           }
           main().catch((error) => {
             console.log(`::error::${error.message}`);
