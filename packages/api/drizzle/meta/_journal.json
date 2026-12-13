@@ -2101,6 +2101,20 @@
       "when": 1797128125884,
       "tag": "0300_auth_sessions_user_code",
       "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1797165304616,
+      "tag": "0301_rendition_queue_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "7",
+      "when": 1797165310478,
+      "tag": "0302_rendition_queue_cleanup",
+      "breakpoints": true
     }
   ]
 }

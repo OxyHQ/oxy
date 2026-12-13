@@ -53,6 +53,7 @@ import {
 } from './contentClaims/contentBlocklist';
 import { enqueueAssetVariantGeneration } from '../queue/assetVariants.queue';
 import { renditionLaneFor } from './renditionRequests';
+import { renditionNeedsEncoder } from './renditionPlan';
 import {
   buildCdnUrl,
   cdnUrlForStorageKey,
@@ -3537,11 +3538,13 @@ export class AssetService {
     // derived from bytes only the people holding the key may see.
     if (isEncryptedFile(file)) return;
     const lane = renditionLaneFor(file);
+    const heavy = renditionNeedsEncoder(file);
     logger.info('Queueing variant generation', {
       fileId: file.id,
       mime: file.mime,
       lane,
+      heavy,
     });
-    enqueueAssetVariantGeneration(file.id, lane);
+    enqueueAssetVariantGeneration(file.id, { lane, heavy });
   }
 }

@@ -81,6 +81,7 @@ export async function seedVideoRenditionBacklog(options: {
             page.map((row) => ({
               fileId: row.file_id,
               lane: 'repair' as const,
+              heavy: true,
               requestedAt: sql`date_trunc('milliseconds', now())`,
             })),
           )
@@ -90,7 +91,7 @@ export async function seedVideoRenditionBacklog(options: {
         // its timestamp/lease intact, and never demote a user's fresh request.
         const moved = await tx
           .update(fileRenditionRequests)
-          .set({ lane: 'repair' })
+          .set({ lane: 'repair', heavy: true })
           .where(
             and(
               inArray(

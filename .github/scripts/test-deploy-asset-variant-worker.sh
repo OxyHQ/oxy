@@ -34,13 +34,20 @@ old_arn="arn:aws:ecs:us-west-2:1:task-definition/oxy-oxy-asset-variant-worker:7"
 new_arn="arn:aws:ecs:us-west-2:1:task-definition/oxy-oxy-asset-variant-worker:8"
 case "$1 $2" in
   "ecs describe-services")
-    if [[ -f "$FAKE_STATE/registered.json" ]]; then
+    if [[ -n "${FAKE_SERVICE:-}" ]]; then
+      printf '{"failures":[],"services":[%s]}' "$FAKE_SERVICE"
+    elif [[ -f "$FAKE_STATE/registered.json" ]]; then
       printf '{"failures":[],"services":[{"status":"ACTIVE","taskDefinition":"%s","deployments":[{"status":"PRIMARY","taskDefinition":"%s","desiredCount":1,"runningCount":1,"rolloutState":"IN_PROGRESS"}]}]}' "$new_arn" "$new_arn"
     else
       printf '{"failures":[],"services":[{"status":"ACTIVE","taskDefinition":"%s","deployments":[]}]}' "$old_arn"
     fi
     ;;
   "ecs describe-task-definition")
+    # The wait phase asks only for the running image.
+    if [[ "$*" == *"containerDefinitions[?name=="* ]]; then
+      printf '%s\n' "$FAKE_IMAGE"
+      exit 0
+    fi
     jq -n --argjson command "$FAKE_COMMAND" --arg arn "$old_arn" '{
       taskDefinitionArn: $arn, revision: 7, status: "ACTIVE", family: "oxy-oxy-asset-variant-worker",
       containerDefinitions: [{name: "oxy-asset-variant-worker", image: "old", command: $command, secrets: []}]
@@ -122,6 +129,39 @@ run_case fail 'the API server instead of the worker' '["bun","packages/api/dist/
 run_case fail 'an extra argument' '["bun","packages/api/dist/asset-variant-worker.js","--x"]'
 run_case fail 'a shell wrapper' '["sh","-c","bun packages/api/dist/asset-variant-worker.js"]'
 run_case fail 'no command at all' 'null'
+
+# `wait` against one fixed service state.
+run_wait_case() {
+  local expectation="$1" label="$2" old_desired="$3" old_running="$4" new_running="$5"
+  local state="$test_directory/state-$cases" exit_code=0 new_arn old_arn old_deployment=''
+  cases=$((cases + 1))
+  mkdir -p "$state"
+  new_arn="arn:aws:ecs:us-west-2:1:task-definition/oxy-oxy-asset-variant-worker:8"
+  old_arn="arn:aws:ecs:us-west-2:1:task-definition/oxy-oxy-asset-variant-worker:7"
+  local rollout=COMPLETED
+  if ((old_running > 0)); then
+    rollout=IN_PROGRESS
+    old_deployment=",{\"status\":\"ACTIVE\",\"taskDefinition\":\"$old_arn\",\"desiredCount\":$old_desired,\"runningCount\":$old_running,\"pendingCount\":0}"
+  fi
+  PATH="$test_directory/bin:$PATH" \
+    FAKE_STATE="$state" \
+    FAKE_IMAGE=registry/oxy-api@sha256:new \
+    FAKE_SERVICE="{\"status\":\"ACTIVE\",\"taskDefinition\":\"$new_arn\",\"desiredCount\":2,\"runningCount\":$new_running,\"pendingCount\":0,\"deployments\":[{\"status\":\"PRIMARY\",\"taskDefinition\":\"$new_arn\",\"desiredCount\":2,\"runningCount\":$new_running,\"pendingCount\":0,\"failedTasks\":0,\"rolloutState\":\"$rollout\"}$old_deployment]}" \
+    AWS_REGION=us-west-2 CLUSTER=oxy IMAGE_URI=registry/oxy-api@sha256:new \
+    WORKER_ROLLOUT_ATTEMPTS=3 WORKER_ROLLOUT_POLL_SECONDS=0 WORKER_ROLLOUT_DRAIN_POLLS=2 \
+    bash "$repository_root/.github/scripts/deploy-asset-variant-worker.sh" wait \
+    >"$state/out.log" 2>&1 || exit_code=$?
+  if { [[ "$expectation" == pass && "$exit_code" != 0 ]]; } || { [[ "$expectation" == fail && "$exit_code" == 0 ]]; }; then
+    echo "FAIL ($label): expected $expectation, got exit $exit_code"; cat "$state/out.log"
+    failures=$((failures + 1)); return
+  fi
+  echo "ok   $label"
+}
+
+run_wait_case pass 'stable service' 0 0 2
+run_wait_case pass 'an old task finishing a protected job' 0 1 2
+run_wait_case fail 'an old deployment still wanted' 2 2 2
+run_wait_case fail 'new tasks missing while old ones drain' 0 1 1
 
 if ((failures > 0)); then
   echo "deploy-asset-variant-worker.sh: $failures of $cases case(s) failed"

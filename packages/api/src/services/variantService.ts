@@ -42,6 +42,7 @@ import {
 } from './fileRepository';
 import { playlistSiblingKey } from './hlsPlaylist';
 import { skipsVideoLadder } from './federatedVideoRenditions';
+import { skipsEagerImageRenditions } from './renditionPlan';
 import { LARGE_UPLOAD_MAX_BYTES } from '../utils/fileContentPolicy';
 import { isSvgType } from '../utils/svgSanitizer';
 import { isIconContainer, largestIconFrame } from '../utils/icoImage';
@@ -108,7 +109,20 @@ const INTRINSIC_METADATA_KEYS: ReadonlySet<string> = new Set(['media', 'image', 
 
 /** Cap on a preview clip's bytes buffered from ffmpeg (30 s of AAC is ~0.5 MiB). */
 const AUDIO_PREVIEW_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
-const VIDEO_TRANSCODE_TIMEOUT_MS = 60 * 60_000;
+const VIDEO_TRANSCODE_MIN_TIMEOUT_MS = 60 * 60_000;
+/** The slowest a rung may encode, in multiples of the video's own length. */
+const VIDEO_TRANSCODE_TIMEOUT_PER_DURATION = 4;
+
+/**
+ * How long one ffmpeg run over a video may take. A flat hour would stop a
+ * two-hour film's 1080p rung short of finishing.
+ */
+export function videoTranscodeTimeoutMs(durationSec: number | undefined): number {
+  return Math.max(
+    VIDEO_TRANSCODE_MIN_TIMEOUT_MS,
+    Math.ceil((durationSec ?? 0) * 1000 * VIDEO_TRANSCODE_TIMEOUT_PER_DURATION),
+  );
+}
 
 /**
  * The directory and ready time a size rendered from `poster` takes when the
@@ -751,6 +765,15 @@ export class VariantService {
         await this.shareVariantsWithTwins(file, { variantless: false, outdatedVideosOnly: true });
         return;
       }
+      // Media that arrives in floods is rendered on first read
+      // (`skipsEagerImageRenditions`): only its dimensions are recorded here.
+      if (!reencode && skipsEagerImageRenditions(file)) {
+        // Recorded dimensions only: a size already rendered on read would
+        // otherwise pass for the original's.
+        if (!resolveFileMediaMetadata({ metadata: file.metadata, variants: [] }).width)
+          await this.probeImageDimensions(file);
+        return;
+      }
 
       logger.info('Starting variant generation', {
         fileId,
@@ -1071,31 +1094,34 @@ export class VariantService {
       return true;
     }
 
-    if (file.mime.startsWith('image/')) {
-      if (file.size > IMAGE_VARIANT_MAX_SOURCE_BYTES) return false;
-      const originalBuffer = await this.s3Service.downloadBuffer(file.storageKey);
-      let meta: sharp.Metadata;
-      try {
-        ({ meta } = await renderableImageSource(file, originalBuffer));
-      } catch (error) {
-        if (error instanceof ImageNotRenderableError) return false;
-        throw error;
-      }
-      const width = typeof meta.width === 'number' && meta.width > 0 ? meta.width : undefined;
-      const height = typeof meta.height === 'number' && meta.height > 0 ? meta.height : undefined;
-      if (!width || !height) {
-        return false;
-      }
-      file.metadata = {
-        ...(file.metadata ?? {}),
-        image: { width, height },
-      };
-      applyCanonicalMediaMetadata(file, { width, height });
-      await updateFile(file.id, { metadata: file.metadata });
-      return true;
-    }
+    if (file.mime.startsWith('image/')) return this.probeImageDimensions(file);
 
     return false;
+  }
+
+  /** Record an image's dimensions from its header. False when it has none to read. */
+  private async probeImageDimensions(file: FileRecord): Promise<boolean> {
+    if (file.size > IMAGE_VARIANT_MAX_SOURCE_BYTES) return false;
+    const originalBuffer = await this.s3Service.downloadBuffer(file.storageKey);
+    let meta: sharp.Metadata;
+    try {
+      ({ meta } = await renderableImageSource(file, originalBuffer));
+    } catch (error) {
+      if (error instanceof ImageNotRenderableError) return false;
+      throw error;
+    }
+    const width = typeof meta.width === 'number' && meta.width > 0 ? meta.width : undefined;
+    const height = typeof meta.height === 'number' && meta.height > 0 ? meta.height : undefined;
+    if (!width || !height) {
+      return false;
+    }
+    file.metadata = {
+      ...(file.metadata ?? {}),
+      image: { width, height },
+    };
+    applyCanonicalMediaMetadata(file, { width, height });
+    await updateFile(file.id, { metadata: file.metadata });
+    return true;
   }
 
   /**
@@ -1340,6 +1366,7 @@ export class VariantService {
           spellingOf(file),
           profile,
           root,
+          metadata.duration,
         )),
       );
       file.metadata = {
@@ -1986,6 +2013,7 @@ export class VariantService {
     visibility: FileVisibility,
     profile: string,
     root?: string,
+    durationSec?: number,
   ): Promise<NewFileVariant> {
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'oxy-video-'));
     try {
@@ -1997,6 +2025,7 @@ export class VariantService {
         visibility,
         profile,
         root,
+        durationSec,
       );
     } finally {
       await fs.promises.rm(tempDir, { recursive: true, force: true });
@@ -2012,6 +2041,7 @@ export class VariantService {
     visibility: FileVisibility,
     profile: string,
     root?: string,
+    durationSec?: number,
   ): Promise<NewFileVariant> {
     const input = videoInput(source);
     const run = await runFfmpeg(
@@ -2050,7 +2080,7 @@ export class VariantService {
         '-y',
         outputPath,
       ],
-      { timeoutMs: VIDEO_TRANSCODE_TIMEOUT_MS, inputFilePath: input.inputFilePath },
+      { timeoutMs: videoTranscodeTimeoutMs(durationSec), inputFilePath: input.inputFilePath },
     );
     if (run.code !== 0)
       throw videoProcessError(`Video ${rung.type}`, run, Boolean(input.inputFilePath));
@@ -2083,6 +2113,7 @@ export class VariantService {
     visibility: FileVisibility,
     profile: string,
     root?: string,
+    durationSec?: number,
   ): Promise<NewFileVariant[]> {
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'oxy-hls-'));
     const variants: NewFileVariant[] = [];
@@ -2099,6 +2130,7 @@ export class VariantService {
             visibility,
             profile,
             root,
+            durationSec,
           ),
         );
         const outputPath = path.join(tempDir, `stream_${rung.type}.m3u8`);
@@ -2128,7 +2160,7 @@ export class VariantService {
             '-y',
             outputPath,
           ],
-          { timeoutMs: VIDEO_TRANSCODE_TIMEOUT_MS },
+          { timeoutMs: videoTranscodeTimeoutMs(durationSec) },
         );
         if (run.code !== 0) throw new Error(`Video HLS ${rung.type} failed: ${run.stderrTail}`);
         await fs.promises.unlink(encodedPath);
@@ -2414,6 +2446,8 @@ export class VariantService {
       rung,
       spellingOf(file),
       `${VIDEO_RENDITION_PROFILE}/${randomUUID()}`,
+      undefined,
+      metadata.duration,
     );
     return await this.storeVariant(file, variant);
   }
@@ -2855,7 +2889,7 @@ export class VariantService {
           '-y',
           audioPath,
         ],
-        { timeoutMs: VIDEO_TRANSCODE_TIMEOUT_MS, inputFilePath: input.inputFilePath },
+        { timeoutMs: videoTranscodeTimeoutMs(durationSec), inputFilePath: input.inputFilePath },
       );
       if (run.code !== 0) {
         logger.info('No speech extracted for automatic captions', { fileId: file.id });

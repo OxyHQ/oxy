@@ -89,28 +89,40 @@ switched the runtime stage and the commands together.
 
 Asset rendition generation has two runtime roles built from the same image:
 
-- `bun packages/api/dist/server.js` runs the HTTP API and only produces jobs
-  on the BullMQ `asset-variants` queue.
-- `bun packages/api/dist/asset-variant-worker.js` consumes that queue with
-  concurrency 1 and performs the sharp/ffmpeg work. The package shortcut is
+- `bun packages/api/dist/server.js` runs the HTTP API and only writes rendition
+  requests (`file_rendition_requests`, one row per file).
+- `bun packages/api/dist/asset-variant-worker.js` claims rows straight from that
+  table and performs the sharp/ffmpeg work. The package shortcut is
   `bun run --filter @oxy.so/api start:asset-variant-worker`.
 
-The worker command requires `DATABASE_URL`, `QUEUE_REDIS_URL` and the R2 token
-(`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`); the bucket and endpoint are
-constants in code, and the image sets `AWS_REGION`. `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` are optional for
-both roles: set together they are used as static keys (local dev); unset, the
-SDK's default provider chain resolves the ECS task role, which is how
-production runs. Production API startup
-fails when Redis is absent, and the worker fails when any required value is
-absent; neither condition may silently move transcoding back into an HTTP
-process. Development without Redis retains a single-file-at-a-time in-process
-fallback so local uploads remain usable.
+**Postgres is the queue** (`services/renditionRequests.ts`, `queue/assetVariants.queue.ts`).
+There is no second queue in Redis: the BullMQ window that used to sit over this
+table admitted one background job at a time fleet-wide (1.6M requests waiting on
+2026-12-13). Each task runs 8 light jobs (image renditions, header probes) and 1
+encoder job (video ladder, audio) at once, so a film never delays a picture. A
+claim is renewed while the job runs, handed back on SIGTERM, and claimed again
+within 2 minutes if the task dies; 3 failed claims give the job up
+(`PermanentJobFailures`). A task holding a large encode sets ECS scale-in
+protection.
+
+**Flood media is rendered on read.** Images from other servers (federation) and
+images an application imports by URL get only their dimensions recorded; each
+size renders on its first `?variant=` request (`ensureImageVariant`). Federated
+videos are probed, not encoded. Everything a person uploads, and imported video
+and audio, is built ahead of time.
+
+The worker requires `DATABASE_URL` and the R2 token (`R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY`); the bucket and endpoint are constants in code, and the
+image sets `AWS_REGION`. `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` are optional
+for both roles: set together they are used as static keys (local dev); unset,
+the SDK's default provider chain resolves the ECS task role, which is how
+production runs. Outside production, without `QUEUE_REDIS_URL` the API builds
+renditions itself, one file at a time, so local uploads stay usable.
 
 Deploy the worker as an independently scalable ECS service with no load
-balancer. API tasks and worker tasks have separate CPU target-tracking policies;
-the worker remains at one task when idle and can grow to four under sustained
-sharp/ffmpeg load. API replica count must never determine transcoding
-concurrency.
+balancer. It publishes `WantedRenditionWorkers` (from the backlog by weight) and
+oxy-infra's one scaling policy sets the task count to it, between 1 and 8. API
+replica count must never determine transcoding concurrency.
 
 Migration phases cross release boundaries explicitly. Every deployment runs
 the candidate's additive `pre` entries before rollout and its `post` entries
