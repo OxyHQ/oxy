@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decides whether an app's automatic Android beta runs, at which version and with which "What's new": the `plan` job of
 // Mention's and Allo's android-release.yml, on a hosted runner, from the caller's full checkout (tags included).
-// docs/engineering/build-and-deploy.md#native-android-releases ("Automatic betas").
+// docs/engineering/build-and-deploy.md#native-android-releases ("Automatic releases").
 //
 // It releases when the app's own paths changed since the last `<TAG_PREFIX>-v*` tag, or when a repository laid out beside
 // the app moved on the paths the app reads since the commit that release's notes name (`OxyHQ/<Repo>@<sha>`, written by
