@@ -27,6 +27,7 @@ import {
   AGENCY_COORDINATE_CAPABILITY,
   APPLICATION_CAPABILITIES,
   catalogApplicationCapability,
+  PROFILE_EVENTS_APPLICATION_CAPABILITY,
 } from '../../utils/applicationCapabilities';
 import {
   APPLICATION_SCOPES,
@@ -785,6 +786,8 @@ describe('the canonical official-application registry', () => {
       expect(specNamed('Mention').capabilities).toEqual([
         catalogApplicationCapability('mention'),
         AGENCY_COORDINATE_CAPABILITY,
+        // `profile.updated` account events: Mention acknowledges any event type it does not know.
+        PROFILE_EVENTS_APPLICATION_CAPABILITY,
       ]);
       expect(specNamed('Mention').scopes).not.toContain('acting-as:offline');
       expect(specNamed('Mention').capabilities).not.toContain(catalogApplicationCapability('oxy'));
