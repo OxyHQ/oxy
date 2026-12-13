@@ -13,7 +13,8 @@
     "NOTICE",
     "bloom.json",
     "ui",
-    "Resources"
+    "Resources",
+    "assets"
   ],
   "keywords": [
     "bloom",
@@ -31,8 +32,9 @@
   "license": "SEE LICENSE IN LICENSE",
   "homepage": "https://oxy.so",
   "scripts": {
-    "check:bloom": "bun checks/run.mjs && bun scripts/bloom-strings.mjs --check",
+    "check:bloom": "bun checks/run.mjs && bun scripts/bloom-strings.mjs --check && bun scripts/bloom-version.mjs --check",
     "generate:bloom-strings": "bun scripts/bloom-strings.mjs",
+    "generate:bloom-version": "bun scripts/bloom-version.mjs",
     "test": "bun run check:bloom"
   },
   "devDependencies": {

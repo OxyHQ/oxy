@@ -184,6 +184,17 @@ export interface SeedAppSpec {
    * they use OAuth scopes and the person's consent.
    */
   actsForPeople?: readonly FirstPartyDelegation[];
+  /**
+   * The accounts this Oxy application keeps its own content in: organizations
+   * the application runs whose files are the product's (Mention Watch's film
+   * catalog), not a person's. Their files stay theirs and are metered as any
+   * account's, renditions included, against the first-party content tier
+   * (`FIRST_PARTY_CONTENT_STORAGE_BYTES`, `storageQuota.service.ts`) instead of
+   * a person's free allowance. Read by the API at runtime, never seeded. By
+   * account id: an id never passes to another account, as a released handle
+   * can. An account id of another environment matches nothing there.
+   */
+  contentAccountIds?: readonly string[];
 }
 
 /** The caller workflow every Oxy app repository publishes its OTA updates from. */
@@ -710,6 +721,8 @@ export const SEED_APPS: SeedAppSpec[] = [
         purpose: 'Saves the name, picture, bio and links you set for your Mention profile.',
       },
     ],
+    // @mention, the organization Mention Watch's film catalog is stored in (its posts and files).
+    contentAccountIds: ['6a4341961ad60df36c187337'],
     trustedPublishers: [otaPublisher('OxyHQ/Mention', '899773466')],
     description: 'Official Oxy social media app with fediverse support.',
     websiteUrl: 'https://mention.org',

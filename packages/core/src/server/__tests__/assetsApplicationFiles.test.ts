@@ -673,3 +673,46 @@ describe('OxyServer.assets — import by URL (ADR 0043 D7)', () => {
     expect(options.headers ?? {}).not.toHaveProperty('x-owner-user-id');
   });
 });
+
+describe('OxyServer.assets — the files of the account a service acts for', () => {
+  let oxy: OxyServer;
+  let serviceRequestSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    oxy = new OxyServer({ baseURL: 'http://test.invalid' });
+    serviceRequestSpy = jest.spyOn(oxy, 'serviceRequest');
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('lists, measures and deletes them naming the account as their owner', async () => {
+    serviceRequestSpy.mockResolvedValueOnce({ files: [], total: 0, hasMore: false });
+    await oxy.assets.listUserMedia('account-1', { limit: 100, offset: 200, inUse: false });
+    expect(serviceRequestSpy.mock.calls[0].slice(0, 3)).toEqual([
+      'GET',
+      '/assets/service/user-media?limit=100&offset=200&inUse=false',
+      undefined,
+    ]);
+    expect(serviceRequestSpy.mock.calls[0][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
+
+    serviceRequestSpy.mockResolvedValueOnce({ totalUsedBytes: 0 });
+    await oxy.assets.userMediaUsage('account-1');
+    expect(serviceRequestSpy.mock.calls[1].slice(0, 2)).toEqual([
+      'GET',
+      '/assets/service/user-media/usage',
+    ]);
+
+    serviceRequestSpy.mockResolvedValueOnce({ id: 'file 1', result: 'deleted' });
+    await expect(oxy.assets.deleteUserMedia('account-1', 'file 1')).resolves.toEqual({
+      id: 'file 1',
+      result: 'deleted',
+    });
+    expect(serviceRequestSpy.mock.calls[2].slice(0, 2)).toEqual([
+      'DELETE',
+      '/assets/service/user-media/file%201',
+    ]);
+    expect(serviceRequestSpy.mock.calls[2][3].headers).toEqual({ 'x-owner-user-id': 'account-1' });
+  });
+});

@@ -24,6 +24,8 @@
   // - `checks/OxyAccountUIChecks`: the program every backend runs and must print the same lines
   //   (`checks/run.mjs`, `checks/run-kotlin.sh`). It never ships (package.json `files`).
   // - `Resources/Localizable`: the strings, which `scripts/bloom-strings.mjs` writes from core's dictionaries.
+  // - `assets/signIn`: the photos the sign-in's split card turns through (`InlineCommonsQR`, BloomUI's drum), which every app that
+  //   depends on this package packs beside its own pictures (Bloom: a package's `assets/` pictures).
   //
   // Plan: docs/auth/proposals/bloom-sign-in-screens.md.
   "name": "OxyServices",

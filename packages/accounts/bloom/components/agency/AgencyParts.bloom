@@ -7,9 +7,14 @@ import OxyAccountData
 import Sections
 import Session
 
-/// A pill a press turns on or off (`TogglePill`): Bloom's chip, chosen while `active`.
+/// A pill a press turns on or off (`TogglePill`): Bloom's small chip (12 medium), at rest the outline in the reading colour (the
+/// pill's `borderColor: colors.border`, no fill), chosen while `active` the accent's solid pill (`colors.tint`, the white label).
 public func togglePill(_ label: String, active: Bool, _ press: () -> Void) -> View {
-  Chip(Text(label)).size(.md).toggle(Binding(get: active, set: { _ in press() }))
+  Chip(Text(label))
+  .size(.sm)
+  .style(.outline)
+  .tint(active ? .accent : .neutral)
+  .toggle(Binding(get: active, set: { _ in press() }))
 }
 
 /// The composer of a new grant or of `grant` (`GrantComposer`).
