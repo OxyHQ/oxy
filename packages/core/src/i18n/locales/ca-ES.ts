@@ -22,6 +22,8 @@ const dict = {
     },
     device: {
       codeHint: 'Comprova que el mòbil mostra aquest codi',
+      scan: 'Escaneja amb Commons al mòbil',
+      typeCode: 'O obre {{address}} al mòbil i escriu aquest codi',
     },
     errors: {
       rateLimited: 'Massa intents. Torna-ho a provar d’aquí a {{seconds}} s.',

@@ -1398,6 +1398,8 @@
   "signin.createAccount": "Crear cuenta",
   "signin.createAccountLink": "¿Nuevo en Oxy? Crea una cuenta",
   "signin.device.codeHint": "Comprueba que tu móvil muestra este código",
+  "signin.device.scan": "Escanea con Commons en tu móvil",
+  "signin.device.typeCode": "O abre {address} en tu móvil y escribe este código",
   "signin.emailAccounts.description": "{identifier} tiene varias cuentas. Elige con cuál entrar.",
   "signin.emailAccounts.title": "Elige una cuenta",
   "signin.errors.codeInvalid": "Ese código no es correcto o ha caducado.",

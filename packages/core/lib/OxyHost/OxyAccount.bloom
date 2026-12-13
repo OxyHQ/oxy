@@ -70,8 +70,10 @@ public struct OxyQRSignIn: Equatable {
   public let payload: String
   /// The https approval page, for a device with no camera (`approvalUrl`).
   public let approvalUrl: String
-  /// The public code the person may read and type (`authorizeCode`).
+  /// The long public code (`authorizeCode`), which the QR's Commons link carries.
   public let authorizeCode: String
+  /// The short code the person reads and types on the approval page, `XXXX-XXXX` (`userCode`); none from a server that predates it.
+  public let userCode: String?
   /// When the request expires, in epoch milliseconds.
   public let expiresAt: Double
 }
@@ -528,7 +530,7 @@ public final class OxyAccount {
     if attempt != self.qrAttempt {
       return
     }
-    self.qr = OxyQRSignIn(payload: handle.qrPayload, approvalUrl: handle.approvalUrl, authorizeCode: handle.authorizeCode, expiresAt: handle.expiresAt)
+    self.qr = OxyQRSignIn(payload: handle.qrPayload, approvalUrl: handle.approvalUrl, authorizeCode: handle.authorizeCode, userCode: handle.userCode, expiresAt: handle.expiresAt)
     self.qrTask = Task.run { signal in await self.pollQR(handle, attempt: attempt, signal: signal) }
   }
 

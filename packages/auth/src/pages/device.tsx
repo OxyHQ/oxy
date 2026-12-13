@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { isTrustedApplication } from '@oxy.so/contracts/client';
+import {
+  DEVICE_USER_CODE_LENGTH,
+  formatDeviceUserCode,
+  formatDeviceUserCodeInput,
+  isTrustedApplication,
+  normalizeDeviceUserCode,
+} from '@oxy.so/contracts/client';
+import { Button } from '@oxy.so/bloom/button';
 import type { CommonsApprovalInfo } from '@oxy.so/core';
 import { deviceComparisonCode, type SwitcherContextRow } from '@oxy.so/core/session';
 import { getCommonsApprovalBlockingReason } from '@oxy.so/core';
@@ -18,10 +25,21 @@ import { buildAuthUrl, buildRelativeUrl, getAvatarUrl } from '@/lib/oxy-api-clie
 import { useTranslation } from '@/lib/i18n/use-translation';
 
 /**
- * The shape `POST /auth/session/create` mints: 16 random bytes, hex. Checked
- * before any request so a mangled or hostile value never reaches the API.
+ * The LONG code `POST /auth/session/create` mints: 16 random bytes, hex.
+ * Checked before any request so a mangled or hostile value never reaches the
+ * API.
+ *
+ * TODO(long authorize codes): accepted only because 15.x clients still link
+ * here with it; remove once 15.x clients have updated to the short code.
  */
 const DEVICE_CODE_PATTERN = /^[0-9a-f]{32}$/;
+
+/** The request `user_code` names: the short code as shown (`BCDF-2345`), or a long one; none for anything else. */
+function readDeviceCode(raw: string | null): string | null {
+  if (!raw) return null;
+  if (DEVICE_CODE_PATTERN.test(raw)) return raw;
+  return normalizeDeviceUserCode(raw) === null ? null : formatDeviceUserCode(raw);
+}
 
 /**
  * The query parameter carrying that code — deliberately NOT `code`.
@@ -38,11 +56,80 @@ const DEVICE_CODE_PATTERN = /^[0-9a-f]{32}$/;
 const CODE_PARAM = 'user_code';
 
 /**
+ * The field a person types the device's short code into: formatted `XXXX-XXXX`
+ * as they type, any case, spaces or no hyphen. A code that is not one is said
+ * so here, before anything is asked of the API.
+ */
+function DeviceCodeEntry({
+  initial,
+  onSubmit,
+}: {
+  initial: string;
+  onSubmit: (code: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(() => formatDeviceUserCodeInput(initial));
+  const [invalid, setInvalid] = useState(initial.length > 0);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (normalizeDeviceUserCode(value) === null) {
+      setInvalid(true);
+      return;
+    }
+    onSubmit(formatDeviceUserCode(value));
+  }
+
+  return (
+    <OxyAuthScreen>
+      <OxyAuthScreenHeader title={t('device.enterTitle')} description={t('device.enterDesc')} />
+      <form className="flex w-full flex-col gap-space-12" onSubmit={submit} noValidate>
+        <label className="flex flex-col gap-space-8 font-bodySmall text-bodySmall">
+          <span className="text-muted-foreground">{t('device.enterLabel')}</span>
+          <input
+            data-testid="device-code-input"
+            className="rounded-radius-12 border border-border bg-background p-space-12 text-center font-mono text-2xl tracking-widest text-foreground uppercase"
+            value={value}
+            onChange={(event) => {
+              setValue(formatDeviceUserCodeInput(event.target.value));
+              setInvalid(false);
+            }}
+            placeholder="XXXX-XXXX"
+            maxLength={DEVICE_USER_CODE_LENGTH + 1}
+            autoComplete="one-time-code"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="text"
+            aria-invalid={invalid}
+            // biome-ignore lint/a11y/noAutofocus: the code is the only thing this page asks for.
+            autoFocus
+          />
+        </label>
+        {invalid && (
+          <p
+            data-testid="device-code-invalid"
+            className="font-bodySmall text-bodySmall text-destructive"
+          >
+            {t('device.enterInvalid')}
+          </p>
+        )}
+        <Button type="submit" size="lg">
+          {t('device.enterSubmit')}
+        </Button>
+      </form>
+    </OxyAuthScreen>
+  );
+}
+
+/**
  * Approve a device sign-in in a normal browser tab.
  *
- * A client with no browser of its own — `codea login` in a terminal, over SSH,
- * inside a container — starts a Commons device sign-in and shows the person a
- * PUBLIC approval code. Until this page existed the only thing that could
+ * A client with no browser of its own — a TV, `codea login` in a terminal, over
+ * SSH, inside a container — starts a Commons device sign-in and shows the
+ * person a QR and a short PUBLIC code, `BCDF-2345`. The QR's link
+ * (`approvalUrl`) opens this page with the code filled in (`?user_code=`);
+ * opened without one, the page asks for it. Until this page existed the only thing that could
  * approve that code was the native Commons app. The approval lands
  * server-side (`POST /auth/session/authorize-code/:code`) and the initiator
  * finishes by polling, so an ordinary tab opened from a link works, and this
@@ -63,14 +150,16 @@ const CODE_PARAM = 'user_code';
  * gesture behind a MANDATORY, un-defaulted acknowledgement, whatever
  * `originVerified` says: that flag is derived from an `Origin` header a
  * non-browser caller can forge, and a CLI sends none, so it only chooses the
- * warning's wording. The page also prints the request's comparison code
- * (`deviceComparisonCode`, `CE7F-B31F`), so the person can check it against the
- * one their own device shows — the one thing a forged link cannot match.
+ * warning's wording. The page also prints the request's code (the short code
+ * itself; for an older client's long code, `deviceComparisonCode`, `CE7F-B31F`),
+ * so the person can check it against the one their own device shows — the one
+ * thing a forged link cannot match. A short code resolves on the server only
+ * while its request is pending, behind a lookup rate and a lockout.
  */
 export function DevicePage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const rawCode = searchParams.get(CODE_PARAM);
-  const code = rawCode && DEVICE_CODE_PATTERN.test(rawCode) ? rawCode : null;
+  const code = readDeviceCode(rawCode);
   const { t } = useTranslation();
 
   const { user, oxyServices, isAuthResolved, isAuthenticated } = useOxy();
@@ -184,14 +273,13 @@ export function DevicePage() {
     setOutcome('denied');
   }, [code, oxyServices]);
 
+  // No code, or one that is not a code: the person types the one their device shows.
   if (!code) {
     return (
-      <OxyAuthScreen>
-        <OxyAuthScreenHeader
-          title={t('device.noRequestTitle')}
-          description={t('device.noRequestDesc')}
-        />
-      </OxyAuthScreen>
+      <DeviceCodeEntry
+        initial={rawCode ?? ''}
+        onSubmit={(typed) => setSearchParams({ [CODE_PARAM]: typed })}
+      />
     );
   }
 
@@ -258,7 +346,7 @@ export function DevicePage() {
       <div className="flex w-full flex-col gap-space-12 rounded-radius-12 border border-border p-space-12 font-bodySmall text-bodySmall">
         <p className="text-muted-foreground">{t('device.codeHint')}</p>
         <code data-testid="device-code" className="font-mono text-foreground">
-          {deviceComparisonCode(code)}
+          {DEVICE_CODE_PATTERN.test(code) ? deviceComparisonCode(code) : code}
         </code>
         <label className="flex items-start gap-2">
           <input

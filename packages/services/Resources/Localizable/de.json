@@ -479,6 +479,8 @@
   "signin.createAccount": "Konto erstellen",
   "signin.createAccountLink": "Neu bei Oxy? Konto erstellen",
   "signin.device.codeHint": "Prüfe, ob dein Smartphone diesen Code anzeigt",
+  "signin.device.scan": "Mit Commons auf deinem Smartphone scannen",
+  "signin.device.typeCode": "Oder öffne {address} auf deinem Smartphone und gib diesen Code ein",
   "signin.emailAccounts.description": "{identifier} hat mehrere Konten. Wähle das, mit dem du dich anmelden möchtest.",
   "signin.emailAccounts.title": "Konto auswählen",
   "signin.errors.codeInvalid": "Dieser Code stimmt nicht oder ist abgelaufen.",

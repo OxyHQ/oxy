@@ -479,6 +479,8 @@
   "signin.createAccount": "Hesap oluştur",
   "signin.createAccountLink": "Oxy'de yeni misiniz? Hesap oluşturun",
   "signin.device.codeHint": "Telefonunda bu kodun göründüğünü kontrol et",
+  "signin.device.scan": "Telefonundaki Commons ile tara",
+  "signin.device.typeCode": "Ya da telefonunda {address} adresini aç ve bu kodu gir",
   "signin.emailAccounts.description": "{identifier} için birden fazla hesap var. Giriş yapmak istediğiniz hesabı seçin.",
   "signin.emailAccounts.title": "Bir hesap seçin",
   "signin.errors.codeInvalid": "Kod yanlış veya süresi dolmuş.",

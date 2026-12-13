@@ -216,12 +216,18 @@ export interface CommonsSignInHandle {
   sessionToken: string;
   /** Public, single-use authorize code carried in the QR / deep-link. */
   authorizeCode: string;
+  /**
+   * The short code a person types on the approval page, shown `XXXX-XXXX`
+   * (`BCDF-2345`). Absent from a server that predates it.
+   */
+  userCode?: string;
   /** Ready-to-render deep-link / universal-link string (`oxycommons://approve?...`). */
   qrPayload: string;
   /**
    * The same request as the IdP's https approval page
-   * (`https://auth.oxy.so/device?user_code=…`): what a device with no keyboard
-   * shows as its QR, since any phone camera opens it, with or without Commons.
+   * (`https://auth.oxy.so/device?user_code=…`, the short code on a current
+   * server): what a device with no keyboard shows as its QR, since any phone
+   * camera opens it, with or without Commons.
    */
   approvalUrl: string;
   /** Server-authoritative expiry (epoch milliseconds). */
@@ -458,6 +464,8 @@ export interface CommonsOAuthFinalizeResult {
 /** @internal Response shape of the extended `POST /auth/session/create`. */
 interface CommonsSessionCreateResponse {
   authorizeCode: string;
+  /** The short code (`XXXX-XXXX`); absent from a server that predates it. */
+  userCode?: string;
   qrPayload: string;
   approvalUrl: string;
   status: string;
@@ -1005,6 +1013,7 @@ export class AuthCommonsApi {
     return {
       sessionToken,
       authorizeCode: res.authorizeCode,
+      ...(res.userCode ? { userCode: res.userCode } : {}),
       qrPayload: res.qrPayload,
       approvalUrl: res.approvalUrl,
       expiresAt: res.expiresAt ?? expiresAt,

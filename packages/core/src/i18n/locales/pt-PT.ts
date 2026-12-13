@@ -20,6 +20,8 @@ const dict = {
     },
     device: {
       codeHint: 'Confirme que o telemóvel mostra este código',
+      scan: 'Digitalize com o Commons no telemóvel',
+      typeCode: 'Ou abra {{address}} no telemóvel e escreva este código',
     },
     errors: {
       rateLimited: 'Demasiadas tentativas. Tenta novamente dentro de {{seconds}} s.',

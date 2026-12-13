@@ -20,6 +20,8 @@ const dict = {
     },
     device: {
       codeHint: 'Controlla che il telefono mostri questo codice',
+      scan: 'Scansiona con Commons sul telefono',
+      typeCode: 'Oppure apri {{address}} sul telefono e inserisci questo codice',
     },
     errors: {
       rateLimited: 'Troppi tentativi. Riprova tra {{seconds}} s.',

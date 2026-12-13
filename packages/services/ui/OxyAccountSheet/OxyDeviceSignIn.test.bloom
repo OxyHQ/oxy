@@ -1,0 +1,6 @@
+import OxyAccountSheet
+
+test("the address a person types is the approval page's host and path, without the scheme or the code") {
+  #expect(deviceSignInAddress("https://accounts.oxy.so/device?user_code=BCDF-2345") == "accounts.oxy.so/device")
+  #expect(deviceSignInAddress("https://auth.oxy.so/device?user_code=BCDF-2345") == "auth.oxy.so/device")
+}
