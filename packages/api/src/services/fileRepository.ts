@@ -894,6 +894,57 @@ export async function classifyApplicationFileDeleteRefusal(
 }
 
 /**
+ * Tombstone one of `ownerUserId`'s own files for an Oxy service acting for
+ * that account (ADR 0066) — the whole decision in the one statement that
+ * writes, as {@link tombstoneApplicationFile}: the row must be live, owned by
+ * the account, and held by nothing: no reference of any application (the
+ * service's own included, so a file a post shows is never deleted from under
+ * it) and nothing else {@link heldByOthers} counts. `null` when nothing
+ * qualified; {@link classifyAccountFileDeleteRefusal} says why.
+ */
+export async function tombstoneUnheldAccountFile(
+  tx: Transaction,
+  fileId: string,
+  ownerUserId: string,
+): Promise<FileRecord | null> {
+  const rows = await tx
+    .update(files)
+    .set({ status: 'deleted' })
+    .where(
+      and(
+        eq(files.id, fileId),
+        eq(files.ownerUserId, ownerUserId),
+        ne(files.status, 'deleted'),
+        sql`not exists (select 1 from ${fileReferences} where ${fileReferences.fileId} = ${files.id})`,
+        sql`not (${heldByOthers(tx)})`,
+      ),
+    )
+    .returning();
+  const [record] = await withChildren(rows, tx);
+  return record ?? null;
+}
+
+/**
+ * Why {@link tombstoneUnheldAccountFile} tombstoned nothing. Another account's
+ * file, or no file, is `not_found`, so no file id becomes an oracle for whose
+ * it is.
+ */
+export async function classifyAccountFileDeleteRefusal(
+  fileId: string,
+  ownerUserId: string,
+): Promise<'not_found' | 'in_use'> {
+  const db = getDb();
+  const [row] = await db
+    .select({ id: files.id })
+    .from(files)
+    .where(
+      and(eq(files.id, fileId), eq(files.ownerUserId, ownerUserId), ne(files.status, 'deleted')),
+    )
+    .limit(1);
+  return row ? 'in_use' : 'not_found';
+}
+
+/**
  * Tombstone any live row — `deleteFile` and cache eviction. Conditional on the
  * row still being live, so a second delete (or a delete racing another) finds
  * nothing and owes nothing: purging a tombstone's keys again could remove the

@@ -54,7 +54,7 @@ import {
 import { productAccessFixture } from '../__fixtures__/productAccessFixtures';
 import { recordAccountStorageDeletion } from '../accountStorageDeletion.service';
 import { AssetService } from '../assetService';
-import { insertFile } from '../fileRepository';
+import { deleteFileReference, insertFile, insertFileReference } from '../fileRepository';
 import { S3Service } from '../s3Service';
 import {
   applicationStoredBytes,
@@ -494,5 +494,48 @@ describe('a reference never changes an application file’s visibility (ADR 0043
     expect(linked.links).toEqual([
       expect.objectContaining({ applicationId: appId, createdByUserId: null }),
     ]);
+  });
+});
+
+/**
+ * An Oxy service deleting a file of the account it acts for
+ * (`DELETE /assets/service/user-media/:id`): only that account's live file,
+ * and only one nothing holds. A reference of any application, the service's
+ * own included, keeps it; another account's file is not found.
+ */
+describe('a file of the account an Oxy service acts for', () => {
+  it("is deleted only when it is that account's and nothing holds it", async () => {
+    const { bucket, service } = harness();
+    const owner = await account();
+    const other = await account();
+    const appId = await applicationOwnedBy(await account());
+    const stored = async (ownerUserId: string) => {
+      const file = await insertFile(original(10, { ownerUserId }));
+      bucket.objects.set(file.storageKey, Buffer.alloc(10));
+      return file;
+    };
+    const status = async (fileId: string) =>
+      (await getDb().select({ status: files.status }).from(files).where(eq(files.id, fileId)))[0]
+        ?.status;
+
+    const held = await stored(owner);
+    const key = { applicationId: appId, entityType: 'post', entityId: 'p1' };
+    await insertFileReference(held.id, key);
+    expect(await service.deleteUnheldAccountFile(held.id, owner)).toBe('in_use');
+    expect(await status(held.id)).toBe('active');
+
+    const theirs = await stored(other);
+    expect(await service.deleteUnheldAccountFile(theirs.id, owner)).toBe('not_found');
+    expect(await status(theirs.id)).toBe('active');
+
+    const unheld = await stored(owner);
+    expect(await service.deleteUnheldAccountFile(unheld.id, owner)).toBe('deleted');
+    expect(await status(unheld.id)).toBe('deleted');
+    expect(bucket.objects.has(unheld.storageKey)).toBe(false);
+    expect(await service.deleteUnheldAccountFile(unheld.id, owner)).toBe('not_found');
+
+    // Once nothing holds it any more, it may go.
+    await deleteFileReference(held.id, key);
+    expect(await service.deleteUnheldAccountFile(held.id, owner)).toBe('deleted');
   });
 });

@@ -15,6 +15,7 @@ import { assertEncryptedVisibility, parseEncryptedField } from '../utils/encrypt
 import { resolveEncryptedUploadApplication } from '../services/encryptedFileStorage.service';
 import multer from 'multer';
 import { listMediaChanges, type MediaChangePosition } from '../services/fileRepository';
+import { accountStorageUsage } from '../controllers/storage.controller';
 import { assetService } from '../services/assetServiceSingleton';
 import { AssetService } from '../services/assetService';
 import { s3Service } from '../services/s3ServiceSingleton';
@@ -506,6 +507,27 @@ const completeUploadSchema = z.object({
  *       401:
  *         description: Missing or invalid bearer token.
  */
+/** One file of an account's library, as `GET /assets` and `GET /assets/service/user-media` answer it. */
+function serializeLibraryFile(file: FileRecord) {
+  return {
+    id: file.id,
+    sha256: file.sha256,
+    size: file.size,
+    mime: file.mime,
+    ext: file.ext,
+    originalName: file.originalName,
+    ownerUserId: file.ownerUserId,
+    status: file.status,
+    usageCount: file.links.length,
+    ...serializeLifecycle(file),
+    createdAt: file.createdAt,
+    updatedAt: file.updatedAt,
+    links: file.links.map(serializeLink),
+    variants: file.variants.map(serializeVariant),
+    metadata: file.metadata,
+  };
+}
+
 router.get(
   '/',
   ownAssetAuth,
@@ -528,23 +550,7 @@ router.get(
     });
 
     sendSuccess(res, {
-      files: files.map((file) => ({
-        id: file.id,
-        sha256: file.sha256,
-        size: file.size,
-        mime: file.mime,
-        ext: file.ext,
-        originalName: file.originalName,
-        ownerUserId: file.ownerUserId,
-        status: file.status,
-        usageCount: file.links.length,
-        ...serializeLifecycle(file),
-        createdAt: file.createdAt,
-        updatedAt: file.updatedAt,
-        links: file.links.map(serializeLink),
-        variants: file.variants.map(serializeVariant),
-        metadata: file.metadata,
-      })),
+      files: files.map(serializeLibraryFile),
       total,
       hasMore: offset + files.length < total,
     });
@@ -1843,6 +1849,110 @@ router.post(
       }
       throw error;
     }
+  }),
+);
+
+/**
+ * The account whose own files an Oxy service lists, measures or deletes: the
+ * account it acts for (`X-Oxy-User-Id`, with the person who operates it in
+ * `X-Oxy-Requester-Id`), named again as `x-owner-user-id`, when its registry
+ * entry declares `oxy:files` (ADR 0066; `read` lists and measures, `write`
+ * deletes). Only an Oxy service, and only for that account: a third-party
+ * credential, an external MCP grant or any other account is refused.
+ */
+async function requireActedForFilesOwner(
+  req: ServiceAuthRequest,
+  effect: 'read' | 'write',
+): Promise<string> {
+  const ownerUserId = getSingleHeader(req, 'x-owner-user-id')?.trim();
+  if (!ownerUserId) throw new BadRequestError('x-owner-user-id must be a valid user id');
+  if (req.serviceApp?.authority !== 'first_party' || req.serviceExternalMedia)
+    throw new ForbiddenError("Only an Oxy service reads an account's files this way.");
+  if (!req.serviceRequester && getSingleHeader(req, 'x-oxy-user-id')?.trim() !== ownerUserId)
+    throw new ForbiddenError("An account's files require the account the service acts for.");
+  const account = (await firstPartyRequesterFor(req, 'files', effect))?.subjectAccountId;
+  if (account !== ownerUserId)
+    throw new ForbiddenError("An account's files require the account the service acts for.");
+  return ownerUserId;
+}
+
+/**
+ * @route GET /api/assets/service/user-media
+ * @desc One page of the library of the account an Oxy service acts for, as
+ *       `GET /assets` answers its owner: `limit` (1–100, default 50), `offset`,
+ *       `inUse`, `status=trash`. Each file says what holds it (`links`) and its
+ *       renditions (`variants`), so the service can tell what nothing uses.
+ * @access Oxy service acting for the account (`oxy:files`, ADR 0066)
+ */
+router.get(
+  '/service/user-media',
+  serviceAuthMiddleware,
+  appFileManageLimiter,
+  validate({ query: listAssetsQuerySchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    const ownerUserId = await requireActedForFilesOwner(req, 'read');
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const inUseQuery = singleQueryValue(req.query.inUse);
+    const inUse = inUseQuery === undefined ? undefined : inUseQuery === 'true';
+    const listing = singleQueryValue(req.query.status) === 'trash' ? 'trash' : 'library';
+    const { files, total } = await assetService.listFilesByUser(ownerUserId, limit, offset, {
+      inUse,
+      listing,
+    });
+    sendSuccess(res, {
+      files: files.map(serializeLibraryFile),
+      total,
+      hasMore: offset + files.length < total,
+    });
+  }),
+);
+
+/**
+ * @route GET /api/assets/service/user-media/usage
+ * @desc What the account an Oxy service acts for stores and may store, as
+ *       `GET /storage/usage` answers its owner (the capacity admission enforces,
+ *       renditions included).
+ * @access Oxy service acting for the account (`oxy:files`, ADR 0066)
+ */
+router.get(
+  '/service/user-media/usage',
+  serviceAuthMiddleware,
+  appFileManageLimiter,
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    const ownerUserId = await requireActedForFilesOwner(req, 'read');
+    sendSuccess(res, await accountStorageUsage(ownerUserId));
+  }),
+);
+
+/**
+ * @route DELETE /api/assets/service/user-media/:id
+ * @desc Delete, for good, one of the files of the account an Oxy service acts
+ *       for: only one nothing holds — no application's reference (the
+ *       service's own included), attachment or listing screenshot; 409
+ *       `FILE_IN_USE` otherwise, and it is kept. Its storage is owed in the same
+ *       transaction and purged. 404 for a file that is not that account's.
+ * @access Oxy service acting for the account (`oxy:files` write, ADR 0066)
+ */
+router.delete(
+  '/service/user-media/:id',
+  serviceAuthMiddleware,
+  appFileManageLimiter,
+  validate({ params: assetIdParams }),
+  asyncHandler(async (req: ServiceAuthRequest, res: express.Response) => {
+    const ownerUserId = await requireActedForFilesOwner(req, 'write');
+    const fileId = req.params.id;
+    const result = await assetService.deleteUnheldAccountFile(fileId, ownerUserId);
+    logger.info('Audit: account file delete by an Oxy service', {
+      event: 'acted_for_file_delete',
+      appId: req.serviceApp?.appId,
+      ownerUserId,
+      fileId,
+      result,
+    });
+    if (result === 'not_found') throw new NotFoundError('File not found');
+    if (result === 'in_use') throw new ApiError(409, 'File is still in use', 'FILE_IN_USE');
+    sendSuccess(res, { id: fileId, result });
   }),
 );
 
