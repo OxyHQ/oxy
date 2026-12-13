@@ -94,7 +94,20 @@ import {
   type FederationActorGoneBody,
   type FederationActorDeleteBody,
   type FederationDomainPurgeBody,
+  atprotoIdentityParamsSchema,
+  atprotoIdentityRegisterSchema,
+  atprotoIdentityByDidParamsSchema,
+  type AtprotoIdentityParams,
+  type AtprotoIdentityRegisterBody,
+  type AtprotoIdentityByDidParams,
 } from '../schemas/federation.schemas';
+import {
+  AtprotoIdentityRefused,
+  atprotoIdentityByDid,
+  ensureRotationKey,
+  registerAtprotoIdentity,
+} from '../services/federation/atprotoIdentity.service';
+import { atprotoKeyBoxReady } from '../utils/atprotoKeyBox';
 
 const router = Router();
 
@@ -974,6 +987,97 @@ router.get(
       res,
       federationFollowEdgesResponseSchema.parse(await listFederationFollowEdges(query)),
     );
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Mention's Bluesky identities (Mention docs/bluesky-native.md#the-oxy-contract)
+// ---------------------------------------------------------------------------
+
+/** A refused registration, as the status a caller can act on. */
+function atprotoRefusal(error: AtprotoIdentityRefused): ApiError {
+  switch (error.reason) {
+    case 'not_local_account':
+    case 'no_rotation_key':
+      return new NotFoundError(error.message, { reason: error.reason });
+    case 'did_taken':
+      return new ConflictError(error.message, { reason: error.reason });
+    case 'plc_unavailable':
+      return new ServiceUnavailableError(error.message, { reason: error.reason });
+    default:
+      return new BadRequestError(error.message, { reason: error.reason });
+  }
+}
+
+/**
+ * POST /federation/atproto/identities/:userId/rotation-key
+ *
+ * The account's rotation public key (`did:key`), created and sealed on first
+ * use. Mention passes it as `recoveryKey` when it creates the account, which
+ * puts it first among the DID's rotation keys. The federation connector only;
+ * 503 while `ATPROTO_KEY_ENCRYPTION_KEY` is not configured.
+ */
+router.post(
+  '/atproto/identities/:userId/rotation-key',
+  serviceAuthMiddleware,
+  requireFederationConnector,
+  validate({ params: atprotoIdentityParamsSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    if (!atprotoKeyBoxReady()) {
+      throw new ServiceUnavailableError('atproto identities are not configured');
+    }
+    const { userId } = req.params as AtprotoIdentityParams;
+    try {
+      sendSuccess(res, { rotationKey: await ensureRotationKey(userId) });
+    } catch (error) {
+      if (error instanceof AtprotoIdentityRefused) throw atprotoRefusal(error);
+      throw error;
+    }
+  }),
+);
+
+/**
+ * PUT /federation/atproto/identities/:userId  { did, handle }
+ *
+ * Records the DID and handle of the account Mention created, once its PLC
+ * document names Oxy's key first, Mention's PDS and the handle. From then on
+ * identity resolution treats the DID as this local account. Idempotent. The
+ * federation connector only.
+ */
+router.put(
+  '/atproto/identities/:userId',
+  serviceAuthMiddleware,
+  requireFederationConnector,
+  validate({ params: atprotoIdentityParamsSchema, body: atprotoIdentityRegisterSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    const { userId } = req.params as AtprotoIdentityParams;
+    const { did, handle } = req.body as AtprotoIdentityRegisterBody;
+    try {
+      await registerAtprotoIdentity(userId, did, handle);
+    } catch (error) {
+      if (error instanceof AtprotoIdentityRefused) throw atprotoRefusal(error);
+      throw error;
+    }
+    sendSuccess(res, { userId, did, handle });
+  }),
+);
+
+/**
+ * GET /federation/atproto/identities/by-did/:did
+ *
+ * The local account a Bluesky DID belongs to, for any service that resolves
+ * identities: such a DID is never a remote identity. 404 for any other DID.
+ */
+router.get(
+  '/atproto/identities/by-did/:did',
+  serviceAuthMiddleware,
+  validate({ params: atprotoIdentityByDidParamsSchema }),
+  asyncHandler(async (req: ServiceAuthRequest, res: Response) => {
+    assertIdentityResolveScope(req);
+    const { did } = req.params as AtprotoIdentityByDidParams;
+    const identity = await atprotoIdentityByDid(did);
+    if (!identity) throw new NotFoundError('Not a local Bluesky identity');
+    sendSuccess(res, { did, ...identity });
   }),
 );
 

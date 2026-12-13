@@ -48,6 +48,7 @@ export * from './applicationWorkloadIdentities';
 export * from './applicationModerationTrust';
 export * from './applications';
 export * from './applicationInferenceLimits';
+export * from './atprotoIdentities';
 export * from './authChallenges';
 export * from './authCodes';
 export * from './authSessions';
