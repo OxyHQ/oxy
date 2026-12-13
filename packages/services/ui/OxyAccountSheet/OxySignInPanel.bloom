@@ -1,0 +1,44 @@
+// The sign-in as a page of its own (`OxySignInPanel` where the identity provider mounts it: its `/login`): the account dialog's own
+// screens (`OxyAccountDialog`: the sign-in, "Continue with Oxy" and its request, the sign-up; the split card with the embedded QR from
+// `md`), drawn in the page instead of a dialog, 420 wide or the split card's 880, centred. The host only says what starts the page
+// (`loginHint`, `startsAtSignUp`) and where a sign-in continues (`onSignedIn`); nothing here is a second sign-in.
+//
+//     OxySignInPanel(account: session.account, loginHint: hint) { replace(next) }
+//
+// A sign-in made on these screens calls `onSignedIn` once the account has loaded it; one the QR or the browser bridge made lands on the
+// account by itself, and the host follows the account (its `phase`). A QR still waiting ends when the page goes.
+
+import OxyCore
+import OxyHost
+import OxyAccountUI
+import lazy { OxyAccountDialog } from "./OxyAccountDialog"
+
+public struct OxySignInPanel: View {
+  let account: OxyAccount
+  /// The app being signed in to ("to continue to …"); none names no app.
+  var appName: String? = none
+  /// The identifier the sign-in starts with (`login_hint`).
+  var loginHint: String? = none
+  /// The page opens on account creation (`screen=signup`).
+  var startsAtSignUp: Bool = false
+  /// A sign-in made on these screens has loaded.
+  let onSignedIn: () -> Void
+  @State private var state = panelState(signingUp: startsAtSignUp)
+
+  public var body: some View {
+    Deferred {
+      OxyAccountDialog(account: account, appName: appName, state: state, loginHint: loginHint, onPage: true, onSignedIn: onSignedIn)
+    } placeholder: {
+      AccountSurfacePlaceholder()
+    }
+    .frame(width: .full, maxWidth: state.split ? SPLIT_CARD_WIDTH : DIALOG_WIDTH)
+    .onDisappear { account.cancelSignIn() }
+  }
+}
+
+/// The panel's dialog state, on the sign-up view from the first frame when the page asked for it.
+func panelState(signingUp: Bool) -> OxyAccountDialogState {
+  let state = OxyAccountDialogState()
+  state.signingUp = signingUp
+  return state
+}

@@ -1,0 +1,298 @@
+// Connect another account to an existing MCP connection (the identity provider's `/mcp/link?intent=…`, `mcp-link.tsx`).
+//
+// An assistant's connector is authorized once, for one account. Here the person opens the link their assistant gave them, picks the
+// account to add, and approves it AS that account; the joining account gets its own grant, listed and revocable in its own settings,
+// and nothing about the connector's own authorization changes. The intent secret is the credential and it is single-use, so nothing
+// is approved on arrival: only the press of "Connect this account" approves, never a load, a switch or a sign-in.
+//
+//   no intent          "No connection request"
+//   no session here    the host signs in first (`signIn`) and comes back to this exact intent
+//   several accounts   the account picker first (`OxyAccountPicker`), then the request for the chosen one
+//   the request        what the connection may do as this account, the revoke hint, "already connected" when it is; Connect, and
+//                      "Use a different account" (the host's sign-in for this intent)
+//   connected          "Account connected"
+//
+// The description is read per account (whether it is already linked is that account's answer), again after a switch. The API's
+// `error_description` is English and for developers: a failure is said with this screen's own copy.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// A connection request as `POST /auth/mcp/oauth/connections/link/describe` answers it (`mcpLinkIntentSchema`).
+public struct McpLinkIntent: Equatable {
+  public let clientName: String
+  public let clientURI: String?
+  public let logoURI: String?
+  public let appSlug: String
+  public let resource: String
+  public let scopes: [String]
+  public let alreadyLinked: Bool
+  public let expiresAt: String
+}
+
+/// The request out of an answer (its `{ data }` envelope or bare), or none for any field missing or of another type.
+public func readMcpLinkIntent(_ payload: JSONValue?) -> McpLinkIntent? {
+  guard let o = payload?.object else {
+    return none
+  }
+  let name = o["client_name"]?.string ?? ""
+  let slug = o["app_slug"]?.string ?? ""
+  let resource = o["resource"]?.string ?? ""
+  let expires = o["expires_at"]?.string ?? ""
+  if name.isEmpty || slug.isEmpty || resource.isEmpty || expires.isEmpty {
+    return none
+  }
+  guard let linked = o["already_linked"]?.bool else {
+    return none
+  }
+  guard let list = o["scopes"]?.array else {
+    return none
+  }
+  var scopes: [String] = []
+  for item in list {
+    guard let scope = item.string else {
+      return none
+    }
+    if scope.isEmpty {
+      return none
+    }
+    scopes.append(scope)
+  }
+  if !mcpOptionalText(o["client_uri"]) || !mcpOptionalText(o["logo_uri"]) {
+    return none
+  }
+  return McpLinkIntent(
+    clientName: name,
+    clientURI: o["client_uri"]?.string,
+    logoURI: o["logo_uri"]?.string,
+    appSlug: slug,
+    resource: resource,
+    scopes: scopes,
+    alreadyLinked: linked,
+    expiresAt: expires,
+  )
+}
+
+/// A field that may be absent or null, and is text when it is there.
+func mcpOptionalText(_ value: JSONValue?) -> Bool {
+  guard let held = value else {
+    return true
+  }
+  if held == JSONValue.null {
+    return true
+  }
+  return held.string != none
+}
+
+/// Why the screen says it failed.
+public enum McpLinkFailure: Equatable {
+  case loadFailed
+  case approveFailed
+  case switchFailed
+}
+
+/// One request as an account (`account.send`: its bearer, one refresh and one retry after a 401).
+public typealias McpLinkSend = (HTTPMethod, String, JSONValue) async -> AuthReply
+
+/// The request's state for the account in front, and its two verbs: describe (on arrival, and again after a switch) and approve
+/// (only from the press).
+@Observable
+public final class McpLinkRequest {
+  let intent: String
+  let send: McpLinkSend
+  public private(set) var request: McpLinkIntent? = none
+  public private(set) var loading = true
+  public private(set) var submitting = false
+  public private(set) var linked = false
+  public var failure: McpLinkFailure? = none
+  /// The account the description was read for, so a switch reads it again rather than keeping another account's answer.
+  public private(set) var describedFor: String? = none
+  var described = false
+
+  public init(intent: String, send: McpLinkSend) {
+    self.intent = intent
+    self.send = send
+  }
+
+  /// Whether the description must be read for `accountId` now.
+  public func needsDescribe(_ accountId: String?) -> Bool {
+    !described || describedFor != accountId
+  }
+
+  /// `POST /auth/mcp/oauth/connections/link/describe` for the account in front.
+  public func describe(for accountId: String?) async {
+    described = true
+    describedFor = accountId
+    loading = true
+    let body = jsonObject(["intent": String.encode(intent)])
+    do {
+      let parsed = readMcpLinkIntent(try authPayload(await send(.post, "/auth/mcp/oauth/connections/link/describe", body)))
+      request = parsed
+      failure = parsed == none ? .loadFailed : none
+    } catch {
+      request = none
+      failure = .loadFailed
+    }
+    loading = false
+  }
+
+  /// `POST /auth/mcp/oauth/connections/link/approve`, from the press only.
+  public func approve() async {
+    if submitting {
+      return
+    }
+    submitting = true
+    failure = none
+    let body = jsonObject(["intent": String.encode(intent)])
+    do {
+      _ = try authPayload(await send(.post, "/auth/mcp/oauth/connections/link/approve", body))
+      linked = true
+    } catch {
+      failure = .approveFailed
+    }
+    submitting = false
+  }
+}
+
+public func mcpLinkText(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+public func mcpLinkPhrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
+
+/// The copy of a failure.
+public func mcpLinkFailureText(_ failure: McpLinkFailure) -> String {
+  switch failure {
+  case .loadFailed:
+    return mcpLinkText("mcpLink.errors.loadFailed")
+  case .approveFailed:
+    return mcpLinkText("mcpLink.errors.approveFailed")
+  case .switchFailed:
+    return mcpLinkText("mcpLink.errors.switchFailed")
+  }
+}
+
+public struct OxyMcpLinkScreen: View {
+  let account: OxyAccount
+  /// The link's single-use intent; none when the page was opened without one.
+  let intent: String?
+  /// Sign in on this page and come back to this intent (no session here, or "Use a different account").
+  let signIn: () -> Void
+  @State private var model = McpLinkRequest(intent: intent ?? "", send: { method, path, json in await account.send(method, path, json: json) })
+  @State private var chooserDismissed = false
+  @State private var pendingContextId: String? = none
+
+  func activeAccountId() -> String? {
+    activeDeviceContext(account.directory)?.context.accountId
+  }
+
+  func choose(_ context: SwitcherContextRow) {
+    pendingContextId = context.contextId
+    model.failure = none
+    Task {
+      if !context.isActive && !(await account.activateContext(context.contextId)) {
+        model.failure = .switchFailed
+      } else {
+        chooserDismissed = true
+      }
+      pendingContextId = none
+    }
+  }
+
+  func handle() -> String? {
+    guard let user = account.user else {
+      return none
+    }
+    guard let name = normalizedUserHandle(UserHandleInput(username: user.username)) else {
+      return none
+    }
+    return "@\(name)"
+  }
+
+  public var body: some View {
+    Group {
+      if intent == none {
+        OxyAuthMessage(title: mcpLinkText("mcpLink.noRequestTitle"), description: mcpLinkText("mcpLink.noRequestDesc"))
+      } else if model.linked {
+        OxyAuthMessage(
+          title: mcpLinkText("mcpLink.connectedTitle"),
+          description: mcpLinkPhrase("mcpLink.connectedDesc", ["handle": handle() ?? mcpLinkText("mcpLink.thisAccount"), "client": model.request?.clientName ?? mcpLinkText("mcpLink.theAssistant")]),
+        )
+      } else if model.loading || account.phase == .resolving || (account.directory == none && !account.directoryFailed) {
+        OxyAuthSkeleton()
+      } else if let request = model.request {
+        let principals = switcherRows(account.directory)
+        if !chooserDismissed && activeDeviceContext(account.directory) != none && accountContextCount(principals) > 1 {
+          OxyAccountPicker(
+            principals: principals,
+            appName: request.clientName,
+            onSelectContext: { context in choose(context) },
+            onUseAnother: { signIn() },
+            pendingContextId: pendingContextId,
+            isLoading: model.submitting || pendingContextId != none,
+          )
+        } else {
+          AuthScreen {
+            AuthHeader(
+              title: mcpLinkPhrase("mcpLink.title", ["client": request.clientName]),
+              description: mcpLinkPhrase("mcpLink.subtitle", ["handle": handle() ?? mcpLinkText("mcpLink.thisAccount"), "app": request.appSlug]),
+            )
+            VStack(alignment: .leading, spacing: .sm) {
+              Text(mcpLinkText("mcpLink.scopesTitle")).font(.sm).weight(.semibold).foregroundStyle(.muted)
+              GroupedSection {
+                for scope in request.scopes {
+                  GroupedSectionItem(scope).leadingView(Icon(.check).foregroundStyle(.primary)).chevron(false).id(scope)
+                }
+              }
+              Text(mcpLinkText("mcpLink.revokeHint")).font(.sm).foregroundStyle(.muted)
+            }
+            if request.alreadyLinked {
+              Text(mcpLinkPhrase("mcpLink.alreadyLinked", ["handle": handle() ?? ""])).font(.sm).foregroundStyle(.muted)
+            }
+            if let failure = model.failure {
+              Admonition(Text(mcpLinkFailureText(failure))).style(.error)
+            }
+            VStack(alignment: .stretch, spacing: .sm) {
+              Button(mcpLinkText("mcpLink.approve"))
+                .style(.solid)
+                .tint(.accent)
+                .size(.lg)
+                .loading(model.submitting)
+                .disabled(model.submitting)
+                .frame(width: .full)
+                .onPress { Task { await model.approve() } }
+              Button(mcpLinkText("mcpLink.useAnother"))
+                .style(.subtle)
+                .tint(.accent)
+                .size(.lg)
+                .disabled(model.submitting)
+                .frame(width: .full)
+                .onPress { signIn() }
+            }
+          }
+        }
+      } else {
+        OxyAuthMessage(
+          title: mcpLinkText("mcpLink.unavailableTitle"),
+          description: mcpLinkText("mcpLink.unavailableDesc"),
+          error: model.failure.map { mcpLinkFailureText($0) },
+        )
+      }
+    }
+    // The account's device directory, once, for the picker and the account in front.
+    .task(id: account.isSignedIn) {
+      if account.isSignedIn && account.directory == none {
+        await account.refreshDirectory()
+      }
+    }
+    // The description for the account in front: on arrival, and again after a switch.
+    .task(id: "\(account.isSignedIn)|\(activeAccountId() ?? "")|\(account.directory != none || account.directoryFailed)") {
+      if intent == none || !account.isSignedIn || (account.directory == none && !account.directoryFailed) {
+        return
+      }
+      let accountId = activeAccountId()
+      if model.needsDescribe(accountId) {
+        await model.describe(for: accountId)
+      }
+    }
+  }
+}

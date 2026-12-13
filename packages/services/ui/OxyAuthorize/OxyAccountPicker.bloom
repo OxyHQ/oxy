@@ -1,0 +1,104 @@
+// "Choose an account" (`OxyAccountPicker.tsx` of services 15.x): every `principal acting as account` pair on this device, then "Use
+// another account". The front screen of a page that asks WHO before it goes on (OAuth authorize, MCP linking, device approval).
+// Presentational: the host decides what choosing a row means (activating the pair before a consent) and is handed the pair back,
+// never an account id, which cannot say whose route was chosen.
+//
+// One grouped list: each row the account's name over its `@handle` (or who operates it, once someone holds more than one account
+// here), its avatar; the row being activated spins, and every row is inert while a choice is in flight or when the server marks the
+// pair unavailable. Signed out on this origin, a row is announced "Continue as @handle" and never marked current.
+
+import OxyCore
+import OxyClient
+import OxyAccountUI
+
+/// One row of the picker: the pair, and who operates it when that must be said.
+public struct AccountPickerRow: Equatable {
+  public let context: SwitcherContextRow
+  /// "Operated by <name>" for a delegated account once the device names people (`showsPrincipalHeaders`); none otherwise.
+  public let operatedBy: String?
+}
+
+/// The picker's rows in the directory's order (`principals.flatMap(contexts)`), each delegated account named by its operator once
+/// anyone on the device holds more than one account.
+public func accountPickerRows(_ principals: [SwitcherPrincipalRow], operatedBy: (String) -> String) -> [AccountPickerRow] {
+  let names = showsPrincipalHeaders(principals)
+  var rows: [AccountPickerRow] = []
+  for principal in principals {
+    for context in principal.contexts {
+      let operator = names && context.isDelegated ? operatedBy(principal.displayName ?? "") : none
+      rows.append(AccountPickerRow(context: context, operatedBy: operator))
+    }
+  }
+  return rows
+}
+
+/// How many pairs the device offers (`principals.reduce(contexts.length)`): on a device holding two people who both reach one
+/// organization that is four rows where the flat count of accounts was two.
+public func accountContextCount(_ principals: [SwitcherPrincipalRow]) -> Int {
+  var count = 0
+  for principal in principals {
+    count += principal.contexts.count
+  }
+  return count
+}
+
+/// What a row shows at its end: the spinner while it is being activated, the check on the account in front.
+func pickerRowTrailing(activating: Bool, current: Bool, loading: String) -> View? {
+  if activating {
+    return ProgressView().label(loading)
+  }
+  if current {
+    return Icon(.check).foregroundStyle(.primary)
+  }
+  return none
+}
+
+public struct OxyAccountPicker: View {
+  let principals: [SwitcherPrincipalRow]
+  /// The app being continued to, when there is one.
+  var appName: String? = none
+  let onSelectContext: (SwitcherContextRow) -> Void
+  /// "Use another account": the host shows its sign-in.
+  let onUseAnother: () -> Void
+  /// The pair being activated, whose row spins.
+  var pendingContextId: String? = none
+  /// A choice is in flight: every row is inert.
+  var isLoading: Bool = false
+  /// This origin holds no session: rows say "Continue as …" and none is current.
+  var signedOut: Bool = false
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+  func phrase(_ key: String, _ args: [String: String]) -> String { String(localized: key, args: args, defaultValue: englishText(key)) }
+
+  public var body: some View {
+    let rows = accountPickerRows(principals, operatedBy: { name in phrase("accountSwitcher.context.operatedBy", ["name": name]) })
+    AuthScreen {
+      AuthHeader(
+        title: text("signin.chooser.title"),
+        description: appName.map { app in phrase("signin.chooser.subtitleToApp", ["app": app]) } ?? text("signin.chooser.subtitle"),
+      )
+      GroupedSection {
+        for row in rows {
+          let context = row.context
+          let name = context.displayName ?? text("common.unnamed")
+          let handle = context.handle.map { "@\($0)" }
+          let activating = pendingContextId == context.contextId
+          GroupedSectionItem(name)
+            .leadingView(Avatar(context.avatarURL ?? "", { name: name }).size(40))
+            .description(row.operatedBy ?? handle ?? "")
+            .label(signedOut ? phrase("signin.chooser.continueAs", ["name": handle ?? name]) : name)
+            .disabled(isLoading || !context.canActivate)
+            .chevron(!activating)
+            .trailing(pickerRowTrailing(activating: activating, current: !signedOut && context.isActive, loading: text("common.status.loading")))
+            .onPress { onSelectContext(context) }
+            .id(context.contextId)
+        }
+        GroupedSectionItem(text("signin.chooser.useAnother"))
+          .leadingView(Icon(.userAdd).foregroundStyle(.muted))
+          .disabled(isLoading)
+          .onPress { onUseAnother() }
+      }
+      AuthTerms()
+    }
+  }
+}

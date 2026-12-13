@@ -1,0 +1,147 @@
+// Where the sign-in email's link lands (the identity provider's `/email-signin`, `email-signin.tsx`): it approves the request with
+// THIS browser's Oxy device, and only here, since the API approves a link only in the browser that asked to sign in. It never signs
+// this page in: the app's screen, which holds the request's secret, collects the session. Anywhere else it says to open the link where
+// the sign-in started, or type the code.
+//
+// The host reads the link's one-use token from the page's fragment (`#t=`, which never reaches a server, a referrer or a log) and
+// clears it from the address in the same step, before this screen exists (`emailLinkToken`), then hands it here. The approval waits
+// for the account's cold boot (this origin's device is known only then), runs once, and says how it ended.
+
+import OxyCore
+import OxyClient
+import OxyHost
+import OxyAccountUI
+
+/// What opening the link did.
+public enum EmailLinkOutcome: Equatable {
+  case working
+  case approved
+  /// No Oxy device in this browser, or another browser's.
+  case otherDevice
+  /// Spent, expired, or no token at all.
+  case invalid
+}
+
+/// The link's token from a fragment (`t=…`, with or without its `#`), or none: nothing else of the fragment is read.
+public func emailLinkToken(_ fragment: String?) -> String? {
+  guard let raw = fragment else {
+    return none
+  }
+  let text = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
+  for part in text.components(separatedBy: "&") {
+    if part.hasPrefix("t=") {
+      let value = percentDecoded(String(part.dropFirst(2)))
+      return value.isEmpty ? none : value
+    }
+  }
+  return none
+}
+
+/// The approval, once: the device proof is asked first, and with none the API is never called.
+@Observable
+public final class EmailLinkApproval {
+  public private(set) var outcome: EmailLinkOutcome
+  let token: String?
+  let proof: () async -> DeviceProof?
+  let transport: AuthTransport
+  var started = false
+
+  public init(token: String?, proof: () async -> DeviceProof?, transport: AuthTransport) {
+    self.token = token
+    self.proof = proof
+    self.transport = transport
+    self.outcome = token == none ? .invalid : .working
+  }
+
+  /// Approves the link with this browser's device; a second call does nothing.
+  public func run() async {
+    guard let link = token else {
+      return
+    }
+    if started {
+      return
+    }
+    started = true
+    guard let device = await proof() else {
+      outcome = .otherDevice
+      return
+    }
+    do {
+      try await approveEmailLink(token: link, device: device, transport: transport)
+      outcome = .approved
+    } catch let failure as SignInFailure {
+      outcome = failure.code == SIGNIN_LINK_OTHER_DEVICE ? .otherDevice : .invalid
+    } catch {
+      outcome = .invalid
+    }
+  }
+}
+
+public struct OxyEmailLinkScreen: View {
+  let account: OxyAccount
+  /// The link's token, already taken out of the address by the host; none when the link carried none.
+  let token: String?
+  @State private var approval = EmailLinkApproval(
+    token: token,
+    proof: { await account.session.deviceProof() },
+    transport: HttpAuthTransport(baseURL: account.apiURL),
+  )
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+
+  public var body: some View {
+    Group {
+      switch approval.outcome {
+      case .working:
+        OxyAuthSkeleton()
+      case .approved:
+        OxyAuthMessage(title: text("signin.link.approvedTitle"), description: text("signin.link.approvedDescription"))
+      case .otherDevice:
+        OxyAuthMessage(title: text("signin.link.otherDeviceTitle"), description: text("signin.link.otherDeviceDescription"))
+      case .invalid:
+        OxyAuthMessage(title: text("signin.link.invalidTitle"), description: text("signin.link.invalidDescription"))
+      }
+    }
+    // This origin's device is known once the cold boot has run.
+    .task(id: account.phase == .resolving) {
+      if account.phase != .resolving {
+        await approval.run()
+      }
+    }
+  }
+}
+
+/// A terminal page of the sign-in pages (`OxyAuthScreen` with its header alone): the mark, the title and what to do now, and the
+/// page's error under them when it has one.
+public struct OxyAuthMessage: View {
+  let title: String
+  var description: String? = none
+  var error: String? = none
+
+  public var body: some View {
+    AuthScreen {
+      AuthHeader(title: title, description: description)
+      if let message = error {
+        Admonition(Text(message)).style(.error)
+      }
+    }
+  }
+}
+
+/// A sign-in page while what it shows is being read (`OxyAuthLoading`): Bloom's skeleton of its header and rows, never a spinner.
+public struct OxyAuthSkeleton: View {
+  public var body: some View {
+    AuthScreen {
+      SkeletonGroup {
+        VStack(alignment: .leading, spacing: .xxl) {
+          Skeleton("box").frame(width: "56", height: "56").corner(.lg)
+          Skeleton("box").frame(width: .full, height: "48")
+          for row in 0..<3 {
+            Skeleton("box").frame(width: .full, height: "56").id(row)
+          }
+        }
+      }
+      .accessibilityHidden(true)
+    }
+  }
+}
