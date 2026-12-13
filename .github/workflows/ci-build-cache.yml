@@ -40,6 +40,15 @@ name: CI build cache
 # (scripts/check-ci-build-cache.mjs).
 #
 # One runner for ~2-4 minutes per merge; superseded by the next push to main.
+#
+# THE BLOOM COMPILER. `ci.yml`'s `bloom-packages` checks core and services with
+# a compiler built from OxyHQ/Bloom's `main`, restored by Bloom's commit
+# (`bloomc-bin-<os>-<toolchain>-<sha>`, the key deploy-cloudflare.yml's
+# Accounts deploy also saves). The `bloom-compiler` job builds that commit's
+# compiler when no entry holds it (~3 minutes) and saves it under main's scope,
+# so pull requests and queue entries until Bloom's next merge skip cargo. It
+# builds Bloom's `main` from its own checkout, first-party source, with no
+# credentials; on a hit it builds nothing.
 on:
   push:
     branches: [main]
@@ -120,3 +129,44 @@ jobs:
             -f Dockerfile \
             --output type=cacheonly \
             .
+
+  bloom-compiler:
+    name: Build and save the Bloom compiler of Bloom's main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The compiler's pinned toolchain, as ci.yml's bloom-packages pins it.
+      RUST_TOOLCHAIN: 1.99.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: OxyHQ/Bloom
+          ref: main
+          path: Bloom
+          persist-credentials: false
+      - name: Bloom's commit
+        id: sources
+        run: echo "bloom=$(git -C Bloom rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+      - name: Is this commit's compiler saved already?
+        id: bloom-bin
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ steps.sources.outputs.bloom }}
+          lookup-only: true
+      - name: Build the Bloom compiler from source
+        if: steps.bloom-bin.outputs.cache-hit != 'true'
+        working-directory: Bloom
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo build -p bloomc --bins --locked --release
+          mkdir -p "$RUNNER_TEMP/bloom-bin"
+          install -m 755 target/release/bloom target/release/bloomc "$RUNNER_TEMP/bloom-bin/"
+      - name: Save the compiler of this Bloom commit
+        if: steps.bloom-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ steps.sources.outputs.bloom }}
