@@ -3,22 +3,19 @@
  * Post-deploy smoke gate for accounts.oxy.so: every inline script the origin
  * SERVES is allowed by the CSP the origin SERVES.
  *
- * Why a live gate when the hash is derived from the build (see
- * `packages/core/scripts/writePagesHeaders.ts`)? Because derivation only
- * guarantees the two agree in `dist`. Everything between `dist` and the browser
- * is unguarded: a build that runs the generator before the export again, a
- * deploy that ships without `_headers`, or an edge rule that replaces the
- * header. All three produce a working-looking app — Expo silently falls back
- * from `hydrateRoot` to `createRoot().render()`, throwing away the
- * server-rendered markup on every visit and paying for an SSR nobody uses. The
- * only symptom is a console error nobody is looking at. That is what this turns
- * red.
+ * Why a live gate when the Bloom Worker derives the hashes from the build's own
+ * page (`web.security`, Bloom ADR 0013)? Because that only guarantees they agree
+ * at the Worker. Everything after it is unguarded: an edge rule that replaces the
+ * header. A blocked inline script leaves a working-looking app (the page
+ * still boots from its entry module) with the theme painted late and the
+ * strings catalog missing; the only symptom is a console error nobody is
+ * looking at. That is what this turns red.
  *
  * Public, unauthenticated GET only. No cookies, no secrets.
  *
  * Usage:
- *   bun run packages/accounts/scripts/smoke-csp.ts
- *   SMOKE_TARGET=https://accounts.oxy.so bun run packages/accounts/scripts/smoke-csp.ts
+ *   bun run packages/accounts/bloom/scripts/smoke-csp.ts
+ *   SMOKE_TARGET=https://accounts.oxy.so bun run packages/accounts/bloom/scripts/smoke-csp.ts
  */
 
 import { cspSourcesFor, extractInlineScripts, inlineScriptCspHash } from '@oxy.so/core/server';
@@ -56,8 +53,9 @@ const scriptSources = elemSources.length > 0 ? elemSources : cspSourcesFor(polic
 const inlineScripts = extractInlineScripts(html);
 
 // Vacuity floor. "0 inline scripts, 0 of them blocked" is the same PASS as a
-// correctly-hashed policy, so an export that stops emitting the hydration flag
-// would silently retire this gate. Removing it must be a decision, not a
+// correctly-hashed policy, so a build that stops writing its inline scripts
+// (the Bloom page's theme prepaint, boot guard and strings catalog) would
+// silently retire this gate. Removing it must be a decision, not a
 // side effect.
 record(
   'served HTML contains at least one inline script',
@@ -107,10 +105,11 @@ record(
   '',
 );
 
-// The effect, not just the header: hydration is the reason the hash exists.
+// The effect, not just the header: the page boots the Bloom app, whose inline
+// scripts the hashes are for (the theme's prepaint runs before the first paint).
 record(
-  'the hydration flag Expo emits is present in the served HTML',
-  html.includes('__EXPO_ROUTER_HYDRATE__'),
+  "the served HTML is the Bloom app's page (its entry module and root)",
+  html.includes('/entry.js') && html.includes('id="root"'),
   '',
 );
 

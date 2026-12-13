@@ -182,7 +182,7 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.accounts == 'true' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # p95 ~4.5m
+    timeout-minutes: 40 # a compiler cache miss builds bloomc from source (~15 min)
     # One accounts deploy at a time, never cancelled mid-deploy. Per app, not per
     # workflow: GitHub keeps one PENDING run per group and cancels the older,
     # which is harmless only when the newer run deploys the same app (it checks
@@ -191,74 +191,118 @@ jobs:
     concurrency:
       group: deploy-cloudflare-accounts
       cancel-in-progress: false
+    # accounts.oxy.so is the Bloom app `packages/accounts/bloom` (the React app beside it is deleted once this is verified in
+    # production). Its `bloom.json` reads oxy's core and services by path, and BloomUI and the Gemies SDK from the checkouts
+    # beside oxy's, so the job lays the repositories out side by side (`oxy`, `Bloom`, `Gemies`), each at the line its
+    # `bloom.json` names: Bloom's `main`, Gemies' `bloom`. The compiler is built from that Bloom commit, as Mention's web
+    # release does (deploy-web.yml), and cached by it.
+    env:
+      RUST_TOOLCHAIN: 1.99.0
+      WRANGLER_VERSION: '4.130.0'
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
+          path: oxy
+      - uses: actions/checkout@v7
+        with:
+          repository: OxyHQ/Bloom
+          ref: main
+          path: Bloom
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: OxyHQ/Gemies
+          ref: bloom
+          path: Gemies
+          persist-credentials: false
+      - name: The sources of this release
+        id: sources
+        run: |
+          set -euo pipefail
+          bloom_sha="$(git -C Bloom rev-parse HEAD)"
+          echo "bloom=$bloom_sha" >>"$GITHUB_OUTPUT"
+          {
+            echo "| Repository | Commit |"
+            echo "| --- | --- |"
+            echo "| OxyHQ/oxy | \`$(git -C oxy rev-parse HEAD)\` |"
+            echo "| OxyHQ/Bloom | \`$bloom_sha\` |"
+            echo "| OxyHQ/Gemies | \`$(git -C Gemies rev-parse HEAD)\` |"
+          } >>"$GITHUB_STEP_SUMMARY"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
-      - uses: actions/setup-node@v7
+          bun-version-file: oxy/package.json
+      # The compiler binaries of this exact Bloom commit; a hit skips cargo.
+      - name: Restore the compiler of this Bloom commit
+        id: bloom-bin
+        uses: actions/cache/restore@v6
         with:
-          node-version: '24.x'
-      # CI installs the reviewed lock verbatim. The age override applies only to
-      # resolution and is safe here because frozen mode rejects lockfile drift;
-      # without it Bun re-applies the seven-day quarantine to already-locked
-      # fresh releases and blocks a deterministic deploy.
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ steps.sources.outputs.bloom }}
+      - name: Build the Bloom compiler from source
+        if: steps.bloom-bin.outputs.cache-hit != 'true'
+        working-directory: Bloom
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo build -p bloomc --bins --locked --release
+          mkdir -p "$RUNNER_TEMP/bloom-bin"
+          install -m 755 target/release/bloom target/release/bloomc "$RUNNER_TEMP/bloom-bin/"
+      - name: Save the compiler of this Bloom commit
+        if: steps.bloom-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/bloom-bin
+          key: bloomc-bin-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ steps.sources.outputs.bloom }}
+      - name: Put the compiler on PATH
+        run: echo "$RUNNER_TEMP/bloom-bin" >>"$GITHUB_PATH"
+      # The gate: nothing is uploaded unless the app checks, passes its tests and builds, with no React in the bundle.
+      - name: Check the app for the web
+        working-directory: oxy/packages/accounts/bloom
+        run: bloom check --platform web
+      - name: Test the app
+        working-directory: oxy/packages/accounts/bloom
+        run: bloom test
+      - name: Build the app for the web
+        working-directory: oxy/packages/accounts/bloom
+        run: |
+          set -euo pipefail
+          bloom build web --renderer dom --release
+          dist=.bloom/dist/web
+          for file in index.html entry.js bloom.css; do
+            [ -f "$dist/$file" ] || { echo "::error::$dist/$file was not written"; exit 1; }
+          done
+          # `/bridge` (web.pages) is a page of the Worker's own, never a file of the build.
+          grep -q '"/bridge"' .bloom/dist/web-worker/index.js || { echo "::error::the Worker does not answer /bridge"; exit 1; }
+          if grep -a -q -E 'react-dom|react-native|react/jsx|jsx-runtime|__REACT_' "$dist"/*.js; then
+            echo "::error::the bundle names React"; exit 1
+          fi
+      # CI installs the reviewed lock verbatim (the smoke gate below reads core's CSP helpers). The age override applies only
+      # to resolution and is safe here because frozen mode rejects lockfile drift.
       - run: bun install --frozen-lockfile --minimum-release-age=0
-      - run: bun x turbo run build --filter=accounts
-      # A WORKER, not a Pages project. A Pages project always serves
-      # `<project>.pages.dev` and Cloudflare offers no way to switch it off, so
-      # `oxy-accounts.pages.dev` was a second copy of the account surface on a
-      # hostname that is in no CORS allowlist. `workers_dev = false` in
-      # `packages/accounts/wrangler.toml` leaves `accounts.oxy.so` as the only
-      # way in. Everything else — the assets directory, the HTML handling, the
-      # fallback, the custom domain — is declared in that file rather than
-      # passed here, so a deploy cannot disagree with the config.
-      #
-      # `bunx wrangler` DIRECTLY, never `cloudflare/wrangler-action`. The action
-      # installs its own wrangler and picks the package manager by looking for a
-      # lockfile beside `workingDirectory`; `packages/accounts` has none — the
-      # lock is at the repository root — so it falls back to npm, and npm cannot
-      # even parse this tree, because the root `overrides` pin `@oxy.so/bloom` to
-      # `catalog:`, a bun-only protocol. That is the same `npm error code
-      # EOVERRIDE` already recorded on the auth job above.
-      #
-      # It is not a local quirk. Homiio took a PRODUCTION OUTAGE from exactly
-      # this on 2026-08-09 (run 31292337344: `Fail extracting tarball for
-      # "wrangler"` — published nothing, left a stale bundle running against a
-      # changed API) and moved off the action in #291; Mercaria's AGENTS.md
-      # forbids it outright; Alia's Canvas deploy failed on five consecutive
-      # runs before moving off it. Do not "modernise" this back.
-      #
-      # `wrangler@4` is PINNED: an unpinned `bunx wrangler` re-resolves the
-      # latest major on every deploy, changing the deploy path with no diff.
+        working-directory: oxy
+      - run: bun x turbo run build --filter=@oxy.so/core
+        working-directory: oxy
+      # A WORKER, not a Pages project: `workers_dev = false` in `packages/accounts/bloom/wrangler.toml` leaves
+      # `accounts.oxy.so` as the only way in. `wrangler` is called directly and pinned, never `cloudflare/wrangler-action`
+      # (it falls back to npm, which cannot parse this tree; Homiio took a production outage from it on 2026-08-09).
       - name: Deploy the Worker
-        working-directory: packages/accounts
+        working-directory: oxy/packages/accounts/bloom
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler@4 deploy
-      # Post-deploy CSP gate. The static Expo export emits an inline hydration
-      # script, and `writePagesHeaders` derives its hash into `dist/_headers`
-      # during the build above. Derivation only makes those two agree INSIDE
-      # `dist`: a deploy that drops `_headers`, a build that runs the generator
-      # before the export again, or an edge rule that replaces the header all
-      # put them back out of sync. None of those break the app visibly — Expo
-      # falls back from `hydrateRoot` to a full client render and the only
-      # symptom is a console error — so assert it against the LIVE host.
-      # Retries briefly to let the deploy propagate.
-      #
-      # It is also the gate on the `_headers` file surviving the move off Pages:
-      # Workers static assets honour `_headers`, and if that ever stopped being
-      # true this job is what says so.
+          WRANGLER_SEND_METRICS: 'false'
+        run: bunx "wrangler@$WRANGLER_VERSION" deploy --message "accounts $(git -C "$GITHUB_WORKSPACE/oxy" rev-parse HEAD)"
+      # Post-deploy CSP gate: every inline script the live page serves is allowed by the policy it serves, asserted against
+      # the LIVE host (an edge rule replacing the header would break it silently). Retries briefly while the deploy propagates.
       - name: Post-deploy CSP smoke gate
-        working-directory: packages/accounts
+        working-directory: oxy/packages/accounts/bloom
         env:
           SMOKE_TARGET: https://accounts.oxy.so
         run: >
-          "$GITHUB_WORKSPACE/.github/scripts/retry-smoke.sh"
-          smoke:csp
+          "$GITHUB_WORKSPACE/oxy/.github/scripts/retry-smoke.sh"
+          scripts/smoke-csp.ts
           'CSP smoke'
           'accounts.oxy.so is serving a CSP that blocks its own inline script'
 

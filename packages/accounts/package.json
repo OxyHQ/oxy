@@ -13,8 +13,7 @@
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "reset-project": "node ./scripts/reset-project.js",
-    "smoke:csp": "bun run scripts/smoke-csp.ts"
+    "reset-project": "node ./scripts/reset-project.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

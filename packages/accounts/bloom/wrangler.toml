@@ -1,0 +1,20 @@
+# accounts.oxy.so: the Worker `bloom build web --renderer dom --release` writes for this app (Bloom ADR 0013: each address
+# answered with the build's page, its status from the app's routes, the `web.security` headers per route, `/bridge` a page
+# of its own), over the build's files. Deployed only by deploy-cloudflare.yml's `deploy-accounts` job.
+name = "oxy-accounts"
+main = ".bloom/dist/web-worker/index.js"
+compatibility_date = "2026-09-09"
+
+# `accounts.oxy.so` is the only way in: no `*.workers.dev` copy, no preview URLs.
+workers_dev = false
+preview_urls = false
+
+[assets]
+binding = "ASSETS"
+directory = ".bloom/dist/web"
+run_worker_first = true
+not_found_handling = "none"
+
+[[routes]]
+pattern = "accounts.oxy.so"
+custom_domain = true
