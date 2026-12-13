@@ -21,7 +21,7 @@ public struct AuthHeader: View {
     VStack(alignment: .leading, spacing: .xxl) {
       OxyMark()
       VStack(alignment: .leading, spacing: .sm) {
-        Text(title).font(.display2).weight(.extrabold).leading(.tight).foregroundStyle(.foreground).role(.header)
+        Text(title).font(.display2).weight(.extrabold).leading(.tight).tracking(.tight).foregroundStyle(.foreground).role(.header)
         if let text = description {
           Text(text).font("18").leading("28px").foregroundStyle(.muted)
         }
@@ -29,6 +29,8 @@ public struct AuthHeader: View {
           Text(text).font("16").leading("24px").foregroundStyle(.muted)
         }
       }
+      // The title and its lines take at most 90% of the column (`titleBlock`).
+      .frame(maxWidth: "90%")
     }
     .frame(width: .full)
   }
@@ -49,14 +51,22 @@ public struct AuthScreen: View {
       }
       .frame(width: .full)
     } else {
+      // The identity provider's page (`AuthLayout`): the column centred in the window both ways, 24 from its edges below 768 and
+      // 40 from it.
       ScrollView {
-        VStack(alignment: .leading, spacing: .xxl) {
-          content
+        VStack(alignment: .center, spacing: .none) {
+          VStack(alignment: .leading, spacing: .xxl) {
+            content
+          }
+          .frame(maxWidth: "448")
         }
-        .frame(maxWidth: "448")
         .padding(.xxl)
+        .when(.md) { v in v.padding(.xxxxl) }
+        .frame(width: .full)
+        .grow()
+        .justify(.center)
       }
-      .frame(width: .full, height: .full)
+      .grow()
       .background(.background)
     }
   }
@@ -75,10 +85,12 @@ public struct AuthTerms: View {
       Text(String(localized: "signin.terms.privacyLink", defaultValue: englishText("signin.terms.privacyLink"))).link(OXY_PRIVACY_URL).foregroundStyle(.foreground),
       Text(".")
     )
-    .font(.sm)
+    .font("14")
     .leading("20px")
     .foregroundStyle(.muted)
     .textAlign(.center)
     .frame(width: .full)
+    // 24 in from the column's sides (`TERMS`).
+    .padding(.horizontal, .xxl)
   }
 }

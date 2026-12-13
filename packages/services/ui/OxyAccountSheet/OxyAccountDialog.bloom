@@ -124,7 +124,8 @@ public struct OxyAccountDialog: View {
     }
   }
 
-  /// The view under the bar (`bodyContent`: 4 above, 20 at the sides and below).
+  /// The view under the bar (`bodyContent`: 4 above, 20 at the sides and below); on a page (`OxySignInPanel`) the page pads it,
+  /// as the identity provider's page holds the original's panel.
   func steps() -> View {
     VStack(alignment: .leading, spacing: .md) {
       if state.signingUp {
@@ -132,11 +133,18 @@ public struct OxyAccountDialog: View {
       } else if state.requesting {
         SignInRequest(account: account, retry: { account.pressSignInWithOxy() }, createAccount: { createAccount() })
       } else if state.split {
-        HStack(alignment: .stretch, spacing: .xxxl) {
+        // On a page the split is its own card (`OxyAuthSplit` framed): 24 corners, a hairline, the card's fill, the form 32 in from
+        // its edges and the QR's half flush with it; in the dialog, which is the card, the two columns sit 32 apart.
+        HStack(alignment: .stretch, spacing: onPage ? .none : .xxxl) {
           SignInSteps(flow: flow, appName: appName, adding: accountDialogAdds(account), createAccount: { createAccount() }, signedIn: { finishSignIn() }, bare: true)
+            .padding(.all, onPage ? .xxxl : .none)
             .flex("1")
           InlineCommonsQR(account: account, showsQR: flow.stage == .start, onPage: onPage).flex("1").alignSelf(.stretch)
         }
+        .background(onPage ? .card : .transparent)
+        .border(onPage ? .border : .transparent)
+        .corner(onPage ? .xxl : .none)
+        .clipped()
       } else {
         SignInSteps(
           flow: flow,
@@ -149,9 +157,9 @@ public struct OxyAccountDialog: View {
         )
       }
     }
-    .padding(.top, .xs)
-    .padding(.horizontal, .xl)
-    .padding(.bottom, .xl)
+    .padding(.top, onPage ? .none : .xs)
+    .padding(.horizontal, onPage ? .none : .xl)
+    .padding(.bottom, onPage ? .none : .xl)
     .frame(width: .full)
   }
 }

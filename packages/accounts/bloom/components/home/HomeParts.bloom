@@ -47,7 +47,7 @@ public struct HomeHero: View {
         .hint(String(localized: "a11y.avatarHint"))
         .onPress { session.showScreen("ChangeAvatar") }
       }
-      .frame(width: .full, maxWidth: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight)
+      .frame(maxWidth: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight)
       .clipped()
       VStack(alignment: .center, spacing: .sm) {
         Text(name).font(.title2).weight(.semibold).textAlign(.center)
@@ -85,7 +85,7 @@ public struct HomeHero: View {
       .justify(.center)
       .padding(.top, .lg)
     }
-    .frame(width: .full, maxWidth: heroSizes.space.heroWidth)
+    .frame(maxWidth: heroSizes.space.heroWidth)
     .alignSelf(.center)
   }
 }

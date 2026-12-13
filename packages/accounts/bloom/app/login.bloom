@@ -61,10 +61,14 @@ struct LoginScreen: View {
       VStack(alignment: .center, spacing: .none) {
         OxySignInPanel(account: session.account, loginHint: login_hint, startsAtSignUp: startsAt == "signup") { next() }
       }
+      // The identity provider's page (`AuthLayout`): 24 from the window's edges below 768, 40 from it, centred both ways.
       .padding(.xxl)
-      .frame(width: .full, minHeight: .full)
+      .when(.md) { v in v.padding(.xxxxl) }
+      .frame(width: .full)
+      .grow()
       .justify(.center)
     }
+    .grow()
     .background(.background)
     .navigationBarBackButtonHidden()
     .task {

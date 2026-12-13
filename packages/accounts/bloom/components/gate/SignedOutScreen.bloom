@@ -44,7 +44,7 @@ public struct SignedOutScreen: View {
         }
         .padding(.horizontal, .xxl)
         .padding(.top, .xxxxl)
-        .frame(width: .full, maxWidth: WALL_WIDTH)
+        .frame(maxWidth: WALL_WIDTH)
         .grow()
         .justify(.center)
         // At the foot: "Don't have an Oxy account yet?" 8 over "Get the app to create one".
@@ -62,9 +62,10 @@ public struct SignedOutScreen: View {
         .padding(.horizontal, .xxl)
         .padding(.top, .xxl)
         .padding(.bottom, .xxxxl)
-        .frame(width: .full, maxWidth: WALL_WIDTH)
+        .frame(maxWidth: WALL_WIDTH)
       }
-      .frame(width: .full, minHeight: .full)
+      .frame(width: .full)
+      .grow()
     }
     .grow()
   }
