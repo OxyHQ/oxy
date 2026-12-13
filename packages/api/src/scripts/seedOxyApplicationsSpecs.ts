@@ -19,6 +19,7 @@ import {
   IDENTITY_APPROVAL_CAPABILITY,
   KAANA_PROVIDER_CREDENTIAL_VALIDATOR_CAPABILITY,
   organizationImportApplicationCapability,
+  PROFILE_EVENTS_APPLICATION_CAPABILITY,
 } from '../utils/applicationCapabilities';
 import type { AccountRole } from '../utils/accountRoles';
 import type { DeclaredTrustedPublisher } from '../services/githubTrustedPublishing.service';
@@ -768,7 +769,13 @@ export const SEED_APPS: SeedAppSpec[] = [
       'files:app:write',
       'files:references:write',
     ],
-    capabilities: [catalogApplicationCapability('mention'), AGENCY_COORDINATE_CAPABILITY],
+    capabilities: [
+      catalogApplicationCapability('mention'),
+      AGENCY_COORDINATE_CAPABILITY,
+      // `profile.updated` account events (OxyHQ/oxy#2602): Mention's webhook verifies with `verifyEvent`, acknowledges (2xx)
+      // an event it does not know and drops its cached profile on this one.
+      PROFILE_EVENTS_APPLICATION_CAPABILITY,
+    ],
   },
   {
     // Vibbr (events and tickets, vibbr.co). The id of the application already registered in the
