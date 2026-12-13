@@ -1796,3 +1796,5 @@ export type {
   RequestAidReviewInput,
   StaffAidReviewList,
 } from './aidReview';
+export * from './appProfiles';
+export * from './accountDeletionOrganizations';

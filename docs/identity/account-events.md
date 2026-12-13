@@ -1,6 +1,11 @@
-# Account events: telling relying parties an account was deleted
+# Account events: telling relying parties an account was deleted, or its profile changed
 
-> Related: [Oxy ID](README.md) · [Service tokens](../SERVICE_TOKENS.md) · OxyHQ/Mention#1169
+> Related: [Oxy ID](README.md) · [Service tokens](../SERVICE_TOKENS.md) · OxyHQ/Mention#1169 · OxyHQ/oxy#2602
+
+Two event types exist: `account.deleted` (this page's origin, below) and
+`profile.updated` (see [Profile updates](#profile-updates-profileupdated)).
+Everything about recording, signing, push, pull and retention applies to both
+unless the section says otherwise.
 
 When a person deletes their Oxy account (`DELETE /users/me`), every application
 that may hold their data must erase it. Oxy used to stop at its own tables:
@@ -123,6 +128,109 @@ The audience defaults to the `appId` of the client's configured service
 credential. Anything else — a foreign key, another audience, another issuer, a
 service token, an unknown event — throws `OxyAccountEventError`.
 
+`verify` accepts `account.deleted` ONLY and keeps refusing `profile.updated` as
+an unknown event: a consumer built before `profile.updated` existed behaves
+exactly as it did. A consumer that handles both calls `verifyEvent`:
+
+```ts
+const event = await oxy.accountEvents.verifyEvent(token);
+// OxyAccountDeletedEvent | OxyProfileUpdatedEvent, discriminated on `type`
+if (event.type === 'profile.updated') {
+  // { eventId, type, userId, fields, occurredAt, applicationId, issuedAt }
+}
+```
+
+## Profile updates (`profile.updated`)
+
+When a person's profile changes in what an application shows, that application
+(and only it) is told. The profile hub is Oxy Accounts: the DEFAULT display name,
+avatar, bio and links live on the account, and an application with a profile
+surface (`app_profile_surfaces`) may hold an override of some of those fields
+(`app_profiles`). OxyHQ/oxy#2602 has the model.
+
+### Opt-in: the `profile:events` capability
+
+An application receives `profile.updated` only if its `applications.capabilities`
+contains the exact string `profile:events` (`PROFILE_EVENTS_APPLICATION_CAPABILITY`).
+Without it Oxy records no event row and no delivery row for it; the
+`oxy:user:invalidate` broadcast (below) still goes out. The capability vocabulary
+is staff-controlled (no CHECK constraint, no migration): the owner of an
+application opts in by adding `profile:events` to its entry in the application seed
+registry (`seedOxyApplicationsSpecs.ts`), once its webhook handler either verifies
+with `verifyEvent` or acknowledges (`2xx`) an event it does not recognise. Until then
+a handler written before the event existed (its `verify()` throws on an unknown
+event, so the delivery would retry and dead-letter) is never sent one, and an
+application is not fed an event per registered user before it asks.
+
+### Who is told
+
+Among the applications that opted in, one event per recipient application, each in its own `account_events` row with
+its own single `account_event_deliveries` row, so a row never names another
+application:
+
+| Change | Recipients |
+|---|---|
+| An override of `appX` changed (owner `PATCH`/`DELETE`, or `appX`'s own `PATCH`) | `appX` only, if it opted in, with the fields whose EFFECTIVE value changed for it. Nothing is recorded when none did. |
+| The Oxy default changed (`PUT /users/me`) | Every active application with `profile:events` whose surface supports at least one changed field, that already knows the account (an `app_profiles` row or an `application_account_registrations` row), and that does not show an applied override of that field. Each gets only the fields that affect it. |
+
+An application is never told about a person who never used it. `profile.updated`
+carries no username, no values, and nothing about any other application.
+
+### The token
+
+```json
+// payload (header and signature as above)
+{
+  "iss": "oxy-auth",
+  "aud": "<receiving application id>",
+  "iat": 1790000000,
+  "jti": "<event id, uuidv7>",
+  "events": {
+    "https://oxy.so/events/profile.updated": {
+      "userId": "<Oxy user id>",
+      "fields": ["bio", "links"],
+      "occurredAt": "2026-12-01T10:00:00.000Z"
+    }
+  }
+}
+```
+
+`fields` is a non-empty subset of `displayName`, `avatar`, `bio`, `links`. The
+receiver re-reads the profile (`GET /app-profiles/self/users/:userId`, or the
+public profile) and refreshes its cache; the event is a notice, not a payload.
+
+### Delivery
+
+Pushed to the same `webhook_url` as deletions, with `oxy-event-type:
+profile.updated`, and served by the pull feed. An application without a webhook
+has the push closed at once ("available from the pull feed"), as for deletions.
+
+**The pull feed defaults to `account.deleted` only.** A consumer deployed before
+`profile.updated` existed (its `verify` throws on an unknown event) never sees one
+there. Ask for it with `types`:
+
+```
+GET /account-events?types=account.deleted,profile.updated
+```
+
+A push cannot be filtered per consumer, which is why delivery is gated on the
+`profile:events` capability above. Once opted in, a webhook handler must still
+acknowledge (`2xx`) an event type it does not handle rather than fail it; otherwise
+the delivery is retried and finally dead-lettered.
+
+### The invalidation broadcast
+
+A profile write also publishes the generic user invalidation on
+`oxy:user:invalidate` (`userCache.invalidate(userId, 'profile', fields)`):
+`{ userId, reason: 'profile', fields, at }`. `fields` is optional on the contract
+(`oxyUserInvalidationEventSchema`); absent means "anything may have changed",
+which is what every other caller sends. There is **deliberately no application id**
+on this message: the channel is read by every backend, and naming the application
+whose profile changed would tell each of them which products a person uses. The one
+application that must react learns it from its own `profile.updated` event.
+Subscribers (`createOxyUserInvalidationHandler`) receive `event.fields` and may
+keep what it does not cover.
+
 ## Push
 
 ```
@@ -155,29 +263,38 @@ secret whenever it changes the URL.
 ## Pull
 
 ```
-GET /account-events?after=<cursor>&limit=<1..200>
+GET /account-events?after=<cursor>&limit=<1..200>&types=<account.deleted,profile.updated>
 Authorization: Bearer <service token>
 ```
 
 ```json
 { "data": {
-  "events": [ { "eventId": "…", "type": "account.deleted", "userId": "…", "username": "…",
-                "occurredAt": "…", "retained": false, "token": "<signed token>" } ],
+  "events": [
+    { "eventId": "…", "type": "account.deleted", "userId": "…", "username": "…",
+      "occurredAt": "…", "retained": false, "token": "<signed token>" },
+    { "eventId": "…", "type": "profile.updated", "userId": "…", "fields": ["bio"],
+      "occurredAt": "…", "token": "<signed token>" }
+  ],
   "nextCursor": "<last eventId, or the input cursor when empty>"
 } }
 ```
+
+`types` is a comma list of `account.deleted` and `profile.updated`; an unknown
+value is a `400`. Omitted, the feed carries `account.deleted` only (the original
+contract), so an older consumer never reads an event it cannot parse. The
+`profile.updated` entry above appears only when asked for.
 
 - Any application with a service token may call it; each sees only the events it
   was a recipient of.
 - Events younger than 30 seconds are held back. Event ids are time-ordered, but a
   transaction that began earlier can commit later; the hold-back keeps a cursor
   from skipping it.
-- `@oxy.so/core/server`: `oxy.accountEvents.list({ after, limit })`. Verify each entry's
-  `token` before acting on it.
+- `@oxy.so/core/server`: `oxy.accountEvents.list({ after, limit, types })`. Verify each
+  entry's `token` before acting on it (`verify` for deletions, `verifyEvent` for both).
 
 ## Retention
 
-Events are swept after 30 days (`ACCOUNT_EVENT_RETENTION_SECONDS`,
+Events (both types) are swept after 30 days (`ACCOUNT_EVENT_RETENTION_SECONDS`,
 `db/expiry.ts`), deliveries with them. Thirty days is far past the push retry
 window, so a relying party that reconciles even weekly cannot miss one; after
 that the deleted account's id is dropped too.

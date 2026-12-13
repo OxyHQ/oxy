@@ -199,6 +199,8 @@ export type {
   ApplicationFilesWebhook,
 } from './api/apps';
 export type { LinkedAccountsApi } from './api/linkedAccounts';
+export type { AppProfilesApi, AppProfileUpdateOptions } from './api/appProfiles';
+export { isAppProfileFieldNotSupported, isAppProfileVersionConflict } from './api/appProfiles';
 export type {
   AgencyApi,
   AccountCapabilityPolicy,

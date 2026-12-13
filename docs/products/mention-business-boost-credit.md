@@ -2,9 +2,9 @@
 
 Status: built, nothing enabled. Creator and Business are not purchasable.
 
-Terms: Annex D of the published Terms ([oxy.so/transparency/legal/terms](https://oxy.so/transparency/legal/terms/#section-26)):
-D2.2 Personal, D2.3 Family, D2.4 Creator, D2.5 Business and D6.3 the Business Boost allowance.
-Annex D is the legal source. Nothing here changes it.
+Terms: section 25 of the published Terms of Service ([oxy.so/transparency/legal/terms](https://oxy.so/transparency/legal/terms/#section-26)):
+25.2 plans and prices (Personal, Family, Creator, Business), 25.4 credits and 25.6.3 the Business Boost allowance.
+Section 25 is the legal source. Nothing here changes it.
 
 ## One plan definition
 
@@ -12,18 +12,18 @@ Annex D is the legal source. Nothing here changes it.
 annual price (USD minor units), storage, monthly credits, extra-credit discount, included app
 subscriptions, Business base plus per-seat, and the Boost allowance. Everything reads it
 through `getOnePlanDefinitions`, `oneOfferDefinitions` and `businessBoostGrantMinorUnits`.
-`products/__tests__/oneAnnexD.test.ts` holds Annex D's tables verbatim and fails if the
+`products/__tests__/oneAnnexD.test.ts` holds the Terms of Service's plan tables verbatim and fails if the
 definition drifts. When the Terms change, republish them first, then change the test and the
 definition together; never edit the test to follow the code.
 
 The website (`src/data/pricing.ts`) carried its own copy, which had drifted: Personal Go, Pro
-and Max showed 5,000, 13,000 and 63,000 credits against Annex D2.2's 4,000, 10,000 and 50,000.
-It now re-exports the definition. The authoritative source for credits is Annex D, and the
+and Max showed 5,000, 13,000 and 63,000 credits against the Terms of Service's 4,000, 10,000 and 50,000.
+It now re-exports the definition. The authoritative source for credits is section 25 of the Terms of Service, and the
 contracts definition equals it.
 
 PR #2492 had raised the Personal credits in `one.ts` to 5,000, 13,000 and 63,000 (the same
-numbers as the website). That contradicts Annex D2.2, so the definition is back to Annex D's
-numbers. If the higher allowances are intended, republish the Terms first, then change the
+numbers as the website). That contradicts the Terms of Service (section 25), so the definition is back to the
+Terms' numbers. If the higher allowances are intended, republish the Terms first, then change the
 three values and `oneAnnexD.test.ts` together.
 
 ## Creator and Business offers

@@ -212,6 +212,14 @@ export const userResponseSchema = z
      * the date itself never leaves the owner's view.
      */
     ageBand: z.enum(AGE_BANDS).optional(),
+    /**
+     * When the account's first and last name were verified (ISO 8601), or `null`
+     * while they are editable. Once set, `name.first`/`name.last` edits are refused
+     * with `NAME_VERIFIED_LOCKED` until a re-verification clears it; `name.displayName`
+     * stays editable. Present only on the account's OWN profile response, never on
+     * another account's.
+     */
+    nameVerifiedAt: z.string().nullable().optional(),
     /** Avatar file id (string) or null. */
     avatar: z.string().nullable().optional(),
     /** Named Bloom color preset (e.g. `"blue"`) or null. */

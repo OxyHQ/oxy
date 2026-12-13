@@ -352,7 +352,7 @@ expectScope(
   'the-workspace-list-runs',
   (root) =>
     editJson(root, 'package.json', (m) => {
-      m.workspaces.packages = m.workspaces.packages.filter((d) => d !== 'packages/test-app-expo');
+      m.workspaces.packages = m.workspaces.packages.filter((d) => d !== 'packages/create-oxy-app');
     }),
   ALL_RUN,
   { apps: 'package.json changed outside the catalog' },
@@ -378,7 +378,6 @@ expectScope(
       ['platform', 'packages/stickers'],
       ['apps', 'packages/services'],
       ['apps', 'packages/console'],
-      ['apps', 'packages/test-app-vite'],
     ]) {
       if (!roots[suite]?.includes(dir))
         failures.push(
@@ -388,13 +387,13 @@ expectScope(
     // A step added for another package widens its suite with no edit here.
     const widened = realWorkflow.replace(
       "      - name: 'Federation Tests: build, lint, typecheck, test'\n",
-      "      - name: 'Expo Test App: test'\n        run: bun run test\n        working-directory: ./packages/test-app-expo\n      - name: 'Federation Tests: build, lint, typecheck, test'\n",
+      "      - name: 'Scaffolder Tests: test'\n        run: bun run test\n        working-directory: ./packages/create-oxy-app\n      - name: 'Federation Tests: build, lint, typecheck, test'\n",
     );
     if (widened === realWorkflow) {
       failures.push('suite-roots: the widening fixture matched nothing in ci.yml.');
-    } else if (!suiteRoots(widened, workspaces).platform.includes('packages/test-app-expo')) {
+    } else if (!suiteRoots(widened, workspaces).platform.includes('packages/create-oxy-app')) {
       failures.push(
-        'suite-roots: a platform step working in packages/test-app-expo did not make it a platform root.',
+        'suite-roots: a platform step working in packages/create-oxy-app did not make it a platform root.',
       );
     }
     // Anything unmappable throws, which the CLI turns into "run everything".
@@ -725,31 +724,6 @@ expectScope(
   const androidVerdict = (output) => output.match(/^android=(true|false)$/m)?.[1];
   for (const [name, mutate, expected] of [
     [
-      'android-services-kotlin-runs',
-      (root) => write(root, 'packages/services/android/src/main/A.kt', '// k\n'),
-      'true',
-    ],
-    [
-      'android-services-plugin-runs',
-      (root) => write(root, 'packages/services/plugins/withX.js', '// p\n'),
-      'true',
-    ],
-    [
-      'android-services-expo-module-runs',
-      (root) => write(root, 'packages/services/expo-module.config.json', '{}\n'),
-      'true',
-    ],
-    [
-      'android-services-manifest-runs',
-      (root) =>
-        write(
-          root,
-          'packages/services/package.json',
-          `${read(root, 'packages/services/package.json')}\n`,
-        ),
-      'true',
-    ],
-    [
       'android-commons-module-runs',
       (root) => write(root, 'packages/commons/modules/oxy-identity-host/A.kt', '// k\n'),
       'true',
@@ -847,9 +821,9 @@ expectScope(
     // A file MOVED out of the Kotlin still names its old path (--no-renames).
     cases += 1;
     const root = createFixture();
-    write(root, 'packages/services/android/src/main/Moved.kt', 'class Moved\n');
+    write(root, 'packages/commons/modules/oxy-identity-host/Moved.kt', 'class Moved\n');
     commit(root, 'base kotlin');
-    git(root, 'mv', 'packages/services/android/src/main/Moved.kt', 'docs/Moved.kt');
+    git(root, 'mv', 'packages/commons/modules/oxy-identity-host/Moved.kt', 'docs/Moved.kt');
     commit(root);
     const output = runScope(root, ['--base', 'HEAD~1', '--head', 'HEAD']);
     if (androidVerdict(output) !== 'true')

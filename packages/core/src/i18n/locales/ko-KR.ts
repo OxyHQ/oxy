@@ -807,7 +807,7 @@ const dict = {
     immediateStart:
       '{{terms}}에 동의하며 지금 바로 시작하기를 원합니다. 14일 이내에 철회하면 사용하지 않은 부분을 환불받습니다.',
     termsLink: '약관',
-    annexD: '부속서 D (Oxy One)',
+    oneTerms: '서비스 약관, 섹션 25 (Oxy One)',
     signIn: '로그인하고 계속하기',
     continue: '결제로 계속하기',
     checkStatus: '결제 상태 확인',

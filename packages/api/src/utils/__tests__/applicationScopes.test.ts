@@ -395,7 +395,7 @@ describe('follow scopes: the user grants them, the platform never assumes them',
 
   it('is no longer ONLY the follow family, and the difference is deliberate', () => {
     // Spelled out rather than asserted as a count. The consent-required set now
-    // has three members that are not follow scopes, and each is here for a stated
+    // has members that are not follow scopes, and each is here for a stated
     // reason — so an accidental fourth addition fails this, and a deliberate one
     // is a line someone has to write.
     //
@@ -406,6 +406,13 @@ describe('follow scopes: the user grants them, the platform never assumes them',
       'acting-as:offline',
       'podcasts:write',
       'chains:write',
+      // What an application shows under someone's name is theirs to allow: one scope per
+      // field of the application's OWN profile (OxyHQ/oxy#2602). The default profile's
+      // `profile:identity:write` is privileged instead, never consented.
+      'profile:displayName:write',
+      'profile:avatar:write',
+      'profile:bio:write',
+      'profile:links:write',
     ] as const;
     expect([...USER_CONSENT_REQUIRED_SCOPES].sort()).toEqual(
       [...MUST_BE_CONSENTED, ...CONSENT_REQUIRED_BEYOND_FOLLOWS].sort(),

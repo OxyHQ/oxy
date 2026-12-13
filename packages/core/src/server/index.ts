@@ -58,12 +58,14 @@ export {
   ServerAccountsApi,
   ServerAppsApi,
   ServerAgencyApi,
+  ServerAppProfilesApi,
   ServerAssetsApi,
   ServerCivicApi,
   ServerLinkedAccountsApi,
   ServerNotificationsApi,
   ServerReputationApi,
 } from './namespaces';
+export type { AppProfileSelfApi, AppProfileSelfPatch } from './namespaces';
 export { ServerSafetyApi } from './safety';
 export { ServerSessionApi } from './session';
 export type { ServerSessionValidateOptions } from './session';
@@ -89,7 +91,11 @@ export type {
   ServiceUploadBody,
   ServiceUploadDescription,
 } from './namespaces';
-export { OxyAccountEventError, OXY_ACCOUNT_DELETED_EVENT_URI } from './middleware';
+export {
+  OxyAccountEventError,
+  OXY_ACCOUNT_DELETED_EVENT_URI,
+  OXY_PROFILE_UPDATED_EVENT_URI,
+} from './middleware';
 // Application roles: the app's own permissions, held by people, decided in Oxy.
 export {
   APP_PERMISSIONS_CACHE_TTL_MS,
@@ -107,9 +113,16 @@ export type {
 } from './appPermissions';
 export type {
   AuthMiddlewareOptions,
+  OxyAccountDeletedEvent,
   OxyAccountEvent,
   OxyAccountEventFeedItem,
   OxyAccountEventFeedPage,
+  OxyAccountEventsList,
+  OxyAccountEventType,
+  OxyAccountEventTypedFeedPage,
+  OxyAnyAccountEvent,
+  OxyProfileUpdatedEvent,
+  OxyProfileUpdatedFeedItem,
   OxyMiddleware,
   RequireAccessOptions,
   ServiceActingAsVerification,

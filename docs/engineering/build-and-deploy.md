@@ -564,7 +564,6 @@ packages/
   commons/                          Expo identity vault app ("Commons by Oxy" — NATIVE-ONLY, no web build)
   auth/                             Vite IdP app (auth.oxy.so — OAuth authorize/consent on @oxy.so/services, device-first like every app)
   console/                          Developer portal (Vite + @oxy.so/services)
-  test-app-expo/                    Expo test/playground app
   expo-splash/    @oxy.so/expo-splash
   app-preset/     @oxy.so/app-preset Shared Expo config plugin + Metro/Babel/CSS/ESLint/tsconfig bases for every Oxy app
   create-oxy-app/ create-oxy-app    `bun create oxy-app` scaffolder — generates the canonical packages/frontend+backend+shared-types monorepo
@@ -575,17 +574,16 @@ packages/
 ```
 @oxy.so/contracts      no internal deps (only zod)
 @oxy.so/core           dep: @oxy.so/contracts
-@oxy.so/services       dep: @oxy.so/core + @oxy.so/contracts
+@oxy.so/services       the Bloom package alone (17.0.0): reads core's Bloom package at ../core
 @oxy.so/api            dep: @oxy.so/contracts + @oxy.so/core/server for auth middleware
 @oxy.so/federation     dep: @oxy.so/core (isomorphic entry has zero Express/database deps; `./node` subpath adds them)
-accounts              dep: @oxy.so/core + @oxy.so/services
-commons               dep: @oxy.so/core + @oxy.so/services  (NATIVE-ONLY — no web build/CF Pages)
-console               dep: @oxy.so/core + @oxy.so/services  (RN Web via Vite)
-auth (IdP)            dep: @oxy.so/core + @oxy.so/services  (RN Web via Vite, device-first cold boot)
-test-app-expo         dep: @oxy.so/services
+accounts              dep: @oxy.so/core + @oxy.so/services 15.x (npm)
+commons               dep: @oxy.so/core + @oxy.so/services 15.x (npm)  (NATIVE-ONLY — no web build/CF Pages)
+console               dep: @oxy.so/core + @oxy.so/services 15.x (npm)  (RN Web via Vite)
+auth (IdP)            dep: @oxy.so/core + @oxy.so/services 15.x (npm)  (RN Web via Vite, device-first cold boot)
 ```
 
-**Expo native-module version alignment (accounts, commons, test-app-expo):** when `@oxy.so/services`' pinned version of a native module (e.g. `react-native-svg`, `react-native-safe-area-context`, `react-native-keyboard-controller`) diverges from the version the current Expo SDK bundles, align the whole monorepo UP to the higher version and add that package to `expo.install.exclude` in the app's `package.json` — this stops `expo install --fix` / expo-doctor from downgrading it back to the SDK-bundled version. Never let two versions of the same native module coexist across the workspace. `react-native-svg`, `react-native-safe-area-context`, `react-native-gesture-handler`, `react-native-worklets` and `react` are excluded in every Expo app (accounts, commons, console, test-app-expo), `react-dom` wherever the app declares it; `react-native-keyboard-controller` is additionally excluded in accounts, commons and console (test-app-expo doesn't depend on it).
+**Expo native-module version alignment (accounts, commons):** when `@oxy.so/services`' pinned version of a native module (e.g. `react-native-svg`, `react-native-safe-area-context`, `react-native-keyboard-controller`) diverges from the version the current Expo SDK bundles, align the whole monorepo UP to the higher version and add that package to `expo.install.exclude` in the app's `package.json` — this stops `expo install --fix` / expo-doctor from downgrading it back to the SDK-bundled version. Never let two versions of the same native module coexist across the workspace. `react-native-svg`, `react-native-safe-area-context`, `react-native-gesture-handler`, `react-native-worklets` and `react` are excluded in every Expo app (accounts, commons, console), `react-dom` wherever the app declares it; `react-native-keyboard-controller` is additionally excluded in accounts, commons and console.
 
 **Noxcturnal stays off (accounts, commons, console):** Noxcturnal, Expo's oxc transformer (`experiments.noxcturnalTransformWorker`), stays off: noxcturnal 0.1.11 to 0.1.13 miscompile `@tanstack/query-core`'s `QueriesObserver` on web (the temporary holding the lowered constructor's return value reuses `_result`, the name of the `#result` private key), so every `useQueries` throws "attempted to use private field on non-instance" in development. Development and production both bundle with Babel; turn it back on only with a release that compiles that class correctly. Each app's `babel.config.js` is the one line `require('@oxy.so/app-preset/babel')` (bare in development, the build-id inliner in production); `@/` resolves from `tsconfig.json` paths and Jest's `moduleNameMapper`. `react-native-css` is catalogued and overridden to Bloom's exact version, so the tree never holds a second copy. The Expo CLI is the sealed fork in `vendor/expo-native`; it pins `@expo/metro-config` exactly, so moving `expo` forward means rebuilding the fork (`scripts/build-native-expo-forks.mjs`) on the CLI version that `expo` declares.
 

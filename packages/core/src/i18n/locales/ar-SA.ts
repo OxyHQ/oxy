@@ -802,7 +802,7 @@ const dict = {
     immediateStart:
       'أوافق على {{terms}} وأريد البدء الآن؛ إذا انسحبت خلال 14 يومًا، فسأسترد قيمة الجزء غير المستخدم.',
     termsLink: 'الشروط',
-    annexD: 'الملحق D (Oxy One)',
+    oneTerms: 'شروط الخدمة، القسم 25 (Oxy One)',
     signIn: 'سجّل الدخول للمتابعة',
     continue: 'متابعة إلى الدفع',
     checkStatus: 'تحقّق من حالة الدفع',

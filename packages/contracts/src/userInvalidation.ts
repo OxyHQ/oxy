@@ -34,6 +34,7 @@ import { utf16MinLength } from './stringChecks';
  */
 
 import { z } from 'zod';
+import { APP_PROFILE_FIELDS } from './client/appProfiles';
 
 /** Redis pub/sub channel carrying user-invalidation events. */
 export const OXY_USER_INVALIDATION_CHANNEL = 'oxy:user:invalidate';
@@ -94,6 +95,21 @@ export const oxyUserInvalidationEventSchema = z.object({
   userId: z.string().check(utf16MinLength(1)),
   /** Why it changed. Only broadcast reasons appear on the wire. */
   reason: z.enum(OXY_PUBLISHED_USER_CHANGE_REASONS),
+  /**
+   * The PRESENTATION fields (`displayName`, `avatar`, `bio`, `links`) the change
+   * touched, when it touched only those. Absent means "anything may have changed":
+   * re-read everything. A subscriber that caches the resolved per-application
+   * profile (OxyHQ/oxy#2602) may keep what the fields do not cover.
+   *
+   * There is deliberately NO application id here. This channel is read by every
+   * backend in the ecosystem, so naming the application whose profile changed
+   * would tell each of them which products a person uses — the cross-application
+   * linkage the per-application profile design must not create. A change to one
+   * application's override is broadcast like any other `profile` change, with
+   * `fields` only; the owning application additionally receives a signed
+   * `profile.updated` account event addressed to it alone.
+   */
+  fields: z.array(z.enum(APP_PROFILE_FIELDS)).min(1).optional(),
   /** Publisher's epoch-ms timestamp. Diagnostic only. */
   at: z.number().check(integerCheck()).nonnegative(),
 });

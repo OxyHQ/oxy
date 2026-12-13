@@ -4,8 +4,9 @@ import path from 'node:path';
 // The same classification `oxy-doctor` applies to a generated app.
 import { isNativeModulePackage } from '../../../doctor/src/checks.mjs';
 
-const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..');
-const SERVICES_ROOT = path.join(REPO_ROOT, 'packages', 'services');
+// The React package the templates install: a published 15.x (devDependencies). The
+// workspace's services is the Bloom package alone since 17.0.0 and has no peers to declare.
+const SERVICES_ROOT = path.dirname(require.resolve('@oxy.so/services/package.json'));
 const TEMPLATE = path.join(
   __dirname,
   '..',

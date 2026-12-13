@@ -26,6 +26,13 @@ export const APPLICATION_CAPABILITIES = [
   'agency:coordinate',
   /** The trusted Kaana data plane may report exact-generation BYOK verdicts. */
   'kaana:provider-credential-validation',
+  /**
+   * The application's webhook handler understands `profile.updated` account
+   * events (it verifies with `accountEvents.verifyEvent`, or acknowledges an event
+   * it does not know). Without it Oxy records no `profile.updated` event for the
+   * application, so a handler deployed before the event existed is never sent one.
+   */
+  'profile:events',
 ] as const;
 
 export type BuiltInApplicationCapability = (typeof APPLICATION_CAPABILITIES)[number];
@@ -39,6 +46,7 @@ export type ApplicationCapability =
 /** See the vocabulary entry above. */
 export const IDENTITY_APPROVAL_CAPABILITY: ApplicationCapability = 'identity:approval';
 export const AGENCY_COORDINATE_CAPABILITY: ApplicationCapability = 'agency:coordinate';
+export const PROFILE_EVENTS_APPLICATION_CAPABILITY: ApplicationCapability = 'profile:events';
 export const KAANA_PROVIDER_CREDENTIAL_VALIDATOR_CAPABILITY: ApplicationCapability =
   'kaana:provider-credential-validation';
 

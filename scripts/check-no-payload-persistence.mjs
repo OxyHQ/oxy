@@ -164,6 +164,21 @@ const BANNED_NAME_PATTERNS = [
  * completions Oxy would be storing on its own initiative.
  */
 const DECLARED_FREE_SHAPED_COLUMNS = [
+  // ---- saved colours' palettes (migration 0299) ------------------------------------
+  {
+    table: 'color_palettes',
+    column: 'palette',
+    holds:
+      "the palette Bloom's paint engine solves a saved colour (a preset name or a hex) to: its recipe and each scheme's CSS " +
+      'variables and theme colours, every value a colour string. Derived from the colour alone, never from a request.',
+  },
+  // ---- per-application profiles (OxyHQ/oxy#2602) --------------------------------
+  {
+    table: 'app_profiles',
+    column: 'links',
+    holds:
+      'the profile links one person chose to show in one application: an array of at most 10 `{ url, title? }` entries (https URL, title cut at 40 characters) the person wrote, enforced by a CHECK; no inference payload.',
+  },
   // ---- aid reviews (ADR 0072) ---------------------------------------------------
   {
     table: 'aid_reviews',

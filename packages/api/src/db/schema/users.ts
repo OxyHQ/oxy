@@ -387,6 +387,15 @@ export const users = pgTable(
      * whole title into `nameFirst`. NULL falls back to the composed pair.
      */
     nameDisplay: text(),
+    /**
+     * When the account's first and last name were VERIFIED (OxyHQ/oxy#2602). The
+     * name is public and the default name in every Oxy app, and editable for now;
+     * once this is set, `nameFirst`/`nameLast` can no longer be edited by the
+     * account (`NAME_VERIFIED_LOCKED`) until a re-verification clears it. NULL: not
+     * verified, editable. Oxy has no verification flow yet: the column and its lock
+     * ship first so nothing that later sets it has to touch the edit path.
+     */
+    nameVerifiedAt: timestamptz(),
 
     // ---- account graph -----------------------------------------------------
     kind: text({ enum: ACCOUNT_KINDS }).notNull().default('personal'),

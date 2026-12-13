@@ -243,7 +243,7 @@ public func exactAmount(_ minor: Int, digits: Int) -> ExactAmount {
 public func formatApprovalAmount(_ minor: Int, _ currency: String) -> String {
   let digits = currencyMinorDigits(currency)
   let amount = exactAmount(minor, digits: digits)
-  let whole = amount.whole.toFloat().formatted(fractionDigits: 0...0)
+  let whole = Double(amount.whole).formatted(fractionDigits: 0...0)
   // The locale's decimal mark: the one character of `1.5` that is not a digit.
   var mark = "."
   for ch in (1.5).formatted(fractionDigits: 1...1) {

@@ -1,6 +1,10 @@
 import { utf16MinLength } from '@oxy.so/contracts';
 import { z } from 'zod';
-import { reauthProofSchema, secondFactorCodeSchema } from '@oxy.so/contracts';
+import {
+  organizationDeletionChoicesSchema,
+  reauthProofSchema,
+  secondFactorCodeSchema,
+} from '@oxy.so/contracts';
 import { privacySettingsSchema } from './privacy.schemas';
 
 // Shared params for routes with :userId
@@ -47,6 +51,12 @@ export const deleteAccountSchema = z.object({
   /** An account with a key AND an authenticator: its code or a backup code. */
   totpCode: secondFactorCodeSchema.optional(),
   confirmText: z.string().trim().check(utf16MinLength(1)),
+  /**
+   * What to do with each organization the person is the ONLY owner of, keyed by its
+   * account id (see `GET /users/me/deletion-check`). Optional: one not named gets the
+   * default outcome, and deleting the account is never refused because of one.
+   */
+  organizations: organizationDeletionChoicesSchema.optional(),
 });
 export type DeleteAccountBody = z.infer<typeof deleteAccountSchema>;
 

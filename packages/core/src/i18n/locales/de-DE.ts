@@ -831,7 +831,7 @@ const dict = {
     immediateStart:
       'Ich akzeptiere die {{terms}} und möchte sofort starten; wenn ich innerhalb von 14 Tagen widerrufe, erhalte ich den ungenutzten Anteil zurück.',
     termsLink: 'Bedingungen',
-    annexD: 'Anhang D (Oxy One)',
+    oneTerms: 'Nutzungsbedingungen, Abschnitt 25 (Oxy One)',
     signIn: 'Zum Fortfahren anmelden',
     continue: 'Weiter zur Zahlung',
     checkStatus: 'Zahlungsstatus prüfen',

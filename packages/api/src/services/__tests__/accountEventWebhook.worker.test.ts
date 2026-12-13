@@ -14,7 +14,7 @@ import { serviceTokenPublicJwks } from '../../config/serviceTokenSigning';
 import { accountEventDeliveries } from '../../db/schema/accountEvents';
 import { applications } from '../../db/schema/applications';
 import { users } from '../../db/schema/users';
-import { recordAccountDeletedEvent } from '../accountEvents.service';
+import { recordAccountDeletedEvent, recordProfileUpdatedEvents } from '../accountEvents.service';
 import {
   ACCOUNT_EVENT_WEBHOOK_MAX_ATTEMPTS,
   accountEventBackoffMs,
@@ -95,6 +95,42 @@ async function seedDeletion(webhookUrl: string | null) {
     personId: person.id,
     username: person.username,
   };
+}
+
+/** A `profile.updated` event addressed to one application, the others' deliveries parked. */
+async function seedProfileUpdate(webhookUrl: string | null) {
+  const suffix = randomUUID().slice(0, 8);
+  const [owner] = await getDb()
+    .insert(users)
+    .values({ username: `prof-owner-${suffix}`, email: `prof-owner-${suffix}@example.test` })
+    .returning({ id: users.id });
+  const [app] = await getDb()
+    .insert(applications)
+    .values({ name: `Prof ${suffix}`, ownerAccountId: owner.id, type: 'first_party', webhookUrl })
+    .returning({ id: applications.id });
+  const personId = `person-${suffix}`;
+  const recorded = await recordProfileUpdatedEvents(getDb(), {
+    userId: personId,
+    targets: [{ applicationId: app.id, fields: ['avatar', 'bio'] }],
+  }).then((events) => {
+    const [event] = events;
+    if (!event) throw new Error('no profile.updated event was recorded');
+    return event;
+  });
+  await getDb()
+    .update(accountEventDeliveries)
+    .set({ deliveredAt: new Date() })
+    .where(
+      and(
+        isNull(accountEventDeliveries.deliveredAt),
+        isNull(accountEventDeliveries.failedAt),
+        or(
+          ne(accountEventDeliveries.eventId, recorded.eventId),
+          ne(accountEventDeliveries.applicationId, app.id),
+        ),
+      ),
+    );
+  return { eventId: recorded.eventId, applicationId: app.id, personId };
 }
 
 async function delivery(eventId: string, applicationId: string) {
@@ -293,6 +329,56 @@ describe('account event webhook worker', () => {
     const row = await delivery(seeded.eventId, seeded.applicationId);
     expect(row.deliveredAt).toBeNull();
     expect(row.claimedBy).toBe('other-worker');
+  });
+
+  it('pushes a profile.updated token that names its fields and nothing else', async () => {
+    const seeded = await seedProfileUpdate('https://rp.example/webhooks/profile');
+    const requests: AccountEventWebhookRequest[] = [];
+
+    await runFor(seeded.applicationId, async (request) => {
+      requests.push(request);
+      return 202;
+    });
+
+    const ours = requests.filter((request) => request.eventId === seeded.eventId);
+    const [pushed] = ours;
+    if (!pushed) throw new Error('the profile.updated event was not pushed');
+    expect(ours).toHaveLength(1);
+    expect(pushed.url).toBe('https://rp.example/webhooks/profile');
+    expect(pushed.eventType).toBe('profile.updated');
+
+    jest.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ keys: serviceTokenPublicJwks() }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const verified = await new OxyServer({
+      baseURL: 'https://api.oxy.test',
+    }).accountEvents.verifyEvent(pushed.token, { audience: seeded.applicationId });
+    expect(verified).toMatchObject({
+      eventId: seeded.eventId,
+      type: 'profile.updated',
+      userId: seeded.personId,
+      fields: ['avatar', 'bio'],
+      applicationId: seeded.applicationId,
+    });
+    expect(verified).not.toHaveProperty('username');
+
+    const row = await delivery(seeded.eventId, seeded.applicationId);
+    expect(row.deliveredAt).not.toBeNull();
+    expect(row.attempts).toBe(1);
+  });
+
+  it('closes the push path of a profile.updated for an application with no webhook, leaving it to the pull feed', async () => {
+    const seeded = await seedProfileUpdate(null);
+    const deliver = jest.fn(async () => 202);
+    await runFor(seeded.applicationId, deliver);
+    const row = await delivery(seeded.eventId, seeded.applicationId);
+    expect(row.failedAt).not.toBeNull();
+    expect(row.lastError).toContain('pull feed');
+    expect(row.attempts).toBe(0);
   });
 
   it('backs off exponentially and caps at six hours', () => {

@@ -138,7 +138,7 @@ export const QUEUE_ONLY_JOBS = ['api-image'];
  * the ci.yml jobs it gates and the changed paths that run them.
  *
  * `android-kotlin` compiles Gradle modules that live inside workspaces
- * (packages/commons/modules, packages/services/android) and an `expo prebuild`
+ * (packages/commons/modules) and an `expo prebuild`
  * of Commons; no workspace closure describes "the Kotlin and the manifest
  * plugins", and most of those packages' changes are TypeScript the job never
  * looks at. This is the exact rule the job used to apply in its own first step
@@ -163,11 +163,10 @@ export const PATH_SUITES = {
   android: {
     jobs: ['android-kotlin'],
     pattern:
-      /^(packages\/services\/(android\/|plugins\/|expo-module\.config\.json|package\.json)|packages\/commons\/(modules\/|plugins\/|app\.config\.js|package\.json)|packages\/accounts\/(app\.config\.js|package\.json)|packages\/app-preset\/(plugin|bin)\/|packages\/expo-splash\/|\.github\/workflows\/ci\.yml)/,
+      /^(packages\/commons\/(modules\/|plugins\/|app\.config\.js|package\.json)|packages\/accounts\/(app\.config\.js|package\.json)|packages\/app-preset\/(plugin|bin)\/|packages\/expo-splash\/|\.github\/workflows\/ci\.yml)/,
     lockfileRoots: [
       'packages/commons',
       'packages/accounts',
-      'packages/services',
       'packages/expo-splash',
       'packages/app-preset',
     ],

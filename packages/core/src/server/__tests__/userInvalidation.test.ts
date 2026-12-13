@@ -44,6 +44,28 @@ describe('@oxy.so/core/server publishOxyUserInvalidation', () => {
     expect(typeof payload.at).toBe('number');
   });
 
+  it('carries the presentation fields, de-duplicated, and never an application id', () => {
+    const publisher = makePublisher();
+    const published = publishOxyUserInvalidation(publisher, 'user-1', 'profile', undefined, {
+      fields: ['bio', 'avatar', 'bio'],
+    });
+
+    expect(published).toBe(true);
+    const payload = JSON.parse(publisher.calls[0].message);
+    expect(payload.fields).toEqual(['bio', 'avatar']);
+    expect(Object.keys(payload).sort()).toEqual(['at', 'fields', 'reason', 'userId']);
+  });
+
+  it('omits `fields` when none are given, so the message is the one it always was', () => {
+    const publisher = makePublisher();
+    publishOxyUserInvalidation(publisher, 'user-1', 'profile', undefined, { fields: [] });
+    publishOxyUserInvalidation(publisher, 'user-1', 'profile');
+
+    for (const call of publisher.calls) {
+      expect(Object.keys(JSON.parse(call.message)).sort()).toEqual(['at', 'reason', 'userId']);
+    }
+  });
+
   it('puts NOTHING on the wire for graph churn', () => {
     // The whole point of the suppression: not a message subscribers discard,
     // but no message at all. Bulk follow moves up to 200 edges per call.
@@ -121,6 +143,31 @@ describe('@oxy.so/core/server createOxyUserInvalidationHandler', () => {
     createOxyUserInvalidationHandler({ onInvalidate })(validMessage);
 
     expect(onInvalidate).toHaveBeenCalledWith({ userId: 'user-1', reason: 'profile', at: 1 });
+  });
+
+  it('hands the changed fields to app-specific eviction when the event carries them', () => {
+    const onInvalidate = jest.fn();
+    createOxyUserInvalidationHandler({ onInvalidate })(
+      JSON.stringify({ userId: 'user-1', reason: 'profile', fields: ['bio', 'links'], at: 1 }),
+    );
+
+    expect(onInvalidate).toHaveBeenCalledWith({
+      userId: 'user-1',
+      reason: 'profile',
+      fields: ['bio', 'links'],
+      at: 1,
+    });
+  });
+
+  it('drops a message whose `fields` names something that is not a presentation field', () => {
+    const onInvalidate = jest.fn();
+    const onError = jest.fn();
+    createOxyUserInvalidationHandler({ onInvalidate, onError })(
+      JSON.stringify({ userId: 'user-1', reason: 'profile', fields: ['nameFirst'], at: 1 }),
+    );
+
+    expect(onInvalidate).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
   });
 
   it('drops an unparseable message without throwing', () => {

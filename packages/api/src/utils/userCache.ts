@@ -16,7 +16,7 @@
  * `req.user` must normalize it rather than assume `Date`.
  */
 
-import type { OxyUserChangeReason } from '@oxy.so/contracts';
+import type { AppProfileField, OxyUserChangeReason } from '@oxy.so/contracts';
 import { publishOxyUserInvalidation } from '@oxy.so/core/server';
 
 import { getRedisClient } from '../config/redis';
@@ -138,8 +138,19 @@ class UserCache {
    *   over-broadcasts (a wasted eviction) rather than under-broadcasts (stale
    *   identity nobody can see is stale). Only high-frequency, non-identity
    *   churn should opt down to `'graph'`.
+   * @param fields - The presentation fields (`displayName`, `avatar`, `bio`,
+   *   `links`) the change touched, when it touched only those; subscribers
+   *   receive them as `event.fields` and may keep what they do not cover.
+   *   Omitted: "anything may have changed", the message every existing caller
+   *   has always sent. NEVER an application id: the channel is read by every
+   *   backend, so naming the application whose profile changed would tell each
+   *   of them which products a person uses (OxyHQ/oxy#2602).
    */
-  invalidate(userId: string, reason: OxyUserChangeReason = 'profile'): void {
+  invalidate(
+    userId: string,
+    reason: OxyUserChangeReason = 'profile',
+    fields?: readonly AppProfileField[],
+  ): void {
     if (!userId) return;
     this.evict(userId);
 
@@ -150,14 +161,20 @@ class UserCache {
       // its TTL — never correctness — so nothing here may surface as an error.
       // `getRedisClient()` is never put in subscriber mode (the Socket.IO adapter
       // takes `duplicate()`s), so PUBLISH on it is legal.
-      publishOxyUserInvalidation(redis, userId, reason, (err: unknown) => {
-        logger.warn('userCache: invalidation publish failed', {
-          component: LOG_COMPONENT,
-          userId,
-          reason,
-          err: err instanceof Error ? err.message : String(err),
-        });
-      });
+      publishOxyUserInvalidation(
+        redis,
+        userId,
+        reason,
+        (err: unknown) => {
+          logger.warn('userCache: invalidation publish failed', {
+            component: LOG_COMPONENT,
+            userId,
+            reason,
+            err: err instanceof Error ? err.message : String(err),
+          });
+        },
+        { fields },
+      );
     }
   }
 

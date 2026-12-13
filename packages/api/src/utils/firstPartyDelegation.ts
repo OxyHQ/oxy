@@ -44,6 +44,8 @@ export const OXY_PLATFORM_RECEIVERS = [
   'app-invitations',
   /** Any internal tool of a live first-party capability catalogue (execution authorizations). */
   'tools',
+  /** A person's profile as an application shows it (`/app-profiles/self/users/:userId`). */
+  'app-profiles',
 ] as const;
 
 export type OxyPlatformReceiver = (typeof OXY_PLATFORM_RECEIVERS)[number];

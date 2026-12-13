@@ -754,16 +754,40 @@ public final class OxyAccount {
     await authenticatedSend(method, path, session: self.session, json: json, baseURL: self.apiURL)
   }
 
-  /// `PUT /users/me` (`users.updateMe`): the profile and settings fields of `updates` saved, and the account
-  /// as the server now holds it shown at once. A refusal throws its `SignInFailure`.
+  /// `PUT /users/me` (`users.updateMe`) through Bloom's `Mutation`: the account shows the edit from the moment it is sent
+  /// (`editedUserRecord`), so every screen reading it (the app's profile, the account menu, the editor's rows) changes at once; the
+  /// account as the server now holds it takes its place (`reconcile:`), and a refusal puts back the account as it was before
+  /// (`rollback:`) and throws its `SignInFailure`. Another account in front by then is left alone.
   public func updateProfile(_ updates: JSONValue) async throws -> OxyUser? {
-    let saved = readUser(try authPayload(await self.send(.put, "/users/me", json: updates)))
-    if let user = saved {
-      if user.id == self.session.userId {
-        self.loaded = user
+    let before = self.user
+    let call = Mutation(
+      key: ["oxy-update-profile"],
+      optimistic: { _, edit in self.holdOwn(before.flatMap { held in readUser(editedUserRecord(held.raw, edit)) }) },
+      reconcile: { _, saved, _ in self.holdOwn(saved) },
+      rollback: { _, _, _ in self.holdOwn(before) },
+    ) { (edit: JSONValue) in
+      readUser(try authPayload(await self.profileSend(edit)))
+    }
+    return try await call(updates)
+  }
+
+  /// `user` held as the account, while it is the account in front.
+  func holdOwn(_ user: OxyUser?) {
+    if let held = user {
+      if held.id == self.session.userId {
+        self.loaded = held
       }
     }
-    return saved
+  }
+
+  /// How `updateProfile` reaches Oxy: `PUT /users/me` as this account. The tests give their own.
+  @ObservationIgnored public var profileWire: ((JSONValue) async -> AuthReply)? = none
+
+  func profileSend(_ edit: JSONValue) async -> AuthReply {
+    if let given = self.profileWire {
+      return await given(edit)
+    }
+    return await self.send(.put, "/users/me", json: edit)
   }
 
   /// Another read that carries the signed-in person (a device session's row, `DeviceSession`'s `refs: { user: User }`) joins the

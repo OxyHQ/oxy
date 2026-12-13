@@ -55,6 +55,7 @@ import {
   OXY_USER_INVALIDATION_CHANNEL,
   isPublishedOxyUserChangeReason,
   oxyUserInvalidationEventSchema,
+  type AppProfileField,
   type OxyUserChangeReason,
   type OxyUserInvalidationEvent,
 } from '@oxy.so/contracts';
@@ -88,18 +89,30 @@ export interface OxyInvalidationPublisher {
  * @param userId    - The Oxy user whose record changed.
  * @param reason    - How the record changed. See {@link OxyUserChangeReason}.
  * @param onError   - Optional diagnostic sink for a failed publish.
+ * @param options   - `fields`: the presentation fields (`displayName`, `avatar`,
+ *                    `bio`, `links`) the change touched, when it touched only
+ *                    those; subscribers receive them as `event.fields`. Omit it
+ *                    (or pass none) for "anything may have changed". Never name
+ *                    an application here: the channel is shared by every backend.
  */
 export function publishOxyUserInvalidation(
   publisher: OxyInvalidationPublisher,
   userId: string,
   reason: OxyUserChangeReason,
   onError?: (error: unknown) => void,
+  options: { fields?: readonly AppProfileField[] } = {},
 ): boolean {
   if (!userId || !isPublishedOxyUserChangeReason(reason)) {
     return false;
   }
 
-  const event: OxyUserInvalidationEvent = { userId, reason, at: Date.now() };
+  const fields = options.fields ? [...new Set(options.fields)] : [];
+  const event: OxyUserInvalidationEvent = {
+    userId,
+    reason,
+    ...(fields.length > 0 ? { fields } : {}),
+    at: Date.now(),
+  };
 
   try {
     const result = publisher.publish(OXY_USER_INVALIDATION_CHANNEL, JSON.stringify(event));

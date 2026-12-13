@@ -629,7 +629,7 @@ public struct FileManagementScreen: View {
   /// blocked or lost file), each the kit's small subtle round button with its 18 glyph.
   func actions(_ file: OxyFile) -> View {
     let previewable = file.status != "lost" && (isImageFile(file) || file.contentType.hasPrefix("video/") || file.contentType.contains("pdf"))
-    HStack(alignment: .center, spacing: "6") {
+    HStack(alignment: .center, spacing: .xsPlus) {
       if previewable {
         Button(Icon(.eye).frame(width: fileSizes.space.actionGlyph, height: fileSizes.space.actionGlyph))
           .iconOnly()
@@ -894,10 +894,10 @@ public struct FileManagementScreen: View {
         stat("\((files ?? []).count)", text("total"))
       }
     }
-    .padding(.horizontal, "14")
-    .padding(.vertical, "10")
+    .padding(.horizontal, .mdPlus)
+    .padding(.vertical, .smPlus)
     .background(.card)
-    .corner("18")
+    .corner(.xl)
     .frame(width: .full)
   }
 

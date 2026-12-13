@@ -10,8 +10,8 @@ import {
 import { productBenefitSchema } from '../access';
 
 /**
- * Annex D of the published Terms (oxy.so/transparency/legal/terms, #section-26) is the
- * legal source for plan terms. The tables below are copied from it verbatim, in the
+ * Section 25 of the published Terms of Service (oxy.so/transparency/legal/terms, #section-26
+ * still resolves to it) is the legal source for plan terms. The tables below are copied from it verbatim, in the
  * units it prints (US$ amounts as minor units, GB, credits a month, discount %). A
  * change to `one.ts` that departs from the Terms fails here; the fix is to republish
  * the Terms first, never to edit these numbers to follow the code.
@@ -105,14 +105,14 @@ function summarize(audience: OneAudience, mode: PersonalPlanMode = 'individual')
   ]);
 }
 
-describe('Annex D plans and prices', () => {
-  test('D2.2 Personal (individual)', () => expect(summarize('personal')).toEqual(personal));
-  test('D2.3 Personal (Family)', () => expect(summarize('personal', 'family')).toEqual(family));
-  test('D2.4 Creator', () => expect(summarize('creator')).toEqual(creator));
+describe('Terms of Service, section 25.2: plans and prices', () => {
+  test('Personal (individual)', () => expect(summarize('personal')).toEqual(personal));
+  test('Personal (Family)', () => expect(summarize('personal', 'family')).toEqual(family));
+  test('Creator', () => expect(summarize('creator')).toEqual(creator));
 
-  test('D2.5 Business base and per-seat terms', () => {
+  test('Business base and per-seat terms', () => {
     // name, base/mo, seat/mo, base/yr, seat/yr, storage base+seat GB, credits base+seat, discount
-    const annex = [
+    const published = [
       ['Go', 3900, 900, 37440, 8640, 20, 5, 8000, 2000, 15],
       ['Pro', 9999, 1900, 95990, 18240, 100, 10, 25000, 5000, 25],
       ['Max', 19900, 2900, 191040, 27840, 500, 25, 60000, 8000, 30],
@@ -131,10 +131,10 @@ describe('Annex D plans and prices', () => {
         plan.creditsPerSeat,
         plan.creditDiscount,
       ]),
-    ).toEqual(annex);
+    ).toEqual(published);
   });
 
-  test('D2.5 Business app subscriptions and the Mercaria or Homiio choice', () => {
+  test('Business app subscriptions and the Mercaria or Homiio choice', () => {
     const plans = getOnePlanDefinitions('business');
     const names = (apps: readonly { name: string; tier: string }[]) =>
       apps.map((app) => `${app.name} ${app.tier}`);
@@ -155,7 +155,7 @@ describe('Annex D plans and prices', () => {
     ]);
   });
 
-  test('only Business plans carry the Boost allowance (D6.3)', () => {
+  test('only Business plans carry the Boost allowance (section 25.6.3)', () => {
     for (const [audience, mode] of [
       ['personal', 'individual'],
       ['personal', 'family'],
@@ -167,7 +167,7 @@ describe('Annex D plans and prices', () => {
   });
 });
 
-describe('Annex D6.3 Business Boost allowance', () => {
+describe('Terms of Service, section 25.6.3: Business Boost allowance', () => {
   test('is US$50 a month, as one configured base value', () => {
     expect(OXY_ONE_BUSINESS_BOOST_BASE_MINOR_UNITS).toBe(5000);
     expect(businessBoostGrantMinorUnits('USD')).toBe(5000);

@@ -703,6 +703,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         effect: 'read',
         purpose: 'Reads the receipts of the memberships you pay for.',
       },
+      {
+        on: platformReceiver('app-profiles'),
+        effect: 'write',
+        purpose: 'Saves the name, picture, bio and links you set for your Mention profile.',
+      },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Mention', '899773466')],
     description: 'Official Oxy social media app with fediverse support.',
@@ -878,6 +883,11 @@ export const SEED_APPS: SeedAppSpec[] = [
         on: platformReceiver('product-access'),
         effect: 'read',
         purpose: 'Checks Allo Plus for the original-quality photos and videos you send in chats.',
+      },
+      {
+        on: platformReceiver('app-profiles'),
+        effect: 'write',
+        purpose: 'Saves the bio you set for your Allo profile.',
       },
     ],
     trustedPublishers: [otaPublisher('OxyHQ/Allo', '1097863886')],

@@ -146,10 +146,12 @@ describe('VERSIONS drift guard', () => {
       contracts: 'oxy\\.so-contracts-',
       core: 'oxy\\.so-core-',
       db: 'oxy\\.so-db-',
-      services: 'oxy\\.so-services-',
       'app-preset': 'oxy\\.so-app-preset-',
     } as const;
 
+    // Services is not among them: since 17.0.0 it is the Bloom package alone, and the
+    // templates' React frontend takes the published 15.x (or older) they pin.
+    expect(workflow).not.toContain('oxy\\.so-services-');
     for (const [pkg, tarballPrefix] of Object.entries(tarballPrefixes)) {
       expect(workflow).toContain(`packages/${pkg}/**`);
       expect(workflow).toContain(`packages/$package`);

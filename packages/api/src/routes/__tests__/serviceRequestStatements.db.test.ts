@@ -205,16 +205,17 @@ const cases: RouteCase[] = [
     name: 'GET /profiles/username/:username',
     send: () =>
       request(server).get(`/profiles/username/${targetUsername}`).auth(token, { type: 'bearer' }),
-    // Was 9 and 9.
-    statements: 6,
+    // Was 9 and 9. +1 statement: the calling application's profile override (OxyHQ/oxy#2602),
+    // a primary-key lookup issued in parallel with the other reads, so `serial` is unchanged.
+    statements: 7,
     serial: 5,
   },
   {
     name: 'GET /profiles/username/:handle (federated)',
     send: () =>
       request(server).get(`/profiles/username/${federatedHandle}`).auth(token, { type: 'bearer' }),
-    // Was 10 and 10.
-    statements: 8,
+    // Was 10 and 10. +1: the calling application's profile override, in parallel (see above).
+    statements: 9,
     serial: 7,
   },
 ];

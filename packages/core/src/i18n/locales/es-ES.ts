@@ -2689,7 +2689,7 @@ const dict = {
     immediateStart:
       'Acepto los {{terms}} y quiero empezar ya; si desisto en 14 días me devuelven la parte no usada.',
     termsLink: 'Términos',
-    annexD: 'Anexo D (Oxy One)',
+    oneTerms: 'Términos del servicio, sección 25 (Oxy One)',
     signIn: 'Iniciar sesión para continuar',
     continue: 'Continuar al pago',
     checkStatus: 'Comprobar estado del pago',

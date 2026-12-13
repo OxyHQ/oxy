@@ -452,9 +452,9 @@ public func clearPlusCheckoutKey(_ product: PlusProduct, accountId: String, bind
   if store.string(key) == completed { store.remove(key) }
 }
 
-/// The paid services' terms a Plus is sold under (`OXY_PAID_SERVICES_TERMS_URL`) and Oxy One's Annex D (`OXY_ANNEX_D_TERMS_URL`).
+/// The paid services' terms a Plus is sold under (`OXY_PAID_SERVICES_TERMS_URL`) and section 25 of the Terms of Service, which Oxy One is sold under (`OXY_ONE_TERMS_URL`; the `#section-26` anchor still resolves to section 25).
 public let OXY_PAID_SERVICES_TERMS_URL = "https://oxy.so/transparency/legal/terms/#section-12"
-public let OXY_ANNEX_D_TERMS_URL = "https://oxy.so/transparency/legal/terms/#section-26"
+public let OXY_ONE_TERMS_URL = "https://oxy.so/transparency/legal/terms/#section-26"
 
 /// "Cancel anytime in {settings} → Plus", with the app's own name for its settings, so the path is the one the payer finds: under the
 /// price and before paying.

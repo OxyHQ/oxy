@@ -73,6 +73,7 @@ import {
   type AccountRole,
 } from '../utils/accountRoles';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/error';
+import { assertVerifiedNameUnchanged } from '../utils/nameVerification';
 import { accountNameInvalidKey, accountNameInvalidMessage, isValidAccountName } from '@oxy.so/core';
 import {
   assertColorNotReserved,
@@ -896,6 +897,13 @@ export class AccountService {
     }
     if (input.name !== undefined) {
       assertValidAccountName(input.name, account.kind);
+      // A verified name is fixed until it is verified again (`users.name_verified_at`).
+      assertVerifiedNameUnchanged(
+        account.nameVerifiedAt,
+        { first: account.nameFirst, last: account.nameLast },
+        input.name,
+        input.name,
+      );
       // The two columns are independent, so only the supplied half is written.
       if (input.name.first !== undefined) set.nameFirst = input.name.first;
       if (input.name.last !== undefined) set.nameLast = input.name.last;

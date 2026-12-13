@@ -15,6 +15,11 @@
 // `peerDependencies` (a peer range is a compatibility claim, not a pin) and any
 // package this repository itself publishes.
 //
+// A package in MAJOR_HELD never crosses a major: a pin moves to the newest
+// release of its own major. `@oxy.so/services` 16 dropped the React screens and
+// 17 is the Bloom package alone, so a React app on 15.x cannot take either; it
+// moves when it is on Bloom, by hand.
+//
 // The edit is line-based, so a manifest's formatting is never touched. It never
 // downgrades. Output: a Markdown summary on stdout, `changed=true|false` and
 // `summary_file` appended to $GITHUB_OUTPUT.
@@ -31,6 +36,7 @@ const SECTIONS = new Set([
   'resolutions',
   'catalog',
 ]);
+const MAJOR_HELD = new Set(['@oxy.so/services']);
 const SPEC = /^([\^~]?)(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 const LINE = /^(\s*)"([^"]+)":\s*"([^"]*)"(,?)\s*$/;
 
@@ -87,6 +93,21 @@ for (const name of wanted) {
   latest.set(name, v);
 }
 
+// The newest release of `name` inside `major`, or undefined when it has none.
+const newestInMajor = new Map();
+function latestInMajor(name, major) {
+  const key = `${name}@${major}`;
+  if (!newestInMajor.has(key)) {
+    const out = execFileSync('npm', ['view', `${name}@^${major}.0.0`, 'version', '--json'], {
+      encoding: 'utf8',
+    }).trim();
+    const list = out ? [].concat(JSON.parse(out)) : [];
+    const plain = list.filter((v) => /^\d+\.\d+\.\d+$/.test(v));
+    newestInMajor.set(key, plain.length ? plain[plain.length - 1] : undefined);
+  }
+  return newestInMajor.get(key);
+}
+
 // The section a line belongs to: the nearest earlier line of smaller indent
 // that opens an object. `catalogs.<name>` entries sit one level deeper.
 function sectionOf(lines, index, indent) {
@@ -116,9 +137,15 @@ for (const file of files) {
     if (!ok) return;
     const s = spec.match(SPEC);
     if (!s) return;
-    const target = latest.get(name).split('.').map(Number);
-    if (!newer(target, core(s.slice(2, 5).map(Number)))) return;
-    const next = `${s[1]}${latest.get(name)}`;
+    const current = core(s.slice(2, 5).map(Number));
+    let version = latest.get(name);
+    if (MAJOR_HELD.has(name) && Number(version.split('.')[0]) > current[0]) {
+      version = latestInMajor(name, current[0]);
+      if (!version) return;
+    }
+    const target = version.split('.').map(Number);
+    if (!newer(target, current)) return;
+    const next = `${s[1]}${version}`;
     lines[i] = `${indent}"${name}": "${next}"${comma}`;
     rows.push({
       file,

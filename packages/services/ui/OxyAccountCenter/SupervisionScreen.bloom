@@ -331,7 +331,7 @@ public struct SupervisionScreen: View {
 
   /// A row of a section (`styles.row`: 6 apart, 8 above and below).
   func row(_ content: View) -> View {
-    VStack(alignment: .leading, spacing: "6") { content }.padding(.vertical, .sm).frame(width: .full)
+    VStack(alignment: .leading, spacing: .xsPlus) { content }.padding(.vertical, .sm).frame(width: .full)
   }
 
   /// The original's compact empty state (`OxyEmptyState art="family" variant="compact"`).

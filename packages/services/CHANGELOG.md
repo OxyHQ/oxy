@@ -1,5 +1,15 @@
 # Changelog
 
+## 17.0.0
+
+**Breaking.** The package holds no JavaScript: it is the Bloom package alone (`bloom.json`, `ui/`, `Resources/`), which Bloom apps read by path or from npm. Every React, React Native and Expo app that takes `@oxy.so/services` from npm pins 15.x and stays there until it is on Bloom; none was on 16.x.
+
+### Removed
+
+- Every JavaScript entry point and what was behind it: the root and `ui` entries (`OxyProvider`, `useOxy`, `useAuth`, `ProfileButton`, `RequireOxyAuth`, the React account dialog, its hooks and components), `@oxy.so/services/ui/client`, `/ui/server`, `/runtime`, `/organization-draft`, `/notifications` and `/ui/empty-state`.
+- The Expo native modules (`android/`, `ios/`, `expo-module.config.json`: the device-session provider, the identity and asset-file modules, the background session) and the Expo config plugins (`plugins/withOxySharedPermissions`, `withOxyReleaseSigning`, `withSharedDeviceSessionProvider`). Commons and the other Expo apps get them from the 15.x they pin.
+- Every `react`, `react-native`, Expo and other runtime dependency and peer. The one peer left is `@oxy.so/core`, whose Bloom package this one reads at `../core`.
+
 ## 16.1.0
 
 ### Changed

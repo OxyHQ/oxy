@@ -827,7 +827,7 @@ const dict = {
     immediateStart:
       'Saya menerima {{terms}} dan ingin mulai sekarang; jika saya menarik diri dalam 14 hari, saya mendapat pengembalian dana untuk bagian yang belum digunakan.',
     termsLink: 'Ketentuan',
-    annexD: 'Lampiran D (Oxy One)',
+    oneTerms: 'Ketentuan Layanan, bagian 25 (Oxy One)',
     signIn: 'Masuk untuk melanjutkan',
     continue: 'Lanjutkan ke pembayaran',
     checkStatus: 'Periksa status pembayaran',

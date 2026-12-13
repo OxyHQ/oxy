@@ -35,6 +35,9 @@ import {
   type AccountAccessVerdict,
   civicEligibilitySchema,
   type CivicEligibility,
+  resolvedAppProfileSchema,
+  type AppProfilePatch,
+  type ResolvedAppProfile,
 } from '@oxy.so/contracts';
 import type { RequestOptions } from '../HttpService';
 import { type CallOptions, sendWithCallOptions } from '../client/callOptions';
@@ -96,6 +99,7 @@ import {
 import { NotificationsApi } from '../api/notifications';
 import { OxyApiError, retryAfterSecondsOf } from '../OxyServices.errors';
 import { LinkedAccountsApi } from '../api/linkedAccounts';
+import { AppProfilesApi } from '../api/appProfiles';
 import { CivicApi } from '../api/civic';
 import {
   AgencyApi,
@@ -1482,6 +1486,75 @@ export class ServerLinkedAccountsApi extends LinkedAccountsApi {
       'GET',
       `/linked-accounts/by-user/${encodeURIComponent(userId)}`,
     );
+  }
+}
+
+/** What an application may write to a profile: everything but the owner-only link choice. */
+export type AppProfileSelfPatch = Omit<AppProfilePatch, 'linkToOtherProfiles'>;
+
+/**
+ * The calling application's OWN profile of an account
+ * (`/app-profiles/self/users/:userId`). The application is the verified
+ * credential's, never an argument: there is no way to name another one.
+ */
+export class AppProfileSelfApi {
+  constructor(private readonly ctx: OxyContext) {}
+
+  /**
+   * The profile this application shows for `userId`: the values, which of them
+   * are this application's override (`source`), what it `supports`, and the
+   * `version` that keys its cache. Fields it does not support are the Oxy
+   * default. An account the application cannot read answers 404
+   * `APP_PROFILE_NOT_FOUND`, the same as an unknown one.
+   */
+  async get(userId: string): Promise<ResolvedAppProfile> {
+    return resolvedAppProfileSchema.parse(
+      await lane(this.ctx).request(
+        'GET',
+        `/app-profiles/self/users/${encodeURIComponent(userId)}`,
+        undefined,
+        { cache: false },
+      ),
+    );
+  }
+
+  /**
+   * Edit this application's override for `userId`: per field `{ source: 'oxy' }`
+   * returns it to the Oxy default, `{ source: 'app', value }` sets it. The
+   * account holder's `linkToOtherProfiles` choice is not writable here. 400
+   * `FIELD_NOT_SUPPORTED_FOR_APP` for a field the application does not
+   * support; 403 `APP_PROFILE_SCOPE_REQUIRED` when a scoped token lacks the
+   * field's `profile:<field>:write` scope.
+   */
+  async update(userId: string, patch: AppProfileSelfPatch): Promise<ResolvedAppProfile> {
+    return resolvedAppProfileSchema.parse(
+      await lane(this.ctx).request(
+        'PATCH',
+        `/app-profiles/self/users/${encodeURIComponent(userId)}`,
+        patch,
+        { cache: false, retry: false },
+      ),
+    );
+  }
+}
+
+export class ServerAppProfilesApi extends AppProfilesApi {
+  /**
+   * This application's own profile of any account its credential may read or
+   * edit (a scoped token's `profile:*` scopes). A first-party service acts for
+   * the person through {@link actingFor} instead.
+   */
+  get self(): AppProfileSelfApi {
+    return new AppProfileSelfApi(this.ctx);
+  }
+
+  /**
+   * This application's profile of the account an Oxy service acts for (ADR 0066):
+   * its registry entry declares `oxy:app-profiles`, and Oxy checks the account live.
+   */
+  actingFor(actingFor: ActingFor): AppProfileSelfApi {
+    const service = bindActingForLane(lane(this.ctx), actingFor);
+    return new AppProfileSelfApi({ ...this.ctx, request: service.request, service });
   }
 }
 

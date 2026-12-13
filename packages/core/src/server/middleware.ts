@@ -8,6 +8,7 @@ import { hasBoundedServiceTokenLifetime } from './serviceTokenLifetime';
  *
  * Node only; reachable solely from `@oxy.so/core/server`.
  */
+import type { AppProfileField } from '@oxy.so/contracts';
 import type { OxyRequestUser } from './auth';
 import {
   appPermissionErrorBody,
@@ -109,6 +110,79 @@ export interface OxyAccountEvent {
   applicationId: string;
   /** Seconds since the epoch the token was issued at (`iat`). */
   issuedAt: number;
+}
+
+/** The SET `events` member Oxy uses when the profile an application shows for a person changed. */
+export const OXY_PROFILE_UPDATED_EVENT_URI = 'https://oxy.so/events/profile.updated';
+
+/** The account event types a pull feed can carry (`types` option of `accountEvents.list`). */
+export type OxyAccountEventType = 'account.deleted' | 'profile.updated';
+
+/**
+ * A verified `profile.updated` event: the profile THIS application shows for
+ * `userId` changed in `fields` (an edit to the Oxy default that the application
+ * displays, or to this application's own override). Re-read the profile
+ * (`GET /app-profiles/self/users/:userId`, or the public profile) and refresh
+ * what you cache.
+ *
+ * The event carries no values, no username and nothing about any other
+ * application: an event addressed to one application never discloses where else
+ * the person has a profile.
+ */
+export interface OxyProfileUpdatedEvent {
+  /** The event id (`jti`). Stable across webhook retries and the pull feed: dedupe on it. */
+  eventId: string;
+  type: 'profile.updated';
+  userId: string;
+  /** The presentation fields whose effective value changed for this application. At least one. */
+  fields: AppProfileField[];
+  /** ISO-8601 time the change committed. */
+  occurredAt: string;
+  /** The application the event was addressed to (`aud`). */
+  applicationId: string;
+  /** Seconds since the epoch the token was issued at (`iat`). */
+  issuedAt: number;
+}
+
+/** A verified `account.deleted` event, as returned by `verifyEvent` (same shape as {@link OxyAccountEvent}). */
+export type OxyAccountDeletedEvent = OxyAccountEvent;
+
+/** Every account event `verifyEvent` can return; discriminate on `type`. */
+export type OxyAnyAccountEvent = OxyAccountDeletedEvent | OxyProfileUpdatedEvent;
+
+/** A `profile.updated` entry of the pull feed, listed with `types` including `profile.updated`. */
+export interface OxyProfileUpdatedFeedItem {
+  eventId: string;
+  type: 'profile.updated';
+  userId: string;
+  fields: AppProfileField[];
+  occurredAt: string;
+  /** The same signed token the webhook carries. Verify it with `verifyEvent`. */
+  token: string;
+}
+
+/** A page of the pull feed asked with a `types` filter: either event type may appear. */
+export interface OxyAccountEventTypedFeedPage {
+  events: Array<OxyAccountEventFeedItem | OxyProfileUpdatedFeedItem>;
+  nextCursor: string | null;
+}
+
+/**
+ * `accountEvents.list`: without `types` (or with `['account.deleted']` alone) the
+ * original page of deletions; with a `types` filter naming `profile.updated`,
+ * the typed page whose items you discriminate on `type`.
+ */
+export interface OxyAccountEventsList {
+  (options?: {
+    after?: string;
+    limit?: number;
+    types?: undefined;
+  }): Promise<OxyAccountEventFeedPage>;
+  (options: {
+    after?: string;
+    limit?: number;
+    types: readonly OxyAccountEventType[];
+  }): Promise<OxyAccountEventTypedFeedPage>;
 }
 
 /** One entry of the account-event pull feed (`GET /account-events`). */

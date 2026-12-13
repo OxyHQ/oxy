@@ -122,32 +122,6 @@
       "linter": { "rules": { "complexity": { "useMathMinMax": "off" } } }
     },
     {
-      // Services is the React Native package (the rule's domain). Bloom's Button and
-      // Chip render string children inside their own <Text>.
-      "includes": ["packages/services/**"],
-      "linter": {
-        "rules": {
-          "correctness": {
-            "noReactNativeRawText": { "level": "error", "options": { "skip": ["Button", "Chip"] } }
-          }
-        }
-      }
-    },
-    {
-      // Services tests render through react-dom, where text inside DOM elements is valid.
-      "includes": ["packages/services/**/__tests__/**", "packages/services/**/*.test.*"],
-      "linter": {
-        "rules": {
-          "correctness": {
-            "noReactNativeRawText": {
-              "level": "error",
-              "options": { "skip": ["Button", "Chip", "button", "div", "p", "span"] }
-            }
-          }
-        }
-      }
-    },
-    {
       // Formatter OFF, lint on: source whose exact layout a gate or test reads as
       // text. Formatting any of these turns a check red without a behaviour change.
       "includes": [
@@ -163,12 +137,8 @@
         "packages/api/scripts/readback-jev-principals.ts",
         // packages/commons/__tests__/app/root-layout.test.ts (call-shape regex).
         "packages/commons/app/_layout.tsx",
-        // Content-hashed: its sha256 is in src/assets/fonts/icons/manifest.json,
-        // checked by `check:icon-fonts` before every services build.
-        "packages/services/src/ui/icons/subsetGlyphMaps.ts",
         // packages/contracts usernamePolicySingleSource census: a ±6-line window
         // between a handle-shaped character class and the word username/handle.
-        "packages/services/src/ui/oauth/explicitOAuthConsent.ts",
         "packages/mcp/src/internalTransport.ts",
         "packages/api/src/services/externalProfileInspection.service.ts",
         // Read as text by the Guards job's deploy-script tests: scripts/test-service-
@@ -249,9 +219,8 @@
       }
     },
     {
-      // Console (@tanstack/eslint-config) and test-app-vite (eslint/typescript-eslint
-      // recommended) had these at error level; Biome does not enable them by default.
-      "includes": ["packages/console/**", "packages/test-app-vite/**"],
+      // Console (@tanstack/eslint-config) had these at error level; Biome does not enable them by default.
+      "includes": ["packages/console/**"],
       "linter": {
         "rules": {
           "style": { "useConst": "error", "noNamespace": "error" },
@@ -296,7 +265,6 @@
         "packages/federation/src/**",
         "packages/mcp/src/**",
         "packages/protocol/src/**",
-        "packages/services/src/**",
         "packages/stickers/src/**",
         "packages/telemetry/src/**",
         "packages/utils/src/**"
