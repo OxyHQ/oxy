@@ -269,13 +269,17 @@ jobs:
           console.log('NODE_ENV=production');
           EOF
 
-      # The caller's computed version (`version`), written into the checkout's bloom.json `app` with its derived build. The plan
-      # below reads it back and fails unless it is exactly this version.
+      # The caller's computed version (`version`), written into the checkout's bloom.json `app` with its derived build. The caller
+      # computes it from its tags; Play may hold a higher versionCode than any tag (an upload whose run failed before tagging, one
+      # made by hand), so the version is raised above the highest Play holds for the package (the phone's line, and the TV's less
+      # 1,000,000,000: both jobs of a release reach the same version), never colliding. The plan below reads it back
+      # (`PLANNED_VERSION`) and fails unless it is exactly this version.
       - name: The version the caller computed
         if: inputs.version != ''
         working-directory: ${{ env.APP_PATH }}
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          PACKAGE: ${{ inputs.expect-package }}
         run: |
           set -euo pipefail
           if [ "$BUILDER" != bloom-native ] || [ ! -f bloom.json ]; then
@@ -283,11 +287,52 @@ jobs:
             exit 1
           fi
           node - <<'EOF'
-          const { readFileSync, writeFileSync } = require('node:fs');
-          const version = process.env.RELEASE_VERSION;
-          const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-          if (!parts || +parts[2] > 999 || +parts[3] > 999) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
-          const build = +parts[1] * 1000000 + +parts[2] * 1000 + +parts[3];
+          const { readFileSync, writeFileSync, appendFileSync } = require('node:fs');
+          const { createSign } = require('node:crypto');
+          const TV_OFFSET = 1000000000;
+          const encode = (v) => { const p = /^(\d+)\.(\d+)\.(\d+)$/.exec(v); return p && +p[2] <= 999 && +p[3] <= 999 ? +p[1] * 1000000 + +p[2] * 1000 + +p[3] : NaN; };
+          const decode = (code) => `${Math.floor(code / 1000000)}.${Math.floor((code % 1000000) / 1000)}.${code % 1000}`;
+          // The highest phone-line versionCode Play holds for the package (bundles, APKs, every track's releases), or 0 when Play
+          // cannot be asked (no key, no app yet): read-only, its edit deleted.
+          async function playHighest(pkg) {
+            const file = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE;
+            if (!pkg || !file) return 0;
+            const key = JSON.parse(readFileSync(file, 'utf8'));
+            const b64url = (value) => Buffer.from(value).toString('base64url');
+            const now = Math.floor(Date.now() / 1000);
+            const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify({ iss: key.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }))}`;
+            const assertion = `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(key.private_key, 'base64url')}`;
+            const token = (await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) })).json()).access_token;
+            if (!token) return 0;
+            const api = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${pkg}`;
+            const call = async (method, url) => { const r = await fetch(url, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Length': '0' } }); const t = await r.text(); return { status: r.status, json: t ? JSON.parse(t) : {} }; };
+            const edit = await call('POST', `${api}/edits`);
+            if (edit.status !== 200) return 0;
+            const at = `${api}/edits/${edit.json.id}`;
+            try {
+              const [bundles, apks, tracks] = await Promise.all([call('GET', `${at}/bundles`), call('GET', `${at}/apks`), call('GET', `${at}/tracks`)]);
+              const codes = [
+                ...(bundles.json.bundles ?? []).map((b) => b.versionCode),
+                ...(apks.json.apks ?? []).map((a) => a.versionCode),
+                ...(tracks.json.tracks ?? []).flatMap((t) => (t.releases ?? []).flatMap((r) => r.versionCodes ?? [])),
+              ].map(Number).map((c) => (c >= TV_OFFSET ? c - TV_OFFSET : c));
+              return Math.max(0, ...codes);
+            } finally {
+              await call('DELETE', at);
+            }
+          }
+          (async () => {
+          let version = process.env.RELEASE_VERSION;
+          if (Number.isNaN(encode(version))) throw new Error(`version ${version} is not MAJOR.MINOR.PATCH (minor and patch under 1000)`);
+          const highest = await playHighest(process.env.PACKAGE);
+          if (encode(version) <= highest) {
+            // 1.2.999 plus one is 1.3.0 by the encoding itself.
+            const raised = decode(highest + 1);
+            console.log(`::notice::Play already holds versionCode ${highest} (${decode(highest)}): ${version} is raised to ${raised}.`);
+            version = raised;
+          }
+          appendFileSync(process.env.GITHUB_ENV, `PLANNED_VERSION=${version}\n`);
+          const build = encode(version);
           const src = readFileSync('bloom.json', 'utf8');
           const at = src.search(/"app"\s*:\s*\{/);
           if (at < 0) throw new Error('bloom.json has no `app`');
@@ -299,13 +344,17 @@ jobs:
           if (found !== 2) throw new Error("bloom.json's app names no version or build to replace");
           writeFileSync('bloom.json', src.slice(0, at) + app);
           console.log(`::notice::Releasing version ${version} (build ${build}), computed by the caller.`);
+          })().catch((error) => {
+            console.log(`::error::${error.message}`);
+            process.exit(1);
+          });
           EOF
 
       - name: Is this version released?
         id: plan
         working-directory: ${{ env.APP_PATH }}
         env:
-          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_VERSION: ${{ env.PLANNED_VERSION || inputs.version }}
         run: |
           set -euo pipefail
           if [ "$BUILDER" = bloom-native ] && [ -f bloom.json ]; then
