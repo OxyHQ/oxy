@@ -53,10 +53,14 @@ name: Android release
 #
 # `play-track` names the Play track: `internal` (the default), a closed testing
 # track (`alpha`, Play's built-in one, or a custom closed track's name), open
-# testing (`beta`: public opt-in from the store listing, reviewed by Play), or
+# testing (`beta`: public opt-in from the store listing, reviewed by Play),
+# `production` (every user, at once: a release is completed, not staged), or
 # `none` (build, check and archive only: no upload and no release tag, so the
-# next run builds again). Production is refused: a release reaches it only by
-# promotion in Play Console.
+# next run builds again).
+#
+# `halt` builds nothing: it halts the newest release on `play-track` (Play stops
+# offering it; what is installed stays), for an emergency. A fix is a new
+# version.
 #
 # `version` releases a `bloom.json` app at a version its caller computed (Mention's and Allo's automatic betas:
 # the last `<tag-prefix>-v*` release's patch plus one): the job writes it, and its derived build, into the checked-out
@@ -98,8 +102,8 @@ on:
       play-track:
         description: >-
           The Google Play track the AAB goes to: `internal`, a closed testing track (`alpha`, or a
-          custom closed track's name), open testing (`beta`), or `none` (build and archive only, no
-          upload, no release). `production` is refused.
+          custom closed track's name), open testing (`beta`), `production` (every user at once), or
+          `none` (build and archive only, no upload, no release).
         type: string
         default: internal
       public-apks:
@@ -143,6 +147,12 @@ on:
           `--tv`, its versionCode the phone's plus 1,000,000,000, uploaded to the track's TV form factor (`tv:<play-track>`).
         type: boolean
         default: false
+      halt:
+        description: >-
+          Build nothing and halt the newest release on `play-track` (the TV form factor's with `tv`): Play stops offering it to
+          anyone who has not installed it. For an emergency; a fix is a new version.
+        type: boolean
+        default: false
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
@@ -156,6 +166,7 @@ permissions:
 jobs:
   release:
     name: Build and release
+    if: ${{ !inputs.halt }}
     runs-on: [self-hosted, seldon]
     timeout-minutes: 90
     concurrency:
@@ -191,14 +202,8 @@ jobs:
             expo | bloom | bloom-native) ;;
             *) echo "::error::builder is '$BUILDER': expo, bloom or bloom-native."; exit 1 ;;
           esac
-          case "$PLAY_TRACK" in
-            production)
-              echo "::error::play-track is production: a release reaches production only by promotion in Play Console."
-              exit 1
-              ;;
-          esac
           if ! [[ "$PLAY_TRACK" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
-            echo "::error::play-track is '$PLAY_TRACK': internal, alpha, a closed track's name, beta, or none."
+            echo "::error::play-track is '$PLAY_TRACK': internal, alpha, a closed track's name, beta, production, or none."
             exit 1
           fi
           if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
@@ -969,13 +974,16 @@ jobs:
           [ -z "$HEADS" ] || built_with="Built with ${HEADS// /, }."
           if [ "$PUBLIC_APKS" != true ]; then
             cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $GITHUB_SHA, on Google Play's \`$PLAY_TRACK\` testing track. It has no public APK: testers install it from Google Play.
+          Android build $VERSION (versionCode $VERSION_CODE) of \`$PACKAGE\` from $GITHUB_SHA, on Google Play's \`$PLAY_TRACK\` track. It has no public APK: it is installed from Google Play.
 
           $built_with
           NOTES
+            # A production release is the app's release; any other track's is a prerelease.
+            prerelease=(--prerelease)
+            [ "$PLAY_TRACK" != production ] || prerelease=()
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
-              --prerelease \
+              "${prerelease[@]}" \
               --title "$PACKAGE $VERSION (Android)" \
               --notes-file "$RUNNER_TEMP/notes.md"
             echo "::notice::Released $TAG (no public APK)"
@@ -1003,3 +1011,97 @@ jobs:
             --title "$PACKAGE $VERSION (Android)" \
             --notes-file "$RUNNER_TEMP/notes.md"
           echo "::notice::Released $TAG"
+
+  # `halt`: the newest release on the track (the TV form factor's with `tv`), halted. Play stops offering it to anyone who has not
+  # installed it; what is installed stays. On seldon, the one place the Play key is.
+  halt:
+    name: Halt the newest release
+    if: ${{ inputs.halt }}
+    runs-on: [self-hosted, seldon]
+    timeout-minutes: 10
+    concurrency:
+      group: android-release-${{ github.repository }}-${{ inputs.tag-prefix }}-${{ inputs.builder }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Only the default branch halts
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PLAY_TRACK: ${{ inputs.play-track }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::A release is halted only from $DEFAULT_BRANCH, not $GITHUB_REF."
+            exit 1
+          fi
+          if ! [[ "$PLAY_TRACK" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || [ "$PLAY_TRACK" = none ]; then
+            echo "::error::play-track is '$PLAY_TRACK': the track whose newest release is halted."
+            exit 1
+          fi
+      - name: Halt it on Google Play
+        env:
+          PACKAGE: ${{ inputs.expect-package }}
+          PLAY_TRACK: ${{ inputs.tv && format('tv:{0}', inputs.play-track) || inputs.play-track }}
+        run: |
+          node - <<'EOF'
+          const { createSign } = require('node:crypto');
+          const { readFileSync } = require('node:fs');
+          const env = process.env;
+          const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
+          const b64url = (value) => Buffer.from(value).toString('base64url');
+          async function accessToken(key) {
+            const now = Math.floor(Date.now() / 1000);
+            const claims = { iss: key.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 };
+            const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(claims))}`;
+            const signature = createSign('RSA-SHA256').update(unsigned).sign(key.private_key, 'base64url');
+            const response = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${signature}` }),
+            });
+            const body = await response.json();
+            if (!response.ok) throw new Error(`Google token: ${body.error_description ?? body.error}`);
+            return body.access_token;
+          }
+          async function main() {
+            if (!env.PACKAGE) throw new Error('halt needs expect-package: the application whose release is halted');
+            const token = await accessToken(JSON.parse(readFileSync(env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE, 'utf8')));
+            const call = async (method, url, body, headers = {}) => {
+              const response = await fetch(url, { method, headers: { Authorization: `Bearer ${token}`, ...headers }, body });
+              const text = await response.text();
+              return { status: response.status, json: text ? JSON.parse(text) : {} };
+            };
+            const app = `${API}/${env.PACKAGE}`;
+            const edit = await call('POST', `${app}/edits`, '', { 'Content-Length': '0' });
+            if (edit.status !== 200) throw new Error(`Play edit: ${edit.status} ${JSON.stringify(edit.json.error)}`);
+            const editUrl = `${app}/edits/${edit.json.id}`;
+            const track = await call('GET', `${editUrl}/tracks/${env.PLAY_TRACK}`);
+            if (track.status !== 200) throw new Error(`Play track ${env.PLAY_TRACK}: ${track.status} ${JSON.stringify(track.json.error)}`);
+            const releases = track.json.releases ?? [];
+            const newest = (r) => Math.max(0, ...(r.versionCodes ?? []).map(Number));
+            const live = releases
+              .filter((r) => r.status === 'completed' || r.status === 'inProgress')
+              .sort((a, b) => newest(b) - newest(a))[0];
+            if (!live) throw new Error(`${env.PACKAGE} has no live release on ${env.PLAY_TRACK} to halt`);
+            const kept = releases.filter((r) => r !== live && r.status !== 'halted');
+            const put = await call(
+              'PUT',
+              `${editUrl}/tracks/${env.PLAY_TRACK}`,
+              JSON.stringify({ track: env.PLAY_TRACK, releases: [{ ...live, status: 'halted' }, ...kept] }),
+              { 'Content-Type': 'application/json' },
+            );
+            if (put.status !== 200) {
+              throw new Error(`Play could not halt ${live.name} on ${env.PLAY_TRACK}: ${put.status} ${JSON.stringify(put.json.error)}; halt it in Play Console`);
+            }
+            let commit = await call('POST', `${editUrl}:commit`, '', { 'Content-Length': '0' });
+            if (commit.status === 400 && String(commit.json.error?.message).includes('changesNotSentForReview')) {
+              commit = await call('POST', `${editUrl}:commit?changesNotSentForReview=true`, '', { 'Content-Length': '0' });
+            }
+            if (commit.status !== 200) throw new Error(`Play commit: ${commit.status} ${JSON.stringify(commit.json.error)}; halt it in Play Console`);
+            console.log(`::notice::${env.PACKAGE} ${live.name} (versionCode ${newest(live)}) is halted on Google Play track ${env.PLAY_TRACK}.`);
+          }
+          main().catch((error) => {
+            console.log(`::error::${error.message}`);
+            process.exit(1);
+          });
+          EOF
