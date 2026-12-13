@@ -215,8 +215,12 @@ public final class OxyFollows {
     self.seed(account, known)
   }
 
-  /// Asks for the unknown statuses among `ids`, in one read with every other ask of this turn (`resolveFollowStatuses`).
+  /// Asks for the unknown statuses among `ids`, in one read with every other ask of this turn (`resolveFollowStatuses`). Nothing
+  /// signed out, as `seedViewerGraph`: the route is private, and a button asks again once the session lands.
   public func resolve(_ account: OxyAccount, _ ids: [String]) {
+    if !account.session.canUsePrivateApi {
+      return
+    }
     var added = false
     for raw in ids {
       let id = raw.trimmed()
