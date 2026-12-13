@@ -1,5 +1,13 @@
 # Changelog — `@oxy.so/core`
 
+## 7.84.0
+
+Same `@oxy.so/contracts`.
+
+### Added
+
+- **The files of the account a first-party service acts for** (ADR 0066, `oxy:files`), on the server lane (`OxyServer`) with `oxy.assets.actingFor({ accountId, requesterAccountId })`: `listUserMedia(ownerUserId, { limit, offset, inUse, status })` lists its library with what holds each file and its renditions (`GET /assets/service/user-media`), `userMediaUsage(ownerUserId)` answers what it stores and may store (`GET /assets/service/user-media/usage`), and `deleteUserMedia(ownerUserId, fileId)` deletes one that nothing holds (`DELETE /assets/service/user-media/:id`; 409 `FILE_IN_USE` for a file any application references).
+
 ## 7.83.0
 
 Same `@oxy.so/contracts`.

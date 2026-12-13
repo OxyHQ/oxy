@@ -117,11 +117,13 @@ import {
   isUniqueViolation,
   listFilesByOwner,
   classifyApplicationFileDeleteRefusal,
+  classifyAccountFileDeleteRefusal,
   classifyFederatedDeleteRefusal,
   listFilesByApplication,
   markFileLostRow,
   reactivateTrashedFile,
   tombstoneApplicationFile,
+  tombstoneUnheldAccountFile,
   tombstoneFederatedFileForApp,
   tombstoneFile,
   tombstoneOrphanedFederationCacheFile,
@@ -1338,6 +1340,24 @@ export class AssetService {
    * file included). `in_use`: somebody else holds it (a link, a mail
    * attachment, a listing screenshot) — kept, nothing owed.
    */
+  /**
+   * Delete one of `ownerUserId`'s own files for an Oxy service acting for that
+   * account (`DELETE /assets/service/user-media/:id`): only a file nothing
+   * holds ({@link tombstoneUnheldAccountFile}); its storage is owed in the same
+   * transaction, as every delete's.
+   */
+  async deleteUnheldAccountFile(
+    fileId: string,
+    ownerUserId: string,
+  ): Promise<'deleted' | 'not_found' | 'in_use'> {
+    const tombstoned = await this.tombstoneAndOwePurge(
+      (tx) => tombstoneUnheldAccountFile(tx, fileId, ownerUserId),
+      { awaitPurge: true },
+    );
+    if (!tombstoned) return classifyAccountFileDeleteRefusal(fileId, ownerUserId);
+    return 'deleted';
+  }
+
   async deleteApplicationFile(
     fileId: string,
     applicationId: string,

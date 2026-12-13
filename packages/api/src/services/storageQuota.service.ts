@@ -18,6 +18,7 @@ import {
   registerProductAccessConfiguration,
 } from './productAccessPersistence.service';
 import { RENDITIONS_OF_F, ROW_BYTES } from './applicationStorageObservation';
+import { SEED_APPS, type SeedAppSpec } from '../scripts/seedOxyApplicationsSpecs';
 
 /**
  * Storage units, as the site advertises them: DECIMAL (1 GB = 1,000,000,000
@@ -47,6 +48,30 @@ export const STORAGE_FREE_TIER_CUTOVER = new Date('2026-12-02T17:00:00.000Z');
  */
 export const STORAGE_TRANSITION_ENDS_AT = new Date('2027-03-03T00:00:00.000Z');
 export const TRANSITION_STORAGE_FACTOR = 2;
+/**
+ * What an Oxy application's own content account may store (`contentAccountIds`
+ * in the application registry): a first-party tier for the product's catalog
+ * (Mention Watch's films and their renditions), not a person's plan. Admission
+ * still counts every byte against it, renditions included; a bucket's physical
+ * limit is not this.
+ */
+export const FIRST_PARTY_CONTENT_STORAGE_BYTES = 1000 * STORAGE_GB;
+
+/**
+ * {@link FIRST_PARTY_CONTENT_STORAGE_BYTES} for an account a first-party
+ * application declares as its content account, else 0.
+ */
+export function firstPartyContentStorageBytes(
+  userId: string,
+  applications: readonly Pick<SeedAppSpec, 'type' | 'contentAccountIds'>[] = SEED_APPS,
+): number {
+  return applications.some(
+    (app) => app.type === 'first_party' && app.contentAccountIds?.includes(userId),
+  )
+    ? FIRST_PARTY_CONTENT_STORAGE_BYTES
+    : 0;
+}
+
 /** After a downgrade or lapse the previous quota still admits uploads for this long. */
 export const STORAGE_DOWNGRADE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -74,6 +99,8 @@ export interface StorageCapacityDetail {
   standingBytes: number;
   /** The Oxy One / ledger quota in force now (0 when none). */
   entitledBytes: number;
+  /** The first-party content tier of an Oxy application's own content account (0 for any other). */
+  firstPartyContentBytes: number;
   /** A quota that lapsed within the downgrade window (0 when none) and when that window closes. */
   downgradeGraceBytes: number;
   downgradeGraceEndsAt: Date | null;
@@ -124,7 +151,8 @@ export async function storageCapacityDetail(
       downgradeGraceEndsAt = lapsed.graceEndsAt;
     }
   }
-  const standingBytes = Math.max(legacy, entitledBytes);
+  const firstPartyContentBytes = firstPartyContentStorageBytes(userId);
+  const standingBytes = Math.max(legacy, entitledBytes, firstPartyContentBytes);
   const transitionBytes =
     createdAt && createdAt < STORAGE_FREE_TIER_CUTOVER && now < STORAGE_TRANSITION_ENDS_AT
       ? GRANDFATHERED_FREE_STORAGE_BYTES * TRANSITION_STORAGE_FACTOR
@@ -134,6 +162,7 @@ export async function storageCapacityDetail(
     limitBytes,
     standingBytes,
     entitledBytes,
+    firstPartyContentBytes,
     downgradeGraceBytes: downgradeGraceBytes > standingBytes ? downgradeGraceBytes : 0,
     downgradeGraceEndsAt: downgradeGraceBytes > standingBytes ? downgradeGraceEndsAt : null,
     transitionBytes: transitionBytes > standingBytes ? transitionBytes : 0,

@@ -37,9 +37,20 @@ const mockUpload = jest.fn(async (..._args: unknown[]) => ({
   file: { id: 'delegated-file', sha256: 'hash', size: 4, mime: 'image/png', visibility: 'private' },
   deduplicated: false,
 }));
+const mockList = jest.fn(async (..._args: unknown[]) => ({ files: [], total: 0 }));
+const mockDelete = jest.fn(async (..._args: unknown[]): Promise<string> => 'deleted');
+const mockUsage = jest.fn(async (userId: string) => ({ totalUsedBytes: 0, userId }));
 jest.mock('../../services/assetServiceSingleton', () => ({
-  assetService: { uploadUserMediaStreamDetailed: (...args: unknown[]) => mockUpload(...args) },
+  assetService: {
+    uploadUserMediaStreamDetailed: (...args: unknown[]) => mockUpload(...args),
+    listFilesByUser: (...args: unknown[]) => mockList(...args),
+    deleteUnheldAccountFile: (...args: unknown[]) => mockDelete(...args),
+  },
   s3Service: {},
+}));
+jest.mock('../../controllers/storage.controller', () => ({
+  ...jest.requireActual('../../controllers/storage.controller'),
+  accountStorageUsage: (userId: string) => mockUsage(userId),
 }));
 jest.mock('../../services/fileAccessGrant.service', () => ({
   ...jest.requireActual('../../services/fileAccessGrant.service'),
@@ -176,6 +187,75 @@ it("stores a person's media for a declared service with no session or task, and 
       ),
     );
   expect(row).toMatchObject({ applicationId: ALIA_APPLICATION_ID, effect: 'write', count: 1 });
+});
+
+describe('the files of the account an Oxy service acts for: listed, measured and deleted', () => {
+  const call = (
+    method: 'get' | 'delete',
+    path: string,
+    token: string,
+    actingFor: string | undefined,
+    owner: string | undefined = actingFor,
+  ) => {
+    let req = request(app)[method](path).set('Authorization', `Bearer ${token}`);
+    if (actingFor) req = req.set('X-Oxy-User-Id', actingFor);
+    if (owner) req = req.set('x-owner-user-id', owner);
+    return req;
+  };
+
+  it("answers the acted-for account's library and usage, and only that account's", async () => {
+    const f = await fixture();
+    const list = await call(
+      'get',
+      '/assets/service/user-media?limit=10',
+      f.gemies.token(),
+      f.person.id,
+    );
+    expect(list.status).toBe(200);
+    expect(mockList).toHaveBeenLastCalledWith(f.person.id, 10, 0, {
+      inUse: undefined,
+      listing: 'library',
+    });
+    const usage = await call(
+      'get',
+      '/assets/service/user-media/usage',
+      f.gemies.token(),
+      f.person.id,
+    );
+    expect(usage.status).toBe(200);
+    expect(mockUsage).toHaveBeenLastCalledWith(f.person.id);
+    // Another account than the one acted for, an undeclared service, or no account named: refused.
+    const calls = mockList.mock.calls.length;
+    expect(
+      (await call('get', '/assets/service/user-media', f.gemies.token(), f.person.id, f.other.id))
+        .status,
+    ).toBe(403);
+    expect(
+      (await call('get', '/assets/service/user-media', f.undeclared.token(), f.person.id)).status,
+    ).toBe(403);
+    expect(
+      (await call('get', '/assets/service/user-media', f.gemies.token(), undefined, f.person.id))
+        .status,
+    ).toBe(403);
+    expect(mockList.mock.calls.length).toBe(calls);
+  });
+
+  it('deletes only a file nothing holds, of the account acted for', async () => {
+    const f = await fixture();
+    const remove = (owner = f.person.id) =>
+      call('delete', '/assets/service/user-media/file-1', f.gemies.token(), f.person.id, owner);
+    mockDelete.mockResolvedValueOnce('deleted');
+    expect((await remove()).status).toBe(200);
+    expect(mockDelete).toHaveBeenLastCalledWith('file-1', f.person.id);
+    mockDelete.mockResolvedValueOnce('in_use');
+    const held = await remove();
+    expect(held.status).toBe(409);
+    mockDelete.mockResolvedValueOnce('not_found');
+    expect((await remove()).status).toBe(404);
+    const calls = mockDelete.mock.calls.length;
+    expect((await remove(f.other.id)).status).toBe(403);
+    expect(mockDelete.mock.calls.length).toBe(calls);
+  });
 });
 
 it('keeps every undeclared Oxy area closed to a declared service', async () => {

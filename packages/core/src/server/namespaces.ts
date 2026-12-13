@@ -76,6 +76,7 @@ import type {
   ServiceFederatedMediaUpload,
   ServiceFederatedMediaDeletion,
   ServiceFederatedMediaDeleteResult,
+  AccountStorageUsageResponse,
 } from '../models/interfaces';
 import {
   bindActingForLane,
@@ -83,7 +84,7 @@ import {
   type ActingFor,
   type RequesterProof,
 } from './requesterContext';
-import { AssetsApi } from '../api/assets';
+import { AssetsApi, type AssetRecord } from '../api/assets';
 import {
   runLargeUpload,
   type LargeServiceUploadOptions,
@@ -988,6 +989,62 @@ export class ServerAssetsApi extends AssetsApi {
     await lane(this.ctx).request<unknown>(
       'DELETE',
       `/assets/service/user-media/uploads/${encodeURIComponent(uploadId)}`,
+      undefined,
+      { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+    );
+  }
+
+  /**
+   * One page of the library of `ownerUserId`, the account this service acts
+   * for ({@link actingFor}, `oxy:files`; `GET /assets/service/user-media`), as
+   * {@link list} answers its owner: each file with what holds it (`links`)
+   * and its renditions (`variants`).
+   */
+  async listUserMedia(
+    ownerUserId: string,
+    params: { limit?: number; offset?: number; inUse?: boolean; status?: 'trash' } = {},
+  ): Promise<{ files: AssetRecord[]; total: number; hasMore: boolean }> {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.offset !== undefined) query.set('offset', String(params.offset));
+    if (params.inUse !== undefined) query.set('inUse', String(params.inUse));
+    if (params.status) query.set('status', params.status);
+    const search = query.toString();
+    return lane(this.ctx).request<{ files: AssetRecord[]; total: number; hasMore: boolean }>(
+      'GET',
+      `/assets/service/user-media${search ? `?${search}` : ''}`,
+      undefined,
+      { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+    );
+  }
+
+  /**
+   * What `ownerUserId`, the account this service acts for, stores and may store
+   * (`GET /assets/service/user-media/usage`), as {@link usage} answers its owner.
+   */
+  async userMediaUsage(ownerUserId: string): Promise<AccountStorageUsageResponse> {
+    return lane(this.ctx).request<AccountStorageUsageResponse>(
+      'GET',
+      '/assets/service/user-media/usage',
+      undefined,
+      { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
+    );
+  }
+
+  /**
+   * Delete, for good, one of the files of `ownerUserId`, the account this
+   * service acts for (`DELETE /assets/service/user-media/:id`, `oxy:files`
+   * write): only a file nothing holds. Rejects with 409 `FILE_IN_USE` for a
+   * file any application references (this one's included), which is kept, and
+   * 404 for a file that is not that account's.
+   */
+  async deleteUserMedia(
+    ownerUserId: string,
+    fileId: string,
+  ): Promise<{ id: string; result: 'deleted' }> {
+    return lane(this.ctx).request<{ id: string; result: 'deleted' }>(
+      'DELETE',
+      `/assets/service/user-media/${encodeURIComponent(fileId)}`,
       undefined,
       { headers: { 'x-owner-user-id': ownerUserId }, cache: false },
     );

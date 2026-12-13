@@ -58,105 +58,113 @@ const TOTAL_BYTES = sql<string>`${files.size} + coalesce((
   where ${fileVariants.fileId} = ${files.id}
 ), 0)`;
 
+/**
+ * What `userId` stores and may store (`GET /storage/usage`, and an Oxy service's
+ * `GET /assets/service/user-media/usage` for an account it acts for): the same
+ * capacity admission enforces, shown whether or not it is enforced yet.
+ */
+export async function accountStorageUsage(userId: string) {
+  const subscriptionPlan = await resolveUserSubscriptionPlan(userId);
+  const catalogue = await loadProductBillingCatalogue();
+  // The same capacity admission enforces, shown whether or not it is enforced
+  // yet: the standing quota is what the account OWNS (free allowance, legacy
+  // plan, Oxy One plan); a downgrade or go-live grace only raises what is
+  // enforced, never what is shown as owned.
+  const capacity = await storageCapacityDetail(getDb(), userId, catalogue);
+  const totalLimitBytes = capacity.standingBytes;
+  const reservedBytes = catalogue.storageAdapter
+    ? (await reservedStorageBytes(getDb(), userId)).toString()
+    : null;
+  // Over quota never deletes anything: it only stops uploads that would add
+  // bytes, and only once any grace has ended (`graceEndsAt`).
+  const admittedBytes = reservedBytes === null ? null : BigInt(reservedBytes);
+  const downgradeBinds =
+    capacity.downgradeGraceEndsAt !== null &&
+    capacity.downgradeGraceBytes >= capacity.transitionBytes;
+  const graceEndsAt = downgradeBinds ? capacity.downgradeGraceEndsAt : capacity.transitionEndsAt;
+
+  // `sum`/`count` over `bigint` come back as strings from postgres.js — a byte
+  // total can exceed 2^53, so the driver refuses to guess. Parse once, here.
+  const results = await getDb()
+    .select({
+      category: CATEGORY,
+      bytes: sql<string>`sum(${TOTAL_BYTES})`,
+      count: sql<string>`count(*)`,
+    })
+    .from(files)
+    .where(
+      and(
+        eq(files.ownerUserId, userId),
+        eq(files.status, 'active'),
+        // Encrypted files are counted by application below, not by type.
+        not(encryptedFileCondition()),
+      ),
+    )
+    .groupBy(CATEGORY);
+
+  // End-to-end encrypted files (`encryptedFileStorage.service.ts`): one item
+  // per application they came from, which the person can free.
+  const encryptedFiles = await encryptedStorageByApplication(userId);
+  const encryptedBytes = encryptedFiles.reduce((sum, item) => sum + item.bytes, 0);
+
+  const breakdown: Record<StorageCategory, { bytes: number; count: number }> = {
+    documents: { bytes: 0, count: 0 },
+    photosVideos: { bytes: 0, count: 0 },
+    recordings: { bytes: 0, count: 0 },
+    other: { bytes: 0, count: 0 },
+  };
+
+  for (const row of results) {
+    breakdown[row.category] = { bytes: Number(row.bytes ?? 0), count: Number(row.count ?? 0) };
+  }
+
+  // The same message-size accounting as the mail quota, including all
+  // folders. Attachments are already included in the stored message size.
+  const mail = await storedMail(getDb(), userId);
+
+  const totalUsedBytes =
+    breakdown.documents.bytes +
+    breakdown.photosVideos.bytes +
+    breakdown.recordings.bytes +
+    breakdown.other.bytes +
+    encryptedBytes +
+    mail.bytes;
+
+  return {
+    plan: subscriptionPlan,
+    totalUsedBytes,
+    totalLimitBytes,
+    quotaEnforcement: catalogue.storageAdapter ? 'metadata_admission' : 'unconfigured',
+    reservedBytes,
+    quota: {
+      standingBytes: capacity.standingBytes,
+      enforcedBytes: capacity.limitBytes,
+      overQuota: admittedBytes !== null && admittedBytes > BigInt(capacity.standingBytes),
+      uploadsBlocked: admittedBytes !== null && admittedBytes >= BigInt(capacity.limitBytes),
+      graceKind: downgradeBinds ? 'downgrade' : graceEndsAt ? 'transition' : null,
+      graceEndsAt: graceEndsAt ? graceEndsAt.toISOString() : null,
+    },
+    // Family usage remains separate until shared quota accounting is available.
+    categories: {
+      documents: breakdown.documents,
+      mail,
+      photosVideos: breakdown.photosVideos,
+      recordings: breakdown.recordings,
+      family: { bytes: 0, count: 0 },
+      other: breakdown.other,
+    },
+    encryptedFiles,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export const getStorageUsage = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?._id?.toString() || req.user?.id;
     if (!userId) {
       return res.status(401).json({ message: 'Authentication required' });
     }
-
-    const subscriptionPlan = await resolveUserSubscriptionPlan(userId);
-    const catalogue = await loadProductBillingCatalogue();
-    // The same capacity admission enforces, shown whether or not it is enforced
-    // yet: the standing quota is what the account OWNS (free allowance, legacy
-    // plan, Oxy One plan); a downgrade or go-live grace only raises what is
-    // enforced, never what is shown as owned.
-    const capacity = await storageCapacityDetail(getDb(), userId, catalogue);
-    const totalLimitBytes = capacity.standingBytes;
-    const reservedBytes = catalogue.storageAdapter
-      ? (await reservedStorageBytes(getDb(), userId)).toString()
-      : null;
-    // Over quota never deletes anything: it only stops uploads that would add
-    // bytes, and only once any grace has ended (`graceEndsAt`).
-    const admittedBytes = reservedBytes === null ? null : BigInt(reservedBytes);
-    const downgradeBinds =
-      capacity.downgradeGraceEndsAt !== null &&
-      capacity.downgradeGraceBytes >= capacity.transitionBytes;
-    const graceEndsAt = downgradeBinds ? capacity.downgradeGraceEndsAt : capacity.transitionEndsAt;
-
-    // `sum`/`count` over `bigint` come back as strings from postgres.js — a byte
-    // total can exceed 2^53, so the driver refuses to guess. Parse once, here.
-    const results = await getDb()
-      .select({
-        category: CATEGORY,
-        bytes: sql<string>`sum(${TOTAL_BYTES})`,
-        count: sql<string>`count(*)`,
-      })
-      .from(files)
-      .where(
-        and(
-          eq(files.ownerUserId, userId),
-          eq(files.status, 'active'),
-          // Encrypted files are counted by application below, not by type.
-          not(encryptedFileCondition()),
-        ),
-      )
-      .groupBy(CATEGORY);
-
-    // End-to-end encrypted files (`encryptedFileStorage.service.ts`): one item
-    // per application they came from, which the person can free.
-    const encryptedFiles = await encryptedStorageByApplication(userId);
-    const encryptedBytes = encryptedFiles.reduce((sum, item) => sum + item.bytes, 0);
-
-    const breakdown: Record<StorageCategory, { bytes: number; count: number }> = {
-      documents: { bytes: 0, count: 0 },
-      photosVideos: { bytes: 0, count: 0 },
-      recordings: { bytes: 0, count: 0 },
-      other: { bytes: 0, count: 0 },
-    };
-
-    for (const row of results) {
-      breakdown[row.category] = { bytes: Number(row.bytes ?? 0), count: Number(row.count ?? 0) };
-    }
-
-    // The same message-size accounting as the mail quota, including all
-    // folders. Attachments are already included in the stored message size.
-    const mail = await storedMail(getDb(), userId);
-
-    const totalUsedBytes =
-      breakdown.documents.bytes +
-      breakdown.photosVideos.bytes +
-      breakdown.recordings.bytes +
-      breakdown.other.bytes +
-      encryptedBytes +
-      mail.bytes;
-
-    return res.json({
-      plan: subscriptionPlan,
-      totalUsedBytes,
-      totalLimitBytes,
-      quotaEnforcement: catalogue.storageAdapter ? 'metadata_admission' : 'unconfigured',
-      reservedBytes,
-      quota: {
-        standingBytes: capacity.standingBytes,
-        enforcedBytes: capacity.limitBytes,
-        overQuota: admittedBytes !== null && admittedBytes > BigInt(capacity.standingBytes),
-        uploadsBlocked: admittedBytes !== null && admittedBytes >= BigInt(capacity.limitBytes),
-        graceKind: downgradeBinds ? 'downgrade' : graceEndsAt ? 'transition' : null,
-        graceEndsAt: graceEndsAt ? graceEndsAt.toISOString() : null,
-      },
-      // Family usage remains separate until shared quota accounting is available.
-      categories: {
-        documents: breakdown.documents,
-        mail,
-        photosVideos: breakdown.photosVideos,
-        recordings: breakdown.recordings,
-        family: { bytes: 0, count: 0 },
-        other: breakdown.other,
-      },
-      encryptedFiles,
-      updatedAt: new Date().toISOString(),
-    });
+    return res.json(await accountStorageUsage(userId));
   } catch (error) {
     if (sendIfDatabaseReadOnly(res, error)) return;
     logger.error(

@@ -46,6 +46,8 @@ const WRITERS: Record<string, string> = {
     'nothing to invalidate: it changes only updated_at of a row still active, which no served path reads',
   'services/fileRepository.ts#tombstoneApplicationFile':
     'AssetService.tombstoneAndOwePurge, after commit',
+  'services/fileRepository.ts#tombstoneUnheldAccountFile':
+    'AssetService.tombstoneAndOwePurge (deleteUnheldAccountFile), after commit',
   'services/fileRepository.ts#tombstoneFederatedFileForApp':
     'AssetService.tombstoneAndOwePurge, after commit',
   'services/fileRepository.ts#tombstoneApplicationFiles':
