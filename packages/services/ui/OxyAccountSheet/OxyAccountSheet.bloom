@@ -56,6 +56,8 @@ public struct OxyAccountSheet: View {
   let account: OxyAccount
   /// The app being signed in to ("to continue to Mention"); none names no app.
   var appName: String? = none
+  /// The app's Alia (`OxyProvider`'s `onAskAlia`): when given, the center's Help & Support asks her instead of mailing support.
+  var askAlia: (() -> Void)? = none
   /// The app the dialog is presented over.
   let content: View
   @State private var state = OxyAccountDialogState()
@@ -105,6 +107,6 @@ public struct OxyAccountSheet: View {
 
   /// The account center, loaded with its screens when it is first drawn or the page is idle.
   func accountCenter() -> View {
-    Deferred { AccountCenterSurface(account: account) } placeholder: { AccountSurfacePlaceholder() }
+    Deferred { AccountCenterSurface(account: account, askAlia: askAlia) } placeholder: { AccountSurfacePlaceholder() }
   }
 }

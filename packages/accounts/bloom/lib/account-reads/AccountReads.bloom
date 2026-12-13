@@ -1,0 +1,237 @@
+// The account's reads the pages share (the Expo app's TanStack queries over services' hooks: `useUserDevices`,
+// `useRecentSecurityActivity`, `useIdentityRootStatus`, `useConnectedApps`, `usePrivacySettings`, `useAccountStorageUsage`…), each a
+// keyed query over services' public reads (`OxyAccountData`, the account center's models), so two pages reading one key read it once
+// and a write reads it again (`QueryCache.shared.invalidate`). Every key starts with the signed-in account's id, so no page ever shows
+// another account's answer; the root reads everything again when the account switches.
+
+import OxyAccountCenter
+import OxyAccountSheet
+import OxyAccountData
+import OxyClient
+import OxyCore
+import OxyHost
+import Session
+
+/// The keys of the signed-in account's reads: `["accounts", <account id>, ...]`.
+@MainActor
+public func accountKey(_ parts: [String]) -> QueryKey {
+  var key: QueryKey = ["accounts", Session.shared.accountId ?? ""]
+  for part in parts { key.append(String.encode(part)) }
+  return key
+}
+
+/// Every read of the signed-in account is read again (a pull to refresh, the bottom bar's reload).
+@MainActor
+public func readAccountAgain() {
+  QueryCache.shared.invalidate(["accounts"])
+}
+
+/// A spec of the signed-in account, read only while someone is signed in.
+@MainActor
+func accountQuery<T>(
+  _ parts: [String],
+  enabled: Bool = true,
+  staleTime: Duration = .seconds(30),
+  _ fetch: (OxyAccount) async throws -> T,
+) -> QuerySpec<T> {
+  let session = Session.shared
+  return QuerySpec(
+    key: accountKey(parts),
+    enabled: enabled && session.signedIn && session.accountId != none,
+    staleTime: staleTime,
+    retry: .count(1),
+    persists: false,
+  ) { _ in try await fetch(session.account) }
+}
+
+/// The account's devices (`useUserDevices`).
+@MainActor
+public func devicesQuery() -> QuerySpec<[UserDevice]> {
+  accountQuery(["devices"]) { account in try await loadUserDevices(account) }
+}
+
+/// The newest `limit` security events (`useRecentSecurityActivity(limit)`).
+@MainActor
+public func recentSecurityQuery(_ limit: Int) -> QuerySpec<SecurityActivityPage> {
+  accountQuery(["security-activity", "recent", String(limit)]) {
+    account in try await loadSecurityActivity(account, limit: limit, offset: 0)
+  }
+}
+
+/// How the account is kept (`useIdentityRootStatus`).
+@MainActor
+public func identityRootQuery() -> QuerySpec<IdentityRootStatus?> {
+  accountQuery(["identity-root"], staleTime: .minutes(5)) {
+    account in try await loadIdentityRootStatus(account)
+  }
+}
+
+/// The third-party apps the account authorized (`useConnectedApps`).
+@MainActor
+public func connectedAppsQuery() -> QuerySpec<[ConnectedApp]> {
+  accountQuery(["connected-apps"]) { account in try await loadConnectedApps(account) }
+}
+
+/// The external MCP clients the account connected (`useConnectedMcpClients`).
+@MainActor
+public func mcpClientsQuery() -> QuerySpec<[ConnectedMcpClient]> {
+  accountQuery(["mcp-clients"]) { account in try await loadConnectedMcpClients(account) }
+}
+
+/// What Oxy's own apps did for the account (`useFirstPartyActivity`).
+@MainActor
+public func firstPartyActivityQuery() -> QuerySpec<[FirstPartyActivityEntry]> {
+  accountQuery(["first-party-activity"]) { account in try await loadFirstPartyActivity(account) }
+}
+
+/// The account's privacy switches (`usePrivacySettings(userId)`), each the server sent or its default.
+@MainActor
+public func privacySettingsQuery() -> QuerySpec<[String: Bool]> {
+  accountQuery(["privacy-settings"]) {
+    account in
+    readPrivacySwitches(
+      try authPayload(await account.send(.get, privacySettingsPath(Session.shared.accountId ?? ""))),
+    )
+  }
+}
+
+/// Changes one privacy switch (`useUpdatePrivacySettings`: `PATCH /privacy/:id/privacy`), then reads the switches again. A refusal
+/// throws its `SignInFailure`.
+@MainActor
+public func updatePrivacySetting(_ key: String, _ on: Bool) async throws {
+  let session = Session.shared
+  guard let id = session.accountId else { return }
+  _ = try authPayload(
+    await session.account.send(.patch, privacySettingsPath(id), json: jsonObject([key: Bool.encode(on)])),
+  )
+  QueryCache.shared.invalidate(accountKey(["privacy-settings"]))
+}
+
+/// How many people the account blocked and restricted (`usePrivacyCounts`' blocked and restricted reads).
+@MainActor
+public func privacyCountsQuery() -> QuerySpec<PrivacyCounts> {
+  accountQuery(["privacy-counts"]) { account in try await loadPrivacyCounts(account) }
+}
+
+/// A person's follower and following counts (`useFollow(userId)`'s counts: `_count` of `GET /users/:id`).
+public struct FollowCounts: Equatable {
+  public var followers: Int? = none
+  public var following: Int? = none
+}
+
+/// The counts of a `/users/:id` answer.
+public func readFollowCounts(_ payload: JSONValue?) -> FollowCounts {
+  let counts = payload?["_count"]
+  return FollowCounts(followers: counts?["followers"]?.int, following: counts?["following"]?.int)
+}
+
+/// The signed-in account's follower and following counts.
+@MainActor
+public func followCountsQuery() -> QuerySpec<FollowCounts> {
+  accountQuery(["follow-counts"]) {
+    account in
+    readFollowCounts(try authPayload(await account.send(.get, userPath(Session.shared.accountId ?? ""))))
+  }
+}
+
+/// The account's storage (`useAccountStorageUsage`).
+@MainActor
+public func storageQuery() -> QuerySpec<AccountStorage?> {
+  accountQuery(["storage"]) { account in try await loadAccountStorage(account) }
+}
+
+/// The accounts the person holds or operates (`oxy.accounts.list`).
+@MainActor
+public func managedAccountsQuery() -> QuerySpec<[ManagedAccountNode]> {
+  accountQuery(["managed-accounts"]) { account in try await loadManagedAccounts(account) }
+}
+
+/// The sessions on this device (`useOxy().sessions`: `GET /session/device/sessions/:sessionId`), none without a session.
+@MainActor
+public func deviceSessionsQuery() -> QuerySpec<[DeviceSessionInfo]> {
+  let active = Session.shared.account.session.sessionId
+  return accountQuery(["device-sessions", active ?? ""]) {
+    account in
+    guard let active else { return [] }
+    return readDeviceSessions(
+      try authPayload(await account.send(.get, "/session/device/sessions/\(percentEncoded(active))")),
+    )
+  }
+}
+
+/// The account's subscription (`useSubscription`).
+@MainActor
+public func subscriptionQuery() -> QuerySpec<AccountSubscription?> {
+  accountQuery(["subscription"]) {
+    account in try await loadAccountSubscription(account, userId: Session.shared.accountId ?? "")
+  }
+}
+
+/// The account's payments (`usePayments`).
+@MainActor
+public func paymentsQuery() -> QuerySpec<[AccountPayment]> {
+  accountQuery(["payments"]) { account in try await loadAccountPayments(account) }
+}
+
+/// The account's FairCoin wallet (`useWallet`).
+@MainActor
+public func walletQuery() -> QuerySpec<AccountWallet?> {
+  accountQuery(["wallet"]) {
+    account in try await loadAccountWallet(account, userId: Session.shared.accountId ?? "")
+  }
+}
+
+/// The wallet's newest transactions (`useWalletTransactions({ limit })`).
+@MainActor
+public func walletTransactionsQuery(_ limit: Int) -> QuerySpec<WalletTransactionsPage> {
+  accountQuery(["wallet-transactions", String(limit)]) {
+    account in
+    try await loadWalletTransactions(account, userId: Session.shared.accountId ?? "", limit: limit)
+  }
+}
+
+/// Oxy One's personal plans (`usePersonalPlanCatalogue`).
+@MainActor
+public func personalPlansQuery() -> QuerySpec<PersonalPlanCatalogue> {
+  accountQuery(["personal-plans"], staleTime: .minutes(5)) {
+    account in try await loadPersonalPlans(account)
+  }
+}
+
+/// The product subscriptions the account pays for (`useProductSubscriptions`).
+@MainActor
+public func productSubscriptionsQuery() -> QuerySpec<[ProductPlusSubscription]> {
+  accountQuery(["product-subscriptions"]) {
+    account in try await loadProductSubscriptions(account, accountId: Session.shared.accountId ?? "")
+  }
+}
+
+/// Everything the agency page shows for `accountId` (`useAgencySettings`): the person's own or an account they hold.
+@MainActor
+public func agencyQuery(_ accountId: String) -> QuerySpec<AgencySettings> {
+  accountQuery(["agency", accountId], enabled: !accountId.isEmpty) {
+    account in try await loadAgencySettings(account, accountId: accountId)
+  }
+}
+
+/// The ids of the people the account blocked and restricted (`privacy.blocked()`, `privacy.restricted()`), which the people search
+/// leaves out.
+@MainActor
+public func hiddenPeopleQuery() -> QuerySpec<[String]> {
+  accountQuery(["search", "hidden-people"]) {
+    account in
+    async let blocked = account.send(.get, "/privacy/blocked")
+    async let restricted = account.send(.get, "/privacy/restricted")
+    let blockedIds = readListedPeople(try authPayload(await blocked), field: "blockedId").map { $0.userId }
+    let restrictedIds = readListedPeople(try authPayload(await restricted), field: "restrictedId").map { $0.userId }
+    return blockedIds + restrictedIds
+  }
+}
+
+/// The people search's first ten for `query` (`users.search(query, { limit: 10 })`), read only for two letters or more.
+@MainActor
+public func profileSearchQuery(_ query: String) -> QuerySpec<[OxyUser]> {
+  accountQuery(["search", "profiles", query], enabled: query.count >= 2) {
+    account in try await searchProfiles(account, query, limit: 10).users
+  }
+}

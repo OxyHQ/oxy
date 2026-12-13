@@ -24,7 +24,6 @@ public func displayCurrency(_ user: OxyUser?) -> String {
 public struct PreferencesScreen: View {
   let account: OxyAccount
   @State private var saving = false
-  @State private var currencyFailed = false
 
   /// One preference saved (`useUpdateUserPreferences`); a refusal is said once (`actionErrors.updatePreferences`).
   func save(_ field: String, _ value: JSONValue, onFailure: (() -> Void)? = none) {
@@ -88,24 +87,7 @@ public struct PreferencesScreen: View {
       GroupedSection {
         // The display currency (`DisplayCurrencySelector`): its label over the segmented control of the currencies, a failed save under it,
         // a row of the section that is no item, drawn as the original drew it.
-        VStack(alignment: .leading, spacing: .none) {
-          Text(centerText("preferences.displayCurrency.label"))
-          Segmented(
-            Binding(get: displayCurrency(user), set: { value in
-              currencyFailed = false
-              save("displayCurrency", String.encode(value), onFailure: { currencyFailed = true })
-            }),
-            Option("USD", "USD"),
-            Option("EUR", "EUR"),
-            Option("FAIR", "FAIR"),
-          )
-          .disabled(saving || user == none)
-          .label(centerText("preferences.displayCurrency.label"))
-          if currencyFailed {
-            Text(centerText("preferences.displayCurrency.saveFailed")).liveRegion(.polite)
-          }
-        }
-        .frame(width: .full)
+        DisplayCurrencySelector(account: account)
         GroupedSectionItem(centerText("preferences.items.timezone.title"))
           .leadingView(AccountRowIcon(glyph: .time, tint: .info))
           .description(zone ?? Calendar.timeZone)
@@ -124,5 +106,49 @@ public struct PreferencesScreen: View {
         }
       }
     }
+  }
+}
+
+/// The display currency (`DisplayCurrencySelector`): its label over the segmented control of the currencies (USD, EUR, FAIR), saved on
+/// the account's preferences (`PUT /users/me`'s `userPreferences.displayCurrency`), a failed save said under it. Preferences draws it,
+/// and so does any page that shows prices (Accounts' Oxy One card).
+public struct DisplayCurrencySelector: View {
+  let account: OxyAccount
+  @State private var saving = false
+  @State private var failed = false
+
+  func choose(_ value: String) {
+    if saving {
+      return
+    }
+    failed = false
+    saving = true
+    Task {
+      do {
+        _ = try await account.updateProfile(jsonObject(["userPreferences": jsonObject(["displayCurrency": String.encode(value)])]))
+      } catch {
+        failed = true
+      }
+      saving = false
+    }
+  }
+
+  public var body: some View {
+    let user = account.user
+    VStack(alignment: .leading, spacing: .none) {
+      Text(centerText("preferences.displayCurrency.label"))
+      Segmented(
+        Binding(get: displayCurrency(user), set: { value in choose(value) }),
+        Option("USD", "USD"),
+        Option("EUR", "EUR"),
+        Option("FAIR", "FAIR"),
+      )
+      .disabled(saving || user == none)
+      .label(centerText("preferences.displayCurrency.label"))
+      if failed {
+        Text(centerText("preferences.displayCurrency.saveFailed")).liveRegion(.polite)
+      }
+    }
+    .frame(width: .full)
   }
 }

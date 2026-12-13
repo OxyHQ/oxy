@@ -9,7 +9,7 @@ import OxyHost
 import OxyAccountUI
 
 /// Where a signed-out reader's choice is kept on the device (the React package's guest `languages`).
-let GUEST_LANGUAGES_KEY = "oxy.languages"
+public let GUEST_LANGUAGES_KEY = "oxy.languages"
 
 /// The flag's slot (`FLAG_SLOT_SIZE`).
 /// The flag's slot (`FLAG_SLOT_SIZE`) and the remove and add glyphs (`REMOVE_ICON_SIZE`).

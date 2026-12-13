@@ -1,0 +1,22 @@
+// The sign-in email's link, where it lands (`AuthEmailApi.approveLink`, `api/auth.ts`; ADR 0030): the identity provider's page
+// approves the request with THIS browser's Oxy device and only here, since the API approves a link only in the browser that asked to
+// sign in. It never signs the page in: the app's screen, which holds the request's secret, collects the session.
+
+import OxyCore
+
+/// The API's code for a link opened in a browser that did not ask to sign in.
+public let SIGNIN_LINK_OTHER_DEVICE = "SIGNIN_LINK_OTHER_DEVICE"
+
+/// `POST /auth/signin/email/link` with the link's one-use token and this browser's device proof (no bearer). Returns once the server
+/// approved it (`{ approved: true }`, a literal true); throws the server's `SignInFailure` (`SIGNIN_LINK_OTHER_DEVICE` for another
+/// browser's device, any other code for a spent or expired link), or one with no code for an answer of another shape.
+public func approveEmailLink(token: String, device: DeviceProof, transport: AuthTransport) async throws {
+  let request = jsonObject([
+    "token": String.encode(token),
+    "device": jsonObject(["deviceId": String.encode(device.deviceId), "deviceSecret": String.encode(device.deviceSecret)]),
+  ])
+  let payload = try authPayload(await transport.send("POST", "/auth/signin/email/link", request))
+  if payload?.object?["approved"]?.bool != true {
+    throw unexpectedAnswer()
+  }
+}

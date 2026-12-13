@@ -1,0 +1,66 @@
+// How a device is drawn and grouped (the Expo app's utils/device-utils.ts), over services' `UserDevice`.
+
+import OxyAccountData
+
+/// The most names a group previews (`MAX_DEVICE_GROUP_NAME_PREVIEW`).
+public let MAX_DEVICE_GROUP_NAME_PREVIEW = 3
+
+/// A device type's glyph (`getDeviceIcon`): phones first (an "Android Tablet" is a phone), then tablets, then computers, else the
+/// generic one; case-insensitive, by substring.
+public func deviceGlyph(_ deviceType: String?) -> Glyph {
+  guard let raw = deviceType, !raw.isEmpty else { return .computer }
+  let type = raw.lowercased()
+  if type.contains("mobile") ||
+    type.contains("phone") ||
+    type.contains("iphone") ||
+    type.contains("android") {
+    return .smartphone
+  }
+  if type.contains("tablet") || type.contains("ipad") { return .tablet }
+  if type.contains("desktop") ||
+    type.contains("laptop") ||
+    type.contains("mac") ||
+    type.contains("windows") ||
+    type.contains("linux") {
+    return .macbook
+  }
+  return .computer
+}
+
+/// A device's name (`getDeviceDisplayName`): `name`, then `deviceName`, then `fallback`.
+public func deviceDisplayName(_ device: UserDevice, fallback: String) -> String {
+  if let name = device.name, !name.isEmpty { return name }
+  if let name = device.deviceName, !name.isEmpty { return name }
+  return fallback
+}
+
+/// Devices of one type (`DeviceGroup`): how many, and the first names.
+public struct DeviceGroup: Equatable {
+  public let type: String
+  public var count: Int = 0
+  public var names: [String] = []
+}
+
+/// The devices by type (`groupDevicesByType`), in first-seen order: `type`, else `deviceType`, else `unknown`; each counts all its
+/// devices and previews the first `MAX_DEVICE_GROUP_NAME_PREVIEW` names.
+public func groupDevicesByType(_ devices: [UserDevice], nameFallback: String) -> [DeviceGroup] {
+  var groups: [DeviceGroup] = []
+  for device in devices {
+    let type = nonEmpty(device.type) ?? nonEmpty(device.deviceType) ?? "unknown"
+    let name = deviceDisplayName(device, fallback: nameFallback)
+    if let index = groups.firstIndex(where: { $0.type == type }) {
+      groups[index].count += 1
+      if groups[index].names.count < MAX_DEVICE_GROUP_NAME_PREVIEW {
+        groups[index].names.append(name)
+      }
+    } else {
+      groups.append(DeviceGroup(type: type, count: 1, names: [name]))
+    }
+  }
+  return groups
+}
+
+func nonEmpty(_ value: String?) -> String? {
+  guard let text = value, !text.isEmpty else { return none }
+  return text
+}

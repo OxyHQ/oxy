@@ -1,0 +1,151 @@
+// Delivering an authorization response to the relying party (`lib/oauth-web-message.ts` of auth.oxy.so): ONE funnel for every result
+// of the authorize page, the consent's and the Commons lane's alike.
+//
+//   redirect      (the default) this window goes to the validated `redirect_uri` with `?code=…&state=…` or `?error=…`
+//   web message   (a popup sign-in) asked for with `response_mode=web_message`: the result is posted to the window that opened this one,
+//                 at the redirect URI's exact origin, and this window closes; the relying party's own tab never moves
+//
+// The web message is a request, not a guarantee: with no usable opener, or a redirect URI with no web origin, it is the redirect.
+//
+// SECURITY: the target origin is always the exact origin of the redirect URI the API accepted (it matches registered URIs exactly),
+// never `*` and never widened; a URI with no web origin (a native scheme) is never a target. Only the single-use code, the `state`
+// echo and a standard OAuth error code (with an optional description) cross the window boundary: the messages below are exhaustive,
+// built field by field from primitives, so nothing of the session can be spread into them.
+
+/// `response_mode` with which a relying party asks for the popup delivery.
+public let WEB_MESSAGE_RESPONSE_MODE = "web_message"
+/// The message types (`oxy:oauth:code`, `oxy:oauth:error`).
+public let OAUTH_CODE_MESSAGE_TYPE = "oxy:oauth:code"
+public let OAUTH_ERROR_MESSAGE_TYPE = "oxy:oauth:error"
+
+/// An authorization outcome to deliver: a code, or an OAuth error, each with the request's `state`.
+public enum OAuthResult: Equatable {
+  case code(code: String, state: String?)
+  case error(error: String, description: String?, state: String?)
+}
+
+/// The window that opened this one, as the delivery needs it: a target messages can be posted to, at one exact origin.
+public protocol OAuthOpener {
+  /// Posts `message` to the opener at exactly `origin`.
+  func post(_ message: JSONValue, to origin: String)
+}
+
+/// This window, as the delivery needs it: its opener when another window opened it (never this window itself), where it navigates
+/// for a redirect, and its closing.
+public protocol OAuthWindow {
+  var opener: OAuthOpener? { get }
+  func navigate(_ url: String)
+  /// Closes this window; false when the browser refused (the result is delivered either way).
+  func close() -> Bool
+}
+
+/// How a result was delivered.
+public enum OAuthDelivery: Equatable {
+  case webMessage(message: JSONValue, targetOrigin: String)
+  case redirect(url: String)
+}
+
+/// The exact `postMessage` target for a validated redirect URI, or none when it has no web origin.
+public func webMessageTargetOrigin(_ safeRedirectUri: String) -> String? {
+  guard let url = URL(string: safeRedirectUri) else {
+    return none
+  }
+  return webOrigin(url)
+}
+
+/// The popup's target, or none when the result must be redirected: ALL of a request for `web_message`, a real opener, and a redirect
+/// URI with a web origin, which is the target (never the opener's own claim).
+public func webMessageTarget(responseMode: String?, opener: OAuthOpener?, safeRedirectUri: String) -> String? {
+  if responseMode != WEB_MESSAGE_RESPONSE_MODE {
+    return none
+  }
+  if opener == none {
+    return none
+  }
+  return webMessageTargetOrigin(safeRedirectUri)
+}
+
+/// The message of a result: `{type, code, state}` (a missing state is `""`, the contract's string), or `{type, error}` with the
+/// description and the state only when there are.
+public func oauthRelayMessage(_ result: OAuthResult) -> JSONValue {
+  switch result {
+  case .code(let code, let state):
+    return jsonObject(["type": String.encode(OAUTH_CODE_MESSAGE_TYPE), "code": String.encode(code), "state": String.encode(state ?? "")])
+  case .error(let error, let description, let state):
+    var fields: [String: JSONValue] = ["type": String.encode(OAUTH_ERROR_MESSAGE_TYPE), "error": String.encode(error)]
+    if let text = description {
+      if !text.isEmpty {
+        fields["errorDescription"] = String.encode(text)
+      }
+    }
+    if let held = state {
+      if !held.isEmpty {
+        fields["state"] = String.encode(held)
+      }
+    }
+    return jsonObject(fields)
+  }
+}
+
+/// The redirect of a result: the redirect URI with `code` (or `error` and `error_description`) and `state` added to the query it
+/// already has.
+public func oauthRedirectUrl(_ result: OAuthResult, safeRedirectUri: String) -> String {
+  var items: [(String, String)] = []
+  var state: String? = none
+  switch result {
+  case .code(let code, let held):
+    items.append(("code", code))
+    state = held
+  case .error(let error, let description, let held):
+    items.append(("error", error))
+    if let text = description {
+      if !text.isEmpty {
+        items.append(("error_description", text))
+      }
+    }
+    state = held
+  }
+  if let held = state {
+    if !held.isEmpty {
+      items.append(("state", held))
+    }
+  }
+  guard let url = URL(string: safeRedirectUri) else {
+    return safeRedirectUri
+  }
+  // As `searchParams.set`: a key the result sets replaces one the URI already has; every other item of its query stays.
+  let names = items.map { $0.0 }
+  var pairs: [String] = []
+  if !url.query.isEmpty {
+    for pair in url.query.components(separatedBy: "&") {
+      if !names.contains(percentDecoded(pair.components(separatedBy: "=")[0])) {
+        pairs.append(pair)
+      }
+    }
+  }
+  for item in items {
+    pairs.append("\(percentEncoded(item.0))=\(percentEncoded(item.1))")
+  }
+  let base = "\(oauthWithoutQueryAndFragment(url))?\(pairs.joined(separator: "&"))"
+  return url.fragment.isEmpty ? base : "\(base)#\(url.fragment)"
+}
+
+/// The URL's text before its query and fragment.
+func oauthWithoutQueryAndFragment(_ url: URL) -> String {
+  url.absoluteString.components(separatedBy: "#")[0].components(separatedBy: "?")[0]
+}
+
+/// Delivers `result` (`deliverOAuthResult`): posted to the opener at the redirect URI's exact origin and this window closed, when the
+/// request asked for it and can have it; else this window redirected. The caller never navigates afterwards.
+public func deliverOAuthResult(_ result: OAuthResult, safeRedirectUri: String, responseMode: String?, window: OAuthWindow) -> OAuthDelivery {
+  if let opener = window.opener, let origin = webMessageTarget(responseMode: responseMode, opener: opener, safeRedirectUri: safeRedirectUri) {
+    let message = oauthRelayMessage(result)
+    opener.post(message, to: origin)
+    // A close the browser refuses is not a failed delivery: the message is posted, and the page says the window may be closed.
+    _ = window.close()
+    return .webMessage(message: message, targetOrigin: origin)
+  }
+  let url = oauthRedirectUrl(result, safeRedirectUri: safeRedirectUri)
+  window.navigate(url)
+  return .redirect(url: url)
+}

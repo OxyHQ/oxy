@@ -1,0 +1,114 @@
+// The shape check of an authorize request's `redirect_uri` on the page (`lib/oauth-redirect.ts` of auth.oxy.so). It only rules out what
+// can never be a target; the API decides: `POST /auth/oauth/authorize` matches the URI exactly, in constant time, against the
+// application's registered `redirectUris` (`isAllowedRedirectUri`), and a request that never reaches it is never delivered to.
+
+/// The native app schemes an application may register as a redirect target.
+let ALLOWED_NATIVE_SCHEMES: [String] = ["astro"]
+
+/// A loopback origin (`isLoopbackOrigin`): http or https on `localhost`, `127.0.0.1` or `[::1]`, trusted in every environment.
+public func isLoopbackOrigin(_ origin: String) -> Bool {
+  guard let url = URL(string: origin) else {
+    return false
+  }
+  if url.scheme != "http" && url.scheme != "https" {
+    return false
+  }
+  let host = url.host.lowercased()
+  return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+}
+
+/// A web URL's origin (`scheme://host[:port]`, the port only when it is not the scheme's default), or none for any other URL.
+public func webOrigin(_ url: URL) -> String? {
+  if url.scheme != "http" && url.scheme != "https" {
+    return none
+  }
+  if url.host.isEmpty {
+    return none
+  }
+  let port = url.port.map { ":\($0)" } ?? ""
+  return "\(url.scheme)://\(url.host)\(port)"
+}
+
+/// Whether the URL's authority carries a user name or password (`user:pass@host`).
+func carriesCredentials(_ url: URL) -> Bool {
+  let pieces = url.absoluteString.components(separatedBy: "//")
+  if pieces.count < 2 {
+    return false
+  }
+  let rest = pieces[1]
+  let authority = rest.components(separatedBy: "/")[0].components(separatedBy: "?")[0].components(separatedBy: "#")[0]
+  return authority.contains("@")
+}
+
+/// Four dot-separated groups of one to three digits (an IPv4 address).
+func isIPv4(_ host: String) -> Bool {
+  let groups = host.components(separatedBy: ".")
+  if groups.count != 4 {
+    return false
+  }
+  for group in groups {
+    if group.isEmpty || group.count > 3 {
+      return false
+    }
+    for ch in group {
+      if !"0123456789".contains(String(ch)) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+/// An ordinary OAuth `redirect_uri`, validated and normalized (`safeRedirectUrl`): http or https (a bare origin when the path is `/`
+/// with no query or fragment), never a remote IPv4 host; a registered native scheme as it is; none for anything else.
+public func safeRedirectUrl(_ value: String?) -> String? {
+  guard let text = value else {
+    return none
+  }
+  if text.isEmpty {
+    return none
+  }
+  guard let url = URL(string: text) else {
+    return none
+  }
+  if url.scheme == "https" || url.scheme == "http" {
+    guard let origin = webOrigin(url) else {
+      return none
+    }
+    if isIPv4(url.host) && !isLoopbackOrigin(origin) {
+      return none
+    }
+    if url.path == "/" && url.query.isEmpty && url.fragment.isEmpty {
+      return origin
+    }
+    return url.absoluteString
+  }
+  if ALLOWED_NATIVE_SCHEMES.contains(url.scheme) {
+    return url.absoluteString
+  }
+  return none
+}
+
+/// An external MCP client's `redirect_uri` (`safeMcpRedirectUrl`): https, or http on a loopback host (public clients bind an ephemeral
+/// port), never with credentials or a fragment. Returned exactly as written: the binding is compared as a string, and normalizing it
+/// (a root slash dropped) would make it another.
+public func safeMcpRedirectUrl(_ value: String?) -> String? {
+  guard let text = value else {
+    return none
+  }
+  if text.isEmpty {
+    return none
+  }
+  guard let url = URL(string: text) else {
+    return none
+  }
+  let host = url.host.lowercased()
+  let loopback = host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+  if carriesCredentials(url) || !url.fragment.isEmpty {
+    return none
+  }
+  if url.scheme != "https" && !(url.scheme == "http" && loopback) {
+    return none
+  }
+  return text
+}

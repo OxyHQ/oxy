@@ -1,0 +1,97 @@
+import AccountReads
+import DeviceUtils
+import OxyAccountCenter
+import OxyAccountData
+import Page
+import RelativeTime
+import Sections
+import Session
+
+/// `/devices` (app/(tabs)/devices/index.tsx): the devices the account signed in on, each with its glyph, name and when it was last
+/// active, This device's badge or Remove (asked first; this device cannot be removed here), a press opening its details.
+struct DevicesScreen: View {
+  private let session = Session.shared
+  @Query private var devices: [UserDevice] = devicesQuery()
+  /// The device being removed (`actionLoading`).
+  @State private var removing: String? = none
+
+  /// The id the original keys a device by (`device.id || device.deviceId`).
+  func idOf(_ device: UserDevice) -> String { device.id ?? device.deviceId ?? "" }
+
+  /// Removes a device after asking (`handleRemoveDevice`); this device only warns.
+  func remove(_ device: UserDevice) {
+    let name = deviceDisplayName(device, fallback: String(localized: "devices.unknownDevice"))
+    if device.isCurrent {
+      toast.warning(String(localized: "devices.detail.removeCurrentWarning"))
+      return
+    }
+    Task {
+      let sure = await confirm(
+        title: String(localized: "devices.detail.removeTitle"),
+        message: String(localized: "devices.detail.removeMessage", args: ["name": name]),
+        confirmLabel: String(localized: "common.remove"),
+        cancelLabel: String(localized: "common.cancel"),
+        destructive: true,
+      )
+      if !sure { return }
+      removing = idOf(device)
+      do {
+        try await removeUserDevice(session.account, key: idOf(device))
+        QueryCache.shared.invalidate(accountKey(["devices"]))
+      } catch { toast.error(failureMessage(error, String(localized: "devices.remove.failed"))) }
+      removing = none
+    }
+  }
+
+  func row(_ device: UserDevice) -> View {
+    let id = idOf(device)
+    let name = deviceDisplayName(device, fallback: String(localized: "devices.unknownDevice"))
+    let time = formatRelativeTime(device.lastActive ?? device.createdAt, fallback: String(localized: "common.unknown"))
+    GroupedSectionItem(name)
+    .leadingView(AccountRowIcon(glyph: deviceGlyph(device.type ?? device.deviceType), tint: device.isCurrent ? .primary : .info))
+    .description(
+      String(
+        localized: device.isCurrent ? "devices.item.thisDeviceLastActive" : "devices.item.lastActive",
+        args: ["time": time],
+      ),
+    )
+    .trailing(
+      Group {
+        if device.isCurrent {
+          Chip(Text(String(localized: "devices.item.currentBadge"))).size(.sm).style(.solid).tint(.accent)
+        } else {
+          Button(String(localized: "common.remove"))
+          .style(.subtle)
+          .tint(.neutral)
+          .loading(removing == id)
+          .disabled(removing == id)
+          .label(String(localized: "a11y.removeDevice"))
+          .onPress { remove(device) }
+        }
+      },
+    )
+    .chevron(true)
+    .onPress { push(href: "/devices/\(percentEncoded(id))") }
+  }
+
+  func content() -> View {
+    if devices.isLoading {
+      RowsSkeleton(rows: 3)
+    } else if devices.isFailed {
+      LoadFailed(message: failureMessage(devices.error, String(localized: "devices.detail.loadFailed"))) {
+        Task { try? await devices.refetch() }
+      }
+    } else if let list = devices.value, !list.isEmpty {
+      GroupedSection { for device in list { row(device).id(idOf(device)) } }
+    } else {
+      EmptyStateCard(art: .sessions, title: String(localized: "devices.empty.title"), subtitle: String(localized: "devices.empty.subtitle"))
+    }
+  }
+
+  var body: some View {
+    AccountsPage(
+      title: String(localized: "devices.title"),
+      subtitle: String(localized: "devices.headerSubtitle"),
+    ) { content() }
+  }
+}

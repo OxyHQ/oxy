@@ -1,0 +1,44 @@
+// The shell's own state: whether the compact drawer is open, the sidebar's fold, and the theme toggle the bottom action bar presses
+// (the Expo app's contexts/theme-mode-context.tsx: Bloom's `Appearance` keeps the choice, light, dark or the system's).
+
+import Sidebar
+
+@Observable
+@MainActor
+public final class AccountsChrome {
+  public static let shared = AccountsChrome()
+
+  /// The compact drawer is open (the header's menu button opens it, a destination closes it).
+  public var drawerOpen: Bool = false
+
+  public func openDrawer() { drawerOpen = true }
+  public func closeDrawer() { drawerOpen = false }
+}
+
+/// The sidebar's fold, one for the app.
+public let accountsSidebarState = SidebarState()
+
+/// The appearance after a press of the theme toggle (`toggleTheme`): from the system's, the scheme opposite to the one the system
+/// shows; else the other of light and dark.
+public func toggledAppearance(_ mode: AppearanceMode, systemDark: Bool) -> AppearanceMode {
+  switch mode {
+  case .system:
+    return systemDark ? .light : .dark
+  case .light:
+    return .dark
+  case .dark:
+    return .light
+  }
+}
+
+/// Whether the page shows dark now (`mode === 'dark'`): the person's choice, else the system's.
+public func showsDark(_ mode: AppearanceMode, systemDark: Bool) -> Bool {
+  switch mode {
+  case .system:
+    return systemDark
+  case .light:
+    return false
+  case .dark:
+    return true
+  }
+}

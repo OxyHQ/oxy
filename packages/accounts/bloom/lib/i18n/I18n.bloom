@@ -1,0 +1,124 @@
+// Accounts' language (the Expo app's lib/i18n/locale-context.tsx and types.ts). The locale is DERIVED, never stored by the app:
+// signed in, the account's primary language (`currentLanguage`, the account's `languages[0]`); signed out, this device's guest
+// choice (services' `GUEST_LANGUAGES_KEY`, the one the account center's Language screen writes), else the device's. It is coerced to
+// a locale the app has strings for (`es-MX` reads `es-ES`, Dutch reads English). Choosing one writes the account's ordered languages,
+// the new one first and the others kept (`updateProfile({ languages })`), or, signed out, the device's guest list. The strings are
+// locales/en.json and es.json (the Expo app's dictionaries, same keys), read by Bloom's `String(localized:)`; the other supported
+// locales read English for Accounts' own keys.
+
+import OxyAccountCenter
+import OxyClient
+import OxyCore
+import OxyHost
+import Session
+
+/// The locales Accounts supports (`SUPPORTED_LOCALES`), in BCP 47, as core's `translate()` has them.
+public let SUPPORTED_LOCALES: [String] = [
+  "en-US",
+  "es-ES",
+  "ca-ES",
+  "fr-FR",
+  "de-DE",
+  "it-IT",
+  "pt-PT",
+  "ja-JP",
+  "ko-KR",
+  "zh-CN",
+  "ar-SA",
+]
+
+public let DEFAULT_LOCALE = "en-US"
+
+/// The base language of a tag (`getBaseLanguage`): `es` of `es-419`.
+func baseLanguage(_ tag: String) -> String {
+  tag
+    .trimmed()
+    .replacingOccurrences(of: "_", with: "-")
+    .lowercased()
+    .components(separatedBy: "-").first ??
+    ""
+}
+
+/// A tag as a locale Accounts supports (`coerceLocale`): its canonical form when supported, else the supported locale of its base
+/// language, else English.
+public func coerceLocale(_ value: String?) -> String {
+  guard let tag = value, !tag.trimmed().isEmpty else { return DEFAULT_LOCALE }
+  if let canonical = normalizedLocale(tag), SUPPORTED_LOCALES.contains(canonical) {
+    return canonical
+  }
+  let base = baseLanguage(tag)
+  if base.isEmpty { return DEFAULT_LOCALE }
+  return SUPPORTED_LOCALES.first(where: { locale in baseLanguage(locale) == base }) ??
+    DEFAULT_LOCALE
+}
+
+/// The language the account or the device reads in (`currentLanguage`): the account's primary when signed in, else the guest's
+/// first choice, else the device's.
+public func currentLanguage(
+  signedIn: Bool,
+  user: OxyUser?,
+  guest: [String],
+  device: String,
+) -> String {
+  if signedIn { return chosenLanguages(user, current: device)[0] }
+  return guest.first ?? device
+}
+
+/// The ordered languages after choosing `next` (`[next, ...rest]`): it goes first, the others keep their order.
+public func languagesChoosing(_ next: String, _ current: [String]) -> [String] {
+  [next] + current.filter { $0 != next }
+}
+
+/// The device's guest languages (the Language screen's list, comma-separated).
+public func readGuestLanguages(_ stored: String?) -> [String] {
+  (stored ?? "").components(separatedBy: ",").filter { !$0.isEmpty }
+}
+
+/// The locale Accounts reads in, derived from the session (`LocaleProvider`). Read where it is drawn, so the root's
+/// `.documentLanguage` and Bloom's preferred locale follow the account the moment its languages are read.
+@Observable
+@MainActor
+public final class AccountsLocale {
+  public static let shared = AccountsLocale(session: Session.shared)
+
+  let session: Session
+  /// The device's guest choice, read synchronously at launch so a Spanish guest never sees English first.
+  private(set) var guest: [String] = readGuestLanguages(RawLocalStorage.string(GUEST_LANGUAGES_KEY))
+
+  public init(session: Session) { self.session = session }
+
+  /// The language the account or the device reads in, before coercion (`currentLanguage`).
+  public var language: String {
+    currentLanguage(
+      signedIn: session.signedIn,
+      user: session.user,
+      guest: guest,
+      device: Locale.current.identifier,
+    )
+  }
+
+  /// The locale the app reads in (`useLocale().locale`).
+  public var locale: String {
+    coerceLocale(language)
+  }
+
+  /// Chooses a supported locale (`setLocale`): signed in, the account's languages with it first (`PUT /users/me`); signed out, the
+  /// device's guest list. Refused quietly for an unsupported one; a refused save throws its `SignInFailure`.
+  public func setLocale(_ next: String) async throws {
+    if !SUPPORTED_LOCALES.contains(next) { return }
+    if session.signedIn {
+      let languages = languagesChoosing(
+        next,
+        chosenLanguages(session.user, current: Locale.current.identifier),
+      )
+      _ = try await session.account.updateProfile(
+        jsonObject(["languages": Array.encode(languages, { String.encode($0) })]),
+      )
+    } else {
+      let languages = languagesChoosing(next, guest)
+      RawLocalStorage.set(languages.joined(separator: ","), for: GUEST_LANGUAGES_KEY)
+      guest = languages
+    }
+    Locale.prefer(Locale(identifier: next))
+  }
+}

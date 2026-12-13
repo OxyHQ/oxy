@@ -1,0 +1,536 @@
+// What an account lets Alia and its agents do (`oxy.agency`, ADR 0042 of oxy): the capability catalogues it can grant from
+// (`GET /capabilities/catalogs/available`), its delegation grants (`/capabilities/grants`), its per-app autonomy policies
+// (`/capabilities/account-policies`), the execution authorizations in force (`/capabilities/execution-authorizations`) and the
+// audit of what was done (`GET /capabilities/audit`), with the writes the Accounts page makes. Each read is of the owner account
+// `accountId` (the person, or an account they operate). Accounts' `/agency` page draws them (`useAgencySettings`).
+
+import OxyCore
+import OxyHost
+
+/// The autonomy levels (`AUTONOMY_LEVELS`), least first.
+public let AUTONOMY_LEVELS: [String] = ["read_only", "draft", "execute_on_request", "autonomous"]
+
+/// The capability packages (`CAPABILITY_PACKAGES`), in the contract's order.
+public let CAPABILITY_PACKAGES: [String] = [
+  "read",
+  "create",
+  "publish",
+  "communicate",
+  "administer",
+  "finance",
+  "security",
+  "delegate",
+]
+
+/// A limit a catalogue tool takes (`limitKeys[]`): its key and whether it is a maximum number or an exact boolean.
+public struct CatalogLimitKey: Equatable {
+  public let key: String
+  /// `maximum_number` or `exact_boolean`.
+  public let kind: String
+}
+
+/// One tool of an app's catalogue (`CatalogTool`), as much as the page reads.
+public struct CatalogTool: Equatable {
+  public let name: String
+  public var description: String = ""
+  public var capabilityPackage: String = "read"
+  public var requiredCapabilities: [String] = []
+  public var resourceTypes: [String] = []
+  /// `read`, `write`, `external`, `financial` or `security`.
+  public var effect: String = "read"
+  /// `internal` and/or `mcp`.
+  public var exposure: [String] = []
+  public var limitKeys: [CatalogLimitKey] = []
+}
+
+/// A catalogue the account can grant from (`AvailableCapabilityCatalog`): the app's id, its version, and its tools.
+public struct CapabilityCatalog: Equatable {
+  public let id: String
+  public let appId: String
+  public var version: String = ""
+  public var audience: String = ""
+  /// The resource type an account is in this app (`catalog.accountResourceType`).
+  public var accountResourceType: String = ""
+  public var tools: [CatalogTool] = []
+}
+
+/// What a grant points at (`ResourceRef`).
+public struct GrantResource: Equatable {
+  public let appId: String
+  public var effectiveAccountId: String = ""
+  public var resourceType: String = ""
+  public var resourceId: String = ""
+}
+
+/// A tool allowed or denied beyond the packages (`ToolGrantOverride`).
+public struct ToolGrantOverride: Equatable {
+  public let tool: String
+  /// `allow` or `deny`.
+  public let decision: String
+}
+
+/// A bound on a tool's use (`GrantLimit`): a number or a boolean, kept as sent.
+public struct GrantLimit: Equatable {
+  public let tool: String
+  public let key: String
+  public let value: JSONValue
+}
+
+/// A delegation grant (`DelegationGrant`): who may act (`alia` for the owner's Alia, `agent` for an agent account), on what, with which
+/// packages, capabilities, overrides and limits, up to which autonomy, until when.
+public struct DelegationGrant: Equatable {
+  public let id: String
+  public var ownerAccountId: String = ""
+  /// `alia` or `agent`.
+  public var actorType: String = "agent"
+  /// The agent's account (none for Alia).
+  public var actorAccountId: String? = none
+  public var resource: GrantResource? = none
+  public var capabilityPackages: [String] = []
+  public var capabilities: [String] = []
+  public var toolOverrides: [ToolGrantOverride] = []
+  public var limits: [GrantLimit] = []
+  public var maximumAutonomy: String = "read_only"
+  public var canRedelegate: Bool = false
+  public var expiresAt: String? = none
+  public var revokedAt: String? = none
+  public var createdAt: String = ""
+  public var updatedAt: String = ""
+
+  /// Not revoked (the page's live grants).
+  public var isLive: Bool {
+    revokedAt == none
+  }
+}
+
+/// An account's ceiling for one app (`AccountCapabilityPolicy`).
+public struct CapabilityPolicy: Equatable {
+  public let id: String
+  public var accountId: String = ""
+  public var appSlug: String = ""
+  public var maximumAutonomy: String = "read_only"
+  public var deniedCapabilities: [String] = []
+  public var createdAt: String = ""
+  public var updatedAt: String = ""
+}
+
+/// An authorization to execute in force or past (`CapabilityExecutionAuthorization`), as much as the page reads.
+public struct ExecutionAuthorization: Equatable {
+  public let id: String
+  /// `first_party` or `external`; none from a server that names none.
+  public var authority: String? = none
+  /// `direct_request` or `automation`.
+  public var kind: String = "direct_request"
+  /// `alia`, `agent` or `requester`.
+  public var actorType: String = "alia"
+  public var actorAccountId: String? = none
+  public var resourceApp: String = ""
+  public var effectiveAccountId: String = ""
+  public var tool: String = ""
+  public var maximumAutonomy: String = "read_only"
+  public var runId: String? = none
+  public var expiresAt: String = ""
+  public var revokedAt: String? = none
+  public var createdAt: String = ""
+}
+
+/// One audited action (`AuditEvent`), as much as the page reads: when, which app and tool, who executed it, the policy's decision and
+/// the result.
+public struct AgencyAuditEvent: Equatable {
+  public let eventId: String
+  public var occurredAt: String = ""
+  public var appId: String = ""
+  public var tool: String = ""
+  public var capabilities: [String] = []
+  /// `alia`, `agent` or `requester`.
+  public var executorType: String = ""
+  public var executorAccountId: String? = none
+  public var allowed: Bool = false
+  public var reason: String = ""
+  /// `planned`, `allowed`, `denied`, `succeeded`, `failed` or `rolled_back`.
+  public var resultStatus: String = ""
+  public var resultCode: String? = none
+}
+
+/// Everything the page reads at once (`useAgencySettings`).
+public struct AgencySettings: Equatable {
+  public var catalogs: [CapabilityCatalog] = []
+  public var grants: [DelegationGrant] = []
+  public var policies: [CapabilityPolicy] = []
+  public var authorizations: [ExecutionAuthorization] = []
+  public var auditEvents: [AgencyAuditEvent] = []
+}
+
+/// A grant to create or to change (`CreateDelegationGrantInput`, `UpdateDelegationGrantInput`). An update sends only what an update takes.
+public struct DelegationGrantInput: Equatable {
+  public let ownerAccountId: String
+  /// The account that may act (`actorAccountId`).
+  public var actorAccountId: String = ""
+  public var resource: GrantResource? = none
+  public var capabilityPackages: [String] = []
+  public var capabilities: [String] = []
+  public var toolOverrides: [ToolGrantOverride] = []
+  public var limits: [GrantLimit] = []
+  public var maximumAutonomy: String = "read_only"
+  public var canRedelegate: Bool = false
+  public var expiresAt: String? = none
+}
+
+func strings(_ value: JSONValue?) -> [String] { (value?.array ?? []).compactMap { $0.string } }
+
+func agencyQuery(_ path: String, _ key: String, _ value: String) -> String {
+  "\(path)?\(key)=\(percentEncoded(value))"
+}
+
+/// `GET /capabilities/catalogs/available?accountId=`.
+public func capabilityCatalogsPath(_ accountId: String) -> String {
+  agencyQuery("/capabilities/catalogs/available", "accountId", accountId)
+}
+/// `GET /capabilities/grants?ownerAccountId=`.
+public func delegationGrantsPath(_ accountId: String) -> String {
+  agencyQuery("/capabilities/grants", "ownerAccountId", accountId)
+}
+/// `GET /capabilities/account-policies?accountId=`.
+public func capabilityPoliciesPath(_ accountId: String) -> String {
+  agencyQuery("/capabilities/account-policies", "accountId", accountId)
+}
+/// `GET /capabilities/execution-authorizations?ownerAccountId=`.
+public func executionAuthorizationsPath(_ accountId: String) -> String {
+  agencyQuery("/capabilities/execution-authorizations", "ownerAccountId", accountId)
+}
+/// `GET /capabilities/audit?accountId=`.
+public func agencyAuditPath(_ accountId: String) -> String {
+  agencyQuery("/capabilities/audit", "accountId", accountId)
+}
+
+public func readCapabilityCatalogs(_ payload: JSONValue?) -> [CapabilityCatalog] {
+  var out: [CapabilityCatalog] = []
+  for row in payload?["catalogs"]?.array ?? [] {
+    guard let id = row["id"]?.string, let appId = row["appId"]?.string else { continue }
+    let body = row["catalog"]
+    var tools: [CatalogTool] = []
+    for tool in body?["tools"]?.array ?? [] {
+      guard let name = tool["name"]?.string else { continue }
+      var limits: [CatalogLimitKey] = []
+      for limit in tool["limitKeys"]?.array ?? [] {
+        if let key = limit["key"]?.string, let kind = limit["kind"]?.string {
+          limits.append(CatalogLimitKey(key: key, kind: kind))
+        }
+      }
+      tools
+      .append(
+        CatalogTool(
+          name: name,
+          description: tool["description"]?.string ?? "",
+          capabilityPackage: tool["capabilityPackage"]?.string ?? "read",
+          requiredCapabilities: strings(tool["requiredCapabilities"]),
+          resourceTypes: strings(tool["resourceTypes"]),
+          effect: tool["effect"]?.string ?? "read",
+          exposure: strings(tool["exposure"]),
+          limitKeys: limits,
+        ),
+      )
+    }
+    out
+    .append(
+      CapabilityCatalog(
+        id: id,
+        appId: appId,
+        version: row["version"]?.string ?? "",
+        audience: row["audience"]?.string ?? "",
+        accountResourceType: body?["accountResourceType"]?.string ?? "",
+        tools: tools,
+      ),
+    )
+  }
+  return out
+}
+
+func readGrantResource(_ value: JSONValue?) -> GrantResource? {
+  guard let appId = value?["appId"]?.string else { return none }
+  return GrantResource(
+    appId: appId,
+    effectiveAccountId: value?["effectiveAccountId"]?.string ?? "",
+    resourceType: value?["resourceType"]?.string ?? "",
+    resourceId: value?["resourceId"]?.string ?? "",
+  )
+}
+
+/// One grant (`DelegationGrant`), or none without an id.
+public func readDelegationGrant(_ row: JSONValue?) -> DelegationGrant? {
+  guard let id = row?["id"]?.string else { return none }
+  let actor = row?["actor"]
+  var overrides: [ToolGrantOverride] = []
+  for each in row?["toolOverrides"]?.array ?? [] {
+    if let tool = each["tool"]?.string, let decision = each["decision"]?.string {
+      overrides.append(ToolGrantOverride(tool: tool, decision: decision))
+    }
+  }
+  var limits: [GrantLimit] = []
+  for each in row?["limits"]?.array ?? [] {
+    if let tool = each["tool"]?.string, let key = each["key"]?.string, let value = each["value"] {
+      limits.append(GrantLimit(tool: tool, key: key, value: value))
+    }
+  }
+  return DelegationGrant(
+    id: id,
+    ownerAccountId: row?["ownerAccountId"]?.string ?? "",
+    actorType: actor?["type"]?.string ?? "agent",
+    actorAccountId: actor?["accountId"]?.string,
+    resource: readGrantResource(row?["resource"]),
+    capabilityPackages: strings(row?["capabilityPackages"]),
+    capabilities: strings(row?["capabilities"]),
+    toolOverrides: overrides,
+    limits: limits,
+    maximumAutonomy: row?["maximumAutonomy"]?.string ?? "read_only",
+    canRedelegate: row?["canRedelegate"]?.bool ?? false,
+    expiresAt: row?["expiresAt"]?.string,
+    revokedAt: row?["revokedAt"]?.string,
+    createdAt: row?["createdAt"]?.string ?? "",
+    updatedAt: row?["updatedAt"]?.string ?? "",
+  )
+}
+
+/// The grants of a `{ grants }` answer; a grant without an id is left out.
+public func readDelegationGrants(_ payload: JSONValue?) -> [DelegationGrant] {
+  (payload?["grants"]?.array ?? []).compactMap { readDelegationGrant($0) }
+}
+
+public func readCapabilityPolicies(_ payload: JSONValue?) -> [CapabilityPolicy] {
+  var out: [CapabilityPolicy] = []
+  for row in payload?["policies"]?.array ?? [] {
+    guard let id = row["id"]?.string else { continue }
+    out
+    .append(
+      CapabilityPolicy(
+        id: id,
+        accountId: row["accountId"]?.string ?? "",
+        appSlug: row["appSlug"]?.string ?? "",
+        maximumAutonomy: row["maximumAutonomy"]?.string ?? "read_only",
+        deniedCapabilities: strings(row["deniedCapabilities"]),
+        createdAt: row["createdAt"]?.string ?? "",
+        updatedAt: row["updatedAt"]?.string ?? "",
+      ),
+    )
+  }
+  return out
+}
+
+public func readExecutionAuthorizations(_ payload: JSONValue?) -> [ExecutionAuthorization] {
+  var out: [ExecutionAuthorization] = []
+  for row in payload?["authorizations"]?.array ?? [] {
+    guard let id = row["id"]?.string else { continue }
+    out
+    .append(
+      ExecutionAuthorization(
+        id: id,
+        authority: row["authority"]?.string,
+        kind: row["kind"]?.string ?? "direct_request",
+        actorType: row["actorType"]?.string ?? "alia",
+        actorAccountId: row["actorAccountId"]?.string,
+        resourceApp: row["resourceApp"]?.string ?? "",
+        effectiveAccountId: row["effectiveAccountId"]?.string ?? "",
+        tool: row["tool"]?.string ?? "",
+        maximumAutonomy: row["maximumAutonomy"]?.string ?? "read_only",
+        runId: row["runId"]?.string,
+        expiresAt: row["expiresAt"]?.string ?? "",
+        revokedAt: row["revokedAt"]?.string,
+        createdAt: row["createdAt"]?.string ?? "",
+      ),
+    )
+  }
+  return out
+}
+
+public func readAgencyAuditEvents(_ payload: JSONValue?) -> [AgencyAuditEvent] {
+  var out: [AgencyAuditEvent] = []
+  for row in payload?["events"]?.array ?? [] {
+    guard let id = row["eventId"]?.string else { continue }
+    out
+    .append(
+      AgencyAuditEvent(
+        eventId: id,
+        occurredAt: row["occurredAt"]?.string ?? "",
+        appId: row["appId"]?.string ?? "",
+        tool: row["tool"]?.string ?? "",
+        capabilities: strings(row["capabilities"]),
+        executorType: row["executor"]?["type"]?.string ?? "",
+        executorAccountId: row["executor"]?["accountId"]?.string,
+        allowed: row["policyDecision"]?["allowed"]?.bool ?? false,
+        reason: row["policyDecision"]?["reason"]?.string ?? "",
+        resultStatus: row["result"]?["status"]?.string ?? "",
+        resultCode: row["result"]?["code"]?.string,
+      ),
+    )
+  }
+  return out
+}
+
+func encodeStrings(_ values: [String]) -> JSONValue { Array.encode(values, { String.encode($0) }) }
+
+/// The update body of a grant (`UpdateDelegationGrantInput`).
+public func delegationGrantUpdateBody(_ input: DelegationGrantInput) -> JSONValue {
+  jsonObject(
+    [
+      "capabilityPackages": encodeStrings(input.capabilityPackages),
+      "capabilities": encodeStrings(input.capabilities),
+      "toolOverrides": Array.encode(
+        input.toolOverrides,
+        { jsonObject(["tool": String.encode($0.tool), "decision": String.encode($0.decision)]) },
+      ),
+      "limits": Array.encode(
+        input.limits,
+        {
+          jsonObject(
+            ["tool": String.encode($0.tool), "key": String.encode($0.key), "value": $0.value],
+          )
+        },
+      ),
+      "maximumAutonomy": String.encode(input.maximumAutonomy),
+      "canRedelegate": Bool.encode(input.canRedelegate),
+      "expiresAt": input.expiresAt.map { String.encode($0) } ?? JSONValue.null,
+    ],
+  )
+}
+
+/// The create body of a grant (`CreateDelegationGrantInput`): the update's fields, the owner, the actor and the resource.
+public func delegationGrantCreateBody(_ input: DelegationGrantInput) -> JSONValue {
+  var entries = delegationGrantUpdateBody(input).object ?? [:]
+  entries["ownerAccountId"] = String.encode(input.ownerAccountId)
+  entries["actorAccountId"] = String.encode(input.actorAccountId)
+  if let resource = input.resource {
+    entries["resource"] = jsonObject(
+      [
+        "appId": String.encode(resource.appId),
+        "effectiveAccountId": String.encode(resource.effectiveAccountId),
+        "resourceType": String.encode(resource.resourceType),
+        "resourceId": String.encode(resource.resourceId),
+      ],
+    )
+  }
+  return jsonObject(entries)
+}
+
+/// The body of an app's ceiling (`PutAccountCapabilityPolicyInput`).
+public func capabilityPolicyBody(
+  accountId: String,
+  maximumAutonomy: String,
+  deniedCapabilities: [String],
+) -> JSONValue {
+  jsonObject(
+    [
+      "accountId": String.encode(accountId),
+      "maximumAutonomy": String.encode(maximumAutonomy),
+      "deniedCapabilities": encodeStrings(deniedCapabilities),
+    ],
+  )
+}
+
+/// Reads everything the page shows for `accountId`, the five reads at once. The first refusal throws its `SignInFailure`.
+@MainActor
+public func loadAgencySettings(
+  _ account: OxyAccount,
+  accountId: String,
+) async throws -> AgencySettings {
+  async let catalogs = account.send(.get, capabilityCatalogsPath(accountId))
+  async let grants = account.send(.get, delegationGrantsPath(accountId))
+  async let policies = account.send(.get, capabilityPoliciesPath(accountId))
+  async let authorizations = account.send(.get, executionAuthorizationsPath(accountId))
+  async let audit = account.send(.get, agencyAuditPath(accountId))
+  return AgencySettings(
+    catalogs: readCapabilityCatalogs(try authPayload(await catalogs)),
+    grants: readDelegationGrants(try authPayload(await grants)),
+    policies: readCapabilityPolicies(try authPayload(await policies)),
+    authorizations: readExecutionAuthorizations(try authPayload(await authorizations)),
+    auditEvents: readAgencyAuditEvents(try authPayload(await audit)),
+  )
+}
+
+/// `POST /capabilities/grants`: the grant made. A refusal throws its `SignInFailure`.
+@MainActor
+public func createDelegationGrant(
+  _ account: OxyAccount,
+  _ input: DelegationGrantInput,
+) async throws -> DelegationGrant? {
+  let made = try authPayload(
+    await account.send(.post, "/capabilities/grants", json: delegationGrantCreateBody(input)),
+  )
+  return readDelegationGrant(made?["grant"])
+}
+
+/// `PUT /capabilities/grants/:id`: the grant as changed. A refusal throws its `SignInFailure`.
+@MainActor
+public func updateDelegationGrant(
+  _ account: OxyAccount,
+  grantId: String,
+  _ input: DelegationGrantInput,
+) async throws -> DelegationGrant? {
+  let saved = try authPayload(
+    await account.send(
+      .put,
+      "/capabilities/grants/\(percentEncoded(grantId))",
+      json: delegationGrantUpdateBody(input),
+    ),
+  )
+  return readDelegationGrant(saved?["grant"])
+}
+
+/// `DELETE /capabilities/grants/:id`. A refusal throws its `SignInFailure`.
+@MainActor
+public func revokeDelegationGrant(_ account: OxyAccount, grantId: String) async throws {
+  _ = try authPayload(
+    await account.send(.delete, "/capabilities/grants/\(percentEncoded(grantId))"),
+  )
+}
+
+/// `PUT /capabilities/account-policies/:appId`. A refusal throws its `SignInFailure`.
+@MainActor
+public func putCapabilityPolicy(
+  _ account: OxyAccount,
+  appId: String,
+  accountId: String,
+  maximumAutonomy: String,
+  deniedCapabilities: [String],
+) async throws {
+  let body = capabilityPolicyBody(
+    accountId: accountId,
+    maximumAutonomy: maximumAutonomy,
+    deniedCapabilities: deniedCapabilities,
+  )
+  _ = try authPayload(
+    await account.send(.put, "/capabilities/account-policies/\(percentEncoded(appId))", json: body),
+  )
+}
+
+/// `DELETE /capabilities/account-policies/:appId?accountId=`. A refusal throws its `SignInFailure`.
+@MainActor
+public func deleteCapabilityPolicy(
+  _ account: OxyAccount,
+  appId: String,
+  accountId: String,
+) async throws {
+  _ = try authPayload(
+    await account.send(
+      .delete,
+      agencyQuery(
+        "/capabilities/account-policies/\(percentEncoded(appId))",
+        "accountId",
+        accountId,
+      ),
+    ),
+  )
+}
+
+/// `DELETE /capabilities/execution-authorizations/:id`. A refusal throws its `SignInFailure`.
+@MainActor
+public func revokeExecutionAuthorization(
+  _ account: OxyAccount,
+  authorizationId: String,
+) async throws {
+  _ = try authPayload(
+    await account.send(
+      .delete,
+      "/capabilities/execution-authorizations/\(percentEncoded(authorizationId))",
+    ),
+  )
+}

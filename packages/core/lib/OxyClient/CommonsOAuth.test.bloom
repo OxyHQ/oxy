@@ -1,0 +1,88 @@
+import OxyCore
+import OxyClient
+
+/// A transport that answers in turn and keeps what it was sent.
+final class OAuthReplies: AuthTransport {
+  var replies: [AuthReply]
+  var sent: [String] = []
+
+  init(_ replies: [AuthReply]) {
+    self.replies = replies
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    self.sent.append("\(method) \(path) \(json.map { JSON.stringify($0) } ?? "-")")
+    if self.replies.isEmpty {
+      return .unreachable
+    }
+    return self.replies.removeFirst()
+  }
+}
+
+func oauthAnswer(_ status: Int, _ text: String) -> AuthReply {
+  .answered(status: status, json: try! JSON.parse(text), retryAfterSeconds: none)
+}
+
+let BINDING = CommonsOAuthContext(redirectUri: "https://rp.example.com/callback", codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", scope: "openid profile")
+
+test("an OAuth-bound request is created with its binding beside the device sign-in's fields") {
+  let t = OAuthReplies([oauthAnswer(201, "{\"data\":{\"authorizeCode\":\"AB\",\"qrPayload\":\"oxycommons://approve?code=AB\",\"expiresAt\":1000300000}}")])
+  let handle = await startCommonsSignIn(clientId: "oxy_dk_rp", sessionToken: "tok", nowMs: 1000000000.0, transport: t, oauth: BINDING)
+  #expect(handle?.authorizeCode == "AB")
+  #expect(t.sent == ["POST /auth/session/create {\"sessionToken\":\"tok\",\"expiresAt\":1000300000,\"clientId\":\"oxy_dk_rp\",\"oauth\":{\"redirectUri\":\"https://rp.example.com/callback\",\"codeChallenge\":\"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM\",\"codeChallengeMethod\":\"S256\",\"scope\":\"openid profile\"}}"])
+}
+
+test("a binding with no scope leaves the key out") {
+  let bare = CommonsOAuthContext(redirectUri: "https://rp.example.com/cb", codeChallenge: "c", scope: none)
+  #expect(JSON.stringify(commonsOAuthJSON(bare)) == "{\"redirectUri\":\"https://rp.example.com/cb\",\"codeChallenge\":\"c\",\"codeChallengeMethod\":\"S256\"}")
+}
+
+test("the poll reads the state fail-safe, and the approver's opening only from its own signal") {
+  let t = OAuthReplies([oauthAnswer(200, "{\"data\":{\"authorized\":false,\"status\":\"pending\",\"sessionId\":null,\"userId\":null,\"publicKey\":null}}")])
+  #expect(await pollCommonsOAuth(sessionToken: "a/b", transport: t) == CommonsOAuthPoll(state: .pending, opened: false))
+  #expect(t.sent == ["GET /auth/session/status/a%2Fb -"])
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"authorized\":false,\"status\":\"pending\",\"openedAt\":\"2026-01-01T00:00:00Z\"}")])) == CommonsOAuthPoll(state: .pending, opened: true))
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"authorized\":true,\"status\":\"authorized\",\"purpose\":\"oauth_authorization\"}")])) == CommonsOAuthPoll(state: .authorized, opened: false))
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"authorized\":\"true\"}")])) == CommonsOAuthPoll(state: .pending, opened: false))
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"authorized\":false,\"status\":\"cancelled\"}")])) == CommonsOAuthPoll(state: .cancelled, opened: false))
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"authorized\":false,\"status\":\"expired\"}")])) == CommonsOAuthPoll(state: .expired, opened: false))
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([])) == none)
+  #expect(await pollCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(500, "{}")])) == none)
+}
+
+test("finalize answers the code only with all three of its fields") {
+  let t = OAuthReplies([oauthAnswer(200, "{\"data\":{\"code\":\"c1\",\"redirectUri\":\"https://rp.example.com/callback\",\"expiresIn\":60}}")])
+  #expect(await finalizeCommonsOAuth(sessionToken: "tok", transport: t) == CommonsOAuthCode(code: "c1", redirectUri: "https://rp.example.com/callback", expiresIn: 60.0))
+  #expect(t.sent == ["POST /auth/session/finalize/tok -"])
+  #expect(await finalizeCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"code\":\"c1\",\"redirectUri\":\"https://rp.example.com/callback\"}")])) == none)
+  #expect(await finalizeCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(200, "{\"code\":\"\",\"redirectUri\":\"https://rp.example.com/callback\",\"expiresIn\":60}")])) == none)
+  #expect(await finalizeCommonsOAuth(sessionToken: "t", transport: OAuthReplies([oauthAnswer(409, "{\"error\":\"spent\"}")])) == none)
+  #expect(await finalizeCommonsOAuth(sessionToken: "t", transport: OAuthReplies([])) == none)
+}
+
+test("a withdrawal names the public code, and a failed one is false") {
+  let t = OAuthReplies([oauthAnswer(200, "{\"data\":{\"success\":true}}")])
+  #expect(await denyCommonsSignIn(authorizeCode: "AB CD", transport: t))
+  #expect(t.sent == ["POST /auth/session/deny/AB%20CD -"])
+  #expect(!(await denyCommonsSignIn(authorizeCode: "AB", transport: OAuthReplies([]))))
+}
+
+test("the email link is approved with this browser's device, and the server's code is thrown as it is") {
+  let t = OAuthReplies([oauthAnswer(200, "{\"data\":{\"approved\":true}}")])
+  try! await approveEmailLink(token: "tk", device: DeviceProof(deviceId: "d1", deviceSecret: "s1"), transport: t)
+  #expect(t.sent == ["POST /auth/signin/email/link {\"token\":\"tk\",\"device\":{\"deviceId\":\"d1\",\"deviceSecret\":\"s1\"}}"])
+  var code = "none"
+  do {
+    try await approveEmailLink(token: "tk", device: DeviceProof(deviceId: "d1", deviceSecret: "s1"), transport: OAuthReplies([oauthAnswer(403, "{\"error\":\"SIGNIN_LINK_OTHER_DEVICE\",\"message\":\"Open it where you started\"}")]))
+  } catch let failure as SignInFailure {
+    code = failure.code ?? "no code"
+  }
+  #expect(code == SIGNIN_LINK_OTHER_DEVICE)
+  var shape = "none"
+  do {
+    try await approveEmailLink(token: "tk", device: DeviceProof(deviceId: "d1", deviceSecret: "s1"), transport: OAuthReplies([oauthAnswer(200, "{\"approved\":\"yes\"}")]))
+  } catch let failure as SignInFailure {
+    shape = failure.code ?? "no code"
+  }
+  #expect(shape == "no code")
+}

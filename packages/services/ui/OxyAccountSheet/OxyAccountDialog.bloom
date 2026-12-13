@@ -51,8 +51,15 @@ public struct OxyAccountDialog: View {
   var appName: String? = none
   /// Which view is in front (the sheet keeps it, for the card's width).
   let state: OxyAccountDialogState
+  /// The identifier the sign-in starts with (an authorize request's `login_hint`).
+  var loginHint: String? = none
+  /// Drawn as a page of its own (`OxySignInPanel`, the identity provider's `/login`) rather than in the account dialog: the split
+  /// card's QR is asked for while the page shows it, not while the dialog is open.
+  var onPage: Bool = false
+  /// Called once a sign-in made on these screens has loaded the account (after `didSignIn`).
+  var onSignedIn: (() -> Void)? = none
   /// The sign-in view's steps, over the account's calls, for as long as the dialog is open.
-  @State private var flow = SignInFlow(service: account.auth.signInService)
+  @State private var flow = SignInFlow(service: account.auth.signInService, loginHint: loginHint)
   /// The sign-up's steps, made with the dialog.
   @State private var signUp = SignUpFlow(
     service: account.auth.signInService,
@@ -66,6 +73,14 @@ public struct OxyAccountDialog: View {
   func continueWithOxy() {
     state.requesting = true
     account.pressSignInWithOxy()
+  }
+
+  /// A sign-in these screens made: the account loads it, then the host hears of it.
+  func finishSignIn() {
+    Task {
+      await account.didSignIn()
+      onSignedIn?()
+    }
   }
 
   func back() {
@@ -113,14 +128,14 @@ public struct OxyAccountDialog: View {
   func steps() -> View {
     VStack(alignment: .leading, spacing: .md) {
       if state.signingUp {
-        SignUpScreen(flow: signUp, signIn: { state.signingUp = false }, signedIn: { Task { await account.didSignIn() } })
+        SignUpScreen(flow: signUp, signIn: { state.signingUp = false }, signedIn: { finishSignIn() })
       } else if state.requesting {
         SignInRequest(account: account, retry: { account.pressSignInWithOxy() }, createAccount: { createAccount() })
       } else if state.split {
         HStack(alignment: .stretch, spacing: .xxxl) {
-          SignInSteps(flow: flow, appName: appName, adding: accountDialogAdds(account), createAccount: { createAccount() }, signedIn: { Task { await account.didSignIn() } }, bare: true)
+          SignInSteps(flow: flow, appName: appName, adding: accountDialogAdds(account), createAccount: { createAccount() }, signedIn: { finishSignIn() }, bare: true)
             .flex("1")
-          InlineCommonsQR(account: account, showsQR: flow.stage == .start).flex("1").alignSelf(.stretch)
+          InlineCommonsQR(account: account, showsQR: flow.stage == .start, onPage: onPage).flex("1").alignSelf(.stretch)
         }
       } else {
         SignInSteps(
@@ -129,7 +144,7 @@ public struct OxyAccountDialog: View {
           adding: accountDialogAdds(account),
           continueWithOxy: { continueWithOxy() },
           createAccount: { createAccount() },
-          signedIn: { Task { await account.didSignIn() } },
+          signedIn: { finishSignIn() },
           bare: true,
         )
       }

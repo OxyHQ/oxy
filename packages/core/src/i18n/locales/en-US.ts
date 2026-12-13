@@ -2358,6 +2358,61 @@ const dict = {
     disclaimer:
       'By continuing, {{app}} will be able to sign in with your Oxy account. You can manage connected apps anytime in your Oxy account settings.',
   },
+  mcpLink: {
+    title: 'Connect this account to {{client}}',
+    subtitle:
+      'Approving adds {{handle}} to the {{app}} connection your assistant already has. Your other accounts are not affected.',
+    scopesTitle: 'What the connection may do as this account',
+    revokeHint:
+      'This account gets its own authorization. You can revoke it at any time from your Oxy settings, without touching the other accounts on the connection.',
+    alreadyLinked: '{{handle}} is already connected. Approving again just refreshes it.',
+    approve: 'Connect this account',
+    useAnother: 'Use a different account',
+    thisAccount: 'this account',
+    theAssistant: 'your assistant',
+    connectedTitle: 'Account connected',
+    connectedDesc:
+      '{{handle}} is now available in {{client}}. Go back and ask it to switch to this account.',
+    noRequestTitle: 'No connection request',
+    noRequestDesc:
+      'This page opens from a link your assistant generates. Ask it to connect another account.',
+    unavailableTitle: 'This link is no longer valid',
+    unavailableDesc:
+      'Account links can only be used once and expire quickly. Ask your assistant for a new one.',
+    errors: {
+      loadFailed: 'Unable to load this connection request.',
+      approveFailed: 'The account could not be connected. Ask your assistant for a new link.',
+      switchFailed: 'That account could not be selected. Sign in again to continue.',
+    },
+  },
+  device: {
+    enterTitle: 'Enter the code',
+    enterDesc:
+      'Type the code your device is showing, for example a TV or a terminal asking you to sign in.',
+    enterLabel: 'Code',
+    enterSubmit: 'Continue',
+    enterInvalid: "That isn't a valid code. Check it on your device and try again.",
+    unavailableTitle: "This sign-in request can't be used",
+    loadFailed: 'This sign-in request could not be found. Start the sign-in again on your device.',
+    codeHint: 'Only continue if this code matches the one your device is showing:',
+    ackVerified: 'I started this sign-in myself in {{app}}.',
+    ackUnverified:
+      "We couldn't verify where this request came from. I understand the risk and started this sign-in myself in {{app}}.",
+    approvedTitle: "You're signed in",
+    approvedDesc: '{{app}} will continue on its own. You can close this tab.',
+    deniedTitle: 'Sign-in declined',
+    deniedDesc: 'Nothing was authorized. You can close this tab.',
+    blocked: {
+      unresolvedApplication: 'The requesting application could not be resolved.',
+      notPending: 'This sign-in request is invalid, already used, or expired.',
+      expired: 'This sign-in request has expired. Ask for a new QR code.',
+    },
+    errors: {
+      approveFailed: 'Could not complete sign-in. Start it again on your device.',
+      noToken: 'Your session expired. Sign in again to continue.',
+      switchFailed: 'That account could not be selected. Sign in again to continue.',
+    },
+  },
   emailCode: {
     title: 'Check your email',
     sentTo: 'We sent a 6-digit code to {{email}}.',

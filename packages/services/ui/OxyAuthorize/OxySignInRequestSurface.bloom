@@ -1,0 +1,93 @@
+// A "Sign in with Oxy" request waiting for approval in Commons, as `OxySignInRequestSurface.tsx` of services 15.x draws it for the one
+// route a browser has (the QR a phone scans): the fixed-contrast plate, the status line under it, the host's quieter links, and the
+// alternatives behind "Having trouble?", shown at once when the request failed. Failed, "Try again" when the host can start a fresh
+// request (never for a failure a fresh request would repeat). Presentational: the host owns the request (the identity provider's
+// OAuth-bound lane) and says where it stands; the plate encodes the request's public payload and shows nothing derived from it.
+
+import OxyCore
+import OxyAccountUI
+import OxyAccountSheet
+
+/// The request's progress, each step derived from a fact the host observed (never on a timer).
+public enum SignInRequestProgress: Equatable {
+  case preparing
+  case awaitingApproval
+  case openedInCommons
+  case confirmingIdentity
+  case identityConfirmed
+}
+
+/// A link the host adds under the plate or behind "Having trouble?".
+public struct SignInSurfaceAction {
+  public let label: String
+  public var disabled: Bool = false
+  public let onPress: () -> Void
+
+}
+
+/// The status line's key for a step of the QR route (`signInProgressLabel`).
+public func signInRequestProgressKey(_ progress: SignInRequestProgress) -> String {
+  switch progress {
+  case .preparing:
+    return "accountSwitcher.progress.preparing"
+  case .awaitingApproval:
+    return "accountSwitcher.progress.scanWithCommons"
+  case .openedInCommons:
+    return "accountSwitcher.progress.openedInCommons"
+  case .confirmingIdentity:
+    return "accountSwitcher.progress.confirming"
+  case .identityConfirmed:
+    return "accountSwitcher.progress.confirmed"
+  }
+}
+
+/// The plate's side (`QR_SIZE`).
+let REQUEST_SURFACE_QR_SIZE = 196.0
+
+public struct OxySignInRequestSurface: View {
+  /// None while there is nothing honest to report.
+  var progress: SignInRequestProgress? = none
+  /// The request's PUBLIC payload, once it exists.
+  var qrPayload: String? = none
+  var failed: Bool = false
+  /// "Try again", when a fresh request can succeed.
+  var onRetry: (() -> Void)? = none
+  /// The host's quieter links under the plate (the lane's Cancel).
+  var subordinate: [SignInSurfaceAction] = []
+  /// Behind "Having trouble?": revealed once pressed, and at once when the request failed.
+  var alternatives: [SignInSurfaceAction] = []
+  @State private var trouble = false
+
+  func text(_ key: String) -> String { String(localized: key, defaultValue: englishText(key)) }
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .lg) {
+      if failed {
+        if let retry = onRetry {
+          Button(text("common.actions.tryAgain")).style(.solid).tint(.accent).size(.lg).frame(width: .full).onPress { retry() }
+        }
+      } else {
+        if let payload = qrPayload {
+          Text(text("accountSwitcher.qrHeadline")).font(.lg).weight(.semibold).textAlign(.center)
+          SignInQRCode(payload: payload, side: REQUEST_SURFACE_QR_SIZE).corner(.lg).clipped()
+        } else {
+          Skeleton("box").frame(width: REQUEST_SURFACE_QR_SIZE, height: REQUEST_SURFACE_QR_SIZE).corner(.lg).accessibilityHidden(true)
+        }
+        if let step = progress {
+          Text(text(signInRequestProgressKey(step))).font(.sm).foregroundStyle(.muted).textAlign(.center).liveRegion(.polite)
+        }
+      }
+      for action in subordinate {
+        SubtleLink(label: action.label, disabled: action.disabled) { action.onPress() }
+      }
+      if failed || trouble {
+        for action in alternatives {
+          SubtleLink(label: action.label, disabled: action.disabled) { action.onPress() }
+        }
+      } else if !alternatives.isEmpty {
+        SubtleLink(label: text("accountSwitcher.havingTrouble")) { trouble = true }
+      }
+    }
+    .frame(width: .full)
+  }
+}

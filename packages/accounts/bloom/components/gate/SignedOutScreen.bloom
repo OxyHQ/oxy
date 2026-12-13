@@ -1,0 +1,65 @@
+// The signed-out wall (the Expo app's app/(auth)/index.tsx, the only `(auth)` route): Accounts owns no sign-in of its own, so it
+// is a branded shell, Oxy's mark, the title and the line under it, and "Sign in with Oxy", which opens Oxy's sign-in dialog
+// (`OxyAccountSheet`, drawn once at the root); at its foot, "Don't have an Oxy account yet?" and "Get the app to create one", which
+// opens oxy.so/download (identities are created in Commons). At most 420 wide, centred. While the session is said, the page's own
+// background and nothing else, as the original (a returning person never sees the wall flash before their account).
+
+import Config
+import OxyAccountSheet
+import OxyAccountUI
+import Session
+
+/// The column's widest (`maxWidth: 420`).
+let WALL_WIDTH = 420.0
+
+public struct SignedOutScreen: View {
+  private let session = Session.shared
+  @Environment(\.openURL) private var openURL
+
+  public var body: some View {
+    if session.resolving { EmptyView() } else { wall() }
+  }
+
+  func wall() -> View {
+    ScrollView {
+      VStack(alignment: .center, spacing: .none) {
+        VStack(alignment: .center, spacing: .lg) {
+          OxyMark(size: 40.0)
+          Text(String(localized: "auth.signIn.title"))
+          .font(.title2)
+          .weight(.bold)
+          .textAlign(.center)
+          Text(String(localized: "auth.signIn.subtitle"))
+          .font(.body)
+          .foregroundStyle(.muted)
+          .textAlign(.center)
+          OxySignInButton(
+            contained: true,
+            fullWidth: true,
+            title: String(localized: "auth.signIn.withOxy"),
+          ) { session.signIn() }
+        }
+        .padding(.horizontal, .xl)
+        .padding(.top, .xxxl)
+        .frame(width: .full, maxWidth: WALL_WIDTH)
+        .grow()
+        .justify(.center)
+        VStack(alignment: .center, spacing: .sm) {
+          Text(String(localized: "auth.signIn.noAccount"))
+          .font(.sm)
+          .foregroundStyle(.muted)
+          .textAlign(.center)
+          Button(String(localized: "auth.signIn.getTheApp"))
+          .style(.subtle)
+          .onPress { if let url = URL(string: GET_THE_APP_URL) { openURL(url) } }
+        }
+        .padding(.horizontal, .xl)
+        .padding(.top, .xl)
+        .padding(.bottom, .xxxl)
+        .frame(width: .full, maxWidth: WALL_WIDTH)
+      }
+      .frame(width: .full, minHeight: .full)
+    }
+    .grow()
+  }
+}

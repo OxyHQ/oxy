@@ -144,6 +144,20 @@ port shows only allowlisted codes, as `/login` does: Decisions); `?status=approv
 `credentials:'include'` on the IdP fetches is vestigial; `/settings/sessions` redirects to an accounts route that does
 not exist; `docs/index.mdx` and `docs/recovery.mdx` describe routes that are not routed.
 
+Port (2026-12-13, owner's decision: auth joins accounts as one app on accounts.oxy.so; the clean cut is later). Accounts'
+`app/login`, `app/authorize`, `app/mcp/link`, `app/email-signin` and `app/device` host OxyServices' screens
+(`OxySignInPanel`, the dialog's own sign-in; `ui/OxyAuthorize`: `OxyConsentScreen`, `OxyAccountPicker`,
+`OxySignInRequestSurface`, `OxyMcpLinkScreen`, `OxyEmailLinkScreen`, and `OxyDeviceApproval`, the approving side of #2624's
+`XXXX-XXXX` code, whose rules are core's `DeviceApproval.bloom`) and handle the request in `lib/authorization` (its tests port each original
+case); `/bridge` is `web/bridge.html` (`web.pages`) over the same credential store as the app's session;
+`web.security.routes` makes every sign-in page `sensitive`; `/auth/*` and `/settings*` are `web.redirects`. The store is
+`oxy.auth.v1` as before, so nothing migrates. Open:
+
+- Bloom gaps: a page cannot post to `window.opener` or close itself (popup `web_message` takes the redirect the original
+  takes with no opener); a sensitive route only adds sources, so the app's beacon (`cloudflareinsights.com`) and
+  `gemies.ai` stay in its CSP, where auth.oxy.so removed them and sent `no-transform` (`smoke-idp.ts` fails on it);
+  `screen` is a keyword, so no route takes `?screen=` (`/login?screen=signup`, `/authorize?screen=`).
+
 ### commons (`packages/commons`)
 
 Identity vault, civic ID card, reputation and aid; ~60 routes (onboarding: create/import/restore/link the key; tabs ID,
@@ -196,6 +210,12 @@ groups, push, signed OTA. 111 Jest files plus the Kotlin crypto test.
 | S6 | the data accounts reads that are not screens yet: security activity (paged), devices and remove, subscription/payments/wallet, personal plans, storage usage, agency (grants, authorizations, policies, audit), connected apps and MCP clients | accounts (most exist as models of the center; moved to public models, not copied) |
 
 Each gap lands in Bloom or services first with its tests; the app only uses it.
+
+S6 is services' `ui/OxyAccountData` (public models, decoders, addresses and calls over `OxyAccount.send`; additive, no endpoint or
+payload changes). Found while laying accounts' foundation (`packages/accounts/bloom`): Bloom reads no system colour scheme (the theme
+toggle from "system" cannot pick the opposite one), the DOM pushes a route listed in `sheets:` instead of presenting it (the device
+detail's modal), AppShell has no header row across the sidebar and the content (the original's logo, Ask Alia and avatar bar), and
+services lacks `LogoText` (the wordmark of the sign-in wall) and an `askAlia` on `OxyAccountSheet` (the center's Help asks Alia).
 
 Status: B1 is `web.security` in `bloom.json` (Bloom ADR 0013; Bloom PR #1752). B2 and B3 are ported from the React kit's own code, deleted
 from Bloom in #1731 and read at `git show 2f4d4f3d42^:src/data-table/DataTable.tsx` (and `src/chart-cards/AreaChartCard.tsx`,
@@ -260,7 +280,7 @@ the owner's yes; until then the job keeps deploying the React app pinned to serv
 | --- | --- | --- |
 | 1 | this plan | done |
 | 2a | Bloom B1, B2, B3, B4, B9 (split); console ported; local parity; production after the owner's yes | in progress: B1 (#1752), B2 (#1767), B3 (#1777, #1787) shipped in Bloom; console ported on the local branch `console-bloom` (`packages/console/bloom`); the stand-ins the DOM could not draw are being added to Bloom; parity waits for the owner's sign-in |
-| 2b | services S5, S6; accounts web ported (without `/authorize?token=` and `/scan-qr`); local parity; production after the owner's yes; then accounts Android | after 2a |
+| 2b | services S5, S6; accounts web ported (without `/authorize?token=` and `/scan-qr`); local parity; production after the owner's yes; then accounts Android | in progress: S6 done (`OxyAccountData`); accounts' foundation on the local branch `accounts-bloom` (`packages/accounts/bloom`: session, shell, sign-in wall, strings, every route's frame and skeleton, the pure `lib/` rules with their tests); the pages' bodies next |
 | 3 | Bloom B5, B6, B8; services S1–S4; auth ported (allowlisted `/authorize` errors); security review; OAuth end-to-end on a test client; production after the owner's yes | after 2b |
 | 4 | commons: its own plan (key safety first) | after 3, with the owner |
 

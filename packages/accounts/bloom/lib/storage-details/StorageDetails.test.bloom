@@ -1,0 +1,37 @@
+import OxyAccountSheet
+import OxyCore
+import StorageDetails
+
+// The rules of the Expo app's hooks/storage/useStorageDetails.ts.
+
+func usage(_ json: String) -> AccountStorage { readAccountStorage(try! JSON.parse(json))! }
+
+test("bytes read in the unit that keeps them readable, whole gigabytes and terabytes without decimals") {
+  #expect(formatStorageBytes(512.0) == "512 B")
+  #expect(formatStorageBytes(1536.0) == "1.50 KB")
+  #expect(formatStorageBytes(2.0 * 1024.0 * 1024.0) == "2.00 MB")
+  #expect(formatStorageBytes(3.0 * 1024.0 * 1024.0 * 1024.0) == "3 GB")
+  #expect(formatStorageBytes(1.5 * 1024.0 * 1024.0 * 1024.0) == "1.50 GB")
+}
+
+test("the share used is rounded, 0 without a quota; the plan's name has its first letter in capitals") {
+  #expect(storageUsagePercentage(usage("{\"totalUsedBytes\":1,\"totalLimitBytes\":3}")) == 33)
+  #expect(storageUsagePercentage(usage("{\"totalUsedBytes\":1,\"totalLimitBytes\":0}")) == 0)
+  #expect(storagePlanName("pro") == "Pro")
+  #expect(storagePlanName(none) == "")
+}
+
+test("the bar's parts are the categories, then what is left; a sliver of 0.2% or less is left out") {
+  let parts = storageBarParts(usage("{\"totalUsedBytes\":30,\"totalLimitBytes\":100,\"categories\":{\"documents\":{\"bytes\":20},\"mail\":{\"bytes\":0.1},\"other\":{\"bytes\":10}}}"))
+  #expect(parts.map { $0.key } == ["documents", "other", "remaining"])
+  #expect(parts.map { $0.pct } == [20.0, 10.0, 69.9])
+}
+
+test("Other is listed only when it holds something; a category's count is the server's, else 0") {
+  let empty = usage("{\"totalUsedBytes\":0,\"totalLimitBytes\":100,\"categories\":{\"documents\":{\"bytes\":1,\"count\":4}}}")
+  #expect(storageRows(empty).map { $0.key } == ["documents", "mail", "photosVideos", "recordings", "family"])
+  #expect(categoryCount(empty, "documents") == 4)
+  #expect(categoryCount(empty, "mail") == 0)
+  let some = usage("{\"totalUsedBytes\":0,\"totalLimitBytes\":100,\"categories\":{\"other\":{\"bytes\":5}}}")
+  #expect(storageRows(some).last?.key == "other")
+}

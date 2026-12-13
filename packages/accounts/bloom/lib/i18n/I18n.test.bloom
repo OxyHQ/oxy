@@ -1,0 +1,57 @@
+import I18n
+import OxyClient
+import OxyCore
+
+// The rule of the Expo app's lib/i18n/locale-context.tsx (`__tests__/i18n/locale-context.test.tsx`).
+
+func person(_ languages: String) -> OxyUser {
+  readUser(try! JSON.parse("{\"id\":\"u1\",\"username\":\"ada\",\"languages\":\(languages)}"))!
+}
+
+test("the locale is the session's language, coerced to one the app ships") {
+  #expect(coerceLocale("es-ES") == "es-ES")
+  // The account's es-MX shares its base language with the app's es-ES.
+  #expect(coerceLocale("es-MX") == "es-ES")
+  #expect(coerceLocale("pt-BR") == "pt-PT")
+  #expect(coerceLocale("en") == "en-US")
+}
+
+test("a language the app does not ship falls back to English") {
+  // Dutch shares no base language with any locale in the app's catalog.
+  #expect(coerceLocale("nl-NL") == DEFAULT_LOCALE)
+  #expect(coerceLocale("") == DEFAULT_LOCALE)
+  #expect(coerceLocale(none) == DEFAULT_LOCALE)
+  #expect(SUPPORTED_LOCALES.count == 11)
+}
+
+test("signed in, the account's primary language; signed out, the guest's choice, else the device's") {
+  #expect(
+    currentLanguage(
+      signedIn: true,
+      user: person("[\"fr-FR\",\"en-US\"]"),
+      guest: ["es-ES"],
+      device: "de-DE",
+    ) ==
+      "fr-FR",
+  )
+  #expect(
+    currentLanguage(signedIn: true, user: person("[]"), guest: [], device: "de-DE") == "de-DE",
+  )
+  #expect(
+    currentLanguage(signedIn: false, user: none, guest: ["es-ES"], device: "de-DE") == "es-ES",
+  )
+  #expect(currentLanguage(signedIn: false, user: none, guest: [], device: "de-DE") == "de-DE")
+}
+
+test("choosing a language writes it first and keeps the others in their order") {
+  // Signed in with en-US and fr-FR, choosing fr-FR writes ["fr-FR", "en-US"].
+  #expect(languagesChoosing("fr-FR", ["en-US", "fr-FR"]) == ["fr-FR", "en-US"])
+  #expect(languagesChoosing("es-ES", []) == ["es-ES"])
+  #expect(languagesChoosing("en-US", ["en-US"]) == ["en-US"])
+}
+
+test("the device's guest list reads its comma-separated choices") {
+  #expect(readGuestLanguages("es-ES,en-US") == ["es-ES", "en-US"])
+  #expect(readGuestLanguages(none).isEmpty)
+  #expect(readGuestLanguages("").isEmpty)
+}

@@ -61,15 +61,20 @@ public enum CommonsSignInState: Equatable {
 }
 
 /// `POST /auth/session/create`: registers `sessionToken` for `clientId`; none when the server refused or
-/// never answered, or the answer lacks the code or the QR.
-public func startCommonsSignIn(clientId: String, sessionToken: String, nowMs: Double, transport: AuthTransport) async -> CommonsSignInHandle? {
+/// never answered, or the answer lacks the code or the QR. With `oauth`, the request is an OAuth authorization
+/// bound to that redirect URI and PKCE challenge (`CommonsOAuth.bloom`), which finalizes into a code instead of a
+/// session; without it the body is the device sign-in's, unchanged (the server reads the key's presence).
+public func startCommonsSignIn(clientId: String, sessionToken: String, nowMs: Double, transport: AuthTransport, oauth: CommonsOAuthContext? = none) async -> CommonsSignInHandle? {
   let proposed = nowMs + COMMONS_SIGN_IN_EXPIRY_MS
-  let request = jsonObject([
+  var fields: [String: JSONValue] = [
     "sessionToken": String.encode(sessionToken),
     "expiresAt": Double.encode(proposed),
     "clientId": String.encode(clientId),
-  ])
-  let reply = await transport.send("POST", "/auth/session/create", request)
+  ]
+  if let binding = oauth {
+    fields["oauth"] = commonsOAuthJSON(binding)
+  }
+  let reply = await transport.send("POST", "/auth/session/create", jsonObject(fields))
   do {
     guard let o = try authPayload(reply)?.object else {
       return none

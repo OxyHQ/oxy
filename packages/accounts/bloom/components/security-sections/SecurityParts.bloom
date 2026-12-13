@@ -1,0 +1,348 @@
+// The security page's sections (the Expo app's components/security/*): the recommendations (also the home's security card), the
+// recent security activity with its details, the devices by type, what Oxy's own apps did for the account and the connected apps'
+// row, and the page's skeleton.
+
+import AccountReads
+import DeviceUtils
+import Formats
+import OxyAccountCenter
+import OxyAccountData
+import OxyIllustrations
+import RelativeTime
+import Sections
+import Security
+import Session
+
+/// The recent events the section shows (`MAX_RECENT_ACTIVITY_ROWS`, `RECENT_ACTIVITY_VISIBLE_COUNT`).
+let RECENT_ACTIVITY_ROWS = 5
+/// How much of a browser's name an event's details show (`USER_AGENT_PREVIEW_LENGTH`).
+let USER_AGENT_PREVIEW = 50
+
+/// A link under a card (`LinkButton`): its words in the accent and, after them, a count.
+public struct LinkButton: View {
+  public let text: String
+  public var count: String? = none
+  public let onPress: () -> Void
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .xsPlus) {
+      Button(text).style(.plain).tint(.accent).size(.compact).onPress { onPress() }
+      if let more = count { Text(more).font(.sm).foregroundStyle(.muted) }
+    }
+  }
+}
+
+/// What the recommendations read: the inputs of `selectSecurityRecommendations`. On the web there is no biometric lock, so its
+/// inputs stay off (the original reads none there).
+@MainActor
+public func recommendationRows(_ input: SecurityRecommendationInput) -> View {
+  let session = Session.shared
+  Group {
+    for item in selectSecurityRecommendations(input) {
+      recommendationRow(item, session).id(item.id)
+    }
+  }
+}
+
+/// One recommendation as its row (`useSecurityRecommendations`' `render`): its glyph, words and where it goes.
+@MainActor
+func recommendationRow(_ item: SecurityRecommendation, _ session: Session) -> View {
+  let count = Double(item.count ?? 0)
+  switch item.id {
+  case "biometric":
+    return accountRow(
+      String(localized: "security.recommendations.biometric"),
+      subtitle: String(localized: "security.recommendations.biometricSubtitle"),
+      glyph: .lock,
+      tint: .warning,
+      chevron: true,
+      onPress: {
+        Task {
+          await alert(
+            title: String(localized: "security.recommendations.biometricAlertTitle"),
+            message: String(localized: "security.recommendations.biometricAlertMessage"),
+          )
+        }
+      },
+    )
+  case "add-email":
+    return accountRow(
+      String(localized: "security.recommendations.addEmail"),
+      subtitle: String(localized: "security.recommendations.addEmailSubtitle"),
+      glyph: .mail,
+      tint: .warning,
+      chevron: true,
+      onPress: { session.showScreen("SignInEmail") },
+    )
+  case "authenticator":
+    return accountRow(
+      String(localized: "security.recommendations.authenticator"),
+      subtitle: String(localized: "security.recommendations.authenticatorSubtitle"),
+      glyph: .smartphone,
+      tint: .warning,
+      chevron: true,
+      onPress: { session.showScreen("SignInAuthenticator") },
+    )
+  case "link-commons":
+    return accountRow(
+      String(localized: "security.recommendations.linkCommons"),
+      subtitle: String(localized: "security.recommendations.linkCommonsSubtitle"),
+      glyph: .key2,
+      tint: .warning,
+      chevron: true,
+      onPress: { session.showScreen("LinkCommons") },
+    )
+  case "old-sessions":
+    return accountRow(
+      String(localized: "security.recommendations.oldSessions", count: count),
+      subtitle: String(localized: "security.recommendations.oldSessionsSubtitle"),
+      glyph: .history,
+      tint: .warning,
+      chevron: true,
+      onPress: { push(href: "/devices") },
+    )
+  case "many-devices":
+    return accountRow(
+      String(localized: "security.recommendations.manyDevices", count: count),
+      subtitle: String(localized: "security.recommendations.manyDevicesSubtitle"),
+      glyph: .computer,
+      tint: .info,
+      chevron: true,
+      onPress: { push(href: "/devices") },
+    )
+  default:
+    return accountRow(
+      String(localized: "security.recommendations.suspicious", count: count),
+      subtitle: String(localized: "security.recommendations.suspiciousSubtitle"),
+      glyph: .alarmWarning,
+      tint: .error,
+      chevron: true,
+      onPress: {
+        Task {
+          await alert(
+            title: String(localized: "security.recommendations.suspiciousAlertTitle"),
+            message: String(localized: "security.recommendations.suspiciousAlertMessage", count: count),
+          )
+        }
+      },
+    )
+  }
+}
+
+/// The recent security activity (`SecurityActivitySection` with `useSecurityActivityItems`): the newest five, each opening its
+/// details (and its device, for a device's or a sign-in's event); Review security activity tells them all.
+public struct SecurityActivitySection: View {
+  public let events: [SecurityEvent]
+  public let loading: Bool
+
+  /// An event's details (`onPress`' alert): its type, severity, device, browser and time; View Device for a device's event.
+  func details(_ event: SecurityEvent) {
+    let severity = event.severity.isEmpty ? eventSeverity(event.eventType) : event.severity
+    var lines: [String] = [
+      "\(String(localized: "security.activity.detailType")): \(event.eventType)",
+      "\(String(localized: "security.activity.detailSeverity")): \(severity)",
+    ]
+    if let device = event.deviceId, !device.isEmpty {
+      if let name = event.metadata?["deviceName"]?.string {
+        lines.append("\(String(localized: "security.activity.detailDevice")): \(name)")
+      } else {
+        lines.append("\(String(localized: "security.activity.detailDeviceId")): \(device)")
+      }
+    }
+    if let agent = event.userAgent, !agent.isEmpty {
+      let shown = agent.count > USER_AGENT_PREVIEW ? "\(agent.prefix(USER_AGENT_PREVIEW))..." : agent
+      lines.append("\(String(localized: "security.activity.detailBrowser")): \(shown)")
+    }
+    lines.append("\(String(localized: "security.activity.detailTime")): \(formatDate(event.timestamp))")
+    let message = lines.joined(separator: "\n")
+    let title = eventDescription(event)
+    let opensDevice = event.deviceId != none &&
+      (event.eventType == "device_added" || event.eventType == "device_removed" || event.eventType == "sign_in")
+    Task {
+      if opensDevice, let device = event.deviceId {
+        let view = await confirm(
+          title: title,
+          message: message,
+          confirmLabel: String(localized: "security.activity.viewDevice"),
+          cancelLabel: String(localized: "common.ok"),
+        )
+        if view { push(href: "/devices/\(percentEncoded(device))") }
+      } else {
+        await alert(title: title, message: message)
+      }
+    }
+  }
+
+  /// Every event in one list (`Review security activity`).
+  func all() {
+    let text = events.map {
+      event in
+      let severity = event.severity.isEmpty ? eventSeverity(event.eventType) : event.severity
+      return "• \(eventDescription(event)) (\(severity)) - \(formatRelativeTime(event.timestamp))"
+    }
+    .joined(separator: "\n\n")
+    Task {
+      await alert(
+        title: String(localized: "security.activity.allTitle"),
+        message: text.isEmpty ? String(localized: "security.activity.allEmpty") : text,
+      )
+    }
+  }
+
+  public var body: some View {
+    AccountsSection(title: String(localized: "security.sections.recentActivity")) {
+      if loading {
+        RowsSkeleton(rows: 3)
+      } else if events.isEmpty {
+        EmptyStateCard(title: String(localized: "security.activity.noActivity"), subtitle: String(localized: "security.activity.noActivitySubtitle"))
+      } else {
+        GroupedSection {
+          for event in events.prefix(RECENT_ACTIVITY_ROWS) {
+            let severity = event.severity.isEmpty ? eventSeverity(event.eventType) : event.severity
+            accountRow(
+              eventDescription(event),
+              subtitle: formatRelativeTime(event.timestamp),
+              glyph: eventGlyph(event.eventType),
+              tint: severityTint(severity),
+              chevron: true,
+              onPress: { details(event) },
+            )
+            .id(event.id)
+          }
+        }
+        LinkButton(
+          text: String(localized: "security.activity.reviewCta"),
+          count: events.count > RECENT_ACTIVITY_ROWS
+            ? String(localized: "security.activity.moreCount", count: Double(events.count - RECENT_ACTIVITY_ROWS))
+            : none,
+        ) { all() }
+      }
+    }
+  }
+}
+
+/// The devices by type (`DevicesSection` with `useDeviceItems`), each going to the devices page; Manage all devices under them.
+public struct DevicesSection: View {
+  public let devices: [UserDevice]
+
+  public var body: some View {
+    AccountsSection(
+      title: String(localized: "security.sections.yourDevices"),
+      subtitle: String(localized: "security.sections.yourDevicesSubtitle", count: Double(devices.count)),
+    ) {
+      if devices.isEmpty {
+        EmptyStateCard(art: .sessions, title: String(localized: "security.devices.noDevices"), subtitle: String(localized: "security.devices.noDevicesSubtitle"))
+      } else {
+        GroupedSection {
+          for group in groupDevicesByType(devices, nameFallback: "Unknown Device") {
+            accountRow(
+              String(
+                localized: "security.devices.groupTitle",
+                args: ["type": group.type.prefix(1).uppercased() + group.type.dropFirst(1)],
+                count: Double(group.count),
+              ),
+              subtitle: deviceGroupNames(group),
+              glyph: deviceGlyph(group.type),
+              tint: .info,
+              chevron: true,
+              onPress: { push(href: "/devices") },
+            )
+            .id(group.type)
+          }
+        }
+        LinkButton(text: String(localized: "security.devices.manageAll"), count: String(devices.count)) { push(href: "/devices") }
+      }
+    }
+  }
+}
+
+/// What Oxy's own apps did for the account (`FirstPartyActivitySection`): each app, where and whether it read or wrote, why, how
+/// many times and when last.
+public struct FirstPartyActivitySection: View {
+  @Query private var activity: [FirstPartyActivityEntry] = firstPartyActivityQuery()
+
+  public init() {}
+
+  public var body: some View {
+    AccountsSection(
+      title: String(localized: "security.sections.firstPartyActivity"),
+      subtitle: String(localized: "firstPartyActivity.explainer"),
+    ) {
+      if let entries = activity.value {
+        let rows = summarizeFirstPartyActivity(entries)
+        if rows.isEmpty {
+          EmptyState(String(localized: "firstPartyActivity.empty"))
+          .illustration(SecurityIllustration(size: OXY_EMPTY_ART_COMPACT))
+          .style(.compact)
+          .frame(width: .full)
+        } else {
+          GroupedSection {
+            for row in rows {
+              accountRow(
+                row.applicationName,
+                subtitle: String(
+                  localized: "firstPartyActivity.row",
+                  args: [
+                    "purpose": row.purpose ?? String(localized: "firstPartyActivity.noLongerDeclared"),
+                    "time": formatRelativeTime(row.lastAt),
+                  ],
+                  count: Double(row.count),
+                ),
+                glyph: row.effect == "write" ? .pencil : .eye,
+                tint: .info,
+              )
+              .id(row.key)
+            }
+          }
+        }
+      } else {
+        Text(String(localized: "firstPartyActivity.pending")).font(.sm).foregroundStyle(.muted)
+      }
+    }
+  }
+}
+
+/// The connected apps' row (`ConnectedAppsSection`): how many apps have access, and the third-party connections page.
+public struct ConnectedAppsSection: View {
+  @Query private var apps: [ConnectedApp] = connectedAppsQuery()
+
+  public init() {}
+
+  public var body: some View {
+    AccountsSection(
+      title: String(localized: "security.sections.connectedApps"),
+      subtitle: apps.value.map { String(localized: "connectedApps.summary", count: Double($0.count)) } ??
+        String(localized: "connectedApps.summaryPending"),
+    ) {
+      GroupedSection {
+        accountRow(
+          String(localized: "connectedApps.manageRow"),
+          subtitle: String(localized: "connectedApps.manageRowSubtitle"),
+          glyph: .layoutGrid,
+          tint: .error,
+          chevron: true,
+          onPress: { push(href: "/family") },
+        )
+      }
+    }
+  }
+}
+
+/// The page while its devices and account load (`SecuritySkeleton`): three sections' shape, a heading over a card of rows.
+public struct SecuritySkeleton: View {
+  public init() {}
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xxl) {
+      for rows in [3, 2, 3] {
+        VStack(alignment: .leading, spacing: .md) {
+          SkeletonGroup { Skeleton("text").frame(width: "40%", height: "14") }
+          RowsSkeleton(rows: rows)
+        }
+        .id(rows)
+      }
+    }
+    .label(String(localized: "security.loading"))
+    .frame(width: .full)
+  }
+}

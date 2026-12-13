@@ -1,0 +1,120 @@
+import Authorization
+import OxyAccountSheet
+import Routes
+import Session
+
+/// `/login` (auth.oxy.so's `login.tsx`, `/auth/login` moved here): Oxy's own sign-in, the one every Oxy app's account dialog draws
+/// (OxyServices' `OxySignInPanel`), and its account creation (`?screen=signup` starts there). The page only decides where a sign-in
+/// continues: the request in its address (`/authorize`, `/device`, `/mcp/link`). A known `?error=` code is said once as fixed copy;
+/// any other text in the address is never shown. `?screen=signup` is not read yet: `screen` is a Bloom keyword, so no route can take a
+/// query value of that name (a Bloom gap); the page opens on the sign-in.
+struct LoginScreen: View {
+  let error: String?
+  let login_hint: String?
+  let redirect_uri: String?
+  let state: String?
+  let client_id: String?
+  let code_challenge: String?
+  let code_challenge_method: String?
+  let scope: String?
+  let resource: String?
+  let response_type: String?
+  let response_mode: String?
+  let mcp_link_intent: String?
+  let user_code: String?
+  private let session = Session.shared
+  @State private var continued = false
+
+  func request() -> OAuthQuery {
+    OAuthQuery(
+      redirectUri: redirect_uri,
+      state: state,
+      clientId: client_id,
+      codeChallenge: code_challenge,
+      codeChallengeMethod: code_challenge_method,
+      scope: scope,
+      resource: resource,
+      responseType: response_type,
+      responseMode: response_mode,
+    )
+  }
+
+  /// On to where the request goes, once.
+  func next() {
+    if continued {
+      return
+    }
+    continued = true
+    switch postLoginHop(request(), mcpLinkIntent: mcp_link_intent, userCode: user_code) {
+    case .mcpLink(let intent):
+      replace(Route.mcpLink(intent: intent))
+    case .device(let code):
+      replace(Route.device(user_code: code))
+    case .authorize(let query, let failure):
+      replace(authorizeRoute(query, error: failure))
+    }
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .center, spacing: .none) {
+        OxySignInPanel(account: session.account, loginHint: login_hint) { next() }
+      }
+      .padding(.xxl)
+      .frame(width: .full, minHeight: .full)
+      .justify(.center)
+    }
+    .background(.background)
+    .navigationBarBackButtonHidden()
+    .task {
+      if let key = loginErrorKey(error) {
+        toast.error(String(localized: key))
+      }
+    }
+    // A sign-in the QR or the browser bridge made lands on the account by itself.
+    .onChange(of: session.accountId) { before, now in
+      if now != none && now != before {
+        next()
+      }
+    }
+  }
+}
+
+/// `/authorize` with `query` (and a known `error` code).
+func authorizeRoute(_ query: OAuthQuery, error: String? = none) -> Route {
+  Route.authorize(
+    redirect_uri: query.redirectUri,
+    state: query.state,
+    client_id: query.clientId,
+    code_challenge: query.codeChallenge,
+    code_challenge_method: query.codeChallengeMethod,
+    scope: query.scope,
+    resource: query.resource,
+    response_type: query.responseType,
+    response_mode: query.responseMode,
+    status: none,
+    error: error,
+    prompt: none,
+    token: none,
+  )
+}
+
+/// `/login` with `query`, a `login_hint`, a known `error` code or the screen to open on.
+/// The screen a request asks for (`startsAt`) is not carried yet (the Bloom gap of `screen`, above).
+func loginRoute(_ query: OAuthQuery, hint: String? = none, error: String? = none, startsAt: String? = none, mcpLinkIntent: String? = none, userCode: String? = none) -> Route {
+  Route.login(
+    error: error,
+    login_hint: hint,
+    redirect_uri: query.redirectUri,
+    state: query.state,
+    client_id: query.clientId,
+    code_challenge: query.codeChallenge,
+    code_challenge_method: query.codeChallengeMethod,
+    scope: query.scope,
+    resource: query.resource,
+    response_type: query.responseType,
+    response_mode: query.responseMode,
+    mcp_link_intent: mcpLinkIntent,
+    user_code: userCode,
+  )
+}

@@ -1,0 +1,122 @@
+// The account's security activity (`oxy.devices.securityActivity`, `GET /security/activity`): its events a page at a time, newest
+// first, with the page's total and whether more follow. What the React package's `useSecurityActivity`, `useRecentSecurityActivity`
+// and `useInfiniteSecurityActivity` read (services' `data/security.ts`); Accounts' home, security and activity pages draw it.
+
+import OxyCore
+import OxyHost
+
+/// The page size the activity page reads (`useInfiniteSecurityActivity`'s default 30).
+public let SECURITY_ACTIVITY_PAGE_SIZE = 30
+
+/// The event types the server records (`SecurityEventType`), in core's order.
+public let SECURITY_EVENT_TYPES: [String] = [
+  "sign_in",
+  "sign_out",
+  "email_changed",
+  "profile_updated",
+  "device_added",
+  "device_removed",
+  "account_recovery",
+  "security_settings_changed",
+  "private_key_exported",
+  "backup_created",
+  "suspicious_activity",
+]
+
+/// One security event (`SecurityActivity`). `metadata` is the server's free-form details, as it sent them.
+public struct SecurityEvent: Equatable {
+  public let id: String
+  public let eventType: String
+  public var eventDescription: String = ""
+  /// `low`, `medium`, `high` or `critical`.
+  public var severity: String = "low"
+  public var timestamp: String = ""
+  public var createdAt: String = ""
+  public var userAgent: String? = none
+  public var deviceId: String? = none
+  public var metadata: JSONValue? = none
+}
+
+/// One page of events (`SecurityActivityResponse`): the events, the total the server counts, the page it answered and whether more follow.
+public struct SecurityActivityPage: Equatable {
+  public var events: [SecurityEvent] = []
+  public var total: Int = 0
+  public var limit: Int = 0
+  public var offset: Int = 0
+  public var hasMore: Bool = false
+
+  /// Where the next page starts (`page.offset + page.limit`, the infinite list's cursor), none on the last page.
+  public var nextOffset: Int? {
+    hasMore ? offset + limit : none
+  }
+}
+
+/// The address of a page (`securityActivity(limit, offset, eventType)`): each part only when given.
+public func securityActivityPath(
+  limit: Int? = none,
+  offset: Int? = none,
+  eventType: String? = none,
+) -> String {
+  var query: [String] = []
+  if let limit { query.append("limit=\(limit)") }
+  if let offset { query.append("offset=\(offset)") }
+  if let type = eventType, !type.isEmpty { query.append("eventType=\(percentEncoded(type))") }
+  return query.isEmpty ? "/security/activity" : "/security/activity?\(query.joined(separator: "&"))"
+}
+
+/// One event of the answer, or none for one without an id or a type.
+public func readSecurityEvent(_ value: JSONValue?) -> SecurityEvent? {
+  guard let o = value?.object, let id = o["id"]?.string ??
+    o["_id"]?.string, let type = o["eventType"]?.string else { return none }
+  return SecurityEvent(
+    id: id,
+    eventType: type,
+    eventDescription: o["eventDescription"]?.string ?? "",
+    severity: o["severity"]?.string ?? "low",
+    timestamp: o["timestamp"]?.string ?? (o["createdAt"]?.string ?? ""),
+    createdAt: o["createdAt"]?.string ?? "",
+    userAgent: o["userAgent"]?.string,
+    deviceId: o["deviceId"]?.string,
+    metadata: o["metadata"],
+  )
+}
+
+/// A page of the answer (`{ data, pagination }`): what the server says of the page, else what was asked (`requestedLimit`,
+/// `requestedOffset`) and the events' own count, as core's TypeScript reads it.
+public func readSecurityActivityPage(
+  _ payload: JSONValue?,
+  requestedLimit: Int = 0,
+  requestedOffset: Int = 0,
+) -> SecurityActivityPage {
+  var events: [SecurityEvent] = []
+  for row in payload?["data"]?.array ?? [] {
+    if let event = readSecurityEvent(row) { events.append(event) }
+  }
+  let pagination = payload?["pagination"]
+  return SecurityActivityPage(
+    events: events,
+    total: pagination?["total"]?.int ?? events.count,
+    limit: pagination?["limit"]?.int ?? requestedLimit,
+    offset: pagination?["offset"]?.int ?? requestedOffset,
+    hasMore: pagination?["hasMore"]?.bool ?? false,
+  )
+}
+
+/// Reads a page as `account`. A refusal or an unreachable server throws its `SignInFailure`.
+@MainActor
+public func loadSecurityActivity(
+  _ account: OxyAccount,
+  limit: Int = SECURITY_ACTIVITY_PAGE_SIZE,
+  offset: Int = 0,
+  eventType: String? = none,
+) async throws -> SecurityActivityPage {
+  let reply = await account.send(
+    .get,
+    securityActivityPath(limit: limit, offset: offset, eventType: eventType),
+  )
+  return readSecurityActivityPage(
+    try authPayload(reply),
+    requestedLimit: limit,
+    requestedOffset: offset,
+  )
+}

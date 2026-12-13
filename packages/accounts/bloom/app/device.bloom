@@ -1,0 +1,24 @@
+import Authorization
+import OxyAuthorize
+import OxyClient
+import Routes
+import Session
+
+/// `/device?user_code=XXXX-XXXX` (auth.oxy.so's `device.tsx`, `/auth/device` moved here): approving another device's sign-in (a TV,
+/// `codea login`) by the code it shows, OxyServices' `OxyDeviceApproval`. Opened without a valid code it asks for one; with no session
+/// here it signs in first and comes back to this exact code, and the account signed in as is the account that approves. Approval is
+/// only ever a press behind the un-defaulted acknowledgement and the code to compare.
+struct DeviceScreen: View {
+  let user_code: String?
+  private let session = Session.shared
+
+  var body: some View {
+    OxyDeviceApproval(
+      account: session.account,
+      rawCode: user_code,
+      signIn: { replace(loginRoute(OAuthQuery(), userCode: readDeviceCode(user_code))) },
+      enterCode: { code in replace(Route.device(user_code: code)) },
+    )
+    .navigationBarBackButtonHidden()
+  }
+}

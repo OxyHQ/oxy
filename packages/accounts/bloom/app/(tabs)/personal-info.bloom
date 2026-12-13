@@ -1,0 +1,151 @@
+import Formats
+import OxyClient
+import OxyCore
+import Page
+import Sections
+import Session
+
+/// `/personal-info` (app/(tabs)/personal-info.tsx): the profile at a glance (name, username, email, phone, address, birthday, when
+/// the account was made: each opens its editor in the account center), the contact details, and Edit profile, Manage sessions
+/// (the devices page) and Identity & security.
+struct PersonalInfoScreen: View {
+  private let session = Session.shared
+
+  func edit(_ field: String) { session.showScreen("EditProfileField", props: ["fieldType": field]) }
+
+  /// A field the account record holds beyond core's model (`user.phone`, `user.address`, `user.dateOfBirth ?? user.birthday`).
+  func raw(_ key: String) -> String? {
+    guard let text = session.user?.raw[key]?.string, !text.isEmpty else { return none }
+    return text
+  }
+
+  func birthday() -> String? {
+    guard let day = raw("dateOfBirth") ?? raw("birthday") else { return none }
+    return formatDate(day)
+  }
+
+  func email() -> String { session.user?.email ?? String(localized: "personalInfo.fields.noEmail") }
+
+  func cards() -> [InfoCard] {
+    let user = session.user
+    let notSet = String(localized: "common.notSet")
+    return [
+      InfoCard(
+        id: "name",
+        glyph: .user,
+        tint: .success,
+        title: String(localized: "personalInfo.fields.fullName"),
+        value: user?.name?.displayName ?? userHandle(user) ?? "",
+        onPress: { edit("displayName") },
+      ),
+      InfoCard(
+        id: "username",
+        glyph: .at,
+        tint: .success,
+        title: String(localized: "personalInfo.fields.username"),
+        value: user?.username.map { "@\($0)" } ?? notSet,
+        onPress: { edit("username") },
+      ),
+      InfoCard(
+        id: "email",
+        glyph: .mail,
+        tint: .info,
+        title: String(localized: "personalInfo.fields.email"),
+        value: email(),
+        onPress: { session.showScreen("SignInEmail") },
+      ),
+      InfoCard(
+        id: "phone",
+        glyph: .phone,
+        tint: .success,
+        title: String(localized: "personalInfo.fields.phone"),
+        value: raw("phone") ?? notSet,
+        onPress: { edit("phone") },
+      ),
+      InfoCard(
+        id: "address",
+        glyph: .mapPin,
+        tint: .tertiary,
+        title: String(localized: "personalInfo.fields.address"),
+        value: raw("address") ?? notSet,
+        onPress: { edit("address") },
+      ),
+      InfoCard(
+        id: "birthday",
+        glyph: .cake2,
+        tint: .error,
+        title: String(localized: "personalInfo.fields.birthday"),
+        value: birthday() ?? notSet,
+        onPress: { edit("birthday") },
+      ),
+      InfoCard(
+        id: "created",
+        glyph: .calendar,
+        tint: .tertiary,
+        title: String(localized: "personalInfo.fields.accountCreated"),
+        value: user?.createdAt.map { formatDate($0) } ?? String(localized: "common.unknown"),
+      ),
+    ]
+  }
+
+  var body: some View {
+    let notSet = String(localized: "common.notSet")
+    AccountsPage(title: String(localized: "personalInfo.title"), subtitle: String(localized: "personalInfo.subtitle")) {
+      AccountsSections {
+        AccountsSection(title: String(localized: "personalInfo.sections.profileSummary")) { InfoGrid(cards: cards()) }
+        AccountsSection(title: String(localized: "personalInfo.sections.contactDetails")) {
+          GroupedSection {
+            accountRow(String(localized: "personalInfo.fields.email"), subtitle: email(), glyph: .mail, tint: .info, onPress: {
+              session.showScreen("SignInEmail")
+            })
+            accountRow(String(localized: "personalInfo.fields.phone"), subtitle: raw("phone") ?? notSet, glyph: .phone, tint: .success, onPress: {
+              edit("phone")
+            })
+            accountRow(
+              String(localized: "personalInfo.fields.address"),
+              subtitle: raw("address") ?? notSet,
+              glyph: .mapPin,
+              tint: .tertiary,
+              onPress: { edit("address") },
+            )
+            accountRow(
+              String(localized: "personalInfo.fields.birthday"),
+              subtitle: birthday() ?? notSet,
+              glyph: .cake2,
+              tint: .error,
+              onPress: { edit("birthday") },
+            )
+          }
+        }
+        AccountsSection(title: String(localized: "personalInfo.sections.actions")) {
+          GroupedSection {
+            accountRow(
+              String(localized: "personalInfo.actions.editProfile"),
+              subtitle: String(localized: "personalInfo.actions.editProfileSubtitle"),
+              glyph: .edit,
+              tint: .success,
+              chevron: true,
+              onPress: { session.showScreen("EditProfile") },
+            )
+            accountRow(
+              String(localized: "personalInfo.actions.manageSessions"),
+              subtitle: String(localized: "personalInfo.actions.manageSessionsSubtitle"),
+              glyph: .computer,
+              tint: .info,
+              chevron: true,
+              onPress: { push(href: "/devices") },
+            )
+            accountRow(
+              String(localized: "personalInfo.actions.identitySecurity"),
+              subtitle: String(localized: "personalInfo.actions.identitySecuritySubtitle"),
+              glyph: .shieldUser,
+              tint: .info,
+              chevron: true,
+              onPress: { push(href: "/security") },
+            )
+          }
+        }
+      }
+    }
+  }
+}

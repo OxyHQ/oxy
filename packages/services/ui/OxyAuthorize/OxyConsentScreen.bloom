@@ -1,0 +1,334 @@
+// The third-party authorize and consent screen (`OxyConsentScreen.tsx` of services 15.x, the identity provider's `/authorize`):
+// presentational, it draws the resolved requesting application, what it asks for, the account that will authorize it, and Allow /
+// Deny, and hands every decision back (`onAllow`, `onDeny`). It fetches nothing and owns no session: the host resolves the
+// application, the scopes, the account and, for an external MCP client, the exact protected resource and its effectful actions.
+//
+//   header        the application's avatar, three dots, Oxy's mark; "Continue to <app>" (or "Sign in" for a trusted app's own
+//                 sign-in, `mode: .signIn`), and the line under it
+//   provenance    official, "Published by …", or third party; the website as a link
+//   resource      an MCP grant's Oxy app and resource URI
+//   permissions   one row per permission, by meaning (`profile` and `profile:read` are one row); an unknown scope is shown as it is,
+//                 never dropped; "Sign you in and read your basic profile" when none. Not on a trusted app's own sign-in
+//   actions       an MCP grant's effectful actions, each with its effect
+//   account       the authorizing account: its name (else its handle), the handle, the exact account id when the host binds one
+//   links         the privacy policy and the terms, when the application has them
+//   error, Allow (spinning while `busy`, inert while `allowDisabled`), Deny, and the disclaimer
+//
+// A link is application-controlled text on a high-trust page: only an http or https address is ever opened (`consentLinkOpens`).
+
+import OxyCore
+import OxyAccountUI
+
+/// Whose screen it is: a third party's consent, or a trusted Oxy application's own sign-in, which has no permissions to grant.
+public enum ConsentMode: Equatable {
+  case consent
+  case signIn
+}
+
+/// The requesting application, as the host resolved it (never read from the request's own parameters).
+public struct ConsentApplication: Equatable {
+  public let name: String
+  public var iconURL: String? = none
+  public var websiteURL: String? = none
+  public var privacyPolicyURL: String? = none
+  public var termsURL: String? = none
+  public var developerName: String? = none
+  public var isOfficial: Bool = false
+
+}
+
+/// The account that will authorize the request.
+public struct ConsentUser: Equatable {
+  /// The exact account bound to the grant (an MCP grant's); none for the signed-in account.
+  public var accountId: String? = none
+  public var displayName: String? = none
+  public var handle: String? = none
+  public var avatarURL: String? = none
+
+}
+
+/// An effectful action an MCP grant enables, from the server's catalog.
+public struct ConsentWriteAction: Equatable {
+  public let name: String
+  public let version: String
+  public let description: String
+  /// `write`, `external`, `financial` or `security`.
+  public let effect: String
+
+}
+
+/// The exact protected resource of an external MCP grant: the Oxy application that owns it, its URI, its effectful actions.
+public struct ConsentResource: Equatable {
+  public let appName: String
+  public var appIconURL: String? = none
+  public let uri: String
+  public var writeActions: [ConsentWriteAction] = []
+
+}
+
+/// One permission row: the first scope that produced it, and its sentence's key when this build has one.
+public struct ConsentPermissionRow: Equatable {
+  public let scope: String
+  public let labelKey: String?
+}
+
+/// The sentence of each scope the platform issues (the Commons approval screen's vocabulary): one permission reads the same wherever
+/// it is granted.
+let CONSENT_SCOPE_KEYS: [String: String] = [
+  "openid": "consent.scopes.openid",
+  "profile": "consent.scopes.profile",
+  "profile:read": "consent.scopes.profile",
+  "email": "consent.scopes.email",
+  "email:read": "consent.scopes.email",
+  "offline_access": "consent.scopes.offlineAccess",
+  "user:read": "consent.scopes.userRead",
+  "files:read": "consent.scopes.filesRead",
+  "files:write": "consent.scopes.filesWrite",
+  "files:delete": "consent.scopes.filesDelete",
+  "webhooks:receive": "consent.scopes.webhooksReceive",
+  "inference:invoke": "consent.scopes.inferenceInvoke",
+  "inference:models:read": "consent.scopes.inferenceModelsRead",
+  "inference:usage:read": "consent.scopes.inferenceUsageRead",
+  "inference:routing:read": "consent.scopes.inferenceRoutingRead",
+  "inference:routing:write": "consent.scopes.inferenceRoutingWrite",
+  "inference:providers:read": "consent.scopes.inferenceProvidersRead",
+  "inference:providers:write": "consent.scopes.inferenceProvidersWrite",
+  "federation:write": "consent.scopes.federationWrite",
+]
+
+/// The rows the person reads (`resolvePermissionRows`): one per meaning, in the server's order; an empty scope is skipped, an
+/// unknown one keeps a row of its own and is shown as it is.
+public func consentPermissionRows(_ scopes: [String]) -> [ConsentPermissionRow] {
+  var rows: [ConsentPermissionRow] = []
+  var seen: [String] = []
+  for raw in scopes {
+    let scope = raw.trimmed()
+    if scope.isEmpty {
+      continue
+    }
+    let key = CONSENT_SCOPE_KEYS[scope]
+    let identity = key ?? "raw:\(scope)"
+    if seen.contains(identity) {
+      continue
+    }
+    seen.append(identity)
+    rows.append(ConsentPermissionRow(scope: scope, labelKey: key))
+  }
+  return rows
+}
+
+/// Whether a link of the application may be opened: an http or https address, nothing else (no `javascript:`, no app scheme).
+public func consentLinkOpens(_ address: String) -> Bool {
+  guard let url = URL(string: address) else {
+    return false
+  }
+  let scheme = url.scheme.lowercased()
+  return scheme == "https" || scheme == "http"
+}
+
+/// The authorizing account's name: its display name, else its handle (the one fallback).
+public func consentAccountName(_ user: ConsentUser) -> String? {
+  if let name = user.displayName {
+    let shown = name.trimmed()
+    if !shown.isEmpty {
+      return shown
+    }
+  }
+  return user.handle
+}
+
+func consentText(_ key: String) -> String {
+  String(localized: key, defaultValue: englishText(key))
+}
+
+func consentPhrase(_ key: String, _ args: [String: String]) -> String {
+  String(localized: key, args: args, defaultValue: englishText(key))
+}
+
+/// The size of the header's avatar and mark, and of a row's avatar.
+let CONSENT_HERO_SIZE = 56.0
+let CONSENT_ROW_AVATAR = 40
+
+public struct OxyConsentScreen: View {
+  var mode: ConsentMode = .consent
+  let application: ConsentApplication
+  let scopes: [String]
+  var user: ConsentUser? = none
+  var resource: ConsentResource? = none
+  let onAllow: () -> Void
+  let onDeny: () -> Void
+  /// A decision is in flight: both actions are inert and Allow spins.
+  var busy: Bool = false
+  /// Allow is inert with no spinner, Deny live: the host has a gate of its own the person must clear first.
+  var allowDisabled: Bool = false
+  /// The request's blocking error, shown above the actions so the person can try again.
+  var error: String? = none
+  /// What the host must show above everything (a device approval's code and its acknowledgement).
+  var lead: View? = none
+  @Environment(\.openURL) private var openURL
+
+  func open(_ address: String) {
+    if !consentLinkOpens(address) {
+      return
+    }
+    if let url = URL(string: address) {
+      openURL(url)
+    }
+  }
+
+  func provenance() -> String {
+    if application.isOfficial {
+      return consentText("consent.provenance.official")
+    }
+    if let developer = application.developerName {
+      return consentPhrase("consent.provenance.developer", ["developer": developer])
+    }
+    return consentText("consent.provenance.thirdParty")
+  }
+
+  func link(_ label: String, _ address: String) -> View {
+    Button(label).style(.plain).tint(.accent).size(.sm).role(.link).onPress { open(address) }
+  }
+
+  func sectionLabel(_ text: String) -> View {
+    Text(text).font(.xs).weight(.semibold).foregroundStyle(.muted).padding(.horizontal, .xs)
+  }
+
+  public var body: some View {
+    AuthScreen {
+      if let first = lead {
+        first
+      }
+      VStack(alignment: .center, spacing: .md) {
+        HStack(alignment: .center, spacing: .sm) {
+          Avatar(application.iconURL ?? "", { name: application.name }).size(56)
+          Icon(.more).foregroundStyle(.muted)
+          OxyMark(size: 30.0)
+            .frame(width: CONSENT_HERO_SIZE, height: CONSENT_HERO_SIZE)
+            .background(.muted)
+            .corner(.full)
+        }
+        Text(mode == .signIn ? consentText("signin.title") : consentPhrase("consent.title", ["app": application.name]))
+          .font(.title3)
+          .weight(.bold)
+          .textAlign(.center)
+          .role(.header)
+        Text(mode == .signIn ? consentPhrase("signin.chooser.subtitleToApp", ["app": application.name]) : consentPhrase("consent.subtitle", ["app": application.name]))
+          .font(.sm)
+          .foregroundStyle(.muted)
+          .textAlign(.center)
+      }
+      .frame(width: .full)
+      GroupedSection {
+        GroupedSectionItem(provenance()).chevron(false)
+        if let website = application.websiteURL {
+          GroupedSectionItem(website).chevron(false).role(.link).onPress { open(website) }
+        }
+      }
+      if let held = resource {
+        VStack(alignment: .leading, spacing: .sm) {
+          sectionLabel(consentText("consent.resource.title"))
+          GroupedSection {
+            GroupedSectionItem(held.appName)
+              .leadingView(Avatar(held.appIconURL ?? "", { name: held.appName }).size(CONSENT_ROW_AVATAR))
+              .description(held.uri)
+              .chevron(false)
+          }
+        }
+      }
+      if mode == .consent {
+        VStack(alignment: .leading, spacing: .sm) {
+          sectionLabel(consentText("consent.permissions.title"))
+          GroupedSection {
+            let rows = consentPermissionRows(scopes)
+            if rows.isEmpty {
+              GroupedSectionItem(consentText("consent.permissions.basic")).leadingView(Icon(.check).foregroundStyle(.primary)).chevron(false)
+            } else {
+              for row in rows {
+                GroupedSectionItem(row.labelKey.map { consentText($0) } ?? row.scope)
+                  .leadingView(Icon(.check).foregroundStyle(.primary))
+                  .chevron(false)
+                  .id(row.scope)
+              }
+            }
+          }
+        }
+      }
+      if let held = resource, !held.writeActions.isEmpty {
+        VStack(alignment: .leading, spacing: .sm) {
+          sectionLabel(consentText("consent.writeActions.title"))
+          GroupedSection {
+            for action in held.writeActions {
+              GroupedSectionItem(action.description)
+                .description(action.name)
+                .trailing(Badge(consentText("consent.effects.\(action.effect)")).style(.subtle).tint(.neutral))
+                .chevron(false)
+                .id("\(action.name):\(action.version)")
+            }
+          }
+        }
+      }
+      if let account = user {
+        let name = consentAccountName(account) ?? ""
+        GroupedSection {
+          GroupedSectionItem(name)
+            .leadingView(Avatar(account.avatarURL ?? "", { name: name }).size(CONSENT_ROW_AVATAR))
+            .description(consentAccountLine(account, name: name))
+            .chevron(false)
+        }
+      }
+      if application.privacyPolicyURL != none || application.termsURL != none {
+        HStack(alignment: .center, spacing: .lg) {
+          if let privacy = application.privacyPolicyURL {
+            link(consentText("consent.links.privacy"), privacy)
+          }
+          if let terms = application.termsURL {
+            link(consentText("consent.links.terms"), terms)
+          }
+        }
+        .wrap()
+      }
+      if let message = error {
+        Admonition(Text(message)).style(.error)
+      }
+      VStack(alignment: .stretch, spacing: .md) {
+        Button(mode == .signIn ? consentText("signin.actions.continue") : consentPhrase("consent.allow", ["app": application.name]))
+          .style(.solid)
+          .tint(.accent)
+          .size(.lg)
+          .loading(busy)
+          .disabled(busy || allowDisabled)
+          .frame(width: .full)
+          .onPress { onAllow() }
+        Button(consentText("consent.deny"))
+          .style(.plain)
+          .tint(.neutral)
+          .size(.lg)
+          .disabled(busy)
+          .frame(width: .full)
+          .onPress { onDeny() }
+      }
+      if mode == .consent {
+        Text(consentPhrase("consent.disclaimer", ["app": application.name]))
+          .font(.xs)
+          .foregroundStyle(.muted)
+          .textAlign(.center)
+          .frame(width: .full)
+      }
+    }
+  }
+}
+
+/// The account row's second line: the handle when it is not the name, and the exact account id when the host binds one.
+public func consentAccountLine(_ user: ConsentUser, name: String) -> String {
+  var parts: [String] = []
+  if let handle = user.handle {
+    if handle != name {
+      parts.append(handle)
+    }
+  }
+  if let id = user.accountId {
+    parts.append(consentPhrase("consent.account.id", ["id": id]))
+  }
+  return parts.joined(separator: " · ")
+}

@@ -15,6 +15,13 @@ struct InlineCommonsQR: View {
   let account: OxyAccount
   /// The sign-in's first step is in front: the QR shows; on the steps after it the column is only its fill.
   var showsQR: Bool = true
+  /// The sign-in is a page of its own (`OxySignInPanel`): the QR is asked for while the page shows it.
+  var onPage: Bool = false
+
+  /// Whether the QR is wanted now: the dialog is open, or the page shows it.
+  func shown() -> Bool {
+    account.signInOpen || onPage
+  }
 
   var body: some View {
     VStack(alignment: .center, spacing: .md) {
@@ -30,7 +37,7 @@ struct InlineCommonsQR: View {
     // Only while the dialog is open: its content is built with the page and kept while closed (Bloom's `Dialog`),
     // and the React card asks only once it is mounted in the open dialog, so loading a page asks nothing.
     .task {
-      if account.signInOpen && account.qr == none && !account.pending {
+      if shown() && account.qr == none && !account.pending {
         await account.requestQR()
       }
     }
@@ -41,7 +48,7 @@ struct InlineCommonsQR: View {
     }
     // A code only lives a few minutes: an expired one is replaced, not reported.
     .onChange(of: account.error) { _, failure in
-      if account.signInOpen && failure?.code == SIGN_IN_EXPIRED {
+      if shown() && failure?.code == SIGN_IN_EXPIRED {
         Task { await account.requestQR() }
       }
     }

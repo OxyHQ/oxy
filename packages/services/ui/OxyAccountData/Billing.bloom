@@ -1,0 +1,384 @@
+// The account's billing reads (services' `data/payments.ts` and `hooks/queries/paymentTypes.ts`): its subscription
+// (`GET /subscription/:userId`), its payments (`GET /payments/user`), its FairCoin wallet (`GET /wallet/:userId`) and the wallet's
+// transactions a page at a time (`GET /wallet/transactions/:userId`), and Oxy One's personal plans (`GET /billing/personal-plans`,
+// `PersonalPlanCatalogue`) with the price each shows. The subscriptions the account pays for are the center's
+// (`productPlusSubscriptionsRequest`, `productPlusSubscriptions`). Accounts' payments page draws them.
+
+import OxyAccountCenter
+import OxyCore
+import OxyHost
+
+/// The account's subscription (`Subscription`): its plan, status, dates, renewal and the features it opens (`features.<name>`).
+public struct AccountSubscription: Equatable {
+  /// `basic`, `pro` or `business`.
+  public let plan: String
+  /// `active`, `canceled` or `expired`; none when the server names none.
+  public var status: String? = none
+  public var startDate: String? = none
+  public var endDate: String? = none
+  public var autoRenew: Bool? = none
+  public var paymentMethod: String? = none
+  public var features: [String: Bool] = [:]
+
+  /// The subscription is in force (`status === 'active'`).
+  public var isActive: Bool {
+    status == "active"
+  }
+}
+
+/// One payment (`Payment`): its amount in the account's units, its type and status, what it bought and when.
+public struct AccountPayment: Equatable {
+  public let id: String
+  public var type: String = ""
+  public var amount: Double = 0.0
+  public var status: String = ""
+  public var description: String? = none
+  public var itemId: String? = none
+  public var itemType: String? = none
+  public var timestamp: String? = none
+  public var completedAt: String? = none
+}
+
+/// The account's FairCoin wallet (`Wallet`): its balance and its address, none until it has one.
+public struct AccountWallet: Equatable {
+  public let balance: Double
+  public var address: String? = none
+}
+
+/// One wallet transaction (`WalletTransaction`): `deposit`, `withdrawal`, `transfer` or `purchase`, and `pending`, `completed`, `failed`
+/// or `cancelled`.
+public struct WalletTransaction: Equatable {
+  public let id: String
+  public var type: String = ""
+  public var amount: Double = 0.0
+  public var status: String = ""
+  public var description: String? = none
+  public var recipientId: String? = none
+  public var timestamp: String? = none
+  public var completedAt: String? = none
+}
+
+/// A page of transactions (`WalletTransactionsResponse`): the rows and the server's pagination.
+public struct WalletTransactionsPage: Equatable {
+  public var transactions: [WalletTransaction] = []
+  public var total: Int = 0
+  public var limit: Int = 0
+  public var offset: Int = 0
+  public var hasMore: Bool = false
+}
+
+/// One benefit a personal plan lists (`benefits[].displayName`).
+public struct PersonalPlanBenefit: Equatable {
+  public let displayName: String
+}
+
+/// One Oxy One plan of the catalogue (`PersonalPlanCatalogue.plans[]`): its offer, audience, price (tax included, final) and benefits;
+/// `purchasable` is false for a plan published but not on sale yet.
+public struct PersonalPlan: Equatable {
+  public let offerId: String
+  public let offerVersion: Int
+  public var displayName: String = ""
+  /// `personal`, `creator` or `business`.
+  public var audience: String = "personal"
+  public var price: PlusPrice? = none
+  public var purchasable: Bool = true
+  public var benefits: [PersonalPlanBenefit] = []
+}
+
+/// The public catalogue (`PersonalPlanCatalogue`): whether it is configured, whether it is on sale, and its plans.
+public struct PersonalPlanCatalogue: Equatable {
+  /// `configured` or `unconfigured`.
+  public var state: String = "unconfigured"
+  /// `available` or `unavailable`.
+  public var purchase: String = "unavailable"
+  public var plans: [PersonalPlan] = []
+}
+
+/// `GET /subscription/:userId`.
+public func subscriptionPath(_ userId: String) -> String {
+  "/subscription/\(percentEncoded(userId))"
+}
+
+/// `GET /wallet/:userId`.
+public func walletPath(_ userId: String) -> String { "/wallet/\(percentEncoded(userId))" }
+
+/// `GET /wallet/transactions/:userId`, with `limit` and `offset` only when they are more than 0 (core sends neither when falsy).
+public func walletTransactionsPath(
+  _ userId: String,
+  limit: Int? = none,
+  offset: Int? = none,
+) -> String {
+  var query: [String] = []
+  if let limit, limit > 0 { query.append("limit=\(limit)") }
+  if let offset, offset > 0 { query.append("offset=\(offset)") }
+  let base = "/wallet/transactions/\(percentEncoded(userId))"
+  return query.isEmpty ? base : "\(base)?\(query.joined(separator: "&"))"
+}
+
+/// The subscription of an answer, or none for one without a plan.
+public func readAccountSubscription(_ payload: JSONValue?) -> AccountSubscription? {
+  guard let o = payload?.object, let plan = o["plan"]?.string else { return none }
+  var features: [String: Bool] = [:]
+  for (name, value) in o["features"]?.object ?? [:] {
+    if let on = value.bool { features[name] = on }
+  }
+  return AccountSubscription(
+    plan: plan,
+    status: o["status"]?.string,
+    startDate: o["startDate"]?.string,
+    endDate: o["endDate"]?.string,
+    autoRenew: o["autoRenew"]?.bool,
+    paymentMethod: o["paymentMethod"]?.string,
+    features: features,
+  )
+}
+
+/// The payments of an answer, in the server's order; a row without an id is left out.
+public func readAccountPayments(_ payload: JSONValue?) -> [AccountPayment] {
+  var payments: [AccountPayment] = []
+  for row in payload?.array ?? [] {
+    guard let o = row.object, let id = o["id"]?.string ?? o["_id"]?.string else { continue }
+    payments
+    .append(
+      AccountPayment(
+        id: id,
+        type: o["type"]?.string ?? "",
+        amount: o["amount"]?.number ?? 0.0,
+        status: o["status"]?.string ?? "",
+        description: o["description"]?.string,
+        itemId: o["itemId"]?.string,
+        itemType: o["itemType"]?.string,
+        timestamp: o["timestamp"]?.string,
+        completedAt: o["completedAt"]?.string,
+      ),
+    )
+  }
+  return payments
+}
+
+/// The wallet of an answer, or none for one without a balance.
+public func readAccountWallet(_ payload: JSONValue?) -> AccountWallet? {
+  guard let o = payload?.object, let balance = o["balance"]?.number else { return none }
+  return AccountWallet(balance: balance, address: o["address"]?.string)
+}
+
+/// A party of a transaction: an id, or the person embedded (`{ _id, username }`).
+func partyId(_ value: JSONValue?) -> String? {
+  value?.string ?? value?["_id"]?.string ?? value?["id"]?.string
+}
+
+/// A page of transactions (`{ data, pagination }`); a row without an id is left out.
+public func readWalletTransactionsPage(_ payload: JSONValue?) -> WalletTransactionsPage {
+  var rows: [WalletTransaction] = []
+  for row in payload?["data"]?.array ?? [] {
+    guard let o = row.object, let id = o["id"]?.string ?? o["_id"]?.string else { continue }
+    rows
+    .append(
+      WalletTransaction(
+        id: id,
+        type: o["type"]?.string ?? "",
+        amount: o["amount"]?.number ?? 0.0,
+        status: o["status"]?.string ?? "",
+        description: o["description"]?.string,
+        recipientId: partyId(o["recipientId"]),
+        timestamp: o["timestamp"]?.string,
+        completedAt: o["completedAt"]?.string,
+      ),
+    )
+  }
+  let pagination = payload?["pagination"]
+  return WalletTransactionsPage(
+    transactions: rows,
+    total: pagination?["total"]?.int ?? rows.count,
+    limit: pagination?["limit"]?.int ?? rows.count,
+    offset: pagination?["offset"]?.int ?? 0,
+    hasMore: pagination?["hasMore"]?.bool ?? false,
+  )
+}
+
+/// The catalogue of an answer; a plan without its offer id or version is left out, a price without its currency, amount or interval
+/// is none.
+public func readPersonalPlanCatalogue(_ payload: JSONValue?) -> PersonalPlanCatalogue {
+  var catalogue = PersonalPlanCatalogue(
+    state: payload?["state"]?.string ?? "unconfigured",
+    purchase: payload?["purchase"]?.string ?? "unavailable",
+  )
+  for row in payload?["plans"]?.array ?? [] {
+    guard let offerId = row["offerId"]?.string, let version = row["offerVersion"]?.int else {
+      continue
+    }
+    var plan = PersonalPlan(
+      offerId: offerId,
+      offerVersion: version,
+      displayName: row["displayName"]?.string ?? "",
+      audience: row["audience"]?.string ?? "personal",
+      purchasable: row["purchasable"]?.bool ?? true,
+    )
+    if let price = row["price"], let currency = price["currency"]?.string, let interval = price["interval"]?.string, let minor = price["amountMinorUnits"]?.int {
+      plan.price = PlusPrice(currency: currency, amountMinorUnits: minor, interval: interval)
+    }
+    for benefit in row["benefits"]?.array ?? [] {
+      if let name = benefit["displayName"]?.string {
+        plan.benefits.append(PersonalPlanBenefit(displayName: name))
+      }
+    }
+    catalogue.plans.append(plan)
+  }
+  return catalogue
+}
+
+/// A plan's price in its own currency (`formatPersonalPlanPrice`): its minor units over the currency's precision, formatted for `locale`.
+public func personalPlanPrice(_ price: PlusPrice, locale: String = "") -> String {
+  plusMajorUnits(price.amountMinorUnits, currency: price.currency)
+  .formatted(currency: price.currency.uppercased(), locale: locale)
+}
+
+/// A USD price in the person's display currency (`useDisplayPrice().formatUsd`): itself in USD; none for another currency, which
+/// the page says is unavailable (`preferences.displayCurrency.unavailable`). The rates that convert it (Peable's `readDisplayRates`,
+/// `explorer.fairco.in`) have no Bloom twin yet, and accounts.oxy.so's policy refuses that origin today, so the page shows the same.
+public func displayPrice(
+  usdMinorUnits: Int,
+  displayCurrency: String,
+  locale: String = "",
+) -> String? {
+  if displayCurrency.uppercased() != "USD" { return none }
+  return personalPlanPrice(
+    PlusPrice(currency: "USD", amountMinorUnits: usdMinorUnits, interval: "month"),
+    locale: locale,
+  )
+}
+
+/// Reads the account's subscription. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadAccountSubscription(
+  _ account: OxyAccount,
+  userId: String,
+) async throws -> AccountSubscription? {
+  readAccountSubscription(try authPayload(await account.send(.get, subscriptionPath(userId))))
+}
+
+/// Reads the account's payments. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadAccountPayments(_ account: OxyAccount) async throws -> [AccountPayment] {
+  readAccountPayments(try authPayload(await account.send(.get, "/payments/user")))
+}
+
+/// Reads the account's wallet. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadAccountWallet(
+  _ account: OxyAccount,
+  userId: String,
+) async throws -> AccountWallet? {
+  readAccountWallet(try authPayload(await account.send(.get, walletPath(userId))))
+}
+
+/// Reads a page of the wallet's transactions. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadWalletTransactions(
+  _ account: OxyAccount,
+  userId: String,
+  limit: Int? = none,
+  offset: Int? = none,
+) async throws -> WalletTransactionsPage {
+  readWalletTransactionsPage(
+    try authPayload(
+      await account.send(.get, walletTransactionsPath(userId, limit: limit, offset: offset)),
+    ),
+  )
+}
+
+/// Reads Oxy One's public catalogue (read signed out too). A refusal throws its `SignInFailure`.
+@MainActor
+public func loadPersonalPlans(_ account: OxyAccount) async throws -> PersonalPlanCatalogue {
+  readPersonalPlanCatalogue(try authPayload(await account.send(.get, "/billing/personal-plans")))
+}
+
+/// Reads the subscriptions the account pays for (`billing.productSubscriptions(accountId)`), as the center reads Plus's.
+@MainActor
+public func loadProductSubscriptions(
+  _ account: OxyAccount,
+  accountId: String,
+) async throws -> [ProductPlusSubscription] {
+  let request = productPlusSubscriptionsRequest(accountId)
+  return productPlusSubscriptions(try authPayload(await sendPlusRequest(account, request)))
+}
+
+/// What starting a personal plan's checkout answered (`PersonalPlanCheckoutResult`): `pending` with the checkout page to open,
+/// `closed` or `fulfilled` (nothing left to pay), or `unconfigured`.
+public struct PersonalPlanCheckout: Equatable {
+  public let state: String
+  public var checkoutUrl: String? = none
+}
+
+/// `POST /billing/checkout/personal-plan`'s body (`PersonalPlanCheckoutRequest`): the account it must be for, the offer and its version,
+/// the request's key (kept across retries, so a lost answer never charges twice) and the billing country when one is chosen.
+public func personalPlanCheckoutBody(
+  accountId: String,
+  offerId: String,
+  offerVersion: Int,
+  idempotencyKey: String,
+  country: String? = none,
+) -> JSONValue {
+  var fields: [String: JSONValue] = [
+    "expectedSubjectAccountId": String.encode(accountId),
+    "offerId": String.encode(offerId),
+    "offerVersion": Int.encode(offerVersion),
+    "idempotencyKey": String.encode(idempotencyKey),
+  ]
+  if let code = country, !code.isEmpty { fields["country"] = String.encode(code.uppercased()) }
+  return jsonObject(fields)
+}
+
+/// The checkout of an answer, or none without a state.
+public func readPersonalPlanCheckout(_ payload: JSONValue?) -> PersonalPlanCheckout? {
+  guard let state = payload?["state"]?.string else { return none }
+  return PersonalPlanCheckout(state: state, checkoutUrl: payload?["checkoutUrl"]?.string)
+}
+
+/// Starts a personal plan's checkout (`billing.startPersonalPlanCheckout`). A refusal throws its `SignInFailure` (its `code`, as
+/// `PURCHASES_UNAVAILABLE_IN_COUNTRY`, says why).
+@MainActor
+public func startPersonalPlanCheckout(
+  _ account: OxyAccount,
+  accountId: String,
+  offerId: String,
+  offerVersion: Int,
+  idempotencyKey: String,
+  country: String? = none,
+) async throws -> PersonalPlanCheckout {
+  let body = personalPlanCheckoutBody(
+    accountId: accountId,
+    offerId: offerId,
+    offerVersion: offerVersion,
+    idempotencyKey: idempotencyKey,
+    country: country,
+  )
+  guard let result = readPersonalPlanCheckout(try authPayload(await account.send(.post, "/billing/checkout/personal-plan", json: body))) else {
+    throw SignInFailure(code: "INVALID_RESPONSE", status: 0, retryAfterSeconds: none, field: none, detail: none)
+  }
+  return result
+}
+
+/// Opens a named source's payment portal (`billing.openProductSubscriptionPortal`, `POST /billing/product-subscriptions/portal`): the
+/// portal's address, for the account it must belong to. A refusal throws its `SignInFailure`.
+@MainActor
+public func productSubscriptionPortalURL(_ account: OxyAccount, accountId: String, sourceId: String) async throws -> String {
+  let body = jsonObject(["expectedSubjectAccountId": String.encode(accountId), "sourceId": String.encode(sourceId)])
+  guard let url = try authPayload(await account.send(.post, "/billing/product-subscriptions/portal", json: body))?["url"]?.string else {
+    throw SignInFailure(code: "INVALID_RESPONSE", status: 0, retryAfterSeconds: none, field: none, detail: none)
+  }
+  return url
+}
+
+/// Cancels a named source at its period's end (`billing.cancelProductSubscriptionWithStatus`, `productPlusCancelRequest`): true when the
+/// server is still reconciling it (`reconciliationPending`), false when it is scheduled. A refusal throws its `SignInFailure`.
+@MainActor
+public func cancelProductSubscription(
+  _ account: OxyAccount,
+  sourceId: String,
+  accountId: String,
+  actionId: String,
+) async throws -> Bool {
+  let answer = try authPayload(await sendPlusRequest(account, productPlusCancelRequest(sourceId, accountId: accountId, actionId: actionId)))
+  return answer?["reconciliationPending"] != none && answer?["reconciliationPending"]?.bool != false
+}

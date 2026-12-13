@@ -1,0 +1,72 @@
+import AgencyRules
+import OxyAccountData
+
+// The composer's rules of the Expo app's agency page.
+
+let CATALOG = CapabilityCatalog(
+  id: "c1",
+  appId: "mention",
+  version: "1",
+  accountResourceType: "mention.account",
+  tools: [
+    CatalogTool(name: "post", capabilityPackage: "publish", requiredCapabilities: ["posts.create"], resourceTypes: ["mention.account"], effect: "write", exposure: ["internal"]),
+    CatalogTool(name: "read", capabilityPackage: "read", requiredCapabilities: ["posts.read"], resourceTypes: ["mention.account"], exposure: ["internal"]),
+    CatalogTool(name: "tip", capabilityPackage: "finance", requiredCapabilities: ["money.send"], resourceTypes: ["mention.account"], effect: "financial", exposure: ["internal"], limitKeys: [CatalogLimitKey(key: "max", kind: "maximum_number")]),
+    CatalogTool(name: "mcp-only", capabilityPackage: "read", requiredCapabilities: ["x"], resourceTypes: ["mention.account"], exposure: ["mcp"]),
+    CatalogTool(name: "other", capabilityPackage: "read", requiredCapabilities: ["y"], resourceTypes: ["other.type"], exposure: ["internal"]),
+  ],
+)
+
+test("a new grant starts from the first agent and app, read, on request") {
+  let draft = grantDraft(none, bots: ["bot1", "bot2"], catalogs: [CATALOG])
+  #expect(draft.actorAccountId == "bot1")
+  #expect(draft.appId == "mention")
+  #expect(draft.packages == ["read"])
+  #expect(draft.autonomy == "execute_on_request")
+}
+
+test("only internal tools on the app's account resource are offered; capabilities follow the chosen packages, less the denied tools") {
+  #expect(availableTools(CATALOG).map { $0.name } == ["post", "read", "tip"])
+  var draft = GrantDraft(actorAccountId: "bot1", appId: "mention", packages: ["read", "publish"])
+  #expect(grantCapabilities(CATALOG, draft) == ["posts.create", "posts.read"])
+  draft.deniedTools = ["post"]
+  #expect(grantCapabilities(CATALOG, draft) == ["posts.read"])
+}
+
+test("an autonomous grant of a financial tool needs its limits before it can be saved") {
+  var draft = GrantDraft(actorAccountId: "bot1", appId: "mention", autonomy: "autonomous", packages: ["finance"])
+  #expect(missingSensitiveLimits(CATALOG, draft))
+  #expect(!canSaveGrant(CATALOG, draft))
+  draft.limitValues = ["tip:max": "20"]
+  #expect(!missingSensitiveLimits(CATALOG, draft))
+  #expect(canSaveGrant(CATALOG, draft))
+  draft.autonomy = "draft"
+  draft.limitValues = [:]
+  #expect(!missingSensitiveLimits(CATALOG, draft))
+}
+
+test("Save sends the typed limits, the denied tools and redelegation only with the delegate package and capability") {
+  let draft = GrantDraft(actorAccountId: "bot1", appId: "mention", autonomy: "autonomous", packages: ["finance", "read"], deniedTools: [], limitValues: ["tip:max": "20", "read:none": "x"])
+  let input = grantInput(CATALOG, draft, ownerAccountId: "me")
+  #expect(input.limits.count == 1)
+  #expect(input.limits[0].value.number == 20.0)
+  #expect(input.resource?.resourceType == "mention.account")
+  #expect(input.resource?.effectiveAccountId == "me")
+  #expect(!input.canRedelegate)
+  #expect(input.capabilities == ["posts.read", "money.send"])
+}
+
+test("a grant is live until revoked or expired; a run until revoked or expired") {
+  let now = Date.parse(iso8601: "2026-12-01T00:00:00.000Z")!.millisecondsSince1970
+  #expect(isActiveGrant(DelegationGrant(id: "g"), now: now))
+  #expect(!isActiveGrant(DelegationGrant(id: "g", revokedAt: "2026-11-01T00:00:00.000Z"), now: now))
+  #expect(!isActiveGrant(DelegationGrant(id: "g", expiresAt: "2026-11-01T00:00:00.000Z"), now: now))
+  #expect(isActiveGrant(DelegationGrant(id: "g", expiresAt: "2027-01-01T00:00:00.000Z"), now: now))
+  #expect(isLiveAuthorization(ExecutionAuthorization(id: "a", expiresAt: "2027-01-01T00:00:00.000Z"), now: now))
+  #expect(!isLiveAuthorization(ExecutionAuthorization(id: "a", expiresAt: "2026-01-01T00:00:00.000Z"), now: now))
+}
+
+test("a press puts a value in the list or takes it out") {
+  #expect(toggled(["read"], "publish") == ["read", "publish"])
+  #expect(toggled(["read", "publish"], "read") == ["publish"])
+}

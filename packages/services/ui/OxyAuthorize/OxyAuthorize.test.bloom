@@ -1,0 +1,198 @@
+import OxyCore
+import OxyClient
+import OxyAuthorize
+
+// The consent screen's rows (`OxyConsentScreen.test.tsx`).
+
+test("a permission is one row by meaning, in the server's order, and an unknown scope keeps its own row") {
+  let rows = consentPermissionRows(["openid", "profile", "profile:read", " ", "email:read", "acme:widgets", "acme:widgets"])
+  #expect(rows == [
+    ConsentPermissionRow(scope: "openid", labelKey: "consent.scopes.openid"),
+    ConsentPermissionRow(scope: "profile", labelKey: "consent.scopes.profile"),
+    ConsentPermissionRow(scope: "email:read", labelKey: "consent.scopes.email"),
+    ConsentPermissionRow(scope: "acme:widgets", labelKey: none),
+  ])
+  #expect(consentPermissionRows([]).isEmpty)
+}
+
+test("an application's link opens only as an http or https address") {
+  #expect(consentLinkOpens("https://acme.example.com/privacy"))
+  #expect(consentLinkOpens("http://localhost:3000/terms"))
+  #expect(!consentLinkOpens("javascript:alert(1)"))
+  #expect(!consentLinkOpens("acme://open"))
+  #expect(!consentLinkOpens("not a url"))
+}
+
+test("the authorizing account is named by its display name, else its handle") {
+  #expect(consentAccountName(ConsentUser(displayName: "  Ana  ", handle: "ana")) == "Ana")
+  #expect(consentAccountName(ConsentUser(displayName: "   ", handle: "ana")) == "ana")
+  #expect(consentAccountName(ConsentUser(handle: "ana")) == "ana")
+  #expect(consentAccountName(ConsentUser()) == none)
+}
+
+// The account picker's rows.
+
+func pickerContext(_ id: String, account: String, delegated: Bool = false, active: Bool = false) -> SwitcherContextRow {
+  SwitcherContextRow(contextId: id, accountId: account, displayName: account, handle: account, avatarURL: none, color: none, isActive: active, isDelegated: delegated, canActivate: true)
+}
+
+test("the picker lists every pair and names an operator only once someone holds several accounts") {
+  let one = [
+    SwitcherPrincipalRow(principalId: "p1", displayName: "Ana", handle: "ana", avatarURL: none, color: none, isActive: true, contexts: [pickerContext("c1", account: "ana", active: true)]),
+    SwitcherPrincipalRow(principalId: "p2", displayName: "Bo", handle: "bo", avatarURL: none, color: none, isActive: false, contexts: [pickerContext("c2", account: "bo")]),
+  ]
+  #expect(accountContextCount(one) == 2)
+  #expect(accountPickerRows(one, operatedBy: { "by \($0)" }).map { $0.operatedBy } == [none, none])
+  let several = [
+    SwitcherPrincipalRow(principalId: "p1", displayName: "Ana", handle: "ana", avatarURL: none, color: none, isActive: true, contexts: [pickerContext("c1", account: "ana", active: true), pickerContext("c3", account: "acme", delegated: true)]),
+    SwitcherPrincipalRow(principalId: "p2", displayName: "Bo", handle: "bo", avatarURL: none, color: none, isActive: false, contexts: [pickerContext("c2", account: "bo"), pickerContext("c4", account: "acme", delegated: true)]),
+  ]
+  #expect(accountContextCount(several) == 4)
+  #expect(accountPickerRows(several, operatedBy: { "by \($0)" }).map { $0.operatedBy } == [none, "by Ana", none, "by Bo"])
+}
+
+test("the request's status line is the step's own copy") {
+  #expect(signInRequestProgressKey(.awaitingApproval) == "accountSwitcher.progress.scanWithCommons")
+  #expect(signInRequestProgressKey(.openedInCommons) == "accountSwitcher.progress.openedInCommons")
+  #expect(signInRequestProgressKey(.identityConfirmed) == "accountSwitcher.progress.confirmed")
+}
+
+// The email link's page (`email-signin-page.test.tsx`).
+
+final class LinkReplies: AuthTransport {
+  var replies: [AuthReply]
+  var sent: [String] = []
+
+  init(_ replies: [AuthReply]) {
+    self.replies = replies
+  }
+
+  func send(_ method: String, _ path: String, _ json: JSONValue?) async -> AuthReply {
+    self.sent.append("\(method) \(path) \(json.map { JSON.stringify($0) } ?? "-")")
+    if self.replies.isEmpty {
+      return .unreachable
+    }
+    return self.replies.removeFirst()
+  }
+}
+
+func linkAnswer(_ status: Int, _ text: String) -> AuthReply {
+  .answered(status: status, json: try! JSON.parse(text), retryAfterSeconds: none)
+}
+
+test("the token is `t=` of the fragment and nothing else") {
+  #expect(emailLinkToken("t=abc") == "abc")
+  #expect(emailLinkToken("#t=abc&x=1") == "abc")
+  #expect(emailLinkToken("x=1&t=abc") == "abc")
+  #expect(emailLinkToken("token=abc") == none)
+  #expect(emailLinkToken("t=") == none)
+  #expect(emailLinkToken(none) == none)
+}
+
+test("the link is approved with this browser's device, once") {
+  let t = LinkReplies([linkAnswer(200, "{\"data\":{\"approved\":true}}")])
+  let approval = EmailLinkApproval(token: "tk", proof: { DeviceProof(deviceId: "d1", deviceSecret: "s1") }, transport: t)
+  #expect(approval.outcome == EmailLinkOutcome.working)
+  await approval.run()
+  await approval.run()
+  #expect(approval.outcome == EmailLinkOutcome.approved)
+  #expect(t.sent == ["POST /auth/signin/email/link {\"token\":\"tk\",\"device\":{\"deviceId\":\"d1\",\"deviceSecret\":\"s1\"}}"])
+}
+
+test("with no Oxy device in this browser the API is never called: open it where the sign-in started") {
+  let t = LinkReplies([])
+  let approval = EmailLinkApproval(token: "tk", proof: { none }, transport: t)
+  await approval.run()
+  #expect(approval.outcome == EmailLinkOutcome.otherDevice)
+  #expect(t.sent.isEmpty)
+}
+
+test("another browser's device gets the same answer") {
+  let approval = EmailLinkApproval(token: "tk", proof: { DeviceProof(deviceId: "d1", deviceSecret: "s1") }, transport: LinkReplies([linkAnswer(403, "{\"error\":\"SIGNIN_LINK_OTHER_DEVICE\",\"message\":\"no\"}")]))
+  await approval.run()
+  #expect(approval.outcome == EmailLinkOutcome.otherDevice)
+}
+
+test("a spent or expired link says to ask for a new email or type the code") {
+  let approval = EmailLinkApproval(token: "tk", proof: { DeviceProof(deviceId: "d1", deviceSecret: "s1") }, transport: LinkReplies([linkAnswer(400, "{\"error\":\"SIGNIN_LINK_INVALID\"}")]))
+  await approval.run()
+  #expect(approval.outcome == EmailLinkOutcome.invalid)
+}
+
+test("no token at all sends nothing") {
+  let t = LinkReplies([])
+  var asked = false
+  let approval = EmailLinkApproval(token: none, proof: {
+    asked = true
+    return none
+  }, transport: t)
+  #expect(approval.outcome == EmailLinkOutcome.invalid)
+  await approval.run()
+  #expect(!asked)
+  #expect(t.sent.isEmpty)
+}
+
+// The MCP link's page.
+
+test("a connection request is read only whole") {
+  let full = try! JSON.parse("{\"client_name\":\"Claude\",\"client_uri\":null,\"app_slug\":\"mention\",\"resource\":\"https://mcp.oxy.so/mention\",\"scopes\":[\"posts:read\"],\"already_linked\":false,\"expires_at\":\"2026-12-13T10:00:00Z\"}")
+  #expect(readMcpLinkIntent(full)?.clientName == "Claude")
+  #expect(readMcpLinkIntent(full)?.scopes == ["posts:read"])
+  #expect(readMcpLinkIntent(try! JSON.parse("{\"client_name\":\"Claude\",\"app_slug\":\"mention\",\"resource\":\"r\",\"scopes\":[\"a\"],\"expires_at\":\"x\"}")) == none)
+  #expect(readMcpLinkIntent(try! JSON.parse("{\"client_name\":\"Claude\",\"app_slug\":\"mention\",\"resource\":\"r\",\"scopes\":[1],\"already_linked\":true,\"expires_at\":\"x\"}")) == none)
+  #expect(readMcpLinkIntent(try! JSON.parse("{\"client_name\":\"Claude\",\"client_uri\":7,\"app_slug\":\"mention\",\"resource\":\"r\",\"scopes\":[],\"already_linked\":true,\"expires_at\":\"x\"}")) == none)
+}
+
+final class McpCalls {
+  var sent: [String] = []
+  var replies: [AuthReply]
+
+  init(_ replies: [AuthReply]) {
+    self.replies = replies
+  }
+
+  func send(_ method: HTTPMethod, _ path: String, _ json: JSONValue) async -> AuthReply {
+    self.sent.append("\(method == .post ? "POST" : "OTHER") \(path) \(JSON.stringify(json))")
+    if self.replies.isEmpty {
+      return .unreachable
+    }
+    return self.replies.removeFirst()
+  }
+}
+
+test("the description is read per account, and only the press approves, once") {
+  let calls = McpCalls([
+    linkAnswer(200, "{\"data\":{\"client_name\":\"Claude\",\"app_slug\":\"mention\",\"resource\":\"r\",\"scopes\":[\"a\"],\"already_linked\":false,\"expires_at\":\"x\"}}"),
+    linkAnswer(200, "{\"data\":{\"client_name\":\"Claude\",\"app_slug\":\"mention\",\"resource\":\"r\",\"scopes\":[\"a\"],\"already_linked\":true,\"expires_at\":\"x\"}}"),
+    linkAnswer(200, "{\"data\":{\"ok\":true}}"),
+  ])
+  let model = McpLinkRequest(intent: "in_1", send: { method, path, json in await calls.send(method, path, json) })
+  #expect(model.needsDescribe("u1"))
+  await model.describe(for: "u1")
+  #expect(!model.needsDescribe("u1"))
+  #expect(model.request?.alreadyLinked == false)
+  #expect(!model.linked)
+  #expect(model.needsDescribe("u2"))
+  await model.describe(for: "u2")
+  #expect(model.request?.alreadyLinked == true)
+  await model.approve()
+  #expect(model.linked)
+  #expect(calls.sent == [
+    "POST /auth/mcp/oauth/connections/link/describe {\"intent\":\"in_1\"}",
+    "POST /auth/mcp/oauth/connections/link/describe {\"intent\":\"in_1\"}",
+    "POST /auth/mcp/oauth/connections/link/approve {\"intent\":\"in_1\"}",
+  ])
+}
+
+test("a failed description or approval is said with the screen's own copy, and an approval can be tried again") {
+  let calls = McpCalls([linkAnswer(404, "{\"error\":\"invalid_request\",\"error_description\":\"Unknown intent\"}")])
+  let model = McpLinkRequest(intent: "in_1", send: { method, path, json in await calls.send(method, path, json) })
+  await model.describe(for: none)
+  #expect(model.request == none)
+  #expect(model.failure == McpLinkFailure.loadFailed)
+  let approving = McpLinkRequest(intent: "in_1", send: { method, path, json in await calls.send(method, path, json) })
+  await approving.approve()
+  #expect(approving.failure == McpLinkFailure.approveFailed)
+  #expect(!approving.linked)
+  #expect(!approving.submitting)
+}

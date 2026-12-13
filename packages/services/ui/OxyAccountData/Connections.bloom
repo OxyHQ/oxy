@@ -1,0 +1,129 @@
+// Who reaches the account from outside and what Oxy's own apps did for it: the third-party apps it authorized
+// (`GET /auth/grants`, the center's `ConnectedApp`) and revoking one (`DELETE /auth/grants/:applicationId`); the external MCP clients
+// it connected (`oxy.apps.connected.mcpClients`, `GET /auth/mcp/oauth/grants`) and revoking one (`DELETE /auth/mcp/oauth/grants/:id`);
+// and the first-party activity log (`oxy.apps.firstPartyActivity`, `GET /capabilities/first-party-activity`). Accounts' third-party
+// connections page and its security page draw them (`useConnectedApps`, `useConnectedMcpClients`, `useFirstPartyActivity`).
+
+import OxyAccountCenter
+import OxyCore
+import OxyHost
+
+/// An external MCP client the account connected (`ConnectedMcpClient`).
+public struct ConnectedMcpClient: Equatable {
+  public let id: String
+  public var appSlug: String = ""
+  public var resource: String = ""
+  public var scopes: [String] = []
+  public var clientId: String = ""
+  public var clientName: String = ""
+  public var createdAt: String = ""
+  public var lastUsedAt: String = ""
+}
+
+/// One day of what one of Oxy's own apps did for the account (`FirstPartyActivityEntry`): the app, the account acted on and the person
+/// it was done for, where it went (`oxy:<area>` or an Oxy application's id), whether it read or wrote, why (none once the app no longer
+/// declares it), the day (`YYYY-MM-DD`, UTC), how many times, the first and the last.
+public struct FirstPartyActivityEntry: Equatable {
+  public let applicationId: String
+  public var applicationName: String? = none
+  public var accountId: String = ""
+  public var requesterAccountId: String = ""
+  public var receiver: String = ""
+  /// `read` or `write`.
+  public var effect: String = "read"
+  public var purpose: String? = none
+  public var day: String = ""
+  public var count: Int = 0
+  public var firstAt: String = ""
+  public var lastAt: String = ""
+}
+
+/// The clients of a `{ grants }` answer; one without an id is left out.
+public func readConnectedMcpClients(_ payload: JSONValue?) -> [ConnectedMcpClient] {
+  var out: [ConnectedMcpClient] = []
+  for row in payload?["grants"]?.array ?? [] {
+    guard let id = row["id"]?.string else { continue }
+    out
+    .append(
+      ConnectedMcpClient(
+        id: id,
+        appSlug: row["appSlug"]?.string ?? "",
+        resource: row["resource"]?.string ?? "",
+        scopes: (row["scopes"]?.array ?? []).compactMap { $0.string },
+        clientId: row["clientId"]?.string ?? "",
+        clientName: row["clientName"]?.string ?? "",
+        createdAt: row["createdAt"]?.string ?? "",
+        lastUsedAt: row["lastUsedAt"]?.string ?? "",
+      ),
+    )
+  }
+  return out
+}
+
+/// The entries of a `{ activity }` answer (none when it holds none); one without its application is left out.
+public func readFirstPartyActivity(_ payload: JSONValue?) -> [FirstPartyActivityEntry] {
+  var out: [FirstPartyActivityEntry] = []
+  for row in payload?["activity"]?.array ?? [] {
+    guard let appId = row["application"]?["id"]?.string else { continue }
+    out
+    .append(
+      FirstPartyActivityEntry(
+        applicationId: appId,
+        applicationName: row["application"]?["name"]?.string,
+        accountId: row["accountId"]?.string ?? "",
+        requesterAccountId: row["requesterAccountId"]?.string ?? "",
+        receiver: row["receiver"]?.string ?? "",
+        effect: row["effect"]?.string ?? "read",
+        purpose: row["purpose"]?.string,
+        day: row["day"]?.string ?? "",
+        count: row["count"]?.int ?? 0,
+        firstAt: row["firstAt"]?.string ?? "",
+        lastAt: row["lastAt"]?.string ?? "",
+      ),
+    )
+  }
+  return out
+}
+
+/// `GET /capabilities/first-party-activity`, of `accountId` when given (an account the person operates).
+public func firstPartyActivityPath(_ accountId: String? = none) -> String {
+  guard let id = accountId else { return "/capabilities/first-party-activity" }
+  return "/capabilities/first-party-activity?accountId=\(percentEncoded(id))"
+}
+
+/// Reads the third-party apps the account authorized. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadConnectedApps(_ account: OxyAccount) async throws -> [ConnectedApp] {
+  readConnectedApps(try authPayload(await account.send(.get, "/auth/grants")))
+}
+
+/// Revokes an app's access. A refusal throws its `SignInFailure`.
+@MainActor
+public func revokeConnectedApp(_ account: OxyAccount, applicationId: String) async throws {
+  _ = try authPayload(await account.send(.delete, "/auth/grants/\(percentEncoded(applicationId))"))
+}
+
+/// Reads the external MCP clients the account connected. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadConnectedMcpClients(_ account: OxyAccount) async throws -> [ConnectedMcpClient] {
+  readConnectedMcpClients(try authPayload(await account.send(.get, "/auth/mcp/oauth/grants")))
+}
+
+/// Disconnects an MCP client. A refusal throws its `SignInFailure`.
+@MainActor
+public func revokeConnectedMcpClient(_ account: OxyAccount, grantId: String) async throws {
+  _ = try authPayload(
+    await account.send(.delete, "/auth/mcp/oauth/grants/\(percentEncoded(grantId))"),
+  )
+}
+
+/// Reads the first-party activity log. A refusal throws its `SignInFailure`.
+@MainActor
+public func loadFirstPartyActivity(
+  _ account: OxyAccount,
+  accountId: String? = none,
+) async throws -> [FirstPartyActivityEntry] {
+  readFirstPartyActivity(
+    try authPayload(await account.send(.get, firstPartyActivityPath(accountId))),
+  )
+}

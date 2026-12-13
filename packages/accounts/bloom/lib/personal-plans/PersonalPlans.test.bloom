@@ -1,0 +1,297 @@
+import OxyAccountCenter
+import OxyAccountData
+import OxyCore
+import PersonalPlans
+
+// The cases of the Expo app's __tests__/payments/PersonalPlansCard.test.tsx and countryPicker.test.ts, on the card's model: the
+// server's calls and the browser are fakes that record what they were asked; an account switch is the fake moving the account in front
+// while the call is in flight.
+
+final class Fakes {
+  var account: String? = "first"
+  var checkoutCalls: [String] = []
+  var checkoutCountries: [String?] = []
+  var checkoutKeys: [String] = []
+  var cleared: Int = 0
+  var opened: [String] = []
+  var portalCalls: [String] = []
+  var cancelCalls: [String] = []
+  var refreshes: Int = 0
+  var actionCounter: Int = 0
+  /// What each call does: answer, throw, or switch the account first.
+  var checkoutAnswer: PersonalPlanCheckout = PersonalPlanCheckout(state: "pending", checkoutUrl: "https://checkout.peable.to/c/cs1")
+  var checkoutFails: String? = none
+  var switchDuringKey: Bool = false
+  var switchDuringCheckout: Bool = false
+  var portalAnswer: String = "https://checkout.peable.to/portal/token"
+  var portalFails: Bool = false
+  var switchDuringPortal: Bool = false
+  var cancelFailsOnce: Bool = false
+  var cancelPending: Bool = true
+  var refreshFails: Bool = false
+
+  func ports() -> PersonalPlansPorts {
+    PersonalPlansPorts(
+      accountId: { self.account },
+      checkoutKey: { _, _, _ in
+        if self.switchDuringKey { self.account = "second" }
+        return "stable-checkout-key"
+      },
+      clearCheckoutKey: { _, _, _ in self.cleared += 1 },
+      checkout: { account, offer, version, key, country in
+        self.checkoutCalls.append("\(account):\(offer):\(version)")
+        self.checkoutKeys.append(key)
+        self.checkoutCountries.append(country)
+        if self.switchDuringCheckout { self.account = "second" }
+        if let code = self.checkoutFails { throw SignInFailure(code: code, status: 400, retryAfterSeconds: none, field: none, detail: none) }
+        return self.checkoutAnswer
+      },
+      portal: { account, source in
+        self.portalCalls.append("\(account):\(source)")
+        if self.switchDuringPortal { self.account = "second" }
+        if self.portalFails { throw SignInFailure(code: "PORTAL_UNAVAILABLE", status: 400, retryAfterSeconds: none, field: none, detail: none) }
+        return self.portalAnswer
+      },
+      cancel: { source, account, action in
+        self.cancelCalls.append("\(source):\(account):\(action)")
+        if self.cancelFailsOnce {
+          self.cancelFailsOnce = false
+          throw SignInFailure(code: "UNKNOWN", status: 500, retryAfterSeconds: none, field: none, detail: none)
+        }
+        return self.cancelPending
+      },
+      refreshSources: {
+        self.refreshes += 1
+        if self.refreshFails { throw SignInFailure(code: "TIMEOUT", status: 0, retryAfterSeconds: none, field: none, detail: none) }
+      },
+      open: { url in self.opened.append(url) },
+      newActionId: {
+        self.actionCounter += 1
+        return "action_\(self.actionCounter)"
+      },
+      displayCurrency: { "USD" },
+    )
+  }
+}
+
+let PAID = PersonalPlan(
+  offerId: "one",
+  offerVersion: 1,
+  displayName: "Oxy One",
+  price: PlusPrice(currency: "USD", amountMinorUnits: 28790, interval: "year"),
+)
+
+test("requires confirmation, fences cancellation to the account, and explains pending reconciliation") {
+  let fakes = Fakes()
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  card.askCancel("source-one")
+  #expect(fakes.cancelCalls.isEmpty)
+  await card.cancel("source-one")
+  #expect(fakes.cancelCalls == ["source-one:first:action_1"])
+  #expect(card.message == "payments.one.pending")
+}
+
+test("clears a pending confirmation when the account changes") {
+  let fakes = Fakes()
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  card.askCancel("source-one")
+  #expect(card.confirming == "source-one")
+  fakes.account = "second"
+  card.accountChanged()
+  #expect(card.confirming == none)
+  #expect(fakes.cancelCalls.isEmpty)
+}
+
+test("shows the catalogue monthly price without offering checkout or trial") {
+  let plan = PersonalPlan(offerId: "synthetic-only", offerVersion: 1, price: PlusPrice(currency: "USD", amountMinorUnits: 2999, interval: "month"))
+  #expect(displayPrice(usdMinorUnits: plan.price!.amountMinorUnits, displayCurrency: "USD", locale: "en-US") == "$29.99")
+  #expect(personalPlanPriceText(plan.price!, displayCurrency: "USD", locale: "en-US") == String(localized: "payments.one.monthlyPrice", args: ["price": "$29.99"]))
+  #expect(!offersCheckout(plan, PersonalPlanCatalogue(state: "unconfigured", purchase: "unavailable", plans: [plan]), signedIn: true))
+}
+
+test("formats locale-aware prices and follows SDK amounts rather than a UI constant") {
+  let text = personalPlanPrice(PlusPrice(currency: "USD", amountMinorUnits: 1234, interval: "month"), locale: "es-ES")
+  #expect(text.contains("12,34"))
+  #expect(text.contains("US"))
+  #expect(!text.contains("29"))
+}
+
+test("retries same action and assigns new identity to later cancellation") {
+  let fakes = Fakes()
+  fakes.cancelFailsOnce = true
+  fakes.cancelPending = false
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  card.askCancel("source-one")
+  await card.cancel("source-one")
+  #expect(card.message == "payments.one.failed")
+  await card.cancel("source-one")
+  #expect(card.message == "payments.one.scheduled")
+  #expect(fakes.cancelCalls.map { $0.components(separatedBy: ":")[2] } == ["action_1", "action_1"])
+  card.askCancel("source-one")
+  await card.cancel("source-one")
+  #expect(fakes.cancelCalls.count == 3)
+  #expect(fakes.cancelCalls[2].hasSuffix(":action_2"))
+}
+
+test("shows owned past_due and unpaid cancellation from the trusted SDK read model; hides it when the model refuses it") {
+  for status in ["past_due", "unpaid"] {
+    #expect(offersCancel(ProductPlusSubscription(sourceId: "source-one", status: status, canCancel: true)))
+  }
+  #expect(!offersCancel(ProductPlusSubscription(sourceId: "source-one", status: "past_due", canCancel: false)))
+  #expect(!offersCancel(ProductPlusSubscription(sourceId: "source-one", status: "active", canCancel: true, cancelAtPeriodEnd: true)))
+}
+
+test("keeps a confirmed cancellation when the list refresh fails, and does not mint a new action") {
+  let fakes = Fakes()
+  fakes.refreshFails = true
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  card.askCancel("source-one")
+  await card.cancel("source-one")
+  #expect(card.message == "payments.one.pending")
+  #expect(card.refreshWarning)
+  #expect(card.confirming == none)
+  #expect(fakes.cancelCalls.count == 1)
+}
+
+test("opens the actual configured checkout with display-only preference and an account fence") {
+  let fakes = Fakes()
+  fakes.checkoutAnswer = PersonalPlanCheckout(state: "pending", checkoutUrl: "https://checkout.peable.to/c/cs1#cs=secret")
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  #expect(personalPlanPriceText(PAID.price!, displayCurrency: "USD", locale: "en-US") == String(localized: "payments.one.annualPrice", args: ["price": "$287.90"]))
+  #expect(offersCheckout(PAID, PersonalPlanCatalogue(state: "configured", purchase: "available", plans: [PAID]), signedIn: true))
+  await card.purchase("one", 1)
+  #expect(fakes.opened == ["https://checkout.peable.to/c/cs1?displayCurrency=USD#cs=secret"])
+  #expect(fakes.checkoutCalls == ["first:one:1"])
+  #expect(fakes.checkoutKeys == ["stable-checkout-key"])
+  #expect(fakes.checkoutCountries == ["US"])
+}
+
+test("sends GB, JE, GG and IM as chosen (the server blocks some, the client still sends them)") {
+  for code in ["GB", "JE", "GG", "IM"] {
+    let fakes = Fakes()
+    let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+    #expect(card.country == "US")
+    card.country = code
+    await card.purchase("one", 1)
+    #expect(fakes.checkoutCountries == [code])
+  }
+}
+
+test("a locale with no valid country default chooses none until one is selected") {
+  let fakes = Fakes()
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en")
+  #expect(card.country == none)
+  card.country = "US"
+  await card.purchase("one", 1)
+  #expect(fakes.checkoutCountries == ["US"])
+}
+
+test("offers no checkout for a published plan marked not purchasable") {
+  var hidden = PAID
+  hidden.purchasable = false
+  #expect(!offersCheckout(hidden, PersonalPlanCatalogue(state: "configured", purchase: "available", plans: [hidden]), signedIn: true))
+}
+
+test("fences a purchase after key lookup and response across account switches") {
+  let keyed = Fakes()
+  keyed.switchDuringKey = true
+  let first = PersonalPlansModel(ports: keyed.ports(), locale: "en-US")
+  await first.purchase("one", 1)
+  #expect(keyed.checkoutCalls.isEmpty)
+  #expect(keyed.opened.isEmpty)
+  #expect(keyed.cleared == 0)
+  let answered = Fakes()
+  answered.switchDuringCheckout = true
+  let second = PersonalPlansModel(ports: answered.ports(), locale: "en-US")
+  await second.purchase("one", 1)
+  #expect(answered.checkoutCalls.count == 1)
+  #expect(answered.opened.isEmpty)
+  #expect(answered.cleared == 0)
+}
+
+test("opens the named source portal for the signed-in account only") {
+  let fakes = Fakes()
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  await card.manage("source-one")
+  #expect(fakes.opened == ["https://checkout.peable.to/portal/token"])
+  #expect(fakes.portalCalls == ["first:source-one"])
+}
+
+test("never opens a portal answered after the account switched") {
+  let fakes = Fakes()
+  fakes.switchDuringPortal = true
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  await card.manage("source-one")
+  #expect(fakes.portalCalls.count == 1)
+  #expect(fakes.opened.isEmpty)
+}
+
+test("reports a portal failure and opens nothing") {
+  let fakes = Fakes()
+  fakes.portalFails = true
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  await card.manage("source-one")
+  #expect(card.message == "payments.one.manageFailed")
+  #expect(fakes.opened.isEmpty)
+}
+
+test("preserves purchase recovery state when a response arrives after the card is gone") {
+  let fakes = Fakes()
+  fakes.checkoutAnswer = PersonalPlanCheckout(state: "fulfilled")
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  card.dispose()
+  await card.purchase("one", 1)
+  #expect(fakes.cleared == 0)
+  #expect(fakes.refreshes == 0)
+  #expect(fakes.opened.isEmpty)
+}
+
+test("keeps the purchase retry key when the checkout cannot be confirmed") {
+  let fakes = Fakes()
+  fakes.checkoutFails = "CHECKOUT_NOT_CONFIGURED"
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  await card.purchase("one", 1)
+  #expect(card.message == "payments.one.checkoutFailed")
+  #expect(fakes.cleared == 0)
+  #expect(fakes.opened.isEmpty)
+}
+
+test("a purchase refused in the country says so") {
+  let fakes = Fakes()
+  fakes.checkoutFails = "PURCHASES_UNAVAILABLE_IN_COUNTRY"
+  let card = PersonalPlansModel(ports: fakes.ports(), locale: "en-US")
+  await card.purchase("one", 1)
+  #expect(card.message == "payments.one.unavailableInCountry")
+}
+
+// countryPicker.test.ts: the billing country a locale suggests, over services' closed list (the Expo app's `ALL_COUNTRY_CODES`).
+
+test("the default country is the locale's region when it is a billing country") {
+  #expect(defaultBillingCountry("en-US") == "US")
+  #expect(defaultBillingCountry("es-ES") == "ES")
+  #expect(defaultBillingCountry("de-DE") == "DE")
+  #expect(defaultBillingCountry("en-us") == "US")
+  #expect(defaultBillingCountry("en-GB") == "GB")
+  #expect(defaultBillingCountry("en-JE") == "JE")
+  #expect(defaultBillingCountry("en-GG") == "GG")
+  #expect(defaultBillingCountry("en-IM") == "IM")
+}
+
+test("no default country for a bare language, a region that is no country or an unassigned code") {
+  #expect(defaultBillingCountry("en") == none)
+  #expect(defaultBillingCountry("en-001") == none)
+  #expect(defaultBillingCountry("en-ZZ") == none)
+  #expect(defaultBillingCountry("en-XX") == none)
+}
+
+test("the country list has 249 unique two-letter codes, JE, GG, IM and GB among them") {
+  #expect(BILLING_COUNTRY_CODES.count == 249)
+  #expect(Set(BILLING_COUNTRY_CODES).count == 249)
+  #expect(BILLING_COUNTRY_CODES.allSatisfy { $0.count == 2 && $0 == $0.uppercased() })
+  for code in ["JE", "GG", "IM", "GB"] { #expect(BILLING_COUNTRY_CODES.contains(code)) }
+}
+
+test("the checkout page keeps its query and fragment and takes the display currency") {
+  #expect(checkoutPageURL("https://checkout.peable.to/c/cs1", displayCurrency: "EUR") == "https://checkout.peable.to/c/cs1?displayCurrency=EUR")
+  #expect(checkoutPageURL("https://x.example/c?a=1&displayCurrency=USD#f", displayCurrency: "FAIR") == "https://x.example/c?a=1&displayCurrency=FAIR#f")
+}

@@ -1,0 +1,206 @@
+import OxyCore
+import OxyClient
+import OxyAuthorize
+
+// `device-page.test.tsx`, case by case: approving a device sign-in (`codea login`) in a normal tab. What these pin is the part a
+// regression would make dangerous: a code is a handle anyone can mint for their OWN request, so a signed-in person opening an
+// attacker's link must never approve it by reflex. `authorize-code` is called only from an explicit Allow, after the un-defaulted
+// acknowledgement, at most once; nothing at all happens for a code that is malformed, expired, or opened with no session.
+
+let LONG_CODE = "0123456789abcdef0123456789abcdef"
+
+final class DeviceWire: DeviceApprovalWire {
+  var sent: [String] = []
+  var info: String = "{\"application\":{\"id\":\"app-codea\",\"name\":\"Alia Codea CLI\"},\"scopes\":[\"openid\",\"profile\"],\"originVerified\":false,\"expiresAt\":9999999999999,\"status\":\"pending\"}"
+  var infoStatus = 200
+  var approveStatus = 200
+
+  func publicSend(_ method: String, _ path: String) async -> AuthReply {
+    sent.append("\(method) \(path)")
+    if path.hasPrefix("/auth/session/approve-info/") {
+      return .answered(status: infoStatus, json: try! JSON.parse(info), retryAfterSeconds: none)
+    }
+    return .answered(status: 200, json: try! JSON.parse("{\"success\":true}"), retryAfterSeconds: none)
+  }
+
+  func send(_ method: HTTPMethod, _ path: String, json: JSONValue?) async -> AuthReply {
+    sent.append("BEARER \(method == .post ? "POST" : "OTHER") \(path) \(json.map { JSON.stringify($0) } ?? "-")")
+    if approveStatus == 200 {
+      return .answered(status: 200, json: try! JSON.parse("{\"success\":true}"), retryAfterSeconds: none)
+    }
+    return .answered(status: approveStatus, json: try! JSON.parse("{\"message\":\"Request already used\"}"), retryAfterSeconds: none)
+  }
+
+  func approvals() -> [String] {
+    sent.filter { $0.hasPrefix("BEARER") }
+  }
+}
+
+func deviceInfo(_ application: String, verified: Bool = false, status: String = "pending") -> String {
+  "{\"application\":\(application),\"scopes\":[\"openid\",\"profile\"],\"originVerified\":\(verified),\"expiresAt\":9999999999999,\"status\":\"\(status)\"}"
+}
+
+let SIGNED_IN_HERE = DeviceApprovalFacts(isAuthResolved: true, hasUsableBearer: true, directoryLoading: false, hasActiveContext: true, contextCount: 1)
+
+func approvalFor(_ raw: String?, _ wire: DeviceWire) -> DeviceApproval {
+  DeviceApproval(code: readDeviceCode(raw), wire: wire, now: { 1000.0 })
+}
+
+test("own device sign-in uses sign-in presentation; external applications retain consent") {
+  for pair in [["first_party", "signIn"], ["third_party", "consent"]] {
+    let wire = DeviceWire()
+    wire.info = deviceInfo("{\"id\":\"app\",\"name\":\"Example\",\"type\":\"\(pair[0])\"}")
+    let model = approvalFor(LONG_CODE, wire)
+    await model.load()
+    #expect((model.signInPresentation ? "signIn" : "consent") == pair[1])
+    #expect(model.surface(SIGNED_IN_HERE) == DeviceApprovalSurface.approval)
+    #expect(wire.approvals().isEmpty)
+  }
+}
+
+test("an official, origin-verified request is never approved without the acknowledgement and the code") {
+  let wire = DeviceWire()
+  wire.info = deviceInfo("{\"id\":\"app\",\"name\":\"Oxy Accounts\",\"type\":\"first_party\",\"isOfficial\":true}", verified: true)
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  #expect(model.signInPresentation)
+  #expect(model.shownCode == "0123-4567")
+  #expect(!model.acknowledged)
+  await model.allow(signedIn: true)
+  #expect(wire.approvals().isEmpty)
+  #expect(model.outcome == none)
+}
+
+test("a missing or malformed code asks for the code and sends no request at all") {
+  // `?code=` is the old name and is not read: the page's route takes `user_code` alone.
+  for raw in [none, "CODE123", LONG_CODE.uppercased(), "\(LONG_CODE)0", "BCDF-234O"] {
+    let wire = DeviceWire()
+    let model = approvalFor(raw, wire)
+    #expect(model.surface(SIGNED_IN_HERE) == DeviceApprovalSurface.enterCode)
+    await model.load()
+    #expect(wire.sent.isEmpty)
+  }
+  #expect(deviceText("device.enterTitle") != "device.enterTitle")
+}
+
+test("the short code from the link is read in any case, with or without its hyphen") {
+  for raw in ["BCDF-2345", "bcdf2345", "bcdf 2345"] {
+    let wire = DeviceWire()
+    let model = approvalFor(raw, wire)
+    await model.load()
+    #expect(wire.sent == ["GET /auth/session/approve-info/BCDF-2345"])
+    // The screen prints the code the device prints.
+    #expect(model.shownCode == "BCDF-2345")
+  }
+}
+
+test("a short code is approved by that code, once, with the bearer") {
+  let wire = DeviceWire()
+  let model = approvalFor("bcdf-2345", wire)
+  await model.load()
+  model.acknowledged = true
+  await model.allow(signedIn: true)
+  #expect(wire.approvals() == ["BEARER POST /auth/session/authorize-code/BCDF-2345 {}"])
+  #expect(model.surface(SIGNED_IN_HERE) == DeviceApprovalSurface.outcome(.approved))
+}
+
+test("the code typed in is formatted XXXX-XXXX and, once valid, opens its request") {
+  #expect(formatDeviceUserCodeInput("bcdf 23") == "BCDF-23")
+  #expect(!isDeviceUserCode("BCDF-23"))
+  #expect(formatDeviceUserCodeInput("bcdf2345") == "BCDF-2345")
+  #expect(isDeviceUserCode("BCDF-2345"))
+  #expect(formatDeviceUserCode("BCDF-2345") == "BCDF-2345")
+  // The host opens `/device?user_code=BCDF-2345`, which reads it as the request's code.
+  #expect(readDeviceCode(formatDeviceUserCode("bcdf2345")) == "BCDF-2345")
+}
+
+test("an expired or used request is reported and offers nothing to approve") {
+  let wire = DeviceWire()
+  wire.info = deviceInfo("{\"id\":\"app\",\"name\":\"Codea\"}", status: "expired")
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  #expect(model.surface(SIGNED_IN_HERE) == DeviceApprovalSurface.unavailable(.blocked(.notPending)))
+  model.acknowledged = true
+  await model.allow(signedIn: true)
+  #expect(wire.approvals().isEmpty)
+  #expect(deviceText("device.unavailableTitle") != "device.unavailableTitle")
+}
+
+test("a lookup that fails shows readable copy, never a raw translation key") {
+  let wire = DeviceWire()
+  wire.infoStatus = 404
+  wire.info = "{\"error\":\"not_found\"}"
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  #expect(model.surface(SIGNED_IN_HERE) == DeviceApprovalSurface.unavailable(.loadFailed))
+  #expect(deviceProblemText(.loadFailed) != "device.loadFailed")
+}
+
+test("with no session it sends the person to sign in, carrying the code back, and approves nothing") {
+  let wire = DeviceWire()
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  #expect(model.surface(DeviceApprovalFacts(isAuthResolved: true, hasUsableBearer: false, directoryLoading: false, hasActiveContext: false, contextCount: 0)) == DeviceApprovalSurface.signIn)
+  model.acknowledged = true
+  await model.allow(signedIn: false)
+  #expect(model.failure == DeviceApprovalFailure.noSession)
+  #expect(wire.approvals().isEmpty)
+}
+
+test("Allow is inert until the un-defaulted acknowledgement is checked, then posts exactly once with the bearer") {
+  let wire = DeviceWire()
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  // The comparison code: the first eight characters, grouped, never the whole handle.
+  #expect(model.shownCode == "0123-4567")
+  // A CLI sends no Origin: the unverified alarm wording applies.
+  #expect(deviceAcknowledgementKey(originVerified: model.info?.originVerified == true) == "device.ackUnverified")
+  #expect(!model.acknowledged)
+  await model.allow(signedIn: true)
+  #expect(wire.approvals().isEmpty)
+  model.acknowledged = true
+  await model.allow(signedIn: true)
+  await model.allow(signedIn: true)
+  #expect(wire.approvals() == ["BEARER POST /auth/session/authorize-code/\(LONG_CODE) {}"])
+  #expect(model.outcome == DeviceApprovalOutcome.approved)
+}
+
+test("a failed approval surfaces the error and can be retried") {
+  let wire = DeviceWire()
+  wire.approveStatus = 409
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  model.acknowledged = true
+  await model.allow(signedIn: true)
+  // The screen's words, never the server's English `message`.
+  #expect(model.failure == DeviceApprovalFailure.approveFailed)
+  #expect(deviceFailureText(.approveFailed) != "Request already used")
+  #expect(model.outcome == none)
+  await model.allow(signedIn: true)
+  #expect(wire.approvals().count == 2)
+}
+
+test("Deny declines the request and never posts an approval") {
+  let wire = DeviceWire()
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  await model.deny()
+  #expect(wire.sent.filter { $0.hasPrefix("POST /auth/session/deny/") } == ["POST /auth/session/deny/\(LONG_CODE)"])
+  #expect(wire.approvals().isEmpty)
+  #expect(model.surface(SIGNED_IN_HERE) == DeviceApprovalSurface.outcome(.denied))
+}
+
+test("switching to another account takes the acknowledgement back; a refused switch says so") {
+  let wire = DeviceWire()
+  let model = approvalFor(LONG_CODE, wire)
+  await model.load()
+  let several = DeviceApprovalFacts(isAuthResolved: true, hasUsableBearer: true, directoryLoading: false, hasActiveContext: true, contextCount: 2)
+  #expect(model.surface(several) == DeviceApprovalSurface.chooser)
+  model.acknowledged = true
+  let row = SwitcherContextRow(contextId: "c2", accountId: "u2", displayName: "Bo", handle: "bo", avatarURL: none, color: none, isActive: false, isDelegated: false, canActivate: true)
+  await model.chooseContext(row, activate: { _ in false })
+  #expect(model.failure == DeviceApprovalFailure.switchFailed)
+  await model.chooseContext(row, activate: { _ in true })
+  #expect(!model.acknowledged)
+  #expect(model.surface(several) == DeviceApprovalSurface.approval)
+}

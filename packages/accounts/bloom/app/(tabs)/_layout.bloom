@@ -1,0 +1,13 @@
+import Gate
+import Session
+
+/// The signed-in app (the Expo app's `(tabs)` group under `Stack.Protected`): its pages for a signed-in person, the sign-in wall
+/// (`(auth)/index`) otherwise, whatever the address, so a protected page never draws without a session.
+struct TabsLayout: View {
+  let content: View
+  private let session = Session.shared
+
+  var body: some View {
+    if session.signedIn { content } else { SignedOutScreen() }
+  }
+}

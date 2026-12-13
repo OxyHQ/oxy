@@ -1,0 +1,32 @@
+import Formats
+
+// The cases of the Expo app's __tests__/utils/date-utils.test.ts and payment-utils.test.ts.
+
+test("formatDate is empty for none, an empty string or a date that does not parse") {
+  #expect(formatDate(none) == "")
+  #expect(formatDate("") == "")
+  #expect(formatDate("not a real date") == "")
+}
+
+test("formatDate writes a day in US English") {
+  #expect(formatDate("2025-02-21T12:00:00Z") == "Feb 21, 2025")
+  #expect(formatDate("1970-01-01T12:00:00Z") == "Jan 1, 1970")
+}
+
+test("a FairCoin balance is the sign and two decimals, rounded as toFixed rounds") {
+  #expect(formatFairCoinBalance(12.5) == "\(FAIRCOIN_SYMBOL) 12.50")
+  #expect(formatFairCoinBalance(0.0) == "\(FAIRCOIN_SYMBOL) 0.00")
+  #expect(formatFairCoinBalance(1.005) == "\(FAIRCOIN_SYMBOL) 1.00")
+  #expect(formatFairCoinBalance(2.346) == "\(FAIRCOIN_SYMBOL) 2.35")
+  #expect(formatFairCoinBalance(-3.2) == "\(FAIRCOIN_SYMBOL) -3.20")
+}
+
+test("credits, deposits and refunds are money in, in any case; the rest and none are not") {
+  for type in ["credit", "deposit", "refund", "DEPOSIT", "Refund"] {
+    #expect(isCreditTransaction(type))
+  }
+  for type in ["withdrawal", "transfer", "purchase", "debit", ""] {
+    #expect(!isCreditTransaction(type))
+  }
+  #expect(!isCreditTransaction(none))
+}

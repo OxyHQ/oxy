@@ -1,0 +1,94 @@
+import DeviceUtils
+import OxyAccountData
+
+/// A glyph by its case, to compare one with.
+func glyph(_ value: Glyph) -> Glyph { value }
+
+// The cases of the Expo app's __tests__/utils/device-utils.test.ts.
+
+test("the generic glyph when no type is given") {
+  #expect(deviceGlyph(none) == glyph(.computer))
+  #expect(deviceGlyph("") == glyph(.computer))
+}
+
+test("phone-like types are phones (case-insensitive, substring)") {
+  for type in ["iPhone", "Android", "mobile", "Some Phone"] {
+    #expect(deviceGlyph(type) == glyph(.smartphone))
+  }
+}
+
+test("tablet-like types are tablets; a type with both hints is a phone") {
+  #expect(deviceGlyph("iPad") == glyph(.tablet))
+  #expect(deviceGlyph("tablet") == glyph(.tablet))
+  #expect(deviceGlyph("Android Tablet") == glyph(.smartphone))
+}
+
+test("desktop-class types are laptops; unknown ones the generic glyph") {
+  for type in ["MacBook", "Windows", "linux", "desktop"] {
+    #expect(deviceGlyph(type) == glyph(.macbook))
+  }
+  #expect(deviceGlyph("toaster") == glyph(.computer))
+}
+
+test("the name is name, then deviceName, then the fallback") {
+  #expect(deviceDisplayName(UserDevice(name: "A", deviceName: "B"), fallback: "F") == "A")
+  #expect(deviceDisplayName(UserDevice(deviceName: "B"), fallback: "F") == "B")
+  #expect(deviceDisplayName(UserDevice(), fallback: "F") == "F")
+}
+
+test("no devices, no groups") {
+  #expect(groupDevicesByType([], nameFallback: "Unknown").isEmpty)
+}
+
+test("groups by type and counts each") {
+  let groups = groupDevicesByType(
+    [
+      UserDevice(id: "1", name: "Phone A", type: "mobile"),
+      UserDevice(id: "2", name: "Phone B", type: "mobile"),
+      UserDevice(id: "3", name: "Mac", type: "desktop"),
+    ],
+    nameFallback: "Unknown",
+  )
+  #expect(groups.count == 2)
+  #expect(groups.first(where: { $0.type == "mobile" })?.count == 2)
+  #expect(groups.first(where: { $0.type == "desktop" })?.count == 1)
+}
+
+test("the type's two spellings coalesce and default to unknown") {
+  let groups = groupDevicesByType(
+    [UserDevice(id: "1", deviceType: "tablet"), UserDevice(id: "2")],
+    nameFallback: "Unknown",
+  )
+  #expect(groups.map { $0.type }.sorted() == ["tablet", "unknown"])
+}
+
+test("first-seen group order") {
+  let groups = groupDevicesByType(
+    [
+      UserDevice(id: "1", type: "desktop"),
+      UserDevice(id: "2", type: "mobile"),
+      UserDevice(id: "3", type: "desktop"),
+    ],
+    nameFallback: "Unknown",
+  )
+  #expect(groups.map { $0.type } == ["desktop", "mobile"])
+}
+
+test("the preview caps its names but keeps the full count") {
+  var devices: [UserDevice] = []
+  for index in range(5) {
+    devices.append(UserDevice(id: "\(index)", name: "Phone \(index)", type: "mobile"))
+  }
+  let group = groupDevicesByType(devices, nameFallback: "Unknown")[0]
+  #expect(group.count == 5)
+  #expect(group.names == ["Phone 0", "Phone 1", "Phone 2"])
+  #expect(group.names.count == MAX_DEVICE_GROUP_NAME_PREVIEW)
+}
+
+test("a device without a name previews the fallback") {
+  let group = groupDevicesByType(
+    [UserDevice(deviceId: "d1", type: "mobile"), UserDevice(type: "mobile")],
+    nameFallback: "Unknown Device",
+  )[0]
+  #expect(group.names == ["Unknown Device", "Unknown Device"])
+}

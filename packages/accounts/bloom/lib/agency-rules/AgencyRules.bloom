@@ -1,0 +1,162 @@
+// The agency page's rules (the Expo app's app/(tabs)/agency.tsx `GrantComposer` and its helpers): which grants and runs are live, an
+// account's name, and the composer's tools, capabilities, limits and the grant it saves.
+
+import OxyAccountCenter
+import OxyAccountData
+
+/// An account's name on the page (`accountDisplayName`): its display name, full name, username, else its id.
+public func agencyAccountName(_ node: ManagedAccountNode) -> String {
+  node.user.name?.displayName ?? node.user.name?.full ?? node.user.username ?? node.accountId
+}
+
+/// A grant still in force at `now` (`activeGrant`): not revoked, and not past its expiry.
+public func isActiveGrant(_ grant: DelegationGrant, now: Double) -> Bool {
+  if grant.revokedAt != none { return false }
+  guard let expiry = grant.expiresAt, let date = Date.parse(iso8601: expiry) else { return true }
+  return date.millisecondsSince1970 > now
+}
+
+/// A run still authorized at `now` (`liveAuthorizations`): not revoked and not expired.
+public func isLiveAuthorization(_ authorization: ExecutionAuthorization, now: Double) -> Bool {
+  guard authorization.revokedAt == none, let date = Date.parse(iso8601: authorization.expiresAt) else { return false }
+  return date.millisecondsSince1970 > now
+}
+
+/// A limit the composer asks for (`limitDefinitions`): the tool, its key and its kind.
+public struct LimitDefinition: Equatable {
+  public let tool: String
+  public let key: String
+  public let kind: String
+
+  public var id: String {
+    "\(tool):\(key)"
+  }
+}
+
+/// The composer's choices (`GrantComposer`'s state): the app, its packages, the tools denied and each limit's value as typed.
+public struct GrantDraft: Equatable {
+  public var actorAccountId: String = ""
+  public var appId: String = ""
+  public var autonomy: String = "execute_on_request"
+  public var packages: [String] = ["read"]
+  public var deniedTools: [String] = []
+  public var limitValues: [String: String] = [:]
+}
+
+/// The draft a composer starts from: the grant's own choices, or a new grant's (the first bot, the first app, read, on request).
+public func grantDraft(_ grant: DelegationGrant?, bots: [String], catalogs: [CapabilityCatalog]) -> GrantDraft {
+  guard let held = grant else {
+    return GrantDraft(actorAccountId: bots.first ?? "", appId: catalogs.first?.appId ?? "")
+  }
+  var limits: [String: String] = [:]
+  for limit in held.limits {
+    limits["\(limit.tool):\(limit.key)"] = limit.value.bool.map { $0 ? "true" : "false" } ?? limit.value.number.map { numberText($0) } ?? ""
+  }
+  return GrantDraft(
+    actorAccountId: held.actorType == "agent" ? (held.actorAccountId ?? "") : (bots.first ?? ""),
+    appId: held.resource?.appId ?? catalogs.first?.appId ?? "",
+    autonomy: held.maximumAutonomy,
+    packages: held.capabilityPackages,
+    deniedTools: held.toolOverrides.filter { $0.decision == "deny" }.map { $0.tool },
+    limitValues: limits,
+  )
+}
+
+/// A number as JavaScript writes it (`String(value)`): no decimals when it is whole.
+func numberText(_ value: Double) -> String {
+  value == value.rounded() && abs(value) < 1e15 ? "\(Int(value))" : "\(value)"
+}
+
+/// The app's tools a grant can hold (`availableTools`): internal, and on the app's account resource.
+public func availableTools(_ catalog: CapabilityCatalog?) -> [CatalogTool] {
+  guard let app = catalog else { return [] }
+  return app.tools.filter { $0.exposure.contains("internal") && $0.resourceTypes.contains(app.accountResourceType) }
+}
+
+/// The tools of the chosen packages (`selectedTools`).
+public func selectedTools(_ catalog: CapabilityCatalog?, _ draft: GrantDraft) -> [CatalogTool] {
+  availableTools(catalog).filter { draft.packages.contains($0.capabilityPackage) }
+}
+
+/// The chosen tools not denied (`enabledTools`).
+public func enabledTools(_ catalog: CapabilityCatalog?, _ draft: GrantDraft) -> [CatalogTool] {
+  selectedTools(catalog, draft).filter { !draft.deniedTools.contains($0.name) }
+}
+
+/// The capabilities the enabled tools need, each once, in order (`capabilities`).
+public func grantCapabilities(_ catalog: CapabilityCatalog?, _ draft: GrantDraft) -> [String] {
+  var out: [String] = []
+  for tool in enabledTools(catalog, draft) {
+    for capability in tool.requiredCapabilities where !out.contains(capability) { out.append(capability) }
+  }
+  return out
+}
+
+/// The limits the enabled tools take (`limitDefinitions`).
+public func limitDefinitions(_ catalog: CapabilityCatalog?, _ draft: GrantDraft) -> [LimitDefinition] {
+  enabledTools(catalog, draft).flatMap { tool in tool.limitKeys.map { LimitDefinition(tool: tool.name, key: $0.key, kind: $0.kind) } }
+}
+
+/// An autonomous grant of a financial or security tool needs each of its limits (`missingSensitiveLimits`).
+public func missingSensitiveLimits(_ catalog: CapabilityCatalog?, _ draft: GrantDraft) -> Bool {
+  if draft.autonomy != "autonomous" { return false }
+  return enabledTools(catalog, draft).contains {
+    tool in
+    if tool.effect != "financial" && tool.effect != "security" { return false }
+    if tool.limitKeys.isEmpty { return true }
+    return tool.limitKeys.contains { (draft.limitValues["\(tool.name):\($0.key)"] ?? "").isEmpty }
+  }
+}
+
+/// Whether Save can send (`disabled`'s rules): an app, an agent, some capability and every sensitive limit.
+public func canSaveGrant(_ catalog: CapabilityCatalog?, _ draft: GrantDraft) -> Bool {
+  catalog != none && !draft.actorAccountId.isEmpty && !grantCapabilities(catalog, draft).isEmpty &&
+    !missingSensitiveLimits(catalog, draft)
+}
+
+/// What Save sends (`submit`): the authority (packages, capabilities, denied tools, limits typed, autonomy, redelegation only with the
+/// delegate package and capability, the grant's expiry kept) and, for a new grant, the owner, the agent and the app's account resource.
+public func grantInput(
+  _ catalog: CapabilityCatalog,
+  _ draft: GrantDraft,
+  ownerAccountId: String,
+  expiresAt: String? = none,
+) -> DelegationGrantInput {
+  var limits: [GrantLimit] = []
+  for definition in limitDefinitions(catalog, draft) {
+    guard let raw = draft.limitValues[definition.id], !raw.isEmpty else { continue }
+    if definition.kind == "exact_boolean" {
+      limits.append(GrantLimit(tool: definition.tool, key: definition.key, value: Bool.encode(raw == "true")))
+      continue
+    }
+    if let value = Double(raw), value.isFinite {
+      limits.append(GrantLimit(tool: definition.tool, key: definition.key, value: Double.encode(value)))
+    }
+  }
+  let capabilities = grantCapabilities(catalog, draft)
+  return DelegationGrantInput(
+    ownerAccountId: ownerAccountId,
+    actorAccountId: draft.actorAccountId,
+    resource: GrantResource(
+      appId: catalog.appId,
+      effectiveAccountId: ownerAccountId,
+      resourceType: catalog.accountResourceType,
+      resourceId: ownerAccountId,
+    ),
+    capabilityPackages: draft.packages,
+    capabilities: capabilities,
+    toolOverrides: draft.deniedTools.map { ToolGrantOverride(tool: $0, decision: "deny") },
+    limits: limits,
+    maximumAutonomy: draft.autonomy,
+    canRedelegate: draft.packages.contains("delegate") && capabilities.contains("access.delegate"),
+    expiresAt: expiresAt,
+  )
+}
+
+/// `value` in the list or out of it (`togglePackage`, `toggleDeniedTool`).
+public func toggled(_ list: [String], _ value: String) -> [String] {
+  list.contains(value) ? list.filter { $0 != value } : list + [value]
+}
+
+/// The ceiling's denied capabilities after a press on `capability` (the app's capability pills).
+public func toggledDenied(_ denied: [String], _ capability: String) -> [String] { toggled(denied, capability) }

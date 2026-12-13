@@ -1,0 +1,25 @@
+import OxyAuthorize
+import Session
+
+/// `/email-signin#t=…` (auth.oxy.so's `email-signin.tsx`): where the sign-in email's link lands, OxyServices' `OxyEmailLinkScreen`,
+/// which approves the request with this browser's Oxy device and never signs this page in. The link's one-use token is in the
+/// fragment, which no server, referrer or log ever sees; it is read once, as the screen is made, and cleared from the address in the
+/// same step (`Browser.fragment`, `Browser.clearFragment()`), so it never stays in the address bar, a bookmark or the tab's history.
+struct EmailSignInScreen: View {
+  private let session = Session.shared
+  @State private var token: String? = takeEmailLinkToken()
+
+  var body: some View {
+    OxyEmailLinkScreen(account: session.account, token: token)
+      .navigationBarBackButtonHidden()
+  }
+}
+
+/// The link's token from the page's fragment (`t=`), the fragment cleared from the address as it is read; none without one.
+func takeEmailLinkToken() -> String? {
+  let fragment = Browser.fragment
+  if fragment != none {
+    Browser.clearFragment()
+  }
+  return emailLinkToken(fragment)
+}

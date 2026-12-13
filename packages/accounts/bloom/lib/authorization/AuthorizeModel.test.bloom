@@ -1,0 +1,332 @@
+import OxyCore
+import OxyClient
+import Authorization
+
+// The authorize page (authorize-commons-lane, authorize-prompt-none, authorize-token-refused and the MCP cases of auth.oxy.so's
+// component tests), driven through its model with a fake API and window.
+
+final class FakeWire: AuthorizeWire {
+  var sent: [String] = []
+  var replies: [AuthReply] = []
+
+  func reply(_ status: Int, _ text: String) {
+    replies.append(.answered(status: status, json: try! JSON.parse(text), retryAfterSeconds: none))
+  }
+
+  func next() -> AuthReply {
+    replies.isEmpty ? AuthReply.unreachable : replies.removeFirst()
+  }
+
+  func publicSend(_ method: String, _ path: String) async -> AuthReply {
+    sent.append("PUBLIC \(method) \(path)")
+    return next()
+  }
+
+  func send(_ method: HTTPMethod, _ path: String, json: JSONValue?) async -> AuthReply {
+    let verb = method == .get ? "GET" : (method == .post ? "POST" : "OTHER")
+    sent.append("BEARER \(verb) \(path) \(json.map { JSON.stringify($0) } ?? "-")")
+    return next()
+  }
+}
+
+final class PageWindow: OAuthWindow {
+  var held: OAuthOpener? = none
+  var href = ""
+  var opener: OAuthOpener? { held }
+
+  func navigate(_ url: String) {
+    href = url
+  }
+
+  func close() -> Bool { true }
+}
+
+final class Posted: OAuthOpener {
+  var messages: [String] = []
+
+  func post(_ message: JSONValue, to origin: String) {
+    messages.append("\(origin) \(JSON.stringify(message))")
+  }
+}
+
+let PKCE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+let APP = "{\"data\":{\"application\":{\"id\":\"app1\",\"name\":\"Acme\",\"type\":\"third_party\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[\"openid\"]}}}"
+let OAUTH = OAuthQuery(redirectUri: "https://rp.example.com/cb", state: "st", clientId: "oxy_dk_rp", codeChallenge: PKCE, codeChallengeMethod: "S256", scope: "openid profile")
+
+func signedIn(_ account: String = "u1", contexts: Int = 1) -> AuthorizeSessionFacts {
+  AuthorizeSessionFacts(isAuthResolved: true, hasUsableBearer: true, directoryLoading: false, activeAccountId: account, contextCount: contexts)
+}
+
+let SIGNED_OUT = AuthorizeSessionFacts(isAuthResolved: true, hasUsableBearer: false, directoryLoading: false, activeAccountId: none, contextCount: 0)
+
+func model(_ query: OAuthQuery, _ wire: FakeWire, _ window: PageWindow, status: String? = none, error: String? = none, screen: String? = none) -> AuthorizeModel {
+  AuthorizeModel(query: query, status: status, error: error, screen: screen, wire: wire, window: window)
+}
+
+// A visitor with no session here.
+
+test("the Commons lane opens for a resolved application with a full PKCE binding, without signing in here") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let page = model(OAUTH, wire, PageWindow())
+  await page.load()
+  #expect(wire.sent == ["PUBLIC GET /auth/oauth/client/oxy_dk_rp"])
+  #expect(page.surface(SIGNED_OUT) == AuthorizeSurface.commonsLane)
+  #expect(page.commonsBinding()?.oauth.redirectUri == "https://rp.example.com/cb")
+  // Stale device rows with no usable session still take the lane.
+  #expect(page.surface(AuthorizeSessionFacts(isAuthResolved: true, hasUsableBearer: false, directoryLoading: false, activeAccountId: none, contextCount: 2)) == AuthorizeSurface.commonsLane)
+}
+
+test("a request without PKCE, or an unresolved application, keeps the redirect to sign in here, and never starts a Commons request") {
+  let plain = FakeWire()
+  plain.reply(200, APP)
+  var query = OAUTH
+  query.codeChallenge = none
+  let noPkce = model(query, plain, PageWindow())
+  await noPkce.load()
+  #expect(noPkce.surface(SIGNED_OUT) == AuthorizeSurface.toLogin(startsAt: none))
+  let unknown = FakeWire()
+  unknown.reply(404, "{\"error\":\"not_found\"}")
+  let unresolved = model(OAUTH, unknown, PageWindow())
+  await unresolved.load()
+  #expect(unresolved.error == AuthorizePageError.unresolvedApplication)
+  #expect(unresolved.surface(SIGNED_OUT) == AuthorizeSurface.toLogin(startsAt: none))
+}
+
+test("an app that asks for a screen goes straight to the sign-in page") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let page = model(OAUTH, wire, PageWindow(), screen: "signup")
+  await page.load()
+  #expect(page.surface(SIGNED_OUT) == AuthorizeSurface.toLogin(startsAt: "signup"))
+}
+
+test("the minted code goes through the shared funnel: a redirect with no opener") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let window = PageWindow()
+  let page = model(OAUTH, wire, window)
+  await page.load()
+  page.commonsOutcome(.code("code-1"))
+  #expect(window.href == "https://rp.example.com/cb?code=code-1&state=st")
+}
+
+test("the minted code is relayed to the opener when the request asked for popup mode") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let window = PageWindow()
+  let opener = Posted()
+  let held: OAuthOpener = opener
+  window.held = held
+  var query = OAUTH
+  query.responseMode = "web_message"
+  let page = model(query, wire, window)
+  await page.load()
+  page.commonsOutcome(.code("code-1"))
+  #expect(opener.messages == ["https://rp.example.com {\"type\":\"oxy:oauth:code\",\"code\":\"code-1\",\"state\":\"st\"}"])
+  #expect(window.href == "")
+  #expect(page.surface(SIGNED_OUT) == AuthorizeSurface.relay(.approved))
+}
+
+test("cancelling the lane reports access_denied through the same funnel") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let window = PageWindow()
+  let page = model(OAUTH, wire, window)
+  await page.load()
+  page.commonsOutcome(.denied)
+  #expect(window.href == "https://rp.example.com/cb?error=access_denied&state=st")
+}
+
+// A visitor who already has a session here.
+
+test("a trusted or granted request is approved without a gesture, after the API said consent is not required") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  wire.reply(200, "{\"data\":{\"consentRequired\":false,\"reason\":\"granted\"}}")
+  wire.reply(200, "{\"data\":{\"code\":\"code-9\",\"state\":\"st\",\"redirectUri\":\"https://rp.example.com/cb\",\"expiresIn\":60}}")
+  let window = PageWindow()
+  let page = model(OAUTH, wire, window)
+  await page.load()
+  await page.autoApproveIfReady(signedIn())
+  #expect(wire.sent == [
+    "PUBLIC GET /auth/oauth/client/oxy_dk_rp",
+    "BEARER GET /auth/oauth/consent?clientId=oxy_dk_rp&redirectUri=https%3A%2F%2Frp.example.com%2Fcb&scope=openid%20profile -",
+    "BEARER POST /auth/oauth/authorize {\"clientId\":\"oxy_dk_rp\",\"redirectUri\":\"https://rp.example.com/cb\",\"codeChallenge\":\"\(PKCE)\",\"codeChallengeMethod\":\"S256\",\"scope\":\"openid profile\",\"state\":\"st\"}",
+  ])
+  #expect(window.href == "https://rp.example.com/cb?code=code-9&state=st")
+  await page.autoApproveIfReady(signedIn())
+  #expect(wire.sent.count == 3)
+}
+
+test("a consent the API requires (or cannot be read) shows the consent screen, never an auto-approval") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  wire.reply(500, "{}")
+  let window = PageWindow()
+  let page = model(OAUTH, wire, window)
+  await page.load()
+  await page.autoApproveIfReady(signedIn())
+  #expect(page.surface(signedIn()) == AuthorizeSurface.consent)
+  #expect(window.href == "")
+  #expect(wire.sent.count == 2)
+}
+
+test("a 400 or 403 on the consent probe fails closed with the API's error, never falling through to consent") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  wire.reply(403, "{\"message\":\"redirect_uri is not registered\"}")
+  let page = model(OAUTH, wire, PageWindow())
+  await page.load()
+  await page.autoApproveIfReady(signedIn())
+  #expect(page.error == AuthorizePageError.server("redirect_uri is not registered"))
+  #expect(wire.sent.count == 2)
+}
+
+test("several accounts on the device: the chooser first, no probe until one is chosen") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let page = model(OAUTH, wire, PageWindow())
+  await page.load()
+  await page.autoApproveIfReady(signedIn(contexts: 2))
+  #expect(page.surface(signedIn(contexts: 2)) == AuthorizeSurface.chooser)
+  #expect(wire.sent.count == 1)
+}
+
+test("a refused switch goes to sign in with the account's handle as the hint") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let page = model(OAUTH, wire, PageWindow())
+  await page.load()
+  let row = SwitcherContextRow(contextId: "c2", accountId: "u2", displayName: "Bo", handle: "bo", avatarURL: none, color: none, isActive: false, isDelegated: false, canActivate: true)
+  await page.chooseContext(row, activate: { _ in false })
+  #expect(page.hop == AuthorizePageHop.login(query: oauthQueryKept(OAUTH), hint: "bo", error: none, startsAt: none))
+}
+
+test("a 401 on authorize sends the person to sign in again with the request, and a 2xx without a code delivers nothing") {
+  let expired = FakeWire()
+  expired.reply(200, APP)
+  expired.reply(200, "{\"consentRequired\":false,\"reason\":\"trusted\"}")
+  expired.reply(401, "{\"error\":\"invalid_token\"}")
+  let first = PageWindow()
+  let page = model(OAUTH, expired, first)
+  await page.load()
+  await page.autoApproveIfReady(signedIn())
+  #expect(page.hop == AuthorizePageHop.login(query: oauthQueryKept(OAUTH), hint: none, error: "session_expired", startsAt: none))
+  #expect(first.href == "")
+  let empty = FakeWire()
+  empty.reply(200, APP)
+  empty.reply(200, "{\"consentRequired\":false,\"reason\":\"trusted\"}")
+  empty.reply(200, "{\"data\":{\"code\":\"\"}}")
+  let second = PageWindow()
+  let other = model(OAUTH, empty, second)
+  await other.load()
+  await other.autoApproveIfReady(signedIn())
+  #expect(other.error == AuthorizePageError.authorizationFailed)
+  #expect(second.href == "")
+}
+
+test("Deny delivers access_denied, or with no usable redirect goes to the denied status") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let window = PageWindow()
+  let page = model(OAUTH, wire, window)
+  await page.load()
+  await page.decide(approve: false, facts: signedIn())
+  #expect(window.href == "https://rp.example.com/cb?error=access_denied&state=st")
+  var bad = OAUTH
+  bad.redirectUri = "javascript:alert(1)"
+  let refused = model(bad, FakeWire(), PageWindow())
+  await refused.load()
+  await refused.decide(approve: false, facts: signedIn())
+  #expect(refused.hop == AuthorizePageHop.denied)
+}
+
+test("an ?error= in the address stops the auto-approval and is told only as allow-listed copy") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let page = model(OAUTH, wire, PageWindow(), error: "Your account is locked, call +1 555")
+  await page.load()
+  await page.autoApproveIfReady(signedIn())
+  #expect(wire.sent.count == 1)
+  #expect(page.error == AuthorizePageError.address("Your account is locked, call +1 555"))
+  #expect(authorizeErrorKey("Your account is locked, call +1 555") == "authorize.requestUnavailable")
+}
+
+test("a finished request (status) shows its status, never a consent, and is never auto-approved") {
+  let wire = FakeWire()
+  wire.reply(200, APP)
+  let page = model(OAUTH, wire, PageWindow(), status: "approved")
+  await page.load()
+  await page.autoApproveIfReady(signedIn())
+  #expect(page.surface(signedIn()) == AuthorizeSurface.completed(approved: true))
+  #expect(wire.sent.count == 1)
+}
+
+test("no client id: no request to show") {
+  let page = model(OAuthQuery(), FakeWire(), PageWindow())
+  await page.load()
+  #expect(page.surface(signedIn()) == AuthorizeSurface.noRequest)
+}
+
+// Resource-bound MCP OAuth.
+
+let MCP = OAuthQuery(redirectUri: "http://127.0.0.1:43123/callback", state: "st", clientId: "mcp_c1", codeChallenge: PKCE, codeChallengeMethod: "S256", scope: "posts:write", resource: "https://mcp.oxy.so/mention", responseType: "code")
+let MCP_CLIENT = "{\"application\":{\"id\":\"app2\",\"name\":\"Claude\",\"type\":\"third_party\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[],\"clientId\":\"mcp_c1\"}}"
+let MCP_APP = "{\"id\":\"app1\",\"name\":\"Mention\",\"type\":\"first_party\",\"isOfficial\":true,\"isInternal\":false,\"scopes\":[]}"
+
+func mcpConsentJSON(account: String, required: Bool) -> String {
+  "{\"consentRequired\":\(required),\"context\":{\"client\":{\"id\":\"app2\",\"name\":\"Claude\",\"type\":\"third_party\",\"isOfficial\":false,\"isInternal\":false,\"scopes\":[],\"clientId\":\"mcp_c1\"},\"account\":{\"id\":\"\(account)\",\"handle\":\"ana\"},\"resource\":{\"appId\":\"mention\",\"uri\":\"https://mcp.oxy.so/mention\",\"application\":\(MCP_APP)},\"capabilities\":[\"posts:write\"],\"writeActions\":[{\"name\":\"post\",\"version\":\"1\",\"description\":\"Publish a post\",\"requiredCapabilities\":[\"posts:write\"],\"effect\":\"write\"}]}}"
+}
+
+test("an MCP request resolves its client with the resource and exact redirect, and always asks which account") {
+  let wire = FakeWire()
+  wire.reply(200, MCP_CLIENT)
+  let page = model(MCP, wire, PageWindow())
+  await page.load()
+  #expect(wire.sent == ["PUBLIC GET /auth/mcp/oauth/client/mcp_c1?resource=https%3A%2F%2Fmcp.oxy.so%2Fmention&redirectUri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback"])
+  await page.autoApproveIfReady(signedIn())
+  #expect(page.surface(signedIn()) == AuthorizeSurface.chooser)
+  #expect(wire.sent.count == 1)
+}
+
+test("an MCP request missing its secure binding is refused") {
+  var query = MCP
+  query.codeChallengeMethod = "plain"
+  let wire = FakeWire()
+  wire.reply(200, MCP_CLIENT)
+  let page = model(query, wire, PageWindow())
+  await page.load()
+  #expect(page.error == AuthorizePageError.invalidMcpRequest)
+}
+
+test("the MCP consent binds the exact account chosen: another account from the server is refused") {
+  let wire = FakeWire()
+  wire.reply(200, MCP_CLIENT)
+  wire.reply(200, mcpConsentJSON(account: "u9", required: true))
+  let page = model(MCP, wire, PageWindow())
+  await page.load()
+  let row = SwitcherContextRow(contextId: "c1", accountId: "u1", displayName: "Ana", handle: "ana", avatarURL: none, color: none, isActive: true, isDelegated: false, canActivate: true)
+  await page.chooseContext(row, activate: { _ in true })
+  #expect(wire.sent[1] == "BEARER GET /auth/mcp/oauth/consent?clientId=mcp_c1&redirectUri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback&scope=posts%3Awrite&resource=https%3A%2F%2Fmcp.oxy.so%2Fmention&accountId=u1 -")
+  #expect(page.error == AuthorizePageError.mcpUnverified)
+}
+
+test("the MCP grant keeps the resource, PKCE and chosen account bound to the central MCP endpoints") {
+  let wire = FakeWire()
+  wire.reply(200, MCP_CLIENT)
+  wire.reply(200, mcpConsentJSON(account: "u1", required: true))
+  wire.reply(200, "{\"code\":\"mcp-code\",\"state\":\"st\",\"redirectUri\":\"http://127.0.0.1:43123/callback\",\"expiresIn\":60}")
+  let window = PageWindow()
+  let page = model(MCP, wire, window)
+  await page.load()
+  let row = SwitcherContextRow(contextId: "c1", accountId: "u1", displayName: "Ana", handle: "ana", avatarURL: none, color: none, isActive: true, isDelegated: false, canActivate: true)
+  await page.chooseContext(row, activate: { _ in true })
+  #expect(page.surface(signedIn()) == AuthorizeSurface.consent)
+  #expect(page.mcpConsent?.writeActions.map { $0.name } == ["post"])
+  await page.decide(approve: true, facts: signedIn("u2"))
+  #expect(page.error == AuthorizePageError.mcpAccountNotChosen)
+  await page.decide(approve: true, facts: signedIn("u1"))
+  #expect(wire.sent[2] == "BEARER POST /auth/mcp/oauth/authorize {\"clientId\":\"mcp_c1\",\"redirectUri\":\"http://127.0.0.1:43123/callback\",\"codeChallenge\":\"\(PKCE)\",\"codeChallengeMethod\":\"S256\",\"scope\":\"posts:write\",\"state\":\"st\",\"responseType\":\"code\",\"resource\":\"https://mcp.oxy.so/mention\",\"accountId\":\"u1\"}")
+  #expect(window.href == "http://127.0.0.1:43123/callback?code=mcp-code&state=st")
+}

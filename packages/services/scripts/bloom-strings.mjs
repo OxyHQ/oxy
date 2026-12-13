@@ -100,6 +100,11 @@ const SLICES = [
   // Oxy One's plans preview and the payment wizard (`OxyOneScreen`, `PaymentGatewayScreen`).
   'oxyOne',
   'payment',
+  // A third party's authorize and consent (`OxyConsentScreen`), and adding an account to an MCP connection (`OxyMcpLinkScreen`).
+  'consent',
+  'mcpLink',
+  // Approving another device's sign-in by its code (`OxyDeviceApproval`).
+  'device',
 ];
 const KEYS = [
   'accountSwitcher.continueWithOxy',
@@ -114,6 +119,9 @@ const KEYS = [
   'accountSwitcher.progress.preparing',
   'accountSwitcher.progress.scanWithCommons',
   'accountSwitcher.progress.confirming',
+  // The OAuth-bound Commons request's progress (`OxySignInRequestSurface`).
+  'accountSwitcher.progress.openedInCommons',
+  'accountSwitcher.progress.confirmed',
   'accountSwitcher.signInFailures.denied',
   'accountSwitcher.signInFailures.expired',
   'accountSwitcher.signInFailures.network',

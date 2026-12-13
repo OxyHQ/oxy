@@ -1,0 +1,213 @@
+// Oxy One's card on the payments page (the Expo app's components/payments/PersonalPlansCard.tsx and lib/personal-plan-checkout.ts),
+// as a model the card draws and its tests drive: buying a plan (its checkout key kept before sending, so a lost answer or a reload
+// retries the same purchase; the billing country; the page the server opens, with the display currency as a preference only),
+// opening a paid source's portal, and cancelling one after a confirmation (one action id kept across retries, a new one after). Every
+// step is fenced to the account it started for: once the account switches or the card goes, nothing it started opens, clears or says
+// anything.
+
+import OxyAccountCenter
+import OxyAccountData
+import OxyCore
+
+/// Where a purchase's key is kept (`checkoutKey`): per account, offer and version.
+public func checkoutKeyName(_ accountId: String, _ offerId: String, _ version: Int) -> String {
+  "oxy.checkout.personal-plan.\(percentEncoded(accountId)).\(percentEncoded(offerId)).\(version)"
+}
+
+/// The purchase's key (`getPersonalPlanCheckoutKey`): the one kept, else a new one kept before it is sent.
+public func personalPlanCheckoutKey(_ accountId: String, _ offerId: String, _ version: Int) -> String {
+  let name = checkoutKeyName(accountId, offerId, version)
+  if let saved = RawLocalStorage.string(name), !saved.isEmpty { return saved }
+  let created = paymentRequestId()
+  RawLocalStorage.set(created, for: name)
+  return created
+}
+
+/// Forgets the purchase's key once it is closed or fulfilled (`clearPersonalPlanCheckoutKey`).
+public func clearPersonalPlanCheckoutKey(_ accountId: String, _ offerId: String, _ version: Int) {
+  RawLocalStorage.remove(checkoutKeyName(accountId, offerId, version))
+}
+
+/// The checkout page with the display currency as a preference (`url.searchParams.set('displayCurrency', …)`), before its fragment.
+public func checkoutPageURL(_ checkoutUrl: String, displayCurrency: String) -> String {
+  let parts = checkoutUrl.components(separatedBy: "#")
+  let base = parts[0]
+  let fragment = parts.count > 1 ? "#\(parts.dropFirst().joined(separator: "#"))" : ""
+  let kept = base.components(separatedBy: "?")
+  var query = kept.count > 1 ? kept[1].components(separatedBy: "&").filter { !$0.isEmpty && !$0.hasPrefix("displayCurrency=") } : []
+  query.append("displayCurrency=\(percentEncoded(displayCurrency))")
+  return "\(kept[0])?\(query.joined(separator: "&"))\(fragment)"
+}
+
+/// A plan's price as the card says it (`monthlyPrice`/`annualPrice` with the price): a USD price in the display currency (`formatUsd`),
+/// any other in its own currency (`formatPersonalPlanPrice`). The rates that turn USD into another display currency have no Bloom twin
+/// yet (services' `displayPrice`), so until they do a USD price shows in USD whatever the display currency.
+public func personalPlanPriceText(_ price: PlusPrice, displayCurrency: String, locale: String) -> String {
+  let shown = price.currency.uppercased() == "USD"
+    ? displayPrice(usdMinorUnits: price.amountMinorUnits, displayCurrency: displayCurrency, locale: locale) ??
+      personalPlanPrice(price, locale: locale)
+    : personalPlanPrice(price, locale: locale)
+  return String(localized: price.interval == "year" ? "payments.one.annualPrice" : "payments.one.monthlyPrice", args: ["price": shown])
+}
+
+/// Whether the card offers a plan's checkout: it has a price, is on sale, the catalogue sells, and someone is signed in.
+public func offersCheckout(_ plan: PersonalPlan, _ catalogue: PersonalPlanCatalogue, signedIn: Bool) -> Bool {
+  plan.price != none && plan.purchasable && catalogue.purchase == "available" && signedIn
+}
+
+/// Whether a source offers Cancel (`canCancel && !cancelAtPeriodEnd`).
+public func offersCancel(_ source: ProductPlusSubscription) -> Bool { source.canCancel && !source.cancelAtPeriodEnd }
+
+/// What the card's actions reach: the account in front, the purchase's key, the server's calls, the sources' list read again, and
+/// the browser.
+public struct PersonalPlansPorts {
+  public let accountId: () -> String?
+  public let checkoutKey: (String, String, Int) async -> String
+  public let clearCheckoutKey: (String, String, Int) async -> Void
+  public let checkout: (String, String, Int, String, String?) async throws -> PersonalPlanCheckout
+  public let portal: (String, String) async throws -> String
+  public let cancel: (String, String, String) async throws -> Bool
+  public let refreshSources: () async throws -> Void
+  public let open: (String) -> Void
+  public let newActionId: () -> String
+  public let displayCurrency: () -> String
+}
+
+/// The card's state and actions (`PersonalPlansContent`).
+@Observable
+public final class PersonalPlansModel {
+  let ports: PersonalPlansPorts
+  /// The source whose Cancel waits for its confirmation (`confirm`).
+  public var confirming: String? = none
+  /// An action is in flight (`busy`).
+  public var busy: Bool = false
+  /// What the card says after an action (`message`'s key), none before.
+  public var message: String? = none
+  /// The cancellation was done but the list could not be read again (`refreshWarning`).
+  public var refreshWarning: Bool = false
+  /// The billing country (`country`), none until one is chosen when the locale names none.
+  public var country: String? = none
+  /// Each source's cancellation id, kept across retries until one succeeds (`actions`).
+  var actions: [String: String] = [:]
+  /// The account the card is for, and whether the card is still drawn: an action checks both after every wait.
+  var scopeAccount: String? = none
+  var generation: Int = 0
+  var active: Bool = true
+
+  public init(ports: PersonalPlansPorts, locale: String) {
+    self.ports = ports
+    self.country = defaultBillingCountry(locale)
+    self.scopeAccount = ports.accountId()
+  }
+
+  /// The account the card is for.
+  public var scopeAccountId: String? {
+    scopeAccount
+  }
+
+  /// The card is for another account now (the original remounts it): nothing started before answers, nothing waits for confirmation.
+  public func accountChanged() {
+    generation += 1
+    scopeAccount = ports.accountId()
+    confirming = none
+    busy = false
+    message = none
+    refreshWarning = false
+    actions = [:]
+  }
+
+  /// The card is gone: nothing it started answers.
+  public func dispose() {
+    active = false
+    generation += 1
+  }
+
+  /// A fence taken when an action starts: still the same card for the same account.
+  func fence() -> () -> Bool {
+    let taken = generation
+    let account = scopeAccount
+    return { self.active && self.generation == taken && self.ports.accountId() == account && account != none }
+  }
+
+  /// Buys a plan (`purchase`): the kept key, the checkout, then its page opened, or the purchase closed and its key forgotten.
+  public func purchase(_ offerId: String, _ version: Int) async {
+    guard let account = ports.accountId(), account == scopeAccount, !busy else { return }
+    let current = fence()
+    busy = true
+    message = none
+    let key = await ports.checkoutKey(account, offerId, version)
+    if !current() { return }
+    do {
+      let result = try await ports.checkout(account, offerId, version, key, country?.uppercased())
+      if !current() { return }
+      if result.state == "pending", let page = result.checkoutUrl {
+        ports.open(checkoutPageURL(page, displayCurrency: ports.displayCurrency()))
+      } else if result.state == "closed" || result.state == "fulfilled" {
+        await ports.clearCheckoutKey(account, offerId, version)
+        if !current() { return }
+        try? await ports.refreshSources()
+        if !current() { return }
+        message = result.state == "fulfilled" ? "payments.one.checkoutComplete" : "payments.one.checkoutClosed"
+      } else {
+        message = result.state == "unconfigured" ? "payments.one.unconfigured" : "payments.one.pending"
+      }
+    } catch {
+      if current() {
+        var code: String? = none
+        do { throw error } catch let failed as SignInFailure { code = failed.code } catch {}
+        message = code == "PURCHASES_UNAVAILABLE_IN_COUNTRY" ? "payments.one.unavailableInCountry" : "payments.one.checkoutFailed"
+      }
+    }
+    if current() { busy = false }
+  }
+
+  /// Opens a source's payment portal for the account in front (`manage`).
+  public func manage(_ sourceId: String) async {
+    guard let account = ports.accountId(), account == scopeAccount, !busy else { return }
+    let current = fence()
+    busy = true
+    message = none
+    do {
+      let url = try await ports.portal(account, sourceId)
+      if !current() { return }
+      ports.open(url)
+    } catch {
+      if current() { message = "payments.one.manageFailed" }
+    }
+    if current() { busy = false }
+  }
+
+  /// Asks for the confirmation of a source's cancellation (`setConfirm`).
+  public func askCancel(_ sourceId: String) { confirming = sourceId }
+
+  /// Keeps the source: no cancellation, its action forgotten (`keep`).
+  public func keep(_ sourceId: String) {
+    actions.removeValue(forKey: sourceId)
+    confirming = none
+  }
+
+  /// Cancels a source (`cancel`): the same action id until it succeeds, then the list read again (a failed read only warns).
+  public func cancel(_ sourceId: String) async {
+    guard let account = ports.accountId(), account == scopeAccount, !busy else { return }
+    let current = fence()
+    let action = actions[sourceId] ?? ports.newActionId()
+    actions[sourceId] = action
+    busy = true
+    refreshWarning = false
+    var confirmed = false
+    do {
+      let pending = try await ports.cancel(sourceId, account, action)
+      if !current() { return }
+      message = pending ? "payments.one.pending" : "payments.one.scheduled"
+      actions.removeValue(forKey: sourceId)
+      confirming = none
+      confirmed = true
+    } catch {
+      if current() { message = "payments.one.failed" }
+    }
+    if confirmed && current() {
+      do { try await ports.refreshSources() } catch { if current() { refreshWarning = true } }
+    }
+    if current() { busy = false }
+  }
+}

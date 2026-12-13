@@ -1,0 +1,111 @@
+// What the storage page draws from the account's storage (the Expo app's hooks/storage/useStorageDetails.ts): the bytes in a
+// readable unit, the share of the quota used, the bar's parts in their colours (a part under 0.2% is left out), each category's
+// row in its order (Other only when it holds something) and the plan's name.
+
+import OxyAccountSheet
+
+/// One of the storage's categories as the page lists it: its key (`storage.categories.<key>`), its glyph and colour, and the key of
+/// its count's words.
+public struct StorageCategoryRow: Equatable {
+  public let key: String
+  public let glyph: Glyph
+  public let tint: ColorRole
+  public let countKey: String
+}
+
+/// The categories in the page's order (`storageDetails`); Other is added when it holds something.
+public let STORAGE_ROWS: [StorageCategoryRow] = [
+  StorageCategoryRow(key: "documents", glyph: .fileText, tint: .info, countKey: "storage.categories.files"),
+  StorageCategoryRow(key: "mail", glyph: .mail, tint: .error, countKey: "storage.categories.messages"),
+  StorageCategoryRow(key: "photosVideos", glyph: .image, tint: .warning, countKey: "storage.categories.items"),
+  StorageCategoryRow(key: "recordings", glyph: .mic, tint: .tertiary, countKey: "storage.categories.recordingsCount"),
+  StorageCategoryRow(key: "family", glyph: .group, tint: .success, countKey: "storage.categories.files"),
+]
+
+/// Other (`folder-outline`, the secondary text's colour), listed only with bytes.
+public let STORAGE_OTHER_ROW = StorageCategoryRow(
+  key: "other",
+  glyph: .folder,
+  tint: .textTertiary,
+  countKey: "storage.categories.files",
+)
+
+/// Bytes in the unit that keeps them readable (`formatBytes`): `512 B`, `1.50 KB`, `2.00 MB`, `3 GB` (a whole number of GB or TB
+/// without decimals), two decimals otherwise.
+public func formatStorageBytes(_ bytes: Double) -> String {
+  let kb = 1024.0
+  let mb = kb * 1024.0
+  let gb = mb * 1024.0
+  let tb = gb * 1024.0
+  let size = abs(bytes)
+  if size >= tb { return "\(fixed(bytes / tb, bytes.truncatingRemainder(dividingBy: tb) == 0.0 ? 0 : 2)) TB" }
+  if size >= gb { return "\(fixed(bytes / gb, bytes.truncatingRemainder(dividingBy: gb) == 0.0 ? 0 : 2)) GB" }
+  if size >= mb { return "\(fixed(bytes / mb, 2)) MB" }
+  if size >= kb { return "\(fixed(bytes / kb, 2)) KB" }
+  return "\(Int(bytes)) B"
+}
+
+/// `value.toFixed(decimals)` for 0 or 2 decimals.
+func fixed(_ value: Double, _ decimals: Int) -> String {
+  if decimals == 0 { return "\(Int(value.rounded()))" }
+  let cents = Int((abs(value) * 100.0).rounded())
+  let rest = cents % 100
+  let sign = value < 0.0 && cents > 0 ? "-" : ""
+  return "\(sign)\(cents / 100).\(rest < 10 ? "0" : "")\(rest)"
+}
+
+/// The share of the quota used, rounded (`usagePercentage`); 0 without a quota.
+public func storageUsagePercentage(_ storage: AccountStorage) -> Int {
+  if storage.limitBytes == 0.0 { return 0 }
+  return Int(((storage.usedBytes / storage.limitBytes) * 100.0).rounded())
+}
+
+/// A category's bytes, 0 when the server sent none or not a finite number.
+public func categoryBytes(_ storage: AccountStorage, _ key: String) -> Double {
+  let bytes = storage.categories?[key] ?? 0.0
+  return bytes.isFinite ? bytes : 0.0
+}
+
+/// A category's count, 0 when the server sent none.
+public func categoryCount(_ storage: AccountStorage, _ key: String) -> Int { storage.counts[key] ?? 0 }
+
+/// One part of the bar (`StorageSegment`): its key, its colour and its share of the quota in percent.
+public struct StorageBarPart: Equatable {
+  public let key: String
+  public let tint: ColorRole
+  public let pct: Double
+}
+
+/// The bar's parts (`segments`): each category, then what is left, as shares of the quota; a part of 0.2% or less is left out (it
+/// would look like a glitch).
+public func storageBarParts(_ storage: AccountStorage) -> [StorageBarPart] {
+  let total = storage.limitBytes
+  let keys: [String] = ["documents", "mail", "photosVideos", "recordings", "family", "other"]
+  let tints: [ColorRole] = [.info, .error, .warning, .tertiary, .success, .textTertiary]
+  var used = 0.0
+  var parts: [StorageBarPart] = []
+  let pct = { (bytes: Double) in total > 0.0 ? (bytes / total) * 100.0 : 0.0 }
+  for (index, key) in keys.enumerated() {
+    let bytes = categoryBytes(storage, key)
+    used += bytes
+    parts.append(StorageBarPart(key: key, tint: tints[index], pct: pct(bytes)))
+  }
+  parts.append(StorageBarPart(key: "remaining", tint: .border, pct: pct(max(0.0, total - used))))
+  return parts.filter { $0.pct > 0.2 }
+}
+
+/// The categories the page lists: the five, then Other when it holds bytes.
+public func storageRows(_ storage: AccountStorage) -> [StorageCategoryRow] {
+  categoryBytes(storage, "other") > 0.0 ? STORAGE_ROWS + [STORAGE_OTHER_ROW] : STORAGE_ROWS
+}
+
+/// The plan's name with its first letter in capitals (`planDisplayName`).
+public func storagePlanName(_ plan: String?) -> String {
+  guard let name = plan, !name.isEmpty else { return "" }
+  return name.prefix(1).uppercased() + name.dropFirst(1)
+}
+
+/// A category's share of the quota, rounded (`handleCategoryPress`' percentage); 0 without a quota.
+public func categoryPercentage(_ storage: AccountStorage, _ bytes: Double) -> Int {
+  storage.limitBytes > 0.0 ? Int(((bytes / storage.limitBytes) * 100.0).rounded()) : 0
+}

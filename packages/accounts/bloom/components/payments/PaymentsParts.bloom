@@ -1,0 +1,391 @@
+// The payments page's parts (the Expo app's components/payments/*): Oxy One's card, the FairCoin banner, the wallet's balance, the
+// subscription, the wallets, the payment methods, the billing and transaction histories and what each way to pay is.
+
+import AccountReads
+import Formats
+import I18n
+import OxyAccountCenter
+import OxyAccountData
+import OxyCore
+import OxyHost
+import PersonalPlans
+import Sections
+import Session
+
+/// Where the FairCoin banner's Download goes (`FAIRCOIN_WALLET_URL`).
+let FAIRCOIN_WALLET_URL = "https://fairco.in/wallet"
+/// The currency the billing history writes (`DEFAULT_CURRENCY`).
+let BILLING_CURRENCY = "FAIR"
+
+/// A word of the page's own catalogue when it has one, else the value with its first letter in capitals (`getPlanName`,
+/// `getPaymentStatusLabel`, `getTransactionTypeLabel`).
+func knownOrCapitalized(_ key: String, _ value: String) -> String {
+  let word = String(localized: key)
+  if word != key { return word }
+  return value.prefix(1).uppercased() + value.dropFirst(1).lowercased()
+}
+
+/// Oxy One (`PersonalPlansCard`): the plans with their prices and benefits, the display currency, the billing country and Continue
+/// to payment where the catalogue sells; the account's paid sources with their offers, Manage and Cancel renewal (confirmed); what
+/// the last action said.
+public struct PersonalPlansCard: View {
+  private let session = Session.shared
+  private let locale = AccountsLocale.shared
+  @Query private var catalogue: PersonalPlanCatalogue = personalPlansQuery()
+  @Query private var sources: [ProductPlusSubscription] = productSubscriptionsQuery()
+  @State private var card = PersonalPlansModel(ports: personalPlansPorts(), locale: AccountsLocale.shared.locale)
+
+  public init() {}
+
+  func plan(_ item: PersonalPlan, _ list: PersonalPlanCatalogue) -> View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text("\(item.displayName) · v\(item.offerVersion)").weight(.semibold)
+      if let price = item.price {
+        Text(personalPlanPriceText(price, displayCurrency: displayCurrency(session.user), locale: locale.locale))
+        Text(String(localized: "payments.one.noTrial")).font(.sm).foregroundStyle(.muted)
+        Text(String(localized: "payments.one.finalTaxInclusive")).font(.sm).foregroundStyle(.muted)
+      }
+      if offersCheckout(item, list, signedIn: session.signedIn) {
+        BillingCountryPicker(selected: card.country, onSelect: { code in card.country = code }, disabled: card.busy)
+        Button(String(localized: "payments.one.checkout"))
+        .style(.solid)
+        .disabled(card.busy || card.country == none)
+        .onPress { Task { await card.purchase(item.offerId, item.offerVersion) } }
+      }
+      for benefit in item.benefits { Text(benefit.displayName).font(.sm).id(benefit.displayName) }
+    }
+    .frame(width: .full)
+  }
+
+  func source(_ item: ProductPlusSubscription) -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(
+        "\(item.status) · \(String(localized: item.cancelAtPeriodEnd ? "payments.one.ends" : "payments.one.period")) \(item.periodEnd.prefix(10))",
+      )
+      for offer in item.offers {
+        Text(
+          "\(offer.displayName) · v\(offer.offerVersion) · \(offer.origin) · \(String(localized: offer.current ? "payments.one.current" : "payments.one.history"))",
+        )
+        .font(.sm)
+        .foregroundStyle(.muted)
+        .id(offer.segmentId)
+      }
+      HStack(alignment: .center, spacing: .sm) {
+        if item.canManage {
+          Button(String(localized: "payments.one.manage")).style(.outline).disabled(card.busy).onPress {
+            Task { await card.manage(item.sourceId) }
+          }
+        }
+        if offersCancel(item) && card.confirming != item.sourceId {
+          Button(String(localized: "payments.one.cancel")).style(.subtle).tint(.danger).onPress { card.askCancel(item.sourceId) }
+        }
+      }
+      .wrap()
+      if offersCancel(item) && card.confirming == item.sourceId {
+        Text(String(localized: "payments.one.confirm"))
+        HStack(alignment: .center, spacing: .sm) {
+          Button(String(localized: "payments.one.confirmCancel")).style(.solid).tint(.danger).disabled(card.busy).onPress {
+            Task { await card.cancel(item.sourceId) }
+          }
+          Button(String(localized: "payments.one.keep")).style(.outline).disabled(card.busy).onPress { card.keep(item.sourceId) }
+        }
+        .wrap()
+      }
+    }
+    .frame(width: .full)
+  }
+
+  func content() -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text(String(localized: "payments.one.description"))
+      DisplayCurrencySelector(account: session.account)
+      if catalogue.isLoading {
+        Text(String(localized: "payments.one.loading")).foregroundStyle(.muted)
+      } else if catalogue.isFailed {
+        Text(String(localized: "payments.one.unavailable"))
+      } else if let list = catalogue.value {
+        for item in list.plans { plan(item, list).id("\(item.offerId)@\(item.offerVersion)") }
+        if list.purchase == "unavailable" { Text(String(localized: "payments.one.unconfigured")) }
+      }
+      if session.signedIn {
+        if sources.isLoading {
+          Text(String(localized: "payments.one.loading")).foregroundStyle(.muted)
+        } else if sources.isFailed {
+          Text(String(localized: "payments.one.sourceError"))
+        } else if let list = sources.value, !list.isEmpty {
+          for item in list { source(item).id(item.sourceId) }
+        } else {
+          Text(String(localized: "payments.one.noSources"))
+        }
+      }
+      if let said = card.message { Text(String(localized: said)).liveRegion(.polite) }
+      if card.refreshWarning { Text(String(localized: "payments.one.refreshFailed")) }
+    }
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    AccountsSection(title: "Oxy One") { content() }
+    // One card per account and session (the original's `key`): a switch clears it, and nothing started for the previous account
+    // answers; nothing answers once the card is gone.
+    .task(id: session.accountId ?? "") { if card.scopeAccountId != session.accountId { card.accountChanged() } }
+    .onDisappear { card.dispose() }
+  }
+}
+
+/// What Oxy One's card reaches on the signed-in account (its ports): the kept key, Oxy's billing calls, the sources read again, the
+/// browser and the display currency.
+@MainActor
+public func personalPlansPorts() -> PersonalPlansPorts {
+  PersonalPlansPorts(
+    accountId: { Session.shared.accountId },
+    checkoutKey: { account, offer, version in personalPlanCheckoutKey(account, offer, version) },
+    clearCheckoutKey: { account, offer, version in clearPersonalPlanCheckoutKey(account, offer, version) },
+    checkout: { account, offer, version, key, country in
+      try await startPersonalPlanCheckout(Session.shared.account, accountId: account, offerId: offer, offerVersion: version, idempotencyKey: key, country: country)
+    },
+    portal: { account, source in try await productSubscriptionPortalURL(Session.shared.account, accountId: account, sourceId: source) },
+    cancel: { source, account, action in
+      try await cancelProductSubscription(Session.shared.account, sourceId: source, accountId: account, actionId: action)
+    },
+    refreshSources: { await QueryCache.shared.refetch(accountKey(["product-subscriptions"])) },
+    open: { url in if let page = URL(string: url) { _ = Browser.open(page) } },
+    newActionId: { paymentRequestId() },
+    displayCurrency: { displayCurrency(Session.shared.user) },
+  )
+}
+
+/// FAIRWallet's banner (`FairCoinBanner`): what it is, and Download, which opens fairco.in/wallet.
+public struct FairCoinBanner: View {
+  public init() {}
+
+  public var body: some View {
+    Card {
+      Text(String(localized: "payments.fairCoinBanner.title")).font(.lg).weight(.bold)
+      Text(String(localized: "payments.fairCoinBanner.description")).font(.sm)
+      Button {
+        Icon(.download)
+        Text(String(localized: "payments.fairCoinBanner.download"))
+      }
+      .style(.solid)
+      .tint(.warning)
+      .label(String(localized: "a11y.openStore"))
+      .hint(String(localized: "a11y.openStoreHint"))
+      .onPress {
+        guard let url = URL(string: FAIRCOIN_WALLET_URL), Browser.open(url) else {
+          toast.error(String(localized: "payments.fairCoinBanner.openMessage"))
+          return
+        }
+      }
+    }
+    .style(.subtle)
+    .tint(.warning)
+    .spacing(.md)
+    .align(.leading)
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+}
+
+/// The wallet's balance (`WalletBalanceCard`): its glyph, the FairCoin balance, and how many transactions and payments.
+public struct WalletBalanceCard: View {
+  public let balance: Double
+  public let transactions: Int
+  public let payments: Int
+
+  public var body: some View {
+    Card {
+      AccountRowIcon(glyph: .wallet3, tint: .warning)
+      Text(formatFairCoinBalance(balance)).font(.title1).weight(.bold)
+      Text(String(localized: "payments.wallet.subtitle")).foregroundStyle(.muted)
+      HStack(alignment: .top, spacing: .md) {
+        VStack(alignment: .leading, spacing: .xxs) {
+          Text(String(transactions)).font(.lg).weight(.bold)
+          Text(String(localized: "payments.wallet.transactions")).font(.sm).foregroundStyle(.muted)
+        }
+        .grow()
+        VStack(alignment: .leading, spacing: .xxs) {
+          Text(String(payments)).font(.lg).weight(.bold)
+          Text(String(localized: "payments.wallet.payments")).font(.sm).foregroundStyle(.muted)
+        }
+        .grow()
+      }
+      .frame(width: .full)
+    }
+    .style(.outline)
+    .spacing(.md)
+    .align(.leading)
+    .padding(.all, .lg)
+    .frame(width: .full)
+  }
+}
+
+/// The subscription (`SubscriptionCard`): its plan and when it renews, ended or expired, or that there is none.
+public func subscriptionRow(_ subscription: AccountSubscription?) -> View {
+  let plan = subscription.map { knownOrCapitalized("payments.subscription.plans.\($0.plan)", $0.plan) } ??
+    String(localized: "payments.subscription.plans.basic")
+  let paid = subscription.map { $0.plan != "basic" && $0.status == "active" } ?? false
+  let line = subscriptionLine(subscription)
+  return accountRow(plan, subtitle: line, glyph: .bankCard, tint: paid ? .success : .warning)
+}
+
+/// The subscription's line (`getSubscriptionStatus`, `getNextBillingDate`).
+public func subscriptionLine(_ subscription: AccountSubscription?, now: Double = Date.now.millisecondsSince1970) -> String {
+  guard let sub = subscription, sub.plan != "basic" else { return String(localized: "payments.subscription.noActive") }
+  if sub.status == "active", let end = sub.endDate, !formatDate(end).isEmpty {
+    return String(localized: "payments.subscription.nextBilling", args: ["date": formatDate(end)])
+  }
+  if sub.status == "canceled" { return String(localized: "payments.subscription.canceled") }
+  if sub.status == "expired" { return String(localized: "payments.subscription.expired") }
+  if let end = sub.endDate, let date = Date.parse(iso8601: end) {
+    if date.millisecondsSince1970 < now { return String(localized: "payments.subscription.expired") }
+    return String(localized: "payments.subscription.renews", args: ["date": formatDate(end)])
+  }
+  return String(localized: "payments.subscription.active")
+}
+
+/// A payment status's colour (`getPaymentStatusColor`).
+public func paymentStatusTone(_ status: String) -> ChipHue {
+  switch status.lowercased() {
+  case "completed", "succeeded", "paid":
+    return .lime
+  case "pending", "processing":
+    return .yellow
+  case "failed", "declined":
+    return .rose
+  default:
+    return .gray
+  }
+}
+
+/// The payment methods (`PaymentMethodsSection`): card, Peable and FAIRWallet, each opening what it is under the card.
+public struct PaymentMethodsSection: View {
+  public let subscription: AccountSubscription?
+  public let balance: Double
+  @State private var expanded: String? = none
+
+  func toggle(_ id: String) { expanded = expanded == id ? none : id }
+
+  public var body: some View {
+    AccountsSection(title: String(localized: "payments.sections.paymentMethods")) {
+      GroupedSection {
+        accountRow(
+          String(localized: "payments.methods.card"),
+          subtitle: subscription?.paymentMethod.map { String(localized: "payments.methods.cardWithMethod", args: ["method": $0]) } ??
+            String(localized: "payments.methods.cardEmpty"),
+          glyph: .bankCard,
+          tint: .warning,
+          chevron: true,
+          onPress: { toggle("card") },
+        )
+        accountRow(
+          String(localized: "payments.methods.peable"),
+          subtitle: String(localized: "payments.methods.peableSubtitle", args: ["balance": formatFairCoinBalance(balance)]),
+          glyph: .wallet3,
+          tint: .warning,
+          chevron: true,
+          onPress: { toggle("peable-method") },
+        )
+        accountRow(
+          String(localized: "payments.methods.fairwallet"),
+          subtitle: String(localized: "payments.methods.fairwalletSubtitle"),
+          glyph: .qrCode,
+          tint: .success,
+          chevron: true,
+          onPress: { toggle("faircoin-method") },
+        )
+      }
+      if let open = expanded {
+        Card {
+          Text(
+            String(
+              localized: open == "card" ? "payments.methods.card" : open == "peable-method" ? "payments.expanded.peableTitle" : "payments.methods.fairwallet",
+            ),
+          )
+          .weight(.semibold)
+          Text(
+            String(
+              localized: open == "card" ? "payments.expanded.cardBody" : open == "peable-method" ? "payments.expanded.peableBody" : "payments.expanded.fairwalletBody",
+            ),
+          )
+          .font(.sm)
+          .foregroundStyle(.muted)
+        }
+        .style(.outline)
+        .spacing(.xs)
+        .align(.leading)
+        .padding(.all, .lg)
+        .frame(width: .full)
+      }
+    }
+  }
+}
+
+/// The billing history (`BillingHistorySection`): each payment's amount in FAIR, its day and its status.
+public struct BillingHistorySection: View {
+  public let payments: [AccountPayment]
+
+  public var body: some View {
+    AccountsSection(title: String(localized: "payments.sections.billingHistory")) {
+      if payments.isEmpty {
+        EmptyStateCard(art: .security, title: String(localized: "payments.history.noBilling"), subtitle: String(localized: "payments.history.noBillingSubtitle"))
+      } else {
+        GroupedSection {
+          for payment in payments {
+            let status = payment.status.isEmpty ? "completed" : payment.status
+            GroupedSectionItem("\(twoDecimalsOf(payment.amount)) \(BILLING_CURRENCY)")
+            .leadingView(AccountRowIcon(glyph: .fileText, tint: .tertiary))
+            .description(payment.timestamp.map { formatDate($0) } ?? String(localized: "payments.history.unknownDate"))
+            .trailing(Chip(Text(knownOrCapitalized("payments.status.\(status.lowercased())", status))).size(.sm).hue(paymentStatusTone(status)))
+            .id(payment.id)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The wallet's newest transactions (`TransactionHistorySection`): money in or out, its type, its day and its signed amount.
+public struct TransactionHistorySection: View {
+  public let transactions: [WalletTransaction]
+
+  public var body: some View {
+    AccountsSection(title: String(localized: "payments.sections.transactionHistory")) {
+      if transactions.isEmpty {
+        EmptyStateCard(
+          art: .security,
+          title: String(localized: "payments.history.noTransactions"),
+          subtitle: String(localized: "payments.history.noTransactionsSubtitle"),
+        )
+      } else {
+        GroupedSection {
+          for tx in transactions {
+            let credit = isCreditTransaction(tx.type)
+            GroupedSectionItem(knownOrCapitalized("payments.tx.\(tx.type.lowercased())", tx.type))
+            .leadingView(AccountRowIcon(glyph: credit ? .arrowDownCircle : .arrowUpCircle, tint: credit ? .success : .warning))
+            .description(tx.timestamp.map { formatDate($0) } ?? String(localized: "payments.history.unknownDate"))
+            .value("\(credit ? "+" : "-") \(twoDecimalsOf(tx.amount))")
+            .id(tx.id)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// What each way to pay is (`PaymentsInfoSection`).
+public func paymentsInfoRows() -> View {
+  Group {
+    accountRow(String(localized: "payments.info.fairCoin"), subtitle: String(localized: "payments.info.fairCoinBody"), glyph: .coins, tint: .warning)
+    accountRow(String(localized: "payments.info.peable"), subtitle: String(localized: "payments.info.peableBody"), glyph: .wallet3, tint: .success)
+    accountRow(String(localized: "payments.info.fairwallet"), subtitle: String(localized: "payments.info.fairwalletBody"), glyph: .qrCode, tint: .error)
+    accountRow(String(localized: "payments.info.security"), subtitle: String(localized: "payments.info.securityBody"), glyph: .shieldCheck, tint: .info)
+    accountRow(
+      String(localized: "payments.info.paymentMethods"),
+      subtitle: String(localized: "payments.info.paymentMethodsBody"),
+      glyph: .bankCard,
+      tint: .tertiary,
+    )
+  }
+}

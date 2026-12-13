@@ -1,0 +1,46 @@
+// How long ago something happened (the Expo app's utils/relative-time.ts and hooks/useRelativeTime.ts), in the reader's language:
+// under a minute "Just now", then minutes, hours and days ago, and from a week the day itself (`formatDate`).
+
+import Formats
+
+let MS_PER_MINUTE = 60000.0
+
+/// The bucket a moment falls in (`formatRelativeTime`'s buckets): `justNow`, `minutes`, `hours`, `days` with its count, or `date`.
+public struct RelativeBucket: Equatable {
+  public let unit: String
+  public var count: Int = 0
+}
+
+/// Which bucket `ms` milliseconds ago falls in: under a minute, under an hour, under a day, under a week, else the date.
+public func relativeBucket(elapsedMs: Double) -> RelativeBucket {
+  let minutes = Int(elapsedMs / MS_PER_MINUTE)
+  if minutes < 1 { return RelativeBucket(unit: "justNow") }
+  if minutes < 60 { return RelativeBucket(unit: "minutes", count: minutes) }
+  let hours = minutes / 60
+  if hours < 24 { return RelativeBucket(unit: "hours", count: hours) }
+  let days = hours / 24
+  if days < 7 { return RelativeBucket(unit: "days", count: days) }
+  return RelativeBucket(unit: "date")
+}
+
+/// An ISO date as how long ago it was (`formatRelativeTime`); `fallback` for none, an empty string or one that does not parse.
+public func formatRelativeTime(
+  _ text: String?,
+  fallback: String = "",
+  now: Double = Date.now.millisecondsSince1970,
+) -> String {
+  guard let raw = text, !raw.isEmpty, let date = Date.parse(iso8601: raw) else { return fallback }
+  let bucket = relativeBucket(elapsedMs: now - date.millisecondsSince1970)
+  switch bucket.unit {
+  case "justNow":
+    return String(localized: "common.relativeTime.justNow")
+  case "minutes":
+    return String(localized: "common.relativeTime.minutesAgo", count: Double(bucket.count))
+  case "hours":
+    return String(localized: "common.relativeTime.hoursAgo", count: Double(bucket.count))
+  case "days":
+    return String(localized: "common.relativeTime.daysAgo", count: Double(bucket.count))
+  default:
+    return formatDate(raw)
+  }
+}

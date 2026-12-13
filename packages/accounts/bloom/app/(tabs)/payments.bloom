@@ -1,0 +1,74 @@
+import AccountReads
+import OxyAccountData
+import Page
+import Payments
+import Formats
+import Sections
+import Session
+
+/// The wallet transactions the history previews (`WALLET_TRANSACTIONS_LIMIT`).
+private let WALLET_TRANSACTIONS_LIMIT = 5
+
+/// `/payments` (app/(tabs)/payments.tsx): Oxy One, the FairCoin banner, the wallet's balance, the subscription, the wallets, the
+/// payment methods, the billing and transaction histories, and what each way to pay is. A subscription that cannot be read is the
+/// basic plan (`FALLBACK_SUBSCRIPTION`).
+struct PaymentsScreen: View {
+  @Query private var subscription: AccountSubscription? = subscriptionQuery()
+  @Query private var payments: [AccountPayment] = paymentsQuery()
+  @Query private var wallet: AccountWallet? = walletQuery()
+  @Query private var transactions: WalletTransactionsPage = walletTransactionsQuery(WALLET_TRANSACTIONS_LIMIT)
+
+  func plan() -> AccountSubscription? {
+    if let read = subscription.value, let held = read { return held }
+    if subscription.isFailed { return AccountSubscription(plan: "basic", status: "active") }
+    return none
+  }
+
+  func balance() -> Double {
+    guard let read = wallet.value, let held = read else { return 0.0 }
+    return held.balance
+  }
+
+  func content() -> View {
+    let txs = transactions.value?.transactions ?? []
+    let paid = payments.value ?? []
+    AccountsSections {
+      PersonalPlansCard()
+      FairCoinBanner()
+      if let read = wallet.value, let held = read {
+        WalletBalanceCard(balance: held.balance, transactions: txs.count, payments: paid.count)
+      }
+      AccountsSection(title: String(localized: "payments.sections.subscription")) { GroupedSection { subscriptionRow(plan()) } }
+      AccountsSection(title: String(localized: "payments.sections.wallets")) {
+        GroupedSection {
+          accountRow(
+            String(localized: "payments.wallet.peable"),
+            subtitle: String(localized: "payments.wallet.peableSubtitle", args: ["balance": formatFairCoinBalance(balance())]),
+            glyph: .wallet3,
+            tint: .warning,
+          )
+          accountRow(
+            String(localized: "payments.wallet.fairwallet"),
+            subtitle: String(localized: "payments.wallet.fairwalletSubtitle"),
+            glyph: .qrCode,
+            tint: .success,
+          )
+        }
+      }
+      PaymentMethodsSection(subscription: plan(), balance: balance())
+      BillingHistorySection(payments: paid)
+      TransactionHistorySection(transactions: txs)
+      AccountsSection(title: String(localized: "payments.sections.about")) { GroupedSection { paymentsInfoRows() } }
+    }
+  }
+
+  var body: some View {
+    AccountsPage(title: String(localized: "payments.title"), subtitle: String(localized: "payments.subtitle")) {
+      if subscription.isLoading || payments.isLoading || wallet.isLoading || transactions.isLoading {
+        RowsSkeleton(rows: 6)
+      } else {
+        content()
+      }
+    }
+  }
+}

@@ -198,6 +198,8 @@ public func openAccountScreen(_ account: OxyAccount, _ name: String, props: [Str
 /// The screen in front: its bar and its content.
 public struct OxyAccountCenter: View {
   let account: OxyAccount
+  /// The app's Alia (`onAskAlia`): Help & Support asks her when given.
+  var askAlia: (() -> Void)? = none
 
   func content(_ screen: OxyAccountScreen) -> View {
     switch screen.name {
@@ -214,7 +216,7 @@ public struct OxyAccountCenter: View {
     case "ConnectedApps":
       ConnectedAppsScreen(account: account)
     case "HelpSupport":
-      HelpSupportScreen(account: account)
+      HelpSupportScreen(account: account, askAlia: askAlia)
     case "ReportBug":
       ReportBugScreen()
     case "LegalDocuments":
