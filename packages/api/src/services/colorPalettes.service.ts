@@ -8,7 +8,7 @@
  *   engine bump) is solved there and kept, so a response never goes without one; the backfill (`scripts/backfill-color-palettes.ts`)
  *   solves the colours already saved ahead of that.
  */
-import { colorPalette, PALETTE_ENGINE } from '@oxy.so/bloom-language/paint-engine';
+import { colorPalette, PALETTE_ENGINE, recipeOfColor } from '@oxy.so/bloom-language/paint-engine';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { colorPalettes } from '../db/schema/colorPalettes';
@@ -140,19 +140,26 @@ export interface ColorPaletteBackfillResult {
 
 /** Every colour saved so far, solved and kept unless it is already (`dryRun` counts, writes nothing). */
 export async function backfillColorPalettes(
-  options: { dryRun?: boolean } = {},
+  options: { dryRun?: boolean; onStep?: (step: string) => void } = {},
 ): Promise<ColorPaletteBackfillResult> {
+  const step = options.onStep ?? (() => {});
+  step('reading the saved colours');
   const rows = await getDb().execute<{ color: string }>(
     sql`select distinct lower(trim(color)) as color from users where color is not null
       union select distinct lower(trim(theme_preference_color_preset)) from users where theme_preference_color_preset is not null`,
   );
   const keys = [...new Set(rows.map((row) => row.color))].filter((color) => color !== '');
+  step(`colours=${keys.length}`);
   const kept = await keptPalettes(keys);
+  step(`kept=${kept.size}`);
   const missing = keys.filter((key) => !kept.has(key));
-  const solvable = missing.filter((key) => colorPalette(key) !== undefined);
+  const solvable = missing.filter((key) => recipeOfColor(key) !== undefined);
+  step(`missing=${missing.length} solvable=${solvable.length}`);
   if (!options.dryRun) {
-    for (let at = 0; at < solvable.length; at += 200)
+    for (let at = 0; at < solvable.length; at += 200) {
       await solveMissing(solvable.slice(at, at + 200));
+      step(`solved=${Math.min(at + 200, solvable.length)}`);
+    }
   }
   return {
     colors: keys.length,

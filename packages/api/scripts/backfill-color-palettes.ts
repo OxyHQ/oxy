@@ -12,27 +12,42 @@ import { closePostgres, connectPostgres } from '../src/config/postgres';
 import { backfillColorPalettes } from '../src/services/colorPalettes.service';
 import { logger } from '../src/utils/logger';
 
-async function main(): Promise<void> {
+/** A line on stderr: what the one-shot's log keeps of the run (counts and steps only). */
+const say = (line: string) => process.stderr.write(`${line}\n`);
+
+async function main(): Promise<number> {
   const dryRun = process.argv.includes('--dry-run');
+  say(`COLOR_PALETTE_BACKFILL_STEP=starting dryRun=${dryRun}`);
   await connectPostgres();
+  say('COLOR_PALETTE_BACKFILL_STEP=connected');
   try {
-    const result = await backfillColorPalettes({ dryRun });
+    const result = await backfillColorPalettes({
+      dryRun,
+      onStep: (step) => say(`COLOR_PALETTE_BACKFILL_STEP=${step}`),
+    });
     const line = `COLOR_PALETTE_BACKFILL=${JSON.stringify({ dryRun, ...result })}`;
-    // On both streams: the one-shot's log keeps what the task wrote to either.
     process.stdout.write(`${line}\n`);
-    process.stderr.write(`${line}\n`);
+    say(line);
+    return 0;
   } finally {
     await closePostgres();
   }
 }
 
-main().catch((error: unknown) => {
-  // The kind of error only: a failed query's message can carry its parameters.
-  process.stderr.write(
-    `COLOR_PALETTE_BACKFILL_FAILED=${error instanceof Error ? error.name : typeof error}\n`,
-  );
-  logger.error('Colour palette backfill failed', {
-    errorName: error instanceof Error ? error.name : typeof error,
+// The process is held until the run settles (a pending query is not always something the runtime waits for), and ends with its
+// outcome, never silently.
+const alive = setInterval(() => {}, 60_000);
+main()
+  .then((code) => {
+    clearInterval(alive);
+    process.exit(code);
+  })
+  .catch((error: unknown) => {
+    // The kind of error only: a failed query's message can carry its parameters.
+    say(`COLOR_PALETTE_BACKFILL_FAILED=${error instanceof Error ? error.name : typeof error}`);
+    logger.error('Colour palette backfill failed', {
+      errorName: error instanceof Error ? error.name : typeof error,
+    });
+    clearInterval(alive);
+    process.exit(1);
   });
-  process.exitCode = 1;
-});
