@@ -127,6 +127,8 @@ public final class OxyFollows {
   public private(set) var errors: [String: String] = [:]
   /// The account the statuses are of (`AccountScope`'s key).
   public let owner: String
+  /// The viewer's graph as last read (`seedViewerFollowing`), in its order.
+  var graph: [String] = []
   var queued: [String] = []
   var inFlight: [String] = []
   var scheduled = false
@@ -208,11 +210,25 @@ public final class OxyFollows {
     guard let payload = try? authPayload(await account.send(.get, "/users/me/graph")) else {
       return
     }
+    self.seedViewerFollowing(account, readViewerFollowing(payload))
+  }
+
+  /// The accounts a read of the viewer's graph names, in its order: each seeded as followed (`seed`), and the order kept for
+  /// `viewerFollowing`.
+  public func seedViewerFollowing(_ account: OxyAccount, _ ids: [String]) {
     var known: [String: Bool] = [:]
-    for id in readViewerFollowing(payload) {
+    for id in ids {
       known[id] = true
     }
+    self.graph = ids
     self.seed(account, known)
+  }
+
+  /// Who the account follows, in its graph's order (the React package's `follows.viewerGraph().followingIds`, which an app's facepile
+  /// of the people one follows reads): the graph the app's root read, less anyone not followed since. Empty until it is read, and
+  /// signed out; someone followed after the read joins at the next one, where the graph places them.
+  public func viewerFollowing() -> [String] {
+    self.graph.filter { self.statuses[$0] == true }
   }
 
   /// Asks for the unknown statuses among `ids`, in one read with every other ask of this turn (`resolveFollowStatuses`). Nothing
