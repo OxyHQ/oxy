@@ -272,7 +272,7 @@ const dict = {
     removeDevice: "Couldn't remove the device. Please try again.",
   },
   usernamePolicy: {
-    hint: 'Letters, numbers, - and _. No spaces.',
+    hint: 'Lowercase letters, numbers, - and _. No spaces.',
     required: 'Choose a username.',
     tooShort: 'Use at least {{min}} characters.',
     tooLong: 'Use at most {{max}} characters.',
@@ -280,6 +280,7 @@ const dict = {
     characters:
       'Use only letters, numbers, - and _. Start and end with a letter or number, and never put two of - or _ together.',
     onlyNumbers: "A username can't be only numbers. Add a letter.",
+    lowercase: 'Usernames are lowercase. Use lowercase letters, numbers, - and _.',
     reserved: 'That username is reserved. Choose another one.',
     mustEndInBot: 'A bot account’s username must end in “bot”.',
   },
@@ -1346,7 +1347,7 @@ const dict = {
       rules: {
         title: 'Username rules',
         content:
-          'Usernames are 3 to 30 characters long and use letters, numbers, hyphens (-) and underscores (_). They start and end with a letter or number, never put two of - or _ together, and are not only numbers. Spaces are not allowed. Capital letters are kept as you type them, but Alice and alice are the same username.',
+          'Usernames are 3 to 30 characters long and use letters, numbers, hyphens (-) and underscores (_). They start and end with a letter or number, never put two of - or _ together, and are not only numbers. Spaces are not allowed. Usernames are lowercase: capital letters are not accepted, and nothing is changed for you.',
       },
       unique: {
         title: 'Why must it be unique?',

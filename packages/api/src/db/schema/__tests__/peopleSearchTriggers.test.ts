@@ -175,7 +175,7 @@ describe('an account and its document', () => {
   it('is written on insert, folded, one field per line', async () => {
     const tag = unique().slice(0, 8);
     const id = await account({
-      username: `FacuDiaz${tag}`,
+      username: `facudiaz${tag}`,
       nameFirst: ' Facu ',
       nameLast: 'D\u00edaz',
       nameDisplay: '\uff26\uff41\uff43\uff55 D\u00edaz',
@@ -268,7 +268,8 @@ describe('an account and its document', () => {
     ['description', 'description'],
   ])('follows a change of %s made in plain SQL', async (_property, column) => {
     const id = await account();
-    const value = `Z\u00f6e${unique()}`;
+    // A username is lowercase (`users_username_lowercase_check`); every other column keeps its capital.
+    const value = `${column === 'username' ? 'z' : 'Z'}\u00f6e${unique()}`;
 
     await getDb().execute(
       sql`update users set ${sql.identifier(column)} = ${value} where id = ${id}`,

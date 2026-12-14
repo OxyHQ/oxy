@@ -127,7 +127,7 @@ test("the name's parts are held to the kind's policy before saving, and an error
 }
 
 test("the username keeps the policy's characters, reads unchanged for the account's own, and saves once it is free") {
-  let editor = ProfileFieldEditor(field: "username", user: profile("{\"id\":\"u1\",\"username\":\"Nate\"}"))
+  let editor = ProfileFieldEditor(field: "username", user: profile("{\"id\":\"u1\",\"username\":\"nate\"}"))
   #expect(editor.usernameStatus == ProfileUsernameStatus.unchanged)
   #expect(editor.canSave)
   editor.setValue("username", "na te!")
@@ -135,6 +135,11 @@ test("the username keeps the policy's characters, reads unchanged for the accoun
   #expect(editor.usernameStatus == ProfileUsernameStatus.unchanged)
   editor.setValue("username", "ab")
   #expect(editor.usernameStatus == ProfileUsernameStatus.invalid(FlowMessage(key: "usernamePolicy.tooShort", args: ["min": "3"])))
+  // A capital is refused, not folded: the field keeps it and says why, even for the account's own name.
+  editor.setValue("username", "Nate")
+  #expect(editor.value("username") == "Nate")
+  #expect(editor.usernameStatus == ProfileUsernameStatus.invalid(FlowMessage(key: "usernamePolicy.lowercase", args: [:])))
+  #expect(!editor.canSave)
   editor.setValue("username", "oxyfan")
   #expect(editor.usernameStatus == ProfileUsernameStatus.checking)
   #expect(!editor.canSave)

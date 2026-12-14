@@ -1,6 +1,8 @@
 import { type output, type ZodSchema, type ZodTypeAny, ZodError } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
+import { USERNAME_LOWERCASE_MESSAGE } from '@oxy.so/contracts';
 import { BadRequestError } from '../utils/error';
+import { UsernameNotLowercaseError } from '../utils/username';
 import type { NamedRouteParams } from '../types/routeParams';
 
 interface ValidationSchemas {
@@ -18,13 +20,19 @@ export function parseValidatedRequestValue<Schema extends ZodTypeAny>(
     return schema.parse(value);
   } catch (error) {
     if (error instanceof ZodError) {
-      throw new BadRequestError('Validation failed', {
+      // A username with a capital is the one refusal that carries its own error code
+      // (`USERNAME_NOT_LOWERCASE`), so a client tells it apart on every route that
+      // validates a username without reading the English sentence.
+      const details = {
         issues: error.issues.map((issue) => ({
           path: issue.path.join('.'),
           message: issue.message,
           code: issue.code,
         })),
-      });
+      };
+      throw error.issues.some((issue) => issue.message === USERNAME_LOWERCASE_MESSAGE)
+        ? new UsernameNotLowercaseError('Validation failed', details)
+        : new BadRequestError('Validation failed', details);
     }
     throw error;
   }

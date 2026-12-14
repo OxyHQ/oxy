@@ -287,7 +287,7 @@ router.use(signInRouter);
  *                 type: string
  *                 minLength: 3
  *                 maxLength: 30
- *                 pattern: '^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$'
+ *                 pattern: '^[a-z0-9]+(?:[-_][a-z0-9]+)*$'
  *               powNonce:
  *                 type: string
  *                 description: >

@@ -50,6 +50,7 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 - A gate on a service's scope or capability calls `hasServiceAuthority`/`hasServiceCapability` (utils/serviceAuthority.ts), never the lists: Oxy's own services hold every one with no grant or provisioning; CI's `check-service-capability-gates.mjs` refuses a hand-read gate — docs/adr/0066#capabilities-2026-12-14
 - Own Oxy apps' operator keys are declared in code (`operatorPermissions` in `seedOxyApplicationsSpecs.ts`, applied by the seed) and held by the owning org's roles; never per-person Console grants or env lists — docs/adr/0056
 - `displayName` is optional; the one fallback is the handle via `getNormalizedUserHandle` — #user-identity-contract
+- A username is lowercase; a capital is refused (`USERNAME_NOT_LOWERCASE`), never folded, and a capital in a profile URL is a 301 — docs/adr/0074
 - Zero cookies on every origin, `auth.oxy.so` included; no third-party cookies, iframes, FedCM, `prompt=none` or silent redirects.
 - The SDK never navigates the top-level window on its own; silent restore is deleted, not gated.
 - ONE Oxy account root with a registered `clientId` (Bloom: core's `OxyAccount` and services' `OxyAccountSheet`; React on 15.x: `OxyProvider`); no app-local restore or sign-in screen.

@@ -301,12 +301,12 @@ describe('senderAvatar.service — misses are resolved off the request path', ()
   });
 
   it('answers an Oxy account`s avatar at once, with no outbound request', async () => {
-    const username = `Oxybatch${unique().slice(0, 10)}`;
+    const username = `oxybatch${unique().slice(0, 10)}`;
     const avatarFileId = unique();
     await getDb().insert(users).values({ username, avatar: avatarFileId, color: 'teal' });
     const without = `oxybare${unique().slice(0, 10)}`;
     await getDb().insert(users).values({ username: without, color: 'teal' });
-    const email = `${username.toLowerCase()}+news@oxy.so`;
+    const email = `${username}+news@oxy.so`;
 
     const resolved = await getAvatarPathsBatch([email, `${without}@oxy.so`]);
 

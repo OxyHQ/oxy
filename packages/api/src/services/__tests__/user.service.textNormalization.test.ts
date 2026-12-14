@@ -370,16 +370,25 @@ describe('username policy', () => {
     expect(await storedRow(id)).toMatchObject({ username: legacy, bio: 'Hola' });
   });
 
-  it('rejects a username already taken by another account, case-insensitively', async () => {
-    // The unique index is on `lower(btrim(username))`, so an uppercase spelling
-    // must be refused HERE with a 400 rather than reaching the constraint as a
-    // 500.
+  it('rejects a username already taken by another account, before the index does', async () => {
+    // The unique index is on `lower(btrim(username))`, so a taken name must be
+    // refused HERE with a 400 rather than reaching the constraint as a 500.
+    const taken = `taken${uniqueId().slice(0, 8)}`;
+    await makeUser({ username: taken });
+    const id = await makeUser();
+
+    await expect(userService.updateUserProfile(id, { username: taken })).rejects.toThrow(
+      'Username already exists',
+    );
+  });
+
+  it('refuses the same name in capitals as a capital (ADR 0074)', async () => {
     const taken = `taken${uniqueId().slice(0, 8)}`;
     await makeUser({ username: taken });
     const id = await makeUser();
 
     await expect(
       userService.updateUserProfile(id, { username: taken.toUpperCase() }),
-    ).rejects.toThrow('Username already exists');
+    ).rejects.toMatchObject({ statusCode: 400, code: 'USERNAME_NOT_LOWERCASE' });
   });
 });

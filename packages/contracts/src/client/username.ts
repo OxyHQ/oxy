@@ -13,7 +13,13 @@ export const USERNAME_MIN_LENGTH = 3;
 /** Longest storable handle, and the `maxLength` an input field should carry. */
 export const USERNAME_MAX_LENGTH = 30;
 
-/** The 400 / inline-validation copy for every path that rejects a handle. */
+/**
+ * The 400 / inline-validation copy for every path that rejects a handle.
+ *
+ * A capital letter is NOT in this sentence's failure set: it has its own message and
+ * error code ({@link USERNAME_LOWERCASE_MESSAGE}), so a person who typed `Alice` is told
+ * to use lowercase, not that their letters are wrong.
+ */
 export const USERNAME_INVALID_MESSAGE =
   'Username must be 3-30 characters, use only letters, numbers, hyphens and underscores, ' +
   'start and end with a letter or number, and never repeat a separator';
@@ -23,9 +29,9 @@ export const USERNAME_INVALID_MESSAGE =
  *
  * This is NOT a namespace tightening like the bot suffix — it is a list of
  * names withheld from `users_lower_username_key` before anybody asks for
- * them. Compared against the same normalization the unique index applies
- * (`lower(btrim(username))`), so `Admin`, ` ADMIN ` and `admin` are the one
- * name this list means.
+ * them. Every stored username is lowercase, so the entries are lowercase and a
+ * candidate is compared as typed: `Admin` is refused for its capital before the
+ * list is consulted.
  *
  * `oxy`, `mention`, `homiio`, `clarity`, `faircoin`, `astro` and `mercaria`
  * are deliberately NOT here: each already has an `organization`/`project`
@@ -63,6 +69,17 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'everyone',
   'owner',
 ]);
+
+/**
+ * The 400 / inline-validation copy for a handle that carries a capital letter.
+ *
+ * Every username is stored lowercase (ADR 0074), and a capital is REFUSED rather than
+ * folded: rewriting what somebody typed is how an account ends up under a name they never
+ * chose. `canonicalUsername` throws it with the error code
+ * `SIGN_IN_ERROR_CODES.usernameNotLowercase`.
+ */
+export const USERNAME_LOWERCASE_MESSAGE =
+  'Usernames must be lowercase: use lowercase letters, numbers, hyphens and underscores';
 
 /** The 400 / inline-validation copy for a handle on {@link RESERVED_USERNAMES}. */
 export const RESERVED_USERNAME_MESSAGE = 'This username is reserved and cannot be registered';
@@ -109,20 +126,29 @@ export const NUMERIC_USERNAME_MESSAGE = 'Username cannot be only numbers';
  * mobile Hermes throws on at runtime — this module is reachable from every React
  * Native consumer.
  */
-export const USERNAME_PATTERN_SOURCE = '^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$';
+export const USERNAME_PATTERN_SOURCE = '^[a-z0-9]+(?:[-_][a-z0-9]+)*$';
 
 export const USERNAME_PATTERN = new RegExp(USERNAME_PATTERN_SOURCE);
+
+/**
+ * No capital letter anywhere: the rule behind {@link USERNAME_LOWERCASE_MESSAGE}.
+ *
+ * Checked BEFORE {@link USERNAME_PATTERN} so a handle with a capital reports that, the
+ * actionable reason, instead of the generic shape sentence.
+ */
+export const USERNAME_NO_UPPERCASE_PATTERN = /^[^A-Z]*$/;
 
 /**
  * Drop the characters the policy forbids, for an input field that filters
  * keystrokes.
  *
  * This is a TYPING aid and nothing else — the result still has to pass
- * {@link usernameSchema}, which is what decides. It does not lower-case (case is
- * preserved, see the header) and it cannot repair a name: a value that is too
- * short, edge-separated or doubly-separated comes back unchanged and fails
- * validation with a message, which is the outcome the coercing rules this
- * replaces used to hide.
+ * {@link usernameSchema}, which is what decides. It does NOT lower-case: a capital
+ * stays in the field so the person sees {@link USERNAME_LOWERCASE_MESSAGE} and fixes
+ * it themselves. It cannot repair a name either: a value that is too short,
+ * edge-separated or doubly-separated comes back unchanged and fails validation
+ * with a message, which is the outcome the coercing rules this replaces used to
+ * hide.
  */
 export function stripDisallowedUsernameCharacters(input: string): string {
   return input.replace(/[^A-Za-z0-9_-]/g, '');
@@ -131,8 +157,7 @@ export function stripDisallowedUsernameCharacters(input: string): string {
 /**
  * The label a bot's handle ends in — the ONE exception the policy carries.
  *
- * Lower-case here because it is what a generator appends; the comparison that
- * enforces it folds case, so `MyBot` satisfies it just as `mybot` does.
+ * Lower-case, like every handle: a bot's handle is checked for `bot` as stored.
  *
  * Deliberately NOT re-exported from the package barrel, for the same reason
  * {@link USERNAME_PATTERN_SOURCE} is not: it exists for the schema and the
@@ -165,7 +190,7 @@ export const BOT_USERNAME_INVALID_MESSAGE = `A bot account's username must end i
  */
 export function applyBotUsernameSuffix(candidate: string): string {
   const trimmed = candidate.trim();
-  if (trimmed.toLowerCase().endsWith(BOT_USERNAME_SUFFIX)) {
+  if (trimmed.endsWith(BOT_USERNAME_SUFFIX)) {
     return trimmed;
   }
   return trimmed.slice(0, USERNAME_MAX_LENGTH - BOT_USERNAME_SUFFIX.length) + BOT_USERNAME_SUFFIX;
@@ -189,6 +214,7 @@ export function applyBotUsernameSuffix(candidate: string): string {
 export const usernameFormatCheck: Check<string> = refine(
   string(
     trim,
+    pattern(USERNAME_NO_UPPERCASE_PATTERN, USERNAME_LOWERCASE_MESSAGE),
     minLength(USERNAME_MIN_LENGTH, USERNAME_INVALID_MESSAGE),
     maxLength(USERNAME_MAX_LENGTH, USERNAME_INVALID_MESSAGE),
     pattern(USERNAME_PATTERN, USERNAME_INVALID_MESSAGE),
@@ -201,20 +227,17 @@ export const usernameFormatCheck: Check<string> = refine(
 export const usernameCheck: Check<string> = refine(
   refine(
     usernameFormatCheck,
-    (username) => !RESERVED_USERNAMES.has(username.toLowerCase()),
+    (username) => !RESERVED_USERNAMES.has(username),
     RESERVED_USERNAME_MESSAGE,
   ),
-  (username) =>
-    !username
-      .split(/[-_]/)
-      .some((segment) => RESERVED_USERNAME_SEGMENTS.has(segment.toLowerCase())),
+  (username) => !username.split(/[-_]/).some((segment) => RESERVED_USERNAME_SEGMENTS.has(segment)),
   RESERVED_USERNAME_MESSAGE,
 );
 
 /** {@link usernameFormatCheck} plus the `bot` suffix a bot's handle ends in. */
 export const botUsernameFormatCheck: Check<string> = refine(
   usernameFormatCheck,
-  (username) => username.toLowerCase().endsWith(BOT_USERNAME_SUFFIX),
+  (username) => username.endsWith(BOT_USERNAME_SUFFIX),
   BOT_USERNAME_INVALID_MESSAGE,
 );
 
@@ -228,7 +251,7 @@ export function usernameFormatCheckForAccountKind(
 /** A bot's username: the policy plus the `bot` suffix — the twin of `botUsernameSchema`. */
 export const botUsernameCheck: Check<string> = refine(
   usernameCheck,
-  (username) => username.toLowerCase().endsWith(BOT_USERNAME_SUFFIX),
+  (username) => username.endsWith(BOT_USERNAME_SUFFIX),
   BOT_USERNAME_INVALID_MESSAGE,
 );
 

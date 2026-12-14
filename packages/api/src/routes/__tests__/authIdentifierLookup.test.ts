@@ -127,13 +127,14 @@ describe('GET /auth/check-username/:username', () => {
     expect(res.body.data).toEqual({ available: true, message: 'Username is available' });
   });
 
-  it('matches CASE-INSENSITIVELY — one account per casing', async () => {
+  it('refuses a capital rather than answering for another spelling (ADR 0074)', async () => {
     const username = uniqueUsername();
     await account({ username });
 
     const res = await get(`/auth/check-username/${username.toUpperCase()}`);
 
-    expect((res.body.data as { available: boolean }).available).toBe(false);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('USERNAME_NOT_LOWERCASE');
   });
 
   /**

@@ -22,6 +22,7 @@ import {
   RESERVED_USERNAME_MESSAGE,
   RESERVED_USERNAMES,
   USERNAME_INVALID_MESSAGE,
+  USERNAME_LOWERCASE_MESSAGE,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from '../username';
@@ -35,8 +36,8 @@ describe('usernameSchema', () => {
       'lady',
       'coolroad168',
       'zestfulbridge634',
-      // Case is preserved, not folded: this account holds a capital.
-      'Viacheslav',
+      // A name that held a capital until ADR 0074 lowercased it.
+      'viacheslav',
       // Organizations and projects. `oxy` is what sets the 3-character floor.
       'oxy',
       'faircoin',
@@ -129,13 +130,46 @@ describe('usernameSchema', () => {
     });
   });
 
-  describe('case is preserved, never folded', () => {
-    it('returns the name as typed', () => {
-      expect(usernameSchema.parse('MyBot')).toBe('MyBot');
+  /**
+   * ADR 0074: every username is lowercase, and a capital is REFUSED, never folded. The
+   * discriminator is `parse`: a schema that lower-cased would return `mybot` here, and
+   * hand somebody an account under a name they did not type.
+   */
+  describe('a capital is refused, never folded', () => {
+    it.each(['MyBot', 'Viacheslav', 'ALICE', 'aliCe', 'alice-Bob', 'a1B'])(
+      'refuses %s',
+      (candidate) => {
+        expect(usernameSchema.safeParse(candidate).success).toBe(false);
+      },
+    );
+
+    it('says the capital is the problem, and nothing else, first', () => {
+      const parsed = usernameSchema.safeParse('Alice');
+
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.message).toBe(USERNAME_LOWERCASE_MESSAGE);
     });
 
-    it('returns a mixed-case existing name unchanged', () => {
-      expect(usernameSchema.parse('Viacheslav')).toBe('Viacheslav');
+    it('names the capital even when another rule is broken too', () => {
+      // Too short AND capitalised: the capital is what the person can act on first.
+      expect(usernameSchema.safeParse('Ab').error?.issues[0]?.message).toBe(
+        USERNAME_LOWERCASE_MESSAGE,
+      );
+      expect(usernameSchema.safeParse('Admin').error?.issues[0]?.message).toBe(
+        USERNAME_LOWERCASE_MESSAGE,
+      );
+    });
+
+    it('returns a lowercase name as typed', () => {
+      expect(usernameSchema.parse('mybot')).toBe('mybot');
+    });
+
+    it('refuses the client check the same way, with the same words', () => {
+      const checked = usernameCheck('Alice', []);
+
+      expect(checked.ok).toBe(false);
+      if (!checked.ok) expect(checked.issue.message).toBe(USERNAME_LOWERCASE_MESSAGE);
+      expect(usernameFormatCheckForAccountKind(null)('Alice', []).ok).toBe(false);
     });
   });
 
@@ -162,7 +196,7 @@ describe('reserved usernames', () => {
   });
 
   it.each(['Admin', 'ADMIN', ' admin ', 'Alia', 'ALOHALOE'])(
-    'rejects %s: comparison folds case and trims, like the unique index',
+    'rejects %s: a capital is refused, and the edges are trimmed first',
     (candidate) => {
       expect(usernameSchema.safeParse(candidate).success).toBe(false);
     },
@@ -256,8 +290,10 @@ describe('stripDisallowedUsernameCharacters', () => {
     expect(stripDisallowedUsernameCharacters('a.b c!d')).toBe('abcd');
   });
 
-  it('preserves case, unlike the three coercing rules it replaces', () => {
+  it('keeps a capital in the field, so the person is told to remove it', () => {
+    // Folding it here would be the silent rewrite ADR 0074 refuses.
     expect(stripDisallowedUsernameCharacters('MyBot')).toBe('MyBot');
+    expect(isValidUsername('MyBot')).toBe(false);
   });
 
   it('keeps the separators the policy admits', () => {
@@ -286,10 +322,9 @@ describe('stripDisallowedUsernameCharacters', () => {
 describe('a slug generator can be built on this without re-deriving it', () => {
   /** The shape of Alia's generator, expressed against the policy instead of a copy. */
   function suggest(displayName: string): string | null {
-    const slug = stripDisallowedUsernameCharacters(displayName.trim().replace(/\s+/g, '-')).replace(
-      /[-_]{2,}/g,
-      '-',
-    );
+    const slug = stripDisallowedUsernameCharacters(
+      displayName.trim().toLowerCase().replace(/\s+/g, '-'),
+    ).replace(/[-_]{2,}/g, '-');
     const trimmed = slug
       .replace(/^[-_]+/, '')
       .replace(/[-_]+$/, '')
@@ -298,11 +333,11 @@ describe('a slug generator can be built on this without re-deriving it', () => {
   }
 
   it('accepts an ordinary name', () => {
-    expect(suggest('Community Maestro')).toBe('Community-Maestro');
+    expect(suggest('Community Maestro')).toBe('community-maestro');
   });
 
   it('drops what the policy forbids rather than proposing it', () => {
-    expect(suggest('Nate.  Isern!')).toBe('Nate-Isern');
+    expect(suggest('Nate.  Isern!')).toBe('nate-isern');
   });
 
   /**
@@ -354,20 +389,14 @@ describe('a bot account labels itself in its handle', () => {
     });
 
     /**
-     * Case is PRESERVED but uniqueness folds it (`lower(btrim(username))`), so a
-     * case-SENSITIVE suffix test would accept `mybot` and refuse `MyBot` — two
-     * names the index considers the same one. This is the discriminator for that
-     * bug: it fails if the comparison is written with a bare `endsWith`.
+     * A capital is not a way of writing the label: it is a refused username (ADR 0074),
+     * reported as that and not as a bot that forgot its `bot`.
      */
-    it.each(['MyBot', 'MYBOT', 'myBOT', 'My-Bot'])(
-      'accepts %s, because the index cannot tell it from the lower-case form',
-      (username) => {
-        expect(botUsernameSchema.safeParse(username).success).toBe(true);
-      },
-    );
+    it.each(['MyBot', 'MYBOT', 'myBOT', 'My-Bot'])('refuses %s for its capital', (username) => {
+      const parsed = botUsernameSchema.safeParse(username);
 
-    it('returns the handle as typed, capitals and all', () => {
-      expect(botUsernameSchema.parse('MyBot')).toBe('MyBot');
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.message).toBe(USERNAME_LOWERCASE_MESSAGE);
     });
   });
 
@@ -492,9 +521,9 @@ describe('applyBotUsernameSuffix', () => {
     expect(applyBotUsernameSuffix('community-guide')).toBe('community-guidebot');
   });
 
-  it('leaves a handle that already carries it alone, whatever its case', () => {
+  it('leaves a handle that already carries it alone', () => {
     expect(applyBotUsernameSuffix('aliabot')).toBe('aliabot');
-    expect(applyBotUsernameSuffix('MyBot')).toBe('MyBot');
+    expect(applyBotUsernameSuffix('my-bot')).toBe('my-bot');
   });
 
   it('keeps a separator the caller typed rather than inventing one', () => {
@@ -511,7 +540,7 @@ describe('applyBotUsernameSuffix', () => {
 
   it('proposes something the server accepts, for every name a person might type', () => {
     for (const name of ['Community Guide', 'Alia', 'Al', 'a'.repeat(120), 'Nate.  Isern!']) {
-      const slug = stripDisallowedUsernameCharacters(name.trim().replace(/\s+/g, '-'))
+      const slug = stripDisallowedUsernameCharacters(name.trim().toLowerCase().replace(/\s+/g, '-'))
         .replace(/[-_]{2,}/g, '-')
         .replace(/^[-_]+/, '');
       expect(botUsernameSchema.safeParse(applyBotUsernameSuffix(slug)).success).toBe(true);
@@ -536,7 +565,7 @@ describe('the client-side format check', () => {
   const run = (candidate: string, kind?: 'bot') =>
     usernameFormatCheckForAccountKind(kind)(candidate, []);
 
-  it.each([...RESERVED_USERNAMES, 'team-alohaloe', 'Admin'])(
+  it.each([...RESERVED_USERNAMES, 'team-alohaloe'])(
     'does not refuse the reserved name %s, which the server decides',
     (candidate) => {
       expect(run(candidate).ok).toBe(true);

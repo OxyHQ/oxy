@@ -79,7 +79,7 @@ it('distinguishes exact-username lookup failure from the registry source binding
   const { user, profile, input } = await fixture();
   await getDb()
     .update(users)
-    .set({ username: ` ${profile.username.toUpperCase()} ` })
+    .set({ username: ` ${profile.username} ` })
     .where(eq(users.id, user.id));
   jest.spyOn(federationService, 'fetchActorProfileResult').mockResolvedValue({ ok: true, profile });
   expect(await inspectExternalProfile(input)).toMatchObject({

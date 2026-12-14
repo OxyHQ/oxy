@@ -51,8 +51,13 @@ username 'a--b': usernamePolicy.characters
 username '1234': usernamePolicy.onlyNumbers
 username 'ana_maria': ok ana_maria
 username 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': usernamePolicy.tooLong max=30
+username 'Ana': usernamePolicy.lowercase
+username 'ANA_maria': usernamePolicy.lowercase
+username 'Ab': usernamePolicy.lowercase
 refusal reserved: usernamePolicy.reserved
 refusal other: -
+refusal capital: usernamePolicy.lowercase
+refusal capital, no field: usernamePolicy.lowercase
 email ' Ana@Example.COM ': ana@example.com
 email 'a@b.co': a@b.co
 email '.a@b.co': invalid

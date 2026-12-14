@@ -5,7 +5,7 @@ import OxyAccountCenter
 
 test("a bot's handle is labelled, cut to leave room, never twice") {
   #expect(applyBotUsernameSuffix("helper") == "helperbot")
-  #expect(applyBotUsernameSuffix("HelperBot") == "HelperBot")
+  #expect(applyBotUsernameSuffix("helperbot") == "helperbot")
   #expect(applyBotUsernameSuffix(" newsbot ") == "newsbot")
   #expect(applyBotUsernameSuffix("abcdefghijklmnopqrstuvwxyz0123").count == USERNAME_MAX_LENGTH)
   #expect(CREATABLE_ACCOUNT_KINDS == ["project", "organization", "bot"])

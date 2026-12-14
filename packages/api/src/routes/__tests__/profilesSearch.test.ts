@@ -253,11 +253,11 @@ describe('GET /profiles/search — match surface', () => {
     expect(ids(res)).toContain(id);
   });
 
-  it('is case-insensitive', async () => {
+  it('is case-insensitive in the query', async () => {
     const term = token();
-    const id = await account({ username: `Mixed${term.toUpperCase()}` });
+    const id = await account({ username: `mixed${term.toLowerCase()}` });
 
-    const res = await search(term.toLowerCase());
+    const res = await search(term.toUpperCase());
 
     expect(ids(res)).toEqual([id]);
   });
@@ -452,12 +452,12 @@ describe('GET /profiles/search — relevance tiers', () => {
     expect(res.body.pagination?.total).toBe(9);
   });
 
-  it('treats a leading @ and letter case as the same exact handle', async () => {
+  it('treats a leading @ and letter case in the query as the same exact handle', async () => {
     const term = token();
     const prefix = await account({ username: `${term}a`, ethosRankWeight: 5 });
-    const exact = await account({ username: term.toUpperCase(), ethosRankWeight: 0.1 });
+    const exact = await account({ username: term, ethosRankWeight: 0.1 });
 
-    expect(ids(await search(`@${term}`))).toEqual([exact, prefix]);
+    expect(ids(await search(`@${term.toUpperCase()}`))).toEqual([exact, prefix]);
   });
 
   it('ranks a full federated handle query as exact for that actor', async () => {

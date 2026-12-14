@@ -19,7 +19,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Request, Response } from 'express';
-import { USERNAME_INVALID_MESSAGE } from '@oxy.so/contracts';
+import { USERNAME_INVALID_MESSAGE, USERNAME_LOWERCASE_MESSAGE } from '@oxy.so/contracts';
 
 const mockCreateSession = jest.fn();
 const mockGetAccessToken = jest.fn();
@@ -454,7 +454,7 @@ describe('register', () => {
     expect(dupUsername.body).toEqual({ message: 'Username already taken' });
   });
 
-  it('rejects a username that differs only by CASE', async () => {
+  it('refuses a username with a capital, without registering it (ADR 0074)', async () => {
     const name = username();
     await SessionController.register(
       request({ body: registerBody({ username: name }) }),
@@ -467,10 +467,10 @@ describe('register', () => {
       asResponse(res),
     );
 
-    // The unique index on `lower(btrim(username))` is what stops `Nate` and
-    // `nate` from coexisting.
-    expect(res.statusCode).toBe(409);
-    expect(res.body).toEqual({ message: 'Username already taken' });
+    // Every username is lowercase, so `NATE` is not a second spelling of `nate`:
+    // it is refused, and nothing is folded for the caller.
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ message: USERNAME_LOWERCASE_MESSAGE });
   });
 
   it('two concurrent registrations of one username: exactly one account exists', async () => {

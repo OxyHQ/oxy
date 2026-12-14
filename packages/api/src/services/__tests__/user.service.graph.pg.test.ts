@@ -569,12 +569,10 @@ describe('profile writes', () => {
     expect(updated.bio).toBe('ported');
     expect(updated.name).toEqual({ first: 'Grace', last: 'Hopper' });
 
-    // Case-insensitively unique — the index is on `lower(btrim(username))`, so
-    // an uppercase spelling must be rejected here rather than by the constraint.
+    // Unique — the index is on `lower(btrim(username))`, so a taken name must be
+    // rejected here rather than by the constraint.
     await expect(
-      userService.updateUserProfile(id, {
-        username: (otherRow.username as string).toUpperCase(),
-      }),
+      userService.updateUserProfile(id, { username: otherRow.username as string }),
     ).rejects.toThrow('Username already exists');
   });
 

@@ -2234,6 +2234,41 @@
       "when": 1797250063959,
       "tag": "0319_ethos_drop_former_names",
       "breakpoints": true
+    },
+    {
+      "idx": 320,
+      "version": "7",
+      "when": 1797251609371,
+      "tag": "0320_username_case_backfills",
+      "breakpoints": true
+    },
+    {
+      "idx": 321,
+      "version": "7",
+      "when": 1797251620541,
+      "tag": "0321_lowercase_usernames",
+      "breakpoints": true
+    },
+    {
+      "idx": 322,
+      "version": "7",
+      "when": 1797251626462,
+      "tag": "0322_lowercase_usernames_settle",
+      "breakpoints": true
+    },
+    {
+      "idx": 323,
+      "version": "7",
+      "when": 1797251655803,
+      "tag": "0323_users_username_lowercase_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 324,
+      "version": "7",
+      "when": 1797251671048,
+      "tag": "0324_users_username_lowercase_check_validate",
+      "breakpoints": true
     }
   ]
 }

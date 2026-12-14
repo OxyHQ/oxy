@@ -56,6 +56,7 @@ import profilesRouter from '../profiles';
 
 interface JsonResponse {
   status: number;
+  location?: string;
   raw: string;
   body: { message?: string; data?: Record<string, unknown> | null };
 }
@@ -75,8 +76,9 @@ function get(path: string): Promise<JsonResponse> {
         res.on('end', () =>
           resolve({
             status: res.statusCode ?? 0,
+            location: res.headers.location,
             raw,
-            body: raw.length > 0 ? JSON.parse(raw) : {},
+            body: raw.startsWith('{') ? JSON.parse(raw) : {},
           }),
         );
       },
@@ -350,19 +352,20 @@ describe('GET /profiles/username/:username — wire shape', () => {
   });
 });
 
-describe('GET /profiles/username/:username — case-insensitive resolution', () => {
-  it('resolves a mixed-case stored username from a lower-case request', async () => {
+describe('GET /profiles/username/:username — one address per profile (ADR 0074)', () => {
+  it('serves the profile at its lowercase address and sends a capital there with a 301', async () => {
     const suffix = randomUUID().replace(/-/g, '').slice(0, 12);
-    const stored = `Alice${suffix}`;
+    const stored = `alice${suffix}`;
     const id = await account({ username: stored, nameFirst: 'Alice' });
 
-    const res = await lookup(stored.toLowerCase());
+    const canonical = await lookup(stored);
+    const mixed = await lookup(`Alice${suffix}`);
 
-    expect(res.status).toBe(200);
-    expect(res.body.data?.id).toBe(id);
-    // The STORED spelling is returned verbatim — the index is on `lower(...)`,
-    // the value is not normalized.
-    expect(res.body.data?.username).toBe(stored);
+    expect(canonical.status).toBe(200);
+    expect(canonical.body.data?.id).toBe(id);
+    expect(canonical.body.data?.username).toBe(stored);
+    expect(mixed.status).toBe(301);
+    expect(mixed.location).toBe(`/profiles/username/${stored}`);
   });
 });
 
@@ -511,14 +514,19 @@ describe('GET /profiles/username/:username — federated handle discovery', () =
     expect(res.status).toBe(404);
   });
 
-  it('lowercases a mixed-case fediverse handle before both the local lookup and discovery', async () => {
+  it('sends a mixed-case fediverse handle to its lowercase address, without discovering anything', async () => {
     const suffix = randomUUID().replace(/-/g, '').slice(0, 12);
-    const stored = `Bridged${suffix}@Remote.Example`;
+    const mixed = `Bridged${suffix}@Remote.Example`;
     mockResolveAndUpsert.mockResolvedValue(null);
 
-    const res = await lookup(stored);
+    const res = await lookup(mixed);
 
-    expect(res.status).toBe(404);
-    expect(mockResolveAndUpsert).toHaveBeenCalledWith(stored.toLowerCase());
+    expect(res.status).toBe(301);
+    expect(res.location).toBe(`/profiles/username/${encodeURIComponent(mixed.toLowerCase())}`);
+    expect(mockResolveAndUpsert).not.toHaveBeenCalled();
+
+    const lowercase = await lookup(mixed.toLowerCase());
+    expect(lowercase.status).toBe(404);
+    expect(mockResolveAndUpsert).toHaveBeenCalledWith(mixed.toLowerCase());
   });
 });

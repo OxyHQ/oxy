@@ -786,18 +786,16 @@ describe('FederationService.resolveAndUpsert (fast + eventually-fresh)', () => {
     });
   });
 
-  it('finds a cached actor whose stored username differs only by CASE', async () => {
+  it('finds a cached actor when its handle is asked for in another CASE', async () => {
     const fx = nextFixture();
-    const userId = await seedFederatedUser(fx, FRESH_AGE_MS, {
-      username: fx.handle.toUpperCase(),
-    });
+    const userId = await seedFederatedUser(fx, FRESH_AGE_MS);
 
-    const result = await federationService.resolveAndUpsert(fx.handle);
+    const result = await federationService.resolveAndUpsert(fx.handle.toUpperCase());
 
-    // The lookup is written against the expression `users_username_key` is
-    // built on (`lower(btrim(username))`). A plain `username = $1` is
-    // correct-looking, case-SENSITIVE, and would miss this row — then upsert a
-    // duplicate actor beside it.
+    // A stored username is lowercase; the handle a person pastes is not always.
+    // The lookup is written against the expression `users_lower_username_key` is
+    // built on (`lower(btrim(username))`), so it finds the row instead of
+    // upserting a duplicate actor beside it.
     expect(result?._id).toBe(userId);
     expect(webfingerSpy).not.toHaveBeenCalled();
   });

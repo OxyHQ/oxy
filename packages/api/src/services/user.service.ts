@@ -70,7 +70,7 @@ import {
   normalizeLocations,
   normalizeProfileName,
 } from '../utils/profileTextNormalization';
-import { normalizeUsername } from '../utils/username';
+import { normalizeUsername, usernameRefusal } from '../utils/username';
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from '../utils/error';
 import { assertVerifiedNameUnchanged, isoInstantOrNull } from '../utils/nameVerification';
 import { accountService } from './account.service';
@@ -1203,9 +1203,7 @@ export class UserService {
     const nextUsername = filteredUpdates.username;
     if (typeof nextUsername === 'string' && nextUsername !== existing.username) {
       const parsed = usernameSchemaForAccountKind(existing.kind).safeParse(nextUsername);
-      if (!parsed.success) {
-        throw new BadRequestError(parsed.error.issues[0].message, { field: 'username' });
-      }
+      if (!parsed.success) throw usernameRefusal(parsed.error.issues[0].message);
     }
 
     // Validate uniqueness constraints

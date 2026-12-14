@@ -124,7 +124,10 @@ describe('however the text is typed', () => {
     'searches %s',
     async (column) => {
       const marker = uniqueId().slice(0, 10);
-      const id = await makeUser({ [column]: `Mu\u00f1oz${marker}` });
+      // A username is lowercase (`users_username_lowercase_check`); the other columns keep their capital.
+      const id = await makeUser({
+        [column]: `${column === 'username' ? 'm' : 'M'}u\u00f1oz${marker}`,
+      });
 
       expect(await found(`munoz${marker}`, [id])).toEqual([id]);
     },

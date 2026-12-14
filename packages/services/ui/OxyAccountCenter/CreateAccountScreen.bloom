@@ -33,7 +33,7 @@ func creatableKindGlyph(_ kind: String) -> Glyph {
 /// and `bot` added.
 public func applyBotUsernameSuffix(_ candidate: String) -> String {
   let trimmed = candidate.trimmed()
-  if trimmed.lowercased().hasSuffix(BOT_USERNAME_SUFFIX) {
+  if trimmed.hasSuffix(BOT_USERNAME_SUFFIX) {
     return trimmed
   }
   return String(trimmed.prefix(USERNAME_MAX_LENGTH - BOT_USERNAME_SUFFIX.count)) + BOT_USERNAME_SUFFIX

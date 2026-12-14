@@ -91,18 +91,20 @@ describe('a taken username is refused, not renamed', () => {
     expect(rows.map((row) => row.username)).toEqual([username]);
   });
 
-  it('conflicts case-insensitively, because the index does', async () => {
+  it('refuses the same name in capitals as a capital, not as a second spelling of it', async () => {
     const ownerId = await seedOwner();
     const username = uniqueUsername('mixed');
 
     await accountService.createChildAccount(ownerId, ownerId, { kind: 'project', username });
 
+    // ADR 0074: there is one spelling of a name, so the capitals are refused before the
+    // index is asked, with the error that says what to change.
     await expect(
       accountService.createChildAccount(ownerId, ownerId, {
         kind: 'project',
         username: username.toUpperCase(),
       }),
-    ).rejects.toMatchObject({ statusCode: 409 });
+    ).rejects.toMatchObject({ statusCode: 400, code: 'USERNAME_NOT_LOWERCASE' });
   });
 
   it('409s on a RENAME into a taken handle', async () => {

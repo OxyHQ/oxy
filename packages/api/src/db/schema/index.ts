@@ -202,6 +202,7 @@ export * from './userFollows';
 export * from './userLinkMetadata';
 export * from './userLocations';
 export * from './userNodes';
+export * from './usernameCaseBackfills';
 export * from './userVerifiedDomains';
 export * from './users';
 export * from './validationRequests';

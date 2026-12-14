@@ -133,21 +133,16 @@ describe('creating a bot account', () => {
   });
 
   /**
-   * Case is preserved but uniqueness folds it, so the suffix test must fold it
-   * too. This is the discriminator for a bare `endsWith`: it accepts the
-   * lower-case handle above and refuses this one, two names the unique index
-   * cannot tell apart.
+   * Every username is lowercase (ADR 0074), so a capitalised label is not a label
+   * written another way: it is a refused username, with its own error code, and no row.
    */
-  it('accepts a handle whose label is capitalised, and stores it as typed', async () => {
+  it('refuses a handle whose label is capitalised, as a capital and not as a missing label', async () => {
     const ownerId = await seedOwner();
-    const username = `${unique('Garden')}Bot`;
+    const username = `${unique('garden')}Bot`;
 
-    const { account } = await accountService.createChildAccount(ownerId, ownerId, {
-      kind: 'bot',
-      username,
-    });
-
-    expect(await storedUsername(account.id)).toBe(username);
+    await expect(
+      accountService.createChildAccount(ownerId, ownerId, { kind: 'bot', username }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'USERNAME_NOT_LOWERCASE' });
   });
 
   /**

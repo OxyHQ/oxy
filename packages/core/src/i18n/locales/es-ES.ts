@@ -275,7 +275,7 @@ const dict = {
     removeDevice: 'No se ha podido quitar el dispositivo. Inténtalo de nuevo.',
   },
   usernamePolicy: {
-    hint: 'Letras, números, - y _. Sin espacios.',
+    hint: 'Letras minúsculas, números, - y _. Sin espacios.',
     required: 'Elige un nombre de usuario.',
     tooShort: 'Usa al menos {{min}} caracteres.',
     tooLong: 'Usa como máximo {{max}} caracteres.',
@@ -283,6 +283,7 @@ const dict = {
     characters:
       'Usa solo letras, números, - y _. Empieza y termina con una letra o un número, y no pongas dos - o _ seguidos.',
     onlyNumbers: 'El nombre de usuario no puede ser solo números. Añade una letra.',
+    lowercase: 'Los nombres de usuario van en minúsculas. Usa letras minúsculas, números, - y _.',
     reserved: 'Ese nombre de usuario está reservado. Elige otro.',
     mustEndInBot: 'El nombre de usuario de una cuenta bot debe terminar en «bot».',
   },
@@ -1355,7 +1356,7 @@ const dict = {
       rules: {
         title: 'Reglas del nombre de usuario',
         content:
-          'Los nombres de usuario tienen entre 3 y 30 caracteres y usan letras, números, guiones (-) y guiones bajos (_). Empiezan y terminan con una letra o un número, nunca llevan dos - o _ seguidos y no son solo números. No se permiten espacios. Las mayúsculas se guardan tal como las escribes, pero Alicia y alicia son el mismo nombre de usuario.',
+          'Los nombres de usuario tienen entre 3 y 30 caracteres y usan letras, números, guiones (-) y guiones bajos (_). Empiezan y terminan con una letra o un número, nunca llevan dos - o _ seguidos y no son solo números. No se permiten espacios. Los nombres de usuario van en minúsculas: no se aceptan mayúsculas y no se cambia nada por ti.',
       },
       unique: {
         title: '¿Por qué debe ser único?',

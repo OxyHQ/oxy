@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.2.0
+
+- **Usernames are lowercase (oxy ADR 0074).** The sign-up and the account center's username fields refuse a capital with "Usernames are lowercase. Use lowercase letters, numbers, - and _." while the person types, and show the same sentence when the server refuses one (`USERNAME_NOT_LOWERCASE`). A capital typed stays in the field; nothing is folded. `checkUsernameDraft`, `matchesUsernamePattern` and `describeUsernameRefusal` follow `@oxy.so/contracts` 7.24.0. New catalog key `usernamePolicy.lowercase`.
+
 ## 17.1.0
 
 - **Oxy Reputation is now Ethos, by Oxy.** The account center's profile and Trust screens say "Ethos" and call `/ethos/*` (served by oxy-api since 2026-12-14). Catalog keys `profile.reputation` and `welcomeNew.reputation.*` are `profile.ethos` and `welcomeNew.ethos.*`; `readReputationTotal` is `readEthosTotal`.

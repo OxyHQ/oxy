@@ -1,16 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { OxyServices } from '@oxy.so/core';
-import {
-  USERNAME_INVALID_MESSAGE,
-  USERNAME_MIN_LENGTH,
-  usernameFormatCheck,
-} from '@oxy.so/contracts/client';
+import { USERNAME_MIN_LENGTH, usernameFormatCheck } from '@oxy.so/contracts/client';
 import { USERNAME_DEBOUNCE_MS } from '@/constants/auth';
 import { isNetworkOrTimeoutError, extractAuthErrorMessage } from '@/utils/auth/errorUtils';
 import type { UsernameValidationResult } from '@/types/auth';
 
-// The shape is checked here; whether a well-formed name is reserved or taken is
-// the server's answer, which the availability check below surfaces as the error.
+// The shape is checked here — lowercase only, a capital is refused and never folded
+// (ADR 0074) — and the rule that failed is the message shown. Whether a well-formed
+// name is reserved or taken is the server's answer, which the availability check below
+// surfaces as the error.
 const isValidUsername = (username: string): boolean => usernameFormatCheck(username, []).ok;
 
 /**
@@ -38,8 +36,9 @@ export function useUsernameValidation(
     }
 
     // Validate format
-    if (!isValidUsername(username)) {
-      setError(USERNAME_INVALID_MESSAGE);
+    const format = usernameFormatCheck(username, []);
+    if (!format.ok) {
+      setError(format.issue.message);
       setIsAvailable(false);
       setIsChecking(false);
       return;

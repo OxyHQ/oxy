@@ -404,12 +404,14 @@ async function announceDefaultProfileWrite(
  *                 type: string
  *                 minLength: 3
  *                 maxLength: 30
- *                 pattern: '^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$'
+ *                 pattern: '^[a-z0-9]+(?:[-_][a-z0-9]+)*$'
  *                 description: >-
  *                   An account of kind `bot` carries one further rule the pattern
- *                   cannot express: its username must END IN `bot`, compared
- *                   without regard to case, so `aliabot`, `alia-bot` and `AliaBot`
- *                   all qualify. Every other kind is held to the pattern alone.
+ *                   cannot express: its username must END IN `bot`, so `aliabot`
+ *                   and `alia-bot` qualify. Every other kind is held to the pattern
+ *                   alone. A username is lowercase: one with a capital letter is
+ *                   refused with the error code `USERNAME_NOT_LOWERCASE`, never
+ *                   folded.
  *                 example: alice
  *               name:
  *                 type: object
