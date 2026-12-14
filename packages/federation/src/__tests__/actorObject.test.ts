@@ -366,3 +366,15 @@ describe('createLocalActorBuilder — movedTo', () => {
     expect(actor.movedTo).toBe(target);
   });
 });
+
+describe('createLocalActorBuilder — web origin', () => {
+  it('moves only the human url, never an id', () => {
+    const build = createLocalActorBuilder({
+      domain: 'mention.earth',
+      urls: createUrlBuilders('mention.earth'),
+      media,
+      webOrigin: 'https://mention.org/',
+    });
+    expect(build(PARAMS)).toEqual({ ...EXPECTED_ACTOR, url: 'https://mention.org/@nate' });
+  });
+});

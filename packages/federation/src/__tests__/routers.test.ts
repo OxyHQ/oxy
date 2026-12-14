@@ -126,6 +126,17 @@ function makeActorApp(
 }
 
 describe('webfinger router', () => {
+  it('puts the profile page on the web origin, subject and self unchanged', async () => {
+    const response = await request(makeWebfingerApp({ webOrigin: 'https://mention.org' }))
+      .get('/.well-known/webfinger')
+      .query({ resource: 'acct:alice@mention.earth' });
+    expect(response.body.subject).toBe('acct:alice@mention.earth');
+    expect(response.body.links.map((link: { href: string }) => link.href)).toEqual([
+      urls.actor('alice'),
+      'https://mention.org/@alice',
+    ]);
+  });
+
   it('keeps the existing one-hour HTTP caching default', async () => {
     const response = await request(makeWebfingerApp())
       .get('/.well-known/webfinger')
