@@ -729,3 +729,87 @@ test('release-notes: the command prints the cut notes', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// npm accepts a publish minutes before the registry serves it: an earlier run's
+// version reads absent, and publishing it again answers E409.
+for (const scenario of ['identical', 'different', 'never-served', 'other-failure']) {
+  test(`publish conflict with a not yet served version: ${scenario}`, (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'release-conflict-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'bin'));
+    const workflow = readFileSync(new URL('../workflows/npm-release.yml', import.meta.url), 'utf8');
+    const shell = workflow
+      .split('      - name: publish the trusted tarballs, dependencies first\n')[1]
+      .split('        run: |\n')[1]
+      .split('\n      # Also when')[0]
+      .split('\n')
+      .map((line) => line.replace(/^ {10}/, ''))
+      .join('\n');
+    const bytes = Buffer.from('trusted artifact bytes');
+    writeFileSync(join(root, 'package.tgz'), bytes);
+    writeFileSync(
+      join(root, 'release.jsonl'),
+      `${JSON.stringify({ name: '@example/package', version: '1.0.0', tag: 'latest', tarball: 'package.tgz' })}\n`,
+    );
+    writeFileSync(
+      join(root, 'SHA512SUMS'),
+      ['package.tgz', 'release.jsonl']
+        .map(
+          (file) =>
+            `${createHash('sha512')
+              .update(readFileSync(join(root, file)))
+              .digest('hex')}  ${file}\n`,
+        )
+        .join(''),
+    );
+    const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+    const metadata = JSON.stringify({
+      name: '@example/package',
+      version: '1.0.0',
+      dist: { integrity: scenario === 'different' ? 'sha512-other' : integrity },
+    });
+    const calls = join(root, 'calls.jsonl');
+    // The registry serves the version from the third read on, unless it never does.
+    writeFileSync(
+      join(root, 'bin/npm'),
+      `#!/usr/bin/env node
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+if (process.argv[2] === 'publish') {
+  console.error(${JSON.stringify(
+    scenario === 'other-failure'
+      ? 'npm error code E403'
+      : 'npm error code E409 Cannot publish over previously staged version "1.0.0".',
+  )});
+  process.exit(1);
+}
+const reads = fs.readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter((line) => line.startsWith('["view"')).length;
+if (${JSON.stringify(scenario)} === 'never-served' || reads < 3) { console.error('E404'); process.exit(1); }
+console.log(${JSON.stringify(metadata)});
+`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync('bash', ['-e', '-c', shell], {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+        RUNNER_TEMP: root,
+        RELEASE_PACKAGE: tool,
+        REGISTRY_ATTEMPTS: '3',
+        REGISTRY_WAIT_SECONDS: '0',
+      },
+    });
+
+    assert.equal(result.status, scenario === 'identical' ? 0 : 1, result.stderr);
+    const commands = readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse);
+    assert.equal(commands.filter((args) => args[0] === 'publish').length, 1);
+    // Another run published it and tags it: this one records nothing.
+    assert.equal(existsSync(join(root, 'published.jsonl')), false);
+    assert.equal(
+      commands.filter((args) => args[0] === 'view').length,
+      { identical: 3, different: 3, 'never-served': 4, 'other-failure': 1 }[scenario],
+    );
+  });
+}
