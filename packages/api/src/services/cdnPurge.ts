@@ -20,6 +20,12 @@
  *   limited to 5 requests a minute (bursts of 25), so they go
  *   {@link MAX_TAGS_PER_REQUEST} to a request and wait out a 429.
  *
+ * A third entry point is for callers that keep their OWN durable record of what
+ * is owed and need to know a purge was accepted ({@link CloudflarePurgeQueue.purgeUrls}):
+ * the account-deletion ledger (`accountStorageDeletion.worker.ts`). It sends one
+ * awaited request and throws on failure; the queue's in-memory retries (lost on
+ * a restart, dropped after {@link MAX_PURGE_ATTEMPTS}) are not involved.
+ *
  * Same shape as the CloudFront queue: synchronous enqueue that never throws, a
  * debounced flush, loud bounded retries, a capped queue, and a no-op with one
  * warning while `CLOUDFLARE_CACHE_PURGE_TOKEN` is unset.
@@ -38,6 +44,23 @@ const MAX_RETRY_DELAY_MS = 5 * 60_000;
 const PURGE_TIMEOUT_MS = 10_000;
 
 export type PurgeKind = 'files' | 'tags';
+
+/**
+ * The `cloud.oxy.so` URL an object key is served at, or `null` for a key the
+ * CDN never serves (only `public/` is reachable, `config/cdn.ts`).
+ */
+export function cdnUrlForKey(key: string): string | null {
+  if (typeof key !== 'string' || !isPublicKey(key)) return null;
+  const path = stripPublicPrefix(key);
+  return path.length > 0 ? `${getAssetCdnUrl()}/${path}` : null;
+}
+
+/** What a caller with its own durable record needs: purge these URLs now, or throw. */
+export interface CdnUrlPurger {
+  readonly enabled: boolean;
+  /** One request of at most {@link MAX_URLS_PER_REQUEST} URLs. Throws a {@link PurgeError} on failure. */
+  purgeUrls(urls: readonly string[]): Promise<void>;
+}
 
 /** What the queue needs from Cloudflare — one call. Throws a {@link PurgeError} on failure. */
 export interface PurgeSender {
@@ -95,7 +118,7 @@ export interface CloudflarePurgeOptions {
   flushDelayMs?: number;
 }
 
-export class CloudflarePurgeQueue {
+export class CloudflarePurgeQueue implements CdnUrlPurger {
   private readonly sender: PurgeSender | null;
   private readonly flushDelayMs: number;
   /** Insertion-ordered per kind: the first entry is the oldest. */
@@ -127,15 +150,32 @@ export class CloudflarePurgeQueue {
   enqueueDeletedKey(key: string): void {
     try {
       // Only `public/` is served by cloud.oxy.so; anything else was never cached.
-      if (typeof key !== 'string' || !isPublicKey(key)) return;
-      const path = stripPublicPrefix(key);
-      if (path.length > 0) this.add('files', `${getAssetCdnUrl()}/${path}`);
+      const url = cdnUrlForKey(key);
+      if (url) this.add('files', url);
     } catch (error) {
       logger.error('CDN purge enqueue failed', {
         key,
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * Purge `urls` now, in ONE request, and tell the caller whether Cloudflare
+   * accepted it: resolves on success, throws a {@link PurgeError} otherwise (a
+   * 429 has {@link PurgeError.throttled}). For callers that track what is owed
+   * themselves and retry it; nothing here is queued or retried. A no-op while
+   * the purge is unconfigured ({@link enabled} is false).
+   */
+  async purgeUrls(urls: readonly string[]): Promise<void> {
+    if (!this.sender || urls.length === 0) return;
+    if (urls.length > MAX_URLS_PER_REQUEST) {
+      throw new RangeError(
+        `A purge request takes at most ${MAX_URLS_PER_REQUEST} URLs, got ${urls.length}`,
+      );
+    }
+    await this.sender.purge('files', [...urls]);
+    logger.info('CDN purge requested', { kind: 'files', count: urls.length });
   }
 
   /** Purge the by-id resolver's answers for `/<id>`, every variant. Synchronous; never throws. */

@@ -9,6 +9,7 @@ jest.mock('../../utils/logger', () => ({
 
 import {
   CloudflarePurgeQueue,
+  cdnUrlForKey,
   MAX_PURGE_ATTEMPTS,
   MAX_URLS_PER_REQUEST,
   PurgeError,
@@ -127,6 +128,61 @@ describe('batching and failure', () => {
     queue.enqueuePath('/id');
     expect(queue.pendingPaths()).toEqual([]);
     expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('purgeUrls: one awaited request for a caller that keeps its own record', () => {
+  it('sends the URLs in one request and resolves when Cloudflare accepted them', async () => {
+    const { sender, calls } = recordingSender();
+    const queue = queueWith(sender);
+    await queue.purgeUrls([
+      'https://cloud.oxy.so/content/a.png',
+      'https://cloud.oxy.so/content/b.png',
+    ]);
+    expect(calls).toEqual([
+      {
+        kind: 'files',
+        items: ['https://cloud.oxy.so/content/a.png', 'https://cloud.oxy.so/content/b.png'],
+      },
+    ]);
+    // Nothing is left queued: the caller owns the retry.
+    expect(queue.pendingPaths()).toEqual([]);
+  });
+
+  it('throws the PurgeError instead of queueing a retry the process could lose', async () => {
+    const { sender } = recordingSender(async () => {
+      throw new PurgeError('rate limited', 429);
+    });
+    const queue = queueWith(sender);
+    await expect(queue.purgeUrls(['https://cloud.oxy.so/content/a.png'])).rejects.toMatchObject({
+      status: 429,
+      throttled: true,
+    });
+    expect(queue.pendingPaths()).toEqual([]);
+  });
+
+  it('refuses more URLs than one request may carry', async () => {
+    const { sender, calls } = recordingSender();
+    const queue = queueWith(sender);
+    const tooMany = Array.from(
+      { length: MAX_URLS_PER_REQUEST + 1 },
+      (_, i) => `https://cloud.oxy.so/content/${i}.png`,
+    );
+    await expect(queue.purgeUrls(tooMany)).rejects.toThrow(RangeError);
+    expect(calls).toEqual([]);
+  });
+
+  it('is a no-op while the purge is unconfigured', async () => {
+    const queue = new CloudflarePurgeQueue({ zoneId: undefined, token: undefined });
+    await expect(queue.purgeUrls(['https://cloud.oxy.so/content/a.png'])).resolves.toBeUndefined();
+  });
+
+  it('maps a key to its edge URL, and a key the edge never served to nothing', () => {
+    expect(cdnUrlForKey(`public/content/2026/10/cd/${SHA}.png`)).toBe(
+      `https://cloud.oxy.so/content/2026/10/cd/${SHA}.png`,
+    );
+    expect(cdnUrlForKey(`content/2026/10/cd/${SHA}.png`)).toBeNull();
+    expect(cdnUrlForKey('public/')).toBeNull();
   });
 });
 

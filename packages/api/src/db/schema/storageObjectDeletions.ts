@@ -44,6 +44,17 @@
  * copy) that a LIVE asset with the same hash still uses, and records
  * `outcome = 'retained_shared'` when it kept one.
  *
+ * ## The CDN purge is owed too (`storage_object_deletion_purges`)
+ *
+ * Public objects are served by `cloud.oxy.so` with a year-long immutable
+ * Cache-Control, so a deleted object stays visible at the edge until its URL is
+ * purged. The worker records each `cloud.oxy.so` URL it is about to delete in
+ * {@link storageObjectDeletionPurges}, BEFORE the delete, and a row completes
+ * only when none of its URLs is still owed. A purge that fails leaves the URLs
+ * here and the row retrying, so a purge is never silently lost the way an
+ * in-memory queue's entry is on a restart. The objects are deleted first either
+ * way: a purge failure never leaves bytes in the bucket.
+ *
  * ## `account_id` carries no foreign key, deliberately
  *
  * On a hard delete the account row is gone before the worker runs — the same
@@ -53,7 +64,7 @@
  */
 
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { check, index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import { createdAt, generatedId, timestamptz } from '@oxy.so/db';
 
 /**
@@ -147,3 +158,31 @@ export const storageObjectDeletions = pgTable(
 );
 
 export type StorageObjectDeletionRow = typeof storageObjectDeletions.$inferSelect;
+
+/**
+ * `storage_object_deletion_purges` — one `cloud.oxy.so` URL whose edge copy is
+ * owed a purge because the worker deleted the object behind it. A row is added
+ * before the delete and removed once Cloudflare accepted the purge; the
+ * deletion row it belongs to is not complete while any remain.
+ *
+ * `url` is a content-addressed path (`https://cloud.oxy.so/content/…/<sha256>.<ext>`
+ * or a rendition or HLS segment under `variants/…`): no name, no account
+ * content. Retained shared bytes are never deleted and therefore never owed
+ * here: a URL another live asset still serves is not purged.
+ *
+ * Cascades with its deletion row, so the 30-day sweep of completed rows
+ * (`db/expiry.ts`) takes any leftovers with it. A completed row has none.
+ */
+export const storageObjectDeletionPurges = pgTable(
+  'storage_object_deletion_purges',
+  {
+    deletionId: text()
+      .notNull()
+      .references(() => storageObjectDeletions.id, { onDelete: 'cascade' }),
+    url: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.deletionId, t.url] })],
+);
+
+export type StorageObjectDeletionPurgeRow = typeof storageObjectDeletionPurges.$inferSelect;

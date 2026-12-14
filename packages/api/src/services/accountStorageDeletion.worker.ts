@@ -11,6 +11,30 @@
  * dead-lettered: giving up would leave the person's bytes stored with no record
  * that they are owed a delete.
  *
+ * ## The CDN purge
+ *
+ * Public objects are cached at the `cloud.oxy.so` edge for up to a year, so a
+ * deleted object stays visible there until its URL is purged. The worker owes
+ * that purge as durably as the delete (`storage_object_deletion_purges`):
+ *
+ *  1. BEFORE it deletes an object whose key is `public/…`, the object's
+ *     `cloud.oxy.so` URL is recorded as owed (a variant directory is recorded
+ *     page by page as it is listed, since the keys are gone once deleted).
+ *  2. The object is deleted, in every spelling no live asset uses.
+ *  3. The owed URLs are purged, {@link MAX_URLS_PER_REQUEST} to a request, and
+ *     each is forgotten as Cloudflare accepts its batch.
+ *  4. Only then is the row completed. A purge that fails leaves the remaining
+ *     URLs recorded and the row retrying on the usual backoff — the objects are
+ *     already gone, so a failing purge never leaves bytes stored, and a retry
+ *     purges instead of re-deleting.
+ *
+ * A spelling a live asset still uses (`retained_shared`) is never deleted, so
+ * its URL is never recorded and never purged: a content-addressed URL shared
+ * by identical bytes keeps serving the other owner's file from the edge. Only
+ * the spelling this worker deleted is purged (the bare key is never served by
+ * the CDN, so deleting it owes nothing; its `public/` copy, when this
+ * deletion owns it, does).
+ *
  * ## The shared-content guard
  *
  * Storage is content-addressed (`content/<y>/<m>/<pp>/<sha256>.<ext>`) and
@@ -42,6 +66,7 @@ import { getDb, type Database, type DatabaseOrTransaction } from '../config/post
 import { FILE_LIVE_STATUSES, files } from '../db/schema/files';
 import { fileVariants } from '../db/schema/fileVariants';
 import {
+  storageObjectDeletionPurges,
   storageObjectDeletions,
   type StorageObjectDeletionOutcome,
   type StorageObjectDeletionRow,
@@ -51,6 +76,8 @@ import { logBackgroundFailure } from '../utils/databaseReadOnly';
 import { withContentHashLock } from './contentHashLock';
 import { isHeldAsEvidence } from './contentClaims/contentBlocklist';
 import { s3Service } from './s3ServiceSingleton';
+import { getCdnInvalidationQueue } from './cdnInvalidation';
+import { MAX_URLS_PER_REQUEST, cdnUrlForKey, type CdnUrlPurger } from './cdnPurge';
 
 export const STORAGE_DELETION_LEASE_MS = 5 * 60_000;
 const BASE_BACKOFF_MS = 60_000;
@@ -90,6 +117,8 @@ export interface StorageDeletionBatchOptions {
   batchSize?: number;
   leaseMs?: number;
   store?: StorageDeletionStore;
+  /** Purges `cloud.oxy.so` URLs (Cloudflare). Defaults to the process-wide purge queue's sender. */
+  purger?: CdnUrlPurger;
   now?: () => Date;
 }
 
@@ -100,6 +129,8 @@ export interface StorageDeletionBatchResult {
   /** Deferred: an open content claim holds the bytes (see the header). */
   heldAsEvidence: number;
   failed: number;
+  /** `cloud.oxy.so` URLs Cloudflare accepted a purge for in this batch. */
+  cdnUrlsPurged: number;
 }
 
 function describeError(error: unknown): string {
@@ -283,15 +314,23 @@ export async function deleteObjectsNoLiveRowUses(
   return { deleted, kept };
 }
 
+/** Records, durably, the keys whose CDN URLs are owed a purge, before they are deleted. */
+type OweCdnPurge = (keys: readonly string[]) => Promise<void>;
+
 /** Delete every key under a prefix, page by page. Throws when more remain after the round budget. */
-async function deletePrefix(store: StorageDeletionStore, prefix: string): Promise<void> {
+async function deletePrefix(
+  store: StorageDeletionStore,
+  prefix: string,
+  owe: OweCdnPurge,
+): Promise<void> {
   for (let round = 0; round < STORAGE_DELETION_MAX_LIST_ROUNDS; round += 1) {
     const keys = await store.listKeys(prefix, LIST_PAGE_SIZE);
     if (keys.length === 0) return;
-    for (const key of keys) {
-      // A listing is bounded by the prefix; this is the belt to that brace.
-      if (key.startsWith(prefix)) await store.deleteObject(key);
-    }
+    // A listing is bounded by the prefix; this is the belt to that brace.
+    const inside = keys.filter((key) => key.startsWith(prefix));
+    // Recorded before the delete: once a key is gone no listing names it again.
+    await owe(inside);
+    for (const key of inside) await store.deleteObject(key);
   }
   if ((await store.listKeys(prefix, 1)).length > 0) {
     throw new Error(
@@ -304,6 +343,7 @@ async function deleteSpellings(
   store: StorageDeletionStore,
   row: StorageObjectDeletionRow,
   inUse: StorageSpellingsInUse,
+  owe: OweCdnPurge,
 ): Promise<void> {
   const spellings = [
     ...(inUse.base ? [] : [row.target]),
@@ -311,10 +351,77 @@ async function deleteSpellings(
   ];
   for (const key of spellings) {
     if (row.kind === 'prefix') {
-      await deletePrefix(store, key);
+      await deletePrefix(store, key, owe);
     } else {
+      await owe([key]);
       await store.deleteObject(key);
     }
+  }
+}
+
+/** The owed-purge ledger rows of one deletion row, for a bounded read. */
+function owedPurgeUrls(db: Database, deletionId: string, limit: number) {
+  return db
+    .select({ url: storageObjectDeletionPurges.url })
+    .from(storageObjectDeletionPurges)
+    .where(eq(storageObjectDeletionPurges.deletionId, deletionId))
+    .orderBy(asc(storageObjectDeletionPurges.url))
+    .limit(limit);
+}
+
+const OWE_CHUNK_SIZE = 500;
+
+/** A recorder of owed purges for one deletion row; records nothing while purging is unconfigured. */
+function oweCdnPurgesFor(db: Database, deletionId: string, purger: CdnUrlPurger): OweCdnPurge {
+  return async (keys) => {
+    if (!purger.enabled) return;
+    const urls = [...new Set(keys.map(cdnUrlForKey).filter((url): url is string => url !== null))];
+    for (let i = 0; i < urls.length; i += OWE_CHUNK_SIZE) {
+      await db
+        .insert(storageObjectDeletionPurges)
+        .values(urls.slice(i, i + OWE_CHUNK_SIZE).map((url) => ({ deletionId, url })))
+        .onConflictDoNothing();
+    }
+  };
+}
+
+let warnedPurgeUnconfigured = false;
+
+/**
+ * Purge every URL owed to one deletion row, {@link MAX_URLS_PER_REQUEST} to a
+ * request, forgetting each batch once Cloudflare accepted it, so a failure
+ * half-way keeps exactly what is still owed. Throws on the first failure.
+ * Returns how many URLs were purged. Safe to repeat: purging a URL is
+ * idempotent, and nothing is owed once the rows are gone.
+ */
+async function drainCdnPurges(
+  db: Database,
+  deletionId: string,
+  purger: CdnUrlPurger,
+): Promise<number> {
+  if (!purger.enabled) {
+    if (!warnedPurgeUnconfigured) {
+      warnedPurgeUnconfigured = true;
+      logger.warn(
+        '[StorageDeletion] CDN purge is not configured: deleted public objects stay cached at the cloud.oxy.so edge until they expire',
+      );
+    }
+    return 0;
+  }
+  let purged = 0;
+  for (;;) {
+    const batch = (await owedPurgeUrls(db, deletionId, MAX_URLS_PER_REQUEST)).map((r) => r.url);
+    if (batch.length === 0) return purged;
+    await purger.purgeUrls(batch);
+    await db
+      .delete(storageObjectDeletionPurges)
+      .where(
+        and(
+          eq(storageObjectDeletionPurges.deletionId, deletionId),
+          inArray(storageObjectDeletionPurges.url, batch),
+        ),
+      );
+    purged += batch.length;
   }
 }
 
@@ -351,10 +458,12 @@ export async function runStorageDeletionBatch(
     retainedShared: 0,
     heldAsEvidence: 0,
     failed: 0,
+    cdnUrlsPurged: 0,
   };
   if (claimed.length === 0) return result;
 
   const store = options.store ?? defaultStore;
+  const purger = options.purger ?? getCdnInvalidationQueue();
   const ownedBy = (id: string) =>
     and(
       eq(storageObjectDeletions.id, id),
@@ -364,6 +473,8 @@ export async function runStorageDeletionBatch(
 
   for (const row of claimed) {
     const attempts = row.attempts + 1;
+    const owe = oweCdnPurgesFor(db, row.id, purger);
+    let phase: 'delete' | 'cdn-purge' = 'delete';
     try {
       // Check and delete under the content-hash lock: an upload that makes these
       // bytes belong to a new live row takes the same lock around its insert, so
@@ -374,13 +485,28 @@ export async function runStorageDeletionBatch(
         async (tx): Promise<StorageObjectDeletionOutcome | 'held'> => {
           const inUse = await storageSpellingsInUse(row, tx);
           if (await isHeldAsEvidence(row.sha256, tx)) {
-            await deleteSpellings(store, row, { base: true, public: inUse.public });
+            await deleteSpellings(store, row, { base: true, public: inUse.public }, owe);
             return 'held';
           }
-          await deleteSpellings(store, row, inUse);
+          await deleteSpellings(store, row, inUse, owe);
           return inUse.base || inUse.public ? 'retained_shared' : 'deleted';
         },
       );
+      // Outside the content-hash lock: the objects are deleted, and a slow or
+      // failing Cloudflare must not hold it. A failure here backs the row off
+      // with its remaining URLs still owed (the catch below).
+      phase = 'cdn-purge';
+      const purgedUrls = await drainCdnPurges(db, row.id, purger);
+      result.cdnUrlsPurged += purgedUrls;
+      if (purgedUrls > 0) {
+        logger.info('[StorageDeletion] CDN purge complete', {
+          id: row.id,
+          accountId: row.accountId,
+          kind: row.kind,
+          outcome,
+          urls: purgedUrls,
+        });
+      }
       if (outcome === 'held') {
         await db
           .update(storageObjectDeletions)
@@ -414,7 +540,7 @@ export async function runStorageDeletionBatch(
         .update(storageObjectDeletions)
         .set({
           attempts,
-          lastError: error,
+          lastError: phase === 'cdn-purge' ? describeError(`CDN purge: ${error}`) : error,
           claimedAt: null,
           claimedBy: null,
           nextAttemptAt: new Date(now().getTime() + storageDeletionBackoffMs(attempts)),
@@ -426,6 +552,7 @@ export async function runStorageDeletionBatch(
         id: row.id,
         accountId: row.accountId,
         kind: row.kind,
+        phase,
         attempts,
         error,
       });
@@ -433,6 +560,19 @@ export async function runStorageDeletionBatch(
   }
 
   return result;
+}
+
+/** `cloud.oxy.so` URLs whose purge is still owed, for the health surface and tests. */
+export async function countPendingCdnPurges(accountId?: string): Promise<number> {
+  const [row] = await getDb()
+    .select({ count: sql<number>`count(*)::int` })
+    .from(storageObjectDeletionPurges)
+    .innerJoin(
+      storageObjectDeletions,
+      eq(storageObjectDeletions.id, storageObjectDeletionPurges.deletionId),
+    )
+    .where(accountId === undefined ? undefined : eq(storageObjectDeletions.accountId, accountId));
+  return row?.count ?? 0;
 }
 
 /** Rows still owed a delete, for the health surface and tests. */
