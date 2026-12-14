@@ -13,34 +13,41 @@ let OXY_DOCS_URL = "https://oxy.so/developers/docs/"
 let OXY_COMMUNITY_URL = "https://t.me/OxyHQInc"
 let OXY_DEVELOPERS_URL = "https://oxy.so/developers/"
 
-/// A policy of the Transparency Center (`POLICY_URLS`): its page, its words and its row's glyph.
+/// A policy of the Transparency Center (`POLICY_URLS`): its page, its words and its row's glyph. `step` is the number a
+/// deep link's `initialStep` names it by; it stays with the policy, so a policy listed between two others never
+/// renumbers a link that is already out there.
 public struct LegalPolicy: Equatable {
   public let key: String
+  public let step: Int
   public let url: String
   public let glyph: Glyph
   public let tint: ColorRole
 }
 
-/// The policies, in the screen's order; `initialStep` 1 to 7 names them in this order (`STEP_TO_DOCUMENT`).
+/// The policies, in the screen's order; `initialStep` 1 to 8 names them by their `step` (`STEP_TO_DOCUMENT`: 1 to 7, then the
+/// consumer health data policy, which sits next to the privacy policy and took the next free step).
 public let LEGAL_POLICIES: [LegalPolicy] = [
-  LegalPolicy(key: "privacyPolicy", url: "https://oxy.so/transparency/legal/privacy", glyph: .shieldCheck, tint: .success),
-  LegalPolicy(key: "termsOfService", url: "https://oxy.so/transparency/legal/terms", glyph: .fileText, tint: .primary),
-  LegalPolicy(key: "communityGuidelines", url: "https://oxy.so/company/transparency/policies/community-guidelines", glyph: .group, tint: .secondary),
-  LegalPolicy(key: "dataRetention", url: "https://oxy.so/company/transparency/policies/data-retention", glyph: .time, tint: .warning),
-  LegalPolicy(key: "contentModeration", url: "https://oxy.so/company/transparency/policies/content-moderation", glyph: .eye, tint: .info),
-  LegalPolicy(key: "childSafety", url: "https://oxy.so/company/transparency/policies/child-safety", glyph: .heart, tint: .error),
-  LegalPolicy(key: "cookiePolicy", url: "https://oxy.so/company/transparency/policies/cookies", glyph: .cookie, tint: .textTertiary),
+  LegalPolicy(key: "privacyPolicy", step: 1, url: "https://oxy.so/transparency/legal/privacy", glyph: .shieldCheck, tint: .success),
+  LegalPolicy(key: "healthPrivacy", step: 8, url: "https://oxy.so/transparency/legal/health-privacy", glyph: .pulse, tint: .success),
+  LegalPolicy(key: "termsOfService", step: 2, url: "https://oxy.so/transparency/legal/terms", glyph: .fileText, tint: .primary),
+  LegalPolicy(key: "communityGuidelines", step: 3, url: "https://oxy.so/company/transparency/policies/community-guidelines", glyph: .group, tint: .secondary),
+  LegalPolicy(key: "dataRetention", step: 4, url: "https://oxy.so/company/transparency/policies/data-retention", glyph: .time, tint: .warning),
+  LegalPolicy(key: "contentModeration", step: 5, url: "https://oxy.so/company/transparency/policies/content-moderation", glyph: .eye, tint: .info),
+  LegalPolicy(key: "childSafety", step: 6, url: "https://oxy.so/company/transparency/policies/child-safety", glyph: .heart, tint: .error),
+  LegalPolicy(key: "cookiePolicy", step: 7, url: "https://oxy.so/company/transparency/policies/cookies", glyph: .cookie, tint: .textTertiary),
 ]
 
 /// The policy a deep link's `initialStep` opens at once, or none for the whole list.
 public func legalPolicy(forStep step: String?) -> LegalPolicy? {
-  guard let raw = step, let index = Int(raw) else {
+  guard let raw = step, let number = Int(raw) else {
     return none
   }
-  if index < 1 || index > LEGAL_POLICIES.count {
-    return none
+  for policy in LEGAL_POLICIES {
+    if policy.step == number {
+      return policy
+    }
   }
-  return LEGAL_POLICIES[index - 1]
+  return none
 }
 
 /// The theme setting (`UserPreferences.theme`), and the one a press moves to (`THEME_ORDER`: system, light, dark).

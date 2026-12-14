@@ -2313,6 +2313,8 @@ const en: LocaleDict = {
       termsLink: 'Terms & Conditions',
       aupLink: 'Acceptable Use Policy',
       privacyLink: 'Privacy Policy',
+      healthPrivacyNotice: 'See also: {{healthPrivacy}}.',
+      healthPrivacyLink: 'Consumer Health Data Privacy',
     },
     useCases: {
       title: 'What brings you to Oxy Console?',

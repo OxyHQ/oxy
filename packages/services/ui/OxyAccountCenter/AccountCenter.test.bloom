@@ -18,13 +18,21 @@ test("CENTER_NOWHERE is the IPv6 loopback's closed port 1, a URL that parses, so
   #expect(URL(string: CENTER_NOWHERE)?.port == 1)
 }
 
-test("a deep link's initialStep opens its policy, 1 to 7; anything else shows the list") {
+test("a deep link's initialStep opens its policy, 1 to 8; anything else shows the list") {
   #expect(legalPolicy(forStep: "1")?.key == "privacyPolicy")
   #expect(legalPolicy(forStep: "2")?.key == "termsOfService")
   #expect(legalPolicy(forStep: "7")?.key == "cookiePolicy")
+  #expect(legalPolicy(forStep: "8")?.key == "healthPrivacy")
   #expect(legalPolicy(forStep: "0") == none)
-  #expect(legalPolicy(forStep: "8") == none)
+  #expect(legalPolicy(forStep: "9") == none)
   #expect(legalPolicy(forStep: none) == none)
+}
+
+test("the consumer health data policy sits next to the privacy policy, its page is the live one, and no step moved") {
+  #expect(LEGAL_POLICIES[1].key == "healthPrivacy")
+  #expect(LEGAL_POLICIES[1].url == "https://oxy.so/transparency/legal/health-privacy")
+  #expect(LEGAL_POLICIES.map { $0.step } == [1, 8, 2, 3, 4, 5, 6, 7])
+  #expect(accountScreenTitle(OxyAccountScreen(name: "LegalDocuments", props: ["initialStep": "8"])) == "Consumer Health Data Privacy")
 }
 
 test("the theme reads system when unset and a press moves system, light, dark, system") {

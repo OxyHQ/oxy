@@ -1201,6 +1201,10 @@ const dict = {
       title: 'Política de privacidad',
       subtitle: 'Cómo manejamos tus datos',
     },
+    healthPrivacy: {
+      title: 'Privacidad de datos de salud del consumidor',
+      subtitle: 'Cómo tratamos los datos de salud del consumidor',
+    },
     termsOfService: {
       title: 'Términos de servicio',
       subtitle: 'Términos y condiciones de uso',
