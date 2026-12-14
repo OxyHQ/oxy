@@ -189,7 +189,7 @@ function textInputOf(row: StatementOfReasonsRow): StatementTextInput {
 }
 
 /** What a delivery reported, for the creation response. */
-interface DeliveryOutcome {
+export interface DeliveryOutcome {
   inApp: boolean;
   email: 'queued' | 'no_address' | 'withheld';
   notificationId: string | null;
@@ -210,7 +210,8 @@ async function accountOf(db: DatabaseOrTransaction, userId: string) {
  * transaction. `entityId` is the statement or event id, so each distinct thing
  * notifies once.
  */
-async function deliver(
+/** Tell an account something that is not a statement itself: the notification and the email. */
+export async function deliver(
   db: DatabaseOrTransaction,
   input: {
     userId: string;
@@ -223,7 +224,7 @@ async function deliver(
     email: {
       subject: string;
       paragraphs: string[];
-      purpose: 'statement_of_reasons' | 'statement_event';
+      purpose: 'statement_of_reasons' | 'statement_event' | 'authority_order_user_notice';
     };
     sendAfter?: Date;
   },
@@ -268,7 +269,7 @@ async function deliver(
   };
 }
 
-function pushAfterCommit(userId: string, push: DeliveryOutcome['push']): void {
+export function pushAfterCommit(userId: string, push: DeliveryOutcome['push']): void {
   if (!push) return;
   void pushSystemNotification({
     notificationId: push.notificationId,

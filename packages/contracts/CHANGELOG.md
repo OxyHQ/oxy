@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.28.0
+
+Additive exports only (docs/moderation/legal-flows-design.md §2).
+
+- **Orders from public authorities (DSA art. 9 and 10).** `authorityOrderCreateSchema` (`POST /authority-orders`; the authority, its member state and the contact come from the operator's registered mailbox, never the body), `AuthorityOrderView`, `AuthorityOrderInformation`, and from `@oxy.so/contracts/client` `AUTHORITY_ORDER_KINDS`, `AUTHORITY_ORDER_STATES`, `AUTHORITY_ORDER_ACTIONS`, `AUTHORITY_ORDER_NOTICE_MODES`, `AUTHORITY_ORDER_ERROR_CODES`, `AUTHORITY_ORDER_LIMITS`, `GEO_RESTRICTION_WORLDWIDE`.
+
 ## 7.27.0
 
 Additive exports only (docs/moderation/legal-flows-design.md §3).

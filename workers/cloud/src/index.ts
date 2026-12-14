@@ -68,9 +68,31 @@ function finalize(response: Response, route: ObjectRoute | null): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
+/**
+ * The metadata key oxy-api writes on an object that may not be served in some countries
+ * (`geo-block: DE,FR`, or `*` for everywhere; docs/moderation/legal-flows-design.md §2.3), and
+ * the header the Worker keeps it in so a cached copy carries it too.
+ */
+export const GEO_BLOCK_METADATA_KEY = 'geo-block';
+export const GEO_BLOCK_HEADER = 'x-oxy-geo-block';
+
+/** Whether a viewer in `country` is refused an object marked `value`. An unknown country is served. */
+export function geoBlocked(value: string | null, country: string | undefined): boolean {
+  if (!value) return false;
+  const listed = value
+    .split(',')
+    .map((entry) => entry.trim().toUpperCase())
+    .filter(Boolean);
+  if (listed.includes('*')) return true;
+  if (!country) return false;
+  return listed.includes(country.toUpperCase());
+}
+
 function objectHeaders(object: R2Object, route: ObjectRoute): Headers {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
+  const geo = object.customMetadata?.[GEO_BLOCK_METADATA_KEY];
+  if (geo) headers.set(GEO_BLOCK_HEADER, geo);
   if (!headers.has('cache-control')) {
     headers.set('cache-control', route.defaultCacheControl ?? DEFAULT_EDGE_CACHE_CONTROL);
   }
@@ -160,7 +182,46 @@ function bucketFor(env: Env, route: ObjectRoute): R2Bucket {
   return route.bucket === 'website' ? env.WEBSITE_LEGACY : env.FILES;
 }
 
+/**
+ * An object oxy-api marked with the countries it may not be served in answers 451 (Unavailable For
+ * Legal Reasons) to a viewer there — from R2 and from the edge cache alike, since the marker travels
+ * in the cached response's headers. Nothing else about serving changes.
+ */
 export async function serveObject(
+  request: Request,
+  url: URL,
+  env: Env,
+  route: ObjectRoute,
+  deps: Deps,
+): Promise<Response> {
+  const response = await serveObjectUnrestricted(request, url, env, route, deps);
+  const geo = response.headers.get(GEO_BLOCK_HEADER);
+  if (!geo) return response;
+  const country = (request as Request & { cf?: { country?: string } }).cf?.country;
+  if (geoBlocked(geo, country)) {
+    await response.body?.cancel();
+    return new Response(
+      JSON.stringify({
+        error: 'UNAVAILABLE_FOR_LEGAL_REASONS',
+        message: 'This content is not available in your country.',
+      }),
+      {
+        status: 451,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          // Another viewer, another country: never reuse this answer.
+          'cache-control': 'private, no-store',
+          'access-control-allow-origin': '*',
+        },
+      },
+    );
+  }
+  const headers = new Headers(response.headers);
+  headers.delete(GEO_BLOCK_HEADER);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+async function serveObjectUnrestricted(
   request: Request,
   url: URL,
   env: Env,

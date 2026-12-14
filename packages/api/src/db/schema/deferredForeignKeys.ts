@@ -23,6 +23,12 @@ import { mentionBoostWithdrawals } from './mentionBoostWithdrawals';
 import { creditPackCheckoutIntents } from './creditPackCheckoutIntents';
 import { storageByteReservations } from './storageByteReservations';
 import { contentClaimEvents, contentClaimTargets } from './contentClaims';
+import {
+  authorityOrderEvents,
+  authorityOrderTargets,
+  authorityOrders,
+  fileGeoRestrictions,
+} from './authorityOrders';
 import { moderationJuryCases } from './moderationJuryCases';
 import { moderationDirectives } from './moderationDirectives';
 import { moderationMailOutbox } from './moderationMailOutbox';
@@ -1112,6 +1118,41 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     reason:
       'CrowdSource’s id of the case Oxy opened (docs/moderation/legal-flows-design.md §3.6): ' +
       'another service’s row, in another database.',
+  },
+  {
+    table: authorityOrders,
+    column: authorityOrders.authorityId,
+    reason:
+      'The id of a registry entry in code (`config/authorityRegistry.ts`), not a row: an order keeps the ' +
+      'authority as it was when it was sent.',
+  },
+  {
+    table: authorityOrderTargets,
+    column: authorityOrderTargets.entityId,
+    reason:
+      "The entity's id in the application's own database (a Mention post) for a page an order names: " +
+      'never resolvable here.',
+  },
+  {
+    table: authorityOrderTargets,
+    column: authorityOrderTargets.directiveId,
+    reason:
+      'The directive that told an application to restrict a page. Directives are append-only and never ' +
+      'removed while an order refers to them; the record of what Oxy ordered outlives the application.',
+  },
+  {
+    table: authorityOrderEvents,
+    column: authorityOrderEvents.actorUserId,
+    reason:
+      'The operator who acted on an order. An audit trail that lost its actor when their account was ' +
+      'deleted would not be one, and the trail is append-only.',
+  },
+  {
+    table: fileGeoRestrictions,
+    column: fileGeoRestrictions.sourceId,
+    reason:
+      'The id of what caused a territorial restriction, named by `source_type` (an authority order): ' +
+      'the record must outlive its cause.',
   },
   {
     table: contentClaimEvents,

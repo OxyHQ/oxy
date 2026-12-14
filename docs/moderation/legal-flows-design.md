@@ -1,7 +1,7 @@
 # Legal moderation flows — design (DSA art. 9/10/17, DMCA § 512)
 
 Status: design for OxyHQ/oxy (`packages/api`, built by this thread) and OxyHQ/Mention (built by the second
-thread from this document). Written 2026-12-14. A copy lives in the oxy repo at
+thread from this document). Written 2026-12-14; **updated the same day to say what was built** (§8). A copy lives in the oxy repo at
 `docs/moderation/legal-flows-design.md`; this file is the one the Mention thread reads.
 
 Binding inputs (from Nate and Legal):
@@ -256,7 +256,7 @@ What the application must do on each action:
 | `statement_of_reasons_text` | the order's reasons as the authority gave them (art. 9(2)(a)) |
 | `issued_at`, `received_at`, `deadline_at` | |
 | `territorial_scope` | text[] ISO codes the order covers (art. 9(2)(a)(iii)); default `[member_state]`; **removal when scope is every EU state is not assumed** — default is geo-restriction to the scope |
-| `action` | `remove` (worldwide) \| `geo_restrict` (the scope) — art. 9 orders are territorially limited, `remove` is accepted only when the order says it is needed outside the territory (flag `worldwide_justified` text required) |
+| `action` | `geo_restrict` (the scope, the default) \| `remove` (everywhere; `worldwide_justification` required). For an Oxy **file** `remove` is a restriction in every country (`*`) enforced by the Worker; it does not put the bytes on the upload blocklist (that list belongs to claims) |
 | `user_notice` | `allowed` \| `prohibited` \| `delayed` + `notify_after` |
 | `state` | see below |
 | `applied_at`, `ack_sent_at`, `confirmation_sent_at`, `failed_reason` | |
@@ -266,14 +266,15 @@ What the application must do on each action:
 types: `received`, `acknowledged`, `target_resolved`, `applied`, `directive_issued`, `directive_acked`, `user_notified`,
 `user_notice_withheld`, `user_notice_released`, `effect_confirmed`, `information_provided`, `rejected`, `failed`.
 
-State machine (`state`):
+State machine (`state`), as built:
 
 ```
-received ──validate──► rejected                     (malformed, unknown authority, unresolvable target: reasons mailed to the contact)
-received ──► applying ──all targets enforced──► applied ──effect mailed──► confirmed
-applying ──target stuck past ENFORCEMENT_GRACE──► (stays applying; flagged in the log + metric; sweeper keeps retrying)
-information orders: received → applying (assemble) → applied → confirmed (data available to the authority operator)
+intake ──nothing it names can be found──► rejected   (reason mailed to the contact)
+intake ──► applying ──every target enforced──► confirmed   (effect mailed; `applied_at` = `confirmed_at`)
+applying ──an application has not answered──► stays applying; `resume-open-authority-orders` retries each tick
+information orders: intake ──► confirmed immediately (the data is read through the operator's GET)
 ```
+A target the order names that matches nothing is closed with a note (`No Oxy file or registered application page matches this link`) and reported in the confirmation; the order is rejected only when NOTHING it names can be found.
 
 Everything happens inside the request or the sweep, never in a queue a person reads:
 
@@ -287,7 +288,7 @@ Everything happens inside the request or the sweep, never in a queue a person re
    (`trigger='authority_order'`, `decision_basis='authority'`, `decision_automated=false`, `contest.kind='authority_redress'`,
    `redress[0] = { kind:'authority', authority, memberState, text: 'Contact <authority> (<member state>) or bring an action before a competent court of <member state>, …' }`) — **no jury appeal is offered**.
    `user_notice='prohibited'` stores the statement with `notice='withheld'`; `delayed` with `deliver_after`.
-   `POST /authority-orders/:id/release-notice` (the submitting authority) releases it early.
+   `POST /authority-orders/:id/release-notice` (an operator of the same authority) releases it early. Endpoints: `POST /authority-orders`, `GET /authority-orders`, `GET /authority-orders/:id`, `GET /authority-orders/:id/information`, `POST /authority-orders/:id/release-notice`.
 4. When every target is enforced the **effect confirmation** (art. 9(5)) is mailed to the contact: what was done,
    when, scope, per-target result, reference. `confirmed`.
 5. Information orders (art. 10): the order names exactly one account (handle, id or verified email). Oxy assembles a
@@ -297,7 +298,7 @@ Everything happens inside the request or the sweep, never in a queue a person re
    automatic provision of subscriber data without review (the alternative is intake + notification only, with
    manual fulfilment, which contradicts the no-staff rule).
 
-### 2.3 Geo-restriction at serving time
+### 2.3 Geo-restriction at serving time (as built)
 
 * **Application content** (Mention posts): `geo_restrict` directive (§1.5); the application enforces with its proven
   country.
@@ -309,7 +310,8 @@ Everything happens inside the request or the sweep, never in a queue a person re
   `451 Unavailable For Legal Reasons` when `geo-block` contains `request.cf.country` — on a cache hit too, because the
   fill stores the value in a response header `x-oxy-geo-block`. Private/unlisted files are not served by the Worker;
   `GET /assets/:id/stream` and downloads are by owner/grant only and are not territorial.
-* Lifting a restriction rewrites the metadata and purges again.
+* The Worker answers `451` **from the edge cache too** (the marker is a response header, `x-oxy-geo-block`, stripped before the response leaves), and serves a viewer whose country it does not know unless the object is marked `*`. `s3Service.setObjectMetadata` rewrites the metadata in place (objects over 5 GiB are refused and retried by the sweep, which logs an error); the sweep `reconcile-geo-restrictions` re-marks every active restriction at least hourly, so a rendition made later is covered.
+* **Not built:** lifting a restriction (an authority withdrawing an order) — the table has `lifted_at`, nothing sets it yet.
 
 ## 3. DMCA § 512(c)/(g)
 
@@ -379,8 +381,9 @@ State machine (claim):
 received ──auto valid──► actioned
 received ──auto incomplete──► rejected
 actioned ──owner counter-notice──► counter_noticed            (existing endpoint POST /content-claims/counter-notices)
-counter_noticed ──every notice resolved, all blocks lifted──► reinstated
-counter_noticed ──claimant proof of suit for a notice──► (that notice: suit_filed) ──► upheld when no notice is still pending
+counter_noticed ──no notice pending, nothing of the claim still blocked──► reinstated
+counter_noticed ──no notice pending, a suit was filed, blocks stand──► upheld
+counter_noticed ──no notice pending, blocks stand for owners who never disputed──► actioned   (they may still send a counter-notice)
 ```
 
 Per **counter-notice** (`content_claim_counter_notices` gets `reinstate_at`, `reinstate_by`, `resolution`
@@ -428,12 +431,13 @@ A jury never delays reinstatement; an unavailable jury never blocks it.
 * `content_claims`: `+ automated boolean not null default false`.
 * `content_claim_targets`: `resolution` gains `app_resource`; `+ application_id, entity_type, entity_id, directive_id`;
   CHECKs updated.
-* `content_claim_counter_notices`: `+ reinstate_at, reinstate_by, resolution, resolved_at`.
+* `content_claim_counter_notices`: `+ reinstate_at, reinstate_by, resolution, resolved_at`, and `target_ids` (the pages the notice covers; `cardinality(file_ids) + cardinality(target_ids)` is 1–50). A notice reinstates only ITS files and pages, so two owners of the same bytes each get their own statutory dates.
 * `content_claim_suit_notices` (new, sealed like counter-notices): court, case number, filed-on, statement, signature.
 * `content_claim_events.action` adds `auto_validated`, `auto_rejected_incomplete`, `directive_issued`, `directive_acked`,
   `reinstatement_scheduled`, `proof_of_suit_received`, `reinstated_by_schedule`, `jury_dispute_opened`, `jury_decided`.
-* Notification kinds add `claim_incomplete`, `claim_suit_proof_received`, `content_blocked` is superseded by the SoR for
-  the owner (the old email is no longer sent for automated claims; staff-path claims keep it).
+* Emails: the incomplete-notice reply, the claimant's jury update and the repeat-infringer warning go through the moderation mail outbox (`dmca_notice_incomplete`, `dmca_claimant_update`, `repeat_infringer_warning`); the owner's removal email is the statement of reasons for every claim now (the old `content_blocked` email is no longer sent); the claimant's copy of a counter-notice carries the proof-of-suit link. Staff are not alerted to a counter-notice on an automated claim.
+* Staff endpoints answer `409 CONTENT_CLAIM_AUTOMATED` for an automated claim: nobody reviews it.
+* `content_claim_targets`: `+ author_user_id` (from the application's acknowledgement).
 
 ### 3.5 Repeat infringer policy (§ 512(i)) — constants in code
 
@@ -468,6 +472,8 @@ Worker (same sweep) opens (`sending`, retried with backoff — the case id is id
 (`in_review`), and on `decided` applies the consequence (§3.3 or, for a `statement_appeal`, creates the follow-up event
 `contest_decided` and — if overturned — lifts the account limitation and writes `restriction_lifted`).
 Gateway: `services/legalModeration/crowdSourceDisputeGateway.ts` (like `aidReviewGateway.ts`).
+**As built:** the sweep opens a case every minute it is `sending` (backoff 1 min doubling to 6 h, given up after 25 tries), reads it every 15 minutes, and takes a decision with an `outcome` as the verdict (`violation` / `no_violation`, anything else is inconclusive). The jury reads two paragraphs — the rights holder's description of the work and the poster's description and explanation — **with no name, address, email or account id**.
+
 **Deployment dependency (not code):** CrowdSource must have a tenant for the Oxy workload application
 (`bootstrapFirstParty`, `docs/integration.md` there); until it does the open call fails, cases stay `sending`, the statutory track is unaffected and
 no strike is ever confirmed on a jury basis (they time out to the default above). CrowdSource also cannot show **user-owned file bytes** to a
@@ -513,3 +519,15 @@ jury (its evidence check requires files owned by the tenant), so the dispute cas
 4. Automatic account termination for repeat infringers (designed as off; suspension only).
 5. CrowdSource tenant for Oxy's workload (`bootstrapFirstParty`) and its inability to show user-owned bytes to a jury.
 6. The appeal screen lives in Mention (`mention.org`); users of other apps are deep-linked there until a neutral Oxy page exists (accounts app is out of scope).
+
+## 8. What is built, and what is not (end of the first release)
+
+| Piece | oxy PR | Status |
+|---|---|---|
+| Statements of reasons, mail outbox, directives, sweep clock | #2697 | built |
+| DMCA automation: validator, auto-takedown, pages through directives, statutory clock, proof of suit, jury disputes, strikes, upload suspension, statement appeal | #2698 | built |
+| Authority orders (art. 9/10), registry, acknowledgements and confirmations, geo-restriction of Oxy files and the cloud Worker | this PR | built; **registry empty until Legal supplies it** |
+| Directive push (signed event to the application's webhook) | — | not built; the polling feed is the contract |
+| Lifting a territorial restriction / withdrawing an order | — | not built |
+| Neutral Oxy appeal page (the accounts app is out of scope) | — | statements deep-link to Mention's screen |
+| Mention side (§6) | Mention thread | not in this repo |
