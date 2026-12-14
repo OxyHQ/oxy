@@ -2,9 +2,20 @@ import OxyCore
 import OxyDeviceSession
 import OxyClient
 
+// MINT_NOWHERE is a closed port of the IPv6 loopback: the kernel refuses it at once (a proxy is not asked where NO_PROXY lists the
+// loopback, as the sandbox's does). Why not `http://127.0.0.1:1`: a sandbox that drops a closed IPv4 port instead of refusing it (an agent's on the
+// owner's PC) made every request wait out the test's 5 s, and the tests timed out. It must parse: a base URL that does not
+// is replaced by api.oxy.so (`oxyHTTPClient`), and the tests would ask production.
+let MINT_NOWHERE = "http://[::1]:1"
+
 // A token whose `exp` is 1900000000 (`{"userId":"u1","sessionId":"s1","exp":1900000000,"type":"access"}`).
 let EXPIRING_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1MSIsInNlc3Npb25JZCI6InMxIiwiZXhwIjoxOTAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.signature"
 let EXP_MS: Double = 1900000000000.0
+
+test("MINT_NOWHERE is the IPv6 loopback's closed port 1, a URL that parses, so no test here waits on the network or asks api.oxy.so") {
+  #expect(URL(string: MINT_NOWHERE)?.host == "[::1]")
+  #expect(URL(string: MINT_NOWHERE)?.port == 1)
+}
 
 test("the timer fires 60 s before exp") {
   #expect(refreshDelayMs(expSeconds: 1900000000.0, nowMs: EXP_MS - 600000.0, awaitingExpiry: false) == 540000.0)
@@ -39,7 +50,7 @@ test("a signed-in session arms the timer from its token, and signing out ends it
   let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: EXPIRING_TOKEN, expiresAt: "2030-03-17T17:46:40.000Z")
   _ = await store.save(state)
   let clock = { EXP_MS - 600000.0 }
-  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: "http://127.0.0.1:1"), claims: decodeAccessTokenClaims, clock: clock, native: false)
+  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: MINT_NOWHERE), claims: decodeAccessTokenClaims, clock: clock, native: false)
   _ = await session.boot()
   let scheduler = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: clock)
   await scheduler.schedule()
@@ -53,7 +64,7 @@ test("an opaque token arms nothing") {
   let store = SecureCredentialStore(name: "refresh.opaque")
   let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "opaque", expiresAt: "2099-01-01T00:00:00.000Z")
   _ = await store.save(state)
-  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: "http://127.0.0.1:1"), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
+  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: MINT_NOWHERE), claims: decodeAccessTokenClaims, clock: { 1000.0 }, native: false)
   _ = await session.boot()
   let scheduler = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: { 1000.0 })
   await scheduler.schedule()
@@ -66,7 +77,7 @@ test("back in front, a token far from exp is armed afresh, and one inside the le
   let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: EXPIRING_TOKEN, expiresAt: "2030-03-17T17:46:40.000Z")
   _ = await store.save(state)
   let far = { EXP_MS - 600000.0 }
-  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: "http://127.0.0.1:1"), claims: decodeAccessTokenClaims, clock: far, native: false)
+  let session = OxySession(store: store, minter: HttpDeviceTokenMinter(baseURL: MINT_NOWHERE), claims: decodeAccessTokenClaims, clock: far, native: false)
   _ = await session.boot()
   let scheduler = TokenRefreshScheduler(session: session, claims: decodeAccessTokenClaims, clock: far)
   await scheduler.onForeground()
