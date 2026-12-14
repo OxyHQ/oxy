@@ -21,6 +21,7 @@ import { applications } from "../src/db/schema/applications";
 import {
   APPLICATION_SCOPES,
   type ApplicationScope,
+  includesScope,
 } from "../src/utils/applicationScopes";
 import { isCredentialUsable } from "../src/utils/credentialUsability";
 
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
     throw new Error(`Active application id "${appId}" was not found`);
   }
   const missingFromApplication = additions.filter(
-    (scope) => !application.scopes.includes(scope),
+    (scope) => !includesScope(application.scopes, scope),
   );
   if (missingFromApplication.length > 0) {
     throw new Error(
@@ -125,10 +126,14 @@ async function main(): Promise<void> {
 
   // An empty credential scope list inherits the application's full live scope
   // set. Writing additions into it would accidentally NARROW existing authority.
+  // A scope already held under its former spelling is not an addition.
+  const newScopes = additions.filter(
+    (scope) => !includesScope(credential.scopes, scope),
+  );
   const desiredScopes =
     credential.scopes.length === 0
       ? []
-      : [...new Set([...credential.scopes, ...additions])];
+      : [...new Set([...credential.scopes, ...newScopes])];
   const changed = desiredScopes.length !== credential.scopes.length;
   if (changed && !dryRun) {
     await db
@@ -147,9 +152,7 @@ async function main(): Promise<void> {
       credentialId: credential.id,
       environment: credentialEnvironment,
       inheritedApplicationScopes: credential.scopes.length === 0,
-      addedScopes: changed
-        ? additions.filter((scope) => !credential.scopes.includes(scope))
-        : [],
+      addedScopes: changed ? [...new Set(newScopes)] : [],
       resultingScopes: desiredScopes,
       changed,
       dryRun,
