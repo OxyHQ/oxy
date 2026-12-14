@@ -284,10 +284,11 @@ public struct OxyDeviceCodeEntry: View {
             value = formatDeviceUserCodeInput(typed)
             invalid = false
           }), deviceText("device.enterLabel"))
-            // The code's own box, as the original draws it: 12 round, 24 in the monospaced face, centred, 56 tall (its 12 above and
-            // below a 32 line).
+            // The code's own box, as the original draws it: 12 round, 24 in the monospaced face at its widest tracking (`tracking-widest`,
+            // 0.1em, the placeholder too), centred, 56 tall (its 12 above and below a 32 line).
             .font("24")
             .font(.mono)
+            .tracking(.widest)
             .textAlign(.center)
             .frame(height: DEVICE_CODE_FIELD_HEIGHT)
             .placeholder("XXXX-XXXX")
