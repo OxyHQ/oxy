@@ -1,6 +1,6 @@
-// The Trust Center (`TrustCenterScreen.tsx`): the active account's reputation (the organization, project or bot when switched to,
+// The Trust Center (`TrustCenterScreen.tsx`): the active account's ethos (the organization, project or bot when switched to,
 // else the person), its tier and what it means, the rows into the Leaderboard, Rules, Rewards, About and the FAQ, and its latest
-// ledger entries. The balance and the ledger are read together (`GET /reputation/:id/balance`, `GET /reputation/:id/transactions`),
+// ledger entries. The balance and the ledger are read together (`GET /ethos/:id/balance`, `GET /ethos/:id/transactions`),
 // keyed by the account's id, so a profile write never reads them again. While they are read, the history's skeleton; unread, the
 // error under the rows.
 

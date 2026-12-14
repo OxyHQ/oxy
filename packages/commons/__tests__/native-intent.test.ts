@@ -72,3 +72,18 @@ describe('redirectSystemPath — card deep link', () => {
     expect(redirect('/link?id=nope')).toBe('/link?id=nope');
   });
 });
+
+describe('redirectSystemPath — the Ethos tab group’s former name', () => {
+  it('sends a `(reputation)` path to `(ethos)`, keeping the rest', () => {
+    expect(redirect('/(tabs)/(reputation)')).toBe('/(tabs)/(ethos)');
+    expect(redirect('oxycommons:///(tabs)/(reputation)/validate')).toBe(
+      'oxycommons:///(tabs)/(ethos)/validate',
+    );
+    expect(redirect('(reputation)/validate/abc?from=push')).toBe('(ethos)/validate/abc?from=push');
+  });
+
+  it('leaves a path that only mentions the word alone', () => {
+    expect(redirect('/attest?subject=x&ctx=reputation')).toBe('/attest?subject=x&ctx=reputation');
+    expect(redirect('/validate')).toBe('/validate');
+  });
+});

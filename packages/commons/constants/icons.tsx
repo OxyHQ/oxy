@@ -6,7 +6,7 @@
  *    Metro does not tree-shake, so naming one glyph through that barrel bundles
  *    all of them. Collecting the subpath imports here keeps that rule in one
  *    place.
- * 2. **Several icons are DATA.** `lib/civic/reputation-activity.ts` maps a civic
+ * 2. **Several icons are DATA.** `lib/civic/ethos-activity.ts` maps a civic
  *    action type to a glyph and the settings screens build row tables; those
  *    need a value to put in a record, and a component reference is that value.
  *

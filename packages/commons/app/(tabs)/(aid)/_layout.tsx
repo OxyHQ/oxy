@@ -4,8 +4,8 @@ import { ErrorFallback } from '@/components/error-fallback';
 
 /**
  * Aid tab stack: the person's aid decisions (`index`), one decision
- * (`[decisionId]`) and the consent to a jury review (`review/[decisionId]`). It sits beside Reputation in the tab bar and shares nothing
- * with it: reputation never counts in aid (oxy ADR 0071).
+ * (`[decisionId]`) and the consent to a jury review (`review/[decisionId]`). It sits beside Ethos in the tab bar and shares nothing
+ * with it: ethos never counts in aid (oxy ADR 0071).
  */
 export default function AidTabLayout() {
   return (

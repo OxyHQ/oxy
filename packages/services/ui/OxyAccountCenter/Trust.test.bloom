@@ -10,8 +10,8 @@ test("the balance reads its total and tier, none without a total; the ledger rea
   let ledger = readTrustLedger(try! JSON.parse("{\"data\":[{\"id\":\"t1\",\"points\":5,\"actionType\":\"post\",\"category\":\"content\",\"createdAt\":\"2026-01-01T00:00:00Z\"},{\"points\":1}],\"pagination\":{\"total\":2}}"))
   #expect(ledger.map { $0.id } == ["t1"])
   #expect(ledger[0].points == 5)
-  #expect(trustBalancePath("a b") == "/reputation/a%20b/balance")
-  #expect(trustLedgerPath("u1") == "/reputation/u1/transactions?limit=20&offset=0")
+  #expect(trustBalancePath("a b") == "/ethos/a%20b/balance")
+  #expect(trustLedgerPath("u1") == "/ethos/u1/transactions?limit=20&offset=0")
 }
 
 test("an entry's title is its reason, else its action, else none; points carry their sign") {
@@ -51,8 +51,8 @@ test("achievements unlock by the total; those the server does not count stay loc
 }
 
 test("the FAQ matches a question or an answer, any case, and shows all for an empty search") {
-  let entries = [TrustFAQEntry(key: "what", question: "What is Oxy Trust?", answer: "A reputation system"), TrustFAQEntry(key: "lose", question: "Can I lose it?", answer: "Yes, harmful actions")]
-  #expect(matchingTrustFAQ(entries, " REPUTATION ").map { $0.key } == ["what"])
+  let entries = [TrustFAQEntry(key: "what", question: "What is Oxy Trust?", answer: "An ethos system"), TrustFAQEntry(key: "lose", question: "Can I lose it?", answer: "Yes, harmful actions")]
+  #expect(matchingTrustFAQ(entries, " ETHOS ").map { $0.key } == ["what"])
   #expect(matchingTrustFAQ(entries, "harmful").map { $0.key } == ["lose"])
   #expect(matchingTrustFAQ(entries, "").count == 2)
   #expect(matchingTrustFAQ(entries, "zzz").isEmpty)

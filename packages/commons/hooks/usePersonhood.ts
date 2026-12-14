@@ -6,7 +6,7 @@
  * biometricBound, sybilPenalty, breakdown }`); `civic.personhood()` is the same
  * read for the authenticated user. Both are wrapped here so the personhood
  * status screen and the scanned-card badge get the same offline-first behaviour
- * as `useCivicCard` / `useCivicReputation`: a previously-resolved snapshot is
+ * as `useCivicCard` / `useCivicEthos`: a previously-resolved snapshot is
  * served from the in-memory cache immediately and survives going offline. The
  * query key is namespaced under `civic` so it never collides with the SDK's
  * account/session caches, and shares the per-subject key with the vouch flow's

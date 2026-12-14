@@ -29,7 +29,7 @@ export default function ValidatorInboxScreen() {
   const { data, isPending, isError, refetch } = useValidatorInbox();
 
   const open = useCallback(
-    (id: string) => router.push({ pathname: '/(tabs)/(reputation)/validate/[id]', params: { id } }),
+    (id: string) => router.push({ pathname: '/(tabs)/(ethos)/validate/[id]', params: { id } }),
     [router],
   );
 

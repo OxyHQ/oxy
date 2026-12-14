@@ -61,7 +61,7 @@ it('says what the jury sees, and sends nothing without consent', () => {
   const screen = page(<RequestAidReviewScreen />);
   const text = screen.container.textContent ?? '';
   expect(text).toContain('A blind jury of 5 people, from any country');
-  expect(text).toContain('never sees your name, bio, photo or reputation');
+  expect(text).toContain('never sees your name, bio, photo or Ethos');
   expect(text).toContain('deleted 30 days after the final decision');
 
   fireEvent.click(screen.getByTestId('aid-submit-review'));

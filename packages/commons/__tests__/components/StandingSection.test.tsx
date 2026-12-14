@@ -3,11 +3,11 @@ import { render } from '@testing-library/react';
 import { __resetOxyState, __setOxyState } from '@/__mocks__/oxy-services';
 import { __resetAsyncStorage } from '@/__mocks__/async-storage';
 import { LocaleProvider } from '@/lib/i18n/locale-context';
-import { StandingSection } from '@/components/reputation/StandingSection';
-import { deriveReputationSources } from '@/lib/civic/reputation-sources';
-import type { ReputationBalance } from '@oxy.so/contracts';
+import { StandingSection } from '@/components/ethos/StandingSection';
+import { deriveEthosSources } from '@/lib/civic/ethos-sources';
+import type { EthosBalance } from '@oxy.so/contracts';
 
-const BALANCE: ReputationBalance = {
+const BALANCE: EthosBalance = {
   userId: 'me',
   total: 47,
   positive: 57,
@@ -30,8 +30,8 @@ const BALANCE: ReputationBalance = {
   updatedAt: new Date().toISOString(),
 };
 
-function renderStanding(balance: ReputationBalance, isOffline = false) {
-  const sources = deriveReputationSources(balance.breakdown);
+function renderStanding(balance: EthosBalance, isOffline = false) {
+  const sources = deriveEthosSources(balance.breakdown);
   return render(
     <LocaleProvider>
       <StandingSection balance={balance} sources={sources} isOffline={isOffline} />
@@ -55,7 +55,7 @@ describe('StandingSection', () => {
     expect(container.textContent).toContain('53 to Trusted');
   });
 
-  it('renders positive reputation sources with labels and point values', () => {
+  it('renders positive ethos sources with labels and point values', () => {
     const { container } = renderStanding(BALANCE);
     expect(container.textContent).toContain('Real life');
     expect(container.textContent).toContain('Peer & civic');
@@ -85,7 +85,7 @@ describe('StandingSection', () => {
   });
 
   it('shows the empty composition state when nothing has been earned or penalised', () => {
-    const emptyBalance: ReputationBalance = {
+    const emptyBalance: EthosBalance = {
       ...BALANCE,
       total: 0,
       positive: 0,
@@ -93,7 +93,7 @@ describe('StandingSection', () => {
       breakdown: { content: 0, social: 0, trust: 0, moderation: 0, physical: 0, penalties: 0 },
     };
     const { container } = renderStanding(emptyBalance);
-    expect(container.textContent).toContain('No reputation earned yet');
+    expect(container.textContent).toContain('No Ethos earned yet');
   });
 
   it('surfaces the offline chip when rendering cached data offline', () => {

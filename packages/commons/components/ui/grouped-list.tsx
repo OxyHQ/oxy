@@ -8,8 +8,8 @@ interface GroupedListProps {
 
 /**
  * Stacks rows with a single Bloom `Divider` between them — no surrounding card,
- * no per-row box: the flat language the reputation screen was designed in (see
- * `docs/superpowers/specs/2026-06-27-reputation-screen-redesign.md`).
+ * no per-row box: the flat language the ethos screen was designed in (see
+ * `docs/superpowers/specs/2026-06-27-ethos-screen-redesign.md`).
  *
  * Not `GroupedSection`, which draws a rounded CARD: the settings screens are
  * grouped cards, and these flat lists deliberately are not.

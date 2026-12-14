@@ -7,7 +7,7 @@ import { Icons } from '@/constants/icons';
 import { useColors } from '@/hooks/useColors';
 import { useTranslation } from '@/lib/i18n';
 
-interface ReputationHeaderProps {
+interface EthosHeaderProps {
   /** The big page title. */
   title: string;
   /** Pending validation requests — surfaced as a count badge on the duty button. */
@@ -21,7 +21,7 @@ interface ReputationHeaderProps {
  * the validator inbox — the persistent civic-duty shortcut. Bloom's count badge
  * overlays the button when validation requests are waiting.
  */
-export function ReputationHeader({ title, pendingCount, onOpenDuty }: ReputationHeaderProps) {
+export function EthosHeader({ title, pendingCount, onOpenDuty }: EthosHeaderProps) {
   const colors = useColors();
   const { t } = useTranslation();
 

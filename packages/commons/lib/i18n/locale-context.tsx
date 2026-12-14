@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import { I18nManager } from 'react-native';
 import { useOxy, useUpdateProfile } from '@oxy.so/services';
 import { getBaseLanguage, isRTLLocale, normalizeLocale } from '@oxy.so/core';

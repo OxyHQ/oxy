@@ -81,8 +81,8 @@ describe('the glyph vocabulary', () => {
 
   it('is not reached by a name nothing renders', () => {
     // A weaker claim than "no unused entry", ON PURPOSE. Several icons are
-    // DATA — `SOURCE_ICON` in StandingSection keys them by reputation source,
-    // `ACTION_META` in reputation-activity by civic action — so the name never
+    // DATA — `SOURCE_ICON` in StandingSection keys them by ethos source,
+    // `ACTION_META` in ethos-activity by civic action — so the name never
     // appears next to the word "icon" and a textual usage check cannot see it.
     // A gate that reports those as dead would be wrong, and a wrong gate is
     // worse than none. What IS checkable: every name the app writes has to

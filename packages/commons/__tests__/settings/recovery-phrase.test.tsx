@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import { KeyManager, IdentityUnavailableError } from '@oxy.so/core/crypto';
 import { LocaleProvider } from '@/lib/i18n/locale-context';

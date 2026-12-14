@@ -9,8 +9,8 @@
  * rotateX/rotateY`, so together they read as genuine 3D.
  */
 
-import { type ReactNode } from 'react';
-import { type StyleProp, type ViewStyle } from 'react-native';
+import type { ReactNode } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
 
 import { createContext, useContext } from 'react';
 import Animated, {

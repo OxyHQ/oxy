@@ -1,16 +1,16 @@
 /**
- * Pure "standing" derivations for the reputation hero.
+ * Pure "standing" derivations for the ethos hero.
  *
- * Translates a `ReputationBalance` into the two things the hero renders that are
+ * Translates a `EthosBalance` into the two things the hero renders that are
  * not already on the wire:
  *
  *   1. `getTierProgress(tier, total)` — where the user sits on the points ladder
  *      and how far the NEXT tier is. The point thresholds mirror the server's
- *      single source of truth, `packages/api/src/utils/reputation.constants.ts`
+ *      single source of truth, `packages/api/src/utils/ethos.constants.ts`
  *      (`TRUST_TIER_TRUSTED_MIN` / `TRUST_TIER_HIGH_TRUST_MIN`). Commons cannot
  *      import `@oxy.so/api`, so the values are mirrored here with a reference
  *      comment — the same pattern `card-presentation.ts` (mirrors the wire enums)
- *      and `reputation-sources.ts` (mirrors the breakdown) already use.
+ *      and `ethos-sources.ts` (mirrors the breakdown) already use.
  *   2. The human-facing influence multiplier and reliability percent, formatted
  *      from the already-capped `influence` / `reliability` blocks.
  *
@@ -20,12 +20,12 @@
  * (`total < 0` or a high abuse score) and likewise has no forward progress.
  */
 
-import type { TrustTier, ReputationInfluence, ReputationReliability } from '@oxy.so/contracts';
+import type { TrustTier, EthosInfluence, EthosReliability } from '@oxy.so/contracts';
 
-/** Minimum lifetime total for the `trusted` tier (mirror reputation.constants.ts). */
+/** Minimum lifetime total for the `trusted` tier (mirror ethos.constants.ts). */
 export const TRUST_TIER_TRUSTED_MIN = 100;
 
-/** Minimum lifetime total for the `high_trust` tier (mirror reputation.constants.ts). */
+/** Minimum lifetime total for the `high_trust` tier (mirror ethos.constants.ts). */
 export const TRUST_TIER_HIGH_TRUST_MIN = 500;
 
 /**
@@ -102,7 +102,7 @@ export function getTierProgress(tier: TrustTier, total: number): TierProgress {
  * Format the capped default influence weight as a multiplier chip value, e.g.
  * `1.4 → "×1.4"`. The weight is already clamped to [0.1, 3.0] server-side.
  */
-export function formatInfluenceMultiplier(influence: ReputationInfluence): string {
+export function formatInfluenceMultiplier(influence: EthosInfluence): string {
   return `×${influence.defaultWeight.toFixed(1)}`;
 }
 
@@ -110,6 +110,6 @@ export function formatInfluenceMultiplier(influence: ReputationInfluence): strin
  * Format report reliability as a whole-percent chip value, e.g. `0.9 → "90%"`.
  * A user with no report history scores a neutral 0.5 (`"50%"`).
  */
-export function formatReliabilityPercent(reliability: ReputationReliability): string {
+export function formatReliabilityPercent(reliability: EthosReliability): string {
   return `${Math.round(clamp(reliability.reportAccuracyScore, 0, 1) * 100)}%`;
 }

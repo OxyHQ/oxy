@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { __resetOxyState, __setOxyState } from '@/__mocks__/oxy-services';
 import { LocaleProvider } from '@/lib/i18n/locale-context';

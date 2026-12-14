@@ -21,7 +21,7 @@ import { useTranslation } from '@/lib/i18n';
  * highlight correct through deep links and the Android back gesture, which move
  * the navigator without going through the bar.
  */
-const TAB_ROUTES = ['(id)', '(reputation)', '(aid)', '(settings)'] as const;
+const TAB_ROUTES = ['(id)', '(ethos)', '(aid)', '(settings)'] as const;
 
 /**
  * Glyph size. Bloom icons take a size KEYWORD, not a number; `md` is 20px,
@@ -75,8 +75,8 @@ export function CommonsTabBar({ state, navigateToTab }: BottomTabBarProps) {
         activeIcon: <RiUserFill size={ICON_SIZE} />,
       },
       {
-        name: '(reputation)',
-        label: t('tabs.reputation'),
+        name: '(ethos)',
+        label: t('tabs.ethos'),
         icon: <RiStarLine size={ICON_SIZE} />,
         activeIcon: <RiStarFill size={ICON_SIZE} />,
       },

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { H3, Text } from '@oxy.so/bloom/typography';
 import { useColors } from '@/hooks/useColors';

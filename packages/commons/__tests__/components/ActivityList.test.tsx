@@ -1,12 +1,12 @@
-import React from 'react';
+import type React from 'react';
 import { render } from '@testing-library/react';
 import { __resetOxyState, __setOxyState } from '@/__mocks__/oxy-services';
 import { __resetAsyncStorage } from '@/__mocks__/async-storage';
 import { LocaleProvider } from '@/lib/i18n/locale-context';
-import { ActivityList } from '@/components/reputation/ActivityList';
-import type { ReputationTransaction } from '@oxy.so/contracts';
+import { ActivityList } from '@/components/ethos/ActivityList';
+import type { EthosTransaction } from '@oxy.so/contracts';
 
-const TRANSACTIONS: ReputationTransaction[] = [
+const TRANSACTIONS: EthosTransaction[] = [
   {
     id: 'txn-1',
     userId: 'me',
@@ -58,7 +58,7 @@ describe('ActivityList', () => {
 
   it('renders the empty state when there is no activity', () => {
     const { container } = renderList({ transactions: [], isLoading: false, isError: false });
-    expect(container.textContent).toContain('No reputation activity yet');
+    expect(container.textContent).toContain('No Ethos activity yet');
   });
 
   it('renders the loading state before any data arrives', () => {

@@ -1,6 +1,6 @@
 // Oxy Trust's plain parts (`data/trust.ts` and the trust screens' rules), with no view: the account's standing out of
-// `GET /reputation/:id/balance` and its ledger (`GET /reputation/:id/transactions`), the rules (`GET /reputation/rules`) in the
-// screen's category order, the leaderboard (`GET /reputation/leaderboard`), the achievements the balance unlocks and the FAQ's
+// `GET /ethos/:id/balance` and its ledger (`GET /ethos/:id/transactions`), the rules (`GET /ethos/rules`) in the
+// screen's category order, the leaderboard (`GET /ethos/leaderboard`), the achievements the balance unlocks and the FAQ's
 // questions. `Trust.test.bloom` holds them to the React screens' rules.
 
 import OxyCore
@@ -23,7 +23,7 @@ public let TRUST_CATEGORY_ORDER: [String] = [
 /// The FAQ's questions (`FAQ_KEYS`), each `trust.faq.items.<key>.q` and `.a`.
 public let TRUST_FAQ_KEYS: [String] = ["what", "earn", "lose", "use", "transfer", "support"]
 
-/// The account's balance (`ReputationBalanceView`): its total and its tier, none until the server names one.
+/// The account's balance (`EthosBalanceView`): its total and its tier, none until the server names one.
 public struct TrustBalance: Equatable {
   public let total: Int
   public let tier: String?
@@ -34,7 +34,7 @@ public func readTrustBalance(_ payload: JSONValue?) -> TrustBalance? {
   return TrustBalance(total: Int(total), tier: o["trustTier"]?.string)
 }
 
-/// One entry of the ledger (`ReputationTransaction`).
+/// One entry of the ledger (`EthosTransaction`).
 public struct TrustLedgerEntry: Equatable {
   public let id: String
   public let points: Int
@@ -64,13 +64,13 @@ public func readTrustLedger(_ payload: JSONValue?) -> [TrustLedgerEntry] {
   return entries
 }
 
-/// The balance's path (`reputation.balance()`), and the ledger's first page (`transactions(userId, { limit: 20, offset: 0 })`).
+/// The balance's path (`ethos.balance()`), and the ledger's first page (`transactions(userId, { limit: 20, offset: 0 })`).
 public func trustBalancePath(_ userId: String) -> String {
-  "/reputation/\(percentEncoded(userId))/balance"
+  "/ethos/\(percentEncoded(userId))/balance"
 }
 
 public func trustLedgerPath(_ userId: String) -> String {
-  "/reputation/\(percentEncoded(userId))/transactions?limit=\(TRUST_LEDGER_LIMIT)&offset=0"
+  "/ethos/\(percentEncoded(userId))/transactions?limit=\(TRUST_LEDGER_LIMIT)&offset=0"
 }
 
 /// A ledger entry's title (`reason || actionType || noDescription`), none when it has neither.
@@ -82,7 +82,7 @@ public func trustEntryTitle(_ entry: TrustLedgerEntry) -> String? {
 /// Points as the chips show them: `+5`, `-3`, `0`.
 public func trustSignedPoints(_ points: Int) -> String { points > 0 ? "+\(points)" : "\(points)" }
 
-/// One enabled rule (`ReputationRule`).
+/// One enabled rule (`EthosRule`).
 public struct TrustRule: Equatable {
   public let actionType: String
   public let points: Int
@@ -90,7 +90,7 @@ public struct TrustRule: Equatable {
   public let description: String
 }
 
-/// The rules of a `/reputation/rules` answer (`{ rules }`); a rule with no action is left out.
+/// The rules of a `/ethos/rules` answer (`{ rules }`); a rule with no action is left out.
 public func readTrustRules(_ payload: JSONValue?) -> [TrustRule] {
   var rules: [TrustRule] = []
   for row in payload?.object?["rules"]?.array ?? payload?.array ?? [] {
@@ -127,7 +127,7 @@ public func trustRuleSections(_ rules: [TrustRule]) -> [TrustRuleSection] {
   return sections
 }
 
-/// One row of the leaderboard (`ReputationLeaderboardEntry`): the person as an account record, their total, tier and rank.
+/// One row of the leaderboard (`EthosLeaderboardEntry`): the person as an account record, their total, tier and rank.
 public struct TrustLeader: Equatable {
   public let user: OxyUser
   public let total: Int

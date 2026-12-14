@@ -16,8 +16,8 @@ import { CommonsTabBar } from '@/components/CommonsTabBar';
  * its titles and detail-screen pushes):
  *
  *   (id)         ID           — Oxy ID card + identity overview + scanned-card view
- *   (reputation) Reputación   — reputation breakdown
- *   (aid)        Ayudas       — aid decisions, unconnected to reputation
+ *   (ethos) Reputación   — ethos breakdown
+ *   (aid)        Ayudas       — aid decisions, unconnected to ethos
  *   (settings)   Ajustes      — identity/vault management
  *
  * `(id)` is declared first, so the bar lands there on cold start. The QR scanner
@@ -43,7 +43,7 @@ export default function TabsLayout() {
     <TabBarMinimizeProvider>
       <Tabs tabBar={(props) => <CommonsTabBar {...props} />} screenOptions={{ headerShown: false }}>
         <Tabs.Screen name="(id)" />
-        <Tabs.Screen name="(reputation)" />
+        <Tabs.Screen name="(ethos)" />
         <Tabs.Screen name="(aid)" />
         <Tabs.Screen name="(settings)" />
       </Tabs>

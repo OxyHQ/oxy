@@ -1,4 +1,4 @@
-// The Trust Leaderboard (`TrustLeaderboardScreen.tsx`): the top contributors by lifetime reputation (`GET /reputation/leaderboard`),
+// The Trust Leaderboard (`TrustLeaderboardScreen.tsx`): the top contributors by lifetime ethos (`GET /ethos/leaderboard`),
 // each row its rank, avatar, name and tier with its total, the podium's totals in the accent (a row takes no selected state in
 // Bloom, so the account's own row is not marked). Empty, the empty state; unread, the error with Retry; while it is read, its skeleton.
 
@@ -20,7 +20,7 @@ public struct TrustLeaderboardScreen: View {
     failed = false
     do {
       leaders = readTrustLeaderboard(
-        try authPayload(await account.send(.get, "/reputation/leaderboard")),
+        try authPayload(await account.send(.get, "/ethos/leaderboard")),
       )
     } catch {
       failed = true

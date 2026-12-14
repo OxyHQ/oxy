@@ -1,7 +1,7 @@
 // A person's profile (`ProfileScreen.tsx`), opened with their `userId`: the 96 avatar with Edit Profile on the account's own
 // profile and the follow button on another's, the name, handle and bio, the lines under them (place, joined, company, job title,
-// education, birthday), the website, and the counts: Following and Followers go into their lists, Reputation is read alone. The
-// person and their counts are one read (`GET /users/:id`), the reputation another that may fail on its own; the account's own
+// education, birthday), the website, and the counts: Following and Followers go into their lists, Ethos is read alone. The
+// person and their counts are one read (`GET /users/:id`), the Ethos total another that may fail on its own; the account's own
 // profile falls back to the account when its read fails. While it is read, its skeleton; unread, the error.
 //
 // The avatar row, name, handle and bio sit over the lower edge of the cover band (BloomUI's `CoverHeader`, the popover fill: a
@@ -55,12 +55,12 @@ public struct ProfileScreen: View {
     }
     var total: Int? = none
     do {
-      total = readReputationTotal(try authPayload(await account.send(.get, "/reputation/\(percentEncoded(id))/balance")))
+      total = readEthosTotal(try authPayload(await account.send(.get, "/ethos/\(percentEncoded(id))/balance")))
     } catch {
-      // The reputation's failure is its own: the profile shows without it.
+      // A failed Ethos read is its own: the profile shows without it.
     }
     if let found = read {
-      card = ProfileCard(user: found.user, followers: found.followers, following: found.following, reputation: total)
+      card = ProfileCard(user: found.user, followers: found.followers, following: found.following, ethos: total)
     }
   }
 
@@ -120,10 +120,10 @@ public struct ProfileScreen: View {
         if let followers = shown.followers {
           count(followers, "profile.followers", to: "FollowersList")
         }
-        if let reputation = shown.reputation {
+        if let ethos = shown.ethos {
           HStack(alignment: .center, spacing: .xs) {
-            Text("\(reputation)").font(.md).leading("20px").weight(.bold)
-            Text(centerText("profile.reputation")).font(.md).leading("20px").foregroundStyle(.muted)
+            Text("\(ethos)").font(.md).leading("20px").weight(.bold)
+            Text(centerText("profile.ethos")).font(.md).leading("20px").foregroundStyle(.muted)
           }
         }
       }

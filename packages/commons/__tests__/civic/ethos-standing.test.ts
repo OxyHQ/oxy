@@ -2,10 +2,10 @@ import {
   getTierProgress,
   formatInfluenceMultiplier,
   formatReliabilityPercent,
-} from '@/lib/civic/reputation-standing';
-import type { ReputationInfluence, ReputationReliability } from '@oxy.so/contracts';
+} from '@/lib/civic/ethos-standing';
+import type { EthosInfluence, EthosReliability } from '@oxy.so/contracts';
 
-function influence(defaultWeight: number): ReputationInfluence {
+function influence(defaultWeight: number): EthosInfluence {
   return {
     defaultWeight,
     reportWeight: defaultWeight,
@@ -14,7 +14,7 @@ function influence(defaultWeight: number): ReputationInfluence {
   };
 }
 
-function reliability(reportAccuracyScore: number): ReputationReliability {
+function reliability(reportAccuracyScore: number): EthosReliability {
   return { accurateReports: 0, rejectedReports: 0, reportAccuracyScore, abuseScore: 0 };
 }
 

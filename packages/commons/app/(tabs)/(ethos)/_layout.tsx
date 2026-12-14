@@ -3,11 +3,11 @@ import { Stack } from 'expo-router';
 import { ErrorFallback } from '@/components/error-fallback';
 
 /**
- * Reputation tab stack: the reputation breakdown (`index`) plus the juror
+ * Ethos tab stack: the ethos breakdown (`index`) plus the juror
  * "validation requests" inbox (`validate`) and the per-request vote screen
  * (`validate/[id]`). Screens self-render their headers.
  */
-export default function ReputationTabLayout() {
+export default function EthosTabLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />

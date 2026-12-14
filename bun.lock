@@ -511,7 +511,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.85.0",
+      "version": "7.86.0",
       "dependencies": {
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "catalog:",
@@ -742,7 +742,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "17.0.0",
+      "version": "17.1.0",
       "devDependencies": {
         "@oxy.so/bloom-language-compiler": "2.2.0",
         "@oxy.so/core": "workspace:*",

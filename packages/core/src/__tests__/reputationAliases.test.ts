@@ -32,3 +32,13 @@ it('keeps the former exports pointing at the same implementations', () => {
   expect(core.REPUTATION_CACHE_PREFIX).toBe(core.ETHOS_CACHE_PREFIX);
   expect(core.ETHOS_CACHE_PREFIX).toBe('GET:/ethos/');
 });
+
+it('answers a former translation key with its Ethos text', () => {
+  for (const key of ['reputation.faq.title', 'welcomeNew.reputation.title', 'profile.reputation']) {
+    const successor = key.replace('reputation', 'ethos');
+
+    expect(core.translate('en-US', key)).toBe(core.translate('en-US', successor));
+    expect(core.translate('en-US', key)).toContain('Ethos');
+  }
+  expect(core.translate('en-US', 'reputation.nothing.here')).toBe('reputation.nothing.here');
+});

@@ -1,9 +1,9 @@
-import { describeReputationAction, formatPointsDelta } from '@/lib/civic/reputation-activity';
+import { describeEthosAction, formatPointsDelta } from '@/lib/civic/ethos-activity';
 
-describe('describeReputationAction', () => {
+describe('describeEthosAction', () => {
   it('maps a known civic action to its icon, label, and signed provenance', () => {
     expect(
-      describeReputationAction({ actionType: 'peer_validated', category: 'trust', points: 8 }),
+      describeEthosAction({ actionType: 'peer_validated', category: 'trust', points: 8 }),
     ).toEqual({
       icon: 'community',
       labelKey: 'peerValidated',
@@ -14,7 +14,7 @@ describe('describeReputationAction', () => {
 
   it('flags a real-life attestation as signed and positive', () => {
     expect(
-      describeReputationAction({
+      describeEthosAction({
         actionType: 'real_life_attested',
         category: 'physical',
         points: 25,
@@ -24,7 +24,7 @@ describe('describeReputationAction', () => {
 
   it('flags a penalising civic action as not positive but still signed', () => {
     expect(
-      describeReputationAction({
+      describeEthosAction({
         actionType: 'validation_incorrect',
         category: 'moderation',
         points: -10,
@@ -34,7 +34,7 @@ describe('describeReputationAction', () => {
 
   it('falls back to the category bucket for an unknown action type', () => {
     expect(
-      describeReputationAction({ actionType: 'mystery_award', category: 'penalty', points: -3 }),
+      describeEthosAction({ actionType: 'mystery_award', category: 'penalty', points: -3 }),
     ).toEqual({
       icon: 'alertStrong',
       labelKey: 'penalty',
@@ -45,7 +45,7 @@ describe('describeReputationAction', () => {
 
   it('treats content/social app activity as an unsigned category fallback', () => {
     expect(
-      describeReputationAction({ actionType: 'post_created', category: 'content', points: 2 }),
+      describeEthosAction({ actionType: 'post_created', category: 'content', points: 2 }),
     ).toMatchObject({ labelKey: 'content', signed: false, positive: true });
   });
 });

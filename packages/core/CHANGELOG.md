@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.86.0
+
+Same `@oxy.so/contracts`.
+
+- **Ethos copy in every dictionary.** The strings that said "Reputation" say "Ethos" (untranslated in every language; explainers say "Ethos by Oxy"). The `reputation.*`, `welcomeNew.reputation.*` and `profile.reputation` keys are now `ethos.*`, `welcomeNew.ethos.*` and `profile.ethos`; `translate()` still answers the former keys.
+
 ## 7.85.0
 
 `@oxy.so/contracts` 7.23.0.
