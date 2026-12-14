@@ -35,6 +35,14 @@ test('only a change that says it leaves what apps see alone, and is not Breaking
     /opt-in: `\.mode\(\.floating\)`/,
   );
   assert.match(holdReason({ existing: 'changed' }), /\(none named\)/);
+  // Global by design and owner-approved: held, and said first, since no app can switch it off.
+  assert.match(
+    holdReason({
+      existing: 'changed',
+      approved: 'the owner, 2026-12-14: one send glyph in every app',
+    }),
+    /^\*\*global by design, every app gets it\*\*: approved: the owner, 2026-12-14: one send glyph in every app$/,
+  );
   assert.match(holdReason({ section: 'Added' }), /does not say/);
   assert.match(holdReason({ existing: 'maybe' }), /does not say/);
   assert.match(holdReason({ existing: 'unchanged', section: 'Breaking' }), /Breaking/);
