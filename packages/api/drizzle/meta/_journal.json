@@ -2192,6 +2192,13 @@
       "when": 1797240039876,
       "tag": "0313_ethos_record_type_validate",
       "breakpoints": true
+    },
+    {
+      "idx": 314,
+      "version": "7",
+      "when": 1797244975944,
+      "tag": "0314_ethos_view_grants",
+      "breakpoints": true
     }
   ]
 }

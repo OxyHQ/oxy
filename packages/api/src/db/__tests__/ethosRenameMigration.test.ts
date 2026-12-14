@@ -7,6 +7,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applicationModerationTrust } from '../schema/applicationModerationTrust';
@@ -87,6 +89,34 @@ describe('the former table names', () => {
     );
 
     expect(Number(row.total)).toBe(42);
+  });
+});
+
+describe('a login granted the ledger by its former name', () => {
+  // Roles belong to the server, not to this suite's database: name it uniquely
+  // and drop it.
+  const role = `ethos_reader_${unique().slice(0, 16)}`;
+
+  afterAll(async () => {
+    await getDb().execute(sql.raw(`drop owned by ${role}`));
+    await getDb().execute(sql.raw(`drop role ${role}`));
+  });
+
+  it('reads the view as far as it reads the table, and no further (0314)', async () => {
+    await getDb().execute(sql.raw(`create role ${role}`));
+    await getDb().execute(sql.raw(`grant select on ethos_transactions to ${role}`));
+    const migration = readFileSync(
+      join(__dirname, '..', '..', '..', 'drizzle', '0314_ethos_view_grants.sql'),
+      'utf8',
+    );
+
+    await getDb().execute(sql.raw(migration));
+
+    const [held] = await getDb().execute<{ view: boolean; write: boolean; other: boolean }>(sql`
+      select has_table_privilege(${role}, 'reputation_transactions', 'select') as view,
+             has_table_privilege(${role}, 'reputation_transactions', 'insert') as write,
+             has_table_privilege(${role}, 'reputation_balances', 'select') as other`);
+    expect(held).toEqual({ view: true, write: false, other: false });
   });
 });
 
