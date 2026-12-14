@@ -49,12 +49,17 @@ export function parseFragment(text) {
 
 /**
  * Why a fragment holds the bump for a person, or '' when it does not: it changes what apps already see (`existing: changed`,
- * named with its opt-in), it is a `Breaking` entry, or it does not say (`existing` missing, or not `unchanged`/`changed`).
+ * named with its opt-in, or, global by design, with who approved it and why: Bloom's changes/README.md), it is a `Breaking`
+ * entry, or it does not say (`existing` missing, or not `unchanged`/`changed`). An approved change comes first in its line:
+ * no app can switch it off, so it is what the person checks.
  */
 export function holdReason(fields) {
   const existing = fields.existing;
-  if (existing === 'changed')
+  if (existing === 'changed') {
+    if (fields.approved)
+      return `**global by design, every app gets it**: approved: ${fields.approved}${fields['opt-in'] ? `; opt-in: ${fields['opt-in']}` : ''}`;
     return `changes what apps already see; opt-in: ${fields['opt-in'] || '(none named)'}`;
+  }
   if (existing !== 'unchanged')
     return 'does not say whether it changes what apps already see (`existing`)';
   if (fields.section === 'Breaking') return 'is a Breaking entry';
@@ -98,7 +103,7 @@ export function prBody({ from, to, commits, fragments, held }) {
     lines.push('<details><summary>Changelog fragments</summary>', '');
     for (const { path, fields } of fragments) {
       lines.push(
-        `- \`${path}\` (${fields.package ?? '?'}, ${fields.section ?? '?'}, existing: ${fields.existing ?? 'not said'}${fields['opt-in'] ? `, opt-in: ${fields['opt-in']}` : ''})`,
+        `- \`${path}\` (${fields.package ?? '?'}, ${fields.section ?? '?'}, existing: ${fields.existing ?? 'not said'}${fields['opt-in'] ? `, opt-in: ${fields['opt-in']}` : ''}${fields.approved ? `, approved: ${fields.approved}` : ''})`,
       );
     }
     lines.push('', '</details>', '');
@@ -175,8 +180,10 @@ function main() {
     return { path, fields: parseFragment(text) };
   });
   const held = fragments
-    .map(({ path, fields }) => ({ path, reason: holdReason(fields) }))
-    .filter(({ reason }) => reason);
+    .map(({ path, fields }) => ({ path, reason: holdReason(fields), approved: Boolean(fields.approved) }))
+    .filter(({ reason }) => reason)
+    // The approved, global changes first: no app can switch them off.
+    .sort((a, b) => Number(b.approved) - Number(a.approved));
 
   const body = prBody({ from, to, commits, fragments, held });
   const bodyFile = join(env.RUNNER_TEMP ?? '.', 'bloom-pin-body.md');
