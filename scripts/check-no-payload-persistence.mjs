@@ -395,7 +395,7 @@ const DECLARED_FREE_SHAPED_COLUMNS = [
   },
   {
     table: 'statements_of_reasons',
-    column: 'content_ref',
+    column: 'contentRef',
     holds:
       'what a statement of reasons says was restricted (DSA art. 17): the application, an entity type and id in its own namespace and Oxy file ids; no content, no prompt, completion or credential',
   },
