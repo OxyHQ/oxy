@@ -10,8 +10,8 @@
  * acknowledgement is how Oxy learns who wrote a page it could not see.
  */
 
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
-import { qualified } from '@oxy.so/db';
+import { and, asc, eq, gt, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type {
   ModerationDirectiveAck,
   ModerationDirectiveAction,
@@ -90,6 +90,8 @@ export async function listDirectives(
 ): Promise<ModerationDirectiveListResponse> {
   const now = options.now ?? new Date();
   const db = getDb();
+  // A directive a later `restore` names is no longer in force.
+  const restored = alias(moderationDirectives, 'restored');
   const rows = await db
     .select()
     .from(moderationDirectives)
@@ -98,12 +100,16 @@ export async function listDirectives(
         eq(moderationDirectives.applicationId, applicationId),
         options.after ? gt(moderationDirectives.id, options.after) : undefined,
         options.active
-          ? sql`${moderationDirectives.action} <> 'restore'
-              and (${moderationDirectives.expiresAt} is null or ${moderationDirectives.expiresAt} > ${now})
-              and not exists (
-                select 1 from ${moderationDirectives} r
-                where r.supersedes_id = ${qualified(moderationDirectives.id)}
-              )`
+          ? and(
+              ne(moderationDirectives.action, 'restore'),
+              or(isNull(moderationDirectives.expiresAt), gt(moderationDirectives.expiresAt, now)),
+              notExists(
+                db
+                  .select({ one: sql`1` })
+                  .from(restored)
+                  .where(eq(restored.supersedesId, moderationDirectives.id)),
+              ),
+            )
           : undefined,
       ),
     )

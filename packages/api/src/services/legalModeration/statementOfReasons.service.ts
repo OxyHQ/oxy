@@ -618,7 +618,7 @@ export async function listStatementViews(
       and(
         eq(statementsOfReasons.subjectUserId, userId),
         cursor
-          ? sql`(${statementsOfReasons.createdAt}, ${statementsOfReasons.id}) < (${new Date(cursor.t)}, ${cursor.id})`
+          ? sql`(${statementsOfReasons.createdAt}, ${statementsOfReasons.id}) < (${new Date(cursor.t).toISOString()}::timestamptz, ${cursor.id}::text)`
           : undefined,
       ),
     )
