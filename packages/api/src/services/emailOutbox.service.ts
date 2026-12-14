@@ -425,8 +425,7 @@ export async function findSendClaim(
 
 /** The outcome of {@link claimSend}. */
 export type SendClaim =
-  | { claimed: true; row: EmailOutboxRow }
-  | { claimed: false; existing: EmailOutboxRow };
+  { claimed: true; row: EmailOutboxRow } | { claimed: false; existing: EmailOutboxRow };
 
 /**
  * Take the durable, cross-process claim on ONE send BEFORE anything is said to

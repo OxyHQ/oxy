@@ -55,13 +55,7 @@ export function sendRequestFingerprint(payload: EmailOutboxPayload): string {
  * deliveries were recorded.
  */
 export type SentUnderKeyState =
-  | 'scheduled'
-  | 'sending'
-  | 'retrying'
-  | 'sent'
-  | 'failed'
-  | 'cancelled'
-  | 'unknown';
+  'scheduled' | 'sending' | 'retrying' | 'sent' | 'failed' | 'cancelled' | 'unknown';
 
 /** The send a key already made, as a refusal names it. */
 export interface SentUnderKey {

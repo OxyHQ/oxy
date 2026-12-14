@@ -181,9 +181,7 @@ export interface PlatformProviderConnectionActor {
  * database constraint is the second line of defence rather than the only one.
  */
 export type ProviderConnectionActor =
-  | UserProviderConnectionActor
-  | ServiceProviderConnectionActor
-  | PlatformProviderConnectionActor;
+  UserProviderConnectionActor | ServiceProviderConnectionActor | PlatformProviderConnectionActor;
 
 /** Two years, matching `security_activities` and the credential trail. */
 export const PROVIDER_CONNECTION_AUDIT_RETENTION_SECONDS = 730 * 24 * 60 * 60;

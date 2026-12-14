@@ -35,10 +35,7 @@ import { INSTANCE_FETCH_MAX_URL_LENGTH, type InstanceFetchSignResponse } from '@
 import { ensureInstanceKeyId, signWithKeyId } from '../federation.service';
 
 export type InstanceFetchRefusalReason =
-  | 'invalid_url'
-  | 'not_https'
-  | 'credentials_in_url'
-  | 'not_public';
+  'invalid_url' | 'not_https' | 'credentials_in_url' | 'not_public';
 
 /** A URL Oxy will not sign a GET for. */
 export class InstanceFetchRefused extends Error {

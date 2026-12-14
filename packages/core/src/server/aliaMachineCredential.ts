@@ -17,8 +17,7 @@ export interface OxyAliaMachinePrincipal {
 }
 
 export type AliaMachineCredentialIntrospection =
-  | { active: false }
-  | { active: true; principal: OxyAliaMachinePrincipal };
+  { active: false } | { active: true; principal: OxyAliaMachinePrincipal };
 
 export interface OxyAliaMachineCredentialHost {
   readonly apps: {

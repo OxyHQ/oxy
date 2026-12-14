@@ -17,8 +17,9 @@ export function availableCredentialScopes(
   application: { type: string; isOfficial: boolean; isInternal: boolean; scopes: Array<string> },
   type: 'service' | 'machine',
 ): Array<string> {
-  return application.scopes.filter((scope) =>
-    type === 'machine' || isTrustedApplication(application) || SELF_SERVICE_SCOPES.has(scope),
+  return application.scopes.filter(
+    (scope) =>
+      type === 'machine' || isTrustedApplication(application) || SELF_SERVICE_SCOPES.has(scope),
   );
 }
 

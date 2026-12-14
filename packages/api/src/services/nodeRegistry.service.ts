@@ -442,15 +442,11 @@ export async function removeNode(userId: string): Promise<boolean> {
 
 /** Why {@link provisionManagedVault} could not provision a managed vault. */
 export type ManagedVaultFailureReason =
-  | 'oxy_key_unconfigured'
-  | 'managed_endpoint_unconfigured'
-  | 'user_not_found'
-  | 'provision_failed';
+  'oxy_key_unconfigured' | 'managed_endpoint_unconfigured' | 'user_not_found' | 'provision_failed';
 
 /** Result of {@link provisionManagedVault} — the active row, or a clear reason. */
 export type ProvisionManagedVaultResult =
-  | { ok: true; node: UserNodeRecord }
-  | { ok: false; reason: ManagedVaultFailureReason };
+  { ok: true; node: UserNodeRecord } | { ok: false; reason: ManagedVaultFailureReason };
 
 /** The managed node's signing public key: a dedicated fleet key, else the Oxy custodial key. */
 function resolveManagedNodePublicKey(): string | undefined {

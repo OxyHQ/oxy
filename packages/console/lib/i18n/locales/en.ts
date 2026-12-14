@@ -248,7 +248,8 @@ const en: LocaleDict = {
       scopes: 'Scopes',
       externalCredentialBody:
         'Service credentials and API keys have external, scoped access, including keys issued for Oxy applications. Oxy backends use workload identity.',
-      explicitScopes: 'Select at least one scope. Only the selected scopes are included in this credential.',
+      explicitScopes:
+        'Select at least one scope. Only the selected scopes are included in this credential.',
       grantScopeFirst:
         'Configure an eligible API product on this page before creating a credential. Third-party service credentials support payments and application files.',
       workloadTitle: 'Oxy backend identity',
@@ -1629,8 +1630,9 @@ const en: LocaleDict = {
 
   dashboardPage: {
     subtitleWorkspace: 'Activity in {{name}} at a glance.',
-    headline: 'Let\'s get you up and running',
-    welcome: 'Welcome to your new account. Follow the steps highlighted to get up and running in minutes.',
+    headline: "Let's get you up and running",
+    welcome:
+      'Welcome to your new account. Follow the steps highlighted to get up and running in minutes.',
     inviteTeam: 'Invite your team',
     checklistTitle: 'Get started',
     steps: {
@@ -1659,7 +1661,8 @@ const en: LocaleDict = {
     title: 'Usage',
     subtitle: 'Requests and tokens for {{name}}.',
     subtitleNone: 'Requests and tokens for the account you are working in.',
-    truncated: 'More rows matched than were returned, so these figures cover only part of the period. Use a narrower breakdown for a complete count.',
+    truncated:
+      'More rows matched than were returned, so these figures cover only part of the period. Use a narrower breakdown for a complete count.',
     empty: {
       title: 'No usage recorded yet',
       body: 'Requests appear here once an application has made some. Telemetry lags the ledger, so a request served moments ago may not be counted yet.',
@@ -1706,7 +1709,7 @@ const en: LocaleDict = {
     other: 'Other',
     includeDescendants: 'Include projects under this account',
     denied: {
-      title: 'You don\'t have access to this account\'s billing',
+      title: "You don't have access to this account's billing",
       body: 'Billing and usage need the billing permission on this account. Ask an owner or admin for access.',
     },
     dimensions: {
@@ -1722,11 +1725,15 @@ const en: LocaleDict = {
     },
     provenance: {
       ledgerHeadline: 'Billed amounts, from the financial ledger',
-      ledgerExplanation: 'This is the authoritative record of what was charged, held or refunded. It is never derived from usage telemetry, and it is what an invoice reconciles against.',
-      ledgerCross: 'Request and token counts for the same period are under Usage. They are telemetry, not a bill, and the two will not always agree.',
+      ledgerExplanation:
+        'This is the authoritative record of what was charged, held or refunded. It is never derived from usage telemetry, and it is what an invoice reconciles against.',
+      ledgerCross:
+        'Request and token counts for the same period are under Usage. They are telemetry, not a bill, and the two will not always agree.',
       telemetryHeadline: 'Usage counts, from telemetry',
-      telemetryExplanation: 'These are request and token counts, maintained outside the ledger transaction. A recent request may not be counted yet. Do not reconcile a bill against these figures.',
-      telemetryCross: 'What you were actually charged is under Billing, Spend. It is read from the financial ledger, and it is the figure an invoice reconciles against.',
+      telemetryExplanation:
+        'These are request and token counts, maintained outside the ledger transaction. A recent request may not be counted yet. Do not reconcile a bill against these figures.',
+      telemetryCross:
+        'What you were actually charged is under Billing, Spend. It is read from the financial ledger, and it is the figure an invoice reconciles against.',
     },
   },
 
@@ -1752,7 +1759,8 @@ const en: LocaleDict = {
     },
     balance: {
       noProfileTitle: 'No billing profile yet',
-      noProfileBody: 'Nobody has decided who pays for this account. That is not a balance of zero: until a profile exists, inference requests for this account have nothing to draw on.',
+      noProfileBody:
+        'Nobody has decided who pays for this account. That is not a balance of zero: until a profile exists, inference requests for this account have nothing to draw on.',
       purchased: 'Purchased',
       promotional: 'Promotional',
       reserved: 'Held',
@@ -1762,7 +1770,8 @@ const en: LocaleDict = {
         promotional: 'May expire',
         reserved: 'In flight',
       },
-      explainer: 'Purchased is money you bought and have not spent. Promotional is granted credit: spent first, may expire, never refundable. Held is authorised against requests in flight, not spent. Available to spend is the server’s own headroom, not a fourth pot of money.',
+      explainer:
+        'Purchased is money you bought and have not spent. Promotional is granted credit: spent first, may expire, never refundable. Held is authorised against requests in flight, not spent. Available to spend is the server’s own headroom, not a fourth pot of money.',
       creditUsed: 'Credit line used: {{used}}',
       creditLimitOf: 'Limit {{limit}}',
     },
@@ -1771,7 +1780,7 @@ const en: LocaleDict = {
       provisioned: 'This account now has a billing profile of its own.',
       provisionFailed: 'Could not create a billing profile',
       profile: 'Billing profile',
-      noProfile: 'No profile of this account\'s own, and no ancestor holding one.',
+      noProfile: "No profile of this account's own, and no ancestor holding one.",
       paidBy: 'Paid by',
       thisAccount: 'This account',
       mode: 'Mode',
@@ -1781,11 +1790,13 @@ const en: LocaleDict = {
       autoRechargeRule: 'Add {{amount}} when the balance falls below {{threshold}}',
       off: 'Off',
       creditLimit: 'Credit limit',
-      modeSetByOxy: 'Billing mode and credit limit are set by Oxy, not from here: an account that could grant itself invoiced mode with a credit limit would be issuing itself credit.',
+      modeSetByOxy:
+        'Billing mode and credit limit are set by Oxy, not from here: an account that could grant itself invoiced mode with a credit limit would be issuing itself credit.',
       addFunds: 'Add funds',
       openPortal: 'Billing portal',
       portalFailed: 'Could not open the billing portal',
-      topUpDescription: 'The balance moves when the payment provider confirms the charge, not when this checkout opens. The amount is charged in the account\'s own currency{{currency}}.',
+      topUpDescription:
+        "The balance moves when the payment provider confirms the charge, not when this checkout opens. The amount is charged in the account's own currency{{currency}}.",
       amount: 'Amount',
       topUpExact: 'Enter an exact amount: digits and at most one point, no exponent.',
       topUpZero: 'A top-up of zero would charge nothing.',
@@ -1794,8 +1805,10 @@ const en: LocaleDict = {
     },
     autoRecharge: {
       title: 'Automatic top-ups',
-      description: 'Add funds automatically when the balance falls below a threshold. Amounts are in {{currency}}, the currency of this billing profile.',
-      footer: 'A top-up is credited when the payment provider confirms the charge, never when it is attempted.',
+      description:
+        'Add funds automatically when the balance falls below a threshold. Amounts are in {{currency}}, the currency of this billing profile.',
+      footer:
+        'A top-up is credited when the payment provider confirms the charge, never when it is attempted.',
       rule: 'Rule',
       edit: 'Edit',
       enable: 'Top up automatically',
@@ -1863,8 +1876,10 @@ const en: LocaleDict = {
       nothing: 'Nothing was charged to this account in this period.',
       actions: 'Actions',
       openApplication: 'Open application',
-      chartTruncated: 'More rows matched than were returned, so the chart covers only part of the period. The totals and the table are exact.',
-      truncated: 'More rows matched than were returned. Narrow the period or the breakdown: this table is not the whole period.',
+      chartTruncated:
+        'More rows matched than were returned, so the chart covers only part of the period. The totals and the table are exact.',
+      truncated:
+        'More rows matched than were returned. Narrow the period or the breakdown: this table is not the whole period.',
     },
     charges: {
       heldTitle: 'Held, not charged',
@@ -1897,7 +1912,8 @@ const en: LocaleDict = {
       tokens: 'Tokens in / out',
       net: 'Net charged',
       search: 'Search charges',
-      truncated: 'More charges matched than were returned. Narrow the period: this list is not the whole of it.',
+      truncated:
+        'More charges matched than were returned. Narrow the period: this list is not the whole of it.',
     },
     budgets: {
       title: 'Budgets',
@@ -1964,8 +1980,10 @@ const en: LocaleDict = {
       form: {
         title: 'New budget',
         editTitle: 'Edit budget',
-        description: 'A budget is a ceiling on spend, never a pot of money. Creating, raising, lowering or disabling one moves nothing.',
-        fixedScope: 'What the budget applies to, its period and its currency are fixed when it is created. Create another budget to change them.',
+        description:
+          'A budget is a ceiling on spend, never a pot of money. Creating, raising, lowering or disabling one moves nothing.',
+        fixedScope:
+          'What the budget applies to, its period and its currency are fixed when it is created. Create another budget to change them.',
         appliesTo: 'Applies to',
         scopes: {
           account: 'Account',
@@ -1983,9 +2001,11 @@ const en: LocaleDict = {
         currency: 'Currency',
         atCeiling: 'At the ceiling',
         alertAt: 'Alert at',
-        alertHint: 'Each threshold is recorded once per period, so an alert does not re-fire on every request for the rest of the month.',
+        alertHint:
+          'Each threshold is recorded once per period, so an alert does not re-fire on every request for the rest of the month.',
         submit: 'Create budget',
-        errorExact: 'The ceiling must be an exact decimal amount: digits and at most one point, no exponent.',
+        errorExact:
+          'The ceiling must be an exact decimal amount: digits and at most one point, no exponent.',
         errorZero: 'A ceiling of zero refuses every request. Disable the budget instead.',
         errorCurrency: 'The currency must be an ISO 4217 alpha-3 code, for example USD.',
         errorApplication: 'Choose the application this budget applies to.',
@@ -1994,7 +2014,8 @@ const en: LocaleDict = {
     },
     plans: {
       explainerTitle: 'Product access, API credits and inference money',
-      explainerBody: 'Product subscriptions grant named rights. API-credit plans and purchases hold separate credits. Oxy One excludes API credits. Pay-as-you-go inference is billed to the account in exact money and is under Overview, Spend and Holds and charges. The two are never added together, and a credit is not a currency.',
+      explainerBody:
+        'Product subscriptions grant named rights. API-credit plans and purchases hold separate credits. Oxy One excludes API credits. Pay-as-you-go inference is billed to the account in exact money and is under Overview, Spend and Holds and charges. The two are never added together, and a credit is not a currency.',
       totalCredits: 'Total credits',
       freeCredits: 'Free credits',
       paidCredits: 'Paid credits',
@@ -2039,7 +2060,8 @@ const en: LocaleDict = {
       grantsBody: 'Where credits came from and what is left of each.',
       currentPlan: 'Current plan',
       creditsPlan: 'Credit plan',
-      grantsNote: 'Spending uses tracked grants in FIFO order, then historical paid credits, then free credits. Historical mixed credits are kept without an inferred origin.',
+      grantsNote:
+        'Spending uses tracked grants in FIFO order, then historical paid credits, then free credits. Historical mixed credits are kept without an inferred origin.',
       grantInvoice: 'Invoice {{invoice}} · {{start}} – {{end}}',
       noGrants: 'No credit grants',
       grants: {
@@ -2069,7 +2091,8 @@ const en: LocaleDict = {
       cancelProductConfirm: 'Cancel this named product subscription ({{name}}) at its period end?',
       cancelCreditConfirm: 'Cancel {{name}} at its period end?',
       cancelConfirmAction: 'Cancel at period end',
-      cancelPending: 'Cancellation accepted. Your subscription view is still updating; retry to reconcile it.',
+      cancelPending:
+        'Cancellation accepted. Your subscription view is still updating; retry to reconcile it.',
       cancelFailed: 'Cancellation failed',
       checkoutFailed: 'Failed to create checkout session',
       subscriptionCheckoutFailed: 'Failed to create subscription checkout',
@@ -2081,7 +2104,7 @@ const en: LocaleDict = {
       summary_zero: '{{count}} changes',
       search: 'Search by reference',
       allKinds: 'All changes',
-      empty: 'Nothing has changed about this account\'s balance yet.',
+      empty: "Nothing has changed about this account's balance yet.",
       loadOlder: 'Load older changes',
       tableLabel: 'Billing changes',
       when: 'When',
@@ -2286,8 +2309,7 @@ const en: LocaleDict = {
       aup: 'I understand my account may be suspended or terminated if I violate the Acceptable Use Policy or the Terms',
       marketing:
         "I'd like to receive emails about product updates, offers, tips and research invitations",
-      agree:
-        'By clicking Continue you agree to the {{terms}}, the {{aup}} and the {{privacy}}.',
+      agree: 'By clicking Continue you agree to the {{terms}}, the {{aup}} and the {{privacy}}.',
       termsLink: 'Terms & Conditions',
       aupLink: 'Acceptable Use Policy',
       privacyLink: 'Privacy Policy',

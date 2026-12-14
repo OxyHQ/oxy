@@ -10,7 +10,7 @@ Every Oxy JS/TS repository formats and lints with Biome, one version for all: `@
 }
 ```
 
-with `@oxy.so/doctor` in the root `devDependencies`. Objects merge with the base; **arrays replace it**, so a repository that needs more ignores restates the base's `files.includes` list and appends its own. Once a repository extends the base, `oxy-doctor` fails it when its Biome, Bun or root scripts drift from [standards.md](standards.md). A Biome bump is a doctor release (the base's `$schema` and `BIOME_VERSION` move together), then each repository's pin.
+with `@oxy.so/doctor` in the root `devDependencies`. Objects merge with the base, and Biome appends a repository's `files.includes` to the base's list, so a repository that needs more ignores lists only its own (`"!path"`, each with its reason); never repeat `"**"`: it re-includes what the base excludes and is a `noBiomeFirstException` error (verified on Biome 2.6.11 in oxy). Once a repository extends the base, `oxy-doctor` fails it when its Biome, Bun or root scripts drift from [standards.md](standards.md). A Biome bump is a doctor release (the base's `$schema` and `BIOME_VERSION` move together), then each repository's pin.
 
 Commands are the standard root scripts in [standards.md](standards.md): `bun run lint` (`biome check .`, read-only), `bun run format` (`biome format --write .`) and `bun run lint:fix` (`biome check --write .`). CI runs `bun run check`, which runs `lint` and never writes. The mass-format commit of each repository is listed in its `.git-blame-ignore-revs`.
 

@@ -71,8 +71,7 @@ function response(
 }
 
 type GraphAnswer =
-  | { id: string; name?: string }
-  | { status: number; code: number; subcode?: number };
+  { id: string; name?: string } | { status: number; code: number; subcode?: number };
 
 function setup(
   options: {

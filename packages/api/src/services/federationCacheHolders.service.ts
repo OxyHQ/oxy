@@ -44,8 +44,7 @@ export const FILE_HOLDERS_QUERY_TIMEOUT_MS = 5_000;
 const FILE_HOLDERS_ANSWER_MAX_BYTES = 256 * 1024;
 
 export type FederationCacheHoldersAnswer =
-  | { answered: true; held: ReadonlySet<string> }
-  | { answered: false; reason: string };
+  { answered: true; held: ReadonlySet<string> } | { answered: false; reason: string };
 
 /** One holder's POST: its status and parsed JSON body. */
 export type FileHoldersTransport = (request: {

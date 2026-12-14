@@ -111,8 +111,7 @@ export function publicGenerationRecord(receipt: GenerationReceipt): ReceiptAcces
 }
 
 export type ReceiptReadDecision =
-  | { readonly status: 'found'; readonly access: ReceiptAccess }
-  | { readonly status: 'not-found' };
+  { readonly status: 'found'; readonly access: ReceiptAccess } | { readonly status: 'not-found' };
 
 export async function authorizeReceiptRead(
   request: ReceiptAuthorizationRequest,

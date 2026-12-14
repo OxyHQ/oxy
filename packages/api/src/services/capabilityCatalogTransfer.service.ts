@@ -28,10 +28,7 @@ import {
 } from '../utils/applicationCapabilities';
 
 export type CatalogTransferRefusal =
-  | 'unknown_catalog'
-  | 'unknown_application'
-  | 'inactive_application'
-  | 'missing_catalog_capability';
+  'unknown_catalog' | 'unknown_application' | 'inactive_application' | 'missing_catalog_capability';
 
 export class CatalogTransferError extends Error {
   constructor(

@@ -644,8 +644,7 @@ async function bumpAffinity(winnerIds: string[]): Promise<void> {
 }
 
 export type DenyResult =
-  | { ok: true }
-  | { ok: false; reason: 'request_not_found' | 'request_closed' | 'not_selected' };
+  { ok: true } | { ok: false; reason: 'request_not_found' | 'request_closed' | 'not_selected' };
 
 /**
  * A selected juror RECUSES from a request (e.g. a conflict of interest they

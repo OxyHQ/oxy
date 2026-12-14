@@ -213,6 +213,9 @@ bun run build:all   # build every package in dependency order
 bun run start       # run the API server
 bun run dev         # dev mode across workspaces
 bun run test        # tests, turbo dispatches each package's own runner
+bun run lint        # read-only style and lint checks (bun run format writes)
+bun run typecheck   # type checks
+bun run check       # what CI runs: lint, typecheck and test, never writing
 ```
 
 Packages never re-export from one another. Apps import `@oxy.so/services` for the provider and UI, `@oxy.so/core` for types and services, and `@oxy.so/contracts` for schemas.

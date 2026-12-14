@@ -542,8 +542,7 @@ export interface CallerAccountAccess {
 
 /** Outcome of {@link resolveCallerAccountAccess}. */
 export type CallerAccountAccessResolution =
-  | { status: 'resolved'; access: CallerAccountAccess }
-  | { status: 'no-access'; accountId: string };
+  { status: 'resolved'; access: CallerAccountAccess } | { status: 'no-access'; accountId: string };
 
 /**
  * Resolve a caller's effective role over one account, with the application

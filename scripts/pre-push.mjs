@@ -8,7 +8,9 @@
  * It is the FIRST filter, not the gate: CI still runs everything, because a hook
  * can be skipped and differs per machine. It only runs what costs seconds and
  * needs no network or database. The slow suites (API Jest, platform, apps) stay
- * in CI.
+ * in CI. That is why it is a subset of `bun run check` rather than `check`
+ * itself: `check` builds and runs every suite, minutes and a database a hook
+ * cannot ask for (docs/engineering/standards.md#oxy).
  *
  *   git push                       git runs it (core.hooksPath = .githooks)
  *   bun scripts/pre-push.mjs --all  by hand, against origin/main

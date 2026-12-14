@@ -52,7 +52,10 @@ describe('visibleApplications', () => {
   });
 
   it('shows everything under the limit', () => {
-    expect(visibleApplications(apps.slice(0, 3), 8)).toEqual({ shown: apps.slice(0, 3), hidden: 0 });
+    expect(visibleApplications(apps.slice(0, 3), 8)).toEqual({
+      shown: apps.slice(0, 3),
+      hidden: 0,
+    });
   });
 });
 

@@ -103,8 +103,7 @@ export type PushRegistrationOutcome =
   | { status: 'skipped'; reason: 'unsupported-platform' | 'permission-not-granted' | 'no-token' };
 
 export type PushRetirementOutcome =
-  | { status: 'retired'; expoPushToken: string }
-  | { status: 'skipped'; reason: 'no-token' };
+  { status: 'retired'; expoPushToken: string } | { status: 'skipped'; reason: 'no-token' };
 
 /**
  * Register this installation's Expo push token for the currently signed-in

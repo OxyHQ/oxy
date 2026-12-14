@@ -97,9 +97,10 @@ describe('claimQueryParams', () => {
       deadline: 'overdue',
       cursor: 'cur_1',
     });
-    expect(
-      claimQueryParams({ ...EMPTY_CLAIM_FILTERS, referrals: ['child_safety'] }),
-    ).toEqual({ limit: 50, referral: 'child_safety' });
+    expect(claimQueryParams({ ...EMPTY_CLAIM_FILTERS, referrals: ['child_safety'] })).toEqual({
+      limit: 50,
+      referral: 'child_safety',
+    });
   });
 
   it('toggles a filter value in place', () => {

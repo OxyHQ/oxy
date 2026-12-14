@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "bun --watch server.ts",
     "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "bun dist/server.js",
     "clean": "rm -rf dist",
     "db:generate": "drizzle-kit generate",

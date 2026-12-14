@@ -20,8 +20,7 @@
  */
 
 export type ParsedApprovalLink =
-  | { ok: true; code: string }
-  | { ok: false; reason: 'invalid' | 'expired' };
+  { ok: true; code: string } | { ok: false; reason: 'invalid' | 'expired' };
 
 /** Schemes/hosts that introduce a Commons approval link. */
 const APPROVE_MATCHERS: readonly RegExp[] = [

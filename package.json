@@ -134,9 +134,11 @@
   "scripts": {
     "prepare": "node scripts/install-git-hooks.mjs || true",
     "verify": "bun scripts/pre-push.mjs --all",
-    "lint": "biome check . && bun run --filter accounts --filter commons --filter test-app lint:expo",
+    "lint": "biome check . && bun run --filter accounts --filter commons lint:expo && bun run --filter @oxy.so/db --filter @oxy.so/stickers --filter @oxy.so/federation lint",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
+    "typecheck": "turbo run build --filter=@oxy.so/api --filter=oxy-console^... --filter=@oxy.so/expo-splash && bun run --filter @oxy.so/db --filter @oxy.so/telemetry --filter @oxy.so/utils --filter @oxy.so/stickers --filter @oxy.so/federation typescript && bun run --filter @oxy.so/api typecheck:scripts && bun run --filter auth --filter commons --filter oxy-console typecheck",
+    "check": "bun run validate:no-flat-account-list && bun run validate:agents-md && bun run validate:i18n && bun run lint && bun run typecheck && bun run test",
     "validate:no-flat-account-list": "bun ./scripts/validate-no-flat-account-list.mjs && bun ./scripts/test-validate-no-flat-account-list.mjs",
     "build:all": "turbo run build",
     "build:workspaces": "bun run build --filter '*'",
@@ -163,7 +165,8 @@
     "console:build": "bun run --filter oxy-console build"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.4",
+    "@biomejs/biome": "2.6.11",
+    "@oxy.so/doctor": "workspace:*",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "drizzle-orm": "0.45.4",

@@ -1466,11 +1466,7 @@ export function heldByNothing(db: DatabaseOrTransaction) {
 
 /** The steps of the sweep, each a predicate over `files` at one instant. */
 export type FileLifecycleStep =
-  | 'trash'
-  | 'purge'
-  | 'purgeBlocked'
-  | 'staleUploads'
-  | 'unpublishTrashed';
+  'trash' | 'purge' | 'purgeBlocked' | 'staleUploads' | 'unpublishTrashed';
 
 /** Collection windows (ADR 0043 D5). */
 export const APPLICATION_FILE_UNREFERENCED_GRACE_MS = 24 * 60 * 60 * 1000;

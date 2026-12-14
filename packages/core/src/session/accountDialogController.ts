@@ -95,12 +95,7 @@ export type CommonsAvailability = 'unknown' | 'checking' | 'available' | 'unavai
  * never inherit the previous flow's terminal state.
  */
 export type SignInFlowPhase =
-  | 'idle'
-  | 'starting'
-  | 'waiting'
-  | 'authorized'
-  | 'completed'
-  | 'error';
+  'idle' | 'starting' | 'waiting' | 'authorized' | 'completed' | 'error';
 
 /**
  * Ordered, non-sensitive progress of the active request — the ONE thing the

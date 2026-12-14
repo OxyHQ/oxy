@@ -449,11 +449,7 @@ export function isFirstPartyServiceRequest(req: Request): boolean {
  * than an existing one's, and it can starve or be starved by it.
  */
 export type ServiceWorkloadSurface =
-  | 'federation-signing'
-  | 'federation-lookup'
-  | 'auth'
-  | 'profile-lookup'
-  | 'api';
+  'federation-signing' | 'federation-lookup' | 'auth' | 'profile-lookup' | 'api';
 
 /** Which {@link ServiceWorkloadSurface} a request path belongs to, `/api` prefix or not. */
 export function serviceWorkloadSurface(path: string): ServiceWorkloadSurface {

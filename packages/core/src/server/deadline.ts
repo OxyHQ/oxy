@@ -18,9 +18,7 @@ export interface DeadlineOptions {
 
 /** What waiting came to; a rejection of the work is rethrown, not wrapped. */
 export type DeadlineResult<T> =
-  | { kind: 'ok'; value: T }
-  | { kind: 'timeout' }
-  | { kind: 'aborted' };
+  { kind: 'ok'; value: T } | { kind: 'timeout' } | { kind: 'aborted' };
 
 /**
  * Wait for `work` at most `timeoutMs` (and no longer than `signal` allows).

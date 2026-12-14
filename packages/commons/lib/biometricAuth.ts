@@ -133,9 +133,7 @@ export async function authenticate(
  * `no_enrollment`        — the device has no screen lock and no biometrics.
  */
 export type LocalConfirmationUnavailableReason =
-  | 'unsupported_platform'
-  | 'no_hardware'
-  | 'no_enrollment';
+  'unsupported_platform' | 'no_hardware' | 'no_enrollment';
 
 /**
  * The deterministic outcome of asking the device owner to confirm it is them.

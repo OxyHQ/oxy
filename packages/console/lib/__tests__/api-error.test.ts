@@ -24,7 +24,8 @@ describe('classifyApiError', () => {
 });
 
 describe('getErrorMessage', () => {
-  const failed = (message: string, status?: number) => Object.assign(new Error(message), { status });
+  const failed = (message: string, status?: number) =>
+    Object.assign(new Error(message), { status });
 
   it('keeps the sentence of a refusal the API authored', () => {
     expect(getErrorMessage(failed('Name is taken', 409), 'fallback')).toBe('Name is taken');

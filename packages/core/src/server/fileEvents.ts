@@ -95,9 +95,7 @@ export const FILE_EVENT_SIGNATURE_HEADER = 'oxy-signature';
 export const FILE_EVENT_DEFAULT_TOLERANCE_SECONDS = 300;
 
 export type HeaderBag =
-  | Headers
-  | Record<string, string | string[] | undefined>
-  | { get(name: string): string | null };
+  Headers | Record<string, string | string[] | undefined> | { get(name: string): string | null };
 
 function readHeader(headers: HeaderBag, name: string): string | undefined {
   if (typeof (headers as { get?: unknown }).get === 'function') {

@@ -197,8 +197,7 @@ router.use(resolveCatalogueCaller);
  * to you", which is what an empty collection says.
  */
 type CatalogueAccess =
-  | { readonly served: true; readonly viewer: CatalogueViewer }
-  | { readonly served: false };
+  { readonly served: true; readonly viewer: CatalogueViewer } | { readonly served: false };
 
 /**
  * Resolve the audience for this request, and whether this deployment publishes

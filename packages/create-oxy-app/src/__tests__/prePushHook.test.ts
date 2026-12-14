@@ -47,6 +47,16 @@ describe.each([
     expect(pkg.scripts.prepare).toBe('node scripts/install-git-hooks.mjs || true');
     expect(pkg.scripts.verify).toBe('bun scripts/pre-push.mjs --all');
     expect(pkg.scripts['verify:fast']).toBe('bun run --cwd packages/frontend lint');
+    // The standard root commands (oxy docs/engineering/standards.md); `check` never writes.
+    expect(pkg.scripts.lint).toBe('bun run --cwd packages/frontend lint');
+    expect(pkg.scripts.typecheck).toBe(
+      extra.backend
+        ? 'bun run --cwd packages/frontend typecheck && bun run --cwd packages/backend typecheck'
+        : 'bun run --cwd packages/frontend typecheck',
+    );
+    expect(pkg.scripts.check).toBe(
+      `bun run validate:agents-md && bun run lint && bun run typecheck${extra.language ? ' && bun run test' : ''}`,
+    );
   });
 
   test('the hook is executable, or git skips it silently', async () => {

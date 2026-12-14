@@ -42,12 +42,7 @@ export interface HolderEvidence {
  * - `unavailable`: the endpoint is off, rate limited, unreachable or answered wrongly.
  */
 export type HolderEvidenceUnavailableReason =
-  | 'no_credential'
-  | 'no_holder'
-  | 'changed'
-  | 'unsupported'
-  | 'binding_unavailable'
-  | 'unavailable';
+  'no_credential' | 'no_holder' | 'changed' | 'unsupported' | 'binding_unavailable' | 'unavailable';
 
 export type HolderEvidenceResult =
   | { readonly status: 'ok'; readonly evidence: HolderEvidence }

@@ -579,8 +579,7 @@ export class WorkloadBindingUsageError extends Error {
 }
 
 export type BindWorkloadIdentityInvocation =
-  | { mode: 'list'; applicationId: string }
-  | { mode: 'bind'; request: WorkloadBindingRequest };
+  { mode: 'list'; applicationId: string } | { mode: 'bind'; request: WorkloadBindingRequest };
 
 const VALUE_FLAGS = [
   '--app-id',

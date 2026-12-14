@@ -4,6 +4,17 @@ Expo / React Native frontend{{#backend}} + Express + Socket.IO backend{{/backend
 
 Always **bun**; commit `bun.lock` with its `package.json`.
 
+## Commands
+
+| Command | Does |
+|---|---|
+| `bun run lint` | Read-only style and lint checks. |
+| `bun run typecheck` | Type checks. |{{#language}}
+| `bun run test` | Tests. |{{/language}}
+| `bun run check` | What CI runs: lint, typecheck and test together, never modifying files. |
+
+No `format` yet: the app formats with Biome once it adopts the shared base (`@oxy.so/doctor/biome`, oxy docs/engineering/lint-and-format.md).
+
 ## Oxy SDK (do not deviate)
 
 - ONE `OxyProvider` from `@oxy.so/services` (web + native) with the registered `clientId` (`EXPO_PUBLIC_OXY_CLIENT_ID`); sign-in is the in-app `OxyAccountDialog`, never a redirect to an IdP.

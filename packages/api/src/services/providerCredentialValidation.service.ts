@@ -428,9 +428,7 @@ async function lockConnectionRow(
 }
 
 type ApplicationApplicability =
-  | 'applicable'
-  | 'application-unavailable'
-  | 'application-not-applicable';
+  'applicable' | 'application-unavailable' | 'application-not-applicable';
 
 async function applicationApplicability(
   tx: Transaction,

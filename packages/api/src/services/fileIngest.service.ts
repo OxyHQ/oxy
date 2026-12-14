@@ -48,8 +48,7 @@ import type { S3Service } from './s3Service';
 
 /** Who the file will belong to. */
 export type IngestOwner =
-  | { kind: 'application'; applicationId: string }
-  | { kind: 'account'; userId: string };
+  { kind: 'application'; applicationId: string } | { kind: 'account'; userId: string };
 
 /** How long an import may take to arrive in all, and to send nothing at all. */
 export const LARGE_IMPORT_TOTAL_TIMEOUT_MS = 60 * 60 * 1000;

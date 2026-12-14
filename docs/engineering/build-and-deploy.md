@@ -584,6 +584,9 @@ bun run core:build               # Build @oxy.so/core
 bun run services:build           # Build @oxy.so/services
 bun run build:all                # Build all (order: contracts -> core -> services -> rest)
 bun run test                     # Run all workspace tests (Jest via turbo — see note below)
+bun run lint                     # Biome + Expo ESLint + SDK --error-on-warnings, read-only
+bun run typecheck                # the type checks CI runs (builds the API's dependencies first)
+bun run check                    # validators, lint, typecheck, test: standards.md#oxy
 bun run dev                      # Dev mode across workspaces
 bun install                      # Install all workspace deps
 ```

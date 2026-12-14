@@ -1,5 +1,16 @@
 # Changelog: `create-oxy-app`
 
+## 0.12.0
+
+### Added
+
+- A generated app's root has the standard commands of every OxyHQ repository
+  (oxy `docs/engineering/standards.md`): `bun run lint`, `bun run typecheck` (the frontend's,
+  and the backend's new `typecheck`), `bun run test` (language apps) and `bun run check`, which
+  runs the AGENTS.md budget, lint, typecheck and test together and never writes. Its
+  `AGENTS.md` lists them. There is no `format` yet: the template ships no formatter until it
+  adopts the shared Biome base.
+
 ## 0.11.0
 
 ### Added

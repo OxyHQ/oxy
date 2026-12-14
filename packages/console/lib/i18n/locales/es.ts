@@ -228,7 +228,8 @@ const es: LocaleDict = {
         machine: 'Una única clave de API bearer con los permisos que elijas.',
       },
       title: 'Claves de API y clientes OAuth',
-      subtitle: 'Registros de clientes OAuth y credenciales limitadas para acceso externo a las API.',
+      subtitle:
+        'Registros de clientes OAuth y credenciales limitadas para acceso externo a las API.',
       create: 'Crear credencial',
       createTitle: 'Crear credencial',
       createBody: 'Genera un nuevo ID de cliente y secreto para esta aplicación.',
@@ -252,7 +253,8 @@ const es: LocaleDict = {
       scopes: 'Permisos',
       externalCredentialBody:
         'Las credenciales de servicio y las claves de API tienen acceso externo limitado por scopes, también las emitidas para aplicaciones de Oxy. Los backends de Oxy usan identidad de workload.',
-      explicitScopes: 'Selecciona al menos un scope. La credencial solo incluirá los seleccionados.',
+      explicitScopes:
+        'Selecciona al menos un scope. La credencial solo incluirá los seleccionados.',
       grantScopeFirst:
         'Configura un producto de API compatible en esta página antes de crear una credencial. Las credenciales de servicio de terceros admiten pagos y archivos de la aplicación.',
       workloadTitle: 'Identidad del backend de Oxy',
@@ -1640,7 +1642,8 @@ const es: LocaleDict = {
   dashboardPage: {
     subtitleWorkspace: 'Actividad en {{name}} de un vistazo.',
     headline: 'Vamos a ponerte en marcha',
-    welcome: 'Te damos la bienvenida a tu nueva cuenta. Sigue los pasos destacados para empezar en pocos minutos.',
+    welcome:
+      'Te damos la bienvenida a tu nueva cuenta. Sigue los pasos destacados para empezar en pocos minutos.',
     inviteTeam: 'Invitar a tu equipo',
     checklistTitle: 'Primeros pasos',
     steps: {
@@ -1669,7 +1672,8 @@ const es: LocaleDict = {
     title: 'Uso',
     subtitle: 'Solicitudes y tokens de {{name}}.',
     subtitleNone: 'Solicitudes y tokens de la cuenta en la que trabajas.',
-    truncated: 'Coincidieron más filas de las devueltas, así que estas cifras cubren solo parte del periodo. Usa un desglose más estrecho para obtener un recuento completo.',
+    truncated:
+      'Coincidieron más filas de las devueltas, así que estas cifras cubren solo parte del periodo. Usa un desglose más estrecho para obtener un recuento completo.',
     empty: {
       title: 'Todavía no hay uso registrado',
       body: 'Las solicitudes aparecerán aquí cuando una aplicación haga alguna. La telemetría va por detrás del libro contable, así que una solicitud servida hace un momento puede no estar contada todavía.',
@@ -1732,11 +1736,15 @@ const es: LocaleDict = {
     },
     provenance: {
       ledgerHeadline: 'Importes facturados, del libro contable',
-      ledgerExplanation: 'Es el registro autoritativo de lo que se cobró, retuvo o reembolsó. Nunca se deriva de la telemetría de uso, y es contra lo que se concilia una factura.',
-      ledgerCross: 'Los recuentos de solicitudes y tokens del mismo periodo están en Uso. Son telemetría, no una factura, y no siempre coincidirán.',
+      ledgerExplanation:
+        'Es el registro autoritativo de lo que se cobró, retuvo o reembolsó. Nunca se deriva de la telemetría de uso, y es contra lo que se concilia una factura.',
+      ledgerCross:
+        'Los recuentos de solicitudes y tokens del mismo periodo están en Uso. Son telemetría, no una factura, y no siempre coincidirán.',
       telemetryHeadline: 'Recuentos de uso, de la telemetría',
-      telemetryExplanation: 'Son recuentos de solicitudes y tokens, mantenidos fuera de la transacción del libro contable. Una solicitud reciente puede no estar contada todavía. No concilies una factura con estas cifras.',
-      telemetryCross: 'Lo que realmente se te cobró está en Facturación, Gasto. Se lee del libro contable y es la cifra contra la que se concilia una factura.',
+      telemetryExplanation:
+        'Son recuentos de solicitudes y tokens, mantenidos fuera de la transacción del libro contable. Una solicitud reciente puede no estar contada todavía. No concilies una factura con estas cifras.',
+      telemetryCross:
+        'Lo que realmente se te cobró está en Facturación, Gasto. Se lee del libro contable y es la cifra contra la que se concilia una factura.',
     },
   },
 
@@ -1762,7 +1770,8 @@ const es: LocaleDict = {
     },
     balance: {
       noProfileTitle: 'Todavía no hay perfil de facturación',
-      noProfileBody: 'Nadie ha decidido quién paga esta cuenta. Eso no es un saldo de cero: hasta que exista un perfil, las solicitudes de inferencia de esta cuenta no tienen de dónde cobrar.',
+      noProfileBody:
+        'Nadie ha decidido quién paga esta cuenta. Eso no es un saldo de cero: hasta que exista un perfil, las solicitudes de inferencia de esta cuenta no tienen de dónde cobrar.',
       purchased: 'Comprado',
       promotional: 'Promocional',
       reserved: 'Retenido',
@@ -1772,7 +1781,8 @@ const es: LocaleDict = {
         promotional: 'Puede caducar',
         reserved: 'En curso',
       },
-      explainer: 'Comprado es dinero que compraste y no has gastado. Promocional es crédito concedido: se gasta primero, puede caducar y nunca es reembolsable. Retenido está autorizado para solicitudes en curso, no gastado. Disponible para gastar es el margen que calcula el servidor, no una cuarta bolsa de dinero.',
+      explainer:
+        'Comprado es dinero que compraste y no has gastado. Promocional es crédito concedido: se gasta primero, puede caducar y nunca es reembolsable. Retenido está autorizado para solicitudes en curso, no gastado. Disponible para gastar es el margen que calcula el servidor, no una cuarta bolsa de dinero.',
       creditUsed: 'Línea de crédito usada: {{used}}',
       creditLimitOf: 'Límite {{limit}}',
     },
@@ -1791,11 +1801,13 @@ const es: LocaleDict = {
       autoRechargeRule: 'Añadir {{amount}} cuando el saldo baje de {{threshold}}',
       off: 'Desactivadas',
       creditLimit: 'Límite de crédito',
-      modeSetByOxy: 'El modo de facturación y el límite de crédito los establece Oxy, no se cambian desde aquí: una cuenta que pudiera concederse el modo facturado con un límite de crédito se estaría emitiendo crédito a sí misma.',
+      modeSetByOxy:
+        'El modo de facturación y el límite de crédito los establece Oxy, no se cambian desde aquí: una cuenta que pudiera concederse el modo facturado con un límite de crédito se estaría emitiendo crédito a sí misma.',
       addFunds: 'Añadir fondos',
       openPortal: 'Portal de facturación',
       portalFailed: 'No se pudo abrir el portal de facturación',
-      topUpDescription: 'El saldo cambia cuando el proveedor de pagos confirma el cargo, no cuando se abre este pago. El importe se cobra en la moneda de la propia cuenta{{currency}}.',
+      topUpDescription:
+        'El saldo cambia cuando el proveedor de pagos confirma el cargo, no cuando se abre este pago. El importe se cobra en la moneda de la propia cuenta{{currency}}.',
       amount: 'Importe',
       topUpExact: 'Introduce un importe exacto: dígitos y como máximo un punto, sin exponente.',
       topUpZero: 'Una recarga de cero no cobraría nada.',
@@ -1804,8 +1816,10 @@ const es: LocaleDict = {
     },
     autoRecharge: {
       title: 'Recargas automáticas',
-      description: 'Añade fondos automáticamente cuando el saldo baje de un umbral. Los importes están en {{currency}}, la moneda de este perfil de facturación.',
-      footer: 'Una recarga se acredita cuando el proveedor de pagos confirma el cargo, nunca cuando se intenta.',
+      description:
+        'Añade fondos automáticamente cuando el saldo baje de un umbral. Los importes están en {{currency}}, la moneda de este perfil de facturación.',
+      footer:
+        'Una recarga se acredita cuando el proveedor de pagos confirma el cargo, nunca cuando se intenta.',
       rule: 'Regla',
       edit: 'Editar',
       enable: 'Recargar automáticamente',
@@ -1834,7 +1848,8 @@ const es: LocaleDict = {
         void: 'Anulada',
       },
       emptyTitle: 'Aún no hay facturas',
-      emptyBody: 'Una cuenta de prepago se liquida en el momento de la solicitud y no se factura a posteriori.',
+      emptyBody:
+        'Una cuenta de prepago se liquida en el momento de la solicitud y no se factura a posteriori.',
     },
     attempts: {
       label: 'Intentos de recarga automática',
@@ -1873,8 +1888,10 @@ const es: LocaleDict = {
       nothing: 'No se cobró nada a esta cuenta en este periodo.',
       actions: 'Acciones',
       openApplication: 'Abrir la aplicación',
-      chartTruncated: 'Coincidieron más filas de las devueltas, así que el gráfico cubre solo parte del periodo. Los totales y la tabla son exactos.',
-      truncated: 'Coincidieron más filas de las devueltas. Acota el periodo o el desglose: esta tabla no es el periodo completo.',
+      chartTruncated:
+        'Coincidieron más filas de las devueltas, así que el gráfico cubre solo parte del periodo. Los totales y la tabla son exactos.',
+      truncated:
+        'Coincidieron más filas de las devueltas. Acota el periodo o el desglose: esta tabla no es el periodo completo.',
     },
     charges: {
       heldTitle: 'Retenido, no cobrado',
@@ -1907,7 +1924,8 @@ const es: LocaleDict = {
       tokens: 'Tokens entrada / salida',
       net: 'Cobrado neto',
       search: 'Buscar cargos',
-      truncated: 'Coincidieron más cargos de los devueltos. Acota el periodo: esta lista no es la totalidad.',
+      truncated:
+        'Coincidieron más cargos de los devueltos. Acota el periodo: esta lista no es la totalidad.',
     },
     budgets: {
       title: 'Presupuestos',
@@ -1974,8 +1992,10 @@ const es: LocaleDict = {
       form: {
         title: 'Nuevo presupuesto',
         editTitle: 'Editar presupuesto',
-        description: 'Un presupuesto es un límite de gasto, nunca una bolsa de dinero. Crearlo, subirlo, bajarlo o desactivarlo no mueve nada.',
-        fixedScope: 'A qué se aplica el presupuesto, su periodo y su moneda quedan fijados al crearlo. Crea otro presupuesto para cambiarlos.',
+        description:
+          'Un presupuesto es un límite de gasto, nunca una bolsa de dinero. Crearlo, subirlo, bajarlo o desactivarlo no mueve nada.',
+        fixedScope:
+          'A qué se aplica el presupuesto, su periodo y su moneda quedan fijados al crearlo. Crea otro presupuesto para cambiarlos.',
         appliesTo: 'Se aplica a',
         scopes: {
           account: 'Cuenta',
@@ -1993,10 +2013,13 @@ const es: LocaleDict = {
         currency: 'Moneda',
         atCeiling: 'Al llegar al límite',
         alertAt: 'Avisar al',
-        alertHint: 'Cada umbral se registra una vez por periodo, así que una alerta no se repite en cada solicitud durante el resto del mes.',
+        alertHint:
+          'Cada umbral se registra una vez por periodo, así que una alerta no se repite en cada solicitud durante el resto del mes.',
         submit: 'Crear presupuesto',
-        errorExact: 'El límite debe ser un importe decimal exacto: dígitos y como máximo un punto, sin exponente.',
-        errorZero: 'Un límite de cero rechaza todas las solicitudes. Desactiva el presupuesto en su lugar.',
+        errorExact:
+          'El límite debe ser un importe decimal exacto: dígitos y como máximo un punto, sin exponente.',
+        errorZero:
+          'Un límite de cero rechaza todas las solicitudes. Desactiva el presupuesto en su lugar.',
         errorCurrency: 'La moneda debe ser un código ISO 4217 de tres letras, por ejemplo USD.',
         errorApplication: 'Elige la aplicación a la que se aplica este presupuesto.',
         errorCredential: 'Elige la credencial a la que se aplica este presupuesto.',
@@ -2004,7 +2027,8 @@ const es: LocaleDict = {
     },
     plans: {
       explainerTitle: 'Acceso a productos, créditos de API y dinero de inferencia',
-      explainerBody: 'Las suscripciones a productos conceden derechos con nombre. Los planes y compras de créditos de API guardan créditos aparte. Oxy One excluye los créditos de API. La inferencia de pago por uso se factura a la cuenta en dinero exacto y está en Resumen, Gasto y Retenciones y cargos. Ambos nunca se suman, y un crédito no es una moneda.',
+      explainerBody:
+        'Las suscripciones a productos conceden derechos con nombre. Los planes y compras de créditos de API guardan créditos aparte. Oxy One excluye los créditos de API. La inferencia de pago por uso se factura a la cuenta en dinero exacto y está en Resumen, Gasto y Retenciones y cargos. Ambos nunca se suman, y un crédito no es una moneda.',
       totalCredits: 'Créditos totales',
       freeCredits: 'Créditos gratuitos',
       paidCredits: 'Créditos de pago',
@@ -2049,7 +2073,8 @@ const es: LocaleDict = {
       grantsBody: 'De dónde vinieron los créditos y cuánto queda de cada uno.',
       currentPlan: 'Plan actual',
       creditsPlan: 'Plan de créditos',
-      grantsNote: 'El gasto usa las concesiones registradas por orden FIFO, después los créditos de pago históricos y por último los gratuitos. Los créditos mixtos históricos se conservan sin un origen inferido.',
+      grantsNote:
+        'El gasto usa las concesiones registradas por orden FIFO, después los créditos de pago históricos y por último los gratuitos. Los créditos mixtos históricos se conservan sin un origen inferido.',
       grantInvoice: 'Factura {{invoice}} · {{start}} – {{end}}',
       noGrants: 'Sin créditos concedidos',
       grants: {
@@ -2076,10 +2101,12 @@ const es: LocaleDict = {
       plusCredits: '+{{credits}} créditos',
       noTransactions: 'Aún no hay transacciones',
       cancelTitle: 'Cancelar suscripción',
-      cancelProductConfirm: '¿Cancelar esta suscripción a producto ({{name}}) al final de su periodo?',
+      cancelProductConfirm:
+        '¿Cancelar esta suscripción a producto ({{name}}) al final de su periodo?',
       cancelCreditConfirm: '¿Cancelar {{name}} al final de su periodo?',
       cancelConfirmAction: 'Cancelar al final del periodo',
-      cancelPending: 'Cancelación aceptada. La vista de tu suscripción aún se está actualizando; reintenta para conciliarla.',
+      cancelPending:
+        'Cancelación aceptada. La vista de tu suscripción aún se está actualizando; reintenta para conciliarla.',
       cancelFailed: 'No se pudo cancelar',
       checkoutFailed: 'No se pudo crear la sesión de pago',
       subscriptionCheckoutFailed: 'No se pudo crear el pago de la suscripción',
@@ -2296,8 +2323,7 @@ const es: LocaleDict = {
       aup: 'Entiendo que mi cuenta puede suspenderse o cancelarse si incumplo la Política de uso aceptable o los Términos',
       marketing:
         'Quiero recibir correos con novedades del producto, ofertas, consejos e invitaciones a investigaciones',
-      agree:
-        'Al pulsar Continuar aceptas los {{terms}}, la {{aup}} y la {{privacy}}.',
+      agree: 'Al pulsar Continuar aceptas los {{terms}}, la {{aup}} y la {{privacy}}.',
       termsLink: 'Términos y condiciones',
       aupLink: 'Política de uso aceptable',
       privacyLink: 'Política de privacidad',

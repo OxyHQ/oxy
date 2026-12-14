@@ -33,8 +33,7 @@ export interface LiveCeiling {
 }
 
 export type CeilingWriteResult =
-  | { ok: true; ceiling: AgentRequesterCeiling; created: boolean }
-  | { ok: false; error: string };
+  { ok: true; ceiling: AgentRequesterCeiling; created: boolean } | { ok: false; error: string };
 
 async function bindingOf(registrationId: string) {
   const [registration] = await getDb()
