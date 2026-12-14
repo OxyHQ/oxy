@@ -446,3 +446,79 @@ test("a profile edit the server refuses shows while it is on the wire, then the 
   #expect(after == "old")
   #expect(threw)
 }
+
+/// A signed-in account whose `GET /users/me` holds the Oxy values, and whose application shows its own override (`appProfile`).
+@MainActor
+func appProfileAccount(_ answers: [String]) async -> (OxyAccount, ProfileWire) {
+  let account = OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 })
+  await account.start()
+  let grant = SessionGrant(raw: try! JSON.parse("{\"sessionId\":\"s6\",\"accessToken\":\"tok6\",\"user\":{\"id\":\"u6\"}}"))
+  try! await account.session.commit(grant, firstFactor: .emailCode)
+  account.loaded = readUser(try! JSON.parse("{\"id\":\"u6\",\"username\":\"ana\",\"avatar\":\"oxy-file\",\"name\":{\"displayName\":\"Ana\"},\"bio\":\"old\"}"))
+  var queue = answers
+  let wire = ProfileWire()
+  account.appProfileWire = { id in
+    wire.shownDuring.append(id)
+    let next = queue.isEmpty ? "404" : queue.removeFirst()
+    if next == "404" {
+      return reply(404, "{\"code\":\"APP_PROFILE_NOT_FOUND\"}")
+    }
+    return reply(200, next)
+  }
+  return (account, wire)
+}
+
+func resolvedAppProfile(avatar: String, name: String, bio: String) -> String {
+  "{\"userId\":\"u6\",\"accountType\":\"person\",\"profile\":{\"displayName\":\"\(name)\",\"avatar\":\"\(avatar)\",\"bio\":\"\(bio)\",\"links\":[]},\"version\":2}"
+}
+
+test("the app shows the reader its own override of their profile, and the account (what Oxy's editors read) keeps Oxy's values") {
+  let (account, wire) = await appProfileAccount([resolvedAppProfile(avatar: "mention-file", name: "Stage Ana", bio: "old")])
+  await account.reloadAppProfile()
+  #expect(wire.shownDuring == ["u6"])
+  #expect(await account.appProfile?.avatar == "mention-file")
+  #expect(await account.appProfile?.displayName == "Stage Ana")
+  // The base profile is never the app's: an editor of the Oxy account reads and writes these.
+  #expect(await account.user?.avatar == "oxy-file")
+  #expect(await account.user?.name?.displayName == "Ana")
+}
+
+test("an app with no profile surface has no app profile: it draws the account") {
+  let (account, _) = await appProfileAccount(["404"])
+  await account.reloadAppProfile()
+  #expect(await account.appProfile == none)
+  #expect(await account.user?.avatar == "oxy-file")
+}
+
+test("the app's editor saved: the app profile read again shows the new override at once") {
+  let (account, _) = await appProfileAccount([
+    resolvedAppProfile(avatar: "mention-file", name: "Stage Ana", bio: "old"),
+    resolvedAppProfile(avatar: "mention-file-2", name: "Stage Ana", bio: "old"),
+  ])
+  await account.reloadAppProfile()
+  await account.reloadAppProfile()
+  #expect(await account.appProfile?.avatar == "mention-file-2")
+  #expect(await account.user?.avatar == "oxy-file")
+}
+
+test("an edit of the Oxy account reads the app profile again, so a field the app does not override follows it") {
+  let (account, wire) = await appProfileAccount([
+    resolvedAppProfile(avatar: "mention-file", name: "Stage Ana", bio: "old"),
+    resolvedAppProfile(avatar: "mention-file", name: "Stage Ana", bio: "new, as stored"),
+  ])
+  await account.reloadAppProfile()
+  account.profileWire = { _ in reply(200, "{\"data\":{\"id\":\"u6\",\"username\":\"ana\",\"avatar\":\"oxy-file\",\"bio\":\"new, as stored\"}}") }
+  _ = try! await account.updateProfile(try! JSON.parse("{\"bio\":\"new\"}"))
+  #expect(wire.shownDuring.count == 2)
+  #expect(await account.appProfile?.bio == "new, as stored")
+  #expect(await account.user?.bio == "new, as stored")
+}
+
+test("a ResolvedAppProfile answer is read in its envelope or not, and anything else is no profile") {
+  let bare = readAppProfile(try! JSON.parse(resolvedAppProfile(avatar: "f", name: "N", bio: "b")))
+  #expect(bare?.avatar == "f")
+  #expect(bare?.version == 2)
+  #expect(readAppProfile(try! JSON.parse("{\"data\":\(resolvedAppProfile(avatar: "f", name: "N", bio: "b"))}"))?.userId == "u6")
+  #expect(readAppProfile(try! JSON.parse("{\"id\":\"u6\"}")) == none)
+  #expect(appProfilePath("u6") == "/app-profiles/self/users/u6")
+}

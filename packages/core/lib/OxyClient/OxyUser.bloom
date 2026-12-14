@@ -253,3 +253,40 @@ public func avatarURL(_ user: OxyUser?, cloudURL: String = OXY_CLOUD_URL, varian
   }
   return "\(cloudURL)/\(percentEncoded(avatar))?variant=\(percentEncoded(variant))"
 }
+
+/// The signed-in person as THIS application shows them (ADR 0073, `GET /app-profiles/self/users/:userId`'s
+/// `ResolvedAppProfile`): the application's own override of a field where it holds one, else the Oxy account's value. What an
+/// application draws the reader with (their posts, the sidebar, a composer), so they see themselves as everyone else sees them
+/// there. An Oxy profile editor reads `OxyAccount.user` instead: the account's own values, never an application's.
+public struct OxyAppProfile: Equatable {
+  public let userId: String
+  public let displayName: String?
+  /// A file id on Oxy Cloud, or an address.
+  public let avatar: String?
+  public let bio: String?
+  /// The override's version (`0` when the person holds none here).
+  public let version: Int
+}
+
+/// The profile of a `ResolvedAppProfile` answer (in its `{ data }` envelope or not), or none when it is not one.
+public func readAppProfile(_ payload: JSONValue?) -> OxyAppProfile? {
+  guard let outer = payload else {
+    return none
+  }
+  let record = outer.object?["data"]?.object != none ? outer.object?["data"] : outer
+  guard let o = record?.object, let userId = textField(o, "userId"), let shown = o["profile"]?.object else {
+    return none
+  }
+  return OxyAppProfile(
+    userId: userId,
+    displayName: textField(shown, "displayName"),
+    avatar: textField(shown, "avatar"),
+    bio: textField(shown, "bio"),
+    version: o["version"]?.int ?? 0,
+  )
+}
+
+/// Where the calling application reads `userId` as it shows them (its user bearer stands for the application).
+public func appProfilePath(_ userId: String) -> String {
+  "/app-profiles/self/users/\(percentEncoded(userId))"
+}

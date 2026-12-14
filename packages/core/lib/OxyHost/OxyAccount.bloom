@@ -135,6 +135,8 @@ public final class OxyAccount {
   public private(set) var appAssertionError: String? = none
   var directorySeq: Int = 0
   var loaded: OxyUser? = none
+  /// The signed-in person as this application shows them, as last read (`appProfile`).
+  var loadedAppProfile: OxyAppProfile? = none
   /// The read of `GET /users/me` in flight and the account it reads, when it answered last, and whether a failed one is asked again.
   var userRead: Task<Bool>? = none
   var userReadFor: String? = none
@@ -222,6 +224,54 @@ public final class OxyAccount {
       return none
     }
     return u.id == self.session.userId ? u : none
+  }
+
+  /// The signed-in person as THIS application shows them (`OxyAppProfile`, ADR 0073): its override of their name, picture and
+  /// bio where it holds one, else the account's. What the app draws the reader with (their own posts, the sidebar, a composer), so
+  /// they see themselves as everyone else sees them in it. None for an application with no profile surface (its 404), or until it
+  /// was read: the app draws `user` then. Read with `GET /users/me`, again after a profile edit (`updateProfile`) and whenever the
+  /// app's own editor saved (`reloadAppProfile`). Never a previous account's. An Oxy profile editor reads `user`, never this.
+  public var appProfile: OxyAppProfile? {
+    guard let shown = self.loadedAppProfile else {
+      return none
+    }
+    return shown.userId == self.session.userId ? shown : none
+  }
+
+  /// How `appProfile` is read: `GET /app-profiles/self/users/:id` as this account. The tests give their own.
+  @ObservationIgnored public var appProfileWire: ((String) async -> AuthReply)? = none
+
+  /// `appProfile` read again: after the app's own profile editor saved, or any change made elsewhere.
+  public func reloadAppProfile() async {
+    guard let account = self.session.userId else {
+      self.loadedAppProfile = none
+      return
+    }
+    await self.askAppProfile(account)
+  }
+
+  /// One read of `appProfile` for `account`. A 404 (no surface for this application) clears it; any other failure keeps what was held.
+  func askAppProfile(_ account: String) async {
+    let reply: AuthReply
+    if let given = self.appProfileWire {
+      reply = await given(account)
+    } else {
+      reply = await self.send(.get, appProfilePath(account))
+    }
+    if self.session.userId != account {
+      return
+    }
+    do {
+      if let shown = readAppProfile(try authPayload(reply)) {
+        if shown.userId == account {
+          self.loadedAppProfile = shown
+        }
+      }
+    } catch let failure as SignInFailure {
+      if failure.status == 404 {
+        self.loadedAppProfile = none
+      }
+    } catch {}
   }
 
   /// Signed in, and `GET /users/me` for this account still being read or asked again (the React SDK's `isPrivateApiPending`): the
@@ -770,7 +820,10 @@ public final class OxyAccount {
     ) { (edit: JSONValue) in
       readUser(try authPayload(await self.profileSend(edit)))
     }
-    return try await call(updates)
+    let saved = try await call(updates)
+    // A field the application holds no override of shows the account's new value there too.
+    await self.reloadAppProfile()
+    return saved
   }
 
   /// `user` held as the account, while it is the account in front.
@@ -1079,6 +1132,7 @@ public final class OxyAccount {
     await self.scheduler.schedule()
     guard let account = self.session.userId else {
       self.loaded = none
+      self.loadedAppProfile = none
       return
     }
     await self.readAccount(account, fresh: fresh)
@@ -1135,6 +1189,8 @@ public final class OxyAccount {
         }
         self.loaded = heldUserAfterRead(self.loaded, user)
         self.userReadAt = self.clock()
+        // Beside the account, never in its way: the boot and every caller of `settle` wait for `/users/me` alone.
+        _ = Task.run { _ in await self.askAppProfile(account) }
       }
       return none
     } catch let failure as SignInFailure {
