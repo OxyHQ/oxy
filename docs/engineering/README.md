@@ -6,8 +6,8 @@ Oxy is the default owner of ecosystem-wide engineering standards: a rule that ap
 
 | Doc | What it covers |
 |---|---|
-| [standards.md](standards.md) | The standard root scripts every repository exposes (`lint`, `lint:fix`, `format`, `test`, `typecheck`, `build`, `check`) |
-| [lint-and-format.md](lint-and-format.md) | Biome configuration, the ESLint that remains, and the traps |
+| [standards.md](standards.md) | The five standard developer commands every repository exposes (`lint`, `format`, `typecheck`, `test`, `check`), the one Bun and the one Biome |
+| [lint-and-format.md](lint-and-format.md) | Biome and its shared base config (`@oxy.so/doctor/biome`), the ESLint that remains, and the traps |
 | [api-conventions.md](api-conventions.md) | HTTP API contract, errors, and the keyset and offset cursor contract |
 | [project-map.md](project-map.md) | Every Oxy repository, what it is for, and how the AI products relate |
 

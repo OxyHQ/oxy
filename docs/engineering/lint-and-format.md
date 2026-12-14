@@ -1,8 +1,18 @@
 # Lint and format: Biome
 
-Every Oxy JS/TS repository formats and lints with Biome. The version is pinned per repository in its root `package.json` (`@biomejs/biome`) and in the `$schema` URL of its Biome config; repositories do not all sit on the same release, and a bump is an ordinary dependency update. Each repository has a root `biome.json` or `biome.jsonc` built from the same base: single quotes, semicolons, 2 spaces, line width 100, `"preset": "recommended"`, and `organizeImports` off. VCS integration is on with `useIgnoreFile`.
+Every Oxy JS/TS repository formats and lints with Biome, one version for all: `@biomejs/biome` `2.6.11`, pinned exactly in the root `package.json` and in the `$schema` URL of its Biome config. The shared base config ships in `@oxy.so/doctor` (`packages/doctor/biome-base.json`; not named `biome.json`, which Biome would read as a nested config of oxy itself): single quotes, semicolons, 2 spaces, line width 100, `"preset": "recommended"`, `organizeImports` off, VCS integration with `useIgnoreFile`, and the ignores every repository shares (`node_modules`, `.worktrees`, `dist`, `coverage`, `.expo`, `.next`, `drizzle/meta`, `*.generated.*`). Each repository's root `biome.json` or `biome.jsonc` extends it and adds only its own exceptions:
 
-Commands are the standard root scripts in [standards.md](standards.md): `bun run lint` (`biome check .`), `bun run lint:fix`, `bun run format`. CI runs `biome ci .`, which never writes. The mass-format commit of each repository is listed in its `.git-blame-ignore-revs`.
+```jsonc
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "extends": ["@oxy.so/doctor/biome"],
+  "linter": { "rules": { "suspicious": { "noExplicitAny": "warn" } } }
+}
+```
+
+with `@oxy.so/doctor` in the root `devDependencies`. Objects merge with the base; **arrays replace it**, so a repository that needs more ignores restates the base's `files.includes` list and appends its own. Once a repository extends the base, `oxy-doctor` fails it when its Biome, Bun or root scripts drift from [standards.md](standards.md). A Biome bump is a doctor release (the base's `$schema` and `BIOME_VERSION` move together), then each repository's pin.
+
+Commands are the standard root scripts in [standards.md](standards.md): `bun run lint` (`biome check .`, read-only), `bun run format` (`biome format --write .`) and `bun run lint:fix` (`biome check --write .`). CI runs `bun run check`, which runs `lint` and never writes. The mass-format commit of each repository is listed in its `.git-blame-ignore-revs`.
 
 Rules that were warnings or absent when a repository adopted Biome were baselined to `warn` instead of fixed, with a comment in the config. Tightening them is follow-up work; do not widen the baseline.
 
