@@ -335,7 +335,7 @@ beforeEach(() => fileCache.clear());
 
 describe('who may review', () => {
   it('is staff holding content:claims; /access answers anyone signed in', async () => {
-    const { id } = await claimFor(['https://mention.earth/p/1']);
+    const { id } = await claimFor(['https://mercaria.example/listing/1']);
 
     mockUser = { _id: await account(), isStaff: false };
     expect((await send('GET', '/content-claims/access')).body).toEqual({ canReview: false });
@@ -363,7 +363,7 @@ describe('who may review', () => {
       id,
       state: 'received',
       claimant: { name: 'Ada', email: expect.stringContaining('@example.com') },
-      targets: [{ resolution: 'unresolved', url: 'https://mention.earth/p/1' }],
+      targets: [{ resolution: 'unresolved', url: 'https://mercaria.example/listing/1' }],
       events: [{ action: 'submitted' }],
     });
   });
@@ -655,7 +655,7 @@ describe('the takedown', () => {
 
 describe('the state machine', () => {
   it('rejects with a reason, from received or reviewing only', async () => {
-    const { id } = await claimFor(['https://mention.earth/p/2']);
+    const { id } = await claimFor(['https://mercaria.example/listing/2']);
     await reviewer();
     expect((await send('POST', `/content-claims/${id}/reject`, {})).status).toBe(400);
     const rejected = await send('POST', `/content-claims/${id}/reject`, {
@@ -675,7 +675,7 @@ describe('the state machine', () => {
   });
 
   it('refuses to block a claim with nothing to block, and unknown targets', async () => {
-    const { id } = await claimFor(['https://mention.earth/p/3']);
+    const { id } = await claimFor(['https://mercaria.example/listing/3']);
     await reviewer();
     await send('POST', `/content-claims/${id}/review`);
     const nothing = await send('POST', `/content-claims/${id}/block`, {});
