@@ -1,6 +1,7 @@
 import AccountReads
 import Formats
 import Home
+import IconHues
 import OxyAccountCenter
 import OxyAccountData
 import OxyClient
@@ -38,13 +39,13 @@ struct HomeScreen: View {
   func accountCards() -> [InfoCard] {
     let created = formatDate(session.user?.createdAt)
     return [
-      InfoCard(id: "name", glyph: .user, tint: .success, title: String(localized: "home.accountInfo.fullName"), value: name(), onPress: {
+      InfoCard(id: "name", glyph: .user, tint: .personalInfo, title: String(localized: "home.accountInfo.fullName"), value: name(), onPress: {
         editName()
       }),
       InfoCard(
         id: "created",
         glyph: .calendar,
-        tint: .primary,
+        tint: .data,
         title: String(localized: "home.accountInfo.accountCreated"),
         value: created.isEmpty ? "—" : created,
       ),
@@ -59,7 +60,7 @@ struct HomeScreen: View {
       InfoCard(
         id: "devices-count",
         glyph: .devices,
-        tint: .info,
+        tint: .security,
         title: String(localized: "home.stats.activeDevices"),
         value: String(localized: "home.stats.activeDevicesValue", count: Double(devices.value?.count ?? 0)),
         onPress: { push(href: "/devices") },
@@ -67,7 +68,7 @@ struct HomeScreen: View {
       InfoCard(
         id: "sessions-count",
         glyph: .group,
-        tint: .info,
+        tint: .security,
         title: String(localized: "home.stats.activeSessions"),
         value: String(localized: "home.stats.activeSessionsValue", count: Double(sessionCount)),
         onPress: { push(href: "/security") },
@@ -75,7 +76,7 @@ struct HomeScreen: View {
       InfoCard(
         id: "username-status",
         glyph: .userFollow,
-        tint: .success,
+        tint: .personalInfo,
         title: String(localized: "home.stats.username"),
         value: username.map { "@\($0)" } ?? String(localized: "common.notSet"),
         onPress: { if username != none { push(href: "/personal-info") } else { setUsername() } },

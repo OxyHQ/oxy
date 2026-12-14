@@ -4,6 +4,7 @@
 // drawer's.
 
 import AccountsChrome
+import IconHues
 import Navigation
 import OxyAccountCenter
 import OxyAccountSheet
@@ -27,7 +28,7 @@ public struct AccountsSidebar: View {
       SidebarNavItem(
         id: entry.href,
         label: String(localized: entry.labelKey),
-        icon: { _, _ in AccountRowIcon(glyph: entry.icon, tint: entry.tint) },
+        icon: { _, _ in AccountsIcon(glyph: entry.icon, hue: entry.tint) },
         href: entry.href,
       )
     }

@@ -4,6 +4,7 @@
 import AccountReads
 import Formats
 import I18n
+import IconHues
 import OxyAccountCenter
 import OxyAccountData
 import OxyCore
@@ -196,7 +197,7 @@ public struct WalletBalanceCard: View {
 
   public var body: some View {
     Card {
-      AccountRowIcon(glyph: .wallet3, tint: .warning)
+      AccountsIcon(glyph: .wallet3, hue: .payments)
       Text(formatFairCoinBalance(balance)).font(.title1).weight(.bold)
       Text(String(localized: "payments.wallet.subtitle")).foregroundStyle(.muted)
       HStack(alignment: .top, spacing: .md) {
@@ -227,7 +228,7 @@ public func subscriptionRow(_ subscription: AccountSubscription?) -> View {
     String(localized: "payments.subscription.plans.basic")
   let paid = subscription.map { $0.plan != "basic" && $0.status == "active" } ?? false
   let line = subscriptionLine(subscription)
-  return accountRow(plan, subtitle: line, glyph: .bankCard, tint: paid ? .success : .warning)
+  return accountRow(plan, subtitle: line, glyph: .bankCard, tint: paid ? .success : .payments)
 }
 
 /// The subscription's line (`getSubscriptionStatus`, `getNextBillingDate`).
@@ -275,7 +276,7 @@ public struct PaymentMethodsSection: View {
           subtitle: subscription?.paymentMethod.map { String(localized: "payments.methods.cardWithMethod", args: ["method": $0]) } ??
             String(localized: "payments.methods.cardEmpty"),
           glyph: .bankCard,
-          tint: .warning,
+          tint: .payments,
           chevron: true,
           onPress: { toggle("card") },
         )
@@ -283,7 +284,7 @@ public struct PaymentMethodsSection: View {
           String(localized: "payments.methods.peable"),
           subtitle: String(localized: "payments.methods.peableSubtitle", args: ["balance": formatFairCoinBalance(balance)]),
           glyph: .wallet3,
-          tint: .warning,
+          tint: .payments,
           chevron: true,
           onPress: { toggle("peable-method") },
         )
@@ -291,7 +292,7 @@ public struct PaymentMethodsSection: View {
           String(localized: "payments.methods.fairwallet"),
           subtitle: String(localized: "payments.methods.fairwalletSubtitle"),
           glyph: .qrCode,
-          tint: .success,
+          tint: .fairCoinScan,
           chevron: true,
           onPress: { toggle("faircoin-method") },
         )
@@ -335,7 +336,7 @@ public struct BillingHistorySection: View {
           for payment in payments {
             let status = payment.status.isEmpty ? "completed" : payment.status
             GroupedSectionItem("\(twoDecimalsOf(payment.amount)) \(BILLING_CURRENCY)")
-            .leadingView(AccountRowIcon(glyph: .fileText, tint: .primary))
+            .leadingView(AccountsIcon(glyph: .fileText, hue: .data))
             .description(payment.timestamp.map { formatDate($0) } ?? String(localized: "payments.history.unknownDate"))
             .trailing(Chip(Text(knownOrCapitalized("payments.status.\(status.lowercased())", status))).size(.sm).hue(paymentStatusTone(status)))
             .id(payment.id)
@@ -363,7 +364,7 @@ public struct TransactionHistorySection: View {
           for tx in transactions {
             let credit = isCreditTransaction(tx.type)
             GroupedSectionItem(knownOrCapitalized("payments.tx.\(tx.type.lowercased())", tx.type))
-            .leadingView(AccountRowIcon(glyph: credit ? .arrowDownCircle : .arrowUpCircle, tint: credit ? .success : .warning))
+            .leadingView(AccountsIcon(glyph: credit ? .arrowDownCircle : .arrowUpCircle, hue: credit ? .success : .payments))
             .description(tx.timestamp.map { formatDate($0) } ?? String(localized: "payments.history.unknownDate"))
             .value("\(credit ? "+" : "-") \(twoDecimalsOf(tx.amount))")
             .id(tx.id)
@@ -377,15 +378,15 @@ public struct TransactionHistorySection: View {
 /// What each way to pay is (`PaymentsInfoSection`).
 public func paymentsInfoRows() -> View {
   Group {
-    accountRow(String(localized: "payments.info.fairCoin"), subtitle: String(localized: "payments.info.fairCoinBody"), glyph: .coins, tint: .warning)
-    accountRow(String(localized: "payments.info.peable"), subtitle: String(localized: "payments.info.peableBody"), glyph: .wallet3, tint: .success)
-    accountRow(String(localized: "payments.info.fairwallet"), subtitle: String(localized: "payments.info.fairwalletBody"), glyph: .qrCode, tint: .error)
-    accountRow(String(localized: "payments.info.security"), subtitle: String(localized: "payments.info.securityBody"), glyph: .shieldCheck, tint: .info)
+    accountRow(String(localized: "payments.info.fairCoin"), subtitle: String(localized: "payments.info.fairCoinBody"), glyph: .coins, tint: .payments)
+    accountRow(String(localized: "payments.info.peable"), subtitle: String(localized: "payments.info.peableBody"), glyph: .wallet3, tint: .personalInfo)
+    accountRow(String(localized: "payments.info.fairwallet"), subtitle: String(localized: "payments.info.fairwalletBody"), glyph: .qrCode, tint: .sharing)
+    accountRow(String(localized: "payments.info.security"), subtitle: String(localized: "payments.info.securityBody"), glyph: .shieldCheck, tint: .security)
     accountRow(
       String(localized: "payments.info.paymentMethods"),
       subtitle: String(localized: "payments.info.paymentMethodsBody"),
       glyph: .bankCard,
-      tint: .primary,
+      tint: .data,
     )
   }
 }

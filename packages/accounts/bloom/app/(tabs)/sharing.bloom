@@ -1,6 +1,7 @@
 import AccountReads
 import OxyAccountCenter
 import OxyAccountData
+import IconHues
 import Page
 import Sections
 import Session
@@ -47,7 +48,7 @@ struct SharingScreen: View {
             String(localized: "sharing.contacts.followersFollowing", count: Double($0))
           } ?? String(localized: "sharing.contacts.followersDefault"),
           glyph: .group,
-          tint: .error,
+          tint: .sharing,
           chevron: true,
           onPress: { openList("FollowersList") },
         )
@@ -57,7 +58,7 @@ struct SharingScreen: View {
             String(localized: "sharing.contacts.followingCount", count: Double($0))
           } ?? String(localized: "sharing.contacts.followingDefault"),
           glyph: .userHeart,
-          tint: .error,
+          tint: .sharing,
           chevron: true,
           onPress: { openList("FollowingList") },
         )
@@ -65,7 +66,7 @@ struct SharingScreen: View {
           String(localized: "sharing.contacts.findPeople"),
           subtitle: String(localized: "sharing.contacts.findPeopleSubtitle"),
           glyph: .userSearch,
-          tint: .primary,
+          tint: .accent,
           chevron: true,
           onPress: { push(href: "/search") },
         )
@@ -81,7 +82,7 @@ struct SharingScreen: View {
     ) {
       GroupedSection {
         GroupedSectionItem(String(localized: "sharing.privacy.profileVisibility"))
-        .leadingView(AccountRowIcon(glyph: .eye, tint: .primary))
+        .leadingView(AccountsIcon(glyph: .eye, hue: .data))
         .description(
           String(localized: visible ? "sharing.privacy.profileVisibilityOn" : "sharing.privacy.profileVisibilityOff"),
         )
@@ -94,7 +95,7 @@ struct SharingScreen: View {
           String(localized: "sharing.privacy.aboutMe"),
           subtitle: String(localized: "sharing.privacy.aboutMeSubtitle"),
           glyph: .accountCircle,
-          tint: .primary,
+          tint: .data,
           chevron: true,
           onPress: { push(href: "/personal-info") },
         )
@@ -102,7 +103,7 @@ struct SharingScreen: View {
           String(localized: "sharing.privacy.allSettings"),
           subtitle: String(localized: "sharing.privacy.allSettingsSubtitle"),
           glyph: .lockPerson,
-          tint: .primary,
+          tint: .data,
           chevron: true,
           onPress: { session.showScreen("PrivacySettings") },
         )
@@ -150,7 +151,7 @@ struct SharingScreen: View {
     ) {
       GroupedSection {
         GroupedSectionItem(String(localized: "sharing.privacy.locationSharing"))
-        .leadingView(AccountRowIcon(glyph: .mapPin, tint: .success))
+        .leadingView(AccountsIcon(glyph: .mapPin, hue: .success))
         .description(
           String(localized: sharing ? "sharing.privacy.locationSharingOn" : "sharing.privacy.locationSharingOff"),
         )

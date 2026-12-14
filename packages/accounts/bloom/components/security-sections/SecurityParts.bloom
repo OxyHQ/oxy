@@ -3,6 +3,7 @@
 // row, and the page's skeleton.
 
 import AccountReads
+import IconHues
 import DeviceUtils
 import Formats
 import OxyAccountCenter
@@ -106,7 +107,7 @@ func recommendationRow(_ item: SecurityRecommendation, _ session: Session) -> Vi
       String(localized: "security.recommendations.manyDevices", count: count),
       subtitle: String(localized: "security.recommendations.manyDevicesSubtitle"),
       glyph: .devices,
-      tint: .info,
+      tint: .security,
       chevron: true,
       onPress: { push(href: "/devices") },
     )
@@ -243,7 +244,7 @@ public struct DevicesSection: View {
               ),
               subtitle: deviceGroupNames(group),
               glyph: deviceGlyph(group.type),
-              tint: .info,
+              tint: .security,
               chevron: true,
               onPress: { push(href: "/devices") },
             )
@@ -289,7 +290,7 @@ public struct FirstPartyActivitySection: View {
                   count: Double(row.count),
                 ),
                 glyph: row.effect == "write" ? .pencil : .eye,
-                tint: .info,
+                tint: .security,
               )
               .id(row.key)
             }
@@ -319,7 +320,7 @@ public struct ConnectedAppsSection: View {
           String(localized: "connectedApps.manageRow"),
           subtitle: String(localized: "connectedApps.manageRowSubtitle"),
           glyph: .apps,
-          tint: .error,
+          tint: .sharing,
           chevron: true,
           onPress: { push(href: "/family") },
         )

@@ -1,6 +1,7 @@
 import Formats
 import OxyClient
 import OxyCore
+import IconHues
 import Page
 import Sections
 import Session
@@ -33,7 +34,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "name",
         glyph: .user,
-        tint: .success,
+        tint: .personalInfo,
         title: String(localized: "personalInfo.fields.fullName"),
         value: user?.name?.displayName ?? userHandle(user) ?? "",
         onPress: { edit("displayName") },
@@ -41,7 +42,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "username",
         glyph: .at,
-        tint: .success,
+        tint: .personalInfo,
         title: String(localized: "personalInfo.fields.username"),
         value: user?.username.map { "@\($0)" } ?? notSet,
         onPress: { edit("username") },
@@ -49,7 +50,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "email",
         glyph: .mail,
-        tint: .info,
+        tint: .security,
         title: String(localized: "personalInfo.fields.email"),
         value: email(),
         onPress: { session.showScreen("SignInEmail") },
@@ -57,7 +58,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "phone",
         glyph: .phone,
-        tint: .success,
+        tint: .personalInfo,
         title: String(localized: "personalInfo.fields.phone"),
         value: raw("phone") ?? notSet,
         onPress: { edit("phone") },
@@ -65,7 +66,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "address",
         glyph: .mapPin,
-        tint: .primary,
+        tint: .data,
         title: String(localized: "personalInfo.fields.address"),
         value: raw("address") ?? notSet,
         onPress: { edit("address") },
@@ -73,7 +74,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "birthday",
         glyph: .cake2,
-        tint: .error,
+        tint: .sharing,
         title: String(localized: "personalInfo.fields.birthday"),
         value: birthday() ?? notSet,
         onPress: { edit("birthday") },
@@ -81,7 +82,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "created",
         glyph: .calendar,
-        tint: .primary,
+        tint: .data,
         title: String(localized: "personalInfo.fields.accountCreated"),
         value: user?.createdAt.map { formatDate($0) } ?? String(localized: "common.unknown"),
       ),
@@ -95,24 +96,24 @@ struct PersonalInfoScreen: View {
         AccountsSection(title: String(localized: "personalInfo.sections.profileSummary")) { InfoGrid(cards: cards()) }
         AccountsSection(title: String(localized: "personalInfo.sections.contactDetails")) {
           GroupedSection {
-            accountRow(String(localized: "personalInfo.fields.email"), subtitle: email(), glyph: .mail, tint: .info, onPress: {
+            accountRow(String(localized: "personalInfo.fields.email"), subtitle: email(), glyph: .mail, tint: .security, onPress: {
               session.showScreen("SignInEmail")
             })
-            accountRow(String(localized: "personalInfo.fields.phone"), subtitle: raw("phone") ?? notSet, glyph: .phone, tint: .success, onPress: {
+            accountRow(String(localized: "personalInfo.fields.phone"), subtitle: raw("phone") ?? notSet, glyph: .phone, tint: .personalInfo, onPress: {
               edit("phone")
             })
             accountRow(
               String(localized: "personalInfo.fields.address"),
               subtitle: raw("address") ?? notSet,
               glyph: .mapPin,
-              tint: .primary,
+              tint: .data,
               onPress: { edit("address") },
             )
             accountRow(
               String(localized: "personalInfo.fields.birthday"),
               subtitle: birthday() ?? notSet,
               glyph: .cake2,
-              tint: .error,
+              tint: .sharing,
               onPress: { edit("birthday") },
             )
           }
@@ -123,7 +124,7 @@ struct PersonalInfoScreen: View {
               String(localized: "personalInfo.actions.editProfile"),
               subtitle: String(localized: "personalInfo.actions.editProfileSubtitle"),
               glyph: .userEdit,
-              tint: .success,
+              tint: .personalInfo,
               chevron: true,
               onPress: { session.showScreen("EditProfile") },
             )
@@ -131,7 +132,7 @@ struct PersonalInfoScreen: View {
               String(localized: "personalInfo.actions.manageSessions"),
               subtitle: String(localized: "personalInfo.actions.manageSessionsSubtitle"),
               glyph: .computer,
-              tint: .info,
+              tint: .security,
               chevron: true,
               onPress: { push(href: "/devices") },
             )
@@ -139,7 +140,7 @@ struct PersonalInfoScreen: View {
               String(localized: "personalInfo.actions.identitySecurity"),
               subtitle: String(localized: "personalInfo.actions.identitySecuritySubtitle"),
               glyph: .shieldLock,
-              tint: .info,
+              tint: .security,
               chevron: true,
               onPress: { push(href: "/security") },
             )

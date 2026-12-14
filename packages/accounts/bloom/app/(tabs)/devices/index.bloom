@@ -1,4 +1,5 @@
 import AccountReads
+import IconHues
 import DeviceUtils
 import OxyAccountCenter
 import OxyAccountData
@@ -48,7 +49,7 @@ struct DevicesScreen: View {
     let name = deviceDisplayName(device, fallback: String(localized: "devices.unknownDevice"))
     let time = formatRelativeTime(device.lastActive ?? device.createdAt, fallback: String(localized: "common.unknown"))
     GroupedSectionItem(name)
-    .leadingView(AccountRowIcon(glyph: deviceGlyph(device.type ?? device.deviceType), tint: device.isCurrent ? .primary : .info))
+    .leadingView(AccountsIcon(glyph: deviceGlyph(device.type ?? device.deviceType), hue: device.isCurrent ? .accent : .security))
     .description(
       String(
         localized: device.isCurrent ? "devices.item.thisDeviceLastActive" : "devices.item.lastActive",

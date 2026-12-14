@@ -3,6 +3,7 @@
 // card, the security overview and the three round actions at its foot.
 
 import AccountReads
+import IconHues
 import ManagedAccountGroups
 import OxyAccountCenter
 import OxyAccountData
@@ -104,7 +105,7 @@ public struct HomeHero: View {
 public struct QuickAction {
   public let id: String
   public let glyph: Glyph
-  public let tint: ColorRole
+  public let tint: IconHue
   public let title: String
   public let href: String
 }
@@ -112,14 +113,14 @@ public struct QuickAction {
 /// The quick actions (`useQuickActions`), in the original's order.
 public func homeQuickActions() -> [QuickAction] {
   [
-    QuickAction(id: "personal-info", glyph: .idCard, tint: .success, title: String(localized: "home.quickActions.personalInfo"), href: "/personal-info"),
-    QuickAction(id: "security", glyph: .shieldCheck, tint: .info, title: String(localized: "home.quickActions.security"), href: "/security"),
-    QuickAction(id: "devices", glyph: .computer, tint: .info, title: String(localized: "home.quickActions.devices"), href: "/devices"),
-    QuickAction(id: "data", glyph: .toggle, tint: .primary, title: String(localized: "home.quickActions.data"), href: "/data"),
-    QuickAction(id: "sharing", glyph: .group, tint: .error, title: String(localized: "home.quickActions.sharing"), href: "/sharing"),
-    QuickAction(id: "payments", glyph: .wallet3, tint: .warning, title: String(localized: "home.quickActions.payments"), href: "/payments"),
-    QuickAction(id: "storage", glyph: .cloud, tint: .warning, title: String(localized: "home.quickActions.storage"), href: "/storage"),
-    QuickAction(id: "family", glyph: .share2, tint: .error, title: String(localized: "drawer.thirdParty"), href: "/family"),
+    QuickAction(id: "personal-info", glyph: .idCard, tint: .personalInfo, title: String(localized: "home.quickActions.personalInfo"), href: "/personal-info"),
+    QuickAction(id: "security", glyph: .shieldCheck, tint: .security, title: String(localized: "home.quickActions.security"), href: "/security"),
+    QuickAction(id: "devices", glyph: .computer, tint: .security, title: String(localized: "home.quickActions.devices"), href: "/devices"),
+    QuickAction(id: "data", glyph: .toggle, tint: .data, title: String(localized: "home.quickActions.data"), href: "/data"),
+    QuickAction(id: "sharing", glyph: .group, tint: .sharing, title: String(localized: "home.quickActions.sharing"), href: "/sharing"),
+    QuickAction(id: "payments", glyph: .wallet3, tint: .payments, title: String(localized: "home.quickActions.payments"), href: "/payments"),
+    QuickAction(id: "storage", glyph: .cloud, tint: .storage, title: String(localized: "home.quickActions.storage"), href: "/storage"),
+    QuickAction(id: "family", glyph: .share2, tint: .sharing, title: String(localized: "drawer.thirdParty"), href: "/family"),
   ]
 }
 
@@ -131,7 +132,7 @@ public struct QuickActionsRow: View {
     ChipRow {
       for action in homeQuickActions() {
         Button {
-          AccountRowIcon(glyph: action.glyph, tint: action.tint)
+          AccountsIcon(glyph: action.glyph, hue: action.tint)
           // The chip's words (`chipText`): 13, medium.
           Text(action.title).font(.sm).weight(.medium)
         }
@@ -158,7 +159,7 @@ public struct RecentActivityRow: View {
           let title = eventDescription(event)
           let time = formatRelativeTime(event.timestamp)
           Card {
-            AccountRowIcon(glyph: eventGlyph(event.eventType), tint: severityTint(event.severity.isEmpty ? "low" : event.severity))
+            AccountsIcon(glyph: eventGlyph(event.eventType), hue: severityTint(event.severity.isEmpty ? "low" : event.severity))
             VStack(alignment: .leading, spacing: .xxs) {
               // `activityTitle` (14, semibold) over `activitySubtitle` (12).
               Text(title).font("14").weight(.semibold).lines(1)
@@ -196,7 +197,7 @@ public func identityRows(_ accounts: [ManagedAccountNode], currentId: String?) -
         String(localized: "home.identities.noManaged"),
         subtitle: String(localized: "home.identities.noManagedSubtitle"),
         glyph: .userAdd,
-        tint: .error,
+        tint: .sharing,
         chevron: true,
         onPress: { session.showScreen("CreateAccount") },
       )
@@ -205,14 +206,14 @@ public func identityRows(_ accounts: [ManagedAccountNode], currentId: String?) -
         String(localized: "home.identities.managedCount", count: Double(manageable.count)),
         subtitle: String(localized: actingAs ? "home.identities.managedActingAs" : "home.identities.managedSubtitle"),
         glyph: .team,
-        tint: .error,
+        tint: .sharing,
         chevron: true,
         onPress: { push(href: "/managed-accounts") },
       )
-      accountRow(String(localized: "home.identities.createNew"), glyph: .userAdd, tint: .success, chevron: true, onPress: {
+      accountRow(String(localized: "home.identities.createNew"), glyph: .userAdd, tint: .personalInfo, chevron: true, onPress: {
         session.showScreen("CreateAccount")
       })
-      accountRow(String(localized: "home.identities.manageAll"), glyph: .manageAccounts, tint: .primary, chevron: true, onPress: {
+      accountRow(String(localized: "home.identities.manageAll"), glyph: .manageAccounts, tint: .data, chevron: true, onPress: {
         push(href: "/managed-accounts")
       })
     }
@@ -254,7 +255,7 @@ public func securityOverviewRows(_ root: IdentityRootStatus?) -> View {
       String(localized: "home.securityOverview.recovery"),
       subtitle: String(localized: overview.lineKey, args: ["email": overview.email ?? ""]),
       glyph: overview.linked ? .password : .mailLock,
-      tint: overview.needsAttention ? .info : .success,
+      tint: overview.needsAttention ? .security : .success,
       onPress: {
         if known && !overview.linked { session.showScreen("LinkCommons") } else { push(href: "/security") }
       },
@@ -263,7 +264,7 @@ public func securityOverviewRows(_ root: IdentityRootStatus?) -> View {
       String(localized: "home.securityOverview.securityStatus"),
       subtitle: String(localized: overview.needsAttention ? "home.securityOverview.needsAttention" : "home.securityOverview.protected"),
       glyph: .shieldLock,
-      tint: overview.needsAttention ? .warning : .success,
+      tint: overview.needsAttention ? .payments : .success,
       onPress: { push(href: "/security") },
     )
   }

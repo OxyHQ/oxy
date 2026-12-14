@@ -1,4 +1,5 @@
 import AccountReads
+import IconHues
 import DeviceUtils
 import Formats
 import OxyAccountCenter
@@ -62,17 +63,17 @@ struct DeviceDetailScreen: View {
             deviceDisplayName(device, fallback: String(localized: "common.unknown")),
             subtitle: String(localized: device.isCurrent ? "devices.detail.currentDevice" : "devices.detail.otherDevice"),
             glyph: deviceGlyph(type),
-            tint: device.isCurrent ? .success : .info,
+            tint: device.isCurrent ? .success : .security,
           )
-          accountRow(String(localized: "devices.detail.deviceType"), subtitle: typeName(type), glyph: .computer, tint: .info)
+          accountRow(String(localized: "devices.detail.deviceType"), subtitle: typeName(type), glyph: .computer, tint: .security)
           accountRow(
             String(localized: "devices.detail.lastActive"),
             subtitle: formatRelativeTime(device.lastActive ?? device.createdAt, fallback: String(localized: "common.unknown")),
             glyph: .time,
-            tint: .info,
+            tint: .security,
           )
           if let created = device.createdAt {
-            accountRow(String(localized: "devices.detail.firstSeen"), subtitle: formatDate(created), glyph: .calendar, tint: .info)
+            accountRow(String(localized: "devices.detail.firstSeen"), subtitle: formatDate(created), glyph: .calendar, tint: .security)
           }
         }
       }
@@ -83,7 +84,7 @@ struct DeviceDetailScreen: View {
         ) {
           GroupedSection {
             GroupedSectionItem(String(localized: "devices.detail.removeAction"))
-            .leadingView(AccountRowIcon(glyph: .deleteBin, tint: .error))
+            .leadingView(AccountsIcon(glyph: .deleteBin, hue: .error))
             .description(String(localized: "devices.detail.removeActionSubtitle"))
             .trailing(Group { if removing { Loading().size(.sm) } })
             .chevron(false)

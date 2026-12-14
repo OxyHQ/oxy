@@ -3,6 +3,7 @@ import OxyAccountData
 import Page
 import Payments
 import Formats
+import IconHues
 import Sections
 import Session
 
@@ -45,13 +46,13 @@ struct PaymentsScreen: View {
             String(localized: "payments.wallet.peable"),
             subtitle: String(localized: "payments.wallet.peableSubtitle", args: ["balance": formatFairCoinBalance(balance())]),
             glyph: .wallet3,
-            tint: .warning,
+            tint: .payments,
           )
           accountRow(
             String(localized: "payments.wallet.fairwallet"),
             subtitle: String(localized: "payments.wallet.fairwalletSubtitle"),
             glyph: .qrCode,
-            tint: .success,
+            tint: .fairCoinScan,
           )
         }
       }

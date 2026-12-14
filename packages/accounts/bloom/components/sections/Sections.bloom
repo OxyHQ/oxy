@@ -1,14 +1,15 @@
 // The pieces every page of Accounts is made of (the Expo app's components/section.tsx, components/grouped-section.tsx with
 // components/grouped-item.tsx, components/ui/account-card.tsx and components/ui/empty-state-card.tsx): a titled section with the
-// line under its title, the rows of a card (Bloom's `GroupedSection`), each with its glyph in its tinted circle (the account
-// center's `AccountRowIcon`), its title, the line under it and its chevron, and the empty card with its illustration (Oxy's art).
+// line under its title, the rows of a card (Bloom's `GroupedSection`), each with its glyph in its circle of the original's colour
+// (`AccountsIcon`, IconHues), its title, the line under it and its chevron, and the empty card with its illustration (Oxy's art).
 //
 //     AccountsSection(title: String(localized: "storage.sections.accountInfo")) {
 //       GroupedSection {
-//         accountRow(String(localized: "storage.info.plan"), subtitle: plan, glyph: .vipCrown, tint: .warning)
+//         accountRow(String(localized: "storage.info.plan"), subtitle: plan, glyph: .vipCrown, tint: .payments)
 //       }
 //     }
 
+import IconHues
 import OxyAccountCenter
 import OxyIllustrations
 
@@ -49,12 +50,12 @@ public func accountRow(
   _ title: String,
   subtitle: String? = none,
   glyph: Glyph,
-  tint: ColorRole = .info,
+  tint: IconHue = .security,
   chevron: Bool = false,
   onPress: (() -> Void)? = none,
 ) -> View {
   GroupedSectionItem(title)
-  .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+  .leadingView(AccountsIcon(glyph: glyph, hue: tint))
   .description(subtitle)
   .chevron(chevron)
   .onPress(onPress)
@@ -67,11 +68,11 @@ public func accountValueRow(
   subtitle: String? = none,
   value: String,
   glyph: Glyph,
-  tint: ColorRole = .info,
+  tint: IconHue = .security,
   onPress: (() -> Void)? = none,
 ) -> View {
   GroupedSectionItem(title)
-  .leadingView(AccountRowIcon(glyph: glyph, tint: tint))
+  .leadingView(AccountsIcon(glyph: glyph, hue: tint))
   .description(subtitle)
   .trailing(Text(value).font(.md).weight(.semibold))
   .chevron(false)
@@ -144,7 +145,7 @@ public struct RowsSkeleton: View {
 public struct InfoCard {
   public let id: String
   public let glyph: Glyph
-  public let tint: ColorRole
+  public let tint: IconHue
   public let title: String
   public let value: String
   public var onPress: (() -> Void)? = none
@@ -157,7 +158,7 @@ public struct InfoGrid: View {
 
   func card(_ item: InfoCard) -> View {
     Card {
-      AccountRowIcon(glyph: item.glyph, tint: item.tint)
+      AccountsIcon(glyph: item.glyph, hue: item.tint)
       VStack(alignment: .leading, spacing: .xs) {
         Text(item.title).font(.caption1).weight(.medium).foregroundStyle(.muted)
         Text(item.value).font(.xl).weight(.bold)
