@@ -225,6 +225,10 @@ all read it. Bloom's `main` never reaches an app by itself.
   description lists each one and how its new behaviour is switched on. Anything else merges once its checks are green:
   through the merge queue where the app has one; where the base has no queue and no required checks (Allo's `main`, Gemies'
   `bloom`), the workflow waits for every check on the head and merges exactly that commit (`--match-head-commit`).
+- **Credentials.** With the bun-autoupdate App's (`BUN_BOT_CLIENT_ID`, `BUN_BOT_PRIVATE_KEY`) everything runs as the App.
+  Without them (no repository holds them on 2026-12-14) a GITHUB_TOKEN pull request, push or merge starts no workflow: the
+  app's CI is dispatched on the branch (`ci-workflows`), a merge on a base with no queue dispatches the deploy (`after-merge`),
+  and on a merge-queue base a person enqueues the pull request.
 - **An app change that needs a newer Bloom moves the pin in the same pull request.** Write the Bloom commit, once it is on
   Bloom's `main`, into `bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
   pin contains its merge.

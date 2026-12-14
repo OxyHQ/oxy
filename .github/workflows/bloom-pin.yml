@@ -18,10 +18,11 @@ name: Bloom pin
 # A person's commits on the branch (a migration) are kept: the next move commits the new pin on top of them; only a branch
 # holding nothing but this workflow's commits is rebuilt from the base.
 #
-# Credentials, as oxy-autobump.yml: a push, pull request or merge-queue entry made with GITHUB_TOKEN starts no workflow, so a
-# caller passes the bun-autoupdate App's (BUN_BOT_CLIENT_ID, BUN_BOT_PRIVATE_KEY) and everything is done as the App. Without
-# them the caller's CI workflows are dispatched on the branch (`ci-workflows`; each must declare `workflow_dispatch`) and the
-# pull request's own runs approved.
+# Credentials, as oxy-autobump.yml: a push, pull request, merge or merge-queue entry made with GITHUB_TOKEN starts no workflow,
+# so a caller passes the bun-autoupdate App's (BUN_BOT_CLIENT_ID, BUN_BOT_PRIVATE_KEY) and everything is done as the App.
+# Without them the caller's CI workflows are dispatched on the branch (`ci-workflows`; each must declare `workflow_dispatch`),
+# the pull request's own runs approved, and after a `merge` the `after-merge` workflows (the deploy) are dispatched on the
+# base. On a merge-queue base without them, auto-merge cannot start the queue's runs: a person enqueues it.
 #
 # Merging: on a base with a merge queue (`merge-queue: true`) auto-merge enqueues it once the required checks pass. A base
 # with no queue and no required checks (Allo's `main`, Gemies' `bloom`) would merge at once, before any check ran, so there
@@ -48,6 +49,12 @@ on:
         description: The caller's CI workflow files (space-separated), dispatched when there is no App token; each must have workflow_dispatch
         type: string
         default: ci.yml
+      after-merge:
+        description: >-
+          Workflow files (space-separated) dispatched on the base after the `merge` job merged without the App: a merge made with
+          GITHUB_TOKEN starts no push workflow, so the app's deploy is started by hand (its workflow_dispatch)
+        type: string
+        default: ''
       merge-queue:
         description: The base merges through a merge queue (auto-merge enqueues, no merge method)
         type: boolean
@@ -257,6 +264,7 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
+      actions: write
     concurrency:
       group: bloom-pin-merge-${{ github.repository }}-${{ inputs.base || github.event.repository.default_branch }}
       cancel-in-progress: true
@@ -278,6 +286,7 @@ jobs:
           permission-checks: read
           permission-statuses: read
       - name: Merge the head once every check on it passed
+        id: merge
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           GH_REPO: ${{ github.repository }}
@@ -301,3 +310,15 @@ jobs:
             exit 0
           fi
           gh pr merge "$NUMBER" --squash --match-head-commit "$sha"
+          echo "merged=true" >>"$GITHUB_OUTPUT"
+      - name: Start the app's deploy on the base (a GITHUB_TOKEN merge starts no push workflow)
+        if: steps.merge.outputs.merged == 'true' && steps.app.outputs.token == '' && inputs.after-merge != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ inputs.base || github.event.repository.default_branch }}
+          AFTER_MERGE: ${{ inputs.after-merge }}
+        run: |
+          for workflow in $AFTER_MERGE; do
+            gh workflow run "$workflow" --ref "$BASE" || echo "::warning::could not dispatch $workflow on $BASE"
+          done
