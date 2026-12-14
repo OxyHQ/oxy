@@ -722,10 +722,13 @@ export const SEED_APPS: SeedAppSpec[] = [
       {
         // The one-shot move of a Mention channel to Allo (Allo ADR 0004 §8): Mention finds or
         // creates the account's Allo channel and publishes its posts there, acting for the
-        // channel account with the person who operates it as the requester.
+        // channel account with the person who operates it as the requester; then it follows
+        // that Allo channel for each person who followed the channel on Mention, acting for
+        // that person themselves (Allo takes it on its follow route for the person alone).
         on: ALLO_APPLICATION_ID,
         effect: 'write',
-        purpose: 'Moves the posts of a Mention channel you run to its Allo channel.',
+        purpose:
+          'Moves a Mention channel you run to Allo, and follows it on Allo for you if you followed it on Mention.',
       },
     ],
     // @mention, the organization Mention Watch's film catalog is stored in (its posts and files).
