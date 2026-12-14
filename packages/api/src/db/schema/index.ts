@@ -173,6 +173,7 @@ export * from './reminders';
 export * from './repoHeads';
 export * from './reporterEthosProfiles';
 export * from './ethosBalances';
+export * from './ethosThresholds';
 export * from './ethosTransactions';
 export * from './restrictions';
 export * from './reviewerEthosProfiles';

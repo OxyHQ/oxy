@@ -404,6 +404,13 @@ export {
   awardEthosSchema,
   // Narrows the two balance views apart at runtime.
   isFullEthosBalance,
+  // Standing and dynamic thresholds
+  ETHOS_THRESHOLD_FEATURES,
+  ETHOS_STANDING_TIERS,
+  ethosThresholdFeatureSchema,
+  ethosStandingTierSchema,
+  ethosStandingSchema,
+  ethosThresholdsSchema,
 } from './ethos';
 
 export type {
@@ -426,6 +433,14 @@ export type {
   EthosLeaderboardEntry,
   EthosInfluenceResult,
   AwardEthosInput,
+  EthosThresholdFeature,
+  EthosStandingTier,
+  EthosPendingThreshold,
+  EthosThreshold,
+  EthosThresholdsByFeature,
+  EthosStanding,
+  EthosThresholdFormula,
+  EthosThresholds,
 } from './ethos';
 
 export {

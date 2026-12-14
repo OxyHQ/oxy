@@ -14,6 +14,8 @@ import type {
   EthosInfluenceResult,
   EthosLeaderboardEntry,
   EthosRule,
+  EthosStanding,
+  EthosThresholds,
   EthosTransaction,
 } from '@oxy.so/contracts';
 import { isFullEthosBalance } from '@oxy.so/contracts/client';
@@ -85,6 +87,35 @@ export class EthosApi {
       { cache: true, cacheTTL: LONG },
     );
     return res.data;
+  }
+
+  /**
+   * A person's STANDING: the true signed balance (negative included), the tier,
+   * `canPost`, `features`, the thresholds in force and announced, and where to
+   * appeal. Readable by the person (default: the signed-in user) or by one of
+   * Oxy's own services; never cached, because a gate reads it.
+   *
+   * With `scoringEnabled` false nothing is enforced: `canPost` and every
+   * feature are true. A caller that cannot reach this endpoint (unreachable,
+   * 404, any error) must treat the person as ALLOWED: that fail-open is the
+   * deliberate inert default (docs/ethos/standing.md).
+   * @param userId - The subject's `_id` or publicKey.
+   */
+  async standing(userId?: string): Promise<EthosStanding> {
+    const id = this.resolveUserId(userId);
+    return this.ctx.request<EthosStanding>('GET', `/ethos/${encodeURIComponent(id)}/standing`);
+  }
+
+  /**
+   * The minimum Ethos each extra asks for, in force and announced, with the
+   * parameters of the published formula and when it was last measured. Public.
+   * Its `scoringEnabled` is the global switch.
+   */
+  async thresholds(): Promise<EthosThresholds> {
+    return this.ctx.request<EthosThresholds>('GET', '/ethos/thresholds', undefined, {
+      cache: true,
+      cacheTTL: SHORT,
+    });
   }
 
   /** The enabled rules: what earns and what costs ethos. */

@@ -220,6 +220,7 @@ import {
   startConductRiskExpiryJobs,
   stopConductRiskExpiryJobs,
 } from './queue/conductRiskExpiry.queue';
+import { startEthosThresholdJobs, stopEthosThresholdJobs } from './queue/ethosThresholds.queue';
 import {
   startSubscriptionExpiryJobs,
   stopSubscriptionExpiryJobs,
@@ -703,6 +704,7 @@ async function gracefulShutdown(signal: string) {
   await stopTransparencyCheckpointJobs();
   await stopAssetVariantProducer();
   await stopConductRiskExpiryJobs();
+  await stopEthosThresholdJobs();
   await stopSubscriptionExpiryJobs();
   await stopFederatedAvatarRetryJobs();
   await stopSmtpInbound();
@@ -1795,6 +1797,10 @@ export async function bootstrap(
   // not become a life sentence. Idempotent — a missed tick only delays a
   // recovery. Never throws.
   await startConductRiskExpiryJobs();
+
+  // The daily Ethos threshold run (docs/ethos/dynamic-thresholds.md). It
+  // measures always and moves nothing while scoring is off. Never throws.
+  await startEthosThresholdJobs();
 
   // Materialize `status = 'expired'` on lapsed subscriptions. Nothing is
   // deleted: the subscription record outlives its period. Entitlement never depends on this

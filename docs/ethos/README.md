@@ -17,6 +17,9 @@ record type and the `app.oxy.reputation` collection of records already signed.
 > Related: [Identity / Oxy ID](../identity/README.md) · [Nodes](../nodes/README.md) ·
 > [Auth & session](../auth/README.md) · [Changelog](../CHANGELOG.md)
 
+**What Ethos allows a person, and how apps read it:** [standing.md](standing.md); the
+published formula for the minimum of extras: [dynamic-thresholds.md](dynamic-thresholds.md).
+
 ---
 
 ## 1. The core principle: users never self-award

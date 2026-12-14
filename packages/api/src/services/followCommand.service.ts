@@ -46,6 +46,7 @@ import { followTargets } from '../db/schema/followTargets';
 import { userFollows } from '../db/schema/userFollows';
 import { blocks } from '../db/schema/blocks';
 import { BadRequestError } from '../utils/error';
+import { assertNegativeEthosMayFollow } from './ethosGentleLimits.service';
 import graphCache from '../utils/graphCache';
 import { logger } from '../utils/logger';
 import userCache from '../utils/userCache';
@@ -310,6 +311,9 @@ export async function followTarget(input: {
         created: false,
         status: existingStatus,
       };
+    // A NEW follow from an account with a negative Ethos is capped per day. Inert
+    // while Ethos scoring is off, and never applies to anyone at 0 or more.
+    await assertNegativeEthosMayFollow(tx, capability.userId, 1, at);
     const inserted = await tx
       .insert(followRelationships)
       .values({
@@ -1051,6 +1055,8 @@ export async function writeAccountFollows(tx: Tx, input: AccountFollowsInput): P
   const actor = { userId: followerId, applicationId: null, grantId: null };
 
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'follow:' + followerId}))`);
+  // A negative Ethos caps new follows per day. Inert while scoring is off.
+  await assertNegativeEthosMayFollow(tx, followerId, followedIds.length, at);
   const targets = await ensureAccountTargets(tx, followedIds);
   const targetById = new Map([...targets.values()].map((target) => [target.id, target]));
 

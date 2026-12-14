@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.25.0
+
+Additive only: no export removed.
+
+- **Ethos standing and thresholds.** `EthosStanding` / `ethosStandingSchema` (`GET /ethos/:userId/standing`: the true signed balance, `tier`, `canPost`, `features`, `thresholds`, `appealUrl`), `EthosThresholds` / `ethosThresholdsSchema` (`GET /ethos/thresholds`: thresholds in force and pending, the published formula, `scoringEnabled`, `computedAt`), and the closed sets `ETHOS_THRESHOLD_FEATURES` and `ETHOS_STANDING_TIERS`. While scoring is off every feature is true and `canPost` is true; a consumer that cannot reach the endpoint treats the person as allowed.
+
 ## 7.24.0
 
 Additive exports; one rule is stricter (oxy ADR 0074).

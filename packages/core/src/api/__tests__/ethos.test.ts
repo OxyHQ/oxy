@@ -139,4 +139,34 @@ describe('oxy.ethos', () => {
       expect(methods).not.toContain(forbidden);
     }
   });
+  describe('standing and thresholds', () => {
+    it('reads a standing by id, URL-encoded, without caching it', async () => {
+      const { oxy, request } = stubbedClient('me');
+      const standing = { userId: 'a/b', scoringEnabled: false, balance: -3 };
+      request.mockResolvedValue(standing);
+      await expect(oxy.ethos.standing('a/b')).resolves.toBe(standing);
+      expect(request).toHaveBeenCalledWith('GET', '/ethos/a%2Fb/standing', undefined, undefined);
+    });
+
+    it("reads the signed-in user's standing by default and refuses when signed out", async () => {
+      const { oxy, request } = stubbedClient('u1');
+      request.mockResolvedValue({ userId: 'u1' });
+      await oxy.ethos.standing();
+      expect(request).toHaveBeenCalledWith('GET', '/ethos/u1/standing', undefined, undefined);
+      const signedOut = stubbedClient();
+      await expect(signedOut.oxy.ethos.standing()).rejects.toBeInstanceOf(OxyAuthenticationError);
+      expect(signedOut.request).not.toHaveBeenCalled();
+    });
+
+    it('reads the public thresholds', async () => {
+      const { oxy, request } = stubbedClient();
+      const thresholds = { scoringEnabled: false };
+      request.mockResolvedValue(thresholds);
+      await expect(oxy.ethos.thresholds()).resolves.toBe(thresholds);
+      expect(request).toHaveBeenCalledWith('GET', '/ethos/thresholds', undefined, {
+        cache: true,
+        cacheTTL: 60000,
+      });
+    });
+  });
 });
