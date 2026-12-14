@@ -13,9 +13,18 @@ public let OXY_API_URL = "https://api.oxy.so"
 /// surfaces quickly, and the cold boot's network steps stay under its 12 s limit.
 public let OXY_REQUEST_TIMEOUT_SECONDS = 5.0
 
-/// A client of `baseURL` (the Oxy API when it does not parse), with the request timeout.
+/// The base URL `text` configures: `text` as an absolute URL, or none when it is not one. Only an absent setting is the Oxy API
+/// (every `baseURL:` and `apiURL:` parameter defaults to `OXY_API_URL`); a configured URL that does not parse is never replaced
+/// by it. Why: it was, silently, so a misconfigured app and a test's unreachable URL (`http://127.0.0.1:65536`) asked production.
+public func oxyBaseURL(_ text: String) -> URL? {
+  URL.parse(text)
+}
+
+/// A client of `baseURL`, with the request timeout. A `baseURL` that is not an absolute URL fails here, loudly, as the transport,
+/// the mint or the host is built (`HttpAuthTransport`, `HttpDeviceTokenMinter`, `OxyWebHost`, `OxyNativeHost`, so `OxyAccount`):
+/// a misconfiguration is found at start, never sent elsewhere.
 func oxyHTTPClient(_ baseURL: String) -> HTTPClient {
-  HTTPClient(baseURL: URL.parse(baseURL) ?? URL.parse(OXY_API_URL) ?? fatal("no URL")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
+  HTTPClient(baseURL: oxyBaseURL(baseURL) ?? fatal("OxyClient: the API base URL \"\(baseURL)\" is not an absolute URL; configure a URL, or none for \(OXY_API_URL)")).timeout(.seconds(OXY_REQUEST_TIMEOUT_SECONDS))
 }
 
 func httpMethod(_ name: String) -> HTTPMethod {
