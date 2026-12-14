@@ -21,10 +21,7 @@ type Falsy = undefined | null | false | '' | 0;
 type RecursiveArray<T> = ReadonlyArray<T | RecursiveArray<T>>;
 
 type InspectableStyle =
-  | TextStyle
-  | Falsy
-  | RecursiveArray<TextStyle | Falsy>
-  | readonly (TextStyle | Falsy)[];
+  TextStyle | Falsy | RecursiveArray<TextStyle | Falsy> | readonly (TextStyle | Falsy)[];
 
 interface SectionProps {
   title?: string;

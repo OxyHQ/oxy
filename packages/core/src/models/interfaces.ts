@@ -1220,12 +1220,7 @@ export interface FileApplicationAccessRevocation {
  * ladder's 360p, 720p and 1080p.
  */
 export type PlaySessionRendition =
-  | 'hls_a64'
-  | 'hls_a128'
-  | 'hls_a256'
-  | 'hls_360p'
-  | 'hls_720p'
-  | 'hls_1080p';
+  'hls_a64' | 'hls_a128' | 'hls_a256' | 'hls_360p' | 'hls_720p' | 'hls_1080p';
 
 /** Options of `OxyServer.assets.streams.create`. */
 export interface PlaySessionOptions {

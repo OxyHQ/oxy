@@ -63,8 +63,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** Who the imported file belongs to. */
 export type ImportOwner =
-  | { kind: 'application'; applicationId: string }
-  | { kind: 'account'; userId: string };
+  { kind: 'application'; applicationId: string } | { kind: 'account'; userId: string };
 
 export interface ImportRequest {
   sourceUrl: string;

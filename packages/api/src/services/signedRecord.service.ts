@@ -53,8 +53,7 @@ export interface StoredRecordRef {
 }
 
 export type VerifyAndStoreResult =
-  | { ok: true; record: StoredRecordRef }
-  | { ok: false; reason: RejectionReason };
+  { ok: true; record: StoredRecordRef } | { ok: false; reason: RejectionReason };
 
 /**
  * Build and sign a record envelope with a secp256k1 private key. Used to forge a

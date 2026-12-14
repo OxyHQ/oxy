@@ -122,8 +122,7 @@ export interface IssueCodeOptions {
 
 /** The database handle a code is written through — the pool, or an open transaction. */
 export type OAuthCodeExecutor =
-  | ReturnType<typeof getDb>
-  | Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+  ReturnType<typeof getDb> | Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 export interface IssueCodeResult {
   code: string;
@@ -162,8 +161,7 @@ export async function issueAuthCode(options: IssueCodeOptions): Promise<IssueCod
 }
 
 export type ExchangeOutcome =
-  | { ok: true; code: ExchangedAuthCode }
-  | { ok: false; reason: 'invalid_grant' | 'invalid_client' };
+  { ok: true; code: ExchangedAuthCode } | { ok: false; reason: 'invalid_grant' | 'invalid_client' };
 
 export interface ExchangeCodeOptions {
   rawCode: string;

@@ -1,11 +1,7 @@
 import { logger } from '../../utils/logger';
 
 export type ResolutionPhase =
-  | 'actor_fetch'
-  | 'actor_document'
-  | 'identity_policy'
-  | 'webfinger_fetch'
-  | 'webfinger_document';
+  'actor_fetch' | 'actor_document' | 'identity_policy' | 'webfinger_fetch' | 'webfinger_document';
 export type ResolutionFailureReason =
   | 'transport_unavailable'
   | 'http_status'

@@ -87,10 +87,7 @@ export type BillingAuditDirection = 'in' | 'out' | 'none';
  * never reach this file.
  */
 export type BillingAuditKind =
-  | 'top_up'
-  | 'promotional_grant'
-  | 'settlement_reversal'
-  | 'invoice_payment';
+  'top_up' | 'promotional_grant' | 'settlement_reversal' | 'invoice_payment';
 
 /**
  * Who authored a ledger entry, coarsely — and coarsely is the whole point.

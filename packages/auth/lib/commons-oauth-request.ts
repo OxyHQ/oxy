@@ -172,13 +172,7 @@ export function buildCommonsOAuthBinding(
  * NOT delivered — the surface offers a fresh attempt instead.
  */
 export type CommonsOAuthPhase =
-  | 'idle'
-  | 'starting'
-  | 'waiting'
-  | 'finalizing'
-  | 'confirmed'
-  | 'denied'
-  | 'failed';
+  'idle' | 'starting' | 'waiting' | 'finalizing' | 'confirmed' | 'denied' | 'failed';
 
 /**
  * Non-sensitive progress of the active request — the one thing the surface

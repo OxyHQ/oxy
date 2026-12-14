@@ -28,8 +28,7 @@ import { files, fileVariants } from '../../db/schema';
 
 /** The resolution of one URL. */
 export type ResolvedContentUrl =
-  | { resolution: 'file'; fileId: string; sha256: string }
-  | { resolution: 'unresolved' };
+  { resolution: 'file'; fileId: string; sha256: string } | { resolution: 'unresolved' };
 
 /** The hosts the Oxy API answers on, besides the one the claim was posted to. */
 export const OXY_API_HOSTS: readonly string[] = ['api.oxy.so'];

@@ -25,13 +25,7 @@
  */
 
 export type MetricUnit =
-  | 'Count'
-  | 'Milliseconds'
-  | 'Seconds'
-  | 'Bytes'
-  | 'Percent'
-  | 'Count/Second'
-  | 'None';
+  'Count' | 'Milliseconds' | 'Seconds' | 'Bytes' | 'Percent' | 'Count/Second' | 'None';
 
 /**
  * `sum` adds every value in the interval (a counter), `distribution` keeps the

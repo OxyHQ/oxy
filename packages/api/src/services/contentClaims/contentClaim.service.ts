@@ -116,12 +116,7 @@ export function newClaimReference(): string {
 }
 
 type ClaimantField =
-  | 'name'
-  | 'email'
-  | 'organization'
-  | 'signature'
-  | 'description'
-  | 'originalWorkUrl';
+  'name' | 'email' | 'organization' | 'signature' | 'description' | 'originalWorkUrl';
 
 function claimantContext(claimId: string, field: ClaimantField): string {
   return `content-claim|${claimId}|${field}`;

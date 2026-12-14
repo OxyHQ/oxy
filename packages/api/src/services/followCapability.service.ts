@@ -98,8 +98,7 @@ export type FollowCapabilityDenial =
   | 'application_inactive';
 
 export type FollowCapabilityResult<C extends FollowCapability = FollowCapability> =
-  | { ok: true; capability: C }
-  | { ok: false; reason: FollowCapabilityDenial };
+  { ok: true; capability: C } | { ok: false; reason: FollowCapabilityDenial };
 
 /** The verified facts of a person's session the follow routes resolve from. */
 export interface FollowSessionCaller {

@@ -944,8 +944,7 @@ export interface NormalizedEdgeRequest {
  * Kaana therefore never receives or interprets a slug.
  */
 export type EdgeRoutingTarget =
-  | RoutingTarget
-  | { readonly kind: 'routing_profile_legacy'; readonly routingProfile: string };
+  RoutingTarget | { readonly kind: 'routing_profile_legacy'; readonly routingProfile: string };
 
 /** Drop the keys whose value is `undefined`, so `.strict()` schemas accept. */
 function defined<T extends Record<string, unknown>>(value: T): T {

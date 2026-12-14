@@ -95,10 +95,7 @@ export interface SharedDeviceCredentialStore {
 
 /** Why {@link decideSharedDeviceJoin} declined to adopt the shared credential. */
 export type SharedDeviceJoinSkipReason =
-  | 'shared-unsupported'
-  | 'shared-unreadable'
-  | 'shared-empty'
-  | 'local-credential-present';
+  'shared-unsupported' | 'shared-unreadable' | 'shared-empty' | 'local-credential-present';
 
 /** What a booting app should do with the shared slot it just read. */
 export type SharedDeviceJoinDecision =
@@ -107,15 +104,11 @@ export type SharedDeviceJoinDecision =
 
 /** Why {@link decideSharedDevicePublish} declined to write the shared slot. */
 export type SharedDevicePublishSkipReason =
-  | 'shared-unsupported'
-  | 'shared-unreadable'
-  | 'already-current'
-  | 'owned-by-another-device';
+  'shared-unsupported' | 'shared-unreadable' | 'already-current' | 'owned-by-another-device';
 
 /** What an app that just PROVED a credential should do with the shared slot. */
 export type SharedDevicePublishDecision =
-  | { action: 'publish' }
-  | { action: 'skip'; reason: SharedDevicePublishSkipReason };
+  { action: 'publish' } | { action: 'skip'; reason: SharedDevicePublishSkipReason };
 
 /** The usable `{deviceId, deviceSecret}` pair in a persisted state, or null. */
 export function readLocalDeviceCredential(

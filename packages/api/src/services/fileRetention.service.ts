@@ -141,10 +141,7 @@ export interface FileRetentionStepTotals {
 }
 
 export type FileRetentionStopReason =
-  | 'complete'
-  | 'maxBatches'
-  | 'outsideOffPeakWindow'
-  | 'databaseSlow';
+  'complete' | 'maxBatches' | 'outsideOffPeakWindow' | 'databaseSlow';
 
 export interface FileRetentionSummary {
   apply: boolean;

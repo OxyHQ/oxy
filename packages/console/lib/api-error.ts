@@ -56,13 +56,7 @@ export function getErrorMessage(error: unknown, fallback: string): string {
 
 /** The answers the console speaks for, one fixed sentence each (see `ApiState`). */
 export type ApiErrorKind =
-  | 'forbidden'
-  | 'missing'
-  | 'conflict'
-  | 'rateLimited'
-  | 'unavailable'
-  | 'unreachable'
-  | 'unknown';
+  'forbidden' | 'missing' | 'conflict' | 'rateLimited' | 'unavailable' | 'unreachable' | 'unknown';
 
 /**
  * Sort an error by its `status`, never its prose: the API's messages are

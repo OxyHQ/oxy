@@ -85,8 +85,7 @@ export async function residencyOf(userId: string): Promise<Residency> {
 
 /** A complete signal about an account outside the EEA, or the taking back of one. */
 export type IdentitySignal =
-  | { outsideEea: true; underFourteen?: boolean; linkedUserIds: string[] }
-  | { outsideEea: false };
+  { outsideEea: true; underFourteen?: boolean; linkedUserIds: string[] } | { outsideEea: false };
 
 export interface DerivedIdentitySignals {
   /** `null` for an account that is nobody's own live account. */

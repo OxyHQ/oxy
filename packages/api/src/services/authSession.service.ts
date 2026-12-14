@@ -162,14 +162,10 @@ export function resolveOAuthContext(
 
 /** Why a delegated subject was refused. Logged; never surfaced to the client. */
 export type DelegatedSubjectRejection =
-  | 'not_found'
-  | 'personal_account'
-  | 'channel_account'
-  | 'forbidden';
+  'not_found' | 'personal_account' | 'channel_account' | 'forbidden';
 
 export type DelegatedSubjectOutcome =
-  | { ok: true; role: AccountRole }
-  | { ok: false; reason: DelegatedSubjectRejection };
+  { ok: true; role: AccountRole } | { ok: false; reason: DelegatedSubjectRejection };
 
 /**
  * Authorise an IDENTITY to approve an app acting AS another account.

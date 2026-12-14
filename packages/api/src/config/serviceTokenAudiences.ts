@@ -38,8 +38,7 @@ export const SERVICE_TOKEN_AUDIENCES = [
 ] as const;
 
 export type ServiceTokenAudience =
-  | (typeof SERVICE_TOKEN_AUDIENCES)[number]
-  | `oxy-service:${string}`;
+  (typeof SERVICE_TOKEN_AUDIENCES)[number] | `oxy-service:${string}`;
 
 /** A receiving application is registered by its immutable Oxy id, never its hostname. */
 export function serviceAudienceApplicationId(audience: string): string | null {

@@ -29,14 +29,7 @@ import {
  * the request is mid-confirmation without inventing a second screen.
  */
 export type ApprovalState =
-  | 'loading'
-  | 'ready'
-  | 'confirming'
-  | 'approving'
-  | 'approved'
-  | 'denying'
-  | 'denied'
-  | 'error';
+  'loading' | 'ready' | 'confirming' | 'approving' | 'approved' | 'denying' | 'denied' | 'error';
 
 /**
  * Why the local confirmation did not happen. Kept as a discriminated union so

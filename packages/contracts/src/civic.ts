@@ -180,11 +180,7 @@ export type ValidationVerdict = 'valid' | 'invalid' | 'abstain';
 
 /** The lifecycle status of a validation request. */
 export type ValidationRequestStatus =
-  | 'pending'
-  | 'quorum_met'
-  | 'validated'
-  | 'rejected'
-  | 'expired';
+  'pending' | 'quorum_met' | 'validated' | 'rejected' | 'expired';
 
 /**
  * The `record` payload of a `validation_verdict` signed envelope — a juror's

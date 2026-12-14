@@ -24,8 +24,7 @@ import { isTrustedApplication } from '@oxy.so/contracts';
 import { resolveApplicationIdFromClientId } from '../../utils/resolveApplicationFromClientId';
 
 export type ReturnToResolution =
-  | { ok: true; clientApplicationId: string; returnTo: string }
-  | { ok: false; reason: string };
+  { ok: true; clientApplicationId: string; returnTo: string } | { ok: false; reason: string };
 
 export async function resolveReturnTo(
   clientId: string,

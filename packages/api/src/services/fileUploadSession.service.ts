@@ -96,8 +96,7 @@ const LEASE_OWNER = `upload-verify:${process.pid}:${crypto.randomBytes(4).toStri
 
 /** Who the file will belong to. */
 export type LargeUploadOwner =
-  | { kind: 'application'; applicationId: string }
-  | { kind: 'account'; userId: string };
+  { kind: 'application'; applicationId: string } | { kind: 'account'; userId: string };
 
 export interface OpenLargeUploadRequest {
   sha256: string;

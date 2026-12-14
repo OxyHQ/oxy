@@ -53,11 +53,7 @@ const NODE_GC_TIME_MS = 24 * 60 * 60 * 1000;
  *  - `generic`            — transport failures / unmodelled reasons.
  */
 export type NodeErrorCode =
-  | 'not_authenticated'
-  | 'managed_unavailable'
-  | 'invalid_endpoint'
-  | 'user_not_found'
-  | 'generic';
+  'not_authenticated' | 'managed_unavailable' | 'invalid_endpoint' | 'user_not_found' | 'generic';
 
 /**
  * Classify a thrown node-mutation error. The SDK's `handleError` preserves the

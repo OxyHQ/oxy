@@ -12,12 +12,7 @@ import {
 import { readIdentityVerdictWithSilentRestore } from './identity/silentRestore';
 
 export type OnboardingStatus =
-  | 'checking'
-  | 'none'
-  | 'in_progress'
-  | 'complete'
-  | 'recovery'
-  | 'unavailable';
+  'checking' | 'none' | 'in_progress' | 'complete' | 'recovery' | 'unavailable';
 
 export interface OnboardingState {
   status: OnboardingStatus;

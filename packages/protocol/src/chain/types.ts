@@ -78,8 +78,7 @@ export type VerifyOutcome = { ok: true } | { ok: false; reason: RejectionReason 
  * `chain_conflict` backstop).
  */
 export type AppendOutcome =
-  | { ok: true; recordId: string; seq: number }
-  | { ok: false; reason: RejectionReason };
+  { ok: true; recordId: string; seq: number } | { ok: false; reason: RejectionReason };
 
 /** The `seq` reported for a v1 (unchained) append — it has no sequence. */
 export const UNCHAINED_SEQ = -1;

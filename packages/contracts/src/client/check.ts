@@ -67,8 +67,7 @@ export interface CheckIssue {
 type Problem = Omit<CheckIssue, 'path'>;
 
 export type CheckResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; issue: CheckIssue; fatal: boolean };
+  { ok: true; value: T } | { ok: false; issue: CheckIssue; fatal: boolean };
 
 /** Checks one value at `path`. */
 export type Check<T> = (input: unknown, path: CheckPath) => CheckResult<T>;

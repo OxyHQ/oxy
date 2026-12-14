@@ -285,10 +285,7 @@ const WORKLOAD_CACHE_KEY = 'workload-identity';
  * https://kaana.ai/v1 refuses an `oxy-api` one (Kaana ADR 0002 decision 6).
  */
 export type ServiceTokenAudience =
-  | 'oxy-api'
-  | 'kaana.ai'
-  | 'oxy-api:kaana-control'
-  | `oxy-service:${string}`;
+  'oxy-api' | 'kaana.ai' | 'oxy-api:kaana-control' | `oxy-service:${string}`;
 
 type ServiceClientRequester = { accountId: string } & (
   | { token: string; taskId?: never; requesterContext?: never }

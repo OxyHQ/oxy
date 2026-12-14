@@ -1239,8 +1239,7 @@ export async function createSpendingLimit(
 }
 
 export type UpdateSpendingLimitResult =
-  | { readonly status: 'updated' }
-  | { readonly status: 'unknown-limit' };
+  { readonly status: 'updated' } | { readonly status: 'unknown-limit' };
 
 /** Edit a budget's ceiling, enforcement, alerts or status. Never its scope. */
 export async function updateSpendingLimit(

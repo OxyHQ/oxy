@@ -56,8 +56,7 @@ import type { ResolveBindingParams } from '../identityBinding.service';
  * resolution, it does not derive one.
  */
 type BindingStub =
-  | { ok: true; binding: { id: string } }
-  | { ok: false; reason: ModerationEffectSkipReason };
+  { ok: true; binding: { id: string } } | { ok: false; reason: ModerationEffectSkipReason };
 
 const mockResolveBindingProof = jest.fn(
   async (_params: ResolveBindingParams): Promise<BindingStub> => ({
