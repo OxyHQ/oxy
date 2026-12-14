@@ -180,7 +180,11 @@ function main() {
     return { path, fields: parseFragment(text) };
   });
   const held = fragments
-    .map(({ path, fields }) => ({ path, reason: holdReason(fields), approved: Boolean(fields.approved) }))
+    .map(({ path, fields }) => ({
+      path,
+      reason: holdReason(fields),
+      approved: Boolean(fields.approved),
+    }))
     .filter(({ reason }) => reason)
     // The approved, global changes first: no app can switch them off.
     .sort((a, b) => Number(b.approved) - Number(a.approved));
