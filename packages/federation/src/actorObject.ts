@@ -20,6 +20,7 @@
 
 import { type AccountKind, isAccountKind } from '@oxy.so/contracts';
 import type { UrlBuilders } from './urls';
+import { resolveWebOrigin } from './webOrigin';
 
 /**
  * The five actor types AS2 defines — the vocabulary for RECOGNIZING any actor,
@@ -243,8 +244,18 @@ export interface ActorMediaResolver {
 
 /** Adapters + domain config a {@link LocalActorBuilder} is built from. */
 export interface LocalActorBuilderConfig {
-  /** The app's federation domain — the host of the actor's human-facing `url`. */
+  /** The app's federation domain — the host of the actor's human-facing `url` unless `webOrigin` names another. */
   domain: string;
+  /**
+   * Origin of the actor's human-facing `url`, `<webOrigin>/@<username>`, when the
+   * app's pages are not on `domain`. Ids, inboxes and keys do not move with it.
+   *
+   * A host other than the actor id's is not accepted everywhere: Mastodon drops
+   * such a `url` and links the actor id instead, and Misskey refuses the actor's
+   * `Update` (`person url <> uri host mismatch`). WebFinger's `profile-page`
+   * (`createWebfingerRouter`'s own `webOrigin`) has neither problem.
+   */
+  webOrigin?: string;
   /** The per-instance URL builders (actor/inbox/outbox/collections). */
   urls: UrlBuilders;
   /** App-supplied avatar/banner resolution. */
@@ -377,6 +388,7 @@ export function normalizeAlsoKnownAs(values: readonly string[] | null | undefine
  * media resolver; call the returned function per user.
  */
 export function createLocalActorBuilder(config: LocalActorBuilderConfig): LocalActorBuilder {
+  const webOrigin = resolveWebOrigin(config.domain, config.webOrigin);
   return (params: BuildLocalActorParams): Record<string, unknown> => {
     const { username, displayName, kind, bio, avatar, profileHeaderImage, publicKey, createdAt } =
       params;
@@ -387,7 +399,7 @@ export function createLocalActorBuilder(config: LocalActorBuilderConfig): LocalA
       preferredUsername: username,
       name: displayName,
       summary: bio || '',
-      url: `https://${config.domain}/@${username}`,
+      url: `${webOrigin}/@${username}`,
       inbox: config.urls.inbox(username),
       outbox: config.urls.outbox(username),
       featured: config.urls.featured(username),

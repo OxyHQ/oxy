@@ -17,6 +17,7 @@ import { discoveryCacheControl } from './httpCacheControl';
 import { isSameFederationHost } from '../apUri';
 import type { UrlBuilders } from '../urls';
 import { INSTANCE_ACTOR_USERNAME, normalizeActorUsername } from '../urls';
+import { resolveWebOrigin } from '../webOrigin';
 import type { IsActorGone } from './goneActor';
 
 /** Default HTTP response max-age. The injected JRD cache has its own policy. */
@@ -48,6 +49,12 @@ export interface WebfingerLogger {
 export interface WebfingerRouterConfig {
   /** The app's federation domain (the only `acct:` domain this instance answers for). */
   domain: string;
+  /**
+   * Origin of the `profile-page` link, `<webOrigin>/@<username>`, when the app's
+   * pages are not on `domain`. The `subject` and the `self` actor id stay on
+   * `domain`. Cached JRDs keep the link they were built with until they expire.
+   */
+  webOrigin?: string;
   /** Whether federation is enabled (all routes 404 when off). */
   federationEnabled: boolean;
   /** Per-instance URL builders (the actor `self` link). */
@@ -82,6 +89,7 @@ export interface WebfingerRouterConfig {
 export function createWebfingerRouter(config: WebfingerRouterConfig): Router {
   const router = Router();
   const { domain } = config;
+  const webOrigin = resolveWebOrigin(domain, config.webOrigin);
   const httpCacheControl = discoveryCacheControl(config.httpCacheTtlSeconds, WEBFINGER_CACHE_TTL);
   const webfingerTemplate = `https://${domain}/.well-known/webfinger?resource={uri}`;
 
@@ -189,7 +197,7 @@ export function createWebfingerRouter(config: WebfingerRouterConfig): Router {
           {
             rel: 'http://webfinger.net/rel/profile-page',
             type: 'text/html',
-            href: `https://${domain}/@${username}`,
+            href: `${webOrigin}/@${username}`,
           },
           // NOTE: the `http://ostatus.org/schema/1.0/subscribe` (remote-follow) rel
           // is intentionally omitted — there is no authorize-interaction endpoint

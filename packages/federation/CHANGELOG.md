@@ -1,5 +1,14 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.5.0
+
+- `webOrigin` on `createLocalActorBuilder` and `createWebfingerRouter`: the origin
+  of the pages people open, when an app serves them on another host than its
+  federation domain. It moves the actor document's `url` and the WebFinger
+  `profile-page` link, never an id, `subject` or inbox. Omitted, both stay on
+  `https://<domain>`. Note the actor builder's caveat: Mastodon and Misskey do
+  not accept an actor `url` on another host than its id.
+
 ## 3.4.1
 
 - A page request (no ActivityPub `Accept`) for the instance actor,
