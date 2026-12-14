@@ -136,7 +136,7 @@ struct SignInStartStep: View {
         AuthHeader(title: String(localized: "signin.title", defaultValue: englishText("signin.title")), description: String(localized: "signin.subtitle", defaultValue: englishText("signin.subtitle")), detail: String(localized: "signin.oneAccount", defaultValue: englishText("signin.oneAccount")))
       }
       if let handOff = continueWithOxy {
-        VStack(alignment: .leading, spacing: .md) {
+        VStack(alignment: .leading, spacing: commonsWayInGap()) {
           FlowSecondaryAction(label: String(localized: "accountSwitcher.continueWithOxy", defaultValue: englishText("accountSwitcher.continueWithOxy")), action: handOff)
           LabeledDivider(label: String(localized: "signin.orContinueWith", defaultValue: englishText("signin.orContinueWith")))
         }

@@ -1,0 +1,7 @@
+// The web's gap between the sign-in's Commons way in and its divider: the React screen's `commonsFirst` (24), the block a browser
+// narrower than `md` draws in place of the split card's QR. An app's is `CommonsWayIn.bloom`.
+
+/// The gap between "Continue with Oxy" and the divider under it (`SignInStartStep`).
+func commonsWayInGap() -> Space {
+  .xxl
+}
