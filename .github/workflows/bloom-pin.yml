@@ -28,8 +28,9 @@ name: Bloom pin
 # with no queue and no required checks (Allo's `main`, Gemies' `bloom`) would merge at once, before any check ran, so there
 # the `merge` job waits for every check on the pull request's head and merges exactly that commit only when all passed.
 #
-# Caller (on a schedule, on its CI's runs of the base, and by hand):
-#   permissions: { contents: write, pull-requests: write, actions: write }
+# Caller (on a schedule, on its CI's runs of the base, and by hand), granting every permission the jobs below ask for (less
+# and the run fails to start):
+#   permissions: { contents: write, pull-requests: write, actions: write, checks: read, statuses: read }
 #   uses: OxyHQ/oxy/.github/workflows/bloom-pin.yml@main
 #   with: { pin-file: packages/frontend/bloom.pin, merge-queue: true }   # base: the app's line when it is not the default branch
 #   secrets: { BUN_BOT_CLIENT_ID: ..., BUN_BOT_PRIVATE_KEY: ... }
