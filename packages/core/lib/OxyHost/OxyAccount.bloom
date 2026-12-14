@@ -1189,7 +1189,8 @@ public final class OxyAccount {
         }
         self.loaded = heldUserAfterRead(self.loaded, user)
         self.userReadAt = self.clock()
-        await self.askAppProfile(account)
+        // Beside the account, never in its way: the boot and every caller of `settle` wait for `/users/me` alone.
+        _ = Task.run { _ in await self.askAppProfile(account) }
       }
       return none
     } catch let failure as SignInFailure {
