@@ -18,11 +18,11 @@ import type { appProfileOverrides } from '../services/profileResolution.service'
 export type AppliedProfileOverrides = ReturnType<typeof appProfileOverrides>;
 
 /** The part of a public profile DTO an override can replace. */
-interface OverlayTarget {
+export interface OverlayTarget {
   name?: object;
   avatar?: string | null;
-  bio?: string;
-  description?: string;
+  bio?: string | null;
+  description?: string | null;
   links?: string[];
   linksMetadata?: unknown[];
 }

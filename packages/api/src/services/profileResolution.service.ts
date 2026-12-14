@@ -38,7 +38,7 @@
  * `appProfiles.service.ts`, which is the sole reader of more than one.
  */
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   APP_PROFILE_BIO_MAX_LENGTH,
   PROFILE_LINKS_MAX,
@@ -259,6 +259,56 @@ export async function loadAppProfileContext(
       version: row.version,
     },
   };
+}
+
+/**
+ * The override values `applicationId` shows for each of `userIds` (`appProfileOverrides`), the ONE read every
+ * public user DTO an application is answered with goes through (`showAsCallerApplication`): a profile by handle,
+ * by id, in a batch by ids, in a search, a follow list or a recommendation. Two queries at most whatever the
+ * number of accounts: the application's surface, then its overrides of those accounts. An application with no
+ * surface, or an account with no override (or none that applies), is absent from the map: it shows the Oxy default.
+ */
+export async function loadAppProfileOverlays(
+  userIds: readonly string[],
+  applicationId: string,
+): Promise<Map<string, ReturnType<typeof appProfileOverrides>>> {
+  const overlays = new Map<string, ReturnType<typeof appProfileOverrides>>();
+  const ids = [...new Set(userIds.filter((id) => typeof id === 'string' && id.length > 0))];
+  if (ids.length === 0) return overlays;
+  const db = getDb();
+  const [surface] = await db
+    .select({
+      supportsDisplayName: appProfileSurfaces.supportsDisplayName,
+      supportsAvatar: appProfileSurfaces.supportsAvatar,
+      supportsBio: appProfileSurfaces.supportsBio,
+      supportsLinks: appProfileSurfaces.supportsLinks,
+      bioMaxLength: appProfileSurfaces.bioMaxLength,
+      linksMax: appProfileSurfaces.linksMax,
+    })
+    .from(appProfileSurfaces)
+    .where(eq(appProfileSurfaces.applicationId, applicationId))
+    .limit(1);
+  if (!surface) return overlays;
+  const rows = await db
+    .select({
+      userId: appProfiles.userId,
+      displayName: appProfiles.displayName,
+      avatar: appProfiles.avatar,
+      bio: appProfiles.bio,
+      links: appProfiles.links,
+      displayNameSource: appProfiles.displayNameSource,
+      avatarSource: appProfiles.avatarSource,
+      bioSource: appProfiles.bioSource,
+      linksSource: appProfiles.linksSource,
+      version: appProfiles.version,
+    })
+    .from(appProfiles)
+    .where(and(eq(appProfiles.applicationId, applicationId), inArray(appProfiles.userId, ids)));
+  for (const { userId, ...override } of rows) {
+    const applied = appProfileOverrides(override, surface);
+    if (Object.keys(applied).length > 0) overlays.set(userId, applied);
+  }
+  return overlays;
 }
 
 /** An account the resolver serves: a live, local account. Anything else is "not found". */

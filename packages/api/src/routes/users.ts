@@ -13,6 +13,7 @@ import type { NamedRouteParams } from '../types/routeParams';
  */
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
+import { showAsCallerApplication } from '../utils/callerAppProfile';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
@@ -736,7 +737,8 @@ router.post(
       resolved: users.length,
       include: include ?? 'all',
     });
-    sendSuccess(res, users);
+    // The calling application's own override, as `GET /profiles/username/:username` answers it.
+    sendSuccess(res, await showAsCallerApplication(req, res, users));
   }),
 );
 
@@ -941,7 +943,8 @@ router.get(
     if (relationship) response.relationship = relationship;
 
     logger.debug('GET /users/:userId', { userId });
-    sendSuccess(res, await withColorPalettes({ ...response, ...identities }));
+    const [shown] = await showAsCallerApplication(req, res, [response]);
+    sendSuccess(res, await withColorPalettes({ ...shown, ...identities }));
   }),
 );
 
@@ -958,10 +961,11 @@ router.get(
  */
 router.get(
   '/:userId/followers',
+  optionalUserOrServiceAuth,
   resolveUserId,
   validatePagination,
   validateFollowGraphSort,
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: OptionalUserOrServiceRequest, res: Response) => {
     const { userId } = req.params;
     const { limit, offset } = req.query as FollowGraphQuery;
     const sort = readFollowGraphSort(req);
@@ -987,7 +991,13 @@ router.get(
       total: result.total,
     });
 
-    sendPaginated(res, result.data, result.total, result.limit, result.offset);
+    sendPaginated(
+      res,
+      await showAsCallerApplication(req, res, result.data),
+      result.total,
+      result.limit,
+      result.offset,
+    );
   }),
 );
 
@@ -1002,12 +1012,13 @@ router.get(
  */
 router.get(
   '/:userId/moderators',
+  optionalUserOrServiceAuth,
   resolveUserId,
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: OptionalUserOrServiceRequest, res: Response) => {
     const { userId } = req.params;
     await assertDiscoverableTargetUser(userId);
     const moderators = await userService.getCommunityModerators(userId);
-    res.json({ data: moderators });
+    res.json({ data: await showAsCallerApplication(req, res, moderators) });
   }),
 );
 
@@ -1024,10 +1035,11 @@ router.get(
  */
 router.get(
   '/:userId/following',
+  optionalUserOrServiceAuth,
   resolveUserId,
   validatePagination,
   validateFollowGraphSort,
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: OptionalUserOrServiceRequest, res: Response) => {
     const { userId } = req.params;
     const { limit, offset } = req.query as FollowGraphQuery;
     const sort = readFollowGraphSort(req);
@@ -1053,7 +1065,13 @@ router.get(
       total: result.total,
     });
 
-    sendPaginated(res, result.data, result.total, result.limit, result.offset);
+    sendPaginated(
+      res,
+      await showAsCallerApplication(req, res, result.data),
+      result.total,
+      result.limit,
+      result.offset,
+    );
   }),
 );
 
@@ -1114,7 +1132,13 @@ router.get(
       total: result.total,
     });
 
-    sendPaginated(res, result.data, result.total, result.limit, result.offset);
+    sendPaginated(
+      res,
+      await showAsCallerApplication(req, res, result.data),
+      result.total,
+      result.limit,
+      result.offset,
+    );
   }),
 );
 

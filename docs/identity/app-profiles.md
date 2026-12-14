@@ -93,10 +93,19 @@ Errors are `{ "error": CODE, "code": CODE, "message": "…", "details"?: {…} }
 
 ## Public profile
 
-`GET /profiles/username/:username` lays the calling application's applicable overrides over the profile it
-already returned (`name.displayName`, `avatar`, `bio` and `description`, `links` and `linksMetadata`) and
-nothing else. The caller is the verified service credential or application-bound bearer; an anonymous or
-unknown caller gets today's response byte for byte. The answer varies on `Authorization`.
+Every route that answers public user profiles lays the calling application's applicable overrides over each
+profile it already returned (`name.displayName`, `avatar`, `bio` and `description`, `links` and
+`linksMetadata`) and nothing else, through one function (`showAsCallerApplication`,
+`packages/api/src/utils/callerAppProfile.ts`, one read of the overrides for the whole page): `GET
+/profiles/username/:username`, `GET /profiles/resolve`, `GET /profiles/search`, `GET /profiles/newest`, `GET
+/profiles/:userId/similar`, `GET`/`POST /profiles/recommendations`, `GET /users/:userId`, `POST /users/by-ids`,
+`POST /users/search`, and the followers, following, mutuals and moderators lists. So an application reads the
+same profile by handle, by id and in a batch: Mention's profile header and its posts' authors (hydrated by
+`POST /users/by-ids`) once showed two different avatars. The caller is the verified service credential or
+application-bound bearer; an anonymous or unknown caller, an application with no surface and an account with no
+override get today's response byte for byte. The answers vary on `Authorization`. The federation documents
+(WebFinger, the ActivityPub actor) show the Oxy defaults to everyone, and `GET /users/me` is the account's own
+Oxy profile.
 
 ## Events and caches
 

@@ -18,9 +18,12 @@
  *    WebFinger and the ActivityPub actor. NodeInfo (`server.ts`, aggregate counts and
  *    static software metadata, no per-account field) is not mounted by any test harness
  *    and is covered by reading the handler.
- * 2. A verified caller application sees its OWN override on the public profile and
- *    nothing of any other application's (value or hint), symmetrically; every other
- *    public surface answers it exactly as it answers an anonymous caller.
+ * 2. A verified caller application sees its OWN override and nothing of any other
+ *    application's (value or hint), symmetrically, on EVERY surface that answers user
+ *    profiles (by handle, by id, by ids, search, follow lists), the same values on each
+ *    (`showAsCallerApplication`): Mention's header and its posts' authors, read by handle
+ *    and by ids, once disagreed on the avatar. The federation documents (WebFinger, the
+ *    ActivityPub actor) answer every caller with the Oxy defaults.
  * 3. `linkToOtherProfiles` is stored, owner-only and INERT in Phase 1: emitting any
  *    cross-profile link (`sameAs`, `alsoKnownAs`, ...) is deferred, so toggling it on in
  *    one application, then both, changes no public byte.
@@ -391,6 +394,16 @@ const PUBLIC_SURFACES: readonly Surface[] = [
     call: (w, c) => authorize(request(app).get(`/users/${w.owner.id}`), c),
   },
   {
+    name: 'POST /users/by-ids',
+    call: (w, c) =>
+      authorize(
+        request(app)
+          .post('/users/by-ids')
+          .send({ ids: [w.owner.id, w.friend.id] }),
+        c,
+      ),
+  },
+  {
     name: "GET /users/:id/followers (the owner's row in a follower list)",
     call: (w, c) => authorize(request(app).get(`/users/${w.friend.id}/followers`), c),
   },
@@ -532,8 +545,85 @@ describe('1 and 2: the public surfaces', () => {
     expect(leaks(asB.text, ALL_A_VALUES)).toEqual([]);
   });
 
-  it('every other public surface answers a verified application exactly as it answers an anonymous caller', async () => {
-    for (const surface of PUBLIC_SURFACES.slice(1)) {
+  /** The owner's row wherever a response carries it, else `undefined`. */
+  function ownerRow(body: unknown, ownerId: string): Record<string, unknown> | undefined {
+    if (Array.isArray(body)) {
+      for (const item of body) {
+        const found = ownerRow(item, ownerId);
+        if (found) return found;
+      }
+      return undefined;
+    }
+    if (body && typeof body === 'object') {
+      const record = body as Record<string, unknown>;
+      if (record.id === ownerId) return record;
+      for (const value of Object.values(record)) {
+        const found = ownerRow(value, ownerId);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  }
+
+  const FEDERATION_SURFACES = new Set([
+    'GET /.well-known/webfinger',
+    'GET /ap/users/:username (ActivityPub actor)',
+  ]);
+
+  it('every surface answering user profiles shows a verified application the same override as the profile by handle', async () => {
+    for (const caller of ['anonymous', 'A', 'B'] as const) {
+      const byHandle = (await PUBLIC_SURFACES[0].call(world, caller)).body.data;
+      for (const surface of PUBLIC_SURFACES.slice(1)) {
+        if (FEDERATION_SURFACES.has(surface.name)) continue;
+        const row = ownerRow((await surface.call(world, caller)).body, world.owner.id);
+        if (!row) continue;
+        expect({ surface: surface.name, caller, avatar: row.avatar, bio: row.bio }).toEqual({
+          surface: surface.name,
+          caller,
+          avatar: byHandle.avatar,
+          bio: byHandle.bio,
+        });
+        expect({
+          surface: surface.name,
+          caller,
+          name: (row.name as { displayName?: string }).displayName,
+        }).toEqual({
+          surface: surface.name,
+          caller,
+          name: byHandle.name.displayName,
+        });
+      }
+    }
+  });
+
+  it('the profile by handle and the batch by ids give an application the same avatar for the same account', async () => {
+    for (const caller of ['anonymous', 'A', 'B'] as const) {
+      const byHandle = await authorize(
+        request(app).get(`/profiles/username/${world.owner.username}`),
+        caller,
+      );
+      const byIds = await authorize(
+        request(app)
+          .post('/users/by-ids')
+          .send({ ids: [world.owner.id] }),
+        caller,
+      );
+      const [row] = byIds.body.data as Array<{ id: string; avatar?: string }>;
+      expect(row.id).toBe(world.owner.id);
+      expect(row.avatar).toBe(byHandle.body.data.avatar);
+    }
+    const asA = await authorize(
+      request(app)
+        .post('/users/by-ids')
+        .send({ ids: [world.owner.id] }),
+      'A',
+    );
+    expect(asA.body.data[0].avatar).toBe(MENTION_VALUES.avatar);
+    expect(asA.headers.vary).toMatch(/Authorization/i);
+  });
+
+  it('the federation documents answer a verified application exactly as an anonymous caller', async () => {
+    for (const surface of PUBLIC_SURFACES.filter((each) => FEDERATION_SURFACES.has(each.name))) {
       const anonymous = await surface.call(world, 'anonymous');
       for (const caller of ['A', 'B'] as const) {
         const res = await surface.call(world, caller);
