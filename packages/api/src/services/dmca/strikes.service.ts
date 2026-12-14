@@ -9,7 +9,7 @@
  * warning), never silently.
  */
 
-import { and, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import type { StatementOfReasonsCreate } from '@oxy.so/contracts';
 import { getDb, type DatabaseOrTransaction, type Transaction } from '../../config/postgres';
 import { accountLimitations, copyrightStrikes, type CopyrightStrikeRow } from '../../db/schema';
@@ -146,20 +146,20 @@ export async function applyRepeatInfringerPolicy(
     }
 
     const ends = new Date(now.getTime() + action.days * 24 * 60 * 60 * 1000);
-    const [current] = await tx
-      .select({ id: accountLimitations.id })
+    const strikeIds = strikes.map((strike) => strike.id).sort();
+    // The same strikes already carry an active limitation: nothing more to decide or say.
+    const active = await tx
+      .select({ strikeIds: accountLimitations.strikeIds })
       .from(accountLimitations)
       .where(
         and(
           eq(accountLimitations.userId, userId),
           isNull(accountLimitations.liftedAt),
-          gte(accountLimitations.endsAt, ends),
+          gt(accountLimitations.endsAt, now),
         ),
-      )
-      .limit(1);
-    if (current) return undefined;
+      );
+    if (active.some((row) => strikeIds.every((id) => row.strikeIds.includes(id)))) return undefined;
 
-    const strikeIds = strikes.map((strike) => strike.id).sort();
     const statement = await createStatement(
       {
         idempotencyKey: `repeat-infringer:${userId}:${strikeIds.join(',')}`.slice(0, 200),

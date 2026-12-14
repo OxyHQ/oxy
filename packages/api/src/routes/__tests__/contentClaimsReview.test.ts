@@ -279,7 +279,7 @@ async function claimFor(
 ) {
   return submitContentClaim(
     {
-      kind: 'copyright',
+      kind: 'trademark',
       contentUrls: urls,
       description: 'This photo is mine and was posted without my permission.',
       claimant: {

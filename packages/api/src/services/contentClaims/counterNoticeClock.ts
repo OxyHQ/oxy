@@ -42,6 +42,7 @@ import { SERVER_KEY_LABELS, derivedServerKey } from '../../utils/serverKey';
 import { sealSecret } from '../../utils/secretBox';
 import { assetService } from '../assetServiceSingleton';
 import { businessDaysAfter } from '../dmca/businessDays';
+import fileCache from '../../utils/fileCache';
 import { applyRepeatInfringerPolicy, resolveStrike } from '../dmca/strikes.service';
 import { recordFileEvents } from '../fileEvents.service';
 import { findFilesByIds } from '../fileRepository';
@@ -335,6 +336,7 @@ export async function reinstateCounterNotice(
     await settleClaim(tx, claim.id, now);
     return {
       result: { filesRestored: restored.length, pagesRestored },
+      allIds: restored.map((row) => row.id),
       activeIds: restored.filter((row) => row.status === 'active').map((row) => row.id),
       claimId: claim.id,
       userId: claimed.submittedByUserId,
@@ -343,6 +345,8 @@ export async function reinstateCounterNotice(
   if (!outcome) return null;
 
   // Served again: back under `public/` for a public file.
+  // Every task's cached copy of a restored row is stale; the active ones are also served again.
+  for (const id of outcome.allIds) fileCache.invalidate(id);
   for (const file of await findFilesByIds(outcome.activeIds)) await assetService.enterServing(file);
   await tellOwner(outcome.claimId, outcome.userId, `reinstated:${noticeId}`, {
     type: 'restriction_lifted',

@@ -135,7 +135,6 @@ import {
 import {
   proofOfSuitToken,
   reinstateCounterNotice,
-  reinstateDueCounterNotices,
 } from '../../services/contentClaims/counterNoticeClock';
 import { businessDaysAfter } from '../../services/dmca/businessDays';
 import { applyRepeatInfringerPolicy, decideDueStrikes } from '../../services/dmca/strikes.service';
@@ -233,7 +232,8 @@ async function application(subscribed: boolean, fixedId?: string): Promise<strin
             filesWebhookVerifiedAt: new Date(),
           }
         : {}),
-    });
+    })
+    .onConflictDoNothing();
   return id;
 }
 
@@ -505,7 +505,7 @@ describe('a Mention post', () => {
     const [directive] = await getDb()
       .select()
       .from(moderationDirectives)
-      .where(eq(moderationDirectives.applicationId, mention));
+      .where(eq(moderationDirectives.sourceId, claim.id));
     expect(directive).toMatchObject({
       action: 'restrict',
       entityType: 'post',
@@ -589,16 +589,22 @@ describe('a Mention post', () => {
       .where(eq(contentClaimCounterNotices.claimId, claim.id));
     expect(counter.targetIds).toHaveLength(1);
     expect(
-      await reinstateDueCounterNotices(new Date((counter.reinstateAt as Date).getTime() - 1)),
-    ).toBe(0);
+      await reinstateCounterNotice(
+        counter.id,
+        new Date((counter.reinstateAt as Date).getTime() - 1),
+      ),
+    ).toBeNull();
     expect(
-      await reinstateDueCounterNotices(new Date((counter.reinstateAt as Date).getTime() + 1)),
-    ).toBe(1);
+      await reinstateCounterNotice(
+        counter.id,
+        new Date((counter.reinstateAt as Date).getTime() + 1),
+      ),
+    ).not.toBeNull();
 
     const directives = await getDb()
       .select()
       .from(moderationDirectives)
-      .where(eq(moderationDirectives.applicationId, mention))
+      .where(eq(moderationDirectives.sourceId, claim.id))
       .orderBy(asc(moderationDirectives.id));
     expect(directives.map((d) => d.action)).toEqual(['restrict', 'restore']);
     expect(directives[1].supersedesId).toBe(directive.id);
@@ -661,7 +667,7 @@ describe('the statutory clock', () => {
   it('restores the files on the date, once, and not a moment sooner', async () => {
     const { claim, counter, file } = await disputed();
     const before = new Date((counter.reinstateAt as Date).getTime() - 1);
-    expect(await reinstateDueCounterNotices(before)).toBe(0);
+    expect(await reinstateCounterNotice(counter.id, before)).toBeNull();
     expect((await fileRow(file.id)).status).toBe('blocked');
 
     const at = new Date((counter.reinstateAt as Date).getTime() + 1);
@@ -670,7 +676,7 @@ describe('the statutory clock', () => {
       reinstateCounterNotice(counter.id, at),
     ]);
     expect([first, second].filter((result) => result !== null)).toHaveLength(1);
-    expect(await reinstateDueCounterNotices(at)).toBe(0);
+    expect(await reinstateCounterNotice(counter.id, at)).toBeNull();
     expect((await fileRow(file.id)).status).toBe('active');
     expect(await claimRow(claim.id)).toMatchObject({ state: 'reinstated' });
     expect(
@@ -729,11 +735,13 @@ describe('the statutory clock', () => {
         )
       ).status,
     ).toBe(200);
+    // The date passes and nothing is restored.
     expect(
-      await reinstateDueCounterNotices(
+      await reinstateCounterNotice(
+        counter.id,
         new Date((counter.reinstateBy as Date).getTime() + 86_400_000),
       ),
-    ).toBe(0);
+    ).toBeNull();
     expect((await fileRow(file.id)).status).toBe('blocked');
     const [strike] = await getDb()
       .select()

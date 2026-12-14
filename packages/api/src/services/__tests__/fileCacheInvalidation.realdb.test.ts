@@ -129,7 +129,7 @@ function peerInvalidates(fileId: string): void {
 async function claimOn(fileId: string): Promise<string> {
   const { id } = await submitContentClaim(
     {
-      kind: 'copyright',
+      kind: 'trademark',
       contentUrls: [`https://cloud.oxy.so/${fileId}`],
       description: 'This photo is mine and was posted without my permission.',
       claimant: {

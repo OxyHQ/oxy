@@ -21,9 +21,9 @@ export function groundForClaimKind(kind: ContentClaimKind): StatementOfReasonsCr
     case 'copyright':
       return {
         kind: 'illegal_content',
-        code: 'copyright.claim',
+        code: 'copyright.dmca_512c',
         legal:
-          'Copyright infringement, 17 U.S.C. § 512(c) and the equivalent copyright law of the member states.',
+          'Copyright infringement: notice and takedown under 17 U.S.C. § 512(c) and the equivalent copyright law of the member states.',
       };
     case 'trademark':
       return {
