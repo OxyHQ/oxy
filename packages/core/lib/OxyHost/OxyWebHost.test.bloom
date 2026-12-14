@@ -2,8 +2,19 @@ import OxyCore
 import OxyClient
 import OxyHost
 
+// HOST_NOWHERE is a closed port of the IPv6 loopback: the kernel refuses it at once (a proxy is not asked where NO_PROXY lists the
+// loopback, as the sandbox's does). Why not `http://127.0.0.1:1`: a sandbox that drops a closed IPv4 port instead of refusing it (an agent's on the
+// owner's PC) made every request wait out the test's 5 s, and the tests timed out. It must parse: a base URL that does not
+// is replaced by api.oxy.so (`oxyHTTPClient`), and the tests would ask production.
+let HOST_NOWHERE = "http://[::1]:1"
+
+test("HOST_NOWHERE is the IPv6 loopback's closed port 1, a URL that parses, so no test here waits on the network or asks api.oxy.so") {
+  #expect(URL(string: HOST_NOWHERE)?.host == "[::1]")
+  #expect(URL(string: HOST_NOWHERE)?.port == 1)
+}
+
 test("a page that holds no credential boots signed out, never signs in by itself and asks the network for nothing") {
-  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let host = OxyWebHost(apiURL: HOST_NOWHERE, clock: { 1000.0 })
   let outcome = await host.boot()
   #expect(outcome == BootOutcome.signedOut("no_session"))
   #expect(await host.session.isAuthenticated == false)
@@ -11,7 +22,7 @@ test("a page that holds no credential boots signed out, never signs in by itself
 }
 
 test("a warm token this origin kept signs the page in at once, with no network") {
-  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let host = OxyWebHost(apiURL: HOST_NOWHERE, clock: { 1000.0 })
   let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: "tok", expiresAt: "2099-01-01T00:00:00.000Z")
   _ = await host.store.save(state)
   let outcome = await host.boot()
@@ -20,13 +31,13 @@ test("a warm token this origin kept signs the page in at once, with no network")
 }
 
 test("signing out with nobody signed in is done") {
-  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let host = OxyWebHost(apiURL: HOST_NOWHERE, clock: { 1000.0 })
   _ = await host.boot()
   #expect(await host.signOut() == true)
 }
 
 test("without a session on the device the sign-in carries no proof, and a signed-in page's carries its device") {
-  let host = OxyWebHost(apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let host = OxyWebHost(apiURL: HOST_NOWHERE, clock: { 1000.0 })
   #expect(await host.session.deviceProof() == none)
   let state = PersistedAuthState(sessionId: "s1", userId: "u1", deviceId: "d1", deviceSecret: "secret", accessToken: none, expiresAt: none)
   _ = await host.store.save(state)

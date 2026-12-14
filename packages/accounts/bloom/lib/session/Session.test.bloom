@@ -6,10 +6,19 @@ import Session
 
 // No server answers here: every boot has no verdict and ends signed out, and every call is unreachable. What the account itself
 // decides (the registry, the restore, the refresh) is oxy's and tested there (core's `OxyAccount.test.bloom`).
-let NOWHERE = "http://127.0.0.1:1"
+// NOWHERE is a closed port of the IPv6 loopback: the kernel refuses it at once (a proxy is not asked where NO_PROXY lists the
+// loopback, as the sandbox's does). Why not `http://127.0.0.1:1`: a sandbox that drops a closed IPv4 port instead of refusing it (an agent's on the
+// owner's PC) made every request wait out the test's 5 s, and the tests timed out. It must parse: a base URL that does not
+// is replaced by api.oxy.so (`oxyHTTPClient`), and the tests would ask production.
+let NOWHERE = "http://[::1]:1"
 
 func offlineSession() -> Session {
   Session(account: OxyAccount(clientId: "client-1", apiURL: NOWHERE, clock: { 1000.0 }))
+}
+
+test("NOWHERE is the IPv6 loopback's closed port 1, a URL that parses, so no test here waits on the network or asks api.oxy.so") {
+  #expect(URL(string: NOWHERE)?.host == "[::1]")
+  #expect(URL(string: NOWHERE)?.port == 1)
 }
 
 test("Accounts signs in on its own web Oxy application, on api.oxy.so") {

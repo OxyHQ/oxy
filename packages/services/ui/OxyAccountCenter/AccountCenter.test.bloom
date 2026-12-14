@@ -3,8 +3,19 @@ import OxyClient
 import OxyHost
 import OxyAccountCenter
 
+// CENTER_NOWHERE is a closed port of the IPv6 loopback: the kernel refuses it at once (a proxy is not asked where NO_PROXY lists the
+// loopback, as the sandbox's does). Why not `http://127.0.0.1:1`: a sandbox that drops a closed IPv4 port instead of refusing it (an agent's on the
+// owner's PC) made every request wait out the test's 5 s, and the tests timed out. It must parse: a base URL that does not
+// is replaced by api.oxy.so (`oxyHTTPClient`), and the tests would ask production.
+let CENTER_NOWHERE = "http://[::1]:1"
+
 func user(_ json: String) -> OxyUser? {
   readUser(try! JSON.parse(json))
+}
+
+test("CENTER_NOWHERE is the IPv6 loopback's closed port 1, a URL that parses, so no test here waits on the network or asks api.oxy.so") {
+  #expect(URL(string: CENTER_NOWHERE)?.host == "[::1]")
+  #expect(URL(string: CENTER_NOWHERE)?.port == 1)
 }
 
 test("a deep link's initialStep opens its policy, 1 to 7; anything else shows the list") {
@@ -111,7 +122,7 @@ test("the hub names the account by its display name, then its handle") {
 }
 
 test("a screen drawn here is gone into; any other opens its page of the accounts app") {
-  let account = OxyAccount(clientId: "client-1", apiURL: "http://127.0.0.1:1", clock: { 1000.0 })
+  let account = OxyAccount(clientId: "client-1", apiURL: CENTER_NOWHERE, clock: { 1000.0 })
   var opened: [String] = []
   await account.showScreen("ManageAccount")
   openAccountScreen(account, "LanguageSelector", openURL: { url in opened.append(url.absoluteString) })
