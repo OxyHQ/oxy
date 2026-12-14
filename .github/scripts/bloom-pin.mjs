@@ -10,9 +10,11 @@
 // This reads the pin on the app's base branch and a checkout of Bloom's `main` (with history), and writes for the workflow:
 //   changed   `true` when Bloom's main is not the pinned commit
 //   to        Bloom's main, the commit the pull request pins
-//   automerge `true` when no changelog fragment Bloom added since the pin declares that it changes what apps already see
-//             (`existing: changed`, a `Breaking` section, or no `existing` at all): those wait for a person, with the opt-in
-//             each names in the pull request's description
+//   automerge `true` unless a changelog fragment Bloom added since the pin cannot be read for what apps see: it says no
+//             `existing` (written before the field), or `existing: changed` with neither `opt-in:` nor `approved:` (Bloom's
+//             changelog check refuses that). Those wait for a person. A change that says how apps switch it on (`opt-in:`)
+//             or who approved it as global by design (`approved:`, the owner's consent recorded on the Bloom pull request)
+//             merges once CI is green, listed first in the description
 //   title, body_file   the pull request's
 //
 // Environment: PIN_FILE (the caller's bloom.pin, from its checkout's root), BLOOM_DIR (Bloom's checkout at main, full
@@ -48,21 +50,32 @@ export function parseFragment(text) {
 }
 
 /**
- * Why a fragment holds the bump for a person, or '' when it does not: it changes what apps already see (`existing: changed`,
- * named with its opt-in, or, global by design, with who approved it and why: Bloom's changes/README.md), it is a `Breaking`
- * entry, or it does not say (`existing` missing, or not `unchanged`/`changed`). An approved change comes first in its line:
- * no app can switch it off, so it is what the person checks.
+ * Why a fragment holds the bump for a person, or '' when it does not. Only a fragment the bump cannot read for what apps see
+ * holds it: one that does not say (`existing` missing, or not `unchanged`/`changed`: written before the field), or
+ * `existing: changed` with neither `opt-in:` nor `approved:` (Bloom's changelog check refuses that). A change that names its
+ * opt-in, or who approved it as global by design (the owner's consent, recorded on the Bloom pull request), merges once CI is
+ * green: the owner wants Bloom's work in production at once (2026-12-14), and `approved:` is that consent.
  */
 export function holdReason(fields) {
   const existing = fields.existing;
   if (existing === 'changed') {
-    if (fields.approved)
-      return `**global by design, every app gets it**: approved: ${fields.approved}${fields['opt-in'] ? `; opt-in: ${fields['opt-in']}` : ''}`;
-    return `changes what apps already see; opt-in: ${fields['opt-in'] || '(none named)'}`;
+    if (fields.approved || fields['opt-in']) return '';
+    return 'changes what apps already see and names neither `opt-in:` nor `approved:`';
   }
   if (existing !== 'unchanged')
     return 'does not say whether it changes what apps already see (`existing`)';
-  if (fields.section === 'Breaking') return 'is a Breaking entry';
+  return '';
+}
+
+/**
+ * How a change that apps already see is switched on, or '' for one apps do not see: global by design with who approved it
+ * (listed first: no app can switch it off), or the opt-in apps use.
+ */
+export function seenReason(fields) {
+  if (fields.existing !== 'changed') return '';
+  if (fields.approved)
+    return `**global by design, every app gets it**: approved: ${fields.approved}${fields['opt-in'] ? `; opt-in: ${fields['opt-in']}` : ''}`;
+  if (fields['opt-in']) return `opt-in: ${fields['opt-in']}`;
   return '';
 }
 
@@ -76,7 +89,7 @@ export function prOf(subject) {
  * The pull request's description. Bloom's pull requests are named in code (`Bloom #123`), never as links or `OxyHQ/Bloom#123`:
  * a reference in a description that is rewritten on every move would put a back-link on each of them every time.
  */
-export function prBody({ from, to, commits, fragments, held }) {
+export function prBody({ from, to, commits, fragments, held, seen = [] }) {
   const lines = [
     `Moves this app's Bloom pin from \`${from.slice(0, 12)}\` to \`${to.slice(0, 12)}\`, Bloom's \`main\`.`,
     '',
@@ -87,15 +100,19 @@ export function prBody({ from, to, commits, fragments, held }) {
   ];
   if (held.length) {
     lines.push(
-      '**Held for a person.** These changes declare that they change what apps already see; check them, and how each is',
-      'switched on, before merging:',
+      '**Held for a person.** These changes cannot be read for what apps already see; check them before merging:',
       '',
       ...held.map(({ path, reason }) => `- \`${path}\`: ${reason}`),
       '',
     );
   } else {
+    lines.push('It merges once CI is green.', '');
+  }
+  if (seen.length) {
     lines.push(
-      'No change in this range declares that it changes what apps already see: it merges once CI is green.',
+      '**What apps already see changes.** Each says how, global ones (approved by the owner) first:',
+      '',
+      ...seen.map(({ path, reason }) => `- \`${path}\`: ${reason}`),
       '',
     );
   }
@@ -180,16 +197,19 @@ function main() {
     return { path, fields: parseFragment(text) };
   });
   const held = fragments
+    .map(({ path, fields }) => ({ path, reason: holdReason(fields) }))
+    .filter(({ reason }) => reason);
+  const seen = fragments
     .map(({ path, fields }) => ({
       path,
-      reason: holdReason(fields),
+      reason: seenReason(fields),
       approved: Boolean(fields.approved),
     }))
     .filter(({ reason }) => reason)
     // The approved, global changes first: no app can switch them off.
     .sort((a, b) => Number(b.approved) - Number(a.approved));
 
-  const body = prBody({ from, to, commits, fragments, held });
+  const body = prBody({ from, to, commits, fragments, held, seen });
   const bodyFile = join(env.RUNNER_TEMP ?? '.', 'bloom-pin-body.md');
   writeFileSync(
     bodyFile,
