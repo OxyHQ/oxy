@@ -1,7 +1,7 @@
 import { isoDateTime, utf16MaxLength, utf16MinLength } from '@oxy.so/contracts';
 import { createFirstPartyTask, revokeFirstPartyTask } from '../services/firstPartyTasks.service';
 import { createFirstPartyTaskAuthorization } from '../services/firstPartyTaskAuthority.service';
-import { hasServiceAuthority } from '../utils/serviceAuthority';
+import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAuthority';
 import { readSessionAgentBinding } from '../services/agentKeyAuthority.service';
 import { validateForegroundRequesterBearer } from '../services/foregroundCapabilityRequester.service';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -214,11 +214,7 @@ async function livePrincipal(
     response.status(403).json({ error: 'insufficient_service_scope', requiredScope: scope });
     return null;
   }
-  if (
-    capability &&
-    principal.authority !== 'first_party' &&
-    !principal.capabilities.includes(capability)
-  ) {
+  if (capability && !hasServiceCapability(principal, capability)) {
     response
       .status(403)
       .json({ error: 'missing_application_capability', requiredCapability: capability });
@@ -1190,7 +1186,7 @@ router.post(
     );
     if (
       !coordinator ||
-      !coordinator.capabilities.includes(AGENCY_COORDINATE_CAPABILITY) ||
+      !hasServiceCapability(coordinator, AGENCY_COORDINATE_CAPABILITY) ||
       !hasServiceAuthority(coordinator, 'capability-tickets:issue')
     ) {
       response.status(400).json({ error: 'coordinator_not_active_or_authorized' });

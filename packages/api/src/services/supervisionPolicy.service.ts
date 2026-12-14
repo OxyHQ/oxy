@@ -1,4 +1,4 @@
-import { hasServiceAuthority } from '../utils/serviceAuthority';
+import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAuthority';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import {
   MESSAGE_ACCESS_MAX_SUPERVISED_PARTICIPANTS,
@@ -25,7 +25,7 @@ export function consumerSupports(
   return (
     !!principal &&
     hasServiceAuthority(principal, 'safety:decide') &&
-    principal.capabilities.includes(`safety:${action}:v1`)
+    hasServiceCapability(principal, `safety:${action}:v1`)
   );
 }
 /**

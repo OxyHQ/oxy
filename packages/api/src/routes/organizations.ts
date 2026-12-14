@@ -1,4 +1,4 @@
-import { hasServiceAuthority } from '../utils/serviceAuthority';
+import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAuthority';
 import { resolveLiveAgencyServicePrincipal } from '../services/agencyServicePrincipal.service';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -201,7 +201,7 @@ router.post(
     if (
       !hasServiceAuthority(principal, 'organizations:import') ||
       !principal ||
-      !principal.capabilities.includes(`organizations:import:${input.namespace}`)
+      !hasServiceCapability(principal, `organizations:import:${input.namespace}`)
     )
       throw new directory.OrganizationDirectoryError(
         403,

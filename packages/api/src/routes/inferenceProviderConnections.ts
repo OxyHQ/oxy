@@ -434,6 +434,9 @@ async function authorizeKaanaValidation(
   if (!hasServiceAuthority(live, 'inference:byok:validate')) {
     throw new ForbiddenError('This credential does not carry the inference:byok:validate scope');
   }
+  // Identity, not a permission: of Oxy's own services, the one whose registry entry carries this capability is
+  // Kaana's validator, so it is read from the application itself (ADR 0066's capability rule does not apply:
+  // every first-party service holding it would let any of them mark a person's credential valid).
   if (!live.capabilities.includes(KAANA_PROVIDER_CREDENTIAL_VALIDATOR_CAPABILITY)) {
     throw new ForbiddenError('This service principal is not Kaana credential validation');
   }

@@ -11,6 +11,7 @@ import { intersectScopes } from '../utils/applicationScopes';
 import { deploymentCredentialEnvironment } from '../utils/credentialEnvironment';
 import { isCredentialUsable } from '../utils/credentialUsability';
 import { isTrustedApplication } from '@oxy.so/contracts';
+import { hasServiceCapability } from '../utils/serviceAuthority';
 import {
   isWorkloadAttestationHandle,
   workloadAttestationHandle,
@@ -475,7 +476,5 @@ export function principalHasCatalogCapability(
   principal: LiveAgencyServicePrincipal,
   appSlug: string,
 ): boolean {
-  return (
-    principal.authority === 'first_party' || principal.capabilities.includes(`catalog:${appSlug}`)
-  );
+  return hasServiceCapability(principal, `catalog:${appSlug}`);
 }
