@@ -117,6 +117,7 @@ import {
   users,
 } from '../../db/schema';
 import { errorHandler } from '../../middleware/errorHandler';
+import { insertFile } from '../../services/fileRepository';
 import { MENTION_APPLICATION_ID } from '../../config/firstPartyContentUrls';
 import {
   accountLimitations,
@@ -333,6 +334,20 @@ function notice(overrides: Record<string, unknown> = {}) {
 
 async function publicFileOf(owner: string) {
   return storedRow(png(), { ownerUserId: owner }, { visibility: 'public' });
+}
+
+/** A store through the one chokepoint every upload path reaches (`insertFile`). */
+async function uploadAs(owner: string) {
+  const bytes = png();
+  const sha = sha256(bytes);
+  return insertFile({
+    sha256: sha,
+    size: bytes.length,
+    mime: 'image/png',
+    ext: 'png',
+    ownerUserId: owner,
+    storageKey: `content/2026/10/${sha.slice(0, 2)}/${sha}-upload.png`,
+  });
 }
 
 async function sendNotice(urls: string[], overrides: Record<string, unknown> = {}) {
@@ -932,7 +947,7 @@ describe('repeat infringers', () => {
     });
     expect(statement.contest).toMatchObject({ kind: 'jury_appeal', handler: 'oxy' });
 
-    await expect(publicFileOf(owner)).rejects.toMatchObject({
+    await expect(uploadAs(owner)).rejects.toMatchObject({
       statusCode: 403,
       code: 'ACCOUNT_UPLOAD_SUSPENDED',
     });
@@ -970,6 +985,6 @@ describe('repeat infringers', () => {
         await getDb().select().from(accountLimitations).where(eq(accountLimitations.userId, owner))
       )[0].liftedAt,
     ).not.toBeNull();
-    await expect(publicFileOf(owner)).resolves.toBeDefined();
+    await expect(uploadAs(owner)).resolves.toBeDefined();
   });
 });
