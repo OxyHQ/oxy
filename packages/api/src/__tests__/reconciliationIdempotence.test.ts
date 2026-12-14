@@ -80,7 +80,7 @@ it('keeps missing users and changed accounts visible while treating legacy empty
   ).toBe(true);
 });
 
-it('finds the same persisted identity when legacy username casing/spacing differs', async () => {
+it('finds the same persisted identity when the spacing of a legacy username differs', async () => {
   const source = profile('Canonical biography');
   const registered = await registerExternalIdentity({
     canonicalAcct: source.username,
@@ -91,7 +91,7 @@ it('finds the same persisted identity when legacy username casing/spacing differ
   });
   await getDb()
     .update(users)
-    .set({ username: ` ${source.username.toUpperCase()} ` })
+    .set({ username: ` ${source.username} ` })
     .where(eq(users.id, registered.userId));
   expect(await inspectReconciliationChanges(source, source.username)).toBe(false);
 });

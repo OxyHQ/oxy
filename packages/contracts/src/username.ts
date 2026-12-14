@@ -4,7 +4,8 @@ import { utf16MaxLength, utf16MinLength } from './stringChecks';
  *
  * A username is a HANDLE: the routing key of a profile URL (`/@alice`), the
  * local part of a webfinger `acct:`, and a login identifier. `users.username`
- * carries a single unique index, `lower(btrim(username))`, and people, bots,
+ * carries a single unique index, `lower(btrim(username))`, held to lowercase by the
+ * `users_username_lowercase_check` constraint, and people, bots,
  * organizations, projects and channels all draw from it. There is no per-kind
  * NAMESPACE, so no kind may LOOSEN the rule — a bot that could reserve a name a
  * person cannot ask for is a disagreement inside one index, not a variant.
@@ -31,8 +32,8 @@ import { utf16MaxLength, utf16MinLength } from './stringChecks';
  *
  * ```
  * 3–30 characters
- * first and last character: [A-Za-z0-9]
- * interior: [A-Za-z0-9_-]
+ * first and last character: [a-z0-9]
+ * interior: [a-z0-9_-]
  * never two separators in a row
  * ```
  *
@@ -58,13 +59,19 @@ import { utf16MaxLength, utf16MinLength } from './stringChecks';
  *    Both are free — no account uses such a name — and they remove the
  *    confusable shapes that admitting two separators would otherwise introduce.
  *
- * ## Case, and what this schema deliberately does not do
+ * ## Case: lowercase only, and refused rather than folded
  *
- * **Case is PRESERVED.** Uniqueness is decided by the database's
- * `lower(btrim(username))` index, so `Alice` and `alice` cannot coexist, but a
- * name that was typed with a capital keeps it. This schema therefore never
- * lower-cases: rewriting a caller's input is how `resolveUniqueUsername` used to
- * return `mybot` to somebody who asked for `MyBot`.
+ * **Every username is lowercase** (ADR 0074). A capital is REFUSED with
+ * {@link USERNAME_LOWERCASE_MESSAGE} and the error code `USERNAME_NOT_LOWERCASE`;
+ * this schema never rewrites it. Folding `Alice` to `alice` for somebody would hand
+ * them an account under a name they did not type, which is the defect the coercing
+ * rules this file replaced all had. The refusal is the first thing checked, so a
+ * handle with a capital reports that and not the generic shape sentence.
+ *
+ * The database says the same thing: `users_username_lowercase_check` refuses a
+ * stored capital, and the unique index `lower(btrim(username))` therefore means
+ * "unique username". A lookup spelled `lower(btrim(username)) = lower(btrim($1))`
+ * still uses it.
  *
  * **This is a WRITE-path rule.** It states what may be newly stored, not what may
  * be read. Rows that predate it — including 11 with no username at all — must go
@@ -109,6 +116,7 @@ import {
   USERNAME_MIN_LENGTH,
   USERNAME_MAX_LENGTH,
   USERNAME_INVALID_MESSAGE,
+  USERNAME_LOWERCASE_MESSAGE,
   RESERVED_USERNAMES,
   RESERVED_USERNAME_MESSAGE,
   NUMERIC_USERNAME_MESSAGE,
@@ -118,11 +126,13 @@ import {
   applyBotUsernameSuffix,
   RESERVED_USERNAME_SEGMENTS,
   USERNAME_PATTERN,
+  USERNAME_NO_UPPERCASE_PATTERN,
 } from './client/username';
 export {
   USERNAME_MIN_LENGTH,
   USERNAME_MAX_LENGTH,
   USERNAME_INVALID_MESSAGE,
+  USERNAME_LOWERCASE_MESSAGE,
   RESERVED_USERNAMES,
   RESERVED_USERNAME_MESSAGE,
   NUMERIC_USERNAME_MESSAGE,
@@ -145,16 +155,15 @@ export {
 export const usernameSchema = z
   .string()
   .trim()
+  .regex(USERNAME_NO_UPPERCASE_PATTERN, USERNAME_LOWERCASE_MESSAGE)
   .check(utf16MinLength(USERNAME_MIN_LENGTH, USERNAME_INVALID_MESSAGE))
   .check(utf16MaxLength(USERNAME_MAX_LENGTH, USERNAME_INVALID_MESSAGE))
   .regex(USERNAME_PATTERN, USERNAME_INVALID_MESSAGE)
   .refine((username) => !/^[0-9]+$/.test(username), NUMERIC_USERNAME_MESSAGE)
-  .refine((username) => !RESERVED_USERNAMES.has(username.toLowerCase()), RESERVED_USERNAME_MESSAGE)
+  .refine((username) => !RESERVED_USERNAMES.has(username), RESERVED_USERNAME_MESSAGE)
   .refine(
     (username) =>
-      !username
-        .split(/[-_]/)
-        .some((segment) => RESERVED_USERNAME_SEGMENTS.has(segment.toLowerCase())),
+      !username.split(/[-_]/).some((segment) => RESERVED_USERNAME_SEGMENTS.has(segment)),
     RESERVED_USERNAME_MESSAGE,
   );
 
@@ -181,7 +190,7 @@ export function isValidUsername(candidate: string): boolean {
  * surrounding UI shows, `@somethingbot` says what it is at the point of contact.
  * Nothing else in Oxy makes the distinction visible where it is actually read.
  *
- * The form is `bot` at the END, folded for case. Each half of that is decided by
+ * The form is `bot` at the END. Each half of that is decided by
  * what THIS policy already admits, not by copying Telegram:
  *
  *  - **The bare label, not `_bot`.** Telegram's common form uses an underscore,
@@ -191,10 +200,6 @@ export function isValidUsername(candidate: string): boolean {
  *    accepting `garden_helper_bot`, a distinction no other line of this policy
  *    makes. Requiring only the label leaves the separator to whoever chooses the
  *    name: `aliabot`, `alia-bot` and `alia_bot` all conform.
- *  - **Case-INSENSITIVE.** Case is preserved but uniqueness folds it
- *    (`lower(btrim(username))`), so a case-sensitive test would accept `mybot`
- *    and refuse `MyBot` — two names the index considers the same one. A rule that
- *    disagrees with the index about identity is a rule with two answers.
  *  - **The label is all ASCII alphanumerics**, so appending it to any handle that
  *    passes {@link usernameSchema} yields another one. That is what makes
  *    {@link applyBotUsernameSuffix} safe and a generator's suggestion honest.
@@ -227,7 +232,7 @@ export function isValidUsername(candidate: string): boolean {
  * They go on loading and resolving; only a NEW handle is held to this.
  */
 export const botUsernameSchema = usernameSchema.refine(
-  (username) => username.toLowerCase().endsWith(BOT_USERNAME_SUFFIX),
+  (username) => username.endsWith(BOT_USERNAME_SUFFIX),
   BOT_USERNAME_INVALID_MESSAGE,
 );
 

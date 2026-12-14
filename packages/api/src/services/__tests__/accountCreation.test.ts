@@ -48,8 +48,14 @@ function refusal(run: () => unknown): BadRequestError {
 }
 
 describe('canonicalUsername', () => {
-  it('canonicalises before judging: trims and collapses whitespace, keeps case', () => {
-    expect(canonicalUsername('  Alice_1 ', 'personal')).toBe('Alice_1');
+  it('canonicalises before judging: trims and collapses whitespace', () => {
+    expect(canonicalUsername('  alice_1 ', 'personal')).toBe('alice_1');
+  });
+
+  it('judges the case as typed: a capital is refused, not folded', () => {
+    expect(() => canonicalUsername('  Alice_1 ', 'personal')).toThrow(
+      expect.objectContaining({ code: 'USERNAME_NOT_LOWERCASE' }),
+    );
   });
 
   it('composes a decomposed sequence (NFC) so only one form reaches the index', () => {
@@ -123,12 +129,12 @@ describe('createPersonalAccount', () => {
     expect(methods).toEqual([{ type: 'identity', methodPublicKey: key }]);
   });
 
-  it('refuses a taken handle in any case with UsernameTakenError, and writes nothing', async () => {
+  it('refuses a taken handle with UsernameTakenError, and writes nothing', async () => {
     const taken = canonicalUsername(handle(), 'personal');
     await getDb().transaction((tx) => createPersonalAccount(tx, taken, { publicKey: publicKey() }));
 
     const key = publicKey();
-    const loser = canonicalUsername(taken.toUpperCase(), 'personal');
+    const loser = canonicalUsername(taken, 'personal');
     const failure = await getDb()
       .transaction((tx) => createPersonalAccount(tx, loser, { publicKey: key }))
       .catch((error: unknown) => error);

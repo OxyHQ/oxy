@@ -685,6 +685,13 @@ export const users = pgTable(
     // `username = $1` is correct-looking, case-sensitive, and will not use this
     // index.
     uniqueIndex('users_lower_username_key').on(sql`lower(btrim(${t.username}))`),
+    // Every username is lowercase (ADR 0074). The application refuses a capital with a
+    // 400 (`USERNAME_NOT_LOWERCASE`); this is the backstop for a write path that forgot,
+    // so a mistake is a refused write and never a name that two spellings can reach. It is
+    // what makes the index above mean "unique username": a lookup spelled
+    // `lower(btrim(username)) = lower(btrim($1))` finds the one row, whatever case the URL
+    // or the typed handle arrived in. NULL passes (key-only accounts have no username).
+    check('users_username_lowercase_check', sql`${t.username} = lower(${t.username})`),
     // Not unique: an address may hold several accounts. The lookup a sign-in by
     // email runs, written the same way.
     index('users_lower_email_idx').on(sql`lower(btrim(${t.email}))`),

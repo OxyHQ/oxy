@@ -351,11 +351,10 @@ describe('GET /federation/actor-gone/:username — a local handle gone for good'
     await getDb()
       .insert(users)
       .values([
-        { username: `Community${suffix}`, kind: 'community', accountStatus: 'archived' },
+        { username: `community${suffix}`, kind: 'community', accountStatus: 'archived' },
         { username: `person${suffix}`, kind: 'personal', accountStatus: 'archived' },
       ]);
 
-    // Matched without case, the way the actor routes normalize a handle.
     const community = await get(`/federation/actor-gone/community${suffix}`);
     expect(community.status).toBe(200);
     expect(community.body).toEqual({ data: { username: `community${suffix}`, gone: true } });
@@ -370,6 +369,6 @@ describe('GET /federation/actor-gone/:username — a local handle gone for good'
 
     await getDb()
       .delete(users)
-      .where(inArray(users.username, [`Community${suffix}`, `person${suffix}`]));
+      .where(inArray(users.username, [`community${suffix}`, `person${suffix}`]));
   });
 });

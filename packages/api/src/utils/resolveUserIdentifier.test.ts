@@ -139,15 +139,21 @@ describe('resolveUserByIdentifier — emails', () => {
 });
 
 describe('the ambiguity the read-side guard used to cover', () => {
-  it('refuses to STORE two usernames differing only by case', async () => {
+  it('refuses to STORE two usernames that differ only by their edges, or by case', async () => {
     // `users_lower_username_key` rejects the second write, so a membership
-    // grant can never face two look-alike accounts.
+    // grant can never face two look-alike accounts; a username is lowercase
+    // (`users_username_lowercase_check`), so a capital cannot be stored at all.
     const username = `twin-${RUN}`;
     await insertAccount({ username });
 
     await expect(
-      getDb().insert(users).values({ username: username.toUpperCase(), color: 'teal' }),
+      getDb()
+        .insert(users)
+        .values({ username: ` ${username} `, color: 'teal' }),
     ).rejects.toMatchObject({ cause: { code: '23505' } });
+    await expect(
+      getDb().insert(users).values({ username: username.toUpperCase(), color: 'teal' }),
+    ).rejects.toMatchObject({ cause: { code: '23514' } });
   });
 
   it('refuses to RESOLVE an email that holds several accounts, however it is spelled', async () => {

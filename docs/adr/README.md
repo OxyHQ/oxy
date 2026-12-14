@@ -89,6 +89,7 @@ Status is in each row: a row marked **Amended by** names the later ADRs that cha
 | [0071](0071-aid-decisions.md) | — | Oxy aid programs record decisions (`aid_decisions`): written and signed by Oxy staff, explained by their rules and reason, read by the applicant; reputation, civic standing and vouches never reach them (EU AI Act art. 5, GDPR art. 22). |
 | [0072](0072-aid-review-by-jury.md) | — | The applicant may ask a blind CrowdSource jury of five to review an aid denial, opened acting for them; its answer changes nothing until an Oxy staff person acts; case data goes 30 days after the final decision. |
 | [0073](0073-per-application-profiles.md) | — | One Oxy profile with an optional per-application override of display name, avatar, bio and links, declared per application, resolved in one place, never linking an account's applications publicly; the legal name is global and lockable; a sole owner's deletion never blocked by an organization. |
+| [0074](0074-usernames-are-lowercase.md) | — | Accepted 2026-12-14 (owner): every username is lowercase; a capital is refused with `USERNAME_NOT_LOWERCASE` on every write path and never folded; `users_username_lowercase_check` backs it; the eight accounts that held one were lowercased by migration, and a capital in a profile URL is a 301 to the lowercase one. |
 
 ## Related
 

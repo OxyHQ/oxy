@@ -257,6 +257,7 @@ import { isDatabaseReachable, waitForDatabaseConnection } from './utils/dbConnec
 import { closePostgres, getDb } from './config/postgres';
 import { users } from './db/schema/users';
 import { isFederatableUser, isPermanentlyGoneActor } from './utils/profileQuery';
+import { redirectToLowercaseUsername } from './utils/lowercaseRedirect';
 import { errorHandler } from './middleware/errorHandler';
 import compression from 'compression';
 import swaggerUi from 'swagger-ui-express';
@@ -1254,6 +1255,19 @@ platform.get('/ap/actor', async (_req: any, res: Response) => {
 platform.get('/ap/users/:username', async (req: any, res: Response) => {
   try {
     const { username } = req.params;
+
+    // Actor URLs are lowercase (ADR 0074): a capital is the same actor under a
+    // non-canonical address, so it is sent to the lowercase one.
+    if (
+      redirectToLowercaseUsername(
+        req,
+        res,
+        username,
+        (lowercase) => `/ap/users/${encodeURIComponent(lowercase)}`,
+      )
+    ) {
+      return;
+    }
 
     // Instance actor
     if (normalizeActorUsername(username) === INSTANCE_ACTOR_USERNAME) {

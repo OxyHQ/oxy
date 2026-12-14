@@ -269,14 +269,13 @@ describe('peopleSearchMatch — a pasted upstream profile URL', () => {
     ]);
   });
 
-  it('finds a row whose STORED username carries uppercase', async () => {
+  it('finds a row from a pasted URL written in another case', async () => {
     // The comparison is written against `lower(btrim(username))` — the expression
     // the username unique index is built on, so it is an index seek rather than a
-    // scan. It also has to hold for a row that is not already lowercased: every
-    // other case here seeds a lowercase username, so a case-SENSITIVE comparison
-    // passes all of them and only this one tells the two apart.
+    // scan. A stored username is lowercase, and the URL a person pastes is not
+    // always: only a case-INSENSITIVE comparison tells the two apart.
     const marker = uniqueId().slice(0, 10);
-    const mixedCase = await makeUser({ username: `Mi${marker}@X.com`, type: 'federated' });
+    const mixedCase = await makeUser({ username: `mi${marker}@x.com`, type: 'federated' });
 
     expect(await idsMatching(peopleSearchMatch(`https://x.com/MI${marker}`), [mixedCase])).toEqual([
       mixedCase,
@@ -425,12 +424,12 @@ describe('peopleSearchRelevance', () => {
     return Object.fromEntries(rows.map((row) => [row.id, row.tier]));
   }
 
-  it('assigns each clause its tier, case-insensitively', async () => {
+  it('assigns each clause its tier, whatever case the term is typed in', async () => {
     const term = `r${uniqueId().slice(0, 12)}`;
     const T = PEOPLE_SEARCH_TIERS;
     const plain = { nameFirst: null, nameLast: null, description: null } as const;
     const cases: Array<[Partial<typeof users.$inferInsert>, number]> = [
-      [{ ...plain, username: term.toUpperCase() }, T.exactHandle],
+      [{ ...plain, username: term }, T.exactHandle],
       [{ ...plain, username: `${term}@host.example`, type: 'federated' }, T.exactHandle],
       [{ ...plain, username: `${term}more` }, T.usernamePrefix],
       [{ ...plain, username: `${term}more@host.example`, type: 'federated' }, T.usernamePrefix],
@@ -451,6 +450,7 @@ describe('peopleSearchRelevance', () => {
     }
 
     expect(await tiers(term, Object.keys(expected))).toEqual(expected);
+    expect(await tiers(term.toUpperCase(), Object.keys(expected))).toEqual(expected);
   });
 
   it('matches a composed first + last name exactly', async () => {

@@ -42,7 +42,7 @@ public func runSignUpChecks() async -> [String] {
   var out: [String] = []
 
   // The policy, in the person's words, before the server is asked.
-  for name in ["", "ab", "a-", "a--b", "1234", "ana_maria", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] {
+  for name in ["", "ab", "a-", "a--b", "1234", "ana_maria", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Ana", "ANA_maria", "Ab"] {
     switch checkUsernameDraft(name) {
     case .ok(let handle):
       out.append("username '\(name)': ok \(handle)")
@@ -54,6 +54,10 @@ public func runSignUpChecks() async -> [String] {
   let reserved = SignInFailure(code: "BAD_REQUEST", status: 400, retryAfterSeconds: none, field: "username", detail: RESERVED_USERNAME_MESSAGE)
   out.append("refusal reserved: \(shown(describeUsernameRefusal(reserved, "admin")))")
   out.append("refusal other: \(shown(describeUsernameRefusal(signInFailure("BAD_REQUEST", 400), "admin")))")
+  // A capital has its own code, with the field named or not.
+  let capital = SignInFailure(code: "USERNAME_NOT_LOWERCASE", status: 400, retryAfterSeconds: none, field: "username", detail: USERNAME_LOWERCASE_MESSAGE)
+  out.append("refusal capital: \(shown(describeUsernameRefusal(capital, "Ana")))")
+  out.append("refusal capital, no field: \(shown(describeUsernameRefusal(signInFailure("USERNAME_NOT_LOWERCASE", 400), "Ana")))")
 
   // Addresses, as the contract reads them.
   for address in [" Ana@Example.COM ", "a@b.co", ".a@b.co", "a..b@c.co", "a'@b.co", "a@b", "a@-b.co", "a@b.c0"] {
@@ -107,7 +111,7 @@ public func runSignUpChecks() async -> [String] {
     let auth = FakeAuth()
     auth.taken = ["ana"]
     let flow = newSignUp(auth, FakeClock())
-    flow.setUsername("Ana")
+    flow.setUsername("ana")
     await flow.checkAvailability()
     out.append("taken live: \(signUpVisible(flow))")
     await flow.submitUsername()

@@ -1232,7 +1232,7 @@ describe('sign-up', () => {
     const emailTicket = await signupTicket(email);
 
     const conflict = await post('/signup', {
-      username: taken.username.toUpperCase(),
+      username: taken.username,
       email,
       emailTicket,
     });
@@ -1250,6 +1250,18 @@ describe('sign-up', () => {
     expect((await post('/signup', { username: `new${suffix()}`, email, emailTicket })).status).toBe(
       200,
     );
+  });
+
+  it('refuses a username with a capital without spending the ticket (ADR 0074)', async () => {
+    const email = `new-${suffix()}@example.test`;
+    const emailTicket = await signupTicket(email);
+    const name = `new${suffix()}`;
+
+    const refused = await post('/signup', { username: `${name}X`, email, emailTicket });
+
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe('USERNAME_NOT_LOWERCASE');
+    expect((await post('/signup', { username: name, email, emailTicket })).status).toBe(200);
   });
 
   it('refuses an invalid username', async () => {

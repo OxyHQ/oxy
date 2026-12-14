@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/services",
-  "version": "17.1.0",
+  "version": "17.2.0",
   "description": "Oxy's account UI as a Bloom package: sign-in and sign-up, the account dialog and menu, the account center and the follow buttons, drawn on the web, Android and iOS by Bloom",
   "publishConfig": {
     "access": "public"

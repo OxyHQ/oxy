@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## 7.87.0
+
+`@oxy.so/contracts` 7.24.0.
+
+- **Usernames are lowercase.** `validateAndSanitizeUserInput(value, 'username')` follows the contract: a capital is refused, not folded. The copy says so: `usernamePolicy.lowercase` (new), `usernamePolicy.hint` ("Lowercase letters, numbers, - and _. No spaces.") and the "Username rules" sentence of `learnMoreUsernames`, in English and Spanish.
+
 ## 7.86.0
 
 Same `@oxy.so/contracts`.

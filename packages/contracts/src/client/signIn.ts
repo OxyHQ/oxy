@@ -168,6 +168,8 @@ export const SIGN_IN_ERROR_CODES = {
   originNotAllowed: 'SIGNIN_ORIGIN_NOT_ALLOWED',
   /** The username is taken. */
   usernameTaken: 'USERNAME_TAKEN',
+  /** The username has a capital letter: every username is lowercase, and none is folded for you. */
+  usernameNotLowercase: 'USERNAME_NOT_LOWERCASE',
   /** The email already holds `EMAIL_ACCOUNTS_MAX` accounts: no sign-up adds another. */
   emailAccountsFull: 'EMAIL_ACCOUNTS_FULL',
   /** Removing the one way in left (the email when there is no password, or the reverse). */

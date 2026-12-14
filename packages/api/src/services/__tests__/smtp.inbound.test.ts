@@ -86,14 +86,14 @@ describe('findRecipientAccountId', () => {
   });
 
   it('accepts mail addressed in a DIFFERENT case than the stored username', async () => {
-    // A case-sensitive lookup would reject this: a lower-cased address against a
-    // username stored with capitals. The webhook path accepts it, so the two
-    // inbound routes must agree that the mailbox exists.
-    const username = `MixedCase-${RUN}`;
+    // A mail address is case-insensitive whatever the sender typed, and a username is
+    // stored lowercase: an upper-cased address must still find the mailbox. The webhook
+    // path accepts it, so the two inbound routes must agree that the mailbox exists.
+    const username = `mixedcase-${RUN}`;
     const id = await insertAccount(username);
 
     expect(await findRecipientAccountId(`${username.toUpperCase()}@${EMAIL_DOMAIN}`)).toBe(id);
-    expect(await findRecipientAccountId(`${username.toLowerCase()}@${EMAIL_DOMAIN}`)).toBe(id);
+    expect(await findRecipientAccountId(`${username}@${EMAIL_DOMAIN}`)).toBe(id);
   });
 
   it('strips the plus-alias before resolving', async () => {

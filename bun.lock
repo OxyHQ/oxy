@@ -496,7 +496,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.23.0",
+      "version": "7.24.0",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -511,7 +511,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.86.0",
+      "version": "7.87.0",
       "dependencies": {
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "catalog:",
@@ -742,7 +742,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "17.1.0",
+      "version": "17.2.0",
       "devDependencies": {
         "@oxy.so/bloom-language-compiler": "2.2.0",
         "@oxy.so/core": "workspace:*",

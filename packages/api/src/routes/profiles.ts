@@ -101,6 +101,7 @@ router.use(optionalUserOrServiceAuth);
 import { PAGINATION } from '../utils/constants';
 import { resolveOperatorId } from '../middleware/operator';
 import { identityDomainOfHost } from '../config/federationBridgePolicy';
+import { redirectToLowercaseUsername } from '../utils/lowercaseRedirect';
 
 // Constants
 /**
@@ -450,6 +451,20 @@ router.get(
   validate({ params: usernameParams }),
   asyncHandler(async (req: OptionalUserOrServiceRequest, res: Response) => {
     const raw = req.params.username;
+
+    // A username is lowercase (ADR 0074): a capital in the URL is the same profile
+    // under a non-canonical address, so it is sent to the lowercase one. Federated
+    // handles (`user@domain`) are stored lowercase too and take the same redirect.
+    if (
+      redirectToLowercaseUsername(
+        req,
+        res,
+        raw,
+        (lowercase) => `${req.baseUrl}/username/${encodeURIComponent(lowercase)}`,
+      )
+    ) {
+      return;
+    }
 
     // Federated handles (user@domain) are looked up as-is. A local username is
     // a LOOKUP KEY: one with a character outside the lookup grammar names no

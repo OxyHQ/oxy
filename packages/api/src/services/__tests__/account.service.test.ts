@@ -100,12 +100,11 @@ async function seedAccount(options: SeedOptions = {}): Promise<AccountRow> {
   return account as AccountRow;
 }
 
-// One account whose handle is in COMMUNITY_PREVIEW_HANDLES (stored in another
-// case, so the gate's case-insensitivity is exercised too). Handles are unique,
+// One account whose handle is in COMMUNITY_PREVIEW_HANDLES. Handles are unique,
 // so it is seeded once per file.
 let previewAccount: Promise<AccountRow> | undefined;
 function previewCreator(): Promise<AccountRow> {
-  previewAccount ??= seedAccount({ username: 'Nate' });
+  previewAccount ??= seedAccount({ username: 'nate' });
   return previewAccount;
 }
 

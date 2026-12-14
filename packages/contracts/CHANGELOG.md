@@ -1,5 +1,13 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.24.0
+
+Additive exports; one rule is stricter (oxy ADR 0074).
+
+- **Every username is lowercase, and a capital is refused, never folded.** `usernameSchema`, `usernameSchemaForAccountKind`, `isValidUsername` and, from `@oxy.so/contracts/client`, `usernameCheck` / `usernameFormatCheck` (and their per-kind forms) accept `^[a-z0-9]+(?:[-_][a-z0-9]+)*$`. A candidate with a capital fails first, with the new `USERNAME_LOWERCASE_MESSAGE`, and the API answers it with the error code `SIGN_IN_ERROR_CODES.usernameNotLowercase` (`USERNAME_NOT_LOWERCASE`). `USERNAME_PATTERN_SOURCE` is `^[a-z0-9]+(?:[-_][a-z0-9]+)*$`.
+- `stripDisallowedUsernameCharacters` keeps a capital in the field, so the person is told to remove it; it does not fold. A handle generator (Alia's `suggestAgentUsername`) lower-cases what it builds before it asks `isValidUsername`.
+- The bot rule (`botUsernameSchema`) now tests the `bot` suffix as typed, and `applyBotUsernameSuffix` no longer treats `MyBot` as labelled.
+
 ## 7.23.0
 
 Additive only: no export removed.

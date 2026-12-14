@@ -48,7 +48,7 @@ import { logger } from '../utils/logger';
 import { identityKeyEverUsed, lockIdentityKeys } from './organizationKeyHistory';
 import { untrustedNameColumns } from '../utils/displayNameSanitize';
 import { recordSignupTermsAcceptance } from './termsNotice.service';
-import { normalizeUsername } from '../utils/username';
+import { assertLowercaseUsername, normalizeUsername, usernameRefusal } from '../utils/username';
 import type { AccountRow } from './account.service';
 
 /**
@@ -83,7 +83,8 @@ export type CanonicalUsername = string & { readonly __canonicalUsername: true };
  * The stored form of a requested handle, or a 400 naming what is wrong with it.
  *
  * Canonicalisation (`normalizeUsername`: NFC + whitespace collapse) then the one
- * policy, `usernameSchemaForAccountKind` — a `bot` handle must also end in `bot`.
+ * policy, `usernameSchemaForAccountKind` — lowercase only (a capital is refused with
+ * `USERNAME_NOT_LOWERCASE`, never folded) and a `bot` handle must also end in `bot`.
  * The kind is passed in, never guessed from the string: guessing would make
  * `abbot` a bot and a bot called `luna` a person.
  *
@@ -95,9 +96,7 @@ export function canonicalUsername(
   kind: AccountKind | null | undefined,
 ): CanonicalUsername {
   const parsed = usernameSchemaForAccountKind(kind).safeParse(normalizeUsername(requested));
-  if (!parsed.success) {
-    throw new BadRequestError(parsed.error.issues[0].message, { field: 'username' });
-  }
+  if (!parsed.success) throw usernameRefusal(parsed.error.issues[0].message);
   return parsed.data as CanonicalUsername;
 }
 
@@ -133,6 +132,9 @@ export async function insertAccount(
   db: DatabaseOrTransaction,
   values: NewAccount,
 ): Promise<AccountRow> {
+  // The one chokepoint every account insert passes: a capital never reaches the table
+  // (the database's `users_username_lowercase_check` is the backstop).
+  if (typeof values.username === 'string') assertLowercaseUsername(values.username);
   const [created] = await rejectingTakenUsername(values.username, () =>
     db.insert(users).values(values).returning(publicColumns(users, PROTECTED_COLUMNS_BY_TABLE)),
   );
@@ -258,13 +260,15 @@ export type AutomatedAccountFields = Pick<NewAccount, 'automationOwnerId' | 'bio
  * than surfacing the unique violation as a 500.
  *
  * The handle is NOT held to `canonicalUsername`: these names come from remote
- * systems and keep the policy this path always had.
+ * systems and keep the policy this path always had, plus the one rule every username
+ * now shares: lowercase, refused rather than folded (`USERNAME_NOT_LOWERCASE`).
  */
 export async function upsertAutomatedAccount(
   type: AutomatedAccountType,
   username: string,
   fields: AutomatedAccountFields,
 ): Promise<{ id: string; created: boolean; previousAvatar: string | null }> {
+  assertLowercaseUsername(username);
   const db = getDb();
   const holder = async () => {
     const [existing] = await db

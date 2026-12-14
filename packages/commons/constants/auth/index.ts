@@ -16,7 +16,7 @@ export const CREATING_FINAL_DELAY_MS = 500;
  * Its minimum would have refused `oxy`, which is the platform owner's own
  * organization. The rule, its length bounds and its message now come from
  * `@oxy.so/contracts` (`usernameSchema`, `USERNAME_MIN_LENGTH`,
- * `USERNAME_INVALID_MESSAGE`), which is what the API enforces.
+ * `USERNAME_INVALID_MESSAGE`, `USERNAME_LOWERCASE_MESSAGE`), which is what the API enforces.
  */
 
 /**

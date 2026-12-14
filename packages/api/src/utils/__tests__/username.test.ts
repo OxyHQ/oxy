@@ -48,14 +48,16 @@ describe('normalizeUsername', () => {
     expect(accepts('a\u0301lice')).toBe(false);
   });
 
-  it('does not lower-case: a capital typed is a capital stored', () => {
+  it('does not lower-case: a capital typed is a capital refused', () => {
+    // Folding it here would hand somebody an account under a name they did not type
+    // (ADR 0074): the schema that follows refuses it instead.
     expect(normalizeUsername('MyBot')).toBe('MyBot');
-    expect(accepts('MyBot')).toBe(true);
+    expect(accepts('MyBot')).toBe(false);
   });
 });
 
 describe('the composition accepts what the namespace actually holds', () => {
-  it.each(['nate', 'oxy', 'Viacheslav', 'community-maestro', 'alia-production-chat'])(
+  it.each(['nate', 'oxy', 'viacheslav', 'community-maestro', 'alia-production-chat'])(
     'accepts %s',
     (raw) => {
       expect(accepts(raw)).toBe(true);

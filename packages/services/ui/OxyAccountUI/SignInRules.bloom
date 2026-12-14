@@ -34,6 +34,7 @@ public struct SignInCode {
   public static let totpCodeInvalid = "TOTP_CODE_INVALID"
   public static let originNotAllowed = "SIGNIN_ORIGIN_NOT_ALLOWED"
   public static let usernameTaken = "USERNAME_TAKEN"
+  public static let usernameNotLowercase = "USERNAME_NOT_LOWERCASE"
   public static let emailAccountsFull = "EMAIL_ACCOUNTS_FULL"
   public static let emailCodeInvalid = "EMAIL_CODE_INVALID"
   public static let emailCodeTooManyAttempts = "EMAIL_CODE_TOO_MANY_ATTEMPTS"
@@ -105,6 +106,8 @@ public func describeFailure(_ failure: SignInFailure, fallback: String = "signin
       return "signin.errors.originNotAllowed"
     case "USERNAME_TAKEN":
       return "signup.username.taken"
+    case "USERNAME_NOT_LOWERCASE":
+      return "usernamePolicy.lowercase"
     case "EMAIL_ACCOUNTS_FULL":
       return "signin.errors.emailAccountsFull"
     case "EMAIL_CODE_INVALID":
