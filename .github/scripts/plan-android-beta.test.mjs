@@ -3,6 +3,9 @@ import { test } from 'node:test';
 
 import {
   builtWith,
+  heldByInterval,
+  heldByNoChange,
+  RELEASE_INTERVAL_HOURS,
   lastReleased,
   nextVersion,
   noteLine,
@@ -89,4 +92,65 @@ test("What's new lists the newest PR titles in both languages, within Play's 500
     releaseNotes([], true).map((note) => note.text),
     ['Improvements and fixes from Bloom and Oxy.', 'Mejoras y correcciones de Bloom y Oxy.'],
   );
+});
+
+test('an automatic run releases at most once a day; a dispatch never waits', () => {
+  assert.equal(RELEASE_INTERVAL_HOURS, 24);
+  const tag = 'android-native-v2.3.40';
+  const publishedAt = '2026-12-14T08:00:00Z';
+  const at = (iso) => new Date(iso);
+  const held = heldByInterval({
+    dispatched: false,
+    tag,
+    publishedAt,
+    now: at('2026-12-14T20:30:00Z'),
+  });
+  assert.match(held, /android-native-v2\.3\.40, went out 12 h ago/);
+  assert.match(held, /from 2026-12-15T08:00:00\.000Z/);
+  assert.match(held, /dispatch/);
+  assert.ok(
+    heldByInterval({ dispatched: false, tag, publishedAt, now: at('2026-12-15T07:59:59Z') }),
+  );
+  assert.equal(
+    heldByInterval({ dispatched: false, tag, publishedAt, now: at('2026-12-15T08:00:00Z') }),
+    undefined,
+  );
+  assert.equal(
+    heldByInterval({ dispatched: false, tag, publishedAt, now: at('2026-12-20T00:00:00Z') }),
+    undefined,
+  );
+  // A dispatch is the urgent path: one minute after the last release, it still releases.
+  assert.equal(
+    heldByInterval({ dispatched: true, tag, publishedAt, now: at('2026-12-14T08:01:00Z') }),
+    undefined,
+  );
+  // The first release (no tag) is not held by the day; it is dispatched by hand.
+  assert.equal(
+    heldByInterval({
+      dispatched: false,
+      tag: undefined,
+      publishedAt: undefined,
+      now: at('2026-12-14T08:01:00Z'),
+    }),
+    undefined,
+  );
+  assert.throws(() =>
+    heldByInterval({
+      dispatched: false,
+      tag,
+      publishedAt: 'nope',
+      now: at('2026-12-14T09:00:00Z'),
+    }),
+  );
+});
+
+test('an automatic run releases only when something the app is built from changed; a dispatch always does', () => {
+  const tag = 'android-native-v2.3.40';
+  assert.match(
+    heldByNoChange({ dispatched: false, tag, changes: 0, moved: [] }),
+    /nothing the Android app is built from changed since android-native-v2\.3\.40/,
+  );
+  assert.equal(heldByNoChange({ dispatched: false, tag, changes: 3, moved: [] }), undefined);
+  assert.equal(heldByNoChange({ dispatched: false, tag, changes: 0, moved: ['Bloom'] }), undefined);
+  assert.equal(heldByNoChange({ dispatched: true, tag, changes: 0, moved: [] }), undefined);
 });
