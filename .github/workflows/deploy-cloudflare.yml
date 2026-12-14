@@ -193,9 +193,10 @@ jobs:
       cancel-in-progress: false
     # accounts.oxy.so is the Bloom app `packages/accounts/bloom` (the React app beside it is deleted once this is verified in
     # production). Its `bloom.json` reads oxy's core and services by path, and BloomUI and the Gemies SDK from the checkouts
-    # beside oxy's, so the job lays the repositories out side by side (`oxy`, `Bloom`, `Gemies`), each at the line its
-    # `bloom.json` names: Bloom's `main`, Gemies' `bloom`. The compiler is built from that Bloom commit, as Mention's web
-    # release does (deploy-web.yml), and cached by it.
+    # beside oxy's, so the job lays the repositories out side by side (`oxy`, `Bloom`, `Gemies`): Bloom at the commit the
+    # app's `bloom.pin` names (Bloom's `main` reaches it only through bloom-pin.yml's pull request,
+    # docs/engineering/build-and-deploy.md#the-bloom-pin), Gemies at its `bloom` line. The compiler is built from that Bloom
+    # commit, as Mention's web release does (deploy-web.yml), and cached by it.
     env:
       RUST_TOOLCHAIN: 1.99.0
       WRANGLER_VERSION: '4.130.0'
@@ -204,10 +205,17 @@ jobs:
         with:
           ref: main
           path: oxy
+      - name: The app's Bloom pin
+        id: pin
+        run: |
+          set -euo pipefail
+          sha="$(tr -d '[:space:]' <oxy/packages/accounts/bloom/bloom.pin)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::packages/accounts/bloom/bloom.pin holds no Bloom commit"; exit 1; }
+          echo "bloom=$sha" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: OxyHQ/Bloom
-          ref: main
+          ref: ${{ steps.pin.outputs.bloom }}
           path: Bloom
           persist-credentials: false
       - uses: actions/checkout@v7
