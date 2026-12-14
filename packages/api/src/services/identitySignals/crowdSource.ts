@@ -21,7 +21,8 @@ export type SendIdentitySignal = (userId: string, signal: IdentitySignal) => Pro
 
 let client: CrowdSource | undefined;
 
-export const sendIdentitySignal: SendIdentitySignal = async (userId, signal) => {
+/** Oxy's own CrowdSource client, built once. */
+function crowdSourceClient(): CrowdSource {
   client ??= crowdSourceForOxyService({
     oxy: new OxyServer({
       baseURL: (process.env.OXY_API_URL ?? 'https://api.oxy.so').replace(/\/$/, ''),
@@ -29,7 +30,24 @@ export const sendIdentitySignal: SendIdentitySignal = async (userId, signal) => 
     }),
     baseUrl: CROWDSOURCE_BASE_URL,
   });
-  await client.ethos.reportIdentitySignals(userId, signal, {
+  return client;
+}
+
+/**
+ * Whether CrowdSource has Ethos switched on (`GET /v1/ethos/status`): the one
+ * place a service asks, so nobody keeps a copy of the switch. Any credential
+ * may ask; nothing about a person is in the answer. Throws on any failure; the
+ * caller (`ethosScoring.service.ts`) reads a failure as "off".
+ */
+export async function readCrowdSourceEthosStatus(
+  timeoutMs: number,
+): Promise<{ active: boolean; euEeaEnabled: boolean }> {
+  const status = await crowdSourceClient().ethos.status({ signal: AbortSignal.timeout(timeoutMs) });
+  return { active: status.active, euEeaEnabled: status.euEeaEnabled };
+}
+
+export const sendIdentitySignal: SendIdentitySignal = async (userId, signal) => {
+  await crowdSourceClient().ethos.reportIdentitySignals(userId, signal, {
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
 };

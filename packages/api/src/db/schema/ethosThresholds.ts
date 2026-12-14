@@ -7,14 +7,13 @@
  * (`docs/ethos/dynamic-thresholds.md`); its constants live in
  * `utils/ethosThresholds.constants.ts`.
  *
- * ## `ethos_standing_settings` — no row means off
+ * ## `ethos_standing_settings` — DEPRECATED, read by nothing
  *
- * The one switch of the standing read: whether Ethos scoring binds anything
- * Oxy serves (`canPost`, `features`) and whether the daily job may move a
- * threshold or notify anybody. No row means OFF, the state of a database nothing
- * has activated. A named person writes the row at the same activation as
- * CrowdSource's `ethos_settings` (docs/ethos/standing.md#activation); there is no
- * environment variable.
+ * It was the oxy-side switch of the standing read. Whether Ethos scoring binds
+ * anything is now CrowdSource's alone to say (`GET /v1/ethos/status`, read by
+ * `services/ethosScoring.service.ts`), so the two cannot drift. Nothing reads or
+ * writes this table any more; it is left in place and dropped by a later
+ * migration.
  *
  * ## `ethos_thresholds` — one row per feature, written by the daily job alone
  *

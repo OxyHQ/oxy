@@ -21,25 +21,29 @@ import { and, eq, inArray, like, sql } from 'drizzle-orm';
 jest.mock('../../utils/logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
+const readStatus = jest.fn();
+jest.mock('../identitySignals/crowdSource', () => ({
+  readCrowdSourceEthosStatus: (...args: unknown[]) => readStatus(...args),
+}));
+// Every active account counts as known to live outside the EEA.
+jest.mock('../identitySignals/derive', () => ({
+  deriveIdentitySignals: jest.fn().mockResolvedValue({ residency: 'outside', outside: {} }),
+}));
 jest.mock('../systemNotificationPush.service', () => ({
   pushSystemNotification: jest.fn().mockResolvedValue({ targeted: 0, accepted: 0 }),
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { ethosBalances } from '../../db/schema/ethosBalances';
-import {
-  ethosStandingSettings,
-  ethosThresholdHistory,
-  ethosThresholds,
-} from '../../db/schema/ethosThresholds';
+import { ethosThresholdHistory, ethosThresholds } from '../../db/schema/ethosThresholds';
 import { notifications } from '../../db/schema/notifications';
 import { sessions } from '../../db/schema/sessions';
 import { users } from '../../db/schema/users';
 import {
   ETHOS_ACTIVE_WINDOW_DAYS,
-  ETHOS_STANDING_SETTINGS_ID,
   ETHOS_THRESHOLD_NOTICE_DAYS,
 } from '../../utils/ethosThresholds.constants';
+import { resetEthosScoringCache } from '../ethosScoring.service';
 import {
   measureActiveDistribution,
   runEthosThresholdJob,
@@ -84,12 +88,14 @@ async function sessionFor(userIds: string[], lastActiveAt: Date) {
     );
 }
 
-async function setScoring(enabled: boolean | null) {
-  await getDb().delete(ethosStandingSettings);
-  if (enabled === null) return;
-  await getDb()
-    .insert(ethosStandingSettings)
-    .values({ id: ETHOS_STANDING_SETTINGS_ID, scoringEnabled: enabled });
+/**
+ * What CrowdSource's status says: `true`/`false` for active, `null` for
+ * unreadable (the call fails), as it is when CrowdSource is down.
+ */
+function setScoring(active: boolean | null) {
+  resetEthosScoringCache();
+  if (active === null) readStatus.mockRejectedValue(new Error('CrowdSource unreachable'));
+  else readStatus.mockResolvedValue({ active, euEeaEnabled: false });
 }
 
 async function thresholdRow(feature: 'links' | 'dmStrangers' | 'createCommunity') {
@@ -139,7 +145,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await getDb().delete(ethosThresholdHistory);
   await getDb().delete(ethosThresholds);
-  await getDb().delete(ethosStandingSettings);
   // The accounts take their balances, sessions and notifications with them.
   for (let i = 0; i < accountIds.length; i += 500) {
     await getDb()
@@ -152,7 +157,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await getDb().delete(ethosThresholdHistory);
   await getDb().delete(ethosThresholds);
-  await getDb().delete(ethosStandingSettings);
+  setScoring(false);
   await getDb().delete(notifications).where(like(notifications.entityId, 'ethos-threshold:%'));
 });
 
@@ -172,7 +177,7 @@ describe('the daily run while scoring is OFF', () => {
   ] as const)(
     'with %s: measures and records, moves and notifies nothing',
     async (_name, enabled) => {
-      await setScoring(enabled);
+      setScoring(enabled);
 
       const result = await runEthosThresholdJob(BASE);
 
@@ -220,7 +225,7 @@ describe('the daily run while scoring is OFF', () => {
 
 describe('the daily run while scoring is ON', () => {
   it('announces a raise, tells exactly the people who would lose it, and changes nothing yet', async () => {
-    await setScoring(true);
+    setScoring(true);
 
     const result = await runEthosThresholdJob(BASE);
 
@@ -253,7 +258,7 @@ describe('the daily run while scoring is ON', () => {
   });
 
   it('tells nobody twice, and keeps the announced date while the raise stays wanted', async () => {
-    await setScoring(true);
+    setScoring(true);
     await runEthosThresholdJob(BASE);
     const announced = (await thresholdRow('dmStrangers')).pendingEffectiveAt;
 
@@ -268,7 +273,7 @@ describe('the daily run while scoring is ON', () => {
   });
 
   it('applies the raise once the notice has ended, and announces the next step', async () => {
-    await setScoring(true);
+    setScoring(true);
     await runEthosThresholdJob(BASE);
 
     const later = new Date(BASE.getTime() + (ETHOS_THRESHOLD_NOTICE_DAYS + 1) * DAY);
@@ -289,7 +294,7 @@ describe('the daily run while scoring is ON', () => {
   });
 
   it('applies a decrease at once', async () => {
-    await setScoring(true);
+    setScoring(true);
     await getDb()
       .insert(ethosThresholds)
       .values({
@@ -308,7 +313,7 @@ describe('the daily run while scoring is ON', () => {
   });
 
   it('refuses a second run within the day', async () => {
-    await setScoring(true);
+    setScoring(true);
     await runEthosThresholdJob(BASE);
 
     const again = await runEthosThresholdJob(new Date(BASE.getTime() + 60 * 60 * 1000));

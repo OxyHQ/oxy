@@ -4,9 +4,9 @@
  *
  * ## Inert by construction
  *
- * {@link isEthosScoringEnabled} is the one question every gate asks. No settings
- * row means OFF, and so does a read that fails: a gate that cannot find out
- * whether scoring is on must not bind anyone. With it off, {@link getEthosStanding}
+ * Whether scoring is on is CrowdSource's to say (`ethosScoring.service.ts`), and
+ * anything unreadable means OFF: a gate that cannot find out whether scoring is
+ * on must not bind anyone. With it off, {@link getEthosStanding}
  * answers `canPost: true` and every feature `true` whatever the balance, which is
  * what every consumer assumes when it cannot reach this service at all.
  *
@@ -31,11 +31,9 @@ import {
 } from '../db/schema/ethosThresholds';
 import { users } from '../db/schema/users';
 import { NotFoundError } from '../utils/error';
-import { logger } from '../utils/logger';
 import {
   ETHOS_APPEAL_URL,
   ETHOS_ACTIVE_WINDOW_DAYS,
-  ETHOS_STANDING_SETTINGS_ID,
   ETHOS_THRESHOLD_CAPS,
   ETHOS_THRESHOLD_FEATURES,
   ETHOS_THRESHOLD_FLOOR,
@@ -52,28 +50,9 @@ import {
   toPublicThreshold,
   type ThresholdState,
 } from '../utils/ethosThresholds';
+import { isEthosScoringEnabled, isEthosScoringEnabledFor } from './ethosScoring.service';
 
 type DbHandle = Pick<Database, 'select'>;
-
-/**
- * Whether Ethos scoring binds anything. False when the row is absent, when the
- * flag is off, and when the read fails.
- */
-export async function isEthosScoringEnabled(db: DbHandle = getDb()): Promise<boolean> {
-  try {
-    const [row] = await db
-      .select({ scoringEnabled: ethosStandingSettings.scoringEnabled })
-      .from(ethosStandingSettings)
-      .where(eq(ethosStandingSettings.id, ETHOS_STANDING_SETTINGS_ID))
-      .limit(1);
-    return row?.scoringEnabled === true;
-  } catch (error) {
-    logger.warn('Ethos standing: scoring switch unreadable, treating scoring as off', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return false;
-  }
-}
 
 /** The thresholds as stored; a feature the job has never written is at the floor. */
 export async function readThresholdStates(
@@ -111,7 +90,7 @@ function publicThresholds(
 export async function getEthosThresholds(): Promise<EthosThresholds> {
   const db = getDb();
   const [scoringEnabled, states, [latest]] = await Promise.all([
-    isEthosScoringEnabled(db),
+    isEthosScoringEnabled(),
     readThresholdStates(db),
     db
       .select({ computedAt: ethosThresholdHistory.computedAt })
@@ -154,7 +133,7 @@ export async function readSignedBalance(userId: string, db: DbHandle = getDb()):
 export async function getEthosStanding(userId: string): Promise<EthosStanding> {
   const db = getDb();
   const [scoringEnabled, states, balance] = await Promise.all([
-    isEthosScoringEnabled(db),
+    isEthosScoringEnabledFor(userId),
     readThresholdStates(db),
     readSignedBalance(userId, db),
   ]);

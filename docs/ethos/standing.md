@@ -91,21 +91,27 @@ to **20** new accounts per rolling 24 hours (`429` with `Retry-After` beyond it)
 0 or more is limited, and nothing is limited while scoring is off. Posting rate, links
 and messages to strangers are enforced by the app where they happen, from `standing`.
 
-## Activation
+## Activation: one switch
 
-Oxy's switch is the one row of `ethos_standing_settings` (no row means off; no
-environment variable):
+Whether Ethos scoring is on is **CrowdSource's alone to say**: its `ethos_settings` record,
+read through `GET /v1/ethos/status` (`client.ethos.status()` in `@crowdsource.you/core`).
+Oxy keeps no copy, so there is nothing to flip a second time and nothing to drift.
+Activating Ethos is the act in CrowdSource's `docs/ethos/activation.md`, and this page's
+reads follow it within a minute.
 
-```sql
-INSERT INTO ethos_standing_settings (id, scoring_enabled, updated_by)
-VALUES ('ethos', true, '<your oxy user id>')
-ON CONFLICT (id) DO UPDATE SET scoring_enabled = true, updated_by = EXCLUDED.updated_by, updated_at = now();
-```
-
-It is written **by a named person, in the same act as CrowdSource's `ethos_settings`**
-(`active`), and never before the gates below. CrowdSource's row lives in CrowdSource's
-database and Oxy cannot read it: until Oxy reads it from CrowdSource, the two switches
-are flipped together by hand.
+- Oxy asks as its own workload, caches the answer for **60 seconds**, and **fails closed**:
+  a timeout (3 s), a network error, a `403`, a `404` or a body that does not parse all read
+  as scoring OFF, which keeps everything inert: `canPost` and every feature are `true`, the
+  daily job moves no threshold, nobody is notified and nothing is limited.
+- **Per person.** While `euEeaEnabled` is false on CrowdSource, only a person Oxy knows
+  lives outside the EEA is scored (the same derivation Oxy sends CrowdSource as identity
+  signals); for anybody else `scoringEnabled` is `false` and nothing binds them. With the
+  EU/EEA open, everybody is. `GET /ethos/thresholds` reports the global `active`.
+- The daily job measures the distribution over all active accounts (one number per extra,
+  whatever the region) and, when it announces a raise, tells only the people scoring
+  applies to.
+- `ethos_standing_settings` (the oxy-only row of the first version) is **deprecated**:
+  nothing reads or writes it. The table stays until a later migration drops it.
 
 What stands between today and scoring on (from CrowdSource's activation runbook,
 `docs/ethos/activation.md` and `gates.md` there):
@@ -132,5 +138,5 @@ What stands between today and scoring on (from CrowdSource's activation runbook,
    outside the EEA are scored at all.
 6. **Consumers**: Mention's posting gate and the appeal route must be live.
 
-Turning it off is the same write with `scoring_enabled = false`: every answer returns to
-allowed and the daily job goes back to measuring only.
+Turning it off is `{"active": false}` on CrowdSource: every answer returns to allowed within
+a minute and the daily job goes back to measuring only.

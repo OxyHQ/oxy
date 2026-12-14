@@ -9,16 +9,21 @@
 
 import { eq, inArray } from 'drizzle-orm';
 
+const readStatus = jest.fn();
+jest.mock('../identitySignals/crowdSource', () => ({
+  readCrowdSourceEthosStatus: (...args: unknown[]) => readStatus(...args),
+}));
+jest.mock('../identitySignals/derive', () => ({
+  deriveIdentitySignals: jest.fn().mockResolvedValue({ residency: 'outside', outside: {} }),
+}));
+
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { ethosBalances } from '../../db/schema/ethosBalances';
-import { ethosStandingSettings } from '../../db/schema/ethosThresholds';
 import { followRelationships } from '../../db/schema/followRelationships';
 import { users } from '../../db/schema/users';
-import {
-  ETHOS_NEGATIVE_FOLLOWS_PER_DAY,
-  ETHOS_STANDING_SETTINGS_ID,
-} from '../../utils/ethosThresholds.constants';
+import { ETHOS_NEGATIVE_FOLLOWS_PER_DAY } from '../../utils/ethosThresholds.constants';
 import { RateLimitedError } from '../../utils/error';
+import { resetEthosScoringCache } from '../ethosScoring.service';
 import { assertNegativeEthosMayFollow } from '../ethosGentleLimits.service';
 import { followAccounts } from '../followCommand.service';
 
@@ -40,13 +45,11 @@ async function accounts(count: number, total?: number): Promise<string[]> {
   return ids;
 }
 
-async function scoring(enabled: boolean | null) {
-  await getDb().delete(ethosStandingSettings);
-  if (enabled !== null) {
-    await getDb()
-      .insert(ethosStandingSettings)
-      .values({ id: ETHOS_STANDING_SETTINGS_ID, scoringEnabled: enabled });
-  }
+/** What CrowdSource's status says: active or not, or `null` for unreadable. */
+function scoring(active: boolean | null) {
+  resetEthosScoringCache();
+  if (active === null) readStatus.mockRejectedValue(new Error('CrowdSource unreachable'));
+  else readStatus.mockResolvedValue({ active, euEeaEnabled: true });
 }
 
 async function followCount(followerId: string): Promise<number> {
@@ -62,19 +65,18 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await getDb().delete(ethosStandingSettings);
   if (created.length > 0) await getDb().delete(users).where(inArray(users.id, created));
   await closePostgres();
 });
 
-beforeEach(() => scoring(null));
+beforeEach(() => scoring(false));
 
 describe('while scoring is OFF', () => {
   it.each([
-    ['no settings row', null],
-    ['a settings row that says off', false],
-  ] as const)('with %s: an account at -500 follows without any limit', async (_n, enabled) => {
-    await scoring(enabled);
+    ['CrowdSource says off', false],
+    ['CrowdSource cannot be read', null],
+  ] as const)('when %s: an account at -500 follows without any limit', async (_n, enabled) => {
+    scoring(enabled);
     const [follower] = await accounts(1, -500);
     const targets = await accounts(LIMIT + 5);
 
