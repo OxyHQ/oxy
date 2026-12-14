@@ -27,7 +27,7 @@ SDK: `oxy.ethos.standing(userId?)` and `oxy.ethos.thresholds()`
     "dmStrangers": { "current": 0, "pending": { "value": 1, "effectiveAt": "2026-12-21T03:00:00.000Z" } },
     "createCommunity": { "current": 0, "pending": null }
   },
-  "appealUrl": "https://mention.earth/appeal"
+  "appealUrl": "https://mention.org/moderation/appeals"
 }
 ```
 
@@ -46,8 +46,9 @@ SDK: `oxy.ethos.standing(userId?)` and `oxy.ethos.thresholds()`
   date ([the formula](dynamic-thresholds.md)). Show a person the pending value and date
   if you tell them about an upcoming change.
 - **`appealUrl`**: where to send a person who is restricted (`canPost` or any feature
-  false); `null` when nothing is. The page is the appeals flow's; link to it, do not
-  rebuild it.
+  false); `null` when nothing is. The page is the appeals flow's (Mention, at
+  `https://mention.org/moderation/appeals`; one decision opens at
+  `/moderation/appeal/<statementId>`); link to it, do not rebuild it.
 
 ### The inert default and failing open
 

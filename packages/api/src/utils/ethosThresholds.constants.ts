@@ -92,10 +92,17 @@ export const ETHOS_THRESHOLD_NOTIFY_MAX_PER_RUN = 20_000;
 export const ETHOS_TIER_TRUSTED_MIN = 100;
 
 /**
- * Where a person goes to dispute their standing. The screen and its routing are
- * owned by the appeals flow (Mention); this is only its address.
+ * Where a person goes to dispute their standing: the appeals entry on Mention
+ * (https://mention.org).
+ *
+ * The screens are the moderation-appeal flow's (OxyHQ/Mention #3006 and #3005,
+ * open when this was written). That flow defines `/moderation/appeal/<statementId>`
+ * for ONE decision; a standing is not tied to one, so this is the id-less
+ * `/moderation/appeals`, which is also the generic address Mention's own Ethos
+ * gate (#3001) shows when Oxy names none. The page behind it belongs to the
+ * appeals flow; this is only its address, a constant in code and no setting.
  */
-export const ETHOS_APPEAL_URL = 'https://mention.earth/appeal';
+export const ETHOS_APPEAL_URL = 'https://mention.org/moderation/appeals';
 
 /**
  * The most new accounts an account with a NEGATIVE Ethos may follow in a
