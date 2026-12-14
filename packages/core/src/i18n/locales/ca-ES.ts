@@ -328,6 +328,45 @@ const dict = {
     privacy: 'Política de privacitat',
     terms: 'Condicions del servei',
   },
+  legal: {
+    title: 'Documents legals',
+    documents: 'Documents',
+    policies: 'Polítiques i directrius',
+    opening: 'Obrint el document...',
+    openError: "No s'ha pogut obrir el document",
+    privacyPolicy: {
+      title: 'Política de privacitat',
+      subtitle: 'Com tractem les teves dades',
+    },
+    healthPrivacy: {
+      title: 'Privacitat de dades de salut del consumidor',
+      subtitle: 'Com tractem les dades de salut del consumidor',
+    },
+    termsOfService: {
+      title: 'Condicions del servei',
+      subtitle: "Termes i condicions d'ús",
+    },
+    communityGuidelines: {
+      title: 'Normes de la comunitat',
+      subtitle: 'Regles i expectatives per a la nostra comunitat',
+    },
+    dataRetention: {
+      title: 'Política de conservació de dades',
+      subtitle: 'Quant de temps conservem les teves dades',
+    },
+    contentModeration: {
+      title: 'Política de moderació de contingut',
+      subtitle: 'Com moderem el contingut',
+    },
+    childSafety: {
+      title: 'Política de seguretat infantil',
+      subtitle: 'Protegim els menors a la nostra plataforma',
+    },
+    cookiePolicy: {
+      title: 'Política de cookies',
+      subtitle: 'Com fem servir les cookies i tecnologies similars',
+    },
+  },
   emailCode: {
     title: 'Mira el correu',
     sentTo: 'Hem enviat un codi de 6 xifres a {{email}}.',
