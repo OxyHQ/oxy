@@ -1,4 +1,5 @@
 {
   "sensitive": true,
+  "noindex": true,
   "immutable": ["/assets/*"]
 }

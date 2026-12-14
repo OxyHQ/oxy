@@ -60,4 +60,16 @@ describe('auth.oxy.so is a sensitive origin', () => {
     expect(config.sensitive).toBe(true);
     expect(config.csp?.connectSrc ?? []).toEqual([]);
   });
+
+  test('stays out of search results: noindex header and meta on every page', () => {
+    const config = JSON.parse(readFileSync(join(root, 'oxy.pages-headers.json'), 'utf8')) as {
+      noindex?: boolean;
+    };
+    expect(config.noindex).toBe(true);
+    for (const page of ['index.html', 'login.html', 'bridge.html']) {
+      expect(readFileSync(join(root, page), 'utf8')).toContain(
+        '<meta name="robots" content="noindex" />',
+      );
+    }
+  });
 });
