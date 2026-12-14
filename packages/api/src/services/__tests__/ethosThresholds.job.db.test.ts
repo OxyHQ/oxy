@@ -202,14 +202,12 @@ describe('the daily run while scoring is OFF', () => {
 
   it('leaves a pending raise exactly as it was, past its date', async () => {
     const effectiveAt = new Date(BASE.getTime() - DAY);
-    await getDb()
-      .insert(ethosThresholds)
-      .values({
-        feature: 'links',
-        currentValue: 1,
-        pendingValue: 2,
-        pendingEffectiveAt: effectiveAt,
-      });
+    await getDb().insert(ethosThresholds).values({
+      feature: 'links',
+      currentValue: 1,
+      pendingValue: 2,
+      pendingEffectiveAt: effectiveAt,
+    });
 
     await runEthosThresholdJob(BASE);
 

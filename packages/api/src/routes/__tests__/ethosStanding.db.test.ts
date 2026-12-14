@@ -265,14 +265,12 @@ describe('GET /ethos/:userId/standing', () => {
 
     it('reports a pending raise with its date, without applying it', async () => {
       const effectiveAt = new Date('2027-01-01T00:00:00.000Z');
-      await getDb()
-        .insert(ethosThresholds)
-        .values({
-          feature: 'links',
-          currentValue: 0,
-          pendingValue: 2,
-          pendingEffectiveAt: effectiveAt,
-        });
+      await getDb().insert(ethosThresholds).values({
+        feature: 'links',
+        currentValue: 0,
+        pendingValue: 2,
+        pendingEffectiveAt: effectiveAt,
+      });
       const subject = await account(0);
       currentUser = { _id: subject };
 
