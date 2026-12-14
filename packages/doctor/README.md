@@ -36,8 +36,10 @@ Default mode is informational.
 
 `@oxy.so/doctor/biome` is the Biome base config every OxyHQ repository
 extends (`"extends": ["@oxy.so/doctor/biome"]` in its root `biome.json`),
-written for `@biomejs/biome` 2.6.11. Objects merge; arrays such as
-`files.includes` replace the base's, so restate its list before appending.
+written for `@biomejs/biome` 2.6.11. Objects merge, and a repository's
+`files.includes` is appended to the base's list: list only your own negations
+(`"!path"`) and never repeat `"**"`, which re-includes what the base excludes
+and is a `noBiomeFirstException` error.
 
 A repository that extends the base is held to the developer-command contract
 (oxy `docs/engineering/standards.md`), each drift an error:
