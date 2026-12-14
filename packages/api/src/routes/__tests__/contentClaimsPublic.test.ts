@@ -124,7 +124,7 @@ function send(
 
 function claim(overrides: Record<string, unknown> = {}) {
   return {
-    kind: 'copyright',
+    kind: 'trademark',
     contentUrls: ['https://mention.earth/@someone/posts/123'],
     description: 'This photo is mine and was posted without my permission.',
     claimant: {
@@ -210,7 +210,7 @@ describe('POST /content-claims', () => {
       .where(eq(contentClaims.id, res.body.id));
     expect(row).toMatchObject({
       reference: res.body.reference,
-      kind: 'copyright',
+      kind: 'trademark',
       relationship: 'rights_holder',
       state: 'received',
       submittedByUserId: null,

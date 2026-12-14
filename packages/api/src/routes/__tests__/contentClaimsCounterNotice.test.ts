@@ -177,7 +177,7 @@ async function storedRow(bytes: Buffer, ownerUserId: string, originalName = 'gar
 /** A claim naming `fileIds`, reviewed and blocked by a reviewer: `actioned`. */
 async function blockedClaim(
   fileIds: string[],
-  kind: 'copyright' | 'trademark' = 'copyright',
+  kind: 'copyright' | 'trademark' = 'trademark',
 ): Promise<{ id: string; reference: string; reviewer: string }> {
   const claim = await submitContentClaim(
     {
@@ -194,6 +194,8 @@ async function blockedClaim(
     },
     { submittedByUserId: null, apiHosts: ['api.oxy.so'], cdnHost: 'cloud.oxy.so' },
   );
+  // A copyright notice that is complete is blocked by the system the moment it arrives: nobody reviews it.
+  if (kind === 'copyright') return { ...claim, reviewer: '' };
   const reviewer = await account({ isStaff: true, staffCapabilities: ['content:claims'] });
   await startContentClaimReview(claim.id, { actorUserId: reviewer });
   await blockClaimTargets(claim.id, { actorUserId: reviewer });
@@ -524,7 +526,7 @@ describe('the counter-notice emails', () => {
     return sent;
   }
 
-  it('sends the claimant the notice itself for a copyright claim, the owner a confirmation, staff an alert', async () => {
+  it('sends the claimant the notice itself for a copyright claim and the owner a confirmation — and staff nothing, nobody reviews it', async () => {
     await sendAll();
     const owner = await account();
     const file = await storedRow(png(), owner, 'my-garden.png');
@@ -548,7 +550,8 @@ describe('the counter-notice emails', () => {
     expect(copy?.text).toContain('Name: Grace Owner');
     expect(copy?.text).toContain('Telephone: +1 555 010 2030');
     expect(copy?.text).toContain('penalty of perjury');
-    expect(copy?.text).toContain('10 and no more than 14 business days');
+    expect(copy?.text).toContain('restored automatically on');
+    expect(copy?.text).toContain('proof-of-suit');
 
     const confirmation = sent.find((mail) =>
       mail.subject.startsWith('We received your counter-notice'),
@@ -557,10 +560,8 @@ describe('the counter-notice emails', () => {
     expect(confirmation?.text).toContain('my-garden.png');
     expect(confirmation?.text).not.toContain('Ada Claimant');
 
-    const staff = sent.find((mail) => mail.subject.startsWith('Counter-notice received'));
-    expect(staff?.to).toBe('legal@oxy.so');
-    expect(staff?.text).toContain('covering 1 file');
-    expect(staff?.text).not.toContain('Grace Owner');
+    // Nobody at Oxy reviews an automated copyright claim, so nobody is alerted.
+    expect(sent.find((mail) => mail.subject.startsWith('Counter-notice received'))).toBeUndefined();
   });
 
   it('never names the owner to the claimant of any other kind of claim', async () => {

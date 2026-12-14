@@ -27944,6 +27944,98 @@
         "operationId": "postContentClaimsCounterNotices"
       }
     },
+    "/content-claims/dmca-notices": {
+      "post": {
+        "tags": [
+          "Safety"
+        ],
+        "summary": "Send a copyright notice (checked and acted on automatically)",
+        "description": "The body is `dmcaNoticeSchema` in `@oxy.so/contracts`: every element is optional, so a notice that lacks one gets the list of what is missing (`missing`, codes from `DMCA_NOTICE_ELEMENTS`) instead of a bare 400, and an email saying so when it carries an address. A complete notice is acted on immediately.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acted on, or incomplete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reference",
+                    "outcome",
+                    "missing"
+                  ],
+                  "properties": {
+                    "reference": {
+                      "type": "string",
+                      "example": "OXY-7K3M-9Q2D"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "actioned",
+                        "incomplete"
+                      ]
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a notice."
+          },
+          "429": {
+            "description": "Too many notices from this network or this email."
+          }
+        },
+        "operationId": "postContentClaimsDmcaNotices"
+      }
+    },
+    "/content-claims/proof-of-suit": {
+      "post": {
+        "tags": [
+          "Safety"
+        ],
+        "summary": "Tell us you filed a court action (keeps the content removed)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded; the content stays removed."
+          },
+          "400": {
+            "description": "Not a valid proof (`PROOF_OF_SUIT_INVALID`)."
+          },
+          "409": {
+            "description": "The content was already restored (`PROOF_OF_SUIT_TOO_LATE`)."
+          }
+        },
+        "operationId": "postContentClaimsProofOfSuit"
+      }
+    },
     "/content-claims/referrals": {
       "post": {
         "tags": [

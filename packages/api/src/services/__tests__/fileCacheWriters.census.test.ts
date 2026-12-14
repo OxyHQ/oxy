@@ -54,8 +54,10 @@ const WRITERS: Record<string, string> = {
     'invalidateDeletedApplicationFiles after the deletion commits (applications route, account deletion and archive)',
   'services/fileRepository.ts#refreshUnreferencedSince':
     'unreferenced_since only — no status, visibility or key change (called by the reference writers, each covered above or re-cached by linkFile / unlinkFile)',
-  'services/contentClaims/contentClaim.service.ts#blockClaimTargets':
-    'assetService.leaveServing for every blocked row, after commit',
+  'services/contentClaims/contentClaim.service.ts#blockHashes':
+    'assetService.leaveServing for every blocked row, after commit (blockClaimTargetsCore and the directive acknowledgement of a page both do)',
+  'services/contentClaims/counterNoticeClock.ts#reinstateCounterNotice':
+    'assetService.enterServing for every restored active row and fileCache.invalidate for the others, after commit',
   'services/contentClaims/contentClaim.service.ts#reinstateContentClaim':
     'assetService.enterServing for every unblocked row, after commit',
 };

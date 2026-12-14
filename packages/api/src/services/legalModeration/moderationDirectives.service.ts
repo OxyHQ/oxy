@@ -10,7 +10,7 @@
  * acknowledgement is how Oxy learns who wrote a page it could not see.
  */
 
-import { and, asc, eq, gt, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type {
   ModerationDirectiveAck,
@@ -129,6 +129,8 @@ export interface AcknowledgedDirective {
   /** False when the directive had already been acknowledged (a retry). */
   first: boolean;
   ack: ModerationDirectiveAck;
+  /** Work for after the acknowledgement commits (a CDN purge, a push): a handler appends to it. */
+  afterCommit: (() => Promise<void>)[];
 }
 
 /**
@@ -146,7 +148,7 @@ export async function acknowledgeDirective(
   afterAck?: (tx: Transaction, acknowledged: AcknowledgedDirective) => Promise<void>,
   now: Date = new Date(),
 ): Promise<AcknowledgedDirective> {
-  return getDb().transaction(async (tx) => {
+  const acknowledged = await getDb().transaction(async (tx): Promise<AcknowledgedDirective> => {
     const [directive] = await tx
       .select()
       .from(moderationDirectives)
@@ -159,7 +161,7 @@ export async function acknowledgeDirective(
       .for('update')
       .limit(1);
     if (!directive) throw new NotFoundError('Directive not found');
-    if (directive.ackedAt) return { directive, first: false, ack };
+    if (directive.ackedAt) return { directive, first: false, ack, afterCommit: [] };
     const [updated] = await tx
       .update(moderationDirectives)
       .set({
@@ -173,11 +175,18 @@ export async function acknowledgeDirective(
       })
       .where(and(eq(moderationDirectives.id, directiveId), isNull(moderationDirectives.ackedAt)))
       .returning();
-    if (!updated) return { directive, first: false, ack };
-    const acknowledged = { directive: updated, first: true, ack };
+    if (!updated) return { directive, first: false, ack, afterCommit: [] };
+    const acknowledged: AcknowledgedDirective = {
+      directive: updated,
+      first: true,
+      ack,
+      afterCommit: [],
+    };
     if (afterAck) await afterAck(tx, acknowledged);
     return acknowledged;
   });
+  for (const work of acknowledged.afterCommit) await work();
+  return acknowledged;
 }
 
 /** Unacknowledged directives older than `olderThan`: the ones a sweep alarms about. */
@@ -189,10 +198,7 @@ export async function countStaleDirectives(
     .select({ count: sql<number>`count(*)::int` })
     .from(moderationDirectives)
     .where(
-      and(
-        isNull(moderationDirectives.ackedAt),
-        sql`${moderationDirectives.createdAt} < ${olderThan}`,
-      ),
+      and(isNull(moderationDirectives.ackedAt), lt(moderationDirectives.createdAt, olderThan)),
     );
   return row?.count ?? 0;
 }

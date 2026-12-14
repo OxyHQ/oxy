@@ -56,6 +56,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
@@ -78,6 +79,7 @@ import {
 } from '@oxy.so/contracts';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
 import { applications } from './applications';
+import { moderationDirectives } from './moderationDirectives';
 import { files } from './files';
 import { users } from './users';
 
@@ -91,6 +93,9 @@ import { users } from './users';
  * blocks it imposed.
  */
 export const CONTENT_CLAIMANT_RETENTION_SECONDS = 3 * 365 * 24 * 60 * 60;
+
+/** How a counter-notice's statutory clock ended. */
+export const COUNTER_NOTICE_RESOLUTIONS = ['pending', 'reinstated', 'suit_filed'] as const;
 
 /** How long a sent or dead-lettered claim email row is kept. */
 export const CONTENT_CLAIM_NOTIFICATION_RETENTION_SECONDS = 90 * 24 * 60 * 60;
@@ -126,6 +131,11 @@ export const contentClaims = pgTable(
      */
     referralKey: text(),
     state: text({ enum: CONTENT_CLAIM_STATES }).notNull().default('received'),
+    /**
+     * No person reviews it: a copyright notice that is validated, acted on, scheduled
+     * and reinstated by the system alone (docs/moderation/legal-flows-design.md §3).
+     */
+    automated: boolean().notNull().default(false),
     /**
      * The signed-in account that submitted it, when there was one. The claim
      * never needs one. `SET NULL`: the claim outlives the account; who the
@@ -260,6 +270,17 @@ export const contentClaimTargets = pgTable(
     resolution: text({ enum: CONTENT_CLAIM_TARGET_RESOLUTIONS }).notNull(),
     fileId: text().references(() => files.id, { onDelete: 'set null' }),
     sha256: text(),
+    /** `app_resource` only: the application the page belongs to (SET NULL: the target outlives it). */
+    applicationId: text().references(() => applications.id, { onDelete: 'set null' }),
+    entityType: text(),
+    entityId: text(),
+    /**
+     * `app_resource` only, from the application's acknowledgement: who wrote the page.
+     * `SET NULL`: the target outlives the account. Counter-notices and statements address them.
+     */
+    authorUserId: text().references(() => users.id, { onDelete: 'set null' }),
+    /** The directive that told the application to restrict it. */
+    directiveId: text().references(() => moderationDirectives.id, { onDelete: 'set null' }),
     blockedAt: timestamptz(),
     unblockedAt: timestamptz(),
     createdAt: createdAt(),
@@ -277,6 +298,11 @@ export const contentClaimTargets = pgTable(
     check(
       'content_claim_targets_url_check',
       sql`${t.source} <> 'claimant' or ${t.url} is not null`,
+    ),
+    // A page of an application names the entity in that application's own namespace.
+    check(
+      'content_claim_targets_app_resource_check',
+      sql`(${t.resolution} = 'app_resource') = (${t.entityType} is not null and ${t.entityId} is not null)`,
     ),
     check(
       'content_claim_targets_resolved_check',
@@ -299,6 +325,17 @@ export const contentClaimTargets = pgTable(
     index('content_claim_targets_sha256_idx').on(t.sha256).where(sql`${t.sha256} is not null`),
     // The FK probe `files` deletions run (SET NULL).
     index('content_claim_targets_file_id_idx').on(t.fileId).where(sql`${t.fileId} is not null`),
+    // The FK probes of an application's and a directive's deletion (SET NULL), and the
+    // acknowledgement's lookup of the target a directive was issued for.
+    index('content_claim_targets_application_id_idx')
+      .on(t.applicationId)
+      .where(sql`${t.applicationId} is not null`),
+    index('content_claim_targets_author_user_id_idx')
+      .on(t.authorUserId)
+      .where(sql`${t.authorUserId} is not null`),
+    index('content_claim_targets_directive_id_idx')
+      .on(t.directiveId)
+      .where(sql`${t.directiveId} is not null`),
   ],
 );
 
@@ -420,7 +457,19 @@ export const contentClaimCounterNotices = pgTable(
     /** The account that sent it. `SET NULL`: the claim keeps the notice; who sent it is in the statement. */
     submittedByUserId: text().references(() => users.id, { onDelete: 'set null' }),
     fileIds: text().array().notNull(),
+    /** The `app_resource` targets (pages the owner wrote) the notice covers, as they were when it was sent. */
+    targetIds: text().array().notNull().default(sql`'{}'::text[]`),
     statementVersion: text().notNull(),
+    /**
+     * The statutory clock (17 U.S.C. § 512(g)(2)(C)): when the owner's files are restored
+     * (ten business days after receipt), the latest they may be left down without a suit
+     * (fourteen), and how it ended. NULL `reinstate_at` = a notice a person handles (the
+     * staff path), which the sweep never touches.
+     */
+    reinstateAt: timestamptz(),
+    reinstateBy: timestamptz(),
+    resolution: text({ enum: COUNTER_NOTICE_RESOLUTIONS }).notNull().default('pending'),
+    resolvedAt: timestamptz(),
     nameCiphertext: text().notNull(),
     addressCiphertext: text().notNull(),
     phoneCiphertext: text().notNull(),
@@ -435,8 +484,16 @@ export const contentClaimCounterNotices = pgTable(
   },
   (t) => [
     check(
+      'content_claim_counter_notices_resolution_check',
+      sql`${t.resolution} in (${sql.raw(inList(COUNTER_NOTICE_RESOLUTIONS))}) and (${t.resolution} = 'pending') = (${t.resolvedAt} is null)`,
+    ),
+    // The sweep: scheduled notices that are due.
+    index('content_claim_counter_notices_due_idx')
+      .on(t.reinstateAt)
+      .where(sql`${t.resolution} = 'pending' and ${t.reinstateAt} is not null`),
+    check(
       'content_claim_counter_notices_file_ids_check',
-      sql`cardinality(${t.fileIds}) between 1 and 50`,
+      sql`cardinality(${t.fileIds}) + cardinality(${t.targetIds}) between 1 and 50`,
     ),
     index('content_claim_counter_notices_claim_id_idx').on(t.claimId, t.createdAt),
     // One notice per account per claim: a second is a 409, not a second copy to the claimant.
@@ -449,6 +506,45 @@ export const contentClaimCounterNotices = pgTable(
       .where(sql`${t.submittedByUserId} is not null`),
     // The expiry sweep's range predicate (`db/expiry.ts`).
     index('content_claim_counter_notices_expires_at_idx')
+      .on(t.expiresAt)
+      .where(sql`${t.expiresAt} is not null`),
+  ],
+);
+
+/**
+ * A claimant's proof that they filed an action (17 U.S.C. § 512(g)(2)(C)): the court, the
+ * case number and the date, SEALED like the counter-notice it answers and erased on the
+ * same clock. One per counter-notice. The claimant is told of nothing else; the owner is
+ * told that an action was filed, not who the claimant is.
+ */
+export const contentClaimSuitNotices = pgTable(
+  'content_claim_suit_notices',
+  {
+    id: generatedId(),
+    claimId: text()
+      .notNull()
+      .references(() => contentClaims.id, { onDelete: 'cascade' }),
+    /** `CASCADE`: an erased counter-notice leaves nothing for the proof to answer. */
+    counterNoticeId: text()
+      .notNull()
+      .references(() => contentClaimCounterNotices.id, { onDelete: 'cascade' }),
+    courtCiphertext: text().notNull(),
+    caseNumberCiphertext: text().notNull(),
+    /** The date the action was filed, `YYYY-MM-DD`. */
+    filedOn: text().notNull(),
+    signatureCiphertext: text().notNull(),
+    expiresAt: timestamptz(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('content_claim_suit_notices_counter_notice_key').on(t.counterNoticeId),
+    check(
+      'content_claim_suit_notices_filed_on_check',
+      sql`${t.filedOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+    ),
+    index('content_claim_suit_notices_claim_id_idx').on(t.claimId),
+    // The expiry sweep's range predicate (`db/expiry.ts`).
+    index('content_claim_suit_notices_expires_at_idx')
       .on(t.expiresAt)
       .where(sql`${t.expiresAt} is not null`),
   ],
@@ -566,3 +662,4 @@ export type ContentClaimTargetRow = typeof contentClaimTargets.$inferSelect;
 export type ContentClaimEventRow = typeof contentClaimEvents.$inferSelect;
 export type ContentClaimNotificationRow = typeof contentClaimNotifications.$inferSelect;
 export type ContentClaimCounterNoticeRow = typeof contentClaimCounterNotices.$inferSelect;
+export type ContentClaimSuitNoticeRow = typeof contentClaimSuitNotices.$inferSelect;

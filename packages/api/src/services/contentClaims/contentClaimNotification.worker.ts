@@ -45,6 +45,7 @@ import {
   LEGAL_CONTACT,
   renderContentClaimMail,
 } from './contentClaim.mail';
+import { proofOfSuitToken, proofOfSuitUrl } from './counterNoticeClock';
 import {
   claimantNotExpired,
   counterNoticeNotExpired,
@@ -261,8 +262,18 @@ async function compose(
     // claim (§ 512(g)(2)(B) — the owner affirmed that disclosure); for any
     // other kind only that it is disputed, never who disputes it.
     let counterNotice: ContentClaimMailContext['counterNotice'] = null;
+    let reinstateAt: string | null = null;
+    let proofUrl: string | null = null;
     if (row.kind === 'claim_counter_notice_copy') {
       const notice = await counterNoticeOf(row);
+      if (notice.reinstateAt) {
+        reinstateAt = notice.reinstateAt.toISOString();
+        proofUrl = proofOfSuitUrl(
+          claim.reference,
+          notice.id,
+          proofOfSuitToken(claim.id, notice.id),
+        );
+      }
       if (claim.kind === 'copyright') {
         const open = (field: Parameters<typeof openCounterNotice>[1], sealed: string): string =>
           openCounterNotice(notice.id, field, sealed);
@@ -295,6 +306,9 @@ async function compose(
       fileNames: [],
       targetCount: targets,
       counterNotice,
+      automated: claim.automated,
+      reinstateAt,
+      proofOfSuitUrl: proofUrl,
     });
     return { ...mail, to: openSecret(claimant.email, `content-claim|${claim.id}|email`) };
   }
@@ -306,13 +320,19 @@ async function compose(
     .where(eq(users.id, row.recipientUserId))
     .limit(1);
   if (!account?.email) throw new Undeliverable('The account has no email address');
+  const pageNotice = row.kind === 'counter_notice_received' ? await counterNoticeOf(row) : null;
   const fileNames =
-    row.kind === 'counter_notice_received'
-      ? await counterNoticeFileNames(await counterNoticeOf(row))
+    row.kind === 'counter_notice_received' && pageNotice
+      ? [
+          ...(await counterNoticeFileNames(pageNotice)),
+          ...pageNotice.targetIds.map(() => 'A page you wrote on an Oxy application'),
+        ]
       : await ownerFileNames(claim.id, row.recipientUserId, row.kind);
   if (fileNames.length === 0 && row.kind !== 'content_upheld') {
     throw new Undeliverable('None of the account’s files are affected any more');
   }
+  const scheduledNotice =
+    row.kind === 'counter_notice_received' ? await counterNoticeOf(row) : null;
   const mail = renderContentClaimMail(row.kind, {
     reference: claim.reference,
     claimKind: claim.kind,
@@ -320,6 +340,8 @@ async function compose(
     note: null,
     fileNames,
     targetCount: 0,
+    automated: claim.automated,
+    reinstateAt: scheduledNotice?.reinstateAt?.toISOString() ?? null,
   });
   return { ...mail, to: account.email };
 }

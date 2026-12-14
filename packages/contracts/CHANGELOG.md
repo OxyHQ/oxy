@@ -1,5 +1,12 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.27.0
+
+Additive exports only (docs/moderation/legal-flows-design.md §3).
+
+- **DMCA notice-and-takedown without a reviewer.** `dmcaNoticeSchema` / `DmcaNoticeResponse` (`POST /content-claims/dmca-notices`: every element optional, the answer lists the `missing` ones), `proofOfSuitSchema` (`POST /content-claims/proof-of-suit`), the optional `statements.authorizedUnderPerjury` of a submission, `DMCA_NOTICE_ELEMENTS` (the § 512(c)(3)(A) elements the validator names), `DMCA_RESTORE_MIN_BUSINESS_DAYS` / `DMCA_RESTORE_MAX_BUSINESS_DAYS` (10 and 14), `PROOF_OF_SUIT_*` and `DMCA_ERROR_CODES`.
+- `CONTENT_CLAIM_TARGET_RESOLUTIONS` gains `app_resource` (a page of a first-party application, restricted by a directive) and `CONTENT_CLAIM_EVENT_ACTIONS` gains `auto_validated`, `auto_rejected_incomplete`, `directive_issued`, `directive_acked`, `reinstatement_scheduled`, `proof_of_suit_received`, `reinstated_by_schedule`, `jury_dispute_opened` and `jury_decided`.
+
 ## 7.26.0
 
 Additive exports only (docs/moderation/legal-flows-design.md).

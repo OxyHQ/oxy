@@ -541,7 +541,7 @@ describe('directives', () => {
         action: 'restrict',
         entityType: 'post',
         entityId: `post-${randomBytes(4).toString('hex')}`,
-        sourceType: 'content_claim',
+        sourceType: 'test_source',
         sourceId: 'claim-1',
         ...input,
       }),
@@ -562,7 +562,7 @@ describe('directives', () => {
         entityType: 'post',
         entityId: 'post-undone',
         supersedesId: undone.id,
-        sourceType: 'content_claim',
+        sourceType: 'test_source',
         sourceId: 'claim-1',
       }),
     );

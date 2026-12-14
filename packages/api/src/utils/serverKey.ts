@@ -50,4 +50,6 @@ export const SERVER_KEY_LABELS = {
   contentClaimRateLimit: 'oxy/content-claim-rate-limit/v1',
   /** The short-lived token a reviewer previews a claimed file with. */
   contentClaimPreview: 'oxy/content-claim-preview/v1',
+  /** The token a claimant proves a court action with (17 U.S.C. § 512(g)(2)(C)); only their copy of a counter-notice carries it. */
+  contentClaimProofOfSuit: 'oxy/content-claim-proof-of-suit/v1',
 } as const;
