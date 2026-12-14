@@ -9,7 +9,7 @@
  *
  * The card composes ONLY public, canonical account fields: the DID, the
  * canonical `name.displayName` (via `formatUserResponse` — never recomposed),
- * the public `cloud.oxy.so` avatar URL, the reputation trust tier, verified
+ * the public `cloud.oxy.so` avatar URL, the ethos trust tier, verified
  * domains, and (empty until Fase 3/4) personhood status + credential badges.
  *
  * The attestation is `null` only when the Oxy signing key is unconfigured (dev /
@@ -28,7 +28,7 @@ import { canonicalize } from '@oxy.so/protocol';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
-import { reputationBalances } from '../../db/schema/reputationBalances';
+import { ethosBalances } from '../../db/schema/ethosBalances';
 import { userVerifiedDomains } from '../../db/schema/userVerifiedDomains';
 import { users } from '../../db/schema/users';
 import SignatureService from '../signature.service';
@@ -80,12 +80,12 @@ export async function buildSignedPublicCard(userId: string): Promise<SignedPubli
       publicKey: users.publicKey,
       verified: users.verified,
       accountStatus: users.accountStatus,
-      reputationTier: users.reputationTier,
+      ethosTier: users.ethosTier,
     })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  if (!user || user.accountStatus === 'archived' || user.reputationTier === 'restricted') {
+  if (!user || user.accountStatus === 'archived' || user.ethosTier === 'restricted') {
     return null;
   }
 
@@ -96,9 +96,9 @@ export async function buildSignedPublicCard(userId: string): Promise<SignedPubli
 
   const [balance, personhood, domains] = await Promise.all([
     getDb()
-      .select({ trustTier: reputationBalances.trustTier })
-      .from(reputationBalances)
-      .where(eq(reputationBalances.userId, userId))
+      .select({ trustTier: ethosBalances.trustTier })
+      .from(ethosBalances)
+      .where(eq(ethosBalances.userId, userId))
       .limit(1),
     getDb()
       .select({ isRealPerson: personhoodStatuses.isRealPerson })

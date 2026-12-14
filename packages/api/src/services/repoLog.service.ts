@@ -57,7 +57,7 @@ export async function getLogSince(
 
 /**
  * Public node-bootstrap log export — only verified records whose collection is
- * in {@link PUBLIC_LOG_COLLECTIONS}. Civic attestations, credentials, reputation
+ * in {@link PUBLIC_LOG_COLLECTIONS}. Civic attestations, credentials, ethos
  * provenance, and any private collections stay out of the CORS-open log.
  */
 export async function getPublicLogSince(

@@ -2129,6 +2129,69 @@
       "when": 1797184482396,
       "tag": "0304_atproto_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1797240031876,
+      "tag": "0305_ethos_ledger_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 306,
+      "version": "7",
+      "when": 1797240032876,
+      "tag": "0306_ethos_user_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1797240033876,
+      "tag": "0307_ethos_moderation_trust_column",
+      "breakpoints": true
+    },
+    {
+      "idx": 308,
+      "version": "7",
+      "when": 1797240034876,
+      "tag": "0308_ethos_user_columns_copy",
+      "breakpoints": true
+    },
+    {
+      "idx": 309,
+      "version": "7",
+      "when": 1797240035876,
+      "tag": "0309_ethos_user_columns_validate",
+      "breakpoints": true
+    },
+    {
+      "idx": 310,
+      "version": "7",
+      "when": 1797240036876,
+      "tag": "0310_ethos_people_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1797240037876,
+      "tag": "0311_ethos_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 312,
+      "version": "7",
+      "when": 1797240038876,
+      "tag": "0312_ethos_record_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 313,
+      "version": "7",
+      "when": 1797240039876,
+      "tag": "0313_ethos_record_type_validate",
+      "breakpoints": true
     }
   ]
 }

@@ -116,7 +116,7 @@ import { moderationEffects } from './moderationEffects';
 import { notifications } from './notifications';
 import { normalizedAppEventOutbox } from './normalizedAppEventOutbox';
 import { pushTokens } from './pushTokens';
-import { reputationTransactions } from './reputationTransactions';
+import { ethosTransactions } from './ethosTransactions';
 import { securityActivities } from './securityActivities';
 import { sessions } from './sessions';
 import { signedRecords } from './signedRecords';
@@ -1139,8 +1139,8 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
       'reference of its own. Id-shaped because it identifies this row.',
   },
   {
-    table: reputationTransactions,
-    column: reputationTransactions.sourceActionId,
+    table: ethosTransactions,
+    column: ethosTransactions.sourceActionId,
     reason:
       'The idempotency key the REPORTING system minted for its own action. Oxy ' +
       'stores it to deduplicate awards and never resolves it to anything.',
@@ -1149,12 +1149,12 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     table: validationRequests,
     column: validationRequests.sourceActionId,
     reason:
-      'Same key space as `reputation_transactions.source_action_id` — the ' +
+      'Same key space as `ethos_transactions.source_action_id` — the ' +
       "opening system's own action id, used only to dedupe an open jury.",
   },
   {
-    table: reputationTransactions,
-    column: reputationTransactions.targetEntityId,
+    table: ethosTransactions,
+    column: ethosTransactions.targetEntityId,
     reason:
       'The id of whatever the action was ABOUT — a post, a report, a purchase ' +
       "— in the SOURCE application's id space. `target_entity_type` says which " +

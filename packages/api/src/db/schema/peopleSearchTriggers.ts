@@ -311,14 +311,28 @@ EXECUTE FUNCTION ${run}()`;
 /** The columns of `users` a document's text comes from. */
 const SEARCHED_COLUMNS = ['username', 'name_first', 'name_last', 'name_display', 'description'];
 
+/** The two columns of `users` renamed when Reputation became Ethos. */
+interface EthosColumns {
+  tier: string;
+  rankWeight: string;
+}
+
+/** Their names when migration 0269 was released. */
+const RELEASED_ETHOS_COLUMNS: EthosColumns = {
+  tier: 'reputation_tier',
+  rankWeight: 'reputation_rank_weight',
+};
+
+const ETHOS_COLUMNS: EthosColumns = { tier: 'ethos_tier', rankWeight: 'ethos_rank_weight' };
+
 /** The columns of `users` a search tests and orders by, copied into the document. */
-const RANKED_COLUMNS = [
+const rankedColumns = ({ tier, rankWeight }: EthosColumns): string[] => [
   'type',
   'kind',
   'account_status',
-  'reputation_tier',
+  tier,
   'privacy_is_private_account',
-  'reputation_rank_weight',
+  rankWeight,
 ];
 
 /** The triggers migration 0268 installed, one statement each. */
@@ -334,7 +348,10 @@ export const PEOPLE_SEARCH_TRIGGER_DDL: readonly string[] = [
   ),
 ];
 
-const ACCOUNT_DOCUMENTS_V2_DDL = `CREATE FUNCTION ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids text[])
+const accountDocumentsV2Ddl = (
+  { tier, rankWeight }: EthosColumns,
+  create = 'CREATE',
+): string => `${create} FUNCTION ${PEOPLE_SEARCH_ACCOUNT_DOCUMENTS_FUNCTION}(account_ids text[])
 RETURNS SETOF people_search_documents
 LANGUAGE sql STABLE AS $$
   SELECT account.id, ${PEOPLE_SEARCH_DOCUMENTS_VERSION}::smallint,
@@ -342,11 +359,11 @@ LANGUAGE sql STABLE AS $$
          concat_ws(E'\\n', folded.username, folded.name_first, folded.name_last,
                    folded.name_display, folded.description),
          account.account_status <> 'archived'
-           AND account.reputation_tier <> 'restricted'
+           AND account.${tier} <> 'restricted'
            AND NOT account.privacy_is_private_account,
          account.type,
          account.kind,
-         account.reputation_rank_weight,
+         account.${rankWeight},
          char_length(btrim(account.username))
   FROM users AS account
   CROSS JOIN LATERAL (
@@ -395,7 +412,7 @@ export const PEOPLE_SEARCH_RANKS_LOCK_DDL = 'LOCK TABLE users IN SHARE ROW EXCLU
 export const PEOPLE_SEARCH_RANKS_DDL: readonly string[] = [
   // A changed rank touches no indexed column: leave room to update in place.
   'ALTER TABLE people_search_documents SET (fillfactor = 90)',
-  ACCOUNT_DOCUMENTS_V2_DDL,
+  accountDocumentsV2Ddl(RELEASED_ETHOS_COLUMNS),
   ACCOUNTS_PUT_V2_DDL,
   fillDdl(
     PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
@@ -415,11 +432,27 @@ export const PEOPLE_SEARCH_RANKS_DDL: readonly string[] = [
   updateTrigger(
     PEOPLE_SEARCH_TRIGGERS.accountUpdate,
     'users',
-    [...SEARCHED_COLUMNS, ...RANKED_COLUMNS],
+    [...SEARCHED_COLUMNS, ...rankedColumns(RELEASED_ETHOS_COLUMNS)],
     ACCOUNTS_SYNC_FUNCTION,
     'CREATE OR REPLACE',
   ),
   ...[ACCOUNTS_V1.sync, ACCOUNTS_V1.fill, ACCOUNTS_V1.put, ACCOUNTS_V1.documents].map(
     (name) => `DROP FUNCTION ${name}${name === ACCOUNTS_V1.sync ? '()' : '(text[])'}`,
+  ),
+];
+
+/**
+ * What the Ethos column migration runs: the account documents and their update
+ * trigger, reading `ethos_tier` / `ethos_rank_weight`. Both columns mirror the
+ * former ones until those are dropped, so the documents do not change.
+ */
+export const PEOPLE_SEARCH_ETHOS_DDL: readonly string[] = [
+  accountDocumentsV2Ddl(ETHOS_COLUMNS, 'CREATE OR REPLACE'),
+  updateTrigger(
+    PEOPLE_SEARCH_TRIGGERS.accountUpdate,
+    'users',
+    [...SEARCHED_COLUMNS, ...rankedColumns(ETHOS_COLUMNS)],
+    ACCOUNTS_SYNC_FUNCTION,
+    'CREATE OR REPLACE',
   ),
 ];

@@ -182,11 +182,13 @@ export interface User {
     following?: number;
   };
   /**
-   * Public reputation total — the figure `GET /reputation/:userId/balance` gives
+   * Public ethos total — the figure `GET /ethos/:userId/balance` gives
    * a caller who is not the subject. Present on single-profile reads
    * (`/profiles/username/:username`, `/profiles/resolve`), so a profile screen
    * renders it with `_count` instead of requesting the balance separately.
    */
+  ethosTotal?: number;
+  /** @deprecated Same value as `ethosTotal`, under the feature's former name. */
   reputationTotal?: number;
   accountExpiresAfterInactivityDays?: number | null; // Days of inactivity before account expires (null = never expire)
   /**

@@ -24,7 +24,7 @@
  * have exactly one of.
  *
  * The two `demographics` maps are the exception, for the reason spelled out in
- * `reporterReputationProfiles.ts`: they are associative arrays over an OPEN key
+ * `reporterEthosProfiles.ts`: they are associative arrays over an OPEN key
  * space (ISO country codes, BCP-47 language tags) with scalar values, read whole
  * and never joined on. There is no country table and no language table here to
  * reference, so a child table would add a join and enforce nothing.

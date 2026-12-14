@@ -369,8 +369,8 @@ export {
   // Closed value sets — shared by the API's column enums, the API's request
   // validation, and the SDK's unions, so a new category/tier/status cannot be
   // added on one side only.
-  REPUTATION_CATEGORIES,
-  REPUTATION_TRANSACTION_STATUSES,
+  ETHOS_CATEGORIES,
+  ETHOS_TRANSACTION_STATUSES,
   TRUST_TIERS,
   TRUST_LEVELS,
   TRUST_LEVEL_MIN_TOTALS,
@@ -379,56 +379,56 @@ export {
   TRUST_SCORE_POINTS_PER_PERCENT,
   trustLevelSchema,
   trustScoreSchema,
-  REPUTATION_TARGET_ENTITY_TYPES,
-  REPUTATION_INFLUENCE_CONTEXTS,
+  ETHOS_TARGET_ENTITY_TYPES,
+  ETHOS_INFLUENCE_CONTEXTS,
   // Schemas — closed value sets
-  reputationCategorySchema,
-  reputationTransactionStatusSchema,
+  ethosCategorySchema,
+  ethosTransactionStatusSchema,
   trustTierSchema,
-  reputationTargetEntityTypeSchema,
-  reputationInfluenceContextSchema,
+  ethosTargetEntityTypeSchema,
+  ethosInfluenceContextSchema,
   // Schemas — responses
-  reputationTransactionSchema,
-  reputationBalanceBreakdownSchema,
-  reputationInfluenceSchema,
-  reputationReliabilitySchema,
-  reputationBalanceSummarySchema,
-  reputationBalanceSchema,
-  reputationRuleSchema,
-  reputationRulesResponseSchema,
-  reputationLeaderboardUserSchema,
-  reputationLeaderboardEntrySchema,
-  reputationInfluenceResultSchema,
+  ethosTransactionSchema,
+  ethosBalanceBreakdownSchema,
+  ethosInfluenceSchema,
+  ethosReliabilitySchema,
+  ethosBalanceSummarySchema,
+  ethosBalanceSchema,
+  ethosRuleSchema,
+  ethosRulesResponseSchema,
+  ethosLeaderboardUserSchema,
+  ethosLeaderboardEntrySchema,
+  ethosInfluenceResultSchema,
   // Schemas — request bodies
-  awardReputationSchema,
+  awardEthosSchema,
   // Narrows the two balance views apart at runtime.
-  isFullReputationBalance,
-} from './reputation';
+  isFullEthosBalance,
+} from './ethos';
 
 export type {
-  ReputationCategory,
-  ReputationTransactionStatus,
+  EthosCategory,
+  EthosTransactionStatus,
   TrustTier,
   TrustLevel,
-  ReputationTargetEntityType,
-  ReputationInfluenceContext,
-  ReputationTransaction,
-  ReputationBalanceBreakdown,
-  ReputationInfluence,
-  ReputationReliability,
-  ReputationBalanceSummary,
-  ReputationBalance,
-  ReputationBalanceView,
-  ReputationRule,
-  ReputationRulesResponse,
-  ReputationLeaderboardUser,
-  ReputationLeaderboardEntry,
-  ReputationInfluenceResult,
-  AwardReputationInput,
-} from './reputation';
+  EthosTargetEntityType,
+  EthosInfluenceContext,
+  EthosTransaction,
+  EthosBalanceBreakdown,
+  EthosInfluence,
+  EthosReliability,
+  EthosBalanceSummary,
+  EthosBalance,
+  EthosBalanceView,
+  EthosRule,
+  EthosRulesResponse,
+  EthosLeaderboardUser,
+  EthosLeaderboardEntry,
+  EthosInfluenceResult,
+  AwardEthosInput,
+} from './ethos';
 
 export {
-  // Closed value sets — the moderation reputation bridge (CrowdSource → Oxy Trust).
+  // Closed value sets — the moderation ethos bridge (CrowdSource → Oxy Trust).
   MODERATION_SEVERITIES,
   MODERATION_FINDING_SCOPES,
   MODERATION_ATTRIBUTIONS,
@@ -472,14 +472,14 @@ export {
   registerIdentityBindingSchema,
   identityBindingSchema,
   // Schemas — the derived V2 axes
-  reputationPersonhoodSchema,
-  reputationContributionSchema,
-  reputationConductSchema,
-  reputationReportingSchema,
-  reputationReviewingSchema,
-  reputationContextualInfluenceSchema,
+  ethosPersonhoodSchema,
+  ethosContributionSchema,
+  ethosConductSchema,
+  ethosReportingSchema,
+  ethosReviewingSchema,
+  ethosContextualInfluenceSchema,
   applicationModerationTrustSchema,
-} from './moderationReputation';
+} from './moderationEthos';
 
 export type {
   ModerationSeverity,
@@ -507,14 +507,71 @@ export type {
   ReverseModerationEffectResult,
   RegisterIdentityBindingInput,
   IdentityBinding,
+  EthosPersonhood,
+  EthosContribution,
+  EthosConduct,
+  EthosReporting,
+  EthosReviewing,
+  EthosContextualInfluence,
+  ApplicationModerationTrust,
+} from './moderationEthos';
+
+// Deprecated `Reputation*` names of the Ethos contracts above.
+export {
+  REPUTATION_CATEGORIES,
+  REPUTATION_TRANSACTION_STATUSES,
+  REPUTATION_TARGET_ENTITY_TYPES,
+  REPUTATION_INFLUENCE_CONTEXTS,
+  reputationCategorySchema,
+  reputationTransactionStatusSchema,
+  reputationTargetEntityTypeSchema,
+  reputationInfluenceContextSchema,
+  reputationTransactionSchema,
+  reputationBalanceBreakdownSchema,
+  reputationInfluenceSchema,
+  reputationReliabilitySchema,
+  reputationBalanceSummarySchema,
+  reputationBalanceSchema,
+  reputationRuleSchema,
+  reputationRulesResponseSchema,
+  reputationLeaderboardUserSchema,
+  reputationLeaderboardEntrySchema,
+  reputationInfluenceResultSchema,
+  awardReputationSchema,
+  isFullReputationBalance,
+  reputationPersonhoodSchema,
+  reputationContributionSchema,
+  reputationConductSchema,
+  reputationReportingSchema,
+  reputationReviewingSchema,
+  reputationContextualInfluenceSchema,
+} from './reputation';
+
+export type {
+  ReputationCategory,
+  ReputationTransactionStatus,
+  ReputationTargetEntityType,
+  ReputationInfluenceContext,
+  ReputationTransaction,
+  ReputationBalanceBreakdown,
+  ReputationInfluence,
+  ReputationReliability,
+  ReputationBalanceSummary,
+  ReputationBalance,
+  ReputationBalanceView,
+  ReputationRule,
+  ReputationRulesResponse,
+  ReputationLeaderboardUser,
+  ReputationLeaderboardEntry,
+  ReputationInfluenceResult,
+  AwardReputationInput,
   ReputationPersonhood,
   ReputationContribution,
   ReputationConduct,
   ReputationReporting,
   ReputationReviewing,
   ReputationContextualInfluence,
-  ApplicationModerationTrust,
-} from './moderationReputation';
+} from './reputation';
 
 export type {
   FollowTargetKind,
@@ -1751,7 +1808,7 @@ export * from './postalAddresses';
 
 export * from './keychain';
 
-// Aid decisions (ADR 0071). No field of any of these carries reputation.
+// Aid decisions (ADR 0071). No field of any of these carries ethos.
 export {
   AID_LANGUAGE_PATTERN,
   AID_OUTCOMES,

@@ -3,7 +3,7 @@
  *
  * Thirteen tables landed here: the follow graph, restrictions, notifications,
  * topics, the four moderation/conduct tables plus two policy child tables, the
- * two reputation profiles, per-period analytics and the generic app-data store.
+ * two ethos profiles, per-period analytics and the generic app-data store.
  * Every assertion below goes through the application's own pool against the
  * throwaway database `jest.globalSetup.ts` migrated — there is no mock and no
  * second migrator, so what passes is what the shipped DDL actually does.
@@ -28,10 +28,10 @@ import { moderationPolicies } from '../moderationPolicies';
 import { moderationPolicySeverityRules } from '../moderationPolicySeverityRules';
 import { moderationPolicyStandingThresholds } from '../moderationPolicyStandingThresholds';
 import { notifications } from '../notifications';
-import { reporterReputationProfiles } from '../reporterReputationProfiles';
-import { reputationTransactions } from '../reputationTransactions';
+import { reporterEthosProfiles } from '../reporterEthosProfiles';
+import { ethosTransactions } from '../ethosTransactions';
 import { restrictions } from '../restrictions';
-import { reviewerReputationProfiles } from '../reviewerReputationProfiles';
+import { reviewerEthosProfiles } from '../reviewerEthosProfiles';
 import { topics } from '../topics';
 import { userAnalytics } from '../userAnalytics';
 import { APP_DATA_IDENTIFIER_SQL_PATTERN, userAppData } from '../userAppData';
@@ -129,7 +129,7 @@ async function binding(userId: string): Promise<string> {
 }
 
 /**
- * A real `reputation_transactions` row. `conduct_strikes.transaction_id` and
+ * A real `ethos_transactions` row. `conduct_strikes.transaction_id` and
  * `moderation_effects.transaction_id` carry foreign keys with
  * `ON DELETE RESTRICT`: the ledger entry is where the points actually moved, so
  * a synthetic id no longer satisfies it. Owned by the same account as the
@@ -137,9 +137,9 @@ async function binding(userId: string): Promise<string> {
  */
 async function ledgerEntry(userId: string): Promise<string> {
   const [row] = await getDb()
-    .insert(reputationTransactions)
+    .insert(ethosTransactions)
     .values({ userId, points: -20, actionType: 'conduct_penalty', category: 'penalty' })
-    .returning({ id: reputationTransactions.id });
+    .returning({ id: ethosTransactions.id });
   return row.id;
 }
 
@@ -1063,18 +1063,18 @@ describe('conduct_strikes and moderation_effects — one penalty per incident', 
   });
 });
 
-describe('reputation profiles — one per account, maps kept as objects', () => {
+describe('ethos profiles — one per account, maps kept as objects', () => {
   it('permits one reporter profile per account', async () => {
     const userId = await account();
-    await getDb().insert(reporterReputationProfiles).values({ userId });
+    await getDb().insert(reporterEthosProfiles).values({ userId });
 
-    const error = await rejection(getDb().insert(reporterReputationProfiles).values({ userId }));
+    const error = await rejection(getDb().insert(reporterEthosProfiles).values({ userId }));
     expect(pgErrorCode(error)).toBe(UNIQUE_VIOLATION);
   });
 
   it('defaults a newcomer to a neutral prior rather than zero', async () => {
     const [row] = await getDb()
-      .insert(reporterReputationProfiles)
+      .insert(reporterEthosProfiles)
       .values({ userId: await account() })
       .returning();
 
@@ -1089,27 +1089,27 @@ describe('reputation profiles — one per account, maps kept as objects', () => 
   it('round-trips the per-family counts and refuses a non-object', async () => {
     const userId = await account();
     const [row] = await getDb()
-      .insert(reporterReputationProfiles)
+      .insert(reporterEthosProfiles)
       .values({ userId, confirmedByFamily: { spam: 3, harassment: 1 } })
-      .returning({ confirmedByFamily: reporterReputationProfiles.confirmedByFamily });
+      .returning({ confirmedByFamily: reporterEthosProfiles.confirmedByFamily });
     expect(row.confirmedByFamily).toEqual({ spam: 3, harassment: 1 });
 
     const error = await rejection(
       getDb().execute(sql`
-        insert into reporter_reputation_profiles (id, user_id, confirmed_by_family)
+        insert into reporter_ethos_profiles (id, user_id, confirmed_by_family)
         values (${uniqueId()}, ${await account()}, '"spam"'::jsonb)
       `),
     );
     expect(pgErrorCode(error)).toBe(CHECK_VIOLATION);
     expect(pgErrorMessage(error)).toContain(
-      'reporter_reputation_profiles_confirmed_by_family_object_check',
+      'reporter_ethos_profiles_confirmed_by_family_object_check',
     );
   });
 
   it('keeps a reviewer profile per account, with its arrays and maps', async () => {
     const userId = await account();
     const [row] = await getDb()
-      .insert(reviewerReputationProfiles)
+      .insert(reviewerEthosProfiles)
       .values({
         userId,
         categoryReliability: { spam: 0.9 },
@@ -1134,14 +1134,14 @@ describe('reputation profiles — one per account, maps kept as objects', () => 
       languages: ['en', 'es'],
     });
 
-    const error = await rejection(getDb().insert(reviewerReputationProfiles).values({ userId }));
+    const error = await rejection(getDb().insert(reviewerEthosProfiles).values({ userId }));
     expect(pgErrorCode(error)).toBe(UNIQUE_VIOLATION);
   });
 
   it('rejects an undeclared reviewer status from a raw write', async () => {
     const error = await rejection(
       getDb().execute(sql`
-        insert into reviewer_reputation_profiles (id, user_id, status)
+        insert into reviewer_ethos_profiles (id, user_id, status)
         values (${uniqueId()}, ${await account()}, 'banned')
       `),
     );
@@ -1270,8 +1270,8 @@ describe('deleting an account takes its social graph and its records with it', (
     await getDb()
       .insert(userAnalytics)
       .values({ userId: subject, period: 'daily', date: new Date('2026-06-01T00:00:00.000Z') });
-    await getDb().insert(reporterReputationProfiles).values({ userId: subject });
-    await getDb().insert(reviewerReputationProfiles).values({ userId: subject });
+    await getDb().insert(reporterEthosProfiles).values({ userId: subject });
+    await getDb().insert(reviewerEthosProfiles).values({ userId: subject });
     const [strike] = await getDb()
       .insert(conductStrikes)
       .values({
@@ -1338,15 +1338,15 @@ describe('deleting an account takes its social graph and its records with it', (
         'reporterProfile',
         await getDb()
           .select()
-          .from(reporterReputationProfiles)
-          .where(eq(reporterReputationProfiles.userId, subject)),
+          .from(reporterEthosProfiles)
+          .where(eq(reporterEthosProfiles.userId, subject)),
       ],
       [
         'reviewerProfile',
         await getDb()
           .select()
-          .from(reviewerReputationProfiles)
-          .where(eq(reviewerReputationProfiles.userId, subject)),
+          .from(reviewerEthosProfiles)
+          .where(eq(reviewerEthosProfiles.userId, subject)),
       ],
       [
         'strikes',

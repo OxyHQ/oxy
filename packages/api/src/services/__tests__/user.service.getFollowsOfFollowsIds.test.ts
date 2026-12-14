@@ -120,7 +120,7 @@ describe('the two-hop walk', () => {
   it('excludes an archived or restricted-tier candidate', async () => {
     const [viewer, hop, visible] = await makeUsers(3);
     const [archived] = await makeUsers(1, { accountStatus: 'archived' });
-    const [restricted] = await makeUsers(1, { reputationTier: 'restricted' });
+    const [restricted] = await makeUsers(1, { ethosTier: 'restricted' });
 
     await getDb()
       .insert(userFollows)

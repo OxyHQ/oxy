@@ -18,7 +18,7 @@
  *
  * Written as explicit DTO types rather than `Record<string, unknown>` so a
  * missing field, an undeclared one, or a `Date` where the wire promised a string
- * fails `tsc` and names the field — the same posture the reputation serializers
+ * fails `tsc` and names the field — the same posture the ethos serializers
  * take.
  */
 

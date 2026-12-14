@@ -1,8 +1,8 @@
 /**
- * `attestAward` — crypto-owned reputation, against a REAL Postgres.
+ * `attestAward` — crypto-owned ethos, against a REAL Postgres.
  *
  * A civic award is only "owned by the user" because an Oxy-signed
- * `reputation_attestation` lands on THEIR hash chain, referencing the ledger row
+ * `ethos_attestation` lands on THEIR hash chain, referencing the ledger row
  * and the user-signed envelopes behind it. The suite this replaces mocked
  * `verifyAndStoreRecord`, `getHead` and `materializeCurrent`, so it asserted the
  * envelope that was HANDED to the store — never that anything was stored, never
@@ -26,15 +26,20 @@ import { and, asc, eq } from 'drizzle-orm';
 import { signedRecordSigningInput } from '@oxy.so/protocol';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { repoHeads } from '../../db/schema/repoHeads';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { signedRecords } from '../../db/schema/signedRecords';
 import { users } from '../../db/schema/users';
-import { attestAward, REPUTATION_ATTESTATION_COLLECTION } from '../civic/attestation.service';
+import {
+  attestAward,
+  ETHOS_ATTESTATION_COLLECTION,
+  LEGACY_ATTESTATION_COLLECTION,
+} from '../civic/attestation.service';
 import { buildUserDid, OXY_DID } from '../did.service';
 import * as repoLog from '../repoLog.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
+import { verifyAndStoreRecord } from '../signedRecord.service';
 import SignatureService from '../signature.service';
-import { PEER_VALIDATED_ACTION, REAL_LIFE_ATTESTED_ACTION } from '../../utils/reputation.constants';
+import { PEER_VALIDATED_ACTION, REAL_LIFE_ATTESTED_ACTION } from '../../utils/ethos.constants';
 
 const oxyKey = generateSecp256k1KeyPair();
 const OXY_PUBLIC = oxyKey.publicKey;
@@ -63,7 +68,7 @@ async function ledgerRow(
   sourceActionId: string | null;
 }> {
   const [row] = await getDb()
-    .insert(reputationTransactions)
+    .insert(ethosTransactions)
     .values({
       userId,
       points: overrides.points ?? 25,
@@ -91,10 +96,7 @@ async function attestations(userId: string) {
     })
     .from(signedRecords)
     .where(
-      and(
-        eq(signedRecords.userId, userId),
-        eq(signedRecords.nsid, REPUTATION_ATTESTATION_COLLECTION),
-      ),
+      and(eq(signedRecords.userId, userId), eq(signedRecords.nsid, ETHOS_ATTESTATION_COLLECTION)),
     )
     .orderBy(asc(signedRecords.seq));
 }
@@ -140,7 +142,7 @@ describe('the attestation that gets stored', () => {
     // It is on the subject's chain — not the actor's, not anyone else's.
     expect(await attestations(bystander)).toEqual([]);
 
-    expect(stored.type).toBe('reputation_attestation');
+    expect(stored.type).toBe('ethos_attestation');
     expect(stored.rkey).toBe(txn.id);
     expect(stored.seq).toBe(0);
     expect(stored.prev).toBeNull();
@@ -150,7 +152,7 @@ describe('the attestation that gets stored', () => {
     expect(stored.publicKey).toBe(OXY_PUBLIC);
     expect(stored.envelope.subject).toBe(buildUserDid(subject));
     expect(stored.envelope.issuer).toBe(OXY_DID);
-    expect(stored.envelope.collection).toBe(REPUTATION_ATTESTATION_COLLECTION);
+    expect(stored.envelope.collection).toBe(ETHOS_ATTESTATION_COLLECTION);
 
     // The signature verifies against the Oxy public key over the canonical
     // signing input recomputed from the STORED envelope, not from the returned
@@ -182,6 +184,36 @@ describe('the attestation that gets stored', () => {
       headRecordId: stored.recordId,
       recordCount: 1,
     });
+  });
+
+  it('does not attest again a transaction attested under the former collection', async () => {
+    const subject = await account();
+    const txn = await ledgerRow(subject);
+    // As the image that called the feature Reputation signed it.
+    const fields = {
+      version: 2 as const,
+      type: 'reputation_attestation',
+      subject: buildUserDid(subject),
+      issuer: OXY_DID,
+      record: { txnId: txn.id },
+      issuedAt: Date.now(),
+      seq: 0,
+      prev: null,
+      collection: LEGACY_ATTESTATION_COLLECTION,
+      rkey: txn.id,
+      publicKey: OXY_PUBLIC,
+      alg: 'ES256K-DER-SHA256' as const,
+    };
+    const signature = SignatureService.signMessage(signedRecordSigningInput(fields), OXY_PRIVATE);
+    expect(await verifyAndStoreRecord({ ...fields, signature }, subject)).toMatchObject({
+      ok: true,
+    });
+
+    const returned = await attestAward(txn);
+
+    expect(returned?.collection).toBe(LEGACY_ATTESTATION_COLLECTION);
+    expect(await attestations(subject)).toEqual([]);
+    expect((await head(subject)).recordCount).toBe(1);
   });
 
   it('extends the chain from the existing head on the next award', async () => {
@@ -316,11 +348,11 @@ describe('an unconfigured Oxy key', () => {
   });
 });
 
-describe('reputationService.award — the emission wiring', () => {
+describe('ethosService.award — the emission wiring', () => {
   it('emits an attestation for the created transaction when asked', async () => {
     const subject = await account();
 
-    const txn = await reputationService.award({
+    const txn = await ethosService.award({
       userId: subject,
       actionType: REAL_LIFE_ATTESTED_ACTION,
       emitAttestation: true,
@@ -341,7 +373,7 @@ describe('reputationService.award — the emission wiring', () => {
 
   it('emits nothing by default, so the non-civic call sites are untouched', async () => {
     const subject = await account();
-    await reputationService.award({ userId: subject, actionType: REAL_LIFE_ATTESTED_ACTION });
+    await ethosService.award({ userId: subject, actionType: REAL_LIFE_ATTESTED_ACTION });
 
     expect(await attestations(subject)).toEqual([]);
     expect(await head(subject)).toBeUndefined();
@@ -354,7 +386,7 @@ describe('reputationService.award — the emission wiring', () => {
     delete process.env.OXY_PRIVATE_KEY;
     delete process.env.OXY_PUBLIC_KEY;
     try {
-      const txn = await reputationService.award({
+      const txn = await ethosService.award({
         userId: subject,
         actionType: REAL_LIFE_ATTESTED_ACTION,
         emitAttestation: true,
@@ -366,9 +398,9 @@ describe('reputationService.award — the emission wiring', () => {
     }
 
     const ledger = await getDb()
-      .select({ id: reputationTransactions.id })
-      .from(reputationTransactions)
-      .where(eq(reputationTransactions.userId, subject));
+      .select({ id: ethosTransactions.id })
+      .from(ethosTransactions)
+      .where(eq(ethosTransactions.userId, subject));
     expect(ledger).toHaveLength(1);
     expect(await attestations(subject)).toEqual([]);
   });

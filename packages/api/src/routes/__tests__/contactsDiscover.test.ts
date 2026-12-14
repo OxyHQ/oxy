@@ -213,7 +213,7 @@ describe('POST /contacts/discover', () => {
 
   it('excludes accounts at the `restricted` trust tier', async () => {
     const email = freshEmail();
-    await insertUser({ email, privacyDiscoverableByEmail: true, reputationTier: 'restricted' });
+    await insertUser({ email, privacyDiscoverableByEmail: true, ethosTier: 'restricted' });
 
     const res = await discover({ hashedEmails: [hashEmail(email)], hashedPhones: [] });
 

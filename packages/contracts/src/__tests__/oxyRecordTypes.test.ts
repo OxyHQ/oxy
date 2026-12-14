@@ -12,6 +12,7 @@ describe('oxySignedRecordTypeSchema (Oxy store re-narrowing)', () => {
   const oxyTypes: OxySignedRecordType[] = [
     'identity',
     'profile',
+    'ethos_attestation',
     'reputation_attestation',
     'real_life_attestation',
     'validation_verdict',
@@ -47,7 +48,7 @@ describe('oxySignedRecordTypeSchema (Oxy store re-narrowing)', () => {
     expect(oxySignedRecordTypeSchema.safeParse('syra_record').success).toBe(false);
   });
 
-  it('exposes the closed set as the single source of truth (9 values, .options)', () => {
+  it('exposes the closed set as the single source of truth (10 values, .options)', () => {
     expect([...oxySignedRecordTypeSchema.options]).toEqual(oxyTypes);
   });
 

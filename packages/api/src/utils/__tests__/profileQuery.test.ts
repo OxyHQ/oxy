@@ -98,15 +98,15 @@ describe('discoverableUserPredicate', () => {
   it('returns active accounts and excludes archived and restricted ones', async () => {
     const active = await makeUser();
     const archived = await makeUser({ accountStatus: 'archived' });
-    const restricted = await makeUser({ reputationTier: 'restricted' });
+    const restricted = await makeUser({ ethosTier: 'restricted' });
     const scope = [active, archived, restricted];
 
     expect(await idsMatching(discoverableUserPredicate(), scope)).toEqual([active]);
   });
 
   it('keeps an account whose tier is punitive-adjacent but not `restricted`', async () => {
-    const trusted = await makeUser({ reputationTier: 'trusted' });
-    const brandNew = await makeUser({ reputationTier: 'new' });
+    const trusted = await makeUser({ ethosTier: 'trusted' });
+    const brandNew = await makeUser({ ethosTier: 'new' });
     const scope = [trusted, brandNew];
 
     expect(await idsMatching(discoverableUserPredicate(), scope)).toEqual(
@@ -493,9 +493,9 @@ describe('peopleSearchOrder', () => {
     const fedExact = await makeUser({
       username: `${term}@host.example`,
       type: 'federated',
-      reputationRankWeight: 0.1,
+      ethosRankWeight: 0.1,
     });
-    const localSubstring = await makeUser({ username: `x${term}`, reputationRankWeight: 99 });
+    const localSubstring = await makeUser({ username: `x${term}`, ethosRankWeight: 99 });
 
     const rows = await getDb()
       .select({ id: users.id })
@@ -518,12 +518,12 @@ describe('peopleSearchOrder', () => {
     for (const id of tiedIds) {
       await getDb()
         .insert(users)
-        .values({ ...eligibleDefaults(id), reputationRankWeight: 5 });
+        .values({ ...eligibleDefaults(id), ethosRankWeight: 5 });
       scope.push(id);
     }
 
-    const federated = await makeUser({ type: 'federated', reputationRankWeight: 99 });
-    const highRankNative = await makeUser({ reputationRankWeight: 50 });
+    const federated = await makeUser({ type: 'federated', ethosRankWeight: 99 });
+    const highRankNative = await makeUser({ ethosRankWeight: 50 });
     scope.push(federated, highRankNative);
 
     const rows = await getDb()
@@ -654,7 +654,7 @@ describe('eligibleUserPredicate', () => {
     // so a gate that stopped being enforced fails here by name rather than
     // hiding behind another gate that happens to reject the same row.
     const archived = await makeUser({ accountStatus: 'archived' });
-    const restricted = await makeUser({ reputationTier: 'restricted' });
+    const restricted = await makeUser({ ethosTier: 'restricted' });
     const sensitive = await makeUser({ isSensitive: true });
     const shell = await makeUser({
       avatar: null,
@@ -686,7 +686,7 @@ describe('eligibleUserPredicate', () => {
 });
 
 describe('isDiscoverableUser', () => {
-  it('accepts active users without a reputation tier', () => {
+  it('accepts active users without an ethos tier', () => {
     expect(isDiscoverableUser({ accountStatus: 'active' })).toBe(true);
   });
 
@@ -695,9 +695,7 @@ describe('isDiscoverableUser', () => {
   });
 
   it('rejects restricted-tier accounts', () => {
-    expect(isDiscoverableUser({ accountStatus: 'active', reputationTier: 'restricted' })).toBe(
-      false,
-    );
+    expect(isDiscoverableUser({ accountStatus: 'active', ethosTier: 'restricted' })).toBe(false);
   });
 
   it('rejects a null or undefined user', () => {
@@ -711,14 +709,14 @@ describe('isDiscoverableUser', () => {
     // up as a row that a list query returns and the hydrated check then hides.
     const active = await makeUser();
     const archived = await makeUser({ accountStatus: 'archived' });
-    const restricted = await makeUser({ reputationTier: 'restricted' });
+    const restricted = await makeUser({ ethosTier: 'restricted' });
     const scope = [active, archived, restricted];
 
     const rows = await getDb()
       .select({
         id: users.id,
         accountStatus: users.accountStatus,
-        reputationTier: users.reputationTier,
+        ethosTier: users.ethosTier,
       })
       .from(users)
       .where(inArray(users.id, scope));
@@ -733,14 +731,14 @@ describe('isDiscoverableUser', () => {
 
 describe('isPublicGraphTarget', () => {
   it('accepts discoverable users without a private-account flag', () => {
-    expect(isPublicGraphTarget({ accountStatus: 'active', reputationTier: 'trusted' })).toBe(true);
+    expect(isPublicGraphTarget({ accountStatus: 'active', ethosTier: 'trusted' })).toBe(true);
   });
 
   it('rejects private accounts', () => {
     expect(
       isPublicGraphTarget({
         accountStatus: 'active',
-        reputationTier: 'trusted',
+        ethosTier: 'trusted',
         privacySettings: { isPrivateAccount: true },
       }),
     ).toBe(false);
@@ -748,9 +746,7 @@ describe('isPublicGraphTarget', () => {
 
   it('rejects archived and restricted users', () => {
     expect(isPublicGraphTarget({ accountStatus: 'archived' })).toBe(false);
-    expect(isPublicGraphTarget({ accountStatus: 'active', reputationTier: 'restricted' })).toBe(
-      false,
-    );
+    expect(isPublicGraphTarget({ accountStatus: 'active', ethosTier: 'restricted' })).toBe(false);
   });
 });
 
@@ -781,7 +777,7 @@ describe('isFederatableUser', () => {
     expect(
       isFederatableUser({
         accountStatus: 'active',
-        reputationTier: 'restricted',
+        ethosTier: 'restricted',
         privacySettings: { fediverseSharing: true },
       }),
     ).toBe(false);

@@ -32,15 +32,12 @@ import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { and, eq } from 'drizzle-orm';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { signedRecords } from '../../db/schema/signedRecords';
 import { users } from '../../db/schema/users';
-import { REPUTATION_ATTESTATION_COLLECTION } from '../civic/attestation.service';
+import { ETHOS_ATTESTATION_COLLECTION } from '../civic/attestation.service';
 import { signRecordEnvelope } from '../signedRecord.service';
-import {
-  REAL_LIFE_ATTESTED_ACTION,
-  REAL_LIFE_ATTESTED_POINTS,
-} from '../../utils/reputation.constants';
+import { REAL_LIFE_ATTESTED_ACTION, REAL_LIFE_ATTESTED_POINTS } from '../../utils/ethos.constants';
 
 const oxyKey = generateSecp256k1KeyPair();
 const OXY_PUBLIC = oxyKey.publicKey;
@@ -115,15 +112,15 @@ function attestation(
 async function awards(subjectUserId: string) {
   return getDb()
     .select({
-      id: reputationTransactions.id,
-      points: reputationTransactions.points,
-      createdByUserId: reputationTransactions.createdByUserId,
+      id: ethosTransactions.id,
+      points: ethosTransactions.points,
+      createdByUserId: ethosTransactions.createdByUserId,
     })
-    .from(reputationTransactions)
+    .from(ethosTransactions)
     .where(
       and(
-        eq(reputationTransactions.userId, subjectUserId),
-        eq(reputationTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
+        eq(ethosTransactions.userId, subjectUserId),
+        eq(ethosTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
       ),
     );
 }
@@ -235,7 +232,7 @@ describe('both anchors name the same account', () => {
       .where(
         and(
           eq(signedRecords.userId, subject),
-          eq(signedRecords.nsid, REPUTATION_ATTESTATION_COLLECTION),
+          eq(signedRecords.nsid, ETHOS_ATTESTATION_COLLECTION),
         ),
       );
     expect(provenance).toBeDefined();

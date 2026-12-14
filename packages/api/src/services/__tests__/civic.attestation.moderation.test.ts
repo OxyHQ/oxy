@@ -3,7 +3,7 @@
  *
  * TWO REASONS THIS FILE EXISTS, and the second is the important one.
  *
- * (1) The PRIVACY contract. A reputation attestation is exportable and may end up
+ * (1) The PRIVACY contract. An ethos attestation is exportable and may end up
  *     on a public chain, so a moderation one must be a minimal PROOF rather than a
  *     description. These tests assert what the record must NOT contain — the
  *     taxonomy code, any third party, the case id, the plaintext idempotency key —

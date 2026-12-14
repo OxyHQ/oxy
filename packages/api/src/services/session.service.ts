@@ -629,7 +629,7 @@ class SessionService {
         }
         session = live.session;
         user = live.user;
-        if (user.accountStatus !== 'active' || user.reputationTier === 'restricted') {
+        if (user.accountStatus !== 'active' || user.ethosTier === 'restricted') {
           if (options.liveSession) throw new ServiceUnavailableError('Session policy unavailable');
           return null;
         }
@@ -802,7 +802,7 @@ class SessionService {
           id: users.id,
           kind: users.kind,
           status: users.accountStatus,
-          reputation: users.reputationTier,
+          ethos: users.ethosTier,
           claimStatus: organizationProfiles.claimStatus,
           organizationStatus: organizationProfiles.status,
         })
@@ -829,7 +829,7 @@ class SessionService {
       const account = accountMap.get(id);
       return (
         account?.status === 'active' &&
-        account.reputation !== 'restricted' &&
+        account.ethos !== 'restricted' &&
         (account.kind !== 'organization' ||
           (account.claimStatus === 'claimed' && account.organizationStatus === 'active'))
       );

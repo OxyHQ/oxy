@@ -7,8 +7,8 @@
  *
  * `users.verified` belongs to personhood (`recomputePersonhood`), so this script
  * never touches a `personal` account: a person's flag is derived, not edited.
- * After clearing the flag it runs `reputationService.recalculateBalance`, which
- * rewrites `reputation_balances.trustTier` and `users.reputationTier` and
+ * After clearing the flag it runs `ethosService.recalculateBalance`, which
+ * rewrites `ethos_balances.trustTier` and `users.ethosTier` and
  * invalidates `userCache`, so the tier drops along with the badge.
  *
  * - each argument is a username (case-insensitive) or an account id, and must
@@ -31,7 +31,7 @@ import { eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
 import { closeRedis } from '../config/redis';
 import { users } from '../db/schema/users';
-import { reputationService } from '../services/reputation.service';
+import { ethosService } from '../services/ethos.service';
 import { logger } from '../utils/logger';
 import { resolveOperatorAccount } from '../utils/resolveUserIdentifier';
 
@@ -70,7 +70,7 @@ async function run(identifiers: readonly string[], confirm: boolean): Promise<Re
 
   for (const entry of report.toRevoke) {
     await getDb().update(users).set({ verified: false }).where(eq(users.id, entry.id));
-    entry.trustTier = (await reputationService.recalculateBalance(entry.id)).trustTier;
+    entry.trustTier = (await ethosService.recalculateBalance(entry.id)).trustTier;
   }
   return report;
 }

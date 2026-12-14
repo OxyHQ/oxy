@@ -29,7 +29,7 @@ node with the **exact same code** Oxy uses. No crypto is re-implemented.
 
 **NOT on the node** — derived/aggregated data that is recomputed, not owned:
 - Feeds, indexes, search
-- Reputation scores
+- Ethos scores
 - Notifications
 
 ## How it works

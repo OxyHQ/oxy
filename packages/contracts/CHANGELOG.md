@@ -1,5 +1,13 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.23.0
+
+Additive only: no export removed.
+
+- **Oxy Reputation is now Ethos, by Oxy** — one feature across every Oxy app and service. Every `Reputation*` / `reputation*` / `REPUTATION_*` export has an `Ethos*` successor (`EthosBalance`, `ethosBalanceSchema`, `ETHOS_CATEGORIES`, `awardEthosSchema`, `isFullEthosBalance`, …). The old names remain as `@deprecated` aliases of the same objects.
+- Signed records: `ethos_attestation` joins `oxySignedRecordTypeSchema`. `reputation_attestation` stays valid for records already signed with it.
+- `applicationModerationTrustSchema` names its gate `globalEthosEffectsAllowed` (`globalReputationEffectsAllowed` optional, deprecated).
+
 ## 7.22.0
 
 Additive only: no export removed.

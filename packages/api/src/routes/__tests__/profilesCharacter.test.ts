@@ -99,7 +99,7 @@ it.each([
       avatar: 'file-public-photo',
       nameFirst: 'Fixture',
       accountStatus: 'active',
-      reputationTier: 'trusted',
+      ethosTier: 'trusted',
       email: `secret${token}@example.test`,
       refreshToken: `secret${token}`,
     })

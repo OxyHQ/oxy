@@ -279,7 +279,7 @@ router.post(
                 // they're on Oxy.
                 ne(users.id, callerId),
                 ne(users.accountStatus, 'archived'),
-                ne(users.reputationTier, 'restricted'),
+                ne(users.ethosTier, 'restricted'),
                 // Federated/agent/automated accounts are not meant to surface
                 // in a personal contact-sync flow.
                 eq(users.type, 'local'),
@@ -298,7 +298,7 @@ router.post(
                 inArray(users.hashedPhone, uniquePhoneHashes),
                 ne(users.id, callerId),
                 ne(users.accountStatus, 'archived'),
-                ne(users.reputationTier, 'restricted'),
+                ne(users.ethosTier, 'restricted'),
                 eq(users.type, 'local'),
                 // Contact discovery is opt-in. Without this gate, deterministic
                 // phone hashes can be used as an account-enumeration oracle.

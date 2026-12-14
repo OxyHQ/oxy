@@ -29,7 +29,7 @@
  */
 
 import { Queue, Worker, type Job } from 'bullmq';
-import moderationReputationService from '../services/moderationReputation.service';
+import moderationEthosService from '../services/moderationEthos.service';
 import {
   CONDUCT_EXPIRY_BATCH_SIZE,
   CONDUCT_EXPIRY_INTERVAL_MS,
@@ -55,7 +55,7 @@ let fallbackTimer: ReturnType<typeof setInterval> | null = null;
  */
 export async function runConductRiskExpirySweep(): Promise<void> {
   try {
-    await moderationReputationService.expireConductStrikes(CONDUCT_EXPIRY_BATCH_SIZE);
+    await moderationEthosService.expireConductStrikes(CONDUCT_EXPIRY_BATCH_SIZE);
   } catch (err) {
     logger.error(
       'Conduct risk expiry sweep failed',

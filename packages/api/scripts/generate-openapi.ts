@@ -589,7 +589,8 @@ const MOUNT_MAP: Record<string, readonly string[]> = {
   'analytics.routes.ts': ['/analytics'],
   'payment.routes.ts': ['/payments'],
   'notifications.routes.ts': ['/notifications'],
-  'reputation.routes.ts': ['/reputation'],
+  // `/reputation` is the deprecated alias of `/ethos` (`routes/ethosMounts.ts`).
+  'ethos.routes.ts': ['/ethos', '/reputation'],
   'wallet.routes.ts': ['/wallet'],
   'locationSearch.ts': ['/location-search'],
   'applications.ts': ['/applications'],
@@ -653,7 +654,8 @@ const TAG_GROUPS: Record<string, string> = {
   '/analytics': 'Analytics',
   '/payments': 'Payments',
   '/notifications': 'Notifications',
-  '/reputation': 'Reputation',
+  '/ethos': 'Ethos',
+  '/reputation': 'Ethos',
   '/wallet': 'Wallet',
   '/location-search': 'Misc',
   '/applications': 'Developer',
@@ -1476,6 +1478,9 @@ interface BuildOperationInput {
  * descriptions, request body, parameters, and responses with sensible
  * defaults based on the route's middleware and validate calls.
  */
+/** Mounts kept only so older callers keep working; their operations say so. */
+const DEPRECATED_MOUNTS: ReadonlySet<string> = new Set(['/reputation']);
+
 export function buildOperation({ route, openApiPath }: BuildOperationInput): OpenApiOperation {
   const tag = TAG_GROUPS[route.mountPrefix] ?? 'Misc';
   const { jsdoc, validate, middlewares, verb } = route;
@@ -1768,6 +1773,7 @@ export function buildOperation({ route, openApiPath }: BuildOperationInput): Ope
     security,
   };
   if (requestBody) op.requestBody = requestBody;
+  if (DEPRECATED_MOUNTS.has(route.mountPrefix)) op.deprecated = true;
   return op;
 }
 

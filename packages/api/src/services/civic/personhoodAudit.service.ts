@@ -28,9 +28,9 @@ import {
   type ValidationRequestView,
 } from './validator.service';
 import { recomputePersonhood, slashVouchersForFakeSubject } from './personhood.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
 import { buildUserDid } from '../did.service';
-import { VALIDATION_CORRECT_ACTION } from '../../utils/reputation.constants';
+import { VALIDATION_CORRECT_ACTION } from '../../utils/ethos.constants';
 import {
   PERSONHOOD_AUDIT_ACTION,
   PERSONHOOD_AUDIT_BATCH,
@@ -139,7 +139,7 @@ export async function resolvePersonhoodAuditOutcome(
 
   for (const validatorId of winningValidatorIds) {
     try {
-      await reputationService.award({
+      await ethosService.award({
         userId: validatorId,
         actionType: VALIDATION_CORRECT_ACTION,
         sourceActionId: `${request.id}:${validatorId}:audit`,

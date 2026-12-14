@@ -50,7 +50,7 @@ import { AppProfilesApi } from './api/appProfiles';
 import { AgencyApi } from './api/agency';
 import { StoreApi } from './api/store';
 import { BillingApi } from './api/billing';
-import { ReputationApi } from './api/reputation';
+import { EthosApi } from './api/ethos';
 import { AidApi } from './api/aid';
 import { CivicApi } from './api/civic';
 import { NodesApi } from './api/nodes';
@@ -109,7 +109,7 @@ export type OxyCallScopeNamespace =
   | 'agency'
   | 'store'
   | 'billing'
-  | 'reputation'
+  | 'ethos'
   | 'civic'
   | 'aid'
   | 'nodes'
@@ -410,15 +410,20 @@ export class OxyServices {
   get billing(): BillingApi {
     return this.namespace('billing', (context) => new BillingApi(context));
   }
-  /** Oxy Trust reputation (read-only for people; apps award it). */
-  get reputation(): ReputationApi {
-    return this.namespace('reputation', (context) => new ReputationApi(context));
+  /** Oxy Trust ethos (read-only for people; apps award it). */
+  get ethos(): EthosApi {
+    return this.namespace('ethos', (context) => new EthosApi(context));
+  }
+
+  /** @deprecated Use `ethos`. Same instance. */
+  get reputation(): EthosApi {
+    return this.ethos;
   }
   /** Oxy ID: cards, attestations, vouching, personhood, credentials. */
   get civic(): CivicApi {
     return this.namespace('civic', (context) => new CivicApi(context));
   }
-  /** The person's aid decisions. Unconnected to reputation. */
+  /** The person's aid decisions. Unconnected to ethos. */
   get aid(): AidApi {
     return this.namespace('aid', (context) => new AidApi(context));
   }

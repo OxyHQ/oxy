@@ -5341,10 +5341,10 @@
                         "updates:publish",
                         "federation:write",
                         "signals:write",
-                        "reputation:write",
-                        "reputation:lease:write",
-                        "reputation:moderation:apply",
-                        "reputation:binding:register",
+                        "ethos:write",
+                        "ethos:lease:write",
+                        "ethos:moderation:apply",
+                        "ethos:binding:register",
                         "notifications:write",
                         "capabilities:read",
                         "catalogs:write",
@@ -5380,7 +5380,11 @@
                         "profile:avatar:write",
                         "profile:bio:write",
                         "profile:links:write",
-                        "profile:identity:write"
+                        "profile:identity:write",
+                        "reputation:write",
+                        "reputation:lease:write",
+                        "reputation:moderation:apply",
+                        "reputation:binding:register"
                       ]
                     }
                   }
@@ -5630,10 +5634,10 @@
                         "updates:publish",
                         "federation:write",
                         "signals:write",
-                        "reputation:write",
-                        "reputation:lease:write",
-                        "reputation:moderation:apply",
-                        "reputation:binding:register",
+                        "ethos:write",
+                        "ethos:lease:write",
+                        "ethos:moderation:apply",
+                        "ethos:binding:register",
                         "notifications:write",
                         "capabilities:read",
                         "catalogs:write",
@@ -5669,7 +5673,11 @@
                         "profile:avatar:write",
                         "profile:bio:write",
                         "profile:links:write",
-                        "profile:identity:write"
+                        "profile:identity:write",
+                        "reputation:write",
+                        "reputation:lease:write",
+                        "reputation:moderation:apply",
+                        "reputation:binding:register"
                       ]
                     }
                   },
@@ -6283,10 +6291,10 @@
                         "updates:publish",
                         "federation:write",
                         "signals:write",
-                        "reputation:write",
-                        "reputation:lease:write",
-                        "reputation:moderation:apply",
-                        "reputation:binding:register",
+                        "ethos:write",
+                        "ethos:lease:write",
+                        "ethos:moderation:apply",
+                        "ethos:binding:register",
                         "notifications:write",
                         "capabilities:read",
                         "catalogs:write",
@@ -6322,7 +6330,11 @@
                         "profile:avatar:write",
                         "profile:bio:write",
                         "profile:links:write",
-                        "profile:identity:write"
+                        "profile:identity:write",
+                        "reputation:write",
+                        "reputation:lease:write",
+                        "reputation:moderation:apply",
+                        "reputation:binding:register"
                       ]
                     }
                   },
@@ -34959,6 +34971,516 @@
         "operationId": "deleteEmailTemplatesTemplateId"
       }
     },
+    "/ethos/award": {
+      "post": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "Only a source app awards ethos: a service token with the privileged",
+        "description": "`ethos:write` scope reports an action, and the points come from the\nrule in code (`services/ethosRules.ts`). No person — user or Oxy staff —\ncan award, reverse or edit anyone's ethos by hand. The `applicationId` /\n`credentialId` are the token's; client-supplied values are ignored.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient privileges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serviceTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actionType": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "applicationId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "credentialId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sourceActionId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sourceActionType": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "targetEntityId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "targetEntityType": {
+                    "type": "string",
+                    "enum": [
+                      "post",
+                      "comment",
+                      "report",
+                      "purchase",
+                      "event",
+                      "check_in",
+                      "manual_review",
+                      "user",
+                      "other"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "userId",
+                  "actionType"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postEthosAward"
+      }
+    },
+    "/ethos/leaderboard": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "GET /ethos/leaderboard",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/ethos.routes.ts` to fill in summary, description, request/response examples.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "operationId": "getEthosLeaderboard"
+      }
+    },
+    "/ethos/rules": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "GET /ethos/rules",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/ethos.routes.ts` to fill in summary, description, request/response examples.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "operationId": "getEthosRules"
+      }
+    },
+    "/ethos/{userId}/balance": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "Readable without a token so the public trust signal stays public, but the",
+        "description": "RESPONSE IS VIEW-SPLIT: the subject themselves gets the\nfull balance, everyone else gets {@link serializePublicBalance}. Auth is\ntherefore optional rather than required — an invalid or absent token simply\nresolves to the public view instead of rejecting the request.",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "operationId": "getEthosUserIdBalance"
+      }
+    },
+    "/ethos/{userId}/influence": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "Influence weights are internal moderation/ranking signals — same class of",
+        "description": "sensitive data as the `influence` block on the full balance view.",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "context",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "default",
+                "report",
+                "moderation",
+                "ranking"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getEthosUserIdInfluence"
+      }
+    },
+    "/ethos/{userId}/transactions": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "A transaction's `metadata` names the THIRD PARTIES behind the award — the",
+        "description": "attestor who physically met the subject, the voucher who staked on them, the\njury that validated them — so the ledger is readable only by its own\nsubject, never by another caller (Oxy staff included).",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getEthosUserIdTransactions"
+      }
+    },
     "/federation/actor-delete": {
       "post": {
         "tags": [
@@ -62414,7 +62936,7 @@
           "Profiles"
         ],
         "summary": "Get recommended user profiles. Maps the query string to the shared",
-        "description": "{@link buildRecommendations}, which runs the reputation-weighted scorer.\n\nOptional auth: when a valid session token is present the response is\npersonalized; when absent it returns popular public profiles. Private accounts\nare always excluded; `excludeTypes` filters federated/agent/automated users.\n\n  (federated, agent, automated)",
+        "description": "{@link buildRecommendations}, which runs the ethos-weighted scorer.\n\nOptional auth: when a valid session token is present the response is\npersonalized; when absent it returns popular public profiles. Private accounts\nare always excluded; `excludeTypes` filters federated/agent/automated users.\n\n  (federated, agent, automated)",
         "parameters": [],
         "responses": {
           "200": {
@@ -62629,7 +63151,7 @@
           "Profiles"
         ],
         "summary": "Search for user profiles by username or name",
-        "description": "Matches the term case-insensitively against the username, first, last and\ndisplay name and the description (a term under three characters matches as a\nprefix of the username and names only). Results are ranked by relevance\nbefore paging: an exact username or handle first (a federated\n`nate@mstdn.social` counts as exact for `nate`), then a username prefix, then\nan exact name, then a name or name-word prefix, then a substring of the\nusername or a name, then anything else (description). Within a tier Oxy\naccounts come before federated ones, then higher reputation, then the shorter\nusername, then `id` — a strict total order, so offset pages never repeat or\nskip a row. A query that is an exact fediverse handle (`user@host`) puts the\nresolved remote actor first.\n\nOptional `type` (`local`, `federated`, `agent`, `automated`) and `kind`\n(`personal`, `organization`, `bot`, …) keep only rows whose own `type` /\n`kind` equals the value; `type=local` returns Oxy accounts only and skips\nremote discovery. Private, archived and restricted accounts never appear.",
+        "description": "Matches the term case-insensitively against the username, first, last and\ndisplay name and the description (a term under three characters matches as a\nprefix of the username and names only). Results are ranked by relevance\nbefore paging: an exact username or handle first (a federated\n`nate@mstdn.social` counts as exact for `nate`), then a username prefix, then\nan exact name, then a name or name-word prefix, then a substring of the\nusername or a name, then anything else (description). Within a tier Oxy\naccounts come before federated ones, then higher ethos, then the shorter\nusername, then `id` — a strict total order, so offset pages never repeat or\nskip a row. A query that is an exact fediverse handle (`user@host`) puts the\nresolved remote actor first.\n\nOptional `type` (`local`, `federated`, `agent`, `automated`) and `kind`\n(`personal`, `organization`, `bot`, …) keep only rows whose own `type` /\n`kind` equals the value; `type=local` returns Oxy accounts only and skips\nremote discovery. Private, archived and restricted accounts never appear.",
         "parameters": [
           {
             "name": "query",
@@ -62869,14 +63391,14 @@
     "/reputation/award": {
       "post": {
         "tags": [
-          "Reputation"
+          "Ethos"
         ],
-        "summary": "Only a source app awards reputation: a service token with the privileged",
-        "description": "`reputation:write` scope reports an action, and the points come from the\nrule in code (`services/reputationRules.ts`). No person — user or Oxy staff —\ncan award, reverse or edit anyone's reputation by hand. The `applicationId` /\n`credentialId` are the token's; client-supplied values are ignored.",
+        "summary": "Only a source app awards ethos: a service token with the privileged",
+        "description": "`ethos:write` scope reports an action, and the points come from the\nrule in code (`services/ethosRules.ts`). No person — user or Oxy staff —\ncan award, reverse or edit anyone's ethos by hand. The `applicationId` /\n`credentialId` are the token's; client-supplied values are ignored.",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/reputation.routes.ts`, naming a Zod schema the file imports."
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
           },
           "400": {
             "description": "Validation failed",
@@ -63000,16 +63522,17 @@
             }
           }
         },
+        "deprecated": true,
         "operationId": "postReputationAward"
       }
     },
     "/reputation/leaderboard": {
       "get": {
         "tags": [
-          "Reputation"
+          "Ethos"
         ],
         "summary": "GET /reputation/leaderboard",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/reputation.routes.ts` to fill in summary, description, request/response examples.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/ethos.routes.ts` to fill in summary, description, request/response examples.",
         "parameters": [
           {
             "name": "limit",
@@ -63032,7 +63555,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/reputation.routes.ts`, naming a Zod schema the file imports."
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
           },
           "400": {
             "description": "Validation failed",
@@ -63068,20 +63591,21 @@
         "security": [
           {}
         ],
+        "deprecated": true,
         "operationId": "getReputationLeaderboard"
       }
     },
     "/reputation/rules": {
       "get": {
         "tags": [
-          "Reputation"
+          "Ethos"
         ],
         "summary": "GET /reputation/rules",
-        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/reputation.routes.ts` to fill in summary, description, request/response examples.",
+        "description": "No long-form description. Add a JSDoc block (or `@openapi` block) above this route in `src/routes/ethos.routes.ts` to fill in summary, description, request/response examples.",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/reputation.routes.ts`, naming a Zod schema the file imports."
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
           },
           "429": {
             "description": "Rate limit exceeded",
@@ -63107,13 +63631,14 @@
         "security": [
           {}
         ],
+        "deprecated": true,
         "operationId": "getReputationRules"
       }
     },
     "/reputation/{userId}/balance": {
       "get": {
         "tags": [
-          "Reputation"
+          "Ethos"
         ],
         "summary": "Readable without a token so the public trust signal stays public, but the",
         "description": "RESPONSE IS VIEW-SPLIT: the subject themselves gets the\nfull balance, everyone else gets {@link serializePublicBalance}. Auth is\ntherefore optional rather than required — an invalid or absent token simply\nresolves to the public view instead of rejecting the request.",
@@ -63130,7 +63655,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/reputation.routes.ts`, naming a Zod schema the file imports."
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
           },
           "400": {
             "description": "Validation failed",
@@ -63179,13 +63704,14 @@
           },
           {}
         ],
+        "deprecated": true,
         "operationId": "getReputationUserIdBalance"
       }
     },
     "/reputation/{userId}/influence": {
       "get": {
         "tags": [
-          "Reputation"
+          "Ethos"
         ],
         "summary": "Influence weights are internal moderation/ranking signals — same class of",
         "description": "sensitive data as the `influence` block on the full balance view.",
@@ -63216,7 +63742,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/reputation.routes.ts`, naming a Zod schema the file imports."
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
           },
           "400": {
             "description": "Validation failed",
@@ -63274,13 +63800,14 @@
             "bearerAuth": []
           }
         ],
+        "deprecated": true,
         "operationId": "getReputationUserIdInfluence"
       }
     },
     "/reputation/{userId}/transactions": {
       "get": {
         "tags": [
-          "Reputation"
+          "Ethos"
         ],
         "summary": "A transaction's `metadata` names the THIRD PARTIES behind the award — the",
         "description": "attestor who physically met the subject, the voucher who staked on them, the\njury that validated them — so the ledger is readable only by its own\nsubject, never by another caller (Oxy staff included).",
@@ -63315,7 +63842,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/reputation.routes.ts`, naming a Zod schema the file imports."
+            "description": "Success. The response body is not described — add an `@response <code> <schemaIdentifier>` line to the JSDoc above this route in `src/routes/ethos.routes.ts`, naming a Zod schema the file imports."
           },
           "400": {
             "description": "Validation failed",
@@ -63373,6 +63900,7 @@
             "bearerAuth": []
           }
         ],
+        "deprecated": true,
         "operationId": "getReputationUserIdTransactions"
       }
     },
@@ -84040,7 +84568,7 @@
           "Users"
         ],
         "summary": "Retired: asking for the verified badge.",
-        "description": "Verification comes from an account's reputation; it cannot be requested or\nbought. The route only ever logged the request, so nothing is lost. It\nanswers 410 Gone, so a pre-7.78.0 `@oxy.so/core` (`users.requestVerification`)\nor a pre-15.4.0 `@oxy.so/services` (the account verification screen) learns\nwhy. The answer is static and reads nothing, so it needs no authentication.",
+        "description": "Verification comes from an account's ethos; it cannot be requested or\nbought. The route only ever logged the request, so nothing is lost. It\nanswers 410 Gone, so a pre-7.78.0 `@oxy.so/core` (`users.requestVerification`)\nor a pre-15.4.0 `@oxy.so/services` (the account verification screen) learns\nwhy. The answer is static and reads nothing, so it needs no authentication.",
         "parameters": [],
         "responses": {
           "200": {
@@ -91920,8 +92448,8 @@
       "description": "User wallet — balance, top-up, transfers."
     },
     {
-      "name": "Reputation",
-      "description": "Oxy Trust — reputation transaction ledger, balances, trust tiers, influence, disputes."
+      "name": "Ethos",
+      "description": "Ethos by Oxy — the Ethos transaction ledger, balances, trust tiers and influence behind Oxy Trust. `/reputation/*` is the deprecated spelling of `/ethos/*`."
     },
     {
       "name": "Federation",

@@ -5,7 +5,7 @@ import {
   type SafetyConsumer,
 } from '../config/safetyConsumers';
 export interface SafetyConsumerObservation {
-  owner: { id: string; status: string; kind: string; reputation: string; supervised: boolean };
+  owner: { id: string; status: string; kind: string; ethos: string; supervised: boolean };
   application: {
     id: string;
     ownerAccountId: string;
@@ -36,7 +36,7 @@ export function safetyConsumerPlan(
     before.owner.id !== target.ownerAccountId ||
     before.owner.status !== 'active' ||
     before.owner.kind !== target.ownerKind ||
-    before.owner.reputation === 'restricted' ||
+    before.owner.ethos === 'restricted' ||
     before.owner.supervised ||
     before.application.id !== target.applicationId ||
     before.application.ownerAccountId !== target.ownerAccountId ||

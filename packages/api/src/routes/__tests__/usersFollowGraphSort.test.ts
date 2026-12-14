@@ -127,7 +127,7 @@ beforeEach(() => {
   mockGetPublicUserById.mockResolvedValue({
     _id: TARGET,
     accountStatus: 'active',
-    reputationTier: 'active',
+    ethosTier: 'active',
     privacySettings: { isPrivateAccount: false },
   });
   mockGetUserFollowers.mockResolvedValue(emptyPage);

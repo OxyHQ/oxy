@@ -11,7 +11,11 @@ import {
   accountClosureFences,
   users,
 } from '../db/schema';
-import { intersectScopes, isValidApplicationScope } from '../utils/applicationScopes';
+import {
+  includesScope,
+  intersectScopes,
+  isValidApplicationScope,
+} from '../utils/applicationScopes';
 import { selectSeedEntriesByExactIds } from './seedEntrySelection';
 import { SEED_APPS } from './seedOxyApplicationsSpecs';
 
@@ -135,7 +139,11 @@ export async function seedOxyApplicationScopes(options: ScopeSeedOptions) {
         )
           fail('scope_seed_application_identity_mismatch');
         if (!app.scopes.every(isValidApplicationScope)) fail('scope_seed_unknown_existing_scope');
-        const desired = sorted([...app.scopes, ...(spec.scopes ?? ['user:read'])]);
+        // A scope the application holds under its former spelling is already granted.
+        const desired = sorted([
+          ...app.scopes,
+          ...(spec.scopes ?? ['user:read']).filter((scope) => !includesScope(app.scopes, scope)),
+        ]);
         const bindingQuery = tx
           .select({
             id: applicationWorkloadIdentities.id,
@@ -177,7 +185,7 @@ export async function seedOxyApplicationScopes(options: ScopeSeedOptions) {
             credential.type === 'service' && !credential.scopes.length
               ? desired
               : intersectScopes(credential.scopes, desired);
-          const added = after.filter((scope) => !before.includes(scope));
+          const added = after.filter((scope) => !includesScope(before, scope));
           if (added.length)
             expansions.push({
               kind: 'credential',

@@ -63,6 +63,7 @@ export {
   ServerCivicApi,
   ServerLinkedAccountsApi,
   ServerNotificationsApi,
+  ServerEthosApi,
   ServerReputationApi,
 } from './namespaces';
 export type { AppProfileSelfApi, AppProfileSelfPatch } from './namespaces';

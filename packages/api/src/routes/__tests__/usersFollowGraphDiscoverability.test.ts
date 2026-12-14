@@ -130,7 +130,7 @@ describe.each([
     mockGetPublicUserById.mockResolvedValueOnce({
       _id: TARGET,
       accountStatus: 'active',
-      reputationTier: 'restricted',
+      ethosTier: 'restricted',
     });
 
     const res = await getJson(server, `/users/${TARGET}${suffix}`);
@@ -156,7 +156,7 @@ describe.each([
     mockGetPublicUserById.mockResolvedValueOnce({
       _id: TARGET,
       accountStatus: 'active',
-      reputationTier: 'trusted',
+      ethosTier: 'trusted',
       privacySettings: { isPrivateAccount: true },
     });
 

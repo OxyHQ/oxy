@@ -155,7 +155,7 @@ printf "%s\n" "$APP_NAMESPACE" "$SCOPES" "$CREDENTIAL_NAME" "$ISOLATE_CREDENTIAL
 }
 assert.deepEqual(resolveLane(canonicalHomiioApplicationId, 'service'), [
   'homiio',
-  'reputation:write,inference:invoke',
+  'ethos:write,inference:invoke',
   'Service (production)',
   'true',
   'true',
@@ -220,7 +220,7 @@ assert.match(kaanaProvision, /APP_NAMESPACE="kaana"/);
 assert.match(kaanaProvision, /DESTINATION_KEY_NAME="OXY_APPLICATION_KEY"/);
 assert.match(kaanaProvision, /DESTINATION_SECRET_NAME="OXY_APPLICATION_SECRET"/);
 assert.doesNotMatch(kaanaProvision, /homiio|OXY_SERVICE_API_/i);
-assert.match(homiioProvision, /SCOPES="reputation:write,inference:invoke"/);
+assert.match(homiioProvision, /SCOPES="ethos:write,inference:invoke"/);
 assert.match(homiioProvision, /APP_NAMESPACE="homiio"/);
 assert.match(homiioProvision, /DESTINATION_KEY_NAME="OXY_SERVICE_API_KEY"/);
 assert.match(homiioProvision, /DESTINATION_SECRET_NAME="OXY_SERVICE_API_SECRET"/);
@@ -315,7 +315,7 @@ const homiioReconcile = registryArm(reconcile, canonicalHomiioApplicationId);
 const aliaReconcile = registryArm(reconcile, canonicalAliaApplicationId);
 assert.match(inboxReconcile, new RegExp(canonicalInboxCredentialId));
 assert.match(inboxReconcile, /ADD_SCOPES="inference:invoke"/);
-assert.match(homiioReconcile, /ADD_SCOPES="reputation:write,inference:invoke"/);
+assert.match(homiioReconcile, /ADD_SCOPES="ethos:write,inference:invoke"/);
 // Alia's coordinator scope and its Clarity search and page reads are added in
 // place: execution authorizations bind the coordinator credential id, so the
 // reconcile arm must never widen past those three.

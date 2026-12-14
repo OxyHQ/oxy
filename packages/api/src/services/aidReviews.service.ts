@@ -6,7 +6,7 @@
  * for the applicant (ADR 0066). A jury's answer changes no decision: an
  * overturned denial waits for an Oxy staff person.
  *
- * Nothing here reads reputation, civic standing or vouches, and nothing here
+ * Nothing here reads ethos, civic standing or vouches, and nothing here
  * may: they never decide who receives aid (EU AI Act art. 5; GDPR art. 22).
  */
 import { and, eq, isNotNull, lte, notExists } from 'drizzle-orm';

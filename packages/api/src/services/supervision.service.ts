@@ -112,7 +112,7 @@ async function lockPeople(tx: DatabaseOrTransaction, ids: string[]) {
       id: users.id,
       kind: users.kind,
       status: users.accountStatus,
-      reputation: users.reputationTier,
+      ethos: users.ethosTier,
     })
     .from(users)
     .where(inArray(users.id, [...new Set(ids)]))
@@ -121,9 +121,7 @@ async function lockPeople(tx: DatabaseOrTransaction, ids: string[]) {
     .for('no key update');
   if (
     rows.length !== new Set(ids).size ||
-    rows.some(
-      (r) => r.kind !== 'personal' || r.status !== 'active' || r.reputation === 'restricted',
-    )
+    rows.some((r) => r.kind !== 'personal' || r.status !== 'active' || r.ethos === 'restricted')
   )
     throw forbidden();
 }
@@ -143,7 +141,7 @@ async function assertGuardian(tx: DatabaseOrTransaction, childId: string, actorI
         eq(users.id, actorId),
         eq(users.kind, 'personal'),
         eq(users.accountStatus, 'active'),
-        ne(users.reputationTier, 'restricted'),
+        ne(users.ethosTier, 'restricted'),
       ),
     );
   if (!guardian) throw forbidden();
@@ -768,14 +766,14 @@ export async function getPurchase(id: string, actor: string) {
       .where(eq(supervisionProfiles.childAccountId, row.childAccountId));
     if (profile?.status !== 'active' || profile.guardian !== actor) throw missing();
     const [guardian] = await getDb()
-      .select({ kind: users.kind, status: users.accountStatus, reputation: users.reputationTier })
+      .select({ kind: users.kind, status: users.accountStatus, ethos: users.ethosTier })
       .from(users)
       .where(eq(users.id, actor));
     if (
       !guardian ||
       guardian.kind !== 'personal' ||
       guardian.status !== 'active' ||
-      guardian.reputation === 'restricted'
+      guardian.ethos === 'restricted'
     )
       throw missing();
   }
@@ -943,7 +941,7 @@ export async function supervisionPeople(actor: string, input: SafetyPeopleInput)
     .where(
       and(
         eq(users.accountStatus, 'active'),
-        ne(users.reputationTier, 'restricted'),
+        ne(users.ethosTier, 'restricted'),
         visibleOrganizationIdentityPredicate(),
         selection,
         sql`not exists (select 1 from ${blocks} b where (b.user_id = ${actor} and b.blocked_id = ${users.id}) or (b.blocked_id = ${actor} and b.user_id = ${users.id}))`,

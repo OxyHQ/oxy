@@ -1,5 +1,12 @@
 # Changelog — `@oxy.so/core`
 
+## 7.85.0
+
+`@oxy.so/contracts` 7.23.0.
+
+- **Oxy Reputation is now Ethos, by Oxy** — one feature across every Oxy app and service. `oxy.ethos` (`EthosApi`; `ServerEthosApi` with `award` on `OxyServer`), `ethosCategoryLabel`, `ETHOS_CACHE_PREFIX` and `User.ethosTotal`. The SDK calls `/ethos/*`.
+- `oxy.reputation`, `ReputationApi`, `ServerReputationApi`, `reputationCategoryLabel`, `REPUTATION_CACHE_PREFIX` and `User.reputationTotal` remain as `@deprecated` aliases of the same implementation.
+
 ## 7.84.0
 
 Same `@oxy.so/contracts`.

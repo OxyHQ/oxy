@@ -18,6 +18,7 @@ import { peopleSearchDocuments, peopleSearchPlaces } from '../peopleSearch';
 import {
   PEOPLE_SEARCH_ACCOUNTS_FILL_FUNCTION,
   PEOPLE_SEARCH_DOCUMENTS_VERSION,
+  PEOPLE_SEARCH_ETHOS_DDL,
   PEOPLE_SEARCH_FIELD_CHARS,
   PEOPLE_SEARCH_FOLD_MAX_CHARS,
   PEOPLE_SEARCH_FOLD_VERSION,
@@ -102,6 +103,11 @@ afterAll(async () => {
 });
 
 describe('the installed functions and triggers', () => {
+  it('read the Ethos columns as migration 0310 carries them, verbatim', () => {
+    const ethos = migration('0310_ethos_people_search.sql');
+    for (const ddl of PEOPLE_SEARCH_ETHOS_DDL) expect(ethos).toContain(`${ddl};`);
+  });
+
   it('are the ones migrations 0268 and 0269 carry, verbatim', () => {
     const released = migration('0268_people_search_triggers.sql');
     for (const ddl of [...PEOPLE_SEARCH_FUNCTION_DDL, ...PEOPLE_SEARCH_TRIGGER_DDL]) {
@@ -194,11 +200,11 @@ describe('an account and its document', () => {
 
   it.each([
     ['an archived account', { accountStatus: 'archived' as const }, { listable: false }],
-    ['a restricted account', { reputationTier: 'restricted' as const }, { listable: false }],
+    ['a restricted account', { ethosTier: 'restricted' as const }, { listable: false }],
     ['a private account', { privacyIsPrivateAccount: true }, { listable: false }],
     ['a federated account', { type: 'federated' as const }, { type: 'federated' }],
     ['a bot', { kind: 'bot' as const }, { kind: 'bot' }],
-    ['a reputation weight', { reputationRankWeight: 7.5 }, { rankWeight: 7.5 }],
+    ['an ethos weight', { ethosRankWeight: 7.5 }, { rankWeight: 7.5 }],
   ])(
     'carries what a search needs of %s, from an insert and an update',
     async (_case, source, carried) => {
@@ -279,7 +285,7 @@ describe('an account and its document', () => {
 
     await getDb().execute(
       sql`update users set bio = 'x', verified = true, name_first = name_first,
-            reputation_rank_weight = reputation_rank_weight where id = ${id}`,
+            ethos_rank_weight = ethos_rank_weight where id = ${id}`,
     );
 
     expect(await version(id)).toBe(before);

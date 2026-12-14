@@ -58,7 +58,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { applications } from './applications';
 import { createdAt, generatedId, inList, timestamptz, updatedAt } from '@oxy.so/db';
-import { reputationTransactions } from './reputationTransactions';
+import { ethosTransactions } from './ethosTransactions';
 import { users } from './users';
 
 /** Request lifecycle. */
@@ -120,7 +120,7 @@ export const validationRequests = pgTable(
      * The column is already nullable — every request has no award until it is
      * tallied — so NULL is a state every reader handles.
      */
-    resolvedTxnId: text().references(() => reputationTransactions.id, { onDelete: 'set null' }),
+    resolvedTxnId: text().references(() => ethosTransactions.id, { onDelete: 'set null' }),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),

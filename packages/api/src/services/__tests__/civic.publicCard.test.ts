@@ -1,7 +1,7 @@
 /**
  * The public Oxy ID card (civic / Fase 1), against a REAL Postgres.
  *
- * The card is assembled from FOUR tables — `users`, `reputation_balances`,
+ * The card is assembled from FOUR tables — `users`, `ethos_balances`,
  * `personhood_statuses` and the `user_verified_domains` child table — and the
  * three composition rules that can silently break are exactly the ones a mock
  * cannot vouch for:
@@ -32,7 +32,7 @@ import { canonicalize } from '@oxy.so/protocol';
 import type { PublicCard } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
-import { reputationBalances } from '../../db/schema/reputationBalances';
+import { ethosBalances } from '../../db/schema/ethosBalances';
 import { userVerifiedDomains } from '../../db/schema/userVerifiedDomains';
 import { users } from '../../db/schema/users';
 import { buildSignedPublicCard } from '../civic/publicCard.service';
@@ -64,9 +64,9 @@ async function makeUser(overrides: Partial<typeof users.$inferInsert> = {}): Pro
 
 async function seedBalance(
   userId: string,
-  trustTier: (typeof reputationBalances.$inferInsert)['trustTier'],
+  trustTier: (typeof ethosBalances.$inferInsert)['trustTier'],
 ) {
-  await getDb().insert(reputationBalances).values({ userId, trustTier });
+  await getDb().insert(ethosBalances).values({ userId, trustTier });
 }
 
 async function seedPersonhood(userId: string, isRealPerson: boolean) {
@@ -284,7 +284,7 @@ describe('accounts that must not have a card', () => {
   });
 
   it('returns null for a restricted-tier account', async () => {
-    const userId = await makeUser({ reputationTier: 'restricted' });
+    const userId = await makeUser({ ethosTier: 'restricted' });
     expect(await buildSignedPublicCard(userId)).toBeNull();
   });
 });

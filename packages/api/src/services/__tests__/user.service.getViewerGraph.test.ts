@@ -108,7 +108,7 @@ describe('eligibility', () => {
   it('drops an archived or restricted-tier account from following and mutuals', async () => {
     const [viewer, visible] = await makeUsers(2);
     const [archived] = await makeUsers(1, { accountStatus: 'archived' });
-    const [restrictedTier] = await makeUsers(1, { reputationTier: 'restricted' });
+    const [restrictedTier] = await makeUsers(1, { ethosTier: 'restricted' });
 
     await getDb()
       .insert(userFollows)

@@ -496,7 +496,7 @@
     },
     "packages/contracts": {
       "name": "@oxy.so/contracts",
-      "version": "7.22.0",
+      "version": "7.23.0",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -511,7 +511,7 @@
     },
     "packages/core": {
       "name": "@oxy.so/core",
-      "version": "7.84.0",
+      "version": "7.85.0",
       "dependencies": {
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "catalog:",

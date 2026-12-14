@@ -325,7 +325,7 @@ it('lets supervised people list and upload only their own private files without 
   } finally {
     complete.mockRestore();
   }
-  await getDb().update(users).set({ reputationTier: 'restricted' }).where(eq(users.id, child));
+  await getDb().update(users).set({ ethosTier: 'restricted' }).where(eq(users.id, child));
   expect((await fetch(`${origin}/assets/${own.id}`, { headers })).status).toBe(401);
 });
 
@@ -484,7 +484,7 @@ it('returns only minimal active employer identities to children and adults, reso
     .where(eq(users.id, privateOrg.accountId));
   await getDb()
     .update(users)
-    .set({ reputationTier: 'restricted' })
+    .set({ ethosTier: 'restricted' })
     .where(eq(users.id, restricted.accountId));
   await getDb().insert(blocks).values({ userId: blocked.accountId, blockedId: child });
   const request = async (body: unknown, bearer?: string) => {

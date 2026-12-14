@@ -1,18 +1,18 @@
 /**
  * `application_moderation_trust` — an application's own moderation standing, and
- * the gate on whether its decisions may touch global reputation.
+ * the gate on whether its decisions may touch global ethos.
  *
  * Ported from `models/ApplicationModerationTrust.ts`. An external application
  * can abuse the moderation system as readily as a person can — forged evidence,
  * unreliable identity bindings, a policy written to launder harassment — so the
- * application carries standing too, and `global_reputation_effects_allowed` is
+ * application carries standing too, and `global_ethos_effects_allowed` is
  * the gate.
  *
  * ## The ABSENCE of a row is the safe default, which is why this is not columns
  *   on `applications`
  *
  * A newly-integrated application has NO trust row, and
- * `moderationReputation.service.ts:358` treats that as `sandbox` with global
+ * `moderationEthos.service.ts:358` treats that as `sandbox` with global
  * effects DISALLOWED. Folding these fields into `applications` with defaults
  * would produce the same values but destroy the distinction between "never
  * reviewed" and "reviewed and set to the defaults" — and that distinction is
@@ -62,11 +62,11 @@ export const applicationModerationTrust = pgTable(
     /** Assessed quality of the application's own policy. */
     policyQuality: doublePrecision().notNull().default(0),
     /**
-     * THE gate on global reputation effects. Defaults to false, and an absent
+     * THE gate on global ethos effects. Defaults to false, and an absent
      * ROW is read as false too, so local-only is the safe default in both
      * states.
      */
-    globalReputationEffectsAllowed: boolean().notNull().default(false),
+    globalEthosEffectsAllowed: boolean().notNull().default(false),
     /**
      * The staff principal who last changed the gate. `SET NULL` — an audit
      * pointer must not be able to delete the standing it annotates, and NULL

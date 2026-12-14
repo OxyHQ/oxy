@@ -6,9 +6,9 @@
  * `app_user_signals.endorsement_score` — the roll-up is recomputable at any time
  * by summing the live edges per `(application_id, member_id)`.
  *
- * `weight` is the OWNER's reputation-derived ranking weight AT APPLY TIME,
+ * `weight` is the OWNER's ethos-derived ranking weight AT APPLY TIME,
  * stored so a later `remove` subtracts exactly what was added even if the
- * owner's reputation has changed since.
+ * owner's ethos has changed since.
  *
  * ## `source_id`: NULL, and `NULLS NOT DISTINCT`
  *
@@ -49,7 +49,7 @@ export const appEndorsementEdges = pgTable(
     ownerId: text()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** The endorsed. This is who the roll-up and the reputation award are for. */
+    /** The endorsed. This is who the roll-up and the ethos award are for. */
     memberId: text()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),

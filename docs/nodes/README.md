@@ -6,7 +6,7 @@
 > the node and on Oxy with the **same code**. This is Fase 5 of the Oxy ID
 > initiative.
 >
-> Related: [Identity / Oxy ID](../identity/README.md) · [Reputation](../reputation/README.md) ·
+> Related: [Identity / Oxy ID](../identity/README.md) · [Ethos](../ethos/README.md) ·
 > [Architecture](../architecture/overview.md) · [Changelog](../CHANGELOG.md)
 
 ---
@@ -35,7 +35,7 @@ in Oxy's own DB (`did.service.ts`), never by reaching the node.
   (heavy media is *not* copied — the node pins on demand)
 
 **NOT on the node** — derived/aggregated data that is recomputed, not owned:
-feeds, indexes, search, reputation scores, notifications.
+feeds, indexes, search, ethos scores, notifications.
 
 ---
 

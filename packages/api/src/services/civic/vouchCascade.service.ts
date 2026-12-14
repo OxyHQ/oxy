@@ -3,7 +3,7 @@
  *
  * When a person is proven fake by a FIRM fact (a failed personhood audit, or a
  * reversed personhood award; never an unresolved report), everyone who staked a
- * signed vouch on them loses reputation, and so do the people who vouched for
+ * signed vouch on them loses ethos, and so do the people who vouched for
  * those people, further attenuated by distance:
  *
  *     penalty = stake x 0.5^(depth - 1),  depth 1..3,  never more than the stake
@@ -36,7 +36,7 @@
  * ## Reversible
  *
  * {@link reverseVouchCascade} appends a compensating row per penalty (the ledger
- * stays append-only) and is what `reputationService.afterReversal` runs when a
+ * stays append-only) and is what `ethosService.afterReversal` runs when a
  * cascade row is overturned. The vouch edges the cascade marked `slashed` stay
  * `slashed`: restoring a staked signature is the voucher's decision, not ours.
  *
@@ -50,9 +50,9 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
-import { reputationService, type ReviewInput } from '../reputation.service';
-import { findReputationRule } from '../reputationRules';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
+import { ethosService, type ReviewInput } from '../ethos.service';
+import { findEthosRule } from '../ethosRules';
 import { logBackgroundFailure } from '../../utils/databaseReadOnly';
 import {
   VOUCH_CASCADE_MAX_DEPTH,
@@ -62,7 +62,7 @@ import {
   VOUCH_CASCADE_WINDOW_CAP,
   VOUCH_CASCADE_WINDOW_MS,
   vouchCascadePenalty,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 import { logger } from '../../utils/logger';
 
 export interface VouchCascadeEvent {
@@ -172,20 +172,20 @@ async function lossInWindow(userIds: string[]): Promise<Map<string, number>> {
   const since = new Date(Date.now() - VOUCH_CASCADE_WINDOW_MS);
   const rows = await getDb()
     .select({
-      userId: reputationTransactions.userId,
-      lost: sql<number>`coalesce(-sum(${reputationTransactions.points}), 0)::int`,
+      userId: ethosTransactions.userId,
+      lost: sql<number>`coalesce(-sum(${ethosTransactions.points}), 0)::int`,
     })
-    .from(reputationTransactions)
+    .from(ethosTransactions)
     .where(
       and(
-        inArray(reputationTransactions.userId, userIds),
-        eq(reputationTransactions.actionType, VOUCH_CASCADE_SLASHED_ACTION),
-        eq(reputationTransactions.status, 'active'),
-        lt(reputationTransactions.points, 0),
-        gt(reputationTransactions.createdAt, since),
+        inArray(ethosTransactions.userId, userIds),
+        eq(ethosTransactions.actionType, VOUCH_CASCADE_SLASHED_ACTION),
+        eq(ethosTransactions.status, 'active'),
+        lt(ethosTransactions.points, 0),
+        gt(ethosTransactions.createdAt, since),
       ),
     )
-    .groupBy(reputationTransactions.userId);
+    .groupBy(ethosTransactions.userId);
   return new Map(rows.map((row) => [row.userId, row.lost]));
 }
 
@@ -199,7 +199,7 @@ const CASCADE_REASON =
  */
 export async function runVouchCascade(event: VouchCascadeEvent): Promise<PlannedPenalty[]> {
   const plan = await planVouchCascade(event);
-  const rule = findReputationRule(VOUCH_CASCADE_SLASHED_ACTION);
+  const rule = findEthosRule(VOUCH_CASCADE_SLASHED_ACTION);
   if (!rule) throw new Error('vouch_cascade_slashed has no rule');
 
   const userIds = plan.penalties.map((p) => p.userId);
@@ -207,13 +207,13 @@ export async function runVouchCascade(event: VouchCascadeEvent): Promise<Planned
 
   if (userIds.length > 0) {
     const already = await getDb()
-      .select({ userId: reputationTransactions.userId })
-      .from(reputationTransactions)
+      .select({ userId: ethosTransactions.userId })
+      .from(ethosTransactions)
       .where(
         and(
-          eq(reputationTransactions.causedBy, event.eventId),
-          inArray(reputationTransactions.userId, userIds),
-          isNull(reputationTransactions.reversedTransactionId),
+          eq(ethosTransactions.causedBy, event.eventId),
+          inArray(ethosTransactions.userId, userIds),
+          isNull(ethosTransactions.reversedTransactionId),
         ),
       );
     const done = new Set(already.map((row) => row.userId));
@@ -233,7 +233,7 @@ export async function runVouchCascade(event: VouchCascadeEvent): Promise<Planned
     if (rows.length > 0) {
       await getDb().transaction(async (tx) => {
         const inserted = await tx
-          .insert(reputationTransactions)
+          .insert(ethosTransactions)
           .values(
             rows.map(({ penalty, points }) => ({
               userId: penalty.userId,
@@ -256,11 +256,11 @@ export async function runVouchCascade(event: VouchCascadeEvent): Promise<Planned
             })),
           )
           .onConflictDoNothing()
-          .returning({ userId: reputationTransactions.userId });
+          .returning({ userId: ethosTransactions.userId });
         const landed = new Set(inserted.map((row) => row.userId));
         applied = rows.filter((row) => landed.has(row.penalty.userId)).map((row) => row.penalty);
         for (const userId of landed) {
-          await reputationService.recalculateBalance(userId, tx);
+          await ethosService.recalculateBalance(userId, tx);
         }
       });
     }
@@ -297,21 +297,21 @@ export async function runVouchCascade(event: VouchCascadeEvent): Promise<Planned
  */
 export async function reverseVouchCascade(eventId: string, review: ReviewInput): Promise<number> {
   const open = await getDb()
-    .select({ id: reputationTransactions.id, userId: reputationTransactions.userId })
-    .from(reputationTransactions)
+    .select({ id: ethosTransactions.id, userId: ethosTransactions.userId })
+    .from(ethosTransactions)
     .where(
       and(
-        eq(reputationTransactions.causedBy, eventId),
-        isNotNull(reputationTransactions.depth),
-        isNull(reputationTransactions.reversedTransactionId),
-        eq(reputationTransactions.status, 'active'),
+        eq(ethosTransactions.causedBy, eventId),
+        isNotNull(ethosTransactions.depth),
+        isNull(ethosTransactions.reversedTransactionId),
+        eq(ethosTransactions.status, 'active'),
       ),
     );
   if (open.length === 0) return 0;
 
   await getDb().transaction(async (tx) => {
     for (const row of open) {
-      await reputationService.reverseTransaction(row.id, review, tx);
+      await ethosService.reverseTransaction(row.id, review, tx);
     }
   });
 

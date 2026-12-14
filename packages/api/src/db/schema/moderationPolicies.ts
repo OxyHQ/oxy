@@ -81,7 +81,7 @@ export const moderationPolicies = pgTable(
     /** Ceiling on the multi-finding multiplier, relative to the primary effect. */
     multiFindingCap: doublePrecision().notNull(),
     /**
-     * Whether a decision still marked `provisional` may already move reputation.
+     * Whether a decision still marked `provisional` may already move ethos.
      * The baseline is the conservative NO; a version may permit it for a narrow
      * class of severe, time-critical harm, which is why it is per-version.
      */

@@ -17,7 +17,7 @@
  * signed can never be renamed.
  *
  * v1 only ever carried `identity` / `profile` (already in production); v2 added
- * the civic record types (reputation attestations, real-life / peer validations,
+ * the civic record types (ethos attestations, real-life / peer validations,
  * personhood vouches, verifiable credentials) and the user-node registration
  * record.
  *
@@ -58,6 +58,9 @@ import { z } from 'zod';
 export const oxySignedRecordTypeSchema = z.enum([
   'identity',
   'profile',
+  'ethos_attestation',
+  // Former name of `ethos_attestation`. Records already signed with it stay valid
+  // forever (the type is part of the signed bytes); nothing signs it any more.
   'reputation_attestation',
   'real_life_attestation',
   'validation_verdict',

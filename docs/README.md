@@ -76,8 +76,8 @@ boundaries remain. Delivery is tracked separately in the
 | [identity/ios-keychain-access-groups.md](identity/ios-keychain-access-groups.md) | DECIDED and implemented (ADR 0062): the iOS keychain split — identity secrets only in Commons' group, the wallet's signing keys in the wallet group (Commons, Peable), public keys shared; the migration and the release order |
 | [identity/account-events.md](identity/account-events.md) | Account deletion → relying parties: signed `account.deleted` Security Event Token, webhook push with retries, `GET /account-events` pull feed, retention |
 | [identity/app-profiles.md](identity/app-profiles.md) | Per-application profile overrides (ADR 0073): the surface registry, the one resolver, owner and application routes, scopes, events, privacy |
-| [reputation/README.md](reputation/README.md) | Oxy Trust ledger (tiers/influence), crypto-owned reputation, F2 real-life attestation + validator jury, F3 proof-of-personhood, F4 verifiable credentials |
-| [reputation/identity-signals.md](reputation/identity-signals.md) | What Oxy tells CrowdSource about a person (outside the EEA, under 14, linked accounts), the outbox and worker, the backfill |
+| [ethos/README.md](ethos/README.md) | Oxy Trust ledger (tiers/influence), crypto-owned ethos, F2 real-life attestation + validator jury, F3 proof-of-personhood, F4 verifiable credentials |
+| [ethos/identity-signals.md](ethos/identity-signals.md) | What Oxy tells CrowdSource about a person (outside the EEA, under 14, linked accounts), the outbox and worker, the backfill |
 | [nodes/README.md](nodes/README.md) | The data-node model, `@oxy.so/node` server, registration, Oxy→node export, node→Oxy ingest (verify/LWW/fork/counter-sign), managed vault |
 | [inference/README.md](inference/README.md) | **Start here for inference.** The developer guide: exact model vs power level vs app default, who owns what (app / Alia / Oxy edge / Kaana), request examples, errors, glossary |
 | [inference/status.md](inference/status.md) | The inference status board: what is built, where, and the remaining rollout gates |
@@ -85,7 +85,7 @@ boundaries remain. Delivery is tracked separately in the
 | [telemetry.md](telemetry.md) | Anonymous activity headers, 60-second cardinality, collector/realtime boundaries and privacy contract |
 | [runbooks/README.md](runbooks/README.md) | Rotation and break-glass procedures for every credential Oxy issues — trigger, commands, how to verify the write took, rollback, and what to do when the normal path is unavailable. The AWS half stays in `oxy-infra`. |
 | [architecture/oxy-auth-platform.md](architecture/oxy-auth-platform.md) | The auth platform master plan (phases, decisions, target architecture) |
-| [CHANGELOG.md](CHANGELOG.md) | Chronological "what changed and why" for the whole F0→F5 + Oxy ID rename + Commons/Reputation UI initiative, with commit SHAs |
+| [CHANGELOG.md](CHANGELOG.md) | Chronological "what changed and why" for the whole F0→F5 + Oxy ID rename + Commons/Ethos UI initiative, with commit SHAs |
 
 ### Reading paths
 
@@ -105,7 +105,7 @@ boundaries remain. Delivery is tracked separately in the
   exact audience, catalogue route, signed Kaana binding and charging stage rather
   than inferring production reachability from merged code.
 - **Working on Oxy ID / Commons / civic features?** Read
-  [identity/README.md](identity/README.md) → [reputation/README.md](reputation/README.md)
+  [identity/README.md](identity/README.md) → [ethos/README.md](ethos/README.md)
   → [nodes/README.md](nodes/README.md), in that order — each builds on the prior.
 - **Want the history?** [CHANGELOG.md](CHANGELOG.md) maps every phase to its
   commits.

@@ -9,17 +9,17 @@ import { eq, sql } from 'drizzle-orm';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { users } from '../../db/schema/users';
 import { buildUserDid } from '../did.service';
 import { getHead } from '../repoLog.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
 import { signRecordEnvelope, verifyAndStoreRecord } from '../signedRecord.service';
 import { reverseVouchCascade, runVouchCascade } from '../civic/vouchCascade.service';
 import {
   VOUCH_CASCADE_SLASHED_ACTION,
   VOUCH_CASCADE_WINDOW_CAP,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 
 interface Person {
   id: string;
@@ -75,14 +75,14 @@ const later = () => new Promise((resolve) => setTimeout(resolve, 15));
 async function cascadeRows(userId: string) {
   return getDb()
     .select({
-      points: reputationTransactions.points,
-      depth: reputationTransactions.depth,
-      causedBy: reputationTransactions.causedBy,
-      status: reputationTransactions.status,
-      reversed: reputationTransactions.reversedTransactionId,
+      points: ethosTransactions.points,
+      depth: ethosTransactions.depth,
+      causedBy: ethosTransactions.causedBy,
+      status: ethosTransactions.status,
+      reversed: ethosTransactions.reversedTransactionId,
     })
-    .from(reputationTransactions)
-    .where(eq(reputationTransactions.userId, userId));
+    .from(ethosTransactions)
+    .where(eq(ethosTransactions.userId, userId));
 }
 
 async function net(userId: string): Promise<number> {
@@ -214,7 +214,7 @@ describe('vouch cascade', () => {
     const [fake, a] = await Promise.all([person(), person()]);
     await vouch(a, fake, 30);
     await getDb()
-      .insert(reputationTransactions)
+      .insert(ethosTransactions)
       .values({
         userId: a.id,
         points: -(VOUCH_CASCADE_WINDOW_CAP - 10),
@@ -238,12 +238,12 @@ describe('vouch cascade', () => {
     const ev = event(fake);
     await runVouchCascade(ev);
     const [first] = await getDb()
-      .select({ id: reputationTransactions.id })
-      .from(reputationTransactions)
-      .where(eq(reputationTransactions.userId, a.id));
+      .select({ id: ethosTransactions.id })
+      .from(ethosTransactions)
+      .where(eq(ethosTransactions.userId, a.id));
 
     // The appeal path: overturning the first penalty runs `afterReversal`.
-    await reputationService.reverseTransaction(first.id, { reason: 'appeal upheld' });
+    await ethosService.reverseTransaction(first.id, { reason: 'appeal upheld' });
 
     expect(await net(a.id)).toBe(0);
     expect(await net(b.id)).toBe(0);
@@ -253,8 +253,8 @@ describe('vouch cascade', () => {
     expect(await reverseVouchCascade(ev.eventId, {})).toBe(0);
     const [{ count }] = await getDb()
       .select({ count: sql<number>`count(*)::int` })
-      .from(reputationTransactions)
-      .where(eq(reputationTransactions.causedBy, ev.eventId));
+      .from(ethosTransactions)
+      .where(eq(ethosTransactions.causedBy, ev.eventId));
     expect(count).toBe(4);
   });
 });

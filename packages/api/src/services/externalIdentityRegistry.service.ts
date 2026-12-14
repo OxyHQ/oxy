@@ -175,7 +175,7 @@ export function canonicalExternalUserMapQuery(seedQuery: SQL): SQL {
     left join external_identities identity on identity.user_id = members.user_id
     join users visible_member on visible_member.id = members.user_id
     group by members.root_id
-    having bool_and(visible_member.account_status <> 'archived' and visible_member.reputation_tier <> 'restricted' and visible_member.privacy_is_private_account = false)`;
+    having bool_and(visible_member.account_status <> 'archived' and visible_member.ethos_tier <> 'restricted' and visible_member.privacy_is_private_account = false)`;
 }
 
 export async function getEquivalentUserGroups(

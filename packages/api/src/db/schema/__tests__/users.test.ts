@@ -256,7 +256,7 @@ describe('closed value sets and value constraints', () => {
     ['kind', 'chapter'],
     ['account_status', 'suspended'],
     ['type', 'daemon'],
-    ['reputation_tier', 'legendary'],
+    ['ethos_tier', 'legendary'],
     ['preference_theme', 'sepia'],
     ['preference_display_currency', 'XXX'],
     ['organization_category', 'syndicate'],
@@ -277,7 +277,7 @@ describe('closed value sets and value constraints', () => {
     ['kind', 'organization'],
     ['account_status', 'archived'],
     ['type', 'federated'],
-    ['reputation_tier', 'high_trust'],
+    ['ethos_tier', 'high_trust'],
     ['preference_theme', 'dark'],
     ['preference_display_currency', 'EUR'],
     ['preference_display_currency', 'FAIR'],
@@ -351,8 +351,8 @@ describe('defaults', () => {
         accountStatus: users.accountStatus,
         type: users.type,
         verified: users.verified,
-        reputationTier: users.reputationTier,
-        reputationRankWeight: users.reputationRankWeight,
+        ethosTier: users.ethosTier,
+        ethosRankWeight: users.ethosRankWeight,
         isStaff: users.isStaff,
         isSeedVerifier: users.isSeedVerifier,
         isSensitive: users.isSensitive,
@@ -373,8 +373,8 @@ describe('defaults', () => {
     expect(row.accountStatus).toBe('active');
     expect(row.type).toBe('local');
     expect(row.verified).toBe(false);
-    expect(row.reputationTier).toBe('new');
-    expect(row.reputationRankWeight).toBe(0.1);
+    expect(row.ethosTier).toBe('new');
+    expect(row.ethosRankWeight).toBe(0.1);
     expect(row.isStaff).toBe(false);
     expect(row.isSeedVerifier).toBe(false);
     expect(row.isSensitive).toBe(false);

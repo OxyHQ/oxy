@@ -63,6 +63,7 @@ import { applications } from "../src/db/schema/applications";
 import { users } from "../src/db/schema/users";
 import { recordCredentialLifecycleEvent } from "../src/services/applicationCredentialAudit.service";
 import { APPLICATION_SCOPES } from "../src/utils/applicationScopes";
+import { hasExactRegisteredScopes } from "../src/utils/serviceCredentialScopeRotations";
 import { isCredentialUsable } from "../src/utils/credentialUsability";
 import { logger } from "../src/utils/logger";
 import { reconcilePendingCredentials } from "../src/utils/serviceCredentialPendingReconciliation";
@@ -141,15 +142,6 @@ function parseAndValidateScopes(raw: string | undefined): string[] {
 
 	// De-duplicate while preserving order.
 	return Array.from(new Set(scopes));
-}
-
-function hasExactScopeSet(
-	actual: readonly string[],
-	requested: readonly string[],
-): boolean {
-	if (actual.length !== requested.length) return false;
-	const requestedScopes = new Set(requested);
-	return actual.every((scope) => requestedScopes.has(scope));
 }
 
 /**
@@ -379,7 +371,7 @@ async function run(): Promise<void> {
 		});
 		const usableCredentials = candidateRows.filter(isCredentialUsable);
 		const exactScopeCredentials = usableCredentials.filter((credential) =>
-			hasExactScopeSet(credential.scopes, scopes),
+			hasExactRegisteredScopes(credential.scopes, scopes),
 		);
 		if (exactScopeCredentials.length > 1) {
 			throw new Error(
@@ -411,7 +403,10 @@ async function run(): Promise<void> {
 				publicKey: existing.publicKey,
 				type: "service",
 				environment,
-				scopes: existing.scopes,
+				// The requested spelling of the authority just matched: a stored
+				// `reputation:*` scope is its `ethos:*` one, and the workflow
+				// compares these strings with what it asked for.
+				scopes,
 				action: "reuse",
 				reused: true,
 				rotatedFromCredentialId: null,

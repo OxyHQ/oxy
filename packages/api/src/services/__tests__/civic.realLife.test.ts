@@ -6,7 +6,7 @@
  * B's OWN key; the server awards A +25 and records B as the counterparty who can
  * later be slashed for it. The suite this replaces mocked the signature check,
  * the chain store, the nonce model, the graph-exclusion predicate, the user
- * model AND the reputation service — so the ONLY thing left running was the
+ * model AND the ethos service — so the ONLY thing left running was the
  * ordering of the `if`s, and every assertion was about the arguments handed to a
  * mock. It could not see a single row: not the award, not the burned nonce, not
  * the stored envelope, and above all not whether a rejected attempt left the
@@ -33,20 +33,17 @@ import { and, eq } from 'drizzle-orm';
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { civicNonces } from '../../db/schema/civicNonces';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { sessions } from '../../db/schema/sessions';
 import { signedRecords } from '../../db/schema/signedRecords';
 import { userFollows } from '../../db/schema/userFollows';
 import { users } from '../../db/schema/users';
-import { REPUTATION_ATTESTATION_COLLECTION } from '../civic/attestation.service';
+import { ETHOS_ATTESTATION_COLLECTION } from '../civic/attestation.service';
 import { submitRealLifeAttestation } from '../civic/realLife.service';
 import { buildUserDid } from '../did.service';
 import { getHead } from '../repoLog.service';
 import { signRecordEnvelope } from '../signedRecord.service';
-import {
-  REAL_LIFE_ATTESTED_ACTION,
-  REAL_LIFE_ATTESTED_POINTS,
-} from '../../utils/reputation.constants';
+import { REAL_LIFE_ATTESTED_ACTION, REAL_LIFE_ATTESTED_POINTS } from '../../utils/ethos.constants';
 import { REAL_LIFE_NONCE_MAX_AGE_MS } from '../../utils/civic.constants';
 
 const oxyKey = generateSecp256k1KeyPair();
@@ -152,17 +149,17 @@ async function attestation(
 async function awards(subjectUserId: string) {
   return getDb()
     .select({
-      id: reputationTransactions.id,
-      points: reputationTransactions.points,
-      createdByUserId: reputationTransactions.createdByUserId,
-      sourceActionId: reputationTransactions.sourceActionId,
-      metadata: reputationTransactions.metadata,
+      id: ethosTransactions.id,
+      points: ethosTransactions.points,
+      createdByUserId: ethosTransactions.createdByUserId,
+      sourceActionId: ethosTransactions.sourceActionId,
+      metadata: ethosTransactions.metadata,
     })
-    .from(reputationTransactions)
+    .from(ethosTransactions)
     .where(
       and(
-        eq(reputationTransactions.userId, subjectUserId),
-        eq(reputationTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
+        eq(ethosTransactions.userId, subjectUserId),
+        eq(ethosTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
       ),
     );
 }
@@ -260,7 +257,7 @@ describe('an accepted attestation', () => {
       .where(
         and(
           eq(signedRecords.userId, subject),
-          eq(signedRecords.nsid, REPUTATION_ATTESTATION_COLLECTION),
+          eq(signedRecords.nsid, ETHOS_ATTESTATION_COLLECTION),
         ),
       );
     expect(provenance).toBeDefined();

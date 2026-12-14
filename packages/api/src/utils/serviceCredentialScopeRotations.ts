@@ -10,6 +10,8 @@
  * configures for that application.
  */
 
+import { canonicalScope } from "./applicationScopes";
+
 export interface RegisteredScopeRotation {
   applicationId: string;
   environment: "production";
@@ -35,13 +37,13 @@ export const REGISTERED_SCOPE_ROTATIONS: readonly RegisteredScopeRotation[] =
         "clarity:index",
       ]),
     }),
-    // Homiio: the production service lane predates reputation:write +
+    // Homiio: the production service lane predates ethos:write +
     // inference:invoke and has no running consumer to roll.
     Object.freeze({
       applicationId: "6a2f851751b784a86fd0e922",
       environment: "production",
       credentialName: "Service (production)",
-      scopes: Object.freeze(["reputation:write", "inference:invoke"]),
+      scopes: Object.freeze(["ethos:write", "inference:invoke"]),
     }),
   ]);
 
@@ -49,11 +51,12 @@ export function hasExactRegisteredScopes(
   actual: readonly string[],
   expected: readonly string[],
 ): boolean {
-  const actualSet = new Set(actual);
+  // Canonically: a stored `reputation:*` scope is the registered `ethos:*` one.
+  const actualSet = new Set(actual.map(canonicalScope));
   return (
     actual.length === expected.length &&
     actualSet.size === expected.length &&
-    expected.every((scope) => actualSet.has(scope))
+    expected.every((scope) => actualSet.has(canonicalScope(scope)))
   );
 }
 

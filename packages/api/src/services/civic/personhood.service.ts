@@ -6,7 +6,7 @@
  * attestations + an on-device biometric signal, MINUS sybil penalties. A user
  * NEVER self-awards: a voucher signs a self-issued `personhood_vouch` record and
  * THIS service decides eligibility, records the stake, calls
- * `reputationService.award` in-process for the subject, and recomputes the
+ * `ethosService.award` in-process for the subject, and recomputes the
  * subject's personhood. Mirrors the trust model of `realLife.service`.
  *
  * Anti-gaming layers, all reusing the Fase 2 substrate:
@@ -28,14 +28,14 @@ import { getDb } from '../../config/postgres';
 import { isUniqueViolation } from '@oxy.so/db';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationBalances } from '../../db/schema/reputationBalances';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosBalances } from '../../db/schema/ethosBalances';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { users } from '../../db/schema/users';
 import { isSelfIssuedByUser, parseUserDid } from '../did.service';
 import { verifyAndStoreRecord } from '../signedRecord.service';
 import { isSockPuppetRelation } from './graphExclusion';
 import { computeSybilPenalty } from './sybil.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
 import { scheduleVouchCascade } from './vouchCascade.service';
 import { personhoodScore, type PersonhoodInputs } from '../../utils/personhoodDerive';
 import {
@@ -44,7 +44,7 @@ import {
   REAL_LIFE_ATTESTED_ACTION,
   VOUCH_SLASHED_ACTION,
   clamp,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 import {
   MIN_VOUCHER_PERSONHOOD,
   PERSONHOOD_VOUCH_EXCLUSION_HOPS,
@@ -142,9 +142,9 @@ async function weightedVouchScore(
   }
   const voucherIds = vouches.map((vouch) => vouch.voucherUserId);
   const balances = await getDb()
-    .select({ userId: reputationBalances.userId, trustTier: reputationBalances.trustTier })
-    .from(reputationBalances)
-    .where(inArray(reputationBalances.userId, voucherIds));
+    .select({ userId: ethosBalances.userId, trustTier: ethosBalances.trustTier })
+    .from(ethosBalances)
+    .where(inArray(ethosBalances.userId, voucherIds));
   const tierById = new Map<string, string>();
   for (const balance of balances) {
     tierById.set(balance.userId, balance.trustTier);
@@ -167,14 +167,14 @@ async function weightedVouchScore(
  */
 async function isBiometricBound(subjectUserId: string): Promise<boolean> {
   const [txn] = await getDb()
-    .select({ id: reputationTransactions.id })
-    .from(reputationTransactions)
+    .select({ id: ethosTransactions.id })
+    .from(ethosTransactions)
     .where(
       and(
-        eq(reputationTransactions.userId, subjectUserId),
-        eq(reputationTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
-        eq(reputationTransactions.status, 'active'),
-        sql`${reputationTransactions.metadata} @> '{"biometricOk":true}'::jsonb`,
+        eq(ethosTransactions.userId, subjectUserId),
+        eq(ethosTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
+        eq(ethosTransactions.status, 'active'),
+        sql`${ethosTransactions.metadata} @> '{"biometricOk":true}'::jsonb`,
       ),
     )
     .limit(1);
@@ -185,12 +185,12 @@ async function isBiometricBound(subjectUserId: string): Promise<boolean> {
 async function realLifeCount(subjectUserId: string): Promise<number> {
   const [totals] = await getDb()
     .select({ total: count() })
-    .from(reputationTransactions)
+    .from(ethosTransactions)
     .where(
       and(
-        eq(reputationTransactions.userId, subjectUserId),
-        eq(reputationTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
-        eq(reputationTransactions.status, 'active'),
+        eq(ethosTransactions.userId, subjectUserId),
+        eq(ethosTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
+        eq(ethosTransactions.status, 'active'),
       ),
     );
   return totals?.total ?? 0;
@@ -199,9 +199,9 @@ async function realLifeCount(subjectUserId: string): Promise<number> {
 /**
  * Recompute + persist a user's `PersonhoodStatus` from their active vouches,
  * real-life attestations, biometric signal, and sybil penalty. Mirrors
- * `User.verified` to `isRealPerson` so the reputation `deriveTrustTier` promotes
+ * `User.verified` to `isRealPerson` so the ethos `deriveTrustTier` promotes
  * a real person to the `verified` tier; when `verified` actually flips, the
- * reputation balance is recalculated and `userCache` invalidated. Only a
+ * ethos balance is recalculated and `userCache` invalidated. Only a
  * `personal` account is a person: a project, organization, bot or channel keeps
  * its score but is never mirrored to `verified`.
  */
@@ -271,7 +271,7 @@ export async function recomputePersonhood(userId: string): Promise<PersonhoodSta
     })
     .returning();
 
-  // Mirror onto users.verified so the reputation tier reflects personhood. Only
+  // Mirror onto users.verified so the ethos tier reflects personhood. Only
   // write + recompute + invalidate when the flag actually changes.
   const verified = derived.isRealPerson && user?.kind === 'personal';
   if ((user?.verified === true) !== verified) {
@@ -279,13 +279,13 @@ export async function recomputePersonhood(userId: string): Promise<PersonhoodSta
     if (verified) {
       // Earned, once: the ledger refuses a second `personhood_verified` for the
       // same person however often the flag flips back and forth.
-      await reputationService.award({
+      await ethosService.award({
         userId,
         actionType: PERSONHOOD_VERIFIED_ACTION,
         sourceActionType: PERSONHOOD_VERIFIED_ACTION,
       });
     }
-    await reputationService.recalculateBalance(userId);
+    await ethosService.recalculateBalance(userId);
     userCache.invalidate(userId);
   }
 
@@ -385,7 +385,7 @@ export async function vouchForPerson(
 
   // Reject any existing vouch for this pair BEFORE appending a signed record.
   // Withdrawn/slashed vouches remain audit history and must not make the pair
-  // eligible for a fresh reputation award — so this lookup is deliberately
+  // eligible for a fresh ethos award — so this lookup is deliberately
   // BROADER than the partial unique index, which only covers `active` rows.
   const [existing] = await getDb()
     .select({ id: personhoodVouches.id })
@@ -431,7 +431,7 @@ export async function vouchForPerson(
   // Award the subject — no self-award: the SERVICE awards, referencing the
   // voucher's envelope as provenance and recording the voucher (so they can be
   // slashed if the subject is later proven fake).
-  const txn = await reputationService.award({
+  const txn = await ethosService.award({
     userId: subjectUserId,
     actionType: PERSONHOOD_VOUCHED_ACTION,
     createdByUserId: voucherUserId,
@@ -464,9 +464,9 @@ export type WithdrawResult = { ok: true } | { ok: false; reason: 'not_found' };
  * Withdraw the caller's active vouch for `subjectUserId`. The vouch flips to
  * `withdrawn` (kept for audit) so it no longer contributes to the subject's
  * personhood; the subject is recomputed (which may demote them below θ). The
- * already-awarded `personhood_vouched` reputation points are NOT clawed back,
+ * already-awarded `personhood_vouched` ethos points are NOT clawed back,
  * and the historical vouch still prevents re-vouching the same pair to avoid
- * farming reputation through withdraw/re-vouch loops.
+ * farming ethos through withdraw/re-vouch loops.
  */
 export async function withdrawVouch(
   voucherUserId: string,

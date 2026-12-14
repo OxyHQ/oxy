@@ -8,7 +8,7 @@
  * isolation and imported by the scorer without loading the schema.
  */
 
-import { clamp, INFLUENCE_MIN, INFLUENCE_MAX } from './reputation.constants';
+import { clamp, INFLUENCE_MIN, INFLUENCE_MAX } from './ethos.constants';
 
 /** The scoring signals the recommendation pipeline weights. */
 export type RecommendationSignal =
@@ -123,9 +123,9 @@ export const REC_CACHE_TTL_SECONDS = 90;
 // =============================================================================
 
 /**
- * `repCandidate` is the user's denormalized `reputationRankWeight`, which lives
+ * `repCandidate` is the user's denormalized `ethosRankWeight`, which lives
  * in [INFLUENCE_MIN, INFLUENCE_MAX]. It is normalized to [0, 1] across that span
- * so a floor-reputation user contributes ~0 and a capped user contributes ~1.
+ * so a floor-ethos user contributes ~0 and a capped user contributes ~1.
  */
 export const REP_WEIGHT_NORM_MIN = INFLUENCE_MIN;
 export const REP_WEIGHT_NORM_MAX = INFLUENCE_MAX;
@@ -361,7 +361,7 @@ export function resolveWeightProfile(
   return resolved;
 }
 
-/** Normalize a denormalized reputation rank weight to [0, 1]. */
+/** Normalize a denormalized ethos rank weight to [0, 1]. */
 export function normalizeRepWeight(rankWeight: number): number {
   const span = REP_WEIGHT_NORM_MAX - REP_WEIGHT_NORM_MIN;
   if (span <= 0) return 0;

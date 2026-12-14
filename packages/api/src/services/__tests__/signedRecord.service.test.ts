@@ -19,7 +19,7 @@
  *  - **every rejection is a no-op on the ledger.**
  *
  * The chain itself (`seq`/`prev` continuity, the head advance and its atomicity)
- * is `signedRecord.chain.test.ts` and `reputationCivic.postgres.test.ts`; the
+ * is `signedRecord.chain.test.ts` and `ethosCivic.postgres.test.ts`; the
  * dual-anchor DID binding is `signedRecord.didDomain.test.ts`. This suite does
  * not restate them.
  *

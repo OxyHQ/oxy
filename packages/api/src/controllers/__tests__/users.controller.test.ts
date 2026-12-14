@@ -126,9 +126,9 @@ describe('UsersController.searchUsers — discoverability gate', () => {
 
   it('excludes a restricted-tier account while returning trusted and default-tier matches', async () => {
     const term = token();
-    const trusted = await account({ username: `trusted${term}`, reputationTier: 'trusted' });
+    const trusted = await account({ username: `trusted${term}`, ethosTier: 'trusted' });
     const untiered = await account({ username: `untiered${term}` });
-    await account({ username: `restricted${term}`, reputationTier: 'restricted' });
+    await account({ username: `restricted${term}`, ethosTier: 'restricted' });
 
     const outcome = await search(term);
 

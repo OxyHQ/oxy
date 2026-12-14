@@ -1,6 +1,6 @@
 /**
  * POST /users/verify/request is retired: verification comes from an account's
- * reputation and cannot be requested. Old clients get 410 Gone with a reason,
+ * ethos and cannot be requested. Old clients get 410 Gone with a reason,
  * signed in or not, whatever they send.
  */
 
@@ -58,7 +58,7 @@ test('asking for verification answers 410 with the reason', async () => {
   expect(res.status).toBe(410);
   expect(res.body).toMatchObject({
     error: 'VERIFICATION_REQUEST_RETIRED',
-    message: 'Verification cannot be requested. Oxy verifies accounts from their reputation.',
+    message: 'Verification cannot be requested. Oxy verifies accounts from their ethos.',
   });
 });
 

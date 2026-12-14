@@ -478,7 +478,7 @@ function resolveManagedEndpoint(userId: string): string | null {
  *
  * Oxy custodial-signs a `type:'node'` record onto the user's hash chain (issuer =
  * `OXY_DID`, signed by the Oxy custodial key — the SAME mechanism as the
- * reputation attestation, signed export, and F5b ingest witness), runs it through
+ * ethos attestation, signed export, and F5b ingest witness), runs it through
  * the shared {@link verifyAndStoreRecord} so it lands on the chain exactly like a
  * self-signed node record, then materializes the `user_nodes` cache as
  * `managed:true, controller:'oxy', status:'active'` and fires the async liveness

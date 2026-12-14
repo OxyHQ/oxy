@@ -156,9 +156,9 @@ describe('GET /profiles/search — discoverability gate', () => {
 
   it('excludes a restricted-tier account while returning trusted and default-tier matches', async () => {
     const term = token();
-    const trusted = await account({ username: `trusted${term}`, reputationTier: 'trusted' });
+    const trusted = await account({ username: `trusted${term}`, ethosTier: 'trusted' });
     const untiered = await account({ username: `untiered${term}` });
-    await account({ username: `restricted${term}`, reputationTier: 'restricted' });
+    await account({ username: `restricted${term}`, ethosTier: 'restricted' });
 
     const res = await search(term);
 
@@ -179,7 +179,7 @@ describe('GET /profiles/search — discoverability gate', () => {
   it('returns an empty page and total 0 when every match is gated out', async () => {
     const term = token();
     await account({ username: `archived${term}`, accountStatus: 'archived' });
-    await account({ username: `restricted${term}`, reputationTier: 'restricted' });
+    await account({ username: `restricted${term}`, ethosTier: 'restricted' });
     await account({ username: `private${term}`, privacyIsPrivateAccount: true });
 
     const res = await search(term);
@@ -329,20 +329,20 @@ describe('GET /profiles/search — ordering and pagination stability', () => {
     const federatedHighRank = await account({
       username: `fed${term}`,
       type: 'federated',
-      reputationRankWeight: 3,
+      ethosRankWeight: 3,
     });
-    const nativeLowRank = await account({ username: `nat${term}`, reputationRankWeight: 0.1 });
+    const nativeLowRank = await account({ username: `nat${term}`, ethosRankWeight: 0.1 });
 
     const res = await search(term);
 
     expect(ids(res)).toEqual([nativeLowRank, federatedHighRank]);
   });
 
-  it('orders by reputation rank descending within a tier', async () => {
+  it('orders by ethos rank descending within a tier', async () => {
     const term = token();
-    const low = await account({ username: `low${term}`, reputationRankWeight: 0.2 });
-    const high = await account({ username: `high${term}`, reputationRankWeight: 2.5 });
-    const middle = await account({ username: `mid${term}`, reputationRankWeight: 1 });
+    const low = await account({ username: `low${term}`, ethosRankWeight: 0.2 });
+    const high = await account({ username: `high${term}`, ethosRankWeight: 2.5 });
+    const middle = await account({ username: `mid${term}`, ethosRankWeight: 1 });
 
     const res = await search(term);
 
@@ -351,9 +351,9 @@ describe('GET /profiles/search — ordering and pagination stability', () => {
 
   it('breaks a full tie on id ascending, so the total order is STRICT', async () => {
     const term = token();
-    const first = await account({ username: `a${term}`, reputationRankWeight: 1 });
-    const second = await account({ username: `b${term}`, reputationRankWeight: 1 });
-    const third = await account({ username: `c${term}`, reputationRankWeight: 1 });
+    const first = await account({ username: `a${term}`, ethosRankWeight: 1 });
+    const second = await account({ username: `b${term}`, ethosRankWeight: 1 });
+    const third = await account({ username: `c${term}`, ethosRankWeight: 1 });
 
     const res = await search(term);
 
@@ -366,7 +366,7 @@ describe('GET /profiles/search — ordering and pagination stability', () => {
     const term = token();
     const seeded: string[] = [];
     for (let index = 0; index < 6; index += 1) {
-      seeded.push(await account({ username: `p${index}${term}`, reputationRankWeight: 1 }));
+      seeded.push(await account({ username: `p${index}${term}`, ethosRankWeight: 1 }));
     }
 
     const page1 = await search(term, { limit: '3', offset: '0' });
@@ -392,45 +392,45 @@ describe('GET /profiles/search — ordering and pagination stability', () => {
 
 describe('GET /profiles/search — relevance tiers', () => {
   /**
-   * One row per tier, seeded WORST tier first and with reputation INVERTED
+   * One row per tier, seeded WORST tier first and with ethos INVERTED
    * (the worst match has the highest rank weight), so neither insertion order,
-   * id order nor reputation can produce the expected order — only the tier can.
+   * id order nor ethos can produce the expected order — only the tier can.
    */
   it('ranks exact handle, username prefix, name exact, name prefix, substring, description', async () => {
     const term = token();
     const description = await account({
       username: `d${token()}`,
       description: `writes about ${term} daily`,
-      reputationRankWeight: 9,
+      ethosRankWeight: 9,
     });
-    const substring = await account({ username: `zz${term}zz`, reputationRankWeight: 8 });
+    const substring = await account({ username: `zz${term}zz`, ethosRankWeight: 8 });
     const nameWord = await account({
       username: `w${token()}`,
       nameDisplay: `Notas de ${term}`,
-      reputationRankWeight: 7,
+      ethosRankWeight: 7,
     });
     const namePrefix = await account({
       username: `p${token()}`,
       nameDisplay: `${term}son`,
-      reputationRankWeight: 6.5,
+      ethosRankWeight: 6.5,
     });
     const nameExact = await account({
       username: `n${token()}`,
       nameDisplay: term.toUpperCase(),
-      reputationRankWeight: 6,
+      ethosRankWeight: 6,
     });
     const fedPrefix = await account({
       username: `${term}hill@remote.example`,
       type: 'federated',
-      reputationRankWeight: 5,
+      ethosRankWeight: 5,
     });
-    const localPrefix = await account({ username: `${term}isern`, reputationRankWeight: 4 });
+    const localPrefix = await account({ username: `${term}isern`, ethosRankWeight: 4 });
     const fedExact = await account({
       username: `${term}@remote.example`,
       type: 'federated',
-      reputationRankWeight: 3,
+      ethosRankWeight: 3,
     });
-    const localExact = await account({ username: term, reputationRankWeight: 0.1 });
+    const localExact = await account({ username: term, ethosRankWeight: 0.1 });
 
     const res = await search(term);
 
@@ -454,8 +454,8 @@ describe('GET /profiles/search — relevance tiers', () => {
 
   it('treats a leading @ and letter case as the same exact handle', async () => {
     const term = token();
-    const prefix = await account({ username: `${term}a`, reputationRankWeight: 5 });
-    const exact = await account({ username: term.toUpperCase(), reputationRankWeight: 0.1 });
+    const prefix = await account({ username: `${term}a`, ethosRankWeight: 5 });
+    const exact = await account({ username: term.toUpperCase(), ethosRankWeight: 0.1 });
 
     expect(ids(await search(`@${term}`))).toEqual([exact, prefix]);
   });
@@ -466,7 +466,7 @@ describe('GET /profiles/search — relevance tiers', () => {
     const longer = await account({
       username: `${term}@remote.example.org`,
       type: 'federated',
-      reputationRankWeight: 5,
+      ethosRankWeight: 5,
     });
     const exact = await account({ username: handle, type: 'federated' });
     mockResolveAndUpsert.mockResolvedValue({ _id: exact });
@@ -476,8 +476,8 @@ describe('GET /profiles/search — relevance tiers', () => {
 
   it('puts the shorter username first when tier, origin and rank are equal', async () => {
     const term = token();
-    const longer = await account({ username: `${term}diggitydawg`, reputationRankWeight: 1 });
-    const shorter = await account({ username: `${term}hill`, reputationRankWeight: 1 });
+    const longer = await account({ username: `${term}diggitydawg`, ethosRankWeight: 1 });
+    const shorter = await account({ username: `${term}hill`, ethosRankWeight: 1 });
 
     expect(ids(await search(term))).toEqual([shorter, longer]);
   });
@@ -602,7 +602,7 @@ describe('GET /profiles/search — federated prepend', () => {
     const remote = await account({
       username: null,
       type: 'federated',
-      reputationTier: 'restricted',
+      ethosTier: 'restricted',
     });
     mockResolveAndUpsert.mockResolvedValue({ _id: remote });
 
@@ -722,6 +722,7 @@ describe('GET /profiles/search — wire shape', () => {
         updatedAt: stored.updatedAt.toISOString(),
         // Standing is public; the other two gate columns are not. See
         // `publicUserProjection` on why publishing this one is safe.
+        ethosTier: 'new',
         reputationTier: 'new',
         trustLevel: 0,
         trustScore: 0,
@@ -761,12 +762,9 @@ describe('GET /profiles/search — canonical identity pagination', () => {
     expect(ids(page2)).toEqual([linked.userId]);
     expect(page1.body.pagination?.total).toBe(2);
     expect(page2.body.pagination?.total).toBe(2);
-    await getDb()
-      .update(users)
-      .set({ reputationTier: 'restricted' })
-      .where(eq(users.id, first.userId));
+    await getDb().update(users).set({ ethosTier: 'restricted' }).where(eq(users.id, first.userId));
     expect(ids(await search(term))).toEqual([local]);
-    await getDb().update(users).set({ reputationTier: 'new' }).where(eq(users.id, first.userId));
+    await getDb().update(users).set({ ethosTier: 'new' }).where(eq(users.id, first.userId));
     await registerExternalIdentity({ ...instagram, evidenceLinks: [] });
     expect((await search(term)).body.pagination?.total).toBe(3);
   });

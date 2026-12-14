@@ -3,14 +3,14 @@
  *
  * The edge ledger, the per-app roll-up and the user rows are real, so the
  * idempotency index, the `NULLS NOT DISTINCT` source key and the foreign keys
- * are the ones the shipped DDL creates. Only the reputation service is mocked —
+ * are the ones the shipped DDL creates. Only the ethos service is mocked —
  * awarding is a separate subsystem with its own suite, and what matters here is
  * WHO is awarded and HOW OFTEN.
  *
  * Coverage:
  *  - add is idempotent (re-ingesting the same edge is a no-op),
  *  - remove subtracts exactly the STORED weight (not the owner's current weight),
- *  - a floor-reputation owner contributes the influence FLOOR, not a large boost
+ *  - a floor-ethos owner contributes the influence FLOOR, not a large boost
  *    and not zero,
  *  - the MEMBER (not the giver) is awarded, exactly once per endorsement — a
  *    remove followed by a re-add names the same ledger key,
@@ -24,10 +24,10 @@ import {
   ENDORSEMENT_MEMBER_MAX_AWARDS,
   ENDORSEMENT_OWNER_DAILY_AWARDS,
   INFLUENCE_MIN,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 
 const mockAward = jest.fn();
-jest.mock('../reputation.service', () => ({
+jest.mock('../ethos.service', () => ({
   __esModule: true,
   default: {
     award: (...args: unknown[]) => mockAward(...args),
@@ -43,7 +43,7 @@ import {
   appEndorsementEdges,
   appUserSignals,
   applications,
-  reputationTransactions,
+  ethosTransactions,
   users,
 } from '../../db/schema';
 import { appSignalsService, endorsementSourceActionId } from '../appSignals.service';
@@ -52,11 +52,11 @@ let APP_ID = '';
 let OWNER_ID = '';
 let MEMBER_ID = '';
 
-/** A real `users` row. `reputationRankWeight` defaults to the influence floor. */
+/** A real `users` row. `ethosRankWeight` defaults to the influence floor. */
 async function account(rankWeight?: number): Promise<string> {
   const [row] = await getDb()
     .insert(users)
-    .values(rankWeight === undefined ? {} : { reputationRankWeight: rankWeight })
+    .values(rankWeight === undefined ? {} : { ethosRankWeight: rankWeight })
     .returning({ id: users.id });
   return row.id;
 }
@@ -208,7 +208,7 @@ describe('appSignalsService.ingestEndorsements', () => {
 
   it('records the edge for ranking but pays nothing when the endorser is restricted', async () => {
     const giver = await account(2.0);
-    await getDb().update(users).set({ reputationTier: 'restricted' }).where(eq(users.id, giver));
+    await getDb().update(users).set({ ethosTier: 'restricted' }).where(eq(users.id, giver));
 
     const result = await appSignalsService.ingestEndorsements(APP_ID, [
       { ownerId: giver, memberId: MEMBER_ID, op: 'add' },
@@ -227,7 +227,7 @@ describe('appSignalsService.ingestEndorsements', () => {
       category: 'social' as const,
       status: 'active' as const,
     }));
-    await getDb().insert(reputationTransactions).values(paid);
+    await getDb().insert(ethosTransactions).values(paid);
     const giver = await account(2.0);
 
     await appSignalsService.ingestEndorsements(APP_ID, [
@@ -264,14 +264,14 @@ describe('appSignalsService.ingestEndorsements', () => {
     expect(await readEdges(APP_ID)).toHaveLength(ENDORSEMENT_OWNER_DAILY_AWARDS + 1);
   });
 
-  it('remove subtracts exactly the STORED weight even if the owner reputation changed', async () => {
+  it('remove subtracts exactly the STORED weight even if the owner ethos changed', async () => {
     const giver = await account(2.0);
     await appSignalsService.ingestEndorsements(APP_ID, [
       { ownerId: giver, memberId: MEMBER_ID, op: 'add' },
     ]);
 
-    // Owner's reputation later changes to 0.5 — the remove must still subtract 2.0.
-    await getDb().update(users).set({ reputationRankWeight: 0.5 }).where(eq(users.id, giver));
+    // Owner's ethos later changes to 0.5 — the remove must still subtract 2.0.
+    await getDb().update(users).set({ ethosRankWeight: 0.5 }).where(eq(users.id, giver));
 
     const removeResult = await appSignalsService.ingestEndorsements(APP_ID, [
       { ownerId: giver, memberId: MEMBER_ID, op: 'remove' },
@@ -291,9 +291,9 @@ describe('appSignalsService.ingestEndorsements', () => {
     expect(await readSignal(APP_ID, MEMBER_ID)).toBeUndefined();
   });
 
-  it('a floor-reputation owner contributes the influence FLOOR, not a large boost and not zero', async () => {
+  it('a floor-ethos owner contributes the influence FLOOR, not a large boost and not zero', async () => {
     // A brand-new account carries the column's floor default — the branch that
-    // recomputed a missing denormalized weight via the reputation service is
+    // recomputed a missing denormalized weight via the ethos service is
     // unrepresentable here, because the column is NOT NULL.
     const giver = await account();
 

@@ -1073,7 +1073,7 @@ export class SessionController {
           type: users.type,
           // Gate-only: read to decide discoverability, never serialized.
           accountStatus: users.accountStatus,
-          reputationTier: users.reputationTier,
+          ethosTier: users.ethosTier,
           // The one PUBLIC, derived consent leaf the projection exposed.
           privacyFediverseSharing: users.privacyFediverseSharing,
           privacyIsPrivateAccount: users.privacyIsPrivateAccount,

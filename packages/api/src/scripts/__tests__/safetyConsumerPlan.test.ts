@@ -7,7 +7,7 @@ function fixture(): SafetyConsumerObservation {
       id: t.ownerAccountId,
       status: 'active',
       kind: t.ownerKind,
-      reputation: 'standard',
+      ethos: 'standard',
       supervised: false,
     },
     application: {
@@ -75,7 +75,7 @@ it('refuses unavailable or supervised owners even when workload grants still exi
   for (const owner of [
     { ...before.owner, status: 'archived' },
     { ...before.owner, supervised: true },
-    { ...before.owner, reputation: 'restricted' },
+    { ...before.owner, ethos: 'restricted' },
     { ...before.owner, kind: 'project' },
   ])
     expect(() => safetyConsumerPlan('allo', 'base', [], { ...before, owner })).toThrow('identity');

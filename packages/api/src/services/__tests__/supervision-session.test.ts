@@ -252,9 +252,7 @@ it.each(['restricted', 'archived'] as const)(
     ).not.toBeNull();
     await getDb()
       .update(users)
-      .set(
-        state === 'restricted' ? { reputationTier: 'restricted' } : { accountStatus: 'archived' },
-      )
+      .set(state === 'restricted' ? { ethosTier: 'restricted' } : { accountStatus: 'archived' })
       .where(eq(users.id, child));
     expect(
       await sessionService.validateSession(current.accessToken, {

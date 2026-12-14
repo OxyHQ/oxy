@@ -361,3 +361,53 @@ describe('existing official application scopes-only seed', () => {
     ).toEqual(options);
   });
 });
+
+describe('a scope stored under its former spelling', () => {
+  // Homiio is the application whose specification declares `ethos:write`.
+  const homiio = SEED_APPS.find((value) => value.name === 'Homiio');
+  if (!homiio?.id) throw new Error('Missing Homiio specification');
+  const homiioId = homiio.id;
+  const declared = homiio.scopes ?? [];
+  const stored = declared.map((scope) => (scope === 'ethos:write' ? 'reputation:write' : scope));
+
+  afterEach(async () => {
+    await getDb().delete(applications).where(eq(applications.id, homiioId));
+  });
+
+  it('reads a stored reputation:write as the ethos:write the spec declares', async () => {
+    expect(declared).toContain('ethos:write');
+    await getDb().delete(applications).where(eq(applications.id, homiioId));
+    await getDb()
+      .insert(applications)
+      .values({
+        id: homiioId,
+        name: homiio.name,
+        createdByUserId: ownerId,
+        ownerAccountId: ownerId,
+        type: homiio.type,
+        isOfficial: true,
+        isInternal: homiio.type === 'internal',
+        status: 'active',
+        scopes: stored,
+      });
+    // A scopeless service credential inherits the application set: granting the
+    // same authority a second time would read as an expansion and refuse.
+    await getDb().insert(applicationCredentials).values({
+      id: 'scope-seed-inherits',
+      applicationId: homiioId,
+      name: 'Inherits',
+      type: 'service',
+      environment: 'production',
+      scopes: [],
+      publicKey: 'oxy_dk_scope_seed_inherits',
+      createdByUserId: ownerId,
+    });
+
+    const plan = await seedOxyApplicationScopes({ onlyAppIds: homiioId, apply: false });
+
+    expect(plan.applications[0].added).toEqual([]);
+    expect(plan.applications[0].desired).toContain('reputation:write');
+    expect(plan.applications[0].desired).not.toContain('ethos:write');
+    expect(plan.applications[0].nonTargetExpansions).toEqual([]);
+  });
+});

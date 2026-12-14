@@ -11,7 +11,7 @@ const homiioLane = {
   applicationId: HOMIIO,
   environment: 'production',
   credentialName: 'Service (production)',
-  scopes: ['inference:invoke', 'reputation:write'],
+  scopes: ['inference:invoke', 'ethos:write'],
 };
 
 describe('service credential scope rotation registry', () => {
@@ -30,8 +30,8 @@ describe('service credential scope rotation registry', () => {
   it.each([
     ['another environment', { environment: 'staging' }],
     ['the activity credential name', { credentialName: 'Ecosystem activity (production)' }],
-    ['broader scopes', { scopes: ['reputation:write', 'inference:invoke', 'user:read'] }],
-    ['narrower scopes', { scopes: ['reputation:write'] }],
+    ['broader scopes', { scopes: ['ethos:write', 'inference:invoke', 'user:read'] }],
+    ['narrower scopes', { scopes: ['ethos:write'] }],
     ["another lane's name", { credentialName: 'Oxy service (production)' }],
   ])('refuses Homiio rotation with %s', (_label, override) => {
     expect(isRegisteredScopeRotation({ ...homiioLane, ...override })).toBe(false);
@@ -43,17 +43,14 @@ describe('service credential scope rotation registry', () => {
         applicationId: ALIA,
         environment: 'production',
         credentialName: 'Service (production)',
-        scopes: ['reputation:write', 'inference:invoke'],
+        scopes: ['ethos:write', 'inference:invoke'],
       }),
     ).toBe(false);
   });
 
   it('treats duplicate scopes as a different set', () => {
     expect(
-      hasExactRegisteredScopes(
-        ['reputation:write', 'reputation:write'],
-        ['reputation:write', 'inference:invoke'],
-      ),
+      hasExactRegisteredScopes(['ethos:write', 'ethos:write'], ['ethos:write', 'inference:invoke']),
     ).toBe(false);
   });
 });

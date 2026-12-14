@@ -2,7 +2,7 @@
  * `slashForReversedTransaction` — the staking loop, against a REAL Postgres.
  *
  * This is what makes the civic signals expensive to game: when a civic award is
- * reversed as fraud, everyone who VOUCHED for it loses reputation. The suite it
+ * reversed as fraud, everyone who VOUCHED for it loses ethos. The suite it
  * replaces mocked `ValidationRequest.findOne` / `ValidationVote.find` and
  * asserted on the ARGUMENTS handed to a mocked `award` — so it proved a call was
  * shaped a certain way, never that a penalty was recorded, and it could not have
@@ -21,13 +21,13 @@ import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { and, eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { users } from '../../db/schema/users';
 import { validationRequests } from '../../db/schema/validationRequests';
 import { validationVotes } from '../../db/schema/validationVotes';
 import { buildUserDid } from '../did.service';
 import { getHead } from '../repoLog.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
 import { signRecordEnvelope, verifyAndStoreRecord } from '../signedRecord.service';
 import { slashForReversedTransaction } from '../civic/slash.service';
 import { settleVouchCascades } from '../civic/vouchCascade.service';
@@ -37,7 +37,7 @@ import {
   VALIDATION_INCORRECT_POINTS,
   VOUCH_CASCADE_SLASHED_ACTION,
   VOUCH_CASCADE_SLASHED_POINTS,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 
 const unique = () => randomUUID();
 
@@ -107,7 +107,7 @@ async function chainRecord(
 /** A resolved `peer_validated` ledger row, without going through `award`. */
 async function peerValidatedTransaction(subjectUserId: string): Promise<string> {
   const [row] = await getDb()
-    .insert(reputationTransactions)
+    .insert(ethosTransactions)
     .values({
       userId: subjectUserId,
       points: 8,
@@ -115,7 +115,7 @@ async function peerValidatedTransaction(subjectUserId: string): Promise<string> 
       category: 'trust',
       status: 'active',
     })
-    .returning({ id: reputationTransactions.id });
+    .returning({ id: ethosTransactions.id });
   return row.id;
 }
 
@@ -192,14 +192,9 @@ async function vouch(
 /** The ledger rows of one action type belonging to one account. */
 async function ledger(userId: string, actionType: string): Promise<Array<{ points: number }>> {
   return getDb()
-    .select({ points: reputationTransactions.points })
-    .from(reputationTransactions)
-    .where(
-      and(
-        eq(reputationTransactions.userId, userId),
-        eq(reputationTransactions.actionType, actionType),
-      ),
-    );
+    .select({ points: ethosTransactions.points })
+    .from(ethosTransactions)
+    .where(and(eq(ethosTransactions.userId, userId), eq(ethosTransactions.actionType, actionType)));
 }
 
 beforeAll(async () => {
@@ -405,7 +400,7 @@ describe('the hook really fires from reverseTransaction', () => {
     const subject = await account();
     const endorsed = await signer();
     const dissented = await signer();
-    const award = await reputationService.award({
+    const award = await ethosService.award({
       userId: subject,
       actionType: PEER_VALIDATED_ACTION,
       reason: 'Jury verdict',
@@ -415,7 +410,7 @@ describe('the hook really fires from reverseTransaction', () => {
       { juror: dissented, verdict: 'invalid' },
     ]);
 
-    await reputationService.reverseTransaction(award.id, { reason: 'Proven fraudulent' });
+    await ethosService.reverseTransaction(award.id, { reason: 'Proven fraudulent' });
 
     expect(await ledger(endorsed.id, VALIDATION_INCORRECT_ACTION)).toEqual([
       { points: VALIDATION_INCORRECT_POINTS },

@@ -385,7 +385,7 @@ describe('the canonical official-application registry', () => {
         id: HOMIIO_APPLICATION_ID,
         scopes: [
           'user:read',
-          'reputation:write',
+          'ethos:write',
           'organizations:import',
           'catalogs:write',
           'capabilities:read',

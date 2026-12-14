@@ -36,6 +36,7 @@ import { users } from '../db/schema/users';
 import { revokeServiceActingAs } from '../services/serviceActingAs.service';
 import { decideOAuthConsent, persistOAuthAuthorization, resolveOAuthScopes } from '../services/oauthConsent.service';
 import {
+  includesScope,
   intersectScopes,
   isSelfServiceServiceCredentialScope,
   isPrivilegedScope,
@@ -3856,7 +3857,7 @@ router.post('/service-token', serviceTokenAddressLimiter, validate({ body: servi
       : appScopes.filter((scope) => !isPrivilegedScope(scope));
   const requestedScopes =
     req.body.scopes === undefined ? undefined : serviceTokenScopesSchema.parse(req.body.scopes);
-  if (requestedScopes?.some((scope) => !grantedScopes.includes(scope))) {
+  if (requestedScopes?.some((scope) => !includesScope(grantedScopes, scope))) {
     throw new ForbiddenError('Requested service scope is not granted');
   }
   const scopes = requestedScopes ?? grantedScopes;

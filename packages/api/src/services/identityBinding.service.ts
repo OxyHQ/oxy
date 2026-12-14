@@ -4,7 +4,7 @@
  *
  * Before this module, an application reporting moderation could name any Oxy
  * user id and be believed: `award` accepted a bare id. That is the hole the
- * whole reputation bridge is built around, so the binding is not a formality —
+ * whole ethos bridge is built around, so the binding is not a formality —
  * it is the authorization boundary.
  *
  * WHAT COUNTS AS PROOF, strongest first:

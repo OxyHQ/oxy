@@ -849,7 +849,7 @@ describe('application_moderation_trust', () => {
       .returning();
 
     expect(row.standing).toBe('sandbox');
-    expect(row.globalReputationEffectsAllowed).toBe(false);
+    expect(row.globalEthosEffectsAllowed).toBe(false);
 
     const error = await rejection(
       getDb().insert(applicationModerationTrust).values({ applicationId }),
