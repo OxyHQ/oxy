@@ -111,5 +111,15 @@ export const ETHOS_APPEAL_URL = 'https://mention.org/moderation/appeals';
  */
 export const ETHOS_NEGATIVE_FOLLOWS_PER_DAY = 20;
 
-/** The id of the one settings row. */
-export const ETHOS_STANDING_SETTINGS_ID = 'ethos';
+/**
+ * How long Oxy remembers CrowdSource's answer to "is Ethos on" (CrowdSource
+ * serves it with `max-age=60`). A switch turned on or off reaches Oxy within
+ * this.
+ */
+export const ETHOS_STATUS_CACHE_MS = 60_000;
+
+/** How long Oxy remembers that the answer could not be read, before it asks again. */
+export const ETHOS_STATUS_FAILURE_CACHE_MS = 10_000;
+
+/** How long Oxy waits for CrowdSource's answer before reading it as "off". */
+export const ETHOS_STATUS_TIMEOUT_MS = 3_000;

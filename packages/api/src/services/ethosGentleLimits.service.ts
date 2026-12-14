@@ -4,9 +4,9 @@
  * Only following lives here (the follow graph is Oxy's). Posting rate, links
  * and direct messages are enforced where they happen, from the standing read.
  *
- * Inert by construction: while Ethos scoring is off the first question
- * ({@link isEthosScoringEnabled}) answers no and nothing else is read. At an
- * Ethos of 0 or more there is no limit at all.
+ * Inert by construction: at an Ethos of 0 or more there is no limit and CrowdSource
+ * is never asked; below 0, while Ethos scoring is off (or unreadable, which reads
+ * as off) for this person ({@link isEthosScoringEnabledFor}), nothing is limited.
  */
 
 import { and, asc, eq, gte } from 'drizzle-orm';
@@ -15,7 +15,8 @@ import type { Database } from '../config/postgres';
 import { followRelationships } from '../db/schema/followRelationships';
 import { RateLimitedError } from '../utils/error';
 import { ETHOS_NEGATIVE_FOLLOWS_PER_DAY } from '../utils/ethosThresholds.constants';
-import { isEthosScoringEnabled, readSignedBalance } from './ethosStanding.service';
+import { isEthosScoringEnabledFor } from './ethosScoring.service';
+import { readSignedBalance } from './ethosStanding.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -34,8 +35,10 @@ export async function assertNegativeEthosMayFollow(
   adding = 1,
   now: Date = new Date(),
 ): Promise<void> {
-  if (!(await isEthosScoringEnabled(db))) return;
+  // The balance first: it is one local read, and everybody at 0 or more (nearly
+  // everyone) is done without asking CrowdSource anything.
   if ((await readSignedBalance(followerUserId, db)) >= 0) return;
+  if (!(await isEthosScoringEnabledFor(followerUserId))) return;
 
   const since = new Date(now.getTime() - DAY_MS);
   const recent = await db

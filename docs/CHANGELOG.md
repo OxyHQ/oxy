@@ -11,7 +11,7 @@
 
 ## Ethos standing and dynamic thresholds (2026-12-14)
 
-Inert until Ethos scoring is switched on (`ethos_standing_settings`, no row means off).
+Inert until Ethos scoring is switched on, which is CrowdSource's alone to say (`GET /v1/ethos/status`, cached 60 s, fail closed; the oxy-only `ethos_standing_settings` row is deprecated and read by nothing).
 `GET /ethos/:userId/standing` (the true signed balance, tier, `canPost`, features,
 thresholds, `appealUrl`) and `GET /ethos/thresholds` for every Oxy app
 ([standing](ethos/standing.md); `@oxy.so/core` 7.88.0, `@oxy.so/contracts` 7.25.0). The

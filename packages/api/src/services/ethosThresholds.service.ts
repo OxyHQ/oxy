@@ -47,7 +47,8 @@ import {
   type ThresholdPlan,
   type ThresholdState,
 } from '../utils/ethosThresholds';
-import { isEthosScoringEnabled, readThresholdStates } from './ethosStanding.service';
+import { isEthosScoringEnabled, isEthosScoringEnabledFor } from './ethosScoring.service';
+import { readThresholdStates } from './ethosStanding.service';
 import { pushSystemNotification } from './systemNotificationPush.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -121,6 +122,22 @@ export function thresholdNoticeKey(feature: EthosThresholdFeature, effectiveAt: 
   return `ethos-threshold:${feature}:${effectiveAt.toISOString().slice(0, 10)}`;
 }
 
+/** How many residency checks run at once while filtering a page of people to tell. */
+const SCORED_CHECK_CONCURRENCY = 20;
+
+/** The people of `page` that Ethos scoring applies to. */
+async function filterScored<T extends { id: string }>(page: readonly T[]): Promise<T[]> {
+  const kept: T[] = [];
+  for (let i = 0; i < page.length; i += SCORED_CHECK_CONCURRENCY) {
+    const chunk = page.slice(i, i + SCORED_CHECK_CONCURRENCY);
+    const flags = await Promise.all(chunk.map((person) => isEthosScoringEnabledFor(person.id)));
+    chunk.forEach((person, index) => {
+      if (flags[index]) kept.push(person);
+    });
+  }
+  return kept;
+}
+
 /**
  * Tell the active accounts that would lose `feature` when `pending` takes
  * effect (balance from `current` up to, not including, `pending.value`).
@@ -158,10 +175,18 @@ export async function notifyThresholdRaise(
     if (page.length === 0) break;
     after = page[page.length - 1].id;
 
+    // Only people scoring applies to are told: while the EU/EEA is closed on
+    // CrowdSource's side that is only those known to live outside it.
+    const scored = await filterScored(page);
+    if (scored.length === 0) {
+      if (page.length < ETHOS_THRESHOLD_NOTIFY_PAGE_SIZE) break;
+      continue;
+    }
+
     const created = await db
       .insert(notifications)
       .values(
-        page.map((person) => ({
+        scored.map((person) => ({
           recipientId: person.id,
           // A `system` notification is about the recipient's own account.
           actorId: person.id,
@@ -271,7 +296,7 @@ export async function runEthosThresholdJob(now: Date = new Date()): Promise<Thre
     };
   }
 
-  const scoringEnabled = await isEthosScoringEnabled(db);
+  const scoringEnabled = await isEthosScoringEnabled();
   const measurement = await measureActiveDistribution(now, db);
   const states = await readThresholdStates(db);
   const stored = new Set(

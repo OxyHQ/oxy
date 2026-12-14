@@ -55,24 +55,25 @@ jest.mock('../../middleware/optionalAuth', () => ({
 jest.mock('../../middleware/rateLimiter', () => ({
   rateLimit: () => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
+const readStatus = jest.fn();
+jest.mock('../../services/identitySignals/crowdSource', () => ({
+  readCrowdSourceEthosStatus: (...args: unknown[]) => readStatus(...args),
+}));
+const derive = jest.fn();
+jest.mock('../../services/identitySignals/derive', () => ({
+  deriveIdentitySignals: (...args: unknown[]) => derive(...args),
+}));
 jest.mock('../../utils/logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { ethosBalances } from '../../db/schema/ethosBalances';
-import {
-  ethosStandingSettings,
-  ethosThresholdHistory,
-  ethosThresholds,
-} from '../../db/schema/ethosThresholds';
+import { ethosThresholdHistory, ethosThresholds } from '../../db/schema/ethosThresholds';
 import { users } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';
-import {
-  ETHOS_APPEAL_URL,
-  ETHOS_STANDING_SETTINGS_ID,
-  ETHOS_THRESHOLD_CAPS,
-} from '../../utils/ethosThresholds.constants';
+import { ETHOS_APPEAL_URL, ETHOS_THRESHOLD_CAPS } from '../../utils/ethosThresholds.constants';
+import { resetEthosScoringCache } from '../../services/ethosScoring.service';
 import ethosRouter from '../ethos.routes';
 
 interface JsonResponse {
@@ -124,13 +125,15 @@ async function account(total?: number): Promise<string> {
   return row.id;
 }
 
-async function scoring(enabled: boolean | null) {
-  await getDb().delete(ethosStandingSettings);
-  if (enabled !== null) {
-    await getDb()
-      .insert(ethosStandingSettings)
-      .values({ id: ETHOS_STANDING_SETTINGS_ID, scoringEnabled: enabled });
-  }
+/**
+ * What CrowdSource's status says: `true`/`false` for active, `null` for
+ * unreadable. `euEeaEnabled` is true so that every account is scored; the
+ * region rule has its own tests below.
+ */
+function scoring(active: boolean | null, euEeaEnabled = true) {
+  resetEthosScoringCache();
+  if (active === null) readStatus.mockRejectedValue(new Error('CrowdSource unreachable'));
+  else readStatus.mockResolvedValue({ active, euEeaEnabled });
 }
 
 beforeAll(async () => {
@@ -148,7 +151,6 @@ afterAll(async () => {
   await new Promise<void>((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
-  await getDb().delete(ethosStandingSettings);
   await getDb().delete(ethosThresholds);
   await getDb().delete(ethosThresholdHistory);
   for (const id of created) await getDb().delete(users).where(eq(users.id, id));
@@ -158,7 +160,8 @@ afterAll(async () => {
 beforeEach(async () => {
   currentUser = undefined;
   currentService = undefined;
-  await scoring(null);
+  scoring(false);
+  derive.mockReset();
   await getDb().delete(ethosThresholds);
   await getDb().delete(ethosThresholdHistory);
 });
@@ -171,7 +174,7 @@ describe('GET /ethos/:userId/standing', () => {
     ] as const)(
       'with %s: a deeply negative account may post and use every feature',
       async (_n, enabled) => {
-        await scoring(enabled);
+        scoring(enabled);
         const subject = await account(-250);
         currentUser = { _id: subject };
 
@@ -287,6 +290,36 @@ describe('GET /ethos/:userId/standing', () => {
     });
   });
 
+  describe('the EU/EEA gate, while CrowdSource has it closed', () => {
+    beforeEach(() => scoring(true, false));
+
+    it('binds a person Oxy knows lives outside the EEA', async () => {
+      derive.mockResolvedValue({ residency: 'outside', outside: { outsideEea: true } });
+      const subject = await account(-7);
+      currentUser = { _id: subject };
+
+      const standing = (await get(`/ethos/${subject}/standing`)).body.data;
+
+      expect(standing).toMatchObject({ scoringEnabled: true, canPost: false });
+    });
+
+    it('binds nobody else: unknown residency counts as inside, and inside is not scored', async () => {
+      derive.mockResolvedValue({ residency: 'unknown', outside: null });
+      const subject = await account(-7);
+      currentUser = { _id: subject };
+
+      const standing = (await get(`/ethos/${subject}/standing`)).body.data;
+
+      expect(standing).toMatchObject({
+        scoringEnabled: false,
+        balance: -7,
+        canPost: true,
+        features: { links: true, dmStrangers: true, createCommunity: true },
+        appealUrl: null,
+      });
+    });
+  });
+
   describe('who may read it', () => {
     it('serves the person their own, by id and by publicKey, and never caches it', async () => {
       const subject = await account(4);
@@ -349,7 +382,7 @@ describe('GET /ethos/thresholds', () => {
   });
 
   it('reports scoringEnabled true once switched on, and the time of the last run', async () => {
-    await scoring(true);
+    scoring(true);
     const computedAt = new Date('2026-12-14T03:00:00.000Z');
     await getDb().insert(ethosThresholdHistory).values({
       feature: 'links',
@@ -366,6 +399,12 @@ describe('GET /ethos/thresholds', () => {
 
     expect(data.scoringEnabled).toBe(true);
     expect(data.computedAt).toBe(computedAt.toISOString());
+  });
+
+  it('reports scoringEnabled false when CrowdSource cannot be read', async () => {
+    scoring(null);
+    const data = (await get('/ethos/thresholds', 'anyone')).body.data as Record<string, unknown>;
+    expect(data.scoringEnabled).toBe(false);
   });
 
   it('carries no personal data: no ids, no balances', async () => {
