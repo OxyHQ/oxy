@@ -9,7 +9,8 @@
     "build": "vite build && bun ../core/scripts/writePagesHeaders.ts dist",
     "test": "bun test lib/__tests__ components/__tests__",
     "smoke:idp": "bun run scripts/smoke-idp.ts",
-    "lint": "biome lint ."
+    "lint": "biome lint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

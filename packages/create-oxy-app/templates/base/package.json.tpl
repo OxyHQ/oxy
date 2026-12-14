@@ -11,8 +11,10 @@
     "dev:frontend": "bun run --cwd packages/frontend start",
     "build:shared-types": "bun run --cwd packages/shared-types build",
     "build:frontend": "bun run --cwd packages/frontend export:web",
-    "lint": "bun run --cwd packages/frontend lint",{{#language}}
+    "lint": "bun run --cwd packages/frontend lint",
+    "typecheck": "bun run --cwd packages/frontend typecheck{{#backend}} && bun run --cwd packages/backend typecheck{{/backend}}",{{#language}}
     "test": "bun run --cwd packages/frontend test",{{/language}}
+    "check": "bun run validate:agents-md && bun run lint && bun run typecheck{{#language}} && bun run test{{/language}}",
     "prepare": "node scripts/install-git-hooks.mjs || true",
     "verify": "bun scripts/pre-push.mjs --all",
     "verify:fast": "bun run --cwd packages/frontend lint",

@@ -1124,13 +1124,16 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run validate:i18n
 
-      # Formatting and lint for the whole repository, from the root biome.jsonc
-      # (`bun run lint` locally). Then the Expo apps' remaining ESLint: only
-      # eslint-plugin-expo's rules, which Biome has no equivalent for (Metro
-      # inlines `process.env.EXPO_PUBLIC_*` only as a literal member access).
-      - name: 'Biome: format and lint'
+      # The standard root `bun run lint` (docs/engineering/standards.md), the same
+      # command locally: Biome over the whole repository from the root
+      # biome.jsonc (read-only), then the Expo apps' remaining ESLint (only
+      # eslint-plugin-expo's rules, which Biome has no equivalent for: Metro
+      # inlines `process.env.EXPO_PUBLIC_*` only as a literal member access),
+      # then `biome lint --error-on-warnings ./src` of db, stickers and
+      # federation, which their platform suite also runs.
+      - name: 'Lint: Biome, Expo ESLint (bun run lint)'
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bunx biome ci .
+        run: bun run lint
       # cloud.oxy.so is a Cloudflare Worker over Oxy Files' R2 bucket (ADR 0047):
       # its routing is the privacy boundary (an object path is read only under
       # `public/`), so its suite and typecheck run on every change, here in the
@@ -1142,9 +1145,6 @@ jobs:
           bun install --frozen-lockfile --minimum-release-age=0
           bun test
           bunx tsc --noEmit -p .
-      - name: 'Expo ESLint: env-var and DOM-export rules'
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run --filter accounts --filter commons lint:expo
 
       - name: 'API Checks: guard the Inbox Daily Brief read boundary'
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -1579,7 +1579,7 @@ jobs:
         working-directory: ./packages/auth
       - name: 'Auth Tests: typecheck'
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' }}
-        run: bunx tsc --noEmit
+        run: bun run typecheck
         working-directory: ./packages/auth
 
       # Commons app tests (Jest — native identity vault) and Accounts app tests
@@ -1592,7 +1592,7 @@ jobs:
       # broken JSX tree can reach main green without this.
       - name: 'Commons Tests: typecheck'
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
-        run: bunx tsc --noEmit -p tsconfig.json
+        run: bun run typecheck
         working-directory: ./packages/commons
       - name: 'Commons Tests: test'
         if: ${{ !cancelled() && steps.build-core.outcome == 'success' && steps.build-splash.outcome == 'success' }}
@@ -1639,7 +1639,7 @@ jobs:
         run: bunx turbo run build --filter=oxy-console...
       - name: 'Console Tests: typecheck'
         if: ${{ !cancelled() && steps.build-console.outcome == 'success' }}
-        run: bunx tsc --noEmit
+        run: bun run typecheck
         working-directory: ./packages/console
       - name: 'Console Tests: run tests'
         if: ${{ !cancelled() && steps.build-console.outcome == 'success' }}

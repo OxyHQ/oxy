@@ -8,6 +8,7 @@
     "ios": "RCT_METRO_PORT=8101 expo run:ios",
     "lint": "biome lint . && expo lint",
     "lint:expo": "expo lint",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "reset-project": "node ./scripts/reset-project.js",
     "start": "RCT_METRO_PORT=8101 expo start",
     "test": "jest --passWithNoTests",

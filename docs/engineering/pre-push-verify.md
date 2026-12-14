@@ -5,6 +5,11 @@ never reaches GitHub, so it never becomes a pull request, takes no CI slot and
 expels nobody from the merge queue. It is the FIRST filter, not the gate: CI runs
 everything again, because a hook can be skipped and differs per machine.
 
+It is deliberately not `bun run check` (the standard aggregate, [standards.md](standards.md#oxy)):
+`check` builds the workspaces and runs every suite, the API's against Postgres and Redis,
+which takes many minutes and a database. A hook that slow gets skipped, so the hook keeps
+to the checks that cost seconds; run `bun run check` yourself before a large change.
+
 ## How it turns on
 
 `bun install` runs the root `prepare` script (`scripts/install-git-hooks.mjs`), which

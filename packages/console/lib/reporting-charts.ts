@@ -55,7 +55,9 @@ const LEGEND_LABEL_MAX = 28;
 
 /** A series name short enough for a chart legend row, which does not wrap or clip a long one. */
 export function legendLabel(label: string): string {
-  return label.length <= LEGEND_LABEL_MAX ? label : `${label.slice(0, LEGEND_LABEL_MAX - 1).trimEnd()}…`;
+  return label.length <= LEGEND_LABEL_MAX
+    ? label
+    : `${label.slice(0, LEGEND_LABEL_MAX - 1).trimEnd()}…`;
 }
 
 /** An exact decimal string as a plot coordinate. Never shown as an amount. */
@@ -72,12 +74,12 @@ interface DayRow {
 export function dailyTotals<Row extends DayRow>(
   rows: ReadonlyArray<Row>,
   days: ReadonlyArray<string>,
-  valueOf: (row: Row) => number,
+  valueFor: (row: Row) => number,
 ): number[] {
   const byDay = new Map<string, number>();
   for (const row of rows) {
     if (row.day !== undefined) {
-      byDay.set(row.day, (byDay.get(row.day) ?? 0) + valueOf(row));
+      byDay.set(row.day, (byDay.get(row.day) ?? 0) + valueFor(row));
     }
   }
   return days.map((day) => byDay.get(day) ?? 0);
@@ -87,12 +89,12 @@ export function dailyTotals<Row extends DayRow>(
 export function groupTotals<Row>(
   rows: ReadonlyArray<Row>,
   keyOf: (row: Row) => string,
-  valueOf: (row: Row) => number,
+  valueFor: (row: Row) => number,
 ): Array<{ key: string; value: number }> {
   const totals = new Map<string, number>();
   for (const row of rows) {
     const key = keyOf(row);
-    totals.set(key, (totals.get(key) ?? 0) + valueOf(row));
+    totals.set(key, (totals.get(key) ?? 0) + valueFor(row));
   }
   return [...totals.entries()]
     .map(([key, value]) => ({ key, value }))
@@ -208,7 +210,7 @@ export function deltaChip(
   if (better === 'neutral') {
     return { delta, deltaColor: 'neutral' };
   }
-  const good = (percent > 0) === (better === 'up');
+  const good = percent > 0 === (better === 'up');
   return { delta, deltaColor: good ? 'lime' : 'rose' };
 }
 
@@ -222,7 +224,11 @@ export function formatChartNumber(value: number, locale: string = 'en-US'): stri
   return value.toLocaleString(locale, { maximumFractionDigits });
 }
 
-export function formatChartMoney(value: number, currency: string, locale: string = 'en-US'): string {
+export function formatChartMoney(
+  value: number,
+  currency: string,
+  locale: string = 'en-US',
+): string {
   return `${formatChartNumber(value, locale)} ${currency}`;
 }
 

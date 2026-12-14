@@ -1,18 +1,14 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "defaultBranch": "main" },
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  // The shared Oxy base (packages/doctor/biome-base.json): VCS, formatter and
+  // JavaScript/JSON style, `organizeImports` off and the recommended preset.
+  // Below are only this repository's exceptions.
+  "extends": ["@oxy.so/doctor/biome"],
   "files": {
-    "ignoreUnknown": true,
+    // Appended to the base's list (its "**" and shared ignores): Biome merges
+    // `files.includes` across `extends`, and a repeated "**" is an error
+    // (noBiomeFirstException).
     "includes": [
-      "**",
-      "!**/node_modules",
-      "!.worktrees",
-      "!**/dist",
-      "!**/coverage",
-      "!**/.expo",
-      "!**/.next",
-      "!**/drizzle/meta",
-      "!**/*.generated.*",
       // Compiled from packages/core/lib/OxyCore by bloomc (`bun run generate:bloom`), checked by core's tests.
       "!packages/core/src/bloom",
       // Committed evidence, audit records and ADRs: byte-for-byte records, not source.
@@ -45,37 +41,16 @@
       "!**/assets/lottie"
     ]
   },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 100,
-    "lineEnding": "lf"
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "single",
-      "jsxQuoteStyle": "double",
-      "semicolons": "always",
-      "trailingCommas": "all",
-      "arrowParentheses": "always",
-      "bracketSpacing": true
-    }
-  },
-  "json": { "formatter": { "trailingCommas": "none" } },
   // Biome 2.6 added Markdown and YAML formatters. Neither was ever formatted here:
   // the YAML formatter re-quotes every workflow string, and CHANGELOG/AGENTS
   // Markdown is read as text by the release workflow and the size gates.
   "markdown": { "formatter": { "enabled": false } },
   "yaml": { "formatter": { "enabled": false } },
   "css": { "parser": { "tailwindDirectives": true } },
-  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "off" } } },
   "linter": {
-    "enabled": true,
     "rules": {
-      "preset": "recommended",
       // Baseline: recommended rules that fire on existing code at error level,
-      // lowered to warn so `biome ci .` passes. Tightening follow-ups.
+      // lowered to warn so `bun run lint` passes. Tightening follow-ups.
       "a11y": {
         "noRedundantAlt": "warn",
         "noSvgWithoutTitle": "warn",

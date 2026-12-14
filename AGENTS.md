@@ -7,13 +7,22 @@ product API.
 
 Read `docs/README.md` first; `docs/adr/` binds. Budgeted by `bun run validate:agents-md`: one line per rule, evidence at its pointer. Org-wide standards: [engineering standards](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/standards.md).
 
-## Commands (CI)
+## Commands
+
+| Command | Does |
+|---|---|
+| `bun run lint` | Read-only style and lint checks. |
+| `bun run format` | Writes formatting. |
+| `bun run typecheck` | Type checks. |
+| `bun run test` | Tests. |
+| `bun run check` | What CI runs: lint, typecheck and test together, never modifying files. |
+
+CI splits `check` across parallel, scoped jobs and adds what needs CI (API image, Android, Bloom): which part runs where is in docs/engineering/standards.md#oxy.
 
 ```bash
 bun install --frozen-lockfile --minimum-release-age=0
 bun run build:all                   # turbo, dependency order
-cd packages/<pkg> && bun run test   # per package; never a bare `bun test`
-bun run validate:agents-md
+cd packages/<pkg> && bun run test   # one package; never a bare `bun test`
 bun run build && bun pm pack        # local package check, in the package; never npm pack
 ```
 
