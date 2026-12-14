@@ -335,7 +335,7 @@ public struct BillingHistorySection: View {
           for payment in payments {
             let status = payment.status.isEmpty ? "completed" : payment.status
             GroupedSectionItem("\(twoDecimalsOf(payment.amount)) \(BILLING_CURRENCY)")
-            .leadingView(AccountRowIcon(glyph: .fileText, tint: .tertiary))
+            .leadingView(AccountRowIcon(glyph: .fileText, tint: .primary))
             .description(payment.timestamp.map { formatDate($0) } ?? String(localized: "payments.history.unknownDate"))
             .trailing(Chip(Text(knownOrCapitalized("payments.status.\(status.lowercased())", status))).size(.sm).hue(paymentStatusTone(status)))
             .id(payment.id)
@@ -385,7 +385,7 @@ public func paymentsInfoRows() -> View {
       String(localized: "payments.info.paymentMethods"),
       subtitle: String(localized: "payments.info.paymentMethodsBody"),
       glyph: .bankCard,
-      tint: .tertiary,
+      tint: .primary,
     )
   }
 }

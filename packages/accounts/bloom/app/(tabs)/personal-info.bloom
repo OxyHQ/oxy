@@ -65,7 +65,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "address",
         glyph: .mapPin,
-        tint: .tertiary,
+        tint: .primary,
         title: String(localized: "personalInfo.fields.address"),
         value: raw("address") ?? notSet,
         onPress: { edit("address") },
@@ -81,7 +81,7 @@ struct PersonalInfoScreen: View {
       InfoCard(
         id: "created",
         glyph: .calendar,
-        tint: .tertiary,
+        tint: .primary,
         title: String(localized: "personalInfo.fields.accountCreated"),
         value: user?.createdAt.map { formatDate($0) } ?? String(localized: "common.unknown"),
       ),
@@ -105,7 +105,7 @@ struct PersonalInfoScreen: View {
               String(localized: "personalInfo.fields.address"),
               subtitle: raw("address") ?? notSet,
               glyph: .mapPin,
-              tint: .tertiary,
+              tint: .primary,
               onPress: { edit("address") },
             )
             accountRow(

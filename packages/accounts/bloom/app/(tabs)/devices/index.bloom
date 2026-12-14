@@ -58,7 +58,8 @@ struct DevicesScreen: View {
     .trailing(
       Group {
         if device.isCurrent {
-          Chip(Text(String(localized: "devices.item.currentBadge"))).size(.sm).style(.solid).tint(.accent)
+          // A label, not a control (`currentBadge`: a View, 10 by 4 round the 12 semibold word, white on the accent).
+          Badge(String(localized: "devices.item.currentBadge")).style(.solid).tint(.accent).size("label-small")
         } else {
           Button(String(localized: "common.remove"))
           .style(.subtle)

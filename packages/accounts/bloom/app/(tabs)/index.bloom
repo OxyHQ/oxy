@@ -44,7 +44,7 @@ struct HomeScreen: View {
       InfoCard(
         id: "created",
         glyph: .calendar,
-        tint: .tertiary,
+        tint: .primary,
         title: String(localized: "home.accountInfo.accountCreated"),
         value: created.isEmpty ? "—" : created,
       ),
