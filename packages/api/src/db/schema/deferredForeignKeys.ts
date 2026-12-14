@@ -23,6 +23,9 @@ import { mentionBoostWithdrawals } from './mentionBoostWithdrawals';
 import { creditPackCheckoutIntents } from './creditPackCheckoutIntents';
 import { storageByteReservations } from './storageByteReservations';
 import { contentClaimEvents } from './contentClaims';
+import { moderationDirectives } from './moderationDirectives';
+import { moderationMailOutbox } from './moderationMailOutbox';
+import { statementsOfReasons } from './statementsOfReasons';
 import { emailSignInRequests } from './emailSignInRequests';
 import { signInSecondFactorChallenges } from './signInChallenges';
 import { externalIdentities, externalIdentityClaims } from './externalIdentities';
@@ -1064,6 +1067,36 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     reason:
       "The entity's id in the reconciling application's database, exactly as " +
       '`file_references.entity_id`: never resolvable here.',
+  },
+  {
+    table: statementsOfReasons,
+    column: statementsOfReasons.sourceId,
+    reason:
+      'The id of what caused a statement of reasons (DSA art. 17), named by `source_type`: ' +
+      "a content claim, an authority order, a CrowdSource decision in another service's " +
+      'database. The statement is the audit record and must outlive its cause, and the ' +
+      'column cannot be conditional on a sibling.',
+  },
+  {
+    table: moderationDirectives,
+    column: moderationDirectives.entityId,
+    reason:
+      "The entity's id in the application's own database (a Mention post), or an account " +
+      'id for `entity_type = account`: never resolvable here, and a directive must outlive it.',
+  },
+  {
+    table: moderationDirectives,
+    column: moderationDirectives.sourceId,
+    reason:
+      'The id of what caused a directive, named by `source_type` (a content claim, an ' +
+      'authority order): the record of what Oxy ordered must outlive its cause.',
+  },
+  {
+    table: moderationMailOutbox,
+    column: moderationMailOutbox.subjectRefId,
+    reason:
+      'The id of what an email is about, named by `subject_type` (a statement, an ' +
+      'authority order, a content claim): support context, not a relation.',
   },
   {
     table: contentClaimEvents,

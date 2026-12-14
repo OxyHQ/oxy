@@ -122,6 +122,7 @@ import {
   contentClaimClaimants,
   contentClaimEvents,
   contentClaimNotifications,
+  statementsOfReasons,
   contentClaims,
   fileEventDeliveries,
   files,
@@ -457,13 +458,29 @@ describe('the takedown', () => {
     const byKey = (row: { kind: string; recipientUserId: string | null }) =>
       `${row.kind}:${row.recipientUserId ?? ''}`;
     expect((await notifications(id)).map(byKey).sort()).toEqual(
-      [
-        'claim_received:',
-        'claim_actioned:',
-        `content_blocked:${ownerA}`,
-        `content_blocked:${ownerB}`,
-      ].sort(),
+      ['claim_received:', 'claim_actioned:'].sort(),
     );
+    // Each owning account is told with a statement of reasons (DSA art. 17), not a bare email.
+    const statements = await getDb()
+      .select()
+      .from(statementsOfReasons)
+      .where(
+        and(
+          eq(statementsOfReasons.sourceType, 'content_claim'),
+          eq(statementsOfReasons.sourceId, id),
+        ),
+      );
+    expect(statements.map((row) => row.subjectUserId).sort()).toEqual([ownerA, ownerB].sort());
+    for (const statement of statements) {
+      expect(statement).toMatchObject({
+        restrictionType: 'content_removed',
+        trigger: 'content_claim',
+        decisionBasis: 'staff',
+        decisionAutomated: false,
+        groundKind: 'illegal_content',
+      });
+      expect(statement.contest).toMatchObject({ kind: 'counter_notice', handler: 'oxy' });
+    }
 
     // ---- the bytes cannot come back ----------------------------------------
     const stranger = await account();

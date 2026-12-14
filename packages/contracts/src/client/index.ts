@@ -332,6 +332,47 @@ export {
 } from './contentClaims';
 
 export {
+  ACCOUNT_LEVEL_RESTRICTION_TYPES,
+  MODERATION_DIRECTIVE_ACCOUNT_ENTITY,
+  MODERATION_DIRECTIVE_ACK_OUTCOMES,
+  MODERATION_DIRECTIVE_ACTIONS,
+  MODERATION_DIRECTIVE_LIMITS,
+  STATEMENT_APPEAL_URL_BASE,
+  STATEMENT_CONTEST_HANDLERS,
+  STATEMENT_CONTEST_KINDS,
+  STATEMENT_CONTEST_OUTCOMES,
+  STATEMENT_DECISION_BASES,
+  STATEMENT_ERROR_CODES,
+  STATEMENT_EVENT_TYPES,
+  STATEMENT_GROUND_KINDS,
+  STATEMENT_LIMITS,
+  STATEMENT_NOTICE_MODES,
+  STATEMENT_PAGE_URL_BASE,
+  STATEMENT_REDRESS_KINDS,
+  STATEMENT_REFERENCE_PATTERN,
+  STATEMENT_RESTRICTION_TYPES,
+  STATEMENT_STANDARD_REDRESS,
+  STATEMENT_TRIGGERS,
+  statementAppealUrl,
+  statementPageUrl,
+} from './moderationStatements';
+export type {
+  ModerationDirectiveAckOutcome,
+  ModerationDirectiveAction,
+  StatementContestHandler,
+  StatementContestKind,
+  StatementContestOutcome,
+  StatementDecisionBasis,
+  StatementErrorCode,
+  StatementEventType,
+  StatementGroundKind,
+  StatementNoticeMode,
+  StatementRedressKind,
+  StatementRestrictionType,
+  StatementTrigger,
+} from './moderationStatements';
+
+export {
   ADULT_AGE_YEARS,
   AGE_BANDS,
   DATE_OF_BIRTH_MESSAGES,

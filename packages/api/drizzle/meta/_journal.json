@@ -2276,6 +2276,13 @@
       "when": 1797278035285,
       "tag": "0325_ethos_standing_thresholds",
       "breakpoints": true
+    },
+    {
+      "idx": 326,
+      "version": "7",
+      "when": 1797283538519,
+      "tag": "0326_statements_of_reasons",
+      "breakpoints": true
     }
   ]
 }

@@ -82,6 +82,9 @@ import { assetService } from '../assetServiceSingleton';
 import { CONTENT_HASH_LOCK_NAMESPACE } from '../contentHashLock';
 import { recordFileEvents } from '../fileEvents.service';
 import { findFilesByIds } from '../fileRepository';
+import { counterNoticeUrl } from './contentClaim.mail';
+import { createStatement } from '../legalModeration/statementOfReasons.service';
+import { claimBlockStatement } from './claimStatements';
 import { stillBlocked } from './contentBlocklist';
 import { resolveContentUrl } from './contentClaimUrls';
 
@@ -951,7 +954,11 @@ export async function blockClaimTargets(
       .update(files)
       .set({ status: 'blocked' })
       .where(and(inArray(files.sha256, hashes), inArray(files.status, ['active', 'trash'])))
-      .returning({ id: files.id, ownerUserId: files.ownerUserId });
+      .returning({
+        id: files.id,
+        ownerUserId: files.ownerUserId,
+        originalName: files.originalName,
+      });
     await recordFileEvents(
       tx,
       'file.blocked',
@@ -976,9 +983,31 @@ export async function blockClaimTargets(
     const owners = ownersAreTold(claim)
       ? [...new Set(blocked.map((row) => row.ownerUserId).filter((id): id is string => !!id))]
       : [];
-    const ownersNotified = await queueNotifications(tx, claimId, 'content_blocked', {
-      accountIds: owners,
-    });
+    // The owner is told with a statement of reasons (DSA art. 17): what, why, who decided and
+    // how to dispute it. It replaces the bare `content_blocked` email.
+    const pushes: (() => void)[] = [];
+    for (const ownerId of owners) {
+      const created = await createStatement(
+        claimBlockStatement({
+          claimId,
+          claimReference: claim.reference,
+          claimKind: claim.kind,
+          ownerId,
+          files: blocked.filter((row) => row.ownerUserId === ownerId),
+          reviewedByStaff: true,
+          now,
+        }),
+        {
+          sourceApplicationId: null,
+          internal: true,
+          counterNoticeUrl: counterNoticeUrl(claim.reference),
+          now,
+        },
+        tx,
+      );
+      if (created.pushed) pushes.push(created.pushed);
+    }
+    const ownersNotified = owners.length;
     await appendEvent(tx, {
       claimId,
       action: 'targets_blocked',
@@ -994,6 +1023,7 @@ export async function blockClaimTargets(
       },
     });
     return {
+      pushes,
       fileIds: blocked.map((row) => row.id),
       result: {
         targetsBlocked: chosen.length,
@@ -1004,6 +1034,8 @@ export async function blockClaimTargets(
     };
   });
 
+  // The pushes of the statements, now that they are committed.
+  for (const push of outcome.pushes) push();
   // Off the CDN, now that the status is committed (and every read path
   // already refuses a blocked file). Best effort per file: what fails is
   // retried by the lifecycle sweep's `unpublishTrashed` step.

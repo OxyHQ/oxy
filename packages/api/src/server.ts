@@ -203,6 +203,16 @@ import {
   stopContentClaimNotificationWorker,
 } from './services/contentClaims/contentClaimNotification.worker';
 import contentClaimRoutes from './routes/contentClaims';
+import moderationStatementRoutes from './routes/moderationStatements';
+import {
+  startModerationMailWorker,
+  stopModerationMailWorker,
+} from './services/legalModeration/moderationMail.service';
+import {
+  startLegalModerationSweepJobs,
+  stopLegalModerationSweepJobs,
+} from './queue/legalModerationSweep.queue';
+import './services/legalModeration/legalSweepTasks';
 import aidRoutes from './routes/aid';
 import {
   startNormalizedEventOutboxWorker,
@@ -698,6 +708,7 @@ async function gracefulShutdown(signal: string) {
   stopFileEventDeliveryWorker();
   stopFileUploadSessionWorker();
   stopContentClaimNotificationWorker();
+  stopModerationMailWorker();
   await flushCdnInvalidations();
   await stopBackgroundJobs();
   await stopNodeIngestJobs();
@@ -705,6 +716,7 @@ async function gracefulShutdown(signal: string) {
   await stopAssetVariantProducer();
   await stopConductRiskExpiryJobs();
   await stopEthosThresholdJobs();
+  await stopLegalModerationSweepJobs();
   await stopSubscriptionExpiryJobs();
   await stopFederatedAvatarRetryJobs();
   await stopSmtpInbound();
@@ -1042,6 +1054,8 @@ platform.use('/safety', safetyRoutes);
 // intake (`POST /`, no session needed, limited per IP and per claimant email
 // inside the router) and the staff review behind `content:claims`.
 platform.use('/content-claims', contentClaimRoutes);
+// DSA art. 17 statements of reasons and the directives Oxy sends applications.
+platform.use('/moderation', moderationStatementRoutes);
 // Aid decisions (ADR 0071): a person's own reads and the staff writes. The
 // router authenticates and limits every route itself.
 platform.use('/aid', aidRoutes);
@@ -1762,6 +1776,8 @@ export async function bootstrap(
   // Send content-claim emails: the claimant's confirmation, and word to the
   // owners of what a takedown blocked (ADR 0043 D10). ON by default.
   startContentClaimNotificationWorker();
+  // Statements of reasons and the other legal-moderation emails (DSA art. 17).
+  startModerationMailWorker();
   // Repair partially applied moderation consequences — by the system, on a
   // schedule, never by a person choosing whose standing to touch.
 
@@ -1801,6 +1817,10 @@ export async function bootstrap(
   // The daily Ethos threshold run (docs/ethos/dynamic-thresholds.md). It
   // measures always and moves nothing while scoring is off. Never throws.
   await startEthosThresholdJobs();
+  // The clock of the legal-moderation flows: delayed notices, statutory reinstatements,
+  // jury verdicts. Every task is a conditional write on a due timestamp, so a missed or
+  // doubled tick never loses or repeats work. Never throws.
+  await startLegalModerationSweepJobs();
 
   // Materialize `status = 'expired'` on lapsed subscriptions. Nothing is
   // deleted: the subscription record outlives its period. Entitlement never depends on this

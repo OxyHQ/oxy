@@ -394,6 +394,36 @@ const DECLARED_FREE_SHAPED_COLUMNS = [
       "the shape of one action on a content claim (ADR 0043 D10), composed by Oxy: target ids, counts of hashes, files and accounts a block reached, whether a claim is an erasure request — never the claimant's identity or statement (sealed in content_claim_claimants), no file content, no prompt, completion or credential",
   },
   {
+    table: 'statements_of_reasons',
+    column: 'contentRef',
+    holds:
+      'what a statement of reasons says was restricted (DSA art. 17): the application, an entity type and id in its own namespace and Oxy file ids; no content, no prompt, completion or credential',
+  },
+  {
+    table: 'statements_of_reasons',
+    column: 'contest',
+    holds:
+      'how a statement says the decision can be contested: closed kind and handler, a deep link Oxy builds, a deadline, and an opaque reference of short strings (CrowdSource case and decision ids) the writing application stored; no content, no prompt, completion or credential',
+  },
+  {
+    table: 'statements_of_reasons',
+    column: 'redress',
+    holds:
+      'the routes of redress a statement lists (DSA art. 17(3)(f)): a closed kind, fixed or Oxy-composed text, a link and the name of an authority and its member state; no content, no prompt, completion or credential',
+  },
+  {
+    table: 'statement_of_reasons_events',
+    column: 'data',
+    holds:
+      'what happened to a statement afterwards: a contest outcome from a closed set and a short summary of the reasons; no content, no prompt, completion or credential',
+  },
+  {
+    table: 'moderation_directives',
+    column: 'ack',
+    holds:
+      "an application's answer to a directive: a closed outcome, a time, the account id of the author of a page and the Oxy file ids it showed; no content, no prompt, completion or credential",
+  },
+  {
     table: 'file_event_deliveries',
     column: 'payload',
     holds:
