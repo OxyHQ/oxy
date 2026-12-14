@@ -181,3 +181,85 @@ export const COUNTER_NOTICE_STATEMENTS = {
 
 /** The version of {@link COUNTER_NOTICE_STATEMENTS} in force. */
 export const COUNTER_NOTICE_STATEMENT_VERSION = '2026-10-16';
+
+// ---------------------------------------------------------------------------
+// DMCA § 512(c)(3) notice validation and the § 512(g) statutory clock
+// (docs/moderation/legal-flows-design.md §3)
+// ---------------------------------------------------------------------------
+
+/**
+ * The elements of a copyright notice 17 U.S.C. § 512(c)(3)(A) requires, as the
+ * automatic validator names them and the reply to the claimant words them. The
+ * order is the statute's.
+ */
+export const DMCA_NOTICE_ELEMENTS = [
+  {
+    code: 'signature',
+    section: '512(c)(3)(A)(i)',
+    text: 'A physical or electronic signature of the rights holder or of a person authorized to act on their behalf (your full name, matching the name you gave).',
+  },
+  {
+    code: 'work_identification',
+    section: '512(c)(3)(A)(ii)',
+    text: 'Identification of the copyrighted work you claim was infringed: describe it in at least 20 characters, or give a link to the original.',
+  },
+  {
+    code: 'material_identification',
+    section: '512(c)(3)(A)(iii)',
+    text: 'Identification of the infringing material, with information reasonably sufficient for Oxy to locate it: a link to an Oxy file or to a page of an Oxy application such as a Mention post (https://mention.org/p/<id>).',
+  },
+  {
+    code: 'contact_information',
+    section: '512(c)(3)(A)(iv)',
+    text: 'Your contact information: your name and a working email address.',
+  },
+  {
+    code: 'good_faith_statement',
+    section: '512(c)(3)(A)(v)',
+    text: 'A statement that you have a good faith belief that the use of the material in the manner complained of is not authorized by the copyright owner, its agent, or the law.',
+  },
+  {
+    code: 'accuracy_statement',
+    section: '512(c)(3)(A)(vi)',
+    text: 'A statement that the information in the notice is accurate.',
+  },
+  {
+    code: 'authority_statement',
+    section: '512(c)(3)(A)(vi)',
+    text: 'A statement, under penalty of perjury, that you are the owner of an exclusive right that is allegedly infringed or are authorized to act on the owner’s behalf (relationship: rights holder or authorized agent).',
+  },
+  {
+    code: 'prior_counter_notice',
+    section: '512(g)',
+    text: 'These exact files were already restored after the owner’s counter-notice. A new notice cannot remove them again (17 U.S.C. § 512(g)); a court order can, and Oxy accepts one through its authority-order intake.',
+  },
+] as const;
+
+export type DmcaNoticeElementCode = (typeof DMCA_NOTICE_ELEMENTS)[number]['code'];
+
+/** Business days after a counter-notice the content is restored (§ 512(g)(2)(C): not less than 10…). */
+export const DMCA_RESTORE_MIN_BUSINESS_DAYS = 10;
+
+/** …nor more than 14, unless the claimant has filed an action. */
+export const DMCA_RESTORE_MAX_BUSINESS_DAYS = 14;
+
+/** Where a claimant sends proof of suit (the form the counter-notice copy links to). */
+export const PROOF_OF_SUIT_PAGE_URL = 'https://oxy.so/transparency/legal/proof-of-suit/';
+
+/** The statement a claimant makes with proof of suit, word for word (§ 512(g)(2)(C)). */
+export const PROOF_OF_SUIT_STATEMENT =
+  'I have filed an action seeking a court order to restrain the subscriber from engaging in infringing activity relating to the material on Oxy’s service that is the subject of the claim.';
+
+/** The bounds of a proof of suit. */
+export const PROOF_OF_SUIT_LIMITS = {
+  maxCourt: 300,
+  maxCaseNumber: 120,
+  maxSignature: 200,
+  maxToken: 400,
+} as const;
+
+/** Error codes the DMCA flows add. */
+export const DMCA_ERROR_CODES = {
+  proofOfSuitInvalid: 'PROOF_OF_SUIT_INVALID',
+  proofOfSuitTooLate: 'PROOF_OF_SUIT_TOO_LATE',
+} as const;

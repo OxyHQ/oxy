@@ -67,6 +67,12 @@ export interface ContentClaimMailContext {
   } | null;
   /** How many files a counter-notice covers (the staff alert). */
   fileCount?: number;
+  /** The claim is handled by the system alone (an automated copyright notice): no person reviews it. */
+  automated?: boolean;
+  /** A scheduled counter-notice: the statutory date its content is restored (ISO). */
+  reinstateAt?: string | null;
+  /** The claimant's proof-of-suit form for the notice. */
+  proofOfSuitUrl?: string | null;
 }
 
 const CLAIM_KIND_TEXT: Record<ContentClaimKind, string> = {
@@ -109,6 +115,14 @@ export function renderContentClaimMail(
 
   switch (kind) {
     case 'claim_received':
+      if (context.automated) {
+        return write(`We received your notice ${context.reference}`, [
+          greeting,
+          `We received your copyright notice (${context.targetCount} ${context.targetCount === 1 ? 'link' : 'links'}). Your reference is ${context.reference}.`,
+          'It is checked automatically against what the law requires (17 U.S.C. § 512(c)(3)). If it has everything, the content is removed at once and we email you; if it lacks something we email you what.',
+          quote,
+        ]);
+      }
       return write(`We received your report ${context.reference}`, [
         greeting,
         `We received your report (${what}, ${context.targetCount} ${context.targetCount === 1 ? 'link' : 'links'}). Your reference is ${context.reference}.`,
@@ -116,6 +130,14 @@ export function renderContentClaimMail(
         quote,
       ]);
     case 'claim_actioned':
+      if (context.automated) {
+        return write(`We acted on your notice ${context.reference}`, [
+          greeting,
+          'Your notice has everything the law requires, so the content it names was removed from Oxy immediately. No person reviewed it. It is no longer shown on any Oxy service, and it cannot be uploaded again.',
+          'The person who posted it has been told and may send a counter-notice. If they do, we send you a copy at once. Unless you tell us within 10 business days that you have filed a court action, we restore the content (17 U.S.C. § 512(g)(2)(C)).',
+          quote,
+        ]);
+      }
       return write(`We acted on your report ${context.reference}`, [
         greeting,
         'We reviewed your report and removed the content it names from Oxy. It is no longer shown on any Oxy service, and it cannot be uploaded again.',
@@ -187,31 +209,39 @@ export function renderContentClaimMail(
           `We will review their response and tell you what we decide. ${quote}`,
         ]);
       }
-      return write(`Counter-notice to your report ${context.reference}`, [
-        greeting,
-        'The person who posted the content you reported sent us the counter-notice below. The law requires us to send you a copy (17 U.S.C. § 512(g)(2)(B)).',
+      return write(
+        `Counter-notice to your report ${context.reference}`,
         [
-          `Name: ${notice.name}`,
-          `Address: ${notice.address}`,
-          `Telephone: ${notice.phone}`,
-          `Email: ${notice.email}`,
-          `Material removed: ${notice.materialDescription}`,
-          `Where it appeared: ${notice.materialLocation}`,
-          `Their explanation: ${notice.explanation}`,
-          `Statement: ${COUNTER_NOTICE_STATEMENTS.perjury}`,
-          `Consent: ${COUNTER_NOTICE_STATEMENTS.jurisdiction}`,
-          `Service of process: ${COUNTER_NOTICE_STATEMENTS.serviceOfProcess}`,
-          `Signed: ${notice.signature}, ${notice.sentAt}`,
-        ].join('\n'),
-        `We may restore the material no less than 10 and no more than 14 business days after we received this counter-notice, unless you first tell us at ${LEGAL_CONTACT}, quoting the reference ${context.reference}, that you have filed an action seeking a court order to restrain the person from engaging in the infringing activity.`,
-      ]);
+          greeting,
+          'The person who posted the content you reported sent us the counter-notice below. The law requires us to send you a copy (17 U.S.C. § 512(g)(2)(B)).',
+          [
+            `Name: ${notice.name}`,
+            `Address: ${notice.address}`,
+            `Telephone: ${notice.phone}`,
+            `Email: ${notice.email}`,
+            `Material removed: ${notice.materialDescription}`,
+            `Where it appeared: ${notice.materialLocation}`,
+            `Their explanation: ${notice.explanation}`,
+            `Statement: ${COUNTER_NOTICE_STATEMENTS.perjury}`,
+            `Consent: ${COUNTER_NOTICE_STATEMENTS.jurisdiction}`,
+            `Service of process: ${COUNTER_NOTICE_STATEMENTS.serviceOfProcess}`,
+            `Signed: ${notice.signature}, ${notice.sentAt}`,
+          ].join('\n'),
+          context.reinstateAt && context.proofOfSuitUrl
+            ? `Unless you tell us first that you have filed an action seeking a court order to restrain the person from engaging in the infringing activity, the material is restored automatically on ${context.reinstateAt.slice(0, 10)} (10 business days after we received this counter-notice; 17 U.S.C. § 512(g)(2)(C)). To tell us, use this link — it is for you alone, do not share it: ${context.proofOfSuitUrl}`
+            : `We may restore the material no less than 10 and no more than 14 business days after we received this counter-notice, unless you first tell us at ${LEGAL_CONTACT}, quoting the reference ${context.reference}, that you have filed an action seeking a court order to restrain the person from engaging in the infringing activity.`,
+        ],
+        context.proofOfSuitUrl ? [context.proofOfSuitUrl] : [],
+      );
     }
     case 'counter_notice_received':
       return write(`We received your counter-notice (${context.reference})`, [
         greeting,
         `We received your counter-notice to ${what} (reference ${context.reference}) about:`,
         fileList(context.fileNames).join('\n'),
-        'A person on our team will review it. For a copyright claim, we send a copy to the person who made the claim, as the law requires; if they do not tell us within 10 business days that they have gone to court, we may restore the content.',
+        context.reinstateAt
+          ? `Nobody at Oxy reviews it. We sent a copy to the person who made the claim, as the law requires. If they do not tell us by then that they have gone to court, your content is restored on ${context.reinstateAt.slice(0, 10)} (10 business days after we received it). A jury of reviewers also looks at your dispute and we will tell you what it finds; that does not change the date.`
+          : 'A person on our team will review it. For a copyright claim, we send a copy to the person who made the claim, as the law requires; if they do not tell us within 10 business days that they have gone to court, we may restore the content.',
         quote,
       ]);
     case 'referral_staff':

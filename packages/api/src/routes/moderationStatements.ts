@@ -18,9 +18,11 @@ import { z } from 'zod';
 import {
   moderationDirectiveAckSchema,
   moderationDirectiveQuerySchema,
+  statementAppealSchema,
   statementEventCreateSchema,
   statementOfReasonsCreateSchema,
   type ModerationDirectiveAck,
+  type StatementAppeal,
   type StatementEventCreate,
   type StatementOfReasonsCreate,
 } from '@oxy.so/contracts';
@@ -43,6 +45,7 @@ import {
   getStatementView,
   listStatementViews,
 } from '../services/legalModeration/statementOfReasons.service';
+import { appealStatement } from '../services/legalModeration/statementAppeals';
 import { handleDirectiveAcknowledged } from '../services/legalModeration/directiveAcknowledgements';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ForbiddenError, UnauthorizedError } from '../utils/error';
@@ -183,6 +186,32 @@ router.get(
     }
     if (!userId) throw new UnauthorizedError();
     res.json(await getStatementView(String(req.params.id), { kind: 'subject', userId }));
+  }),
+);
+
+/**
+ * Appeal a statement Oxy wrote to a jury of reviewers (an upload suspension). Once per
+ * statement, before its deadline. A statement an application wrote is appealed through
+ * that application (409 `STATEMENT_NOT_APPEALABLE_HERE`).
+ * @response 201 Object The appeal was received.
+ * @response 409 Error Not appealed here, or already appealed.
+ * @response 410 Error The time to appeal is over.
+ */
+router.post(
+  '/statements/:id/appeal',
+  readLimiter,
+  authMiddleware,
+  validate({ params: idParams, body: statementAppealSchema }),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const userId = req.user?._id;
+    if (!userId) throw new UnauthorizedError();
+    const appealed = await appealStatement(
+      String(req.params.id),
+      userId,
+      req.body as StatementAppeal,
+    );
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json(appealed);
   }),
 );
 

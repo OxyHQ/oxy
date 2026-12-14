@@ -22,6 +22,7 @@ import {
   CONTENT_CLAIM_REFERENCE_PATTERN,
   CONTENT_REFERRAL_LIMITS,
   CONTENT_REFERRAL_REASONS,
+  PROOF_OF_SUIT_LIMITS,
   type ClaimantRelationship,
   type ContentClaimKind,
   type ContentClaimState,
@@ -40,13 +41,21 @@ export {
   CONTENT_REFERRAL_REASONS,
   COUNTER_NOTICE_STATEMENT_VERSION,
   COUNTER_NOTICE_STATEMENTS,
+  DMCA_ERROR_CODES,
+  DMCA_NOTICE_ELEMENTS,
+  DMCA_RESTORE_MAX_BUSINESS_DAYS,
+  DMCA_RESTORE_MIN_BUSINESS_DAYS,
   ERASURE_REQUEST_DEADLINE_DAYS,
   OPEN_CONTENT_CLAIM_STATES,
+  PROOF_OF_SUIT_LIMITS,
+  PROOF_OF_SUIT_PAGE_URL,
+  PROOF_OF_SUIT_STATEMENT,
   isErasureRequest,
   isRightsClaim,
 } from './client/contentClaims';
 export type {
   ClaimantRelationship,
+  DmcaNoticeElementCode,
   ContentClaimErrorCode,
   ContentClaimKind,
   ContentClaimState,
@@ -151,6 +160,12 @@ export const contentClaimSubmissionSchema = z
           accurate: z.literal(true, {
             error: () => ({ message: 'contentClaim.errors.accurate' }),
           }),
+          /**
+           * § 512(c)(3)(A)(vi), second half: authority to act, under penalty of
+           * perjury. Optional so today's form keeps working: the validator reads
+           * `accurate` with a rights relationship as the same statement.
+           */
+          authorizedUnderPerjury: z.literal(true).optional(),
         },
         { message: 'contentClaim.errors.goodFaith' },
       )
@@ -164,6 +179,86 @@ export const contentClaimSubmissionSchema = z
   .strict();
 
 export type ContentClaimSubmission = z.infer<typeof contentClaimSubmissionSchema>;
+
+/**
+ * `POST /content-claims/dmca-notices` — a copyright notice from a client that
+ * may have left elements out. Every field is optional: the automatic validator
+ * answers with the elements that are missing instead of a bare `400`. Strict.
+ */
+export const dmcaNoticeSchema = z
+  .object({
+    contentUrls: z
+      .array(z.string().trim().max(CONTENT_CLAIM_LIMITS.maxUrlLength))
+      .max(CONTENT_CLAIM_LIMITS.maxUrls)
+      .optional(),
+    description: z.string().trim().max(CONTENT_CLAIM_LIMITS.maxDescription).optional(),
+    originalWorkUrl: z.string().trim().max(CONTENT_CLAIM_LIMITS.maxUrlLength).optional(),
+    claimant: z
+      .object({
+        name: z.string().trim().max(CONTENT_CLAIM_LIMITS.maxName).optional(),
+        email: z.string().trim().max(CONTENT_CLAIM_LIMITS.maxEmail).optional(),
+        organization: z.string().trim().max(CONTENT_CLAIM_LIMITS.maxOrganization).optional(),
+        relationship: z.enum(CLAIMANT_RELATIONSHIPS).optional(),
+      })
+      .strict()
+      .optional(),
+    statements: z
+      .object({
+        goodFaith: z.boolean().optional(),
+        accurate: z.boolean().optional(),
+        authorizedUnderPerjury: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    signature: z.string().trim().max(CONTENT_CLAIM_LIMITS.maxName).optional(),
+  })
+  .strict();
+
+export type DmcaNotice = z.infer<typeof dmcaNoticeSchema>;
+
+/** `200` to a notice sent to `/dmca-notices`: acted on, or the elements it lacked. */
+export interface DmcaNoticeResponse {
+  reference: string | null;
+  outcome: 'actioned' | 'incomplete';
+  /** Codes of the elements missing or invalid (`DMCA_NOTICE_ELEMENTS`). */
+  missing: string[];
+}
+
+/**
+ * `POST /content-claims/proof-of-suit` — the claimant's notice that they have
+ * filed an action (17 U.S.C. § 512(g)(2)(C)). `token` is the one in the copy of
+ * the counter-notice they were sent; the owner, who knows the reference, has none.
+ */
+export const proofOfSuitSchema = z
+  .object({
+    reference: z.string().regex(CONTENT_CLAIM_REFERENCE_PATTERN),
+    token: z
+      .string()
+      .trim()
+      .check(utf16MinLength(1))
+      .check(utf16MaxLength(PROOF_OF_SUIT_LIMITS.maxToken)),
+    counterNoticeId: z.string().trim().check(utf16MinLength(1)).check(utf16MaxLength(64)),
+    court: z
+      .string()
+      .trim()
+      .check(utf16MinLength(2))
+      .check(utf16MaxLength(PROOF_OF_SUIT_LIMITS.maxCourt)),
+    caseNumber: z
+      .string()
+      .trim()
+      .check(utf16MinLength(1))
+      .check(utf16MaxLength(PROOF_OF_SUIT_LIMITS.maxCaseNumber)),
+    filedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    statement: z.literal(true),
+    signature: z
+      .string()
+      .trim()
+      .check(utf16MinLength(2))
+      .check(utf16MaxLength(PROOF_OF_SUIT_LIMITS.maxSignature)),
+  })
+  .strict();
+
+export type ProofOfSuit = z.infer<typeof proofOfSuitSchema>;
 
 /** `201` to a submission: the claim's id and the reference the claimant quotes. */
 export interface ContentClaimSubmissionResponse {
@@ -243,6 +338,12 @@ export const CONTENT_CLAIM_TARGET_RESOLUTIONS = [
   'file',
   /** A page of an Oxy app or anything else: a person attaches the files it shows. */
   'unresolved',
+  /**
+   * A page of a first-party application (a Mention post): Oxy cannot see its
+   * author or media, so a directive tells the application to restrict it and
+   * the application's acknowledgement names them.
+   */
+  'app_resource',
 ] as const;
 
 export type ContentClaimTargetResolution = (typeof CONTENT_CLAIM_TARGET_RESOLUTIONS)[number];
@@ -270,6 +371,21 @@ export const CONTENT_CLAIM_EVENT_ACTIONS = [
   'reinstated',
   'upheld',
   'note_added',
+  /** A copyright notice met § 512(c)(3) and was acted on without a person (docs/moderation/legal-flows-design.md). */
+  'auto_validated',
+  /** A copyright notice missed elements; the claimant was told which. */
+  'auto_rejected_incomplete',
+  /** A directive told an application to restrict a page the notice names. */
+  'directive_issued',
+  /** The application acknowledged it, naming the author and the files. */
+  'directive_acked',
+  /** The statutory clock of a counter-notice: when its content is restored. */
+  'reinstatement_scheduled',
+  'proof_of_suit_received',
+  /** The content came back on the tenth business day (§ 512(g)(2)(C)). */
+  'reinstated_by_schedule',
+  'jury_dispute_opened',
+  'jury_decided',
 ] as const;
 
 export type ContentClaimEventAction = (typeof CONTENT_CLAIM_EVENT_ACTIONS)[number];

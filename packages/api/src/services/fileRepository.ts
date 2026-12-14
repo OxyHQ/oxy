@@ -35,6 +35,7 @@ import { ForbiddenError } from '../utils/error';
 import { storageAccountForOwner, withStorageQuota } from './storageQuota.service';
 import { recordFileEvents } from './fileEvents.service';
 import { assertContentNotBlocked, heldAsEvidence } from './contentClaims/contentBlocklist';
+import { assertUploadsNotSuspended } from './dmca/accountLimitations';
 import {
   and,
   asc,
@@ -622,6 +623,8 @@ export async function insertFile(
   // The admission below holds a lock, so it needs a transaction of its own.
   if (!('rollback' in db)) return db.transaction((tx) => insertFile(values, tx));
   await assertContentNotBlocked(values.sha256, db);
+  // An account whose uploads the repeat-infringer policy suspended stores nothing (DMCA § 512(i)).
+  if (values.ownerUserId) await assertUploadsNotSuspended(values.ownerUserId, db);
   if (values.ownerApplicationId) {
     await assertApplicationNotDeleted(db, [values.ownerApplicationId]);
   }

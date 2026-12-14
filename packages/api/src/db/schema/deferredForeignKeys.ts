@@ -22,7 +22,8 @@ import { mentionBoostCreditReceipts } from './mentionBoostCredits';
 import { mentionBoostWithdrawals } from './mentionBoostWithdrawals';
 import { creditPackCheckoutIntents } from './creditPackCheckoutIntents';
 import { storageByteReservations } from './storageByteReservations';
-import { contentClaimEvents } from './contentClaims';
+import { contentClaimEvents, contentClaimTargets } from './contentClaims';
+import { moderationJuryCases } from './moderationJuryCases';
 import { moderationDirectives } from './moderationDirectives';
 import { moderationMailOutbox } from './moderationMailOutbox';
 import { statementsOfReasons } from './statementsOfReasons';
@@ -1097,6 +1098,20 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     reason:
       'The id of what an email is about, named by `subject_type` (a statement, an ' +
       'authority order, a content claim): support context, not a relation.',
+  },
+  {
+    table: contentClaimTargets,
+    column: contentClaimTargets.entityId,
+    reason:
+      "The entity's id in the application's own database (a Mention post) for a target a claim " +
+      'names by page (`resolution = app_resource`): never resolvable here.',
+  },
+  {
+    table: moderationJuryCases,
+    column: moderationJuryCases.remoteCaseId,
+    reason:
+      'CrowdSource’s id of the case Oxy opened (docs/moderation/legal-flows-design.md §3.6): ' +
+      'another service’s row, in another database.',
   },
   {
     table: contentClaimEvents,

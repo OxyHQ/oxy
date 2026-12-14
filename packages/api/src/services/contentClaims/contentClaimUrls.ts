@@ -12,9 +12,11 @@
  *  - the API: `/cdn/<fileId>`, `/assets/<fileId>`, `/assets/<fileId>/stream`,
  *    `/download` and `/url` on an Oxy API host.
  *
- * Everything else — a post on Mention, a listing on Mercaria, any page — stays
- * an UNRESOLVED target: a person opens it and attaches the files it shows by
- * id in the console. Nothing here fetches a URL: a claim is untrusted input,
+ * A page of a first-party application that has a registered route — a post on
+ * Mention (`config/firstPartyContentUrls.ts`) — resolves to an `app_resource`
+ * target: the application is told to restrict the entity. Everything else — a
+ * listing on Mercaria, any other page — stays an UNRESOLVED target: a person
+ * opens it and attaches the files it shows by id in the console. Nothing here fetches a URL: a claim is untrusted input,
  * and resolving a page by fetching it would make the intake an SSRF probe.
  *
  * A file of any status resolves, a tombstone included: what matters is the
@@ -25,10 +27,13 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { applyPublicPrefix, getAssetCdnUrl, stripPublicPrefix } from '../../config/cdn';
 import { getDb } from '../../config/postgres';
 import { files, fileVariants } from '../../db/schema';
+import { matchFirstPartyContentUrl } from '../../config/firstPartyContentUrls';
 
 /** The resolution of one URL. */
 export type ResolvedContentUrl =
-  { resolution: 'file'; fileId: string; sha256: string } | { resolution: 'unresolved' };
+  | { resolution: 'file'; fileId: string; sha256: string }
+  | { resolution: 'app_resource'; applicationId: string; entityType: string; entityId: string }
+  | { resolution: 'unresolved' };
 
 /** The hosts the Oxy API answers on, besides the one the claim was posted to. */
 export const OXY_API_HOSTS: readonly string[] = ['api.oxy.so'];
@@ -112,6 +117,12 @@ export async function resolveContentUrl(
 ): Promise<ResolvedContentUrl> {
   const shape = contentUrlShape(rawUrl, options);
   const db = getDb();
+
+  if (shape.kind === 'other') {
+    // A page of a first-party application (a Mention post): the application restricts it.
+    const page = matchFirstPartyContentUrl(rawUrl);
+    if (page) return { resolution: 'app_resource', ...page };
+  }
 
   if (shape.kind === 'fileId') {
     const [row] = await db

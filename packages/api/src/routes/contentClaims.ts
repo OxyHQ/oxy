@@ -38,6 +38,10 @@ import {
   contentClaimSubmissionSchema,
   contentReferralResponseSchema,
   contentReferralSchema,
+  dmcaNoticeSchema,
+  proofOfSuitSchema,
+  type DmcaNotice,
+  type ProofOfSuit,
 } from '@oxy.so/contracts';
 import {
   authMiddleware,
@@ -79,11 +83,13 @@ import {
   reinstateContentClaim,
   rejectContentClaim,
   startContentClaimReview,
+  intakeClaim,
   submitContentClaim,
   submitContentReferral,
   submitCounterNotice,
   upholdContentClaim,
 } from '../services/contentClaims/contentClaim.service';
+import { submitProofOfSuit } from '../services/contentClaims/counterNoticeClock';
 import { OXY_API_HOSTS } from '../services/contentClaims/contentClaimUrls';
 import { findFileById } from '../services/fileRepository';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -473,6 +479,138 @@ router.post(
       operatorUserId: operatorUserId === subjectUserId ? null : operatorUserId,
     });
     res.status(201).json(created);
+  }),
+);
+
+/** Proofs of suit one network may send per hour. */
+export const PROOF_OF_SUIT_PER_IP = 20;
+
+const proofOfSuitLimiter = rateLimit({
+  prefix: 'rl:content-claims:proof-of-suit:',
+  windowMs: HOUR_MS,
+  max: PROOF_OF_SUIT_PER_IP,
+  keyGenerator: (req: Request): string => `content-claims:proof-of-suit:ip:${hashedIpKey(req)}`,
+});
+
+/** As the submission's per-email budget, for a notice that may have no email at all. */
+const dmcaEmailLimiter = rateLimit({
+  prefix: 'rl:content-claims:dmca-notice:email:',
+  windowMs: DAY_MS,
+  max: SUBMIT_PER_EMAIL,
+  message: RATE_LIMITED_MESSAGE,
+  keyGenerator: (req: Request): string => {
+    const email = (req.body as DmcaNotice).claimant?.email?.trim().toLowerCase();
+    return email
+      ? `content-claims:dmca-notice:email:${serverHmacHex(SERVER_KEY_LABELS.contentClaimRateLimit, email)}`
+      : `content-claims:dmca-notice:ip:${hashedIpKey(req)}`;
+  },
+});
+
+/**
+ * A copyright notice from a client that may have left elements out. It is checked at once
+ * against 17 U.S.C. § 512(c)(3)(A): complete, the content is removed immediately with no
+ * person reviewing it; incomplete, the reply lists exactly what is missing. Both answer 200
+ * with `outcome`.
+ *
+ * @openapi
+ * /content-claims/dmca-notices:
+ *   post:
+ *     tags: [Safety]
+ *     summary: Send a copyright notice (checked and acted on automatically)
+ *     description: >
+ *       The body is `dmcaNoticeSchema` in `@oxy.so/contracts`: every element is optional, so a
+ *       notice that lacks one gets the list of what is missing (`missing`, codes from
+ *       `DMCA_NOTICE_ELEMENTS`) instead of a bare 400, and an email saying so when it carries an
+ *       address. A complete notice is acted on immediately.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object }
+ *     responses:
+ *       200:
+ *         description: Acted on, or incomplete.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [reference, outcome, missing]
+ *               properties:
+ *                 reference: { type: string, example: OXY-7K3M-9Q2D }
+ *                 outcome: { type: string, enum: [actioned, incomplete] }
+ *                 missing: { type: array, items: { type: string } }
+ *       400:
+ *         description: The body is not a notice.
+ *       429:
+ *         description: Too many notices from this network or this email.
+ */
+router.post(
+  '/dmca-notices',
+  submitIpLimiter,
+  optionalAuthMiddleware,
+  validate({ body: dmcaNoticeSchema }),
+  dmcaEmailLimiter,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const body = req.body as DmcaNotice;
+    const result = await intakeClaim(
+      {
+        kind: 'copyright',
+        contentUrls: (body.contentUrls ?? []).filter((url) => url.length > 0),
+        description: body.description ?? '',
+        originalWorkUrl: body.originalWorkUrl ?? null,
+        claimant: {
+          name: body.claimant?.name ?? '',
+          email: body.claimant?.email ?? '',
+          organization: body.claimant?.organization ?? null,
+          relationship: body.claimant?.relationship ?? 'other',
+        },
+        goodFaith: body.statements?.goodFaith === true,
+        accurate: body.statements?.accurate === true,
+        authorizedUnderPerjury: body.statements?.authorizedUnderPerjury === true,
+        signature: body.signature ?? '',
+      },
+      { submittedByUserId: req.user?._id ?? null, apiHosts: apiHostsFor(req) },
+    );
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      reference: result.reference,
+      outcome: result.missing.length > 0 ? 'incomplete' : 'actioned',
+      missing: result.missing,
+    });
+  }),
+);
+
+/**
+ * The claimant's notice that they filed a court action against the person who sent a
+ * counter-notice (17 U.S.C. § 512(g)(2)(C)): the content stays removed instead of coming back
+ * on the tenth business day. Authenticated by the token in the claimant's copy of the notice.
+ *
+ * @openapi
+ * /content-claims/proof-of-suit:
+ *   post:
+ *     tags: [Safety]
+ *     summary: Tell us you filed a court action (keeps the content removed)
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object }
+ *     responses:
+ *       200:
+ *         description: Recorded; the content stays removed.
+ *       400:
+ *         description: Not a valid proof (`PROOF_OF_SUIT_INVALID`).
+ *       409:
+ *         description: The content was already restored (`PROOF_OF_SUIT_TOO_LATE`).
+ */
+router.post(
+  '/proof-of-suit',
+  proofOfSuitLimiter,
+  validate({ body: proofOfSuitSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const recorded = await submitProofOfSuit(req.body as ProofOfSuit);
+    res.set('Cache-Control', 'no-store');
+    res.json(recorded);
   }),
 );
 

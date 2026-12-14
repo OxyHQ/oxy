@@ -115,3 +115,52 @@ export function claimBlockStatement(input: {
     language: 'en',
   } as StatementOfReasonsCreate;
 }
+
+/**
+ * The statement for the author of a PAGE of an application (a Mention post) a claim's
+ * `restrict` directive took down, written when the application acknowledged the directive
+ * and named them. `fileIds` are the Oxy files the page showed, now blocked too.
+ */
+export function claimPageStatement(input: {
+  claimId: string;
+  claimReference: string;
+  claimKind: ContentClaimKind;
+  authorId: string;
+  applicationName: string;
+  entityType: string;
+  entityId: string;
+  fileIds: readonly string[];
+  reviewedByStaff: boolean;
+}): StatementOfReasonsCreate {
+  const base = claimBlockStatement({
+    claimId: input.claimId,
+    claimReference: input.claimReference,
+    claimKind: input.claimKind,
+    ownerId: input.authorId,
+    files: input.fileIds.map((id) => ({ id, originalName: null })),
+    reviewedByStaff: input.reviewedByStaff,
+    now: new Date(0),
+  });
+  return {
+    ...base,
+    idempotencyKey:
+      `content-claim:${input.claimId}:page:${input.entityType}:${input.entityId}`.slice(0, 200),
+    facts: truncate(
+      `Oxy received ${CLAIM_KIND_WORDS[input.claimKind]} (reference ${input.claimReference}) about your ${input.entityType} on ${input.applicationName}. ${
+        input.reviewedByStaff
+          ? 'A person at Oxy reviewed it and the item was removed.'
+          : 'The claim met the formal requirements, so the item was removed automatically, without a person reviewing it.'
+      } It stays in your account, where you can delete it.`,
+      STATEMENT_LIMITS.maxFacts,
+    ),
+    content: {
+      entityType: input.entityType,
+      entityId: input.entityId,
+      fileIds: [...input.fileIds].slice(0, STATEMENT_LIMITS.maxFileIds),
+      summary: truncate(
+        `Your ${input.entityType} on ${input.applicationName}`,
+        STATEMENT_LIMITS.maxSummary,
+      ),
+    },
+  } as StatementOfReasonsCreate;
+}

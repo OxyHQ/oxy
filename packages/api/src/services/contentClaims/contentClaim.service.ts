@@ -48,7 +48,9 @@ import {
   type ContentClaimDetailView,
   type ContentClaimEventAction,
   type ContentClaimEventView,
+  type ClaimantRelationship,
   type ContentClaimKind,
+  type DmcaNoticeElementCode,
   type ContentClaimListResponse,
   type ContentClaimState,
   type ContentClaimSubmission,
@@ -69,6 +71,7 @@ import {
   contentClaimCounterNotices,
   contentClaimEvents,
   contentClaimNotifications,
+  contentClaimSuitNotices,
   contentClaimTargets,
   contentClaims,
   type ContentClaimNotificationKind,
@@ -83,10 +86,19 @@ import { CONTENT_HASH_LOCK_NAMESPACE } from '../contentHashLock';
 import { recordFileEvents } from '../fileEvents.service';
 import { findFilesByIds } from '../fileRepository';
 import { counterNoticeUrl } from './contentClaim.mail';
+import { issueDirective } from '../legalModeration/moderationDirectives.service';
 import { createStatement } from '../legalModeration/statementOfReasons.service';
+import { contestStrike, recordStrike } from '../dmca/strikes.service';
+import { openJuryCase } from '../legalModeration/juryCases.service';
+import { statutoryDates, tellOwner } from './counterNoticeClock';
 import { claimBlockStatement } from './claimStatements';
 import { stillBlocked } from './contentBlocklist';
 import { resolveContentUrl } from './contentClaimUrls';
+import {
+  autoActionCopyrightClaim,
+  rejectIncompleteNotice,
+  validateIntake,
+} from './copyrightAutomation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REFERENCE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -107,6 +119,25 @@ export class ContentClaimStateConflictError extends ApiError {
   }
 }
 
+/**
+ * A claim the system handles (an automated copyright notice) is not for staff to review, act on
+ * or answer: nobody at Oxy reviews it (docs/moderation/legal-flows-design.md).
+ */
+export class ContentClaimAutomatedError extends ApiError {
+  constructor() {
+    super(
+      409,
+      'This claim is handled automatically; nobody at Oxy reviews or decides it.',
+      'CONTENT_CLAIM_AUTOMATED',
+    );
+    this.name = 'ContentClaimAutomatedError';
+  }
+}
+
+function refuseAutomated(claim: Pick<ContentClaimRow, 'automated'>): void {
+  if (claim.automated) throw new ContentClaimAutomatedError();
+}
+
 // ---------------------------------------------------------------------------
 // Small pieces
 // ---------------------------------------------------------------------------
@@ -121,19 +152,19 @@ export function newClaimReference(): string {
 type ClaimantField =
   'name' | 'email' | 'organization' | 'signature' | 'description' | 'originalWorkUrl';
 
-function claimantContext(claimId: string, field: ClaimantField): string {
+export function claimantContext(claimId: string, field: ClaimantField): string {
   return `content-claim|${claimId}|${field}`;
 }
 
-function sealClaimant(claimId: string, field: ClaimantField, value: string): string {
+export function sealClaimant(claimId: string, field: ClaimantField, value: string): string {
   return sealSecret(value, claimantContext(claimId, field));
 }
 
-function openClaimant(claimId: string, field: ClaimantField, sealed: string): string {
+export function openClaimant(claimId: string, field: ClaimantField, sealed: string): string {
   return openSecret(sealed, claimantContext(claimId, field));
 }
 
-const CLOSED_STATES: readonly ContentClaimState[] = CLOSED_CONTENT_CLAIM_STATES;
+export const CLOSED_STATES: readonly ContentClaimState[] = CLOSED_CONTENT_CLAIM_STATES;
 const OPEN_STATES: readonly ContentClaimState[] = OPEN_CONTENT_CLAIM_STATES;
 
 function isClosedState(state: ContentClaimState): boolean {
@@ -164,7 +195,10 @@ function cleanNote(note: string | undefined | null, required: boolean): string |
 }
 
 /** Take the content-hash lock of each hash, in ONE order, inside `tx`. */
-async function lockContentHashes(tx: Transaction, sha256s: readonly string[]): Promise<void> {
+export async function lockContentHashes(
+  tx: Transaction,
+  sha256s: readonly string[],
+): Promise<void> {
   for (const sha256 of [...new Set(sha256s)].sort()) {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${CONTENT_HASH_LOCK_NAMESPACE + sha256}, 0))`,
@@ -172,7 +206,7 @@ async function lockContentHashes(tx: Transaction, sha256s: readonly string[]): P
   }
 }
 
-async function appendEvent(
+export async function appendEvent(
   tx: Transaction,
   event: {
     claimId: string;
@@ -195,7 +229,7 @@ async function appendEvent(
   });
 }
 
-async function queueNotifications(
+export async function queueNotifications(
   tx: Transaction,
   claimId: string,
   kind: ContentClaimNotificationKind,
@@ -214,7 +248,7 @@ async function queueNotifications(
  * Whether a claim has a claimant to write to. A referral (ADR 0043 D14) has
  * none: the service that referred it is not a person, and is told nothing.
  */
-function hasClaimant(claim: Pick<ContentClaimRow, 'referralReason'>): boolean {
+export function hasClaimant(claim: Pick<ContentClaimRow, 'referralReason'>): boolean {
   return claim.referralReason === null;
 }
 
@@ -225,12 +259,12 @@ function hasClaimant(claim: Pick<ContentClaimRow, 'referralReason'>): boolean {
  * belongs with material that may exploit a minor. Staff can still record a
  * dispute and reinstate.
  */
-function ownersAreTold(claim: Pick<ContentClaimRow, 'referralReason'>): boolean {
+export function ownersAreTold(claim: Pick<ContentClaimRow, 'referralReason'>): boolean {
   return claim.referralReason !== 'child_safety';
 }
 
 /** Lock the claim row; 404 when there is none. */
-async function lockClaim(tx: Transaction, claimId: string): Promise<ContentClaimRow> {
+export async function lockClaim(tx: Transaction, claimId: string): Promise<ContentClaimRow> {
   const [row] = await tx
     .select()
     .from(contentClaims)
@@ -244,7 +278,7 @@ async function lockClaim(tx: Transaction, claimId: string): Promise<ContentClaim
  * Move a LOCKED claim from one of `from` to `to`; 409 otherwise. Closing it
  * stamps `closed_at` and starts the claimant statement's retention clock.
  */
-async function transition(
+export async function transition(
   tx: Transaction,
   claim: ContentClaimRow,
   from: readonly ContentClaimState[],
@@ -271,6 +305,10 @@ async function transition(
       .update(contentClaimCounterNotices)
       .set({ expiresAt })
       .where(eq(contentClaimCounterNotices.claimId, claim.id));
+    await tx
+      .update(contentClaimSuitNotices)
+      .set({ expiresAt })
+      .where(eq(contentClaimSuitNotices.claimId, claim.id));
   }
 }
 
@@ -288,20 +326,72 @@ export interface SubmitContentClaimOptions {
   now?: Date;
 }
 
-/** Store a claim, its targets, its first event and its confirmation email. */
-export async function submitContentClaim(
-  input: ContentClaimSubmission,
+/** What a claim's intake works from: a strict submission, or a copyright notice that may lack elements. */
+export interface IntakeNotice {
+  kind: ContentClaimKind;
+  contentUrls: readonly string[];
+  description: string;
+  originalWorkUrl?: string | null;
+  claimant: {
+    name: string;
+    email: string;
+    organization?: string | null;
+    relationship: ClaimantRelationship;
+  };
+  goodFaith: boolean;
+  accurate: boolean;
+  authorizedUnderPerjury: boolean;
+  signature: string;
+}
+
+function noticeOf(input: ContentClaimSubmission): IntakeNotice {
+  return {
+    kind: input.kind,
+    contentUrls: input.contentUrls,
+    description: input.description,
+    originalWorkUrl: input.originalWorkUrl ?? null,
+    claimant: {
+      name: input.claimant.name,
+      email: input.claimant.email,
+      organization: input.claimant.organization ?? null,
+      relationship: input.claimant.relationship,
+    },
+    goodFaith: input.statements.goodFaith,
+    accurate: input.statements.accurate,
+    authorizedUnderPerjury: input.statements.authorizedUnderPerjury === true,
+    signature: input.signature,
+  };
+}
+
+/** What intake did with a claim. */
+export interface IntakeResult {
+  id: string;
+  reference: string;
+  /** The § 512(c)(3) elements a copyright notice lacked; empty for a complete one and for every other kind. */
+  missing: DmcaNoticeElementCode[];
+}
+
+/**
+ * Store a claim, its targets, its first event and its confirmation email — and, for a
+ * COPYRIGHT notice, check it against § 512(c)(3) at once: an incomplete one is closed
+ * with a reply listing what it lacks; a complete one is acted on by
+ * {@link autoActionCopyrightClaim} with no person in the loop.
+ */
+export async function intakeClaim(
+  notice: IntakeNotice,
   options: SubmitContentClaimOptions,
-): Promise<{ id: string; reference: string }> {
+): Promise<IntakeResult> {
   const now = options.now ?? new Date();
-  const urls = [...new Set(input.contentUrls)];
+  const urls = [...new Set(notice.contentUrls)];
   const resolved = await Promise.all(
     urls.map(async (url) => ({
       url,
       ...(await resolveContentUrl(url, { apiHosts: options.apiHosts, cdnHost: options.cdnHost })),
     })),
   );
-  const erasure = isErasureRequest(input.kind, input.claimant.relationship);
+  const erasure = isErasureRequest(notice.kind, notice.claimant.relationship);
+  const copyright = notice.kind === 'copyright';
+  const missing = copyright ? await validateIntake(notice, resolved) : [];
 
   for (let attempt = 1; ; attempt += 1) {
     const id = uuidv7();
@@ -311,8 +401,9 @@ export async function submitContentClaim(
         await tx.insert(contentClaims).values({
           id,
           reference,
-          kind: input.kind,
-          relationship: input.claimant.relationship,
+          kind: notice.kind,
+          relationship: notice.claimant.relationship,
+          automated: copyright,
           submittedByUserId: options.submittedByUserId,
           deadlineAt: erasure
             ? new Date(now.getTime() + ERASURE_REQUEST_DEADLINE_DAYS * DAY_MS)
@@ -322,15 +413,15 @@ export async function submitContentClaim(
         });
         await tx.insert(contentClaimClaimants).values({
           claimId: id,
-          nameCiphertext: sealClaimant(id, 'name', input.claimant.name),
-          emailCiphertext: sealClaimant(id, 'email', input.claimant.email),
-          organizationCiphertext: input.claimant.organization
-            ? sealClaimant(id, 'organization', input.claimant.organization)
+          nameCiphertext: sealClaimant(id, 'name', notice.claimant.name),
+          emailCiphertext: sealClaimant(id, 'email', notice.claimant.email),
+          organizationCiphertext: notice.claimant.organization
+            ? sealClaimant(id, 'organization', notice.claimant.organization)
             : null,
-          signatureCiphertext: sealClaimant(id, 'signature', input.signature),
-          descriptionCiphertext: sealClaimant(id, 'description', input.description),
-          originalWorkUrlCiphertext: input.originalWorkUrl
-            ? sealClaimant(id, 'originalWorkUrl', input.originalWorkUrl)
+          signatureCiphertext: sealClaimant(id, 'signature', notice.signature),
+          descriptionCiphertext: sealClaimant(id, 'description', notice.description),
+          originalWorkUrlCiphertext: notice.originalWorkUrl
+            ? sealClaimant(id, 'originalWorkUrl', notice.originalWorkUrl)
             : null,
         });
         const seenFiles = new Set<string>();
@@ -340,16 +431,21 @@ export async function submitContentClaim(
           seenFiles.add(target.fileId);
           return true;
         });
-        await tx.insert(contentClaimTargets).values(
-          targets.map((target) => ({
-            claimId: id,
-            source: 'claimant' as const,
-            url: target.url,
-            resolution: target.resolution,
-            fileId: target.resolution === 'file' ? target.fileId : null,
-            sha256: target.resolution === 'file' ? target.sha256 : null,
-          })),
-        );
+        if (targets.length > 0) {
+          await tx.insert(contentClaimTargets).values(
+            targets.map((target) => ({
+              claimId: id,
+              source: 'claimant' as const,
+              url: target.url,
+              resolution: target.resolution,
+              fileId: target.resolution === 'file' ? target.fileId : null,
+              sha256: target.resolution === 'file' ? target.sha256 : null,
+              applicationId: target.resolution === 'app_resource' ? target.applicationId : null,
+              entityType: target.resolution === 'app_resource' ? target.entityType : null,
+              entityId: target.resolution === 'app_resource' ? target.entityId : null,
+            })),
+          );
+        }
         await appendEvent(tx, {
           claimId: id,
           action: 'submitted',
@@ -357,18 +453,50 @@ export async function submitContentClaim(
           toState: 'received',
           details: {
             targets: targets.length,
-            resolved: targets.filter((target) => target.resolution === 'file').length,
+            resolved: targets.filter((target) => target.resolution !== 'unresolved').length,
             erasureRequest: erasure,
+            ...(copyright
+              ? {
+                  statements: {
+                    goodFaith: notice.goodFaith,
+                    accurate: notice.accurate,
+                    authorizedUnderPerjury: notice.authorizedUnderPerjury,
+                  },
+                }
+              : {}),
           },
         });
-        await queueNotifications(tx, id, 'claim_received', { claimant: true });
+        if (missing.length > 0) {
+          await rejectIncompleteNotice(tx, {
+            claimId: id,
+            reference,
+            missing,
+            claimantEmail: notice.claimant.email,
+            now,
+          });
+        } else {
+          await queueNotifications(tx, id, 'claim_received', { claimant: true });
+        }
       });
       logger.info('[ContentClaims] Claim received', {
         claimId: id,
-        kind: input.kind,
+        kind: notice.kind,
         targets: resolved.length,
+        ...(missing.length > 0 ? { incomplete: missing.length } : {}),
       });
-      return { id, reference };
+      if (copyright && missing.length === 0) {
+        try {
+          await autoActionCopyrightClaim(id, { now });
+        } catch (error) {
+          // The claim is stored and `received`: the sweep acts on it at its next tick.
+          logger.error(
+            '[ContentClaims] Automatic takedown failed; the sweep retries it',
+            error instanceof Error ? error : new Error(String(error)),
+            { claimId: id },
+          );
+        }
+      }
+      return { id, reference, missing };
     } catch (error) {
       if (
         attempt < REFERENCE_ATTEMPTS &&
@@ -379,6 +507,15 @@ export async function submitContentClaim(
       throw error;
     }
   }
+}
+
+/** Store a claim, its targets, its first event and its confirmation email. */
+export async function submitContentClaim(
+  input: ContentClaimSubmission,
+  options: SubmitContentClaimOptions,
+): Promise<{ id: string; reference: string }> {
+  const { id, reference } = await intakeClaim(noticeOf(input), options);
+  return { id, reference };
 }
 
 // ---------------------------------------------------------------------------
@@ -824,6 +961,7 @@ export async function startContentClaimReview(claimId: string, action: StaffActi
   const now = action.now ?? new Date();
   await getDb().transaction(async (tx) => {
     const claim = await lockClaim(tx, claimId);
+    refuseAutomated(claim);
     await transition(tx, claim, ['received'], 'reviewing', 'reviewed', now);
     await appendEvent(tx, {
       claimId,
@@ -896,18 +1034,62 @@ export interface BlockResult {
 }
 
 /**
- * Block targets (all the claim's unblocked file targets, or the ones named):
- * `reviewing → actioned` the first time, and further blocks while `actioned`.
+ * Put `hashes` on the blocklist for `claimId` and move EVERY live row holding them to
+ * `blocked`, under the content-hash locks every insert of those bytes takes; queue
+ * `file.blocked` for each. Returns the rows it blocked.
  */
-export async function blockClaimTargets(
+export async function blockHashes(
+  tx: Transaction,
   claimId: string,
-  action: StaffAction & { targetIds?: readonly string[]; note?: string | null },
+  hashes: readonly string[],
+  now: Date,
+): Promise<{ id: string; ownerUserId: string | null; originalName: string | null }[]> {
+  const sorted = [...new Set(hashes)].sort();
+  if (sorted.length === 0) return [];
+  await lockContentHashes(tx, sorted);
+  await tx
+    .insert(blockedContentHashes)
+    .values(sorted.map((sha256) => ({ sha256, claimId })))
+    .onConflictDoNothing();
+  const blocked = await tx
+    .update(files)
+    .set({ status: 'blocked' })
+    .where(and(inArray(files.sha256, sorted), inArray(files.status, ['active', 'trash'])))
+    .returning({ id: files.id, ownerUserId: files.ownerUserId, originalName: files.originalName });
+  await recordFileEvents(
+    tx,
+    'file.blocked',
+    blocked.map((row) => row.id),
+    { occurredAt: now },
+  );
+  return blocked;
+}
+
+interface BlockCoreOptions {
+  /** The system acts: a copyright notice that passed validation, no reviewer. */
+  system: boolean;
+  actorUserId: string | null;
+  targetIds?: readonly string[];
+  note?: string | null;
+  now: Date;
+}
+
+/**
+ * Block targets: all the claim's unblocked file targets (or the ones named), and — for the
+ * system — a `restrict` directive for every page target. Staff: `reviewing → actioned` the
+ * first time, and further blocks while `actioned`. System: `received → actioned`.
+ */
+async function blockClaimTargetsCore(
+  claimId: string,
+  options: BlockCoreOptions,
 ): Promise<BlockResult> {
-  const now = action.now ?? new Date();
-  const note = cleanNote(action.note, false);
+  const { now, system } = options;
+  const note = cleanNote(options.note, false);
   const outcome = await getDb().transaction(async (tx) => {
     const claim = await lockClaim(tx, claimId);
-    if (claim.state !== 'reviewing' && claim.state !== 'actioned') {
+    if (!system) refuseAutomated(claim);
+    const entry: ContentClaimState = system ? 'received' : 'reviewing';
+    if (claim.state !== entry && claim.state !== 'actioned') {
       throw new ContentClaimStateConflictError(claim.state, 'acted on');
     }
     const eligible = await tx
@@ -920,9 +1102,21 @@ export async function blockClaimTargets(
           isNull(contentClaimTargets.blockedAt),
         ),
       );
+    const pages = system
+      ? await tx
+          .select()
+          .from(contentClaimTargets)
+          .where(
+            and(
+              eq(contentClaimTargets.claimId, claimId),
+              eq(contentClaimTargets.resolution, 'app_resource'),
+              isNull(contentClaimTargets.blockedAt),
+            ),
+          )
+      : [];
     let chosen = eligible;
-    if (action.targetIds) {
-      const wanted = new Set(action.targetIds);
+    if (options.targetIds) {
+      const wanted = new Set(options.targetIds);
       chosen = eligible.filter((target) => wanted.has(target.id));
       const refused = [...wanted].filter((id) => !chosen.some((target) => target.id === id));
       if (refused.length > 0) {
@@ -934,7 +1128,7 @@ export async function blockClaimTargets(
         );
       }
     }
-    if (chosen.length === 0) {
+    if (chosen.length === 0 && pages.length === 0) {
       throw new ApiError(
         400,
         'Nothing to block: attach the files this claim covers first',
@@ -945,39 +1139,45 @@ export async function blockClaimTargets(
       ...new Set(chosen.map((target) => target.sha256).filter((sha): sha is string => !!sha)),
     ].sort();
 
-    await lockContentHashes(tx, hashes);
-    await tx
-      .insert(blockedContentHashes)
-      .values(hashes.map((sha256) => ({ sha256, claimId })))
-      .onConflictDoNothing();
-    const blocked = await tx
-      .update(files)
-      .set({ status: 'blocked' })
-      .where(and(inArray(files.sha256, hashes), inArray(files.status, ['active', 'trash'])))
-      .returning({
-        id: files.id,
-        ownerUserId: files.ownerUserId,
-        originalName: files.originalName,
+    const blocked = await blockHashes(tx, claimId, hashes, now);
+    if (chosen.length > 0) {
+      await tx
+        .update(contentClaimTargets)
+        .set({ blockedAt: now })
+        .where(
+          inArray(
+            contentClaimTargets.id,
+            chosen.map((target) => target.id),
+          ),
+        );
+    }
+    // A page of a first-party application: the application is told to restrict it.
+    for (const page of pages) {
+      if (!page.applicationId || !page.entityType || !page.entityId) continue;
+      const directive = await issueDirective(tx, {
+        applicationId: page.applicationId,
+        action: 'restrict',
+        entityType: page.entityType,
+        entityId: page.entityId,
+        sourceType: 'content_claim',
+        sourceId: claimId,
+        effectiveAt: now,
       });
-    await recordFileEvents(
-      tx,
-      'file.blocked',
-      blocked.map((row) => row.id),
-      { occurredAt: now },
-    );
-    await tx
-      .update(contentClaimTargets)
-      .set({ blockedAt: now })
-      .where(
-        inArray(
-          contentClaimTargets.id,
-          chosen.map((target) => target.id),
-        ),
-      );
+      await tx
+        .update(contentClaimTargets)
+        .set({ blockedAt: now, directiveId: directive.id })
+        .where(eq(contentClaimTargets.id, page.id));
+      await appendEvent(tx, {
+        claimId,
+        action: 'directive_issued',
+        actorUserId: null,
+        details: { targetId: page.id, directiveId: directive.id, entityType: page.entityType },
+      });
+    }
 
     const fromState = claim.state;
-    if (fromState === 'reviewing') {
-      await transition(tx, claim, ['reviewing'], 'actioned', 'acted on', now);
+    if (fromState === entry) {
+      await transition(tx, claim, [entry], 'actioned', 'acted on', now);
       await queueNotifications(tx, claimId, 'claim_actioned', { claimant: hasClaimant(claim) });
     }
     const owners = ownersAreTold(claim)
@@ -994,7 +1194,7 @@ export async function blockClaimTargets(
           claimKind: claim.kind,
           ownerId,
           files: blocked.filter((row) => row.ownerUserId === ownerId),
-          reviewedByStaff: true,
+          reviewedByStaff: !system,
           now,
         }),
         {
@@ -1006,27 +1206,32 @@ export async function blockClaimTargets(
         tx,
       );
       if (created.pushed) pushes.push(created.pushed);
+      // A takedown counts against the account it removed content from — once it is confirmed.
+      if (system && claim.kind === 'copyright')
+        await recordStrike(tx, { userId: ownerId, claimId, now });
     }
     const ownersNotified = owners.length;
     await appendEvent(tx, {
       claimId,
-      action: 'targets_blocked',
-      actorUserId: action.actorUserId,
+      action: system ? 'auto_validated' : 'targets_blocked',
+      actorUserId: options.actorUserId,
       fromState,
       toState: 'actioned',
       note,
       details: {
         targetIds: chosen.map((target) => target.id),
+        pages: pages.length,
         hashes: hashes.length,
         filesBlocked: blocked.length,
         accountsNotified: ownersNotified,
+        ...(system ? { automated: true } : {}),
       },
     });
     return {
       pushes,
       fileIds: blocked.map((row) => row.id),
       result: {
-        targetsBlocked: chosen.length,
+        targetsBlocked: chosen.length + pages.length,
         hashesBlocked: hashes.length,
         filesBlocked: blocked.length,
         ownersNotified,
@@ -1042,8 +1247,33 @@ export async function blockClaimTargets(
   for (const file of await findFilesByIds(outcome.fileIds)) {
     await assetService.leaveServing(file);
   }
-  logger.info('[ContentClaims] Targets blocked', { claimId, ...outcome.result });
+  logger.info('[ContentClaims] Targets blocked', { claimId, system, ...outcome.result });
   return outcome.result;
+}
+
+/**
+ * Block targets (all the claim's unblocked file targets, or the ones named):
+ * `reviewing → actioned` the first time, and further blocks while `actioned`.
+ */
+export async function blockClaimTargets(
+  claimId: string,
+  action: StaffAction & { targetIds?: readonly string[]; note?: string | null },
+): Promise<BlockResult> {
+  return blockClaimTargetsCore(claimId, {
+    system: false,
+    actorUserId: action.actorUserId,
+    targetIds: action.targetIds,
+    note: action.note,
+    now: action.now ?? new Date(),
+  });
+}
+
+/** `received → actioned` by the system: a copyright notice that passed validation (no reviewer). */
+export async function blockClaimTargetsAsSystem(
+  claimId: string,
+  now: Date = new Date(),
+): Promise<BlockResult> {
+  return blockClaimTargetsCore(claimId, { system: true, actorUserId: null, now });
 }
 
 /** `received | reviewing → rejected`, with the reason the claimant is sent. */
@@ -1055,6 +1285,7 @@ export async function rejectContentClaim(
   const reason = cleanNote(action.reason, true);
   await getDb().transaction(async (tx) => {
     const claim = await lockClaim(tx, claimId);
+    refuseAutomated(claim);
     await transition(tx, claim, ['received', 'reviewing'], 'rejected', 'rejected', now);
     await appendEvent(tx, {
       claimId,
@@ -1081,6 +1312,7 @@ export async function recordCounterNotice(
   const note = cleanNote(action.note, true);
   await getDb().transaction(async (tx) => {
     const claim = await lockClaim(tx, claimId);
+    refuseAutomated(claim);
     await transition(tx, claim, ['actioned'], 'counter_noticed', 'counter-noticed', now);
     await appendEvent(tx, {
       claimId,
@@ -1124,6 +1356,7 @@ export async function reinstateContentClaim(
   const note = cleanNote(action.note, false);
   const outcome = await getDb().transaction(async (tx) => {
     const claim = await lockClaim(tx, claimId);
+    refuseAutomated(claim);
     await transition(tx, claim, ['counter_noticed'], 'reinstated', 'reinstated', now);
     const hashes = (
       await tx
@@ -1197,6 +1430,7 @@ export async function upholdContentClaim(
   const note = cleanNote(action.note, false);
   await getDb().transaction(async (tx) => {
     const claim = await lockClaim(tx, claimId);
+    refuseAutomated(claim);
     await transition(tx, claim, ['counter_noticed'], 'upheld', 'upheld', now);
     const hashes = (
       await tx
@@ -1347,6 +1581,27 @@ async function ownersBlockedFiles(
   );
 }
 
+/** The pages (targets of a first-party application) of `claimId` whose author is one of `owners`, still restricted. */
+async function ownersBlockedPages(
+  db: Pick<Transaction, 'select'>,
+  claimId: string,
+  owners: readonly string[],
+): Promise<{ id: string }[]> {
+  return db
+    .select({ id: contentClaimTargets.id })
+    .from(contentClaimTargets)
+    .where(
+      and(
+        eq(contentClaimTargets.claimId, claimId),
+        eq(contentClaimTargets.resolution, 'app_resource'),
+        inArray(contentClaimTargets.authorUserId, [...owners]),
+        isNotNull(contentClaimTargets.blockedAt),
+        isNull(contentClaimTargets.unblockedAt),
+      ),
+    )
+    .orderBy(asc(contentClaimTargets.id));
+}
+
 /**
  * Which claim the notice answers: the one its `reference` or `claimId` names,
  * else the ONE claim that blocks the bytes of every named file. Anything the
@@ -1438,14 +1693,19 @@ export async function submitCounterNotice(
   const requested = input.fileIds ? [...new Set(input.fileIds)] : undefined;
 
   try {
-    return await getDb().transaction(async (tx) => {
+    const result = await getDb().transaction(async (tx) => {
       const claim = await lockClaim(tx, claimId);
       // Not answerable by its owners at all: said exactly like no claim.
       if (!ownersAreTold(claim)) throw noSuchClaim();
       // Re-read under the lock: a reinstatement or an owner's delete cannot
       // slip between the check and the record.
       const covered = await ownersBlockedFiles(tx, claimId, owners, requested);
-      if (covered.length === 0 || (requested && covered.length !== requested.length)) {
+      // Pages the owner wrote (a post) are answerable by the claim's reference, never by file id.
+      const coveredPages = requested ? [] : await ownersBlockedPages(tx, claimId, owners);
+      if (
+        covered.length + coveredPages.length === 0 ||
+        (requested && covered.length !== requested.length)
+      ) {
         throw noSuchClaim();
       }
       if (claim.state === 'actioned') {
@@ -1462,7 +1722,10 @@ export async function submitCounterNotice(
         claimId,
         submittedByUserId: options.subjectUserId,
         fileIds: covered.map((file) => file.id),
+        targetIds: coveredPages.map((page) => page.id),
         statementVersion: COUNTER_NOTICE_STATEMENT_VERSION,
+        // An automated copyright claim runs on the statute's clock; any other is handled by a person.
+        ...(claim.automated && claim.kind === 'copyright' ? statutoryDates(now) : {}),
         nameCiphertext: seal('name', input.subscriber.name),
         addressCiphertext: seal('address', input.subscriber.address),
         phoneCiphertext: seal('phone', input.subscriber.phone),
@@ -1481,6 +1744,41 @@ export async function submitCounterNotice(
         toState: 'counter_noticed',
         details: { counterNoticeId: id, files: covered.length },
       });
+      const scheduled = claim.automated && claim.kind === 'copyright';
+      if (scheduled) {
+        const dates = statutoryDates(now);
+        await appendEvent(tx, {
+          claimId,
+          action: 'reinstatement_scheduled',
+          actorUserId: null,
+          details: {
+            counterNoticeId: id,
+            reinstateAt: dates.reinstateAt.toISOString(),
+            reinstateBy: dates.reinstateBy.toISOString(),
+          },
+        });
+        // The takedown is contested: its strike now waits for the jury, not the 30-day default.
+        await contestStrike(tx, {
+          userId: options.subjectUserId,
+          claimId,
+          counterNoticeId: id,
+          now,
+        });
+        // The dispute also goes to a jury; its verdict never moves the dates above.
+        await openJuryCase(tx, {
+          kind: 'copyright_counter_notice',
+          subjectUserId: options.subjectUserId,
+          claimId,
+          counterNoticeId: id,
+          now,
+        });
+        await appendEvent(tx, {
+          claimId,
+          action: 'jury_dispute_opened',
+          actorUserId: null,
+          details: { counterNoticeId: id },
+        });
+      }
       await tx.insert(contentClaimNotifications).values([
         { claimId, kind: 'claim_counter_notice_copy', recipient: 'claimant', counterNoticeId: id },
         {
@@ -1490,7 +1788,17 @@ export async function submitCounterNotice(
           recipientUserId: options.subjectUserId,
           counterNoticeId: id,
         },
-        { claimId, kind: 'counter_notice_staff', recipient: 'staff', counterNoticeId: id },
+        // Nobody reviews a scheduled notice: only a claim a person handles alerts the staff.
+        ...(scheduled
+          ? []
+          : [
+              {
+                claimId,
+                kind: 'counter_notice_staff' as const,
+                recipient: 'staff' as const,
+                counterNoticeId: id,
+              },
+            ]),
       ]);
       logger.info('[ContentClaims] Owner counter-notice received', {
         claimId,
@@ -1498,12 +1806,24 @@ export async function submitCounterNotice(
         files: covered.length,
       });
       return {
-        id,
-        reference: claim.reference,
-        state: 'counter_noticed' as const,
-        fileIds: covered.map((file) => file.id),
+        response: {
+          id,
+          reference: claim.reference,
+          state: 'counter_noticed' as const,
+          fileIds: covered.map((file) => file.id),
+        },
+        notify: scheduled ? { claimId, userId: options.subjectUserId, noticeId: id } : null,
       };
     });
+    if (result.notify) {
+      await tellOwner(
+        result.notify.claimId,
+        result.notify.userId,
+        `counter-notice:${result.notify.noticeId}`,
+        { type: 'contest_opened' },
+      );
+    }
+    return result.response;
   } catch (error) {
     if (isUniqueViolation(error, 'content_claim_counter_notices_claim_id_submitted_by_key')) {
       throw new ApiError(

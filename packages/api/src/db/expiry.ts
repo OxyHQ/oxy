@@ -90,6 +90,7 @@ import {
   contentClaimClaimants,
   contentClaimCounterNotices,
   contentClaimNotifications,
+  contentClaimSuitNotices,
 } from './schema/contentClaims';
 import {
   MODERATION_MAIL_RETENTION_SECONDS,
@@ -554,6 +555,15 @@ export const EXPIRY_SWEEP_TARGETS: readonly ExpirySweepTarget[] = [
       'expire three years after the claim closes, NULL — kept — while it is ' +
       'open. Housekeeping only: every read treats a row past `expires_at` as ' +
       'erased; its emails go with it (CASCADE).',
+  },
+  {
+    table: contentClaimSuitNotices,
+    column: contentClaimSuitNotices.expiresAt,
+    retentionSeconds: 0,
+    reason:
+      "A claimant's proof of suit (court, case number, signature; 17 U.S.C. § 512(g)(2)(C)) on the " +
+      "counter-notice's clock: set to expire three years after the claim closes, NULL — kept — " +
+      'while it is open.',
   },
   {
     table: contentClaimNotifications,
