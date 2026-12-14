@@ -640,10 +640,15 @@ export function upstreamHandleFromPreferredUsername(markers: readonly RegExp[]):
  * whole handle is kept.
  */
 export function blueskyUsernameFromHandle(handle: string): string {
+  // An atproto handle is a DNS name, so `Alice.BSKY.Social` and `alice.bsky.social` are one
+  // account, and a username is lowercase (Oxy refuses a capital, ADR 0074). Folded here, at the
+  // rule both protocols share, so the suffix is stripped whatever case a link spells it in:
+  // `Alice.BSKY.Social` used to keep its suffix and become a twin of the native `alice@bsky.social`.
+  const folded = handle.toLowerCase();
   const suffix = `.${FEDERATION_NETWORKS.bluesky.domain}`;
-  return handle !== FEDERATION_NETWORKS.bluesky.domain && handle.endsWith(suffix)
-    ? handle.slice(0, -suffix.length)
-    : handle;
+  return folded !== FEDERATION_NETWORKS.bluesky.domain && folded.endsWith(suffix)
+    ? folded.slice(0, -suffix.length)
+    : folded;
 }
 
 /**

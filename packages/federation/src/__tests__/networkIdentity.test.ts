@@ -393,6 +393,13 @@ describe('bsky.social is one network, whichever protocol an account arrives by',
     expect(blueskyUsernameFromHandle('bsky.social')).toBe('bsky.social');
   });
 
+  it('is lowercase, as every username is, and strips the suffix whatever case spells it', () => {
+    expect(blueskyUsernameFromHandle('Alice.BSKY.Social')).toBe('alice');
+    expect(blueskyUsernameFromHandle('SkyLee1.bsky.social')).toBe('skylee1');
+    expect(blueskyUsernameFromHandle('Gothamist.COM')).toBe('gothamist.com');
+    expect(blueskyUsernameFromHandle('BSKY.SOCIAL')).toBe('bsky.social');
+  });
+
   it('maps a stored username back to its handle', () => {
     for (const handle of ['skylee1.bsky.social', 'gothamist.com', 'bsky.social'])
       expect(blueskyHandleFromUsername(blueskyUsernameFromHandle(handle))).toBe(handle);

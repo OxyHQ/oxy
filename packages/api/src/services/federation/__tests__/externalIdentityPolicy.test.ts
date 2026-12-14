@@ -81,6 +81,29 @@ describe('Oxy external identity policy', () => {
     });
   });
 
+  it.each([
+    ['Alice.BSKY.Social', 'alice@bsky.social'],
+    ['Alice.Example.COM', 'alice.example.com@bsky.social'],
+    ['SkyLee1.bsky.social', 'skylee1@bsky.social'],
+  ])('derives a lowercase username for the Bridgy Fed Bluesky handle %s', (handle, expected) => {
+    const did = 'did:plc:z72i7hdynmk6r22z27h6tvur';
+    const uri = `https://bsky.brid.gy/ap/${did}`;
+    const link = `<a href="https://bsky.app/profile/${handle}" rel="me">https://bsky.app/profile/${handle}</a>`;
+    const profile = deriveExternalActorProfile(
+      {
+        id: uri,
+        type: 'Person',
+        preferredUsername: handle.toLowerCase(),
+        alsoKnownAs: [did],
+        attachment: [{ type: 'PropertyValue', name: 'Web site', value: link }],
+      },
+      uri,
+    );
+    expect(profile?.username).toBe(expected);
+    expect(profile?.username).toBe(profile?.username.toLowerCase());
+    expect(profile?.domain).toBe('bsky.social');
+  });
+
   it('does not invent an X identity for the bridge administrator', () => {
     expect(
       deriveExternalActorProfile(

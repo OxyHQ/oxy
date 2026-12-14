@@ -165,7 +165,10 @@ export const FEDERATION_BRIDGE_POLICY: readonly FederationBridgeEntry[] = [
       })(candidate);
       return handle === undefined ? undefined : blueskyUsernameFromHandle(handle);
     },
-    caseRule: 'preserve',
+    // A Bluesky handle is a DNS name, case-insensitive like every other federated handle, and the
+    // atproto connector lowercases it; preserving it here let a link spelled `Alice.Example.COM`
+    // derive a capitalised username for the same account.
+    caseRule: 'lowercase',
     // Enabled now that the merge sees ACROSS protocols. Re-labelling here derives
     // `@handle@bsky.social`, which is exactly what the atproto connector already
     // renders for the same account — 79 of our 815 Bridgy actors are accounts we
