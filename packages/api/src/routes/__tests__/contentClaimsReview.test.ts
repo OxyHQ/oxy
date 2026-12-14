@@ -464,7 +464,12 @@ describe('the takedown', () => {
     const statements = await getDb()
       .select()
       .from(statementsOfReasons)
-      .where(and(eq(statementsOfReasons.sourceType, 'content_claim'), eq(statementsOfReasons.sourceId, id)));
+      .where(
+        and(
+          eq(statementsOfReasons.sourceType, 'content_claim'),
+          eq(statementsOfReasons.sourceId, id),
+        ),
+      );
     expect(statements.map((row) => row.subjectUserId).sort()).toEqual([ownerA, ownerB].sort());
     for (const statement of statements) {
       expect(statement).toMatchObject({

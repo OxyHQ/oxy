@@ -1073,7 +1073,7 @@ export const ID_COLUMNS_WITHOUT_FOREIGN_KEY: readonly IdColumnWithoutForeignKey[
     column: statementsOfReasons.sourceId,
     reason:
       'The id of what caused a statement of reasons (DSA art. 17), named by `source_type`: ' +
-      'a content claim, an authority order, a CrowdSource decision in another service\'s ' +
+      "a content claim, an authority order, a CrowdSource decision in another service's " +
       'database. The statement is the audit record and must outlive its cause, and the ' +
       'column cannot be conditional on a sibling.',
   },

@@ -954,7 +954,11 @@ export async function blockClaimTargets(
       .update(files)
       .set({ status: 'blocked' })
       .where(and(inArray(files.sha256, hashes), inArray(files.status, ['active', 'trash'])))
-      .returning({ id: files.id, ownerUserId: files.ownerUserId, originalName: files.originalName });
+      .returning({
+        id: files.id,
+        ownerUserId: files.ownerUserId,
+        originalName: files.originalName,
+      });
     await recordFileEvents(
       tx,
       'file.blocked',

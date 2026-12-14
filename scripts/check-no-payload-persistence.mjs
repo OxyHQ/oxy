@@ -403,7 +403,7 @@ const DECLARED_FREE_SHAPED_COLUMNS = [
     table: 'statements_of_reasons',
     column: 'contest',
     holds:
-      "how a statement says the decision can be contested: closed kind and handler, a deep link Oxy builds, a deadline, and an opaque reference of short strings (CrowdSource case and decision ids) the writing application stored; no content, no prompt, completion or credential",
+      'how a statement says the decision can be contested: closed kind and handler, a deep link Oxy builds, a deadline, and an opaque reference of short strings (CrowdSource case and decision ids) the writing application stored; no content, no prompt, completion or credential',
   },
   {
     table: 'statements_of_reasons',
