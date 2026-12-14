@@ -781,6 +781,8 @@ export const users = pgTable(
     index('users_lower_name_last_prefix_idx').on(sql`lower(${t.nameLast}) text_pattern_ops`),
     index('users_lower_name_display_prefix_idx').on(sql`lower(${t.nameDisplay}) text_pattern_ops`),
 
+    index('users_ethos_rank_weight_idx').on(t.ethosRankWeight),
+    index('users_ethos_tier_idx').on(t.ethosTier),
     index('users_is_sensitive_idx').on(t.isSensitive),
 
     // ---- closed value sets ------------------------------------------------

@@ -16,8 +16,9 @@ used by every Oxy app and service. A rename only: no score, rule, gate or data
 value changed. API `/ethos/*` (`/reputation/*` deprecated, same handlers), scopes
 `ethos:*` (`reputation:*` accepted), `oxy.ethos` in `@oxy.so/core` 7.85.0 and the
 `Ethos*` contracts in `@oxy.so/contracts` 7.23.0 (`Reputation*` deprecated), and
-the tables `ethos_*` (expand now, contract in a later release). Entries below
-keep the names of their time.
+the tables `ethos_*`. The contract release (migrations 0315-0319) then dropped
+the former views and columns and rewrote stored `reputation:*` scope strings.
+Entries below keep the names of their time.
 
 ## `@oxy.so/contracts` 0.40.0 — Kaana BYOK custody clean cut
 
