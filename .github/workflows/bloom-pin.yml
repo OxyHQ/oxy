@@ -20,7 +20,12 @@ name: Bloom pin
 #
 # Credentials, as oxy-autobump.yml: a push, pull request or merge-queue entry made with GITHUB_TOKEN starts no workflow, so a
 # caller passes the bun-autoupdate App's (BUN_BOT_CLIENT_ID, BUN_BOT_PRIVATE_KEY) and everything is done as the App. Without
-# them the caller's CI is dispatched (its CI workflow must declare `workflow_dispatch`) and the pull request's own run approved.
+# them the caller's CI workflows are dispatched on the branch (`ci-workflows`; each must declare `workflow_dispatch`) and the
+# pull request's own runs approved.
+#
+# Merging: on a base with a merge queue (`merge-queue: true`) auto-merge enqueues it once the required checks pass. A base
+# with no queue and no required checks (Allo's `main`, Gemies' `bloom`) would merge at once, before any check ran, so there
+# the `merge` job waits for every check on the pull request's head and merges exactly that commit only when all passed.
 #
 # Caller (on a schedule, on its CI's runs of the base, and by hand):
 #   permissions: { contents: write, pull-requests: write, actions: write }
@@ -39,8 +44,8 @@ on:
         description: 'The branch the app is released from (empty: the default branch)'
         type: string
         default: ''
-      ci-workflow:
-        description: The caller's CI workflow file, dispatched when there is no App token; must have workflow_dispatch
+      ci-workflows:
+        description: The caller's CI workflow files (space-separated), dispatched when there is no App token; each must have workflow_dispatch
         type: string
         default: ci.yml
       merge-queue:
@@ -59,6 +64,9 @@ jobs:
   bump:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      automerge: ${{ steps.plan.outputs.automerge }}
     permissions:
       contents: write
       pull-requests: write
@@ -194,8 +202,11 @@ jobs:
       - name: Start CI on the branch
         if: steps.push.outputs.pushed == 'true' && steps.app.outputs.token == ''
         env:
-          CI_WORKFLOW: ${{ inputs.ci-workflow }}
-        run: gh workflow run "$CI_WORKFLOW" -R "$GITHUB_REPOSITORY" --ref "$BRANCH" || echo "::warning::could not dispatch $CI_WORKFLOW on $BRANCH"
+          CI_WORKFLOWS: ${{ inputs.ci-workflows }}
+        run: |
+          for workflow in $CI_WORKFLOWS; do
+            gh workflow run "$workflow" -R "$GITHUB_REPOSITORY" --ref "$BRANCH" || echo "::warning::could not dispatch $workflow on $BRANCH"
+          done
 
       - name: Approve the pull request's own CI run
         if: steps.push.outputs.pushed == 'true' && steps.app.outputs.token == ''
@@ -217,13 +228,12 @@ jobs:
 
       # Merges by itself only when nothing in the range changes what apps already see; otherwise auto-merge is turned off, so
       # a person merges it. Never `--delete-branch` on a merge-queue repository: it closes the pull request unmerged.
-      - name: Merge when green, or hold for a person
-        if: steps.pr.outputs.number != ''
+      - name: Enqueue when green, or hold for a person
+        if: steps.pr.outputs.number != '' && (inputs.merge-queue || steps.plan.outputs.automerge != 'true')
         working-directory: app
         env:
           NUMBER: ${{ steps.pr.outputs.number }}
           AUTOMERGE: ${{ steps.plan.outputs.automerge }}
-          MERGE_QUEUE: ${{ inputs.merge-queue }}
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: |
           set -euo pipefail
@@ -233,8 +243,61 @@ jobs:
             echo "::notice::#$NUMBER waits for a person: a change in it says it changes what apps already see."
             exit 0
           fi
-          if [ "$MERGE_QUEUE" = true ]; then
-            gh pr merge "$NUMBER" --auto
-          else
-            gh pr merge "$NUMBER" --auto --squash
+          gh pr merge "$NUMBER" --auto
+
+  # A base with no merge queue: wait for every check on the head the bump left, and merge that commit only when all passed.
+  # A newer run supersedes the wait (it may have moved the pin); a red or missing check leaves the pull request for a person.
+  merge:
+    needs: bump
+    if: ${{ !inputs.merge-queue && needs.bump.outputs.number != '' && needs.bump.outputs.automerge == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    concurrency:
+      group: bloom-pin-merge-${{ github.repository }}-${{ inputs.base || github.event.repository.default_branch }}
+      cancel-in-progress: true
+    env:
+      NUMBER: ${{ needs.bump.outputs.number }}
+      HAS_APP: ${{ secrets.BUN_BOT_CLIENT_ID != '' && secrets.BUN_BOT_PRIVATE_KEY != '' }}
+    steps:
+      - name: The bun-autoupdate App's token, when the caller passed its credentials
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.BUN_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BUN_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+      - name: Merge the head once every check on it passed
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha=$(gh pr view "$NUMBER" --json headRefOid --jq .headRefOid)
+          # Checks appear a little after the push (or the dispatch): wait up to 15 minutes for the first.
+          for attempt in $(seq 1 30); do
+            count=$(gh pr checks "$NUMBER" --json name --jq 'length' 2>/dev/null || echo 0)
+            [ "$count" -gt 0 ] && break
+            sleep 30
+          done
+          if [ "${count:-0}" -eq 0 ]; then
+            echo "::warning::#$NUMBER has no checks on $sha; left for a person"
+            exit 0
           fi
+          # Let every workflow that starts on the head report before watching.
+          sleep 120
+          if ! gh pr checks "$NUMBER" --watch --interval 60; then
+            echo "::warning::#$NUMBER has a failing check on $sha; left for a person"
+            exit 0
+          fi
+          gh pr merge "$NUMBER" --squash --match-head-commit "$sha"

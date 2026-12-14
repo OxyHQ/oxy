@@ -222,8 +222,9 @@ all read it. Bloom's `main` never reaches an app by itself.
 - **It merges by itself only when nothing in it changes what apps already see.** `.github/scripts/bloom-pin.mjs` reads the
   changelog fragments Bloom added since the pin (Bloom's `changes/README.md`). A fragment with `existing: changed` (and the
   `opt-in:` it names), a `Breaking` entry, or a fragment that does not say holds the pull request for a person. Its
-  description lists each one and how its new behaviour is switched on. Anything else auto-merges once the required checks are
-  green, through the merge queue where the app has one.
+  description lists each one and how its new behaviour is switched on. Anything else merges once its checks are green:
+  through the merge queue where the app has one; where the base has no queue and no required checks (Allo's `main`, Gemies'
+  `bloom`), the workflow waits for every check on the head and merges exactly that commit (`--match-head-commit`).
 - **An app change that needs a newer Bloom moves the pin in the same pull request.** Write the Bloom commit, once it is on
   Bloom's `main`, into `bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
   pin contains its merge.
