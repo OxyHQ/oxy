@@ -225,7 +225,8 @@ async function application(subscribed: boolean, fixedId?: string): Promise<strin
             filesWebhookVerifiedAt: new Date(),
           }
         : {}),
-    });
+    })
+    .onConflictDoNothing();
   return id;
 }
 
@@ -615,7 +616,7 @@ describe('a Mention post', () => {
     const [directive] = await getDb()
       .select()
       .from(moderationDirectives)
-      .where(eq(moderationDirectives.applicationId, mention));
+      .where(eq(moderationDirectives.sourceId, view.id));
     expect(directive).toMatchObject({
       action: 'geo_restrict',
       scopeCountries: ['ES'],
