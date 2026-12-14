@@ -1,5 +1,17 @@
 # Changelog: `@oxy.so/doctor`
 
+## 1.11.0
+
+### Added
+
+- `@oxy.so/doctor/biome`, the shared Biome base config (Biome 2.6.11) every
+  OxyHQ repository extends, adding only its own exceptions.
+- The developer-command contract for repositories that extend it: the five
+  root scripts (`lint`, `format`, `typecheck`, `test`, `check`), Bun pinned to
+  1.4.5 in `packageManager` and CI, and `@biomejs/biome` pinned to 2.6.11.
+  Drift is an error (`standard-scripts`, `bun-pin`, `biome-pin`); a repository
+  that does not extend the base yet is not judged.
+
 ## 1.10.1
 
 ### Fixed

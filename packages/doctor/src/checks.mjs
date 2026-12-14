@@ -3,6 +3,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { duplicateFindings, installedDuplicateFindings, parseBunLock } from './duplicates.mjs';
+import { standardsFindings } from './standards.mjs';
 
 export {
   duplicateFindings,
@@ -14,6 +15,13 @@ export {
   SHARED_WITH_OXY_PACKAGES,
   SINGLE_COPY_PACKAGES,
 } from './duplicates.mjs';
+export {
+  BIOME_BASE,
+  BIOME_VERSION,
+  BUN_VERSION,
+  STANDARD_SCRIPTS,
+  standardsFindings,
+} from './standards.mjs';
 
 export const FIRST_PARTY_SCOPES = ['@oxy.so/'];
 
@@ -424,8 +432,11 @@ export async function inspectRepository(
   }
   const unverified = [];
   const notRequired = [];
+  const workspaceManifests = [];
   for (const path of manifestPaths) {
     const manifest = JSON.parse(await readFile(path, 'utf8'));
+    if (path !== join(root, 'package.json'))
+      workspaceManifests.push({ path: path.slice(root.length + 1), manifest });
     const result = await nativePeerCheck(root, path, manifest);
     if (result.finding) findings.push(result.finding);
     const webInstall = webInstallFinding(path.slice(root.length + 1), manifest);
@@ -433,6 +444,7 @@ export async function inspectRepository(
     if (result.unverified) unverified.push(result.unverified);
     if (result.notRequired) notRequired.push(result.notRequired);
   }
+  findings.push(...standardsFindings(root, rootManifest, workspaceManifests));
   const lockPath = join(root, 'bun.lock');
   const lockfile = existsSync(lockPath) ? await readFile(lockPath, 'utf8') : null;
   if (!lockfile)

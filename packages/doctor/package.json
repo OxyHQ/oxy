@@ -1,7 +1,7 @@
 {
   "name": "@oxy.so/doctor",
-  "version": "1.10.1",
-  "description": "Read-only health checks for Oxy ecosystem repositories",
+  "version": "1.11.0",
+  "description": "Read-only health checks for Oxy ecosystem repositories, and their shared Biome base config",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OxyHQ/oxy.git",
@@ -18,10 +18,12 @@
   "exports": {
     ".": "./src/checks.mjs",
     "./i18n": "./src/i18n.mjs",
-    "./web-export-budget": "./src/web-export-budget.mjs"
+    "./web-export-budget": "./src/web-export-budget.mjs",
+    "./biome": "./biome-base.json"
   },
   "files": [
     "src",
+    "biome-base.json",
     "README.md"
   ],
   "scripts": {

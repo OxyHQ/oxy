@@ -32,6 +32,24 @@ gated on it, red at once; each app still has to upgrade inside the window.
 A missing lockfile is always an error. Operational failures use status 2.
 Default mode is informational.
 
+## Shared Biome base and the standard commands
+
+`@oxy.so/doctor/biome` is the Biome base config every OxyHQ repository
+extends (`"extends": ["@oxy.so/doctor/biome"]` in its root `biome.json`),
+written for `@biomejs/biome` 2.6.11. Objects merge; arrays such as
+`files.includes` replace the base's, so restate its list before appending.
+
+A repository that extends the base is held to the developer-command contract
+(oxy `docs/engineering/standards.md`), each drift an error:
+
+- **`standard-scripts`**: the root `package.json` lacks one of `lint`,
+  `format`, `typecheck`, `test`, `check`.
+- **`bun-pin`**: `packageManager` is not `bun@1.4.5`, or a workflow sets up a
+  literal Bun other than that (use `bun-version-file: package.json`).
+- **`biome-pin`**: a manifest pins `@biomejs/biome` other than exactly 2.6.11.
+
+A repository that does not extend the base yet gets none of these findings.
+
 ## Duplicate copies
 
 Each copy of a module is its own module instance: two `@oxy.so/contracts` are
