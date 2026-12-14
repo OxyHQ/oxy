@@ -25,8 +25,8 @@ const CHECK_VIOLATION = '23514';
 const unique = () => randomUUID().replace(/-/g, '').slice(0, 14);
 
 const MIGRATIONS = join(__dirname, '..', '..', '..', '..', 'drizzle');
-const backfill = readFileSync(join(MIGRATIONS, '0316_lowercase_usernames.sql'), 'utf8');
-const settle = readFileSync(join(MIGRATIONS, '0317_lowercase_usernames_settle.sql'), 'utf8');
+const backfill = readFileSync(join(MIGRATIONS, '0321_lowercase_usernames.sql'), 'utf8');
+const settle = readFileSync(join(MIGRATIONS, '0322_lowercase_usernames_settle.sql'), 'utf8');
 
 function pgErrorCode(error: unknown): string | undefined {
   for (let current = error; current instanceof Error; current = current.cause) {
@@ -128,7 +128,7 @@ describe('users_username_lowercase_check', () => {
   });
 });
 
-describe('0316_lowercase_usernames', () => {
+describe('0321_lowercase_usernames', () => {
   const liftConstraint = (
     tx: Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0],
   ) => tx.execute(sql`alter table users drop constraint users_username_lowercase_check`);

@@ -1,6 +1,6 @@
 {
-  "id": "87d3d7c6-6419-4340-bf4a-1cf362fa901a",
-  "prevId": "a14b2c05-295d-4a6a-ab29-983b7d20adc3",
+  "id": "41603dfe-b37d-4e72-b578-6a5e3f38af85",
+  "prevId": "d7e17229-a0ba-450d-a034-0332078d50e5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -33849,8 +33849,8 @@
           "method": "btree",
           "with": {}
         },
-        "reputation_transactions_source_action_key": {
-          "name": "reputation_transactions_source_action_key",
+        "ethos_transactions_source_action_key": {
+          "name": "ethos_transactions_source_action_key",
           "columns": [
             {
               "expression": "application_id",
@@ -41227,6 +41227,36 @@
           "method": "btree",
           "with": {}
         },
+        "users_ethos_rank_weight_idx": {
+          "name": "users_ethos_rank_weight_idx",
+          "columns": [
+            {
+              "expression": "ethos_rank_weight",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "users_ethos_tier_idx": {
+          "name": "users_ethos_tier_idx",
+          "columns": [
+            {
+              "expression": "ethos_tier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "users_is_sensitive_idx": {
           "name": "users_is_sensitive_idx",
           "columns": [
@@ -41291,6 +41321,10 @@
         "users_display_currency_check": {
           "name": "users_display_currency_check",
           "value": "\"users\".\"preference_display_currency\" IN ('USD', 'EUR', 'FAIR')"
+        },
+        "users_username_lowercase_check": {
+          "name": "users_username_lowercase_check",
+          "value": "\"users\".\"username\" = lower(\"users\".\"username\")"
         },
         "users_kind_check": {
           "name": "users_kind_check",

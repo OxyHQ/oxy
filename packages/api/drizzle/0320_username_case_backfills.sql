@@ -1,6 +1,6 @@
 -- oxy:deploy-phase=pre
 -- ADR 0074: every username is lowercase. This is the record of the ones that were not
--- (written by 0316 and 0317). A new table: nothing here locks a table anything reads.
+-- (written by 0321 and 0322). A new table: nothing here locks a table anything reads.
 CREATE TABLE "username_case_backfills" (
 	"user_id" text PRIMARY KEY NOT NULL,
 	"original_username" text NOT NULL,

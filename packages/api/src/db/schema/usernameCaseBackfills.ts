@@ -2,7 +2,7 @@
  * `username_case_backfills` — the usernames that were lowercased, as they were (ADR 0074).
  *
  * Every username is lowercase. Eight accounts predated that rule and held a capital
- * (`Viacheslav`, `LuisSantos`, …); migration `0316_lowercase_usernames` lowercased them and
+ * (`Viacheslav`, `LuisSantos`, …); migration `0321_lowercase_usernames` lowercased them and
  * wrote one row here for each, in the same statement, so the change can be read back and,
  * if it ever had to be, undone:
  *

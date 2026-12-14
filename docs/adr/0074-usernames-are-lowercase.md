@@ -29,10 +29,10 @@ it. Eight of the 100 local accounts held a capital (production read-back, 2026-1
    stored capital, so a write path that forgot the rule is a refused write, not a second spelling.
    The unique index `lower(btrim(username))` is kept: with the constraint it means "unique username", and a
    lookup spelled `lower(btrim(username)) = lower(btrim($1))` still finds the one row through it. No lookup was rewritten.
-4. **Backfill, then enforce.** `0316` (pre-deploy) lowercases every username with a capital and writes the
+4. **Backfill, then enforce.** `0321` (pre-deploy) lowercases every username with a capital and writes the
    original to `username_case_backfills` in the same statement (reversible from that table; the account keeps its
-   id). `0317` (post-rollout) runs the same statement again for an account the previous image created in
-   between, `0318` adds the constraint `NOT VALID` and `0319` validates it. No collision is possible and none is
+   id). `0322` (post-rollout) runs the same statement again for an account the previous image created in
+   between, `0323` adds the constraint `NOT VALID` and `0324` validates it. No collision is possible and none is
    handled: lowercasing does not change the unique key, so two accounts that differed only by case could never
    have been stored.
 5. **A capital in a URL is a 301, not a name.** A profile URL with a capital (`/profiles/username/Alice`,

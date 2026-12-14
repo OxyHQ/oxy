@@ -1,9 +1,9 @@
 -- oxy:deploy-phase=post
--- ADR 0074: the same statement as 0316, run again once the new image has rolled out.
+-- ADR 0074: the same statement as 0321, run again once the new image has rolled out.
 --
--- The image that was serving while 0316 ran still accepted a username with a capital, so
+-- The image that was serving while 0321 ran still accepted a username with a capital, so
 -- an account could have been created in between. This catches it, so the constraint that
--- follows (0318) validates over a table with none. Idempotent: when 0316 left nothing, it
+-- follows (0323) validates over a table with none. Idempotent: when 0321 left nothing, it
 -- changes nothing.
 WITH target AS (
   SELECT "id", "username" FROM "users" WHERE "username" <> lower("username") FOR UPDATE

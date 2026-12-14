@@ -238,16 +238,8 @@ export interface ReviewInput {
   reason?: string;
 }
 
-/**
- * The idempotency guard's index names, so a duplicate is answered SPECIFICALLY.
- * The index still carries its former name; the second name is the one the Ethos
- * contract migration gives it, matched already so this image stays correct while
- * that migration runs.
- */
-const SOURCE_ACTION_UNIQUE_NAMES = [
-  'reputation_transactions_source_action_key',
-  'ethos_transactions_source_action_key',
-];
+/** The idempotency guard's index name, so a duplicate is answered SPECIFICALLY. */
+const SOURCE_ACTION_UNIQUE = 'ethos_transactions_source_action_key';
 
 /**
  * A `jsonb` column round-trips as `unknown`. Metadata is a free-form object from
@@ -452,10 +444,7 @@ class EthosService {
         // Idempotency race: the unique index rejected a concurrent duplicate.
         // Return the winner. Read AFTER the rollback, never inside the aborted
         // transaction.
-        if (
-          sourceKeyed &&
-          SOURCE_ACTION_UNIQUE_NAMES.some((name) => isUniqueViolation(error, name))
-        ) {
+        if (isUniqueViolation(error, SOURCE_ACTION_UNIQUE) && sourceKeyed) {
           const winner = await this.findBySourceAction(applicationId, sourceActionId);
           if (winner) {
             return winner;

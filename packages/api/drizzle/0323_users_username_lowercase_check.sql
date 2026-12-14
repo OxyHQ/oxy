@@ -3,9 +3,9 @@
 --
 -- POST: the previous image still creates accounts under whatever case it is given, and a
 -- constraint armed while it serves would 500 those writes. After the rollout every writer
--- refuses a capital first (`USERNAME_NOT_LOWERCASE`), and 0317 has lowercased what the
+-- refuses a capital first (`USERNAME_NOT_LOWERCASE`), and 0322 has lowercased what the
 -- old image wrote in between.
 --
--- NOT VALID, validated by 0319: the ACCESS EXCLUSIVE lock on `users` is held for the
+-- NOT VALID, validated by 0324: the ACCESS EXCLUSIVE lock on `users` is held for the
 -- catalogue change alone, never for a scan of a million rows.
 ALTER TABLE "users" ADD CONSTRAINT "users_username_lowercase_check" CHECK ("users"."username" = lower("users"."username")) NOT VALID;

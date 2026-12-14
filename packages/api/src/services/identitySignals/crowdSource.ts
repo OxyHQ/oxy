@@ -29,7 +29,7 @@ export const sendIdentitySignal: SendIdentitySignal = async (userId, signal) => 
     }),
     baseUrl: CROWDSOURCE_BASE_URL,
   });
-  await client.reputation.reportIdentitySignals(userId, signal, {
+  await client.ethos.reportIdentitySignals(userId, signal, {
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
 };
