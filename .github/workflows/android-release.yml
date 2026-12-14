@@ -40,7 +40,7 @@ name: Android release
 # Allo's engine), as on the owner's machine. The job lays them out the same way:
 # the caller is checked out at `checkout-path` (Mention: `Mention/.worktrees/app`,
 # Allo: `Allo`), every repository a path dependency of the app (or of a package
-# it reaches) names is cloned once at the head of its line (`bloom-refs`), at
+# it reaches) names is cloned once at its `bloom-refs` entry (a line's head, or a commit: the app's Bloom pin), at
 # the workspace's top, and linked wherever else a path names it (Mention's
 # `.worktrees/oxy`), the compiler is built from that Bloom (cached by its
 # commit), and a package's native libraries are built before the app (Allo's
@@ -166,7 +166,9 @@ on:
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
-          `Repo=ref` pairs (OxyHQ/<Repo>); the caller itself is the released commit.
+          `Repo=ref` pairs (OxyHQ/<Repo>); the caller itself is the released commit. A ref
+          of 40 hex digits is that commit: an app passes its Bloom pin (`Bloom=<its bloom.pin>`,
+          docs/engineering/build-and-deploy.md#the-bloom-pin).
         type: string
         default: 'Bloom=main oxy=main Gemies=bloom Allo=main Clarity=main Mention=main'
 
@@ -586,7 +588,15 @@ jobs:
                   // four tries, 20 s apart.
                   for (let attempt = 1; ; attempt++) {
                     try {
-                      execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, home], { stdio: 'inherit' });
+                      // A line is cloned at its head; a commit (an app's Bloom pin, docs/engineering/build-and-deploy.md#the-bloom-pin)
+                      // is fetched alone, as GitHub serves any commit of a public repository.
+                      if (/^[0-9a-f]{40}$/.test(refs[repo])) {
+                        execFileSync('git', ['init', '--quiet', home]);
+                        execFileSync('git', ['-C', home, 'fetch', '--quiet', '--depth', '1', `https://github.com/OxyHQ/${repo}.git`, refs[repo]], { stdio: 'inherit' });
+                        execFileSync('git', ['-C', home, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { stdio: 'inherit' });
+                      } else {
+                        execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', refs[repo], `https://github.com/OxyHQ/${repo}.git`, home], { stdio: 'inherit' });
+                      }
                       break;
                     } catch (error) {
                       execFileSync('rm', ['-rf', home]);

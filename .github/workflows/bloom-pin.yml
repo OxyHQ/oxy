@@ -1,0 +1,240 @@
+name: Bloom pin
+
+# Moves a Bloom app's pin to Bloom's `main` through a pull request: THE way Bloom's `main` reaches an app.
+# docs/engineering/build-and-deploy.md#the-bloom-pin.
+#
+# Every Bloom app (Mention, Gemies, Allo, oxy's accounts) builds in CI, in its deploys and in its pre-push check against the
+# one Bloom commit its `bloom.pin` names (beside its bloom.json). When Bloom's `main` moves, this opens or updates ONE pull
+# request (`bloom-pin/<base>`) that moves the pin; the app's own CI runs on it against the new Bloom, a migration the new Bloom
+# needs is pushed to it, and production changes only when it merges. Why: Bloom #2066 changed the existing bottom bar in place,
+# Mention's web deploy built against Bloom's `main` as it moved, and mention.org's mobile bottom bar broke with no change of
+# Mention's (fixed by Bloom #2089).
+#
+# It merges by itself once the required checks are green (auto-merge, or the merge queue) only when no changelog fragment Bloom
+# added since the pin declares that it changes what apps already see (Bloom's changes/README.md: `existing: changed` with its
+# `opt-in:`, a `Breaking` section, or no `existing`): then it waits for a person, and its description names each such change
+# and how it is switched on (.github/scripts/bloom-pin.mjs, from THIS workflow's commit).
+#
+# A person's commits on the branch (a migration) are kept: the next move commits the new pin on top of them; only a branch
+# holding nothing but this workflow's commits is rebuilt from the base.
+#
+# Credentials, as oxy-autobump.yml: a push, pull request or merge-queue entry made with GITHUB_TOKEN starts no workflow, so a
+# caller passes the bun-autoupdate App's (BUN_BOT_CLIENT_ID, BUN_BOT_PRIVATE_KEY) and everything is done as the App. Without
+# them the caller's CI is dispatched (its CI workflow must declare `workflow_dispatch`) and the pull request's own run approved.
+#
+# Caller (on a schedule, on its CI's runs of the base, and by hand):
+#   permissions: { contents: write, pull-requests: write, actions: write }
+#   uses: OxyHQ/oxy/.github/workflows/bloom-pin.yml@main
+#   with: { pin-file: packages/frontend/bloom.pin, merge-queue: true }   # base: the app's line when it is not the default branch
+#   secrets: { BUN_BOT_CLIENT_ID: ..., BUN_BOT_PRIVATE_KEY: ... }
+
+on:
+  workflow_call:
+    inputs:
+      pin-file:
+        description: The app's bloom.pin, from the repository's root
+        type: string
+        required: true
+      base:
+        description: 'The branch the app is released from (empty: the default branch)'
+        type: string
+        default: ''
+      ci-workflow:
+        description: The caller's CI workflow file, dispatched when there is no App token; must have workflow_dispatch
+        type: string
+        default: ci.yml
+      merge-queue:
+        description: The base merges through a merge queue (auto-merge enqueues, no merge method)
+        type: boolean
+        default: false
+    secrets:
+      BUN_BOT_CLIENT_ID:
+        required: false
+      BUN_BOT_PRIVATE_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    concurrency:
+      group: bloom-pin-${{ github.repository }}-${{ inputs.base || github.event.repository.default_branch }}
+      cancel-in-progress: false
+    env:
+      BASE: ${{ inputs.base || github.event.repository.default_branch }}
+      BRANCH: bloom-pin/${{ inputs.base || github.event.repository.default_branch }}
+      PIN_FILE: ${{ inputs.pin-file }}
+      BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GH_TOKEN: ${{ github.token }}
+      HAS_APP: ${{ secrets.BUN_BOT_CLIENT_ID != '' && secrets.BUN_BOT_PRIVATE_KEY != '' }}
+    steps:
+      - name: The bun-autoupdate App's token, when the caller passed its credentials
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.BUN_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BUN_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-merge-queues: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASE }}
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token || github.token }}
+          path: app
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: bloom-pin-tools
+          sparse-checkout: .github/scripts/bloom-pin.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # Bloom's main with its history (no blobs but the fragments read), for the range since the pin.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OxyHQ/Bloom
+          ref: main
+          path: bloom
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: changes
+          persist-credentials: false
+
+      - name: What Bloom's main brings since the pin
+        id: plan
+        env:
+          BLOOM_DIR: bloom
+        run: PIN_FILE="app/$PIN_FILE" node bloom-pin-tools/.github/scripts/bloom-pin.mjs
+
+      # The base already builds with Bloom's main (a pull request of the app's moved the pin itself): a bump left open is stale.
+      - name: Close a bump the base no longer needs
+        if: steps.plan.outputs.changed == 'false'
+        working-directory: app
+        run: |
+          number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          [ -z "$number" ] || gh pr close "$number" --comment "$BASE already builds with Bloom's main."
+
+      - name: Commit and push the branch
+        id: push
+        if: steps.plan.outputs.changed == 'true'
+        working-directory: app
+        env:
+          TO: ${{ steps.plan.outputs.to }}
+          TITLE: ${{ steps.plan.outputs.title }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "$BOT_EMAIL"
+          kept=false
+          if git fetch -q origin "$BRANCH" 2>/dev/null \
+            && git log --format=%ae "origin/$BASE..origin/$BRANCH" | grep -qvxF "$BOT_EMAIL"; then
+            # A person's migration is on the branch: keep it, move the pin on top.
+            kept=true
+            git checkout -q -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -q -B "$BRANCH" "origin/$BASE"
+          fi
+          printf '%s\n' "$TO" >"$PIN_FILE"
+          git add "$PIN_FILE"
+          if git diff --cached --quiet; then
+            echo "pushed=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -q -m "$TITLE" -m "Opened by OxyHQ/oxy bloom-pin.yml."
+          if [ "$kept" = true ]; then
+            args=(origin "$BRANCH")
+          else
+            args=(--force origin "$BRANCH")
+          fi
+          # A branch whose pull request sits in the merge queue cannot be updated; it is about to merge, and the next run
+          # moves the pin on top of it.
+          if out=$(git push "${args[@]}" 2>&1); then
+            echo "pushed=true" >>"$GITHUB_OUTPUT"
+          elif grep -q "added to a merge queue" <<<"$out"; then
+            echo "::notice::$BRANCH is in the merge queue; the next run moves the pin on top of it"
+            echo "pushed=false" >>"$GITHUB_OUTPUT"
+            echo "queued=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "$out"
+            exit 1
+          fi
+
+      - name: Open or update the pull request
+        id: pr
+        if: steps.plan.outputs.changed == 'true' && steps.push.outputs.queued != 'true'
+        working-directory: app
+        env:
+          TITLE: ${{ steps.plan.outputs.title }}
+          BODY_FILE: ${{ steps.plan.outputs.body_file }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            git ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null || { echo "pushed nothing to open"; exit 0; }
+            number=$(gh pr create --head "$BRANCH" --base "$BASE" --title "$TITLE" --body-file "$BODY_FILE" | grep -oE '[0-9]+$')
+          else
+            # `gh pr edit` fails on repositories with Projects (classic).
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$TITLE" -F "body=@$BODY_FILE" >/dev/null
+          fi
+          echo "number=$number" >>"$GITHUB_OUTPUT"
+
+      # Only without the App: the App's push has already started it.
+      - name: Start CI on the branch
+        if: steps.push.outputs.pushed == 'true' && steps.app.outputs.token == ''
+        env:
+          CI_WORKFLOW: ${{ inputs.ci-workflow }}
+        run: gh workflow run "$CI_WORKFLOW" -R "$GITHUB_REPOSITORY" --ref "$BRANCH" || echo "::warning::could not dispatch $CI_WORKFLOW on $BRANCH"
+
+      - name: Approve the pull request's own CI run
+        if: steps.push.outputs.pushed == 'true' && steps.app.outputs.token == ''
+        working-directory: app
+        run: |
+          sha=$(git rev-parse HEAD)
+          for attempt in $(seq 1 12); do
+            ids=$(gh run list --commit "$sha" --event pull_request --json databaseId,conclusion \
+              --jq '.[] | select(.conclusion == "action_required") | .databaseId')
+            if [ -n "$ids" ]; then
+              for id in $ids; do
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" >/dev/null || echo "::warning::could not approve run $id"
+              done
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::no pull_request run waiting for approval on $sha"
+
+      # Merges by itself only when nothing in the range changes what apps already see; otherwise auto-merge is turned off, so
+      # a person merges it. Never `--delete-branch` on a merge-queue repository: it closes the pull request unmerged.
+      - name: Merge when green, or hold for a person
+        if: steps.pr.outputs.number != ''
+        working-directory: app
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+          AUTOMERGE: ${{ steps.plan.outputs.automerge }}
+          MERGE_QUEUE: ${{ inputs.merge-queue }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          enabled_by="$(gh pr view "$NUMBER" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')"
+          if [ "$AUTOMERGE" != true ]; then
+            [ -z "$enabled_by" ] || gh pr merge "$NUMBER" --disable-auto
+            echo "::notice::#$NUMBER waits for a person: a change in it says it changes what apps already see."
+            exit 0
+          fi
+          if [ "$MERGE_QUEUE" = true ]; then
+            gh pr merge "$NUMBER" --auto
+          else
+            gh pr merge "$NUMBER" --auto --squash
+          fi

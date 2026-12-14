@@ -1,0 +1,31 @@
+name: Bloom pin (accounts)
+
+# Moves the accounts app's Bloom pin (`packages/accounts/bloom/bloom.pin`, read by deploy-cloudflare.yml) to Bloom's `main`
+# through one pull request, `bloom-pin/main` (bloom-pin.yml; docs/engineering/build-and-deploy.md#the-bloom-pin). Every half
+# hour and after each CI run of main, since GitHub runs schedules late; the pull request is updated in place.
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_run:
+    workflows: [CI/CD Pipeline]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  bump:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    uses: ./.github/workflows/bloom-pin.yml
+    with:
+      pin-file: packages/accounts/bloom/bloom.pin
+      merge-queue: true
+    secrets:
+      BUN_BOT_CLIENT_ID: ${{ secrets.BUN_BOT_CLIENT_ID }}
+      BUN_BOT_PRIVATE_KEY: ${{ secrets.BUN_BOT_PRIVATE_KEY }}
