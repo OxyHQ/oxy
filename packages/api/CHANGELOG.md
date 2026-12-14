@@ -4,7 +4,7 @@
 
 ### A deleted account's media is purged from the Cloudflare edge, and the purge is tracked
 
-- The account-storage deletion worker (`accountStorageDeletion.worker.ts`) now owes the `cloud.oxy.so` purge as durably as the delete: it records each public object's URL before deleting it (new table `storage_object_deletion_purges`, migration 0326), purges them 100 to a request with the existing Cloudflare helper, and completes a row only when none is owed. A failing purge leaves the objects deleted, the remaining URLs recorded and the row retrying on its usual backoff. A spelling a live asset with the same bytes still uses is never deleted, so its URL is never purged. No new environment variable or secret. See `docs/identity/account-storage-deletion.md`.
+- The account-storage deletion worker (`accountStorageDeletion.worker.ts`) now owes the `cloud.oxy.so` purge as durably as the delete: it records each public object's URL before deleting it (new table `storage_object_deletion_purges`, migration 0327), purges them 100 to a request with the existing Cloudflare helper, and completes a row only when none is owed. A failing purge leaves the objects deleted, the remaining URLs recorded and the row retrying on its usual backoff. A spelling a live asset with the same bytes still uses is never deleted, so its URL is never purged. No new environment variable or secret. See `docs/identity/account-storage-deletion.md`.
 
 ### A person's name is a real name
 
