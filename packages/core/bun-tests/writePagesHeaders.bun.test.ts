@@ -86,3 +86,13 @@ describe('writePagesHeaders immutable', () => {
     expect(run(app({ immutable: ['/assets/*'] }, commented)).status).toBe(0);
   });
 });
+
+describe('writePagesHeaders noindex', () => {
+  it("carries the app's noindex into the deployed _headers", () => {
+    const dir = app({ noindex: true });
+    expect(run(dir).status).toBe(0);
+    expect(readFileSync(join(dir, 'dist', '_headers'), 'utf8')).toContain(
+      '  X-Robots-Tag: noindex\n',
+    );
+  });
+});
