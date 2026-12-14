@@ -6,6 +6,12 @@
 
 - **`noindex`** in `buildOxyPagesHeaders` and `oxy.pages-headers.json` sends `X-Robots-Tag: noindex` for a whole static host (`auth.oxy.so` and `console.oxy.so` use it).
 
+## 7.88.0
+
+`@oxy.so/contracts` 7.25.0.
+
+- **`oxy.ethos.standing(userId?)`** reads what a person's Ethos allows (never cached; the person, or an Oxy service) and **`oxy.ethos.thresholds()`** the public minimums and the published formula. Treat any failure as "allowed": the default while scoring is off.
+
 ## 7.87.0
 
 `@oxy.so/contracts` 7.24.0.

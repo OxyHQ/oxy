@@ -2269,6 +2269,13 @@
       "when": 1797251671048,
       "tag": "0324_users_username_lowercase_check_validate",
       "breakpoints": true
+    },
+    {
+      "idx": 325,
+      "version": "7",
+      "when": 1797278035285,
+      "tag": "0325_ethos_standing_thresholds",
+      "breakpoints": true
     }
   ]
 }

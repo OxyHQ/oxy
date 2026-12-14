@@ -9,6 +9,17 @@
 > [Nodes / decentralization](nodes/README.md) · [Auth & session](auth/README.md) ·
 > [Architecture](architecture/overview.md).
 
+## Ethos standing and dynamic thresholds (2026-12-14)
+
+Inert until Ethos scoring is switched on (`ethos_standing_settings`, no row means off).
+`GET /ethos/:userId/standing` (the true signed balance, tier, `canPost`, features,
+thresholds, `appealUrl`) and `GET /ethos/thresholds` for every Oxy app
+([standing](ethos/standing.md); `@oxy.so/core` 7.88.0, `@oxy.so/contracts` 7.25.0). The
+minimum Ethos for links, messaging strangers and creating communities is a bounded
+percentile of active accounts, recomputed daily, with a 7-day notice before any raise
+([the published formula](ethos/dynamic-thresholds.md)). An account below 0 is limited to
+20 new follows a day.
+
 ## Ethos by Oxy — Reputation renamed (2026-12-14)
 
 The ecosystem's standing system is now **Ethos**, one per person, held by Oxy and

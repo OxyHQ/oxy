@@ -3,6 +3,8 @@ import express from 'express';
 import {
   awardEthosSchema,
   ethosBalanceSchema,
+  ethosStandingSchema,
+  ethosThresholdsSchema,
   ethosBalanceSummarySchema,
   ethosInfluenceResultSchema,
   ethosLeaderboardEntrySchema,
@@ -25,6 +27,7 @@ import {
 } from '../middleware/auth';
 import type { AuthenticatedRequest } from '../middleware/authUtils';
 import { optionalAuthMiddleware } from '../middleware/optionalAuth';
+import { verifyServiceToken } from '../middleware/serviceToken';
 import { validate } from '../middleware/validate';
 import { rateLimit } from '../middleware/rateLimiter';
 import { asyncHandler, sendSuccess, sendPaginated } from '../utils/asyncHandler';
@@ -32,6 +35,7 @@ import { ForbiddenError, UnauthorizedError } from '../utils/error';
 import { resolveUserIdToObjectId, validatePagination } from '../utils/validation';
 import { userIdentityFields } from '../utils/userTransform';
 import ethosService, { readMetadata } from '../services/ethos.service';
+import { getEthosStanding, getEthosThresholds } from '../services/ethosStanding.service';
 import { ETHOS_RULES_VERSION, type EthosRuleDefinition } from '../services/ethosRules';
 import {
   DEFAULT_TRANSACTION_LIMIT,
@@ -331,6 +335,85 @@ router.get(
   asyncHandler(async (_req, res) => {
     const rules = ethosService.listRules();
     sendSuccess(res, { version: ETHOS_RULES_VERSION, rules: rules.map(serializeRule) });
+  }),
+);
+
+/**
+ * GET /ethos/thresholds — the minimum Ethos each extra asks for.
+ *
+ * In force and announced, with the parameters of the published formula
+ * (`docs/ethos/dynamic-thresholds.md`) and when it was last measured. Public and
+ * free of personal data: it describes the rule, not anyone. Its top-level
+ * `scoringEnabled` is the global switch: while false no threshold binds anything
+ * and a consumer can skip per-person reads entirely.
+ *
+ * @response 200 ethosThresholdsSchema The thresholds, the formula and the switch.
+ */
+router.get(
+  '/thresholds',
+  readLimiter,
+  asyncHandler(async (_req, res) => {
+    // The numbers change once a day at most.
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    sendSuccess(res, ethosThresholdsSchema.parse(await getEthosThresholds()));
+  }),
+);
+
+/**
+ * Who may read a STANDING: the person themselves, or one of Oxy's own services
+ * (`authority: 'first_party'`, ADR 0066). A standing carries the true signed
+ * balance, which the public balance deliberately hides, so a third-party
+ * credential gets 403 and nothing is served anonymously.
+ */
+async function standingReaderAuth(
+  req: ServiceAuthRequest,
+  res: express.Response,
+  next: express.NextFunction,
+): Promise<void> {
+  const token = req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.slice(7)
+    : undefined;
+  if (!token || !verifyServiceToken(token).ok) {
+    await authMiddleware(req as AuthRequest, res, next);
+    return;
+  }
+  await serviceAuthMiddleware(req, res, (error?: unknown) => {
+    if (error) return next(error);
+    if (req.serviceApp?.authority !== 'first_party') {
+      return next(new ForbiddenError('Standing is readable by the person or an Oxy service'));
+    }
+    next();
+  });
+}
+
+/**
+ * GET /ethos/:userId/standing — what a person's Ethos currently allows.
+ *
+ * The TRUE signed balance, the tier, `canPost`, `features`, the thresholds in
+ * force and announced, and where to appeal. Readable by the person or an Oxy
+ * service.
+ *
+ * Inert while Ethos scoring is off: `canPost` and every feature are true
+ * whatever the balance. Consumers treat an unreachable endpoint, a 404 or any
+ * error as "allowed": that fail-open is the deliberate default
+ * (docs/ethos/standing.md).
+ *
+ * @response 200 ethosStandingSchema The standing.
+ * @response 403 Error The caller is neither the person nor an Oxy service.
+ * @response 404 Error No such account.
+ */
+router.get(
+  '/:userId/standing',
+  readLimiter,
+  validate({ params: ethosUserIdParams }),
+  standingReaderAuth,
+  asyncHandler(async (req: ServiceAuthRequest & Pick<AuthRequest, 'user'>, res) => {
+    const subjectId = await resolveUserIdToObjectId(req.params.userId);
+    if (!req.serviceApp && req.user?._id?.toString() !== subjectId) {
+      throw new ForbiddenError('You can only view your own standing');
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    sendSuccess(res, ethosStandingSchema.parse(await getEthosStanding(subjectId)));
   }),
 );
 

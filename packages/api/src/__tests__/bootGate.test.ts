@@ -48,6 +48,7 @@ import { closePostgres } from '../config/postgres';
 import { createTestDatabase, dropTestDatabase } from '../db/testDatabase';
 import { stopBackgroundJobs } from '../queue/backgroundJobs';
 import { stopConductRiskExpiryJobs } from '../queue/conductRiskExpiry.queue';
+import { stopEthosThresholdJobs } from '../queue/ethosThresholds.queue';
 import { stopNodeIngestJobs } from '../queue/nodeIngest.queue';
 import { stopSubscriptionExpiryJobs } from '../queue/subscriptionExpiry.queue';
 import { stopFederatedAvatarRetryJobs } from '../queue/federatedAvatarRetry.queue';
@@ -119,6 +120,7 @@ afterAll(async () => {
   await stopNodeIngestJobs();
   await stopTransparencyCheckpointJobs();
   await stopConductRiskExpiryJobs();
+  await stopEthosThresholdJobs();
   await stopSubscriptionExpiryJobs();
   await stopFederatedAvatarRetryJobs();
   await closePostgres();

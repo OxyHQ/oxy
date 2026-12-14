@@ -35215,6 +35215,236 @@
         "operationId": "getEthosRules"
       }
     },
+    "/ethos/thresholds": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "In force and announced, with the parameters of the published formula",
+        "description": "(`docs/ethos/dynamic-thresholds.md`) and when it was last measured. Public and\nfree of personal data: it describes the rule, not anyone. Its top-level\n`scoringEnabled` is the global switch: while false no threshold binds anything\nand a consumer can skip per-person reads entirely.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The thresholds, the formula and the switch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scoringEnabled": {
+                      "type": "boolean"
+                    },
+                    "thresholds": {
+                      "type": "object",
+                      "properties": {
+                        "links": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "dmStrangers": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "createCommunity": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "links",
+                        "dmStrangers",
+                        "createCommunity"
+                      ]
+                    },
+                    "formula": {
+                      "type": "object",
+                      "properties": {
+                        "percentiles": {
+                          "type": "object",
+                          "properties": {
+                            "links": {
+                              "type": "number"
+                            },
+                            "dmStrangers": {
+                              "type": "number"
+                            },
+                            "createCommunity": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "links",
+                            "dmStrangers",
+                            "createCommunity"
+                          ]
+                        },
+                        "floor": {
+                          "type": "number"
+                        },
+                        "caps": {
+                          "type": "object",
+                          "properties": {
+                            "links": {
+                              "type": "number"
+                            },
+                            "dmStrangers": {
+                              "type": "number"
+                            },
+                            "createCommunity": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "links",
+                            "dmStrangers",
+                            "createCommunity"
+                          ]
+                        },
+                        "maxDailyStep": {
+                          "type": "number"
+                        },
+                        "noticeDays": {
+                          "type": "number"
+                        },
+                        "activeWindowDays": {
+                          "type": "number"
+                        },
+                        "minActivePopulation": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "percentiles",
+                        "floor",
+                        "caps",
+                        "maxDailyStep",
+                        "noticeDays",
+                        "activeWindowDays",
+                        "minActivePopulation"
+                      ]
+                    },
+                    "computedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "scoringEnabled",
+                    "thresholds",
+                    "formula",
+                    "computedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "operationId": "getEthosThresholds"
+      }
+    },
     "/ethos/{userId}/balance": {
       "get": {
         "tags": [
@@ -35380,6 +35610,250 @@
           }
         ],
         "operationId": "getEthosUserIdInfluence"
+      }
+    },
+    "/ethos/{userId}/standing": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "The TRUE signed balance, the tier, `canPost`, `features`, the thresholds in",
+        "description": "force and announced, and where to appeal. Readable by the person or an Oxy\nservice.\n\nInert while Ethos scoring is off: `canPost` and every feature are true\nwhatever the balance. Consumers treat an unreachable endpoint, a 404 or any\nerror as \"allowed\": that fail-open is the deliberate default\n(docs/ethos/standing.md).",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The standing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "scoringEnabled": {
+                      "type": "boolean"
+                    },
+                    "balance": {
+                      "type": "integer"
+                    },
+                    "tier": {
+                      "type": "string",
+                      "enum": [
+                        "negative",
+                        "new",
+                        "established",
+                        "trusted"
+                      ]
+                    },
+                    "canPost": {
+                      "type": "boolean"
+                    },
+                    "features": {
+                      "type": "object",
+                      "properties": {
+                        "links": {
+                          "type": "boolean"
+                        },
+                        "dmStrangers": {
+                          "type": "boolean"
+                        },
+                        "createCommunity": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "links",
+                        "dmStrangers",
+                        "createCommunity"
+                      ]
+                    },
+                    "thresholds": {
+                      "type": "object",
+                      "properties": {
+                        "links": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "dmStrangers": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "createCommunity": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "links",
+                        "dmStrangers",
+                        "createCommunity"
+                      ]
+                    },
+                    "appealUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "scoringEnabled",
+                    "balance",
+                    "tier",
+                    "canPost",
+                    "features",
+                    "thresholds",
+                    "appealUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is neither the person nor an Oxy service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "operationId": "getEthosUserIdStanding"
       }
     },
     "/ethos/{userId}/transactions": {
@@ -63635,6 +64109,237 @@
         "operationId": "getReputationRules"
       }
     },
+    "/reputation/thresholds": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "In force and announced, with the parameters of the published formula",
+        "description": "(`docs/ethos/dynamic-thresholds.md`) and when it was last measured. Public and\nfree of personal data: it describes the rule, not anyone. Its top-level\n`scoringEnabled` is the global switch: while false no threshold binds anything\nand a consumer can skip per-person reads entirely.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The thresholds, the formula and the switch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scoringEnabled": {
+                      "type": "boolean"
+                    },
+                    "thresholds": {
+                      "type": "object",
+                      "properties": {
+                        "links": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "dmStrangers": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "createCommunity": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "links",
+                        "dmStrangers",
+                        "createCommunity"
+                      ]
+                    },
+                    "formula": {
+                      "type": "object",
+                      "properties": {
+                        "percentiles": {
+                          "type": "object",
+                          "properties": {
+                            "links": {
+                              "type": "number"
+                            },
+                            "dmStrangers": {
+                              "type": "number"
+                            },
+                            "createCommunity": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "links",
+                            "dmStrangers",
+                            "createCommunity"
+                          ]
+                        },
+                        "floor": {
+                          "type": "number"
+                        },
+                        "caps": {
+                          "type": "object",
+                          "properties": {
+                            "links": {
+                              "type": "number"
+                            },
+                            "dmStrangers": {
+                              "type": "number"
+                            },
+                            "createCommunity": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "links",
+                            "dmStrangers",
+                            "createCommunity"
+                          ]
+                        },
+                        "maxDailyStep": {
+                          "type": "number"
+                        },
+                        "noticeDays": {
+                          "type": "number"
+                        },
+                        "activeWindowDays": {
+                          "type": "number"
+                        },
+                        "minActivePopulation": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "percentiles",
+                        "floor",
+                        "caps",
+                        "maxDailyStep",
+                        "noticeDays",
+                        "activeWindowDays",
+                        "minActivePopulation"
+                      ]
+                    },
+                    "computedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "scoringEnabled",
+                    "thresholds",
+                    "formula",
+                    "computedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "deprecated": true,
+        "operationId": "getReputationThresholds"
+      }
+    },
     "/reputation/{userId}/balance": {
       "get": {
         "tags": [
@@ -63802,6 +64507,251 @@
         ],
         "deprecated": true,
         "operationId": "getReputationUserIdInfluence"
+      }
+    },
+    "/reputation/{userId}/standing": {
+      "get": {
+        "tags": [
+          "Ethos"
+        ],
+        "summary": "The TRUE signed balance, the tier, `canPost`, `features`, the thresholds in",
+        "description": "force and announced, and where to appeal. Readable by the person or an Oxy\nservice.\n\nInert while Ethos scoring is off: `canPost` and every feature are true\nwhatever the balance. Consumers treat an unreachable endpoint, a 404 or any\nerror as \"allowed\": that fail-open is the deliberate default\n(docs/ethos/standing.md).",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The standing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "scoringEnabled": {
+                      "type": "boolean"
+                    },
+                    "balance": {
+                      "type": "integer"
+                    },
+                    "tier": {
+                      "type": "string",
+                      "enum": [
+                        "negative",
+                        "new",
+                        "established",
+                        "trusted"
+                      ]
+                    },
+                    "canPost": {
+                      "type": "boolean"
+                    },
+                    "features": {
+                      "type": "object",
+                      "properties": {
+                        "links": {
+                          "type": "boolean"
+                        },
+                        "dmStrangers": {
+                          "type": "boolean"
+                        },
+                        "createCommunity": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "links",
+                        "dmStrangers",
+                        "createCommunity"
+                      ]
+                    },
+                    "thresholds": {
+                      "type": "object",
+                      "properties": {
+                        "links": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "dmStrangers": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        },
+                        "createCommunity": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "integer"
+                            },
+                            "pending": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "integer"
+                                },
+                                "effectiveAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "effectiveAt"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "pending"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "links",
+                        "dmStrangers",
+                        "createCommunity"
+                      ]
+                    },
+                    "appealUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "scoringEnabled",
+                    "balance",
+                    "tier",
+                    "canPost",
+                    "features",
+                    "thresholds",
+                    "appealUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is neither the person nor an Oxy service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "deprecated": true,
+        "operationId": "getReputationUserIdStanding"
       }
     },
     "/reputation/{userId}/transactions": {

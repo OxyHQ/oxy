@@ -616,3 +616,153 @@ export const awardEthosSchema: z.ZodType<AwardEthosInput> = z.object({
   reason: z.string().trim().check(utf16MaxLength(500)).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
+
+// =============================================================================
+// STANDING — what Ethos currently allows a person (`GET /ethos/:userId/standing`)
+// and the thresholds it is judged against (`GET /ethos/thresholds`).
+// =============================================================================
+
+/**
+ * The extras a minimum Ethos is asked for. Posting is not one of them: it is
+ * allowed at any Ethos of 0 or more.
+ */
+export const ETHOS_THRESHOLD_FEATURES = ['links', 'dmStrangers', 'createCommunity'] as const;
+
+export type EthosThresholdFeature = (typeof ETHOS_THRESHOLD_FEATURES)[number];
+
+/**
+ * Where a signed balance sits: `negative` below 0; `new` from 0 (every account
+ * starts here); `established` once above 0 and past the bar for the first extra;
+ * `trusted` from 100. A description, never a gate: what a person may do is
+ * `canPost` and `features`.
+ */
+export const ETHOS_STANDING_TIERS = ['negative', 'new', 'established', 'trusted'] as const;
+
+export type EthosStandingTier = (typeof ETHOS_STANDING_TIERS)[number];
+
+export const ethosThresholdFeatureSchema: z.ZodType<EthosThresholdFeature> =
+  z.enum(ETHOS_THRESHOLD_FEATURES);
+
+export const ethosStandingTierSchema: z.ZodType<EthosStandingTier> = z.enum(ETHOS_STANDING_TIERS);
+
+/** A raised threshold announced and waiting out its notice. */
+export interface EthosPendingThreshold {
+  value: number;
+  /** ISO 8601: from then on `value` is the threshold in force. */
+  effectiveAt: string;
+}
+
+/** One feature's threshold in force and the raise waiting, if any. */
+export interface EthosThreshold {
+  current: number;
+  pending: EthosPendingThreshold | null;
+}
+
+export type EthosThresholdsByFeature = Record<EthosThresholdFeature, EthosThreshold>;
+
+const ethosThresholdSchema: z.ZodType<EthosThreshold> = z.object({
+  current: z.number().check(integerCheck()),
+  pending: z
+    .object({ value: z.number().check(integerCheck()), effectiveAt: z.string() })
+    .nullable(),
+});
+
+const ethosThresholdsByFeatureSchema: z.ZodType<EthosThresholdsByFeature> = z.object({
+  links: ethosThresholdSchema,
+  dmStrangers: ethosThresholdSchema,
+  createCommunity: ethosThresholdSchema,
+});
+
+/**
+ * One person's standing: the TRUE signed balance, and what it allows.
+ *
+ * `balance` may be negative: this is not the public balance, which hides that.
+ * It is for services and for the person themselves, never for display to
+ * others.
+ *
+ * With `scoringEnabled` false nothing is enforced: `canPost` is true and every
+ * feature is true whatever the balance. `tier` is still computed, but it binds
+ * nothing. A consumer that cannot reach this endpoint (unreachable, 404, any
+ * error) treats the person as allowed: that fail-open is the deliberate inert
+ * default.
+ */
+export interface EthosStanding {
+  userId: string;
+  scoringEnabled: boolean;
+  balance: number;
+  tier: EthosStandingTier;
+  /** False only when scoring is on and the balance is below 0. */
+  canPost: boolean;
+  features: Record<EthosThresholdFeature, boolean>;
+  thresholds: EthosThresholdsByFeature;
+  /** Where to dispute the standing; null when nothing is restricted. */
+  appealUrl: string | null;
+}
+
+export const ethosStandingSchema: z.ZodType<EthosStanding> = z.object({
+  userId: z.string(),
+  scoringEnabled: z.boolean(),
+  balance: z.number().check(integerCheck()),
+  tier: ethosStandingTierSchema,
+  canPost: z.boolean(),
+  features: z.object({
+    links: z.boolean(),
+    dmStrangers: z.boolean(),
+    createCommunity: z.boolean(),
+  }),
+  thresholds: ethosThresholdsByFeatureSchema,
+  appealUrl: z.string().nullable(),
+});
+
+/**
+ * The published parameters of the threshold formula
+ * (`docs/ethos/dynamic-thresholds.md`). Served so the terms and the product
+ * cannot disagree.
+ */
+export interface EthosThresholdFormula {
+  /** The percentile of the active distribution each feature asks for. */
+  percentiles: Record<EthosThresholdFeature, number>;
+  /** The lowest any threshold can be. */
+  floor: number;
+  /** The most each threshold can ask for. */
+  caps: Record<EthosThresholdFeature, number>;
+  /** The most a threshold moves in one daily run. */
+  maxDailyStep: number;
+  /** Days between announcing a raise and it taking effect. */
+  noticeDays: number;
+  /** An account is active when a session was used within this many days. */
+  activeWindowDays: number;
+  /** Below this many active accounts no threshold moves. */
+  minActivePopulation: number;
+}
+
+/**
+ * The thresholds in force and waiting, the formula parameters, and when they
+ * were last measured. Public, no personal data.
+ */
+export interface EthosThresholds {
+  /** The global switch. False: no threshold binds anything. */
+  scoringEnabled: boolean;
+  thresholds: EthosThresholdsByFeature;
+  formula: EthosThresholdFormula;
+  /** ISO 8601 of the last daily run; null before the first. */
+  computedAt: string | null;
+}
+
+const featureRecord = <T extends z.ZodType>(value: T) =>
+  z.object({ links: value, dmStrangers: value, createCommunity: value });
+
+export const ethosThresholdsSchema: z.ZodType<EthosThresholds> = z.object({
+  scoringEnabled: z.boolean(),
+  thresholds: ethosThresholdsByFeatureSchema,
+  formula: z.object({
+    percentiles: featureRecord(z.number()),
+    floor: z.number(),
+    caps: featureRecord(z.number()),
+    maxDailyStep: z.number(),
+    noticeDays: z.number(),
+    activeWindowDays: z.number(),
+    minActivePopulation: z.number(),
+  }),
+  computedAt: z.string().nullable(),
+});
