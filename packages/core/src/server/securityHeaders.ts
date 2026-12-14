@@ -397,6 +397,13 @@ export interface OxyPagesHeadersOptions {
    */
   sensitive?: boolean;
   /**
+   * The whole host has nothing a search engine should list (`auth.oxy.so`,
+   * `console.oxy.so`: sign-in, consent and signed-in screens only). Sends
+   * `X-Robots-Tag: noindex` on every response. Do not also disallow the host in
+   * `robots.txt`: a crawler has to fetch a page to read the header.
+   */
+  noindex?: boolean;
+  /**
    * Emit `Strict-Transport-Security` (default `true`). Cloudflare Pages serves
    * HTTPS only, so static deploys should keep this on.
    */
@@ -487,6 +494,9 @@ export function buildOxyPagesHeaders(options: OxyPagesHeadersOptions = {}): stri
   ];
   if (options.hsts !== false) {
     lines.push('  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload');
+  }
+  if (options.noindex) {
+    lines.push('  X-Robots-Tag: noindex');
   }
   if (options.sensitive) {
     lines.push('  Cache-Control: public, max-age=0, must-revalidate, no-transform');

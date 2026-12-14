@@ -270,6 +270,23 @@ async function checkSecurityHeaders(hostBase: string): Promise<void> {
   );
 }
 
+/**
+ * Sign-in and consent screens have no place in search results: every address
+ * answers `X-Robots-Tag: noindex`, and the pages say so in their head.
+ */
+async function checkNoindex(hostBase: string): Promise<void> {
+  for (const path of ['/', '/login', '/authorize?client_id=x', '/device', '/bridge']) {
+    const out = await probe(`${hostBase}${path}`, { headers: { Accept: 'text/html' } });
+    const header = out.headers.get('x-robots-tag') ?? '';
+    const meta = out.body.includes('<meta name="robots" content="noindex"');
+    record(
+      `noindex ${path}`,
+      header.includes('noindex') && meta,
+      `X-Robots-Tag: ${header || 'missing'}, meta robots ${meta ? 'present' : 'missing'}`,
+    );
+  }
+}
+
 async function run(): Promise<void> {
   log(`\nauth.oxy.so smoke gate — target: ${PRIMARY_TARGET}\n`);
 
@@ -281,6 +298,7 @@ async function run(): Promise<void> {
   await checkBridgePage(PRIMARY_TARGET);
   await checkWebIdentityGone(PRIMARY_TARGET);
   await checkSecurityHeaders(PRIMARY_TARGET);
+  await checkNoindex(PRIMARY_TARGET);
 
   const failed = results.filter((r) => !r.ok);
   log(

@@ -189,6 +189,13 @@ describe('@oxy.so/core/server buildOxyPagesHeaders', () => {
     expect(block).toContain(CLOUDFLARE_SCRIPT_HOST);
   });
 
+  it('keeps a host out of search results only when asked (noindex)', () => {
+    expect(buildOxyPagesHeaders()).not.toContain('X-Robots-Tag');
+    const [all] = buildOxyPagesHeaders({ noindex: true, immutable: ['/assets/*'] }).split('\n\n');
+    expect(all.startsWith('/*\n')).toBe(true);
+    expect(all).toContain('\n  X-Robots-Tag: noindex');
+  });
+
   it('marks content-hashed paths immutable in their own block after /*', () => {
     const block = buildOxyPagesHeaders({ immutable: ['/_expo/static/*'] });
     const rules = block.split('\n\n');

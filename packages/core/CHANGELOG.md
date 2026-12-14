@@ -1,5 +1,11 @@
 # Changelog — `@oxy.so/core`
 
+## Unreleased
+
+### Added
+
+- **`noindex`** in `buildOxyPagesHeaders` and `oxy.pages-headers.json` sends `X-Robots-Tag: noindex` for a whole static host (`auth.oxy.so` and `console.oxy.so` use it).
+
 ## 7.87.0
 
 `@oxy.so/contracts` 7.24.0.
