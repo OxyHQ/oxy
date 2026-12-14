@@ -1,0 +1,19 @@
+import OxyCore
+import OxyDeviceSession
+import OxyClient
+
+// What every client of the Oxy API is built on (`oxyHTTPClient`): a configured base URL that does not parse is none, and
+// building a transport, a mint or a host on it stops with a fatal error (not testable here: it ends the process). Only an
+// absent setting is the Oxy API, through the parameters' default, OXY_API_URL.
+
+test("a configured base URL that does not parse is no base URL, never the Oxy API in its place") {
+  #expect(oxyBaseURL("http://127.0.0.1:65536") == none)
+  #expect(oxyBaseURL("api.example.test") == none)
+  #expect(oxyBaseURL("") == none)
+}
+
+test("a configured base URL that parses is the one asked, and the default is the Oxy API") {
+  #expect(oxyBaseURL("https://api.example.test")?.host == "api.example.test")
+  #expect(oxyBaseURL("http://[::1]:1")?.port == 1)
+  #expect(oxyBaseURL(OXY_API_URL)?.host == "api.oxy.so")
+}
