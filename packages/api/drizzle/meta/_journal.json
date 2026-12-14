@@ -2199,6 +2199,41 @@
       "when": 1797244975944,
       "tag": "0314_ethos_view_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 315,
+      "version": "7",
+      "when": 1797249797517,
+      "tag": "0315_ethos_user_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 316,
+      "version": "7",
+      "when": 1797249798517,
+      "tag": "0316_ethos_source_action_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1797249799517,
+      "tag": "0317_ethos_drop_former_user_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 318,
+      "version": "7",
+      "when": 1797249800517,
+      "tag": "0318_ethos_scope_strings",
+      "breakpoints": true
+    },
+    {
+      "idx": 319,
+      "version": "7",
+      "when": 1797250063959,
+      "tag": "0319_ethos_drop_former_names",
+      "breakpoints": true
     }
   ]
 }

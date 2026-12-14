@@ -168,9 +168,7 @@ export const ethosTransactions = pgTable(
       .on(t.applicationId)
       .where(sql`${t.applicationId} is not null`),
     // The idempotency guard. See the header on why it is not partial.
-    // Keeps its former name until the Ethos contract release: the image serving
-    // during the rename rollout matches this name to recognise a duplicate award.
-    uniqueIndex('reputation_transactions_source_action_key').on(t.applicationId, t.sourceActionId),
+    uniqueIndex('ethos_transactions_source_action_key').on(t.applicationId, t.sourceActionId),
 
     // Exactly once per (decision, person), whatever path reached them. The
     // compensating row of a reversal copies `caused_by`, so it is excluded:
