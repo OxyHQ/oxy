@@ -52,4 +52,38 @@ describe('generateSuggestedUsername', () => {
       expect(isValidUsername(suggestion)).toBe(true);
     }
   });
+
+  /**
+   * Oxy refuses a username with a capital (`USERNAME_NOT_LOWERCASE`, ADR 0074) and never folds it,
+   * so a suggestion must be lowercase before it is offered. The generator takes no input to
+   * lower-case; what could introduce a capital is a word list, so every word is asserted and every
+   * adjective + noun pairing is run through the policy, not a sample of them.
+   */
+  describe('lowercase, as Oxy requires', () => {
+    it('keeps every word list entry lowercase', () => {
+      for (const word of [...USERNAME_ADJECTIVES, ...USERNAME_NOUNS]) {
+        expect(word).toBe(word.toLowerCase());
+        expect(word).toBe(word.normalize('NFC'));
+      }
+    });
+
+    it('is lowercase and storable for every adjective + noun pairing, at both ends of the number range', () => {
+      for (const adjective of USERNAME_ADJECTIVES) {
+        for (const noun of USERNAME_NOUNS) {
+          for (const suffix of [USERNAME_NUM_SUFFIX_MIN, USERNAME_NUM_SUFFIX_MAX]) {
+            const candidate = `${adjective}${noun}${suffix}`;
+            expect(candidate).toBe(candidate.toLowerCase());
+            expect(isValidUsername(candidate)).toBe(true);
+          }
+        }
+      }
+    });
+
+    it('is lowercase on every draw', () => {
+      for (let i = 0; i < 200; i++) {
+        const suggestion = generateSuggestedUsername();
+        expect(suggestion).toBe(suggestion.toLowerCase());
+      }
+    });
+  });
 });
