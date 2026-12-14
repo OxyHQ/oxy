@@ -137,13 +137,13 @@ public func eventGlyph(_ eventType: String) -> Glyph {
 }
 
 /// A severity's colour (`getSeverityColor`): the theme's role, which is its own in light and dark. Normal operations are success,
-/// important changes a warning, critical actions the tertiary hue, threats danger; an unknown one is `low`'s.
+/// important changes a warning, critical actions the primary (the original's purple), threats danger; an unknown one is `low`'s.
 public func severityTint(_ severity: String) -> ColorRole {
   switch severity {
   case "medium":
     return .warning
   case "high":
-    return .tertiary
+    return .primary
   case "critical":
     return .error
   default:

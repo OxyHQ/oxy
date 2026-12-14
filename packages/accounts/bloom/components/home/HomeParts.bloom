@@ -47,7 +47,11 @@ public struct HomeHero: View {
         .hint(String(localized: "a11y.avatarHint"))
         .onPress { session.showScreen("ChangeAvatar") }
       }
-      .frame(maxWidth: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight)
+      // The original's `avatarContainer`: 600 by 100 whatever the column's width, clipped, centred in the column, the avatar in its
+      // middle. On a phone it is wider than the column and overflows it equally on both sides, as far as the window, which cuts it;
+      // held to the column (a stack's child is never wider than it), the animation's cell began at the column's start and the
+      // avatar sat 110 right of the middle.
+      .frame(width: heroSizes.space.heroWidth, height: heroSizes.space.heroHeight, minWidth: heroSizes.space.heroWidth)
       .clipped()
       VStack(alignment: .center, spacing: .sm) {
         // The original's welcomeText (24, semibold) and welcomeSubtext (16 at 0.6).
@@ -107,7 +111,7 @@ public func homeQuickActions() -> [QuickAction] {
     QuickAction(id: "personal-info", glyph: .idCard, tint: .success, title: String(localized: "home.quickActions.personalInfo"), href: "/personal-info"),
     QuickAction(id: "security", glyph: .shieldCheck, tint: .info, title: String(localized: "home.quickActions.security"), href: "/security"),
     QuickAction(id: "devices", glyph: .computer, tint: .info, title: String(localized: "home.quickActions.devices"), href: "/devices"),
-    QuickAction(id: "data", glyph: .toggle, tint: .tertiary, title: String(localized: "home.quickActions.data"), href: "/data"),
+    QuickAction(id: "data", glyph: .toggle, tint: .primary, title: String(localized: "home.quickActions.data"), href: "/data"),
     QuickAction(id: "sharing", glyph: .group, tint: .error, title: String(localized: "home.quickActions.sharing"), href: "/sharing"),
     QuickAction(id: "payments", glyph: .wallet3, tint: .warning, title: String(localized: "home.quickActions.payments"), href: "/payments"),
     QuickAction(id: "storage", glyph: .cloud, tint: .warning, title: String(localized: "home.quickActions.storage"), href: "/storage"),
@@ -204,7 +208,7 @@ public func identityRows(_ accounts: [ManagedAccountNode], currentId: String?) -
       accountRow(String(localized: "home.identities.createNew"), glyph: .userAdd, tint: .success, chevron: true, onPress: {
         session.showScreen("CreateAccount")
       })
-      accountRow(String(localized: "home.identities.manageAll"), glyph: .manageAccounts, tint: .tertiary, chevron: true, onPress: {
+      accountRow(String(localized: "home.identities.manageAll"), glyph: .manageAccounts, tint: .primary, chevron: true, onPress: {
         push(href: "/managed-accounts")
       })
     }

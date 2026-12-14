@@ -72,7 +72,7 @@ struct DataScreen: View {
   func toggleRow(_ key: String, _ fallback: Bool, titleKey: String, glyph: Glyph) -> View {
     let on = value(key, fallback)
     GroupedSectionItem(String(localized: titleKey))
-    .leadingView(AccountRowIcon(glyph: glyph, tint: .tertiary))
+    .leadingView(AccountRowIcon(glyph: glyph, tint: .primary))
     .description(String(localized: "\(titleKey)Subtitle"))
     .trailing(
       Toggle(Binding(get: on, set: { next in update(key, next) }))
@@ -92,7 +92,7 @@ struct DataScreen: View {
         ) {
           GroupedSection {
             GroupedSectionItem(String(localized: "data.download.title"))
-            .leadingView(AccountRowIcon(glyph: .download, tint: .tertiary))
+            .leadingView(AccountRowIcon(glyph: .download, tint: .primary))
             .description(String(localized: "data.download.subtitle"))
             .trailing(Group { if downloading { Loading().size(.sm) } })
             .chevron(!downloading)

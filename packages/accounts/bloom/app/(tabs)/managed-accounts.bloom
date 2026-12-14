@@ -155,11 +155,15 @@ struct ManagedAccountsScreen: View {
       subtitle: String(localized: "managedAccounts.subtitle"),
     ) {
       AccountsSections {
+        // `createButton`: across the column, the accent's, 16 semibold words beside their glyph.
         Button {
           Icon(.userAdd)
           Text(String(localized: "managedAccounts.createNew"))
         }
         .style(.solid)
+        .tint(.accent)
+        .size(.large)
+        .frame(width: .full)
         .label(String(localized: "managedAccounts.createNew"))
         .onPress { session.showScreen("CreateAccount") }
         list()

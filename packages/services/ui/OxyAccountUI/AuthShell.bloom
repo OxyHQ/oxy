@@ -21,7 +21,8 @@ public struct AuthHeader: View {
     VStack(alignment: .leading, spacing: .xxl) {
       OxyMark()
       VStack(alignment: .leading, spacing: .sm) {
-        Text(title).font(.display2).weight(.extrabold).leading(.tight).tracking(.tight).foregroundStyle(.foreground).role(.header)
+        // `TITLE`: 48 on a 48 line, extra bold, -1.2 (tight).
+        Text(title).font(.display2).weight(.extrabold).leading("48px").tracking(.tight).foregroundStyle(.foreground).role(.header)
         if let text = description {
           Text(text).font("18").leading("28px").foregroundStyle(.muted)
         }

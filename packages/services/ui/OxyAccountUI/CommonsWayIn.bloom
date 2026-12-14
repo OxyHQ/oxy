@@ -1,0 +1,7 @@
+// How far the sign-in's Commons way in ("Continue with Oxy" and "or continue with" under it) sits from its divider in an app:
+// the React screen's `stack` (12), where Commons is on the phone (`signInMethods`' `continue`). The web's is `CommonsWayIn.web.bloom`.
+
+/// The gap between "Continue with Oxy" and the divider under it (`SignInStartStep`).
+func commonsWayInGap() -> Space {
+  .md
+}

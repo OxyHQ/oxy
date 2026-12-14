@@ -31,8 +31,8 @@ public struct LabeledDivider: View {
 /// steps draw it `.shape(.pill).frame(height: FLOW_FIELD_HEIGHT)`.
 public let FLOW_FIELD_HEIGHT = 40.0
 
-/// A field (`AccountFlowField`): its label above the control (`TextFieldLabel`, 14 medium), its description and its error below,
-/// in one column 6 apart (`styles.field`).
+/// A field (`AccountFlowField`): its label above the control (`TextFieldLabel`, 14 medium, its 4 margin under it), its description
+/// and its error below, in one column 6 apart (`styles.field`): the label 10 from the control.
 public struct FlowField: View {
   let label: String
   var description: String? = none
@@ -41,8 +41,11 @@ public struct FlowField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: .xsPlus) {
-      Text(label).font("14").leading("20px").weight(.medium).foregroundStyle(.foreground)
-      content
+      VStack(alignment: .leading, spacing: .smPlus) {
+        Text(label).font("14").leading("20px").weight(.medium).foregroundStyle(.foreground)
+        content
+      }
+      .frame(width: .full)
       if let text = description {
         Text(text).font("14").leading("20px").foregroundStyle(.muted)
       }

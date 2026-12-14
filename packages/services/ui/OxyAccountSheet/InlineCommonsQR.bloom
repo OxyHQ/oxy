@@ -74,12 +74,12 @@ struct InlineCommonsQR: View {
   }
 }
 
-/// The plate (white, the QR or its spinner, or a press for a new code) and its caption on a dark plate.
+/// The plate (white, the QR or its spinner, or a press for a new code) and its caption on a dark plate, 10 apart (`block`).
 struct InlineQRPlate: View {
   let account: OxyAccount
 
   var body: some View {
-    VStack(alignment: .center, spacing: .md) {
+    VStack(alignment: .center, spacing: .smPlus) {
       VStack(alignment: .center, spacing: .none) {
         if let qr = account.qr {
           SignInQRCode(payload: qr.payload, side: INLINE_QR_SIZE)
@@ -94,20 +94,24 @@ struct InlineQRPlate: View {
             .label(String(localized: "signin.qr.renew", defaultValue: englishText("signin.qr.renew")))
         }
       }
+      // `plate`: 128 square with the QR 8 in, 12 round, a hairline in the theme's border round the white.
       .frame(width: "128", height: "128")
       .padding(.sm)
       .background(.white)
-      .corner(.lg)
+      .border(.border)
+      .corner(.md)
       Text(String(localized: "signin.qr.caption", defaultValue: englishText("signin.qr.caption")))
         .font("16")
         .leading("22px")
         .weight(.semibold)
         .foregroundStyle(.white)
         .textAlign(.center)
+        // `captionPlate`: 8 above and below, 12 at the sides, 10 round, at most 260 wide, black at 0.8 (the opacity scale's step at the
+        // React plate's 0.78, `QR_CAPTION_SCRIM`), so the photo turning behind it stays faintly there.
         .padding(.vertical, .sm)
         .padding(.horizontal, .md)
-        .background(.black)
-        .corner(.lg)
+        .background(.black.opacity(0.8))
+        .corner(.smPlus)
         .frame(maxWidth: "260")
     }
   }

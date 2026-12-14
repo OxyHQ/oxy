@@ -1,6 +1,7 @@
 // Accounts' places (the Expo app's components/ui/sidebar-content.tsx `menuItems` and constants/drawer-screens.ts): the sidebar's
 // and the drawer's destinations in their order, each with its glyph in its tinted circle (the original's `sidebarIcon*` colours as
-// the theme's roles), and every route of the signed-in app with its title. `/search` is a route the sidebar does not list; the
+// the theme's roles: its green success, its blues info, its purple `sidebarIconData` primary, its reds error, its yellow and orange
+// warning), and every route of the signed-in app with its title. `/search` is a route the sidebar does not list; the
 // retired `/authorize` and `/scan-qr` are gone (owner's decision, docs/engineering/bloom-apps-migration.md).
 
 /// One destination of the sidebar and the drawer (`MenuItem`).
@@ -28,7 +29,7 @@ public let ACCOUNTS_NAV: [AccountsNavItem] = [
   AccountsNavItem(href: "/agency", icon: .robot2, labelKey: "drawer.agency", tint: .info),
   AccountsNavItem(href: "/activity", icon: .pulse, labelKey: "drawer.activity", tint: .info),
   AccountsNavItem(href: "/devices", icon: .computer, labelKey: "drawer.devices", tint: .info),
-  AccountsNavItem(href: "/data", icon: .toggle, labelKey: "drawer.data", tint: .tertiary),
+  AccountsNavItem(href: "/data", icon: .toggle, labelKey: "drawer.data", tint: .primary),
   AccountsNavItem(href: "/sharing", icon: .group, labelKey: "drawer.sharing", tint: .error),
   AccountsNavItem(
     href: "/managed-accounts",

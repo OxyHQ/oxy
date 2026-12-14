@@ -274,28 +274,45 @@ public struct OxyDeviceCodeEntry: View {
   public var body: some View {
     AuthScreen {
       AuthHeader(title: deviceText("device.enterTitle"), description: deviceText("device.enterDesc"))
-      FlowField(label: deviceText("device.enterLabel"), error: invalid ? deviceText("device.enterInvalid") : none) {
-        TextField(Binding(get: value, set: { typed in
-          value = formatDeviceUserCodeInput(typed)
-          invalid = false
-        }), deviceText("device.enterLabel"))
-          // The code's own box, as the original draws it: 12 round, 24 in the monospaced face, centred, 56 tall (its 12 above and
-          // below a 32 line).
-          .font("24")
-          .font(.mono)
-          .textAlign(.center)
-          .frame(height: DEVICE_CODE_FIELD_HEIGHT)
-          .placeholder("XXXX-XXXX")
-          .contentType(.oneTimeCode)
-          .autocapitalize(.characters)
-          .autocorrect(false)
-          .submitLabel(.go)
-          .onSubmit { submit() }
-          .maxLength(DEVICE_USER_CODE_LENGTH + 1)
-          .invalid(invalid)
-          .focused(true)
+      // The form (`flex flex-col gap-space-12`): the code under its label, its error, then Continue.
+      VStack(alignment: .leading, spacing: .md) {
+        // The label over its box, 8 apart (`gap-space-8`), in the small body type and the muted ink (`font-bodySmall`,
+        // `text-muted-foreground`).
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(deviceText("device.enterLabel")).font(.sm).leading("18px").foregroundStyle(.muted)
+          TextField(Binding(get: value, set: { typed in
+            value = formatDeviceUserCodeInput(typed)
+            invalid = false
+          }), deviceText("device.enterLabel"))
+            // The code's own box, as the original draws it: 12 round, 24 in the monospaced face, centred, 56 tall (its 12 above and
+            // below a 32 line).
+            .font("24")
+            .font(.mono)
+            .textAlign(.center)
+            .frame(height: DEVICE_CODE_FIELD_HEIGHT)
+            .placeholder("XXXX-XXXX")
+            .contentType(.oneTimeCode)
+            .autocapitalize(.characters)
+            .autocorrect(false)
+            .submitLabel(.go)
+            .onSubmit { submit() }
+            .maxLength(DEVICE_USER_CODE_LENGTH + 1)
+            .invalid(invalid)
+            .focused(true)
+        }
+        .frame(width: .full)
+        if invalid {
+          Text(deviceText("device.enterInvalid")).font(.sm).leading("18px").foregroundStyle(.destructive).liveRegion(.polite)
+        }
+        // A plain submit (`<Button type="submit" size="lg">`): the accent tone, as wide as the form.
+        Button(deviceText("device.enterSubmit"))
+          .onPress { submit() }
+          .style(.solid)
+          .tint(.accent)
+          .size(.lg)
+          .frame(width: .full)
       }
-      FlowAction(label: deviceText("device.enterSubmit"), pending: false) { submit() }
+      .frame(width: .full)
     }
   }
 }

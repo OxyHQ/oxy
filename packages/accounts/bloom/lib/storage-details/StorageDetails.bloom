@@ -18,7 +18,7 @@ public let STORAGE_ROWS: [StorageCategoryRow] = [
   StorageCategoryRow(key: "documents", glyph: .fileText, tint: .info, countKey: "storage.categories.files"),
   StorageCategoryRow(key: "mail", glyph: .mail, tint: .error, countKey: "storage.categories.messages"),
   StorageCategoryRow(key: "photosVideos", glyph: .image, tint: .warning, countKey: "storage.categories.items"),
-  StorageCategoryRow(key: "recordings", glyph: .mic, tint: .tertiary, countKey: "storage.categories.recordingsCount"),
+  StorageCategoryRow(key: "recordings", glyph: .mic, tint: .primary, countKey: "storage.categories.recordingsCount"),
   StorageCategoryRow(key: "family", glyph: .group, tint: .success, countKey: "storage.categories.files"),
 ]
 
@@ -81,7 +81,7 @@ public struct StorageBarPart: Equatable {
 public func storageBarParts(_ storage: AccountStorage) -> [StorageBarPart] {
   let total = storage.limitBytes
   let keys: [String] = ["documents", "mail", "photosVideos", "recordings", "family", "other"]
-  let tints: [ColorRole] = [.info, .error, .warning, .tertiary, .success, .textTertiary]
+  let tints: [ColorRole] = [.info, .error, .warning, .primary, .success, .textTertiary]
   var used = 0.0
   var parts: [StorageBarPart] = []
   let pct = { (bytes: Double) in total > 0.0 ? (bytes / total) * 100.0 : 0.0 }
