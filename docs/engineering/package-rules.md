@@ -108,7 +108,10 @@ yet, dependencies first, from exactly that commit. There is no typed commit, no 
   --tag <tag>` for each, in dependency order, with npm trusted publishing (OIDC); there is no
   `NPM_TOKEN` in any repository. Immediately before each publish, a fresh registry read compares the exact version and
   SHA-512 of the trusted tarball. Only identical bytes are skipped; a conflicting version or
-  registry error fails the release. Publish errors, including HTTP 403, remain failures.
+  registry error fails the release. Publish errors, including HTTP 403, remain failures, except one:
+  npm answers E409 ("previously staged version") for a version an earlier queued run published but the
+  registry does not serve yet. That conflict is waited out (up to ten minutes) and ends the step well only
+  when the registry then serves the identical SHA-512; the earlier run tags it.
 - `tag` (`contents: write`, nothing else) creates the annotated tag `<name>@<version>` at the
   released commit for each package it published — the website's docs sync pins packages by that
   tag — and, when the package's `CHANGELOG.md` has a section for the version, a GitHub release

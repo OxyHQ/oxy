@@ -285,9 +285,34 @@ jobs:
             # An absolute path: npm reads a bare `dir/<file>.tgz` as the GitHub
             # shorthand `user/repo` and tries to clone it (Kaana's 5.0.0
             # release failed exactly so).
-            npm publish "$tarball" \
-              --provenance --access public --tag "$(jq -r .tag <<<"$package")"
-            echo "$package" >> "$RUNNER_TEMP/published.jsonl"
+            if npm publish "$tarball" \
+              --provenance --access public --tag "$(jq -r .tag <<<"$package")" \
+              > "$RUNNER_TEMP/publish.log" 2>&1; then
+              cat "$RUNNER_TEMP/publish.log"
+              echo "$package" >> "$RUNNER_TEMP/published.jsonl"
+              continue
+            fi
+            cat "$RUNNER_TEMP/publish.log"
+            # npm takes a publish minutes before its registry serves it, so the
+            # version an earlier run just published can read as absent above and
+            # still conflict here. Only that conflict is waited out, and only
+            # identical bytes end it well; that run tags what it published.
+            grep -qE 'E409|EPUBLISHCONFLICT|previously (published|staged)' "$RUNNER_TEMP/publish.log" || exit 1
+            visible=false
+            for _ in $(seq 1 "${REGISTRY_ATTEMPTS:-40}"); do
+              sleep "${REGISTRY_WAIT_SECONDS:-15}"
+              if node "$RELEASE_PACKAGE" publish-status "$name" "$version" "$tarball"; then
+                visible=true
+                break
+              elif [ $? -ne 1 ]; then
+                exit 1
+              fi
+            done
+            if [ "$visible" != true ]; then
+              echo "::error::$name@$version conflicted on publish and the registry never served it"
+              exit 1
+            fi
+            echo "::notice::$name@$version was already published with identical bytes; not published again"
           done < release.jsonl
 
       # Also when a later package failed: what did go out gets its tag.
