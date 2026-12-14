@@ -1,15 +1,15 @@
 /**
- * React Query wrapper that shapes a user's reputation ledger into a day-bucketed
+ * React Query wrapper that shapes a user's ethos ledger into a day-bucketed
  * activity grid for the {@link ActivityHeatmap}.
  *
- * `oxyServices.getReputationTransactions(userId, limit)` returns the user's
- * append-only ledger, newest first. Where `useReputationActivity` surfaces only
+ * `oxyServices.getEthosTransactions(userId, limit)` returns the user's
+ * append-only ledger, newest first. Where `useEthosActivity` surfaces only
  * the most recent handful for the human feed, the heatmap needs a WIDE window —
  * a full year of entries — so it can render one cell per day. We fetch that
  * window, keep only `active` transactions (voided/reversed ones don't represent
  * real activity), then `bucketByDay` collapses them into `{ date, count }[]`.
  * Offline-first via the same `civic`-namespaced React Query mechanism as
- * `useReputationActivity` — a cached grid renders instantly while a background
+ * `useEthosActivity` — a cached grid renders instantly while a background
  * refetch runs.
  */
 
@@ -24,15 +24,15 @@ const HEATMAP_STALE_TIME_MS = 60 * 1000;
 const HEATMAP_GC_TIME_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Query a user's reputation ledger and bucket it by day for the heatmap.
+ * Query a user's ethos ledger and bucket it by day for the heatmap.
  *
  * @param userId - The subject account's id, or `null` (query disabled).
  */
-export function useReputationHeatmap(userId: string | null): UseQueryResult<ActivityHeatmapDay[]> {
+export function useEthosHeatmap(userId: string | null): UseQueryResult<ActivityHeatmapDay[]> {
   const { oxyServices } = useOxy();
 
   return useQuery<ActivityHeatmapDay[]>({
-    queryKey: ['civic', 'reputation-heatmap', userId],
+    queryKey: ['civic', 'ethos-heatmap', userId],
     queryFn: async () => {
       if (!oxyServices) {
         throw new Error('OxyServices not initialized');
@@ -40,7 +40,7 @@ export function useReputationHeatmap(userId: string | null): UseQueryResult<Acti
       if (!userId) {
         throw new Error('No user id to resolve activity for');
       }
-      const transactions = await oxyServices.reputation.transactions(userId, {
+      const transactions = await oxyServices.ethos.transactions(userId, {
         limit: HEATMAP_ACTIVITY_LIMIT,
         offset: 0,
       });

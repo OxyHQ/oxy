@@ -47,7 +47,7 @@ const TIER_ICON: Record<CardTrustTier, IconName> = {
  * B's review + confirm bottom sheet for a real-life attestation.
  *
  * Replaces the old auto-submit: after B scans A's fresh attest QR, this sheet
- * shows A's server-resolved public card (DNI + reputation tier) so B can confirm
+ * shows A's server-resolved public card (DNI + ethos tier) so B can confirm
  * they actually met A in person BEFORE anything is signed. The QR carried a
  * single-use nonce, so nothing here is trusted for display — only the DID it
  * resolves to. Tapping "Confirm we met" runs a device biometric gate (in the

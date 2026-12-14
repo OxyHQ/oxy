@@ -1,11 +1,11 @@
 /**
- * Map a reputation ledger transaction to its activity-row presentation.
+ * Map an ethos ledger transaction to its activity-row presentation.
  *
- * The reputation ledger records WHY each point delta happened via a stable
+ * The ethos ledger records WHY each point delta happened via a stable
  * `actionType` (e.g. `real_life_attested`, `peer_validated`,
  * `validation_incorrect`) plus a `category` bucket. The recent-activity list
  * turns each transaction into a small human row: an icon, a label key under
- * `civic.reputation.activity.actions.*`, whether the action is Oxy-signed
+ * `civic.ethos.activity.actions.*`, whether the action is Oxy-signed
  * (crypto-attested, so it carries a verifiable provenance indicator), and the
  * sign of its point delta.
  *
@@ -13,17 +13,17 @@
  * attestation record, see `services/civic/attestation.service.ts`); anything
  * else falls back to its category bucket. This is a pure mapping — no React, no
  * colours — so it is unit-tested without rendering. Action keys mirror
- * `packages/api/src/utils/reputation.constants.ts`.
+ * `packages/api/src/utils/ethos.constants.ts`.
  */
 
-import type { ReputationCategory, ReputationTransaction } from '@oxy.so/contracts';
+import type { EthosCategory, EthosTransaction } from '@oxy.so/contracts';
 import type { IconName } from '@/constants/icons';
 
 /** Presentation metadata for one activity row. */
-export interface ReputationActivityMeta {
+export interface EthosActivityMeta {
   /** Leading icon for the row. */
   icon: IconName;
-  /** i18n suffix — `civic.reputation.activity.actions.<labelKey>`. */
+  /** i18n suffix — `civic.ethos.activity.actions.<labelKey>`. */
   labelKey: string;
   /** Whether the action carries an Oxy-signed attestation (verifiable). */
   signed: boolean;
@@ -44,7 +44,7 @@ const ACTION_META: Readonly<Record<string, { icon: IconName; labelKey: string; s
   };
 
 /** Category fallback when an `actionType` is not a known civic action. */
-const CATEGORY_META: Readonly<Record<ReputationCategory, { icon: IconName; labelKey: string }>> = {
+const CATEGORY_META: Readonly<Record<EthosCategory, { icon: IconName; labelKey: string }>> = {
   content: { icon: 'document', labelKey: 'content' },
   social: { icon: 'people', labelKey: 'social' },
   trust: { icon: 'shieldCheck', labelKey: 'trust' },
@@ -60,9 +60,9 @@ const CATEGORY_META: Readonly<Record<ReputationCategory, { icon: IconName; label
  * @param txn - The ledger transaction (only `actionType`, `category`, `points`
  *   are read).
  */
-export function describeReputationAction(
-  txn: Pick<ReputationTransaction, 'actionType' | 'category' | 'points'>,
-): ReputationActivityMeta {
+export function describeEthosAction(
+  txn: Pick<EthosTransaction, 'actionType' | 'category' | 'points'>,
+): EthosActivityMeta {
   const positive = txn.points >= 0;
 
   const byAction = ACTION_META[txn.actionType];

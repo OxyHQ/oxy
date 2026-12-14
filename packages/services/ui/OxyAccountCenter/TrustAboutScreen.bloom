@@ -1,4 +1,4 @@
-// About Oxy Trust (`TrustAboutScreen.tsx`): what Oxy Trust is under its shield, how reputation is earned (`BenefitList`: a glyph and
+// About Oxy Trust (`TrustAboutScreen.tsx`): what Oxy Trust is under its shield, how ethos is earned (`BenefitList`: a glyph and
 // a line each) and why it matters.
 
 import OxyCore
@@ -6,7 +6,7 @@ import OxyClient
 import OxyHost
 import OxyAccountUI
 
-/// How reputation is earned: each line's glyph and its key under `trust.about.how`.
+/// How ethos is earned: each line's glyph and its key under `trust.about.how`.
 let TRUST_EARN_WAYS: [(glyph: Glyph, key: String)] = [
   (glyph: .accountCircle, key: "help"),
   (glyph: .flag, key: "report"),

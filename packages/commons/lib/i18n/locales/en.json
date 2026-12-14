@@ -1255,17 +1255,17 @@
       "title": "Citizen",
       "subtitle": "Your verifiable Oxy identity — show it, prove it, carry it.",
       "identitySection": "Your identity",
-      "identitySubtitle": "Self-custody Oxy ID and the reputation you've earned.",
+      "identitySubtitle": "Self-custody Oxy ID and the Ethos you've earned.",
       "verifySection": "Verify someone",
       "actions": {
         "id": "My Oxy ID",
         "idSubtitle": "Your ID card and QR",
-        "reputation": "Reputation",
-        "reputationSubtitle": "How much you're trusted, and why",
+        "ethos": "Ethos",
+        "ethosSubtitle": "How much you're trusted, and why",
         "scan": "Scan an Oxy ID",
         "scanSubtitle": "Verify another person's ID card",
         "openCitizen": "Citizen / ID",
-        "openCitizenSubtitle": "Your Oxy ID card, reputation and verification"
+        "openCitizenSubtitle": "Your Oxy ID card, Ethos and verification"
       }
     },
     "id": {
@@ -1330,7 +1330,7 @@
       "scoreValue": "{{pct}}%",
       "scoreLabel": "Personhood score",
       "thresholdLabel": "Verified at {{pct}}%",
-      "verifiedDesc": "Oxy is confident you're a real, unique person. This protects your reputation and unlocks the highest trust across Oxy apps.",
+      "verifiedDesc": "Oxy is confident you're a real, unique person. This protects your Ethos and unlocks the highest trust across Oxy apps.",
       "buildingDesc": "You're still building proof that you're a real person. Reach the threshold by collecting the signals below.",
       "penaltyNote": "A sybil penalty is lowering your score. It eases as you gather genuine, independent signals over time.",
       "footnote": "Your score is recomputed from real, independent signals — vouches from trusted people, in-person confirmations, and biometric binding — minus any sybil penalty. No single signal can fake it.",
@@ -1341,7 +1341,7 @@
         "title": "Your signals",
         "subtitle": "The independent evidence behind your score.",
         "vouches": "Vouches",
-        "vouchesDesc": "Trusted people who staked their reputation that you're real.",
+        "vouchesDesc": "Trusted people who staked their Ethos that you're real.",
         "realLife": "Real-life confirmations",
         "realLifeDesc": "People who confirmed they met you in person.",
         "biometric": "Biometric binding",
@@ -1364,8 +1364,8 @@
         "body": "We couldn't reach Oxy, and nothing is cached yet."
       }
     },
-    "reputation": {
-      "title": "Reputation",
+    "ethos": {
+      "title": "Ethos",
       "subtitle": "Trust you've earned — weighted by how real it is.",
       "standingTitle": "Standing",
       "getStarted": {
@@ -1390,14 +1390,14 @@
           "desc": "Stack signals that you're a real, unique person."
         }
       },
-      "loading": "Loading reputation…",
-      "total": "Total reputation",
+      "loading": "Loading Ethos…",
+      "total": "Total Ethos",
       "bySource": "By source",
-      "bySourceSubtitle": "Where your reputation comes from, strongest first.",
+      "bySourceSubtitle": "Where your Ethos comes from, strongest first.",
       "offline": "Offline — last known",
       "footnote": "Real-life verification counts most, peer/civic validation next, and app activity least. Penalties are subtracted.",
       "error": {
-        "title": "Couldn't load reputation",
+        "title": "Couldn't load Ethos",
         "body": "We couldn't reach Oxy, and nothing is cached yet."
       },
       "sources": {
@@ -1423,7 +1423,7 @@
         "penalty": "PEN"
       },
       "standing": {
-        "totalLine": "{{total}} total reputation",
+        "totalLine": "{{total}} total Ethos",
         "verifiedMax": "Verified human — the highest standing on Oxy.",
         "restricted": "Standing restricted — resolve outstanding issues to recover."
       },
@@ -1439,7 +1439,7 @@
       },
       "composition": {
         "earned": "Earned",
-        "empty": "No reputation earned yet — your verified actions will build it.",
+        "empty": "No Ethos earned yet — your verified actions will build it.",
         "readout": "{{points}} pts · {{percent}}%",
         "hint": "Tap a segment to see its share"
       },
@@ -1466,7 +1466,7 @@
         "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
         "loading": "Loading activity…",
         "error": "Couldn't load recent activity.",
-        "empty": "No reputation activity yet — your verified actions will appear here.",
+        "empty": "No Ethos activity yet — your verified actions will appear here.",
         "signed": "Cryptographically signed",
         "actions": {
           "realLife": "Real-life confirmation",
@@ -1492,7 +1492,7 @@
         "title": "Did you meet this person?",
         "resolving": "Resolving their identity…",
         "submitting": "Signing your confirmation…",
-        "caution": "Only confirm if you truly met them in person — this affects their reputation.",
+        "caution": "Only confirm if you truly met them in person — this affects their Ethos.",
         "confirm": "Confirm we met",
         "unverified": "Unverified card",
         "unresolvedTitle": "Couldn't identify this person",
@@ -1501,7 +1501,7 @@
       },
       "section": {
         "title": "Real-life confirmation",
-        "subtitle": "The strongest reputation comes from people who met you in person.",
+        "subtitle": "The strongest Ethos comes from people who met you in person.",
         "action": "Confirm you met me IRL",
         "actionSubtitle": "Show a QR for someone to confirm in person"
       },
@@ -1522,7 +1522,7 @@
         },
         "done": {
           "title": "Confirmed",
-          "body": "You confirmed meeting {{name}}. They earned {{points}} reputation."
+          "body": "You confirmed meeting {{name}}. They earned {{points}} Ethos."
         }
       },
       "error": {
@@ -1603,9 +1603,9 @@
         "unknownPerson": "this person",
         "intro": "You're vouching that {{name}} is a real, unique person you personally know and trust.",
         "stakeTitle": "Your stake",
-        "stakeHint": "Stake reputation to back your vouch. A bigger stake counts for more — and risks more if you're wrong.",
+        "stakeHint": "Stake Ethos to back your vouch. A bigger stake counts for more — and risks more if you're wrong.",
         "stakeLabel": "Stake amount",
-        "slashWarning": "Vouching puts your reputation on the line. If this person turns out not to be real, your vouch can be slashed and you'll lose the stake. Only vouch for people you truly know.",
+        "slashWarning": "Vouching puts your Ethos on the line. If this person turns out not to be real, your vouch can be slashed and you'll lose the stake. Only vouch for people you truly know.",
         "cta": "Vouch with biometrics",
         "biometricFailed": "Confirm with your device biometrics or passcode to vouch.",
         "submitting": "Signing your vouch…",
@@ -1627,7 +1627,7 @@
       "error": {
         "self_vouch": "You can't vouch for yourself.",
         "already_vouched": "You've already vouched for this person.",
-        "voucher_below_threshold": "Your own trust isn't high enough to vouch yet. Build more reputation first.",
+        "voucher_below_threshold": "Your own trust isn't high enough to vouch yet. Build more Ethos first.",
         "excluded_graph_neighbor": "You're too closely connected to vouch for this person.",
         "excluded_shared_device": "This account shares a device with yours, so you can't vouch for it.",
         "subject_not_found": "We couldn't find this person's account.",
@@ -1881,7 +1881,7 @@
   },
   "tabs": {
     "id": "ID",
-    "reputation": "Reputation",
+    "ethos": "Ethos",
     "aid": "Aid",
     "settings": "Settings"
   },
@@ -2072,7 +2072,7 @@
   "aid": {
     "title": "Aid",
     "subtitle": "What Oxy's aid programs have decided about you.",
-    "separateNote": "Aid is separate from reputation. Your reputation never counts for or against you here.",
+    "separateNote": "Aid is separate from Ethos. Your Ethos never counts for or against you here.",
     "loading": "Loading your aid decisions…",
     "decisionTitle": "Aid decision",
     "decidedOn": "Decided on {{date}}",
@@ -2112,7 +2112,7 @@
       "consent": {
         "jury": "A blind jury of 5 people, from any country, will review this denial. 3 of the 5 decide.",
         "sees": "The jury sees only the reason for the denial, the rules applied and the activity you choose to include below.",
-        "never": "The jury never sees your name, bio, photo or reputation.",
+        "never": "The jury never sees your name, bio, photo or Ethos.",
         "deleted": "The case data, including what you send and the jury's findings, is deleted 30 days after the final decision. Only the outcome is kept.",
         "person": "The jury doesn't grant or deny anything. If it says the denial should be overturned, a person at Oxy looks at your case again."
       },

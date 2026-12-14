@@ -1,5 +1,9 @@
 # Changelog
 
+## 17.1.0
+
+- **Oxy Reputation is now Ethos, by Oxy.** The account center's profile and Trust screens say "Ethos" and call `/ethos/*` (served by oxy-api since 2026-12-14). Catalog keys `profile.reputation` and `welcomeNew.reputation.*` are `profile.ethos` and `welcomeNew.ethos.*`; `readReputationTotal` is `readEthosTotal`.
+
 ## 17.0.0
 
 **Breaking.** The package holds no JavaScript: it is the Bloom package alone (`bloom.json`, `ui/`, `Resources/`), which Bloom apps read by path or from npm. Every React, React Native and Expo app that takes `@oxy.so/services` from npm pins 15.x and stays there until it is on Bloom; none was on 16.x.

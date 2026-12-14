@@ -16,11 +16,11 @@ interface StatColumnsProps {
 
 /**
  * Two-or-more roomy stat columns split by a vertical `Divider`: a tiny uppercase
- * caption above a big tabular value. The reputation Influence / Reliability pair.
+ * caption above a big tabular value. The ethos Influence / Reliability pair.
  *
  * Deliberately NOT Bloom's `StatCards`, which draws each KPI on its own card;
  * these sit inside an existing card, and a card inside a card is what the flat
- * reputation design avoids.
+ * ethos design avoids.
  */
 export function StatColumns({ items }: StatColumnsProps) {
   const colors = useColors();

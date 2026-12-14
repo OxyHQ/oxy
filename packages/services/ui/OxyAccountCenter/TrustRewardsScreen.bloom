@@ -1,4 +1,4 @@
-// Trust Rewards (`TrustRewardsScreen.tsx`): the active account's reputation (`GET /reputation/:id/balance`) and the achievements it
+// Trust Rewards (`TrustRewardsScreen.tsx`): the active account's ethos (`GET /ethos/:id/balance`) and the achievements it
 // unlocks (`trustAchievements`): the points and the count of unlocked ones over the share unlocked, then the unlocked badges and the
 // locked ones, two to a row. An unlocked badge is its identity tint ringed in that tint darkened, its glyph in white and its threshold
 // in the tint lightened, with its rarity's letter at the corner; a locked one is the border's grey with a lock, its words dimmed.

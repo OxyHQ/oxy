@@ -1,7 +1,7 @@
 /**
  * Lightweight `@shopify/react-native-skia` stub for the jsdom test environment.
  *
- * The reputation donut draws with Skia, which has no jsdom backend. Component
+ * The ethos donut draws with Skia, which has no jsdom backend. Component
  * tests only assert on the surrounding legend / labels (plain Views/Texts), so
  * the canvas itself renders nothing and the `Skia.Path` builder is a no-op
  * chainable. `Canvas` still renders its children so any non-Skia overlay nested

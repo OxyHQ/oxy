@@ -15,7 +15,7 @@ import type { CardTrustTier, PersonhoodStatus } from '@oxy.so/contracts';
 /**
  * Semantic tone a civic value renders with.
  *
- * It stays the CIVIC vocabulary rather than Bloom's: a reputation verdict is
+ * It stays the CIVIC vocabulary rather than Bloom's: an ethos verdict is
  * `positive` or `caution` in the domain's terms, and the screens that read
  * these mappers should not have to know which of Bloom's eight tones that is.
  * {@link bloomToneFor} is the one place the translation happens.

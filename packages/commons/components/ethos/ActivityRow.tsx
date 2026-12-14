@@ -7,16 +7,16 @@ import { useColors } from '@/hooks/useColors';
 import { CircleIconBadge } from '@/components/ui/circle-icon-badge';
 import { withAlpha } from '@oxy.so/bloom/theme';
 import { useRelativeTime } from '@/hooks/useRelativeTime';
-import { describeReputationAction, formatPointsDelta } from '@/lib/civic/reputation-activity';
-import type { ReputationTransaction } from '@oxy.so/contracts';
+import { describeEthosAction, formatPointsDelta } from '@/lib/civic/ethos-activity';
+import type { EthosTransaction } from '@oxy.so/contracts';
 import { useTranslation } from '@/lib/i18n';
 
 interface ActivityRowProps {
-  transaction: ReputationTransaction;
+  transaction: EthosTransaction;
 }
 
 /**
- * One reputation ledger entry: a soft circular icon badge tinted by the
+ * One ethos ledger entry: a soft circular icon badge tinted by the
  * award/penalty sign, the action label with an Oxy-signed indicator for
  * crypto-attested actions, the relative time, and the signed point delta.
  *
@@ -28,7 +28,7 @@ interface ActivityRowProps {
  * It is deliberately NOT `@oxy.so/bloom/activity-feed`, which arrived in Bloom
  * 4 and looks like a fit by name. It is not one: that family's leading mark is
  * the ACTOR's avatar with the event kind on its corner, and it groups by a day
- * STRING the app formats. A reputation ledger has no actor — every entry is
+ * STRING the app formats. An ethos ledger has no actor — every entry is
  * about the reader — and no day headings; it has a signed point delta, which
  * the feed has nowhere to put. Bloom's own doc for that family spends a table
  * distinguishing it from shapes like this one.
@@ -38,10 +38,10 @@ export function ActivityRow({ transaction }: ActivityRowProps) {
   const { t } = useTranslation();
   const relativeTime = useRelativeTime();
 
-  const meta = describeReputationAction(transaction);
+  const meta = describeEthosAction(transaction);
   const accent = meta.positive ? colors.success : colors.error;
 
-  const label = t(`civic.reputation.activity.actions.${meta.labelKey}`);
+  const label = t(`civic.ethos.activity.actions.${meta.labelKey}`);
 
   return (
     <Item
@@ -64,7 +64,7 @@ export function ActivityRow({ transaction }: ActivityRowProps) {
             <View
               accessible
               accessibilityRole="image"
-              accessibilityLabel={t('civic.reputation.activity.signed')}
+              accessibilityLabel={t('civic.ethos.activity.signed')}
             >
               <Icons.shieldCheck size="xs" fill={colors.success} />
             </View>

@@ -1255,17 +1255,17 @@
       "title": "Ciudadanía",
       "subtitle": "Tu identidad Oxy verificable: muéstrala, demuéstrala, llévala contigo.",
       "identitySection": "Tu identidad",
-      "identitySubtitle": "Oxy ID de autocustodia y la reputación que has ganado.",
+      "identitySubtitle": "Oxy ID de autocustodia y el Ethos que has ganado.",
       "verifySection": "Verificar a alguien",
       "actions": {
         "id": "Mi Oxy ID",
         "idSubtitle": "Tu tarjeta de ID y QR",
-        "reputation": "Reputación",
-        "reputationSubtitle": "Cuánto se confía en ti, y por qué",
+        "ethos": "Ethos",
+        "ethosSubtitle": "Cuánto se confía en ti, y por qué",
         "scan": "Escanear un Oxy ID",
         "scanSubtitle": "Verifica la tarjeta de otra persona",
         "openCitizen": "Ciudadanía / ID",
-        "openCitizenSubtitle": "Tu tarjeta Oxy ID, reputación y verificación"
+        "openCitizenSubtitle": "Tu tarjeta Oxy ID, Ethos y verificación"
       }
     },
     "id": {
@@ -1330,7 +1330,7 @@
       "scoreValue": "{{pct}}%",
       "scoreLabel": "Puntuación de persona",
       "thresholdLabel": "Verificado al {{pct}}%",
-      "verifiedDesc": "Oxy confía en que eres una persona real y única. Esto protege tu reputación y desbloquea la máxima confianza en las apps de Oxy.",
+      "verifiedDesc": "Oxy confía en que eres una persona real y única. Esto protege tu Ethos y desbloquea la máxima confianza en las apps de Oxy.",
       "buildingDesc": "Todavía estás generando pruebas de que eres una persona real. Alcanza el umbral reuniendo las señales de abajo.",
       "penaltyNote": "Una penalización por sibilas está bajando tu puntuación. Se reduce a medida que reúnes señales genuinas e independientes con el tiempo.",
       "footnote": "Tu puntuación se recalcula a partir de señales reales e independientes — avales de personas de confianza, confirmaciones en persona y vínculo biométrico — menos cualquier penalización por sibilas. Ninguna señal por sí sola puede falsearla.",
@@ -1341,7 +1341,7 @@
         "title": "Tus señales",
         "subtitle": "La evidencia independiente detrás de tu puntuación.",
         "vouches": "Avales",
-        "vouchesDesc": "Personas de confianza que apostaron su reputación a que eres real.",
+        "vouchesDesc": "Personas de confianza que apostaron su Ethos a que eres real.",
         "realLife": "Confirmaciones en persona",
         "realLifeDesc": "Personas que confirmaron que te conocieron en persona.",
         "biometric": "Vínculo biométrico",
@@ -1364,8 +1364,8 @@
         "body": "No pudimos contactar con Oxy y aún no hay nada en caché."
       }
     },
-    "reputation": {
-      "title": "Reputación",
+    "ethos": {
+      "title": "Ethos",
       "subtitle": "La confianza que has ganado, ponderada por lo real que es.",
       "standingTitle": "Nivel",
       "getStarted": {
@@ -1390,14 +1390,14 @@
           "desc": "Acumula señales de que eres una persona real y única."
         }
       },
-      "loading": "Cargando reputación…",
-      "total": "Reputación total",
+      "loading": "Cargando Ethos…",
+      "total": "Ethos total",
       "bySource": "Por origen",
-      "bySourceSubtitle": "De dónde viene tu reputación, de mayor a menor.",
+      "bySourceSubtitle": "De dónde viene tu Ethos, de mayor a menor.",
       "offline": "Sin conexión — última conocida",
       "footnote": "La verificación en persona cuenta más, la validación entre pares/cívica después, y la actividad en apps menos. Las penalizaciones se restan.",
       "error": {
-        "title": "No se pudo cargar la reputación",
+        "title": "No se pudo cargar el Ethos",
         "body": "No pudimos contactar con Oxy y aún no hay nada en caché."
       },
       "sources": {
@@ -1423,9 +1423,9 @@
         "penalty": "PEN"
       },
       "standing": {
-        "totalLine": "{{total}} de reputación total",
+        "totalLine": "{{total}} de Ethos total",
         "verifiedMax": "Persona verificada: el nivel más alto en Oxy.",
-        "restricted": "Reputación restringida: resuelve los problemas pendientes para recuperarla."
+        "restricted": "Ethos restringido: resuelve los problemas pendientes para recuperarlo."
       },
       "progress": {
         "label": "{{current}} → {{target}} · faltan {{remaining}} para {{tier}}",
@@ -1439,7 +1439,7 @@
       },
       "composition": {
         "earned": "Ganado",
-        "empty": "Aún no has ganado reputación: tus acciones verificadas la construirán.",
+        "empty": "Aún no has ganado Ethos: tus acciones verificadas lo construirán.",
         "readout": "{{points}} pts · {{percent}} %",
         "hint": "Toca un segmento para ver su parte"
       },
@@ -1466,7 +1466,7 @@
         "weekdays": ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"],
         "loading": "Cargando actividad…",
         "error": "No se pudo cargar la actividad reciente.",
-        "empty": "Aún no hay actividad de reputación: tus acciones verificadas aparecerán aquí.",
+        "empty": "Aún no hay actividad de Ethos: tus acciones verificadas aparecerán aquí.",
         "signed": "Firmado criptográficamente",
         "actions": {
           "realLife": "Confirmación en persona",
@@ -1492,7 +1492,7 @@
         "title": "¿Conociste a esta persona?",
         "resolving": "Resolviendo su identidad…",
         "submitting": "Firmando tu confirmación…",
-        "caution": "Confirma solo si de verdad os conocisteis en persona — esto afecta su reputación.",
+        "caution": "Confirma solo si de verdad os conocisteis en persona — esto afecta su Ethos.",
         "confirm": "Confirmo que nos conocimos",
         "unverified": "Tarjeta sin verificar",
         "unresolvedTitle": "No pudimos identificar a esta persona",
@@ -1501,7 +1501,7 @@
       },
       "section": {
         "title": "Confirmación en persona",
-        "subtitle": "La reputación más fuerte viene de quienes te conocieron en persona.",
+        "subtitle": "El Ethos más fuerte viene de quienes te conocieron en persona.",
         "action": "Confirma que me conociste en persona",
         "actionSubtitle": "Muestra un QR para que alguien lo confirme en persona"
       },
@@ -1522,7 +1522,7 @@
         },
         "done": {
           "title": "Confirmado",
-          "body": "Confirmaste haber conocido a {{name}}. Ganó {{points}} de reputación."
+          "body": "Confirmaste haber conocido a {{name}}. Ganó {{points}} de Ethos."
         }
       },
       "error": {
@@ -1603,9 +1603,9 @@
         "unknownPerson": "esta persona",
         "intro": "Estás avalando que {{name}} es una persona real y única que conoces personalmente y en quien confías.",
         "stakeTitle": "Tu apuesta",
-        "stakeHint": "Apuesta reputación para respaldar tu aval. Una apuesta mayor cuenta más — y arriesga más si te equivocas.",
+        "stakeHint": "Apuesta Ethos para respaldar tu aval. Una apuesta mayor cuenta más — y arriesga más si te equivocas.",
         "stakeLabel": "Cantidad apostada",
-        "slashWarning": "Avalar pone en juego tu reputación. Si esta persona resulta no ser real, tu aval puede ser penalizado y perderás la apuesta. Avala solo a personas que conozcas de verdad.",
+        "slashWarning": "Avalar pone en juego tu Ethos. Si esta persona resulta no ser real, tu aval puede ser penalizado y perderás la apuesta. Avala solo a personas que conozcas de verdad.",
         "cta": "Avalar con biometría",
         "biometricFailed": "Confirma con la biometría o el código de tu dispositivo para avalar.",
         "submitting": "Firmando tu aval…",
@@ -1627,7 +1627,7 @@
       "error": {
         "self_vouch": "No puedes avalarte a ti mismo.",
         "already_vouched": "Ya has avalado a esta persona.",
-        "voucher_below_threshold": "Tu propia confianza aún no es suficiente para avalar. Genera más reputación primero.",
+        "voucher_below_threshold": "Tu propia confianza aún no es suficiente para avalar. Genera más Ethos primero.",
         "excluded_graph_neighbor": "Estás demasiado conectado para avalar a esta persona.",
         "excluded_shared_device": "Esta cuenta comparte dispositivo con la tuya, así que no puedes avalarla.",
         "subject_not_found": "No pudimos encontrar la cuenta de esta persona.",
@@ -1881,7 +1881,7 @@
   },
   "tabs": {
     "id": "ID",
-    "reputation": "Reputación",
+    "ethos": "Ethos",
     "aid": "Ayudas",
     "settings": "Ajustes"
   },
@@ -2072,7 +2072,7 @@
   "aid": {
     "title": "Ayudas",
     "subtitle": "Lo que los programas de ayuda de Oxy han decidido sobre ti.",
-    "separateNote": "Las ayudas van aparte de la reputación. Tu reputación nunca cuenta a favor ni en contra.",
+    "separateNote": "Las ayudas van aparte de Ethos. Tu Ethos nunca cuenta a favor ni en contra.",
     "loading": "Cargando tus decisiones de ayuda…",
     "decisionTitle": "Decisión de ayuda",
     "decidedOn": "Decidido el {{date}}",
@@ -2112,7 +2112,7 @@
       "consent": {
         "jury": "Un jurado ciego de 5 personas, de cualquier país, revisará esta denegación. Deciden 3 de los 5.",
         "sees": "El jurado solo ve el motivo de la denegación, las reglas aplicadas y la actividad que decidas incluir aquí abajo.",
-        "never": "El jurado nunca ve tu nombre, biografía, foto ni reputación.",
+        "never": "El jurado nunca ve tu nombre, biografía, foto ni Ethos.",
         "deleted": "Los datos del caso, incluido lo que envíes y las conclusiones del jurado, se borran 30 días después de la decisión final. Solo se conserva el resultado.",
         "person": "El jurado no concede ni deniega nada. Si concluye que la denegación debe revocarse, una persona de Oxy vuelve a mirar tu caso."
       },

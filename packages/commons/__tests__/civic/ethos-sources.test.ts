@@ -1,8 +1,8 @@
-import { deriveReputationSources } from '@/lib/civic/reputation-sources';
+import { deriveEthosSources } from '@/lib/civic/ethos-sources';
 
-describe('deriveReputationSources', () => {
+describe('deriveEthosSources', () => {
   it('re-buckets the breakdown into the four ordered civic sources', () => {
-    const sources = deriveReputationSources({
+    const sources = deriveEthosSources({
       content: 5,
       social: 3,
       trust: 8,
@@ -20,7 +20,7 @@ describe('deriveReputationSources', () => {
   });
 
   it('sums content + social into the "apps" source', () => {
-    const [, , apps] = deriveReputationSources({
+    const [, , apps] = deriveEthosSources({
       content: 12,
       social: 30,
       trust: 0,
@@ -32,7 +32,7 @@ describe('deriveReputationSources', () => {
   });
 
   it('preserves order strongest → weakest', () => {
-    const sources = deriveReputationSources({
+    const sources = deriveEthosSources({
       content: 0,
       social: 0,
       trust: 0,

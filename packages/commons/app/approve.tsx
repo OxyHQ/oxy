@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect } from 'react';
+import type React from 'react';
+import { useCallback, useEffect } from 'react';
 import { AppIcon, Icons } from '@/constants/icons';
 import { EmptyState } from '@oxy.so/bloom/empty-state';
 import { View, ScrollView, StyleSheet, Linking, Platform, BackHandler } from 'react-native';

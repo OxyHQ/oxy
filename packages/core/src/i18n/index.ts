@@ -137,6 +137,9 @@ function getNested(obj: unknown, path: string): unknown {
     );
 }
 
+/** A `reputation` segment, the feature's former name, in a dotted key. */
+const LEGACY_KEY_SEGMENT = /(^|\.)reputation(?=\.|$)/;
+
 export function translate(
   locale: string | undefined,
   key: string,
@@ -151,7 +154,16 @@ export function translate(
   if (typeof val !== 'string' && lang !== FALLBACK) {
     val = getNested(DICTS[FALLBACK], key);
   }
-  if (typeof val !== 'string') return key; // last resort: echo the key when truly absent everywhere
+  if (typeof val !== 'string') {
+    // Keys published as `reputation.*` answer with their `ethos.*` text.
+    const successor = key.replace(LEGACY_KEY_SEGMENT, '$1ethos');
+    if (successor !== key) {
+      const text = translate(locale, successor, vars);
+      // Absent under both names: echo the key that was asked for.
+      return text === successor ? key : text;
+    }
+    return key; // last resort: echo the key when truly absent everywhere
+  }
   let text = val;
   if (vars) {
     for (const k of Object.keys(vars)) {

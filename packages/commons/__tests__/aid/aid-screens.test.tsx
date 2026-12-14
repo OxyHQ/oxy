@@ -1,6 +1,6 @@
 /**
  * The Aid area (oxy ADR 0071): a denial always shows its reason and the rules
- * applied, and the area says it is separate from reputation.
+ * applied, and the area says it is separate from ethos.
  */
 import type React from 'react';
 import { render } from '@testing-library/react';
@@ -70,10 +70,10 @@ it('shows the reason, the rules and their version on a denial', () => {
   expect(page).toContain('Signed by a person at Oxy.');
 });
 
-it('lists decisions and says aid is separate from reputation', () => {
+it('lists decisions and says aid is separate from ethos', () => {
   const page = text(<AidScreen />);
   expect(page).toContain('Housing aid');
-  expect(page).toContain('Aid is separate from reputation.');
+  expect(page).toContain('Aid is separate from Ethos.');
 });
 
 it('says so when there is nothing yet', () => {

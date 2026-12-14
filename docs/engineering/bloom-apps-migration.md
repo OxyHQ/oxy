@@ -158,8 +158,8 @@ read their value (`@query("screen")`).
 
 ### commons (`packages/commons`)
 
-Identity vault, civic ID card, reputation and aid; ~60 routes (onboarding: create/import/restore/link the key; tabs ID,
-Reputation, Aid, Settings; approve sheet, scanner, attest; backup, recovery phrase, key rotation, previous keys,
+Identity vault, civic ID card, Ethos and aid; ~60 routes (onboarding: create/import/restore/link the key; tabs ID,
+Ethos, Aid, Settings; approve sheet, scanner, attest; backup, recovery phrase, key rotation, previous keys,
 personhood, credentials, node, organization wallets, delete account). Native modules: `oxy-identity-host` (the
 ContentProvider and signer other Oxy apps ask for the key and signatures: `so.oxy.commons.identity`) and
 `oxy-identity-backup` (Block Store); Skia holographic card, camera QR, biometrics, screen-capture guard, keychain

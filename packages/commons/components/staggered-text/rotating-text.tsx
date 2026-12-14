@@ -5,7 +5,7 @@ import {
   StyleSheet,
   type ViewStyle,
   type TextStyle,
-  LayoutChangeEvent,
+  type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
   useSharedValue,

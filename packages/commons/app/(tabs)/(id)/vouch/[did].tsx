@@ -26,7 +26,7 @@ const STAKE_MAX = 100;
  * Vouch confirm screen.
  *
  * Reuses the scanned subject's signed card (`useCivicCard`) for their name +
- * avatar, then walks the voucher through staking their reputation to vouch the
+ * avatar, then walks the voucher through staking their ethos to vouch the
  * subject is a real person. The stake + slash risk are spelled out before the
  * action; the vouch itself is gated behind the device biometric (it signs a
  * `personhood_vouch` record on the voucher's own chain). On success the awarded

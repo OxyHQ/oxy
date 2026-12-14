@@ -11,8 +11,8 @@ test("a profile read holds the person and their counts, none while the server ha
   #expect(card.followers == 12)
   #expect(card.following == 3)
   #expect(readProfileCard(person("{\"id\":\"u1\"}")).followers == none)
-  #expect(readReputationTotal(try! JSON.parse("{\"total\":42}")) == 42)
-  #expect(readReputationTotal(try! JSON.parse("{}")) == none)
+  #expect(readEthosTotal(try! JSON.parse("{\"total\":42}")) == 42)
+  #expect(readEthosTotal(try! JSON.parse("{}")) == none)
 }
 
 test("the profile is the account's own by ids trimmed, never when either is missing") {

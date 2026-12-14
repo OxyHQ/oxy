@@ -46,7 +46,7 @@ export default function ValidationVoteScreen() {
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/(reputation)/validate');
+    else router.replace('/(tabs)/(ethos)/validate');
   }, [router]);
 
   const busy = state === 'voting' || state === 'denying';

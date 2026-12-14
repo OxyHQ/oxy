@@ -6,12 +6,12 @@ import OxyCore
 import OxyClient
 import OxyHost
 
-/// A profile as the screen shows it (`profileCard`): the person, their counts once known, their reputation when it reads.
+/// A profile as the screen shows it (`profileCard`): the person, their counts once known, their ethos when it reads.
 public struct ProfileCard: Equatable {
   public let user: OxyUser
   public let followers: Int?
   public let following: Int?
-  public var reputation: Int? = none
+  public var ethos: Int? = none
 }
 
 /// A person's counts (`_count.followers`, `_count.following` of `GET /users/:id`), none while unknown.
@@ -20,8 +20,8 @@ public func readProfileCard(_ user: OxyUser) -> ProfileCard {
   return ProfileCard(user: user, followers: counts?["followers"]?.int, following: counts?["following"]?.int)
 }
 
-/// The reputation's total of `GET /reputation/:id/balance`, none when it has none.
-public func readReputationTotal(_ payload: JSONValue?) -> Int? {
+/// The Ethos total of `GET /ethos/:id/balance`, none when it has none.
+public func readEthosTotal(_ payload: JSONValue?) -> Int? {
   guard let total = payload?.object?["total"]?.number else {
     return none
   }

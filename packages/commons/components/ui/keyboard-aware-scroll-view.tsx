@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

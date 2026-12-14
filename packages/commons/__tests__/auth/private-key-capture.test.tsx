@@ -2,7 +2,7 @@
  * A raw private key is full control of the account, so the import screen keeps
  * the window out of screenshots and recordings (OxyHQ/oxy#1375 item 16).
  */
-import React from 'react';
+import type React from 'react';
 import { render } from '@testing-library/react';
 
 const mockPreventScreenCapture = jest.fn();

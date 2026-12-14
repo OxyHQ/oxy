@@ -6,38 +6,38 @@ import { View, StyleSheet } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { StatColumns, type StatColumn } from '@/components/ui/stat-columns';
 import { CompositionBar, type CompositionCategory } from '@oxy.so/bloom/composition-bar';
-import { CategoryRow } from '@/components/reputation/CategoryRow';
+import { CategoryRow } from '@/components/ethos/CategoryRow';
 import {
   getTierProgress,
   formatInfluenceMultiplier,
   formatReliabilityPercent,
-} from '@/lib/civic/reputation-standing';
-import type { ReputationSource, ReputationSourceKey } from '@/lib/civic/reputation-sources';
+} from '@/lib/civic/ethos-standing';
+import type { EthosSource, EthosSourceKey } from '@/lib/civic/ethos-sources';
 import type { AppColors } from '@/hooks/useColors';
 import type { IconName } from '@/constants/icons';
 import { mixColors } from '@/utils/color';
-import type { ReputationBalance, TrustTier } from '@oxy.so/contracts';
+import type { EthosBalance, TrustTier } from '@oxy.so/contracts';
 import { trustTierLabel } from '@oxy.so/core';
 import { useTranslation } from '@/lib/i18n';
 
 interface StandingSectionProps {
-  balance: ReputationBalance;
-  sources: ReputationSource[];
+  balance: EthosBalance;
+  sources: EthosSource[];
   /** Whether the surface is rendering cached data while offline. */
   isOffline: boolean;
 }
 
 /** The i18n key + points share + tonal color for one positive bar category. */
 interface CategoryDatum {
-  key: ReputationSourceKey;
+  key: EthosSourceKey;
   name: string;
   amount: number;
   color: string;
   fraction: number;
 }
 
-/** The leading glyph for each civic reputation source. */
-const SOURCE_ICON: Readonly<Record<ReputationSourceKey, IconName>> = {
+/** The leading glyph for each civic ethos source. */
+const SOURCE_ICON: Readonly<Record<EthosSourceKey, IconName>> = {
   realLife: 'handshake',
   peerCivic: 'community',
   apps: 'grid',
@@ -65,7 +65,7 @@ function tierColor(tier: TrustTier, colors: AppColors): string {
  * The "Standing" section — flat, no enclosing card. A header row pairs the
  * "Standing" label with the big lifetime total; a soft tier chip and the
  * next-tier progress line sit beneath it; the interactive DISTRIBUTION BAR shows
- * where reputation comes from (segments in a related green→blue tonal ramp,
+ * where ethos comes from (segments in a related green→blue tonal ramp,
  * proportional to each category's share); category rows break the bar down and
  * highlight in sync with the selected segment; and a hairline-split Influence /
  * Reliability pair closes the block. Content sits directly on the page
@@ -107,7 +107,7 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
     const count = positiveSources.length;
     return positiveSources.map((source, index) => ({
       key: source.key,
-      name: t(`civic.reputation.sources.${source.key}`),
+      name: t(`civic.ethos.sources.${source.key}`),
       amount: source.points,
       color:
         count <= 1 ? colors.success : mixColors(colors.success, colors.info, index / (count - 1)),
@@ -120,11 +120,11 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
 
   const stats: StatColumn[] = [
     {
-      label: t('civic.reputation.stats.influence'),
+      label: t('civic.ethos.stats.influence'),
       value: formatInfluenceMultiplier(balance.influence),
     },
     {
-      label: t('civic.reputation.stats.reliability'),
+      label: t('civic.ethos.stats.reliability'),
       value: formatReliabilityPercent(balance.reliability),
     },
   ];
@@ -132,18 +132,18 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
   const progressCopy = (() => {
     switch (progress.kind) {
       case 'progress':
-        return t('civic.reputation.progress.label', {
+        return t('civic.ethos.progress.label', {
           current: progress.current,
           target: progress.targetMin,
           remaining: progress.remaining,
           tier: trustTierLabel(locale, progress.nextTier),
         });
       case 'topPoints':
-        return t('civic.reputation.progress.topTier');
+        return t('civic.ethos.progress.topTier');
       case 'max':
-        return t('civic.reputation.standing.verifiedMax');
+        return t('civic.ethos.standing.verifiedMax');
       case 'restricted':
-        return t('civic.reputation.standing.restricted');
+        return t('civic.ethos.standing.restricted');
       default:
         return null;
     }
@@ -153,7 +153,7 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
     <View className="gap-space-16">
       <View className="flex-row items-center justify-between gap-space-12">
         <Text style={[styles.heading, { color: colors.text }]}>
-          {t('civic.reputation.standingTitle')}
+          {t('civic.ethos.standingTitle')}
         </Text>
         <Text style={[styles.total, { color: colors.text }]} numberOfLines={1}>
           {balance.total.toLocaleString()}
@@ -173,7 +173,7 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
             tone="neutral"
             size="label-small"
             icon={Icons.offline}
-            content={t('civic.reputation.offline')}
+            content={t('civic.ethos.offline')}
           />
         )}
       </View>
@@ -193,7 +193,7 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
 
       {isEmpty ? (
         <Text style={[styles.empty, { color: colors.textSecondary }]}>
-          {t('civic.reputation.composition.empty')}
+          {t('civic.ethos.composition.empty')}
         </Text>
       ) : (
         <>
@@ -201,9 +201,9 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
             categories={barCategories}
             selectedKey={selectedKey}
             onSelect={toggleSelect}
-            hintLabel={t('civic.reputation.composition.hint')}
+            hintLabel={t('civic.ethos.composition.hint')}
             formatReadout={(points, percent) =>
-              t('civic.reputation.composition.readout', { points, percent })
+              t('civic.ethos.composition.readout', { points, percent })
             }
           />
           <View className="mt-space-4">
@@ -223,7 +223,7 @@ export function StandingSection({ balance, sources, isOffline }: StandingSection
               <CategoryRow
                 icon={SOURCE_ICON.penalties}
                 color={colors.error}
-                label={t('civic.reputation.sources.penalties')}
+                label={t('civic.ethos.sources.penalties')}
                 points={penalty.points}
                 fraction={totalPositive > 0 ? penalty.points / totalPositive : 1}
                 isPenalty

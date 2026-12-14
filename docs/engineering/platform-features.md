@@ -54,7 +54,7 @@ Single source of truth. Key methods:
 - Influence clamped [0.1, 3.0]; base=clamp(0.1+total/500); moderation factor map: `{restricted:0, new:0.5, trusted:1.0, high_trust:1.25, verified:1.5}`; restricted floors ALL weights to 0.1.
 - Reliability source keys: `report_confirmed`/`report_rejected`; abuseScore smoothing window=5.
 
-### Rate-limit prefixes (reputation)
+### Rate-limit prefixes (Ethos)
 `rl:ethos:read:`, `rl:ethos:award:`, `rl:ethos:admin:`, `rl:ethos:dispute:`
 
 ### Migration
@@ -284,12 +284,12 @@ Ethos awards are NEVER self-issued. The flow: users generate signed attestation 
 | Tab | Route group | Content |
 |-----|-------------|---------|
 | ID (default) | `(id)` | Oxy ID card + DID + verifications + domain badges |
-| Ethos | `(reputation)` | Standing hero + Skia composition donut + civic-duty CTA + signed activity ledger |
+| Ethos | `(ethos)` | Standing hero + Skia composition donut + civic-duty CTA + signed activity ledger |
 | Settings | `(settings)` | Trust & verification → Proof of personhood → Credentials |
 
 - Active tab tint = `colors.text`; indicator/ripple = `primarySubtle`; background = `card`.
 - **Scan FAB:** Bloom `Fab` on the ID landing screen opens `app/(scan)/` as a `fullScreenModal` — handles both `oxycommons://attest` (real-life attestation) and `oxycommons://approve` (sign-in handoff).
-- **Ethos screen:** `components/reputation/*` — standing hero, Skia composition donut (shows breakdown arc per category), civic-duty CTA (prompts next action to grow standing), signed activity ledger (reads `GET /ethos/:userId/transactions` + `GET /civic/attest/history`).
+- **Ethos screen:** `components/ethos/*` — standing hero, Skia composition donut (shows breakdown arc per category), civic-duty CTA (prompts next action to grow standing), signed activity ledger (reads `GET /ethos/:userId/transactions` + `GET /civic/attest/history`).
 - **QR schemes:** ALL use `oxycommons://` — `oxycommons://card` (share identity card), `oxycommons://attest?subject=…&ctx=…&nonce=…&exp=…` (real-life attestation), `oxycommons://approve?v=1&code=<authorizeCode>&...` (sign-in handoff). `oxydni://` scheme is removed entirely.
 
 

@@ -1,4 +1,4 @@
-// Trust Rules (`TrustRulesScreen.tsx`): what earns and what costs reputation (`GET /reputation/rules`), a section per category in the
+// Trust Rules (`TrustRulesScreen.tsx`): what earns and what costs ethos (`GET /ethos/rules`), a section per category in the
 // screen's order (`trustRuleSections`), each rule its description with its points. Empty, the empty state; unread, the error.
 
 import OxyCore
@@ -15,7 +15,7 @@ public struct TrustRulesScreen: View {
   func load() async {
     failed = false
     do {
-      rules = readTrustRules(try authPayload(await account.send(.get, "/reputation/rules")))
+      rules = readTrustRules(try authPayload(await account.send(.get, "/ethos/rules")))
     } catch {
       failed = true
     }

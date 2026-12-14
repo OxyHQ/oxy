@@ -43,10 +43,7 @@ export const calculateBackoffInterval = (state: CircuitBreakerState): number => 
   const { consecutiveFailures, baseInterval, maxInterval } = state;
 
   // Calculate exponential backoff multiplier
-  const backoffMultiplier = Math.min(
-    Math.pow(2, consecutiveFailures - 1),
-    maxInterval / baseInterval,
-  );
+  const backoffMultiplier = Math.min(2 ** (consecutiveFailures - 1), maxInterval / baseInterval);
 
   // Calculate new interval, capped at maxInterval
   const newInterval = Math.min(baseInterval * backoffMultiplier, maxInterval);

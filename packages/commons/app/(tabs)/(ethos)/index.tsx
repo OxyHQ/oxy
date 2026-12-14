@@ -14,22 +14,22 @@ import { ActivityHeatmap } from '@oxy.so/bloom/activity-heatmap';
 import { useColors } from '@/hooks/useColors';
 import { Screen, SessionGate, LoadingState, STATE_MIN_HEIGHT } from '@/components/ui';
 import { AttestQrSheet } from '@/components/civic/AttestQrSheet';
-import { ReputationHeader } from '@/components/reputation/ReputationHeader';
-import { GetStartedCarousel, type CtaItem } from '@/components/reputation/GetStartedCarousel';
-import { StandingSection } from '@/components/reputation/StandingSection';
-import { ActivityList } from '@/components/reputation/ActivityList';
-import { useCivicReputation, useReputationSources } from '@/hooks/useCivicReputation';
-import { useReputationActivity } from '@/hooks/useReputationActivity';
-import { useReputationHeatmap } from '@/hooks/useReputationHeatmap';
+import { EthosHeader } from '@/components/ethos/EthosHeader';
+import { GetStartedCarousel, type CtaItem } from '@/components/ethos/GetStartedCarousel';
+import { StandingSection } from '@/components/ethos/StandingSection';
+import { ActivityList } from '@/components/ethos/ActivityList';
+import { useCivicEthos, useEthosSources } from '@/hooks/useCivicEthos';
+import { useEthosActivity } from '@/hooks/useEthosActivity';
+import { useEthosHeatmap } from '@/hooks/useEthosHeatmap';
 import { useValidatorInbox } from '@/hooks/useValidatorInbox';
 import { useCivicProfileState } from '@/hooks/useCivicProfileState';
 import { useTranslation } from '@/lib/i18n';
 
 /** The two content sections behind the segmented tabs. */
-type ReputationTab = 'overview' | 'activity';
+type EthosTab = 'overview' | 'activity';
 
 /**
- * Reputation — a fintech-dashboard surface.
+ * Ethos — a fintech-dashboard surface.
  *
  * A big page title with a floating civic-duty shortcut, a dismissible "Get
  * started" carousel of the civic duties that grow standing (get attested,
@@ -37,27 +37,27 @@ type ReputationTab = 'overview' | 'activity';
  * switch. Overview leads with the "Standing" card (lifetime total, trust tier,
  * a stacked composition bar and its category breakdown, plus influence /
  * reliability); Activity is the signed ledger feed. Data is unchanged — the
- * balance comes from `useCivicReputation`, the four sources are derived
- * client-side, and recent entries from `useReputationActivity`. Offline-first
+ * balance comes from `useCivicEthos`, the four sources are derived
+ * client-side, and recent entries from `useEthosActivity`. Offline-first
  * via the shared `civic`-namespaced React Query cache.
  */
-export default function ReputationScreen() {
+export default function EthosScreen() {
   const colors = useColors();
   const router = useRouter();
   const { t } = useTranslation();
   const { user, oxyServices } = useOxy();
   const { isOnline } = useCivicProfileState({ subject: 'remote' });
 
-  const [tab, setTab] = useState<ReputationTab>('overview');
+  const [tab, setTab] = useState<EthosTab>('overview');
   const [getStartedDismissed, setGetStartedDismissed] = useState(false);
 
   const userId = user?.id ?? oxyServices?.session.userId ?? null;
-  const balanceQuery = useCivicReputation(userId);
+  const balanceQuery = useCivicEthos(userId);
   const balance = balanceQuery.data;
-  const sources = useReputationSources(balance);
+  const sources = useEthosSources(balance);
 
-  const activityQuery = useReputationActivity(userId);
-  const heatmapQuery = useReputationHeatmap(userId);
+  const activityQuery = useEthosActivity(userId);
+  const heatmapQuery = useEthosHeatmap(userId);
   const inboxQuery = useValidatorInbox();
   const pendingValidations = inboxQuery.data?.length ?? 0;
 
@@ -65,16 +65,16 @@ export default function ReputationScreen() {
   // system clock, so the screen supplies the endpoint as a `YYYY-MM-DD` string.
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const monthLabels = useMemo(
-    () => Array.from({ length: 12 }, (_, month) => t(`civic.reputation.activity.months.${month}`)),
+    () => Array.from({ length: 12 }, (_, month) => t(`civic.ethos.activity.months.${month}`)),
     [t],
   );
   const weekdayLabels = useMemo(
-    () => Array.from({ length: 7 }, (_, day) => t(`civic.reputation.activity.weekdays.${day}`)),
+    () => Array.from({ length: 7 }, (_, day) => t(`civic.ethos.activity.weekdays.${day}`)),
     [t],
   );
 
   const handleOpenInbox = useCallback(() => {
-    router.push('/(tabs)/(reputation)/validate');
+    router.push('/(tabs)/(ethos)/validate');
   }, [router]);
 
   // Show A's fresh attestation QR as a bottom sheet (over this tab) — a
@@ -92,41 +92,41 @@ export default function ReputationScreen() {
         key: 'attest',
         icon: 'handshake',
         color: colors.success,
-        title: t('civic.reputation.cta.attest.title'),
-        description: t('civic.reputation.cta.attest.desc'),
+        title: t('civic.ethos.cta.attest.title'),
+        description: t('civic.ethos.cta.attest.desc'),
         onPress: handleAttest,
       },
       {
         key: 'validate',
         icon: 'validation',
         color: colors.primary,
-        title: t('civic.reputation.cta.validate.title'),
+        title: t('civic.ethos.cta.validate.title'),
         description:
           pendingValidations > 0
             ? t('civic.validate.inboxEntryCount', { count: pendingValidations })
-            : t('civic.reputation.cta.validate.desc'),
+            : t('civic.ethos.cta.validate.desc'),
         onPress: handleOpenInbox,
       },
       {
         key: 'personhood',
         icon: 'endorsed',
         color: colors.info,
-        title: t('civic.reputation.cta.personhood.title'),
-        description: t('civic.reputation.cta.personhood.desc'),
+        title: t('civic.ethos.cta.personhood.title'),
+        description: t('civic.ethos.cta.personhood.desc'),
         onPress: handlePersonhood,
       },
     ],
     [colors, t, pendingValidations, handleAttest, handleOpenInbox, handlePersonhood],
   );
 
-  const tabItems: { key: ReputationTab; label: string }[] = [
-    { key: 'overview', label: t('civic.reputation.tabs.overview') },
-    { key: 'activity', label: t('civic.reputation.tabs.activity') },
+  const tabItems: { key: EthosTab; label: string }[] = [
+    { key: 'overview', label: t('civic.ethos.tabs.overview') },
+    { key: 'activity', label: t('civic.ethos.tabs.activity') },
   ];
 
   const header = (
-    <ReputationHeader
-      title={t('civic.reputation.title')}
+    <EthosHeader
+      title={t('civic.ethos.title')}
       pendingCount={pendingValidations}
       onOpenDuty={handleOpenInbox}
     />
@@ -134,15 +134,15 @@ export default function ReputationScreen() {
 
   const renderContent = () => {
     if (balanceQuery.isPending && !balance) {
-      return <LoadingState description={t('civic.reputation.loading')} />;
+      return <LoadingState description={t('civic.ethos.loading')} />;
     }
 
     if (balanceQuery.isError && !balance) {
       return (
         <EmptyState
           icon={Icons.alert}
-          title={t('civic.reputation.error.title')}
-          description={t('civic.reputation.error.body')}
+          title={t('civic.ethos.error.title')}
+          description={t('civic.ethos.error.body')}
           action={{ label: t('common.retry'), onPress: () => balanceQuery.refetch() }}
           minHeight={STATE_MIN_HEIGHT}
         />
@@ -157,8 +157,8 @@ export default function ReputationScreen() {
       <>
         {!getStartedDismissed && (
           <GetStartedCarousel
-            title={t('civic.reputation.getStarted.title')}
-            dismissLabel={t('civic.reputation.getStarted.dismiss')}
+            title={t('civic.ethos.getStarted.title')}
+            dismissLabel={t('civic.ethos.getStarted.dismiss')}
             items={ctaItems}
             onDismiss={() => setGetStartedDismissed(true)}
           />
@@ -168,9 +168,9 @@ export default function ReputationScreen() {
             than choosing a value to submit, and Bloom's own note on this family
             is that the two look identical and ANNOUNCE differently — a tablist
             against a radiogroup — so `type` is the decision, not the styling. */}
-        <SegmentedControl<ReputationTab>
+        <SegmentedControl<EthosTab>
           type="tabs"
-          label={t('civic.reputation.tabs.overview')}
+          label={t('civic.ethos.tabs.overview')}
           value={tab}
           onValueChange={setTab}
         >
@@ -187,7 +187,7 @@ export default function ReputationScreen() {
 
             <View className="gap-space-12">
               <Text style={[styles.heatmapTitle, { color: colors.text }]}>
-                {t('civic.reputation.activity.heatmapTitle')}
+                {t('civic.ethos.activity.heatmapTitle')}
               </Text>
               <ScrollView
                 horizontal
@@ -204,7 +204,7 @@ export default function ReputationScreen() {
             </View>
 
             <Text style={[styles.footnote, { color: colors.textSecondary }]}>
-              {t('civic.reputation.footnote')}
+              {t('civic.ethos.footnote')}
             </Text>
           </View>
         ) : (

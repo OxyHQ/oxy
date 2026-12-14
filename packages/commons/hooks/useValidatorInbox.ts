@@ -8,7 +8,7 @@ export const VALIDATOR_INBOX_KEY = ['civic', 'validator-inbox'] as const;
 /**
  * The current user's pending jury duties (`getValidatorInbox`). The inbox is a
  * LIVE queue (the SDK never caches it), so this query keeps a short staleTime and
- * the vote screen invalidates it after a vote/recusal. The reputation entry, the
+ * the vote screen invalidates it after a vote/recusal. The ethos entry, the
  * inbox list, and the vote screen all read from this one cached query so a single
  * fetch backs the badge count, the list, and the per-request lookup.
  */

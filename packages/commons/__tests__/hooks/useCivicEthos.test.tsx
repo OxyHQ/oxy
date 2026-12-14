@@ -1,20 +1,20 @@
 /**
- * The reputation screen renders `breakdown`, `influence` and `reliability`, and
+ * The ethos screen renders `breakdown`, `influence` and `reliability`, and
  * the API serves those ONLY to the balance's own subject. So the one thing
  * these tests pin is that the hook reads the SIGNED-IN user's balance and never
- * asks for one by id — `reputation.balance(someId)` would still compile at the
+ * asks for one by id — `ethos.balance(someId)` would still compile at the
  * call site (it returns the public-view union) and would come back stripped for
  * anybody but yourself.
  */
 
-import React from 'react';
+import type React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReputationBalance } from '@oxy.so/contracts';
+import type { EthosBalance } from '@oxy.so/contracts';
 import { __resetOxyState, __setOxyState } from '@/__mocks__/oxy-services';
-import { useCivicReputation, useReputationSources } from '@/hooks/useCivicReputation';
+import { useCivicEthos, useEthosSources } from '@/hooks/useCivicEthos';
 
-const BALANCE: ReputationBalance = {
+const BALANCE: EthosBalance = {
   userId: 'me',
   total: 120,
   positive: 150,
@@ -44,7 +44,7 @@ function makeWrapper() {
   };
 }
 
-describe('useCivicReputation', () => {
+describe('useCivicEthos', () => {
   beforeEach(() => {
     __resetOxyState();
   });
@@ -54,10 +54,10 @@ describe('useCivicReputation', () => {
     __setOxyState({
       isAuthenticated: true,
       user: { id: 'me' },
-      oxyServices: { getReputationBalance: balance },
+      oxyServices: { getEthosBalance: balance },
     });
 
-    const { result } = renderHook(() => useCivicReputation('me'), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useCivicEthos('me'), { wrapper: makeWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     // No id: the signed-in user's own (full) balance.
@@ -69,16 +69,16 @@ describe('useCivicReputation', () => {
 
   it('is disabled (never fetches) when there is no user id', () => {
     const balance = jest.fn(async () => BALANCE);
-    __setOxyState({ oxyServices: { getReputationBalance: balance } });
+    __setOxyState({ oxyServices: { getEthosBalance: balance } });
 
-    const { result } = renderHook(() => useCivicReputation(null), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useCivicEthos(null), { wrapper: makeWrapper() });
 
     expect(result.current.fetchStatus).toBe('idle');
     expect(balance).not.toHaveBeenCalled();
   });
 
   it('derives the four sources from the balance breakdown', () => {
-    const { result } = renderHook(() => useReputationSources(BALANCE));
+    const { result } = renderHook(() => useEthosSources(BALANCE));
 
     expect(result.current?.map((source) => source.key)).toEqual([
       'realLife',

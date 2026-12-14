@@ -19,7 +19,7 @@ import { parseIdentityLinkQrPayload } from '@oxy.so/contracts/client';
  * link and an in-app scan land on the IDENTICAL screen with the IDENTICAL `did`
  * param.
  *
- * Only the card query→path shape is rewritten. Every other path passes through
+ * Besides these and the tab group's former name, every path passes through
  * untouched — including the already-working leaf routes `/attest?subject=…`
  * (its `attest.tsx` route matches the query form directly, so no rewrite is
  * needed or added — and per the pending owner decision this hook does NOT
@@ -36,8 +36,14 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
   if (link) {
     return `/link-account/confirm?id=${link.linkId}&c=${link.challenge}`;
   }
-  return path;
+  // The Ethos tab group was `(reputation)`. Route groups never appear in a
+  // link's URL, except in the explicit `/(tabs)/(group)/…` form, which keeps
+  // working.
+  return path.replace(FORMER_ETHOS_GROUP, '$1(ethos)');
 }
+
+/** The `(reputation)` segment of a path, not one that merely contains the word. */
+const FORMER_ETHOS_GROUP = /(^|\/)\(reputation\)(?=\/|\?|#|$)/;
 
 function stripScheme(path: string): string {
   return path
