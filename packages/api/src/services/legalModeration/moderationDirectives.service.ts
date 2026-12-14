@@ -10,7 +10,7 @@
  * acknowledgement is how Oxy learns who wrote a page it could not see.
  */
 
-import { and, asc, eq, gt, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type {
   ModerationDirectiveAck,
@@ -198,10 +198,7 @@ export async function countStaleDirectives(
     .select({ count: sql<number>`count(*)::int` })
     .from(moderationDirectives)
     .where(
-      and(
-        isNull(moderationDirectives.ackedAt),
-        sql`${moderationDirectives.createdAt} < ${olderThan}`,
-      ),
+      and(isNull(moderationDirectives.ackedAt), lt(moderationDirectives.createdAt, olderThan)),
     );
   return row?.count ?? 0;
 }

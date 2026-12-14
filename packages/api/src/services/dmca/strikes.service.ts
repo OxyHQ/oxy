@@ -153,7 +153,7 @@ export async function applyRepeatInfringerPolicy(
         and(
           eq(accountLimitations.userId, userId),
           isNull(accountLimitations.liftedAt),
-          sql`${accountLimitations.endsAt} >= ${ends}`,
+          gte(accountLimitations.endsAt, ends),
         ),
       )
       .limit(1);
