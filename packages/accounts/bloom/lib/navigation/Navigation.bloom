@@ -1,8 +1,9 @@
 // Accounts' places (the Expo app's components/ui/sidebar-content.tsx `menuItems` and constants/drawer-screens.ts): the sidebar's
-// and the drawer's destinations in their order, each with its glyph in its tinted circle (the original's `sidebarIcon*` colours as
-// the theme's roles: its green success, its blues info, its purple `sidebarIconData` primary, its reds error, its yellow and orange
-// warning), and every route of the signed-in app with its title. `/search` is a route the sidebar does not list; the
+// and the drawer's destinations in their order, each with its glyph in its circle of the original's `sidebarIcon*` colour (IconHues),
+// and every route of the signed-in app with its title. `/search` is a route the sidebar does not list; the
 // retired `/authorize` and `/scan-qr` are gone (owner's decision, docs/engineering/bloom-apps-migration.md).
+
+import IconHues
 
 /// One destination of the sidebar and the drawer (`MenuItem`).
 public struct AccountsNavItem: Equatable {
@@ -13,33 +14,33 @@ public struct AccountsNavItem: Equatable {
   /// Its label's key (`drawer.*`).
   public let labelKey: String
   /// The circle's colour (`iconColor`, the original's `sidebarIcon*`).
-  public let tint: ColorRole
+  public let tint: IconHue
 }
 
 /// The sidebar's destinations, in the original's order (`menuItems`).
 public let ACCOUNTS_NAV: [AccountsNavItem] = [
-  AccountsNavItem(href: "/", icon: .home, labelKey: "drawer.home", tint: .info),
+  AccountsNavItem(href: "/", icon: .home, labelKey: "drawer.home", tint: .home),
   AccountsNavItem(
     href: "/personal-info",
     icon: .idCard,
     labelKey: "drawer.personalInfo",
-    tint: .success,
+    tint: .personalInfo,
   ),
-  AccountsNavItem(href: "/security", icon: .lock, labelKey: "drawer.security", tint: .info),
-  AccountsNavItem(href: "/agency", icon: .robot2, labelKey: "drawer.agency", tint: .info),
-  AccountsNavItem(href: "/activity", icon: .pulse, labelKey: "drawer.activity", tint: .info),
-  AccountsNavItem(href: "/devices", icon: .computer, labelKey: "drawer.devices", tint: .info),
-  AccountsNavItem(href: "/data", icon: .toggle, labelKey: "drawer.data", tint: .primary),
-  AccountsNavItem(href: "/sharing", icon: .group, labelKey: "drawer.sharing", tint: .error),
+  AccountsNavItem(href: "/security", icon: .lock, labelKey: "drawer.security", tint: .security),
+  AccountsNavItem(href: "/agency", icon: .robot2, labelKey: "drawer.agency", tint: .home),
+  AccountsNavItem(href: "/activity", icon: .pulse, labelKey: "drawer.activity", tint: .home),
+  AccountsNavItem(href: "/devices", icon: .computer, labelKey: "drawer.devices", tint: .security),
+  AccountsNavItem(href: "/data", icon: .toggle, labelKey: "drawer.data", tint: .data),
+  AccountsNavItem(href: "/sharing", icon: .group, labelKey: "drawer.sharing", tint: .sharing),
   AccountsNavItem(
     href: "/managed-accounts",
     icon: .supervisorAccount,
     labelKey: "drawer.yourIdentities",
-    tint: .error,
+    tint: .sharing,
   ),
-  AccountsNavItem(href: "/family", icon: .share2, labelKey: "drawer.thirdParty", tint: .error),
-  AccountsNavItem(href: "/payments", icon: .wallet3, labelKey: "drawer.payments", tint: .warning),
-  AccountsNavItem(href: "/storage", icon: .cloud, labelKey: "drawer.storage", tint: .warning),
+  AccountsNavItem(href: "/family", icon: .share2, labelKey: "drawer.thirdParty", tint: .sharing),
+  AccountsNavItem(href: "/payments", icon: .wallet3, labelKey: "drawer.payments", tint: .payments),
+  AccountsNavItem(href: "/storage", icon: .cloud, labelKey: "drawer.storage", tint: .storage),
 ]
 
 /// One route of the signed-in app (`DrawerScreenConfig`): its file name under `app/(tabs)`, its drawer label and title keys, and
