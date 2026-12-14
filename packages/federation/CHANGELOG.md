@@ -1,5 +1,12 @@
 # Changelog: `@oxy.so/federation`
 
+## 3.5.1
+
+- `blueskyUsernameFromHandle` lowercases the handle before it strips `.bsky.social`.
+  A Bluesky handle is a case-insensitive DNS name and a username is lowercase (ADR 0074),
+  so `Alice.BSKY.Social` is `alice`, the same account the atproto connector holds, and no
+  longer keeps its suffix or its capitals. Already-lowercase handles are unchanged.
+
 ## 3.5.0
 
 - `webOrigin` on `createLocalActorBuilder` and `createWebfingerRouter`: the origin
