@@ -1136,6 +1136,10 @@ const dict = {
       title: 'Privacy Policy',
       subtitle: 'How we handle your data',
     },
+    healthPrivacy: {
+      title: 'Consumer Health Data Privacy',
+      subtitle: 'How we handle consumer health data',
+    },
     termsOfService: {
       title: 'Terms of Service',
       subtitle: 'Terms and conditions of use',

@@ -78,6 +78,16 @@ export function WelcomeStep() {
               privacy: { label: t('onboarding.welcome.privacyLink'), href: legalUrls.privacy },
             }}
           />
+          <LinkedText
+            className="text-sm text-muted-foreground"
+            template={t('onboarding.welcome.healthPrivacyNotice')}
+            links={{
+              healthPrivacy: {
+                label: t('onboarding.welcome.healthPrivacyLink'),
+                href: legalUrls.healthPrivacy,
+              },
+            }}
+          />
           <WizardFooter
             sticky={false}
             onNext={submit}

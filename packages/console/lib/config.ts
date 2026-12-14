@@ -9,6 +9,7 @@ const config = {
     terms: `${websiteUrl}/transparency/legal/terms`,
     aup: `${websiteUrl}/transparency/legal/aup`,
     privacy: `${websiteUrl}/transparency/legal/privacy`,
+    healthPrivacy: `${websiteUrl}/transparency/legal/health-privacy`,
     dataUse: `${websiteUrl}/transparency/legal/llms`,
   },
   // The one configurable endpoint (shared with accounts/commons), for pointing a

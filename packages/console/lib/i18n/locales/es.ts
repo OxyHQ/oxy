@@ -2327,6 +2327,8 @@ const es: LocaleDict = {
       termsLink: 'Términos y condiciones',
       aupLink: 'Política de uso aceptable',
       privacyLink: 'Política de privacidad',
+      healthPrivacyNotice: 'Consulta también: {{healthPrivacy}}.',
+      healthPrivacyLink: 'Privacidad de datos de salud del consumidor',
     },
     useCases: {
       title: '¿Qué te trae a Oxy Console?',

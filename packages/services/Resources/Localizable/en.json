@@ -989,6 +989,8 @@
   "legal.dataRetention.subtitle": "How long we keep your data",
   "legal.dataRetention.title": "Data Retention Policy",
   "legal.documents": "Documents",
+  "legal.healthPrivacy.subtitle": "How we handle consumer health data",
+  "legal.healthPrivacy.title": "Consumer Health Data Privacy",
   "legal.openError": "Failed to open document",
   "legal.opening": "Opening document...",
   "legal.policies": "Policies & Guidelines",
