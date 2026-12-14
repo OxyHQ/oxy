@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// Decides whether an app's automatic Android beta runs, at which version and with which "What's new": the `plan` job of
+// Decides whether an app's automatic Android release runs, at which version and with which "What's new": the `plan` job of
 // Mention's and Allo's android-release.yml, on a hosted runner, from the caller's full checkout (tags included).
 // docs/engineering/build-and-deploy.md#native-android-releases ("Automatic releases").
 //
-// It releases when the app's own paths changed since the last `<TAG_PREFIX>-v*` tag, or when a repository laid out beside
-// the app moved on the paths the app reads since the commit that release's notes name (`OxyHQ/<Repo>@<sha>`, written by
-// android-release.yml; a release without them is compared from its tagged commit's date). A dispatch always releases. An
-// automatic run never makes the first release: with no tag yet it stops, and that one is dispatched by hand.
+// An automatic run (a push or the cron) releases at most once a day (owner decision, 2026-12-14): only when the last
+// `<TAG_PREFIX>-v*` release went out RELEASE_INTERVAL_HOURS or more ago, and only when the app's own paths changed since that
+// tag, or a repository laid out beside the app moved on the paths the app reads since the commit that release's notes name
+// (`OxyHQ/<Repo>@<sha>`, written by android-release.yml; a release without them is compared from its tagged commit's date).
+// So everything merged within a day goes out together, with the first push after the day is up (the cron is the backstop
+// for a quiet day). A dispatch always releases: the urgent path, whatever the time and whatever changed. An automatic run
+// never makes the first release: with no tag yet it stops, and that one is dispatched by hand. Every stop says why and is green.
 //
 // Environment:
 //   EVENT        github.event_name
@@ -47,6 +50,35 @@ export function parseJsonc(src) {
     code += c;
   }
   return JSON.parse(code.replace(/,(\s*[}\]])/g, '$1'));
+}
+
+/** An automatic release waits this long after the last one; a dispatch never waits. */
+export const RELEASE_INTERVAL_HOURS = 24;
+const HOUR = 3_600_000;
+
+/**
+ * Why an automatic run must not release yet, or undefined: the last release (`tag`, published at `publishedAt`) is less than
+ * RELEASE_INTERVAL_HOURS old at `now`. A dispatch is never held.
+ */
+export function heldByInterval({ dispatched, tag, publishedAt, now }) {
+  if (dispatched || !tag || !publishedAt) return undefined;
+  const published = new Date(publishedAt);
+  if (Number.isNaN(published.getTime()))
+    throw new Error(`${tag} has no publish time: ${publishedAt}`);
+  const next = new Date(published.getTime() + RELEASE_INTERVAL_HOURS * HOUR);
+  if (now.getTime() >= next.getTime()) return undefined;
+  const hours = Math.max(0, Math.floor((now.getTime() - published.getTime()) / HOUR));
+  return (
+    `the last release, ${tag}, went out ${hours} h ago (${published.toISOString()}); automatic releases go out at most once every ` +
+    `${RELEASE_INTERVAL_HOURS} h, so the next one can go out from ${next.toISOString()}, with everything merged until then. ` +
+    'An urgent release is a dispatch (Run workflow), which releases now.'
+  );
+}
+
+/** Why an automatic run has nothing to release, or undefined: nothing the app is built from changed since `tag`. */
+export function heldByNoChange({ dispatched, tag, changes, moved }) {
+  if (dispatched || !tag || changes > 0 || moved.length > 0) return undefined;
+  return `nothing the Android app is built from changed since ${tag} (a backend-only or web-only change never makes a release).`;
 }
 
 const parse = (version) => {
@@ -187,8 +219,8 @@ function main() {
   const summary = (text) =>
     env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
   const stop = (why) => {
-    console.log(`::notice::No Android beta: ${why}`);
-    summary(`No Android beta: ${why}`);
+    console.log(`::notice::No Android release: ${why}`);
+    summary(`No Android release: ${why}`);
     out('release', 'false');
   };
   const dispatched = env.EVENT === 'workflow_dispatch';
@@ -208,23 +240,29 @@ function main() {
   let moved = [];
   if (last) {
     const tag = `${prefix}-v${last}`;
+    let release = {};
+    try {
+      release = gh('release', 'view', tag, '--json', 'body,publishedAt');
+    } catch {
+      // A tag with no release: its own date, and compare from it.
+    }
+    // First the day, so a run inside it stops before asking GitHub about the repositories beside the app.
+    const publishedAt =
+      release.publishedAt ||
+      git('for-each-ref', '--format=%(creatordate:iso-strict)', `refs/tags/${tag}`);
+    const held = heldByInterval({ dispatched, tag, publishedAt, now: new Date() });
+    if (held) return stop(held);
+
     subjects = git('log', '--no-merges', '--format=%s', `${tag}..HEAD`, '--', ...appPaths)
       .split('\n')
       .filter(Boolean);
-    let body = '';
-    try {
-      body = gh('release', 'view', tag, '--json', 'body').body;
-    } catch {
-      // A tag with no release: compare from its date.
-    }
-    const heads = builtWith(body);
+    const heads = builtWith(release.body);
     const since = git('log', '-1', '--format=%cI', tag);
     moved = parseUpstream(env.UPSTREAM ?? '')
       .filter((upstream) => upstreamMoved(upstream, heads[upstream.repo], since))
       .map(({ repo }) => repo);
-    if (!dispatched && subjects.length === 0 && moved.length === 0) {
-      return stop(`nothing the app is built from changed since ${tag}.`);
-    }
+    const unchanged = heldByNoChange({ dispatched, tag, changes: subjects.length, moved });
+    if (unchanged) return stop(unchanged);
   }
 
   let notes = releaseNotes(subjects, moved.length > 0);
@@ -237,11 +275,11 @@ function main() {
   const why = [
     subjects.length ? `${subjects.length} change(s) to the app` : '',
     moved.length ? `${moved.join(', ')} moved` : '',
-    dispatched ? 'dispatched' : '',
+    dispatched ? 'dispatched by hand (no daily wait)' : '',
   ].filter(Boolean);
-  console.log(`::notice::Android beta ${version} (last ${last ?? 'none'}): ${why.join('; ')}.`);
+  console.log(`::notice::Android release ${version} (last ${last ?? 'none'}): ${why.join('; ')}.`);
   summary(
-    `### Android beta ${version}\n\nLast release: ${last ?? 'none'}. Why: ${why.join('; ')}.\n\n${notes.map((n) => `**${n.language}**\n\n${n.text}`).join('\n\n')}`,
+    `### Android release ${version}\n\nLast release: ${last ?? 'none'}. Why: ${why.join('; ')}.\n\n${notes.map((n) => `**${n.language}**\n\n${n.text}`).join('\n\n')}`,
   );
   out('release', 'true');
   out('version', version);
