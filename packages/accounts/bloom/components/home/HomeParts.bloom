@@ -60,10 +60,14 @@ public struct HomeHero: View {
       }
       .padding(.top, .md)
       VStack(alignment: .center, spacing: .none) {
-        // The bar's glyph and words are a placeholder's (`searchPlaceholder`: 16 regular, `colors.icon`), not a button's label.
+        // The bar's glyph and words are a placeholder's (`searchPlaceholder`: 16 regular, `colors.icon`), not a button's label: the
+        // original's row (`searchBar`: the 20 glyph, 12 apart, the words taking the rest), from the bar's leading edge.
         Button {
-          Icon(.search).foregroundStyle(.muted)
-          Text(String(localized: "home.search")).weight(.regular).foregroundStyle(.muted).grow()
+          HStack(alignment: .center, spacing: .md) {
+            Icon(.search).size(.md).foregroundStyle(.muted)
+            Text(String(localized: "home.search")).weight(.regular).foregroundStyle(.muted).grow()
+          }
+          .frame(width: .full)
         }
         .style(.outline)
         .tint(.neutral)

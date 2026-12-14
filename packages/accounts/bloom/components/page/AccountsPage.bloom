@@ -41,21 +41,21 @@ public struct AccountsPage: View {
   func frame() -> View {
     ScrollView {
       VStack(alignment: .center, spacing: .none) {
-        VStack(alignment: .leading, spacing: .lg) {
-          TermsNoticeBanner(account: Session.shared.account)
-          // The page's title over its sections (`ScreenHeader`), 20 above them below 768 and 24 from it; the home's hero says who
-          // is signed in in its place.
-          VStack(alignment: .leading, spacing: .xl) {
-            if !hero { PageHeader(title: title, subtitle: subtitle) }
-            content
-          }
-          .frame(width: .full)
-          .when(.md) { v in v.spacing(.xxl) }
+        // Oxy's terms notice first, over the page's column (`ScreenContentWrapper`'s `TermsNoticeBanner`, `termsNotice`: 16 from the
+        // sides, 8 above and below), and only while it shows: in a spaced stack its empty box took the stack's 16, and every page's content
+        // started 16 lower than the original's.
+        TermsNoticeBanner(account: Session.shared.account, inset: .sm).padding(.horizontal, .sm)
+        // The page's title over its sections (`ScreenHeader`), 20 above them below 768 and 24 from it; the home's hero says who
+        // is signed in in its place.
+        VStack(alignment: .leading, spacing: .xl) {
+          if !hero { PageHeader(title: title, subtitle: subtitle) }
+          content
         }
+        .when(.md) { v in v.spacing(.xxl) }
         // 16 from the window's sides and below the toolbar under 768 (`mobileContent`'s padding), 24 from 768 (`desktopContentPadding`).
         .padding(.all, .lg)
         .when(.md) { v in v.padding(.all, .xxl) }
-        .frame(maxWidth: PAGE_MAX_WIDTH)
+        .frame(width: .full, maxWidth: PAGE_MAX_WIDTH)
       }
       .frame(width: .full)
     }
