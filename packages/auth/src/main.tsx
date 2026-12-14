@@ -57,6 +57,10 @@ function App() {
           <Routes>
             {/* Auth flow routes */}
             <Route element={<AuthLayout />}>
+              {/* The host's own address is the sign-in page, answered in place:
+                                    a 200 that says noindex, never a client-side hop to
+                                    another origin. */}
+              <Route index element={<LoginPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/authorize" element={<AuthorizePage />} />
               <Route path="/auth/login" element={<LoginPage />} />
@@ -90,7 +94,6 @@ function App() {
               element={<ExternalRedirect url="https://accounts.oxy.so/sessions" />}
             />
 
-            <Route path="/" element={<ExternalRedirect url="https://oxy.so" />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
         </BrowserRouter>
