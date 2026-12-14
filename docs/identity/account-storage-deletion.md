@@ -10,7 +10,7 @@ page covers what happens to those files when their owner deletes the account.
 
 `files.owner_user_id` is `ON DELETE CASCADE`, so `DELETE /users/me` removed the
 account's asset rows (`files`, `file_variants`, `file_links`) together with the
-only record of where the bytes were. Nothing removed the S3 objects. A deleted
+only record of where the bytes were. Nothing removed the stored objects. A deleted
 person's originals, renditions and HLS segments stayed in the media bucket, and
 a public one stayed reachable on `cloud.oxy.so` at its content-addressed key. On
 the archive path (an account kept for financial records) the rows survived as
@@ -68,6 +68,65 @@ API task, and is always on.
   reports the backlog.
 - **Bounded.** 25 rows per batch, and a prefix yields after 20 pages of 1,000
   keys and resumes on the next attempt.
+- **The CDN purge** is part of completing a row; see
+  [Purging the Cloudflare edge](#purging-the-cloudflare-edge) below.
+
+## Purging the Cloudflare edge
+
+The edge keeps a public object for up to a year, so removing it from R2 is not
+enough: its `https://cloud.oxy.so/<path>` URL has to be purged too. The worker
+does it with the same Cloudflare helper every per-file delete uses
+(`cdnPurge.ts`: purge by URL, `MAX_URLS_PER_REQUEST = 100` to a request, zone and
+token from `getCdnInvalidationQueue()`, no new configuration) and tracks it in
+the ledger, in `storage_object_deletion_purges` (one row per owed URL, deleted
+with its `storage_object_deletions` row):
+
+1. **Record, then delete.** Before the worker deletes an object whose key is
+   `public/…`, it records the object's URL as owed. For a variant directory it
+   records each page of keys it lists before deleting that page, because a key
+   is in no listing once deleted. If the record cannot be written, nothing is
+   deleted and the row retries.
+2. **Purge in batches** of at most 100 URLs per request, outside the content-hash
+   lock, each URL forgotten as Cloudflare accepts its batch. The account's
+   objects, HLS segments and playlists are all covered, in whichever of the
+   `public/` and bare spellings the worker deleted (the edge serves
+   `public/<key>` at `/<key>`, so the bare key has no URL of its own).
+3. **Complete only when nothing is owed.** The row gets its `deleted` or
+   `retained_shared` outcome after the purge. A purge that fails (a 5xx, a 429,
+   a timeout) leaves the remaining URLs recorded and the row retrying on the same
+   backoff as a failed delete (1 minute, doubling, capped at 6 hours, no dead
+   letter, `attempts` and `last_error` prefixed `CDN purge:`). By then the
+   objects are already deleted, so a failing Cloudflare never leaves bytes in the
+   bucket, and a retry only purges what is left.
+4. **Idempotent.** Purging a URL twice is harmless, a re-run row purges again at
+   worst, and recording an owed URL twice records it once.
+
+**Shared bytes are not purged.** Storage and URLs are content-addressed and shared
+by every owner of identical bytes. A spelling a live asset still uses is not
+deleted (`retained_shared`, above), so its URL is never recorded and never
+purged: a viewer of the other owner's file keeps its cached copy. A spelling no
+live asset uses (for example the deleted owner's public copy while another
+owner holds the same bytes privately) is deleted and its URL purged. The one
+edge: if identical bytes are re-uploaded between a delete and a retried purge,
+the owed URL is still purged. That costs one origin fetch and serves the same
+bytes, since a purge only empties the cache.
+
+**Credentials.** None added. The purge uses the `CLOUDFLARE_CACHE_PURGE_TOKEN`
+secret the API task already carries (SSM `/oxy/oxy-api/CLOUDFLARE_CACHE_PURGE_TOKEN`,
+bound in `deploy-aws.yml` and the worker's task definition) and the `oxy.so`
+zone id in `cdnInvalidation.ts`. While the token is unset (local development, CI)
+the worker records and purges nothing and logs one warning; the objects are still
+deleted.
+
+**The in-memory queue still runs.** Every `S3Service.deleteFile` also enqueues
+the key in the process-wide purge queue (`cdnInvalidation.ts`), a fast path
+whose entries are lost on a restart and dropped after repeated failures. The
+ledger above is the guarantee; the queue's duplicate request is harmless.
+
+Monitoring: `[StorageDeletion] CDN purge complete` logs the row id, account id,
+outcome and URL count; `[StorageDeletion] Delete failed; will retry` logs
+`phase: 'cdn-purge'` for a purge that is retrying; `countPendingCdnPurges()`
+reports the URLs still owed.
 
 ## What is kept, and why
 
@@ -93,19 +152,19 @@ shared bytes, which is a separate change.
 - **In-process caches.** `fileCache` entries are invalidated on the task that
   served the deletion. Other tasks' entries expire within 5 minutes, and by then
   the row no longer exists.
-- **The CDN.** Public objects are served by CloudFront with
-  `Cache-Control: public, max-age=31536000, immutable`. Deleting the origin object
-  does not purge copies already cached at the edge. Oxy issues no CloudFront
-  invalidation today: the API has no `cloudfront:CreateInvalidation` grant, and
-  the per-file delete path has the same gap. Edge copies expire on CloudFront's
-  own eviction. Closing this needs an infra grant and an invalidation step in
-  the worker.
-- **Bucket versioning.** The media buckets (`oxy-*-media-usw2-*`,
-  `oxy-infra/terraform-uswest2/s3-apps.tf`) have no versioning and no lifecycle
-  rules, checked live on 2026-09-26 with `get-bucket-versioning` (never enabled).
-  A delete is final and leaves no non-current version behind. If versioning is
-  ever enabled on these buckets, erasure needs a lifecycle rule that expires
-  non-current versions.
+- **The CDN.** Public objects are served by `cloud.oxy.so`, a Cloudflare Worker
+  over the R2 bucket (ADR 0047), with `Cache-Control: public, max-age=31536000,
+  immutable`. Deleting the origin object purges nothing at the edge, so the
+  worker purges the URLs itself: see the next section. The by-id redirect
+  (`cloud.oxy.so/<fileId>`) is cached by the Worker for at most the hour its
+  `Cache-Control` says, a 404 is never cached, and after the purge the content
+  URL it points to answers 404; the account deletion does not purge those
+  redirects by tag (Cloudflare limits tag purges to 5 requests a minute, and the
+  window is an hour at most).
+- **Bucket versioning.** The media bucket is Cloudflare R2 (`oxy-files`, ADR
+  0047), reached through its S3 API. R2 has no object versioning, so a delete is
+  final and leaves no non-current version behind. (The `oxy-*-media-usw2-*` S3
+  buckets this page used to describe are no longer the media store.)
 - **Backups.** Postgres backups (14 days) contain the deleted rows, including
   storage keys, until they age out. They contain no media bytes.
 
@@ -120,10 +179,23 @@ from storage_object_deletions where account_id = 'U';
 
 Every row should be `completed_at is not null`, with outcome `deleted` or
 `retained_shared`. A row with a growing `attempts` and a `last_error` is
-retrying. Fix the cause (usually S3 permissions) and the row converges.
+retrying. Fix the cause (usually R2 permissions, or a Cloudflare purge refusal:
+`last_error` starts with `CDN purge:`) and the row converges.
+
+The purge still owed for the account (empty once converged):
+
+```sql
+select d.kind, p.url
+from storage_object_deletion_purges p
+join storage_object_deletions d on d.id = p.deletion_id
+where d.account_id = 'U';
+```
 
 Tests: `packages/api/src/services/__tests__/accountStorageDeletion.test.ts` (the
-recording, the worker, the guard, retry and lease) and
+recording, the worker, the guard, retry and lease),
+`accountStorageDeletion.cdnPurge.test.ts` (the purge: batching, retry, partial
+progress, idempotency, a failing purge never blocking the delete, shared bytes),
+`cdnPurge.test.ts` (the helper) and
 `packages/api/src/routes/__tests__/usersDeleteAccountStorage.test.ts` (both
 `DELETE /users/me` outcomes and a refused deletion), against a real Postgres. No
 real account is deleted to test this.
