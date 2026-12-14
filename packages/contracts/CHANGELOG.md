@@ -1,5 +1,12 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.26.0
+
+Additive exports only (docs/moderation/legal-flows-design.md).
+
+- **Statements of reasons (DSA art. 17).** `statementOfReasonsCreateSchema` (`POST /moderation/statements`), `statementEventCreateSchema`, `statementAppealSchema`, the `StatementView` / `StatementCreatedResponse` / `StatementListResponse` shapes, and from `@oxy.so/contracts/client` the closed sets (`STATEMENT_RESTRICTION_TYPES`, `STATEMENT_TRIGGERS`, `STATEMENT_DECISION_BASES`, `STATEMENT_GROUND_KINDS`, `STATEMENT_CONTEST_KINDS`, `STATEMENT_CONTEST_HANDLERS`, …), `STATEMENT_LIMITS`, `STATEMENT_ERROR_CODES`, and the deep-link builders `statementAppealUrl` (`https://mention.org/moderation/appeal/<statementId>`) and `statementPageUrl`.
+- **Directives.** `moderationDirectiveQuerySchema`, `moderationDirectiveAckSchema`, `ModerationDirectiveView` and the `MODERATION_DIRECTIVE_*` constants: what Oxy tells an application to do with content it hosts, read from `GET /moderation/directives` and acknowledged with `POST /moderation/directives/:id/ack`.
+
 ## 7.25.0
 
 Additive only: no export removed.

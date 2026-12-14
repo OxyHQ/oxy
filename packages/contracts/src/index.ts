@@ -1779,6 +1779,7 @@ export * from './serviceToken';
 
 export * from './applicationRoles';
 export * from './contentClaims';
+export * from './moderationStatements';
 
 export * from './appAssertions';
 export * from './platformSession';

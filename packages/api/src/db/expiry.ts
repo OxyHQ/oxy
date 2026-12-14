@@ -92,6 +92,10 @@ import {
   contentClaimNotifications,
 } from './schema/contentClaims';
 import {
+  MODERATION_MAIL_RETENTION_SECONDS,
+  moderationMailOutbox,
+} from './schema/moderationMailOutbox';
+import {
   FILE_LIFECYCLE_SWEEP_RETENTION_SECONDS,
   fileLifecycleSweeps,
 } from './schema/fileLifecycleSweeps';
@@ -559,6 +563,16 @@ export const EXPIRY_SWEEP_TARGETS: readonly ExpirySweepTarget[] = [
       'Ninety days of claim emails, far past the day-and-a-half retry window: ' +
       'a sent or dead-lettered email stays inspectable for support, then goes. ' +
       'The rows hold no address and no content.',
+  },
+  {
+    table: moderationMailOutbox,
+    column: moderationMailOutbox.createdAt,
+    retentionSeconds: MODERATION_MAIL_RETENTION_SECONDS,
+    reason:
+      'Ninety days of moderation emails (statements of reasons, authority-order ' +
+      'acknowledgements, DMCA replies), far past the day-and-a-half retry window: a sent ' +
+      'or dead-lettered email stays inspectable for support, then goes. The legal record ' +
+      'is `statements_of_reasons` / `authority_orders`, which this sweep never touches.',
   },
   {
     table: fileLifecycleSweeps,
