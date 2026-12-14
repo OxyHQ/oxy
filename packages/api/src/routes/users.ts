@@ -13,7 +13,11 @@ import type { NamedRouteParams } from '../types/routeParams';
  */
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
-import { showAsCallerApplication } from '../utils/callerAppProfile';
+import {
+  callerAppProfileOverlays,
+  showAsCallerApplication,
+  shownWith,
+} from '../utils/callerAppProfile';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
 import { users } from '../db/schema/users';
@@ -730,7 +734,11 @@ router.post(
   asyncHandler(async (req, res) => {
     const { ids, include } = req.body as { ids: string[]; include?: UsersByIdsInclude[] };
 
-    const users = await userService.getUsersByIds(ids, include);
+    // The caller's overrides of the ids asked for, read beside the users (no serial round trip added).
+    const [users, overlays] = await Promise.all([
+      userService.getUsersByIds(ids, include),
+      callerAppProfileOverlays(req, res, ids),
+    ]);
 
     logger.debug('POST /users/by-ids', {
       requested: ids.length,
@@ -738,7 +746,10 @@ router.post(
       include: include ?? 'all',
     });
     // The calling application's own override, as `GET /profiles/username/:username` answers it.
-    sendSuccess(res, await showAsCallerApplication(req, res, users));
+    sendSuccess(
+      res,
+      users.map((user) => shownWith(user, overlays)),
+    );
   }),
 );
 
@@ -930,12 +941,14 @@ router.get(
     // the database round trips of the longest one, not of all three in a row.
     // The identities key on the DTO id, which is the found row's id, exactly as
     // `withExternalIdentities` reads it off the formatted response.
-    const [stats, relationship, identities] = await Promise.all([
+    const [stats, relationship, identities, overlays] = await Promise.all([
       userService.getUserStats(userId),
       viewerId && viewerId !== userId
         ? userService.getViewerRelationship(viewerId, userId)
         : undefined,
       userService.externalIdentitiesOf(userService.formatUserResponse(user).id ?? ''),
+      // The caller's override of this account, read beside the rest (no serial round trip added).
+      callerAppProfileOverlays(req, res, [userService.formatUserResponse(user).id ?? '']),
     ]);
 
     // Format response with stats
@@ -943,8 +956,7 @@ router.get(
     if (relationship) response.relationship = relationship;
 
     logger.debug('GET /users/:userId', { userId });
-    const [shown] = await showAsCallerApplication(req, res, [response]);
-    sendSuccess(res, await withColorPalettes({ ...shown, ...identities }));
+    sendSuccess(res, await withColorPalettes({ ...shownWith(response, overlays), ...identities }));
   }),
 );
 

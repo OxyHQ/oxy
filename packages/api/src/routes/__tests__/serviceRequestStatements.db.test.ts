@@ -190,15 +190,16 @@ const cases: RouteCase[] = [
         .post('/users/by-ids')
         .auth(token, { type: 'bearer' })
         .send({ ids: targetIds }),
-    // Was 5 and 5.
-    statements: 4,
+    // Was 5 and 5. +1 statement: the calling application's profile overrides of the ids
+    // (`callerAppProfileOverlays`), issued in parallel with the users, so `serial` is unchanged.
+    statements: 5,
     serial: 3,
   },
   {
     name: 'GET /users/:userId',
     send: () => request(server).get(`/users/${targetIds[0]}`).auth(token, { type: 'bearer' }),
-    // Was 12 and 11.
-    statements: 8,
+    // Was 12 and 11. +1 statement: the calling application's profile override, in parallel (see above).
+    statements: 9,
     serial: 4,
   },
   {

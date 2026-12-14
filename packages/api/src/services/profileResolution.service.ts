@@ -264,9 +264,9 @@ export async function loadAppProfileContext(
 /**
  * The override values `applicationId` shows for each of `userIds` (`appProfileOverrides`), the ONE read every
  * public user DTO an application is answered with goes through (`showAsCallerApplication`): a profile by handle,
- * by id, in a batch by ids, in a search, a follow list or a recommendation. Two queries at most whatever the
- * number of accounts: the application's surface, then its overrides of those accounts. An application with no
+ * by id, in a batch by ids, in a search, a follow list or a recommendation. An application with no
  * surface, or an account with no override (or none that applies), is absent from the map: it shows the Oxy default.
+ * One statement whatever the number of accounts, issued beside the profile reads it decorates.
  */
 export async function loadAppProfileOverlays(
   userIds: readonly string[],
@@ -275,21 +275,8 @@ export async function loadAppProfileOverlays(
   const overlays = new Map<string, ReturnType<typeof appProfileOverrides>>();
   const ids = [...new Set(userIds.filter((id) => typeof id === 'string' && id.length > 0))];
   if (ids.length === 0) return overlays;
-  const db = getDb();
-  const [surface] = await db
-    .select({
-      supportsDisplayName: appProfileSurfaces.supportsDisplayName,
-      supportsAvatar: appProfileSurfaces.supportsAvatar,
-      supportsBio: appProfileSurfaces.supportsBio,
-      supportsLinks: appProfileSurfaces.supportsLinks,
-      bioMaxLength: appProfileSurfaces.bioMaxLength,
-      linksMax: appProfileSurfaces.linksMax,
-    })
-    .from(appProfileSurfaces)
-    .where(eq(appProfileSurfaces.applicationId, applicationId))
-    .limit(1);
-  if (!surface) return overlays;
-  const rows = await db
+  // One statement: the application's overrides of these accounts, each with the surface that says which fields apply.
+  const rows = await getDb()
     .select({
       userId: appProfiles.userId,
       displayName: appProfiles.displayName,
@@ -301,12 +288,19 @@ export async function loadAppProfileOverlays(
       bioSource: appProfiles.bioSource,
       linksSource: appProfiles.linksSource,
       version: appProfiles.version,
+      supportsDisplayName: appProfileSurfaces.supportsDisplayName,
+      supportsAvatar: appProfileSurfaces.supportsAvatar,
+      supportsBio: appProfileSurfaces.supportsBio,
+      supportsLinks: appProfileSurfaces.supportsLinks,
+      bioMaxLength: appProfileSurfaces.bioMaxLength,
+      linksMax: appProfileSurfaces.linksMax,
     })
     .from(appProfiles)
+    .innerJoin(appProfileSurfaces, eq(appProfileSurfaces.applicationId, appProfiles.applicationId))
     .where(and(eq(appProfiles.applicationId, applicationId), inArray(appProfiles.userId, ids)));
-  for (const { userId, ...override } of rows) {
-    const applied = appProfileOverrides(override, surface);
-    if (Object.keys(applied).length > 0) overlays.set(userId, applied);
+  for (const row of rows) {
+    const applied = appProfileOverrides(row, row);
+    if (Object.keys(applied).length > 0) overlays.set(row.userId, applied);
   }
   return overlays;
 }
