@@ -47,6 +47,7 @@ Pointers: files in `docs/engineering/`; a bare `#anchor` is in `package-rules.md
 **Identity, auth, privacy** — auth-and-identity.md#auth--session-contract
 - Own Oxy apps use shared sessions/workload authority, never app scopes, consent or agent per-app levels; retain account boundaries and external grants — docs/auth/first-party-platform-access.md
 - First-party never asks people for permissions, tasks or consent; an Oxy service acts for a person on its registry `actsForPeople` declaration via `actingFor`; permissions are for third parties — docs/adr/0066
+- A gate on a service's scope or capability calls `hasServiceAuthority`/`hasServiceCapability` (utils/serviceAuthority.ts), never the lists: Oxy's own services hold every one with no grant or provisioning; CI's `check-service-capability-gates.mjs` refuses a hand-read gate — docs/adr/0066#capabilities-2026-12-14
 - Own Oxy apps' operator keys are declared in code (`operatorPermissions` in `seedOxyApplicationsSpecs.ts`, applied by the seed) and held by the owning org's roles; never per-person Console grants or env lists — docs/adr/0056
 - `displayName` is optional; the one fallback is the handle via `getNormalizedUserHandle` — #user-identity-contract
 - Zero cookies on every origin, `auth.oxy.so` included; no third-party cookies, iframes, FedCM, `prompt=none` or silent redirects.

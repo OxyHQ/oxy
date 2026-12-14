@@ -523,8 +523,7 @@ export const MENTION_APPLICATION_ID = '6a2f851751b784a86fd0e916';
 
 /**
  * Exact opaque identity already assigned to Allo in production: the application Allo's backend
- * attests as (OxyHQ/Allo `packages/backend/src/config/oxyApplication.ts`) and the safety
- * consumers name (`config/safetyConsumers.ts`). Pinned so its registry entry can declare what
+ * attests as (OxyHQ/Allo `packages/backend/src/config/oxyApplication.ts`). Pinned so its registry entry can declare what
  * Allo's backend does for people (ADR 0066): only an entry with its exact id may.
  */
 export const ALLO_APPLICATION_ID = '6a2f851751b784a86fd0e92b';

@@ -110,6 +110,36 @@ Oxy already knows, because Oxy wrote them.
    Nobody adds a new one; `scripts/check-first-party-permission-vocabulary.mjs`
    fails CI when retired vocabulary reappears outside its allow-list.
 
+## Capabilities (2026-12-14)
+
+Points 1-8 removed scopes and per-person proofs from Oxy's own services, and
+`hasServiceAuthority` has passed a `first_party` principal for every scope
+since ADR 0049. Application CAPABILITIES (`applications.capabilities`:
+`safety:<action>:v1`, `catalog:<app>`, `agency:coordinate`,
+`organizations:import:<namespace>`) were left out: each gate read the list by
+hand, some remembered the first-party rule and some did not. The safety lanes
+(ADR 0041) did not, and `safety:notification-delivery:v1` was never
+provisioned for Mention: `notificationAccessBatch` answered 403, and Mention
+wrote every notification and delivered none live, no socket event and no
+push, for weeks (OxyHQ/Mention#2930).
+
+The rule is now one function, `hasServiceCapability` beside
+`hasServiceAuthority` (`packages/api/src/utils/serviceAuthority.ts`): a
+`first_party` principal, the live workload of an application in the code
+registry, holds every capability; an `external` one holds what its
+application was granted. Nothing is stored or provisioned per own service,
+so nothing can be missing or drift. The manual safety-consumer provisioning
+(`provision-safety-consumer.ts`, its manifest of `candidateActions` and its
+workflow) is deleted. The grants it wrote stay in the rows, harmless. Third
+parties keep their explicit grants.
+
+`scripts/check-service-capability-gates.mjs` (CI) refuses any code under
+`packages/api/src` that reads a principal's `.capabilities` itself. The few
+reads that are not a caller's authority are listed in the script with the
+reason: a third party's grant or input, an application row an operator
+names, and the Kaana credential validator. That last one is identity, not a
+permission: it names which of Oxy's own services is Kaana's validator.
+
 ## What keeps this safe
 
 "No permissions for first-party" is not "any Oxy service may do anything to

@@ -1,7 +1,7 @@
 import { accountClosureFences } from '../db/schema/accountClosureFences';
 import { resolveFirstPartyTask, taskAllowsEffectiveAccount } from './firstPartyTasks.service';
 import { liveFirstPartyCatalog } from './firstPartyTaskAuthority.service';
-import { hasServiceAuthority } from '../utils/serviceAuthority';
+import { hasServiceAuthority, hasServiceCapability } from '../utils/serviceAuthority';
 import { isSupervised } from './supervisionPolicy.service';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
@@ -323,7 +323,7 @@ export async function evaluateCapabilityAuthority(
   );
   if (
     !coordinator ||
-    (!firstParty && !coordinator.capabilities.includes(AGENCY_COORDINATE_CAPABILITY)) ||
+    !hasServiceCapability(coordinator, AGENCY_COORDINATE_CAPABILITY) ||
     !hasServiceAuthority(coordinator, 'capability-tickets:issue')
   )
     return denied('coordinator_no_longer_authorized');
