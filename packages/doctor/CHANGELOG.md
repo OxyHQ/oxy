@@ -1,5 +1,16 @@
 # Changelog: `@oxy.so/doctor`
 
+## 1.11.1
+
+### Changed
+
+- The Biome base no longer formats Markdown or YAML. Biome 2.6 formats both by
+  default, and most repositories came from 2.5, which formatted neither: the
+  bump rewrote workflows, moved YAML comments, re-aligned `AGENTS.md` tables
+  and touched issue-template front matter, which tests and gates in several
+  repositories read as text. A repository that formats them opts in, for
+  example `"yaml": { "formatter": { "enabled": true, "quoteStyle": "single" } }`.
+
 ## 1.11.0
 
 ### Added
