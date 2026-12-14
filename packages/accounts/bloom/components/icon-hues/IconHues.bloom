@@ -1,0 +1,175 @@
+// The original's decorative icon colours, accounts' own and written once, here (the owner's decision: not Bloom's theme). The Expo
+// app drew each row's, card's, quick action's and sidebar entry's glyph circle in one of its `DomainColors` (constants/theme.ts:
+// the `sidebarIcon*` hues, light and dark) or, for a security event, in its severity's (utils/security-utils.ts `getSeverityColor`);
+// a few took Bloom's own (`colors.tint`, `colors.textSecondary`, `colors.success`, `colors.warning`, `colors.error`), which stay the theme's roles here. The
+// glyph is the circle's colour at 40 % (`darkenColor(color, 0.6)`): black at 60 % over it.
+//
+//     AccountsIcon(glyph: .idCard, hue: .personalInfo)
+
+/// What a glyph's circle is painted in: one of the original's decorative colours, or one of the theme's status roles.
+public enum IconHue {
+  /// `sidebarIconHome`, `sidebarIconActivity`: #1A73E8, #8AB4F8 in the dark.
+  case home
+  /// `sidebarIconPersonalInfo`: #34A853, #81C995.
+  case personalInfo
+  /// `sidebarIconSecurity`, `sidebarIconDevices`: #4285F4, #8AB4F8.
+  case security
+  /// `sidebarIconData`: #9C27B0, #CE93D8.
+  case data
+  /// `sidebarIconSharing`, `sidebarIconFamily`: #EA4335, #F28B82.
+  case sharing
+  /// `sidebarIconPayments`: #FBBC04, #FDD663.
+  case payments
+  /// `sidebarIconStorage`: #FF9800, #FFB74D.
+  case storage
+  /// `brandFairCoinScan`: FairCoin's scan, #FF6B35 in both schemes (the partner's brand).
+  case fairCoinScan
+  /// A security event's severity (`getSeverityColor`): low #34C759 (#30D158), medium #FF9500 (#FF9F0A), high #AF52DE (#BF5AF2),
+  /// critical #FF3B30 (#FF453A).
+  case severityLow
+  case severityMedium
+  case severityHigh
+  case severityCritical
+  /// The theme's own roles, where the original took Bloom's (`colors.tint`, `colors.success`, `colors.warning`, `colors.error`).
+  case accent
+  /// The quiet text's colour (`colors.textSecondary`: Other, Updated).
+  case quiet
+  case success
+  case warning
+  case error
+}
+
+/// The colours, named once (the original's values, light then dark).
+let iconColors = defineTokens({
+  color: {
+    homeLight: "#1A73E8",
+    homeDark: "#8AB4F8",
+    personalInfoLight: "#34A853",
+    personalInfoDark: "#81C995",
+    securityLight: "#4285F4",
+    securityDark: "#8AB4F8",
+    dataLight: "#9C27B0",
+    dataDark: "#CE93D8",
+    sharingLight: "#EA4335",
+    sharingDark: "#F28B82",
+    paymentsLight: "#FBBC04",
+    paymentsDark: "#FDD663",
+    storageLight: "#FF9800",
+    storageDark: "#FFB74D",
+    fairCoinScanLight: "#FF6B35",
+    fairCoinScanDark: "#FF6B35",
+    severityLowLight: "#34C759",
+    severityLowDark: "#30D158",
+    severityMediumLight: "#FF9500",
+    severityMediumDark: "#FF9F0A",
+    severityHighLight: "#AF52DE",
+    severityHighDark: "#BF5AF2",
+    severityCriticalLight: "#FF3B30",
+    severityCriticalDark: "#FF453A",
+  },
+})
+
+/// The colour of `hue` in the light scheme; none for a theme role.
+func lightColor(_ hue: IconHue) -> Color? {
+  switch hue {
+  case .home:
+    return iconColors.color.homeLight
+  case .personalInfo:
+    return iconColors.color.personalInfoLight
+  case .security:
+    return iconColors.color.securityLight
+  case .data:
+    return iconColors.color.dataLight
+  case .sharing:
+    return iconColors.color.sharingLight
+  case .payments:
+    return iconColors.color.paymentsLight
+  case .storage:
+    return iconColors.color.storageLight
+  case .fairCoinScan:
+    return iconColors.color.fairCoinScanLight
+  case .severityLow:
+    return iconColors.color.severityLowLight
+  case .severityMedium:
+    return iconColors.color.severityMediumLight
+  case .severityHigh:
+    return iconColors.color.severityHighLight
+  case .severityCritical:
+    return iconColors.color.severityCriticalLight
+  default:
+    return none
+  }
+}
+
+/// The colour of `hue` in the dark scheme; none for a theme role.
+func darkColor(_ hue: IconHue) -> Color? {
+  switch hue {
+  case .home:
+    return iconColors.color.homeDark
+  case .personalInfo:
+    return iconColors.color.personalInfoDark
+  case .security:
+    return iconColors.color.securityDark
+  case .data:
+    return iconColors.color.dataDark
+  case .sharing:
+    return iconColors.color.sharingDark
+  case .payments:
+    return iconColors.color.paymentsDark
+  case .storage:
+    return iconColors.color.storageDark
+  case .fairCoinScan:
+    return iconColors.color.fairCoinScanDark
+  case .severityLow:
+    return iconColors.color.severityLowDark
+  case .severityMedium:
+    return iconColors.color.severityMediumDark
+  case .severityHigh:
+    return iconColors.color.severityHighDark
+  case .severityCritical:
+    return iconColors.color.severityCriticalDark
+  default:
+    return none
+  }
+}
+
+/// The theme's role of a theme hue (`.accent`, `.quiet`, `.success`, `.warning`, `.error`).
+func statusRole(_ hue: IconHue) -> ColorRole {
+  switch hue {
+  case .warning:
+    return .warning
+  case .error:
+    return .error
+  case .accent:
+    return .primary
+  case .quiet:
+    return .textTertiary
+  default:
+    return .success
+  }
+}
+
+/// The 28 circle and its 16 glyph (the account center's `AccountRowIcon` geometry, `GroupedItem`'s icon).
+let iconHueSizes = defineTokens({ space: { circle: 28, glyph: 16 } })
+
+/// A glyph in its circle of `hue` (the original's `GroupedItem` icon, `QuickAction`'s and the sidebar's): decorative, the row names it.
+public struct AccountsIcon: View {
+  public let glyph: Glyph
+  public var hue: IconHue = .security
+
+  func circle() -> View {
+    ZStack {
+      Icon(glyph).frame(width: iconHueSizes.space.glyph, height: iconHueSizes.space.glyph).foregroundStyle("black/60")
+    }
+    .frame(width: iconHueSizes.space.circle, height: iconHueSizes.space.circle)
+  }
+
+  public var body: some View {
+    // The scheme picks the colour in the stylesheet (`.when(.dark)`), right from the first paint.
+    if let light = lightColor(hue), let dark = darkColor(hue) {
+      circle().background(light).when(.dark) { v in v.background(dark) }.corner(.full).accessibilityHidden(true)
+    } else {
+      circle().background(statusRole(hue)).corner(.full).accessibilityHidden(true)
+    }
+  }
+}

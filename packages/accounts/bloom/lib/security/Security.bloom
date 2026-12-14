@@ -3,6 +3,7 @@
 // No icons, copy or navigation in the recommendations: the security page maps each to its row.
 
 import DeviceUtils
+import IconHues
 import OxyAccountCenter
 import OxyAccountData
 
@@ -136,18 +137,18 @@ public func eventGlyph(_ eventType: String) -> Glyph {
   }
 }
 
-/// A severity's colour (`getSeverityColor`): the theme's role, which is its own in light and dark. Normal operations are success,
-/// important changes a warning, critical actions the primary (the original's purple), threats danger; an unknown one is `low`'s.
-public func severityTint(_ severity: String) -> ColorRole {
+/// A severity's colour (`getSeverityColor`): the original's own, light and dark (IconHues): normal operations green, important
+/// changes orange, critical actions purple, threats red; an unknown one is `low`'s.
+public func severityTint(_ severity: String) -> IconHue {
   switch severity {
   case "medium":
-    return .warning
+    return .severityMedium
   case "high":
-    return .primary
+    return .severityHigh
   case "critical":
-    return .error
+    return .severityCritical
   default:
-    return .success
+    return .severityLow
   }
 }
 

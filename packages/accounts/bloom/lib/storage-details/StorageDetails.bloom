@@ -2,6 +2,7 @@
 // readable unit, the share of the quota used, the bar's parts in their colours (a part under 0.2% is left out), each category's
 // row in its order (Other only when it holds something) and the plan's name.
 
+import IconHues
 import OxyAccountSheet
 
 /// One of the storage's categories as the page lists it: its key (`storage.categories.<key>`), its glyph and colour, and the key of
@@ -9,24 +10,24 @@ import OxyAccountSheet
 public struct StorageCategoryRow: Equatable {
   public let key: String
   public let glyph: Glyph
-  public let tint: ColorRole
+  public let tint: IconHue
   public let countKey: String
 }
 
 /// The categories in the page's order (`storageDetails`); Other is added when it holds something.
 public let STORAGE_ROWS: [StorageCategoryRow] = [
-  StorageCategoryRow(key: "documents", glyph: .fileText, tint: .info, countKey: "storage.categories.files"),
-  StorageCategoryRow(key: "mail", glyph: .mail, tint: .error, countKey: "storage.categories.messages"),
-  StorageCategoryRow(key: "photosVideos", glyph: .image, tint: .warning, countKey: "storage.categories.items"),
-  StorageCategoryRow(key: "recordings", glyph: .mic, tint: .primary, countKey: "storage.categories.recordingsCount"),
-  StorageCategoryRow(key: "family", glyph: .group, tint: .success, countKey: "storage.categories.files"),
+  StorageCategoryRow(key: "documents", glyph: .fileText, tint: .security, countKey: "storage.categories.files"),
+  StorageCategoryRow(key: "mail", glyph: .mail, tint: .sharing, countKey: "storage.categories.messages"),
+  StorageCategoryRow(key: "photosVideos", glyph: .image, tint: .payments, countKey: "storage.categories.items"),
+  StorageCategoryRow(key: "recordings", glyph: .mic, tint: .data, countKey: "storage.categories.recordingsCount"),
+  StorageCategoryRow(key: "family", glyph: .group, tint: .personalInfo, countKey: "storage.categories.files"),
 ]
 
 /// Other (`folder-outline`, the secondary text's colour), listed only with bytes.
 public let STORAGE_OTHER_ROW = StorageCategoryRow(
   key: "other",
   glyph: .folder,
-  tint: .textTertiary,
+  tint: .quiet,
   countKey: "storage.categories.files",
 )
 

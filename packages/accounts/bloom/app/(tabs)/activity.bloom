@@ -1,6 +1,7 @@
 import AccountReads
 import ActivityFormat
 import I18n
+import IconHues
 import OxyAccountCenter
 import OxyAccountData
 import Page
@@ -31,7 +32,7 @@ struct ActivityScreen: View {
     let severity = event.severity.isEmpty ? eventSeverity(event.eventType) : event.severity
     Group {
       GroupedSectionItem(eventTitle(event))
-      .leadingView(AccountRowIcon(glyph: eventGlyph(event.eventType), tint: severityTint(severity)))
+      .leadingView(AccountsIcon(glyph: eventGlyph(event.eventType), hue: severityTint(severity)))
       .description(eventSubtitle(event, locale: locale.locale))
       .trailing(Icon(open ? .arrowUpS : .arrowDownS).foregroundStyle(.muted))
       .chevron(false)

@@ -1,4 +1,5 @@
 import AccountReads
+import IconHues
 import OxyAccountSheet
 import Page
 import RelativeTime
@@ -80,13 +81,13 @@ struct StorageScreen: View {
             String(localized: "storage.info.plan"),
             subtitle: storagePlanName(storage.plan),
             glyph: .vipCrown,
-            tint: .warning,
+            tint: .payments,
           )
           accountRow(
             String(localized: "storage.info.updated"),
             subtitle: formatRelativeTime(storage.updatedAt, fallback: String(localized: "storage.info.never")),
             glyph: .time,
-            tint: .textTertiary,
+            tint: .quiet,
           )
         }
       }
