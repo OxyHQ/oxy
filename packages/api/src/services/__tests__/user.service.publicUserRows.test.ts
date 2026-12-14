@@ -234,7 +234,7 @@ describe('a list row carries no owner-only field even when the account has one',
 describe('an ineligible counterparty is dropped from the list AND the total', () => {
   it.each([
     ['archived', { accountStatus: 'archived' as const }],
-    ['restricted', { reputationTier: 'restricted' as const }],
+    ['restricted', { ethosTier: 'restricted' as const }],
   ])('excludes a %s follower', async (_label, overrides) => {
     const subject = await makeUser();
     const visible = await makeUser();

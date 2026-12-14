@@ -2,7 +2,7 @@
  * Validator-jury HTTP contract (Fase 2 Part B), against a REAL Postgres.
  *
  * Locks what the SDK and Commons build against: opening a request
- * (service-token only, `reputation:write`), the juror inbox, and the rejection
+ * (service-token only, `ethos:write`), the juror inbox, and the rejection
  * statuses for voting and recusal.
  *
  * `validator.service` is real, so the suite notices that the route reads
@@ -11,7 +11,7 @@
  * otherwise reach a foreign key and answer 500).
  *
  * The service is fully ported, so it runs for real here. Jury selection reads
- * every eligible `reputation_balances` row in the database, which other suites
+ * every eligible `ethos_balances` row in the database, which other suites
  * also write, so the tests that need a SPECIFIC juror seat seed the request and
  * its seats directly instead of hoping the reservoir draws them.
  *
@@ -29,7 +29,7 @@ import { randomUUID } from 'node:crypto';
 
 /** The principals the mocked auth middlewares attach. */
 let currentUserId: string | undefined;
-let currentServiceScopes: string[] = ['reputation:write'];
+let currentServiceScopes: string[] = ['ethos:write'];
 
 jest.mock('../../middleware/auth', () => ({
   authMiddleware: (
@@ -64,7 +64,7 @@ jest.mock('../../utils/logger', () => ({
 
 import { and, eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { reputationBalances } from '../../db/schema/reputationBalances';
+import { ethosBalances } from '../../db/schema/ethosBalances';
 import {
   validationRequests,
   validationRequestValidators,
@@ -117,13 +117,13 @@ async function account(fields: Partial<typeof users.$inferInsert> = {}): Promise
   return row.id;
 }
 
-/** An account carrying a jury-eligible reputation balance. */
+/** An account carrying a jury-eligible ethos balance. */
 async function eligibleJuror(): Promise<string> {
   const userId = await account({
     username: `juror${randomUUID().replace(/-/g, '').slice(0, 12)}`,
   });
   await getDb()
-    .insert(reputationBalances)
+    .insert(ethosBalances)
     .values({ userId, total: 150, positive: 150, trustTier: 'trusted' });
   return userId;
 }
@@ -178,11 +178,11 @@ afterAll(async () => {
 
 beforeEach(() => {
   currentUserId = undefined;
-  currentServiceScopes = ['reputation:write'];
+  currentServiceScopes = ['ethos:write'];
 });
 
 describe('POST /civic/validations', () => {
-  it('rejects a service token without the reputation:write scope, and opens nothing', async () => {
+  it('rejects a service token without the ethos:write scope, and opens nothing', async () => {
     const subject = await account();
     currentServiceScopes = [];
 

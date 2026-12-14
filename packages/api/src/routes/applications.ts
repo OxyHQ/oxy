@@ -23,6 +23,8 @@ import {
 import {
   type APPLICATION_SCOPES,
   type ApplicationScope,
+  canonicalScope,
+  includesScope,
   isPrivilegedScope,
   isPrivilegedScopeForApplicationType,
   isSelfServiceServiceCredentialScope,
@@ -411,11 +413,12 @@ function authorizeRequestedScopes(
     return deduped;
   }
 
-  const previouslyGranted = new Set(previousScopes);
-  const requested = new Set<string>(deduped);
+  // Compared canonically: swapping a scope for its alias grants and revokes nothing.
+  const previouslyGranted = new Set(previousScopes.map(canonicalScope));
+  const requested = new Set<string>(deduped.map(canonicalScope));
 
   const newlyAddedPrivileged = deduped.filter(
-    (scope) => isPrivileged(scope) && !previouslyGranted.has(scope),
+    (scope) => isPrivileged(scope) && !previouslyGranted.has(canonicalScope(scope)),
   );
 
   if (newlyAddedPrivileged.length > 0) {
@@ -431,9 +434,9 @@ function authorizeRequestedScopes(
   // Preserve already-granted privileged scopes a non-staff caller omitted:
   // revoking a privileged scope is a staff-only mutation, so an omission is
   // treated as "leave it untouched" rather than a silent revoke.
-  const preservedPrivileged = Array.from(previouslyGranted).filter(
+  const preservedPrivileged = Array.from(new Set(previousScopes)).filter(
     (scope): scope is ApplicationScope =>
-      isPrivilegedScope(scope) && isPrivileged(scope) && !requested.has(scope),
+      isPrivilegedScope(scope) && isPrivileged(scope) && !requested.has(canonicalScope(scope)),
   );
   if (preservedPrivileged.length > 0) {
     logger.warn(
@@ -1276,8 +1279,9 @@ router.post(
       throw new BadRequestError('expiresInSeconds is only supported on machine credentials');
     }
 
-    const grantableScopes = new Set(application.scopes);
-    const ungrantable = requestedScopes.filter((scope) => !grantableScopes.has(scope));
+    const ungrantable = requestedScopes.filter(
+      (scope) => !includesScope(application.scopes, scope),
+    );
     if (ungrantable.length > 0) {
       throw new BadRequestError(
         `Credential scope(s) [${ungrantable.join(', ')}] are not granted to this application`,

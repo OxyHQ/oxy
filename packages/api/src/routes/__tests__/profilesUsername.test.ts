@@ -46,7 +46,7 @@ jest.mock('../../utils/logger', () => ({
 
 import { eq } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
-import { reputationBalances } from '../../db/schema/reputationBalances';
+import { ethosBalances } from '../../db/schema/ethosBalances';
 import { userFollows } from '../../db/schema/userFollows';
 import { userLinkedAccounts } from '../../db/schema/userLinkedAccounts';
 import { users } from '../../db/schema/users';
@@ -134,7 +134,7 @@ afterEach(() => {
 describe('GET /profiles/username/:username — eligibility gate', () => {
   it('404s a restricted-tier local account without attempting federation discovery', async () => {
     const username = handle('abuser');
-    await account({ username, accountStatus: 'active', reputationTier: 'restricted' });
+    await account({ username, accountStatus: 'active', ethosTier: 'restricted' });
 
     const res = await lookup(username);
 
@@ -145,7 +145,7 @@ describe('GET /profiles/username/:username — eligibility gate', () => {
 
   it('404s an archived local account without attempting federation discovery', async () => {
     const username = handle('gone');
-    await account({ username, accountStatus: 'archived', reputationTier: 'trusted' });
+    await account({ username, accountStatus: 'archived', ethosTier: 'trusted' });
 
     const res = await lookup(username);
 
@@ -196,7 +196,7 @@ describe('GET /profiles/username/:username — wire shape', () => {
       verified: true,
       type: 'local',
       accountStatus: 'active',
-      reputationTier: 'trusted',
+      ethosTier: 'trusted',
     });
     // Two real follow edges, so `_count` is a MEASUREMENT rather than a default.
     const follower = await account({ username: handle('follower') });
@@ -207,8 +207,8 @@ describe('GET /profiles/username/:username — wire shape', () => {
         { followerId: follower, followedId: id },
         { followerId: id, followedId: followed },
       ]);
-    // A real reputation snapshot, so `reputationTotal` is read rather than defaulted.
-    await getDb().insert(reputationBalances).values({ userId: id, total: 42 });
+    // A real ethos snapshot, so `ethosTotal` is read rather than defaulted.
+    await getDb().insert(ethosBalances).values({ userId: id, total: 42 });
 
     const [stored] = await getDb()
       .select({ createdAt: users.createdAt, updatedAt: users.updatedAt })
@@ -239,6 +239,8 @@ describe('GET /profiles/username/:username — wire shape', () => {
       updatedAt: stored.updatedAt.toISOString(),
       // Public since consuming apps began ranking accounts by standing. It is
       // the ONE gate column the serializer emits; see `publicUserProjection`.
+      ethosTier: 'trusted',
+      // Deprecated: the former names, sent beside the new ones.
       reputationTier: 'trusted',
       trustLevel: 0,
       // floor(42 / 10): the stored total reaches the wire only as the score.
@@ -252,6 +254,7 @@ describe('GET /profiles/username/:username — wire shape', () => {
       // Linked-account aliases (`docs/identity/linked-accounts.md`); none here.
       alsoKnownAs: [],
       _count: { followers: 1, following: 1 },
+      ethosTotal: 42,
       reputationTotal: 42,
     });
     expect(safeParseContract(userResponseSchema, res.body.data)).not.toBeNull();
@@ -320,17 +323,17 @@ describe('GET /profiles/username/:username — wire shape', () => {
 
   it('emits standing, but never the other gate columns it reads', async () => {
     const username = handle('gated');
-    await account({ username, accountStatus: 'active', reputationTier: 'high_trust' });
+    await account({ username, accountStatus: 'active', ethosTier: 'high_trust' });
 
     const res = await lookup(username);
 
     expect(res.status).toBe(200);
-    // `reputationTier` is the deliberate exception: consuming apps rank accounts
+    // `ethosTier` is the deliberate exception: consuming apps rank accounts
     // and have no other way to ask what standing one has. Publishing it discloses
     // nothing a reader could not already infer, because the punitive tier never
     // reaches this route — `discoverableUserPredicate()` drops `restricted` rows
     // before the serializer runs, leaving `new | trusted | high_trust | verified`.
-    expect(res.body.data?.reputationTier).toBe('high_trust');
+    expect(res.body.data?.ethosTier).toBe('high_trust');
     // The other two stay read-only gates, and this is the assertion that keeps
     // them that way.
     expect(res.body.data).not.toHaveProperty('accountStatus');
@@ -339,7 +342,7 @@ describe('GET /profiles/username/:username — wire shape', () => {
 
   it('never emits a restricted account at all, so its tier cannot leak', async () => {
     const username = handle('sanctioned');
-    await account({ username, accountStatus: 'active', reputationTier: 'restricted' });
+    await account({ username, accountStatus: 'active', ethosTier: 'restricted' });
 
     // The discoverability gate, not the serializer, is what makes publishing the
     // tier safe — so it is asserted here rather than assumed above.

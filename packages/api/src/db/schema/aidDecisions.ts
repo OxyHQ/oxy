@@ -2,9 +2,9 @@
  * What an Oxy aid program decided about a person (ADR 0071). A row is never
  * edited: a changed decision is a new row that names the one it supersedes.
  *
- * There is no column for reputation, civic standing or vouches, and there must
+ * There is no column for ethos, civic standing or vouches, and there must
  * never be one: they do not decide who receives aid (EU AI Act art. 5; GDPR
- * art. 22). `aidReputationBoundary.test.ts` pins this.
+ * art. 22). `aidEthosBoundary.test.ts` pins this.
  */
 import { sql } from 'drizzle-orm';
 import {

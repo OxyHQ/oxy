@@ -5,8 +5,8 @@
  * Two signal kinds:
  *  - ENDORSEMENTS: an owner endorses a member in a consuming app (e.g. adds them
  *    to a list / starter pack). The endorsement is weighted by the OWNER's
- *    reputation-derived ranking weight, summed into the member's per-app
- *    `app_user_signals.endorsement_score`, and awards the MEMBER reputation
+ *    ethos-derived ranking weight, summed into the member's per-app
+ *    `app_user_signals.endorsement_score`, and awards the MEMBER ethos
  *    (`endorsement_received`) within bounds: once per endorser, for a capped
  *    number of endorsers, never from a restricted endorser, and an endorser can
  *    pay out only so many members a day. The edge ledger (`app_endorsement_edges`) is the
@@ -39,16 +39,16 @@ import {
   appAffinitySeenEvents,
   appEndorsementEdges,
   appUserSignals,
-  reputationTransactions,
+  ethosTransactions,
   users,
 } from '../db/schema';
-import reputationService from './reputation.service';
+import ethosService from './ethos.service';
 import {
   ENDORSEMENT_MEMBER_MAX_AWARDS,
   ENDORSEMENT_OWNER_DAILY_AWARDS,
   ENDORSEMENT_RECEIVED_ACTION,
   INFLUENCE_MIN,
-} from '../utils/reputation.constants';
+} from '../utils/ethos.constants';
 import { decayAffinity, affinityEventWeight } from '../utils/recommendationWeights';
 import { logger } from '../utils/logger';
 import type { AppEndorsementInput, AppInterestInput, AppAffinityEvent } from '@oxy.so/contracts';
@@ -125,17 +125,17 @@ export function endorsementSourceActionId(ownerId: string, memberId: string): st
   return `endorsement:${digest}`;
 }
 
-/** Why an endorsement that was recorded for ranking paid no reputation. */
+/** Why an endorsement that was recorded for ranking paid no ethos. */
 type EndorsementAwardRefusal = 'owner_restricted' | 'member_at_cap' | 'owner_over_daily_budget';
 
 class AppSignalsService {
   /**
    * Resolve the standing of an endorsement giver: the ranking weight from the
-   * denormalized `users.reputation_rank_weight` (kept in sync by
+   * denormalized `users.ethos_rank_weight` (kept in sync by
    * `recalculateBalance`) and whether the giver is `restricted`.
    *
    * The column is `NOT NULL` with a floor default, so there is no "denorm field
-   * absent → recompute via the reputation service" branch. A row that is missing entirely
+   * absent → recompute via the ethos service" branch. A row that is missing entirely
    * resolves to the influence floor, and the edge insert that follows will be
    * refused by the foreign key anyway.
    */
@@ -144,20 +144,20 @@ class AppSignalsService {
   ): Promise<{ weight: number; restricted: boolean }> {
     const [owner] = await getDb()
       .select({
-        reputationRankWeight: users.reputationRankWeight,
-        reputationTier: users.reputationTier,
+        ethosRankWeight: users.ethosRankWeight,
+        ethosTier: users.ethosTier,
       })
       .from(users)
       .where(eq(users.id, ownerId))
       .limit(1);
     return {
-      weight: owner?.reputationRankWeight ?? INFLUENCE_MIN,
-      restricted: owner?.reputationTier === 'restricted',
+      weight: owner?.ethosRankWeight ?? INFLUENCE_MIN,
+      restricted: owner?.ethosTier === 'restricted',
     };
   }
 
   /**
-   * Whether this endorsement may pay the member reputation. The edge and its
+   * Whether this endorsement may pay the member ethos. The edge and its
    * ranking weight are recorded either way; this only gates the points.
    *
    * Cheapest check first. A repeat of an endorsement already paid is not decided
@@ -174,12 +174,12 @@ class AppSignalsService {
     const db = getDb();
     const [received] = await db
       .select({ n: sql<number>`count(*)::int` })
-      .from(reputationTransactions)
+      .from(ethosTransactions)
       .where(
         and(
-          eq(reputationTransactions.userId, memberId),
-          eq(reputationTransactions.actionType, ENDORSEMENT_RECEIVED_ACTION),
-          eq(reputationTransactions.status, 'active'),
+          eq(ethosTransactions.userId, memberId),
+          eq(ethosTransactions.actionType, ENDORSEMENT_RECEIVED_ACTION),
+          eq(ethosTransactions.status, 'active'),
         ),
       );
     if ((received?.n ?? 0) >= ENDORSEMENT_MEMBER_MAX_AWARDS) return 'member_at_cap';
@@ -319,7 +319,7 @@ class AppSignalsService {
         ownerRestricted,
       );
       if (refusal === null) {
-        await reputationService.award({
+        await ethosService.award({
           userId: memberId,
           actionType: ENDORSEMENT_RECEIVED_ACTION,
           applicationId,
@@ -329,7 +329,7 @@ class AppSignalsService {
           targetEntityType: 'user',
         });
       } else {
-        logger.debug('appSignals: endorsement recorded for ranking, no reputation awarded', {
+        logger.debug('appSignals: endorsement recorded for ranking, no ethos awarded', {
           component: 'appSignals.service',
           applicationId,
           refusal,
@@ -382,7 +382,7 @@ class AppSignalsService {
     }
 
     // Subtract exactly the weight that was applied when the edge was added,
-    // regardless of the owner's current reputation.
+    // regardless of the owner's current ethos.
     await db
       .update(appUserSignals)
       .set({
@@ -392,7 +392,7 @@ class AppSignalsService {
         and(eq(appUserSignals.applicationId, applicationId), eq(appUserSignals.userId, memberId)),
       );
 
-    // The member's reputation award is intentionally NOT reversed here — an
+    // The member's ethos award is intentionally NOT reversed here — an
     // endorsement that happened still happened; only the live ranking signal is
     // withdrawn. (Reversals are a staff/dispute action on the ledger.)
     result.removed += 1;

@@ -119,9 +119,9 @@ describe('GET /search — discoverability gate', () => {
 
   it('excludes a restricted-tier account while returning trusted and default-tier matches', async () => {
     const term = token();
-    const trusted = await account({ username: `trusted${term}`, reputationTier: 'trusted' });
+    const trusted = await account({ username: `trusted${term}`, ethosTier: 'trusted' });
     const untiered = await account({ username: `untiered${term}` });
-    await account({ username: `restricted${term}`, reputationTier: 'restricted' });
+    await account({ username: `restricted${term}`, ethosTier: 'restricted' });
 
     const res = await search({ query: term });
 
@@ -262,9 +262,9 @@ describe('GET /search — ordering and pagination', () => {
     const federated = await account({
       username: `fed${term}`,
       type: 'federated',
-      reputationRankWeight: 3,
+      ethosRankWeight: 3,
     });
-    const native = await account({ username: `nat${term}`, reputationRankWeight: 0.1 });
+    const native = await account({ username: `nat${term}`, ethosRankWeight: 0.1 });
 
     const res = await search({ query: term });
 
@@ -275,7 +275,7 @@ describe('GET /search — ordering and pagination', () => {
     const term = token();
     const seeded: string[] = [];
     for (let index = 0; index < 5; index += 1) {
-      seeded.push(await account({ username: `p${index}${term}`, reputationRankWeight: 1 }));
+      seeded.push(await account({ username: `p${index}${term}`, ethosRankWeight: 1 }));
     }
 
     const page1 = await search({ query: term, page: '1', limit: '2' });

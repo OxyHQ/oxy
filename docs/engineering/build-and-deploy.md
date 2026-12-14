@@ -660,7 +660,7 @@ Build-vs-source distinction: production/Docker consumes the built `dist/` (the D
 - `packages/core/src/server/deadline.ts` — `withDeadline(work, { timeoutMs, signal })` (stop waiting for work that can only be abandoned: a DNS lookup, a read-only fetch; never a write)
 - `packages/core/src/server/cors.ts` — `createOxyCors({ appOrigins, allowCredentials })` (deny-by-default allowlist, auto-allows `*.oxy.so`, NEVER wildcard+credentials)
 - `packages/core/src/server/verifySecret.ts` — `verifySecret(provided, expected)` (constant-time `crypto.timingSafeEqual` + length guard)
-- `packages/core/src/api/reputation.ts` — `oxy.reputation` (read-only reads; awards via `OxyServer.reputation.award`). It declares NO wire types: the family lives in `packages/contracts/src/reputation.ts` (see "Oxy Trust" section)
+- `packages/core/src/api/ethos.ts` — `oxy.ethos` (read-only reads; awards via `OxyServer.ethos.award`). It declares NO wire types: the family lives in `packages/contracts/src/ethos.ts` (see "Oxy Trust" section)
 - `packages/protocol/src/envelope/canonicalJson.ts` — `canonicalize(value)` (recursive key-sort/JCS-style canonical JSON); `signedRecordSigningInput` is beside it in `signingInput.ts`; used by both client signing and server verify
 - `packages/core/src/api/identity.ts` — `oxy.identity`: `resolveDid`, `did`, `authMethods`, `rootStatus`, `rotateKey`, `export`, `links.*`, `domains.*`, `backup.*`
 - `packages/core/src/api/civic.ts` — `oxy.civic`: `publicCard`, `idPayload`, `buildAttestQrPayload`, `attest`, `validation.*`, `vouch`, `withdrawVouch`, `personhood`, `credentials.*`; QR parsers in `src/civic/payloads.ts` (`@oxy.so/core/civic`)

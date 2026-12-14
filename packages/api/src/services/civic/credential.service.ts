@@ -21,7 +21,7 @@
  *  2. APP/ORG-ISSUED ({@link issueOrgCredential}, internal seam) — the Oxy
  *     CUSTODIAL key signs on behalf of an Application DID (`issuer === OXY_DID`,
  *     `subject === holderDid`) and lands on the HOLDER's chain. This mirrors
- *     `reputation_attestation` (see `attestation.service.ts`): the server reads
+ *     `ethos_attestation` (see `attestation.service.ts`): the server reads
  *     the holder's chain head + retries the multi-writer race. A user cannot
  *     forge one (they lack `OXY_PRIVATE_KEY`).
  *

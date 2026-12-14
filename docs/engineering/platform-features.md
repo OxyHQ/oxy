@@ -20,18 +20,20 @@ The public projection must carry `character` through both `publicUserColumns` an
 
 **Production "Oxy" team workspace:** `_id 6a2f9d8989b795cfdfac350f`, slug `oxy`, owned by user `oxy` (`_id 69b2d3df5d12f58c9800d651`, username `oxy`, email `hello@oxy.so` — DISTINCT from the human account `nate`, `_id 6981c9178fcdefaf81988ffb`, `nate@oxy.so`). All 12 official Applications assigned to it. Migration `scripts/migrate-workspaces.ts` ran (idempotent).
 
-## Oxy Trust — Reputation System (#217 + #219, 2026-06-16)
+## Ethos by Oxy — the Oxy Trust ledger (#217 + #219, 2026-06-16)
+
+**Ethos** is the Oxy ecosystem's standing system, called *Reputation* until 2026-12-14; the former names remain as deprecated aliases (see [docs/ethos](../ethos/README.md)).
 
 **Full hard replacement of the karma system. NO back-compat. Karma collections (`karmas`, `karmarules`) NOT auto-dropped — manual drop after migration verification.**
 
 ### API models (`packages/api/src/models/`)
-- `ReputationTransaction` (collection `reputationtransactions`): ledger; `status` active|reversed|voided; `category` content|social|trust|moderation|physical|penalty|other; `sourceActionId` for idempotency.
-- `ReputationBalance` (collection `reputationbalances`): cached per-user; `total`, `positive`, `negative`, `breakdown`, `reliability`, `trustTier`, `influence`; recalculated on demand.
-- `ReputationDispute` (collection `reputationdisputes`): dispute lifecycle for contested transactions.
-- `ReputationRule` (collection `reputationrules`): configurable award rules (replaces `KarmaRule`).
+- `EthosTransaction` (table `ethos_transactions`): ledger; `status` active|reversed|voided; `category` content|social|trust|moderation|physical|penalty|other; `sourceActionId` for idempotency.
+- `EthosBalance` (table `ethos_balances`): cached per-user; `total`, `positive`, `negative`, `breakdown`, `reliability`, `trustTier`, `influence`; recalculated on demand.
+- `EthosDispute` (removed with disputes): dispute lifecycle for contested transactions.
+- `EthosRule` (now rules in code): configurable award rules (replaces `KarmaRule`).
 - **Deleted:** `Karma.ts`, `KarmaRule.ts`, `karma.controller.ts`, `karma.routes.ts`, `karma.schemas.ts`, the `KARMA` const, `UserStatistics.karma` field.
 
-### Service (`packages/api/src/services/reputation.service.ts`)
+### Service (`packages/api/src/services/ethos.service.ts`)
 Single source of truth. Key methods:
 - `award(input)` — rule-driven, respects cooldown, idempotent on `(applicationId, sourceActionId)` via sparse partial-unique index.
 - `reverseTransaction(id)` — marks original `reversed` + inserts compensating `-points active` txn → nets to zero. Never deletes.
@@ -39,7 +41,7 @@ Single source of truth. Key methods:
 - `recalculateBalance(userId)` — aggregates `active`-only txns → total/positive/negative/breakdown + reliability + trustTier + influence.
 - `getBalance(userId)`, `getInfluence(userId, context)`, `createDispute`, `resolveDispute`.
 
-### Routes (`/reputation`)
+### Routes (`/ethos`)
 - `GET /leaderboard`, `GET /rules`, `POST /rules` (staff)
 - `GET /:userId/balance`, `POST /award` (service-token OR staff; regular users 403; service-token resolves `applicationId`/`credentialId` from `req.serviceApp`)
 - `GET /:userId/transactions`, `GET /:userId/influence?context=default|report|moderation|ranking`
@@ -47,26 +49,26 @@ Single source of truth. Key methods:
 - `POST /:userId/recalculate` (staff)
 - `POST /disputes`, `GET /disputes` (staff queue), `GET /:userId/disputes`, `POST /disputes/:id/resolve` (staff)
 
-### Constants (`packages/api/src/utils/reputation.constants.ts`)
+### Constants (`packages/api/src/utils/ethos.constants.ts`)
 - Trust tiers (top-down): `restricted` (total<0 OR abuseScore>=0.5) → `verified` (User.verified) → `high_trust` (total>=500) → `trusted` (total>=100) → `new`.
 - Influence clamped [0.1, 3.0]; base=clamp(0.1+total/500); moderation factor map: `{restricted:0, new:0.5, trusted:1.0, high_trust:1.25, verified:1.5}`; restricted floors ALL weights to 0.1.
 - Reliability source keys: `report_confirmed`/`report_rejected`; abuseScore smoothing window=5.
 
 ### Rate-limit prefixes (reputation)
-`rl:reputation:read:`, `rl:reputation:award:`, `rl:reputation:admin:`, `rl:reputation:dispute:`
+`rl:ethos:read:`, `rl:ethos:award:`, `rl:ethos:admin:`, `rl:ethos:dispute:`
 
 ### Migration
-There is none, and there is nothing pending. Karma was hard-replaced by the reputation ledger (b28f886b, PRs #217/#219), and there was no karma data to move. `scripts/migrate-karma-to-reputation.ts` was therefore a documented no-op against production and has been deleted. Do not re-add a "balances read 0 until the migration runs" note: it was never true after b28f886b, and the data it would have read no longer exists.
+There is none, and there is nothing pending. Karma was hard-replaced by the ethos ledger (b28f886b, PRs #217/#219), and there was no karma data to move. `scripts/migrate-karma-to-reputation.ts` was therefore a documented no-op against production and has been deleted. Do not re-add a "balances read 0 until the migration runs" note: it was never true after b28f886b, and the data it would have read no longer exists.
 
-### Types (`@oxy.so/contracts` — `src/reputation.ts`)
-**`@oxy.so/contracts` owns the whole reputation type family** — the closed value sets (`REPUTATION_CATEGORIES`, `TRUST_TIERS`, `REPUTATION_TRANSACTION_STATUSES`, `REPUTATION_TARGET_ENTITY_TYPES`, `REPUTATION_DISPUTE_STATUSES`, `REPUTATION_INFLUENCE_CONTEXTS`), the response entities (`ReputationTransaction`, `ReputationBalanceSummary` / `ReputationBalance` / `ReputationBalanceView`, `ReputationBalanceBreakdown`, `ReputationInfluence`, `ReputationReliability`, `ReputationDispute`, `ReputationRule`, `ReputationLeaderboardUser` / `ReputationLeaderboardEntry`, `ReputationInfluenceResult`, `ReverseReputationTransactionResult`), the write-endpoint request schemas + input types, and the `isFullReputationBalance` narrowing guard. `@oxy.so/core` declares NONE of them and re-exports NONE of them; every consumer imports from `@oxy.so/contracts` directly.
-- The API's Drizzle schema enums (`ReputationTransaction`/`ReputationRule`/`ReputationDispute`/`ReputationBalance`/`User`) and its `validate({ body })` schemas import the SAME tuples/schemas, so a value set cannot be widened on one side only. `packages/api/src/utils/reputation.constants.ts` keeps only the numeric TUNABLES.
-- Each serializer in `packages/api/src/routes/reputation.routes.ts` builds a `const dto: <ContractType>` (compile-time guard: a missing field, an undeclared field, or a `Date` where the wire promises an ISO string all fail `tsc` and name the field) and returns `schema.parse(dto)` (runtime guard). Do NOT loosen a serializer's return type back to `Record<string, unknown>` — that is exactly what let the `/:userId/balance` view split diverge from the SDK type silently.
+### Types (`@oxy.so/contracts` — `src/ethos.ts`)
+**`@oxy.so/contracts` owns the whole ethos type family** — the closed value sets (`ETHOS_CATEGORIES`, `TRUST_TIERS`, `ETHOS_TRANSACTION_STATUSES`, `ETHOS_TARGET_ENTITY_TYPES`, `ETHOS_DISPUTE_STATUSES`, `ETHOS_INFLUENCE_CONTEXTS`), the response entities (`EthosTransaction`, `EthosBalanceSummary` / `EthosBalance` / `EthosBalanceView`, `EthosBalanceBreakdown`, `EthosInfluence`, `EthosReliability`, `EthosDispute`, `EthosRule`, `EthosLeaderboardUser` / `EthosLeaderboardEntry`, `EthosInfluenceResult`, `ReverseEthosTransactionResult`), the write-endpoint request schemas + input types, and the `isFullEthosBalance` narrowing guard. `@oxy.so/core` declares NONE of them and re-exports NONE of them; every consumer imports from `@oxy.so/contracts` directly.
+- The API's Drizzle schema enums (`EthosTransaction`/`EthosRule`/`EthosDispute`/`EthosBalance`/`User`) and its `validate({ body })` schemas import the SAME tuples/schemas, so a value set cannot be widened on one side only. `packages/api/src/utils/ethos.constants.ts` keeps only the numeric TUNABLES.
+- Each serializer in `packages/api/src/routes/ethos.routes.ts` builds a `const dto: <ContractType>` (compile-time guard: a missing field, an undeclared field, or a `Date` where the wire promises an ISO string all fail `tsc` and name the field) and returns `schema.parse(dto)` (runtime guard). Do NOT loosen a serializer's return type back to `Record<string, unknown>` — that is exactly what let the `/:userId/balance` view split diverge from the SDK type silently.
 
-### SDK (`@oxy.so/core` — `oxy.reputation`)
+### SDK (`@oxy.so/core` — `oxy.ethos`)
 - Read-only for people: `balance(userId?)` (no id = the signed-in user's full balance), `transactions(userId?, { limit, offset })`, `leaderboard({ limit, offset })`, `rules()`, `influence(userId?, context?)`.
-- Awards come only from apps, server-side: `OxyServer.reputation.award` (service token with `reputation:write`), which sweeps `GET:/reputation/`.
-- Nobody at Oxy moves a person's reputation by hand: there are no staff rule edits, reversals, voids, recalculations or disputes in the SDK.
+- Awards come only from apps, server-side: `OxyServer.ethos.award` (service token with `ethos:write`), which sweeps `GET:/ethos/`.
+- Nobody at Oxy moves a person's ethos by hand: there are no staff rule edits, reversals, voids, recalculations or disputes in the SDK.
 - **Deleted:** karma mixin + `KarmaRule`/`KarmaHistory`/`KarmaLeaderboardEntry`/`KarmaAwardRequest` types + `User.karma` field + `UserStats.karmaScore`.
 - **SEMVER NOTE:** the karma removal was a breaking change. Peer ranges in `@oxy.so/services` were updated at publish time.
 
@@ -104,7 +106,7 @@ All limiters use `rate-limit-redis` with a shared ioredis client. The factory `r
 - `rl:social-auth:`
 - `rl:email:inbound:` (+ `rl:email:inbound:rcpt:`), `rl:email:proxy:` — the inbound webhook is verified and charged to its own budgets before the global limiters, which skip it (`isEmailInboundWebhookPath`)
 - `rl:userdata:write:`
-- `rl:reputation:read:`, `rl:reputation:award:`, `rl:reputation:admin:`, `rl:reputation:dispute:`
+- `rl:ethos:read:`, `rl:ethos:award:`, `rl:ethos:admin:`, `rl:ethos:dispute:`
 - `rl:auth:session-approve-info:`, `rl:auth:session-authorize-signed:` — Commons QR handoff endpoints
 - `rl:auth:session-finalize:` — OAuth-bound Commons approval finalize (issue #691 Phase 3, `POST /auth/session/finalize/:sessionToken`); `rl:auth:session-deliver:` — automatic push delivery (Phase 4, bearer-required); `rl:auth:session-opened:` — delivery-opened progress ping (Phase 4, no bearer)
 - `rl:identity:export:` (5/hr — signed data export), `rl:identity:domainreq:`, `rl:identity:domainverify:` — domain verification
@@ -125,7 +127,7 @@ All limiters use `rate-limit-redis` with a shared ioredis client. The factory `r
 
 **Search by pasted profile URL.** Pasting an `x.com`, `instagram.com`, or `bsky.app` profile link into search now finds the account we hold under its federated handle (`nasa@x.com`) — previously unreachable by substring match, since we store the bridged identity, not the URL. `peopleSearchMatch` (`packages/api/src/utils/profileQuery.ts`) is the ONE chokepoint `/search`, `/profiles/search`, and `POST /users/search` all funnel through: when the pasted text parses as a network profile URL (via `federatedUsernameFromUpstreamUrl`, the SAME `FederationNetwork.storedUsername` rule the ingest path uses — never a second parsing rule, which is exactly how the Bluesky `.bsky.social`-suffix-dropping case would have silently diverged from ingest), the exact match REPLACES the fuzzy match rather than joining it, and a URL that parses but matches nobody returns zero rows rather than falling back to a fuzzy search. The URL is parsed only, never fetched — fetching a user-supplied URL from a search endpoint would be an SSRF surface for no benefit.
 
-**People search ranking and filters.** `peopleSearchOrder(term)` (`packages/api/src/utils/profileQuery.ts`) is the ONE order `/profiles/search`, `/search` and `POST /users/search` apply, before `OFFSET`/`LIMIT`: relevance tier (`PEOPLE_SEARCH_TIERS`: exact username or federated handle local part, username prefix, exact name, name or name-word prefix, substring of username or name, anything else — description, location, a linked alias), then native before federated within a tier, reputation, shorter username, `id`. Relevance outranks origin on purpose: `nate@mstdn.social` beats `notasdenate` for `nate`, while `nate` (local) still beats `nate@mstdn.social`. The tier only orders the rows `peopleSearchMatch` admitted, so it needs no index. `GET /profiles/search?type=local` (or any `users.type`) and `&kind=personal` (any `users.kind`) narrow to the row's own values — both already on every result, so a filter reveals nothing new — and `type` other than `federated` skips remote discovery.
+**People search ranking and filters.** `peopleSearchOrder(term)` (`packages/api/src/utils/profileQuery.ts`) is the ONE order `/profiles/search`, `/search` and `POST /users/search` apply, before `OFFSET`/`LIMIT`: relevance tier (`PEOPLE_SEARCH_TIERS`: exact username or federated handle local part, username prefix, exact name, name or name-word prefix, substring of username or name, anything else — description, location, a linked alias), then native before federated within a tier, ethos, shorter username, `id`. Relevance outranks origin on purpose: `nate@mstdn.social` beats `notasdenate` for `nate`, while `nate` (local) still beats `nate@mstdn.social`. The tier only orders the rows `peopleSearchMatch` admitted, so it needs no index. `GET /profiles/search?type=local` (or any `users.type`) and `&kind=personal` (any `users.kind`) narrow to the row's own values — both already on every result, so a filter reveals nothing new — and `type` other than `federated` skips remote discovery.
 
 **People search ignores accents and letter forms.** `facu diaz` finds `Facu Díaz` and `judit` finds `Ｊｕｄｉｔ`. Folded text is STORED, not computed per query: `people_search_documents` (one per account) and `people_search_places` (one per saved place), kept by triggers on every write path (`packages/api/src/db/schema/peopleSearchTriggers.ts`: the versioned `people_search_fold_v1`, bounded input, never edit a released version). The API backfills and verifies existing rows itself, one throttled batch at a time (`services/peopleSearchBackfill.service.ts`; it starts no batch outside 02:00-06:00 UTC, set by `PEOPLE_SEARCH_BACKFILL_BLOCKED_WINDOWS` in `config/peopleSearchFlags.ts`). Search reads the documents only where that file's rollout is `enforce` AND the backfill marked them ready (today `off`; going to `shadow`, then `enforce`, is a reviewed code change, there is no environment variable); `shadow` serves the previous query and logs how the folded one compares (`peopleSearch.shadow`, never the term). A term is folded and then LIKE-escaped in SQL (folding turns fullwidth wildcards into live ones). The folded query (`utils/foldedPeopleSearch.ts`) matches, filters, ranks and pages on `people_search_documents` alone and reads `users` for the accounts of the page only; `/profiles/search` sends just the accounts that may be linked through the identity graph (`identityGroupCandidatesQuery`, which must stay a superset of what `external_identity_group_members` connects).
 
@@ -199,7 +201,7 @@ Rule: test identity/SSO flows on the EMULATOR, or on a physical device holding o
 
 ## Commons Civic Identity Layer — Oxy ID (Fases 0–4)
 
-**Concept:** Commons by Oxy (`packages/commons`, native-only) is the user-facing UI for their **"Oxy ID"** — a self-sovereign civic identity built on DID + cryptographic keys + verifiable reputation + credentials + proof-of-personhood. The civic ENGINE lives server-side in `packages/api/src/services/civic/` + `packages/api/src/routes/civic.ts`. Ownership is proven by CRYPTO (per-subject hash-chained signed records), not by Oxy granting it. There is **zero "DNI"** terminology anywhere — the canonical name is "Oxy ID".
+**Concept:** Commons by Oxy (`packages/commons`, native-only) is the user-facing UI for their **"Oxy ID"** — a self-sovereign civic identity built on DID + cryptographic keys + verifiable ethos + credentials + proof-of-personhood. The civic ENGINE lives server-side in `packages/api/src/services/civic/` + `packages/api/src/routes/civic.ts`. Ownership is proven by CRYPTO (per-subject hash-chained signed records), not by Oxy granting it. There is **zero "DNI"** terminology anywhere — the canonical name is "Oxy ID".
 
 **Civic contracts:** `packages/contracts/src/civic.ts` — Zod schemas + inferred types for all civic surfaces. Consumed as `workspace:*` by api/core/services. **NOT published to npm.** Do not bump `@oxy.so/contracts` version for civic-only additions until Fases 0–4 are deployed and stable.
 
@@ -211,9 +213,9 @@ Rule: test identity/SSO flows on the EMULATOR, or on a physical device holding o
 - **`signedRecordSigningInput` / `canonicalize`** from `packages/core/src/crypto/canonicalJson.ts` — signing input is `canonicalize(envelopeWithoutSignature)`. Used identically by client and server.
 - **`verifyEnvelope` branching** in `packages/api/src/services/signedRecord.service.ts`: issuer === subject → self-signed (verify against subject's current VM); issuer === `OXY_DID` → custodial (verify via `verifySecret`-gated Oxy key); else → untrusted, reject.
 
-### Fase 1 — Oxy Trust Civic Engine (reputation via attestations)
+### Fase 1 — Oxy Trust Civic Engine (ethos via attestations)
 
-Reputation awards are NEVER self-issued. The flow: users generate signed attestation payloads client-side → civic service evaluates quorum/rules → calls `reputationService.award(...)` in-process with `emitAttestation:true` → awards are appended to the ledger as Oxy-signed `reputation_attestation` records.
+Ethos awards are NEVER self-issued. The flow: users generate signed attestation payloads client-side → civic service evaluates quorum/rules → calls `ethosService.award(...)` in-process with `emitAttestation:true` → awards are appended to the ledger as Oxy-signed `ethos_attestation` records.
 
 **Award weights (civic categories):**
 | Action | Points | Category |
@@ -225,7 +227,7 @@ Reputation awards are NEVER self-issued. The flow: users generate signed attesta
 | `personhood_vouched` | +5 | `trust` |
 | `vouch_slashed` | -20 | `penalty` |
 
-**Trust tiers** (same as base reputation): new → trusted (≥100) → high_trust (≥500) → verified (`User.verified`) → restricted (total<0 or abuseScore≥0.5).
+**Trust tiers** (same as base ethos): new → trusted (≥100) → high_trust (≥500) → verified (`User.verified`) → restricted (total<0 or abuseScore≥0.5).
 
 ### Fase 2 — Anti-gaming (real-life QR attestation + validator jury)
 
@@ -249,7 +251,7 @@ Reputation awards are NEVER self-issued. The flow: users generate signed attesta
 
 **Mechanism:** multi-signal web-of-trust combining signed personhood vouches + real-life attestations + biometric confirmation.
 
-**`utils/personhoodDerive.ts`:** evidence scoring formula — `evidence = 0.50 × vouches + 0.35 × realLife + 0.15 × biometric`; threshold θ = 0.60; if evidence ≥ θ, sets `User.verified = true` → reputation tier becomes `verified`.
+**`utils/personhoodDerive.ts`:** evidence scoring formula — `evidence = 0.50 × vouches + 0.35 × realLife + 0.15 × biometric`; threshold θ = 0.60; if evidence ≥ θ, sets `User.verified = true` → ethos tier becomes `verified`.
 
 **Vouch staking:** `POST /civic/vouch` — voucher signs a `personhood_vouch` record on-device; stake is burned if the vouch is later reversed (sets `vouch_slashed` penalty). `POST /civic/vouch/withdraw` — explicit withdrawal before system reversal avoids the slash penalty.
 
@@ -282,12 +284,12 @@ Reputation awards are NEVER self-issued. The flow: users generate signed attesta
 | Tab | Route group | Content |
 |-----|-------------|---------|
 | ID (default) | `(id)` | Oxy ID card + DID + verifications + domain badges |
-| Reputation | `(reputation)` | Standing hero + Skia composition donut + civic-duty CTA + signed activity ledger |
+| Ethos | `(reputation)` | Standing hero + Skia composition donut + civic-duty CTA + signed activity ledger |
 | Settings | `(settings)` | Trust & verification → Proof of personhood → Credentials |
 
 - Active tab tint = `colors.text`; indicator/ripple = `primarySubtle`; background = `card`.
 - **Scan FAB:** Bloom `Fab` on the ID landing screen opens `app/(scan)/` as a `fullScreenModal` — handles both `oxycommons://attest` (real-life attestation) and `oxycommons://approve` (sign-in handoff).
-- **Reputation screen:** `components/reputation/*` — standing hero, Skia composition donut (shows breakdown arc per category), civic-duty CTA (prompts next action to grow standing), signed activity ledger (reads `GET /reputation/:userId/transactions` + `GET /civic/attest/history`).
+- **Ethos screen:** `components/reputation/*` — standing hero, Skia composition donut (shows breakdown arc per category), civic-duty CTA (prompts next action to grow standing), signed activity ledger (reads `GET /ethos/:userId/transactions` + `GET /civic/attest/history`).
 - **QR schemes:** ALL use `oxycommons://` — `oxycommons://card` (share identity card), `oxycommons://attest?subject=…&ctx=…&nonce=…&exp=…` (real-life attestation), `oxycommons://approve?v=1&code=<authorizeCode>&...` (sign-in handoff). `oxydni://` scheme is removed entirely.
 
 

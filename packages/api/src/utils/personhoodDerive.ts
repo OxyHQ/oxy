@@ -4,7 +4,7 @@
  * DB-free and side-effect-free — `personhood.service.recomputePersonhood`
  * aggregates the raw inputs (the weighted vouch sum, real-life count, biometric
  * flag, sybil penalty) and feeds them here; the returned snapshot is persisted
- * on `PersonhoodStatus`. Mirrors the structure of `reputationDerive.ts`.
+ * on `PersonhoodStatus`. Mirrors the structure of `ethosDerive.ts`.
  *
  * ## Formula
  *
@@ -45,7 +45,7 @@
  * Every constant lives in `civic.constants.ts` — nothing here is hardcoded.
  */
 
-import { clamp } from './reputation.constants';
+import { clamp } from './ethos.constants';
 import {
   PERSONHOOD_THRESHOLD,
   PERSONHOOD_VOUCH_TARGET,

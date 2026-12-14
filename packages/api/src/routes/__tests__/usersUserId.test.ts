@@ -148,7 +148,7 @@ describe('GET /users/:userId', () => {
       _id: targetUserId,
       username: 'abuser',
       accountStatus: 'active',
-      reputationTier: 'restricted',
+      ethosTier: 'restricted',
     });
 
     const res = await requestJson(server, targetUserId);
@@ -174,7 +174,7 @@ describe('GET /users/:userId', () => {
       _id: targetUserId,
       username: 'nate',
       accountStatus: 'active',
-      reputationTier: 'trusted',
+      ethosTier: 'trusted',
     });
 
     const res = await requestJson(server, targetUserId);

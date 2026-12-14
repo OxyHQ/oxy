@@ -26,7 +26,7 @@ import {
   decayAffinity,
 } from '../../utils/recommendationWeights';
 
-jest.mock('../reputation.service', () => ({
+jest.mock('../ethos.service', () => ({
   __esModule: true,
   default: { award: jest.fn() },
 }));

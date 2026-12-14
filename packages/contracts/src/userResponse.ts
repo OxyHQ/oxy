@@ -227,13 +227,13 @@ export const userResponseSchema = z
     name: userNameSchema,
     verified: z.boolean().optional(),
     /**
-     * Reputation level 0-4 (`deriveTrustLevel`), from reputation alone. 0 means
+     * Ethos level 0-4 (`deriveTrustLevel`), from ethos alone. 0 means
      * none yet (or restricted: never distinguishable). Apps draw the trust badge
      * from it; `verified` keeps its own meaning.
      */
     trustLevel: trustLevelSchema.optional(),
     /**
-     * Reputation as a continuous 0-100 score (`deriveTrustScore`), the badge's
+     * Ethos as a continuous 0-100 score (`deriveTrustScore`), the badge's
      * continuous input. Same inputs and same 0 rule as `trustLevel`.
      */
     trustScore: trustScoreSchema.optional(),

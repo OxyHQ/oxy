@@ -211,6 +211,7 @@ export {
 
 export { recommendationRequestCheck } from './recommendations';
 
+export { isFullEthosBalance } from './ethos';
 export { isFullReputationBalance } from './reputation';
 
 export {

@@ -11,7 +11,7 @@ name: Backfill CrowdSource identity signals
 # OUTPUT: counts only. No ids, countries or dates.
 #
 # ALWAYS run dry FIRST (the default): it writes nothing and prints what a real
-# run would mark. See docs/reputation/identity-signals.md for what must be true
+# run would mark. See docs/ethos/identity-signals.md for what must be true
 # on CrowdSource before a real run.
 
 on:

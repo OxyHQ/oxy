@@ -15,7 +15,7 @@
  *    a passing description of a poisoned chain.
  *
  * The atomicity of the append + head advance, and the `{user_id, seq}`
- * `chain_conflict` backstop, are covered in `reputationCivic.postgres.test.ts`
+ * `chain_conflict` backstop, are covered in `ethosCivic.postgres.test.ts`
  * and are deliberately not restated.
  *
  * Every account is created per test, so no assertion depends on a table being

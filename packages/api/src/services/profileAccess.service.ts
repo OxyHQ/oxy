@@ -17,13 +17,13 @@ export async function decideProfileAccess(
   const [subject] = await getDb()
     .select({
       status: users.accountStatus,
-      reputationTier: users.reputationTier,
+      ethosTier: users.ethosTier,
       isPrivate: users.privacyIsPrivateAccount,
       profileVisible: users.privacyProfileVisibility,
     })
     .from(users)
     .where(and(eq(users.id, subjectAccountId), visibleOrganizationIdentityPredicate()));
-  if (subject?.status !== 'active' || subject.reputationTier === 'restricted')
+  if (subject?.status !== 'active' || subject.ethosTier === 'restricted')
     return decision(false, 'unavailable');
   if (subjectAccountId === requesterAccountId) return decision(true, 'owner');
   if (requesterAccountId) {

@@ -143,7 +143,7 @@ describe('GET /profiles/:userId/similar — target gate', () => {
 
   it('404s a restricted-tier target', async () => {
     currentUserId = await curatedAccount();
-    const target = await curatedAccount({ reputationTier: 'restricted' });
+    const target = await curatedAccount({ ethosTier: 'restricted' });
 
     const res = await similar(target);
 
@@ -258,7 +258,7 @@ describe('GET /profiles/:userId/similar — candidate eligibility', () => {
     const privateAccount = await curatedAccount({ privacyIsPrivateAccount: true });
     const sensitive = await curatedAccount({ isSensitive: true });
     const archived = await curatedAccount({ accountStatus: 'archived' });
-    const restricted = await curatedAccount({ reputationTier: 'restricted' });
+    const restricted = await curatedAccount({ ethosTier: 'restricted' });
 
     for (const candidate of [
       complete,
@@ -338,7 +338,7 @@ describe('GET /profiles/:userId/similar — wire shape', () => {
       color: 'sky',
       description: 'a description',
       verified: true,
-      reputationTier: 'trusted',
+      ethosTier: 'trusted',
       type: 'federated',
       federationActorUri: `https://remote.example/users/${username}`,
       federationDomain: 'remote.example',

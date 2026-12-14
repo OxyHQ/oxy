@@ -189,7 +189,7 @@ export type AccountCategoryKindGap = Exclude<
   (typeof ACCOUNT_CATEGORY_KINDS)[number]
 >;
 
-/** Denormalized mirror of `ReputationBalance.trustTier`. Same `satisfies` guard. */
+/** Denormalized mirror of `EthosBalance.trustTier`. Same `satisfies` guard. */
 export const TRUST_TIERS = [...CONTRACT_TRUST_TIERS] as const satisfies readonly TrustTier[];
 
 /** `never` while `TRUST_TIERS` covers the contract union. */
@@ -199,7 +199,7 @@ export type TrustTierGap = Exclude<TrustTier, (typeof TRUST_TIERS)[number]>;
 export const ACCOUNT_EXPIRY_DAYS = [30, 90, 180, 365] as const;
 
 /** The influence floor (`INFLUENCE_MIN`), the default ranking weight. */
-const DEFAULT_REPUTATION_RANK_WEIGHT = 0.1;
+const DEFAULT_ETHOS_RANK_WEIGHT = 0.1;
 
 /** Applied to a new account that declares no locale. */
 export const DEFAULT_USER_LANGUAGES = ['en-US'] as const;
@@ -210,7 +210,7 @@ export const DEFAULT_USER_LANGUAGES = ['en-US'] as const;
  *
  * `is_staff` alone used to open every staff surface this API has: the metrics
  * endpoint, the whole inference admin router, cost centres, platform statistics,
- * promotional grants, invoice closure, reputation moderation, store publishing,
+ * promotional grants, invoice closure, ethos moderation, store publishing,
  * topic resolution and the location cache. One boolean, and the two most
  * expensive things on that list — publishing what Oxy sells, and creating
  * customer balance out of nothing — sat behind the same flag as reading a
@@ -504,13 +504,13 @@ export const users = pgTable(
 
     // ---- standing ----------------------------------------------------------
     verified: boolean().notNull().default(false),
-    /** Mirror of `ReputationBalance.influence.rankingFeedbackWeight`. */
-    reputationRankWeight: doublePrecision().notNull().default(DEFAULT_REPUTATION_RANK_WEIGHT),
-    /** Mirror of `ReputationBalance.trustTier`. */
-    reputationTier: text({ enum: TRUST_TIERS }).notNull().default('new'),
+    /** Mirror of `EthosBalance.influence.rankingFeedbackWeight`. */
+    ethosRankWeight: doublePrecision().notNull().default(DEFAULT_ETHOS_RANK_WEIGHT),
+    /** Mirror of `EthosBalance.trustTier`. */
+    ethosTier: text({ enum: TRUST_TIERS }).notNull().default('new'),
     /**
-     * Mirror of the reputation-derived trust level (`deriveTrustLevel`, 0–4).
-     * Written only by `reputationService.recalculateBalance`; reputation is its
+     * Mirror of the ethos-derived trust level (`deriveTrustLevel`, 0–4).
+     * Written only by `ethosService.recalculateBalance`; ethos is its
      * sole input, so no role, payment or verification can set it.
      */
     trustLevel: smallint().notNull().default(0),
@@ -781,8 +781,6 @@ export const users = pgTable(
     index('users_lower_name_last_prefix_idx').on(sql`lower(${t.nameLast}) text_pattern_ops`),
     index('users_lower_name_display_prefix_idx').on(sql`lower(${t.nameDisplay}) text_pattern_ops`),
 
-    index('users_reputation_rank_weight_idx').on(t.reputationRankWeight),
-    index('users_reputation_tier_idx').on(t.reputationTier),
     index('users_is_sensitive_idx').on(t.isSensitive),
 
     // ---- closed value sets ------------------------------------------------
@@ -827,10 +825,7 @@ export const users = pgTable(
       sql`${t.accountStatus} in (${sql.raw(inList(ACCOUNT_STATUSES))})`,
     ),
     check('users_type_check', sql`${t.type} in (${sql.raw(inList(USER_TYPES))})`),
-    check(
-      'users_reputation_tier_check',
-      sql`${t.reputationTier} in (${sql.raw(inList(TRUST_TIERS))})`,
-    ),
+    check('users_ethos_tier_check', sql`${t.ethosTier} in (${sql.raw(inList(TRUST_TIERS))})`),
     check('users_trust_level_check', sql`${t.trustLevel} between 0 and 4`),
     check(
       'users_preference_theme_check',

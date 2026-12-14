@@ -28,8 +28,8 @@ import {
   type PolicyDecision,
   type ResourceRef,
   type CreateOxyNotificationRequest,
-  type AwardReputationInput,
-  type ReputationTransaction,
+  type AwardEthosInput,
+  type EthosTransaction,
   type ServiceLinkedAccountListResponse,
   accountAccessVerdictSchema,
   type AccountAccessVerdict,
@@ -108,7 +108,7 @@ import {
   type CapabilityExecutionAuthorization,
   type FirstPartyTask,
 } from '../api/agency';
-import { ReputationApi } from '../api/reputation';
+import { ETHOS_CACHE_PREFIX, EthosApi } from '../api/ethos';
 import { AppsApi } from '../api/apps';
 import { AccountsApi } from '../api/accounts';
 import {
@@ -247,8 +247,6 @@ function recordingTargetRoute(ownerUserId?: string): {
       }
     : { base: '/assets/service/app/recording-targets', headers: undefined };
 }
-
-const REPUTATION_CACHE_PREFIX = 'GET:/reputation/';
 
 function lane(ctx: OxyContext): ServiceLane {
   if (!ctx.service) {
@@ -1929,22 +1927,27 @@ export class ServerAgencyApi extends AgencyApi {
   }
 }
 
-export class ServerReputationApi extends ReputationApi {
+export class ServerEthosApi extends EthosApi {
   /**
-   * Award (or penalise) reputation to a user by `actionType`. Service token with
-   * `reputation:write` only — people never award reputation, and nobody at Oxy
-   * moves it by hand. Invalidates cached reputation reads.
+   * Award (or penalise) ethos to a user by `actionType`. Service token with
+   * `ethos:write` only — people never award ethos, and nobody at Oxy
+   * moves it by hand. Invalidates cached ethos reads.
    */
-  async award(input: AwardReputationInput): Promise<ReputationTransaction> {
-    const res = await lane(this.ctx).request<{ transaction: ReputationTransaction }>(
+  async award(input: AwardEthosInput): Promise<EthosTransaction> {
+    const res = await lane(this.ctx).request<{ transaction: EthosTransaction }>(
       'POST',
-      '/reputation/award',
+      '/ethos/award',
       input,
     );
-    this.ctx.oxy.cache.deletePrefix(REPUTATION_CACHE_PREFIX);
+    this.ctx.oxy.cache.deletePrefix(ETHOS_CACHE_PREFIX);
     return res.transaction;
   }
 }
+
+/** @deprecated Use `ServerEthosApi`. */
+export const ServerReputationApi: typeof ServerEthosApi = ServerEthosApi;
+/** @deprecated Use `ServerEthosApi`. */
+export type ServerReputationApi = ServerEthosApi;
 
 /** Whether a commit answer is the 202 of a commit Oxy still runs. */
 function isCommitting(answer: unknown): answer is { status: 'committing' } {

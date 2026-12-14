@@ -89,7 +89,7 @@ export async function loadSafetyGraph(ids: string[]) {
         id: users.id,
         status: users.accountStatus,
         kind: users.kind,
-        reputation: users.reputationTier,
+        ethos: users.ethosTier,
         private: users.privacyIsPrivateAccount,
         visible: users.privacyProfileVisibility,
       })
@@ -137,7 +137,7 @@ export async function loadSafetyGraph(ids: string[]) {
           id: users.id,
           status: users.accountStatus,
           kind: users.kind,
-          reputation: users.reputationTier,
+          ethos: users.ethosTier,
           private: users.privacyIsPrivateAccount,
           visible: users.privacyProfileVisibility,
         })
@@ -154,7 +154,7 @@ export async function loadSafetyGraph(ids: string[]) {
 type Graph = Awaited<ReturnType<typeof loadSafetyGraph>>;
 function available(graph: Graph, id: string) {
   const account = graph.accounts.get(id);
-  return account?.status === 'active' && account.reputation !== 'restricted';
+  return account?.status === 'active' && account.ethos !== 'restricted';
 }
 function approved(graph: Graph, child: string, other: string) {
   const profile = graph.profiles.get(child);

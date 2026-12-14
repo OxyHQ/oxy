@@ -142,7 +142,7 @@ beforeEach(() => {
   mockGetPublicUserById.mockResolvedValue({
     _id: '5f000000000000000000000a',
     accountStatus: 'active',
-    reputationTier: 'trusted',
+    ethosTier: 'trusted',
   });
 });
 

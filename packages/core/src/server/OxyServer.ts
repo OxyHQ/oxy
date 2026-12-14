@@ -54,7 +54,7 @@ import {
  * `serviceAuth` / `configureServiceAuth`, or — with neither — the process's
  * attested workload identity, ADR 0026), the Express / Socket.IO middleware,
  * account events, and the service-only methods of `assets`, `notifications`,
- * `linkedAccounts`, `agency` and `reputation`.
+ * `linkedAccounts`, `agency` and `ethos`.
  *
  * Node only.
  */
@@ -127,7 +127,7 @@ import {
   ServerCivicApi,
   ServerLinkedAccountsApi,
   ServerNotificationsApi,
-  ServerReputationApi,
+  ServerEthosApi,
 } from './namespaces';
 import {
   OxyCallerAccessResolver,
@@ -684,9 +684,14 @@ export class OxyServer extends OxyServices {
   override get apps(): ServerAppsApi {
     return this.namespace('apps', (context) => new ServerAppsApi(context));
   }
-  /** Reputation reads, plus `award`. */
-  override get reputation(): ServerReputationApi {
-    return this.namespace('reputation', (context) => new ServerReputationApi(context));
+  /** Ethos reads, plus `award`. */
+  override get ethos(): ServerEthosApi {
+    return this.namespace('ethos', (context) => new ServerEthosApi(context));
+  }
+
+  /** @deprecated Use `ethos`. Same instance. */
+  override get reputation(): ServerEthosApi {
+    return this.ethos;
   }
   /** Policy reads, plus the consumer-service decision lanes (ADR 0041). */
   override get safety(): ServerSafetyApi {

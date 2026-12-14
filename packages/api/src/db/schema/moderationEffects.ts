@@ -1,6 +1,6 @@
 /**
  * `moderation_effects` — the idempotent mapping between a published moderation
- * decision and the reputation it moved.
+ * decision and the ethos it moved.
  *
  * Ported from `models/ModerationEffect.ts`. This is the record that makes "one
  * penalty per incident" auditable rather than merely intended, and it carries
@@ -32,11 +32,11 @@
  * ## Indexes, with the query that decided each
  *
  * - `(incident_id, decision_revision)`. Both readers —
- *   `routes/moderationReputation.routes.ts` and
- *   `moderationReputation.service.ts` — filter by incident and sort by
+ *   `routes/moderationEthos.routes.ts` and
+ *   `moderationEthos.service.ts` — filter by incident and sort by
  *   `decisionRevision`, so one index answers the equality and the sort.
  * - `(principal_id, applied_at desc)`. The one reader
- *   (`routes/moderationReputation.routes.ts`) sorts by `appliedAt desc` with a
+ *   (`routes/moderationEthos.routes.ts`) sorts by `appliedAt desc` with a
  *   limit of 100.
  * - No index on `status` or `application_id`. Every
  *   `ModerationEffect` query in the package is listed above plus the two unique
@@ -65,7 +65,7 @@ import { applications } from './applications';
 import { conductStrikes } from './conductStrikes';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { moderationPolicies } from './moderationPolicies';
-import { reputationTransactions } from './reputationTransactions';
+import { ethosTransactions } from './ethosTransactions';
 import { identityBindings } from './identityBindings';
 import { users } from './users';
 
@@ -119,7 +119,7 @@ export const moderationEffects = pgTable(
      * trustworthy is the BINDING PROOF checked beside it: `resolveBindingProof`
      * requires `(bindingProofId, applicationId)` to match a live binding, and a
      * binding is created only by the named application itself — `POST
-     * /reputation/moderation/bindings` takes its `applicationId` from the
+     * /ethos/moderation/bindings` takes its `applicationId` from the
      * CREDENTIAL and requires the subject's own access token. Binding ids are
      * returned only to their creator and never echoed by a read path, so naming
      * another application's id here fails `no_binding_proof`.
@@ -177,7 +177,7 @@ export const moderationEffects = pgTable(
      */
     transactionId: text()
       .notNull()
-      .references(() => reputationTransactions.id, { onDelete: 'restrict' }),
+      .references(() => ethosTransactions.id, { onDelete: 'restrict' }),
     /**
      * The strike this effect created, when it carries risk.
      *
@@ -197,7 +197,7 @@ export const moderationEffects = pgTable(
      * `SET NULL` would rewrite a reversed effect into a false claim — a worse
      * lie than a refused delete. The ledger never deletes anyway.
      */
-    reversalTransactionId: text().references(() => reputationTransactions.id, {
+    reversalTransactionId: text().references(() => ethosTransactions.id, {
       onDelete: 'restrict',
     }),
     /** The emitting system's universal policy identifier. Not a row here. */

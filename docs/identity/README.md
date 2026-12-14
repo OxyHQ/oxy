@@ -6,7 +6,7 @@
 > engine is in `@oxy.so/api`; the crypto + SDK surface is in `@oxy.so/core`; wire
 > types are in `@oxy.so/contracts`.
 >
-> Related: [Root holders, enrollment and recovery](holders-and-recovery.md) · [The Oxy Keychain (ADR 0063)](keychain.md) · [Organization identity keys](organization-keys.md) · [Identity device backup](device-backup.md) · [Phase 2: every Android app on its own UID](phase-2-shared-uid-migration.md) · [iOS keychain access groups (ADR 0062)](ios-keychain-access-groups.md) · [Reputation / civic engine](../reputation/README.md) · [Nodes](../nodes/README.md) ·
+> Related: [Root holders, enrollment and recovery](holders-and-recovery.md) · [The Oxy Keychain (ADR 0063)](keychain.md) · [Organization identity keys](organization-keys.md) · [Identity device backup](device-backup.md) · [Phase 2: every Android app on its own UID](phase-2-shared-uid-migration.md) · [iOS keychain access groups (ADR 0062)](ios-keychain-access-groups.md) · [Ethos / civic engine](../ethos/README.md) · [Nodes](../nodes/README.md) ·
 > [External identities and aliases](external-identities.md) · [Linked accounts](linked-accounts.md) · [Account events (deletion → relying parties)](account-events.md) · [Deleted accounts' stored uploads](account-storage-deletion.md) · [Auth & session](../auth/README.md) · [Changelog](../CHANGELOG.md)
 
 ---
@@ -73,7 +73,7 @@ and server-to-server calls inside the VPC never reach it.
 
 A signed record is the atomic unit of the Oxy ID data model: a self-authored,
 cryptographically signed fact, appended to a **per-subject, per-collection hash
-chain**. This is the substrate for reputation attestations, real-life
+chain**. This is the substrate for ethos attestations, real-life
 attestations, validation verdicts, personhood vouches, credentials, and node
 registration.
 
@@ -84,7 +84,7 @@ registration.
 ```ts
 {
   version: 1 | 2,
-  type: 'identity' | 'profile' | 'reputation_attestation' | 'real_life_attestation'
+  type: 'identity' | 'profile' | 'ethos_attestation' | 'reputation_attestation' | 'real_life_attestation'
       | 'validation_verdict' | 'personhood_vouch' | 'credential' | 'node',
   subject: string,        // DID the record is about
   issuer: string,         // DID that signed it (=== subject when self-issued)
@@ -321,7 +321,7 @@ sequenceDiagram
 | Payload | Purpose | Key params |
 |---|---|---|
 | `oxycommons://card?did=<did>&v=1` | share Oxy ID card | `did` |
-| `oxycommons://attest?subject=<A.did>&ctx=<context>&nonce=<n>&exp=<ms>` | real-life attestation (see [reputation](../reputation/README.md)) | `subject`, `ctx`, `nonce`, `exp` (10-min TTL) |
+| `oxycommons://attest?subject=<A.did>&ctx=<context>&nonce=<n>&exp=<ms>` | real-life attestation (see [ethos](../ethos/README.md)) | `subject`, `ctx`, `nonce`, `exp` (10-min TTL) |
 | `oxycommons://approve?v=1&code=<authorizeCode>&...` | sign-in handoff | `code` (= public `authorizeCode`) |
 
 The legacy `oxydni://` scheme was removed entirely in the DNI→"Oxy ID" rename

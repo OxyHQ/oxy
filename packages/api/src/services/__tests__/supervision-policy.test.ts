@@ -68,11 +68,7 @@ describe('live supervised-personal policy', () => {
       else
         await getDb()
           .update(users)
-          .set(
-            state === 'restricted'
-              ? { reputationTier: 'restricted' }
-              : { accountStatus: 'archived' },
-          )
+          .set(state === 'restricted' ? { ethosTier: 'restricted' } : { accountStatus: 'archived' })
           .where(eq(users.id, guardian));
       expect(await decideMessages([child, contact], child, consumer)).toMatchObject({
         allowed: false,

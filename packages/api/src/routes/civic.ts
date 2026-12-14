@@ -72,7 +72,7 @@ import {
 
 const router = Router();
 
-const REQUIRED_VALIDATION_SCOPE = 'reputation:write';
+const REQUIRED_VALIDATION_SCOPE = 'ethos:write';
 
 const attestationLimiter = rateLimit({
   prefix: 'rl:civic:attest:',
@@ -209,7 +209,7 @@ function throwForCredentialIssueReason(reason: CredentialIssueRejectionReason): 
   }
 }
 
-/** Assert the service credential can open reputation-mutating validation workflows. */
+/** Assert the service credential can open ethos-mutating validation workflows. */
 function assertValidationScope(req: ServiceAuthRequest): void {
   if (!hasServiceAuthority(req.serviceApp, REQUIRED_VALIDATION_SCOPE)) {
     throw new ForbiddenError(`Missing required scope: ${REQUIRED_VALIDATION_SCOPE}`);

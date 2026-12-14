@@ -3,7 +3,7 @@
  * per account.
  *
  * Ported from `models/PersonhoodStatus.ts`. The web-of-trust analogue of
- * `reputation_balances`: always re-derivable from the account's active vouches,
+ * `ethos_balances`: always re-derivable from the account's active vouches,
  * real-life attestations, biometric signal and sybil heuristics via
  * `personhood.service.recomputePersonhood`. `is_real_person` is mirrored onto
  * `users.verified`, which is what promotes the account to the `verified` tier.

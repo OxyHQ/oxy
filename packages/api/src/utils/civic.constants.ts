@@ -95,7 +95,7 @@ export const MIN_VOUCHER_PERSONHOOD = 0.6;
  * cannot vouch for the account it controls. */
 export const PERSONHOOD_VOUCH_EXCLUSION_HOPS = 1;
 
-/** Default stake (in reputation points of skin-in-the-game) recorded for a vouch
+/** Default stake (in ethos points of skin-in-the-game) recorded for a vouch
  * when the signed record does not specify one. */
 export const PERSONHOOD_VOUCH_DEFAULT_STAKE = 10;
 
@@ -171,7 +171,7 @@ export const SYBIL_VOUCHER_SCAN_CAP = 50;
  * The `ValidationRequest.actionType` used for a random personhood audit. It
  * REUSES the Fase 2 jury (`selectValidators`/`tallyAndResolve`); a juror votes
  * `valid` (= confirmed real person) or `invalid` (= fake). It is NOT a
- * reputation rule — nothing is ever awarded under this action key directly.
+ * ethos rule — nothing is ever awarded under this action key directly.
  */
 export const PERSONHOOD_AUDIT_ACTION = 'personhood_audit';
 

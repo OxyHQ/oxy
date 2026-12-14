@@ -191,7 +191,7 @@ describe('GET /profiles/resolve — eligibility gate', () => {
 
   it('returns data:null for a restricted-tier local row', async () => {
     const handle = remoteHandle('restricted');
-    await account({ username: handle, reputationTier: 'restricted' });
+    await account({ username: handle, ethosTier: 'restricted' });
 
     const res = await resolveHandle(handle);
 
@@ -259,7 +259,7 @@ describe('GET /profiles/resolve — discovery branch', () => {
 
   it('returns data:null when discovery resolves a restricted actor', async () => {
     const handle = remoteHandle('abusive');
-    const id = await account({ username: null, reputationTier: 'restricted' });
+    const id = await account({ username: null, ethosTier: 'restricted' });
     mockResolveAndUpsert.mockResolvedValue({ _id: id });
 
     const res = await resolveHandle(handle);
@@ -379,6 +379,7 @@ describe('GET /profiles/resolve — wire shape', () => {
       redirectedUserIds: [],
       createdAt: stored.createdAt.toISOString(),
       updatedAt: stored.updatedAt.toISOString(),
+      ethosTier: 'new',
       reputationTier: 'new',
       trustLevel: 0,
       trustScore: 0,
@@ -391,7 +392,8 @@ describe('GET /profiles/resolve — wire shape', () => {
       isFederated: true,
       fediverseSharing: true,
       _count: { followers: 0, following: 0 },
-      // No reputation snapshot: the account has no ledger entries, so 0.
+      // No ethos snapshot: the account has no ledger entries, so 0.
+      ethosTotal: 0,
       reputationTotal: 0,
     });
     expect(safeParseContract(userResponseSchema, res.body.data)).not.toBeNull();

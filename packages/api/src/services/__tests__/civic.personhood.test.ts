@@ -25,7 +25,7 @@
  *  - **The verified mirror is guarded.** `recomputePersonhood` only writes
  *    `users.verified`, recalculates the balance and invalidates the cache when
  *    the verdict actually CHANGES. The observable for "the recompute did not
- *    run" is that no `reputation_balances` row exists for the account —
+ *    run" is that no `ethos_balances` row exists for the account —
  *    `recalculateBalance` upserts one unconditionally.
  *
  * The whole run shares one database, so every account carries a per-test random
@@ -39,8 +39,8 @@ import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationBalances } from '../../db/schema/reputationBalances';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosBalances } from '../../db/schema/ethosBalances';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { sessions } from '../../db/schema/sessions';
 import { signedRecords } from '../../db/schema/signedRecords';
 import { userFollows } from '../../db/schema/userFollows';
@@ -48,7 +48,7 @@ import { users } from '../../db/schema/users';
 import { buildUserDid } from '../did.service';
 import { signRecordEnvelope, verifyAndStoreRecord } from '../signedRecord.service';
 import { settleVouchCascades } from '../civic/vouchCascade.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
 import {
   recomputePersonhood,
   slashVouchersForFakeSubject,
@@ -68,7 +68,7 @@ import {
   PERSONHOOD_VOUCHED_POINTS,
   REAL_LIFE_ATTESTED_ACTION,
   VOUCH_CASCADE_SLASHED_ACTION,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 
 const uniqueId = () => randomUUID().replace(/-/g, '');
 
@@ -173,11 +173,11 @@ async function chainRows(userId: string) {
 async function ledgerRows(userId: string) {
   return getDb()
     .select({
-      actionType: reputationTransactions.actionType,
-      points: reputationTransactions.points,
+      actionType: ethosTransactions.actionType,
+      points: ethosTransactions.points,
     })
-    .from(reputationTransactions)
-    .where(eq(reputationTransactions.userId, userId));
+    .from(ethosTransactions)
+    .where(eq(ethosTransactions.userId, userId));
 }
 
 async function personhoodRow(userId: string) {
@@ -191,9 +191,9 @@ async function personhoodRow(userId: string) {
 
 async function balanceRows(userId: string) {
   return getDb()
-    .select({ total: reputationBalances.total })
-    .from(reputationBalances)
-    .where(eq(reputationBalances.userId, userId));
+    .select({ total: ethosBalances.total })
+    .from(ethosBalances)
+    .where(eq(ethosBalances.userId, userId));
 }
 
 async function isUserVerified(userId: string): Promise<boolean> {
@@ -214,11 +214,11 @@ async function isUserVerified(userId: string): Promise<boolean> {
  */
 async function seedActiveVouch(
   subjectUserId: string,
-  tier?: (typeof reputationBalances.$inferInsert)['trustTier'],
+  tier?: (typeof ethosBalances.$inferInsert)['trustTier'],
 ): Promise<string> {
   const voucher = await makeSigner();
   if (tier) {
-    await getDb().insert(reputationBalances).values({ userId: voucher.userId, trustTier: tier });
+    await getDb().insert(ethosBalances).values({ userId: voucher.userId, trustTier: tier });
   }
   const envelope = vouchEnvelope(voucher, { about: buildUserDid(subjectUserId) });
   const stored = await verifyAndStoreRecord(envelope, voucher.userId);
@@ -302,12 +302,12 @@ describe('vouchForPerson — what an accepted vouch actually writes', () => {
 
     const [txn] = await getDb()
       .select({
-        createdByUserId: reputationTransactions.createdByUserId,
-        sourceActionId: reputationTransactions.sourceActionId,
-        metadata: reputationTransactions.metadata,
+        createdByUserId: ethosTransactions.createdByUserId,
+        sourceActionId: ethosTransactions.sourceActionId,
+        metadata: ethosTransactions.metadata,
       })
-      .from(reputationTransactions)
-      .where(eq(reputationTransactions.userId, subjectUserId));
+      .from(ethosTransactions)
+      .where(eq(ethosTransactions.userId, subjectUserId));
     expect(txn.createdByUserId).toBe(voucher.userId);
     expect(txn.sourceActionId).toBe(result.recordId);
     expect(txn.metadata).toMatchObject({
@@ -548,7 +548,7 @@ describe('vouchForPerson — a refusal writes nothing at all', () => {
   it('refuses a re-vouch after the pair’s earlier vouch was WITHDRAWN', async () => {
     // The discriminating fixture: the partial unique index only covers `active`
     // rows, so a withdrawn one does not collide. Only the service's deliberately
-    // BROADER historical lookup stops the withdraw/re-vouch reputation farm.
+    // BROADER historical lookup stops the withdraw/re-vouch ethos farm.
     const voucher = await makeSeedVoucher();
     const subjectUserId = await makeAccount();
     const first = await vouchForPerson(
@@ -601,13 +601,13 @@ describe('recomputePersonhood — the evidence formula over stored rows', () => 
     // The other worked point: 0.35 + 0.15 = 0.50 < θ. Two independent signal
     // classes are required, and these two are not enough by themselves.
     const subjectUserId = await makeAccount();
-    await reputationService.award({
+    await ethosService.award({
       userId: subjectUserId,
       actionType: REAL_LIFE_ATTESTED_ACTION,
       sourceActionId: `rl-${uniqueId()}`,
       metadata: { biometricOk: true },
     });
-    await reputationService.award({
+    await ethosService.award({
       userId: subjectUserId,
       actionType: REAL_LIFE_ATTESTED_ACTION,
       sourceActionId: `rl-${uniqueId()}`,
@@ -629,7 +629,7 @@ describe('recomputePersonhood — the evidence formula over stored rows', () => 
     await seedActiveVouch(subjectUserId, 'verified');
     await seedActiveVouch(subjectUserId, 'verified');
     await seedActiveVouch(subjectUserId, 'verified');
-    await reputationService.award({
+    await ethosService.award({
       userId: subjectUserId,
       actionType: REAL_LIFE_ATTESTED_ACTION,
       sourceActionId: `rl-${uniqueId()}`,
@@ -649,7 +649,7 @@ describe('recomputePersonhood — the evidence formula over stored rows', () => 
     await seedActiveVouch(subjectUserId, 'verified');
     await seedActiveVouch(subjectUserId, 'verified');
     await seedActiveVouch(subjectUserId, 'verified');
-    await reputationService.award({
+    await ethosService.award({
       userId: subjectUserId,
       actionType: REAL_LIFE_ATTESTED_ACTION,
       sourceActionId: `rl-${uniqueId()}`,
@@ -681,7 +681,7 @@ describe('recomputePersonhood — the evidence formula over stored rows', () => 
     // attestation with no biometric flag must contribute the real-life axis and
     // nothing else.
     const subjectUserId = await makeAccount();
-    await reputationService.award({
+    await ethosService.award({
       userId: subjectUserId,
       actionType: REAL_LIFE_ATTESTED_ACTION,
       sourceActionId: `rl-${uniqueId()}`,

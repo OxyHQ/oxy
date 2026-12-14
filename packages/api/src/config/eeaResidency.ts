@@ -1,6 +1,6 @@
 /**
  * Which stored countries count as inside the EEA for CrowdSource's region gate
- * (`outsideEea`, CrowdSource `docs/reputation/activation.md`).
+ * (`outsideEea`, CrowdSource `docs/ethos/activation.md`).
  *
  * Inside: the EU 27, Iceland, Liechtenstein and Norway, plus the ISO codes of
  * the parts of EU member states that have their own (the French outermost

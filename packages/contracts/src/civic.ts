@@ -1,6 +1,6 @@
 import { utf16MinLength } from './stringChecks';
 /**
- * Civic / Commons API contracts (Fase 1 — DNI + crypto-owned reputation).
+ * Civic / Commons API contracts (Fase 1 — DNI + crypto-owned ethos).
  *
  * SINGLE SOURCE OF TRUTH for the wire shape of the public "DNI" card a Commons
  * user shows (and others scan): the user's DID, display identity, trust tier,
@@ -38,7 +38,7 @@ import { AGE_BANDS, type AgeBand } from './client/age';
 /* -------------------------------------------------------------------------- */
 
 /**
- * The trust tier shown on the card. Mirrors the API's reputation `TRUST_TIERS`
+ * The trust tier shown on the card. Mirrors the API's ethos `TRUST_TIERS`
  * (lowest → highest, plus the punitive `restricted`). Declared as a literal
  * union here (NOT imported from the API) so the contract package stays
  * dependency-free while giving consumers an exhaustive type to render against.
@@ -61,7 +61,7 @@ export type PersonhoodStatus = 'unverified' | 'pending' | 'verified';
  *   have none) — `avatarUrl` is the public `cloud.oxy.so` URL when an avatar is
  *   set. The server emits ONLY present keys so a consumer re-canonicalizing the
  *   card it received derives byte-identical bytes for signature verification.
- * - `trustTier` is the user's current reputation tier; `personhoodStatus` is
+ * - `trustTier` is the user's current ethos tier; `personhoodStatus` is
  *   `unverified` for everyone in Fase 1 (Fase 3 graduates users) and
  *   `credentialBadges` is `[]` until verifiable credentials land (Fase 4).
  * - `issuedAt` is epoch milliseconds — part of the signed bytes (the attestation

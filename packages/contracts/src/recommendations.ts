@@ -3,7 +3,7 @@ import { isoDateTime, utf16MaxLength, utf16MinLength } from './stringChecks';
 /**
  * Recommendation-engine API contracts.
  *
- * SINGLE SOURCE OF TRUTH for the wire shape of the reputation-weighted
+ * SINGLE SOURCE OF TRUTH for the wire shape of the ethos-weighted
  * profile-recommendation surface (`POST /profiles/recommendations`) and the
  * cross-app signal-ingest endpoint (`POST /app-signals/ingest`). The API
  * validates its INPUT/OUTPUT against these schemas; consumer SDKs validate the

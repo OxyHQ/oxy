@@ -43,7 +43,7 @@ import {
 import { applications } from './applications';
 import { createdAt, generatedId, timestamptz, updatedAt } from '@oxy.so/db';
 import { moderationPolicies } from './moderationPolicies';
-import { reputationTransactions } from './reputationTransactions';
+import { ethosTransactions } from './ethosTransactions';
 import { users } from './users';
 
 /** Renders a `const` tuple as a SQL `in (...)` list. */
@@ -109,7 +109,7 @@ export const conductStrikes = pgTable(
      */
     transactionId: text()
       .notNull()
-      .references(() => reputationTransactions.id, { onDelete: 'restrict' }),
+      .references(() => ethosTransactions.id, { onDelete: 'restrict' }),
     /** When the strike stopped being active, if it has. */
     resolvedAt: timestamptz(),
     createdAt: createdAt(),
@@ -166,7 +166,7 @@ export const conductStrikes = pgTable(
     check('conduct_strikes_decision_revision_check', sql`${t.decisionRevision} >= 0`),
     // A strike stops carrying risk exactly when it is resolved. Both paths out
     // of `active` set `resolved_at` in the same write — `expired`
-    // (`moderationReputation.service.ts:651`) and `reversed` (`:534`) — so the
+    // (`moderationEthos.service.ts:651`) and `reversed` (`:534`) — so the
     // pair is whole or absent, and "not active but never resolved" (a state
     // every reader had to guard for) becomes unrepresentable.
     check(

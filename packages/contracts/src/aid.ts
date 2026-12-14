@@ -2,7 +2,7 @@
  * Aid decisions (oxy ADR 0071): what an Oxy aid program decided about a
  * person, by which written rules, and why.
  *
- * A record says nothing about the person's reputation, civic standing or
+ * A record says nothing about the person's ethos, civic standing or
  * vouches, and has no field that could. Those never decide who receives aid
  * (EU AI Act art. 5; GDPR art. 22). A denial is always signed by an Oxy staff
  * person.

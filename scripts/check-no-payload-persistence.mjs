@@ -284,9 +284,9 @@ const DECLARED_FREE_SHAPED_COLUMNS = [
     holds: 'per-event security detail; carries no IP in any form, per the platform invariant',
   },
   {
-    table: 'reputation_transactions',
+    table: 'ethos_transactions',
     column: 'metadata',
-    holds: 'the reason and source of a reputation award or correction',
+    holds: 'the reason and source of a ethos award or correction',
   },
   // ---- delegated agency -------------------------------------------------------
   {
@@ -464,24 +464,24 @@ const DECLARED_FREE_SHAPED_COLUMNS = [
     holds: 'bounded display metadata of a target: name, handle, icon, deep link',
   },
 
-  // ---- reputation and civic validation ---------------------------------------
+  // ---- ethos and civic validation ---------------------------------------
   {
-    table: 'reporter_reputation_profiles',
+    table: 'reporter_ethos_profiles',
     column: 'confirmedByFamily',
     holds: 'per-report-family confirmation counts',
   },
   {
-    table: 'reporter_reputation_profiles',
+    table: 'reporter_ethos_profiles',
     column: 'rejectedByFamily',
     holds: 'per-report-family rejection counts',
   },
   {
-    table: 'reviewer_reputation_profiles',
+    table: 'reviewer_ethos_profiles',
     column: 'categoryReliability',
     holds: 'per-category reviewer reliability scores',
   },
   {
-    table: 'reviewer_reputation_profiles',
+    table: 'reviewer_ethos_profiles',
     column: 'languageReliability',
     holds: 'per-language reviewer reliability scores',
   },

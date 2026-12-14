@@ -1,18 +1,18 @@
 #!/usr/bin/env bun
 /**
- * One-time backfill: set `users.trust_level` from `reputation_balances.total`
+ * One-time backfill: set `users.trust_level` from `ethos_balances.total`
  * for accounts whose balance was last written before the column existed.
  * `recalculateBalance` keeps it current from then on.
  *
  * Idempotent; only writes rows whose level differs. A user without a balance
- * row has no reputation, so level 0 (the column default) is already right.
+ * row has no ethos, so level 0 (the column default) is already right.
  *
  * Env: DATABASE_URL (required), BATCH_SIZE (default 500), DRY_RUN=true.
  */
 import { deriveTrustLevel } from '@oxy.so/contracts';
 import { eq, gt } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../config/postgres';
-import { reputationBalances } from '../db/schema/reputationBalances';
+import { ethosBalances } from '../db/schema/ethosBalances';
 import { users } from '../db/schema/users';
 import { logger } from '../utils/logger';
 
@@ -28,15 +28,15 @@ async function main(): Promise<void> {
   for (;;) {
     const rows = await db
       .select({
-        userId: reputationBalances.userId,
-        total: reputationBalances.total,
-        trustTier: reputationBalances.trustTier,
+        userId: ethosBalances.userId,
+        total: ethosBalances.total,
+        trustTier: ethosBalances.trustTier,
         trustLevel: users.trustLevel,
       })
-      .from(reputationBalances)
-      .innerJoin(users, eq(users.id, reputationBalances.userId))
-      .where(lastUserId ? gt(reputationBalances.userId, lastUserId) : undefined)
-      .orderBy(reputationBalances.userId)
+      .from(ethosBalances)
+      .innerJoin(users, eq(users.id, ethosBalances.userId))
+      .where(lastUserId ? gt(ethosBalances.userId, lastUserId) : undefined)
+      .orderBy(ethosBalances.userId)
       .limit(batchSize);
     if (rows.length === 0) break;
 

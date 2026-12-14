@@ -1,7 +1,7 @@
 /**
  * `oxy.aid` — the signed-in person's aid decisions (oxy ADR 0071): what each
  * Oxy aid program decided, by which rules, and why, and the jury review they
- * may ask for on a denial (ADR 0072). Nothing here is connected to reputation,
+ * may ask for on a denial (ADR 0072). Nothing here is connected to ethos,
  * and nothing is cached: a decision is read as it stands.
  */
 import type {

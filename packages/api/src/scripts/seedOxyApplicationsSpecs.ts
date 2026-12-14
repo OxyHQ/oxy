@@ -387,7 +387,7 @@ export function seedApplicationLookupIdentity(
  *
  * Nothing outside the `inference:*` family, `user:read`, `capabilities:read`,
  * `clarity:search`, `clarity:index`, those three delegation and coordination
- * scopes and the six file scopes is granted. Alia is not a federation peer, does not move reputation,
+ * scopes and the six file scopes is granted. Alia is not a federation peer, does not move ethos,
  * writes no signals, sends no notifications and touches no follow graph.
  *
  * These privileged entries — now eight: `capabilities:read`, the three
@@ -703,7 +703,7 @@ export const SEED_APPS: SeedAppSpec[] = [
       {
         on: platformReceiver('product-access'),
         effect: 'read',
-        purpose: 'Checks Mention Plus for your insights and reputation badge appearance.',
+        purpose: 'Checks Mention Plus for your insights and ethos badge appearance.',
       },
       {
         on: platformReceiver('mention-boost'),
@@ -840,7 +840,7 @@ export const SEED_APPS: SeedAppSpec[] = [
     // scheme.
     redirectUris: ['https://homiio.com', 'homiio://oauth/consent'],
     // Homiio awards Oxy Trust on lease lifecycle events via its service credential.
-    // `reputation:write` is staff-gated — the seed script grants it to official apps.
+    // `ethos:write` is staff-gated — the seed script grants it to official apps.
     // - The `homiio` capability catalog (Alia ADR 0020, Homiio docs/sindi.md):
     //   Homiio's API registers it at startup (`catalogs:write`, `catalog:homiio`)
     //   and serves its internal MCP to Alia, re-authorising and auditing each
@@ -859,7 +859,7 @@ export const SEED_APPS: SeedAppSpec[] = [
     // `files:linked:read`, bounded by that person's per-file consent.
     scopes: [
       'user:read',
-      'reputation:write',
+      'ethos:write',
       'organizations:import',
       'catalogs:write',
       'capabilities:read',
@@ -1490,7 +1490,7 @@ export const SEED_APPS: SeedAppSpec[] = [
     // deep-link scheme is registered here when a native build actually ships —
     // an unused redirect surface is authority nobody asked for.
     redirectUris: ['https://crowdsource.oxy.so', 'https://console.crowdsource.oxy.so'],
-    // CrowdSource must never carry `reputation:write`: it never moves an Oxy
+    // CrowdSource must never carry `ethos:write`: it never moves an Oxy
     // Trust figure itself, it emits a decision and Oxy Trust's own consequence
     // engine decides the effect. Granting it here would also widen every
     // device sign-in grant, because a device sign-in's granted scopes ARE the

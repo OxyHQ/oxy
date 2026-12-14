@@ -200,7 +200,9 @@ describe('GET /search — protected columns', () => {
 
     const row = res.body.users?.[0];
     expect(row).not.toHaveProperty('accountStatus');
+    expect(row).not.toHaveProperty('ethosTier');
     expect(row).not.toHaveProperty('reputationTier');
+    expect(row).not.toHaveProperty('ethosRankWeight');
     expect(row).not.toHaveProperty('reputationRankWeight');
   });
 });

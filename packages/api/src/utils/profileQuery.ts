@@ -47,7 +47,7 @@ function nonEmpty(column: SQL | ReturnType<typeof sql>): SQL {
 
 /**
  * The floor under every people surface: not an archived account, not in the
- * punitive `restricted` reputation tier.
+ * punitive `restricted` ethos tier.
  */
 /** A suppressed or redirected directory entry cannot reappear through generic profile APIs. */
 export function visibleOrganizationIdentityPredicate(): SQL {
@@ -57,7 +57,7 @@ export function visibleOrganizationIdentityPredicate(): SQL {
 export function discoverableUserPredicate(): SQL {
   const predicate = and(
     ne(users.accountStatus, 'archived'),
-    ne(users.reputationTier, 'restricted'),
+    ne(users.ethosTier, 'restricted'),
     visibleOrganizationIdentityPredicate(),
   );
   // `and()` of two non-undefined arguments is always defined; the cast-free
@@ -375,7 +375,7 @@ export function peopleSearchTierCase(compare: PeopleSearchComparisons): SQL {
  *
  *   1. relevance tier ascending — {@link peopleSearchRelevance}
  *   2. native (local, agent, automated) before federated, WITHIN a tier
- *   3. higher reputation rank first
+ *   3. higher ethos rank first
  *   4. shorter username first — the closest completion of a prefix
  *      (`natehill` before `natediggitydawg`); a key-only row (no username) last
  *   5. `id` ascending as the FINAL tiebreaker
@@ -395,7 +395,7 @@ export function peopleSearchOrder(term: string): SQL[] {
   return [
     sql`${peopleSearchRelevance(term)} asc`,
     sql`(case when ${users.type} = 'federated' then 1 else 0 end) asc`,
-    sql`${users.reputationRankWeight} desc`,
+    sql`${users.ethosRankWeight} desc`,
     sql`char_length(btrim(${users.username})) asc nulls last`,
     sql`${users.id} asc`,
   ];
@@ -431,9 +431,9 @@ export function peopleSearchFilterPredicate(filters: PeopleSearchFilters): SQL |
  * (ActivityPub actor lookup, profile shells, etc.).
  */
 export function isDiscoverableUser(
-  user: { accountStatus?: string; reputationTier?: string } | null | undefined,
+  user: { accountStatus?: string; ethosTier?: string } | null | undefined,
 ): boolean {
-  return !!user && user.accountStatus !== 'archived' && user.reputationTier !== 'restricted';
+  return !!user && user.accountStatus !== 'archived' && user.ethosTier !== 'restricted';
 }
 
 /**
@@ -445,7 +445,7 @@ export function isPublicGraphTarget(
   user:
     | {
         accountStatus?: string;
-        reputationTier?: string;
+        ethosTier?: string;
         privacySettings?: { isPrivateAccount?: boolean };
       }
     | null
@@ -462,7 +462,7 @@ export function isFederatableUser(
   user:
     | {
         accountStatus?: string;
-        reputationTier?: string;
+        ethosTier?: string;
         privacySettings?: { fediverseSharing?: boolean };
       }
     | null

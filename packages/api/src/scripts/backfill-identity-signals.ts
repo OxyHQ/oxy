@@ -1,6 +1,6 @@
 /**
  * Mark existing accounts for CrowdSource's identity signals
- * (`docs/reputation/identity-signals.md`). Prints counts only.
+ * (`docs/ethos/identity-signals.md`). Prints counts only.
  *
  * Run it through `.github/workflows/backfill-identity-signals.yml`, dry first.
  *

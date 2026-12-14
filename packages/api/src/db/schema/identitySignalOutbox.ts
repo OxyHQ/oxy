@@ -1,6 +1,6 @@
 /**
  * `identity_signal_outbox` — the accounts whose identity signals CrowdSource may
- * need to hear about (`services/identitySignals/`, `docs/reputation/identity-signals.md`).
+ * need to hear about (`services/identitySignals/`, `docs/ethos/identity-signals.md`).
  *
  * One row per account, not one per change: a signal states the CURRENT facts, so
  * only the latest matters. The row says "derive again" (`due_at`), never what to

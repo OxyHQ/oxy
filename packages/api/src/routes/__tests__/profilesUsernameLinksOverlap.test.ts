@@ -227,7 +227,7 @@ it('starts the other reads before the links arrive', async () => {
 
 it.each([
   ['archived', { accountStatus: 'archived' as const }],
-  ['restricted', { reputationTier: 'restricted' as const }],
+  ['restricted', { ethosTier: 'restricted' as const }],
 ])('still 404s a %s account while its links are slow', async (_label, fields) => {
   const username = await accountWithLinks(fields);
   const slow = deferredRead();

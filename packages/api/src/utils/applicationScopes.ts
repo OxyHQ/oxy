@@ -13,14 +13,14 @@
  *   resolve/mutate, federated users (`routes/federation.ts`, `PUT /users/resolve`)
  *   for federation/agent/automation flows. PRIVILEGED — see
  *   {@link PRIVILEGED_APPLICATION_SCOPES}; only Oxy platform staff may grant it.
- * - `reputation:write` permits service credentials to create reputation ledger
+ * - `ethos:write` permits service credentials to create ethos ledger
  *   awards/penalties for arbitrary users. PRIVILEGED — only Oxy platform staff
  *   may grant it.
- * - `reputation:lease:write` permits a service credential to report only the
- *   allowlisted lease-lifecycle actions accepted by `/reputation/award`.
+ * - `ethos:lease:write` permits a service credential to report only the
+ *   allowlisted lease-lifecycle actions accepted by `/ethos/award`.
  * - `signals:write` permits trusted services to write cross-app ranking signals
  *   (endorsement/interest edges) that influence recommendation rankings and can
- *   trigger reputation awards. PRIVILEGED — only Oxy platform staff may grant it.
+ *   trigger ethos awards. PRIVILEGED — only Oxy platform staff may grant it.
  * - `notifications:write` permits trusted services to create realtime
  *   notifications for arbitrary recipients. PRIVILEGED — only Oxy platform staff
  *   may grant it.
@@ -49,11 +49,11 @@
  *   and never a permission anything checked. They were removed rather than kept
  *   as aliases — an alias for a name that gated nothing is a second way to spell
  *   a no-op.
- * - `reputation:moderation:apply` permits the participatory-moderation service to
+ * - `ethos:moderation:apply` permits the participatory-moderation service to
  *   submit a published DECISION for consequence derivation. It is deliberately
- *   NARROWER than `reputation:write`, not additive to it — see
+ *   NARROWER than `ethos:write`, not additive to it — see
  *   {@link PRIVILEGED_APPLICATION_SCOPES}.
- * - `reputation:binding:register` permits an application to register the fact
+ * - `ethos:binding:register` permits an application to register the fact
  *   that an Oxy user was present in it as a named local principal, PROVING it
  *   with that user's own access token. PRIVILEGED — only Oxy platform staff may
  *   grant it.
@@ -236,10 +236,10 @@ export const APPLICATION_SCOPES = [
   'updates:publish',
   'federation:write',
   'signals:write',
-  'reputation:write',
-  'reputation:lease:write',
-  'reputation:moderation:apply',
-  'reputation:binding:register',
+  'ethos:write',
+  'ethos:lease:write',
+  'ethos:moderation:apply',
+  'ethos:binding:register',
   'notifications:write',
   'capabilities:read',
   'catalogs:write',
@@ -276,6 +276,14 @@ export const APPLICATION_SCOPES = [
   'profile:bio:write',
   'profile:links:write',
   'profile:identity:write',
+  // Deprecated spellings of the `ethos:*` scopes, from when the feature was
+  // called Reputation. Stored rows, service tokens and callers may still carry
+  // them: each authorizes exactly what its successor does, and nothing more.
+  // Every comparison goes through {@link canonicalScope}.
+  'reputation:write',
+  'reputation:lease:write',
+  'reputation:moderation:apply',
+  'reputation:binding:register',
 ] as const;
 
 export type ApplicationScope = (typeof APPLICATION_SCOPES)[number];
@@ -291,24 +299,24 @@ export type ApplicationScope = (typeof APPLICATION_SCOPES)[number];
  *   resolve/mutate, ARBITRARY federated users. A self-granting owner could
  *   otherwise register an app with a victim domain's redirectUri and impersonate
  *   that domain's users.
- * - `reputation:write` lets a service credential mutate the global reputation
+ * - `ethos:write` lets a service credential mutate the global ethos
  *   ledger for arbitrary users. A self-granting owner could otherwise inflate or
  *   penalise trust tiers outside its own tenant.
  * - `signals:write` lets a service credential write cross-app ranking signals
- *   and can trigger reputation awards for arbitrary Oxy users. A self-granting
- *   owner could otherwise submit forged endorsement edges to inflate reputation
+ *   and can trigger ethos awards for arbitrary Oxy users. A self-granting
+ *   owner could otherwise submit forged endorsement edges to inflate ethos
  *   and recommendation rankings.
  * - `notifications:write` lets a service credential deliver realtime
  *   notifications to arbitrary users and choose actor/entity metadata. A
  *   self-granting owner could otherwise spoof system or user activity to
  *   victims' connected clients.
- * - `reputation:moderation:apply` lets the participatory-moderation service
+ * - `ethos:moderation:apply` lets the participatory-moderation service
  *   submit a published decision for consequence derivation.
  *
- *   IT IS NOT A SUBSET OF `reputation:write`, AND IT IS NOT ADDITIVE TO IT.
- *   `reputation:write` is the broad ledger-write authority every official app
+ *   IT IS NOT A SUBSET OF `ethos:write`, AND IT IS NOT ADDITIVE TO IT.
+ *   `ethos:write` is the broad ledger-write authority every official app
  *   already holds; it can mint arbitrary points for arbitrary users through
- *   `POST /reputation/award`. This scope can do none of that: it can only submit
+ *   `POST /ethos/award`. This scope can do none of that: it can only submit
  *   a DECISION, and the engine derives the figures itself from the versioned
  *   policy. Deliberately separate so the moderation bridge does not inherit
  *   ledger-write authority, and so the apps that hold ledger-write authority do
@@ -320,7 +328,7 @@ export type ApplicationScope = (typeof APPLICATION_SCOPES)[number];
  *   write records into any account it can name — and nothing can be unwritten.
  *   The namespace grant narrows WHAT it may write; only staff decide whether it
  *   may write at all.
- * - `reputation:binding:register` lets an application assert that a named local
+ * - `ethos:binding:register` lets an application assert that a named local
  *   principal is a particular Oxy user. The assertion must be backed by that
  *   user's own access token, but the scope is still privileged because a binding
  *   is what makes a later conduct penalty possible at all.
@@ -452,10 +460,10 @@ export type ApplicationScope = (typeof APPLICATION_SCOPES)[number];
  */
 export const PRIVILEGED_APPLICATION_SCOPES = [
   'federation:write',
-  'reputation:write',
-  'reputation:lease:write',
-  'reputation:moderation:apply',
-  'reputation:binding:register',
+  'ethos:write',
+  'ethos:lease:write',
+  'ethos:moderation:apply',
+  'ethos:binding:register',
   'signals:write',
   'notifications:write',
   'chains:write',
@@ -481,7 +489,35 @@ export const PRIVILEGED_APPLICATION_SCOPES = [
   'files:references:write',
   'invitations:email',
   'profile:identity:write',
+  // Aliases of privileged scopes are privileged: same authority, older name.
+  'reputation:write',
+  'reputation:lease:write',
+  'reputation:moderation:apply',
+  'reputation:binding:register',
 ] as const satisfies readonly ApplicationScope[];
+
+/** Deprecated scope spelling → the scope it names. */
+export const LEGACY_SCOPE_ALIASES = {
+  'reputation:write': 'ethos:write',
+  'reputation:lease:write': 'ethos:lease:write',
+  'reputation:moderation:apply': 'ethos:moderation:apply',
+  'reputation:binding:register': 'ethos:binding:register',
+} as const satisfies Partial<Record<ApplicationScope, ApplicationScope>>;
+
+const LEGACY_SCOPE_ALIAS_MAP: ReadonlyMap<string, string> = new Map(
+  Object.entries(LEGACY_SCOPE_ALIASES),
+);
+
+/** The current spelling of a scope. Identity for anything that is not an alias. */
+export function canonicalScope(scope: string): string {
+  return LEGACY_SCOPE_ALIAS_MAP.get(scope) ?? scope;
+}
+
+/** True when `scopes` carries `required`, under either spelling of either side. */
+export function includesScope(scopes: readonly string[], required: string): boolean {
+  const wanted = canonicalScope(required);
+  return scopes.some((scope) => canonicalScope(scope) === wanted);
+}
 
 /**
  * The scopes over an application's own files and references (ADR 0043 D11).
@@ -789,13 +825,14 @@ export function intersectScopes(
   credentialScopes: readonly string[],
   appScopes: readonly string[],
 ): ApplicationScope[] {
-  const granted = new Set<string>(appScopes);
+  const granted = new Set<string>(appScopes.map(canonicalScope));
   const result: ApplicationScope[] = [];
   const seen = new Set<string>();
   for (const scope of credentialScopes) {
-    if (!granted.has(scope) || seen.has(scope)) continue;
+    const canonical = canonicalScope(scope);
+    if (!granted.has(canonical) || seen.has(canonical)) continue;
     if (!isValidApplicationScope(scope)) continue;
-    seen.add(scope);
+    seen.add(canonical);
     result.push(scope);
   }
   return result;
@@ -824,9 +861,10 @@ export function unionValidScopes(
   const result: ApplicationScope[] = [];
   const seen = new Set<string>();
   for (const scope of [...canonicalScopes, ...existingScopes]) {
-    if (seen.has(scope)) continue;
+    const canonical = canonicalScope(scope);
+    if (seen.has(canonical)) continue;
     if (!isValidApplicationScope(scope)) continue;
-    seen.add(scope);
+    seen.add(canonical);
     result.push(scope);
   }
   return result;

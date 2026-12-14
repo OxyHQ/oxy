@@ -1,7 +1,7 @@
 /**
  * Aid decisions (ADR 0071): recorded by Oxy staff, read by their applicant.
  *
- * Nothing here reads reputation, civic standing or vouches, and nothing here
+ * Nothing here reads ethos, civic standing or vouches, and nothing here
  * may: they never decide who receives aid (EU AI Act art. 5; GDPR art. 22).
  * No decision is computed: a person writes it, and a person signs it.
  */

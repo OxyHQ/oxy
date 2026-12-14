@@ -24,7 +24,7 @@ import { publicColumns } from '@oxy.so/db/assert';
 import { getDb, type Database, type DatabaseOrTransaction } from '../config/postgres';
 import { blocks } from '../db/schema/blocks';
 import { PROTECTED_COLUMNS_BY_TABLE } from '../db/schema/protectedColumns';
-import { reputationBalances } from '../db/schema/reputationBalances';
+import { ethosBalances } from '../db/schema/ethosBalances';
 import { restrictions } from '../db/schema/restrictions';
 import { userAncestors } from '../db/schema/userAncestors';
 import { userFollows } from '../db/schema/userFollows';
@@ -191,7 +191,7 @@ export interface UserResponseSource {
   createdAt?: unknown;
   updatedAt?: unknown;
   /** Standing, emitted publicly — see the note at its assignment in the serializer. */
-  reputationTier?: unknown;
+  ethosTier?: unknown;
   trustLevel?: unknown;
   trustScore?: unknown;
   phone?: unknown;
@@ -230,7 +230,7 @@ type FollowUserEdgeField = 'followerId' | 'followedId';
 
 /**
  * Paginate follow edges whose counterparty user is not archived or in the
- * punitive `restricted` reputation tier. Counts and pages on visible users
+ * punitive `restricted` ethos tier. Counts and pages on visible users
  * only so `total` / `hasMore` stay accurate after tombstoned/restricted
  * accounts are filtered out of discovery lists.
  *
@@ -743,9 +743,9 @@ export class UserService {
           .from(userVerifiedDomains)
           .where(eq(userVerifiedDomains.userId, userId)),
         db
-          .select({ total: reputationBalances.total })
-          .from(reputationBalances)
-          .where(eq(reputationBalances.userId, userId))
+          .select({ total: ethosBalances.total })
+          .from(ethosBalances)
+          .where(eq(ethosBalances.userId, userId))
           .limit(1),
       ],
     );
@@ -779,10 +779,13 @@ export class UserService {
       federation: flatFederation(row) ?? {},
       automation: row.automationOwnerId ? { ownerId: row.automationOwnerId } : {},
       verified: row.verified,
-      reputationRankWeight: row.reputationRankWeight,
-      reputationTier: row.reputationTier,
+      ethosRankWeight: row.ethosRankWeight,
+      ethosTier: row.ethosTier,
+      // Deprecated: the former names of the two fields above.
+      reputationRankWeight: row.ethosRankWeight,
+      reputationTier: row.ethosTier,
       trustLevel: row.trustLevel,
-      trustScore: deriveTrustScore(balanceRows[0]?.total ?? 0, row.reputationTier === 'restricted'),
+      trustScore: deriveTrustScore(balanceRows[0]?.total ?? 0, row.ethosTier === 'restricted'),
       isStaff: row.isStaff,
       isSeedVerifier: row.isSeedVerifier,
       isSensitive: row.isSensitive,
@@ -2366,7 +2369,9 @@ export class UserService {
       // `discoverableUserPredicate()` excludes those rows from every list read and
       // `GET /users/:userId` 404s on them. The observable range is therefore
       // `new | trusted | high_trust | verified`.
-      reputationTier: stringOrUndefined(user.reputationTier),
+      ethosTier: stringOrUndefined(user.ethosTier),
+      // Deprecated: the former name of `ethosTier`, still read by clients.
+      reputationTier: stringOrUndefined(user.ethosTier),
       trustLevel: trustLevelSchema.safeParse(user.trustLevel).data,
       trustScore: trustScoreSchema.safeParse(user.trustScore).data,
     };

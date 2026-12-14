@@ -5,12 +5,12 @@
  *  - an unknown / absent clientId resolves to the default profile,
  *  - a matched per-app (Mention) profile overrides the defaults,
  *  - caller overrides are CLAMPED into the resolved profile's per-signal range,
- *  - the reputation-weight normalizer maps [INFLUENCE_MIN, INFLUENCE_MAX] → [0, 1].
+ *  - the ethos-weight normalizer maps [INFLUENCE_MIN, INFLUENCE_MAX] → [0, 1].
  *
  * Mention's profile is keyed by its fixed application id.
  */
 
-import { INFLUENCE_MIN, INFLUENCE_MAX } from '../reputation.constants';
+import { INFLUENCE_MIN, INFLUENCE_MAX } from '../ethos.constants';
 import {
   resolveWeightProfile,
   normalizeRepWeight,

@@ -357,10 +357,10 @@ describe("one table answers, with the previous query's results", () => {
     const rows: Array<Partial<typeof users.$inferInsert>> = [
       { username: m },
       { username: `${m}@host.example`, type: 'federated' },
-      { username: `${m}zz`, reputationRankWeight: 1 },
-      { username: `${m}yyyy`, reputationRankWeight: 5 },
-      { username: `${m}x`, reputationRankWeight: 5 },
-      { username: `${m}w@host.example`, type: 'federated', reputationRankWeight: 9 },
+      { username: `${m}zz`, ethosRankWeight: 1 },
+      { username: `${m}yyyy`, ethosRankWeight: 5 },
+      { username: `${m}x`, ethosRankWeight: 5 },
+      { username: `${m}w@host.example`, type: 'federated', ethosRankWeight: 9 },
       { username: null, nameFirst: m },
       { nameFirst: m },
       { nameDisplay: `Notes of ${m}` },
@@ -377,7 +377,7 @@ describe("one table answers, with the previous query's results", () => {
       expect((await searched({ term: m, canonical })).map((row) => row.id)).toEqual(previous);
       const paged: string[] = [];
       // Three a page, so a page boundary falls inside a tier, where the rows of
-      // one differ by reputation: the documents must choose each page as
+      // one differ by ethos: the documents must choose each page as
       // `users` would, not only order it.
       for (let offset = 0; offset < rows.length; offset += 3) {
         const page = await searched({ term: m, canonical, offset, limit: 3 });
@@ -514,7 +514,7 @@ describe('the canonical search answers the same accounts', () => {
     const m = `r${uniqueId().slice(0, 12)}`;
     const plain = await makeUser({ nameFirst: m });
     const archived = await makeUser({ nameFirst: m, accountStatus: 'archived' });
-    const restricted = await makeUser({ nameFirst: m, reputationTier: 'restricted' });
+    const restricted = await makeUser({ nameFirst: m, ethosTier: 'restricted' });
     const hidden = await makeUser({ nameFirst: m, privacyIsPrivateAccount: true });
     const suppressed = await makeUser({ nameFirst: m, kind: 'organization' });
     await getDb()

@@ -122,24 +122,24 @@ describe('OxyServer service-only namespace methods', () => {
     );
   });
 
-  it('reputation.award posts with the service token and drops cached reputation reads', async () => {
+  it('ethos.award posts with the service token and drops cached ethos reads', async () => {
     const oxy = server();
     const request = captureRequest(oxy, { transaction: { id: 't1' } });
     const deletePrefix = jest.spyOn(oxy.cache, 'deletePrefix');
 
-    await expect(oxy.reputation.award({ userId: 'u1', actionType: 'x' } as never)).resolves.toEqual(
-      { id: 't1' },
-    );
+    await expect(oxy.ethos.award({ userId: 'u1', actionType: 'x' } as never)).resolves.toEqual({
+      id: 't1',
+    });
 
     expect(request.mock.calls[0]?.[3]?.headers).toEqual({ Authorization: 'Bearer svc-token' });
-    expect(deletePrefix).toHaveBeenCalledWith('GET:/reputation/');
+    expect(deletePrefix).toHaveBeenCalledWith('GET:/ethos/');
   });
 
   it('service-only methods refuse on a plain client', async () => {
     const plain = new OxyServices({ baseURL: 'http://test.invalid' });
     expect('create' in plain.notifications).toBe(false);
     expect('forUser' in plain.linkedAccounts).toBe(false);
-    expect('award' in plain.reputation).toBe(false);
+    expect('award' in plain.ethos).toBe(false);
     expect('metadataByIds' in plain.assets).toBe(false);
   });
 

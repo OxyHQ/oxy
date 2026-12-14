@@ -42,7 +42,7 @@ export const personhoodVouches = pgTable(
     subjectUserId: text()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** Reputation points staked — the amount lost on a slash. */
+    /** Ethos points staked — the amount lost on a slash. */
     stakeAmount: integer().notNull(),
     /**
      * Content address of the voucher's signed `personhood_vouch` envelope.

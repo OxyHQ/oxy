@@ -73,7 +73,7 @@ async function main(): Promise<void> {
           id: users.id,
           status: users.accountStatus,
           kind: users.kind,
-          reputation: users.reputationTier,
+          ethos: users.ethosTier,
         })
         .from(users)
         .where(eq(users.id, target.ownerAccountId))

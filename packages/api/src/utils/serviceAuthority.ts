@@ -1,3 +1,5 @@
+import { includesScope } from './applicationScopes';
+
 /** Call only with a verified service principal (first-party identities are re-read live). */
 export function hasServiceAuthority(
   principal:
@@ -7,6 +9,6 @@ export function hasServiceAuthority(
   externalScope: string,
 ): boolean {
   return (
-    principal?.authority === 'first_party' || principal?.scopes?.includes(externalScope) === true
+    principal?.authority === 'first_party' || includesScope(principal?.scopes ?? [], externalScope)
   );
 }

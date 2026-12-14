@@ -1,5 +1,5 @@
 /**
- * Oxy Conduct Policy — the tunables of the moderation reputation bridge.
+ * Oxy Conduct Policy — the tunables of the moderation ethos bridge.
  *
  * The split between this file and the `ModerationPolicy` COLLECTION is
  * deliberate and is the whole substance of "rules must be versioned":
@@ -20,7 +20,7 @@
  * which AXIS a ledger row belongs to, not how much it costs.
  */
 
-import type { ConductStanding, ModerationSeverity, ReputationCategory } from '@oxy.so/contracts';
+import type { ConductStanding, ModerationSeverity, EthosCategory } from '@oxy.so/contracts';
 import type { ConductStandingThreshold } from '../db/schema/moderationPolicyStandingThresholds';
 
 // =============================================================================
@@ -31,7 +31,7 @@ import type { ConductStandingThreshold } from '../db/schema/moderationPolicyStan
  * Ledger `actionType` for a conduct penalty, one per severity band.
  *
  * These are the keys a conduct transaction is stamped with. They are NOT backed
- * by a `ReputationRule`: the versioned `ModerationPolicy` supplies the points,
+ * by a `EthosRule`: the versioned `ModerationPolicy` supplies the points,
  * so a rule row would be a second, drifting authority for the same number.
  */
 export const MODERATION_VIOLATION_ACTIONS: Readonly<Record<ModerationSeverity, string>> = {
@@ -74,7 +74,7 @@ export const REPORT_ABUSE_ACTION_TYPES: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** Ledger category every moderation consequence is filed under. */
-export const MODERATION_LEDGER_CATEGORY: ReputationCategory = 'penalty';
+export const MODERATION_LEDGER_CATEGORY: EthosCategory = 'penalty';
 
 /**
  * `sourceActionType` stamped on a conduct transaction, so the ledger row is

@@ -1,6 +1,6 @@
 /**
  * What Oxy knows about an account that CrowdSource's identity signal states
- * (`docs/reputation/identity-signals.md`). Derived from the current rows on
+ * (`docs/ethos/identity-signals.md`). Derived from the current rows on
  * every call and never stored, so it cannot go stale. Nothing here logs.
  */
 

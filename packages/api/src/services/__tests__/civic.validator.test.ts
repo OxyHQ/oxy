@@ -35,8 +35,8 @@ import { canonicalize } from '@oxy.so/protocol';
 import type { SignedRecordEnvelope, ValidationVerdict } from '@oxy.so/contracts';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationBalances } from '../../db/schema/reputationBalances';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosBalances } from '../../db/schema/ethosBalances';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { sessions } from '../../db/schema/sessions';
 import { signedRecords } from '../../db/schema/signedRecords';
 import {
@@ -71,7 +71,7 @@ import {
   PEER_VALIDATED_ACTION,
   PEER_VALIDATED_POINTS,
   VALIDATION_CORRECT_ACTION,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 
 const uniqueId = () => randomUUID().replace(/-/g, '');
 
@@ -108,10 +108,10 @@ async function makeAccount(): Promise<string> {
 
 /** A signer who is ALSO in the jury-eligible pool at the given tier. */
 async function makeEligible(
-  trustTier: (typeof reputationBalances.$inferInsert)['trustTier'] = 'verified',
+  trustTier: (typeof ethosBalances.$inferInsert)['trustTier'] = 'verified',
 ): Promise<Signer> {
   const signer = await makeSigner();
-  await getDb().insert(reputationBalances).values({ userId: signer.userId, trustTier });
+  await getDb().insert(ethosBalances).values({ userId: signer.userId, trustTier });
   return signer;
 }
 
@@ -227,12 +227,12 @@ async function chainRows(userId: string) {
 async function ledgerRows(userId: string) {
   return getDb()
     .select({
-      actionType: reputationTransactions.actionType,
-      points: reputationTransactions.points,
-      sourceActionId: reputationTransactions.sourceActionId,
+      actionType: ethosTransactions.actionType,
+      points: ethosTransactions.points,
+      sourceActionId: ethosTransactions.sourceActionId,
     })
-    .from(reputationTransactions)
-    .where(eq(reputationTransactions.userId, userId));
+    .from(ethosTransactions)
+    .where(eq(ethosTransactions.userId, userId));
 }
 
 async function requestRow(requestId: string) {
@@ -782,9 +782,9 @@ describe('tallyAndResolve — the ledger is the verdict', () => {
     ]);
     // …and the ledger row the request points at is that award.
     const [award] = await getDb()
-      .select({ id: reputationTransactions.id })
-      .from(reputationTransactions)
-      .where(eq(reputationTransactions.userId, subjectUserId));
+      .select({ id: ethosTransactions.id })
+      .from(ethosTransactions)
+      .where(eq(ethosTransactions.userId, subjectUserId));
     expect(stored.resolvedTxnId).toBe(award.id);
 
     for (const juror of jurors.slice(0, 3)) {

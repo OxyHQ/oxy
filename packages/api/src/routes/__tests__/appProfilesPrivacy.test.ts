@@ -158,7 +158,7 @@ async function findFederatableUserByUsername(username: string) {
       kind: users.kind,
       type: users.type,
       accountStatus: users.accountStatus,
-      reputationTier: users.reputationTier,
+      ethosTier: users.ethosTier,
       fediverseSharing: users.privacyFediverseSharing,
     })
     .from(users)

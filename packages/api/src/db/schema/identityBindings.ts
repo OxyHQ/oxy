@@ -2,7 +2,7 @@
  * `identity_bindings` — proof that an Oxy identity was present in one
  * application, as one named local principal, at one instant.
  *
- * Ported from `models/IdentityBinding.ts`. It closes the hole the reputation
+ * Ported from `models/IdentityBinding.ts`. It closes the hole the ethos
  * bridge exists around: an effect references a binding, and the engine checks
  * that the binding resolves to the claimed principal, belongs to the emitting
  * application, is not revoked, and was verified AT OR BEFORE the reported

@@ -78,7 +78,7 @@ import {
   normalizeAffinity,
   type RecommendationSignal,
 } from '../utils/recommendationWeights';
-import { INFLUENCE_MIN } from '../utils/reputation.constants';
+import { INFLUENCE_MIN } from '../utils/ethos.constants';
 import {
   recommendationRequestSchema,
   type RecommendationRequest,
@@ -159,7 +159,7 @@ interface RecommendationRow {
   character?: unknown;
   federationDomain?: string | null;
   verified?: boolean;
-  reputationTier?: string;
+  ethosTier?: string;
   mutualCount?: number;
   followersCount?: number;
   followingCount?: number;
@@ -188,7 +188,7 @@ const recommendationColumns = {
   character: users.character,
   federationDomain: users.federationDomain,
   verified: users.verified,
-  reputationTier: users.reputationTier,
+  ethosTier: users.ethosTier,
 } as const;
 
 export function formatProfileResult(u: RecommendationRow) {
@@ -210,7 +210,7 @@ export function formatProfileResult(u: RecommendationRow) {
     ...(typeof u.color === 'string' && u.color ? { color: u.color } : {}),
     description: u.description,
     verified: u.verified === true,
-    trustTier: u.reputationTier,
+    trustTier: u.ethosTier,
     mutualCount: u.mutualCount || 0,
     ...(typeof u.score === 'number' ? { score: u.score } : {}),
     ...(u.matchedSignals ? { matchedSignals: u.matchedSignals } : {}),
@@ -229,12 +229,12 @@ export function formatProfileResult(u: RecommendationRow) {
 interface LoadedProfile {
   view: PublicUserView;
   stats: { followers: number; following: number };
-  reputationTotal: number;
+  ethosTotal: number;
 }
 
 /**
  * Load ONE public profile by a predicate, with its follower/following totals and
- * its public reputation total.
+ * its public ethos total.
  *
  * The totals are correlated aggregates on the same row rather than separate
  * grouped aggregations afterwards. A join on a real foreign key cannot silently
@@ -271,7 +271,7 @@ async function startProfileLoad(predicate: SQL): Promise<StartedProfile | null> 
   const loaded = toPublicUserView(row).then((view) => ({
     view,
     stats: { followers: row.followersCount, following: row.followingCount },
-    reputationTotal: row.reputationTotal,
+    ethosTotal: row.ethosTotal,
   }));
   // Observed here so a failure is never an unhandled rejection while the route
   // is still awaiting its other reads; every path awaits `loaded` itself.
@@ -293,13 +293,15 @@ function verifiedCallerApplicationId(req: OptionalUserOrServiceRequest): string 
 
 /**
  * A single-profile response: the public user DTO, its `_count` and its
- * `reputationTotal`. The total rides the profile so a profile screen renders it
- * with the follower counts instead of asking `GET /reputation/:userId/balance`
+ * `ethosTotal`. The total rides the profile so a profile screen renders it
+ * with the follower counts instead of asking `GET /ethos/:userId/balance`
  * afterwards.
  */
 function formatSingleProfile(profile: LoadedProfile) {
   const response = userService.formatUserResponse(profile.view, profile.stats);
-  response.reputationTotal = profile.reputationTotal;
+  response.ethosTotal = profile.ethosTotal;
+  // Deprecated: the former name of `ethosTotal`, still read by clients.
+  response.reputationTotal = profile.ethosTotal;
   return response;
 }
 
@@ -513,7 +515,7 @@ router.get(
       if (
         !profile ||
         profile.view.accountStatus === 'archived' ||
-        profile.view.reputationTier === 'restricted'
+        profile.view.ethosTier === 'restricted'
       ) {
         throw new NotFoundError('Profile not found');
       }
@@ -591,7 +593,7 @@ router.get(
  * `nate@mstdn.social` counts as exact for `nate`), then a username prefix, then
  * an exact name, then a name or name-word prefix, then a substring of the
  * username or a name, then anything else (description). Within a tier Oxy
- * accounts come before federated ones, then higher reputation, then the shorter
+ * accounts come before federated ones, then higher ethos, then the shorter
  * username, then `id` — a strict total order, so offset pages never repeat or
  * skip a row. A query that is an exact fediverse handle (`user@host`) puts the
  * resolved remote actor first.
@@ -640,7 +642,7 @@ router.get(
     // deterministic (the client's infinite scroll must never see a row
     // duplicated or skipped across pages): relevance tier first (exact
     // handle, username prefix, name, substring, description), then native
-    // before federated, reputation, username length and `id` as the FINAL
+    // before federated, ethos, username length and `id` as the FINAL
     // tiebreaker — see `peopleSearchOrder`. The relevance is computed on the
     // canonical row this query returns, so a row that matched only through a
     // linked alias ranks in the last tier. The order precedes OFFSET/LIMIT,
@@ -713,7 +715,7 @@ router.get(
     // If federation resolved a user not already in DB results, prepend it.
     // `resolveAndUpsert` returns the cached row for a known federated actor,
     // which can be an ARCHIVED (dead / 410-Gone) account, a `restricted`
-    // (negative-reputation) actor, or a private account — never let that prepend
+    // (negative-ethos) actor, or a private account — never let that prepend
     // re-introduce an actor the `peopleSearchPredicate()` filter above excluded.
     //
     // This is a DELIBERATE exception to the native-first ordering applied above:
@@ -826,7 +828,7 @@ router.get(
       // 410-Gone) and `restricted`-tier accounts resolve to null — the same gate
       // people search applies, and consistent with the archived→null behavior of
       // the discovery path below.
-      if (localUser.accountStatus === 'archived' || localUser.reputationTier === 'restricted') {
+      if (localUser.accountStatus === 'archived' || localUser.ethosTier === 'restricted') {
         return sendSuccess(res, null);
       }
       const response = formatSingleProfile(localProfile);
@@ -867,7 +869,7 @@ router.get(
     if (
       !resolvedProfile ||
       resolvedProfile.view.accountStatus === 'archived' ||
-      resolvedProfile.view.reputationTier === 'restricted'
+      resolvedProfile.view.ethosTier === 'restricted'
     ) {
       return sendSuccess(res, null);
     }
@@ -1251,7 +1253,7 @@ export function appSignalCandidates(clientId: string) {
  * the viewer/following/excludeIds, ranked by a weighted composite of:
  *   graph (mutual overlap), completeness, verified, curation (endorsement
  *   roll-up), interest, appBoost (caller boost map), and repCandidate
- *   (denormalized reputation rank weight). `restricted` users are floored out.
+ *   (denormalized ethos rank weight). `restricted` users are floored out.
  */
 async function buildRecommendationsScored(
   viewerId: string | undefined,
@@ -1442,7 +1444,7 @@ async function buildRecommendationsScored(
   const rows = await db
     .select({
       ...recommendationColumns,
-      reputationRankWeight: users.reputationRankWeight,
+      ethosRankWeight: users.ethosRankWeight,
       // completeness = (has avatar + has a name + has bio/description) / 3
       completenessScore: sql<number>`(
         (case when ${filled(sql`${users.avatar}`)} then 1 else 0 end)
@@ -1450,9 +1452,9 @@ async function buildRecommendationsScored(
         + (case when ${filled(sql`${users.bio}`)} or ${filled(sql`${users.description}`)} then 1 else 0 end)
       )::double precision / 3`,
       verifiedScore: sql<number>`(case when ${users.verified} then 1 else 0 end)::double precision`,
-      // repCandScore = normalize(reputation_rank_weight) into [0, 1].
+      // repCandScore = normalize(ethos_rank_weight) into [0, 1].
       repCandScore: sql<number>`greatest(0::double precision, least(1::double precision,
-        (coalesce(${users.reputationRankWeight}, ${INFLUENCE_MIN}) - ${REP_WEIGHT_NORM_MIN})
+        (coalesce(${users.ethosRankWeight}, ${INFLUENCE_MIN}) - ${REP_WEIGHT_NORM_MIN})
         / ${repNormDenominator}))`,
     })
     .from(users)
@@ -1547,7 +1549,7 @@ async function buildRecommendationsScored(
 
 /**
  * Single shared entry point for both the GET and POST recommendation surfaces.
- * Runs the reputation-weighted scored builder (the only recommendation path) and
+ * Runs the ethos-weighted scored builder (the only recommendation path) and
  * wraps the result in a per-viewer Redis cache (TTL bounded by
  * `REC_CACHE_TTL_SECONDS`) keyed including the viewer id so an anonymous and an
  * authenticated response are never shared. Cache is a best-effort optimization —
@@ -1668,7 +1670,7 @@ router.get(
  * GET /profiles/recommendations
  *
  * Get recommended user profiles. Maps the query string to the shared
- * {@link buildRecommendations}, which runs the reputation-weighted scorer.
+ * {@link buildRecommendations}, which runs the ethos-weighted scorer.
  *
  * Optional auth: when a valid session token is present the response is
  * personalized; when absent it returns popular public profiles. Private accounts

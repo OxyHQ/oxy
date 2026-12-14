@@ -14,7 +14,7 @@
  *    endorsing jurors are slashed (see `slash.service`).
  *
  * No self-award: jurors submit signed verdicts; THIS service tallies quorum and
- * calls `reputationService.award` in-process for the subject + correct jurors.
+ * calls `ethosService.award` in-process for the subject + correct jurors.
  *
  * ## The open-request dedup is a DATABASE constraint
  *
@@ -42,7 +42,7 @@ import { validationVerdictRecordSchema, type ValidationVerdict } from '@oxy.so/c
 import type { SignedRecordEnvelope } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';
 import { isUniqueViolation } from '@oxy.so/db';
-import { reputationBalances } from '../../db/schema/reputationBalances';
+import { ethosBalances } from '../../db/schema/ethosBalances';
 import {
   validationRequestValidators,
   validationRequests,
@@ -51,9 +51,9 @@ import { validationVotes } from '../../db/schema/validationVotes';
 import { validatorAffinities } from '../../db/schema/validatorAffinities';
 import { isSockPuppetRelation } from './graphExclusion';
 import { verifyAndStoreRecord } from '../signedRecord.service';
-import { reputationService } from '../reputation.service';
+import { ethosService } from '../ethos.service';
 import { isSelfIssuedByUser } from '../did.service';
-import { PEER_VALIDATED_ACTION, VALIDATION_CORRECT_ACTION } from '../../utils/reputation.constants';
+import { PEER_VALIDATED_ACTION, VALIDATION_CORRECT_ACTION } from '../../utils/ethos.constants';
 import {
   VALIDATOR_POOL_TIERS,
   VALIDATOR_COUNT,
@@ -161,9 +161,9 @@ export async function selectValidators(
   const rngSeed = opts.rngSeed ?? crypto.randomBytes(32).toString('hex');
 
   const balances = await getDb()
-    .select({ userId: reputationBalances.userId, trustTier: reputationBalances.trustTier })
-    .from(reputationBalances)
-    .where(inArray(reputationBalances.trustTier, [...VALIDATOR_POOL_TIERS]))
+    .select({ userId: ethosBalances.userId, trustTier: ethosBalances.trustTier })
+    .from(ethosBalances)
+    .where(inArray(ethosBalances.trustTier, [...VALIDATOR_POOL_TIERS]))
     .limit(VALIDATOR_POOL_CAP);
 
   // Exclude the subject + sock-puppets; snapshot the eligible candidate pool.
@@ -427,9 +427,9 @@ export async function submitVote(
   }
 
   const [balance] = await getDb()
-    .select({ trustTier: reputationBalances.trustTier })
-    .from(reputationBalances)
-    .where(eq(reputationBalances.userId, validatorUserId))
+    .select({ trustTier: ethosBalances.trustTier })
+    .from(ethosBalances)
+    .where(eq(ethosBalances.userId, validatorUserId))
     .limit(1);
   try {
     await getDb()
@@ -594,7 +594,7 @@ async function resolveAwards(
     return;
   }
 
-  const txn = await reputationService.award({
+  const txn = await ethosService.award({
     userId: request.subjectUserId,
     actionType: PEER_VALIDATED_ACTION,
     sourceActionId: request.id,
@@ -615,7 +615,7 @@ async function resolveAwards(
 
   // Reward each juror who voted with the resolving majority.
   for (const vote of validVotes) {
-    await reputationService.award({
+    await ethosService.award({
       userId: vote.validatorUserId,
       actionType: VALIDATION_CORRECT_ACTION,
       sourceActionId: `${request.id}:${vote.validatorUserId}`,

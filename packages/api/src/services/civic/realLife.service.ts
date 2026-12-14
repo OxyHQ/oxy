@@ -8,8 +8,8 @@
  * Trust model:
  *  - B's envelope is SELF-ISSUED (`subject === issuer === B.did`) and stored on
  *    B's own chain — "B attests A" is B's signed statement. `record.about` is
- *    A's DID. (A's reputation award rides a SEPARATE Oxy-signed
- *    `reputation_attestation` on A's chain via `award(emitAttestation)`, which
+ *    A's DID. (A's ethos award rides a SEPARATE Oxy-signed
+ *    `ethos_attestation` on A's chain via `award(emitAttestation)`, which
  *    references B's envelope as provenance.)
  *  - Replay is blocked by a single-use `CivicNonce` (the QR's nonce) + `exp`.
  *  - Sybil farming is blocked by the shared graph-exclusion test (B must not be
@@ -22,7 +22,7 @@
  *    Part B if A's attested action is later found fraudulent.
  *
  * No self-award: B signs; the SERVICE decides eligibility and calls
- * `reputationService.award` for A in-process.
+ * `ethosService.award` for A in-process.
  */
 
 import crypto from 'crypto';
@@ -33,13 +33,13 @@ import { realLifeAttestationRecordSchema } from '@oxy.so/contracts';
 import { getDb } from '../../config/postgres';
 import { isUniqueViolation } from '@oxy.so/db';
 import { civicNonces } from '../../db/schema/civicNonces';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { users } from '../../db/schema/users';
 import { isSelfIssuedByUser, parseUserDid } from '../did.service';
 import { verifyAndStoreRecord } from '../signedRecord.service';
 import { isSockPuppetRelation } from './graphExclusion';
-import { reputationService } from '../reputation.service';
-import { REAL_LIFE_ATTESTED_ACTION } from '../../utils/reputation.constants';
+import { ethosService } from '../ethos.service';
+import { REAL_LIFE_ATTESTED_ACTION } from '../../utils/ethos.constants';
 import { REAL_LIFE_NONCE_MAX_AGE_MS, REAL_LIFE_EXCLUSION_HOPS } from '../../utils/civic.constants';
 import { logger } from '../../utils/logger';
 
@@ -184,16 +184,16 @@ export async function submitRealLifeAttestation(
   // insert; the other gets `nonce_used`), so only one award is ever created.
   const [existingPairAward] = await getDb()
     .select({
-      points: reputationTransactions.points,
-      sourceActionId: reputationTransactions.sourceActionId,
+      points: ethosTransactions.points,
+      sourceActionId: ethosTransactions.sourceActionId,
     })
-    .from(reputationTransactions)
+    .from(ethosTransactions)
     .where(
       and(
-        eq(reputationTransactions.userId, subjectUserId),
-        eq(reputationTransactions.createdByUserId, attestorUserId),
-        eq(reputationTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
-        eq(reputationTransactions.status, 'active'),
+        eq(ethosTransactions.userId, subjectUserId),
+        eq(ethosTransactions.createdByUserId, attestorUserId),
+        eq(ethosTransactions.actionType, REAL_LIFE_ATTESTED_ACTION),
+        eq(ethosTransactions.status, 'active'),
       ),
     )
     .limit(1);
@@ -240,7 +240,7 @@ export async function submitRealLifeAttestation(
 
   // Award A the HIGH-weight points, recording B as the attestor + emitting the
   // Oxy provenance attestation that references B's envelope.
-  const txn = await reputationService.award({
+  const txn = await ethosService.award({
     userId: subjectUserId,
     actionType: REAL_LIFE_ATTESTED_ACTION,
     createdByUserId: attestorUserId,

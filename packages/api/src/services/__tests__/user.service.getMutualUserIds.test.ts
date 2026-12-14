@@ -101,7 +101,7 @@ describe('the intersection is bidirectional', () => {
 describe('ineligible mutuals are dropped after the intersection', () => {
   it.each([
     ['archived', { accountStatus: 'archived' as const }],
-    ['restricted', { reputationTier: 'restricted' as const }],
+    ['restricted', { ethosTier: 'restricted' as const }],
   ])('excludes a %s mutual while keeping the eligible ones', async (_label, overrides) => {
     const [viewer, eligible] = await makeUsers(2);
     const [ineligible] = await makeUsers(1, overrides);

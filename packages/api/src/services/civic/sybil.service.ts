@@ -29,7 +29,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { sessionDeviceIdsFor } from './graphExclusion';
 import { getDb } from '../../config/postgres';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { clamp } from '../../utils/reputation.constants';
+import { clamp } from '../../utils/ethos.constants';
 import {
   SYBIL_PENALTY_CAP,
   SYBIL_SHARED_FINGERPRINT_WEIGHT,

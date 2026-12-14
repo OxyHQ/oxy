@@ -79,8 +79,8 @@ tags:
     description: Per-user credit ledger and grants used by AI / paid features.
   - name: Wallet
     description: User wallet — balance, top-up, transfers.
-  - name: Reputation
-    description: Oxy Trust — reputation transaction ledger, balances, trust tiers, influence, disputes.
+  - name: Ethos
+    description: Ethos by Oxy — the Ethos transaction ledger, balances, trust tiers and influence behind Oxy Trust. `/reputation/*` is the deprecated spelling of `/ethos/*`.
   - name: Federation
     description: >
       ActivityPub / WebFinger inbox-outbox endpoints for cross-instance

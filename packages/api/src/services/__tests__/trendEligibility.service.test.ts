@@ -55,7 +55,7 @@ describe('accountsEligibleForTrends', () => {
     const org = await account({ kind: 'project' });
     const federated = await account({ type: 'federated' });
     const archived = await account({ accountStatus: 'archived' });
-    const restricted = await account({ reputationTier: 'restricted' });
+    const restricted = await account({ ethosTier: 'restricted' });
     const eligible = await accountsEligibleForTrends([org, federated, archived, restricted], AT);
     expect([...eligible]).toEqual([]);
   });

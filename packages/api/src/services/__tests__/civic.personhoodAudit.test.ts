@@ -2,7 +2,7 @@
  * Random personhood audits (civic / Fase 3), against a REAL Postgres.
  *
  * The suite this replaces mocked `PersonhoodStatus.aggregate`, the jury, the
- * personhood service and the reputation award, then asserted that
+ * personhood service and the ethos award, then asserted that
  * `openValidationRequest` had been CALLED with a particular object. That says
  * nothing about the three properties the audit sweep actually has to hold:
  *
@@ -31,7 +31,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { personhoodStatuses } from '../../db/schema/personhoodStatuses';
 import { personhoodVouches } from '../../db/schema/personhoodVouches';
-import { reputationTransactions } from '../../db/schema/reputationTransactions';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
 import { validationRequests } from '../../db/schema/validationRequests';
 import { users } from '../../db/schema/users';
 import { buildUserDid } from '../did.service';
@@ -49,7 +49,7 @@ import {
   VALIDATION_CORRECT_ACTION,
   VALIDATION_CORRECT_POINTS,
   VOUCH_CASCADE_SLASHED_ACTION,
-} from '../../utils/reputation.constants';
+} from '../../utils/ethos.constants';
 
 const uniqueId = () => randomUUID().replace(/-/g, '');
 
@@ -153,12 +153,12 @@ async function vouchStatus(voucherUserId: string, subjectUserId: string): Promis
 async function ledgerRows(userId: string) {
   return getDb()
     .select({
-      actionType: reputationTransactions.actionType,
-      points: reputationTransactions.points,
-      sourceActionId: reputationTransactions.sourceActionId,
+      actionType: ethosTransactions.actionType,
+      points: ethosTransactions.points,
+      sourceActionId: ethosTransactions.sourceActionId,
     })
-    .from(reputationTransactions)
-    .where(eq(reputationTransactions.userId, userId));
+    .from(ethosTransactions)
+    .where(eq(ethosTransactions.userId, userId));
 }
 
 beforeAll(async () => {

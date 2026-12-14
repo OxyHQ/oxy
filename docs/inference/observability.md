@@ -487,7 +487,7 @@ what stops the three refusals reading the same as routes that refuse everybody.
 `middleware/requireStaff.ts` is a single boolean — `req.user.isStaff` — set only
 by hand in the database, with no self-service grant. Every staff-gated surface in
 the API uses the same guard: the inference catalogue admin routes, staff billing
-(grants, invoices, reconciliation), cost centres, moderation, reputation, topics,
+(grants, invoices, reconciliation), cost centres, moderation, ethos, topics,
 the app store, platform stats and location-cache administration. **A staff member
 who can retire a model route can also issue promotional credit**, and nothing
 records which of those two things a given staff account is supposed to do.

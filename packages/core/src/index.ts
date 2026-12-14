@@ -260,6 +260,9 @@ export type {
   WalletPagination,
   WalletTransactionsPage,
 } from './api/billing';
+export { ETHOS_CACHE_PREFIX } from './api/ethos';
+export type { EthosApi, EthosPage } from './api/ethos';
+// Deprecated `Reputation*` names of the Ethos surface.
 export { REPUTATION_CACHE_PREFIX } from './api/reputation';
 export type { ReputationApi, ReputationPage } from './api/reputation';
 export type { AidApi } from './api/aid';
@@ -565,7 +568,7 @@ export type { CircuitBreakerState, CircuitBreakerConfig } from './shared/utils/n
 export { translate, loadLocale, isLocaleLoaded, subscribeLocales, getLocalesVersion } from './i18n';
 export { accountCategoryLabel } from './i18n/accountCategoryLabels';
 export { accountRoleLabel } from './i18n/accountRoleLabels';
-export { reputationCategoryLabel } from './i18n/reputationCategoryLabels';
+export { ethosCategoryLabel, reputationCategoryLabel } from './i18n/ethosCategoryLabels';
 export { trustTierLabel } from './i18n/trustTierLabels';
 
 // ---------------------------------------------------------------------------

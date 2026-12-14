@@ -221,7 +221,7 @@ async function searchOrganizationRows(
           ? and(
               eq(sourceIdentity.accountStatus, 'active'),
               eq(sourceIdentity.privacyProfileVisibility, true),
-              ne(sourceIdentity.reputationTier, 'restricted'),
+              ne(sourceIdentity.ethosTier, 'restricted'),
               inArray(organizationProfiles.status, ['active', 'merged']),
               sql`not exists (select 1 from ${blocks} b where (b.user_id = ${safetyActor} and b.blocked_id = ${sourceIdentity.id}) or (b.blocked_id = ${safetyActor} and b.user_id = ${sourceIdentity.id}))`,
             )
@@ -267,7 +267,7 @@ export async function safetyOrganizationIdentities(actor: string, input: SafetyO
   const available = and(
     eq(users.accountStatus, 'active'),
     eq(users.privacyProfileVisibility, true),
-    ne(users.reputationTier, 'restricted'),
+    ne(users.ethosTier, 'restricted'),
     inArray(organizationProfiles.status, ['active', 'merged']),
     sql`not exists (select 1 from ${blocks} b where (b.user_id = ${actor} and b.blocked_id = ${users.id}) or (b.blocked_id = ${actor} and b.user_id = ${users.id}))`,
   );

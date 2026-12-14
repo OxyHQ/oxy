@@ -30,7 +30,7 @@
  *    is a correlated `count(*)` served by
  *    `user_follows_followed_id_created_at_id_idx` and the follower/followed
  *    unique index, so it is a MEASUREMENT and can never drift from the edges.
- * 4. {@link publicUserReputationTotal} — the public reputation total, for the
+ * 4. {@link publicUserEthosTotal} — the public ethos total, for the
  *    single-profile reads only.
  *
  * `public_key` is deliberately NOT selected. The DTO `id` is always the stable
@@ -48,7 +48,7 @@ import {
   type AvatarCharacter,
 } from '@oxy.so/contracts';
 import { qualified } from '@oxy.so/db';
-import { reputationBalances } from '../db/schema/reputationBalances';
+import { ethosBalances } from '../db/schema/ethosBalances';
 import { userFollows } from '../db/schema/userFollows';
 import { hydrateProfileLinks, type ProfileLinkRow } from '../services/profileLinks.service';
 import { userLinkMetadata } from '../db/schema/userLinkMetadata';
@@ -113,10 +113,10 @@ export interface PublicUserView {
   /** Only the two leaves a public row may carry — see the module header. */
   privacySettings?: { fediverseSharing?: boolean; isPrivateAccount?: boolean };
   accountStatus?: string;
-  reputationTier?: string;
-  /** 0–4, from reputation alone; see `deriveTrustLevel`. */
+  ethosTier?: string;
+  /** 0–4, from ethos alone; see `deriveTrustLevel`. */
   trustLevel?: number;
-  /** 0–100, from reputation alone; see `deriveTrustScore`. */
+  /** 0–100, from ethos alone; see `deriveTrustScore`. */
   trustScore?: number;
   createdAt?: Date;
   updatedAt?: Date;
@@ -163,15 +163,15 @@ export const accountNameColumns = {
 } as const;
 
 /**
- * The account's public reputation total, the same figure
- * `GET /reputation/:userId/balance` serves a caller who is not the subject.
+ * The account's public ethos total, the same figure
+ * `GET /ethos/:userId/balance` serves a caller who is not the subject.
  *
- * Read from the `reputation_balances` snapshot (unique on `user_id`). Every
+ * Read from the `ethos_balances` snapshot (unique on `user_id`). Every
  * award and reversal recalculates that snapshot, so an account without a row
  * has no ledger entries and its total is exactly 0.
  */
-export const publicUserReputationTotal = {
-  reputationTotal: sql<number>`coalesce((select ${qualified(reputationBalances.total)} from ${reputationBalances} where ${qualified(reputationBalances.userId)} = ${qualified(users.id)}), 0)::int`,
+export const publicUserEthosTotal = {
+  ethosTotal: sql<number>`coalesce((select ${qualified(ethosBalances.total)} from ${ethosBalances} where ${qualified(ethosBalances.userId)} = ${qualified(users.id)}), 0)::int`,
 } as const;
 
 /**
@@ -181,7 +181,7 @@ export const publicUserReputationTotal = {
  * handlers read them to decide discoverability (`isPublicGraphTarget`).
  * {@link toPublicUserView} carries them, and the serializers never emit them.
  *
- * `reputation_tier` is the one exception, and only since consuming apps began
+ * `ethos_tier` is the one exception, and only since consuming apps began
  * ranking accounts by standing: it is BOTH a gate column here and a public field
  * that `UserService.formatUserResponse` emits. What keeps that safe is the gate
  * itself — `discoverableUserPredicate()` drops `restricted` rows before any list
@@ -207,11 +207,11 @@ export const publicUserColumns = {
   privacyFediverseSharing: users.privacyFediverseSharing,
   privacyIsPrivateAccount: users.privacyIsPrivateAccount,
   accountStatus: users.accountStatus,
-  reputationTier: users.reputationTier,
+  ethosTier: users.ethosTier,
   trustLevel: users.trustLevel,
   // Input of `trustScore` only: `toPublicUserView` turns it into the score and
   // never copies the total onto the view.
-  ...publicUserReputationTotal,
+  ...publicUserEthosTotal,
   createdAt: users.createdAt,
   updatedAt: users.updatedAt,
 } as const;
@@ -240,10 +240,10 @@ export interface PublicUserRow {
   privacyFediverseSharing: boolean;
   privacyIsPrivateAccount: boolean;
   accountStatus: string;
-  reputationTier: string;
+  ethosTier: string;
   trustLevel: number;
   /** Absent on a read that did not select it; the view then has no `trustScore`. */
-  reputationTotal?: number;
+  ethosTotal?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -329,12 +329,12 @@ export async function toPublicUserView(
       isPrivateAccount: row.privacyIsPrivateAccount,
     },
     accountStatus: row.accountStatus,
-    reputationTier: row.reputationTier,
+    ethosTier: row.ethosTier,
     trustLevel: row.trustLevel,
     trustScore:
-      row.reputationTotal === undefined
+      row.ethosTotal === undefined
         ? undefined
-        : deriveTrustScore(row.reputationTotal, row.reputationTier === 'restricted'),
+        : deriveTrustScore(row.ethosTotal, row.ethosTier === 'restricted'),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

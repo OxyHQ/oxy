@@ -912,7 +912,7 @@ router.get(
 
     const user = await userService.getPublicUserById(userId);
 
-    if (!user || user.accountStatus === 'archived' || user.reputationTier === 'restricted') {
+    if (!user || user.accountStatus === 'archived' || user.ethosTier === 'restricted') {
       throw new NotFoundError('User not found');
     }
 
@@ -1304,7 +1304,7 @@ router.post(
 /**
  * Retired: asking for the verified badge.
  *
- * Verification comes from an account's reputation; it cannot be requested or
+ * Verification comes from an account's ethos; it cannot be requested or
  * bought. The route only ever logged the request, so nothing is lost. It
  * answers 410 Gone, so a pre-7.78.0 `@oxy.so/core` (`users.requestVerification`)
  * or a pre-15.4.0 `@oxy.so/services` (the account verification screen) learns
@@ -1313,7 +1313,7 @@ router.post(
 router.post('/verify/request', () => {
   throw new ApiError(
     410,
-    'Verification cannot be requested. Oxy verifies accounts from their reputation.',
+    'Verification cannot be requested. Oxy verifies accounts from their ethos.',
     'VERIFICATION_REQUEST_RETIRED',
   );
 });

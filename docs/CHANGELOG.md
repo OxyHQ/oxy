@@ -5,9 +5,19 @@
 > authentication platform. Chronological, newest-relevant-first within each
 > phase. Commit SHAs are from `main`.
 >
-> Cross-references: [Identity](identity/README.md) · [Reputation](reputation/README.md) ·
+> Cross-references: [Identity](identity/README.md) · [Ethos](ethos/README.md) ·
 > [Nodes / decentralization](nodes/README.md) · [Auth & session](auth/README.md) ·
 > [Architecture](architecture/overview.md).
+
+## Ethos by Oxy — Reputation renamed (2026-12-14)
+
+The ecosystem's standing system is now **Ethos**, one per person, held by Oxy and
+used by every Oxy app and service. A rename only: no score, rule, gate or data
+value changed. API `/ethos/*` (`/reputation/*` deprecated, same handlers), scopes
+`ethos:*` (`reputation:*` accepted), `oxy.ethos` in `@oxy.so/core` 7.85.0 and the
+`Ethos*` contracts in `@oxy.so/contracts` 7.23.0 (`Reputation*` deprecated), and
+the tables `ethos_*` (expand now, contract in a later release). Entries below
+keep the names of their time.
 
 ## `@oxy.so/contracts` 0.40.0 — Kaana BYOK custody clean cut
 

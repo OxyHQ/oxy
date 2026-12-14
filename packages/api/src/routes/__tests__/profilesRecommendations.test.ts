@@ -316,7 +316,7 @@ describe('GET /profiles/recommendations — eligibility bar', () => {
     const privateAccount = await curatedAccount({ privacyIsPrivateAccount: true });
     const sensitive = await curatedAccount({ isSensitive: true });
     const archived = await curatedAccount({ accountStatus: 'archived' });
-    const restricted = await curatedAccount({ reputationTier: 'restricted' });
+    const restricted = await curatedAccount({ ethosTier: 'restricted' });
 
     const { viewer } = await viewerWithOverlap([
       complete,
@@ -418,7 +418,7 @@ describe('GET /profiles/recommendations — anonymous fallback', () => {
         id: users.id,
         username: users.username,
         accountStatus: users.accountStatus,
-        reputationTier: users.reputationTier,
+        ethosTier: users.ethosTier,
         privacyIsPrivateAccount: users.privacyIsPrivateAccount,
         isSensitive: users.isSensitive,
       })
@@ -427,7 +427,7 @@ describe('GET /profiles/recommendations — anonymous fallback', () => {
     expect(rows).toHaveLength(returned.length);
     for (const row of rows) {
       expect(row.accountStatus).toBe('active');
-      expect(row.reputationTier).not.toBe('restricted');
+      expect(row.ethosTier).not.toBe('restricted');
       expect(row.privacyIsPrivateAccount).toBe(false);
       expect(row.isSensitive).toBe(false);
       expect(row.username).not.toBeNull();
@@ -809,7 +809,7 @@ describe('GET /profiles/recommendations — wire shape', () => {
       color: 'teal',
       description: 'a description',
       verified: true,
-      reputationTier: 'trusted',
+      ethosTier: 'trusted',
     });
     const { viewer, bridge } = await viewerWithOverlap([candidate]);
     currentUserId = viewer;

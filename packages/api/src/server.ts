@@ -32,8 +32,6 @@ import privacyRoutes from './routes/privacy';
 import analyticsRoutes from './routes/analytics.routes';
 import paymentRoutes from './routes/payment.routes';
 import walletRoutes from './routes/wallet.routes';
-import reputationRoutes from './routes/reputation.routes';
-import moderationReputationRoutes from './routes/moderationReputation.routes';
 import storeRoutes from './routes/store';
 import stickerRoutes from './routes/stickers';
 import locationSearchRoutes from './routes/locationSearch';
@@ -72,7 +70,8 @@ import devicesRouter from './routes/devices';
 import securityRoutes from './routes/security';
 import subscriptionRoutes from './routes/subscription.routes';
 import authLinkingRoutes from './routes/authLinking';
-import moderationReputationService from './services/moderationReputation.service';
+import moderationEthosService from './services/moderationEthos.service';
+import { mountEthosRoutes } from './routes/ethosMounts';
 import {
   BASELINE_CONDUCT_FAMILIES,
   BASELINE_MULTI_FINDING_CAP,
@@ -987,11 +986,8 @@ platform.use('/privacy', privacyRoutes);
 platform.use('/analytics', userRateLimiter, authMiddleware, analyticsRoutes);
 platform.use('/payments', userRateLimiter, paymentRoutes);
 platform.use('/notifications', userRateLimiter, notificationsRouter);
-// Mounted BEFORE `/reputation` so the more specific prefix wins: the parent
-// router applies `authMiddleware` to everything after its own public reads, and
-// the bridge's service-credential routes must not pass through it.
-platform.use('/reputation/moderation', moderationReputationRoutes);
-platform.use('/reputation', reputationRoutes);
+// `/ethos/*` and its deprecated `/reputation/*` alias (`routes/ethosMounts.ts`).
+mountEthosRoutes(platform);
 platform.use('/wallet', userRateLimiter, walletRoutes);
 // The app store. Mounted bare because the router serves both a public
 // storefront and authenticated writes, so auth is declared per route
@@ -1220,7 +1216,7 @@ async function findFederatableUserByUsername(username: string) {
       kind: users.kind,
       type: users.type,
       accountStatus: users.accountStatus,
-      reputationTier: users.reputationTier,
+      ethosTier: users.ethosTier,
       fediverseSharing: users.privacyFediverseSharing,
     })
     .from(users)
@@ -1470,7 +1466,7 @@ export async function bootstrap(
   // Only a new policy version inserts; in a read-only freeze that insert is
   // refused and the next boot seeds it (tolerateReadOnlyAtBoot).
   await tolerateReadOnlyAtBoot('Baseline conduct policy seed', () =>
-    moderationReputationService.seedBaselinePolicy({
+    moderationEthosService.seedBaselinePolicy({
       policyVersion: BASELINE_OXY_CONDUCT_POLICY_VERSION,
       severityRules: BASELINE_SEVERITY_RULES,
       conductFamilies: BASELINE_CONDUCT_FAMILIES,
