@@ -287,6 +287,20 @@ async function checkNoindex(hostBase: string): Promise<void> {
   }
 }
 
+/**
+ * `/robots.txt` is a real text file that lets crawlers in: the noindex above is
+ * only read by a crawler that is allowed to fetch the page.
+ */
+async function checkRobotsTxt(hostBase: string): Promise<void> {
+  const out = await probe(`${hostBase}/robots.txt`);
+  const ok =
+    out.status === 200 &&
+    out.contentType.startsWith('text/plain') &&
+    /^Allow: \/$/m.test(out.body) &&
+    !/^Disallow:[ \t]*\S/m.test(out.body);
+  record('robots.txt', ok, `${out.status} ${out.contentType || 'no content-type'}`);
+}
+
 async function run(): Promise<void> {
   log(`\nauth.oxy.so smoke gate — target: ${PRIMARY_TARGET}\n`);
 
@@ -299,6 +313,7 @@ async function run(): Promise<void> {
   await checkWebIdentityGone(PRIMARY_TARGET);
   await checkSecurityHeaders(PRIMARY_TARGET);
   await checkNoindex(PRIMARY_TARGET);
+  await checkRobotsTxt(PRIMARY_TARGET);
 
   const failed = results.filter((r) => !r.ok);
   log(

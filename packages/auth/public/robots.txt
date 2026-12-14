@@ -1,0 +1,4 @@
+# auth.oxy.so is sign-in and consent only. Crawlers may fetch every page so they can
+# read its noindex (X-Robots-Tag and meta robots); nothing here is disallowed.
+User-agent: *
+Allow: /
