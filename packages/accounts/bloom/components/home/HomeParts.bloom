@@ -82,10 +82,10 @@ public struct HomeHero: View {
       HStack(alignment: .center, spacing: .sm) {
         for query in SEARCH_CHIPS {
           let label = String(localized: "home.searchChips.\(query)")
+          // The original's suggestion pills (36 high, 14 at medium): Bloom's `regular` rung on the one base, the neutral tint.
           Button(label)
-          .style(.outline)
           .tint(.neutral)
-          .size(.sm)
+          .size(.regular)
           .label(String(localized: "a11y.suggestion", args: ["title": label]))
           .onPress { openSearch(query) }
           .id(query)
