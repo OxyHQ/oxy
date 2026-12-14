@@ -39,6 +39,9 @@ extends (`"extends": ["@oxy.so/doctor/biome"]` in its root `biome.json`),
 written for `@biomejs/biome` 2.6.11. Objects merge; arrays such as
 `files.includes` replace the base's, so restate its list before appending.
 
+The base formats JavaScript, TypeScript, JSON and CSS; Markdown and YAML
+formatting are off, and a repository that wants them opts in.
+
 A repository that extends the base is held to the developer-command contract
 (oxy `docs/engineering/standards.md`), each drift an error:
 

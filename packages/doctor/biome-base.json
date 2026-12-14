@@ -33,6 +33,8 @@
     }
   },
   "json": { "formatter": { "trailingCommas": "none" } },
+  "markdown": { "formatter": { "enabled": false } },
+  "yaml": { "formatter": { "enabled": false } },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "off" } } },
   "linter": { "enabled": true, "rules": { "preset": "recommended" } }
 }
