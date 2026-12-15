@@ -42,8 +42,8 @@ WORKDIR /app
 # materializing the API workspace and its transitive workspace dependencies.
 COPY --from=workspace-manifests /app/ ./
 # bun-version-check
-RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }' \
-    && bun install --frozen-lockfile --filter @oxy.so/api
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
+RUN bun install --frozen-lockfile --filter @oxy.so/api
 
 # Permanent removal: every materialized package is scanned before any build or
 # publish. A cached/unreachable Forge copy is still forbidden.
@@ -125,8 +125,8 @@ WORKDIR /app
 # dependencies into sibling packages. Preserve the frozen peer graph.
 COPY --from=workspace-manifests /app/ ./
 # bun-version-check
-RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }' \
-    && bun install --production --frozen-lockfile --filter @oxy.so/api \
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
+RUN bun install --production --frozen-lockfile --filter @oxy.so/api \
     && rm -rf node_modules/ffmpeg-static node_modules/ffprobe-static \
               node_modules/.bun/ffmpeg-static@* node_modules/.bun/ffprobe-static@* \
     && rm -rf node_modules/.bun/@img+sharp-linux-*@* \

@@ -47,8 +47,8 @@ WORKDIR /app
 COPY package.json ./
 COPY vendor/expo-native/oxy.so-expo-cli-native-58.1.19+oxy.native.1.tgz vendor/expo-native/oxy.so-expo-code-signing-native-0.1.2.tgz ./vendor/expo-native/
 # bun-version-check: the Bun above against package.json `packageManager`, oxy's one pin.
-RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }' \
-    && node -e "const p=require('./package.json'); const catalog=p.workspaces?.catalog; const packages=['packages/contracts','packages/protocol','packages/telemetry','packages/core','packages/node']; p.workspaces=catalog?{packages,catalog}:packages; delete p.patchedDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));"
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
+RUN node -e "const p=require('./package.json'); const catalog=p.workspaces?.catalog; const packages=['packages/contracts','packages/protocol','packages/telemetry','packages/core','packages/node']; p.workspaces=catalog?{packages,catalog}:packages; delete p.patchedDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));"
 
 # package.json files first for dependency resolution caching
 COPY packages/node/package.json packages/node/
@@ -87,8 +87,8 @@ WORKDIR /app
 COPY package.json ./
 COPY vendor/expo-native/oxy.so-expo-cli-native-58.1.19+oxy.native.1.tgz vendor/expo-native/oxy.so-expo-code-signing-native-0.1.2.tgz ./vendor/expo-native/
 # bun-version-check
-RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }' \
-    && bun -e "const p=require('./package.json'); const catalog=p.workspaces?.catalog; const packages=['packages/contracts','packages/protocol','packages/telemetry','packages/core','packages/node']; p.workspaces=catalog?{packages,catalog}:packages; delete p.patchedDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));"
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
+RUN bun -e "const p=require('./package.json'); const catalog=p.workspaces?.catalog; const packages=['packages/contracts','packages/protocol','packages/telemetry','packages/core','packages/node']; p.workspaces=catalog?{packages,catalog}:packages; delete p.patchedDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));"
 COPY packages/node/package.json packages/node/
 COPY packages/core/package.json packages/core/
 COPY packages/telemetry/package.json packages/telemetry/
