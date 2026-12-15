@@ -25,6 +25,6 @@
   "name": "OxyCore",
   "platforms": ["android", "web"],
   "dependencies": {
-    "Bloom": "23.9.1",
+    "Bloom": "3.0.0",
   },
 }

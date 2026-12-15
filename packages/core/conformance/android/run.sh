@@ -38,7 +38,6 @@ cat > "$PKG/Package.bloom" <<'BLOOM'
 let package = Package(
   name: "OxyAndroid",
   platforms: [.android(26)],
-  dependencies: [.package("Bloom", from: "23.9.1")],
   targets: [
     .module("OxyCore"),
     .module("OxyDeviceSession", dependencies: ["OxyCore"]),

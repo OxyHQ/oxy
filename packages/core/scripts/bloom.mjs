@@ -16,9 +16,8 @@
  *
  * The Bloom package is laid out by its folders (Bloom ADR 0012). OxyCore imports nothing of its
  * own package, so its files are built as a one-module `Package.bloom` package in a temporary
- * directory (`Sources/OxyCore`): the compiler this package pins reads that form (it predates
- * bloom.json), the build reads nothing but OxyCore, and the generated paths
- * (`src/bloom/Sources/OxyCore`) stay what they were.
+ * directory (`Sources/OxyCore`) to preserve the generated paths (`src/bloom/Sources/OxyCore`).
+ * The compiler supplies the implicit Bloom module.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -73,14 +72,9 @@ function stageOxyCore(dir) {
       copyFileSync(file, join(sources, name));
     }
   }
-  const bloom = JSON.parse(
-    readFileSync(join(root, 'bloom.json'), 'utf8')
-      .replace(/^\s*\/\/.*$/gm, '')
-      .replace(/,(\s*[}\]])/g, '$1'),
-  ).dependencies.Bloom;
   writeFileSync(
     join(dir, 'Package.bloom'),
-    `let package = Package(\n  name: "OxyCore",\n  dependencies: [.package("Bloom", from: "${bloom}")],\n  targets: [.module("OxyCore")]\n)\n`,
+    `let package = Package(name: "OxyCore", targets: [.module("OxyCore")])\n`,
   );
 }
 
