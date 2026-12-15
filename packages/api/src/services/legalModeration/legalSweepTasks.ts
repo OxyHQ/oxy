@@ -7,6 +7,8 @@ import { registerLegalSweepTask } from '../../queue/legalModerationSweep.queue';
 import { processReceivedCopyrightClaims } from '../contentClaims/copyrightAutomation';
 import { reinstateDueCounterNotices } from '../contentClaims/counterNoticeClock';
 import { decideDueStrikes } from '../dmca/strikes.service';
+import { resumeOpenOrders } from './authorityOrders.service';
+import { reconcileGeoRestrictions } from './fileGeoRestrictions';
 import { runJuryCaseBatch } from './juryCases.service';
 import { releaseDelayedStatements } from './statementOfReasons.service';
 
@@ -37,4 +39,16 @@ registerLegalSweepTask({
     const result = await runJuryCaseBatch(undefined, now);
     return result.decided;
   },
+});
+
+/** An authority order interrupted half-way, or waiting for an application's answer, is finished here. */
+registerLegalSweepTask({
+  name: 'resume-open-authority-orders',
+  run: (now) => resumeOpenOrders(now),
+});
+
+/** The objects of every restricted file say so, including a rendition made after the restriction. */
+registerLegalSweepTask({
+  name: 'reconcile-geo-restrictions',
+  run: (now) => reconcileGeoRestrictions(now),
 });

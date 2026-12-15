@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'bun:test';
-import { type Deps, type Env, EDGE_CACHE_MAX_BYTES, handle, resolverCacheTag } from './index';
+import {
+  type Deps,
+  type Env,
+  EDGE_CACHE_MAX_BYTES,
+  GEO_BLOCK_HEADER,
+  geoBlocked,
+  handle,
+  resolverCacheTag,
+} from './index';
 import {
   DOWNLOAD_POLICY,
   IMMUTABLE_CACHE_CONTROL,
@@ -14,6 +22,7 @@ type Stored = {
   cacheControl?: string;
   disposition?: string;
   size?: number;
+  metadata?: Record<string, string>;
 };
 
 /** The slice of R2Bucket the Worker uses, over a map of keys. */
@@ -28,6 +37,7 @@ function fakeBucket(objects: Record<string, Stored>, beforeFullRead?: () => Prom
       httpEtag: '"etag"',
       uploaded: new Date('2026-10-01T00:00:00Z'),
       range,
+      customMetadata: stored.metadata,
       writeHttpMetadata(headers: Headers) {
         if (stored.contentType) headers.set('content-type', stored.contentType);
         if (stored.cacheControl) headers.set('cache-control', stored.cacheControl);
@@ -725,5 +735,68 @@ describe('renditions asked through a pre-rewrite HLS master', () => {
     expect((await get(`/variants/${dir}/hls_360p.m3u8`)).headers.get('link')).toBeNull();
     // A doubled path to an object that does not exist is still a 404.
     expect((await get(doubled('hls_9999p.m3u8'))).status).toBe(404);
+  });
+});
+
+describe('territorial restrictions (docs/moderation/legal-flows-design.md §2.3)', () => {
+  const KEY = 'public/content/2026/10/ab/restricted.png';
+  const path = '/content/2026/10/ab/restricted.png';
+  const objects = (value: string): Record<string, Stored> => ({
+    [KEY]: { body: 'bytes', contentType: 'image/png', metadata: { 'geo-block': value } },
+  });
+  /** A request that carries the country Cloudflare saw. */
+  const from = (country: string | undefined, init?: RequestInit) =>
+    Object.assign(new Request(`https://cloud.oxy.so${path}`, init), {
+      cf: country ? { country } : undefined,
+    });
+
+  it('decides by the listed countries, everywhere for `*`, and serves an unknown country', () => {
+    expect(geoBlocked(null, 'DE')).toBe(false);
+    expect(geoBlocked('DE,FR', 'de')).toBe(true);
+    expect(geoBlocked('DE,FR', 'US')).toBe(false);
+    expect(geoBlocked('DE,FR', undefined)).toBe(false);
+    expect(geoBlocked('*', 'US')).toBe(true);
+    expect(geoBlocked('*', undefined)).toBe(true);
+  });
+
+  it('answers 451 in a listed country and serves everywhere else, without leaking the marker', async () => {
+    const h = harness(objects('DE,FR'));
+    const blocked = await handle(from('DE'), h.env, h.deps);
+    expect(blocked.status).toBe(451);
+    expect(blocked.headers.get('cache-control')).toBe('private, no-store');
+    expect(((await blocked.json()) as { error: string }).error).toBe(
+      'UNAVAILABLE_FOR_LEGAL_REASONS',
+    );
+
+    const served = await handle(from('US'), h.env, h.deps);
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe('bytes');
+    expect(served.headers.get(GEO_BLOCK_HEADER)).toBeNull();
+  });
+
+  it('keeps refusing from the edge cache, which carries the marker', async () => {
+    const h = harness(objects('DE'));
+    await handle(from('US'), h.env, h.deps); // fills the cache from an allowed country
+    await Promise.all(h.pending);
+    expect(h.entries.size).toBeGreaterThan(0);
+    const reads = h.reads.length;
+    const blocked = await handle(from('DE'), h.env, h.deps);
+    expect(blocked.status).toBe(451);
+    expect(h.reads.length).toBe(reads); // answered from the cache, R2 untouched
+    expect((await handle(from('US'), h.env, h.deps)).status).toBe(200);
+  });
+
+  it('refuses a ranged read and a HEAD in a listed country too', async () => {
+    const h = harness(objects('DE'));
+    expect(
+      (await handle(from('DE', { headers: { range: 'bytes=0-1' } }), h.env, h.deps)).status,
+    ).toBe(451);
+    expect((await handle(from('DE', { method: 'HEAD' }), h.env, h.deps)).status).toBe(451);
+  });
+
+  it('refuses everyone when the object is marked for everywhere', async () => {
+    const h = harness(objects('*'));
+    expect((await handle(from('US'), h.env, h.deps)).status).toBe(451);
+    expect((await handle(from(undefined), h.env, h.deps)).status).toBe(451);
   });
 });

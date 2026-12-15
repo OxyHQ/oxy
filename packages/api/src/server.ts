@@ -203,6 +203,7 @@ import {
   stopContentClaimNotificationWorker,
 } from './services/contentClaims/contentClaimNotification.worker';
 import contentClaimRoutes from './routes/contentClaims';
+import authorityOrderRoutes from './routes/authorityOrders';
 import moderationStatementRoutes from './routes/moderationStatements';
 import {
   startModerationMailWorker,
@@ -1056,6 +1057,8 @@ platform.use('/safety', safetyRoutes);
 platform.use('/content-claims', contentClaimRoutes);
 // DSA art. 17 statements of reasons and the directives Oxy sends applications.
 platform.use('/moderation', moderationStatementRoutes);
+// Orders from public authorities (DSA art. 9 and 10): registered authorities only.
+platform.use('/authority-orders', authorityOrderRoutes);
 // Aid decisions (ADR 0071): a person's own reads and the staff writes. The
 // router authenticates and limits every route itself.
 platform.use('/aid', aidRoutes);

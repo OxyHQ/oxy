@@ -505,3 +505,22 @@ export type {
   AppProfileFieldSource,
   AppProfileLink,
 } from './appProfiles';
+
+export {
+  AUTHORITY_KINDS,
+  AUTHORITY_ORDER_ACTIONS,
+  AUTHORITY_ORDER_ERROR_CODES,
+  AUTHORITY_ORDER_KINDS,
+  AUTHORITY_ORDER_LIMITS,
+  AUTHORITY_ORDER_NOTICE_MODES,
+  AUTHORITY_ORDER_REFERENCE_PATTERN,
+  AUTHORITY_ORDER_STATES,
+  GEO_RESTRICTION_WORLDWIDE,
+} from './authorityOrders';
+export type {
+  AuthorityKind,
+  AuthorityOrderAction,
+  AuthorityOrderKind,
+  AuthorityOrderNoticeMode,
+  AuthorityOrderState,
+} from './authorityOrders';

@@ -3206,6 +3206,15 @@ export class AssetService {
   }
 
   /**
+   * The CDN must forget what it holds for this file (its territorial restriction changed): the
+   * same paths a file leaving service invalidates.
+   */
+  refreshServedPaths(file: FileRecord): void {
+    fileCache.invalidate(file.id);
+    this.invalidateServedPaths(file);
+  }
+
+  /**
    * Queue a CloudFront invalidation for every path the CDN may hold for this
    * file. Only a PUBLIC file was ever on the CDN (a private or unlisted one is
    * streamed through origin), so only one costs invalidation paths.

@@ -601,6 +601,60 @@ export class S3Service {
   }
 
   /**
+   * Set (or, with `null`, remove) user metadata on an object that exists, in place, keeping its
+   * Content-Type, Content-Disposition, Cache-Control and every other metadata entry — a
+   * server-side copy of the object onto itself with the metadata replaced. An object that is not
+   * there is left alone (`false`). One larger than a single copy allows (5 GiB) is refused: the
+   * caller must not believe it was marked.
+   *
+   * Used to mark a public object with the countries it may not be served in
+   * (`legalModeration/fileGeoRestrictions.ts`), which the cloud Worker reads from the object.
+   */
+  async setObjectMetadata(key: string, changes: Record<string, string | null>): Promise<boolean> {
+    let info: {
+      ContentLength?: number;
+      ContentType?: string;
+      ContentDisposition?: string;
+      CacheControl?: string;
+      Metadata?: Record<string, string>;
+    };
+    try {
+      info = await this.s3Client.send(new HeadObjectCommand({ Bucket: this.bucketName, Key: key }));
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
+        ?.httpStatusCode;
+      if (status === 404 || (error as Error)?.name === 'NotFound') return false;
+      throw error;
+    }
+    if ((info.ContentLength ?? 0) > SINGLE_COPY_MAX_BYTES) {
+      throw new Error('An object over 5 GiB cannot have its metadata changed in place');
+    }
+    const metadata: Record<string, string> = { ...(info.Metadata ?? {}) };
+    for (const [name, value] of Object.entries(changes)) {
+      const lower = name.toLowerCase();
+      if (value === null) delete metadata[lower];
+      else metadata[lower] = value;
+    }
+    const unchanged =
+      Object.keys(metadata).length === Object.keys(info.Metadata ?? {}).length &&
+      Object.entries(metadata).every(([name, value]) => info.Metadata?.[name] === value);
+    if (unchanged) return true;
+    await this.s3Client.send(
+      new CopyObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        CopySource: `${this.bucketName}/${key}`,
+        MetadataDirective: 'REPLACE',
+        Metadata: metadata,
+        ContentType: info.ContentType,
+        ContentDisposition: info.ContentDisposition,
+        CacheControl: info.CacheControl,
+      }),
+    );
+    return true;
+  }
+
+  /**
    * Copy file from one key to another
    */
   async copyFile(
