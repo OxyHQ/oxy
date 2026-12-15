@@ -85,7 +85,27 @@ describe('verifyAppAssertion', () => {
     await expect(verify(sign())).resolves.toEqual({
       applicationId: 'clarity-app',
       platform: 'ios',
+      authority: null,
     });
+  });
+
+  it("reads the application's authority as Oxy signed it", async () => {
+    await expect(verify(sign(claims({ authority: 'first_party' })))).resolves.toMatchObject({
+      applicationId: 'clarity-app',
+      authority: 'first_party',
+    });
+    await expect(verify(sign(claims({ authority: 'third_party' })))).resolves.toMatchObject({
+      authority: 'third_party',
+    });
+  });
+
+  it('refuses an authority Oxy does not define', async () => {
+    const token = rawToken(
+      { alg: 'EdDSA', typ: 'OXY-APP+JWT', kid: KEY_ID },
+      { ...claims(), authority: 'official' },
+    );
+    await expect(verify(token)).resolves.toBeNull();
+    expect(() => sign({ ...claims(), authority: 'official' } as never)).toThrow();
   });
 
   it('reads no app without a token or a verified session', async () => {
@@ -182,6 +202,7 @@ describe('verifyAppAssertion', () => {
       await expect(verifyAppAssertion(token, options)).resolves.toEqual({
         applicationId: 'clarity-app',
         platform: 'ios',
+        authority: null,
       });
       await expect(verifyAppAssertion(token, options)).resolves.not.toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(1);
