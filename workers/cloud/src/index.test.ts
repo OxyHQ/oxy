@@ -764,7 +764,9 @@ describe('territorial restrictions (docs/moderation/legal-flows-design.md §2.3)
     const blocked = await handle(from('DE'), h.env, h.deps);
     expect(blocked.status).toBe(451);
     expect(blocked.headers.get('cache-control')).toBe('private, no-store');
-    expect((await blocked.json()).error).toBe('UNAVAILABLE_FOR_LEGAL_REASONS');
+    expect(((await blocked.json()) as { error: string }).error).toBe(
+      'UNAVAILABLE_FOR_LEGAL_REASONS',
+    );
 
     const served = await handle(from('US'), h.env, h.deps);
     expect(served.status).toBe(200);

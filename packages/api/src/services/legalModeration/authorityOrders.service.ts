@@ -653,19 +653,19 @@ registerDirectiveAckHandler('authority_order', async (tx, acknowledged) => {
 // ---------------------------------------------------------------------------
 
 async function applyInformationOrder(order: AuthorityOrderRow, now: Date): Promise<void> {
-  const pushes: ReturnType<typeof deliver>[] = [];
-  await getDb().transaction(async (tx) => {
+  const notified = await getDb().transaction(async (tx) => {
     const [locked] = await tx
       .select()
       .from(authorityOrders)
       .where(eq(authorityOrders.id, order.id))
       .for('update');
-    if (!locked || locked.state === 'confirmed') return;
+    if (!locked || locked.state === 'confirmed') return null;
     await tx
       .update(authorityOrders)
       .set({ state: 'confirmed', appliedAt: now, confirmedAt: now, updatedAt: now })
       .where(eq(authorityOrders.id, order.id));
     await appendOrderEvent(tx, order.id, 'applied', null);
+    let pushTo: { userId: string; push: Awaited<ReturnType<typeof deliver>>['push'] } | null = null;
     await queueModerationMail(tx, {
       purpose: 'authority_order_effect',
       subject: `Information for order ${order.orderReference} (${order.reference})`,
@@ -689,35 +689,31 @@ async function applyInformationOrder(order: AuthorityOrderRow, now: Date): Promi
         await appendOrderEvent(tx, order.id, 'user_notice_withheld', null, { mode: 'prohibited' });
       } else {
         const outcome = informationNotice(order);
-        pushes.push(
-          deliver(tx, {
-            userId: order.informationSubjectUserId,
-            statementId: order.id,
-            entityId: `authority-order:${order.id}`,
-            reference: order.reference,
-            title: 'An authority asked Oxy for information about your account',
-            message: truncate(
-              `${order.authorityName} (${order.memberState}) sent Oxy an order for information about your account (${order.reference}). Open to read what it is.`,
-              500,
-            ),
-            url: `https://oxy.so/transparency/statements/${encodeURIComponent(order.reference)}`,
-            email: { ...outcome, purpose: 'authority_order_user_notice' },
-            ...(order.userNotice === 'delayed' && order.notifyAfter
-              ? { sendAfter: order.notifyAfter }
-              : {}),
-          }),
-        );
+        const delivered = await deliver(tx, {
+          userId: order.informationSubjectUserId,
+          statementId: order.id,
+          entityId: `authority-order:${order.id}`,
+          reference: order.reference,
+          title: 'An authority asked Oxy for information about your account',
+          message: truncate(
+            `${order.authorityName} (${order.memberState}) sent Oxy an order for information about your account (${order.reference}). Open to read what it is.`,
+            500,
+          ),
+          url: `https://oxy.so/transparency/statements/${encodeURIComponent(order.reference)}`,
+          email: { ...outcome, purpose: 'authority_order_user_notice' },
+          ...(order.userNotice === 'delayed' && order.notifyAfter
+            ? { sendAfter: order.notifyAfter }
+            : {}),
+        });
+        pushTo = { userId: order.informationSubjectUserId, push: delivered.push };
         await appendOrderEvent(tx, order.id, 'user_notified', null, {
           delayed: order.userNotice === 'delayed',
         });
       }
     }
+    return pushTo;
   });
-  for (const pending of pushes) {
-    const outcome = await pending;
-    if (order.informationSubjectUserId)
-      pushAfterCommit(order.informationSubjectUserId, outcome.push);
-  }
+  if (notified) pushAfterCommit(notified.userId, notified.push);
 }
 
 function informationNotice(order: AuthorityOrderRow): { subject: string; paragraphs: string[] } {
