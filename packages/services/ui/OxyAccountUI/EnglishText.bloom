@@ -1523,7 +1523,7 @@ let ENGLISH_TEXT: [String: String] = [
   "signin.password.required": "Enter your password.",
   "signin.password.title": "Enter your password",
   "signin.qr.caption": "Scan with Commons to sign in",
-  "signin.qr.instructions": "Scan the QR code with your phone's camera and enter this code to log in.",
+  "signin.qr.instructions": "Scan the QR code with your phone's camera or enter this code in Commons to log in.",
   "signin.qr.renew": "Show a new code",
   "signin.qr.title": "Have Commons on your phone?",
   "signin.secondFactor.backupDescription": "Enter one of your backup codes. Each one works once.",

@@ -515,7 +515,7 @@
   "signin.password.required": "Введите пароль.",
   "signin.password.title": "Введите пароль",
   "signin.qr.caption": "Отсканируйте в Commons, чтобы войти",
-  "signin.qr.instructions": "Отсканируйте QR-код камерой телефона и введите этот код, чтобы войти.",
+  "signin.qr.instructions": "Отсканируйте QR-код камерой телефона или введите этот код в Commons, чтобы войти.",
   "signin.qr.renew": "Показать новый код",
   "signin.qr.title": "На вашем телефоне есть Commons?",
   "signin.secondFactor.backupDescription": "Введите один из резервных кодов. Каждый код действует один раз.",

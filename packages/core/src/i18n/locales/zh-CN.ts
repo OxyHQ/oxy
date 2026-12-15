@@ -16,7 +16,7 @@ const dict = {
     orContinueWith: '或使用以下方式继续',
     qr: {
       title: '手机上有 Commons 吗？',
-      instructions: '用手机相机扫描二维码，然后输入下方代码登录。',
+      instructions: '用手机相机扫描二维码，或在 Commons 中输入下方代码登录。',
       caption: '使用 Commons 扫码登录',
       renew: '显示新的二维码',
     },

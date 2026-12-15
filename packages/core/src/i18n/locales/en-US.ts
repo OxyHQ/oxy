@@ -195,7 +195,8 @@ const dict = {
     orContinueWith: 'or continue with',
     qr: {
       title: 'Have Commons on your phone?',
-      instructions: "Scan the QR code with your phone's camera and enter this code to log in.",
+      instructions:
+        "Scan the QR code with your phone's camera or enter this code in Commons to log in.",
       caption: 'Scan with Commons to sign in',
       renew: 'Show a new code',
     },

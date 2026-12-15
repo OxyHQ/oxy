@@ -515,7 +515,7 @@
   "signin.password.required": "أدخل كلمة المرور.",
   "signin.password.title": "أدخل كلمة المرور",
   "signin.qr.caption": "امسح باستخدام Commons لتسجيل الدخول",
-  "signin.qr.instructions": "امسح رمز QR بكاميرا هاتفك وأدخل هذا الرمز لتسجيل الدخول.",
+  "signin.qr.instructions": "امسح رمز QR بكاميرا هاتفك أو أدخل هذا الرمز في Commons لتسجيل الدخول.",
   "signin.qr.renew": "عرض رمز جديد",
   "signin.qr.title": "هل لديك Commons على هاتفك؟",
   "signin.secondFactor.backupDescription": "أدخل أحد رموزك الاحتياطية. يعمل كل رمز مرة واحدة فقط.",

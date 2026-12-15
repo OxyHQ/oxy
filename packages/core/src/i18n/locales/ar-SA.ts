@@ -16,7 +16,7 @@ const dict = {
     orContinueWith: 'أو تابع باستخدام',
     qr: {
       title: 'هل لديك Commons على هاتفك؟',
-      instructions: 'امسح رمز QR بكاميرا هاتفك وأدخل هذا الرمز لتسجيل الدخول.',
+      instructions: 'امسح رمز QR بكاميرا هاتفك أو أدخل هذا الرمز في Commons لتسجيل الدخول.',
       caption: 'امسح باستخدام Commons لتسجيل الدخول',
       renew: 'عرض رمز جديد',
     },

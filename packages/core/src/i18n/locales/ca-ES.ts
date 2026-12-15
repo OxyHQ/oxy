@@ -19,7 +19,7 @@ const dict = {
     qr: {
       title: 'Tens Commons al mòbil?',
       instructions:
-        'Escaneja el codi QR amb la càmera del mòbil i escriu aquest codi per iniciar la sessió.',
+        'Escaneja el codi QR amb la càmera del mòbil o introdueix aquest codi a Commons per iniciar la sessió.',
       caption: 'Escaneja amb Commons per entrar',
       renew: 'Mostra un codi nou',
     },

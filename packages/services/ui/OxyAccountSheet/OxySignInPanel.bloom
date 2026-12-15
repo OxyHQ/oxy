@@ -31,7 +31,7 @@ public struct OxySignInPanel: View {
     } placeholder: {
       AccountSurfacePlaceholder()
     }
-    .frame(maxWidth: state.split ? SPLIT_CARD_WIDTH : DIALOG_WIDTH)
+    .frame(maxWidth: state.width)
     .onDisappear { account.cancelSignIn() }
   }
 }

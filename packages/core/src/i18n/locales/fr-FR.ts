@@ -17,7 +17,7 @@ const dict = {
     qr: {
       title: 'Vous avez Commons sur votre téléphone ?',
       instructions:
-        'Scannez le QR code avec l’appareil photo de votre téléphone et saisissez ce code pour vous connecter.',
+        'Scannez le QR code avec l’appareil photo de votre téléphone ou saisissez ce code dans Commons pour vous connecter.',
       caption: 'Scannez avec Commons pour vous connecter',
       renew: 'Afficher un nouveau code',
     },

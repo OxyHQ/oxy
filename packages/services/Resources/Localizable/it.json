@@ -515,7 +515,7 @@
   "signin.password.required": "Inserisci la password.",
   "signin.password.title": "Inserisci la password",
   "signin.qr.caption": "Scansiona con Commons per accedere",
-  "signin.qr.instructions": "Scansiona il codice QR con la fotocamera del telefono e inserisci questo codice per accedere.",
+  "signin.qr.instructions": "Scansiona il codice QR con la fotocamera del telefono o inserisci questo codice in Commons per accedere.",
   "signin.qr.renew": "Mostra un nuovo codice",
   "signin.qr.title": "Hai Commons sul telefono?",
   "signin.secondFactor.backupDescription": "Inserisci uno dei tuoi codici di backup. Ognuno funziona una sola volta.",

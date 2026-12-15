@@ -515,7 +515,7 @@
   "signin.password.required": "Şifrenizi girin.",
   "signin.password.title": "Şifrenizi girin",
   "signin.qr.caption": "Giriş yapmak için Commons ile tarayın",
-  "signin.qr.instructions": "Giriş yapmak için telefonunun kamerasıyla QR kodunu tara ve bu kodu gir.",
+  "signin.qr.instructions": "Giriş yapmak için telefonunun kamerasıyla QR kodunu tara veya bu kodu Commons’a gir.",
   "signin.qr.renew": "Yeni kod göster",
   "signin.qr.title": "Telefonunda Commons var mı?",
   "signin.secondFactor.backupDescription": "Yedek kodlarınızdan birini girin. Her kod yalnızca bir kez çalışır.",

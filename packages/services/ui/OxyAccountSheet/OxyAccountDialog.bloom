@@ -115,7 +115,7 @@ public struct OxyAccountDialog: View {
     )
     // The embedded QR's failures are its own (it renews itself); every other request's is said once.
     .onChange(of: account.error) { _, failure in
-      if accountDialogSplits() && !state.requesting && !state.signingUp {
+      if state.split {
         return
       }
       if let failure, let text = signInFailureText(failure) {
