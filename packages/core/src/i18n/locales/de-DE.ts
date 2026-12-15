@@ -797,6 +797,10 @@ const dict = {
     subscribe: 'Abonnieren',
     exploreOxyOne: 'Oxy One entdecken',
     title: 'Mit Peable bezahlen',
+    taxInclusivePeriod: {
+      month: 'Pro Monat, inkl. Steuern',
+      year: 'Pro Jahr, inkl. Steuern',
+    },
     taxInclusiveSuffix: {
       month: '/ Monat, inkl. Steuern',
       year: '/ Jahr, inkl. Steuern',

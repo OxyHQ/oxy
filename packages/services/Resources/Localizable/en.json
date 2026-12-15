@@ -1343,6 +1343,8 @@
   "productPlus.signIn": "Sign in to continue",
   "productPlus.signInRequired": "Sign in to subscribe or check whether you already have {product}.",
   "productPlus.subscribe": "Subscribe",
+  "productPlus.taxInclusivePeriod.month": "Per month, tax included",
+  "productPlus.taxInclusivePeriod.year": "Per year, tax included",
   "productPlus.taxInclusiveSuffix.month": "/ month, tax included",
   "productPlus.taxInclusiveSuffix.year": "/ year, tax included",
   "productPlus.termsLink": "Terms",

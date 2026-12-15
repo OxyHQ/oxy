@@ -368,6 +368,8 @@
   "productPlus.signIn": "Devam etmek için oturum açın",
   "productPlus.signInRequired": "Abone olmak veya {product} sahibi olup olmadığınızı kontrol etmek için oturum açın.",
   "productPlus.subscribe": "Abone ol",
+  "productPlus.taxInclusivePeriod.month": "Aylık, vergiler dahil",
+  "productPlus.taxInclusivePeriod.year": "Yıllık, vergiler dahil",
   "productPlus.taxInclusiveSuffix.month": "/ ay, vergiler dahil",
   "productPlus.taxInclusiveSuffix.year": "/ yıl, vergiler dahil",
   "productPlus.termsLink": "Koşulları",

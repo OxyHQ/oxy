@@ -368,6 +368,8 @@
   "productPlus.signIn": "চালিয়ে যেতে সাইন ইন করুন",
   "productPlus.signInRequired": "সাবস্ক্রাইব করতে বা আপনার কাছে ইতিমধ্যে {product} আছে কি না দেখতে সাইন ইন করুন।",
   "productPlus.subscribe": "সাবস্ক্রাইব করুন",
+  "productPlus.taxInclusivePeriod.month": "প্রতি মাসে, করসহ",
+  "productPlus.taxInclusivePeriod.year": "প্রতি বছরে, করসহ",
   "productPlus.taxInclusiveSuffix.month": "/ মাস, করসহ",
   "productPlus.taxInclusiveSuffix.year": "/ বছর, করসহ",
   "productPlus.termsLink": "শর্তাবলি",

@@ -368,6 +368,8 @@
   "productPlus.signIn": "로그인하고 계속하기",
   "productPlus.signInRequired": "구독하거나 이미 {product}을(를) 이용 중인지 확인하려면 로그인하세요.",
   "productPlus.subscribe": "구독하기",
+  "productPlus.taxInclusivePeriod.month": "월 요금, 세금 포함",
+  "productPlus.taxInclusivePeriod.year": "연 요금, 세금 포함",
   "productPlus.taxInclusiveSuffix.month": "/ 월, 세금 포함",
   "productPlus.taxInclusiveSuffix.year": "/ 년, 세금 포함",
   "productPlus.termsLink": "약관",

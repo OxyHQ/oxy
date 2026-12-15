@@ -368,6 +368,8 @@
   "productPlus.signIn": "登录以继续",
   "productPlus.signInRequired": "登录以订阅，或查看你是否已拥有 {product}。",
   "productPlus.subscribe": "订阅",
+  "productPlus.taxInclusivePeriod.month": "每月，含税",
+  "productPlus.taxInclusivePeriod.year": "每年，含税",
   "productPlus.taxInclusiveSuffix.month": "/ 月，含税",
   "productPlus.taxInclusiveSuffix.year": "/ 年，含税",
   "productPlus.termsLink": "条款",

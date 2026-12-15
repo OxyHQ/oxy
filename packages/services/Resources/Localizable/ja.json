@@ -368,6 +368,8 @@
   "productPlus.signIn": "サインインして続行",
   "productPlus.signInRequired": "登録するか、すでに {product} をお持ちか確認するにはサインインしてください。",
   "productPlus.subscribe": "登録する",
+  "productPlus.taxInclusivePeriod.month": "月額（税込）",
+  "productPlus.taxInclusivePeriod.year": "年額（税込）",
   "productPlus.taxInclusiveSuffix.month": "／月（税込）",
   "productPlus.taxInclusiveSuffix.year": "／年（税込）",
   "productPlus.termsLink": "利用規約",

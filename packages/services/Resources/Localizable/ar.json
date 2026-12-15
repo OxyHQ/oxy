@@ -368,6 +368,8 @@
   "productPlus.signIn": "سجّل الدخول للمتابعة",
   "productPlus.signInRequired": "سجّل الدخول للاشتراك أو للتحقق مما إذا كان لديك {product} بالفعل.",
   "productPlus.subscribe": "اشترك",
+  "productPlus.taxInclusivePeriod.month": "شهريًا، شامل الضريبة",
+  "productPlus.taxInclusivePeriod.year": "سنويًا، شامل الضريبة",
   "productPlus.taxInclusiveSuffix.month": "/ شهر، شامل الضريبة",
   "productPlus.taxInclusiveSuffix.year": "/ سنة، شامل الضريبة",
   "productPlus.termsLink": "الشروط",

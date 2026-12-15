@@ -786,6 +786,10 @@ const dict = {
     subscribe: 'Abone ol',
     exploreOxyOne: 'Oxy One’ı keşfet',
     title: 'Peable ile öde',
+    taxInclusivePeriod: {
+      month: 'Aylık, vergiler dahil',
+      year: 'Yıllık, vergiler dahil',
+    },
     taxInclusiveSuffix: {
       month: '/ ay, vergiler dahil',
       year: '/ yıl, vergiler dahil',

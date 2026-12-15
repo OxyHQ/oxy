@@ -773,6 +773,10 @@ const dict = {
     subscribe: 'اشترك',
     exploreOxyOne: 'استكشف Oxy One',
     title: 'ادفع عبر Peable',
+    taxInclusivePeriod: {
+      month: 'شهريًا، شامل الضريبة',
+      year: 'سنويًا، شامل الضريبة',
+    },
     taxInclusiveSuffix: {
       month: '/ شهر، شامل الضريبة',
       year: '/ سنة، شامل الضريبة',

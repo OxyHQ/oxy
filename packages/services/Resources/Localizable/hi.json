@@ -368,6 +368,8 @@
   "productPlus.signIn": "जारी रखने के लिए साइन इन करें",
   "productPlus.signInRequired": "सदस्यता लेने या यह देखने के लिए कि आपके पास पहले से {product} है या नहीं, साइन इन करें।",
   "productPlus.subscribe": "सदस्यता लें",
+  "productPlus.taxInclusivePeriod.month": "प्रति माह, कर सहित",
+  "productPlus.taxInclusivePeriod.year": "प्रति वर्ष, कर सहित",
   "productPlus.taxInclusiveSuffix.month": "/ माह, कर सहित",
   "productPlus.taxInclusiveSuffix.year": "/ वर्ष, कर सहित",
   "productPlus.termsLink": "शर्तें",

@@ -792,6 +792,10 @@ const dict = {
     subscribe: 'Berlangganan',
     exploreOxyOne: 'Jelajahi Oxy One',
     title: 'Bayar dengan Peable',
+    taxInclusivePeriod: {
+      month: 'Per bulan, termasuk pajak',
+      year: 'Per tahun, termasuk pajak',
+    },
     taxInclusiveSuffix: {
       month: '/ bulan, termasuk pajak',
       year: '/ tahun, termasuk pajak',

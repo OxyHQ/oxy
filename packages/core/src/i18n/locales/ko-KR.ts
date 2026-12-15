@@ -777,6 +777,10 @@ const dict = {
     subscribe: '구독하기',
     exploreOxyOne: 'Oxy One 살펴보기',
     title: 'Peable로 결제',
+    taxInclusivePeriod: {
+      month: '월 요금, 세금 포함',
+      year: '연 요금, 세금 포함',
+    },
     taxInclusiveSuffix: {
       month: '/ 월, 세금 포함',
       year: '/ 년, 세금 포함',
