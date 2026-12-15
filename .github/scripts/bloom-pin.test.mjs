@@ -32,7 +32,10 @@ test('only a fragment that cannot be read for what apps see holds the bump', () 
   assert.equal(holdReason({ existing: 'unchanged', section: 'Breaking' }), '');
   // Says how apps switch it on, or who approved it as global by design: merges once CI is green.
   assert.equal(holdReason({ existing: 'changed', 'opt-in': '`.mode(.floating)`' }), '');
-  assert.equal(holdReason({ existing: 'changed', approved: 'the owner, 2026-12-14: one send glyph' }), '');
+  assert.equal(
+    holdReason({ existing: 'changed', approved: 'the owner, 2026-12-14: one send glyph' }),
+    '',
+  );
   // Neither, or no `existing` at all (written before the field): held for a person.
   assert.match(holdReason({ existing: 'changed' }), /neither `opt-in:` nor `approved:`/);
   assert.match(holdReason({ section: 'Added' }), /does not say/);
@@ -43,7 +46,10 @@ test('what apps already see is named, the approved global changes said as such',
   assert.equal(seenReason({ existing: 'unchanged' }), '');
   assert.equal(seenReason({ existing: 'changed', 'opt-in': '`.x`' }), 'opt-in: `.x`');
   assert.match(
-    seenReason({ existing: 'changed', approved: 'the owner, 2026-12-14: one send glyph in every app' }),
+    seenReason({
+      existing: 'changed',
+      approved: 'the owner, 2026-12-14: one send glyph in every app',
+    }),
     /^\*\*global by design, every app gets it\*\*: approved: the owner, 2026-12-14: one send glyph in every app$/,
   );
 });
@@ -86,7 +92,10 @@ test('the description names held changes and never links Bloom pull requests', (
     fragments: [],
     held: [],
     seen: [
-      { path: 'changes/send.md', reason: '**global by design, every app gets it**: approved: the owner' },
+      {
+        path: 'changes/send.md',
+        reason: '**global by design, every app gets it**: approved: the owner',
+      },
       { path: 'changes/dock.md', reason: 'opt-in: `.docked`' },
     ],
   });
