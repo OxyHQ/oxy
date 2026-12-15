@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { Dialog, useDialogControl } from '@oxy.so/bloom/dialog';
 import { useTranslation } from '@/lib/i18n';
@@ -7,6 +7,7 @@ interface CameraPermissionSheetProps {
   requestPermission: () => Promise<{ granted: boolean }>;
   refreshPermission: () => Promise<{ granted: boolean }>;
   onGranted: () => void;
+  onEnterCode: () => void;
   onClose: () => void;
 }
 
@@ -19,6 +20,7 @@ export function CameraPermissionSheet({
   requestPermission,
   refreshPermission,
   onGranted,
+  onEnterCode,
   onClose,
 }: CameraPermissionSheetProps) {
   const { t } = useTranslation();
@@ -80,6 +82,12 @@ export function CameraPermissionSheet({
         {
           label: t('signInApproval.scan.grantPermission'),
           onPress: () => void handleRequestPermission(),
+          shouldCloseOnPress: false,
+          disabled: requesting,
+        },
+        {
+          label: t('signInApproval.manual.action'),
+          onPress: () => permissionDialog.close(onEnterCode),
           shouldCloseOnPress: false,
           disabled: requesting,
         },

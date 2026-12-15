@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOxy } from '@oxy.so/services';
 import { logger, type CommonsApprovalInfo } from '@oxy.so/core';
 import type { CommonsDenyReason } from '@oxy.so/contracts';
+import { isDeviceUserCode } from '@oxy.so/contracts/client';
 import {
   requestLocalConfirmation,
   type LocalConfirmationUnavailableReason,
@@ -101,11 +102,11 @@ export interface UseCommonsApproval {
  * readiness — a legitimate imperative data load tied to a route param (the
  * same pattern used by the vault's public-key load), not derived state.
  *
- * @param code - The public authorize code (from the QR / deep-link).
+ * @param code - The public authorization handle, or null during manual entry.
  * @param biometricReason - Localized prompt shown in the biometric dialog.
  */
 export function useCommonsApproval(
-  code: string | undefined,
+  code: string | null | undefined,
   biometricReason: string,
 ): UseCommonsApproval {
   const { oxyServices } = useOxy();
@@ -123,6 +124,13 @@ export function useCommonsApproval(
   const inFlight = useRef(false);
 
   useEffect(() => {
+    if (code === null) {
+      setState('loading');
+      setInfo(null);
+      setErrorKind(null);
+      setConfirmationIssue(null);
+      return;
+    }
     if (!code) {
       setState('error');
       setErrorKind(null);
@@ -135,19 +143,18 @@ export function useCommonsApproval(
     setState('loading');
     setErrorKind(null);
 
-    // Progress-only signal so the waiting relying party can show "Opened in
-    // Commons" the moment the user actually lands here (issue #691, Phase 4).
-    // It never approves and never advances the authorization state machine, so
-    // it is fired alongside — never before or instead of — the identity fetch,
-    // is never awaited, and a rejection is logged and otherwise ignored: a
-    // missed progress line must never cost the user their approval.
-    void oxyServices.auth.commons.markOpened(code).catch((error: unknown) => {
-      logger.warn(
-        '[commons] could not report the approval screen as opened',
-        { component: 'useCommonsApproval' },
-        error,
-      );
-    });
+    // A typo must cost one lookup. Signal progress for a short code only
+    // once it identifies a live request. QR links keep their immediate signal.
+    const short = isDeviceUserCode(code);
+    const reportOpened = () => {
+      void oxyServices.auth.commons.markOpened(code).catch(() => {
+        // The transport error can contain the code in the request URL.
+        logger.warn('[commons] could not report the approval screen as opened', {
+          component: 'useCommonsApproval',
+        });
+      });
+    };
+    if (!short) reportOpened();
 
     oxyServices.auth.commons
       .approvalInfo(code)
@@ -160,6 +167,7 @@ export function useCommonsApproval(
           setState('error');
           return;
         }
+        if (short) reportOpened();
         setInfo(result);
         setState('ready');
       })

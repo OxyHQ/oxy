@@ -28,6 +28,13 @@ describe('useTranslation', () => {
     expect(value).not.toBe('signin.title');
   });
 
+  it('keeps Commons sign-in actions readable in a locale without an app dictionary', () => {
+    __setOxyState({ currentLanguage: 'fr-FR' });
+    const { result } = renderHook(() => useTranslation(), { wrapper: Wrapper });
+    expect(result.current.locale).toBe('fr-FR');
+    expect(result.current.t('signInApproval.manual.action')).toBe('Enter sign-in code');
+  });
+
   it('returns the key itself when neither accounts nor core has a translation', () => {
     __setOxyState({ currentLanguage: 'en-US' });
     const { result } = renderHook(() => useTranslation(), { wrapper: Wrapper });

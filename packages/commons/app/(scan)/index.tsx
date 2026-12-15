@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Button } from '@oxy.so/bloom/button';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
@@ -7,6 +7,7 @@ import { Icons } from '@/constants/icons';
 import { useColors } from '@/hooks/useColors';
 import { useTranslation } from '@/lib/i18n';
 import { parseScan, type ScanResult } from '@/lib/commons-signin/parse-scan';
+import { ENTER_CODE_ROUTE } from '@/lib/commons-signin/approval-return';
 import { useAttestFlow } from '@/hooks/civic/useAttestFlow';
 import { AttestReviewSheet, type AttestReviewStatus } from '@/components/civic/AttestReviewSheet';
 import { authenticate, hasLocalConfirmation, getErrorMessage } from '@/lib/biometricAuth';
@@ -31,6 +32,8 @@ export default function ScanSignInScreen() {
   const { t } = useTranslation();
   const [permission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
+  // Ignore a camera callback queued just before the person chose manual entry.
+  const enteringCode = useRef(false);
   const [flashOn, setFlashOn] = useState(false);
   const [scanError, setScanError] = useState<'invalid' | 'expired' | null>(null);
   const attest = useAttestFlow();
@@ -42,6 +45,7 @@ export default function ScanSignInScreen() {
   // confirmation sheet or frozen camera can't leak across opens (the modal may
   // stay mounted after `router.back()`).
   const resetScannerSession = useCallback(() => {
+    enteringCode.current = false;
     attest.reset();
     setScanned(false);
     setScanError(null);
@@ -94,7 +98,7 @@ export default function ScanSignInScreen() {
 
   const handleBarcodeScanned = useCallback(
     ({ data }: BarcodeScanningResult) => {
-      if (scanned) return;
+      if (scanned || enteringCode.current) return;
       setScanned(true);
       routeParsed(parseScan(data));
     },
@@ -106,6 +110,14 @@ export default function ScanSignInScreen() {
     setScanError(null);
     setScanned(false);
   }, [attest.reset]);
+
+  const enterSignInCode = useCallback(() => {
+    if (enteringCode.current) return;
+    enteringCode.current = true;
+    setScanned(true);
+    setFlashOn(false);
+    router.replace(ENTER_CODE_ROUTE);
+  }, [router]);
 
   // B tapped "Confirm we met" — run the device biometric gate, then sign +
   // submit. A failed/cancelled gate leaves the review sheet open to retry.
@@ -201,12 +213,19 @@ export default function ScanSignInScreen() {
           </View>
           <View style={[styles.overlaySection, styles.bottomSection]}>
             {scanError ? (
-              <>
-                <Text style={styles.errorText}>
-                  {scanError === 'expired'
-                    ? t('signInApproval.scan.expiredBody')
-                    : t('signInApproval.scan.invalidBody')}
-                </Text>
+              <Text style={styles.errorText}>
+                {scanError === 'expired'
+                  ? t('signInApproval.scan.expiredBody')
+                  : t('signInApproval.scan.invalidBody')}
+              </Text>
+            ) : (
+              <Text style={styles.instructionText}>{t('signInApproval.scan.instructions')}</Text>
+            )}
+            <View className="flex-row flex-wrap items-center justify-center gap-space-8">
+              <Button appearance="solid" tone="neutral" onPress={enterSignInCode}>
+                {t('signInApproval.manual.action')}
+              </Button>
+              {scanError ? (
                 <Button
                   appearance="outline"
                   tone="neutral"
@@ -216,29 +235,23 @@ export default function ScanSignInScreen() {
                 >
                   {t('signInApproval.scan.scanAgain')}
                 </Button>
-              </>
-            ) : (
-              <>
-                <Text style={styles.instructionText}>{t('signInApproval.scan.instructions')}</Text>
-                <View className="items-center gap-space-8">
-                  <Button
-                    appearance="outline"
-                    tone="neutral"
-                    icon={Icons.flash}
-                    pressed={flashOn}
-                    onPressedChange={() => toggleFlash()}
-                    accessibilityLabel={
-                      flashOn
-                        ? t('signInApproval.scan.a11y.flashOff')
-                        : t('signInApproval.scan.a11y.flashOn')
-                    }
-                  />
-                  <Text style={styles.controlText}>
-                    {flashOn ? t('signInApproval.scan.flashOn') : t('signInApproval.scan.flashOff')}
-                  </Text>
-                </View>
-              </>
-            )}
+              ) : (
+                <Button
+                  appearance="outline"
+                  tone="neutral"
+                  leadingIcon={Icons.flash}
+                  pressed={flashOn}
+                  onPressedChange={() => toggleFlash()}
+                  accessibilityLabel={
+                    flashOn
+                      ? t('signInApproval.scan.a11y.flashOff')
+                      : t('signInApproval.scan.a11y.flashOn')
+                  }
+                >
+                  {flashOn ? t('signInApproval.scan.flashOn') : t('signInApproval.scan.flashOff')}
+                </Button>
+              )}
+            </View>
           </View>
         </View>
 
@@ -354,10 +367,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 32,
     marginBottom: 24,
-  },
-  controlText: {
-    color: '#fff',
-    fontSize: 12,
   },
   closeButton: { position: 'absolute', top: 60, right: 20 },
   text: {

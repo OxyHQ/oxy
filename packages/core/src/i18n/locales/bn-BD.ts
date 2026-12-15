@@ -15,6 +15,8 @@ const dict = {
     subtitleToApp: '{{app}}-এ যেতে',
     orContinueWith: 'অথবা এর মাধ্যমে চালিয়ে যান',
     qr: {
+      title: 'আপনার ফোনে Commons আছে?',
+      instructions: 'সাইন ইন করতে ফোনের ক্যামেরা দিয়ে QR কোডটি স্ক্যান করুন অথবা Commons-এ এই কোডটি লিখুন।',
       caption: 'সাইন ইন করতে Commons দিয়ে স্ক্যান করুন',
       renew: 'নতুন কোড দেখান',
     },

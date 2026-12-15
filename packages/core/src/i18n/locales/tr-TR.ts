@@ -15,6 +15,9 @@ const dict = {
     subtitleToApp: '{{app}} uygulamasına devam etmek için',
     orContinueWith: 'veya şununla devam edin',
     qr: {
+      title: 'Telefonunda Commons var mı?',
+      instructions:
+        'Giriş yapmak için telefonunun kamerasıyla QR kodunu tara veya bu kodu Commons’a gir.',
       caption: 'Giriş yapmak için Commons ile tarayın',
       renew: 'Yeni kod göster',
     },

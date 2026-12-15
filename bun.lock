@@ -743,7 +743,7 @@
     },
     "packages/services": {
       "name": "@oxy.so/services",
-      "version": "17.3.0",
+      "version": "17.4.1",
       "devDependencies": {
         "@oxy.so/bloom-language-compiler": "2.2.0",
         "@oxy.so/core": "workspace:*",

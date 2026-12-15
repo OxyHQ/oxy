@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Runs the sign-in model's checks (`OxyAccountUIChecks/`) on the TypeScript backend and
  * compares the lines with `expected.txt`, which every backend must print (Kotlin through
@@ -10,17 +10,15 @@
  * The package is built for the web (`--platform web`): the screens choose their copy with
  * `#if os(web)`, and a build that names no platform refuses them.
  *
- * BLOOMC names the compiler; by default the one this package pins (2.2.0: Oxy's mark is drawn with IllustrationRole.primary; 1.18.0 or later: `--lib` writes its own
- * `@Observable` store, #1297, and a member may be named `error`, #1295).
+ * BLOOMC can override this package's compiler. The compiler supplies the implicit Bloom module.
  *
- * Services' Bloom package (`bloom.json` beside package.json) is laid out by its folders (Bloom ADR 0012),
- * which the pinned compiler predates: the build reads its two modules and the one they import from core's
+ * The build reads the account UI, its checks and the module they import from core's
  * package, staged as a `Package.bloom` package in a temporary directory (`Sources/OxyCore` from
  * `../core/lib/OxyCore`, `Sources/OxyAccountUI` from `ui/OxyAccountUI`, `Sources/OxyAccountUIChecks`,
- * `Resources/`), the form every compiler reads. OxyCore is staged as a module of the package because that
- * compiler builds a library only from its own modules. Each module's web files are taken: `X.web.bloom` for
+ * `Resources/`). Each module's web files are taken: `X.web.bloom` for
  * `X.bloom`, and no `.native`, `.android` or `.ios` file.
  */
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -43,9 +41,15 @@ const core = join(pkg, '..', 'core');
 const expectedFile = join(here, 'expected.txt');
 const update = process.argv.includes('--update');
 
-// The compiler this package pins (its own `@oxy.so/bloom-language-compiler` devDependency): the Bloom
-// package's sources use the language of Bloom's first official release (2.0.0), which core's older pin
-// (1.19.0, for its generated `src/bloom`) does not read.
+// Services consumes Core. The host compiles both against one embedded runtime,
+// so compiling alone cannot detect a stale React kit version in a manifest.
+const languageFloor = (root) =>
+  Bun.JSONC.parse(readFileSync(join(root, 'bloom.json'), 'utf8')).dependencies.Bloom;
+const host = join(pkg, '../../docs/auth/examples/oxy-host-app');
+assert.equal(languageFloor(core), '3.0.0', 'Core should declare the Bloom language runtime');
+assert.equal(languageFloor(pkg), languageFloor(core), 'Services and Core should agree on Bloom');
+assert.equal(languageFloor(host), languageFloor(core), 'The sample host should agree with Core');
+
 const bloomc =
   process.env.BLOOMC ??
   createRequire(join(pkg, 'package.json'))
@@ -78,16 +82,10 @@ function stage(dir) {
   copyModule(join(pkg, 'ui', 'OxyAccountUI'), join(dir, 'Sources', 'OxyAccountUI'));
   copyModule(join(here, 'OxyAccountUIChecks'), join(dir, 'Sources', 'OxyAccountUIChecks'));
   cpSync(join(pkg, 'Resources'), join(dir, 'Resources'), { recursive: true });
-  const bloom = JSON.parse(
-    readFileSync(join(pkg, 'bloom.json'), 'utf8')
-      .replace(/^\s*\/\/.*$/gm, '')
-      .replace(/,(\s*[}\]])/g, '$1'),
-  ).dependencies.Bloom;
   writeFileSync(
     join(dir, 'Package.bloom'),
     `let package = Package(
   name: "OxyAccountUI",
-  dependencies: [.package("Bloom", from: "${bloom}")],
   targets: [
     .module("OxyCore"),
     .module("OxyAccountUI", dependencies: ["OxyCore"]),

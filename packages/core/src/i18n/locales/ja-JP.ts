@@ -15,6 +15,9 @@ const dict = {
     subtitleToApp: '{{app}} に進む',
     orContinueWith: 'または次で続行',
     qr: {
+      title: 'スマートフォンに Commons が入っていますか？',
+      instructions:
+        'スマートフォンのカメラで QR コードを読み取るか、Commons に下のコードを入力してサインインしてください。',
       caption: 'Commons でスキャンしてサインイン',
       renew: '新しいコードを表示',
     },

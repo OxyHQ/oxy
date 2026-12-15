@@ -1,4 +1,5 @@
 import {
+  ENTER_CODE_ROUTE,
   PUSH_SOURCE,
   resolveApprovedAction,
   SCANNER_SOURCE,
@@ -15,6 +16,11 @@ describe('resolveApprovedAction', () => {
     // Cross-device QR: there is no caller on THIS device to return to.
     expect(resolveApprovedAction(SCANNER_SOURCE, 'android')).toBe('close');
     expect(resolveApprovedAction('scanner', 'android')).toBe('close');
+  });
+
+  it('opens manual entry without a code in the URL and stays in Commons afterwards', () => {
+    expect(ENTER_CODE_ROUTE).toEqual({ pathname: '/approve', params: { source: 'manual' } });
+    expect(resolveApprovedAction(ENTER_CODE_ROUTE.params.source, 'android')).toBe('close');
   });
 
   it('stays in Commons on iOS regardless of source (no programmatic backgrounding)', () => {

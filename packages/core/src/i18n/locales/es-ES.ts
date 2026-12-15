@@ -195,6 +195,9 @@ const dict = {
     subtitleToApp: 'para continuar en {{app}}',
     orContinueWith: 'o continúa con',
     qr: {
+      title: '¿Tienes Commons en el móvil?',
+      instructions:
+        'Escanea el código QR con la cámara del móvil o introduce este código en Commons para iniciar sesión.',
       caption: 'Escanea con Commons para entrar',
       renew: 'Mostrar un código nuevo',
     },

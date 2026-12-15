@@ -8,7 +8,7 @@ import type { Locale, LocaleDict, LocaleNode, TranslateFn, TranslationVars } fro
 /**
  * Accounts-namespaced dictionaries loaded at module init. Only English and
  * Spanish are populated; other supported locales fall back to core's larger
- * dictionary and then to the raw key.
+ * dictionary and then to the English app labels.
  */
 const ACCOUNTS_DICTS: Partial<Record<Locale, LocaleDict>> = {
   'en-US': enAccounts as LocaleDict,
@@ -75,7 +75,8 @@ interface UseTranslationResult {
  *   1. Accounts-namespaced dict for the active locale (`en.json` / `es.json`)
  *   2. Core's `translate(locale, key, vars)` (covers all 11 locales for shared
  *      strings like `signin.*`, `signup.*`, etc.)
- *   3. The raw key string, so missing translations surface visibly without
+ *   3. English for app-specific messages that core doesn't provide.
+ *   4. The raw key string, so missing translations surface visibly without
  *      breaking the UI.
  */
 export function useTranslation(): UseTranslationResult {
@@ -99,8 +100,9 @@ export function useTranslation(): UseTranslationResult {
       const fromCore = coreTranslate(locale, resolvedKey, vars);
       if (fromCore !== resolvedKey) return fromCore;
 
-      // Both layers missed — return the original key for visibility.
-      return key;
+      const english = ACCOUNTS_DICTS['en-US'];
+      const fallback = lookup(english, pluralizeKey(key, vars, english));
+      return fallback == null ? key : interpolate(fallback, vars);
     },
     // `localesVersion` is read by nothing inside: it is here so `t` changes identity
     // when a lazily loaded dictionary lands, re-rendering memoised consumers.
