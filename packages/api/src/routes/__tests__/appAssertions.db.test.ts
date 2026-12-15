@@ -374,6 +374,7 @@ describe('web: the browser’s Origin', () => {
     await expect(readBack(issued.body.assertion, w.person)).resolves.toEqual({
       applicationId: w.mention,
       platform: 'web',
+      authority: null,
     });
     const claims = JSON.parse(
       Buffer.from(issued.body.assertion.split('.')[1], 'base64url').toString(),
@@ -513,6 +514,7 @@ describe('android: Play Integrity', () => {
     await expect(readBack(issued.body.assertion, w.person)).resolves.toEqual({
       applicationId: w.mention,
       platform: 'android',
+      authority: null,
     });
     // The challenge is hashed at rest and spent.
     const [row] = await getDb()
@@ -673,6 +675,7 @@ describe('ios: App Attest', () => {
     await expect(readBack(first.body.assertion, w.person)).resolves.toEqual({
       applicationId: w.mention,
       platform: 'ios',
+      authority: null,
     });
     expect((await assertWith(w, device, 2)).status).toBe(200);
     const [key] = await getDb()
