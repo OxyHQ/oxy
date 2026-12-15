@@ -15,6 +15,8 @@ const dict = {
     subtitleToApp: 'чтобы перейти в {{app}}',
     orContinueWith: 'или продолжите через',
     qr: {
+      title: 'На вашем телефоне есть Commons?',
+      instructions: 'Отсканируйте QR-код камерой телефона и введите этот код, чтобы войти.',
       caption: 'Отсканируйте в Commons, чтобы войти',
       renew: 'Показать новый код',
     },
