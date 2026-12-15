@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Runs the sign-in model's checks (`OxyAccountUIChecks/`) on the TypeScript backend and
  * compares the lines with `expected.txt`, which every backend must print (Kotlin through
@@ -18,6 +18,7 @@
  * `Resources/`). Each module's web files are taken: `X.web.bloom` for
  * `X.bloom`, and no `.native`, `.android` or `.ios` file.
  */
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -39,6 +40,15 @@ const pkg = join(here, '..');
 const core = join(pkg, '..', 'core');
 const expectedFile = join(here, 'expected.txt');
 const update = process.argv.includes('--update');
+
+// Services consumes Core. The host compiles both against one embedded runtime,
+// so compiling alone cannot detect a stale React kit version in a manifest.
+const languageFloor = (root) =>
+  Bun.JSONC.parse(readFileSync(join(root, 'bloom.json'), 'utf8')).dependencies.Bloom;
+const host = join(pkg, '../../docs/auth/examples/oxy-host-app');
+assert.equal(languageFloor(core), '3.0.0', 'Core should declare the Bloom language runtime');
+assert.equal(languageFloor(pkg), languageFloor(core), 'Services and Core should agree on Bloom');
+assert.equal(languageFloor(host), languageFloor(core), 'The sample host should agree with Core');
 
 const bloomc =
   process.env.BLOOMC ??
