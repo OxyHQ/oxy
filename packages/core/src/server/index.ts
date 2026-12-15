@@ -303,6 +303,7 @@ export type { OxyJwksKeyResolverOptions } from './jwks';
 export {
   OXY_APP_ASSERTION_DEFAULT_ISSUER,
   OxyAppAssertionError,
+  OXY_APP_AUTHORITIES,
   oxyAppAssertionClaimsSchema,
   readAppAssertionHeader,
   readOxyAppAssertionKeyId,
@@ -315,6 +316,7 @@ export type {
   OxyAppAssertionErrorCode,
   OxyAppAssertionSession,
   OxyAppAssertionVerificationOptions,
+  OxyAppAuthority,
   VerifiedAppAssertion,
   VerifyAppAssertionOptions,
 } from './appAssertion';

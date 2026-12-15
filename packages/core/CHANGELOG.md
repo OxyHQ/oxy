@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+## 7.89.0
+
+Same `@oxy.so/contracts`.
+
 ### Added
 
+- **The app assertion carries the application's authority.** `VerifiedAppAssertion.authority` is `first_party` (one of Oxy's own, trusted applications, as the code registry seeds them: ADR 0066), `third_party`, or `null` for an assertion signed before Oxy wrote the claim (treat it as not first-party). A service decides "is this one of Oxy's apps" from the verified assertion: no list of ids, no env var, no extra call. The claim (`authority`) is optional in `oxyAppAssertionClaimsSchema`, so this version verifies assertions with and without it; Oxy signs it once the verifiers run this version. `OXY_APP_AUTHORITIES` and `OxyAppAuthority` are exported from `@oxy.so/core/server`.
 - **`noindex`** in `buildOxyPagesHeaders` and `oxy.pages-headers.json` sends `X-Robots-Tag: noindex` for a whole static host (`auth.oxy.so` and `console.oxy.so` use it).
 
 ## 7.88.0

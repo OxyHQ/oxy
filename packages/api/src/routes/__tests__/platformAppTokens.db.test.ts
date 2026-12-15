@@ -822,7 +822,11 @@ describe('the oxyos assertion lane (ADR 0058 2.7)', () => {
       resolvePublicKey: async (keyId: string) =>
         keyId === 'platform-test' ? SIGNING.publicKey : undefined,
     });
-    expect(verified).toEqual({ applicationId: dropsea.applicationId, platform: 'oxyos' });
+    expect(verified).toEqual({
+      applicationId: dropsea.applicationId,
+      platform: 'oxyos',
+      authority: null,
+    });
 
     for (const body of [
       { applicationId: oxyos.applicationId, platform: 'oxyos' },

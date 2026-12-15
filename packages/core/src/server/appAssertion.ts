@@ -6,8 +6,11 @@
  * sent it. An app proves itself to Oxy instead — the browser's `Origin`, a Play
  * Integrity verdict, or an App Attest assertion — and Oxy signs a five-minute
  * `OXY-APP+JWT` naming the application, the person (`sub`) and the session
- * (`sid`). The app sends it as `X-Oxy-App-Assertion`; a service that needs the
- * app verifies it here and reads the application from nothing else.
+ * (`sid`), and whether the application is one of Oxy's own (`authority`,
+ * read from the application's staff-controlled trust fields, which the code
+ * registry seeds: ADR 0066). The app sends it as `X-Oxy-App-Assertion`; a
+ * service that needs the app verifies it here and reads the application and
+ * its authority from nothing else: no list of ids, no extra call.
  *
  * Signing and verification live together so Oxy (the signer) and every
  * verifier share one implementation of the format.
@@ -40,6 +43,13 @@ const MAX_ASSERTION_BYTES = 4096;
 
 const identifier = z.string().check(utf16MinLength(1)).check(utf16MaxLength(255));
 
+/**
+ * Whether the asserted application is one of Oxy's own (`first_party`: a trusted application of the code registry,
+ * ADR 0066) or anyone else's (`third_party`).
+ */
+export const OXY_APP_AUTHORITIES = ['first_party', 'third_party'] as const;
+export type OxyAppAuthority = (typeof OXY_APP_AUTHORITIES)[number];
+
 export const oxyAppAssertionClaimsSchema = z
   .object({
     iss: z.string().check(utf16MinLength(1)).check(utf16MaxLength(256)),
@@ -52,6 +62,11 @@ export const oxyAppAssertionClaimsSchema = z
     app: identifier,
     /** How it proved itself. */
     platform: z.enum(APP_ASSERTION_PLATFORMS),
+    /**
+     * Whether the application is Oxy's own. Optional so an assertion signed before Oxy wrote it still verifies; such
+     * an assertion reads as `authority: null`.
+     */
+    authority: z.enum(OXY_APP_AUTHORITIES).optional(),
     iat: z.number().check(integerCheck()).nonnegative(),
     exp: z.number().check(integerCheck()).positive(),
     jti: z.string().guid(),
@@ -203,6 +218,11 @@ export interface VerifyAppAssertionOptions {
 export interface VerifiedAppAssertion {
   readonly applicationId: string;
   readonly platform: AppAssertionPlatform;
+  /**
+   * Whether the application is one of Oxy's own (`first_party`) or not (`third_party`), as Oxy signed it; `null` for an
+   * assertion signed before Oxy wrote the claim, which a gate on it must treat as not first-party.
+   */
+  readonly authority: OxyAppAuthority | null;
 }
 
 /** One cached JWKS resolver per URL, shared by every call in the process. */
@@ -247,7 +267,11 @@ export async function verifyAppAssertion(
       ...(options.now ? { now: options.now } : {}),
     });
     if (claims.sub !== session.userId || claims.sid !== session.sessionId) return null;
-    return { applicationId: claims.app, platform: claims.platform };
+    return {
+      applicationId: claims.app,
+      platform: claims.platform,
+      authority: claims.authority ?? null,
+    };
   } catch {
     return null;
   }
