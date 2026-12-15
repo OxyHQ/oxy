@@ -12,6 +12,7 @@ import OxyHost
 struct PlusPlan {
   let id: String
   let label: String
+  var heroTitle: View? = none
   var subtitle: String? = none
   var price: String? = none
   var amount: Double? = none
@@ -42,6 +43,10 @@ public struct PlusScreen: View {
   var includedWithOxyOne: Bool = false
   /// The billing country the app's server suggests (where the reader's address is), asked when the checkout opens.
   var suggestedCountry: (() async -> String?)? = none
+  /// Optional brand mark for the plan heading. The product and plan still name it.
+  var heroTitle: View? = none
+  /// Optional product artwork, drawn and faded by SubscriptionPlans above the title.
+  var heroBackground: View? = none
   /// The art of the empty state that says Plus is being readied.
   var notReadyArt: View? = none
 
@@ -84,7 +89,7 @@ public struct PlusScreen: View {
   /// price that is not there.
   func plusPlan() -> PlusPlan {
     let state = offerState()
-    var shown = PlusPlan(id: "plus", label: "Plus", subtitle: subtitle)
+    var shown = PlusPlan(id: "plus", label: "Plus", heroTitle: heroTitle, subtitle: subtitle)
     if let offer = state.offer, let price = offer.price {
       shown.amount = plusMajorUnits(price.amountMinorUnits, currency: price.currency)
       shown.currency = price.currency
@@ -117,6 +122,7 @@ public struct PlusScreen: View {
     ScrollView {
       SubscriptionPlans($plan, {
         productName: product.appName,
+        heroBackground: heroBackground,
         plans: [plusPlan()],
         // The billing period, then "Save 20% with annual billing." under it while annual is chosen.
         // SubscriptionPlans keeps the app's views of its first read: what they show is read through bindings, inside them.
@@ -142,6 +148,8 @@ public struct PlusScreen: View {
         ),
       })
     }
+    // The artwork already gives the title room below the toolbar.
+    .topToolbarPlacement(heroBackground != none ? .overlay : .inset)
     .topToolbar(TopToolbar("").inPage())
     .sheet(
       paymentOpen,
