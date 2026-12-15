@@ -1,2 +1,5 @@
 # Biome adoption: bulk reformat (#1632, squash-merged; config changes ride along)
 2a0717182d20b8421e46bc015bd234730ecf2922
+
+# Biome 2.6.11: the format pass (squashed into #2693 with the standard developer commands)
+730ecb761994b47e60398ee0eeab3b3aee85f1dc
