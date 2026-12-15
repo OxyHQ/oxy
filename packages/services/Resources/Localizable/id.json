@@ -368,6 +368,8 @@
   "productPlus.signIn": "Masuk untuk melanjutkan",
   "productPlus.signInRequired": "Masuk untuk berlangganan atau memeriksa apakah kamu sudah punya {product}.",
   "productPlus.subscribe": "Berlangganan",
+  "productPlus.taxInclusivePeriod.month": "Per bulan, termasuk pajak",
+  "productPlus.taxInclusivePeriod.year": "Per tahun, termasuk pajak",
   "productPlus.taxInclusiveSuffix.month": "/ bulan, termasuk pajak",
   "productPlus.taxInclusiveSuffix.year": "/ tahun, termasuk pajak",
   "productPlus.termsLink": "Ketentuan",

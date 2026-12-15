@@ -782,6 +782,10 @@ const dict = {
     subscribe: '登録する',
     exploreOxyOne: 'Oxy One を見る',
     title: 'Peable で支払う',
+    taxInclusivePeriod: {
+      month: '月額（税込）',
+      year: '年額（税込）',
+    },
     taxInclusiveSuffix: {
       month: '／月（税込）',
       year: '／年（税込）',

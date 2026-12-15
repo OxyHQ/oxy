@@ -1343,6 +1343,8 @@
   "productPlus.signIn": "Iniciar sesión para continuar",
   "productPlus.signInRequired": "Inicia sesión para suscribirte o comprobar si ya tienes {product}.",
   "productPlus.subscribe": "Suscribirse",
+  "productPlus.taxInclusivePeriod.month": "Al mes, impuestos incluidos",
+  "productPlus.taxInclusivePeriod.year": "Al año, impuestos incluidos",
   "productPlus.taxInclusiveSuffix.month": "/ mes, impuestos incluidos",
   "productPlus.taxInclusiveSuffix.year": "/ año, impuestos incluidos",
   "productPlus.termsLink": "Términos",

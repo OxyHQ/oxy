@@ -389,6 +389,8 @@
   "productPlus.signIn": "Inicia la sessió per continuar",
   "productPlus.signInRequired": "Inicia la sessió per subscriure-t’hi o comprovar si ja tens {product}.",
   "productPlus.subscribe": "Subscriu-t’hi",
+  "productPlus.taxInclusivePeriod.month": "Al mes, impostos inclosos",
+  "productPlus.taxInclusivePeriod.year": "A l’any, impostos inclosos",
   "productPlus.taxInclusiveSuffix.month": "/ mes, impostos inclosos",
   "productPlus.taxInclusiveSuffix.year": "/ any, impostos inclosos",
   "productPlus.termsLink": "Condicions",

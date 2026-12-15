@@ -368,6 +368,8 @@
   "productPlus.signIn": "Войдите, чтобы продолжить",
   "productPlus.signInRequired": "Войдите, чтобы оформить подписку или проверить, есть ли у вас уже {product}.",
   "productPlus.subscribe": "Оформить подписку",
+  "productPlus.taxInclusivePeriod.month": "В месяц, включая налоги",
+  "productPlus.taxInclusivePeriod.year": "В год, включая налоги",
   "productPlus.taxInclusiveSuffix.month": "/ месяц, включая налоги",
   "productPlus.taxInclusiveSuffix.year": "/ год, включая налоги",
   "productPlus.termsLink": "Условия",

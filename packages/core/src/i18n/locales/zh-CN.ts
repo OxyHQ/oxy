@@ -760,6 +760,10 @@ const dict = {
     subscribe: '订阅',
     exploreOxyOne: '了解 Oxy One',
     title: '使用 Peable 付款',
+    taxInclusivePeriod: {
+      month: '每月，含税',
+      year: '每年，含税',
+    },
     taxInclusiveSuffix: {
       month: '/ 月，含税',
       year: '/ 年，含税',

@@ -368,6 +368,8 @@
   "productPlus.signIn": "Accedi per continuare",
   "productPlus.signInRequired": "Accedi per abbonarti o per verificare se hai già {product}.",
   "productPlus.subscribe": "Abbonati",
+  "productPlus.taxInclusivePeriod.month": "Al mese, imposte incluse",
+  "productPlus.taxInclusivePeriod.year": "All’anno, imposte incluse",
   "productPlus.taxInclusiveSuffix.month": "/ mese, imposte incluse",
   "productPlus.taxInclusiveSuffix.year": "/ anno, imposte incluse",
   "productPlus.termsLink": "Termini",

@@ -2703,6 +2703,10 @@ const dict = {
     subscribe: 'Subscribe',
     exploreOxyOne: 'Explore Oxy One',
     title: 'Pay with Peable',
+    taxInclusivePeriod: {
+      month: 'Per month, tax included',
+      year: 'Per year, tax included',
+    },
     taxInclusiveSuffix: {
       month: '/ month, tax included',
       year: '/ year, tax included',

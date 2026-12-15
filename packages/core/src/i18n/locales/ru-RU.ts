@@ -786,6 +786,10 @@ const dict = {
     subscribe: 'Оформить подписку',
     exploreOxyOne: 'Узнать об Oxy One',
     title: 'Оплатить через Peable',
+    taxInclusivePeriod: {
+      month: 'В месяц, включая налоги',
+      year: 'В год, включая налоги',
+    },
     taxInclusiveSuffix: {
       month: '/ месяц, включая налоги',
       year: '/ год, включая налоги',

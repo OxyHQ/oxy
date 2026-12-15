@@ -33,14 +33,16 @@ func plusAccountId(_ account: OxyAccount) -> String? {
 public struct PlusScreen: View {
   let product: PlusProduct
   let account: OxyAccount
-  /// The line under the plan's name ("Subscribe to Plus on its own, or access it with Oxy One.").
-  let subtitle: String
+  /// Optional copy under the plan's name.
+  var subtitle: String? = none
   /// The app's name for its settings, in "Cancel anytime in {settings} → Plus".
   let settingsName: String
   /// What Plus gives, read through: the app may change it once it knows more of the reader.
   @Binding var benefits: [PlusBenefit]
   /// Whether Oxy One includes this Plus (Mention's): Explore Oxy One under the action, the Terms of Service, section 25, in the checkout.
   var includedWithOxyOne: Bool = false
+  /// How Oxy One includes this plan, beside its Explore action.
+  var oxyOneDescription: String? = none
   /// The billing country the app's server suggests (where the reader's address is), asked when the checkout opens.
   var suggestedCountry: (() async -> String?)? = none
   /// Optional brand mark for the plan heading. The product and plan still name it.
@@ -94,8 +96,15 @@ public struct PlusScreen: View {
       shown.amount = plusMajorUnits(price.amountMinorUnits, currency: price.currency)
       shown.currency = price.currency
       shown.locale = locale.identifier
-      shown.suffix = price.interval == "year" ? plusText("taxInclusiveSuffix.year") : plusText("taxInclusiveSuffix.month")
-      shown.priceDescription = offer.displayName
+      if heroTitle != none {
+        shown.suffix = price.interval == "year" ? plusText("taxInclusivePeriod.year") : plusText("taxInclusivePeriod.month")
+      } else {
+        shown.suffix = price.interval == "year" ? plusText("taxInclusiveSuffix.year") : plusText("taxInclusiveSuffix.month")
+      }
+      let name = offer.displayName.trimmed()
+      if heroTitle == none || (name != product.name && name != "\(product.appName) Plus") {
+        shown.priceDescription = offer.displayName
+      }
     } else if catalogueFailed {
       shown.price = plusText("pricingUnavailable")
     } else if loading() {
@@ -130,6 +139,7 @@ public struct PlusScreen: View {
           cadence: Binding(get: cadence, set: { value in if !paymentOpen { cadence = value } }),
           locked: Binding(get: paymentOpen, set: { _ in }),
           benefits: $benefits,
+          branded: heroTitle != none,
         ),
         primaryAction: {
           label: actionLabel(state),
@@ -143,6 +153,7 @@ public struct PlusScreen: View {
         footer: PlusFooter(
           product: product,
           includedWithOxyOne: includedWithOxyOne,
+          oxyOneDescription: oxyOneDescription,
           art: notReadyArt,
           notReady: Binding(get: !hasAccess && !offerState().purchaseAvailable && !catalogueFailed && !loading(), set: { _ in }),
         ),
@@ -177,12 +188,13 @@ public struct PlusScreen: View {
   }
 }
 
-/// The billing period (`SegmentedControl`, small), then "Save 20% with annual billing." under it while annual is chosen (locked while the
+/// The billing period, then "Save 20% with annual billing." under it while annual is chosen (locked while the
 /// checkout is open), and what Plus gives as grouped rows, each title and description on as many lines as they take.
 struct PlusCadenceControls: View {
   @Binding var cadence: String
   @Binding var locked: Bool
   @Binding var benefits: [PlusBenefit]
+  let branded: Bool
 
   var body: some View {
     VStack(alignment: .center, spacing: .lg) {
@@ -191,7 +203,7 @@ struct PlusCadenceControls: View {
         Option("month", plusText("cadenceMonth")),
         Option("year", plusText("cadenceYearShort")),
       )
-      .size(.sm)
+      .size(branded ? .md : .sm)
       .label(plusText("cadenceLabel"))
       .disabled(locked)
       if cadence == "year" {
@@ -226,6 +238,7 @@ struct PlusCadenceControls: View {
 struct PlusFooter: View {
   let product: PlusProduct
   let includedWithOxyOne: Bool
+  let oxyOneDescription: String?
   let art: View?
   @Binding var notReady: Bool
   @Environment(\.openURL) private var openURL
@@ -234,10 +247,15 @@ struct PlusFooter: View {
     let readied = plusText("notReady", ["product": product.name])
     VStack(alignment: .center, spacing: .lg) {
       if includedWithOxyOne {
-        Button(plusText("exploreOxyOne"))
-        .style(.plain)
-        .tint(.neutral)
-        .onPress { if let url = URL(string: OXY_ONE_URL) { openURL(url) } }
+        VStack(alignment: .center, spacing: .xs) {
+          if let description = oxyOneDescription {
+            Text(description).font(.sm).foregroundStyle(.muted).textAlign(.center)
+          }
+          Button(plusText("exploreOxyOne"))
+          .style(.plain)
+          .tint(.neutral)
+          .onPress { if let url = URL(string: OXY_ONE_URL) { openURL(url) } }
+        }
       }
       if notReady {
         if let illustration = art {

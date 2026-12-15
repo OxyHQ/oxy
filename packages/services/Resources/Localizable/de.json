@@ -368,6 +368,8 @@
   "productPlus.signIn": "Zum Fortfahren anmelden",
   "productPlus.signInRequired": "Melde dich an, um zu abonnieren oder zu prüfen, ob du bereits {product} hast.",
   "productPlus.subscribe": "Abonnieren",
+  "productPlus.taxInclusivePeriod.month": "Pro Monat, inkl. Steuern",
+  "productPlus.taxInclusivePeriod.year": "Pro Jahr, inkl. Steuern",
   "productPlus.taxInclusiveSuffix.month": "/ Monat, inkl. Steuern",
   "productPlus.taxInclusiveSuffix.year": "/ Jahr, inkl. Steuern",
   "productPlus.termsLink": "Bedingungen",

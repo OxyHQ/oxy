@@ -774,6 +774,10 @@ const dict = {
     subscribe: 'सदस्यता लें',
     exploreOxyOne: 'Oxy One देखें',
     title: 'Peable से भुगतान करें',
+    taxInclusivePeriod: {
+      month: 'प्रति माह, कर सहित',
+      year: 'प्रति वर्ष, कर सहित',
+    },
     taxInclusiveSuffix: {
       month: '/ माह, कर सहित',
       year: '/ वर्ष, कर सहित',
