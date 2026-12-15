@@ -21,6 +21,7 @@ import { BackSide } from '@/components/OxyID/back-side';
 import { IdQrBack } from '@/components/civic/IdQrBack';
 import { AttestQrSheet } from '@/components/civic/AttestQrSheet';
 import { CameraPermissionSheet } from '@/components/civic/CameraPermissionSheet';
+import { ENTER_CODE_ROUTE } from '@/lib/commons-signin/approval-return';
 import { useIdentity } from '@/hooks/useIdentity';
 import { DeviceBackupWarning } from '@/components/identity/DeviceBackupWarning';
 import { BackupOwedBanner } from '@/components/identity/BackupOwedBanner';
@@ -166,6 +167,11 @@ export default function IdScreen() {
     router.push('/(scan)');
   }, [router]);
 
+  const enterSignInCode = useCallback(() => {
+    setCameraPermissionSheetOpen(false);
+    router.push(ENTER_CODE_ROUTE);
+  }, [router]);
+
   const handleScan = useCallback(() => {
     if (cameraPermission?.granted) {
       openScanner();
@@ -256,6 +262,12 @@ export default function IdScreen() {
             footer={t('vault.home.yourIdentitySubtitle')}
           >
             <GroupedSectionItem
+              icon={<Icons.device size="md" fill={colors.text} />}
+              title={t('signInApproval.manual.action')}
+              description={t('signInApproval.manual.subtitle')}
+              onPress={enterSignInCode}
+            />
+            <GroupedSectionItem
               icon={<Icons.shield size="md" fill={colors.text} />}
               title={t('home.identity.selfCustody')}
               description={t('home.identity.selfCustodySubtitle')}
@@ -328,6 +340,7 @@ export default function IdScreen() {
           requestPermission={requestCameraPermission}
           refreshPermission={refreshCameraPermission}
           onGranted={handleCameraPermissionGranted}
+          onEnterCode={enterSignInCode}
           onClose={() => setCameraPermissionSheetOpen(false)}
         />
       )}

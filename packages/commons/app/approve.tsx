@@ -1,7 +1,9 @@
 import type React from 'react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppIcon, Icons } from '@/constants/icons';
 import { EmptyState } from '@oxy.so/bloom/empty-state';
+import { TextFieldHint, TextFieldInput } from '@oxy.so/bloom/text-field';
+import { formatDeviceUserCode, normalizeDeviceUserCode } from '@oxy.so/contracts/client';
 import { View, ScrollView, StyleSheet, Linking, Platform, BackHandler } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useOxy } from '@oxy.so/services';
@@ -10,7 +12,8 @@ import { useColors } from '@/hooks/useColors';
 import { useTranslation } from '@/lib/i18n';
 import { useCommonsApproval } from '@/hooks/commons-signin/useCommonsApproval';
 import { ApprovalRequest } from '@/components/commons-signin/approval-request';
-import { resolveApprovedAction } from '@/lib/commons-signin/approval-return';
+import { MANUAL_SOURCE, resolveApprovedAction } from '@/lib/commons-signin/approval-return';
+import { SECRET_INPUT_PROPS } from '@/lib/recovery-phrase/secret-input';
 import { APPROVAL_ERROR_KEYS } from '@/lib/commons-signin/approval-error';
 import { ErrorFallback } from '@/components/error-fallback';
 import { getDisplayNameOrNull } from '@/utils/date-utils';
@@ -29,7 +32,8 @@ const APPROVED_RETURN_DELAY_MS = 1000;
  * `app/_layout.tsx`) the sheet instead rises over the real underlying context
  * (the `(tabs)` anchor from `unstable_settings`), which is what the user sees.
  *
- * Reachable two ways, both carrying the public `code`:
+ * A manual sign-in starts with an empty field on this same protected route.
+ * A public approval code can also arrive via a push or one of these paths:
  *   - the in-app QR scanner (`/(scan)`) replaces into `/approve` (threads `source=scanner`)
  *   - a same-device deep link `oxycommons://approve?...` / `commons://approve?...`
  *
@@ -62,9 +66,16 @@ export default function ApproveSignInScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { user } = useOxy();
-  const { code, source } = useLocalSearchParams<{ code?: string; source?: string }>();
+  const { code: linkedCode, source } = useLocalSearchParams<{ code?: string; source?: string }>();
   const control = useDialogControl();
 
+  // Keep typed values out of URLs. A deep link cannot prefill or submit this field.
+  const [draft, setDraft] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const [enteredCode, setEnteredCode] = useState<string | null>(null);
+  const manual = source === MANUAL_SOURCE;
+  const code = manual ? enteredCode : linkedCode;
+  const entering = manual && enteredCode === null;
   const { state, info, confirmationIssue, errorKind, denialReason, approve, deny, reload } =
     useCommonsApproval(code, t('signInApproval.approve.biometricReason'));
 
@@ -132,7 +143,45 @@ export default function ApproveSignInScreen() {
 
   let content: React.ReactNode;
   let actions: DialogAction[] | undefined;
-  if (state === 'approved' || state === 'denied') {
+  if (entering) {
+    const review = () => {
+      const normalized = normalizeDeviceUserCode(draft);
+      if (!normalized) {
+        setInvalid(true);
+        return;
+      }
+      setEnteredCode(normalized);
+      setDraft('');
+    };
+    content = (
+      <View className="gap-space-8 px-5 py-2">
+        <TextFieldInput
+          {...SECRET_INPUT_PROPS}
+          label={t('signInApproval.manual.field')}
+          autoCapitalize="characters"
+          value={draft}
+          placeholder="XXXX-XXXX"
+          invalid={invalid}
+          onChangeText={(text) => {
+            setInvalid(false);
+            setDraft(formatDeviceUserCode(text.toUpperCase()));
+          }}
+          returnKeyType="go"
+          onSubmitEditing={review}
+        />
+        {invalid && <TextFieldHint invalid>{t('signInApproval.manual.invalid')}</TextFieldHint>}
+      </View>
+    );
+    actions = [
+      {
+        label: t('signInApproval.manual.review'),
+        onPress: review,
+        disabled: !draft.trim(),
+        shouldCloseOnPress: false,
+      },
+      { label: t('common.cancel'), color: 'cancel' },
+    ];
+  } else if (state === 'approved' || state === 'denied') {
     // --- Terminal states. Approved auto-advances (return/close); denied waits. ---
     const approved = state === 'approved';
     content = (
@@ -187,8 +236,10 @@ export default function ApproveSignInScreen() {
       ...(code
         ? [
             {
-              label: t('signInApproval.approve.tryAgain'),
-              onPress: reload,
+              label: t(
+                manual ? 'signInApproval.manual.reenter' : 'signInApproval.approve.tryAgain',
+              ),
+              onPress: manual ? () => setEnteredCode(null) : reload,
               shouldCloseOnPress: false,
             } satisfies DialogAction,
           ]
@@ -243,13 +294,16 @@ export default function ApproveSignInScreen() {
       control={control}
       onClose={navigateAway}
       placement="bottom"
-      label={t('signInApproval.approve.heading')}
+      title={entering ? t('signInApproval.scan.title') : undefined}
+      description={entering ? t('signInApproval.manual.instructions') : undefined}
+      label={t(entering ? 'signInApproval.manual.action' : 'signInApproval.approve.heading')}
       actions={actions}
     >
       <ScrollView
         className="w-full"
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {content}
       </ScrollView>

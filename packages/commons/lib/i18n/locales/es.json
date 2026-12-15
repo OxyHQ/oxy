@@ -1154,6 +1154,15 @@
     }
   },
   "signInApproval": {
+    "manual": {
+      "action": "Introducir código",
+      "subtitle": "Inicia sesión en otro dispositivo sin escanear el QR.",
+      "field": "Código de inicio de sesión",
+      "instructions": "Escribe los 8 caracteres que aparecen debajo del QR en tu otro dispositivo. Continúa solo si tú has iniciado esta solicitud.",
+      "invalid": "Revisa las 8 letras y números que aparecen en tu otro dispositivo.",
+      "review": "Revisar solicitud",
+      "reenter": "Introducir otro código"
+    },
     "scan": {
       "title": "Inicia sesión en otro dispositivo",
       "subtitle": "Apunta la cámara al código QR que aparece en el otro dispositivo o sitio web.",

@@ -50,6 +50,7 @@ function renderSheet({
   const requestPermission = jest.fn(async () => ({ granted: grantedOnRequest }));
   const refreshPermission = jest.fn(async () => ({ granted: grantedOnRefresh }));
   const onGranted = jest.fn();
+  const onEnterCode = jest.fn();
   const onClose = jest.fn();
   render(
     <LocaleProvider>
@@ -57,11 +58,12 @@ function renderSheet({
         requestPermission={requestPermission}
         refreshPermission={refreshPermission}
         onGranted={onGranted}
+        onEnterCode={onEnterCode}
         onClose={onClose}
       />
     </LocaleProvider>,
   );
-  return { requestPermission, refreshPermission, onGranted, onClose };
+  return { requestPermission, refreshPermission, onGranted, onEnterCode, onClose };
 }
 
 function action(label: string): MockAction {
@@ -93,10 +95,19 @@ describe('CameraPermissionSheet', () => {
     expect(mockDialogProps?.description).toBe('Allow camera access to scan sign-in QR codes.');
     expect(mockDialogProps?.actions?.map(({ label }) => label)).toEqual([
       'Allow camera',
+      'Enter sign-in code',
       'Open settings',
       'Cancel',
     ]);
     expect(action('Cancel').color).toBe('cancel');
+  });
+
+  it('offers manual entry without requesting camera access or starting the scanner', () => {
+    const { requestPermission, onGranted, onEnterCode } = renderSheet();
+    action('Enter sign-in code').onPress?.();
+    expect(mockDialogControl?.close).toHaveBeenCalledWith(onEnterCode);
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(onGranted).not.toHaveBeenCalled();
   });
 
   it('keeps the sheet open while asking, then closes before opening the scanner', async () => {

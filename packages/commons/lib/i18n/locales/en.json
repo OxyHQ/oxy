@@ -1154,6 +1154,15 @@
     }
   },
   "signInApproval": {
+    "manual": {
+      "action": "Enter sign-in code",
+      "subtitle": "Sign in on another device without scanning the QR code.",
+      "field": "Sign-in code",
+      "instructions": "Enter the 8 characters below the QR code on your other device. Only continue if you started this sign-in.",
+      "invalid": "Check the 8 letters and numbers shown on your other device.",
+      "review": "Review request",
+      "reenter": "Enter another code"
+    },
     "scan": {
       "title": "Sign in to another device",
       "subtitle": "Point your camera at the QR code shown on the other device or website.",
