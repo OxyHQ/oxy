@@ -1,9 +1,10 @@
 name: Bloom pin
 
-# Moves a Bloom app's pin to Bloom's `main` through a pull request: THE way Bloom's `main` reaches an app.
+# Updates one app through one reviewed pull request. New consumers pass bloom-toolchain to follow
+# stable registry releases with their Bun lock. Only legacy pin-file consumers need a Bloom checkout.
 # docs/engineering/build-and-deploy.md#the-bloom-pin.
 #
-# Every Bloom app (Mention, Gemies, Allo, oxy's accounts) builds in CI, in its deploys and in its pre-push check against the
+# A legacy app (Gemies, Allo, oxy's accounts) builds in CI, in its deploys and in its pre-push check against the
 # one Bloom commit its `bloom.pin` names (beside its bloom.json). When Bloom's `main` moves, this opens or updates ONE pull
 # request (`bloom-pin/<base>`) that moves the pin; the app's own CI runs on it against the new Bloom, a migration the new Bloom
 # needs is pushed to it, and production changes only when it merges. Why: Bloom #2066 changed the existing bottom bar in place,
@@ -41,7 +42,11 @@ on:
       pin-file:
         description: The app's bloom.pin, from the repository's root
         type: string
-        required: true
+        default: ''
+      bloom-toolchain:
+        description: Private Bun package with the exact compiler dependency and bun.lock, relative to the app repository
+        type: string
+        default: ''
       base:
         description: 'The branch the app is released from (empty: the default branch)'
         type: string
@@ -86,6 +91,7 @@ jobs:
       BASE: ${{ inputs.base || github.event.repository.default_branch }}
       BRANCH: bloom-pin/${{ inputs.base || github.event.repository.default_branch }}
       PIN_FILE: ${{ inputs.pin-file }}
+      BLOOM_TOOLCHAIN: ${{ inputs.bloom-toolchain }}
       BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       GH_TOKEN: ${{ github.token }}
       HAS_APP: ${{ secrets.BUN_BOT_CLIENT_ID != '' && secrets.BUN_BOT_PRIVATE_KEY != '' }}
@@ -113,11 +119,24 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: bloom-pin-tools
-          sparse-checkout: .github/scripts/bloom-pin.mjs
+          sparse-checkout: |
+            .github/scripts/bloom-pin.mjs
+            .github/scripts/bloom-release.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Check the selected update source
+        run: |
+          if [[ -z "$PIN_FILE" && -z "$BLOOM_TOOLCHAIN" || -n "$PIN_FILE" && -n "$BLOOM_TOOLCHAIN" ]]; then
+            echo "::error::Choose exactly one of pin-file or bloom-toolchain"
+            exit 1
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: inputs.bloom-toolchain != ''
+        with:
+          bun-version-file: app/package.json
       # Bloom's main with its history (no blobs but the fragments read), for the range since the pin.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.pin-file != ''
         with:
           repository: OxyHQ/Bloom
           ref: main
@@ -127,11 +146,16 @@ jobs:
           sparse-checkout: changes
           persist-credentials: false
 
-      - name: What Bloom's main brings since the pin
+      - name: Plan the Bloom update
         id: plan
         env:
           BLOOM_DIR: bloom
-        run: PIN_FILE="app/$PIN_FILE" node bloom-pin-tools/.github/scripts/bloom-pin.mjs
+        run: |
+          if [[ -n "$BLOOM_TOOLCHAIN" ]]; then
+            node bloom-pin-tools/.github/scripts/bloom-release.mjs
+          else
+            PIN_FILE="app/$PIN_FILE" node bloom-pin-tools/.github/scripts/bloom-pin.mjs
+          fi
 
       # The base already builds with Bloom's main (a pull request of the app's moved the pin itself): a bump left open is stale.
       - name: Close a bump the base no longer needs
@@ -139,7 +163,7 @@ jobs:
         working-directory: app
         run: |
           number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
-          [ -z "$number" ] || gh pr close "$number" --comment "$BASE already builds with Bloom's main."
+          [ -z "$number" ] || gh pr close "$number" --comment "$BASE already uses this Bloom version."
 
       - name: Commit and push the branch
         id: push
@@ -147,6 +171,7 @@ jobs:
         working-directory: app
         env:
           TO: ${{ steps.plan.outputs.to }}
+          STAGED: ${{ steps.plan.outputs.staged }}
           TITLE: ${{ steps.plan.outputs.title }}
         run: |
           set -euo pipefail
@@ -161,8 +186,15 @@ jobs:
           else
             git checkout -q -B "$BRANCH" "origin/$BASE"
           fi
-          printf '%s\n' "$TO" >"$PIN_FILE"
-          git add "$PIN_FILE"
+          if [[ -n "$BLOOM_TOOLCHAIN" ]]; then
+            for name in package.json bun.lock; do
+              cp "$STAGED/$name" "$BLOOM_TOOLCHAIN/$name"
+              git add -- "$BLOOM_TOOLCHAIN/$name"
+            done
+          else
+            printf '%s\n' "$TO" >"$PIN_FILE"
+            git add "$PIN_FILE"
+          fi
           if git diff --cached --quiet; then
             echo "pushed=false" >>"$GITHUB_OUTPUT"
             exit 0
