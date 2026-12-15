@@ -233,12 +233,15 @@ all read it. Bloom's `main` never reaches an app by itself.
   Bloom's `main` into the pin. The app's own CI runs on it against the new Bloom. A migration the new Bloom needs is pushed to
   that branch: the next move keeps a person's commits and moves the pin on top of them.
 - **Production changes only when it merges.** The pin is in each deploy's scope, so the merge releases.
-- **It merges by itself only when nothing in it changes what apps already see.** `.github/scripts/bloom-pin.mjs` reads the
-  changelog fragments Bloom added since the pin (Bloom's `changes/README.md`). A fragment with `existing: changed` (and the
-  `opt-in:` it names), a `Breaking` entry, or a fragment that does not say holds the pull request for a person. Its
-  description lists each one and how its new behaviour is switched on. Anything else merges once its checks are green:
-  through the merge queue where the app has one; where the base has no queue and no required checks (Allo's `main`, Gemies'
-  `bloom`), the workflow waits for every check on the head and merges exactly that commit (`--match-head-commit`).
+- **It merges by itself once its checks are green, unless a change in it cannot be read.** `.github/scripts/bloom-pin.mjs`
+  reads the changelog fragments Bloom added since the pin (Bloom's `changes/README.md`). Only a fragment that does not say
+  `existing` (written before the field), or says `existing: changed` with neither `opt-in:` nor `approved:` (Bloom's check
+  refuses that), holds the pull request for a person. A change apps already see that names its `opt-in:`, or who approved it
+  as global by design (`approved:`, the owner's consent recorded on the Bloom pull request), merges: the description lists
+  those changes, the approved ones first. Every run enables auto-merge again, so a move of the pin never leaves it off. It
+  merges through the merge queue where the app has one; where the base has no queue and no required checks (Allo's `main`,
+  Gemies' `bloom`), the workflow waits for every check on the head and merges exactly that commit (`--match-head-commit`).
+  Why: the owner wants Bloom's work in production at once, web on every merge and Play once a day (2026-12-14).
 - **Credentials.** With the bun-autoupdate App's (`BUN_BOT_CLIENT_ID`, `BUN_BOT_PRIVATE_KEY`) everything runs as the App.
   Without them (no repository holds them on 2026-12-14) a GITHUB_TOKEN pull request, push or merge starts no workflow: the
   app's CI is dispatched on the branch (`ci-workflows`), a merge on a base with no queue dispatches the deploy (`after-merge`),

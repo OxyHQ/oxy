@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { holdReason, parseFragment, parsePin, prBody, prOf } from './bloom-pin.mjs';
+import { holdReason, parseFragment, parsePin, prBody, prOf, seenReason } from './bloom-pin.mjs';
 
 const sha = (c) => c.repeat(40);
 
@@ -27,25 +27,31 @@ test("a fragment's front matter is read with its quotes taken off", () => {
   assert.deepEqual(parseFragment('- no front matter'), {});
 });
 
-test('only a change that says it leaves what apps see alone, and is not Breaking, merges by itself', () => {
+test('only a fragment that cannot be read for what apps see holds the bump', () => {
   assert.equal(holdReason({ existing: 'unchanged', section: 'Added' }), '');
-  assert.equal(holdReason({ existing: 'unchanged', section: 'Fixed' }), '');
-  assert.match(
-    holdReason({ existing: 'changed', 'opt-in': '`.mode(.floating)`' }),
-    /opt-in: `\.mode\(\.floating\)`/,
+  assert.equal(holdReason({ existing: 'unchanged', section: 'Breaking' }), '');
+  // Says how apps switch it on, or who approved it as global by design: merges once CI is green.
+  assert.equal(holdReason({ existing: 'changed', 'opt-in': '`.mode(.floating)`' }), '');
+  assert.equal(
+    holdReason({ existing: 'changed', approved: 'the owner, 2026-12-14: one send glyph' }),
+    '',
   );
-  assert.match(holdReason({ existing: 'changed' }), /\(none named\)/);
-  // Global by design and owner-approved: held, and said first, since no app can switch it off.
+  // Neither, or no `existing` at all (written before the field): held for a person.
+  assert.match(holdReason({ existing: 'changed' }), /neither `opt-in:` nor `approved:`/);
+  assert.match(holdReason({ section: 'Added' }), /does not say/);
+  assert.match(holdReason({ existing: 'maybe' }), /does not say/);
+});
+
+test('what apps already see is named, the approved global changes said as such', () => {
+  assert.equal(seenReason({ existing: 'unchanged' }), '');
+  assert.equal(seenReason({ existing: 'changed', 'opt-in': '`.x`' }), 'opt-in: `.x`');
   assert.match(
-    holdReason({
+    seenReason({
       existing: 'changed',
       approved: 'the owner, 2026-12-14: one send glyph in every app',
     }),
     /^\*\*global by design, every app gets it\*\*: approved: the owner, 2026-12-14: one send glyph in every app$/,
   );
-  assert.match(holdReason({ section: 'Added' }), /does not say/);
-  assert.match(holdReason({ existing: 'maybe' }), /does not say/);
-  assert.match(holdReason({ existing: 'unchanged', section: 'Breaking' }), /Breaking/);
 });
 
 test("a squashed subject's pull request number is taken apart", () => {
@@ -77,4 +83,22 @@ test('the description names held changes and never links Bloom pull requests', (
   const clean = prBody({ from: sha('a'), to: sha('b'), commits: [], fragments: [], held: [] });
   assert.match(clean, /merges once CI is green/);
   assert.doesNotMatch(clean, /Held for a person/);
+
+  // Approved global changes merge, and are listed first, before the opt-ins.
+  const seen = prBody({
+    from: sha('a'),
+    to: sha('b'),
+    commits: [],
+    fragments: [],
+    held: [],
+    seen: [
+      {
+        path: 'changes/send.md',
+        reason: '**global by design, every app gets it**: approved: the owner',
+      },
+      { path: 'changes/dock.md', reason: 'opt-in: `.docked`' },
+    ],
+  });
+  assert.match(seen, /merges once CI is green/);
+  assert.match(seen, /What apps already see changes[\s\S]*send\.md[\s\S]*dock\.md/);
 });

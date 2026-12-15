@@ -11,10 +11,12 @@ name: Bloom pin
 # Mention's web deploy built against Bloom's `main` as it moved, and mention.org's mobile bottom bar broke with no change of
 # Mention's (fixed by Bloom #2089).
 #
-# It merges by itself once the required checks are green (auto-merge, or the merge queue) only when no changelog fragment Bloom
-# added since the pin declares that it changes what apps already see (Bloom's changes/README.md: `existing: changed` with its
-# `opt-in:`, a `Breaking` section, or no `existing`): then it waits for a person, and its description names each such change
-# and how it is switched on (.github/scripts/bloom-pin.mjs, from THIS workflow's commit).
+# It merges by itself once its checks are green (auto-merge, or the merge queue) unless a changelog fragment Bloom added since
+# the pin cannot be read for what apps already see (Bloom's changes/README.md: no `existing`, or `existing: changed` with
+# neither `opt-in:` nor `approved:`): then it waits for a person. A change apps see that names its opt-in, or who approved it
+# as global by design (`approved:`, the owner's consent recorded on the Bloom pull request), merges, and the description lists
+# those changes, the approved ones first (.github/scripts/bloom-pin.mjs, from THIS workflow's commit). The owner wants Bloom's
+# work in production at once: web on every merge, Play once a day (2026-12-14).
 #
 # A person's commits on the branch (a migration) are kept: the next move commits the new pin on top of them; only a branch
 # holding nothing but this workflow's commits is rebuilt from the base.
@@ -266,10 +268,13 @@ jobs:
           done
           echo "::warning::no pull_request run waiting for approval on $sha"
 
-      # Merges by itself only when nothing in the range changes what apps already see; otherwise auto-merge is turned off, so
-      # a person merges it. Never `--delete-branch` on a merge-queue repository: it closes the pull request unmerged.
+      # Merges by itself unless a fragment in the range cannot be read for what apps already see (bloom-pin.mjs holdReason):
+      # an `approved:` change is the owner's recorded consent, an `opt-in:` one is switched on by apps, and both merge once CI
+      # is green. Every run enables auto-merge again, so a move of the pin (a push to the branch) never leaves it off; a held
+      # bump is left as it is, and a person who enabled auto-merge on it keeps it. Never `--delete-branch` on a merge-queue
+      # repository: it closes the pull request unmerged.
       - name: Enqueue when green, or hold for a person
-        if: steps.pr.outputs.number != '' && (inputs.merge-queue || steps.plan.outputs.automerge != 'true')
+        if: steps.pr.outputs.number != '' && inputs.merge-queue
         working-directory: app
         env:
           NUMBER: ${{ steps.pr.outputs.number }}
@@ -277,13 +282,18 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: |
           set -euo pipefail
-          enabled_by="$(gh pr view "$NUMBER" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')"
           if [ "$AUTOMERGE" != true ]; then
-            [ -z "$enabled_by" ] || gh pr merge "$NUMBER" --disable-auto
-            echo "::notice::#$NUMBER waits for a person: a change in it says it changes what apps already see."
+            echo "::notice::#$NUMBER waits for a person: a fragment in it cannot be read for what apps already see."
             exit 0
           fi
-          gh pr merge "$NUMBER" --auto
+          state="$(gh pr view "$NUMBER" --json autoMergeRequest,mergeStateStatus --jq '(.autoMergeRequest != null)')"
+          if [ "$state" = true ]; then
+            echo "#$NUMBER keeps auto-merge."
+          elif ! out="$(gh pr merge "$NUMBER" --auto 2>&1)"; then
+            # Already in the merge queue is not a failure.
+            grep -qi "already queued" <<<"$out" || { echo "$out"; exit 1; }
+            echo "#$NUMBER is already in the merge queue."
+          fi
 
   # A base with no merge queue: wait for every check on the head the bump left, and merge that commit only when all passed.
   # A newer run supersedes the wait (it may have moved the pin); a red or missing check leaves the pull request for a person.
