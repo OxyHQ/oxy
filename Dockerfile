@@ -9,7 +9,7 @@
 ## Run:    docker run --env-file .env -p 8080:8080 oxy-api
 ##
 
-FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373 AS bun-bin
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun-bin
 
 FROM node:24-alpine AS bun-node
 
@@ -17,7 +17,9 @@ FROM node:24-alpine AS bun-node
 # wrapper retained multiple @oven platform binaries and added 346 MiB to the
 # runtime while only one 85 MiB executable can ever run in a given image.
 COPY --from=bun-bin /usr/local/bin/bun /usr/local/bin/bun
-RUN test "$(bun --version)" = "1.4.3"
+# The stages below check this Bun against package.json `packageManager`, oxy's
+# one Bun pin, once the manifests are in (bun-version-check). Moving Bun is that
+# pin plus the two `oven/bun` tags and digests in this file.
 
 FROM alpine:3.22 AS workspace-manifests
 
@@ -39,7 +41,9 @@ WORKDIR /app
 # Validate the committed lock against the complete manifest graph, while only
 # materializing the API workspace and its transitive workspace dependencies.
 COPY --from=workspace-manifests /app/ ./
-RUN bun install --frozen-lockfile --filter @oxy.so/api
+# bun-version-check
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }' \
+    && bun install --frozen-lockfile --filter @oxy.so/api
 
 # Permanent removal: every materialized package is scanned before any build or
 # publish. A cached/unreachable Forge copy is still forbidden.
@@ -120,7 +124,9 @@ WORKDIR /app
 # though the API declares both: Bun's isolated layout does not hoist API-local
 # dependencies into sibling packages. Preserve the frozen peer graph.
 COPY --from=workspace-manifests /app/ ./
-RUN bun install --production --frozen-lockfile --filter @oxy.so/api \
+# bun-version-check
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }' \
+    && bun install --production --frozen-lockfile --filter @oxy.so/api \
     && rm -rf node_modules/ffmpeg-static node_modules/ffprobe-static \
               node_modules/.bun/ffmpeg-static@* node_modules/.bun/ffprobe-static@* \
     && rm -rf node_modules/.bun/@img+sharp-linux-*@* \
@@ -142,14 +148,15 @@ RUN node -e 'const fs=require("node:fs"),path=require("node:path"); function sca
 # change that made this switch; it moved this stage and every ECS command
 # (deploy-ecs-image.sh, deploy-aws.yml, run-postgres-migrations.yml, the Kaana
 # canary workflows) together.
-FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
 
-RUN apk add --no-cache ffmpeg curl \
-    && test "$(bun --version)" = "1.4.3"
+RUN apk add --no-cache ffmpeg curl
 
 WORKDIR /app
 
 COPY --from=production-deps /app/package.json ./
+# bun-version-check: the runtime's own Bun against packageManager.
+RUN bun -e 'const pin = require("./package.json").packageManager; if (pin !== `bun@${Bun.version}`) { console.error(`image Bun ${Bun.version} is not package.json packageManager ${pin}`); process.exit(1); }'
 COPY --from=production-deps /app/packages packages/
 COPY --from=production-deps /app/node_modules node_modules/
 

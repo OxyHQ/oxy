@@ -67,12 +67,17 @@ aws --profile oxy --region us-west-2 logs tail /oxy/ecs --log-stream-name-prefix
 
 ### Runtime: Bun
 
-The oxy-api image runs on Bun 1.4.3: the `Dockerfile` runtime stage is the
-digest-pinned `oven/bun:1.4.3-alpine` (musl, like the stages that install the
+The oxy-api image runs on the Bun of package.json `packageManager` (oxy's one Bun
+pin, 1.4.5): the `Dockerfile` runtime stage is the digest-pinned
+`oven/bun:1.4.5-alpine` (musl, like the stages that install the
 production dependencies, so Sharp's binding matches), the CMD is
 `bun packages/api/dist/server.js`, and every ECS command names `bun` — the
 migrator in `deploy-ecs-image.sh`, `deploy-aws.yml`, `deploy-quiesced-image.sh`
-and `run-postgres-migrations.yml`, and the Kaana canary/readback workflows. The
+and `run-postgres-migrations.yml`, and the Kaana canary/readback workflows. Every
+stage that installs or runs checks its Bun against `packageManager`
+(`bun-version-check` in the `Dockerfile` and `packages/node/Dockerfile`), and
+`.github/scripts/smoke-api-image.sh` checks the built image against it, so moving
+Bun is `packageManager` plus the `oven/bun` tags and digests in those two files. The
 image has no Node; its `node` is a symlink to bun, so a stale `node ...`
 command still runs Bun. `deploy-asset-variant-worker.sh` accepts a running worker
 revision naming either and always renders the new one as `bun ...` (the ECS
