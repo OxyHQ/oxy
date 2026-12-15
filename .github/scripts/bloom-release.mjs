@@ -1,0 +1,112 @@
+// Prepare the published Bloom update outside the checkout, so switching to the existing
+// migration branch cannot discard a person's edits. Only the manifest and lock are staged.
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve, relative, isAbsolute } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const compiler = '@oxy.so/bloom-language-compiler';
+const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
+
+function version(v) {
+  if (typeof v !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v))
+    throw new Error(`Expected an exact stable Bloom version, received ${v}`);
+  return v.split('.').map(Number);
+}
+
+export function newer(from, to) {
+  const a = version(from);
+  const b = version(to);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return b[i] > a[i];
+  return false;
+}
+
+export function review(from, to, history) {
+  const reasons = [];
+  let current = to;
+  // Follow every intermediate release. A missing or inconsistent link cannot
+  // certify that a skipped release preserved behaviour.
+  if (version(from)[0] !== version(to)[0]) reasons.push('Major version change.');
+  while (current !== from) {
+    const entry = history?.releases?.[current];
+    if (
+      !entry ||
+      !Array.isArray(entry.changes) ||
+      !Number.isSafeInteger(entry.unclassified) ||
+      entry.unclassified < 0 ||
+      !entry.previous ||
+      !newer(entry.previous, current) ||
+      newer(entry.previous, from)
+    ) {
+      reasons.push(`Incomplete release history at ${current}.`);
+      break;
+    }
+    if (entry.unclassified)
+      reasons.push(`${current} includes ${entry.unclassified} unclassified change(s).`);
+    for (const change of entry.changes) {
+      const note = [change.body, change.optIn, change.approved].filter(Boolean).join(' ').trim();
+      reasons.push(`${current} · ${note || 'Changed existing behaviour'}`);
+    }
+    current = entry.previous;
+  }
+  return reasons;
+}
+
+export function main(env) {
+  const dir = resolve('app', env.BLOOM_TOOLCHAIN);
+  const path = relative(resolve('app'), dir);
+  if (!path || path.startsWith('..') || isAbsolute(path))
+    throw new Error('Toolchain outside the application');
+  const manifest = json(join(dir, 'package.json'));
+  const from = manifest.dependencies?.[compiler];
+  const to = JSON.parse(
+    execFileSync('npm', ['view', compiler, 'dist-tags.latest', '--json'], { encoding: 'utf8' }),
+  );
+  const out = (key, value) => appendFileSync(env.GITHUB_OUTPUT, `${key}=${value}\n`);
+  if (!newer(from, to)) {
+    if (from !== to)
+      throw new Error('Registry latest is older than the installed release. Refusing a downgrade.');
+    out('changed', 'false');
+    return;
+  }
+  const work = mkdtempSync(join(env.RUNNER_TEMP, 'bloom-release-'));
+  for (const name of ['package.json', 'bun.lock']) copyFileSync(join(dir, name), join(work, name));
+  manifest.dependencies[compiler] = to;
+  writeFileSync(join(work, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  const install = (args) =>
+    execFileSync('bun', ['install', '--ignore-scripts', '--minimum-release-age=0', ...args], {
+      cwd: work,
+      stdio: 'inherit',
+    });
+  install([]);
+  install(['--frozen-lockfile']);
+  const installed = join(work, 'node_modules', compiler);
+  if (json(join(installed, 'package.json')).version !== to)
+    throw new Error('Incorrect Bloom release installed');
+  const cli = join(work, 'node_modules', '.bin', 'bloom');
+  const reported = execFileSync(cli, ['--version'], { cwd: work, encoding: 'utf8' }).trim();
+  if (reported !== `bloom ${to}`) throw new Error('Incorrect native Bloom executable');
+  for (const module of ['ui', 'ui/social']) readFileSync(join(installed, module, 'Package.bloom'));
+  const reasons = review(from, to, json(join(installed, 'compatibility.json')));
+  const title = `Update Bloom from ${from} to ${to}`;
+  const body = [
+    `${title} using the [published compiler and BloomUI](https://www.npmjs.com/package/${compiler}/v/${to}).`,
+    reasons.length
+      ? 'Review these changes before merging.'
+      : 'CI must pass before this update can merge.',
+    ...reasons.map((reason) => `- ${reason}`),
+  ]
+    .join('\n\n')
+    .slice(0, 60000);
+  const file = join(work, 'body.md');
+  writeFileSync(file, body);
+  out('changed', 'true');
+  out('automerge', reasons.length ? 'false' : 'true');
+  out('title', title);
+  out('to', to);
+  out('body_file', file);
+  out('staged', work);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${body}\n`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.env);

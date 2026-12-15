@@ -164,6 +164,10 @@ on:
           with the "What's new" it had. Empty: build and release as usual.
         type: string
         default: ''
+      bloom-toolchain:
+        description: Private Bun package with a locked Bloom compiler and BloomUI, relative to the caller's checkout
+        type: string
+        default: ''
       bloom-refs:
         description: >-
           The line each repository a `bloom.json` app reads by path is cloned at, as
@@ -194,6 +198,7 @@ jobs:
       APP_PATH: ${{ inputs.checkout-path != '' && format('{0}/{1}', inputs.checkout-path, inputs.app-dir) || inputs.app-dir }}
       CHECKOUT_PATH: ${{ inputs.checkout-path || '.' }}
       BLOOM_REFS: ${{ inputs.bloom-refs }}
+      BLOOM_TOOLCHAIN: ${{ inputs.bloom-toolchain }}
       EAS_PROFILE: ${{ inputs.eas-profile }}
       TAG_PREFIX: ${{ inputs.tag-prefix }}
       BUILDER: ${{ inputs.builder }}
@@ -526,6 +531,24 @@ jobs:
           ./gradlew :app:bundleRelease --console=plain
           ./gradlew :app:assembleRelease --console=plain
 
+      # Install once for both targets. Never fall back to a source build if the
+      # registry, integrity check, native executable or bundled modules fail.
+      - name: Install the app's published Bloom toolchain
+        id: compiler
+        if: steps.plan.outputs.build == 'true' && inputs.builder == 'bloom-native' && inputs.bloom-toolchain != ''
+        working-directory: ${{ inputs.checkout-path || '.' }}
+        run: |
+          set -euo pipefail
+          dir="$(realpath "$BLOOM_TOOLCHAIN")"
+          [[ "$dir" == "$PWD/"* && -f "$dir/bun.lock" ]] || { echo "::error::Expected a locked Bloom toolchain inside this checkout"; exit 1; }
+          bun install --cwd "$dir" --frozen-lockfile --ignore-scripts --minimum-release-age=0
+          version="$(node -p "require(process.argv[1]).dependencies['@oxy.so/bloom-language-compiler']" "$dir/package.json")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$("$dir/node_modules/.bin/bloom" --version)" == "bloom $version" ]] || exit 1
+          for package in ui ui/social; do test -s "$dir/node_modules/@oxy.so/bloom-language-compiler/$package/Package.bloom"; done
+          echo "$dir/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Bloom compiler and BloomUI from @oxy.so/bloom-language-compiler@$version" >> "$GITHUB_STEP_SUMMARY"
+
       # A `bloom.json` app (Bloom ADR 0012) reads its Bloom packages by path from the repositories beside it, as on the owner's
       # machine: every `"path"` dependency of the app, and of each package it reaches, is resolved from where it is written and
       # its repository (the last component of the path that names one of `bloom-refs`' repositories) is cloned at the head of
@@ -545,6 +568,8 @@ jobs:
             process.env.BLOOM_REFS.split(/\s+/).filter(Boolean).map((pair) => pair.split('=')),
           );
           const caller = process.env.GITHUB_REPOSITORY.split('/')[1];
+          const published = Boolean(process.env.BLOOM_TOOLCHAIN);
+          if (published) delete refs.Bloom;
           const jsonc = (file) => {
             const src = readFileSync(file, 'utf8');
             let code = '';
@@ -573,6 +598,9 @@ jobs:
               if (target !== workspace && !target.startsWith(workspace + sep)) {
                 throw new Error(`${manifest}: ${name} points outside the workspace (${dep.path})`);
               }
+              // The installed compiler resolves these two standard packages for the whole graph,
+              // including older SDKs whose manifests still mention the source checkout.
+              if (published && (name === 'BloomUI' || name === 'BloomSocial')) continue;
               const parts = target.slice(workspace.length + 1).split(sep);
               const at = parts.map((part, i) => (part in refs ? i : -1)).filter((i) => i >= 0).pop();
               if (at === undefined) throw new Error(`${manifest}: ${name} (${dep.path}) is in no repository of bloom-refs`);
@@ -623,13 +651,13 @@ jobs:
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bloom packages beside the app\n\n| repository | line | commit |\n| --- | --- | --- |\n${lines.join('\n')}\n`);
           console.log(`laid out: ${Object.keys(cloned).join(', ') || 'nothing'}`);
           EOF
+          if [[ -n "$BLOOM_TOOLCHAIN" ]]; then exit 0; fi
           bloom_root="$(find "$GITHUB_WORKSPACE" -maxdepth 4 -type f -path '*/Bloom/Cargo.toml' -print -quit | xargs -r dirname)"
           [ -n "$bloom_root" ] || { echo "::error::the app reaches no Bloom checkout (BloomUI's path) to build the compiler from"; exit 1; }
           echo "bloom-root=$bloom_root" >> "$GITHUB_OUTPUT"
           echo "bloom-sha=$(git -C "$bloom_root" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The compiler of that Bloom commit, built from source with rustup in the runner's home (no sudo) and kept there by commit:
-      # the DOM and Android backends a `bloom.json` app needs are newer than any published compiler.
+      # Legacy callers alone still request a source checkout.
       - name: The Bloom compiler of that commit
         if: steps.bloom-tree.outputs.bloom-root != ''
         env:
@@ -659,7 +687,7 @@ jobs:
       # Android SDK's newest NDK and the engine's pinned toolchain.
       - name: Native libraries of the app's Bloom packages
         id: native-libs
-        if: steps.bloom-tree.outputs.bloom-root != ''
+        if: steps.bloom-tree.outcome == 'success'
         env:
           ENGINE_RUST_TOOLCHAIN: 1.100.1
         run: |
@@ -674,6 +702,11 @@ jobs:
           if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
             "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358' >/dev/null
             ndk="$sdk/ndk/28.2.13676358"
+          fi
+          # Allo's native library needs Rust independently of the Bloom compiler.
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
           fi
           rustup toolchain install "$ENGINE_RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
           (cd "$(dirname "$engine")/.." && ANDROID_NDK_HOME="$ndk" RUSTUP_TOOLCHAIN="$ENGINE_RUST_TOOLCHAIN" CARGO_TARGET_DIR="$HOME/.cache/oxy-allo-engine" ./scripts/build-android.sh)
@@ -693,7 +726,7 @@ jobs:
 
       # The Gradle the generated project builds with (Bloom's android.rs: 9.4.1), downloaded once into the runner's home.
       - name: Gradle for the Bloom build
-        if: steps.bloom-tree.outputs.bloom-root != ''
+        if: steps.bloom-tree.outcome == 'success'
         run: |
           set -euo pipefail
           gradle="$HOME/.cache/gradle-dist/gradle-9.4.1/bin/gradle"
@@ -1040,7 +1073,7 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.version-code }}
           PACKAGE: ${{ steps.plan.outputs.package }}
           TAG: ${{ steps.plan.outputs.tag }}
-          HEADS: ${{ steps.bloom-tree.outputs.heads }}
+          HEADS: ${{ steps.bloom-tree.outputs.heads }}${{ steps.compiler.outputs.version != '' && format(' @oxy.so/bloom-language-compiler@{0}', steps.compiler.outputs.version) || '' }}
         run: |
           set -euo pipefail
           shopt -s nullglob
