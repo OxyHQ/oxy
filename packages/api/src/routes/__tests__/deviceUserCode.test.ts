@@ -8,6 +8,8 @@
  *  - `POST /auth/session/create` answers a `userCode` (`XXXX-XXXX`, from the
  *    unambiguous alphabet), an `approvalUrl` carrying it, and still the long
  *    `authorizeCode` and the unchanged Commons `qrPayload`;
+ *  - Commons can review and sign by short code, and the originating device
+ *    can claim that signer's session exactly once;
  *  - approve-info, authorize-code and deny take the short code in any case,
  *    with or without its hyphen, and the long code exactly as before;
  *  - a short code names only a LIVE request: expired, approved or unknown are
@@ -51,14 +53,17 @@ jest.mock('../../utils/logger', () => ({
 
 import { eq } from 'drizzle-orm';
 import { DEVICE_USER_CODE_ALPHABET } from '@oxy.so/contracts';
+import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
 import { applicationCredentials } from '../../db/schema/applicationCredentials';
 import { applications } from '../../db/schema/applications';
+import { authChallenges } from '../../db/schema/authChallenges';
 import { authSessions } from '../../db/schema/authSessions';
 import { users } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';
 import * as deviceUserCodes from '../../services/deviceUserCode.service';
 import sessionService from '../../services/session.service';
+import { SignatureService } from '../../services/signature.service';
 import { logger } from '../../utils/logger';
 import sessionCache from '../../utils/sessionCache';
 import userCache from '../../utils/userCache';
@@ -73,10 +78,10 @@ function client(): string {
   return `10.77.${Math.floor(clientSeq / 250)}.${clientSeq % 250}`;
 }
 
-async function account(): Promise<string> {
+async function account(publicKey?: string): Promise<string> {
   const [row] = await getDb()
     .insert(users)
-    .values({ username: `u-${randomUUID().slice(0, 12)}` })
+    .values({ username: `u-${randomUUID().slice(0, 12)}`, publicKey })
     .returning({ id: users.id });
   return row.id;
 }
@@ -191,8 +196,8 @@ beforeAll(async () => {
   app.use(express.json());
   app.use('/auth', authRouter);
   app.use(errorHandler);
-  await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', resolve);
+  await new Promise<void>((resolve, reject) => {
+    server = app.listen(0, '127.0.0.1', (error) => (error ? reject(error) : resolve()));
   });
 });
 
@@ -279,6 +284,69 @@ describe('approval by the short code', () => {
       from,
     });
     expect(byLong.status).toBe(200);
+  });
+
+  it('reviews and signs by short code in Commons, then claims once on the requesting device', async () => {
+    const created = await create();
+    const code = created.userCode.replace('-', '');
+    const from = client();
+    const review = await call('GET', `/auth/session/approve-info/${code}`, { from });
+    expect(review.status).toBe(200);
+    expect(review.body.data).toMatchObject({
+      status: 'pending',
+      application: { id: new URL(created.qrPayload).searchParams.get('app') },
+    });
+    expect(review.body.data).not.toHaveProperty('sessionToken');
+    const opened = await call('POST', `/auth/session/opened/${code}`, { from });
+    expect(opened.status).toBe(200);
+
+    // Only challenge issuance lives in the mocked SessionController. Persist a
+    // fresh challenge and use the same signed message as Commons' signChallenge.
+    const { publicKey, privateKey } = generateSecp256k1KeyPair();
+    const userId = await account(publicKey);
+    const challenge = SignatureService.generateChallenge();
+    await getDb()
+      .insert(authChallenges)
+      .values({
+        publicKey,
+        challenge,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+    const timestamp = Date.now();
+    const signature = SignatureService.signMessage(
+      `auth:${publicKey}:${challenge}:${timestamp}`,
+      privateKey,
+    );
+    const proof = { publicKey, challenge, timestamp, signature };
+    const path = `/auth/session/authorize-signed/${code}`;
+    const invalid = await call('POST', path, {
+      from,
+      body: { ...proof, timestamp: timestamp - 1 },
+    });
+    expect(invalid.status).toBe(401);
+    const approved = await call('POST', path, { from, body: proof });
+    expect(approved.status).toBe(200);
+    expect(approved.body.data).not.toHaveProperty('accessToken');
+
+    const device = client();
+    const status = await call('GET', `/auth/session/status/${created.token}`, { from: device });
+    expect(status.status).toBe(200);
+    expect(status.body.data).toMatchObject({
+      authorized: true,
+      openedAt: expect.any(String),
+      userId,
+      sessionId: expect.any(String),
+    });
+    const claim = () =>
+      call('POST', '/auth/session/claim', { from: device, body: { sessionToken: created.token } });
+    const claimed = await claim();
+    expect(claimed.status).toBe(200);
+    expect(claimed.body.data).toMatchObject({
+      user: { id: userId },
+      sessionId: (status.body.data as { sessionId: string }).sessionId,
+      accessToken: expect.any(String),
+    });
+    expect((await claim()).status).toBe(401);
   });
 
   it('approves by the short code; the used code then resolves like an unknown one', async () => {
