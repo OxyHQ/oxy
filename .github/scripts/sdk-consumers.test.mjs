@@ -174,7 +174,13 @@ test('a change outside the SDK paths, consumers.json and the guard does not run 
   assert.equal(inScope(['packages/backend/src/index.ts', 'docs/x.md'], mention), false);
   assert.equal(inScope(['consumers.json'], mention), true);
   assert.equal(inScope(['.github/workflows/sdk-consumers.yml'], mention), true);
-  assert.equal(inScope(['.github/workflows/sdk-consumers-check.yml', '.github/scripts/sdk-consumers.mjs'], mention), true);
+  assert.equal(
+    inScope(
+      ['.github/workflows/sdk-consumers-check.yml', '.github/scripts/sdk-consumers.mjs'],
+      mention,
+    ),
+    true,
+  );
   assert.equal(inScope(['ci/consumers.json'], mention, 'ci/consumers.json'), true);
   assert.equal(inScope(['consumers.json'], mention, 'ci/consumers.json'), false);
 });
