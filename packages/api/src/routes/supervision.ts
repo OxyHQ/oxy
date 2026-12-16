@@ -296,6 +296,11 @@ router.post(
           subjectAccountId: validated.session.userId,
           operatedByAccountId: validated.session.operatedByUserId,
         }),
+        // The Oxy device the session belongs to, for Oxy's own services only (ADR 0029): apps on one phone share it,
+        // so a service can tell one phone from two (core's `getOxyDeviceId`). Never to a third party.
+        ...(live.authority === 'first_party' && validated.session.deviceId
+          ? { deviceId: validated.session.deviceId }
+          : {}),
       }),
     );
   }),
