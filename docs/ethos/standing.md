@@ -27,7 +27,7 @@ SDK: `oxy.ethos.standing(userId?)` and `oxy.ethos.thresholds()`
     "dmStrangers": { "current": 0, "pending": { "value": 1, "effectiveAt": "2026-12-21T03:00:00.000Z" } },
     "createCommunity": { "current": 0, "pending": null }
   },
-  "appealUrl": "https://mention.org/moderation/appeals"
+  "appealUrl": "https://mention.org/moderation/appeal/stmt_8f3a"
 }
 ```
 
@@ -45,10 +45,14 @@ SDK: `oxy.ethos.standing(userId?)` and `oxy.ethos.thresholds()`
 - **`thresholds`**: the threshold in force and the raise waiting out its notice, with its
   date ([the formula](dynamic-thresholds.md)). Show a person the pending value and date
   if you tell them about an upcoming change.
-- **`appealUrl`**: where to send a person who is restricted (`canPost` or any feature
-  false); `null` when nothing is. The page is the appeals flow's (Mention, at
-  `https://mention.org/moderation/appeals`; one decision opens at
-  `/moderation/appeal/<statementId>`); link to it, do not rebuild it.
+- **`appealUrl`**: the appeal screen of the decision that closed posting
+  (`https://mention.org/moderation/appeal/<statementId>`, Mention's only appeal route: it
+  opens one decision, there is no address without one). It is the newest applied,
+  unreversed conduct decision that cost the person points, found through the statement of
+  reasons filed for it. `null` when `canPost` is true (a threshold not yet met is a rule
+  applied to everyone alike, not a decision to appeal) and when nothing but a decision-less
+  entry (a vouch cascade, a manual one) is behind a negative balance. Link to it as given,
+  do not rebuild it, and when it is `null` do not invent an address.
 
 ### The inert default and failing open
 

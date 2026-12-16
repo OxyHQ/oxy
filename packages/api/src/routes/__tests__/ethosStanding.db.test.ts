@@ -18,7 +18,12 @@ import express from 'express';
 import http from 'http';
 import type { AddressInfo } from 'net';
 import { eq } from 'drizzle-orm';
-import { ethosStandingSchema, ethosThresholdsSchema, safeParseContract } from '@oxy.so/contracts';
+import {
+  ethosStandingSchema,
+  ethosThresholdsSchema,
+  safeParseContract,
+  statementAppealUrl,
+} from '@oxy.so/contracts';
 
 let currentUser: { _id: string } | undefined;
 let currentService: { authority: 'first_party' | 'external' } | undefined;
@@ -68,11 +73,17 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import { closePostgres, connectPostgres, getDb } from '../../config/postgres';
+import { applications } from '../../db/schema/applications';
 import { ethosBalances } from '../../db/schema/ethosBalances';
 import { ethosThresholdHistory, ethosThresholds } from '../../db/schema/ethosThresholds';
+import { ethosTransactions } from '../../db/schema/ethosTransactions';
+import { identityBindings } from '../../db/schema/identityBindings';
+import { moderationEffects } from '../../db/schema/moderationEffects';
+import { moderationPolicies } from '../../db/schema/moderationPolicies';
+import { statementsOfReasons } from '../../db/schema/statementsOfReasons';
 import { users } from '../../db/schema/users';
 import { errorHandler } from '../../middleware/errorHandler';
-import { ETHOS_APPEAL_URL, ETHOS_THRESHOLD_CAPS } from '../../utils/ethosThresholds.constants';
+import { ETHOS_THRESHOLD_CAPS } from '../../utils/ethosThresholds.constants';
 import { resetEthosScoringCache } from '../../services/ethosScoring.service';
 import ethosRouter from '../ethos.routes';
 
@@ -123,6 +134,150 @@ async function account(total?: number): Promise<string> {
     await getDb().insert(ethosBalances).values({ userId: row.id, total });
   }
   return row.id;
+}
+
+let fixtureSeq = 0;
+
+/** A unique token for the columns that must not repeat. */
+function token(): string {
+  fixtureSeq += 1;
+  return `appeal-${process.pid}-${Date.now()}-${fixtureSeq}`;
+}
+
+/** A policy version both the effect and its ledger row can reference, written once. */
+async function conductPolicyVersion(): Promise<string> {
+  const policyVersion = 'oxy.ethos-standing-appeal.test';
+  await getDb()
+    .insert(moderationPolicies)
+    .values({
+      policyVersion,
+      conductFamilies: ['spam'],
+      repetitionMultipliers: [1, 1.5, 2],
+      repetitionWindowDays: 90,
+      multiFindingSecondaryShare: 0.25,
+      multiFindingCap: 2,
+    })
+    .onConflictDoNothing();
+  return policyVersion;
+}
+
+interface DecisionOptions {
+  /** The person the decision landed on. */
+  subject: string;
+  /** Points the conduct effect wrote; a penalty by default. */
+  points?: number;
+  /** The effect was reversed by an appeal. */
+  reversed?: boolean;
+  /** When the effect applied. */
+  appliedAt?: Date;
+  /** The statement's `sourceType`; a CrowdSource decision by default. */
+  sourceType?: string;
+  /** Whose statement it is; the subject by default. */
+  statementSubject?: string;
+  /** No statement was filed for the decision. */
+  withoutStatement?: boolean;
+}
+
+/**
+ * One CrowdSource decision as the database holds it after Oxy applied it: the
+ * conduct effect (and its ledger row) on the person, and the statement of
+ * reasons Mention filed for the same decision. Returns the statement's id, or
+ * null when none was filed.
+ */
+async function decision(options: DecisionOptions): Promise<string | null> {
+  const db = getDb();
+  const decisionId = `dec-${token()}`;
+  const [owner] = await db.insert(users).values({}).returning({ id: users.id });
+  created.push(owner.id);
+  const [application] = await db
+    .insert(applications)
+    .values({ name: `App ${token()}`, ownerAccountId: owner.id })
+    .returning({ id: applications.id });
+  const [binding] = await db
+    .insert(identityBindings)
+    .values({
+      applicationId: application.id,
+      userId: options.subject,
+      localPrincipalId: `principal-${token()}`,
+      bindingType: 'oauth_grant',
+    })
+    .returning({ id: identityBindings.id });
+  const points = options.points ?? -20;
+  const [ledger] = await db
+    .insert(ethosTransactions)
+    .values({ userId: options.subject, points, actionType: 'conduct_penalty', category: 'penalty' })
+    .returning({ id: ethosTransactions.id });
+  const [reversal] = options.reversed
+    ? await db
+        .insert(ethosTransactions)
+        .values({
+          userId: options.subject,
+          points: -points,
+          actionType: 'conduct_penalty',
+          category: 'penalty',
+        })
+        .returning({ id: ethosTransactions.id })
+    : [];
+  await db.insert(moderationEffects).values({
+    eventId: `evt-${token()}`,
+    incidentId: `inc-${token()}`,
+    caseId: `case-${token()}`,
+    decisionId,
+    decisionRevision: 1,
+    principalId: options.subject,
+    bindingId: binding.id,
+    applicationId: application.id,
+    effectType: 'conduct_penalty',
+    status: reversal ? 'reversed' : 'applied',
+    points,
+    activeRisk: 0,
+    severity: 'high',
+    family: 'spam',
+    repetitionMultiplier: 1,
+    multiFindingMultiplier: 1,
+    idempotencyKey: `idem-${token()}`,
+    transactionId: ledger.id,
+    reversalTransactionId: reversal?.id,
+    reversedAt: reversal ? new Date() : undefined,
+    reversalReason: reversal ? 'appeal upheld' : undefined,
+    policyVersionUniversal: 'universal.1',
+    policyVersionApplication: 'app.1',
+    policyVersionOxyConduct: await conductPolicyVersion(),
+    proofHash: token(),
+    appliedAt: options.appliedAt,
+  });
+  if (options.withoutStatement) return null;
+  const [statement] = await db
+    .insert(statementsOfReasons)
+    .values({
+      reference: `SOR-${token()}`,
+      idempotencyKey: `stmt-${token()}`,
+      requestDigest: token(),
+      subjectUserId: options.statementSubject ?? options.subject,
+      restrictionType: 'account_limited',
+      trigger: 'jury_verdict',
+      decisionBasis: 'jury',
+      detectionAutomated: false,
+      decisionAutomated: false,
+      groundKind: 'terms_violation',
+      groundCode: 'spam',
+      termsGround: 'Spam',
+      facts: 'A jury decided this was spam.',
+      effectiveAt: new Date(),
+      contest: {
+        kind: 'jury_appeal',
+        handler: 'application',
+        url: null,
+        deadlineAt: null,
+        reference: null,
+      },
+      redress: [],
+      sourceType: options.sourceType ?? 'crowdsource_decision',
+      sourceId: decisionId,
+      createdAt: options.appliedAt,
+    })
+    .returning({ id: statementsOfReasons.id });
+  return statement.id;
 }
 
 /**
@@ -226,7 +381,104 @@ describe('GET /ethos/:userId/standing', () => {
         tier: 'negative',
         canPost: false,
         features: { links: false, dmStrangers: false, createCommunity: false },
-        appealUrl: ETHOS_APPEAL_URL,
+        // A balance with no moderation decision behind it has nothing to appeal at.
+        appealUrl: null,
+      });
+    });
+
+    describe('appealUrl', () => {
+      it("is the appeal screen of the decision that cost the person points, by the statement's id", async () => {
+        const subject = await account(-20);
+        const statementId = await decision({ subject });
+        currentUser = { _id: subject };
+
+        const standing = (await get(`/ethos/${subject}/standing`)).body.data as {
+          appealUrl: string;
+        };
+
+        expect(safeParseContract(ethosStandingSchema, standing)).not.toBeNull();
+        expect(standing.appealUrl).toBe(statementAppealUrl(statementId as string));
+        expect(standing.appealUrl).toMatch(/^https:\/\/mention\.org\/moderation\/appeal\/[^/?#]+$/);
+      });
+
+      it('names the newest of several decisions', async () => {
+        const subject = await account(-40);
+        await decision({ subject, appliedAt: new Date('2026-12-01T00:00:00Z') });
+        const newest = await decision({ subject, appliedAt: new Date('2026-12-10T00:00:00Z') });
+        await decision({ subject, appliedAt: new Date('2026-12-05T00:00:00Z') });
+        currentUser = { _id: subject };
+
+        const standing = (await get(`/ethos/${subject}/standing`)).body.data as {
+          appealUrl: string;
+        };
+
+        expect(standing.appealUrl).toBe(statementAppealUrl(newest as string));
+      });
+
+      it('skips a decision an appeal already reversed', async () => {
+        const subject = await account(-20);
+        await decision({ subject, reversed: true, appliedAt: new Date('2026-12-10T00:00:00Z') });
+        const standing = await decision({ subject, appliedAt: new Date('2026-12-01T00:00:00Z') });
+        currentUser = { _id: subject };
+
+        const body = (await get(`/ethos/${subject}/standing`)).body.data as { appealUrl: string };
+
+        expect(body.appealUrl).toBe(statementAppealUrl(standing as string));
+      });
+
+      it.each([
+        ['only a reversed decision', { reversed: true }],
+        [
+          'a decision whose statement is not a CrowdSource decision',
+          { sourceType: 'content_claim' },
+        ],
+        ['a decision that earned points rather than costing them', { points: 5 }],
+        ['a decision with no statement filed', { withoutStatement: true }],
+      ] as const)('is null for %s', async (_name, options) => {
+        const subject = await account(-7);
+        await decision({ subject, ...options });
+        currentUser = { _id: subject };
+
+        const standing = (await get(`/ethos/${subject}/standing`)).body.data;
+
+        expect(standing).toMatchObject({ canPost: false, appealUrl: null });
+      });
+
+      it("never names someone else's statement for the same decision", async () => {
+        const subject = await account(-20);
+        const other = await account();
+        await decision({ subject, statementSubject: other });
+        currentUser = { _id: subject };
+
+        const standing = (await get(`/ethos/${subject}/standing`)).body.data;
+
+        expect(standing).toMatchObject({ canPost: false, appealUrl: null });
+      });
+
+      it('is null while posting is open, even with a decision on record: a threshold is not appealed', async () => {
+        await getDb().insert(ethosThresholds).values({ feature: 'links', currentValue: 5 });
+        const subject = await account(2);
+        await decision({ subject, points: -3 });
+        currentUser = { _id: subject };
+
+        const standing = (await get(`/ethos/${subject}/standing`)).body.data;
+
+        expect(standing).toMatchObject({
+          canPost: true,
+          features: { links: false },
+          appealUrl: null,
+        });
+      });
+
+      it('is null while scoring is off, whatever the decisions', async () => {
+        scoring(false);
+        const subject = await account(-20);
+        await decision({ subject });
+        currentUser = { _id: subject };
+
+        const standing = (await get(`/ethos/${subject}/standing`)).body.data;
+
+        expect(standing).toMatchObject({ scoringEnabled: false, appealUrl: null });
       });
     });
 
@@ -262,7 +514,8 @@ describe('GET /ethos/:userId/standing', () => {
         tier: 'established',
         canPost: true,
         features: { links: true, dmStrangers: false, createCommunity: true },
-        appealUrl: ETHOS_APPEAL_URL,
+        // Only a threshold closes it: a rule for everyone, with no decision to appeal.
+        appealUrl: null,
       });
     });
 
