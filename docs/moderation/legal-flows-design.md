@@ -319,6 +319,58 @@ Everything happens inside the request or the sweep, never in a queue a person re
 * The Worker answers `451` **from the edge cache too** (the marker is a response header, `x-oxy-geo-block`, stripped before the response leaves), and serves a viewer whose country it does not know unless the object is marked `*`. `s3Service.setObjectMetadata` rewrites the metadata in place (objects over 5 GiB are refused and retried by the sweep, which logs an error); the sweep `reconcile-geo-restrictions` re-marks every active restriction at least hourly, so a rendition made later is covered.
 * **Not built:** lifting a restriction (an authority withdrawing an order) — the table has `lifted_at`, nothing sets it yet.
 
+### 2.4 Who sent it: verification, `pending_verification` and the callback
+
+An order is applied with nobody reviewing it, so its SENDER is established by automated checks and one callback record. No
+staff review a case; the only manual act is the callback itself, recorded by a first-party service.
+
+**Unknown or unverified senders are accepted and held**, not refused: `POST /authority-orders` records the order, acknowledges receipt
+to the sender (existing mail outbox), mails `legal@oxy.so` through the same pipeline (purpose `authority_order_legal_notice`: the
+sender's mailbox DOMAIN, the claimed authority, what to do — never the sender's address), and appends to the immutable log. The order
+is then `pending_verification`: **no directive, no content or geo action, no statement to the user.**
+
+Verification fields on `authority_orders`:
+
+| Field | Meaning |
+|---|---|
+| `verification_status` | `unverified` → `email_domain_matched` \| `eidas_signature_valid` → `callback_confirmed` → `verified`; or `rejected` |
+| `sender_email_domain` | the sender's verified mailbox domain (the order's identity while its authority is unknown) |
+| `sender_domain_official` | the domain is an official government domain: a suffix of `OFFICIAL_GOVERNMENT_DOMAIN_SUFFIXES` (`.gob.es`, `.gouv.fr`, `.gov`, `.gov.uk`, `.europa.eu`, `.bund.de`, `.gv.at`, `gouv.*`/`gov.*` families…; a reviewed code constant), or the own domain of a Digital Services Coordinator the Commission lists (the registry row is that evidence) |
+| `sender_domain_matches_authority` | …and it is one of the authority's own `allowed_email_domains` |
+| `eidas_signature_valid`, `eidas_evidence_ref` | a qualified signature on the order was validated. **Nothing validates one today** (no library in the repo checks a qualified signature against the EU trusted lists, and no paid service is used): the field exists, `validateEidasSignature` answers `valid: false`, and no order is ever marked so |
+| `callback_confirmed_at/by`, `callback_contact_url`, `callback_contact_source` | a callback through the authority's PUBLISHED contact. `callback_contact_source` can only be `registry` (CHECK) and the URL is copied from `authorities.contact_url`: **a callback target taken from the order is refused** (the request body is strict; it cannot carry one) |
+
+**Applicable only when** `(official domain AND matches the authority) OR a valid eIDAS signature` **AND** the callback is confirmed:
+`verification_status = 'verified'` (a CHECK refuses `applying`/`applied`/`confirmed` on anything else).
+
+How an order leaves `pending_verification` — automatically, once its facts exist:
+
+1. `POST /authority-orders/internal/authorities` (first-party service, scope `authority-orders:verify`) **registers** the authority —
+   name, its published `contactUrl`, `allowedEmailDomains`, kind, order kinds (default art. 9 only). Waiting orders from mailboxes on
+   those domains are re-evaluated; registering alone applies nothing.
+2. `POST /authority-orders/internal/:id/callback` records that the callback through the registry's published contact confirmed the
+   order. It stands for the authority's later orders too (`authorities.callback_confirmed_at`), so a verified authority's next orders
+   are applied at once. A callback for an order whose authority is not registered is refused (409).
+3. `reevaluateOrder` recomputes everything from what is stored; a complete, verified order becomes `applying` and takes the existing
+   apply path. The sweep (`reevaluate-waiting-authority-orders`) re-checks waiting orders so none is missed.
+4. `POST /authority-orders/internal/:id/reject` ends an order whose sender could not be verified (the sender is told; nothing was applied).
+
+The seeded coordinators (§2.1) start with no callback, so their first order is held until one is recorded. Art. 10 is off for every
+seeded coordinator and for an authority registered by default (`order_kinds`); an art. 10 order from a sender whose authority may not
+send it is refused. **No new automated disclosure of account data was added.**
+
+### 2.5 Art. 9(2) / 10(2): an order that does not state everything
+
+An order must state its legal basis, statement of reasons, territorial scope, an unambiguous identification of the content (exact links
+Oxy can locate) and the redress available (art. 9(2)); art. 10 orders the legal basis, the reasons, the information sought and the
+recipient. The schema therefore takes every element as optional and `missingOrderElements` decides; the territorial scope is no longer
+defaulted to the sender's member state. If anything is missing the order is **not applied**: `needs_information`, an automatic reply
+(purpose `authority_order_needs_information`) lists exactly what is missing, the log records it, and
+`POST /authority-orders/:id/supplement` (the sender's authority) completes it — the order resumes by itself (`information_supplemented`,
+then re-evaluation). `state` precedence: `needs_information`, then `pending_verification`, then `applying`.
+
+Order states: `pending_verification`, `needs_information`, `applying`, `confirmed` (applied and its effect confirmed), `rejected`.
+
 ## 3. DMCA § 512(c)/(g)
 
 ### 3.1 Intake and automatic validation
@@ -532,7 +584,9 @@ jury (its evidence check requires files owned by the tenant), so the dispute cas
 |---|---|---|
 | Statements of reasons, mail outbox, directives, sweep clock | #2697 | built |
 | DMCA automation: validator, auto-takedown, pages through directives, statutory clock, proof of suit, jury disputes, strikes, upload suspension, statement appeal | #2698 | built |
-| Authority orders (art. 9/10), registry, acknowledgements and confirmations, geo-restriction of Oxy files and the cloud Worker | this PR | built; registry seeded in the follow-up PR (§2.1), verification in the one after (§2.4) |
+| Authority orders (art. 9/10), acknowledgements and confirmations, geo-restriction of Oxy files and the cloud Worker | #2699 | built |
+| Authority registry: the 26 Digital Services Coordinators seeded into `authorities` | #2717 | built (seeding grants nothing: §2.1) |
+| Pending verification, the verification model, the callback, art. 9(2)/10(2) validation (`needs_information`) | this stack's PR B | built (§2.4–2.5); eIDAS validation is not |
 | Directive push (signed event to the application's webhook) | — | not built; the polling feed is the contract |
 | Lifting a territorial restriction / withdrawing an order | — | not built |
 | Neutral Oxy appeal page (the accounts app is out of scope) | — | statements deep-link to Mention's screen |

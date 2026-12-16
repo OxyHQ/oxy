@@ -7,6 +7,7 @@ import { registerLegalSweepTask } from '../../queue/legalModerationSweep.queue';
 import { processReceivedCopyrightClaims } from '../contentClaims/copyrightAutomation';
 import { reinstateDueCounterNotices } from '../contentClaims/counterNoticeClock';
 import { decideDueStrikes } from '../dmca/strikes.service';
+import { reevaluateWaitingOrders } from './authorityOrderVerification.service';
 import { resumeOpenOrders } from './authorityOrders.service';
 import { reconcileGeoRestrictions } from './fileGeoRestrictions';
 import { runJuryCaseBatch } from './juryCases.service';
@@ -51,4 +52,10 @@ registerLegalSweepTask({
 registerLegalSweepTask({
   name: 'reconcile-geo-restrictions',
   run: (now) => reconcileGeoRestrictions(now),
+});
+
+/** A waiting authority order is re-checked, so a registration or a callback is never missed. */
+registerLegalSweepTask({
+  name: 'reevaluate-waiting-authority-orders',
+  run: (now) => reevaluateWaitingOrders(now),
 });

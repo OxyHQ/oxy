@@ -507,20 +507,25 @@ export type {
 } from './appProfiles';
 
 export {
+  AUTHORITY_CALLBACK_CONTACT_SOURCES,
   AUTHORITY_KINDS,
   AUTHORITY_ORDER_ACTIONS,
+  AUTHORITY_ORDER_ELEMENTS,
   AUTHORITY_ORDER_ERROR_CODES,
   AUTHORITY_ORDER_KINDS,
   AUTHORITY_ORDER_LIMITS,
   AUTHORITY_ORDER_NOTICE_MODES,
   AUTHORITY_ORDER_REFERENCE_PATTERN,
   AUTHORITY_ORDER_STATES,
+  AUTHORITY_VERIFICATION_STATUSES,
   GEO_RESTRICTION_WORLDWIDE,
 } from './authorityOrders';
 export type {
   AuthorityKind,
   AuthorityOrderAction,
+  AuthorityOrderElementCode,
   AuthorityOrderKind,
   AuthorityOrderNoticeMode,
   AuthorityOrderState,
+  AuthorityVerificationStatus,
 } from './authorityOrders';

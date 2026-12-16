@@ -36,17 +36,31 @@ describe('the order schema', () => {
     legalBasis: 'Article 510',
     reasons: 'Illegal.',
     issuedAt: '2026-12-14T09:00:00Z',
+    territorialScope: ['ES'],
+    redress: 'Appeal to the issuing court.',
     targets: ['https://mention.org/p/1'],
   };
 
-  it('defaults to restricting in the authority’s own territory, telling the person', () => {
+  it('defaults to restricting in the territory, telling the person', () => {
     const parsed = authorityOrderCreateSchema.parse(art9);
     expect(parsed.action).toBe('geo_restrict');
     expect(parsed.userNotice).toEqual({ mode: 'allowed' });
   });
 
+  it('takes an order that lacks art. 9(2) elements: it is held and the sender told, not refused', () => {
+    const bare = authorityOrderCreateSchema.parse({
+      kind: 'illegal_content',
+      orderReference: 'ES-2',
+    });
+    expect(bare.targets).toEqual([]);
+    expect(bare.legalBasis).toBeUndefined();
+    expect(bare.territorialScope).toBeUndefined();
+    expect(
+      authorityOrderCreateSchema.safeParse({ kind: 'information', orderReference: 'ES-3' }).success,
+    ).toBe(true);
+  });
+
   it.each([
-    ['no content named', { targets: [] }],
     ['removal everywhere with no justification', { action: 'remove' }],
     ['a delayed notice with no date', { userNotice: { mode: 'delayed' } }],
     [
@@ -56,38 +70,26 @@ describe('the order schema', () => {
     ['a recipient on an art. 9 order', { subject: { handle: 'x' } }],
     ['a non-https link', { targets: ['http://mention.org/p/1'] }],
     ['a lowercase country', { territorialScope: ['es'] }],
-    ['an unknown key', { authority: 'es-court' }],
+    ['a body that names an authority', { authority: 'es-court' }],
+    ['no order reference', { orderReference: undefined }],
   ])('refuses %s', (_name, patch) => {
     expect(authorityOrderCreateSchema.safeParse({ ...art9, ...patch }).success).toBe(false);
   });
 
-  it('wants exactly one recipient and what is asked for on an art. 10 order', () => {
+  it('wants exactly one recipient when an art. 10 order names one', () => {
     const art10 = {
       kind: 'information',
       orderReference: 'ES-2',
-      legalBasis: 'Article 588 ter',
-      reasons: 'Investigation.',
-      issuedAt: '2026-12-14T09:00:00Z',
+      legalBasis: 'x',
+      reasons: 'y',
+      informationRequested: 'Data',
     };
     expect(
-      authorityOrderCreateSchema.safeParse({
-        ...art10,
-        subject: { handle: 'a' },
-        informationRequested: 'Data',
-      }).success,
+      authorityOrderCreateSchema.safeParse({ ...art10, subject: { handle: 'a' } }).success,
     ).toBe(true);
     expect(
-      authorityOrderCreateSchema.safeParse({
-        ...art10,
-        subject: { handle: 'a', accountId: 'b' },
-        informationRequested: 'Data',
-      }).success,
-    ).toBe(false);
-    expect(
-      authorityOrderCreateSchema.safeParse({ ...art10, informationRequested: 'Data' }).success,
-    ).toBe(false);
-    expect(
-      authorityOrderCreateSchema.safeParse({ ...art10, subject: { handle: 'a' } }).success,
+      authorityOrderCreateSchema.safeParse({ ...art10, subject: { handle: 'a', accountId: 'b' } })
+        .success,
     ).toBe(false);
   });
 });
