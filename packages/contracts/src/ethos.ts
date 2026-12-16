@@ -695,7 +695,11 @@ export interface EthosStanding {
   canPost: boolean;
   features: Record<EthosThresholdFeature, boolean>;
   thresholds: EthosThresholdsByFeature;
-  /** Where to dispute the standing; null when nothing is restricted. */
+  /**
+   * The appeal screen of the moderation decision that closed posting
+   * (`https://mention.org/moderation/appeal/<statementId>`); null when no decision
+   * is behind the restriction (nothing is restricted, or only a threshold is not met).
+   */
   appealUrl: string | null;
 }
 
