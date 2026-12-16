@@ -19,11 +19,18 @@
  * the read never creates a row.
  */
 
-import type { EthosStanding, EthosThresholds, EthosThresholdsByFeature } from '@oxy.so/contracts';
-import { desc, eq } from 'drizzle-orm';
+import {
+  statementAppealUrl,
+  type EthosStanding,
+  type EthosThresholds,
+  type EthosThresholdsByFeature,
+} from '@oxy.so/contracts';
+import { and, desc, eq, isNull, lt } from 'drizzle-orm';
 
 import { getDb, type Database } from '../config/postgres';
 import { ethosBalances } from '../db/schema/ethosBalances';
+import { moderationEffects } from '../db/schema/moderationEffects';
+import { statementsOfReasons } from '../db/schema/statementsOfReasons';
 import {
   ethosStandingSettings,
   ethosThresholdHistory,
@@ -32,7 +39,6 @@ import {
 import { users } from '../db/schema/users';
 import { NotFoundError } from '../utils/error';
 import {
-  ETHOS_APPEAL_URL,
   ETHOS_ACTIVE_WINDOW_DAYS,
   ETHOS_THRESHOLD_CAPS,
   ETHOS_THRESHOLD_FEATURES,
@@ -129,7 +135,57 @@ export async function readSignedBalance(userId: string, db: DbHandle = getDb()):
   return row.total ?? 0;
 }
 
-/** `GET /ethos/:userId/standing` for the account `userId` (already resolved to an id). */
+/**
+ * The statement of reasons behind a negative balance, or null when no moderation
+ * decision is behind it.
+ *
+ * A standing is a sum, not a case, and Mention has exactly one place to appeal:
+ * the screen of ONE decision (`/moderation/appeal/<statementId>`). The one
+ * decision a person can contest is the one that cost them points: an applied,
+ * unreversed conduct effect (`moderation_effects`) whose `decisionId` is the
+ * `sourceId` of the statement Mention filed for that same CrowdSource decision.
+ * The newest such decision wins. A balance that sits below zero for any other
+ * reason (a vouch cascade, a manual entry) has no statement to open and gets none.
+ */
+export async function readStandingAppealStatementId(
+  userId: string,
+  db: DbHandle = getDb(),
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: statementsOfReasons.id })
+    .from(moderationEffects)
+    .innerJoin(
+      statementsOfReasons,
+      and(
+        eq(statementsOfReasons.sourceType, 'crowdsource_decision'),
+        eq(statementsOfReasons.sourceId, moderationEffects.decisionId),
+        eq(statementsOfReasons.subjectUserId, moderationEffects.principalId),
+      ),
+    )
+    .where(
+      and(
+        eq(moderationEffects.principalId, userId),
+        eq(moderationEffects.status, 'applied'),
+        isNull(moderationEffects.reversedAt),
+        lt(moderationEffects.points, 0),
+      ),
+    )
+    .orderBy(
+      desc(moderationEffects.appliedAt),
+      desc(statementsOfReasons.createdAt),
+      desc(statementsOfReasons.id),
+    )
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * `GET /ethos/:userId/standing` for the account `userId` (already resolved to an id).
+ *
+ * `appealUrl` is the appeal screen of the decision that closed posting, or null:
+ * a threshold is a rule applied to everyone alike and is not appealed, and there
+ * is no appeals address without a decision (see {@link readStandingAppealStatementId}).
+ */
 export async function getEthosStanding(userId: string): Promise<EthosStanding> {
   const db = getDb();
   const [scoringEnabled, states, balance] = await Promise.all([
@@ -146,7 +202,7 @@ export async function getEthosStanding(userId: string): Promise<EthosStanding> {
       createCommunity: states.createCommunity.current,
     },
   });
-  const restricted = !canPost || Object.values(features).some((open) => !open);
+  const appealStatementId = canPost ? null : await readStandingAppealStatementId(userId, db);
   return {
     userId,
     scoringEnabled,
@@ -155,6 +211,6 @@ export async function getEthosStanding(userId: string): Promise<EthosStanding> {
     canPost,
     features,
     thresholds: publicThresholds(states),
-    appealUrl: restricted ? ETHOS_APPEAL_URL : null,
+    appealUrl: appealStatementId ? statementAppealUrl(appealStatementId) : null,
   };
 }

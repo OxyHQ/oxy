@@ -1,5 +1,4 @@
 import {
-  ETHOS_APPEAL_URL,
   ETHOS_THRESHOLD_CAPS,
   ETHOS_THRESHOLD_FEATURES,
   ETHOS_THRESHOLD_MAX_DAILY_STEP,
@@ -230,14 +229,5 @@ describe('deriveEthosAccess', () => {
     expect(access.canPost).toBe(true);
     expect(access.features.links).toBe(false);
     expect(access.features.dmStrangers).toBe(true);
-  });
-});
-
-describe('ETHOS_APPEAL_URL', () => {
-  it('is an https address on Mention (mention.org), under the moderation appeals', () => {
-    const url = new URL(ETHOS_APPEAL_URL);
-    expect(url.protocol).toBe('https:');
-    expect(url.hostname).toBe('mention.org');
-    expect(url.pathname).toBe('/moderation/appeals');
   });
 });
