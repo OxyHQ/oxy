@@ -1,0 +1,116 @@
+/**
+ * Seeding the authority registry against a REAL Postgres: an idempotent upsert that grants nothing.
+ */
+
+import { eq } from 'drizzle-orm';
+import { AUTHORITY_SEED } from '../../../config/authoritySeed';
+import { closePostgres, connectPostgres, getDb } from '../../../config/postgres';
+import { authorities } from '../../../db/schema';
+import {
+  loadAuthorityRegistry,
+  loadIntakeRegistry,
+  seedAuthorityRegistry,
+} from '../authorityRegistry.service';
+
+jest.setTimeout(60_000);
+
+beforeAll(async () => {
+  await connectPostgres();
+});
+
+afterAll(async () => {
+  await closePostgres();
+});
+
+describe('the authority registry seed', () => {
+  it('writes the 26 coordinators, again and again, to the same rows', async () => {
+    await seedAuthorityRegistry();
+    const first = await getDb().select().from(authorities);
+    await seedAuthorityRegistry();
+    const second = await getDb().select().from(authorities);
+    const seeded = second.filter((row) => row.id.startsWith('dsc-'));
+    expect(seeded).toHaveLength(26);
+    expect(second).toHaveLength(first.length);
+
+    const [spain] = second.filter((row) => row.id === 'dsc-es');
+    expect(spain).toMatchObject({
+      country: 'ES',
+      name: 'Comisión Nacional de los Mercados y la Competencia',
+      websiteDomain: 'cnmc.es',
+      allowedEmailDomains: ['cnmc.es'],
+      kind: 'dsc',
+      status: 'registered',
+      orderKinds: ['illegal_content'],
+      sourceUrl: 'https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs',
+    });
+    expect(spain.sourceFetchedAt?.toISOString().slice(0, 10)).toBe('2026-12-16');
+    expect(second.some((row) => row.country === 'PL')).toBe(false);
+    expect(seeded.map((row) => row.id).sort()).toEqual(
+      AUTHORITY_SEED.map((entry) => entry.id).sort(),
+    );
+  });
+
+  it('brings a row back to the seed and leaves a recorded callback alone', async () => {
+    await seedAuthorityRegistry();
+    const confirmedAt = new Date('2026-12-17T10:00:00Z');
+    await getDb()
+      .update(authorities)
+      .set({
+        name: 'tampered',
+        allowedEmailDomains: ['elsewhere.example'],
+        callbackConfirmedAt: confirmedAt,
+      })
+      .where(eq(authorities.id, 'dsc-at'));
+    await seedAuthorityRegistry();
+    const [row] = await getDb().select().from(authorities).where(eq(authorities.id, 'dsc-at'));
+    expect(row.name).toBe('Kommunikationsbehörde Austria');
+    expect(row.allowedEmailDomains).toEqual(['rtr.at']);
+    expect(row.callbackConfirmedAt?.toISOString()).toBe(confirmedAt.toISOString());
+  });
+
+  it('grants nothing by itself: only an authority with a callback may send an order', async () => {
+    await seedAuthorityRegistry();
+    await getDb().update(authorities).set({ callbackConfirmedAt: null });
+    expect(await loadIntakeRegistry()).toEqual([]);
+    expect((await loadAuthorityRegistry()).length).toBeGreaterThanOrEqual(26);
+    await getDb()
+      .update(authorities)
+      .set({ callbackConfirmedAt: new Date() })
+      .where(eq(authorities.id, 'dsc-es'));
+    expect((await loadIntakeRegistry()).map((entry) => entry.id)).toEqual(['dsc-es']);
+    await getDb().update(authorities).set({ callbackConfirmedAt: null });
+  });
+
+  it('refuses a domain written in capitals and an unknown order kind', async () => {
+    await expect(
+      getDb()
+        .insert(authorities)
+        .values({
+          id: 'bad-1',
+          country: 'ES',
+          name: 'x',
+          englishName: 'x',
+          contactUrl: 'https://x.example',
+          websiteDomain: 'x.example',
+          allowedEmailDomains: ['X.Example'],
+          kind: 'court',
+          orderKinds: ['illegal_content'],
+        }),
+    ).rejects.toThrow();
+    await expect(
+      getDb()
+        .insert(authorities)
+        .values({
+          id: 'bad-2',
+          country: 'ES',
+          name: 'x',
+          englishName: 'x',
+          contactUrl: 'https://x.example',
+          websiteDomain: 'x.example',
+          allowedEmailDomains: ['x.example'],
+          kind: 'court',
+          orderKinds: ['everything'],
+        }),
+    ).rejects.toThrow();
+  });
+});

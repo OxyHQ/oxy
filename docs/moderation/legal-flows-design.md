@@ -229,12 +229,18 @@ What the application must do on each action:
 * Orders are submitted **only by an authenticated Oxy account that is a registered authority operator**.
   Authentication is the existing Oxy session (email code/link sign-in — the authority officer signs in with their
   official mailbox).
-* **Authority registry in code** (`config/authorityRegistry.ts`): `[{ id, name, memberState, kind: 'court'|'administrative'|'dsc', emailDomains: ['…'], orderKinds: ['illegal_content','information'] }]`.
-  Rule: the account's **verified** email's domain must be in `emailDomains` of an entry. Authorities are added by a
-  pull request (reviewed by Legal) — an access-list change, not a case review. **Legal must supply the initial
-  entries (the Commission's DSC list plus court domains); the registry ships with no production entries, so the
-  intake answers `403 AUTHORITY_NOT_REGISTERED` (with the legal@oxy.so registration instructions) until then.**
-  This is deliberate: orders are applied without review, so the allow-list is the control.
+* **The authority registry is the `authorities` table** (`db/schema/authorities.ts`), read by `services/legalModeration/authorityRegistry.service.ts`.
+  It is **seeded at boot by an idempotent upsert** of the European Commission's Digital Services Coordinators
+  (`config/authoritySeed.ts`; source <https://digital-strategy.ec.europa.eu/en/policies/dsa-dscs>, read 2026-12-16): 26 rows
+  `dsc-<cc>` with name, English name, country, `contact_url`, `website_domain`, `allowed_email_domains`, `kind='dsc'`,
+  `source_url`, `source_fetched_at`, `status='registered'`. Poland is listed with no coordinator named, so nothing is seeded for PL.
+  The Commission's page gives websites, not mailbox domains, so **no email domain is invented**: `allowed_email_domains` is the
+  listed site's domain, plus a reviewed override where the listed host is a subdomain or microsite (DE `bnetza.de`, `bund.de`;
+  LU `public.lu`, `concurrence.lu`; SK `rpms.sk`; the evidence URL of each is in the seed's comments).
+  Rule: the account's **verified** email's domain must be in `allowed_email_domains` (a subdomain counts).
+* **Seeding grants nothing.** An authority may send orders only once a callback through its PUBLISHED contact (`contact_url`) was
+  recorded (`authorities.callback_confirmed_at`, §2.4). Art. 10 is OFF for every seeded coordinator (`order_kinds = {illegal_content}`):
+  answering art. 10 orders automatically is a decision of the owner.
 * The order's **contact address is the verified mailbox of the submitting account**, never a body field, so the
   acknowledgement cannot be redirected. It is stored sealed.
 * No token to issue or store, no shared secret: nothing for an authority to lose or for us to rotate.
@@ -526,7 +532,7 @@ jury (its evidence check requires files owned by the tenant), so the dispute cas
 |---|---|---|
 | Statements of reasons, mail outbox, directives, sweep clock | #2697 | built |
 | DMCA automation: validator, auto-takedown, pages through directives, statutory clock, proof of suit, jury disputes, strikes, upload suspension, statement appeal | #2698 | built |
-| Authority orders (art. 9/10), registry, acknowledgements and confirmations, geo-restriction of Oxy files and the cloud Worker | this PR | built; **registry empty until Legal supplies it** |
+| Authority orders (art. 9/10), registry, acknowledgements and confirmations, geo-restriction of Oxy files and the cloud Worker | this PR | built; registry seeded in the follow-up PR (§2.1), verification in the one after (§2.4) |
 | Directive push (signed event to the application's webhook) | — | not built; the polling feed is the contract |
 | Lifting a territorial restriction / withdrawing an order | — | not built |
 | Neutral Oxy appeal page (the accounts app is out of scope) | — | statements deep-link to Mention's screen |

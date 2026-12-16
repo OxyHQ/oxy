@@ -38,6 +38,7 @@ export * from './appUpdateAssets';
 export * from './appUpdates';
 export * from './appUserSignals';
 export * from './applicationAgents';
+export * from './authorities';
 export * from './authorityOrders';
 export * from './applicationRecognition';
 export * from './appAssertionChallenges';

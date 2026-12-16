@@ -32,11 +32,7 @@ import {
   type StatementOfReasonsCreate,
 } from '@oxy.so/contracts';
 import { uuidv7 } from '@oxy.so/db';
-import {
-  type AuthorityEntry,
-  AUTHORITY_REGISTRY,
-  findAuthorityForEmail,
-} from '../../config/authorityRegistry';
+import { type AuthorityEntry, findAuthorityForEmail } from '../../config/authorityRegistry';
 import { getDb, type Transaction } from '../../config/postgres';
 import {
   type AuthorityOrderRow,
@@ -51,6 +47,7 @@ import { ApiError, ForbiddenError, NotFoundError } from '../../utils/error';
 import { logger } from '../../utils/logger';
 import { openSecret, sealSecret } from '../../utils/secretBox';
 import { resolveContentUrl } from '../contentClaims/contentClaimUrls';
+import { loadIntakeRegistry } from './authorityRegistry.service';
 import { registerDirectiveAckHandler } from './directiveAcknowledgements';
 import { applyGeoRestrictions, recordFileGeoRestrictions } from './fileGeoRestrictions';
 import { issueDirective } from './moderationDirectives.service';
@@ -145,7 +142,7 @@ export async function submitAuthorityOrder(
   options: OrderOptions,
 ): Promise<AuthorityOrderView> {
   const now = options.now ?? new Date();
-  const authority = authorityOf(operator, options.registry ?? AUTHORITY_REGISTRY);
+  const authority = authorityOf(operator, options.registry ?? (await loadIntakeRegistry()));
   if (!authority.orderKinds.includes(input.kind)) {
     throw new ApiError(
       403,
@@ -772,9 +769,9 @@ export async function readOrderInformation(
 async function ownOrder(
   orderId: string,
   operator: AuthorityOperator,
-  registry: readonly AuthorityEntry[] = AUTHORITY_REGISTRY,
+  registry?: readonly AuthorityEntry[],
 ): Promise<AuthorityOrderRow> {
-  const entry = authorityOf(operator, registry);
+  const entry = authorityOf(operator, registry ?? (await loadIntakeRegistry()));
   const [order] = await getDb()
     .select()
     .from(authorityOrders)
@@ -832,7 +829,7 @@ export async function listOrderViews(
   operator: AuthorityOperator,
   options: { limit: number; registry?: readonly AuthorityEntry[] },
 ): Promise<AuthorityOrderView[]> {
-  const entry = authorityOf(operator, options.registry ?? AUTHORITY_REGISTRY);
+  const entry = authorityOf(operator, options.registry ?? (await loadIntakeRegistry()));
   const rows = await getDb()
     .select({ id: authorityOrders.id })
     .from(authorityOrders)
