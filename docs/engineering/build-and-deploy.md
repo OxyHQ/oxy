@@ -285,7 +285,8 @@ job (`scripts/check-apps-against-bloom.sh`) does for Bloom.
   uses working beside the new API, move the app in its own pull request or its pin bump, and remove the old API once no app uses
   it. The guard checks the consumer's line as it is, so an app already red on its own line (something else it reads at a line
   head broke it) is red here too. A red consumer's job runs the failed step again with the SDK at the pull request's base and
-  says which it is: "this change breaks" it, or it "is red without this change too" (fix the app first).
+  says which it is: this change breaks it (naming the `bloom check` errors it adds), or the app is red without it too, with the
+  same errors (fix the app first).
 
 Why: AlloSDK made a parameter required (OxyHQ/Allo#458) and Mention's `main` broke with no Mention change (OxyHQ/Mention#3052).
 

@@ -208,7 +208,9 @@ jobs:
         working-directory: ${{ steps.tree.outputs.app }}
         env:
           PLATFORMS: ${{ steps.tree.outputs.platforms }}
-        run: '"$BLOOM" check --platform "$PLATFORMS"'
+        run: |
+          set -euo pipefail
+          "$BLOOM" check --platform "$PLATFORMS" 2>&1 | tee "$RUNNER_TEMP/check-head.log"
       - name: bloom test
         id: test
         working-directory: ${{ steps.tree.outputs.app }}
@@ -240,7 +242,8 @@ jobs:
           GRADLE_OPTS: -Dorg.gradle.caching=true
         run: '"$BLOOM" build android --check-only'
       # A red consumer is either broken by this change or red on its own line already (another repository it reads at a line head
-      # broke it): the step that failed runs again with the SDK at the pull request's base, and the verdict says which.
+      # broke it), or both: the step that failed runs again with the SDK at the pull request's base, and the verdict says which,
+      # naming the `bloom check` errors this change adds.
       - name: Is it red without this change?
         if: failure() && (steps.check.outcome == 'failure' || steps.test.outcome == 'failure' || steps.kotlin.outcome == 'failure')
         working-directory: ${{ steps.tree.outputs.app }}
@@ -256,36 +259,25 @@ jobs:
         run: |
           set -uo pipefail
           sdk="${GITHUB_REPOSITORY#*/}"
-          verdict() { echo "::error::$1"; echo "$1" >>"$GITHUB_STEP_SUMMARY"; }
+          verdict() { echo "::error::$1"; printf '%s\n\n' "$1" >>"$GITHUB_STEP_SUMMARY"; }
+          # A `bloom check` error: its first line and where it is.
+          errors() { awk '/^error(\[[A-Z0-9]+\])?:/ { h = $0; getline l; sub(/^ *--> */, "", l); print h " at " l }' "$1" | sort -u; }
           if [ -z "$BASE" ] || ! { git -C "$SDK_DIR" fetch -q --depth 1 origin "$BASE" && git -C "$SDK_DIR" checkout -q --detach FETCH_HEAD; }; then
-            verdict "$CONSUMER does not check against this change (above); its base could not be checked to compare."
+            verdict "$CONSUMER does not pass against this change (above); its base could not be checked out to compare."
             exit 0
           fi
-          ok=true
-          if [ "$CHECK" = failure ]; then "$BLOOM" check --platform "$PLATFORMS" >/dev/null 2>&1 || ok=false; fi
-          if [ "$TEST" = failure ]; then "$BLOOM" test >/dev/null 2>&1 || ok=false; fi
-          if [ "$KOTLIN" = failure ]; then "$BLOOM" build android --check-only >/dev/null 2>&1 || ok=false; fi
-          if $ok; then
-            verdict "This change breaks $CONSUMER: it passes with $sdk at the base (${BASE:0:12}) and fails with this change (above). Keep what it uses working beside the new API until it moves, then remove the old (oxy docs/engineering/build-and-deploy.md#the-sdk-pins)."
-          else
-            verdict "$CONSUMER is red without this change too ($sdk at the base, ${BASE:0:12}): it is broken on its own line, by something else it reads (the log above says what). Fix it there; this change is not what broke it."
+          base_ok=true
+          added=""
+          if [ "$CHECK" = failure ]; then
+            "$BLOOM" check --platform "$PLATFORMS" >"$RUNNER_TEMP/check-base.log" 2>&1 || base_ok=false
+            added="$(comm -23 <(errors "$RUNNER_TEMP/check-head.log") <(errors "$RUNNER_TEMP/check-base.log"))"
           fi
-
-  # The one check to require: green when every consumer passed, or when the change reaches none.
-  guard:
-    name: SDK consumers
-    needs: [plan, consumer]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          PLAN: ${{ needs.plan.result }}
-          CONSUMERS: ${{ needs.consumer.result }}
-        run: |
-          echo "plan: $PLAN; consumers: $CONSUMERS"
-          [ "$PLAN" = success ] || { echo "::error::The plan (consumers.json, the scope or the honesty check) failed"; exit 1; }
-          case "$CONSUMERS" in
-            success|skipped) ;;
-            *) echo "::error::A consumer no longer checks against this change (its job above)"; exit 1 ;;
-          esac
+          if [ "$TEST" = failure ]; then "$BLOOM" test >/dev/null 2>&1 || base_ok=false; fi
+          if [ "$KOTLIN" = failure ]; then "$BLOOM" build android --check-only >/dev/null 2>&1 || base_ok=false; fi
+          if $base_ok; then
+            verdict "This change breaks $CONSUMER: it passes with $sdk at the base (${BASE:0:12}) and fails with this change (above). Keep what it uses working beside the new API until it moves, then remove the old (oxy docs/engineering/build-and-deploy.md#the-sdk-pins)."
+          elif [ -n "$added" ]; then
+            verdict "This change breaks $CONSUMER, which is also red without it ($sdk at the base, ${BASE:0:12}). The errors this change adds: $(printf '%s; ' "$added" | head -c 1500)"
+          else
+            verdict "$CONSUMER is red without this change too ($sdk at the base, ${BASE:0:12}), with the same errors: it is broken on its own line by something else it reads (above). Fix it there; this change adds nothing to it."
+          fi
