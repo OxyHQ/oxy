@@ -134,6 +134,7 @@ export {
   createOptionalOxyAuth,
   createOxyAuthMiddleware,
   getOxyActor,
+  getOxyDeviceId,
   getOxyAuthRefusal,
   getOxyBillingPrincipal,
   getOxyDelegatedUserId,
