@@ -874,6 +874,23 @@ export interface ServiceAssetMediaChanges {
   hasMore: boolean;
 }
 
+/** One audio track of a video, as `POST /assets/service/by-ids` reports it. */
+export interface ServiceAudioTrack {
+  /** Position among the source's audio streams, from 0. Two tracks may share a language: key by index. */
+  index: number;
+  /** BCP 47 tag (`en`, `es`, `pt-BR`), or `null` when the source does not say. */
+  language: string | null;
+  /** Display label: the stream's title, else its language's name. Unique within the video. */
+  label: string;
+  /** The track a player starts with; exactly one track is `true`. */
+  default: boolean;
+  /**
+   * Whether the HLS master lists this track as an `EXT-X-MEDIA` rendition.
+   * False for a single-track video and until the rendition is ready.
+   */
+  inMaster: boolean;
+}
+
 export interface ServiceAssetMetadata {
   id: string;
   sha256: string;
@@ -896,6 +913,17 @@ export interface ServiceAssetMetadata {
    * every file that is not a video.
    */
   hasAudio?: boolean;
+  /**
+   * A video's audio tracks, in stream order, from the probe of its original.
+   * ABSENT until the video was probed, for a silent video and for every file
+   * that is not a video.
+   *
+   * A video with two or more tracks is packaged with each as an HLS alternative
+   * rendition (`EXT-X-MEDIA` `TYPE=AUDIO`): a player lists and switches them
+   * from the master playlist itself. A video with one has it muxed into every
+   * rendition.
+   */
+  audioTracks?: ServiceAudioTrack[];
   /**
    * When the adaptive HLS ladder for this asset finished transcoding.
    *

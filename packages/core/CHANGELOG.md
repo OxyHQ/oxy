@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 7.90.0
+
+Same `@oxy.so/contracts`.
+
+### Added
+
+- **`ServiceAssetMetadata.audioTracks`** (type `ServiceAudioTrack`) lists a video's audio tracks from `oxy.assets.metadataByIds`: `{ index, language, label, default, inMaster }`, in stream order, with `language` a BCP 47 tag or `null`. A video with two or more tracks is packaged with each as an HLS alternative rendition, so a player lists and switches them from the master playlist itself (ADR 0075). Absent until the video was probed, for a silent video and for every file that is not a video.
+
 ## 7.89.1
 
 Same `@oxy.so/contracts`.

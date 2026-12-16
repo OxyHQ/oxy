@@ -33,7 +33,16 @@ export function rewriteMasterPlaylist(source: string): RewrittenMasterPlaylist {
     .split('\n')
     .map((line) => {
       const trimmed = line.trim();
-      if (trimmed.length === 0 || trimmed.startsWith('#')) return line;
+      if (trimmed.length === 0) return line;
+      // A rendition named by a tag (`#EXT-X-MEDIA:…,URI="…"`, a video's audio
+      // tracks) is a rendition URI like any other, and gets the same repair.
+      if (trimmed.startsWith('#EXT-X-MEDIA:')) {
+        return line.replace(/URI="([^"]*)"/, (_match, uri: string) => {
+          uriLines += 1;
+          return `URI="${uri.slice(uri.lastIndexOf('/') + 1)}"`;
+        });
+      }
+      if (trimmed.startsWith('#')) return line;
       uriLines += 1;
       return trimmed.slice(trimmed.lastIndexOf('/') + 1);
     })

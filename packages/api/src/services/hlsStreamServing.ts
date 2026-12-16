@@ -37,6 +37,7 @@
 import crypto from 'node:crypto';
 import type { FileRecord, FileVariantRecord } from '../types/file.types';
 import { playlistSiblingKey, playlistUris } from './hlsPlaylist';
+import { isAudioTrackVariantType } from './videoAudioTracks';
 
 /** A basename a session URL may name. */
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -72,6 +73,10 @@ function basename(key: string): string {
 /**
  * The ready rendition playlists of a file's ladder (every `hls_*` but the
  * master) — only the allowed ones when the session has an allow-list.
+ *
+ * A video's audio-track renditions (`hls_audio_<index>`) are always served:
+ * an allow-list names QUALITY rungs, and a language is not one. Dropping them
+ * would leave the master's `AUDIO` group without members and the video mute.
  */
 export function readyRenditions(
   file: FileRecord,
@@ -83,7 +88,7 @@ export function readyRenditions(
       variant.type !== 'hls_master' &&
       variant.readyAt !== null &&
       variant.key.endsWith('.m3u8') &&
-      (allowed === null || allowed.has(variant.type)),
+      (allowed === null || allowed.has(variant.type) || isAudioTrackVariantType(variant.type)),
   );
 }
 

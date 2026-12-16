@@ -4,9 +4,12 @@
  * a rung's key is bound to that rung.
  */
 
+import type { FileRecord } from '../../types/file.types';
 import {
   encryptedRenditionPlaylist,
+  readyRenditions,
   renditionContentKey,
+  resolveStreamObject,
   restrictedMasterPlaylist,
 } from '../hlsStreamServing';
 
@@ -73,5 +76,69 @@ describe('a rung’s key', () => {
       '#EXT-X-KEY:METHOD=AES-128,URI="hls_a64.key"\n#EXTINF:6.0,',
     );
     expect(encryptedRenditionPlaylist(playlist)).toContain('#EXT-X-KEY:METHOD=AES-128,URI="key"');
+  });
+});
+
+describe('a video with audio tracks, in a session limited to some rungs', () => {
+  const variant = (type: string) => ({
+    type,
+    key: `variants/2026/12/ab/${'a'.repeat(64)}/${type}.m3u8`,
+    readyAt: new Date(),
+  });
+  const file = {
+    variants: [
+      variant('hls_360p'),
+      variant('hls_720p'),
+      variant('hls_audio_0'),
+      variant('hls_audio_1'),
+    ],
+  } as unknown as FileRecord;
+  const noPlaylist = async () => {
+    throw new Error('not read');
+  };
+
+  it('keeps every audio track: an allow-list names quality, a language is not one', () => {
+    expect(readyRenditions(file, new Set(['hls_360p'])).map((entry) => entry.type)).toEqual([
+      'hls_360p',
+      'hls_audio_0',
+      'hls_audio_1',
+    ]);
+    expect(readyRenditions(file).map((entry) => entry.type)).toHaveLength(4);
+  });
+
+  it('serves a track’s playlist and its own key, and still refuses a rung that is not allowed', async () => {
+    const allowed = new Set(['hls_360p']);
+    expect(await resolveStreamObject(file, 'hls_audio_1.m3u8', noPlaylist, allowed)).toMatchObject({
+      kind: 'rendition',
+    });
+    expect(await resolveStreamObject(file, 'hls_audio_1.key', noPlaylist, allowed)).toEqual({
+      kind: 'key',
+      rendition: 'hls_audio_1',
+    });
+    expect(await resolveStreamObject(file, 'hls_720p.m3u8', noPlaylist, allowed)).toBeNull();
+  });
+
+  it('keeps the master’s audio entries and drops only the rung that is not allowed', () => {
+    const master = [
+      '#EXTM3U',
+      '#EXT-X-VERSION:4',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",DEFAULT=YES,AUTOSELECT=YES,URI="hls_audio_0.m3u8"',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Spanish",DEFAULT=NO,AUTOSELECT=YES,URI="hls_audio_1.m3u8"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=700000,AUDIO="audio"',
+      'hls_360p.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1300000,AUDIO="audio"',
+      'hls_720p.m3u8',
+      '',
+    ].join('\n');
+    const names = new Set(
+      readyRenditions(file, new Set(['hls_360p'])).map((entry) =>
+        entry.key.slice(entry.key.lastIndexOf('/') + 1),
+      ),
+    );
+    const out = restrictedMasterPlaylist(master, names);
+    expect(out).toContain('hls_audio_0.m3u8');
+    expect(out).toContain('hls_audio_1.m3u8');
+    expect(out).toContain('hls_360p.m3u8');
+    expect(out).not.toContain('hls_720p');
   });
 });
