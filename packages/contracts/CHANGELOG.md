@@ -1,5 +1,11 @@
 # Changelog: `@oxy.so/contracts`
 
+## 7.29.0
+
+Additive.
+
+- **`safetySessionValidationSchema` accepts an optional `deviceId`**: the Oxy device a session belongs to (ADR 0029's shared DeviceSession), which the API answers to Oxy's own services on `POST /safety/service/session` once every consumer runs this version (the schema is strict, so an older verifier would refuse the field). Core 7.91.0's `getOxyDeviceId(req)` reads it.
+
 ## 7.28.0
 
 Additive exports only (docs/moderation/legal-flows-design.md §2).

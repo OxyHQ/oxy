@@ -605,6 +605,11 @@ export const safetySessionValidationSchema = z
     lastActivity: z.string().check(isoDateTime()),
     user: userResponseSchema,
     actor: accountActorChainSchema,
+    /**
+     * The Oxy device the session belongs to (ADR 0029's shared DeviceSession), for Oxy's own services only: apps on
+     * one phone that share the device session share it. Absent for a third-party consumer and from an older API.
+     */
+    deviceId: z.string().check(utf16MinLength(1)).check(utf16MaxLength(256)).optional(),
   })
   .strict();
 
