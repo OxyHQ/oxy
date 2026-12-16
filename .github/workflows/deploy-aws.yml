@@ -151,9 +151,11 @@ jobs:
           fi
           bash .github/scripts/resolve-queue-image.sh
 
+      # The builder and the base images come from Google's Docker Hub mirror, never through the
+      # runner's Docker Hub login (.github/actions/buildx).
       - name: Set up Docker Buildx
         if: steps.queue_image.outputs.digest == ''
-        uses: docker/setup-buildx-action@v4
+        uses: ./.github/actions/buildx
 
       # `--cache-from/--cache-to type=gha` below need the Actions runtime token
       # and cache URL, which GitHub gives to JavaScript actions and NOT to `run:`
