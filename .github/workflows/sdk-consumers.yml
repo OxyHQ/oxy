@@ -281,3 +281,22 @@ jobs:
           else
             verdict "$CONSUMER is red without this change too ($sdk at the base, ${BASE:0:12}), with the same errors: it is broken on its own line by something else it reads (above). Fix it there; this change adds nothing to it."
           fi
+
+  # The one check to require: green when every consumer passed, or when the change reaches none.
+  guard:
+    name: SDK consumers
+    needs: [plan, consumer]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          CONSUMERS: ${{ needs.consumer.result }}
+        run: |
+          echo "plan: $PLAN; consumers: $CONSUMERS"
+          [ "$PLAN" = success ] || { echo "::error::The plan (consumers.json, the scope or the honesty check) failed"; exit 1; }
+          case "$CONSUMERS" in
+            success|skipped) ;;
+            *) echo "::error::A consumer does not pass against this change (its job above says why)"; exit 1 ;;
+          esac
