@@ -277,7 +277,7 @@ jobs:
           if $base_ok; then
             verdict "This change breaks $CONSUMER: it passes with $sdk at the base (${BASE:0:12}) and fails with this change (above). Keep what it uses working beside the new API until it moves, then remove the old (oxy docs/engineering/build-and-deploy.md#the-sdk-pins)."
           elif [ -n "$added" ]; then
-            verdict "This change breaks $CONSUMER, which is also red without it ($sdk at the base, ${BASE:0:12}). The errors this change adds: $(printf '%s; ' "$added" | head -c 1500)"
+            verdict "This change breaks $CONSUMER, which is also red without it ($sdk at the base, ${BASE:0:12}). The errors this change adds: $(printf '%s\n' "$added" | paste -sd ';' - | head -c 1500)"
           else
             verdict "$CONSUMER is red without this change too ($sdk at the base, ${BASE:0:12}), with the same errors: it is broken on its own line by something else it reads (above). Fix it there; this change adds nothing to it."
           fi
