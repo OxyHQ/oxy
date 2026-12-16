@@ -11,11 +11,12 @@
  *   federation domain is never one.
  */
 
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { generateSecp256k1KeyPair } from '@oxy.so/protocol/secp256k1';
 import { getDb } from '../../config/postgres';
 import { atprotoIdentities } from '../../db/schema/atprotoIdentities';
 import { users } from '../../db/schema/users';
+import { userLinkedAccounts } from '../../db/schema/userLinkedAccounts';
 import { sealRotationKey } from '../../utils/atprotoKeyBox';
 import { secp256k1PublicKeyToMultikey } from '../../utils/multikey';
 import { readFederationJson, safeFederationFetch } from './transport';
@@ -35,6 +36,7 @@ export class AtprotoIdentityRefused extends Error {
   constructor(
     readonly reason:
       | 'not_local_account'
+      | 'linked_atproto_account'
       | 'no_rotation_key'
       | 'invalid_did'
       | 'invalid_handle'
@@ -79,6 +81,15 @@ export async function ensureRotationKey(userId: string): Promise<string> {
   const db = getDb();
   const existing = await readRotationKey(userId);
   if (existing) return existing;
+  // Someone who proved they own a Bluesky account brings THAT identity to
+  // Mention (the migration, Mention docs/bluesky-native.md phase 2); a second,
+  // new identity would duplicate them on Bluesky.
+  if (await hasLiveAtprotoLink(userId)) {
+    throw new AtprotoIdentityRefused(
+      'linked_atproto_account',
+      'The account has linked its own Bluesky account',
+    );
+  }
   const pair = generateSecp256k1KeyPair();
   await db
     .insert(atprotoIdentities)
@@ -91,6 +102,22 @@ export async function ensureRotationKey(userId: string): Promise<string> {
   const stored = await readRotationKey(userId);
   if (!stored) throw new Error('atproto rotation key was not stored');
   return stored;
+}
+
+/** Whether the account holds a live, proved link to a Bluesky (atproto) account. */
+async function hasLiveAtprotoLink(userId: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: userLinkedAccounts.id })
+    .from(userLinkedAccounts)
+    .where(
+      and(
+        eq(userLinkedAccounts.userId, userId),
+        eq(userLinkedAccounts.network, 'atproto'),
+        isNull(userLinkedAccounts.revokedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 async function readRotationKey(userId: string): Promise<string | null> {
@@ -159,6 +186,21 @@ export async function registerAtprotoIdentity(
   const holder = await atprotoIdentityByDid(did);
   if (holder && holder.userId !== userId) {
     throw new AtprotoIdentityRefused('did_taken', 'The DID belongs to another account');
+  }
+  // A DID another person proved they own (a linked Bluesky account) is theirs.
+  const [linked] = await getDb()
+    .select({ userId: userLinkedAccounts.userId })
+    .from(userLinkedAccounts)
+    .where(
+      and(
+        eq(userLinkedAccounts.network, 'atproto'),
+        eq(userLinkedAccounts.accountKey, did),
+        isNull(userLinkedAccounts.revokedAt),
+      ),
+    )
+    .limit(1);
+  if (linked && linked.userId !== userId) {
+    throw new AtprotoIdentityRefused('did_taken', 'Another account has linked this DID');
   }
   if (!plcDataMatches(await readPlcData(did), rotationKey, handle)) {
     throw new AtprotoIdentityRefused('plc_mismatch', 'The PLC document does not match');

@@ -28,6 +28,7 @@ jest.mock('../../services/securityActivityService', () => ({
  *  - aliases follow live ActivityPub links.
  */
 
+import { atprotoIdentities } from '../../db/schema/atprotoIdentities';
 import express from 'express';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -860,6 +861,32 @@ describe('atproto', () => {
 
     // atproto links are never ActivityPub aliases.
     expect(await aliasesForUser(user)).toEqual([]);
+  });
+
+  it('refuses to link a DID Mention publishes for another account (409)', async () => {
+    const owner = await newUser();
+    await getDb().insert(atprotoIdentities).values({
+      userId: owner,
+      did: atprotoDid,
+      handle: 'owner.mention.earth',
+      rotationKey: 'did:key:zQ3shTestRotationKey',
+      rotationKeySealed: 'v1.sealed',
+    });
+    try {
+      const user = await newUser();
+      const started = await call('POST', '/atproto/start', {
+        user,
+        body: { handle: '@alice.bsky.social', clientId: client, returnTo: 'oxymove://linked' },
+      });
+      const state = new URL(started.body.data.authorizeUrl).searchParams.get('state') ?? '';
+      const done = await call(
+        'GET',
+        `/atproto/callback?state=${encodeURIComponent(state)}&code=abc&iss=https%3A%2F%2Fbsky.social`,
+      );
+      expect((await complete(user, linkCode(done))).status).toBe(409);
+    } finally {
+      await getDb().delete(atprotoIdentities).where(eq(atprotoIdentities.userId, owner));
+    }
   });
 
   describe('a refused start says why — a typo, or the provider refusing Oxy', () => {
