@@ -5,6 +5,8 @@
  * or don't fit into the standard service pattern.
  */
 
+import type { OptionalUserOrServiceRequest } from '../middleware/optionalAuth';
+import { showAsCallerApplication } from '../utils/callerAppProfile';
 import type { Request, Response, NextFunction } from 'express';
 import { and } from 'drizzle-orm';
 import { getDb } from '../config/postgres';
@@ -84,7 +86,10 @@ export class UsersController {
         resultsCount: formattedUsers.length,
       });
 
-      sendSuccess(res, formattedUsers);
+      sendSuccess(
+        res,
+        await showAsCallerApplication(req as OptionalUserOrServiceRequest, res, formattedUsers),
+      );
     } catch (error) {
       // Re-throw known errors
       if (error instanceof BadRequestError || error instanceof InternalServerError) {

@@ -56,6 +56,7 @@ async function search(query: unknown): Promise<SearchOutcome> {
   let payload: unknown;
   const res = {
     status: jest.fn().mockReturnThis(),
+    vary: jest.fn().mockReturnThis(),
     json: jest.fn((body: unknown) => {
       payload = body;
       return res;
