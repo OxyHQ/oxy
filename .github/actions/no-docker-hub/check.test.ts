@@ -1,6 +1,6 @@
 /** The Docker Hub guard (check.ts): what it refuses, what it lets through. */
 import { describe, expect, it } from 'bun:test';
-import { findings, isDockerHub } from './check';
+import { applyAllowances, findings, isDockerHub } from './check';
 
 describe('isDockerHub', () => {
   it('reads an unqualified or docker.io reference as Docker Hub', () => {
@@ -116,5 +116,21 @@ jobs:
         'runs:\n  using: composite\n  steps:\n    - uses: docker/setup-buildx-action@v4\n',
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe('applyAllowances', () => {
+  it('excuses a listed finding and names an entry that excuses nothing or gives no reason', () => {
+    const found = [
+      'a.yml jobs.x.steps[2]: boots moby/buildkit',
+      'b.yml jobs.y.services.pg: "postgres"',
+    ];
+    const { left, stale } = applyAllowances(found, [
+      { where: 'a.yml jobs.x.steps[2]', why: 'frozen evidence' },
+      { where: 'c.yml jobs.z', why: 'gone' },
+      { where: 'b.yml jobs.y.services.pg', why: ' ' },
+    ]);
+    expect(left).toEqual([]);
+    expect(stale.map((entry) => entry.where)).toEqual(['c.yml jobs.z', 'b.yml jobs.y.services.pg']);
   });
 });

@@ -11,6 +11,10 @@
  * `--driver-opt image=<ref>` with a literal reference. A reference built from an expression or a shell variable is
  * the job's own image and is not judged.
  *
+ * A finding that must stay (a workflow whose steps are frozen evidence) is excused only by an entry in the
+ * repository's `.github/no-docker-hub-allow.json`: `[{ "where": "<the finding's location>", "why": "<reason>" }]`.
+ * An entry that excuses nothing fails too, so the list cannot go stale.
+ *
  * Usage: bun check.ts [repository root]   (exit 1 with one line per finding)
  */
 
@@ -110,18 +114,49 @@ function files(root: string): string[] {
   return found.sort();
 }
 
+export interface Allowance {
+  where: string;
+  why: string;
+}
+
+/** Splits findings into the excused and the rest, and names the allowances that excuse nothing. */
+export function applyAllowances(all: string[], allow: Allowance[]) {
+  const used = new Set<number>();
+  const left = all.filter((line) => {
+    const index = allow.findIndex(
+      (entry) => line.startsWith(`${entry.where}:`) || line.startsWith(`${entry.where} `),
+    );
+    if (index === -1) return true;
+    used.add(index);
+    return false;
+  });
+  const stale = allow.filter((entry, index) => !used.has(index) || !entry.why?.trim());
+  return { left, stale };
+}
+
 if (import.meta.main) {
   const root = process.argv[2] ?? process.cwd();
   const all = files(root).flatMap((file) =>
     findings(relative(root, file), readFileSync(file, 'utf8')),
   );
-  if (all.length > 0) {
-    console.error(`Docker Hub anonymous pulls (${all.length}):`);
-    for (const line of all) console.error(`  - ${line}`);
+  const allowFile = join(root, '.github/no-docker-hub-allow.json');
+  const allow: Allowance[] = existsSync(allowFile)
+    ? JSON.parse(readFileSync(allowFile, 'utf8'))
+    : [];
+  const { left, stale } = applyAllowances(all, allow);
+  for (const entry of stale)
+    console.error(
+      `  - .github/no-docker-hub-allow.json: "${entry.where}" excuses nothing or gives no reason`,
+    );
+  if (left.length > 0) {
+    console.error(`Docker Hub anonymous pulls (${left.length}):`);
+    for (const line of left) console.error(`  - ${line}`);
     console.error(
       'Pull from public.ecr.aws/docker/library/<name>, mirror.gcr.io/<path>, GHCR or ECR instead; build with OxyHQ/oxy/.github/actions/buildx.',
     );
-    process.exit(1);
   }
-  console.log(`No Docker Hub anonymous pulls in ${files(root).length} workflow files.`);
+  if (left.length > 0 || stale.length > 0) process.exit(1);
+  console.log(
+    `No Docker Hub anonymous pulls in ${files(root).length} workflow files (${allow.length} reviewed exception(s)).`,
+  );
 }

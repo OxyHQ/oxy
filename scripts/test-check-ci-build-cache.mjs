@@ -25,6 +25,8 @@ const CI = join('.github', 'workflows', 'ci.yml');
 const WRITER = join('.github', 'workflows', 'ci-build-cache.yml');
 const TURBO = 'turbo.json';
 const FFMPEG = join('.github', 'actions', 'ffmpeg', 'action.yml');
+// The image builder ci.yml and the writer use (`uses: ./.github/actions/buildx`).
+const BUILDX = join('.github', 'actions', 'buildx', 'action.yml');
 
 const failures = [];
 const fixtures = [];
@@ -38,6 +40,7 @@ function createFixture() {
     CI,
     WRITER,
     FFMPEG,
+    BUILDX,
     TURBO,
     'package.json',
     ...manifest.workspaces.packages.map((dir) => join(dir, 'package.json')),
