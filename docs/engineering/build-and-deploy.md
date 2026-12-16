@@ -224,7 +224,7 @@ an unclassified change requires review. Merging the app update after its own CI 
 ### Legacy source pins
 
 Until migrated, Gemies, Allo and oxy's accounts build against the commit of OxyHQ/Bloom that their
-`bloom.pin` names: a file beside its `bloom.json` holding that commit's 40 hex digits and nothing else. CI, the web deploy, the
+`pins/Bloom.pin` names: a file in `pins/` beside its `bloom.json` holding that commit's 40 hex digits and nothing else. CI, the web deploy, the
 Android build and release (`bloom-refs: Bloom=<pin>`), and the app's pre-push check (`scripts/check-bloom-against-origin.sh`)
 all read it. Bloom's `main` never reaches an app by itself.
 
@@ -247,7 +247,7 @@ all read it. Bloom's `main` never reaches an app by itself.
   app's CI is dispatched on the branch (`ci-workflows`), a merge on a base with no queue dispatches the deploy (`after-merge`),
   and on a merge-queue base a person enqueues the pull request.
 - **An app change that needs a newer Bloom moves the pin in the same pull request.** Write the Bloom commit, once it is on
-  Bloom's `main`, into `bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
+  Bloom's `main`, into `pins/Bloom.pin`. `BLOOM_WAIT_FOR=<Bloom PR> git push` waits for the Bloom pull request, then fails unless the
   pin contains its merge.
 - **Libraries are checked against Bloom's `main`.** oxy's `core` and `services` (`ci.yml` `bloom-packages`) and Allo's
   engine and SDK are read at their heads by every app, whatever each pins. Bloom checks the apps against its own changes
