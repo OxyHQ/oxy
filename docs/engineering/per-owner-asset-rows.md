@@ -243,6 +243,11 @@ Lazy MP4 creation uses the same encoder without building HLS. This optimization
 preserves the `video-v2` playback contract: existing valid generations remain
 current and are not regenerated merely because the encoder does less work.
 
+A video with two or more audio streams is packaged differently (ADR 0075): its
+video renditions carry no audio, each stream is an `hls_audio_<index>` rendition
+and the master lists them as `EXT-X-MEDIA`. One audio stream, or none, keeps
+the ladder described here exactly.
+
 A complete video set uses a `video-v2/<generation>` directory. Segments upload
 before rendition playlists; the master uploads last. Only after the whole set
 succeeds does one transaction replace the video rows and intrinsic metadata.

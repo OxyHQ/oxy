@@ -921,6 +921,75 @@ describe('POST /assets/service/by-ids', () => {
     expect(stale.headers['cache-control']).toBe('no-store');
   });
 
+  it('reports a video’s audio tracks by index, and nothing of where their renditions are stored', async () => {
+    grantFilesReadOnce();
+    const readyAt = new Date('2026-12-16T10:00:00.000Z');
+    mockGetFilesByIds.mockResolvedValueOnce([
+      {
+        id: CACHE_FILE_ID,
+        sha256: 'c'.repeat(64),
+        mime: 'video/mp4',
+        size: 4242,
+        status: 'active',
+        visibility: 'public',
+        metadata: {
+          video: {
+            codec: 'h264',
+            audioCodec: 'aac',
+            audioTracks: [
+              { index: 0, language: 'en', title: 'English', default: true, channels: 6 },
+              { index: 1, language: 'es', title: 'Español', default: false, channels: 2 },
+              { index: 2, language: 'en', title: 'English (audio description)', default: false },
+            ],
+          },
+        },
+        variants: [
+          { type: 'hls_master', key: 'secret/master', readyAt },
+          { type: 'hls_audio_0', key: 'secret/a0', readyAt },
+          { type: 'hls_audio_1', key: 'secret/a1', readyAt },
+        ],
+      },
+    ]);
+
+    const res = await postByIds([CACHE_FILE_ID]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data[0].audioTracks).toEqual([
+      { index: 0, language: 'en', label: 'English', default: true, inMaster: true },
+      { index: 1, language: 'es', label: 'Español', default: false, inMaster: true },
+      // Not ready yet: reported, but not in the master.
+      {
+        index: 2,
+        language: 'en',
+        label: 'English (audio description)',
+        default: false,
+        inMaster: false,
+      },
+    ]);
+    expect(JSON.stringify(res.body)).not.toContain('secret');
+  });
+
+  it('reports no audio tracks for a video that has none recorded', async () => {
+    grantFilesReadOnce();
+    mockGetFilesByIds.mockResolvedValueOnce([
+      {
+        id: CACHE_FILE_ID,
+        sha256: 'c'.repeat(64),
+        mime: 'video/mp4',
+        size: 4242,
+        status: 'active',
+        visibility: 'public',
+        metadata: { video: { codec: 'h264' } },
+        variants: [],
+      },
+    ]);
+
+    const res = await postByIds([CACHE_FILE_ID]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data[0]).not.toHaveProperty('audioTracks');
+  });
+
   it('uses the metadata timestamp unchanged through the SDK and CDN revision contract', async () => {
     const oxy = new OxyServices({ baseURL: 'https://api.oxy.so' });
     const file = {
